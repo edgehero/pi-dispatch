@@ -33,8 +33,8 @@ const plain = (v) => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&
 
 /** The browser script's own `bodyOf`, cut out of the bundle, so a form is read exactly as the page will. */
 const bodyOf = (() => {
-  const at = CONSOLE_SCRIPT.indexOf("function bodyOf(form, opener) {");
-  return new Function(`${CONSOLE_SCRIPT.slice(at, CONSOLE_SCRIPT.indexOf("\n  }\n", at) + 4)}; return bodyOf;`)();
+  const own = (name) => { const at = CONSOLE_SCRIPT.indexOf(`function ${name}(`); return CONSOLE_SCRIPT.slice(at, CONSOLE_SCRIPT.indexOf("\n  }\n", at) + 4); };
+  return new Function(`${own("withPicked")}; ${own("bodyOf")}; return bodyOf;`)();
 })();
 
 /** Each `<form data-action=...>` of `markup` as the DOM would hold it: its action and its fields, each in its `data-with` box. */

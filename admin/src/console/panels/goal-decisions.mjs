@@ -42,7 +42,7 @@ export const DECISION_WORDS = Object.freeze({
   after: "Starts no run and spends nothing.",
   readOnly: "This console is read-only: the choices are made on one that takes changes.",
   viewer: "An operator decides these. Only an operator reads what they ask.",
-  unread: "The decisions your goals wait for could not be read, so whether one is open is not known. The next refresh tries again.",
+  unread: "The decisions the goals wait for could not be read, so whether one is open is not known. The next refresh tries again.",
   later: "A newer release of pi-dispatch wrote these decisions, or they could not be read back, so what is open is not known.",
   title: "Decisions",
   none: "No decision is open.",
@@ -102,18 +102,13 @@ export function decisionsNote(view) {
   return line(html`${says}. ${got.open === 1 ? "It stands" : "They stand"} on <a class="link" href="${hrefOf("overview")}#p-wh-goal">Home</a>, not in this count.`);
 }
 
+/** Whether what one project's goal waits for could not be read: the decisions themselves, or that project's. */
+export function decisionsUnreadOf(view, project) {
+  const got = view?.data?.snapshot?.goalDecisions ?? null;
+  return Boolean(got?.unreadable) || (Array.isArray(got?.rows) ? got.rows : []).some((r) => r?.project === project && r.unread === true);
+}
 /** How many decisions one project's goal waits for, for every role; 0 where none is, or where that was not read. */
 export const decisionsOpenOf = (view, project) => howMany((Array.isArray(view?.data?.snapshot?.goalDecisions?.rows) ? view.data.snapshot.goalDecisions.rows : []).find((r) => r?.project === project) ?? null);
-
-/** What a project's Overview says of them beside its goals (the WorkProject card), or null where none is open. */
-export function decisionsLine(view, project) {
-  const got = view?.data?.snapshot?.goalDecisions ?? null;
-  if (got === null) return null;
-  const row = (Array.isArray(got.rows) ? got.rows : []).find((r) => r?.project === project) ?? null;
-  if (got.unreadable || row?.unread === true) return html`<p class="muted">Whether its goal waits for a decision could not be read.</p>`;
-  const n = howMany(row);
-  return n === 0 ? null : html`<p><a class="link" href="${roadmapHref(project)}">Its goal waits for ${plural(n, "decision")}</a></p>`;
-}
 
 const suggestedOf = (d) => (Array.isArray(d.choices) ? d.choices : []).find((c) => c.label === d.suggested) ?? null;
 

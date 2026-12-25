@@ -210,6 +210,14 @@ function makeRecordingSink({ turns = null, closeDelay = false } = {}) {
 	};
 }
 
+test("issue #1317: a forge job's notes say its outbox is there for them alone, a folder's that it has one anyway, and no other job has the variable", { skip }, async () => {
+	for (const [over, said] of [[{ kind: "github", proposeNotes: true }, "PI_PROPOSE_NOTES=only"], [{ kind: "local", proposeNotes: true }, "PI_PROPOSE_NOTES=1"], [{ kind: "github" }, undefined], [{ kind: "github", proposeNotes: "1" }, undefined]]) {
+		const rec = {};
+		await mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: fakeSpawn(rec) })({ job: { ...JOB, ...over }, prepared: PREPARED, name: "j1", signal: new AbortController().signal });
+		assert.equal(rec.args.find((arg) => arg.startsWith("PI_PROPOSE_NOTES")), said, JSON.stringify(over));
+	}
+});
+
 test("an already-aborted signal returns {code:137, aborted:true} and NEVER spawns docker", { skip }, async () => {
 	const rec = {};
 	const runContainer = mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: fakeSpawn(rec) });

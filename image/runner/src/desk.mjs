@@ -26,6 +26,11 @@
  * for an item it asked for or was shown in the last `DESK_READ_AGAIN_MS`. Its prompt tells it it may ask, and its facts
  * name each item's type so it can.
  *
+ * Its notes (issue #1317, where its worker sets `PI_RESIDENT_PROPOSE_NOTES=1`): its answer may carry `notes: [{ "title", "text",
+ * "about"?, "sources"? }]`, which it writes into `/pages/notes.json` through `note_propose`'s own writer (`proposeResidentNote`); its
+ * worker judges each and keeps at most 3 a day for a person. Its prompt says what became of the last ones, and offers it none
+ * while the day has no room. A note never wakes it, and what its worker says of one changes no page.
+ *
  * Its conversation is pi-durable's (the owner's 5 Dec decision): the model turn is committed to `/state/desk` before it is
  * shown, a restart mid-turn picks the same turn up (its `requestId` is the cycle's), and the context starts afresh after
  * each answer, so a desk's cost does not grow with its age. pi-durable reaches the model only through the `Models` it is
@@ -38,6 +43,8 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { LAYOUTS } from "./layout.mjs";
 import { configError } from "./outcome.mjs";
+import { NOTE_SOURCES_MAX, NOTE_TEXT_BYTES, NOTE_TITLE_BYTES, NOTES_MAX } from "./note-propose.mjs";
+import { notesAnswerWords, proposeResidentNote, readNotesAnswer, residentNoteProblem } from "./resident-notes.mjs";
 import { ITEMS_FOLDER, ITEM_REFUSAL_WORDS, MESSAGE_ID_RE, OUTBOX_ID_RE, appendOutbox, itemTargetOf, readItemFile, readMessages } from "./resident-messages.mjs";
 
 export const DESK_COMMAND = "desk";
@@ -294,6 +301,18 @@ export function readsFromAnswer(text) {
 	return out;
 }
 
+/** The notes a cycle's answer proposes (issue #1317): its first JSON object's `notes`, the ones `note_propose` would take, at most `NOTES_MAX`. */
+export function notesFromAnswer(text) {
+	if (typeof text !== "string") return [];
+	const fenced = /```(?:json)?\s*\n([\s\S]*?)\n```/.exec(text);
+	try {
+		const doc = JSON.parse(fenced ? fenced[1] : text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+		return plain(doc) && Array.isArray(doc.notes) ? doc.notes.filter((note) => residentNoteProblem(note) === null).slice(0, NOTES_MAX) : [];
+	} catch {
+		return [];
+	}
+}
+
 /** The answers in `/inbox` not yet `seen` (file names), each `{ key, answer }`. */
 export function readInboxAnswers(dir, seen = [], { fs = nodeFs } = {}) {
 	let files = [];
@@ -466,9 +485,10 @@ const itemName = (item) => (item ? `${item.repo}#${item.number} (${item.type ===
  * the desk takes messages (an array, else null), go below the facts as their worker framed them, each under a line with
  * its id, never as raw JSON, and the answer's shape gains `replies`. `items` (issue #1263), where its worker reads items
  * for it (an array, else null), go below them as their worker framed them, a refused one as its word; the answer's shape
- * gains `reads`, and each fact names its item's repository, type and number so it can ask.
+ * gains `reads`, and each fact names its item's repository, type and number so it can ask. `notes` (issue #1317), where it may
+ * propose some now (its worker's last words on them, else null), and the answer's shape gains `notes`.
  */
-export function deskPrompt({ summary, lines, answers, questions, messages = null, waiting = 0, items = null, itemsWaiting = 0 }) {
+export function deskPrompt({ summary, lines, answers, questions, messages = null, waiting = 0, items = null, itemsWaiting = 0, notes = null }) {
 	const reads = Array.isArray(items);
 	const facts = lines.slice(-DESK_PROMPT_LINES_MAX).map((l) => JSON.stringify({ ts: l.ts, event: l.event, item: itemOf(l.target), ...(reads ? { target: plain(l.target) && typeof l.target.repo === "string" && typeof l.target.type === "string" ? { repo: l.target.repo, type: l.target.type, number: l.target.number } : null } : {}), outcome: l.outcome ?? null, reason: l.reason ?? null, costMicros: l.costMicros ?? null }));
 	const shown = Array.isArray(messages) ? messages.slice(0, DESK_MESSAGES_MAX) : [];
@@ -477,10 +497,11 @@ export function deskPrompt({ summary, lines, answers, questions, messages = null
 	const later = (reads ? items.length - got.length : 0) + (Number.isSafeInteger(itemsWaiting) && itemsWaiting > 0 ? itemsWaiting : 0);
 	return [
 		"Write this cycle's page from the facts below, as your instructions say.",
-		`Answer with one JSON object and nothing else: {"tone": "ok|attention|failed|idle", "summary": "one sentence", "blocks": [...]${Array.isArray(messages) ? ', "replies": [{"to": "<message id>", "text": "..."}]' : ""}${reads ? ', "reads": [{"repo": "<forge>:<owner>/<name>", "type": "issue|pull_request", "number": 1}]' : ""}}`,
+		`Answer with one JSON object and nothing else: {"tone": "ok|attention|failed|idle", "summary": "one sentence", "blocks": [...]${Array.isArray(messages) ? ', "replies": [{"to": "<message id>", "text": "..."}]' : ""}${reads ? ', "reads": [{"repo": "<forge>:<owner>/<name>", "type": "issue|pull_request", "number": 1}]' : ""}${notes !== null ? ', "notes": [{"title": "...", "text": "...", "about": "...", "sources": ["path"]}]' : ""}}`,
 		`Block types: numbers {items:[{label,value,tone?}]}, table {title,columns,rows}, list {title,items}, text {text}${questions ? ", question {key,cue,options,question,choices?}" : ""}.`,
 		...(Array.isArray(messages) ? [`replies is optional: at most ${DESK_REPLIES_MAX}, one answer to each message you choose to answer, by its id; your worker sends each back to its sender, if its rules allow. An answer a resident sent to your own message needs no reply: read it, and never list it in replies.`] : []),
 		...(reads ? [`reads is optional: at most ${DESK_READS_MAX} items whose text you need, each a feed line's target as it names it; your worker reads each from its forge (at most 30 an hour, only items your feed named in the last 7 days) and it reaches you on a later cycle, below, marked as text from outside.`] : []),
+		...(notes !== null ? [`notes is optional and rare: something about your project a later job would need, which a person reads and may adopt as an answer. title is the question, one line of up to ${NOTE_TITLE_BYTES} bytes; text the answer, up to ${NOTE_TEXT_BYTES} bytes; about the repository or folder of the project it is about, left out where there is one; sources, left out where you know none, up to ${NOTE_SOURCES_MAX} paths of files there it rests on. Leave notes out when there is nothing new, and never propose one again. ${notes}`] : []),
 		// Issue #1263: a page is the desk's own words, kept in Valkey and drawn on its operator's page as the resident's; an
 		// item's text it was handed must not leave through it. The worker does not check a page for it (OQ-062).
 		...(reads ? ["An item's text is for your decision only: never copy its title, body or comments into your page or your replies. Name the item (its repository and number) and say in your own words what you decided about it."] : []),
@@ -533,7 +554,7 @@ export async function openPiDurable({ path, models, model, instructions }) {
  * The `/desk` command as a pi extension factory. `meter` is the runner's process meter (`covers(runtime)`), checked before
  * pi-durable opens: a desk whose runtime the meter does not cover exits 2, never a call outside the cap.
  */
-export function createDeskCommand({ modelRuntime, meter, model, questions = false, messages = false, reads = false, beatPath = null, log = () => {}, fs = nodeFs, now = () => Date.now(), openDurable = openPiDurable, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), stopped = () => false, dirs = {} }) {
+export function createDeskCommand({ modelRuntime, meter, model, questions = false, messages = false, reads = false, notes = false, beatPath = null, log = () => {}, fs = nodeFs, now = () => Date.now(), openDurable = openPiDurable, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), stopped = () => false, dirs = {} }) {
 	const { skillRoot = DESK_SKILL_ROOT, stateDir = DESK_STATE_DIR, feedDir = DESK_FEED_DIR, pagesDir = DESK_PAGES_DIR, inboxDir = DESK_INBOX_DIR } = dirs;
 	const factory = (pi) => {
 		pi.registerCommand(DESK_COMMAND, {
@@ -589,11 +610,14 @@ export function createDeskCommand({ modelRuntime, meter, model, questions = fals
 							const key = itemKeyOf(i.item);
 							if (key !== null) asks.push({ key, at: now() });
 						}
+						// Issue #1317: what its worker says of the notes it proposed, or null where it may propose none now.
+						const said = notes ? readNotesAnswer(inboxDir, { fs }) : null;
+						const mayNote = notes && !(said?.today && said.today.kept >= said.today.most) ? notesAnswerWords(said) : null;
 						let page = null;
 						// Whether this cycle's turn finished (its answer read): only then do the messages it was shown count as seen.
 						let finished = false;
 						if (durable !== null) try {
-							const { text, status } = await durable.turn(deskPrompt({ summary, lines: feed.lines, answers: inbox.answers, questions, messages: mail ? mail.messages : null, waiting: mail?.waiting ?? 0, items: shelf ? shelf.items : null, itemsWaiting: shelf?.waiting ?? 0 }), `cycle-${state.cycle}`);
+							const { text, status } = await durable.turn(deskPrompt({ summary, lines: feed.lines, answers: inbox.answers, questions, messages: mail ? mail.messages : null, waiting: mail?.waiting ?? 0, items: shelf ? shelf.items : null, itemsWaiting: shelf?.waiting ?? 0, notes: mayNote }), `cycle-${state.cycle}`);
 							finished = status === "done";
 							page = pageFromAnswer(text, { questions, nowIso });
 							if (page === null) log("desk_page_fallback", { status });
@@ -630,6 +654,10 @@ export function createDeskCommand({ modelRuntime, meter, model, questions = fals
 								}
 								if (asked > 0) log("desk_reads", { count: asked });
 								if (again > 0) log("desk_reads_held", { count: again });
+							}
+							if (mayNote !== null) {
+								const got = notesFromAnswer(text).map((note) => proposeResidentNote(note, { pagesDir, inboxDir, fs }));
+								if (got.length > 0) log("desk_notes", { proposed: got.filter((one) => one.problem === undefined).length, waiting: got.filter((one) => one.problem !== undefined).length });
 							}
 						} catch (error) {
 							log("desk_turn_failed", { code: typeof error?.code === "string" ? error.code : "error" });

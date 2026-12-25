@@ -209,6 +209,8 @@ function sourceFrom(form, current, drawnByPage) {
     return refuse("sourceId", `A source named ${form.sourceId.trim()} exists already: leave its boxes empty to put this rule on it as it is, or change it from its own Change on Watch`);
   }
   if (current !== undefined && !sent.some(changed)) return { source: undefined };
+  // Issue #1316: a health source is measured here, so no box of this form is one of its own.
+  if (current?.health !== undefined) return refuse("sourceId", `${form.sourceId.trim()} is measured here and takes no secret, no size and no read: its targets have their own form`);
   const next = plain(current) ? structuredClone(current) : {};
   next.verify = "hmac-sha256";
   if (current === undefined || changed("secretEnv")) {

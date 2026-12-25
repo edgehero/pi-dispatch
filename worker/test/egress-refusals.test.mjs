@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, statSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { heldArgs } from "../src/egress-held.mjs";
 import { makeHostScrub } from "../src/egress-refusal-scrub.mjs";
 import { BOOK_KEEP_MS, DAY_HOSTS_MAX, JOB_HOSTS_MAX, makeJobEgress, makeRefusalBook, makeRefusalReader, makeRefusalStore, START_MARGIN_MS, readRunRefusals, refusalRunKeyFor, parseRefusal, parseRefusalRead, readRefusals, readRefusalsArgs, REFUSAL_READ_BYTES, refusalAutomation, refusalKeyFor, refusalSuggestions, tieRefusals } from "../src/egress-refusals.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -101,6 +102,13 @@ test("only a place this proxy could have answered reaches the command", () => {
 	const plain = readRefusalsArgs(PROXY);
 	for (const bad of [{ id: "$(id)", end: 1, boot: 1 }, { id: ID, end: "1; id", boot: 1 }, { id: ID, end: -1, boot: 1 }, { id: ID, end: 1 }, {}]) assert.deepEqual(readRefusalsArgs(PROXY, bad), plain, JSON.stringify(bad));
 	assert.ok(readRefusalsArgs(PROXY, { id: ID, end: 7, boot: 9 }).at(-1).includes(`"$i" = ${ID} ] && [ 7 -ge $o ]`));
+});
+
+test("no script in the proxy asks `date` for %3N, which one `date` answers wrong in the first tenth of every second", () => {
+	for (const args of [readRefusalsArgs(PROXY), heldArgs(PROXY)]) {
+		assert.ok(args.at(-1).includes("$(date +%s%N | cut -c1-13)"));
+		assert.doesNotMatch(args.at(-1), /%\dN/);
+	}
 });
 
 test("the shipped read empties only what a read before it brought, starts again on a new log and skips past its bound", { skip: process.platform !== "linux" }, () => {

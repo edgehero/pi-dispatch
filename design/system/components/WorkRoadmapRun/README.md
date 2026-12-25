@@ -5,7 +5,7 @@ An update of a project's roadmap: what the flow read, each change with its reaso
 **How a person uses it.**
 - **Each change**: applied, waiting for you, or refused, with its reason.
 - **What it read**: goals, the roadmap, tasks and lanes, dependencies, what it may change alone.
-- **The checks**: made by worker code, never a model: items exist, inside limits, nothing into Now without a person; the pinned issue as the flow reports it.
+- **The checks**: made by worker code, never a model: items exist, inside limits, nothing into Now without a person, or the switch a person set for it; the pinned issue as the flow reports it.
 - **Other states**: no roadmap yet, off, advise, an update failed, the pinned issue not written, read-only.
 
 **Panels.** `p-wru-read`, `p-wru-changes`, `p-wru-judge`, `p-wru-states`.

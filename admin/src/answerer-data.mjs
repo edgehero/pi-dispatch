@@ -2,12 +2,14 @@
 import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
+import { freshnessOf } from "@edgehero/pi-dispatch/knowledge";
+import { makeKnowledgeLooks } from "@edgehero/pi-dispatch/knowledge-looks";
 import { loadGitLabAuth, loadForgejoAuth, loadAzureAuth } from "@edgehero/pi-dispatch/config";
 import { forgeApiRoot, isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { parseProjects, projectOf } from "@edgehero/pi-dispatch/projects";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { makeAnswerDraftStore, answerStandingSource, answerRuleConfigDigest, answerApiRoot } from "@edgehero/pi-dispatch/answerer";
-import { planStandingAnswerAdd, applyStandingAnswerAdd, planAnswerDraftDrop } from "./answerer-actions.mjs";
+import { planAnswerDraftDrop } from "./answerer-actions.mjs";
 import { LOG_RETENTION_DAYS_DEFAULT, logRetentionDaysOf } from "@edgehero/pi-dispatch/retention";
 import { boundedClient, CONFIRM_READ_TIMEOUT_MS, refusedByValkey, unconfirmedWrite, valkeyRead, within } from "./job-actions.mjs";
 import { writeTracking } from "./read-model.mjs";
@@ -41,13 +43,16 @@ export function answererStats(rows, now) {
   return { sent: total(r => r.disposition === "as-drafted"), edited: total(r => r.disposition === "edited"), dropped: total(r => r.status === "dropped"), passed: total(r => r.status === "passed" || r.status === "classified"), jobs: kept.length, costUsd: costs.reduce((n, r) => n + r.costUsd, 0), costPartial: costs.length !== kept.length };
 }
 
+/** The draft store with the kept looks beside it (issue #1317): its own methods stay its own. */
+const withLooks = (store, looks) => Object.assign(Object.create(store), { looks });
+
 /**
  * The bound one command of the answer store has by itself (`makeAnswerDraftStore`'s own default), named here
  * (issue #988) for a page's deadline: the page's read hands the store this or what the deadline has left.
  */
 export const ANSWER_STORE_MS = 2_000;
 
-export function makeAnswererService({ paths, env = {}, fs = nodeFs, now = Date.now, redisFn = makeRedisClient, storeFn = makeAnswerDraftStore, readTimeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
+export function makeAnswererService({ paths, env = {}, fs = nodeFs, now = Date.now, redisFn = makeRedisClient, storeFn = makeAnswerDraftStore, looksFn = makeKnowledgeLooks, readTimeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
   // Every path on the console's bounded client (issue #961). `timed` is for a path that only READS (the page's rows, a
   // draft, a preview): it ends at `readTimeoutMs` whatever is still waiting, its client dropped, and what it throws
   // carries no `valkeyMayStillRun` (a read's error has that mark as a write's does, and a confirm that read it there
@@ -66,7 +71,7 @@ export function makeAnswererService({ paths, env = {}, fs = nodeFs, now = Date.n
       try { redis.disconnect?.(); } catch { /* already closed */ }
     };
     const tracked = tracking ? writeTracking(redis) : null;
-    const work = Promise.resolve().then(() => fn(storeFn({ redis: tracked ? tracked.redis : redis, now, retentionDays: logRetentionDaysOf(env.PI_LOG_RETENTION_DAYS) ?? LOG_RETENTION_DAYS_DEFAULT, ...(storeMs === null ? {} : { timeoutMs: storeMs }) }), tracked));
+    const work = Promise.resolve().then(() => fn(withLooks(storeFn({ redis: tracked ? tracked.redis : redis, now, retentionDays: logRetentionDaysOf(env.PI_LOG_RETENTION_DAYS) ?? LOG_RETENTION_DAYS_DEFAULT, ...(storeMs === null ? {} : { timeoutMs: storeMs }) }), looksFn({ redis: tracked ? tracked.redis : redis, now })), tracked));
     if (!timed) {
       try { return await work; }
       finally { release(); }
@@ -107,10 +112,18 @@ export function makeAnswererService({ paths, env = {}, fs = nodeFs, now = Date.n
       // a newly configured host cannot authorize prefill or send; the worker separately rechecks the account.
       const root = configuredApiRoot(input.source.kind);
       if (!root || root !== answerApiRoot(input.source.apiUrl)) return { draft: null, problem: "config-changed" };
+      let projects = null;
       if (paths.projectsPath) {
-        const projects = parseProjects(fs.readFileSync(paths.projectsPath, "utf8"), paths.projectsPath);
+        projects = parseProjects(fs.readFileSync(paths.projectsPath, "utf8"), paths.projectsPath);
         if (projectOf(input.source, projects) !== input.project) return { draft: null, problem: "config-changed" };
       }
+      // Issue #1317: a standing answer it cites that went stale since is no source of it: a person agrees to that answer again first, and
+      // the draft is offered again. Looks that cannot be read say nothing of it, so it is held back as any unread source is.
+      const cited = (document.standingAnswers ?? []).filter(answer => draft.sources.some(s => s.kind === "standing" && s.id === answerStandingSource(answer).id));
+      const looks = cited.some(answer => answer.sources !== undefined) ? await store.looks.read() : new Map();
+      const stands = cited.map(answer => freshnessOf(answer, looks, { now: now(), projects }).stale);
+      if (stands.includes(true)) return { draft: null, problem: "source-stale" };
+      if (stands.includes(null)) return { draft: null, problem: "source-unavailable" };
       return { draft, item: `${input.source.repo}#${input.source.target.number}`, problem: null };
     } catch { return { draft: null, problem: "source-unavailable" }; }
   };
@@ -146,7 +159,6 @@ export function makeAnswererService({ paths, env = {}, fs = nodeFs, now = Date.n
     },
     async privateDraft(runId) { return RUN_RE.test(runId ?? "") ? using(async store => (await currentDraft(store, runId)).draft, { timed: true }) : null; },
     async preview(name, params) {
-      if (name === "standing-answer-add") return planStandingAnswerAdd({ params, paths, fs, now });
       // The draft's read is the one thing here that throws when Valkey does not answer (the store's own timer, after 2
       // seconds, with an error that names no Valkey), so it is asked through `valkeyRead` (issue #987).
       if (name === "answer-draft-drop") return using(async store => planAnswerDraftDrop({ params, ...await valkeyRead(currentDraft(store, params.runId)) }), { timed: true });
@@ -154,11 +166,6 @@ export function makeAnswererService({ paths, env = {}, fs = nodeFs, now = Date.n
     },
     async apply(name, entry) {
       const params = entry.payload.params;
-      if (name === "standing-answer-add") {
-        const got = planStandingAnswerAdd({ params, paths, fs, now, adoptedAt: entry.payload.adoptedAt });
-        if (!got.plan || got.plan.afterDigest !== entry.afterDigest || got.plan.beforeDigest !== entry.beforeDigest) return { invalid: "The standing answers changed since the preview. Reload and preview again." };
-        return applyStandingAnswerAdd({ plan: got.plan, paths, fs });
-      }
       if (name === "answer-draft-drop") return using(async (store, tracked) => {
         // The read has an end of its own. The drop below has the store's (2 seconds for each command), whose error
         // cannot say whether its command was sent, so what it left is told by what the client was asked: nothing was

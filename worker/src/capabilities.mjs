@@ -38,6 +38,8 @@ export const CAP_WAIT = "w";
 /** Issue #1321: a venue this host blesses (`PI_BACKENDS`), and a label it holds. */
 export const CAP_VENUE = "b";
 export const CAP_LABEL = "l";
+/** A health target's probe (issue #1316): which hosts can measure it. Nothing is routed on it, since a measurement is no job. */
+export const CAP_PROBE = "h";
 /** Issue #1605: a login this host keeps, `a:<provider>:<id>`. An id alone, never what a person called it or whose account it is. */
 export const CAP_LOGIN = "a";
 
@@ -125,7 +127,7 @@ export const saysLogins = (raw) => [...parseCaps(raw)].some((t) => t.startsWith(
  * Sorted so the published string is stable: an unstable one would make the row differ every beat and any
  * future fingerprint over it useless.
  */
-export function capabilityTokens({ secretProfiles, waitProfiles, backends, labels, logins } = {}) {
+export function capabilityTokens({ secretProfiles, waitProfiles, backends, labels, healthProbes, logins } = {}) {
 	const out = new Set();
 	for (const name of Object.keys(secretProfiles ?? {})) {
 		const t = token(CAP_SECRET, name);
@@ -141,6 +143,10 @@ export function capabilityTokens({ secretProfiles, waitProfiles, backends, label
 	}
 	for (const name of labels ?? []) {
 		const t = labelToken(name);
+		if (t) out.add(t);
+	}
+	for (const name of Object.keys(healthProbes ?? {})) {
+		const t = token(CAP_PROBE, name);
 		if (t) out.add(t);
 	}
 	for (const login of logins ?? []) {
@@ -166,7 +172,7 @@ export function parseCaps(raw) {
 		if (at <= 0) continue;
 		const cls = part.slice(0, at);
 		const name = part.slice(at + 1);
-		if ((cls === CAP_SECRET || cls === CAP_WAIT || cls === CAP_VENUE) && PROFILE_NAME.test(name)) out.add(part);
+		if ((cls === CAP_SECRET || cls === CAP_WAIT || cls === CAP_VENUE || cls === CAP_PROBE) && PROFILE_NAME.test(name)) out.add(part);
 		else if (cls === CAP_LABEL && isRequirableLabel(name)) out.add(part);
 		else if (cls === CAP_LOGIN && LOGIN.test(name)) out.add(part);
 	}

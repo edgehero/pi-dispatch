@@ -3,6 +3,8 @@ import { inputOnlyClassifier } from "./model-status.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { parseTriggersDocument } from "./triggers.mjs";
+import { answerAsCited } from "./knowledge.mjs";
+import { commitFiles } from "./commit-files.mjs";
 import { ANSWER_ID_RE, ANSWER_RUN_RE, QUESTION_COMMENT_RE, answerApiRoot, answerConfigDigest, answerRuleConfigDigest, validAnswerSource } from "./answerer.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
@@ -64,9 +66,10 @@ export async function readAnswerPending({ queues, source, runId, budget = 500, t
 }
 
 /** A durable intent is written before enqueue. The drainer retries publication, never the parent's paid work. */
+/** `fresh(answers)` (issue #1317) is which standing answers nothing holds back (`makeKnowledgeRuntime`), and `filesOf` a commit's plain files. */
 /** `providerKeyNames` (issue #1013) is pi's variable list for a provider (`providerKeyCandidates`), which this module does
  * not import: it decides which of a rule's declared keys the draft job receives (`declaredKeyFields`). Unwired, none. */
-export function makeAnswerDraftRuntime({ store, triggersPath, enqueue, identity = async () => null, readParkedInfo = () => null, readPendingAnswer = async () => ({ unknown: true }), readApproval = async () => ({ error: "unavailable" }), providerKeyNames = () => [], resolveClassifier = () => null, now = Date.now, readFile = nodeFs.readFileSync, fs = nodeFs, log = () => {} } = {}) {
+export function makeAnswerDraftRuntime({ store, triggersPath, enqueue, identity = async () => null, readParkedInfo = () => null, readPendingAnswer = async () => ({ unknown: true }), readApproval = async () => ({ error: "unavailable" }), fresh = async (answers) => answers, filesOf = commitFiles, providerKeyNames = () => [], resolveClassifier = () => null, now = Date.now, readFile = nodeFs.readFileSync, fs = nodeFs, log = () => {} } = {}) {
 	const document = () => parseTriggersDocument(readFile(triggersPath, "utf8"), triggersPath);
 	async function publish(meta) {
 		if (meta.status !== "pending") return false;
@@ -157,8 +160,12 @@ export function makeAnswerDraftRuntime({ store, triggersPath, enqueue, identity 
 			// in the log line, never a reference.
 			const declared = declaredKeyFields(rule, [model.provider, classifier.provider], providerKeyNames);
 			if (declared.withheld.length > 0) log("declared_key_withheld", { rule: rule.id, names: declared.withheld });
+			// Issue #1317: an answer whose source changed, or whose review date passed, is no source until a person agrees to it again. Looks
+			// that cannot be read are an infrastructure retry: which answers still stand is then not known, and is not guessed.
+			let held;
+			try { held = await fresh(doc.standingAnswers ?? []); } catch { throw new Error("answer draft standing answers could not be judged"); }
 			const answerDraft = { ...ref };
-			Object.defineProperty(answerDraft, "input", { value: { version: 1, rule: { id: rule.id, categories: rule.categories, confidence: rule.confidence, mode: rule.mode, decisionModel: classifier }, source: input.source, standing: (doc.standingAnswers ?? []).filter(a => a.projects.includes(input.project) && a.repo.toLowerCase() === `${input.source.kind}:${input.source.repo}`.toLowerCase()).map(a => ({ id: a.id, title: a.title, text: a.text, revision: answerConfigDigest(a) })) } });
+			Object.defineProperty(answerDraft, "input", { value: { version: 1, rule: { id: rule.id, categories: rule.categories, confidence: rule.confidence, mode: rule.mode, decisionModel: classifier }, source: input.source, standing: held.filter(a => a.projects.includes(input.project) && a.repo?.toLowerCase() === `${input.source.kind}:${input.source.repo}`.toLowerCase()).map(a => ({ id: a.id, title: a.title, text: a.text, revision: answerConfigDigest(answerAsCited(a)) })) } });
 			Object.defineProperty(answerDraft, "configDigest", { value: input.configDigest });
 			Object.defineProperty(answerDraft, "project", { value: input.project });
 			await store.update(ref.runId, { status: "running" });
@@ -205,6 +212,16 @@ export function makeAnswerDraftRuntime({ store, triggersPath, enqueue, identity 
 				}
 				if (rule.mode !== "draft" || !rule.categories.includes(out.category) || out.confidence < rule.confidence || typeof out.answerableConfidence !== "number" || !Number.isFinite(out.answerableConfidence) || out.answerableConfidence < rule.confidence || out.answerableConfidence > 1 || !out.sources.length || typeof out.question !== "string" || typeof out.draft !== "string") throw new Error("output-invalid");
 				await store.update(ref.runId, { ...classification, answerableConfidence: out.answerableConfidence, costUsd });
+				// Issue #1317: one that went stale while the draft was written is no source of it. The console asks again before it is sent,
+				// so looks that cannot be read now cost no draft.
+				const citedStanding = (doc.standingAnswers ?? []).filter(a => out.sources.some(s => s.kind === "standing" && s.revision === answerConfigDigest(answerAsCited(a))));
+				if (citedStanding.length > 0 && (await fresh(citedStanding).catch(() => citedStanding)).length < citedStanding.length) { await store.update(ref.runId, { status: "passed", passReason: "source-unavailable", sources: [] }); return null; }
+				const citedFiles = out.sources.filter(s => s.kind === "repository");
+				if (citedFiles.length > 0) {
+					// The draft's own read-only checkout: which file each citation was, for the answer a person may adopt from it.
+					const files = await filesOf(prepared.workspace, prepared.sha).catch(() => null);
+					await store.saveCited(ref.runId, Object.fromEntries(citedFiles.filter(s => files?.has(s.name)).map(s => [s.name, files.get(s.name)]))).catch(() => {});
+				}
 				const digest = answerConfigDigest({ question: out.question, draft: out.draft, sources: out.sources });
 				if (!await store.saveDraft(ref.runId, { question: out.question, draft: out.draft, sources: out.sources, digest })) throw new Error("output-invalid");
 				return { status: "drafted" };

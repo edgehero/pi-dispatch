@@ -58,7 +58,7 @@ const LAYERS = Object.freeze([
   ["fleet", "Its sandbox", "No secret in it, and no network but its model's."],
 ]);
 /** What it is built with, exact: `console-chat-page.test.mjs` holds each to the package file that pins it. */
-export const CHAT_PINS = Object.freeze([["pi", "1.11.0", "as in every job"], ["ai", "7.1.0"], ["@ai-sdk/harness", "1.0.202"], ["@ai-sdk/harness-pi", "1.0.205"]]);
+export const CHAT_PINS = Object.freeze([["pi", "1.12.0", "as in every job"], ["ai", "7.1.0"], ["@ai-sdk/harness", "1.0.202"], ["@ai-sdk/harness-pi", "1.0.205"]]);
 /** The libraries looked at for it on 2 December 2026, and what became of each. */
 const LIBRARIES = Object.freeze([
   ["AI SDK with its pi harness", "Used. It streams, and its tools can wait for a person"],

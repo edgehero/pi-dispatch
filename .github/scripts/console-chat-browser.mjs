@@ -453,7 +453,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 			await tab.send("Page.navigate", { url: `${server.origin}/projects/billing/settings` });
 			await loaded;
 			await new Promise((resolve) => setTimeout(resolve, 300));
-			const form = await evaluate(`(() => { const box = document.querySelector('input[name="model-1"]').getBoundingClientRect(); const [a, b] = [...document.querySelectorAll(".project-layout > .stack")].map((el) => el.getBoundingClientRect()); const root = document.documentElement; return { box: Math.round(box.width), columns: b.top >= a.bottom ? 1 : 2, over: root.scrollWidth - root.clientWidth }; })()`);
+			const form = await evaluate(`(() => { const box = document.querySelector('input[name="model-1"]').getBoundingClientRect(); const [a, b] = [...document.querySelectorAll(".project-layout > .wf-stack")].map((el) => el.getBoundingClientRect()); const root = document.documentElement; return { box: Math.round(box.width), columns: b.top >= a.bottom ? 1 : 2, over: root.scrollWidth - root.clientWidth }; })()`);
 			assert.ok(form.box >= 200 && form.columns === columns && form.over <= 0, `the council's form beside the chat at ${width}: ${JSON.stringify(form)}`);
 		}
 		const seenDock = await evaluate("window.__seen");

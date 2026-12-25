@@ -3,11 +3,15 @@
  * owner's decision, 6 Dec); the pinned forge issue the flow writes is a mirror of it.
  *
  * Keys, per project id `<p>`:
- *   - `roadmap:<p>`          the roadmap, JSON `{ id, roadmap, at, writer }`;
+ *   - `roadmap:<p>`          the roadmap, JSON `{ id, roadmap, at, writer, noted }`, `noted` true once `placed` is written
+ *                            with it;
  *   - `roadmap:<p>:placed`   a hash of reference to who put that item of Now there (`placedAfter`: a person, the
- *                            roadmap's job, a job or a resident), and `_v` while the hash is kept. Its own key, written
- *                            in the compare and set's script: a writer of an earlier release leaves it alone, so an item
- *                            it moves into Now has no placer (not a person's), never every item a person's;
+ *                            roadmap's job, a job or a resident), `_v` while the hash is kept, `_id` the roadmap it was
+ *                            written with and `_b:<ref>` who had placed an item before it left Now (issue #1363, for its
+ *                            Undo). Its own key, written in the compare and set's script: a writer of an earlier release
+ *                            leaves it alone, so an item it moves into Now has no placer (not a person's), never every item
+ *                            a person's. A `noted` record whose hash is gone or of another roadmap says nobody placed
+ *                            anything: a store restored in part starts no paid work;
  *   - `roadmap:<p>:id`       its id alone, what a write compares and sets in one script;
  *   - `roadmap:<p>:proposal` the last plan not applied whole (advise mode's update, or keep mode's requests), JSON
  *                            `{ basis, roadmap, changes, requests, at, jobId }`, until a person applies or replaces it;
@@ -70,41 +74,78 @@ import { answerOf, askedNow, decidedNow, decisionDigest, decisionsOf, decisionsT
 import { roadmapId } from "./roadmap-plan.mjs";
 import { ROADMAP_ANSWERS, settledRequests } from "./roadmap-request.mjs";
 
-/** Who may be named as having put an item into Now: a person, an agent, the roadmap's own job, any job of the project, a resident. */
-export const ROADMAP_PLACERS = Object.freeze(["person", "agent", "roadmap-job", "job", "resident"]);
+/**
+ * Who may be named as having put an item into Now: a person, an agent, the roadmap's own job, any job of the project, a
+ * resident; and `unrecorded` for one that stood there before a roadmap recorded it (issue #1363).
+ */
+export const ROADMAP_PLACERS = Object.freeze(["person", "agent", "roadmap-job", "job", "resident", "unrecorded"]);
+/** The most items `placedAfter` remembers the placer of after they left Now: the newest. */
+export const ROADMAP_BEFORE_MAX = 200;
 /**
  * The placers whose word puts an item in Now for drive: a person, an operator's agent (an agent token, the fleet chat
  * among them), any job of the project and its residents (the owner's decisions of 8 Dec). Only the flow's own update,
- * whose move into Now is a request, and a writer no longer known do not.
+ * and a writer no longer known, do not; `unrecorded` does while the flow may not fill Now alone (`personsNow`).
  */
 export const ROADMAP_SAY_SO = Object.freeze(["person", "agent", "job", "resident"]);
 
+const plainMap = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : null);
+const knownPlacer = (word) => (ROADMAP_PLACERS.includes(word) ? word : "unknown");
+
 /**
- * Who put each item of `roadmap`'s Now there (issue #1254, edits by jobs and residents): `{ ref: placer }`. An item that
- * stays keeps who put it there, one that enters is the writer's (`kind`), and an item a person's own write names
- * (`touched`) becomes a person's. A record kept before this (no `placed`) was a person's in all of its Now: until then
- * only a person filled Now, a flow's move into it being a request a person applied.
+ * Who put each item of `roadmap`'s Now there (issue #1254, edits by jobs and residents), and who had placed what no longer
+ * stands there as it did: `{ placed, before }`, each `{ ref: placer }`. ONE RULE: an item that stays in Now keeps who put it
+ * there, whoever orders it (a reorder says what comes first, not that it may start), and one that enters from another lane,
+ * or from none, is the writer's (`kind`). One that stood in Now before a roadmap recorded any of this is `unrecorded`, and
+ * stays it: a later write is nobody's word for it.
+ *
+ * `back` (issue #1363) is an Undo of the items `touched` names: each that enters gets back the placer it had before the change
+ * undone (`before`), never the one who pressed Undo, so an item the flow put in Now is still the flow's after it was taken out
+ * and put back. One nobody remembers is `unknown`. `before` is forgotten as an item enters Now again, so an Undo of something
+ * older restores nothing.
+ *
+ * `lost` is a write over a roadmap whose record cannot be read, or is not the one its id names: nobody knows who put what
+ * there, nor what stood there already, so nothing in it is anybody's.
+ *
+ * `entered` is what someone's own move put in Now by this write: the items drive may start once more (`CAS_SCRIPT`). Never an
+ * Undo's, which puts back a placement that may have had its start, and never the flow's.
  */
-export function placedAfter(previous, roadmap, kind, touched = []) {
-	const before = previous && !previous.corrupt && previous.roadmap ? previous : null;
-	const was = new Set(Array.isArray(before?.roadmap?.lanes?.now) ? before.roadmap.lanes.now : []);
-	const old = before?.placed && typeof before.placed === "object" && !Array.isArray(before.placed) ? before.placed : null;
-	const out = {};
+export function placedAfter(previous, roadmap, kind, touched = [], { back = false, lost = false } = {}) {
+	const held = !lost && previous && !previous.corrupt && previous.roadmap ? previous : null;
+	const was = Array.isArray(held?.roadmap?.lanes?.now) ? held.roadmap.lanes.now.filter((ref) => typeof ref === "string") : [];
+	const old = plainMap(held?.placed);
+	const placerBefore = (ref) => (old === null ? "unrecorded" : knownPlacer(old[ref]));
+	const remembered = new Map(Object.entries(plainMap(held?.before) ?? {}));
+	const undone = new Set(back && Array.isArray(touched) ? touched : []);
+	const placed = {};
+	const entered = [];
+	// Set again at the end of the map, so the newest are the ones kept.
+	const remember = (ref, placer) => {
+		remembered.delete(ref);
+		remembered.set(ref, placer);
+	};
 	for (const ref of Array.isArray(roadmap?.lanes?.now) ? roadmap.lanes.now : []) {
 		if (typeof ref !== "string") continue;
-		if (ROADMAP_SAY_SO.includes(kind) && Array.isArray(touched) && touched.includes(ref)) out[ref] = kind;
-		else if (was.has(ref)) out[ref] = old === null ? "person" : ROADMAP_PLACERS.includes(old[ref]) ? old[ref] : "unknown";
-		else out[ref] = ROADMAP_PLACERS.includes(kind) ? kind : "unknown";
+		if (was.includes(ref)) {
+			placed[ref] = placerBefore(ref);
+			continue;
+		}
+		if (lost) placed[ref] = "unknown";
+		else if (undone.has(ref)) placed[ref] = remembered.has(ref) ? knownPlacer(remembered.get(ref)) : "unknown";
+		else {
+			placed[ref] = knownPlacer(kind);
+			if (ROADMAP_SAY_SO.includes(kind)) entered.push(ref);
+		}
+		remembered.delete(ref);
 	}
-	return out;
+	for (const ref of was) if (!Object.hasOwn(placed, ref)) remember(ref, placerBefore(ref));
+	return { placed, before: Object.fromEntries([...remembered].slice(-ROADMAP_BEFORE_MAX)), entered };
 }
 
 /** Who put `ref` into a stored roadmap's Now, or null when it is not there. */
 export function placerOf(record, ref) {
 	const held = record && !record.corrupt && record.roadmap ? record : null;
 	if (!held || !Array.isArray(held.roadmap.lanes?.now) || !held.roadmap.lanes.now.includes(ref)) return null;
-	if (!held.placed || typeof held.placed !== "object") return "person";
-	return ROADMAP_PLACERS.includes(held.placed[ref]) ? held.placed[ref] : "unknown";
+	return plainMap(held.placed) === null ? "unrecorded" : knownPlacer(held.placed[ref]);
 }
 
 /**
@@ -112,11 +153,17 @@ export function placerOf(record, ref) {
  * project or a resident (`ROADMAP_SAY_SO`), or a pin to Now. What drive may start; an item only the flow's own update put
  * there (or a writer no longer known) waits for a pin. The name is older than the owner's decision of 8 Dec, which
  * widened it past persons; it is kept, since the start's journal word (`not-a-persons`) is stored.
+ *
+ * `alone` is what the project's roadmap may change alone (`settings.alone`). While that has no `into-now`, an item that stood
+ * in Now before a roadmap recorded who put it there counts, since only a person filled Now then. With it (issue #1363), or
+ * where a caller does not say, nothing counts that no record names someone for.
  */
-export function personsNow(record, pins = {}) {
+export function personsNow(record, pins = {}, alone = null) {
 	const held = record && !record.corrupt && record.roadmap ? record : null;
 	const now = Array.isArray(held?.roadmap?.lanes?.now) ? held.roadmap.lanes.now : [];
-	return new Set(now.filter((ref) => typeof ref === "string" && (pins?.[ref] === "now" || ROADMAP_SAY_SO.includes(placerOf(held, ref)))));
+	const unrecorded = Array.isArray(alone) && !alone.includes("into-now");
+	const counts = (placer) => ROADMAP_SAY_SO.includes(placer) || (unrecorded && placer === "unrecorded");
+	return new Set(now.filter((ref) => typeof ref === "string" && (pins?.[ref] === "now" || counts(placerOf(held, ref)))));
 }
 
 /** The updates `roadmap:<p>:log` keeps. */
@@ -134,9 +181,11 @@ export const roadmapListKeys = (l) => ({ roadmap: `roadmap-list:${l}`, id: `road
 
 /**
  * KEYS: id, roadmap, log, placed, drive claims. ARGV: expected id ("" for none), new id, roadmap JSON, log row, log max,
- * then the placed hash's field and value pairs (`_v` first). An item the old placed hash held and the new one does not
- * left Now: drive's claim on it goes in the same script (roadmap-drive-start.mjs), so its next entry may start once. A
- * central list has no drive, so its write passes four keys and the claims step is skipped.
+ * the items someone's own move put in Now by this write (a JSON list, `placedAfter`'s `entered`), then the placed hash's field
+ * and value pairs (`_v` first; a field that starts with `_` names no item of Now). Drive's claim on each such item goes in the
+ * same script (roadmap-drive-start.mjs), so that move may start it once. A claim outlives everything else that takes its item
+ * out of Now or puts it back (the flow's move or drop, an issue closed and opened again, an Undo of any of them): the same
+ * placement never pays twice (issue #1363). A central list has no drive, so its write passes four keys and the step is skipped.
  */
 const CAS_SCRIPT = `
 local current = redis.call('GET', KEYS[1])
@@ -145,23 +194,32 @@ redis.call('SET', KEYS[1], ARGV[2])
 redis.call('SET', KEYS[2], ARGV[3])
 redis.call('LPUSH', KEYS[3], ARGV[4])
 redis.call('LTRIM', KEYS[3], 0, tonumber(ARGV[5]) - 1)
-local old = redis.call('HKEYS', KEYS[4])
 redis.call('DEL', KEYS[4])
-redis.call('HSET', KEYS[4], unpack(ARGV, 6))
+redis.call('HSET', KEYS[4], unpack(ARGV, 7))
 if KEYS[5] then
-  local kept = {}
-  for i = 6, #ARGV, 2 do kept[ARGV[i]] = true end
-  for _, ref in ipairs(old) do
-    if ref ~= '_v' and not kept[ref] then redis.call('HDEL', KEYS[5], ref) end
-  end
+  for _, ref in ipairs(cjson.decode(ARGV[6])) do redis.call('HDEL', KEYS[5], ref) end
 end
 return 1`;
 
-/** The placed hash as `placedAfter` reads it: `{ ref: placer }`, or null where it was never kept (`_v` absent). */
-function placedOfHash(hash) {
-	if (!hash || typeof hash !== "object" || hash._v === undefined) return null;
-	const { _v, ...placed } = hash;
-	return placed;
+const BEFORE = "_b:";
+
+/**
+ * Who placed what, as `placedAfter` reads it: `{ placed, before }`, `placed` null for a roadmap from before that was kept
+ * (no hash, and a record that does not say one was written with it). A record that does say so (`noted`) beside no hash, or
+ * beside another roadmap's, names nobody (`torn`): never every item a person's.
+ */
+function placesOf(record, hash) {
+	const kept = hash && typeof hash === "object" && hash._v !== undefined;
+	if (record.noted === true && (!kept || hash._id !== record.id)) return { placed: {}, before: {}, torn: true };
+	if (!kept) return { placed: null, before: {} };
+	const placed = {};
+	const before = {};
+	for (const [field, placer] of Object.entries(hash)) {
+		if (field === "_v" || field === "_id") continue;
+		if (field.startsWith(BEFORE)) before[field.slice(BEFORE.length)] = placer;
+		else placed[field] = placer;
+	}
+	return { placed, before };
 }
 
 const RELEASE_IF_MINE = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0`;
@@ -254,12 +312,18 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 		}
 	}
 	async function readCurrent(p) {
-		const [raw, hash] = await Promise.all([redis.get(keys(p).roadmap), redis.hgetall(keys(p).placed)]);
-		const record = parse(raw);
-		return record && !record.corrupt ? { ...record, placed: placedOfHash(hash) } : record;
+		// Two keys in one read: a write between them leaves the record of one roadmap beside the hash of another, so such a pair
+		// is read again before it is taken for a store that lost its hash.
+		for (let tries = 0; ; tries += 1) {
+			const [raw, hash] = await Promise.all([redis.get(keys(p).roadmap), redis.hgetall(keys(p).placed)]);
+			const record = parse(raw);
+			if (!record || record.corrupt) return record;
+			const { torn = false, ...places } = placesOf(record, hash);
+			if (!torn || tries >= 2) return { ...record, ...places };
+		}
 	}
 	return {
-		/** `{ id, roadmap, at, writer, placed }` (`placed` from its own hash, null where never kept), null, or `{ corrupt: true }`. */
+		/** `{ id, roadmap, at, writer, placed, before }` (the last two from their own hash, `placed` null where never kept), null, or `{ corrupt: true }`. */
 		current: readCurrent,
 		async proposal(p) {
 			return parse(await redis.get(keys(p).proposal));
@@ -278,23 +342,24 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 		 * Write `roadmap` for project `p` over the one whose id was `expectedId` (null for none): `{ outcome: "applied", id }`,
 		 * `{ outcome: "stale" }` (the stored id moved), or `{ outcome: "busy" }` (another write holds the lock). `row` is the
 		 * update's log row (its outcome, its changes counted, its writer), appended to the audit file first. Who put each
-		 * item of Now there is worked out here, under the lock, from the record it replaces (`placedAfter`); `touched` the
-		 * items a person's own write names.
+		 * item of Now there is worked out here, under the lock, from the record it replaces (`placedAfter`); `back` says the
+		 * write is an Undo, which gives the items `touched` names back the placer they had.
 		 */
-		async write(p, { roadmap, expectedId, writer, row, now, touched = [] }) {
+		async write(p, { roadmap, expectedId, writer, row, now, touched = [], back = false }) {
 			const mine = await takeLock(p);
 			if (mine === null) return { outcome: "busy" };
 			try {
 				const id = roadmapId(roadmap);
 				const at = new Date(now).toISOString();
 				const previous = await readCurrent(p);
-				const placed = placedAfter(previous && previous.id === (expectedId ?? null) ? previous : null, roadmap, writer?.kind, touched);
+				const lost = previous ? previous.corrupt === true || previous.id !== (expectedId ?? null) : (expectedId ?? null) !== null;
+				const { placed, before, entered } = placedAfter(previous, roadmap, writer?.kind, touched, { back, lost });
 				const full = { at, [field]: p, id, from: expectedId ?? null, writer, ...row };
 				audit.append(full);
-				const pairs = ["_v", "1", ...Object.entries(placed).flat()];
+				const pairs = ["_v", "1", "_id", id, ...Object.entries(placed).flat(), ...Object.entries(before).flatMap(([ref, placer]) => [`${BEFORE}${ref}`, placer])];
 				const k = keys(p);
 				const casKeys = [k.id, k.roadmap, k.log, k.placed, ...(typeof k.claims === "string" ? [k.claims] : [])];
-				const won = Number(await redis.eval(CAS_SCRIPT, casKeys.length, ...casKeys, expectedId ?? "", id, JSON.stringify({ id, roadmap, at, writer }), JSON.stringify(full), String(ROADMAP_LOG_MAX), ...pairs)) === 1;
+				const won = Number(await redis.eval(CAS_SCRIPT, casKeys.length, ...casKeys, expectedId ?? "", id, JSON.stringify({ id, roadmap, at, writer, noted: true }), JSON.stringify(full), String(ROADMAP_LOG_MAX), JSON.stringify(entered), ...pairs)) === 1;
 				if (won) return { outcome: "applied", id };
 				// The row above said what was about to apply; this one says it did not, as an allocation's `apply-failed`.
 				try {

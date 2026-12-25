@@ -1,7 +1,7 @@
 from config_controls import CONFIG_CONTROLS_CSS
 from subscription_auth import SUBSCRIPTION_AUTH_CSS, SUBSCRIPTION_REFERENCE_CSS, subscription_auth_card
 from provider_keys import PROVIDER_KEYS_CSS, provider_keys_card
-"""Configuration, package D: SecretsScreen, ConnectionsScreen, ProjectDetail on the Pulse kit. TriggerDetail and
+"""Configuration, package D: SecretsScreen and ConnectionsScreen on the Pulse kit. ProjectDetail went with #1363. TriggerDetail and
 TriggerEditor went with their pages (#1359): WorkAutomation and WorkAutomationEdit draw them.
 gen_fleet.py writes its screens at import, so its helpers are copied here, not imported."""
 from pulse import *
@@ -372,118 +372,6 @@ CO_CSS = COMMON_CSS + PROVIDER_KEYS_CSS + SUBSCRIPTION_AUTH_CSS + SUBSCRIPTION_R
 """
 
 # =====================================================================================
-# 5. PROJECT DETAIL: billing
-# =====================================================================================
-def size_chart():
-    """The chart's SVG scales its geometry, while phone axis type compensates for that scale."""
-    peaks = [1.4, 1.9, 1.2, 2.0, 1.6, 1.8, 2.3, 1.1, 1.5, 1.7, 2.1, 1.3, 1.9, 1.6, 2.2, 1.0, 1.8, 1.5, 2.0, 1.7, 1.4, 1.9, 1.6]
-    y = lambda g: 154 - g / 9.0 * 130
-    ticks = "".join(f'<line class="c2-grid0" x1="68" x2="540" y1="{y(g):.1f}" y2="{y(g):.1f}"/><text class="c2-axis" x="60" y="{y(g):.1f}" text-anchor="end" dominant-baseline="middle">{g}</text>' for g in [0, 2, 4, 6, 8])
-    dates = "".join(f'<text class="c2-axis" x="{x}" y="175" text-anchor="{anchor}">{label}</text>' for x, anchor, label in [(68,"start","09-08"),(225.333,"middle","09-18"),(382.667,"middle","09-28"),(540,"end","10-08")])
-    dots = "".join(f'<circle class="c2-pk" cx="{68 + i * 472 / (len(peaks) - 1):.1f}" cy="{y(peak):.1f}" r="4"/>' for i, peak in enumerate(peaks))
-    return f"""<p class="c2-chart-unit">GiB</p><svg class="c2-chart" viewBox="0 0 560 190" role="img" aria-label="Peak memory of the last 23 runs, 1.0 to 2.3 GiB, against a size of 8 GiB; the suggestion is 4 GiB">
-  {ticks}
-  <line class="c2-size" x1="68" x2="540" y1="{y(8):.1f}" y2="{y(8):.1f}"/>
-  <line class="c2-sugg" x1="68" x2="540" y1="{y(4):.1f}" y2="{y(4):.1f}"/>
-  {dots}{dates}
-</svg>
-<div class="keyrow"><span><i class="c2-k c2-k--pk"></i>peak of one run</span><span><i class="c2-k c2-k--size"></i>size given, 8 GiB</span><span><i class="c2-k c2-k--sugg"></i>suggestion, 4 GiB</span><span>a red dot would be an out-of-memory kill; there are none</span></div>"""
-
-def project():
-    kpis = f"""<div class="cards-3">
-  <section class="card" id="p-proj-spend" data-panel><div class="card__head"><h2>Spend this week</h2></div>
-    <div class="c2-kv"><b>$6.10</b><span>+ $2.00 held, of a $25.00 share</span></div>
-    {meterrow("Allocation share", "this week", 8.10 / 25, "$8.10", "$25.00")}</section>
-  <section class="card" id="p-proj-runs" data-panel><div class="card__head"><h2>Runs, last 24 hours</h2></div>
-    <div class="c2-kv"><b>11</b><span>8 completed, 1 refused, 1 cancelled, 1 in line</span></div>
-    <p class="c2-st tone-refused">{ic('refused', 'ic ic--sm')}<span>gh-e9a0 refused on build3: the egress proxy is not running.</span></p></section>
-  <section class="card" id="p-proj-size" data-panel><div class="card__head"><h2>Job size</h2></div>
-    <div class="c2-kv"><b>8 GiB</b><span>and 4 CPUs per job, from the project row</span></div>
-    <p class="c2-st tone-attention">{ic('attention', 'ic ic--sm')}<span>Larger than its runs use: p95 peak 2.1 GiB. A smaller size is suggested.</span></p></section>
-</div>"""
-
-    M = [("github:acme/billing", "git", "repository", "18 runs this week", "15:30 UTC"),
-         ("gitlab:acme/billing-ui", "git", "repository", "6 runs this week", "13:49 UTC")]
-    mrows = "".join(f'<li class="rowpill">{ic(i, "ic ic--sm")}<b class="code">{E(n)}</b><span>{k}</span><span class="end">{r} · last {l}</span></li>' for n, i, k, r, l in M)
-    members = f"""<ul class="rows">{mrows}</ul>
-<p class="c2-gap2 card__sub">Runs of these members record project billing when a worker picks them up; a record keeps the project it was written with.</p>
-<p class="c2-gap2 c2-st tone-attention">{ic('attention', 'ic ic--sm')}<span>Members cannot be edited while the secret bundle names billing. Change the bundle in triggers.json first.</span></p>"""
-    p_members = card("Members", members, id_="p-proj-members", sub="2 repositories")
-
-    size = f"""{size_chart()}
-<ul class="c2-list c2-gap">
-  <li class="tone-attention">{ic('attention')}<span><b>Memory: suggest 4 GiB.</b> The p95 peak is 2.1 GiB over the last 23 runs, and none reached the limit.</span></li>
-  <li class="tone-attention">{ic('attention')}<span><b>CPUs: suggest 2.</b> The median run used 0.9 cores. It was held back 4% of its time by its host's CPU ceiling, which a job's CPUs do not change.</span></li>
-</ul>
-<p class="c2-sub">The exact call</p>
-{cmd('dispatch_limit_edit {"index": 2, "memory": "4g", "cpus": 2}')}
-<div class="c2-gap2 c2-act">{btn("Preview this size", "primary", sm=False)}<span class="field__hint">Applies to scoped limits row 2, project:billing.</span></div>"""
-    p_size = card("Job size", size, id_="p-proj-sizing", sub="peak memory per run, last 30 days")
-
-    R = [("gh-e9a0", "acme/billing#260", "refused", "15:30", "not metered"), ("gh-ebd7", "acme/billing#259", "completed", "14:48", "$0.36"),
-         ("gl-9a2c", "acme/billing-ui!405", "completed", "13:49", "$0.18"), ("gh-7cdf", "acme/billing#258", "completed", "12:39", "$0.40"),
-         ("gh-4a7e", "acme/billing#290", "cancelled", "10:59", "not metered")]
-    rrows = [[(runlink(j), "id c2-first"), (f'<a class="link" href="#">{E(t)}</a>', "wide"), (badge(o), "c2-actc"), (f"{a} UTC", "when"), (c, "num")] for j, t, o, a, c in R]
-    p_runs = card("Recent runs", table([("Run", ""), ("Target", ""), ("Outcome", ""), ("Ended", ""), ("Cost", "num")], rrows, caption="Recent runs of billing", stack=True)
-                  + '<p class="tbl-foot"><a class="link" href="#">All 11 in Runs, filtered to billing</a></p>', id_="p-proj-recent", flush=True, sub="last 24 hours")
-
-    alloc = f"""{facts([("Weight", "3 of 7 <span class=\"muted\">(web 2, api 1, ops 1)</span>"), ("Floor", "$10.00 a week"),
-                     ("Share", "$25.00 of the $100.00 weekly envelope"), ("Plan", f'{code("3f9a1c…")} by portfolio-job, applied Mon 06:04 UTC, until Mon 12 Oct'),
-                     ("Refused by the split", "none this week")], 1)}
-<p class="c2-gap2"><a class="link" href="#">Open the budget split</a></p>"""
-    p_alloc = card("Allocation", alloc, id_="p-proj-alloc")
-
-    lim = f"""{facts([("Row 2", f'{code("project:billing")} 8 GiB memory, 4 CPUs'), ("Jobs a day", '<span class="muted">no cap on this project</span>'),
-                     ("At once", '<span class="muted">not set; one job per folder always</span>')], 1)}
-<p class="c2-gap2"><a class="link" href="#">Open scoped limits</a></p>"""
-    p_lim = card("Limits", lim, id_="p-proj-limits")
-
-    bund = f"""{facts([("Bundle", f'{code("billing")} via {code("vault-bundle")} <span class="muted">(dotenv)</span>'),
-                      ("Last received", f'<span class="c2-names">{code("STRIPE_KEY")}{code("DB_URL")}{code("SENTRY_DSN")}</span>'),
-                      ("Opted out", "trigger 4"), ("Fork reviews", "no")], 1)}
-<p class="c2-gap2"><a class="link" href="#">Open secrets</a></p>"""
-    p_bund = card("Secret bundle", bund, id_="p-proj-bundle", sub="names only")
-
-    trg = f"""<ul class="rows">
-  <li class="rowpill">{ic('comment', 'ic ic--sm')}<b>3</b><span>comment {code('"@pi"')} → fix</span><span class="end">9 runs</span></li>
-  <li class="rowpill">{ic('pr', 'ic ic--sm')}<b>4</b><span>pull request on gitlab → review</span><span class="end">2 runs</span></li>
-</ul>"""
-    p_trg = card("Triggers that ran here", trg, id_="p-proj-triggers", sub="last 24 hours")
-
-    delete = f"""<p class="muted">Delete project billing: refused while scoped limits row 2 ({code('project:billing')}), the secret bundle {code('billing')} or an envelope floor names it. Remove those first.</p>
-<div class="c2-gap2 c2-act"><button class="btn btn--danger" type="button" aria-disabled="true">Delete billing</button></div>"""
-    p_del = card("Delete", delete, id_="p-proj-delete")
-
-    inner = kpis + f'<div class="cols"><div class="stack">{p_members}{p_size}{p_runs}</div><div class="stack">{p_alloc}{p_lim}{p_bund}{p_trg}{p_del}</div></div>'
-    title = 'billing'
-    sub = f'<span class="c2-lead">{tag("billing")}<span class="muted">2 members · id</span><span class="code">billing</span><span class="muted">in</span><span class="code">…/deploy/projects.json</span></span>'
-    return shell("Projects", section_tabs("Project views", PROJECT_TABS, "Settings") + inner, title, sub=sub, end=btn("Open in Runs", "", "runs", sm=False), back="Projects")
-
-PR_CSS = COMMON_CSS + """
-#p-proj-members .rowpill { min-width: 0; flex-wrap: wrap; }
-#p-proj-members .rowpill .end { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 1100px) { .cols { grid-template-columns: minmax(0, 1fr); } }
-@media (min-width: 761px) and (max-width: 900px) { .cards-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cards-3 > :last-child { grid-column: 1 / -1; } }
-.c2-chart-unit { color: var(--ink-muted); font-size: 11px; line-height: 14px; margin-top: var(--space-2); }
-.c2-chart { display: block; width: 100%; height: auto; min-height: 150px; overflow: visible; margin-top: 0; }
-.c2-axis { fill: var(--ink-muted); font-family: var(--font-sans); font-size: 11px; }
-@media (max-width: 760px) { .c2-axis { font-size: calc(34px - 3vw); } .c2-chart { min-height: 120px; } }
-.c2-grid0 { stroke: var(--line); }
-.c2-size { stroke: var(--ink-muted); stroke-width: 2; }
-.c2-sugg { stroke: var(--attention); stroke-width: 2; stroke-dasharray: 6 5; }
-.c2-pk { fill: var(--running); }
-.c2-ct { font-size: 11px; font-weight: 650; fill: var(--ink-muted); }
-.c2-ct--s { fill: var(--attention-ink); }
-.c2-k { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--ink-muted); }
-.c2-k--pk { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--running); }
-.c2-k--sugg { border-top: 2px dashed var(--attention); }
-.cards-3 .card .c2-kv { margin-bottom: var(--space-3); }
-.cards-3 .card .c2-st { font-weight: 550; }
-#p-proj-members .rowpill .end { font-size: 12px; }
-@media (max-width: 760px) { #p-proj-members .rowpill { flex-wrap: wrap; padding: 8px 12px; border-radius: var(--radius-md); } #p-proj-members .rowpill .end { margin-left: 26px; } }
-"""
-
-# =====================================================================================
 # write
 # =====================================================================================
 if __name__ == "__main__":
@@ -491,8 +379,6 @@ if __name__ == "__main__":
           "Secrets", secrets(), SE_CSS)
     write("ConnectionsScreen", card_marker("Configuration", 1710, 1440, "Forges, egress per host, model endpoints, MCP servers, notifications, the deployment environment and staged packages"),
           "Connections", connections(), CO_CSS)
-    write("ProjectDetail", card_marker("Configuration", 2160, 1440, "One project: spend against its share, members with an edit preview, the size suggestion and its exact call, allocation, limits, bundle"),
-          "billing", project(), PR_CSS)
 
 README = {
 "SecretsScreen": """Secret profiles and project bundles as names and states, never values: where each is declared, whether its resolver may run, who uses it, when it last resolved, and which hosts can serve it.
@@ -569,47 +455,7 @@ Viewers read status and provider guides without mutation controls. A read-only o
 **Fixture note.**
 - **From the fixture:** build3's missing proxy, gh-e9a0, the linear MCP server, and the forges named by triggers 1 to 7.
 - **Sample:** the receiver port, the allowlist hosts, the model endpoints and mini2's broken copy, the docs and dispatch-notes servers, the two staged packages, the hook path. Receiver observations, hook history and endpoint occupancy are sample display evidence.
-- **Known repo gaps:** there is no notification setting beyond the hook.""",
-
-"ProjectDetail": """One project on its own page: what it spent against its share, its members, its job size against what its runs use, and the rows that govern it.
-
-**How a person uses it.**
-- **Big numbers.** Three cards answer the first questions:
-  - this week's spend against the allocation share;
-  - the last 24 hours of runs, with the worst one named;
-  - the job size, flagged when the runs use far less.
-- **Members.** Each member repository or folder, with its runs and last run. Editing an unbound project previews the projects file as a diff; joining counts from the next pickup, leaving widens what it may spend, and written records keep their project. Billing has a bundle, so its planner's refusal appears before any press and no edit form is drawn.
-- **Job size.** Each run's peak memory as a dot against the size given (solid) and the suggestion (dashed); an out-of-memory kill would be a red dot. Visible GiB units and numeric/date axes keep readable screen-sized type on a phone as the SVG scales. Under the chart:
-  - the memory and CPU verdicts in words;
-  - the exact `dispatch_limit_edit` call, with Copy;
-  - Preview this size, which goes through the normal confirm.
-- **Recent runs.** The last five runs of the project, linked to Runs filtered to it.
-- **Side.**
-  - Allocation: weight, floor, share and the plan in force.
-  - Limits: its scoped rows.
-  - Secret bundle: variable names only.
-  - The triggers that ran here.
-  - Delete, which shows the planner's refusal while a limits row, bundle or envelope floor names the project, otherwise a red confirmed action.
-
-A viewer sees the numbers, chart and facts, with no forms or Delete.
-
-**Panels.** `p-proj-spend`, `p-proj-runs`, `p-proj-size`, `p-proj-members`, `p-proj-sizing`, `p-proj-recent`, `p-proj-alloc`, `p-proj-limits`, `p-proj-bundle`, `p-proj-triggers`, `p-proj-delete`.
-
-**The server provides.**
-- The project's members and runs.
-- Spend and held amounts for the window, and the allocation share, weight, floor and plan.
-- The scoped-limit rows that name it.
-- Per-run peak memory and OOM kills for the last 30 days (at most 50), the size suggestion with its reason and call, and the CPU-ceiling figure.
-- The bundle facts, and the reasons a delete would be refused.
-
-**Why it works this way.**
-- **Members.** Runs of a member record the project when a worker picks them up, and a record keeps the project it was written with.
-- **Sizes are advisory.** Peaks are measured inside the jobs, and nothing changes until a person confirms the call.
-- **Triggers.** Forge triggers fire on any member that sends events. A cron trigger runs here when its folder is a member.
-
-**Fixture note.**
-- **From the fixture:** the billing members, scoped limits row 2 (8 GiB, 4 CPUs) and the runs gh-e9a0, gh-ebd7, gl-9a2c, gh-7cdf and gh-4a7e.
-- **Sample:** the spend and share, the weights and plan, the peaks and suggestion, the bundle, and the run counts per member. An unbound project provides the member edit and confirmed preview; billing's bundle refuses that edit.""",
+- **Known repo gaps:** there is no notification setting beyond the hook."""
 }
 
 if __name__ == "__main__":

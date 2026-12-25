@@ -97,11 +97,12 @@ test("a plan call's notional bound and settlement equal its google twin's price 
 	const bound = notionalCallBound("streamSimple", plan, context(), options, twin, {});
 	assert.ok(Number.isFinite(bound) && bound > 0);
 	assert.equal(bound, callCostBound("streamSimple", google, context(), options, {}));
-	// The plan's own output limit decides where it differs from the twin's: gemini-4-carbon answers up to 65536 tokens on
-	// the plan and 32768 on the Gemini API, and a call with no cap of its own is bounded at the plan's.
+	// The plan's own output limit decides where it differs from the twin's, and a call with no cap of its own is bounded at the
+	// plan's. The catalog had gemini-4-carbon at 65536 on the plan and 32768 on the Gemini API up to pi 1.11.0, and has both at 65536
+	// since 1.12.0, so the API's half is set back here.
 	const carbon = runtime.getModels(PLAN).find((model) => model.id === "gemini-4-carbon");
-	const googleCarbon = runtime.getModels("google").find((model) => model.id === "gemini-4-carbon");
-	assert.ok(carbon.maxTokens > googleCarbon.maxTokens, "the pin still has the two limits apart");
+	const googleCarbon = { ...runtime.getModels("google").find((model) => model.id === "gemini-4-carbon"), maxTokens: 32_768 };
+	assert.equal(carbon.maxTokens, 65_536, "the plan's own limit at the pin");
 	const uncapped = notionalCallBound("streamSimple", carbon, context(), {}, notionalTwinEntry(prices, PLAN, "gemini-4-carbon"), {});
 	assert.equal(uncapped, callCostBound("streamSimple", { ...googleCarbon, maxTokens: carbon.maxTokens }, context(), {}, {}));
 	assert.ok(uncapped > callCostBound("streamSimple", googleCarbon, context(), {}, {}));

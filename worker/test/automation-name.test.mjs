@@ -33,6 +33,7 @@ test("a name is one line of 1 to 60 characters a reader counts, with nothing in 
 		["secret-canary​", /holds /],
 		["secret-canary‮", /holds /],
 		["secret-canary\u0007", /holds /],
+		["secret-canary\ufffe", /holds a character nobody sees \(U\+FFFE\)/],
 	]) {
 		assert.match(automationNameProblem(bad), why);
 		assert.throws(() => load({ name: bad, ...LABEL }), (e) => {

@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { readProjectView, projectHolds, projectWindowStart, projectSizeAction, projectViewForAgent, readProjectFleetRuns } from "../src/project-view.mjs";
+import { readProjectView, projectHolds, projectWindowStart, projectSizeAction, projectViewForAgent, readProjectFleetRuns, readProjectsSpend } from "../src/project-view.mjs";
+import { paidTables } from "../src/spend-data.mjs";
 import { planProjectEdit, planProjectDelete, planLimitEdit } from "../src/write-plans.mjs";
 import { readTriggers, writeProjects, envelopeRefusal } from "../src/read-model.mjs";
-import { projectMembers, projectDelete, projectBundle, projectTriggers } from "../src/console/panels/project.mjs";
+import { projectMembers, projectDelete, projectBundle, projectRunsHere } from "../src/console/panels/project-settings.mjs";
 import { LOADED_SAMPLES } from "./helpers/loaded-samples.mjs";
 
 const NOW = Date.parse("2026-10-30T12:00:00Z");
@@ -38,7 +39,7 @@ test("the list of triggers that ran here says it could not be told from a file i
   fs.writeFileSync(fine, JSON.stringify({ triggers: [] }));
   const said = async (triggersPath) => {
     const projectView = await readProjectView(input({ reads: { triggers: () => readTriggers({ triggersPath }) } }));
-    return String(projectTriggers({ role: "operator", data: { projectView } }));
+    return String(projectRunsHere({ role: "operator", data: { projectView } }));
   };
   // One word per case (issue #988): one umbrella, "could not be loaded", said all three.
   const UNKNOWN = (word) => `The triggers file ${word}, so which triggers ran here is unknown.`;
@@ -52,7 +53,7 @@ test("the list of triggers that ran here says it could not be told from a file i
   }
   const page = await said(fine);
   assert.ok(page.includes(NONE) && !page.includes("is unknown") && !page.includes(ABSENT), "a file it read, holding no such trigger");
-  assert.ok(String(projectTriggers({ role: "operator", data: { projectView: { state: "ready", triggers: [] } } })).includes(UNKNOWN("could not be read")), "a view that does not say it read the file claims no run of none");
+  assert.ok(String(projectRunsHere({ role: "operator", data: { projectView: { state: "ready", id: "billing", runs24h: { total: 0, counts: {}, inLine: 0, worst: null }, triggers: [] } } })).includes(UNKNOWN("could not be read")), "a view that does not say it read the file claims no run of none");
 });
 
 test("project holds use exact UTC enforcement windows, not today's holds for a weekly or monthly envelope", () => {
@@ -91,6 +92,32 @@ test("spend splits the allocation ledger's held-inclusive amount exactly once", 
   assert.equal(view.spend.shareMicros, 25_000_000);
 });
 
+test("every project's spend at once is what its own page reads, over the runs of two machines, a mirror that did not answer and one cut short (#1363)", async () => {
+  const other = { id: "other", members: ["github:acme/other"] };
+  const mine = [record("gh-mine", { host: "mini1" })];
+  const theirs = record("gh-theirs", { host: "mini2", project: "other", tokens: { cost: 12, metered: true } });
+  const pages = (runs, over = {}) => ({ runsPage: async () => ({ runs, next: null, mirror: "ok", ...over }) });
+  // A mirror with more runs than are read: four full pages that end a day back, or before the week began.
+  const long = (days, mirror = "ok") => { let n = 0; return { runsPage: async () => { n += 1; return { runs: n === 1 ? [...mine, theirs] : [], next: NOW - n * days * DAY / 4, mirror }; } }; };
+  const cases = [
+    [() => pages([...mine, theirs]), [12_000_000, false], [250_000, false]],
+    [() => pages(mine, { mirror: "unreachable (timeout)" }), [0, true], [250_000, true]],
+    [() => pages([...mine, theirs], { truncated: true, next: NOW - 60_000 }), [12_000_000, true], [250_000, true]],
+    [() => long(1), [12_000_000, true], [250_000, true]],
+    [() => long(8), [12_000_000, false], [250_000, false]],
+    // One machine has no mirror: its own files, read whole, are every run there is.
+    [() => long(1, "off"), [12_000_000, false], [250_000, false]],
+  ];
+  for (const [fleet, theirsWant, mineWant] of cases) {
+    const at = (id) => input({ id, reads: { projects: () => ({ projects: [project, other] }), scan: () => mine, fleetRuns: undefined }, fleet: fleet() });
+    const { reads: { fleetRuns, projects, limits, triggers, settings, sizing, edit, delete: remove, ...reads }, id, ...rest } = at("billing");
+    const got = await readProjectsSpend({ ids: ["billing", "other"], ...rest, reads });
+    const own = async (id) => { const { reads: { fleetRuns: _, ...own }, ...more } = at(id); return (await readProjectView({ ...more, reads: own })).spend; };
+    assert.deepEqual(got.projects, { billing: await own("billing"), other: await own("other") });
+    assert.deepEqual([[got.projects.other.settledMicros, got.projects.other.floor], [got.projects.billing.settledMicros, got.projects.billing.floor]], [theirsWant, mineWant]);
+  }
+});
+
 test("allocation counters remain known when host holds are partial, settled is then unknown", async () => {
   const view = await readProjectView(input({ paths: { envelopeFile: "/op/envelope.json" }, snapshot: { hostBudgets: [{ name: "old" }] }, reads: { allocation: () => ({ window: "month", spend: { projects: { billing: 9_000_000 } } }) } }));
   assert.equal(view.spend.usedMicros, 9_000_000);
@@ -103,6 +130,24 @@ test("without envelope spend uses retained prices and states that no share exist
   assert.equal(view.spend.envelope, false);
   assert.equal(view.spend.settledMicros, 250_000);
   assert.equal(view.spend.shareMicros, null);
+});
+
+test("without an envelope a project paid what Spend's By project says of the same runs, and what a plan carried stands apart (#1361)", async () => {
+  const PLAN = [{ id: "team", vendor: "Acme", provider: "sub", models: ["*"], price: { amount: 90, currency: "USD", per: "month" } }];
+  const call = (provider, cost) => ({ provider, model: "m", calls: 1, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, total: 2, cost });
+  const runs = [
+    record("gh-billed", { tokens: { cost: 1.5, metered: true } }),
+    record("gh-settled", { tokens: { cost: 1, metered: true }, dollars: { settledMicros: 1_100_000, reservedMicros: 2_000_000, basis: "metered" } }),
+    record("gh-half", { tokens: { cost: 5, metered: true }, usage: { models: [call("anthropic", 2), call("sub", 3)] } }),
+    record("gh-plan", { tokens: { cost: 4, metered: true }, usage: { models: [call("sub", 4)] } }),
+  ];
+  const pricing = { reprice: () => null, getPricedModel: () => null, isZeroRated: () => false, piAiVersion: () => null };
+  const view = await readProjectView(input({ pricing, reads: { scan: () => runs, subscriptions: () => ({ subscriptions: PLAN }) } }));
+  const [own] = paidTables(runs, { subscriptions: PLAN, pricing }).project;
+  assert.deepEqual([view.spend.settledMicros, view.spend.planListMicros, view.spend.floor], [own.paidMicros, own.planListMicros, own.paidFloor]);
+  assert.deepEqual([own.paidMicros, own.planListMicros], [4_600_000, 7_000_000]);
+  const of = (id) => view.recent.find((r) => r.jobId === id);
+  assert.deepEqual([of("gh-plan").micros, of("gh-plan").planListMicros, of("gh-half").micros, of("gh-billed").planListMicros], [0, 4_000_000, 2_000_000, null]);
 });
 
 test("history stays with the recorded project while a current member's own activity stays a separate count", async () => {
@@ -119,7 +164,7 @@ test("a member with no runs this week still links its newest retained run from b
   assert.equal(got.members[0].last.jobId, "gh-last-week");
   assert.equal(got.members[0].last.at, lastAt);
   const markup = String(projectMembers({ role: "viewer", data: { projectView: got } }));
-  assert.match(markup, /0 runs this week/);
+  assert.match(markup, /<td class="num">0<\/td>/);
   assert.match(markup, /href="\/run\?id=gh-last-week"/);
   assert.match(markup, /datetime="2026-10-24T12:00:00.000Z"/);
   assert.doesNotMatch(markup, /no run in view/);
@@ -333,7 +378,7 @@ test("typed preflights name the actual bundle, scoped row or envelope floor with
     assert.doesNotMatch(actual.deleteRefusal, /rejected:|dispatch_|floorsUsd|Nothing was written|PRIVATE_REFERENCE|\/private\/|\/tmp\//);
     const ctx = { role: "operator", readOnly: false, data: { projectView: actual } };
     const blocked = String(projectDelete(ctx));
-    assert.match(blocked, /class="proj-refusal".*href="#i-attention".*Delete project billing/s);
+    assert.match(blocked, /class="wf-say tone-attention".*href="#i-attention".*Delete project billing/s);
     assert.match(blocked, /<button[^>]*disabled aria-disabled="true">Delete billing<\/button>/);
     assert.doesNotMatch(blocked, /data-action="project-delete"/);
     assert.doesNotMatch(String(projectDelete({ ...ctx, readOnly: true })), /<button|aria-disabled/);
@@ -341,8 +386,8 @@ test("typed preflights name the actual bundle, scoped row or envelope floor with
     if (kind === "bundle") {
       assert.equal(planProjectEdit({ params: { id: "billing", members: ["github:acme/other"] }, paths, env }).blocker.kind, "bundle");
       assert.match(actual.editRefusal, /secret bundle payments names billing/);
-      assert.doesNotMatch(String(projectMembers(ctx)), /data-action="project-edit"/);
-      assert.match(String(projectMembers(ctx)), /class="proj-refusal".*href="#i-attention".*Members cannot be edited/s);
+      assert.doesNotMatch(String(projectMembers(ctx)), /name="members"/);
+      assert.match(String(projectMembers(ctx)), /class="wf-say tone-attention".*href="#i-attention".*Members cannot be edited/s);
     }
   }
 });

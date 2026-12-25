@@ -40,7 +40,7 @@ import { sanitizeJobId } from "../src/run-history.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #643: the live transcript publisher. The mapping and the constants need nothing; the stream itself is tested
-// against a real Valkey (database 14, flushed first), with a fake transcript writer appending pi-shaped lines to a
+// against a real Valkey (database 14, this file's keys cleared first), with a fake transcript writer appending pi-shaped lines to a
 // temp file the way the pinned pi does (one JSON object per line, header first).
 
 const AT = "2026-10-16T10:00:00.000Z";
@@ -98,7 +98,9 @@ async function client() {
 	url.pathname = "/14";
 	redis = makeRedisClient(url.toString());
 	redis.on("error", () => {});
-	await redis.flushdb();
+	// What this file kept there before, and nothing else: other files' keys are in this database too.
+	const keys = (await Promise.all(["live", "progress", "steps", "checkpoint"].map((what) => redis.keys(`run:${what}:*`)))).flat();
+	if (keys.length > 0) await redis.del(...keys);
 	return redis;
 }
 test.after(async () => {

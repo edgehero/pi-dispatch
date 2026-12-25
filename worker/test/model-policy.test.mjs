@@ -269,7 +269,7 @@ const skewFile = (run) => ({ readFileSync: () => JSON.stringify({ ...(run.auxili
 const arrived = (extra = {}) => ({ trigger: { matched: { index: 0, type: "label" } }, kind: "github", flow: "fix", ...extra });
 
 test("the skew check refuses a job whose AUTHORED trigger lists models it arrived without, and reads one row per field", async () => {
-	assert.deepEqual(AUTHORED_NARROWING_FIELDS.map((row) => row.key), ["secretFiles", "mayMerge", "privateEndpoints", "models", "fallbackModels", "auxiliaryModels", "modelSelection", "maxCostUsd", "maxSubscriptionUsd", "mcp", "awaitInput", "progress", "statusComment", "recover", "steer", "excludeExtensions", "excludeExtensionTools", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes"], "a new narrowing field is one row here");
+	assert.deepEqual(AUTHORED_NARROWING_FIELDS.map((row) => row.key), ["secretFiles", "mayMerge", "privateEndpoints", "models", "fallbackModels", "auxiliaryModels", "modelSelection", "maxCostUsd", "maxSubscriptionUsd", "mcp", "awaitInput", "progress", "statusComment", "proposeViews", "recover", "steer", "excludeExtensions", "excludeExtensionTools", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes"], "a new narrowing field is one row here");
 	const check = makeCheckWaitSkew({ triggersPath: "/t.json", fs: skewFile({ models: ["openai/gpt-x"] }) });
 	assert.deepEqual(await check(arrived()), { skewed: true, field: "models" }, "a stale receiver dropped the list");
 	assert.deepEqual(await check(arrived({ models: null })), { skewed: true, field: "models" }, "null is absent");
@@ -294,7 +294,7 @@ test("the skew check refuses a job whose AUTHORED trigger arms run.awaitInput it
 });
 
 test("the skew check refuses a job whose AUTHORED trigger arms run.progress or run.statusComment it arrived without (#644)", async () => {
-	for (const key of ["progress", "statusComment"]) {
+	for (const key of ["progress", "statusComment", "proposeViews"]) {
 		const check = makeCheckWaitSkew({ triggersPath: "/t.json", fs: skewFile({ [key]: true }) });
 		assert.deepEqual(await check(arrived()), { skewed: true, field: key }, `a stale receiver dropped ${key}`);
 		assert.deepEqual(await check(arrived({ [key]: true })), { ok: true });

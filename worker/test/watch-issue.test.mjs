@@ -25,6 +25,10 @@ function fakeRedis() {
 				if ((sorted.get(keys[1])?.size ?? 0) >= argv[0]) return JSON.stringify({ capped: true });
 				values.set(keys[0], argv[3]); await redis.zadd(keys[1], argv[1], argv[2]); return JSON.stringify({ owner: true, mapping: JSON.parse(argv[3]) });
 			}
+			if (script.startsWith("-- watch-issue-again")) {
+				if (values.get(keys[0]) !== argv[0]) return 0;
+				values.set(keys[0], argv[1]); return 1;
+			}
 			if (script.startsWith("-- watch-issue-close-claim")) {
 				if (values.get(keys[0]) !== argv[0] || values.get(keys[1]) !== argv[1] || values.has(keys[2])) return 0;
 				values.set(keys[2], argv[2]); return 1;
@@ -134,4 +138,67 @@ test("the close policy asks the rules that are on, and names those that are off 
 	assert.deepEqual([await policy.canClose(mapping), policy.resting()], [false, ["errors"]]);
 	doc = { ...doc, triggers: [] };
 	assert.deepEqual([await policy.canClose(mapping), policy.resting()], [false, []]);
+});
+
+const HOUR = 3_600_000;
+/** A forge whose creates and searches the test steers, over the fake Valkey: `made` is what it really holds. */
+function steered() {
+	const { redis, values } = fakeRedis();
+	const w = { values, clock: 1_000_000_000_000, made: [], tries: 0, create: "ok", search: "ok", asked: [] };
+	const adapter = {
+		async createIssue({ body }) { w.tries += 1; if (w.create === "refused") throw new Error("502"); w.made.push({ id: w.made.length + 1, body }); if (w.create === "lost") throw new Error("no answer"); return { id: w.made.length }; },
+		async findIssue({ marker, since }) { w.asked.push(since); if (w.search === "failed") throw new Error("502"); return w.search === "lags" ? null : w.made.find((i) => i.body.includes(marker)) ?? null; },
+		async updateIssue() {},
+	};
+	const publisher = () => makeWatchIssuePublisher({ redis, adapter, now: () => w.clock });
+	w.publish = () => publisher()(input()).then((r) => r.status, () => "threw");
+	w.publisher = publisher;
+	return w;
+}
+test("a create the forge refused is tried again once an hour has passed and a search found nothing", async () => {
+	const w = steered(); w.create = "refused";
+	assert.equal(await w.publish(), "threw");
+	w.create = "ok"; w.clock += HOUR - 1;
+	assert.deepEqual([await w.publish(), w.tries], ["uncertain", 1], "a late issue is better than two");
+	w.clock += 1; w.create = "refused";
+	assert.deepEqual([await w.publish(), w.tries], ["threw", 2]);
+	w.create = "ok"; w.clock += HOUR - 1;
+	assert.deepEqual([await w.publish(), w.tries], ["uncertain", 2], "each attempt has its own hour");
+	w.clock += 1;
+	assert.deepEqual([await w.publish(), w.made.length, await w.publish()], ["created", 1, "updated"]);
+	assert.ok(w.asked.every((since) => since === 1_000_000_000_000 - 86_400_000), "searched from a day before the first attempt");
+});
+test("a create that succeeded and whose answer was lost is found and never repeated, also when the search lags", async () => {
+	const w = steered(); w.create = "lost";
+	assert.equal(await w.publish(), "threw");
+	w.create = "ok"; w.search = "lags";
+	for (let i = 0; i < 59; i += 1) { w.clock += 60_000; assert.equal(await w.publish(), "uncertain"); }
+	w.search = "ok"; w.clock += 24 * HOUR;
+	assert.deepEqual([await w.publish(), w.tries, w.made.length], ["updated", 1, 1]);
+});
+test("a search that failed is not a search that found nothing, however long ago the attempt was", async () => {
+	const w = steered(); w.create = "lost";
+	await w.publish(); w.create = "ok"; w.search = "failed";
+	for (let i = 0; i < 10; i += 1) { w.clock += 24 * HOUR; assert.equal(await w.publish(), "threw"); }
+	assert.equal(w.tries, 1);
+	w.search = "ok"; assert.deepEqual([await w.publish(), w.made.length], ["updated", 1]);
+});
+test("of ten workers that find nothing at once, one creates", async () => {
+	const w = steered(); w.create = "refused"; await w.publish();
+	w.create = "ok"; w.clock += 2 * HOUR; w.search = "lags";
+	const said = await Promise.all(Array.from({ length: 10 }, () => w.publish()));
+	assert.deepEqual([w.made.length, said.filter((s) => s === "created").length], [1, 1]);
+});
+test("an attempt with no time, an earlier release's, or one from a clock ahead of this one waits its hour from now", async () => {
+	for (const askedAt of [undefined, 9_000_000_000_000]) {
+		const w = steered(); w.create = "refused"; await w.publish(); w.create = "ok";
+		const [key] = [...w.values.keys()].filter((k) => /^watch:issue:[a-f0-9]{64}$/.test(k));
+		const { askedAt: _at, firstAskedAt: _first, ...old } = JSON.parse(w.values.get(key));
+		w.values.set(key, JSON.stringify({ ...old, ...(askedAt && { askedAt }) }));
+		w.clock += 5 * HOUR;
+		assert.equal(await w.publish(), "uncertain");
+		assert.equal(w.asked.at(-1), undefined, "with no first attempt known, everything is searched");
+		w.clock += HOUR;
+		assert.deepEqual([await w.publish(), w.made.length], ["created", 1]);
+	}
 });

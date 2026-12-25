@@ -32,7 +32,7 @@ const ROLES = ["viewer", "operator"];
 /** Page `name` drawn for `role` over `data` (empty by default: every panel says what it could not read). */
 async function draw(name, { role = "operator", data = {}, readOnly = false, theme = null, sessionName = role === "operator" ? "ops" : "watcher", flash = null, maxStreams = 4, slot = undefined, query = null, restart = undefined } = {}) {
   // Issue #1259: a page whose path carries its subject is drawn with one, as its address always gives it.
-  const SAMPLE = { task: "item=github%3Aacme%2Fapi%23131", run: "id=gh-1", resident: "name=triage", "resident-messages": "name=triage", "resident-history": "name=triage", "resident-edit": "name=triage", artifact: "id=gh-1&name=a.html", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=billing", "project-home": "id=billing", "project-runs": "id=billing", "project-roadmap": "id=billing", "project-roadmap-update": "id=billing", "project-roadmap-item": "id=billing&item=github%3Aacme%2Fbilling%2344", "project-skills": "id=billing", council: "id=billing", starter: "name=dev-team" };
+  const SAMPLE = { task: "item=github%3Aacme%2Fapi%23131", run: "id=gh-1", resident: "name=triage", "resident-messages": "name=triage", "resident-history": "name=triage", "resident-edit": "name=triage", artifact: "id=gh-1&name=a.html", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=billing", "project-home": "id=billing", "project-runs": "id=billing", "project-roadmap": "id=billing", "project-roadmap-update": "id=billing", "project-roadmap-item": "id=billing&item=github%3Aacme%2Fbilling%2344", "project-skills": "id=billing", "project-knowledge": "id=billing", "project-views": "id=billing", council: "id=billing", starter: "name=dev-team" };
   const q = query ?? parsePageQuery(name, SAMPLE[name] ?? "").query;
   const out = await renderPage(name, { query: q, session: { name: sessionName, role }, data: { now: 0, env: {}, ...data }, readOnly, theme, flash, maxStreams, slot, ...(restart === undefined ? {} : { restart }) });
   return { status: out.status, html: String(out.html) };
@@ -203,10 +203,12 @@ test("the head and the crumbs: the page's title, its section and System above it
   assert.match(run, /<div class="wf-head__lead"><div id="p-wr-title" data-panel><h1>gh-1<\/h1><\/div><div class="wf-sub">/);
   // Issue #1259: Settings' pages go back to Settings, a project's pages to every project, a resident's to Automations.
   for (const name of ["secrets", "connections", "updates", "devices", "audit"]) assert.ok(crumbs((await draw(name)).html).startsWith(`<span>System</span>${sep}<a href="/settings">Settings</a>${sep}<span aria-current="page">`), `${name} returns to Settings`);
-  for (const name of ["project", "project-home", "project-runs"]) assert.ok(crumbs((await draw(name)).html).startsWith(`<a href="/projects">Projects</a>${sep}<span aria-current="page">`), `${name} returns to Projects`);
+  for (const name of ["project-home", "project-runs"]) assert.ok(crumbs((await draw(name)).html).startsWith(`<a href="/projects">Projects</a>${sep}<span aria-current="page">`), `${name} returns to Projects`);
   // Issue #1363: a project's roadmap is a page of the project, as the WorkRoadmap card's crumbs say it.
   assert.ok(crumbs((await draw("project-roadmap")).html).startsWith(`<a href="/projects">Projects</a>${sep}<a href="/projects/`), "project-roadmap returns to Projects, then to its project");
   assert.ok(crumbs((await draw("project-roadmap")).html).endsWith(`${sep}<span aria-current="page">Roadmap</span>`), "and names the Roadmap last");
+  // Issue #1363: and so are its settings, as the WorkProjectSettings card's crumbs say it.
+  assert.equal(crumbs((await draw("project")).html), `<a href="/projects">Projects</a>${sep}<a href="/projects/billing">billing</a>${sep}<span aria-current="page">Settings</span>`);
   // Issue #1355: the Skills page is a page of the project's own, so its crumbs go back through the project.
   assert.equal(crumbs((await draw("task")).html), `<a href="/tasks">Tasks</a>${sep}<span aria-current="page">api#131</span>`, "a task by its reference, whatever its title");
   assert.equal(crumbs((await draw("project-skills")).html), `<a href="/projects">Projects</a>${sep}<a href="/projects/billing">billing</a>${sep}<span aria-current="page">Skills</span>`);

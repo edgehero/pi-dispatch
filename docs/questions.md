@@ -297,6 +297,8 @@ there either. In the list such an answer has `"for": "project"`:
 { "question": "Which word do our pages use for a customer: account or client?", "answer": "Account, everywhere", "answered": "2026-12-22", "for": "project" }
 ```
 
+- **You can make a standing answer of it.** On the project's Knowledge page, **Adopt it** writes it into the triggers file, with the files it rests
+  on and the run that asked ([What a project knows](knowledge.md)). The preview of your answer has the link.
 - **Only a person keeps one**, on the console's own page. A comment on a forge, a [council](council.md), a tool, the Assistant and a page a job
   wrote cannot. A question you ask back keeps nothing, and an approval, an approve or a decline has no box: each is about one thing.
 - **What a task was told itself goes first.** Where a task has an answer of its own to the same question, its runs get that one.

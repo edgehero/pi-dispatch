@@ -29,7 +29,8 @@ test("pins.json: a version and up to eight distinct page names, at most 2 KiB; a
   assert.deepEqual(readResidentPinsFile(linked), { refused: RESIDENT_PINS_REFUSED }, "a link is never followed");
 });
 
-const VALKEY = process.env.VALKEY_TEST_URL ? Object.assign(new URL(process.env.VALKEY_TEST_URL), { pathname: "/8" }).href : undefined;
+// Database 14, where no other file keeps a pin: a deployment's pins have one name, and artifact-pins.test.mjs writes it too.
+const VALKEY = process.env.VALKEY_TEST_URL ? Object.assign(new URL(process.env.VALKEY_TEST_URL), { pathname: "/14" }).href : undefined;
 if (!VALKEY && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS) throw new Error("resident-pins.test REQUIRES VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS is set");
 const live = { skip: VALKEY ? false : "needs VALKEY_TEST_URL (CI sets it)" };
 async function withValkey(fn) {

@@ -576,6 +576,20 @@ test("forgeRead: true or left out, kept only as true; it needs pages and reads.r
 	assert.throws(() => parseTriggersDocument(doc({ triage: base({ pages: {}, reads, forgeRead: true }) }, 17), "/t.json"), /needs triggers file version 18, and the file declares 17/);
 });
 
+test("proposeNotes: true or left out, kept only as true; it needs a project and pages, and the fleet chat takes none; the file needs 24 (#1317)", () => {
+	const on = { pages: {}, project: "web", proposeNotes: true };
+	assert.equal(one(on).proposeNotes, true);
+	assert.equal(Object.hasOwn(one({ ...on, proposeNotes: false }), "proposeNotes"), false);
+	assert.equal(residentEntryDigest(one({ ...on, proposeNotes: false })), residentEntryDigest(one({ pages: {}, project: "web" })), "false restarts nobody");
+	for (const proposeNotes of ["true", 1, null, {}]) refusesOne({ ...on, proposeNotes }, /proposeNotes must be true, or left out/);
+	refusesOne({ ...on, project: undefined }, /proposeNotes needs project/);
+	refusesOne({ ...on, pages: undefined }, /proposeNotes needs pages/);
+	const chat = base({ command: "/fleet-chat", models: ["anthropic/claude-sonnet-5-5"], secrets: { ANTHROPIC_API_KEY: "op://vault/anthropic" }, dayHoldUsd: "3", console: true, project: "web", proposeNotes: true });
+	refuses({ chat }, /console cannot be combined with proposeNotes/);
+	for (const proposeNotes of [true, false]) assert.equal(residentsBlockVersion({ triage: base({ ...on, proposeNotes }), other: base({ messages: { people: true } }) }), 24);
+	assert.throws(() => parseTriggersDocument(doc({ triage: base(on) }, 23), "/t.json"), /needs triggers file version 24, and the file declares 23/);
+});
+
 test("residentStartRefusal: an entry with messages or forgeRead is refused messages-not-built or forge-read-not-built until its worker carries them (#1266, #1263)", () => {
 	const facts = { credentialsBuilt: true, modelSideBuilt: true, allowlist: [".github.com"], providerHosts: [], privateEndpoints: [], dayCapMicros: 10_000_000, maxMemMiB: 4096, maxCpuCenti: 200, projects: [] };
 	const messaged = block(pair()).triage;

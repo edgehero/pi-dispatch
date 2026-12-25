@@ -13,12 +13,10 @@
  * and times, every role's.
  */
 import { html } from "../html.mjs";
-import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { councilFlagged } from "../../council-view.mjs";
-import { dayText, exactTimeHtml } from "./common.mjs";
-import { decisionsLine } from "./goal-decisions.mjs";
 import { doneItems, itemStatuses, scheduleRoadmap, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
+import { youOf } from "./project-list-parts.mjs";
 import { tidied } from "@edgehero/pi-dispatch/roadmap-asks";
 
 /** What the worker's journal names an item's own links not read whole by (roadmap-drive.mjs `DRIVE_LINKS_UNREAD`, issue #1310). */
@@ -81,12 +79,13 @@ export function roadmapModel(view) {
   // item a resident's open question names, where this load read which (an operator's).
   // Only an operator's: the item a question names is the resident's own words, whatever data the page was handed.
   const residentItems = operator && view?.data?.residentItems && !view.data.residentItems.unreachable ? view.data.residentItems.items ?? null : null;
-  const statuses = itemStatuses(s, members, id, residentItems, view.now);
+  const held = new Set(ROADMAP_LANE_ORDER.flatMap((lane) => (roadmap?.lanes?.[lane] ?? []).map((e) => (lane === "notPlanned" ? e?.ref : e))));
+  const statuses = itemStatuses(s, members, id, residentItems, view.now, (ref) => held.has(ref));
   // What the flow says an item waits for (its update's `waitsFor`): parked as a run is, from the day it began waiting.
   const statusOf = (ref, lane) => {
     const st = statuses.get(ref) ?? null;
     const wait = lane === "notPlanned" ? null : waitOf(roadmap?.waitsFor?.[ref]);
-    return wait === null ? st : { running: st?.running ?? [], parked: [...(st?.parked ?? []), { by: "wait", ...wait, jobId: null }], held: st?.held ?? [] };
+    return wait === null ? st : { running: st?.running ?? [], parked: [...(st?.parked ?? []), { by: "wait", ...wait, jobId: null }], council: st?.council ?? [], held: st?.held ?? [] };
   };
   const dependsOf = (ref) => (Array.isArray(roadmap?.dependsOn?.[ref]) ? roadmap.dependsOn[ref].filter((r) => typeof r === "string") : []);
   // The open pull request that closes each item, as the last read says (GitHub's closing links, a pi/issue-<n> branch elsewhere).
@@ -111,7 +110,7 @@ export function roadmapModel(view) {
       // item), named wherever it is, and its parts that are still open, as the read holds them.
       const parent = typeof fact?.parent === "string" ? fact.parent : null;
       const parts = (Array.isArray(fact?.children) ? fact.children : []).filter((c) => factOf.has(c));
-      return { ...e, kind: fact?.kind ?? null, draft: fact?.draft === true, pinned: Object.hasOwn(pins, e.ref) ? pins[e.ref] : null, closed: complete && fact === null, parent, parts, blockers, blocks, dependsOn: dependsOf(e.ref), status: statusOf(e.ref, lane), pull: pullOf.get(e.ref) ?? null, forecast: roadmap?.forecast?.[e.ref] ?? null, ...(lane === "now" && { placer: placerOf(stored, e.ref) }) };
+      return { ...e, kind: fact?.kind ?? null, draft: fact?.draft === true, pinned: Object.hasOwn(pins, e.ref) ? pins[e.ref] : null, closed: complete && fact === null, parent, parts, blockers, blocks, dependsOn: dependsOf(e.ref), status: statusOf(e.ref, lane), pull: pullOf.get(e.ref) ?? null, forecast: roadmap?.forecast?.[e.ref] ?? null, ...(lane === "now" && { placer: placerOf(stored, e.ref, settings?.alone) }) };
     });
   }
   // What depends on each item: the flow's `dependsOn` read backwards.
@@ -130,79 +129,34 @@ export function roadmapModel(view) {
   const short = (ref) => shortRefOf(ref, members);
   // Issue #1294: the open items of the last read that no lane holds (Not planned is a lane), under the repository filter,
   // which a person adds from the board; and a person's asks of the host that keeps the roadmap, as they stand at `now`.
-  const onAny = new Set(ROADMAP_LANE_ORDER.flatMap((lane) => (roadmap?.lanes?.[lane] ?? []).map((e) => (lane === "notPlanned" ? e?.ref : e))));
-  const notOn = (facts?.items ?? []).filter((i) => typeof i?.ref === "string" && !onAny.has(i.ref) && (repo === null || i.member === repo));
+  const notOn = (facts?.items ?? []).filter((i) => typeof i?.ref === "string" && !held.has(i.ref) && (repo === null || i.member === repo));
   const asks = !unreadable && Array.isArray(read?.asks) ? read.asks.map((a) => (a && typeof a === "object" ? tidied(a, now) : null)).filter(Boolean).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : [];
   // Issue #1363: the page's query (its view, range and filter) and, for an operator alone, the titles pi-dispatch keeps of the
   // items it worked on (`roadmapTitles`): a title is a stranger's text, which no viewer's page and no fleet chat's copy holds.
   const query = view?.query ?? {};
   const kept = operator && view?.data?.roadmapTitles && typeof view.data.roadmapTitles.titles === "object" ? view.data.roadmapTitles.titles : null;
   const titles = kept === null ? {} : Object.fromEntries(Object.entries(kept).filter(([, v]) => typeof v === "string"));
-  const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, short, lanes, closed, done, now, timeline, shownDefault, notOn, asks, councils, flagUnread, query, titles };
+  // `you` is whom a wait or a choice is for in the reader's words: "you", and "a person" to anyone who is not an operator.
+  const model = { id, operator, you: youOf(view), act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, short, lanes, closed, done, now, timeline, shownDefault, notOn, asks, councils, flagUnread, query, titles };
   if (view) models.set(view, model);
   return model;
 }
 
 /** Who put an item into Now, when it is not a person (issue #1254, edits by jobs and residents); a person's goes unsaid. */
-const PLACER_WORDS = Object.freeze({ agent: "put here by an agent", job: "put here by a job", resident: "put here by a resident", "roadmap-job": "put here by the flow", unknown: "put here by an unknown writer" });
-/** Who put `ref` into the stored roadmap's Now: a record kept before edits was a person's in all of its Now. */
-function placerOf(stored, ref) {
-  if (!stored?.placed || typeof stored.placed !== "object") return "person";
+const PLACER_WORDS = Object.freeze({ agent: "put here by an agent", job: "put here by a job", resident: "put here by a resident", "roadmap-job": "put here by the flow", unknown: "put here by an unknown writer", unrecorded: "put here before it was recorded by whom" });
+/**
+ * Who put `ref` into the stored roadmap's Now. What stood there before any of this was recorded was a person's, as only a person could
+ * fill Now then; once the flow may move items into Now alone (`alone`, issue #1363) that says nothing, and drive leaves it, as the
+ * store counts it (`personsNow`).
+ */
+function placerOf(stored, ref, alone) {
+  const none = Array.isArray(alone) && alone.includes("into-now") ? "unrecorded" : "person";
+  if (!stored?.placed || typeof stored.placed !== "object" || stored.placed[ref] === "unrecorded") return none;
   return typeof stored.placed[ref] === "string" && (stored.placed[ref] === "person" || Object.hasOwn(PLACER_WORDS, stored.placed[ref])) ? stored.placed[ref] : "unknown";
 }
-/** The chip of an item a job, a resident or the flow put into Now and no person pinned there: drive leaves it. */
-const placerMark = (item) => (item.placer && item.placer !== "person" && (item.placer === "agent" || item.pinned !== "now") ? PLACER_WORDS[item.placer] ?? PLACER_WORDS.unknown : null);
 
 /** A resident's question's parked words: its cue's fixed words, lower case after "parked:". */
 const residentParkedText = (p) => `parked: ${(p.cueWords ?? "Awaiting input").toLowerCase()}`;
-
-/** What waits on an item, as its chip says it: a run's question or approval, a resident's question, the flow's wait. */
-function parkedText(p, operator, now = null) {
-  if (p.by === "approval") return `parked: waiting for approval${p.action ? ` of ${p.action}` : ""}`;
-  if (p.by === "resident") return residentParkedText(p);
-  if (p.by === "wait") return `waits for ${waitWho(p, operator)} since ${dayText(p.since, now)}`;
-  return p.todo === true ? "parked: waiting for a person to do it" : "parked: waiting for an answer";
-}
-
-/** The chips that say what an item is doing now: parked (and on what), held (and until when), being worked. */
-function statusChips(item, operator = false, now = null) {
-  const st = item.status;
-  if (!st) return [];
-  return [
-    ...st.parked.map((p) => [parkedText(p, operator, now), { status: "parked" }]),
-    ...st.held.slice(0, 1).map((h) => [Number.isFinite(h.until) ? html`held until ${exactTimeHtml(h.until)}` : "held: waiting for its condition", { status: "idle", icon: "hourglass" }]),
-    ...(st.running.length > 0 ? [[st.running.length > 1 ? `being worked: ${st.running.length} runs` : "being worked", { status: "running" }]] : []),
-  ];
-}
-
-/**
- * The chips that say what an item is and what holds it, in the tones the RoadmapPage card draws them (issue #1289): what
- * is doing it (`statusChips`), a pull request or a draft, the open pull request that closes it (ok, the pr glyph), a pin
- * (idle, the flag: a pin is a person's, so an operator reads it as theirs), who put it into Now, closed on the forge
- * (ok), and blocked on the forge (attention, the chain). Not red: failed is a run's word everywhere else in the console,
- * and a blocked item has failed at nothing; and with blocked in the attention tone a pin is grey, so yellow says
- * blocked alone. Every chip says its state in words, so the tone is never the only sign. What holds an item comes first,
- * since a row shows two chips and says the rest in words (`ui.chips`, issue #1325). Lanes and a project's Overview draw the same.
- */
-export function markChips(m, item) {
-  const blockers = item.blockers.slice(0, 2).map(m.short).join(", ");
-  return ui.chips([
-    ...statusChips(item, m.operator, m.now),
-    item.blockers.length > 0 ? [`blocked by ${blockers}${item.blockers.length > 2 ? " and more" : ""}`, { status: "attention", icon: "chain", title: item.blockers.join(", ") }] : null,
-    item.pull ? [`pull request ${m.short(item.pull)} open`, { status: "ok", icon: "pr", title: item.pull }] : null,
-    item.closed ? ["closed on the forge", { status: "ok", icon: "done" }] : null,
-    item.pinned !== null ? [`pinned by ${m.operator ? "you" : "a person"}`, { status: "idle", icon: "flag" }] : null,
-    item.kind === "pr" ? ["pull request"] : null,
-    item.draft ? ["draft"] : null,
-    placerMark(item) ? [placerMark(item), { status: "idle" }] : null,
-  ]);
-}
-
-/** A reference as the tab draws it (issue #1291): short where the project's members let it be, whole in its title. */
-function refHtml(m, ref) {
-  const shown = m.short(ref);
-  return shown === ref ? html`<span class="code">${ref}</span>` : html`<span class="code" title="${ref}">${shown}</span>`;
-}
 
 /** How an item was closed, as a chip and the table say it (`ROADMAP_DONE_REASONS`). */
 export const DONE_WORDS = Object.freeze({ completed: "done", merged: "merged", "not-planned": "closed: not planned", closed: "closed" });
@@ -215,9 +169,10 @@ const DAY_MS = 86_400_000;
  */
 export function roadmapTimelineRows(m, now) {
   const items = [];
-  // An item parked or waiting for a person since a known day is drawn from that day, and takes no Now slot.
+  // An item parked or waiting for a person since a known day is drawn from that day, and takes no Now slot; so is one with its council,
+  // whose run is parked too.
   const sinceOf = (st) => {
-    const days = (st?.parked ?? []).map((p) => p.since).filter(Number.isFinite);
+    const days = (st?.parked?.length > 0 ? st.parked : st?.council ?? []).map((p) => p.since).filter(Number.isFinite);
     return days.length > 0 ? Math.min(...days) : null;
   };
   for (const lane of ["now", "next", "later"]) for (const item of m.lanes[lane]) items.push({ ref: item.ref, lane, forecast: item.forecast, after: [...new Set([...item.dependsOn, ...item.blockers])], item, ...(Number.isFinite(sinceOf(item.status)) && { waitSince: sinceOf(item.status) }) });
@@ -227,11 +182,13 @@ export function roadmapTimelineRows(m, now) {
     const p = i.item.status.parked[0];
     return [i.ref, p.by === "wait" ? waitWho(p, m.operator) : m.operator ? "you" : "a person"];
   }));
+  const withCouncil = new Set(items.filter((i) => statusWordOf(i.item.status) === "council").map((i) => i.ref));
   return bars.map((bar, n) => {
     const item = items[n].item;
     const st = item.status;
     const first = st?.parked[0] ?? null;
     const waitingOn = bar.after.find((r) => whoOf.has(r)) ?? null;
+    const councilOn = waitingOn === null ? bar.after.find((r) => withCouncil.has(r)) ?? null : null;
     // Issue #1291: the chart's row label and the references its note may name, short by the project's members, so the
     // browser draws the page's own rule rather than one of its own.
     const named = [...new Set([...bar.after, ...item.blockers, ...(item.pull ? [item.pull] : [])])];
@@ -261,6 +218,8 @@ export function roadmapTimelineRows(m, now) {
       ...(first?.by === "wait" && { parkedWho: waitWho(first, m.operator), parkedSince: first.since }),
       // What it is after that waits for a person: "after api#131 (waits for you)", never "starts when a Now slot frees".
       ...(waitingOn !== null && { afterWaits: { ref: waitingOn, who: whoOf.get(waitingOn) } }),
+      // Or what it is after is with its council, which no person has to decide yet: "after web#520 (with its council)".
+      ...(councilOn !== null && { afterCouncil: councilOn }),
       heldUntil: st?.held.find((h) => Number.isFinite(h.until))?.until ?? null,
       pull: item.pull,
       // The flow's one-line reason, model text: an operator's to read (drawn as text), never a viewer's.
@@ -331,46 +290,3 @@ export const writerText = (row) => {
   if (w?.kind === "agent") return `agent ${w.by ?? ""}`.trim();
   return "unknown";
 };
-
-/**
- * `p-project-now`, a project's Overview: its roadmap's Now, each item with its marks, and the way to the roadmap. Not
- * drawn for a project whose roadmap is off.
- */
-export function projectNow(view) {
-  const m = roadmapModel(view);
-  if (m.project === null || m.settings === null || m.settings.mode === "off") return null;
-  const open = html`<p><a class="link" href="${hrefOf("project-roadmap", { id: m.id })}">Open its roadmap</a></p>`;
-  if (m.unreadable) return ui.card({ title: "Now", body: html`<p class="note">The roadmap could not be read.</p>${open}` });
-  const items = m.lanes.now;
-  const limit = Number.isSafeInteger(m.settings.nowLimit) ? ` of ${m.settings.nowLimit}` : "";
-  // The lanes' own chips, in their tones (issue #1289), and the reference short as the lanes draw it (#1291).
-  const body = items.length === 0 ? html`<p class="muted">Nothing is being worked.</p>` : html`<ul class="rows">${items.map((item) => html`<li class="rowpill">${refHtml(m, item.ref)}${markChips(m, item)}</li>`)}</ul>`;
-  return ui.card({ title: "Now", sub: `${items.length}${limit}`, body: html`${body}${open}` });
-}
-
-/** `p-project-goals`, a project's Overview: the person's goals (an operator's to read), and the way to change them. */
-export function projectGoals(view) {
-  const m = roadmapModel(view);
-  if (m.project === null || m.settings === null || m.settings.mode === "off") return null;
-  const text = !m.settings.goals ? html`<p class="muted">No goals are set.</p>` : m.operator ? html`<p class="rm-goals">${m.settings.goals}</p>` : html`<p class="muted">This project has goals; they are shown to operators.</p>`;
-  return ui.card({ title: "Goals", sub: "yours", body: html`${text}${decisionsLine(view, m.id)}<p><a class="link" href="${hrefOf("project-roadmap", { id: m.id })}">Change them on its roadmap</a></p>` });
-}
-
-/**
- * `p-roadmap-now`, Home and Projects: each project's Now, references alone, for every project whose roadmap is kept.
- * Not drawn when no project keeps one.
- */
-export function nowByProject(view) {
-  const read = view?.data?.roadmapNow;
-  if (read && read.unreadable) return ui.card({ title: "Now, by project", body: html`<p class="note">The roadmaps could not be read.</p>` });
-  const rows = Array.isArray(read?.rows) ? read.rows : [];
-  if (rows.length === 0) return null;
-  // Each project's references short by its own members (issue #1291), read from the snapshot this page holds.
-  const projects = Array.isArray(view?.data?.snapshot?.projects?.projects) ? view.data.snapshot.projects.projects : [];
-  const membersOf = (id) => (projects.find((p) => p?.id === id)?.members ?? []).map((m) => (typeof m === "string" ? m : m?.label));
-  const ref = (project, r) => {
-    const shown = shortRefOf(r, membersOf(project));
-    return shown === r ? html`<span class="code">${r}</span>` : html`<span class="code" title="${r}">${shown}</span>`;
-  };
-  return ui.card({ title: "Now, by project", sub: `${rows.length} roadmap${rows.length === 1 ? "" : "s"}`, body: html`<ul class="rows">${rows.map((r) => html`<li class="rowpill">${ui.ptag(r.project)}<span class="muted">${r.now.length === 0 ? "nothing in Now" : html`${r.now.slice(0, 3).map((x, i) => html`${i ? ", " : null}${ref(r.project, x)}`)}${r.now.length > 3 ? ` and ${r.now.length - 3} more` : null}`}</span><a class="link" href="${hrefOf("project-roadmap", { id: r.project })}">Its roadmap</a></li>`)}</ul>` });
-}

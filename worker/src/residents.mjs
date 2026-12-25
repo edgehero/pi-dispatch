@@ -43,7 +43,7 @@ import { parseLogins } from "./login-choice.mjs";
 export { RESIDENT_NAME_RE, residentContainerName, residentNameProblem, residentNetworkName };
 
 /** Every field an entry may carry. Strict: any other key refuses the file, so a misspelt field never reads as set. */
-export const RESIDENT_FIELDS = Object.freeze(["purpose", "image", "command", "folder", "worker", "venue", "memory", "cpus", "egress", "privateEndpoints", "reads", "heartbeat", "restart", "exchange", "models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles", "project", "pages", "console", "starter", "messages", "forgeRead", "logins"]);
+export const RESIDENT_FIELDS = Object.freeze(["purpose", "image", "command", "folder", "worker", "venue", "memory", "cpus", "egress", "privateEndpoints", "reads", "heartbeat", "restart", "exchange", "models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles", "project", "pages", "console", "starter", "messages", "forgeRead", "proposeNotes", "logins"]);
 /**
  * `console` (issue #1191): `true` makes the entry the fleet chat, a model-side resident with a console side its worker
  * holds for it (a `fleet-chat` console token, never inside the container). Its command is `/fleet-chat`, built into the
@@ -418,6 +418,15 @@ function normalizeEntry(name, entry, path) {
 		if (pages === null) throw refuse("forgeRead needs pages: an item's text reaches a resident as a file under its /inbox, mounted only for an entry with pages");
 		if (reads.repos.length === 0) throw refuse("forgeRead reads items of the repositories reads.repos names, and this entry names none");
 	}
+	// Issue #1317: it may propose notes about its project, for a person to adopt. It writes them into its /pages and reads what
+	// became of them in its /inbox; whose notes they are is its project's operator's to decide, so it needs both.
+	if (entry.proposeNotes !== undefined && typeof entry.proposeNotes !== "boolean") throw refuse("proposeNotes must be true, or left out");
+	const proposeNotes = entry.proposeNotes === true;
+	if (proposeNotes) {
+		if (consoleSide) throw refuse("console cannot be combined with proposeNotes: a person who chats with it writes an answer on the project's own page");
+		if (entry.project === undefined) throw refuse("proposeNotes needs project: a note is about a project, and its operator decides on it");
+		if (pages === null) throw refuse("proposeNotes needs pages: a resident writes its notes into /pages, mounted only for an entry with pages");
+	}
 
 	// Issue #1605: the logins its models run on, before its project's and the host's default. Only a resident that calls models has any.
 	const logins = entry.logins === undefined ? undefined : parseLogins(entry.logins, `${at}: logins`, path);
@@ -461,6 +470,7 @@ function normalizeEntry(name, entry, path) {
 		// does one that writes `people: false` or `forgeRead: false`, which say what absent says.
 		...(messages !== null ? { messages } : {}),
 		...(forgeRead ? { forgeRead: true } : {}),
+		...(proposeNotes ? { proposeNotes: true } : {}),
 		// Issue #1605: likewise only where it chooses one.
 		...(logins !== undefined ? { logins } : {}),
 	});
@@ -654,7 +664,7 @@ export function isResidentsNearMiss(key) {
 /**
  * The triggers file version a RAW `residents` block needs beyond its row's 14 (`TRIGGERS_BLOCK_VALUE_VERSIONS.residents`
  * in triggers.mjs): 15 when any entry lists more than four models (issue #1163) or holds `pages` (issue #1162), which a
- * loader of issue #1136 refuses as broken, 16 for `console`, 17 for `starter`, 18 for `messages` or `forgeRead` and 24 for `logins`, else 1. Read off the value as written, before it is judged, so a malformed block answers 1 and is refused
+ * loader of issue #1136 refuses as broken, 16 for `console`, 17 for `starter`, 18 for `messages` or `forgeRead`, and 24 for `proposeNotes` or `logins`, else 1. Read off the value as written, before it is judged, so a malformed block answers 1 and is refused
  * by the loader for what it is.
  */
 export function residentsBlockVersion(block) {
@@ -663,10 +673,11 @@ export function residentsBlockVersion(block) {
 	// Issue #1162: an entry with `pages`, a field a loader of issue #1136 refuses by name, needs 15 for the same reason.
 	// Issue #1191: an entry with `console`, a field a loader of 15 refuses by name, needs 16.
 	// Issue #1193: an entry with `starter`, a field a loader of 16 refuses by name, needs 17.
+	// Issue #1317: an entry with `proposeNotes`, a field every loader before 24 refuses by name, whatever it holds.
+	// Issue #1605: an entry with `logins`, the same.
+	if (entries.some((entry) => Object.hasOwn(entry, "proposeNotes") || Object.hasOwn(entry, "logins"))) return 24;
 	// Issue #1266 and #1263: an entry with `messages` or `forgeRead`, fields a loader of 17 refuses by name, needs 18,
 	// even one written `false`: that loader refuses the key, whatever it holds.
-	// Issue #1605: an entry with `logins`, a field every released loader refuses by name, needs 24.
-	if (entries.some((entry) => Object.hasOwn(entry, "logins"))) return 24;
 	if (entries.some((entry) => Object.hasOwn(entry, "messages") || Object.hasOwn(entry, "forgeRead"))) return 18;
 	if (entries.some((entry) => Object.hasOwn(entry, "starter"))) return 17;
 	if (entries.some((entry) => Object.hasOwn(entry, "console"))) return 16;

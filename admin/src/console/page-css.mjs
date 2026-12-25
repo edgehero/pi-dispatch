@@ -285,11 +285,7 @@ export { SHELL_LAYOUT };
  *   its stacked tables (the updates table ran 75 px past a 761 px one), its view tabs a row that scrolls inside itself
  *   (Spend's six ran 26 px past it, so there the row wraps rather than scroll sideways, out of a mouse's reach), and
  *   the triggers list's rows stacked (its When column was 80 px wide at 800 px).
- *   The project page's chart labels take their
- *   phone size too, which `project-css.mjs` draws from the window's width (`calc(34px - 3vw)`, sized so a 560-unit
- *   chart's 11 px labels stay 10 px or more on screen): here the window is the content plus 276 px where a phone's was
- *   the content plus 32, so the same size from the content is `calc(41.32px - 3vw)`, and the labels at 761 px were
- *   8.7 px without it. The shell's own parts keep the window's breakpoints;
+ *   The shell's own parts keep the window's breakpoints;
  * - THE PERSON MENU'S BODY IS NOT LAID OUT WHILE IT IS SHUT: a shut `<details>` still gave its items boxes, which on a
  *   phone (the menu hangs from the 40 px avatar at the row's end) ran 40 px past the window and over the live pill's
  *   slot under the row;
@@ -432,8 +428,7 @@ main:focus{outline:none}
 .wf-crumbs>*,.wf-crumbs>[data-panel]>*{flex:none}
 .wf-crumbs>[aria-current],.wf-crumbs>[data-panel]>[aria-current]{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 @media (min-width: ${SHELL_LAYOUT.phoneMax + 1}px) and (max-width: ${windowWas(SHELL_LAYOUT.phoneMax)}px){${pagePhoneRules()}
-.wf-views{flex-wrap:wrap;overflow-x:visible}
-.proj-chart .proj-axis{font-size:calc(41.32px - 3vw)}}
+.wf-views{flex-wrap:wrap;overflow-x:visible}}
 .wf-head h1{overflow-wrap:anywhere;min-width:0}
 .wf-head__end .drawn{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-muted)}
 .live-note{display:grid;gap:var(--space-3);min-width:0}
@@ -810,7 +805,7 @@ const TIMELINE_PAGE_CSS = `
 `;
 
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
-export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS });
+export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS });
 
 /**
  * Every page's rules, each confined to `body[data-page="<page>"]`, in the table's order. `table` is `PAGE_CSS`; a test

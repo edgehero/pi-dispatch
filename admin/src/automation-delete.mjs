@@ -16,6 +16,7 @@ import * as nodeFs from "node:fs";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { confirmOf, triggerAt, triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { writeInputs } from "./read-model.mjs";
+import { repairsLeftLines } from "./repairs-left.mjs";
 
 /** What the preview says when the entry at the row is not the one the page drew. */
 export const DELETE_STALE = "it changed since its page was drawn, or the file was reordered; reload its page and look again. Nothing was changed";
@@ -64,6 +65,8 @@ export function planAutomationDelete({ index, pageDigest, paths, fs = nodeFs }) 
       entry,
       count: doc.triggers.length,
       type: entry.on?.type ?? null,
+      // Issue #1316: a rule that keeps a health target's issue, deleted: the automations that repaired it, by name.
+      repairs: repairsLeftLines(doc, { ...doc, triggers: doc.triggers.filter((_, i) => i !== index) }),
       grant: entry.run?.mergeGrant !== undefined && entry.run?.mergeGrant !== null,
       mutate: (raw) => raw.filter((_, i) => i !== index),
       target: paths.triggersPath,

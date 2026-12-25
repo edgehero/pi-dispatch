@@ -55,7 +55,7 @@ import { privateFolderInsideJobPathSentence, privateFoldersInsideJobPaths } from
 import { envelopeJobPaths, loadSchedules } from "./schedules.mjs";
 import { formatMicros, optionalUsdMicros, parseUsdMicros, triggerCapAboveDeployment } from "./money.mjs";
 import { declaredRunLocks, DISARMED_TYPE, OFF_TYPE, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf } from "./triggers.mjs";
-import { watchSecretsMissing } from "./watch-contract.mjs";
+import { isHealthSource, watchSecretsMissing } from "./watch-contract.mjs";
 import { sizedTriggers } from "./trigger-projects.mjs";
 
 /** The readers, in the order every sentence names them. */
@@ -80,7 +80,7 @@ export function triggersCheckSecrets(text, path, env) {
 	} catch {
 		return [];
 	}
-	const names = new Set(Object.values(document.watchSources ?? {}).map((source) => source.secretEnv));
+	const names = new Set(Object.values(document.watchSources ?? {}).filter((source) => !isHealthSource(source)).map((source) => source.secretEnv));
 	try {
 		if (githubServedByServe(env, hasGithubRule(document))) names.add("WEBHOOK_SECRET");
 	} catch {
@@ -231,7 +231,7 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	// The receiver's alone (issue #994): the poller and the watch collector load the file without the rule.
 	if (secretsJudged) for (const missing of watchSecretsMissing(sources, env)) refusals.push({ readers: ["receiver"], reason: `watch source "${missing.source}" needs its signing secret ${missing.secretEnv}, which is unset or blank here` });
 	const servesGithub = judgeServeSecret({ document, env, collects, refusals, secretsJudged });
-	const secretsUnjudged = !secretsJudged && (Object.keys(sources).length > 0 || servesGithub);
+	const secretsUnjudged = !secretsJudged && (Object.values(sources).some((source) => !isHealthSource(source)) || servesGithub);
 	return { ok: refusals.length === 0, counts, readers, refusals, notes, locks, thinking, sizes, off, ...(folders ? {} : { foldersUnjudged }), ...(secretsJudged ? {} : { secretsUnjudged }) };
 }
 

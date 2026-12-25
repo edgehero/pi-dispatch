@@ -62,7 +62,7 @@ export function forgejoRoadmapReader({ request, linkReads = ROADMAP_LINK_READS_M
 			if (!Array.isArray(by) || !Array.isArray(blocks)) return null;
 			return { blockedBy: by.map(linkOf), blocks: blocks.map(linkOf) };
 		}, { max: linkReads });
-		const items = issues.list.map((issue, i) => ({ kind: "issue", number: issue?.number, title: issue?.title, updatedAt: issue?.updated_at, draft: false, author: issue?.user?.login ?? null, blockedBy: read.links[i]?.blockedBy ?? [], blocks: read.links[i]?.blocks ?? [] }));
+		const items = issues.list.map((issue, i) => ({ kind: "issue", number: issue?.number, title: issue?.title, updatedAt: issue?.updated_at, draft: false, author: issue?.user?.login ?? null, blockedBy: read.links[i]?.blockedBy ?? [], blocks: read.links[i]?.blocks ?? [], ...(!read.links[i] && { linksUnread: true }) }));
 		const linksCut = read.cut;
 		for (const pr of pulls.list) items.push({ kind: "pr", closes: closesOfBranch(pr?.head?.ref), number: pr?.number, title: pr?.title, updatedAt: pr?.updated_at, draft: pr?.draft === true, author: pr?.user?.login ?? null });
 		return { items, cut: issues.cut || pulls.cut || linksCut };

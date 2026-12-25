@@ -283,7 +283,8 @@ rename only goes forward. If the machine loses its power then, Valkey may hold i
 `pi-dispatch doctor` says what it waits for and which command ends it.
 Automations that name the machine in its own triggers file, or in that of the console's own machine, are said in the preview and not changed: give them the new name yourself. For
 30 days the page of the old name says which name the machine has now, also after another rename, and no longer once another machine takes the name. Runs it
-did before keep the old name, and the files they kept can then only be opened on that machine. A backup made before counts as another
+did before keep the old name, and the files they kept can then only be opened on that machine. What the machine last saw of the files that
+[a project's answers](knowledge.md) rest on goes with it. A [view](project-views.md) narrowed to the machine keeps the name it was given, as those runs do. A backup made before counts as another
 machine's: restoring it leaves the seal key and the list of images out.
 
 **A machine with no name** (`PI_WORKER_NAME` is not set) cannot be renamed. A console on that machine, started with `--host-setup`, can first

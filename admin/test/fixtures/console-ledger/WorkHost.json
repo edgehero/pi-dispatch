@@ -1,7 +1,7 @@
 {
   "card": "WorkHost",
   "pr": 1361,
-  "words": "6ff5ed087c505c425a70302156a6b05a6fc74bc5ba89dc52be56fdefeb1b487a",
+  "words": "63e37652266f069f2dcd6f26047df749aa1edfa7e03f4e4fe92726e6b4f55fe3",
   "elements": [
     {
       "el": "p-who-now",
@@ -1170,6 +1170,102 @@
         "Pull the job image: the next look measures it again.",
         "Its job image, in Settings"
       ]
+    },
+    {
+      "el": "p-who-probes",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes.operator"
+      ],
+      "shows": [
+        "Health probes",
+        "/srv/pi/probes/error-rate.sh",
+        "Change error-rate",
+        "Remove error-rate",
+        "Add a probe"
+      ]
+    },
+    {
+      "el": "host-probes.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-probes",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes.operator"
+      ],
+      "shows": [
+        "its worker does not know this yet: restart it",
+        "its worker still has it until it restarts"
+      ]
+    },
+    {
+      "el": "host-probes.viewer",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-probes",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes.viewer"
+      ],
+      "shows": "error-rate"
+    },
+    {
+      "el": "host-probes-read-only.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-probes",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes-read-only.operator"
+      ],
+      "shows": "This console is read-only, so it changes no machine"
+    },
+    {
+      "el": "host-probes-no-grant.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-probes",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes-no-grant.operator"
+      ],
+      "shows": "This console was not given the right to change its own machine"
+    },
+    {
+      "el": "host-probes-elsewhere.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-probes",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes-elsewhere.operator"
+      ],
+      "shows": "on the page of its own console, or as PI_HEALTH_PROBES in its .env"
+    },
+    {
+      "el": "host-probes-unread.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-probes",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes-unread.operator"
+      ],
+      "shows": "is not known this time. Reload to try again."
+    },
+    {
+      "el": "host-probes-refused.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-probes",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes-refused.operator"
+      ],
+      "shows": "needs an ABSOLUTE path to its script"
     }
   ]
 }

@@ -103,7 +103,7 @@ def assistant_full_page():
     rules = wcard("What it never does", '<ul class="as-never">' + "".join(f'<li>{sm("failed")}<span>{t}</span></li>' for t in NEVER19) + "</ul>", id_="p-wap-never")
     who = wcard("Who may use it", props([("An operator", "talks to it and confirms what it proposes"), ("A viewer", "reads this page&#39;s rules, and no conversation"), ("Another agent", "is refused. It is no tool of theirs"), ("What it reads", "what you may read in the console, with keys taken out")]), id_="p-wap-who")
     built = wcard("How it is built", '<ol class="as-layers">' + "".join(f'<li>{ic(g)}<div><b>{t}</b><p>{d}</p></div></li>' for g, t, d in LAYERS19) + "</ol>" +
-                  fold("Pinned versions", props([("pi", "1.11.0, as in every job"), ("ai", "7.1.0"), ("@ai-sdk/harness", "1.0.202"), ("@ai-sdk/harness-pi", "1.0.205")]), sub="exact, checked by the tests") +
+                  fold("Pinned versions", props([("pi", "1.12.0, as in every job"), ("ai", "7.1.0"), ("@ai-sdk/harness", "1.0.202"), ("@ai-sdk/harness-pi", "1.0.205")]), sub="exact, checked by the tests") +
                   fold("Libraries checked", wt([("Library", False), ("Verdict", False)], [["AI SDK with its pi harness", "Used. It streams, and its tools can wait for a person"], ["pi&#39;s own client", "The way out if the harness stops being made"], ["pi&#39;s web parts", "Not used: behind pi, and no harness"], ["The AI SDK&#39;s React parts", "Not needed: the console has no React"]]), sub="2 Dec"), id_="p-wap-built")
     setting = wcard("Under Settings", '<ul class="setl"><li class="setr"><span><b>Assistant</b><small>Ready · $0.42 of its $3.00 today</small></span>' + btn("Open", "") + "</li></ul>" +
                     note("The one place that links its own page. It stands in no list of always-on automations."), id_="p-wap-setting")
@@ -131,7 +131,7 @@ TOOLS19 = [
     ("Runs", [("run", "Start a run in a folder", Y), ("rerun", "Run again", Y), ("retry_failed", "Try failed jobs again", Y), ("remove_failed", "Clear failed jobs", Y), ("wait_cancel", "Cancel a job that waits", Y), ("cancel", "Cancel a job", A)]),
     ("Pauses", [("pause", "Pause a queue", A), ("pause", "Pause everything, the Assistant too", Y), ("resume", "Resume", Y), ("pause_add", "Add quiet hours", A), ("pause_edit", "Change quiet hours", Y), ("pause_delete", "Delete quiet hours", Y), ("merge_stop", "Stop all merging", A)]),
     ("Money and limits", [("limit_add", "New limit", Y), ("limit_edit", "Change a limit", Y), ("limit_delete", "Delete a limit", Y), ("set", "Change a setting", Y), ("envelope_set", "Change what may be spent", Y), ("priorities_set", "Split the money between projects", Y), ("allocation_revert", "Put an earlier split back", Y)]),
-    ("Projects", [("project_add", "New project", Y), ("project_edit", "Change a project", Y), ("project_delete", "Delete a project", Y), ("plan", "A goal as several tasks", K), ("council_narrow", "Let a council decide less", A), ("council_narrow", "Switch a council off", Y), ("council_mandate", "Let a council decide more", Y), ("council_notes", "Your notes for a council", Y)]),
+    ("Projects", [("project_add", "New project", Y), ("project_edit", "Change a project", Y), ("project_delete", "Delete a project", Y), ("view_propose", "Propose a view of a project", A), ("view_default", "Choose the view a project opens with", A), ("plan", "A goal as several tasks", K), ("council_narrow", "Let a council decide less", A), ("council_narrow", "Switch a council off", Y), ("council_mandate", "Let a council decide more", Y), ("council_notes", "Your notes for a council", Y)]),
     ("Roadmaps", [("roadmap_add", "Put a task on a roadmap", A), ("roadmap_make", "New issue on a roadmap", Y), ("roadmap_move", "Move a task", A), ("roadmap_pin", "Pin a task", A), ("roadmap_unpin", "Unpin a task", A), ("roadmap_apply", "Apply what waits", A), ("roadmap_dismiss", "Keep it as it is", A), ("roadmap_view", "How it opens", A), ("roadmap_drive_on", "Let it start work", A), ("roadmap_drive_off", "Stop it starting work", A), ("roadmap_drive_stop", "Stop every roadmap", A)]),
     ("Lists and Home", [("list_move", "Move on a list", A), ("list_pin", "Pin on a list", A), ("list_unpin", "Unpin on a list", A), ("artifact_pin", "Pin a page to Home", A), ("artifact_unpin", "Unpin it", A)]),
     ("Answers", [("answer", "An answer, an approval, a To do", K)]),
@@ -225,8 +225,10 @@ def changes_page():
                  pline("idle", "Only you", "Keys, sign-ins, lists and machines", "It says what to do, and links to the page.") + "</ul>", id_="p-wac-only")
     audit = wcard("What the audit log keeps", wt([("At", False), ("Change", False), ("Who", False), ("Asked in", False)], [
         ["15:36", "Resume labeler", "ops", "the Assistant, confirmed by ops"], ["15:40", "Pause triage", "the Assistant, for ops", "your message at 15:40"], ["15:46", "Answer api#131", "ops, through the Assistant", "its draft"]]), id_="p-wac-audit")
+    a_view = wcard("A view it proposes", as_card("eye", "Which part lags", [("Project", "web"), ("Shape", "Counts of tasks"), ("Made", "through the Assistant, just now")], act="Adopt", second="Look at it", foot="It waits on the project&#39;s page too. You press Adopt, in your own session: the Assistant cannot. One that changed or went away since is refused.") +
+                   note("The view is drawn here from the project&#39;s own numbers, as its page draws it."), id_="p-wac-view")
     every = wcard("Every change it can bring", tools_table() + note("Read from the console&#39;s own rules, so this list cannot differ from what it does. The Assistant&#39;s page shows it too, folded."), id_="p-wac-all", sub=f"{sum(len(i) for _, i in TOOLS19)} changes")
-    inner = head("What the Assistant can change", "At once, after your Confirm, or only you") + marks + steps_ + kinds + ends + ans + cols2_(qset, wcard("A goal as several tasks", plan, id_="p-wac-plan") + asks_) + only + audit + every
+    inner = head("What the Assistant can change", "At once, after your Confirm, or only you") + marks + steps_ + kinds + ends + ans + cols2_(qset, wcard("A goal as several tasks", plan, id_="p-wac-plan") + a_view + asks_) + only + audit + every
     return wshell("Ask pi", ["Assistant", "What it can change"], inner, tab="Ask pi", ask=False)
 
 
@@ -307,8 +309,9 @@ README19 = {
         "- **Change** puts the card's words in the box, to say what should differ. **Not now** folds it.\n"
         "- **At once** is for what an agent may do alone, while no words from outside are in the conversation. Its line has Undo where there is one.\n"
         "- **An answer** is sent exactly as its card shows it. Several questions are one card with one Confirm.\n"
+        "- **A view it proposes** (#1328) is drawn in the answer, with Adopt under it: the ordinary form, pressed by the person in their own session.\n"
         "- **What stays yours** is named and linked, never drafted.",
-        ["p-wac-marks", "p-wac-steps", "p-wac-kinds", "p-wac-ends", "p-wac-answer", "p-wac-set", "p-wac-plan", "p-wac-asks", "p-wac-only", "p-wac-audit", "p-wac-all"],
+        ["p-wac-marks", "p-wac-steps", "p-wac-kinds", "p-wac-ends", "p-wac-answer", "p-wac-set", "p-wac-plan", "p-wac-view", "p-wac-asks", "p-wac-only", "p-wac-audit", "p-wac-all"],
         "For each proposal its facts from the action's own planner, each action's mark, the preview and its ticket, and the audit rows.",
         "A person has to see what a change does before saying yes, in the same few words for every kind. One card shape does that for all of them.", CHG19),
 }

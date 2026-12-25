@@ -42,13 +42,14 @@ async function fixture(t, { kind = "github" } = {}) {
 	const store = makeAnswerDraftStore({ redis, prefix, now: () => CLOCK });
 	const triggersPath = join(root, "triggers.json"), doc = { triggers: [], answerRules: [rule], standingAnswers: [standing] }; writeFileSync(triggersPath, JSON.stringify(doc));
 	const parent = { kind, repo: "acme/web", target: { type: "issue", number: 7 }, awaitInput: true };
-	const current = { park: { runId: "parent-run", at: CLOCK }, approval: { ok: true, request: null }, identity: { selfId: 99, apiUrl: kind === "gitlab" ? "https://gitlab.example/sub" : "https://api.github.com" } };
-	const runtime = makeAnswerDraftRuntime({ resolveClassifier: PRICED_CLASSIFIER, store, triggersPath, now: () => CLOCK, readParkedInfo: () => current.park, readApproval: () => current.approval, readPendingAnswer: source => readAnswerPending({ queues: [queue], source, runId: source.runId }), identity: async () => { if (current.identityError) throw new Error("connection"); return current.identity; }, enqueue: fields => enqueueAnswerDraftJob(queue, fields) });
+	const current = { park: { runId: "parent-run", at: CLOCK }, approval: { ok: true, request: null }, identity: { selfId: 99, apiUrl: kind === "gitlab" ? "https://gitlab.example/sub" : "https://api.github.com" }, fresh: async answers => answers };
+	const runtime = makeAnswerDraftRuntime({ fresh: answers => current.fresh(answers), resolveClassifier: PRICED_CLASSIFIER, store, triggersPath, now: () => CLOCK, readParkedInfo: () => current.park, readApproval: () => current.approval, readPendingAnswer: source => readAnswerPending({ queues: [queue], source, runId: source.runId }), identity: async () => { if (current.identityError) throw new Error("connection"); return current.identity; }, enqueue: fields => enqueueAnswerDraftJob(queue, fields) });
 	const meta = await runtime.afterPark({ job: parent, prepared: { session: { hostDir: parentSession }, questionRefDigest: answerConfigDigest({ version: 1, commentId: "123" }) }, runId: "parent-run", project: "web", startedAt: CLOCK - 60000 });
 	return { root, jobsDir, parentSession, prefix, redis, queue, store, runtime, triggersPath, doc, parent, meta, current, cleanups };
 }
 
-test("real durable park intent becomes an ordinary reserved forge job, then a private cited draft without changing its park", { skip }, async t => {
+/** The fixture's draft as a job of the processor, `meanwhile` run after its container wrote the draft. */
+async function drafted(t, { meanwhile = () => {} } = {}) {
 	const f = await fixture(t), events = [], records = [], credentials = [];
 	const before = readFileSync(join(f.parentSession, "current.jsonl"), "utf8");
 	const job = await f.queue.getJob(f.meta.draftRunId);
@@ -68,15 +69,36 @@ test("real durable park intent becomes an ordinary reserved forge job, then a pr
 			const tools = createAnswerDraftTools({ input, outbox: prepared.outboxDir, reader: { sources, question: async () => PRIVATE, standing: id => { assert.equal(id, "tests"); sources.set(evidence.id, evidence); return evidence; } }, runtime: { getModelsOfType: () => [{ id: "classifier", cost: { input: 1, output: 0 } }], classify: async (_m, c) => { events.push("classify"); const category = Object.hasOwn(c.questions, "category"), name = category ? "category" : "coverage", selected = category ? "how-to" : "covered"; return { stopReason: "stop", answers: { [name]: { type: "choice", choice: selected, confidence: 1, probabilities: Object.fromEntries(Object.keys(c.questions[name].criteria).map(k => [k, Number(k === selected)])) } } }; } } });
 			assert.equal(await tools.initialize(), true); await tools.tools.find(t => t.name === "read_standing_answer").execute("read", { id: "tests" }); const submission = await tools.tools.find(t => t.name === "submit_answer_draft").execute("submit", { draft: "Run npm test.", sources: [evidence.id] }); assert.equal(submission.terminate, true);
 			prepared.answerDraftDigest = tools.state.receipt;
+			meanwhile(f);
 			return { code: 0, aborted: false, turns: 1, tokens: { input: 10, output: 3, total: 13, cost: 0.01, metered: true }, exitLineCode: 0, exitAuth: "verified" };
 		},
 		collectChain: async () => assert.fail("a draft result is not a chain channel"), collectPlan: async () => assert.fail("a draft cannot change allocations"), comment: async () => assert.fail("no draft status/refusal comment may post"), cleanup: async () => {},
 	} });
 	const result = await process(job, "token", new AbortController().signal);
+	return { f, events, records, before, result };
+}
+
+test("real durable park intent becomes an ordinary reserved forge job, then a private cited draft without changing its park", { skip }, async t => {
+	const { f, events, records, before, result } = await drafted(t);
 	assert.equal(result.outcome, "completed", JSON.stringify({ result, events })); assert.equal(events.filter(e => e === "classify").length, 2); assert.ok(events.indexOf("mint") < events.indexOf("clone")); assert.ok(events.indexOf("reserve") < events.indexOf("classify"));
 	const got = await f.store.privateDraft("parent-run"); assert.equal(got.draft, "Run npm test."); assert.equal(got.question, PRIVATE); assert.equal(got.meta.status, "drafted"); assert.equal(got.meta.costUsd, 0.01);
 	assert.equal(records.at(-1).purpose, "answer-draft"); assert.deepEqual(records.at(-1).answerDraft, { sourceRunId: "parent-run", ruleId: "help" }); assert.equal(readFileSync(join(f.parentSession, "current.jsonl"), "utf8"), before);
 	assert.doesNotMatch(JSON.stringify(await f.store.publicSnapshot()), /PRIVATE|Run npm test/);
+});
+
+// Issue #1317: an answer that a changed file or its review date holds back is no source of a draft, at its pickup and at its end.
+test("a standing answer held back is not given to a draft, and one held back while it was written passes the draft over", { skip }, async t => {
+	const f = await fixture(t), queued = await f.queue.getJob(f.meta.draftRunId);
+	assert.equal((await f.runtime.resolve(queued.data, queued.id)).data.answerDraft.input.standing.length, 1);
+	f.current.fresh = async () => [];
+	assert.deepEqual((await f.runtime.resolve(queued.data, queued.id)).data.answerDraft.input.standing, []);
+	f.current.fresh = async () => { throw new Error("connection"); };
+	await assert.rejects(f.runtime.resolve(queued.data, queued.id), /could not be judged/);
+	assert.equal((await f.store.readMeta("parent-run")).status, "running", "what is not known ends no draft");
+	const late = await drafted(t, { meanwhile: (g) => { g.current.fresh = async () => []; } });
+	const meta = await late.f.store.readMeta("parent-run");
+	assert.deepEqual([meta.status, meta.passReason], ["passed", "source-unavailable"]);
+	assert.equal(await late.f.store.privateDraft("parent-run").then(d => d?.draft ?? null), null);
 });
 
 test("scope/config changes and legacy missing question references never buy a draft; lost enqueue acknowledgement is idempotent", { skip }, async t => {

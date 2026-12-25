@@ -7,9 +7,10 @@ Everything the Assistant can change: at once, after a Confirm, or only you.
 - **Change** puts the card's words in the box, to say what should differ. **Not now** folds it.
 - **At once** is for what an agent may do alone, while no words from outside are in the conversation. Its line has Undo where there is one.
 - **An answer** is sent exactly as its card shows it. Several questions are one card with one Confirm.
+- **A view it proposes** (#1328) is drawn in the answer, with Adopt under it: the ordinary form, pressed by the person in their own session.
 - **What stays yours** is named and linked, never drafted.
 
-**Panels.** `p-wac-marks`, `p-wac-steps`, `p-wac-kinds`, `p-wac-ends`, `p-wac-answer`, `p-wac-set`, `p-wac-plan`, `p-wac-asks`, `p-wac-only`, `p-wac-audit`, `p-wac-all`.
+**Panels.** `p-wac-marks`, `p-wac-steps`, `p-wac-kinds`, `p-wac-ends`, `p-wac-answer`, `p-wac-set`, `p-wac-plan`, `p-wac-view`, `p-wac-asks`, `p-wac-only`, `p-wac-audit`, `p-wac-all`.
 
 **The server provides.** For each proposal its facts from the action's own planner, each action's mark, the preview and its ticket, and the audit rows.
 

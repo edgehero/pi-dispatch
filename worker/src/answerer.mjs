@@ -4,6 +4,7 @@ import { PROJECT_ID_RE } from "./project-id.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { noLimitRefusal } from "./no-limit.mjs";
+import { answerAsCited, isBlobId, isSourcePath, knowledgeFieldsProblem } from "./knowledge.mjs";
 
 export const ANSWER_CATEGORIES = Object.freeze(["convention", "how-to", "decided"]);
 export const ANSWER_CLASSIFICATIONS = Object.freeze([...ANSWER_CATEGORIES, "product", "security", "money", "scope", "approval", "uncovered"]);
@@ -32,10 +33,12 @@ export function answerApiRoot(value) {
 	} catch { return null; }
 }
 export const answerConfigDigest = v => createHash("sha256").update(JSON.stringify(v)).digest("hex");
-export const answerRuleConfig = (doc, rule) => ({ rule, standing: (doc.standingAnswers ?? []).filter(a => a.projects.some(p => rule.projects.includes(p))) });
+/** What a rule's draft jobs are bound to. Its answers as they are cited (`answerAsCited`, issue #1317): a re-confirm, which changes
+ * where an answer came from and never what it says, ends no draft under way. */
+export const answerRuleConfig = (doc, rule) => ({ rule, standing: (doc.standingAnswers ?? []).filter(a => a.projects.some(p => rule.projects.includes(p))).map(answerAsCited) });
 export const answerRuleConfigDigest = (doc, rule) => answerConfigDigest(answerRuleConfig(doc, rule));
 export function answerStandingSource(answer) {
-	const source = { kind: "standing", name: answer.title, revision: answerConfigDigest(answer) };
+	const source = { kind: "standing", name: answer.title, revision: answerConfigDigest(answerAsCited(answer)) };
 	return { id: answerConfigDigest(source), ...source };
 }
 const fail = message => { throw new Error(message); };
@@ -65,9 +68,12 @@ export function validateStandingAnswers(value) {
 	if (!Array.isArray(value) || value.length > 1000) fail("standingAnswers must be an array of at most 1000 reviewed answers");
 	const ids = new Set();
 	for (const a of value) {
-		if (!only(a, ["id", "title", "text", "projects", "repo", "adoptedAt"]) || !ANSWER_ID_RE.test(a.id ?? "") || ids.has(a.id) || !bounded(a.title, 160) || !a.title.trim() || !bounded(a.text, 8192) || !a.text.trim() || !projects(a.projects) || typeof a.repo !== "string" || !STANDING_REPO_RE.test(a.repo)) fail("standingAnswers requires unique ids, title, bounded text, project scope and a forge-qualified repository");
+		if (!only(a, ["id", "title", "text", "projects", "repo", "folder", "adoptedAt", "adopted", "sources", "reviewAfterDays"]) || !ANSWER_ID_RE.test(a.id ?? "") || ids.has(a.id) || !bounded(a.title, 160) || !a.title.trim() || !bounded(a.text, 8192) || !a.text.trim() || !projects(a.projects) || (a.repo !== undefined && (typeof a.repo !== "string" || !STANDING_REPO_RE.test(a.repo))) || (a.repo === undefined && a.folder === undefined)) fail("standingAnswers requires unique ids, title, bounded text, project scope and a folder or a forge-qualified repository");
 		if (a.adoptedAt !== undefined && (typeof a.adoptedAt !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(a.adoptedAt) || !Number.isFinite(Date.parse(a.adoptedAt)) || new Date(a.adoptedAt).toISOString() !== a.adoptedAt)) fail("standingAnswers adoptedAt must be a canonical UTC instant");
 		if (/[\r\n\t]/.test(a.title)) fail("standingAnswers title must fit on one line");
+		// Issue #1317: where it came from, who agreed to it, when it is looked at again, and the folder it is about.
+		const problem = knowledgeFieldsProblem(a);
+		if (problem !== null) fail(problem);
 		ids.add(a.id);
 	}
 	if (Buffer.byteLength(JSON.stringify(value)) > 262144) fail("standingAnswers exceeds the 256 KiB reviewed corpus limit");
@@ -82,7 +88,7 @@ export function validAnswerSource(s) {
 }
 
 const json = text => { try { return JSON.parse(text); } catch { return null; } };
-const META_MAX_BYTES = 16384, INPUT_MAX_BYTES = 16384, PRIVATE_MAX_BYTES = 65536;
+const META_MAX_BYTES = 16384, INPUT_MAX_BYTES = 16384, PRIVATE_MAX_BYTES = 65536, CITED_MAX_BYTES = 32768;
 const probability = n => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1;
 const distribution = m => object(m.probabilities) && ANSWER_CLASSIFICATIONS.includes(m.category) && Object.keys(m.probabilities).sort().join() === [...ANSWER_CLASSIFICATIONS].sort().join() && Object.values(m.probabilities).every(probability) && Math.abs(Object.values(m.probabilities).reduce((a, b) => a + b, 0) - 1) <= 0.000001 && m.confidence === m.probabilities[m.category] && Object.values(m.probabilities).every(p => p <= m.confidence);
 const validMeta = m => only(m, ["v", "runId", "ruleId", "draftRunId", "draftDigest", "status", "at", "draftExists", "sources", "passReason", "category", "confidence", "answerableConfidence", "probabilities", "costUsd", "sentAt", "by", "disposition"]) && m.v === 1 && ANSWER_RUN_RE.test(m.runId ?? "") && ANSWER_ID_RE.test(m.ruleId ?? "") && ANSWER_STATUSES.includes(m.status) && (m.draftRunId === null || ANSWER_RUN_RE.test(m.draftRunId ?? "")) && Number.isSafeInteger(m.at) && m.at >= 0 && typeof m.draftExists === "boolean" && Array.isArray(m.sources) && m.sources.length <= 32 && m.sources.every(validAnswerSource) && (m.passReason === undefined || ANSWER_REASONS.includes(m.passReason)) && (m.category === undefined || ANSWER_CLASSIFICATIONS.includes(m.category)) && ["confidence", "answerableConfidence"].every(k => m[k] === undefined || probability(m[k])) && (m.probabilities === undefined || distribution(m)) && (m.draftDigest === undefined || /^[a-f0-9]{64}$/.test(m.draftDigest)) && (m.costUsd === undefined || m.costUsd === null || typeof m.costUsd === "number" && Number.isFinite(m.costUsd) && m.costUsd >= 0) && (m.sentAt === undefined || Number.isSafeInteger(m.sentAt) && m.sentAt >= 0) && (m.by === undefined || /^[a-z0-9][a-z0-9._-]{0,31}$/.test(m.by)) && (m.disposition === undefined || ["as-drafted", "edited"].includes(m.disposition));
@@ -167,6 +173,21 @@ export function makeAnswerDraftStore({ redis, now = Date.now, retentionDays = 30
 			const p = typeof raw === "string" && Buffer.byteLength(raw) <= PRIVATE_MAX_BYTES ? json(raw) : null;
 			if (!p || !bounded(p.question, 16384) || !bounded(p.draft, 8192) || !Array.isArray(p.sources) || !p.sources.length || !p.sources.every(validAnswerSource) || p.digest !== meta.draftDigest || p.digest !== answerConfigDigest({ question: p.question, draft: p.draft, sources: p.sources })) return null;
 			return { meta, ...p };
+		},
+		/**
+		 * Issue #1317: which file each repository citation of a draft was, `{ <path>: <blob id> }`, as long as the draft's own row and
+		 * apart from it, since an older build reads that row by its exact keys. What a standing answer adopted from it is watched by.
+		 */
+		async saveCited(runId, files) {
+			if (!ANSWER_RUN_RE.test(runId ?? "")) return false;
+			const text = JSON.stringify(files);
+			return Buffer.byteLength(text) <= CITED_MAX_BYTES && await command("set", key("cited", runId), text, "PX", ttl) === "OK";
+		},
+		/** The same, `{}` for a draft of an older build or one that cites no file. Throws where Valkey does. */
+		async cited(runId) {
+			if (!ANSWER_RUN_RE.test(runId ?? "")) return {};
+			const raw = await command("get", key("cited", runId)), files = typeof raw === "string" && Buffer.byteLength(raw) <= CITED_MAX_BYTES ? json(raw) : null;
+			return object(files) ? Object.fromEntries(Object.entries(files).filter(([path, sha]) => isSourcePath(path) && isBlobId(sha))) : {};
 		},
 		async drop(runId, expected = {}) {
 			const changed = await update(runId, { status: "dropped", draftExists: false }, expected);

@@ -237,6 +237,9 @@ export function caseInput(name) {
 					planCredit: { login: "claude-a", start: ms("2026-09-10T00:00:00.000Z"), end: ms("2026-10-10T00:00:00.000Z"), reservedMicros: 3_000_000, settledMicros: 1_250_000, basis: "metered" },
 					touches: [{ runId: "gh-9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d-r2", at: ms("2026-09-14T14:10:00.000Z"), cause: "steer" }],
 					touchLineageSkipped: "source-unavailable",
+					// Issue #1317: what the job was told of its project, and what it proposed, as counts.
+					knowledge: { given: 6, stale: 1, left: 2 },
+					notes: { proposed: 3, kept: 2, why: "no-source" },
 					loaded: {
 						v: 1,
 						runner: "reported",

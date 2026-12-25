@@ -138,6 +138,21 @@ test("a starter's Undo keeps the project a person opted out of follow-ups since,
   assert.deepEqual(d.read(d.paths.scopedLimitsPath).limits, limits);
 });
 
+test("issue #1363: a starter's Undo keeps the project a person gave a goal since: its name and its day are nowhere else", async () => {
+  const d = deployment();
+  const a = d.actions();
+  await confirm(a, "starter-apply", { starters: [{ name: "dev-light" }], forge: "github", repo: "acme/web", folder: d.work });
+  const file = d.read(d.paths.projectsFile);
+  const mine = file.projects.find((p) => p.members.includes("github:acme/web"));
+  mine.goal = { name: "Billing launch", date: "2027-01-15" };
+  fs.writeFileSync(d.paths.projectsFile, `${JSON.stringify({ ...file, version: 5 }, null, 2)}\n`);
+  const { out, res } = await confirm(a, "starter-undo", { names: ["dev-light"] });
+  assert.match(out.summary.join(" "), new RegExp(`the project ${mine.id}[^.]*since a person gave it a goal`));
+  assert.doesNotMatch(out.summary.join(" "), /Billing launch/);
+  assert.equal(res.ok, true);
+  assert.deepEqual(d.read(d.paths.projectsFile).projects.find((p) => p.id === mine.id).goal, { name: "Billing launch", date: "2027-01-15" });
+});
+
 test("two starters on one folder share one project and the larger cap, and a folder already in a project shares that project (#1193)", async () => {
   const d = deployment();
   const { out } = await confirm(d.actions(), "starter-apply", { starters: [{ name: "docs" }, { name: "research", capUsd: "1" }], folder: d.work });

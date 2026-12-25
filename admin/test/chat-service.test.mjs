@@ -8,6 +8,8 @@ import { CHAT_ALWAYS_ASKS, stopsTheChat, STATUS_COUNT_WORDS, CHAT_CONVS_MAX, CHA
 import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dispatch/fleet-chat-relay";
 import { TOOL_ACTIONS } from "../src/tool-actions.mjs";
 import { spentOf, spentWords } from "../src/console/chat-parts.mjs";
+import { KNOWLEDGE_ACTION_NAMES } from "../src/console/knowledge-actions.mjs";
+import { PROJECT_GOAL_ACTION } from "../src/console/project-goal-actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // The console's side of the fleet chat (issue #1191, INT-CONSOLE-CHAT-API): a person's turn into chat:in, the answer
@@ -396,6 +398,26 @@ test("setting up from the chat: the starters and the models read, a starter's ap
   assert.equal(executed.length, 0, "nothing done alone");
 });
 
+// Issue #1317: words from outside make each write wait for a person's Confirm. That Confirm is a person's word on what the Assistant
+// drafted, and it never stands for theirs on a note, nor switches on who may propose one.
+test("issue #1317: after words from outside, no card of the Assistant adopts a note, agrees to an answer, sets a goal or lets anything propose notes", { skip }, async () => {
+  const planned = [];
+  const { chat, executed } = await service({ extra: { plan: async (action, body) => { planned.push([action, body]); return { out: null }; } } });
+  const who = person();
+  const t = await chat.startTurn({ person: who, text: "keep what you found" });
+  turns.push(t.turn);
+  await redis.hset(`${CHAT_META_PREFIX}${who}:${t.conv}`, "outsideSince", String(Date.now()));
+  const ask = (call, tool, input) => chat.tool({ turn: t.turn, call, tool, input });
+  for (const [i, tool] of ["dispatch_knowledge_adopt", "dispatch_standing_answer_add", "dispatch_project_goal", "note_propose"].entries()) assert.match((await ask(`n${i}`, tool, { project: "web", id: "a" })).error, /not one of the Assistant's tools/, tool);
+  for (const [i, [tool, input]] of [["dispatch_resident_edit", { name: "labeler", proposeNotes: true }], ["dispatch_resident_add", { name: "helper", purpose: "p", command: "/desk b", models: ["a/b"], dayHoldUsd: "1", proposeNotes: true }], ["dispatch_trigger_edit", { index: 0, proposeNotes: true }], ["dispatch_trigger_edit", { index: 0, knowledge: true }], ["dispatch_project_edit", { id: "web", goal: { name: "x", date: "2027-01-01" } }]].entries()) {
+    assert.match((await ask(`f${i}`, tool, input)).error, /is not one of this tool's inputs/, `${tool} ${Object.keys(input).at(-1)}`);
+  }
+  // What a Confirm may carry out is what a tool stands for, and none stands for one of these.
+  const persons = [...KNOWLEDGE_ACTION_NAMES, PROJECT_GOAL_ACTION];
+  assert.deepEqual(Object.values(TOOL_ACTIONS).filter((action) => persons.includes(action)), []);
+  assert.deepEqual([planned, executed], [[], []]);
+});
+
 test("a setup tool's input: lists and objects within their bounds, each item held to its own schema (#1193)", () => {
   const apply = CHAT_TOOLS.find((t) => t.name === "dispatch_starter_apply").input;
   assert.equal(inputRefusal(apply, { starters: [{ name: "dev-light", include: ["docs-impact"], capUsd: "5" }], folder: "/srv/web" }), null);
@@ -582,6 +604,8 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
     ["dispatch_list_move", { list: "q1", ref: R, lane: "now", position: 1 }, "list-move", "done"],
     ["dispatch_list_pin", { list: "q1", ref: R }, "list-pin", "done"],
     ["dispatch_list_unpin", { list: "q1", ref: R }, "list-unpin", "done"],
+    ["dispatch_view_propose", { project: "web", spec: { id: "lag", layout: "counts", source: "work" } }, "project-view-propose", "done"],
+    ["dispatch_view_default", { project: "web", view: "lag" }, "project-view-default", "done"],
   ];
   // Issue #1359 row 4: one way to delete an automation, on its History tab. The fleet chat's delete makes no card: it is told where.
   const deleteAsked = await chat.tool({ turn: t.turn, call: "c-dispatch_trigger_delete", tool: "dispatch_trigger_delete", input: { index: 0 } });
@@ -626,7 +650,9 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
   assert.match(FLEET_CHAT_INSTRUCTIONS, /Adding, changing or deleting a central list is the person's: describe it and link Projects > Lists \(\/projects\/lists\)/);
   // The image takes at most 96 tools.
   assert.ok(CHAT_TOOLS.length <= 96, String(CHAT_TOOLS.length));
-  assert.equal(CHAT_TOOLS.length, 75);
+  assert.equal(CHAT_TOOLS.length, 77);
+  // Issue #1328: no tool adopts, dismisses, makes or deletes a project's view.
+  for (const action of ["project-view-set", "project-view-delete", "project-view-adopt", "project-view-dismiss", "project-view-repository"]) assert.ok(!Object.values(TOOL_ACTIONS).includes(action) && ACTION_AGENT_POLICIES[action].mode === "person", action);
   unwatch();
 });
 

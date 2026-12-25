@@ -64,14 +64,18 @@ test("project facts and command guidance distinguish viewer, operator and read-o
     // Issue #1259: a project's settings are a view of its own page, under Projects, its crumbs a way back to every project.
     assert.match(page, /href="\/projects" aria-current="page"/);
     assert.match(page, /<nav class="wf-crumbs" aria-label="Where you are"><a href="\/projects">Projects<\/a>/);
-    assert.deepEqual([...page.matchAll(/<nav class="wf-views" aria-label="Project views">(.*?)<\/nav>/g)].flatMap(([, row]) => [...row.matchAll(/<a href="([^"]*)"( aria-current="page")?><svg class="ic ic--sm" aria-hidden="true"><use href="#i-([a-z]+)"><\/use><\/svg>([^<]*)<\/a>/g)].map(([, href, here, icon, label]) => [label, href, icon, here !== undefined])), [["Overview", "/projects/billing", "home", false], ["Roadmap", "/projects/billing/roadmap", "flag", false], ["Runs", "/projects/billing/runs", "runs", false], ["Skills", "/projects/billing/skills", "skill", false], ["Settings", "/projects/billing/settings", "config", true]]);
+    assert.deepEqual([...page.matchAll(/<nav class="wf-views" aria-label="Project views">(.*?)<\/nav>/g)].flatMap(([, row]) => [...row.matchAll(/<a href="([^"]*)"( aria-current="page")?><svg class="ic ic--sm" aria-hidden="true"><use href="#i-([a-z]+)"><\/use><\/svg>([^<]*)<\/a>/g)].map(([, href, here, icon, label]) => [label, href, icon, here !== undefined])), [["Overview", "/projects/billing", "home", false], ["Board", "/projects/billing/views?view=work-board", "layers", false], ["Roadmap", "/projects/billing/roadmap", "flag", false], ["Timeline", "/projects/billing/roadmap?view=timeline", "clock", false], ["Knowledge", "/projects/billing/knowledge", "info", false], ["Runs", "/projects/billing/runs", "runs", false], ["Skills", "/projects/billing/skills", "skill", false], ["Settings", "/projects/billing/settings", "config", true]]);
     assert.match(page, /Job size/); assert.match(page, /8 GiB|8g|8gib/i);
     assert.match(page, /No.*|Recent runs/);
   }
   assert.match(operator, /data-action="limit-edit"/);
-  // Issue #1293 (PR 7): its limits are changed here, by forms; no tool call to copy.
+  // Issue #1293 (PR 7): its limits are changed here, by forms. Issue #1363: the size's one call is the WorkProjectSettings card's
+  // fold, closed under the press that makes the same change, and the only line to copy on the page.
   assert.match(operator, /data-action="limit-add"/);
-  assert.doesNotMatch(operator, /data-copy|dispatch_limit_edit/);
+  const folds = [...operator.matchAll(/<details class="wf-fold"><summary>(?:(?!<\/details>).)*The same change as a call(?:(?!<\/details>).)*<\/details>/gs)].map((m) => m[0]);
+  assert.equal(folds.length, 1);
+  assert.match(folds[0], /dispatch_limit_edit/);
+  assert.doesNotMatch(operator.replace(folds[0], ""), /data-copy|dispatch_limit_edit \{/);
   assert.doesNotMatch(viewer, /data-action=|data-copy|dispatch_limit_edit/);
   assert.doesNotMatch(readonly, /data-action=|data-copy|dispatch_limit_edit/);
 });

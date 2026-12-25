@@ -229,6 +229,10 @@ test("the setup child changes a local key on the console's own host, and still r
 	assert.equal(fs.readFileSync(d.envPath, "utf8"), "PI_ARTIFACTS_RENDER_HTML=1\nPI_ARTIFACTS_SCRIPTS=1\n");
 	assert.equal((await runSetupHost(request("plan", { key: "PI_CONSOLE_READ_ONLY", value: "0" }), deps)).reason, "key-never");
 	assert.equal((await runSetupHost(request("plan", { key: "WEBHOOK_SECRET", value: "x" }), deps)).reason, "key-secret");
+	// Issue #1316: a health target's probe script is declared this way, and one the worker could not start with is refused.
+	const probe = await runSetupHost(request("plan", { key: "PI_HEALTH_PROBES", value: "coverage:/opt/pi/coverage.sh" }), deps);
+	assert.deepEqual([probe.state, probe.plan?.after], ["planned", { set: true, value: "coverage:/opt/pi/coverage.sh" }]);
+	assert.notEqual((await runSetupHost(request("plan", { key: "PI_HEALTH_PROBES", value: "coverage:relative.sh" }), deps)).state, "planned");
 	const unset = await runSetupHost({ version: 1, id: "a".repeat(32), phase: "plan", operation: "setup-env-unset", input: { key: "PI_ARTIFACTS_SCRIPTS" } }, deps);
 	assert.equal(unset.state, "planned");
 	assert.deepEqual(unset.plan.after, { set: false, value: null });

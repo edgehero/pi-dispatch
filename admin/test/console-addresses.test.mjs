@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, OLD_SPEND_ANCHORS, PAGE_PATHS, PROJECT_HOME_ALIAS, RESERVED_PROJECT_IDS, hrefOf, matchPagePath, newAddressOf, pathParamOf, residentMessagesAddressOf } from "../src/console/addresses.mjs";
 import { AUTOMATION_ADDRESSES_BEFORE_1534 } from "./helpers/automation-addresses.mjs";
+import { OLD_PROJECT_PANELS, OPERATORS_PANELS, PROJECT_ADDRESSES_BEFORE_1363 } from "./helpers/project-addresses.mjs";
 import { OLD_ROADMAP_PANELS, ROADMAP_ADDRESSES_BEFORE_1556, anchorOf, sentOf } from "./helpers/roadmap-addresses.mjs";
 import { RESERVED_PROJECT_IDS as WORKER_RESERVED_PROJECT_IDS } from "@edgehero/pi-dispatch/projects";
-import { projectsList } from "../src/console/panels/projects.mjs";
+import { projectsGrid } from "../src/console/panels/projects.mjs";
 import { PAGES, pageOfPath, parsePageQuery, renderPage, returnPathOf } from "../src/console/pages.mjs";
 import { pageHref } from "../src/console/kit.mjs";
 import { lookupRoute } from "../src/console/server.mjs";
@@ -26,7 +27,7 @@ test("every page takes its path from the address table, and no two pages share o
   const paths = Object.values(PAGE_PATHS);
   assert.equal(new Set(paths).size, paths.length);
   // The pages that carry their subject in the path, and nothing else.
-  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["council", "project", "project-home", "project-roadmap", "project-roadmap-item", "project-roadmap-update", "project-runs", "project-skills", "resident", "resident-edit", "resident-history", "resident-messages", "starter", "task", "trigger", "trigger-edit", "trigger-history", "trigger-merging", "trigger-tasks"]);
+  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["council", "project", "project-home", "project-knowledge", "project-roadmap", "project-roadmap-item", "project-roadmap-update", "project-runs", "project-skills", "project-views", "resident", "resident-edit", "resident-history", "resident-messages", "starter", "task", "trigger", "trigger-edit", "trigger-history", "trigger-merging", "trigger-tasks"]);
 });
 
 test("issue #1359: an always-on automation's four views, each its own address, its name the one segment, and the old address still its Overview", () => {
@@ -230,13 +231,58 @@ test("every address the roadmap pages had before #1556, with its old queries and
   // Every old panel of the three pages is walked by its anchor, each moves, and nothing else does.
   const walked = new Set(ROADMAP_ADDRESSES_BEFORE_1556.map(([address]) => anchorOf(address)?.id).filter(Boolean));
   assert.deepEqual([...walked].sort(), Object.values(OLD_ROADMAP_PANELS).flat().sort());
-  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), "zt-counting", ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360, walked below");
+  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), "zt-counting", ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360 and of the project pages, walked below");
   for (const page of Object.keys(OLD_ROADMAP_PANELS)) assert.ok(ROADMAP_ADDRESSES_BEFORE_1556.some(([address, name]) => name === page && !address.includes("#")), `${page} is landed on`);
   // No old address of OLD_ADDRESSES names a roadmap page: one a later change adds goes in the table above.
   const ROADMAP_PAGES = ["project-roadmap", "project-roadmap-item", "project-roadmap-update", "projects-timeline", "projects-lists"];
   assert.deepEqual(Object.entries(OLD_ADDRESSES).filter(([, page]) => ROADMAP_PAGES.includes(page)), []);
   // The old Roadmap tab's views both open the page, each its own way (the timeline first or the lanes), never a refusal.
   for (const view of ["lanes", "timeline"]) assert.deepEqual(parsePageQuery("project-roadmap", new URLSearchParams(`id=web&view=${view}`)).query, { id: "web", view });
+});
+
+// Issue #1363, its last part: every address of the project pages before their cards, with its old queries and every old panel's
+// anchor, opens the right page and lands on the panel that took its part, for an operator and for a viewer.
+test("every address and panel link the project pages had before #1363 lands on its page and on what took its part, for an operator and a viewer", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  const drawn = Object.fromEntries(["operator", "viewer"].map((role) => [role, new Map()]));
+  const pageOf = (name, role) => {
+    // Settings with every panel filled, and a council that voted; each other page's own golden.
+    const file = { project: `panels/project-settings.${role}`, council: `panels/council-flagged.${role}` }[name] ?? `${name}.${role}`;
+    if (!drawn[role].has(file)) drawn[role].set(file, readFileSync(new URL(`./fixtures/console/${file}.html`, import.meta.url), "utf8"));
+    return drawn[role].get(file);
+  };
+  const walked = new Set();
+  for (const [address, name, query] of PROJECT_ADDRESSES_BEFORE_1363) {
+    const sent = sentOf(address);
+    const landed = landOf(sent);
+    assert.equal(landed.name, name, address);
+    assert.ok(landed.hops <= 1, `${address}: one redirect at most`);
+    assert.equal(landed.hops, address.startsWith("/config/") ? 1 : 0, `${address}: every address under /projects is still its page's own`);
+    assert.equal(returnPathOf(sent), landed.at, `${address}: a sign-in's next returns there`);
+    const url = new URL(landed.at, "http://console.invalid");
+    const read = parsePageQuery(name, pageOfPath(url.pathname, url.searchParams).searchParams).query;
+    for (const [key, value] of Object.entries(query)) assert.equal(read[key], value, `${address}: ${key}`);
+    if (!address.includes("#")) continue;
+    const id = address.slice(address.indexOf("#") + 1);
+    const to = OLD_PROJECT_PANELS[name]?.[id] ?? id;
+    walked.add(id);
+    for (const role of ["operator", "viewer"]) {
+      const page = pageOf(name, role);
+      const where = `${address}, ${role}`;
+      // The fragment stays with the browser over a redirect, so the page's script reads it at the new address.
+      assert.equal(runConsoleScript(CONSOLE_SCRIPT, page, { url: `${landed.at}#${id}` }).location.hash, `#${to}`, where);
+      assert.match(page, new RegExp(`<section id="${to}" data-panel>`), `${where}: ${to} is on the page`);
+      const empty = page.includes(`<section id="${to}" data-panel></section>`);
+      assert.equal(empty, role === "viewer" && OPERATORS_PANELS.includes(to), `${where}: ${to} says something`);
+      if (to !== id) assert.ok(!page.includes(` id="${id}"`), `${where}: nothing of the old id`);
+    }
+  }
+  // Every old panel is walked, and each is in the table the script reads.
+  for (const [old, to] of Object.values(OLD_PROJECT_PANELS).flatMap(Object.entries)) {
+    assert.ok(walked.has(old), old);
+    assert.equal(OLD_PANEL_ANCHORS[old], to, old);
+  }
 });
 
 // Issue #1361: the panels Spend's four pages had before their cards, by the page that drew each.
@@ -611,10 +657,10 @@ test("a project whose id one of the console's own pages takes keeps an Overview,
   // Its other tabs never needed one: their paths are longer.
   assert.equal(hrefOf("project-roadmap", { id: "timeline" }), "/projects/timeline/roadmap");
   const view = { role: "operator", data: { snapshot: { projects: { projects: [{ id: "timeline", members: ["github:acme/web"] }, { id: "billing", members: [] }] }, parked: [] } } };
-  const list = String(projectsList(view));
-  assert.match(list, /<a class="link" href="\/projects\/timeline\/overview">timeline<\/a>/);
+  const list = String(projectsGrid(view));
+  assert.match(list, /href="\/projects\/timeline\/overview"/);
   assert.match(list, /has an id the console keeps for its own pages \(\/projects\/timeline\), so its Overview opens at \/projects\/timeline\/overview\. The console makes no new project of such an id; doctor says how to move it\./);
-  assert.doesNotMatch(String(projectsList({ ...view, data: { snapshot: { projects: { projects: [{ id: "billing", members: [] }] }, parked: [] } } })), /console keeps for its own pages/, "no note without one");
+  assert.doesNotMatch(String(projectsGrid({ ...view, data: { snapshot: { projects: { projects: [{ id: "billing", members: [] }] }, parked: [] } } })), /console keeps for its own pages/, "no note without one");
 });
 
 test("every writer of such a project's address takes the alias: the kit's links, the Reload button and the Assistant's page (#1285)", async () => {

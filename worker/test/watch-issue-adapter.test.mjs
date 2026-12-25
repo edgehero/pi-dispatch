@@ -38,3 +38,20 @@ test("quiet closure and recurrence reopen use each forge's native state mutation
 		assert.equal(calls[0].options.method, kind === "gitlab" ? "PUT" : "PATCH");
 	}
 });
+
+test("a marker search is narrowed to what changed since the first attempt, by each forge's own word", async () => {
+	for (const [kind, word] of [["github", "since"], ["forgejo", "since"], ["gitlab", "created_after"]]) {
+		const { api, calls, target } = adapter(kind, [[], []]);
+		assert.equal(await api.findIssue({ target, marker, since: Date.UTC(2026, 11, 1) }), null);
+		assert.equal(new URL(calls[0].url).searchParams.get(word), "2026-12-01T00:00:00.000Z");
+		assert.equal(await api.findIssue({ target, marker }), null);
+		assert.equal(new URL(calls[1].url).searchParams.get(word), null);
+	}
+});
+test("Forgejo answers fewer rows than it was asked for, so only an empty page ends its search", async () => {
+	const fifty = Array.from({ length: 50 }, () => ({ number: 1, body: "other" }));
+	const { api, target } = adapter("forgejo", [fifty, [{ number: 9, body: `<!-- ${marker} -->` }]]);
+	assert.deepEqual(await api.findIssue({ target, marker }), { id: 9 });
+	const cut = adapter("forgejo", Array(10).fill(fifty));
+	await assert.rejects(cut.api.findIssue({ target: cut.target, marker }), /page limit/);
+});

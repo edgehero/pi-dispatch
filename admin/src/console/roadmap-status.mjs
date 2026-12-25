@@ -20,6 +20,7 @@
 
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_DONE_REASONS } from "@edgehero/pi-dispatch/roadmap-items";
+import { councilHas } from "../council-view.mjs";
 import { waitingSinceOf } from "../work-view.mjs";
 
 const DAY_MS = 86_400_000;
@@ -109,7 +110,7 @@ export function shortRefOf(ref, members = []) {
 }
 
 /**
- * Each item's state now, as `Map<ref, { running, parked, held }>`: `running` the jobs queued or running for it
+ * Each item's state now, as `Map<ref, { running, parked, council, held }>`: `running` the jobs queued or running for it
  * (`{ jobId }`), `parked` its runs waiting for a person (`{ by: "question" | "approval", action?, jobId, since }`,
  * `since` since when it has waited, epoch ms or null: a question since it opened under its key, however often it was asked
  * again since (`waitingSinceOf`, issue #1461), an approval since its run parked), `held` its requests waiting for a time or a condition (`{ until, jobId }`,
@@ -122,20 +123,51 @@ export function shortRefOf(ref, members = []) {
  * `residentQuestionItems`); without it no resident's question marks anything. Its row in the snapshot is there while
  * the question is open (`readParkedRuns`), so an answered, withdrawn or expired one parks nothing. A To do a person holds until a
  * day at `now` (issue #1470) asks nobody, so its item is held until that day and not parked.
+ *
+ * A request its project's council looks at first at `now` is nobody's yet, by Needs you's own rule (`councilHas`, as `needsOf` asks
+ * it): it is in `council` (`{ by, jobId, since }`) and never in `parked`. One whose council ended without settling it, or could not be
+ * read, so that its row has none, is parked as any other. One whose answer a job works on (`answering`) asks nobody: that job runs.
+ *
+ * A run on a task's pull request asks on the pull request's number, while the roadmap holds the issue. So a request is of the task whose
+ * card holds its run (`snapshot.work.cards`, the board's own joining of the two), where the page read the cards, and only else of its own
+ * number; and of its own where the roadmap holds that and not the card's (`holds`, whether a reference is on it).
+ *
+ * A job whose sandbox waits paused for an answer is active in its queue and no running one (issue #1361, `pausedJob`): its question says
+ * what the item waits for, so it is not in `running`.
  */
-export function itemStatuses(snapshot, members = [], project = null, residentItems = null, now = null) {
+export function itemStatuses(snapshot, members = [], project = null, residentItems = null, now = null, holds = null) {
   const out = new Map();
   const at = (ref) => {
-    if (!out.has(ref)) out.set(ref, { running: [], parked: [], held: [] });
+    if (!out.has(ref)) out.set(ref, { running: [], parked: [], council: [], held: [] });
     return out.get(ref);
   };
   const labels = (Array.isArray(members) ? members : []).filter((m) => typeof m === "string" && m.includes(":"));
+  const rows = Array.isArray(snapshot?.parked) ? snapshot.parked : [];
+  const named = new Set(rows.map((p) => p?.jobId));
+  const waits = new Set(rows.filter((p) => p?.answered !== true && typeof p?.answering !== "string").map((p) => p?.jobId));
+  // The machine's own word of it, for a job whose question's row is not there.
+  const paused = new Set((Array.isArray(snapshot?.hostBudgets) ? snapshot.hostBudgets : []).flatMap((h) => (Array.isArray(h?.jobs) ? h.jobs : [])).filter((row) => row?.w === true).map((row) => row.id));
   for (const a of Array.isArray(snapshot?.active) ? snapshot.active : []) {
     const ref = refOfTarget(a?.kind, a?.target);
-    if (ref) at(ref).running.push({ jobId: typeof a.jobId === "string" ? a.jobId : null });
+    const jobId = typeof a?.jobId === "string" ? a.jobId : null;
+    const run = jobId?.replace(/\.r[1-9][0-9]{0,5}$/, "") ?? null;
+    if (ref === null || (jobId !== null && (waits.has(jobId) || waits.has(run)))) continue;
+    if (paused.has(jobId) && !named.has(jobId) && !named.has(run)) at(ref).parked.push({ by: "question", jobId: run, since: null });
+    else at(ref).running.push({ jobId });
   }
+  const tasks = new Map();
+  for (const card of Object.values(snapshot?.work?.cards ?? {}).flatMap((lane) => (Array.isArray(lane) ? lane : []))) {
+    for (const jobId of [...(card?.jobs ?? []), ...(card?.waits ?? []), ...(card?.asks ?? []), ...(card?.holds ?? []).map((h) => h?.jobId)]) tasks.set(jobId, card.item);
+  }
+  /** The reference a parked run is of: its task's, by the run `jobId`, else its own target's. */
+  const refOf = (p, jobId) => {
+    const own = refOfTarget(p.kind, p.target);
+    const item = tasks.get(jobId);
+    const task = own === null || typeof item !== "string" || item === own.toLowerCase() ? null : refOfItem(item, labels);
+    return task === null || (holds !== null && holds(own) && !holds(task)) ? own : task;
+  };
   const asked = residentItems !== null && typeof residentItems === "object" ? residentItems : null;
-  for (const p of Array.isArray(snapshot?.parked) ? snapshot.parked : []) {
+  for (const p of rows) {
     if (p?.answered === true) continue;
     if (typeof p?.resident === "string") {
       const id = p.question?.id;
@@ -144,15 +176,20 @@ export function itemStatuses(snapshot, members = [], project = null, residentIte
       if (ref) at(ref).parked.push({ by: "resident", resident: p.resident, questionId: id, cue: typeof p.question.cue === "string" ? p.question.cue : null, cueWords: typeof p.question.cueWords === "string" ? p.question.cueWords : null, jobId: null, since: waitingSinceOf(p) });
       continue;
     }
-    const ref = refOfTarget(p?.kind, p?.target);
+    const answering = typeof p?.answering === "string" ? p.answering : null;
+    const ref = p ? refOf(p, answering ?? p.jobId) : null;
     if (!ref) continue;
+    if (answering !== null) {
+      if (!at(ref).running.some((r) => r.jobId === answering)) at(ref).running.push({ jobId: answering });
+      continue;
+    }
     const since = waitingSinceOf(p);
     const hold = todoHeld(p.question, now);
     if (hold !== null) {
       at(ref).held.push({ until: hold.until, jobId: typeof p.jobId === "string" ? p.jobId : null });
       continue;
     }
-    at(ref).parked.push(p.reason === "awaiting-approval" ? { by: "approval", action: typeof p.approval?.action === "string" ? p.approval.action : null, jobId: p.jobId ?? null, since } : { by: "question", ...(isTodo(p.question) ? { todo: true } : {}), jobId: p.jobId ?? null, since });
+    at(ref)[councilHas(p.council, now) ? "council" : "parked"].push(p.reason === "awaiting-approval" ? { by: "approval", action: typeof p.approval?.action === "string" ? p.approval.action : null, jobId: p.jobId ?? null, since } : { by: "question", ...(isTodo(p.question) ? { todo: true } : {}), jobId: p.jobId ?? null, since });
   }
   for (const h of Array.isArray(snapshot?.held?.rows) ? snapshot.held.rows : []) {
     if (typeof project === "string" && typeof h?.project === "string" && h.project !== project) continue;
@@ -162,10 +199,14 @@ export function itemStatuses(snapshot, members = [], project = null, residentIte
   return out;
 }
 
-/** What waits on an item, as the one word a bar and a chip say first: `parked`, `held`, `running`, or null. */
+/** What an item is called whose request its council looks at first: in no count of what waits for a person, and not finished either. */
+export const WITH_COUNCIL = "with its council";
+
+/** What waits on an item, as the one word a bar and a chip say first: `parked`, `council`, `held`, `running`, or null. */
 export function statusWordOf(status) {
   if (!status) return null;
   if (status.parked.length > 0) return "parked";
+  if (status.council?.length > 0) return "council";
   if (status.held.length > 0) return "held";
   if (status.running.length > 0) return "running";
   return null;

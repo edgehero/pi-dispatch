@@ -19,7 +19,7 @@ export const SECTIONS = Object.freeze([
   Object.freeze({ id: "tasks", label: "Tasks", icon: "issue", page: "tasks", tabs: Object.freeze([["tasks", "Board", null, "layers"], ["parked", "Needs you"]]) }),
   Object.freeze({ id: "system", label: "System", icon: "fleet", page: "system", tabs: Object.freeze([]) }),
   Object.freeze({ id: "runs", label: "Runs", icon: "runs", page: "runs", tabs: Object.freeze([["runs", "Runs"], ["outcomes", "Outcomes"], ["zero-touch", "Zero touch"], ["kept-pages", "Kept pages"], ["sandboxes", "Sandboxes", "operator"]]) }),
-  Object.freeze({ id: "projects", label: "Projects", icon: "folder", page: "projects", tabs: Object.freeze([["projects", "All projects"], ["projects-timeline", "Timeline"], ["projects-lists", "Lists"]]) }),
+  Object.freeze({ id: "projects", label: "Projects", icon: "folder", page: "projects", tabs: Object.freeze([["projects", "Cards"], ["projects-timeline", "Timeline", null, "clock"], ["projects-lists", "Lists"]]) }),
   Object.freeze({ id: "automation", label: "Automation", icon: "bolt", page: "automation", tabs: Object.freeze([["automation", "All"], ["automation-map", "Map"], ["trigger-check", "Check an event"], ["watch", "Watch"], ["dispatchers", "Dispatchers"], ["residents", "Always on"], ["starters", "Starters"]]) }),
   Object.freeze({ id: "fleet", label: "Fleet", icon: "fleet", page: "fleet", tabs: Object.freeze([["fleet", "Machines"], ["jobs", "Jobs"], ["locks", "Locks"], ["network", "Network"], ["venues", "Venues"]]) }),
   Object.freeze({ id: "spend", label: "Spend", icon: "spend", page: "insights", tabs: Object.freeze([["insights", "Spend"], ["insights-budget-split", "Budget split"], ["insights-capacity", "Capacity"], ["insights-breakdown", "Breakdown"], ["models", "Models"]]) }),
@@ -39,7 +39,7 @@ export const SIDEBAR = Object.freeze({
 });
 
 /** A project's own tabs, on each of its pages, each with its mark (the WorkSkills card's row): `[page, label, icon]`. */
-export const PROJECT_TABS = Object.freeze([["project-home", "Overview", "home"], ["project-roadmap", "Roadmap", "flag"], ["project-runs", "Runs", "runs"], ["project-skills", "Skills", "skill"], ["project", "Settings", "config"]]);
+export const PROJECT_TABS = Object.freeze([["project-home", "Overview", "home"], ["project-views", "Board", "layers", { view: "work-board" }], ["project-roadmap", "Roadmap", "flag"], ["project-roadmap", "Timeline", "clock", { view: "timeline" }], ["project-knowledge", "Knowledge", "info"], ["project-runs", "Runs", "runs"], ["project-skills", "Skills", "skill"], ["project", "Settings", "config"]]);
 
 /** Issue #1359: one automation's own tabs, on each of its pages (the WorkAutomation card's row): `[page, label, icon]`. */
 export const AUTOMATION_TABS = Object.freeze([["trigger", "Overview", "home"], ["trigger-tasks", "Tasks", null], ["trigger-edit", "Edit", null], ["trigger-merging", "Merging", null], ["trigger-history", "History", null]]);

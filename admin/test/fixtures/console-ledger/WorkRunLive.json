@@ -1,7 +1,7 @@
 {
   "card": "WorkRunLive",
   "pr": 1360,
-  "words": "043953b10dbc9cad7afb107cf1a3860e9ea071a38aee38af4b49a5717b60fb36",
+  "words": "ec361beb3d5390d0e1ec9921d57067d8171d660d89a17c04f66e84e268cded2e",
   "elements": [
     {"el":"p-wrl-progress","kind":"panel","status":"new","source":"admin/src/console/panels/run-live.mjs#runLiveProgress","golden":["panels/run-live.operator","panels/run-live.viewer","panels/run-steps.operator"],"shows":["<h2>Progress</h2>","Turn","Last word"]},
     {"el":"p-wrl-live","kind":"panel","status":"new","as":"p-transcript","source":"admin/src/console/panels/run-live.mjs#runTranscriptState","golden":["panels/run-live.operator","panels/run-live.viewer"],"shows":"<h2>Live</h2>","reason":"the card's one part is the page's line over the transcript (p-transcript) and the transcript's own box, which no live update touches; its kind filters and its Following note are the box's"},
@@ -31,6 +31,7 @@
     {"el":"Its progress could not be read","kind":"readme","status":"new","panel":"p-wrl-progress","source":"admin/src/console/panels/run-live.mjs#runLiveProgress","golden":["panels/run-live-unread.operator"],"shows":["The run&#39;s progress could not be read (is Valkey reachable?)."]},
     {"el":"The side: the task, the short address, the row that started it, the machine and venue, the model, the start and the limit","kind":"readme","status":"new","panel":"p-wrl-facts","source":"admin/src/console/panels/run-live.mjs#runLiveFacts","golden":["panels/run-live.operator"],"shows":["/run/acme/web/520","row 1</a>","mini1, podman","120 turns","said when it ends"]},
     {"el":"Folded: the command that follows it from your own pi, and Under the hood","kind":"readme","status":"new","panel":"p-wrl-facts","source":"admin/src/console/panels/run-live.mjs#runLiveFacts","golden":["panels/run-live.operator"],"shows":["Or follow it from your own pi","pi-dispatch chat gh-8d14","Under the hood","are written when it ends"]},
+    {"el":"What it was told of the project is written when it ends","kind":"state","status":"new","panel":"p-wrl-facts","source":"admin/src/console/panels/run-live.mjs#runLiveFacts","golden":["panels/run-live.operator"],"shows":"What it loaded and was told of the project"},
     {"el":"Every wait the worker knows, with its title and its move","kind":"readme","status":"new","panel":"p-wrl-state","source":"admin/src/console/run-states.mjs#WAIT_STATES","golden":["panels/run-live-lock.operator","panels/run-live-lock.viewer"],"shows":["Waiting for a lock","staging-stack","See the locks"],"reason":"one golden for a lock and one for a sign-in; `console-run-states.test.mjs` walks every other wait"},
     {"el":"Waiting for the host that keeps a sign-in (#1264)","kind":"readme","status":"new","panel":"p-wrl-state","source":"admin/src/console/run-states.mjs#WAIT_STATES","golden":["panels/run-live-sign-in.operator"],"shows":["Waiting for the host signed in to its MCP server","See the MCP servers"]},
     {"el":"In line again, and working again, after an earlier try","kind":"readme","status":"new","panel":"p-wrl-state","source":"admin/src/console/run-states.mjs#LIFE_STATES","golden":["panels/run-live-queued-again.operator"],"shows":["Waiting to try again","An earlier try of this run ended"]},

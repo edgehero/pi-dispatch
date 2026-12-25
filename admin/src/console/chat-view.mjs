@@ -10,7 +10,7 @@ import { answerLinks, toolPageLink, triesFor } from "./chat-next.mjs";
 import { consolePath, parseChatMarkdown } from "./chat-markdown.mjs";
 import {
   CHAT_ANSWER_DECISIONS, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_FILL_FOOT, CHAT_FILL_LABEL, CHAT_FILL_TITLE, CHAT_NEEDS_CONFIRM, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD,
-  answerAskedBy, answerChoiceWords, cardKey, chatStateLine, fillLine, fillLinkOf, messageSpent, messageView, proposalLine, setOpen, settledCards, spentWords,
+  answerAskedBy, answerChoiceWords, cardKey, chatStateLine, chatViewHref, proposedViewOf, fillLine, fillLinkOf, messageSpent, messageView, proposalLine, setOpen, settledCards, spentWords,
 } from "./chat-parts.mjs";
 import { glyph, h } from "./chat-tree.mjs";
 
@@ -197,6 +197,16 @@ function doneLine(part, key, ctx) {
     undo === null || undone || !ctx.canConfirm || asked === null ? null : h("button", { type: "button", class: "btn btn--sm", "data-chat-undo": true }, glyph("rerun"), "Undo"));
 }
 
+/**
+ * The place a view it proposed stands in (issue #1328): a link until the console's own script fills it with the card the console draws
+ * (`chat-proposed-view.mjs`), from the project's own proposals. The names are what is looked up; nothing here is drawn of the answer's words.
+ */
+function viewPlace(part, key, ctx) {
+  const v = proposedViewOf(part, ctx.settled.get(key) ?? null);
+  return v === null ? null : h("div", { class: "as-card", "data-chat-view": v.view, "data-chat-view-of": v.project, "data-chat-view-digest": v.digest, "data-slot-here": true },
+    h("div", { class: "as-card__h" }, glyph("eye"), h("b", null, "The view it proposed")), h("div", { class: "as-card__a" }, h("a", { class: "btn btn--sm", href: chatViewHref(v) }, "Look at it"), h("span", { class: "muted" }, "It waits for a person to adopt it.")));
+}
+
 /** A question the Assistant asks with buttons, or with a model for each role; once answered, what the person said. */
 function askCard(part, ctx) {
   const state = ctx.asks.get(part.id) ?? { state: "closed" };
@@ -243,9 +253,9 @@ export function messageTree(message, { conv = null, person = null, now = null, c
     if (part.kind !== "tool") return null;
     const key = cardKey(view.id, part);
     if (part.proposal?.answer) return answerCard(part, key, ctx);
-    if (part.proposal) return proposalCard(part, key, ctx);
+    if (part.proposal) return [proposalCard(part, key, ctx), viewPlace(part, key, ctx)];
     if (part.ask || part.askRoles) return askCard(part, ctx);
-    if (part.done) return doneLine(part, key, ctx);
+    if (part.done) return [doneLine(part, key, ctx), viewPlace(part, key, ctx)];
     return part.personOnly ? h("p", { class: "muted" }, part.personOnly.sentence) : null;
   });
   const links = busy ? [] : answerLinks(message);

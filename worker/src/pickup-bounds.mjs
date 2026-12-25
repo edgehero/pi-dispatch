@@ -100,7 +100,7 @@ export const PICKUP_BOUNDS = Object.freeze([
 		"job-image-missing", "job-image-forge-unsupported", "job-image-model-failover-unsupported", "job-image-approval-auth-unsupported", "job-image-any-uid-unsupported",
 		// What a rule asks of its image: one built before the field is refused for it.
 		"job-image-merge-policy-unsupported", "job-image-model-policy-unsupported", "job-image-model-roles-unsupported", "job-image-subscription-roles-unsupported", "job-image-subscription-auth-unsupported", "job-image-subscription-allowance-unsupported", "job-image-cost-cap-unsupported", "job-image-run-thinking-level-unsupported",
-		"job-image-approval-gates-unsupported", "job-image-questions-unsupported", "job-image-await-input-unsupported", "job-image-progress-unsupported", "job-image-steer-unsupported", "job-image-recover-unsupported", "job-image-replicas-unsupported", "job-image-commands-unsupported", "job-image-load-exclusions-unsupported",
+		"job-image-approval-gates-unsupported", "job-image-questions-unsupported", "job-image-await-input-unsupported", "job-image-progress-unsupported", "job-image-notes-unsupported", "job-image-view-propose-unsupported", "job-image-steer-unsupported", "job-image-recover-unsupported", "job-image-replicas-unsupported", "job-image-commands-unsupported", "job-image-load-exclusions-unsupported",
 		"job-image-exclude-tools-unsupported", "job-image-mcp-unsupported", "job-image-mcp-sign-in-unsupported", "job-image-forge-mcp-unsupported", "job-image-secret-files-unsupported", "job-image-sandbox-layout-unsupported", "job-image-observable-runner-unsupported",
 	] }),
 	row("model-allowed", "models", "host", { refuses: ["model-unknown", "model-not-allowed"] }),

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { authoredCron } from "../src/schedules.mjs";
 import { cronFingerprint } from "../src/fingerprint.mjs";
-import { QUEUE, discoverHostQueues, fleetQueueNames, hostQueueName, unionQueueNames } from "../src/queue.mjs";
+import { EVERY_QUEUE_HOSTS_MAX, QUEUE, discoverHostQueues, fleetQueueNames, hostQueueName, makeEveryJobQueue, unionQueueNames } from "../src/queue.mjs";
 
 // --- fleetQueueNames ------------------------------------------------------------------------------------
 //
@@ -173,4 +173,12 @@ test("the union covers a queue whose host is GONE, which is the direction with n
 	const exists = [hostQueueName("mini1"), hostQueueName("mini2")];
 	assert.deepEqual(unionQueueNames(live, exists), [QUEUE, hostQueueName("mini1"), hostQueueName("mini2")]);
 	assert.deepEqual(unionQueueNames([QUEUE], []), [QUEUE], "and a single-host deployment is still exactly one queue");
+});
+
+test("every queue of the fleet for a read that must miss no job: the shared one and each host's, or none at all (#1363)", async () => {
+	const read = (found) => makeEveryJobQueue({ redis: "client", queueOf: (name) => ({ name }), discover: async (redis) => { assert.equal(redis, "client"); return found; } })();
+	const names = (count) => Array.from({ length: count }, (_, i) => hostQueueName(`h${i}`));
+	assert.deepEqual((await read({ names: names(2), incomplete: null })).map((q) => q.name), [QUEUE, "pi-jobs@h0", "pi-jobs@h1"]);
+	assert.equal((await read({ names: names(EVERY_QUEUE_HOSTS_MAX), incomplete: null })).length, EVERY_QUEUE_HOSTS_MAX + 1);
+	for (const found of [{ names: names(EVERY_QUEUE_HOSTS_MAX + 1), incomplete: null }, { names: names(1), incomplete: "the queue scan ran out of time" }, { names: [], incomplete: "NOPERM", error: "NOPERM" }]) await assert.rejects(read(found), { code: "queues-unread" });
 });

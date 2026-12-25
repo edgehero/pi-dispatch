@@ -131,13 +131,15 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
  * and ticks every 5 s, so a 2 s view misses nothing a person could act on. A project's skills
  * (issue #1355) are a snapshot, two Valkey reads and a folder's git reads, which their reader keeps half a minute; a
  * worker looks for an ask every 2 s, so 3 s. A project's council (issue #1240) is a snapshot, its record and, for an
- * operator, its private half; its worker counts the votes that are in every 2 s, so 2 s. The Retire page (issue #1361) counts what
+ * operator, its private half; its worker counts the votes that are in every 2 s, so 2 s. The Projects list and a project's
+ * Overview (issue #1363) read a snapshot, every roadmap or one, and the kept counts of what was paid, delivered and measured, none of
+ * which moves faster than a worker's turn of 30 s, so 5 s. The Retire page (issue #1361) counts what
  * is bound to a machine, over its queues, and its reader keeps that 5 s; Add a machine waits for a row a worker writes every 15 s, and
  * Upgrade for a driver that looks every 5 s, so 2 s. Between loads the last data is
  * rendered again (cheap), so a new view of the
  * same page and query is drawn at once from it.
  */
-export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, maxBufferBytes: 2 * 1024 * 1024, pageMinMs: Object.freeze({ "host-retire": 5000, "host-add": 2000, upgrade: 2000, setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, "task-new": 2000, parked: 5000, resident: 2000, "resident-messages": 2000, "resident-history": 2000, "project-skills": 3000, council: 2000 }), transcriptPagesPerTick: 4 });
+export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, maxBufferBytes: 2 * 1024 * 1024, pageMinMs: Object.freeze({ "host-retire": 5000, "host-add": 2000, upgrade: 2000, setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, "task-new": 2000, parked: 5000, resident: 2000, "resident-messages": 2000, "resident-history": 2000, "project-skills": 3000, council: 2000, projects: 5000, "project-home": 5000, "project-views": 5000 }), transcriptPagesPerTick: 4 });
 
 const digestOf = (text) => createHash("sha256").update(text).digest("hex");
 

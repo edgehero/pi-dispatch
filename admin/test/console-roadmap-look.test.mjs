@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { parsePageQuery, renderPage } from "../src/console/pages.mjs";
+import { ROADMAP_KEEP_MODES, changeLines } from "../src/console/panels/roadmap-tab.mjs";
+import { roadmapChangeWords } from "../src/console/panels/roadmap-update.mjs";
 import { shortRefOf } from "../src/console/roadmap-status.mjs";
 import { GANTT_LEGEND } from "../src/console/panels/roadmap-gantt.mjs";
 import { PULSE_CSS } from "../src/console/pulse-css.mjs";
@@ -152,6 +155,11 @@ test("the timeline is the server's: each row its short reference, whole in its t
   // The legend: every mark the timeline draws, in the card's words, each swatch a rule of bundle.css.
   const legend = /<p class="rm-legend gt-legend">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "";
   for (const [key, words] of GANTT_LEGEND) {
+    // Issue #1363: the two marks of a goal stand in the legend only where one is drawn.
+    if (key === "crit" || key === "ms") {
+      assert.ok(!legend.includes(words), `${key}: no goal is drawn here`);
+      continue;
+    }
     assert.ok(legend.includes(`<span><i class="gt-k gt-k--${key}"></i>${words}</span>`), key);
     assert.match(PULSE_CSS, new RegExp(`\\.gt-k--${key} \\{`), `${key}'s swatch is drawn`);
   }
@@ -185,6 +193,11 @@ test("every project's timeline draws each reference by the server's one rule, a 
   const legend = /<p class="rm-legend gt-legend">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "";
   assert.doesNotMatch(legend, /style=/);
   for (const [key, words] of GANTT_LEGEND) {
+    // Issue #1363: the two marks of a goal stand in the legend only where one is drawn.
+    if (key === "crit" || key === "ms") {
+      assert.ok(!legend.includes(words), `${key}: no goal is drawn here`);
+      continue;
+    }
     assert.ok(legend.includes(`<span><i class="gt-k gt-k--${key}"></i>${words}</span>`), key);
     assert.match(PULSE_CSS, new RegExp(`\\.gt-k--${key} \\{`), `${key}'s swatch is drawn`);
   }
@@ -194,18 +207,34 @@ test("every project's timeline draws each reference by the server's one rule, a 
 
 test("the same tones and references on a project's Overview, Home and the fleet's timeline", async () => {
   const home = await page("project-home", "id=web", { ...data(), waiting: null });
-  const now = home.slice(home.indexOf('id="p-project-now"'), home.indexOf("</section>", home.indexOf('id="p-project-now"')));
-  assert.match(now, /<span class="code" title="github:acme\/web#1">web#1<\/span>/);
-  assert.match(now, /<span class="chip tone-ok" title="github:acme\/web!9"><svg class="ic" aria-hidden="true"><use href="#i-pr"><\/use><\/svg>pull request web!9 open<\/span>/);
-  assert.doesNotMatch(now, /class="muted">(pinned|blocked|closed)/, "no mark as muted text");
+  const goal = (h) => h.slice(h.indexOf('id="p-wp-goal"'), h.indexOf("</section>", h.indexOf('id="p-wp-goal"')));
+  assert.match(goal(home), /<span class="code" title="github:acme\/web#1">web#1<\/span> \(its pull request is open\)/);
   const roadmap = { ...ROADMAP, lanes: { ...ROADMAP.lanes, now: [R(2), R(5)] } };
-  const blocked = await page("project-home", "id=web", { ...data({ roadmap }), waiting: null });
-  assert.match(blocked, /<span class="chip tone-attention" title="github:acme\/web#1"><svg class="ic" aria-hidden="true"><use href="#i-chain"><\/use><\/svg>blocked by web#1<\/span>/);
-  assert.match(blocked, /<span class="chip tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-flag"><\/use><\/svg>pinned by you<\/span>/);
+  const blocked = goal(await page("project-home", "id=web", { ...data({ roadmap }), waiting: null }));
+  assert.match(blocked, /web#2<\/span> \(blocked by web#1/);
+  assert.match(blocked, /pinned by you\)/);
   // Home: each project's Now short by its own members, read from the snapshot the page holds.
   const overview = await page("overview", "", { snapshot: data().snapshot, waiting: null, roadmapNow: { rows: [{ project: "web", now: [R(1), "github:other/x#2"] }] } });
   assert.match(overview, /<span class="code" title="github:acme\/web#1">web#1<\/span>, <span class="code">github:other\/x#2<\/span>/);
   // The fleet's timeline: each project's rows labelled by its own members.
   const fleet = labelsOf(fleetSvgOf(await page("projects-timeline", "", { now: NOW, snapshot: data().snapshot, roadmaps: { rows: [{ project: "web", read: data().roadmap }] } })));
   assert.equal(fleet[R(1)], "web#1");
+});
+
+test("a viewer is never called the person a roadmap waits for: every viewer's drawing of a roadmap, a list and a timeline says a person", () => {
+  const root = new URL("./fixtures/console/", import.meta.url);
+  const files = ["", "panels/"].flatMap((dir) => readdirSync(new URL(dir, root)).filter((name) => /^(?:project-roadmap|roadmap|lists|projects-(?:timeline|lists)).*\.viewer\.html$/.test(name)).map((name) => dir + name));
+  assert.ok(files.length > 20, String(files.length));
+  // What is not said of a person who decides: the page's name, the crumbs, what the page's own script does, and the lines for viewers.
+  const allowed = [/Needs you/g, /Where you are/g, /Updates paused while you edit[^<]*/g, /It shows when you are done here/g, /Your session ended[^<]*/g, /You (?:see|read) [^<]*/gi];
+  for (const file of files) {
+    const html = readFileSync(new URL(file, root), "utf8").replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "");
+    const at = html.indexOf("<main");
+    const left = allowed.reduce((text, one) => text.replace(one, ""), at < 0 ? html : html.slice(at, html.indexOf("</main>")));
+    assert.deepEqual([...left.matchAll(/[^<>"]*\b(?:you|yours?)\b[^<>"]*/gi)].map((m) => m[0].trim()), [], file);
+  }
+  // The words no drawing above holds, to each reader.
+  const said = (you) => JSON.stringify([ROADMAP_KEEP_MODES.map(([, , what]) => what(you)), roadmapChangeWords(you), changeLines({ short: String, you }, { kind: "update", requests: 1 }).map((l) => l.title), changeLines({ short: String, you }, { kind: "update", changes: [{ ref: "x", from: "next", to: "now", outcome: "request" }] }).map((l) => l.extra)]);
+  assert.doesNotMatch(said("a person"), /\byou/);
+  assert.equal(said("you").match(/\byou\b/g).length, 6);
 });

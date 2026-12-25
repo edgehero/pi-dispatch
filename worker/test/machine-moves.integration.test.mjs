@@ -6,6 +6,7 @@ import { STALLED_FAILED_REASON, jobLockKeyOf } from "../src/bullmq-internals.mjs
 import { removeQueuedJob } from "../src/cancel-state.mjs";
 import { HOST_SET, hostKey } from "../src/host-registry.mjs";
 import { onlyThere } from "../src/job-placement.mjs";
+import { KNOWLEDGE_LOOKS_KEY, lookField } from "../src/knowledge-looks.mjs";
 import { CLAIM_KEYS, claimOn, moveClaims } from "../src/machine-claims.mjs";
 import { hostRetiredKey, writeJournal } from "../src/machine-journal.mjs";
 import { automationsOn, boundInValkey, clearNameKeys, giveJobsAway, jobsOn, moveJobs, removeQueues } from "../src/machine-names.mjs";
@@ -366,3 +367,17 @@ test("every kind of claim is moved in Valkey, its expiry kept, and one that chan
 	} finally { await redis.del(...keys.map(([key]) => key)); }
 });
 
+test("a machine's looks at what a project knows are its new name's after a rename, and a retired one's stay (#1317)", opts, async () => {
+	const [old, to, gone] = [nameOf(), nameOf(), nameOf()];
+	const source = (n) => `${process.pid.toString(16).padStart(8, "0")}${String(n).padStart(24, "0")}`;
+	const row = (host, sha, at) => JSON.stringify({ v: 1, host, at, triedAt: at, sha: sha.repeat(40), commit: "c".repeat(40), why: null, ask: null });
+	const fields = [[source(1), old], [source(2), old], [source(2), to], [source(3), gone], [source(1), to]].map(([s, h]) => lookField(s, h));
+	try {
+		await redis.hset(KNOWLEDGE_LOOKS_KEY, fields[0], row(old, "a", 100), fields[1], row(old, "a", 100), fields[2], row(to, "b", 200), fields[3], row(gone, "a", 100));
+		for (let again = 0; again < 2; again += 1) {
+			await clearNameKeys(redis, old, { to });
+			await clearNameKeys(redis, gone);
+			assert.deepEqual(await redis.hmget(KNOWLEDGE_LOOKS_KEY, ...fields), [null, null, row(to, "b", 200), row(gone, "a", 100), row(to, "a", 100)], again === 0 ? "moved, and what the new name wrote stays" : "again is nothing more");
+		}
+	} finally { await redis.hdel(KNOWLEDGE_LOOKS_KEY, ...fields); }
+});

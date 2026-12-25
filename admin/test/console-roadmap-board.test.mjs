@@ -42,7 +42,7 @@ test("a Move menu's button moves at once: preview and confirm without the slot, 
   await preview.answer(200, { ticket: "t-1", overNow: false, summary: [`Move ${R(2)} within Next on web's roadmap`] });
   const confirm = w.fetch.open("/api/act/roadmap-move/confirm");
   assert.deepEqual(confirm.body, { ticket: "t-1" });
-  const inverse = { action: "roadmap-move", body: { project: "web", ref: R(2), lane: "next", position: 1 } };
+  const inverse = { action: "roadmap-move", body: { project: "web", ref: R(2), lane: "next", position: 1, back: true } };
   await confirm.answer(200, { ok: true, change: { summary: `Moved ${R(2)} to Next`, inverse } });
   const board = w.fetch.open("/api/roadmap/board?id=web");
   assert.equal(board.method, "GET");
@@ -124,7 +124,7 @@ test("the Add box adds at once as a drop moves, the focus back in it; Not on the
   await preview.answer(200, { ticket: "t-3", overNow: false, summary: [`Add ${R(9)} to Next on web's roadmap`] });
   const confirm = w.fetch.open("/api/act/roadmap-add/confirm");
   assert.deepEqual(confirm.body, { ticket: "t-3" });
-  await confirm.answer(200, { ok: true, change: { summary: `Added ${R(9)} to Next`, inverse: { action: "roadmap-move", body: { project: "web", ref: R(9), lane: null } } } });
+  await confirm.answer(200, { ok: true, change: { summary: `Added ${R(9)} to Next`, inverse: { action: "roadmap-move", body: { project: "web", ref: R(9), lane: null, back: true } } } });
   await w.fetch.open("/api/roadmap/board?id=web").answer(200, await askedBoard([], { items: [6] }));
   assert.equal(w.document.querySelector("[data-board-said] .rm-moved__s").textContent, `Added ${R(9)} to Next.`);
   assert.equal(w.document.activeElement, w.document.querySelector("[data-board-add] input[name=item]"), "the focus back in the Add box, for the next item");
@@ -172,7 +172,7 @@ test("an ask that waits shows until it settles: the board drawn again every few 
   const undo = w.document.querySelector("[data-roadmap-asks] button[type=submit]");
   w.submit(undo.closest("form"), undo);
   const preview = w.fetch.open("/api/act/roadmap-move/preview");
-  assert.deepEqual(preview.body, { project: "web", ref: R(77), lane: null });
+  assert.deepEqual(preview.body, { project: "web", ref: R(77), lane: null, back: true });
   await preview.answer(200, { ticket: "t-4", overNow: false, summary: ["Take it off"] });
   await w.fetch.open("/api/act/roadmap-move/confirm").answer(200, { ok: true, change: { summary: `Took ${R(77)} off the roadmap's lanes`, inverse: null } });
   await w.fetch.open("/api/roadmap/board?id=web").answer(200, await askedBoard([made]));

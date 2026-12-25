@@ -18,7 +18,7 @@ export function publicWatchTrace(entry) {
 	for (const key of ["count", "rows"]) if (integer(entry[key])) out[key] = entry[key];
 	if (typeof entry.fingerprint === "string" && /^[a-f0-9]{64}$/.test(entry.fingerprint)) out.fingerprint = entry.fingerprint;
 	for (const key of ["ruleId", "source"]) if (token(entry[key])) out[key] = entry[key];
-	if (["verified", "pull"].includes(entry.signature)) out.signature = entry.signature;
+	if (["verified", "pull", "measured"].includes(entry.signature)) out.signature = entry.signature;
 	if (ACTIONS.includes(entry.action ?? entry.option)) out.action = entry.action ?? entry.option;
 	if (entry.modelReviewed === true && typeof entry.model === "string" && /^[A-Za-z0-9_./:@~-]{1,128}$/.test(entry.model)) { out.model = entry.model; out.modelReviewed = true; }
 	if (Number.isFinite(entry.confidence) && entry.confidence >= 0 && entry.confidence <= 1) out.confidence = entry.confidence;

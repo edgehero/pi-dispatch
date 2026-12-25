@@ -21,6 +21,8 @@ import { envKeyOf, envValueProblem } from "@edgehero/pi-dispatch/env-registry";
 import { HOST_PERSON_KEYS, HOST_PERSON_TEXT_MAX, hostDescriptionProblem, hostLabelsProblem, labelsFromText } from "@edgehero/pi-dispatch/host-labels";
 import { HOST_SET_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
+import { ownProbes } from "../health-view.mjs";
+import { PROBES_KEY, probeChangeLines, probesMoved } from "./probe-change.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 import { ageText } from "./panels/common.mjs";
 import { envPausedCloseOf } from "./paused-close.mjs";
@@ -104,20 +106,26 @@ function requestOf(name, body) {
   const host = body.host, key = body.key;
   const raw = sets(name) ? body.value : undefined;
   const restartRaw = isEnv(name) ? body.restart ?? "drained" : undefined;
+  // Issue #1316: the value the page's form was drawn from, for the one key whose form sends back what it did not change.
+  const seen = isEnv(name) ? body.seen : undefined;
   if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) return { refusal: "host must be a worker name; nothing was changed", status: 400 };
   if (isEnv(name)) {
     const entry = envKeyOf(key);
     if (!entry) return { refusal: settingReasonWords("key-unknown", { host, key: typeof key === "string" && /^[A-Z_][A-Z0-9_]{0,127}$/.test(key) ? key : "That key" }), status: 400 };
     if (entry.class === "never") return { refusal: settingReasonWords("key-never", { host, key }), status: 409 };
     if (entry.secret) return { refusal: settingReasonWords("key-secret", { host, key }), status: 409 };
+    if (seen !== undefined && (key !== PROBES_KEY || typeof seen !== "string")) return { refusal: `seen is a text, and for ${PROBES_KEY} alone; nothing was changed`, status: 400 };
     if (!RESTARTS.includes(restartRaw)) return { refusal: "restart must be drained, now or later; nothing was changed", status: 400 };
     if (name === "host-env-set") {
       const value = typeof raw === "string" ? raw.trim() : typeof raw === "number" ? String(raw) : raw;
+      // Issue #1316: a probe's rule in its own words, which name the entry and never a path.
+      const probes = key === PROBES_KEY && typeof value === "string" ? ownProbes({ [key]: value }) : null;
+      if (probes?.state === "refused") return { refusal: `The worker refuses that: ${probes.why}. Nothing was changed`, status: 400 };
       if (value === "" && EMPTY_UNSETS.includes(key)) return { host, key, entry, op: "env-unset", input: { key, restart: restartRaw } };
       if (envValueProblem(key, value) !== null) return { refusal: settingReasonWords("invalid-value", { host, key }), status: 400 };
-      return { host, key, entry, input: { key, value, restart: restartRaw } };
+      return { host, key, entry, seen, input: { key, value, restart: restartRaw } };
     }
-    return { host, key, entry, input: { key, restart: restartRaw } };
+    return { host, key, entry, seen, input: { key, restart: restartRaw } };
   }
   if (!HOST_SET_KEYS.includes(key)) return { refusal: settingReasonWords("key-unknown", { host, key: typeof key === "string" && /^[a-zA-Z]{1,32}$/.test(key) ? key : "That setting" }), status: 400 };
   if (name === "host-setting-set") {
@@ -147,8 +155,10 @@ function inverseOf(name, payload) {
   const b = payload?.before;
   if (!b || typeof payload.key !== "string" || typeof payload.host !== "string") return null;
   const restart = isEnv(name) ? { restart: payload.restart } : {};
-  if (b.set) return { action: isEnv(name) ? "host-env-set" : "host-setting-set", body: { host: payload.host, key: payload.key, value: b.value, ...restart } };
-  return { action: isEnv(name) ? "host-env-unset" : "host-setting-unset", body: { host: payload.host, key: payload.key, ...restart } };
+  // The Undo of a change of probes is held to what that change left, as the page's own forms are.
+  const seen = payload.key === PROBES_KEY && typeof payload.left === "string" ? { seen: payload.left } : {};
+  if (b.set) return { action: isEnv(name) ? "host-env-set" : "host-setting-set", body: { host: payload.host, key: payload.key, value: b.value, ...seen, ...restart } };
+  return { action: isEnv(name) ? "host-env-unset" : "host-setting-unset", body: { host: payload.host, key: payload.key, ...seen, ...restart } };
 }
 
 export const HOST_SETTING_ACTIONS = HOST_SETTING_ACTION_NAMES.map((name) => ({
@@ -170,6 +180,13 @@ export const HOST_SETTING_ACTIONS = HOST_SETTING_ACTION_NAMES.map((name) => ({
       if (out?.refusal) return out;
       if (out?.unchanged) return { unchanged: `${req.key} on ${req.host} already reads that way, so nothing would change.` };
       const p = out.envPlan;
+      const moved = req.key === PROBES_KEY ? probesMoved(req.seen, p.before, req.host) : null;
+      if (moved !== null) {
+        // The child holds a plan nobody will confirm.
+        ctx.a.setup.cancel?.({ sessionId: ctx.session?.id, ref: out.payload?.setupRef });
+        return { refusal: moved, status: 409 };
+      }
+      const probeLines = req.key === PROBES_KEY ? probeChangeLines(p.before, p.after) : null;
       const widens = p.widens === true ? req.entry.widens?.reason ?? "it lets jobs do more" : null;
       // The child writes the file and restarts nothing; a key of the console's own is applied by the console restarting
       // itself after the write, where a service manager runs it.
@@ -177,9 +194,9 @@ export const HOST_SETTING_ACTIONS = HOST_SETTING_ACTION_NAMES.map((name) => ({
       const restartLine = consoleKey
         ? req.input.restart === "later" ? "The console reads it only when it starts; nothing restarts now, and its banner says a restart is due." : managed ? "The console restarts itself once this is written, so open pages reconnect after a few seconds." : "The console reads it only when it starts, and no service manager runs it here, so restart it on its host to use it."
         : `This console's setup child writes it and restarts nothing: ${req.entry.restart === "live" ? "it is read at its next use." : "the services that read it use it from their next start, which the host's page offers."}`;
-      const summary = [`${sets(name, op) ? "Set" : "Unset"} ${req.key} on ${req.host}`, req.entry.sentence, `Now: ${sideText(p.before)}. After this: ${sideText(p.after, { def: p.after.set ? null : "its default" })}.`, restartLine, ...(widens ? [`This widens what jobs may do: ${widens}.`] : [])];
+      const summary = [`${sets(name, op) ? "Set" : "Unset"} ${req.key} on ${req.host}`, req.entry.sentence, ...(probeLines ?? [`Now: ${sideText(p.before)}. After this: ${sideText(p.after, { def: p.after.set ? null : "its default" })}.`]), restartLine, ...(widens ? [`This widens what jobs may do: ${widens}.`] : [])];
       const applies = consoleKey && req.input.restart !== "later" && managed ? "the console restarts" : req.entry.restart === "live" ? "it is read at its next use" : "it applies at the next restart";
-      return { ...out, payload: { ...out.payload, transport: "child", operation: got.operation, host: req.host, op, key: req.key, restart: req.input.restart, consoleKey, before: p.before, applies }, target: req.host, beforeDigest: sha({ host: req.host, op, key: req.key, before: p.before }), afterDigest: sha({ host: req.host, op, key: req.key, after: p.after }), summary, danger: widens !== null };
+      return { ...out, payload: { ...out.payload, transport: "child", operation: got.operation, host: req.host, op, key: req.key, restart: req.input.restart, consoleKey, before: p.before, ...(req.key === PROBES_KEY ? { left: p.after?.set ? p.after.value : "" } : {}), applies }, target: req.host, beforeDigest: sha({ host: req.host, op, key: req.key, before: p.before }), afterDigest: sha({ host: req.host, op, key: req.key, after: p.after }), summary, danger: widens !== null };
     }
     if (got?.state === "unchanged") return { unchanged: `${req.key} on ${req.host} already reads that way, so nothing would change.` };
     if (got?.state !== "planned" || !got.plan || !got.digest) {
@@ -237,6 +254,7 @@ const undoOf = (name) => (out) => {
   const inv = inverseOf(name, out.payload);
   if (!inv) return "Change it back from the same form.";
   const where = out.payload.host;
+  if (out.payload.key === PROBES_KEY) return `Put the health probes of ${where} back as they were`;
   return inv.action.endsWith("-set") ? `Set ${out.payload.key} back to ${inv.body.value} on ${where}` : `Unset ${out.payload.key} again on ${where}`;
 };
 // Decided at the preview (the banner's words are), from what the plan said would follow the write.
@@ -255,7 +273,7 @@ function appliesOf(plan) {
 }
 export const HOST_SETTING_WRITE_RULES = Object.freeze({
   ...Object.fromEntries(HOST_SETTING_ACTION_NAMES.map((name) => [name, {
-    fields: isEnv(name) ? (name === "host-env-set" ? ["host", "key", "value", "restart"] : ["host", "key", "restart"]) : (name === "host-setting-set" ? ["host", "key", "value"] : ["host", "key"]),
+    fields: isEnv(name) ? (name === "host-env-set" ? ["host", "key", "value", "restart", "seen"] : ["host", "key", "restart", "seen"]) : (name === "host-setting-set" ? ["host", "key", "value"] : ["host", "key"]),
     danger: false,
     undo: undoOf(name),
     inverse: (out) => inverseOf(name, out.payload),

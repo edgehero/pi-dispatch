@@ -38,7 +38,7 @@ export function heldArgs(proxy) {
 		"r=$(awk '/[|] Reconfiguring Squid Cache/ {r=$1\" \"$2} END {print r}' /var/log/squid/cache.log 2>/dev/null | tr -d '|')",
 		'if [ -n "$r" ]; then r=$(date -d "$r" +%s); else r=0; fi',
 		"u=$(cut -d' ' -f1 /proc/uptime); b=$(awk '{print $22}' /proc/$(cat /run/squid.pid)/stat)",
-		`echo "read $r $(($(date +%s%3N)-\${u%.*}\${u#*.}0+b*10))"`,
+		`echo "read $r $(($(date +%s%N | cut -c1-13)-\${u%.*}\${u#*.}0+b*10))"`,
 		`sha256sum < ${BLOCKLIST_TARGET}`,
 	].join("\n");
 	return ["exec", proxy, "sh", "-c", script];

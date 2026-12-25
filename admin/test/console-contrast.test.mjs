@@ -527,7 +527,7 @@ test("a roadmap's marks are pinned pairs in both themes: each chip's ink on its 
     const [fg, bg] = pair.split(" on ");
     for (const theme of THEMES) assert.ok(contrast(colorOf(fg, theme), colorOf(bg, theme)) >= 4.5, `${pair}, ${theme}`);
   }
-  // Every tone a roadmap chip is drawn in (markChips, statusChips, the Done fold's chips), as the bundle's tone classes paint it.
+  // Every tone a roadmap chip is drawn in (statusChips, the lanes' tags, the Done fold's chips), as the bundle's tone classes paint it.
   for (const status of ["ok", "attention", "idle", "running", "parked"]) {
     const { ink, tint } = TONE_RULES_PINNED[status];
     assert.ok(PAIRS.includes(`${ink} on ${tint} 4.5`), status);
@@ -545,7 +545,7 @@ test("a roadmap's marks are pinned pairs in both themes: each chip's ink on its 
     const ground = /^\.gt-note|^\.rm-legend/.test(sel) ? "surface" : /^\.wl-move\[open\] > summary$/.test(sel) ? (/background: var\(--([a-z0-9-]+)\)/.exec(body)?.[1] ?? null) : null;
     return ground === null ? [] : [...body.matchAll(/(?:^|;)\s*(?:color|fill): var\(--([a-z-]+)\)/g)].map((m) => [sel, m[1], ground]);
   });
-  assert.deepEqual([...new Set(inks.map(([, ink]) => ink))].sort(), ["attention-ink", "ink", "ink-muted", "ok-ink", "parked-ink", "running-ink"]);
+  assert.deepEqual([...new Set(inks.map(([, ink]) => ink))].sort(), ["attention-ink", "failed-ink", "ink", "ink-muted", "ok-ink", "parked-ink", "running-ink"]);
   assert.deepEqual(inks.filter(([sel]) => sel.startsWith(".wl-move")).map(([, ink, ground]) => `${ink} on ${ground}`), ["ink on surface-2"]);
   for (const [sel, ink, ground] of inks) {
     assert.ok(PAIRS.includes(`${ink} on ${ground} 4.5`), `${sel}: ${ink} on ${ground} is a pinned pair`);

@@ -16,6 +16,9 @@ const HIDDEN = [
 	["Ship ‮gnillib‬.", "Ship gnillib.", "U+202E"],
 	["Ship billing.︀︁︂", "Ship billing.", "U+FE00"],
 	["Shipㅤbilling.", "Shipbilling.", "U+3164"],
+	// Never a character at all: a font draws nothing for it, or a box.
+	["Ship\ufffe billing.", "Ship billing.", "U+FFFE"],
+	["Ship billing.\u{1ffff}\ufdd0", "Ship billing.", "U+1FFFF"],
 	// The joiner stands only by the selector before it, which picks no form of a letter: both go.
 	["Ship\ufe0f\u200d\u{1f4bb} billing.", "Ship\u{1f4bb} billing.", "U+FE0F"],
 	["Ship billing.", "Shipbilling.", "U+2028"],

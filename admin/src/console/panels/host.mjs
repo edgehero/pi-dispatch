@@ -385,8 +385,8 @@ export function hostLabels(view) {
   const profileText = (names, what) => (names.length === 0 ? "none" : line(names.map((n, i) => html`${i > 0 ? ", " : null}${code(n)}`), `: ${what}`));
   const skew = hostSkewText(h);
   const last = beatAgeOf(h);
-  // An agent's copy has no labels and no profiles, which is not that the machine has none.
-  const none = notSaid(view), capsLeft = h.capsSeen === false || (view.role === "agent" && list(h.caps).length === 0);
+  // An agent's copy has no labels and no profiles, which is not that the machine has none, whatever else of its list the copy keeps (its probes).
+  const none = notSaid(view), capsLeft = h.capsSeen === false || view.role === "agent";
   return wfCard({
     title: "Labels and versions", end: operator ? html`<a class="link" href="${settingsHref(h.name)}">Change</a>` : null,
     body: html`${props([

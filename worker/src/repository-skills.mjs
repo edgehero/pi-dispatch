@@ -42,12 +42,12 @@ import { spawn } from "node:child_process";
 export const REPOSITORY_SKILLS_LIMITS = Object.freeze({ entries: 1024, treeBytes: 64 << 20, blobBytes: 16 << 20, allocBytes: 128 << 20, outputBytes: 1 << 20, commandMs: 20_000, totalMs: 45_000 });
 
 /** The scratch folder's name, the read's own, and how old one is before it is nobody's any more. */
-const SCRATCH = "pi-dispatch-skills-";
+export const SCRATCH = "pi-dispatch-skills-";
 const SCRATCH_OLD_MS = 60 * 60_000;
 const SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._/+@-]{0,99}$/;
 /** The flags of every command here, beside the host clone's: keep a pack as it came, stream a large blob, follow no redirect, give up on a server that drips, fork no upkeep. */
-const READ_FLAGS = Object.freeze(["-c", "fetch.unpackLimit=1", "-c", "core.bigFileThreshold=1m", "-c", "http.followRedirects=false", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20", "-c", "gc.auto=0", "-c", "maintenance.auto=false"]);
+export const READ_FLAGS = Object.freeze(["-c", "fetch.unpackLimit=1", "-c", "core.bigFileThreshold=1m", "-c", "http.followRedirects=false", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20", "-c", "gc.auto=0", "-c", "maintenance.auto=false"]);
 
 /** A limit already below the one asked for holds as it is; no limit at all is no read. Ending a process over it leaves no core file, which would hold the token. */
 const HELD_TO_FILE_SIZE = 'ulimit -c 0 2>/dev/null; { ulimit -f "$1" 2>/dev/null || [ "$(ulimit -f)" != unlimited ]; } && shift && exec git "$@"';
@@ -120,10 +120,10 @@ export function fetchFault(error) {
 }
 
 /** The object id of one `ls-tree -z` record, `<mode> <type> <oid>\t<path>`. */
-const oidOf = (record) => record.slice(0, record.indexOf("\t")).split(" ")[2];
+export const oidOf = (record) => record.slice(0, record.indexOf("\t")).split(" ")[2];
 
 /** The commit and the branch HEAD names, from `git ls-remote --symref <url> HEAD`, which may list other refs of that name. */
-function headOf(output) {
+export function remoteHeadOf(output) {
 	let commit = null;
 	let branch = null;
 	for (const line of String(output).split("\n")) {
@@ -136,16 +136,17 @@ function headOf(output) {
 }
 
 /**
- * Read one repository: `remoteUrl` its tokenless http(s) clone URL and `token` the read credential, or null where the forge
- * needs none. `known`, a commit already read, is not read again. Answers, never throws:
+ * The tip of a repository's default branch, with the files under `paths` and nothing else: the fetch above, with every bound
+ * of it. `remoteUrl` is its tokenless http(s) clone URL and `token` the read credential, or null where the forge needs none.
+ * `known`, a commit already read, is not read again. `take({ run, gitDir, dir, at, listed })` answers what the caller makes of the
+ * files, `at` the commit and its branch, `listed` the `ls-tree -z` records of the blobs under `paths`, `run` git in the scratch
+ * repository; `past(at)` is the answer for more files than `limits.entries`. Answers, never throws, one of the callers' own or:
  *
- *   { state: "read", commit, branch?, author?, committedAt?, skills, more, unnamed, unknown? }   skill-listing.mjs's list
- *   { state: "same", commit, branch? }       HEAD is still `known`
- *   { state: "empty" }                       the repository has no commit
- *   { state: "over", commit, branch?, reason }   its `.pi/` is past the materialiser's caps, so its jobs are refused for `reason`
- *   { state: "unread", why }                 a word of `REPOSITORY_SKILLS_WHY`
+ *   { state: "same", commit, branch? }   HEAD is still `known`
+ *   { state: "empty" }                   the repository has no commit
+ *   { state: "unread", why }             a word of `REPOSITORY_SKILLS_WHY`
  */
-export async function readRepositorySkills({ remoteUrl, token = null, known = null, git = boundedGit, askpass = createAskpassHelper, env = process.env, platform = process.platform, tmp = tmpdir(), limits = REPOSITORY_SKILLS_LIMITS, signal, now = Date.now } = {}) {
+export async function readRepositoryHead({ remoteUrl, token = null, known = null, paths, take, past, git = boundedGit, askpass = createAskpassHelper, env = process.env, platform = process.platform, tmp = tmpdir(), limits = REPOSITORY_SKILLS_LIMITS, signal, now = Date.now }) {
 	let dir = null;
 	const ended = AbortSignal.timeout(limits.totalMs);
 	const stop = signal ? AbortSignal.any([signal, ended]) : ended;
@@ -166,7 +167,7 @@ export async function readRepositorySkills({ remoteUrl, token = null, known = nu
 		const gitDir = join(dir, "repo.git");
 		await run(dir, ["init", "--bare", "-q", "repo.git"]);
 		await run(gitDir, ["remote", "add", "origin", remoteUrl]);
-		const { commit, branch } = headOf(await run(gitDir, ["ls-remote", "--symref", "origin", "HEAD"], { env: netEnv }));
+		const { commit, branch } = remoteHeadOf(await run(gitDir, ["ls-remote", "--symref", "origin", "HEAD"], { env: netEnv }));
 		if (commit === null) return { state: "empty" };
 		const at = { commit, ...(branch === null ? {} : { branch }) };
 		if (commit === known) return { state: "same", ...at };
@@ -178,8 +179,8 @@ export async function readRepositorySkills({ remoteUrl, token = null, known = nu
 		};
 		await fetch(["--depth=1", "origin", commit], { fileBytes: limits.treeBytes });
 		// Names and object ids alone: a size is asked of the file, which is not here yet.
-		const listed = String(await run(gitDir, ["ls-tree", "-r", "-z", commit, ...PI_ALLOWED_PATHS])).split("\0").filter((record) => / blob /.test(record.slice(0, 13)));
-		if (listed.length > limits.entries) return { state: "over", ...at, reason: "pi-too-many-files" };
+		const listed = String(await run(gitDir, ["ls-tree", "-r", "-z", commit, ...paths])).split("\0").filter((record) => / blob /.test(record.slice(0, 13)));
+		if (listed.length > limits.entries) return past(at);
 		const oids = [...new Set(listed.map(oidOf))].filter((oid) => SHA_RE.test(oid));
 		await forget();
 		// A server that ignored the filter has sent every file already, and may refuse to be asked for one by its id.
@@ -187,18 +188,7 @@ export async function readRepositorySkills({ remoteUrl, token = null, known = nu
 			await fetch(["origin", ...oids]);
 			await forget();
 		}
-		const jobDir = join(dir, "job");
-		mkdirSync(jobDir);
-		// The list needs every file's name and size, which the caps are judged by, and the bytes of a SKILL.md alone: any other
-		// is written out empty, so a skill with fifty references costs no fifty processes.
-		const wanted = new Set(listed.filter((record) => record.endsWith("/SKILL.md")).map(oidOf));
-		const read = (cwd, args, { raw = false, maxBuffer = limits.outputBytes } = {}) => (args[0] === "cat-file" && !wanted.has(args[2]) ? Buffer.alloc(0) : run(cwd, args, { raw, maxBuffer: Math.max(maxBuffer, PI_LIMITS.maxFileBytes + 1) }));
-		const got = await materializePiDir({ gitDir, sha: commit, destDir: jobDir, git: read });
-		if (got.outcome === "policy") return { state: "over", ...at, reason: got.reason };
-		const skills = join(jobDir, "pi", "skills");
-		const within = readingTime();
-		const list = await listSkills(await skillsIn({ mount: jobDir, roots: [skills], base: skills }, { max: SKILL_LIST_LIMITS.skills, within, look: listedFacts }), { within });
-		return { state: "read", ...at, ...(await commitFacts(run, gitDir, commit)), ...list };
+		return await take({ run, gitDir, dir, at, listed });
 	} catch (error) {
 		return { state: "unread", why: ended.aborted ? "timeout" : fetchFault(error) };
 	} finally {
@@ -206,8 +196,35 @@ export async function readRepositorySkills({ remoteUrl, token = null, known = nu
 	}
 }
 
+/**
+ * Read one repository: `remoteUrl` its tokenless http(s) clone URL and `token` the read credential, or null where the forge
+ * needs none. `known`, a commit already read, is not read again. Answers, never throws:
+ *
+ *   { state: "read", commit, branch?, author?, committedAt?, skills, more, unnamed, unknown? }   skill-listing.mjs's list
+ *   { state: "same", commit, branch? }       HEAD is still `known`
+ *   { state: "empty" }                       the repository has no commit
+ *   { state: "over", commit, branch?, reason }   its `.pi/` is past the materialiser's caps, so its jobs are refused for `reason`
+ *   { state: "unread", why }                 a word of `REPOSITORY_SKILLS_WHY`
+ */
+export async function readRepositorySkills({ limits = REPOSITORY_SKILLS_LIMITS, ...given } = {}) {
+	return readRepositoryHead({ ...given, limits, paths: PI_ALLOWED_PATHS, past: (at) => ({ state: "over", ...at, reason: "pi-too-many-files" }), take: async ({ run, gitDir, dir, at, listed }) => {
+		const jobDir = join(dir, "job");
+		mkdirSync(jobDir);
+		// The list needs every file's name and size, which the caps are judged by, and the bytes of a SKILL.md alone: any other
+		// is written out empty, so a skill with fifty references costs no fifty processes.
+		const wanted = new Set(listed.filter((record) => record.endsWith("/SKILL.md")).map(oidOf));
+		const read = (cwd, args, { raw = false, maxBuffer = limits.outputBytes } = {}) => (args[0] === "cat-file" && !wanted.has(args[2]) ? Buffer.alloc(0) : run(cwd, args, { raw, maxBuffer: Math.max(maxBuffer, PI_LIMITS.maxFileBytes + 1) }));
+		const got = await materializePiDir({ gitDir, sha: at.commit, destDir: jobDir, git: read });
+		if (got.outcome === "policy") return { state: "over", ...at, reason: got.reason };
+		const skills = join(jobDir, "pi", "skills");
+		const within = readingTime();
+		const list = await listSkills(await skillsIn({ mount: jobDir, roots: [skills], base: skills }, { max: SKILL_LIST_LIMITS.skills, within, look: listedFacts }), { within });
+		return { state: "read", ...at, ...(await commitFacts(run, gitDir, at.commit)), ...list };
+	} });
+}
+
 /** Who wrote the commit and when it was made, from the commit the fetch brought, so at the cost of no other request. */
-async function commitFacts(run, gitDir, commit) {
+export async function commitFacts(run, gitDir, commit) {
 	const [name = "", seconds = ""] = String(await run(gitDir, ["log", "-1", "--no-show-signature", "--format=%an%x00%ct", commit]).catch(() => "")).replace(/\n$/, "").split("\0");
 	const author = escapeControls([...name.slice(0, 200)].slice(0, 64).join("").toWellFormed()).trim();
 	const at = /^[0-9]{1,12}$/.test(seconds) ? Number(seconds) * 1000 : NaN;
@@ -215,7 +232,7 @@ async function commitFacts(run, gitDir, commit) {
 }
 
 /** What a worker that was killed in the middle of a read left behind, an hour old at least, so never another worker's read under way. */
-function sweepScratch(tmp, now) {
+export function sweepScratch(tmp, now) {
 	try {
 		for (const name of readdirSync(tmp)) {
 			if (!name.startsWith(SCRATCH)) continue;
@@ -227,7 +244,7 @@ function sweepScratch(tmp, now) {
 }
 
 /** The scratch folder gone, its read-only files and all. A folder that stays is this host's disk, never the read's answer. */
-function removeScratch(dir) {
+export function removeScratch(dir) {
 	try {
 		rmSync(dir, { recursive: true, force: true, maxRetries: 2 });
 	} catch {

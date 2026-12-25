@@ -45,9 +45,14 @@ const PROVIDER = "google-ai-ultra";
  * (`AuthInteraction.catchRedirect`), which the protocol file does not call and `piInteraction` does not offer;
  * `waitForCallbackOrManualInput` is byte-identical and the file still imports oauth-page.js alone. oauth-page.js follows
  * the system's light or dark appearance and exports its stylesheet; its words are the same.
+ *
+ * Re-verified at 1.12.0: google-ai-ultra.js alone changed. A pasted address is read by callback-server.js's
+ * `authorizationCodeFromRedirect`, given this sign-in's state, where the protocol file read it itself: the state is
+ * still checked before the error and the code. Its words changed with it (`PI_SIGN_IN_FAILURES`), and "sign in again" no longer
+ * names a command (`PI_SIGN_IN_AGAIN`). The endpoints, the scopes, PKCE, the nonce, DPoP and the refresh are the same.
  */
 export const PINNED_GOOGLE_AI_ULTRA_OAUTH_SHA256 = Object.freeze({
-	"auth/oauth/google-ai-ultra.js": "f12d0ec1d4bb21fc5713f0489206d69bbba5bb3b6b440cb4f15998c2d9e0a974",
+	"auth/oauth/google-ai-ultra.js": "179d849bc9ef95fb290e26404cd18dd1e8e080df29011ad993b60f716fbda77e",
 	"auth/oauth/callback-server.js": "18ec5666d9897fb68b7dcdffe74a8e99c3efad5ff8754fb76c1ce7b168dd6e9d",
 	"auth/oauth/pkce.js": "d54668654e89d6fe6994a09a7f9399e732a411fcb31c99eb8b5e60349763708c",
 	"utils/oauth-page.js": "5fea72c5416866225a5a0dd0bd0567e5fb59ae353064dd36a212f18d4dfa7d3c",
@@ -57,8 +62,9 @@ const PROTOCOL_FILE = "auth/oauth/google-ai-ultra.js";
 /**
  * sha256 of pi-coding-agent's `dist/core/client-identity.js` at the pin, where pi keeps its own Google client. Re-verified
  * at 1.11.0: `PI_GOOGLE_AI_ULTRA_CLIENT` is unchanged; `getClientIdentity` names pi's client (`client: "pi-coding-agent"`).
+ * At 1.12.0 a comment alone changed.
  */
-export const PINNED_PI_CLIENT_IDENTITY_SHA256 = "c79595759a6fcaa552f180bee628abfd5feff70f2f1a31e5b9ea974b64868f7c";
+export const PINNED_PI_CLIENT_IDENTITY_SHA256 = "2b8030b22f36e29f5a8e64ff9f049dba7b7b53f0af7bdc554706645bb2df7503";
 
 /**
  * pi's own Google client for the plan, `PI_GOOGLE_AI_ULTRA_CLIENT` in pi-coding-agent's `dist/core/client-identity.js` (a
@@ -92,15 +98,16 @@ export const GOOGLE_AI_ULTRA_LOGIN_INSTRUCTIONS = "The sign-in returns to a free
  * held to the pinned source by a test. A message that ends in `:` is a prefix (pi appends Google's status and error).
  * Google's own text never travels further than this mapping.
  */
-export const PI_SIGN_IN_AGAIN = "Your Google AI Ultra plan sign-in is no longer valid. Run /login to sign in again.";
+export const PI_SIGN_IN_AGAIN = "Your Google AI Ultra plan sign-in is no longer valid. Please sign in again.";
 export const PI_REFRESH_REFUSED = "Google token refresh failed:";
 /** pi's words for Google's `invalid_client` at the token endpoint (`describeTokenError`: the prefix, the status, the code). */
 export const PI_CLIENT_REFUSED = /^Google (?:token refresh|sign-in) failed: \d{3} invalid_client\b/;
 export const PI_SIGN_IN_FAILURES = Object.freeze([
 	["Login cancelled", "auth-login-cancelled"],
-	["Sign-in was canceled", "auth-login-cancelled"],
+	["Google AI Ultra plan authorization failed: access_denied", "auth-login-cancelled"],
 	["Google AI Ultra plan sign-in timed out", "auth-login-timeout"],
-	["Sign-in state mismatch", "auth-callback-invalid"],
+	["Expected the full address from the browser's address bar", "auth-callback-invalid"],
+	["State mismatch", "auth-callback-invalid"],
 	["Missing authorization code", "auth-callback-invalid"],
 	["Google did not grant access to the Google AI Ultra plan. Try signing in again.", "auth-permission-missing"],
 	["Google sign-in returned no ID token", "auth-identity-invalid"],
@@ -173,8 +180,8 @@ export function googleTokenFetch({ fetch = globalThis.fetch } = {}) {
 }
 
 const DISPATCH_PRELUDE = "let dispatchFetch = globalThis.fetch; let dispatchNow = Date.now;\nexport function configureDispatchAuth(transport, clock) { dispatchFetch = transport; dispatchNow = clock; }\n";
-/** One named import of another file, as pi's compiled modules write them: `import { a, b } from "./x.js";`. */
-const RELATIVE_IMPORT_RE = /^import \{ ([A-Za-z_$][\w$]*(?:, [A-Za-z_$][\w$]*)*) \} from "(\.{1,2}\/[^"]+)";$/gm;
+/** One named import of another file, as pi's compiled modules write them: `import { a, b } from "./x.js";`, a long one with a comma after its last name. */
+const RELATIVE_IMPORT_RE = /^import \{ ([A-Za-z_$][\w$]*(?:, [A-Za-z_$][\w$]*)*),? \} from "(\.{1,2}\/[^"]+)";$/gm;
 /**
  * Anything else that could load code: another import form than a `node:` built-in's, a re-export from a file, a dynamic
  * import, a require.
@@ -238,8 +245,7 @@ const codeOf = (error) => (typeof error?.code === "string" && /^auth-[a-z-]+$/.t
 function signInFailure(error) {
 	if (codeOf(error)) return error;
 	if (PI_CLIENT_REFUSED.test(typeof error?.message === "string" ? error.message : "")) return authError("auth-client-invalid");
-	// A pasted answer that is no address at all (pi's `new URL`), and an ID token whose claims are not JSON.
-	if (error?.code === "ERR_INVALID_URL") return authError("auth-callback-invalid");
+	// An ID token whose claims are not JSON.
 	if (error instanceof SyntaxError) return authError("auth-identity-invalid");
 	const message = typeof error?.message === "string" ? error.message : "";
 	for (const [words, code] of PI_SIGN_IN_FAILURES) if (words.endsWith(":") ? message.startsWith(words) : message === words) return authError(code);

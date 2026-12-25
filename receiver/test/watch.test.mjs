@@ -58,3 +58,12 @@ test("missing configured fingerprint fields return determinate bad input rather 
 	const result = await deliver({ ingest: () => { const error = new Error("missing fingerprint field"); error.piDispatchConfig = true; throw error; } });
 	assert.equal(result.res.statusCode, 400); assert.equal(result.enqueued.length, 0);
 });
+test("a push to a health source is refused as a name nobody configured, however it is signed (issue #1316)", async () => {
+	const cfg = config();
+	cfg.watchSources.prod = { project: "web", maxPerDay: 1000, health: { intervalMinutes: 60, targets: [{ id: "service", measure: "open-items", repo: "github:acme/web", label: "x", max: 0 }] } };
+	for (const [secret, env] of [["secret", { WATCH_SECRET: "secret" }], ["undefined", {}], ["", { undefined: "" }]]) {
+		const result = await deliver({ cfg, secret: secret || "x", env });
+		assert.deepEqual([result.res.statusCode, result.ingested.length, result.enqueued.length], [404, 0, 0]);
+		assert.equal(result.res.body, (await deliver({ url: "/watch/unknown" })).res.body, "the answer tells nobody that the source is there");
+	}
+});

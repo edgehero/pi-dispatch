@@ -5,37 +5,43 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { activeProgressOf, createFleetReader, parseProgress, PROGRESS_BATCH_MAX, PROGRESS_STALE_MS, progressStaleFor, readProgress, readProgressMany } from "../src/read-model.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { pagePanels } from "../src/console/pages.mjs";
-import { makeProgress, PROGRESS_MAX_BYTES, PROGRESS_PHASES_MAX, progressKeyFor, serializeProgress, STEPS_KEY_VERSION, stepsKeyFor } from "@edgehero/pi-dispatch/run-progress";
+import { makeProgress, PROGRESS_KEY_PREFIX, PROGRESS_MAX_BYTES, PROGRESS_PHASES_MAX, progressKeyFor, serializeProgress, STEPS_KEY_VERSION, stepsKeyFor } from "@edgehero/pi-dispatch/run-progress";
 
 /**
  * The run progress readers (issue #644, INT-RUN-PROGRESS-KEY): `parseProgress`, `readProgress`, `readProgressMany` and
  * the fleet snapshot's integer projection. The key is seeded with the worker's own `serializeProgress`, or by hand for
- * the hostile shapes, so these pin the READER's reading of the contract. The live tests use database 11 of
- * VALKEY_TEST_URL (no other test file takes it), flushed before each test and after the file.
+ * the hostile shapes, so these pin the READER's reading of the contract. The live tests use database 15 of
+ * VALKEY_TEST_URL (no other file there writes a run's progress; not 11, whose held index held-sweep fills and a snapshot prunes),
+ * its own keys cleared before each test and after the file.
  */
 const BASE = process.env.VALKEY_TEST_URL;
-const URL11 = BASE
+const URL15 = BASE
   ? (() => {
       const u = new URL(BASE);
-      u.pathname = "/11";
+      u.pathname = "/15";
       return u.toString();
     })()
   : null;
-const live = { skip: URL11 ? false : "needs VALKEY_TEST_URL", timeout: 30_000 };
+const live = { skip: URL15 ? false : "needs VALKEY_TEST_URL", timeout: 30_000 };
 const AT = Date.UTC(2026, 9, 16, 12, 0, 0);
 
 let client = null;
 async function fresh() {
   if (!client) {
     const { Redis } = await import("ioredis");
-    client = new Redis(URL11, { maxRetriesPerRequest: 1 });
+    client = new Redis(URL15, { maxRetriesPerRequest: 1 });
   }
-  await client.flushdb();
+  await forget();
   return client;
+}
+/** The runs' progress, and nothing else: other files' keys are in this database too. */
+async function forget() {
+  const keys = await client.keys(`${PROGRESS_KEY_PREFIX}*`);
+  if (keys.length > 0) await client.del(...keys);
 }
 after(async () => {
   if (client) {
-    await client.flushdb().catch(() => {});
+    await forget().catch(() => {});
     await client.quit().catch(() => {});
   }
 });
@@ -188,7 +194,7 @@ test("the fleet snapshot's active rows carry integers and a tool name only, a re
   };
   const hosts = [{ name: "hostb", routes: true, version: "4.3.1", tz: "UTC", fpUsd: "a".repeat(16), heldMemMiB: "2048", jobs: JSON.stringify([{ id: "gh-remote", p: "web", m: 4096, c: 200, at: AT - 120_000 }]), sandboxes: JSON.stringify([{ id: "gh-kept", v: "podman", until: AT + 3600000, pin: false }]), sandboxRetentionHours: "24", sandboxesMore: "2", cpuReserve: JSON.stringify([{ venue: "podman", status: "held", wantCenti: 200, quotaCenti: 200 }]) }];
   const reader = createFleetReader(
-    { valkeyUrl: URL11, logsDir, triggersPath: join(logsDir, "none.json") },
+    { valkeyUrl: URL15, logsDir, triggersPath: join(logsDir, "none.json") },
     { makeQueueFn: mk, parseConnectionFn: () => ({}), redisFn: () => redis.duplicate(), readLiveHostsFn: async () => ({ hosts }), discoverHostQueuesFn: async () => ["pi-jobs@hostb"], nowFn: () => AT, activeLimit: 10 },
   );
   try {
@@ -241,7 +247,7 @@ test("the fleet snapshot says when a queue's active list could not be read: acti
     return { name, isPaused: async () => false, getJobCounts: async () => ({ waiting: 0, active: 0, paused: 0, delayed: 0, failed: 0 }), getWorkers: async () => [], getJobSchedulers: async () => [], getActive: async () => { const got = answers[name]; if (got instanceof Error) throw got; return got ?? []; }, getFailed: async () => [], close: async () => {} };
   };
   const reader = createFleetReader(
-    { valkeyUrl: URL11, logsDir, triggersPath: join(logsDir, "none.json") },
+    { valkeyUrl: URL15, logsDir, triggersPath: join(logsDir, "none.json") },
     { makeQueueFn: mk, parseConnectionFn: () => ({}), redisFn: () => redis.duplicate(), readLiveHostsFn: async () => ({ hosts: [{ name: "hostb", routes: true }] }), discoverHostQueuesFn: async () => ["pi-jobs@hostb"], nowFn: () => AT, activeLimit: 10 },
   );
   try {
@@ -277,7 +283,7 @@ test("a registry that was never read leaves the hosts' queues unasked, so the ac
   };
   let registry = async () => { throw new Error("WRONGTYPE"); };
   const reader = createFleetReader(
-    { valkeyUrl: URL11, logsDir, triggersPath: join(logsDir, "none.json") },
+    { valkeyUrl: URL15, logsDir, triggersPath: join(logsDir, "none.json") },
     { makeQueueFn: mk, parseConnectionFn: () => ({}), redisFn: () => redis.duplicate(), readLiveHostsFn: () => registry(), discoverHostQueuesFn: async () => ["pi-jobs@hostb"], nowFn: () => AT, activeLimit: 10 },
   );
   try {

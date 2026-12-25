@@ -1,7 +1,7 @@
 {
   "card": "WorkAssistantChanges",
   "pr": 1364,
-  "words": "722d56e74d7f12420cd3216ee9c4e68f63559a8f799dd459fa8668114255e246",
+  "words": "02b143a485cdc8edbebdd9eebc02701cf7c4714cddaf817e34d9e3c0a25a47f8",
   "elements": [
     {"el":"p-wac-marks","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatMarks","golden":["panels/chat.operator","panels/chat.viewer"]},
     {"el":"p-wac-steps","kind":"panel","status":"illustrative","reason":"The card, the console's own preview and the audit row side by side; on the page the preview opens after the card (panels/chat-ask-preview.operator)."},
@@ -10,6 +10,7 @@
     {"el":"p-wac-answer","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/console/chat-parts.mjs#answerViewOf","golden":["panels/chat-answer.operator","panels/chat-answer-refused.operator"],"reason":"An answer's card stands in the conversation. It says where the item stands, and links the page with the question; the card draws the question itself."},
     {"el":"p-wac-set","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/console/chat-view.mjs#messageTree","golden":["panels/chat-set.operator"],"reason":"A set's card stands in the conversation."},
     {"el":"p-wac-plan","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/goal-view.mjs#planCardOf","golden":["panels/chat-plan.operator"],"reason":"A goal's card stands in the conversation."},
+    {"el": "p-wac-view", "kind": "panel", "status": "new", "as": "p-wap-chat", "source": "admin/src/console/chat-proposed-view.mjs#proposedViewHtml", "golden": ["panels/chat-view.operator"], "shows": ["Adopt", "Look at it", "through the Assistant", "in your own session"], "reason": "The card stands in the answer that proposed it. The console draws it from the project's kept proposals, in the place chat-view.mjs keeps; until then the place is a link."},
     {"el":"p-wac-asks","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/console/chat-parts.mjs#askStates","golden":["panels/chat-ask-cards.operator","panels/chat-ask-answered.operator"],"reason":"A question with buttons stands in the conversation."},
     {"el":"p-wac-only","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/console/chat-next.mjs#answerLinks","golden":["panels/chat-only-you.operator"],"shows":["Open web#421","Open billing's decisions"],"reason":"Said in the answer, with a button that only opens each one's own page. The Assistant drafts nothing for either (#1571, #1573)."},
     {"el":"p-wac-audit","kind":"panel","status":"illustrative","reason":"The audit log's own rows (the AuditScreen ledger), which name the person and the conversation."},
@@ -21,7 +22,7 @@
     {"el":"**At once** says so in a line, with Undo where there is one","kind":"readme","status":"new","panel":"p-wap-chat","source":"admin/src/console/chat-view.mjs#messageTree","golden":["panels/chat-alone.operator","panels/chat-council.operator"],"shows":"as-done"},
     {"el":"**An answer** is sent exactly as its card shows it","kind":"readme","status":"new","panel":"p-wap-chat","source":"admin/src/console/chat-parts.mjs#answerViewOf","golden":["panels/chat-answer.operator"],"shows":["draft","before anyone picks it up."]},
     {"el":"**A set of questions** is one card, with one Confirm. A suggestion pi made counts only once you confirm it; an open one holds Confirm back","kind":"readme","status":"new","panel":"p-wap-chat","source":"admin/src/console/chat-parts.mjs#setOpen","golden":["panels/chat-set.operator"],"shows":["Answer the 3 questions of api#131","pi suggests this","Yours to decide","1 question is still open. A suggestion counts once you confirm."]},
-    {"el":"Every change it can bring, each with its mark","kind":"readme","status":"new","panel":"p-wac-all","source":"admin/src/chat-changes.mjs#CHAT_CHANGE_GROUPS","golden":["panels/chat.viewer"],"shows":["61 changes","New automation"]},
+    {"el":"Every change it can bring, each with its mark","kind":"readme","status":"new","panel":"p-wac-all","source":"admin/src/chat-changes.mjs#CHAT_CHANGE_GROUPS","golden":["panels/chat.viewer"],"shows":["63 changes","New automation"]},
     {"el":"**The server provides.** For each proposal its facts from the action's own planner, each action's mark, the preview and its ticket, and the audit rows","kind":"provides","status":"new","source":"admin/src/chat-changes.mjs#changeMarkOf"},
     {"el":"The December story, the amounts and the times","kind":"sample","status":"illustrative","reason":"sample data"}
   ]

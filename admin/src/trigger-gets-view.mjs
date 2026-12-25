@@ -339,7 +339,7 @@ const FLOW_CHOICES_MAX = 200;
  * and "the deployment sets none" for the rest, which holds of one of those three. What a blank means for a job there is the preview's to
  * say, from what the worker would read.
  */
-function deploymentCapOf(value) {
+export function deploymentCapOf(value) {
   try {
     return optionalUsdMicros(value, "maxCostUsd") === null ? null : value;
   } catch {

@@ -42,12 +42,13 @@ const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger-edit", 
  * Its Edit tab (#1359 row 5, the WorkAutomationEdit card): its parts as one form (`trigger-environment-edit`), and the job image, the
  * skills folder, the locks and any other field only a person sets, each a form of its own; its switch in the head. Issue #1310: on
  * a row that opens pull requests, its review on Its chain, a form of its own too; a schedule in a folder has no review to set.
+ * Issues #1316, #1317, #1328: what its jobs are told and may propose are three forms more, and a label's health repairs a fourth.
  */
-const EDIT_FORMS = ["egress-allow", "trigger-environment-edit", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"];
-const EDIT_FORMS_REVIEWED = [...EDIT_FORMS, "trigger-run-set"];
+const EDIT_FORMS = ["egress-allow", "trigger-environment-edit", "trigger-off", ...Array(8).fill("trigger-run-set")];
+const EDIT_FORMS_REVIEWED = [...EDIT_FORMS, "trigger-run-set", "trigger-run-set"];
 /** Its History tab: Delete at its foot (the WorkAutomationHistory card), and its switch in the head. */
 const HISTORY_FORMS = ["automation-delete", "trigger-off"];
-const OFFERED = { "trigger?index=0": ["trigger-off"], "trigger-edit?index=0": EDIT_FORMS_REVIEWED, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "network?list=automation-0": ["egress-allow"], "network?list=project-web": ["egress-allow", "egress-block"], "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add", "automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "limit-add", "project-delete", "project-edit", "project-follow-ups"], "models?": [], "models-edit?": ["model-role-edit"] };
+const OFFERED = { "trigger?index=0": ["trigger-off"], "trigger-edit?index=0": EDIT_FORMS_REVIEWED, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "network?list=automation-0": ["egress-allow"], "network?list=project-web": ["egress-allow", "egress-block"], "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add", "automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "health-set", "limit-add", "project-delete", "project-edit", "project-edit", "project-follow-ups"], "models?": [], "models-edit?": ["model-role-edit"] };
 /** How often a page says it offers no change: once where each form, or group of forms, would have been. */
 const SAID = { trigger: 1, "trigger-edit": 1, "trigger-history": 1, network: 1, "trigger-add": 1, automation: 1, project: 2, models: 1, "models-edit": 1 };
 const between = (words, from, to) => { const at = words.indexOf(from); const end = at < 0 ? -1 : words.indexOf(to, at); return at < 0 ? "" : words.slice(at, end < 0 ? at + 600 : end); };
@@ -177,8 +178,9 @@ test("a run mirror that did not answer makes a trigger's and a project's counts 
   assert.match(after.words, /Last 24 hours Not known runs started/);
   const project = await drawn("project", "id=web", on(MIRROR_ONLY()), "operator");
   assert.equal(project.data.projectView.historyIncomplete, true);
-  assert.match(project.words, /Trigger 1 .{0,80}at least 1 run /);
-  assert.match(project.words, /github:acme\/web repository at least 1 run this week/, "a member's count agrees with its noun");
+  // Issue #1363: the WorkProjectSettings card's table, its count under Runs, and its members each with where they are.
+  assert.match(project.words, /Trigger 1 label on github, fix at least 1 /);
+  assert.match(project.words, /acme\/web a repository on GitHub at least 1 /, "a member's count is a floor too");
   // A mirror that answered, and one that is off: the counts are themselves.
   for (const [name, state] of [["the mirror answered", { redis: mirroring([FAR]) }], ["the mirror is off", { redis: healthy(HOST) }]]) {
     const whole = await drawn("trigger-history", "index=0", on(state), "operator");
@@ -186,7 +188,7 @@ test("a run mirror that did not answer makes a trigger's and a project's counts 
     assert.match(whole.words, /Last 24 hours 1 run started .*Paid \$0\.00/, name);
     assert.ok(!whole.words.includes(W.historyUnread) && !/Last 24 hours at least/.test(whole.words), name);
     const page = await drawn("project", "id=web", on(state), "operator");
-    assert.match(page.words, /Trigger 1 .{0,80} 1 run /, name);
+    assert.match(page.words, /Trigger 1 label on github, fix 1 /, name);
     assert.ok(!/Trigger 1 .{0,80}at least/.test(page.words), name);
     const empty = await drawn("trigger-history", "index=1", on(state), "operator");
     assert.ok(empty.words.includes("It never ran: no run of it is in the available history.") && /Last 24 hours 0 runs started/.test(empty.words) && !/Last 24 hours at least/.test(empty.words), name);
@@ -241,7 +243,7 @@ const DRAWN_UNREAD = new Map([
 ]);
 /** Every form and action control of a page: a form by its action, else by the attribute that names it. */
 const formsOf = (whole) => [...new Set([...[...whole.matchAll(/<form\b[^>]*>/g)].map(([tag]) => tag.match(/data-action="([^"]+)"/)?.[1] ?? tag.match(/\b(data-[a-z-]+)\b/)?.[1] ?? tag), ...[...whole.matchAll(/data-action="([a-z-]+)"/g)].map(([, action]) => action)])];
-const QUERIES = { run: "id=gh-1", host: "name=build3", "host-settings": "name=build3", "host-retire": "name=build3", venue: "name=local", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=web" };
+const QUERIES = { run: "id=gh-1", host: "name=build3", "host-settings": "name=build3", "host-retire": "name=build3", venue: "name=local", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=web", "project-home": "id=web" };
 
 test("no page of the console draws a form that changes something over a deployment it could not read: every page of the page table, in every state", { timeout: 240_000 }, async () => {
   const found = new Map(), offered = new Set();

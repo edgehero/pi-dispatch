@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
+import { outcomeParts } from "../src/console/panels/common.mjs";
 import { fileTrouble } from "../src/console/panels/config.mjs";
+import { failedWhy } from "../src/console/panels/jobs.mjs";
+import { worstRunOf } from "../src/console/panels/project.mjs";
+import { NO_REASON_FAILED, REASON_HELD_SHORT, REASON_HELD_TEXT, shortSentence } from "../src/words.mjs";
 import { createFleetReader, readProjects, readTriggers, readTriggersWithStalls } from "../src/read-model.mjs";
 import { answeredWith, discoveryRedis, quietQueue } from "./helpers/fleet-reader-fakes.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -16,10 +20,35 @@ function snapshot() {
 }
 test("project display labels and unrecognized reason tokens never become structural agent identities", () => {
   const out = agentReadProjection({ project: { id: "web", name: PRIVATE_NAME }, projects: [{ id: "web", name: PRIVATE_NAME }], host: { name: "worker1" }, bundle: { name: "billing" }, reason: "private_decision" });
-  assert.deepEqual(out, { project: { id: "web" }, projects: [{ id: "web" }], host: { name: "worker1" }, bundle: { name: "billing" }, reason: null });
+  assert.deepEqual(out, { project: { id: "web" }, projects: [{ id: "web" }], host: { name: "worker1" }, bundle: { name: "billing" }, reason: null, reasonHeld: true });
   assert.equal(agentReasonToken("scope-repo"), "scope-repo");
   assert.equal(agentReasonToken("private_decision"), null);
   assert.equal(stateOf(snapshot(), "agent", { now: NOW }).failed.rows[0].reason, null, "stateOf cannot reintroduce raw reasons after projection");
+});
+// Issue #1363: a reason held back from an agent is no missing reason, so every page that says why a run ended says which of the two it is.
+test("an agent whose copy holds a run's reason back reads that there is one, and never that the record names none", async () => {
+  const pageOf = async (record) => (await pagePanels("run", { query: { id: "gh-1" }, session: { name: "automation", role: "agent" }, data: { now: NOW, env: {}, run: { record, source: "local" } }, readOnly: false })).map((panel) => panel.html).join("");
+  const plain = (text) => text.replace(/'/g, "&#39;");
+  for (const reason of ["a-newer-token", "words an older worker wrote"]) for (const outcome of ["failed", "policy"]) {
+    const record = { jobId: "gh-1", kind: "github", target: "acme/web#1", flow: "fix", outcome, reason, exitCode: 1, tokens: null, budgetReserved: outcome === "failed", backend: "local", startedAt: new Date(NOW - 60_000).toISOString(), endedAt: new Date(NOW - 59_000).toISOString() };
+    const copy = agentReadProjection(record);
+    assert.deepEqual([copy.reason, copy.reasonHeld], [null, true]);
+    assert.equal(agentReadProjection(copy).reasonHeld, true, "a copy of the copy says it too");
+    const page = await pageOf(copy);
+    assert.ok(page.includes(plain(REASON_HELD_TEXT)), `${outcome}: ${reason}`);
+    assert.doesNotMatch(page, /names no reason|no reason was recorded/, `${outcome}: ${reason}`);
+    assert.ok(!page.includes(reason), "and never the reason itself");
+    assert.equal(outcomeParts(copy).why, REASON_HELD_SHORT);
+    assert.equal(String(failedWhy(copy)), `<span class="muted">${plain(REASON_HELD_TEXT)}</span>`);
+    assert.equal(worstRunOf({ worst: { ...copy, outcome: "failed" } }).short, REASON_HELD_SHORT);
+  }
+  // A record that names none says so still, to an agent as to anyone.
+  const none = agentReadProjection({ jobId: "gh-1", outcome: "failed", reason: null, hasRecord: true });
+  assert.ok(!("reasonHeld" in none));
+  assert.match(String(failedWhy(none)), /names no reason/);
+  assert.equal(outcomeParts(none).why, shortSentence(NO_REASON_FAILED));
+  // One the catalog has is read as it is.
+  assert.deepEqual(agentReadProjection({ outcome: "failed", reason: "cost-cap" }), { outcome: "failed", reason: "cost-cap" });
 });
 test("actual page data drops one-token project labels while retaining project and member IDs", async () => {
   const deps = { fleet: { snapshot: async () => snapshot() }, now: () => NOW };

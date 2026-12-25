@@ -72,7 +72,7 @@ test("What changed: a line a change, newest first, and Undo on the newest line o
   const lines = panel.split("<li>").slice(1);
   assert.deepEqual(lines.map((l) => /<b>([^<]+)<\/b>/.exec(l)[1]), ["web#3 Now to Next", "web#3 Later to Now", "web#4 Next to Later", "web#2 Now to Later", "web#9 Next to Now"]);
   assert.match(lines[0], /<small>alice, <time/, "who and when");
-  assert.match(lines[0], /<input type="hidden" name="ref" value="github:acme\/web#3"><input type="hidden" name="lane" value="now"><button class="btn btn--sm btn--ghost" type="submit">Undo<\/button>/, "the newest, back where it was");
+  assert.match(lines[0], /<input type="hidden" name="ref" value="github:acme\/web#3"><input type="hidden" name="lane" value="now"><input type="hidden" name="back" value="true" data-type="json"><button class="btn btn--sm btn--ghost" type="submit">Undo<\/button>/, "the newest, back where it was");
   assert.doesNotMatch(lines[1], /Undo/, "an older line of the same item has none");
   assert.match(lines[2], /<small>applied; the flow, run <a[^>]*>manual:roadmap-web:1<\/a>, <time[^]*name="lane" value="next"[^]*>Undo</, "an update's change still standing");
   assert.doesNotMatch(lines[3], /Undo/, "#2 stands in Now again, not where that change put it: nothing to undo");

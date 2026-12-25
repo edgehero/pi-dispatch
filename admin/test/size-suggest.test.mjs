@@ -11,7 +11,7 @@ import { hostBudgetsOf, readSizeSuggestions } from "../src/read-model.mjs";
 import { projectSizing } from "../src/insights-assembly.mjs";
 import { PAGE_THEME } from "../src/graph-html.mjs";
 import { insightsBody } from "../src/console/panels.mjs";
-import { projectSizing as projectSizingCard } from "../src/console/panels/project.mjs";
+import { projectSizing as projectSizingCard } from "../src/console/panels/project-size.mjs";
 import { INSIGHTS_CAP_MISSING, INSIGHTS_CPU_REASONS, INSIGHTS_MEMORY_HELD, SIZING_NO_CAP_WORDS, INSIGHTS_MEMORY_REASONS, INSIGHTS_SIZE_FACTS, layoutSizingChart, sizeCoresText, sizeCpuText, sizeMemText } from "../src/insights-html.mjs";
 import { CPU_REASONS, MEMORY_CAP_MISSING, MEMORY_HELD, MEMORY_REASONS, SIZE_FACTS, coresText, hostCap, suggestSize } from "@edgehero/pi-dispatch/size-suggest";
 import { formatCpus, formatMemory } from "@edgehero/pi-dispatch/job-size";
@@ -323,7 +323,7 @@ test("issue #865: an OOM read off disk names the CPU count its tools counted at 
   // below the notes, as it does for every suggestion
   const card = (sizing, role = "viewer") => String(projectSizingCard({ role, readOnly: false, data: { projectView: { state: "ready", id: "shop", now: NOW, size: { memMiB: 4096, cpuCenti: 200 }, sizing } } }));
   const markup = card(res.projects.shop, "operator");
-  const said = pointer.replace("run's", "run&#39;s");
+  const said = `${pointer[0].toUpperCase()}${pointer.slice(1)}`.replace("run's", "run&#39;s");
   assert.ok(markup.includes(said), markup);
   assert.ok(markup.indexOf("Memory: suggest") < markup.indexOf(said), "after the memory verdict");
   // Issue #1293 (PR 7): the call is a form now, Preview this size, still below the notes; no tool call to copy.

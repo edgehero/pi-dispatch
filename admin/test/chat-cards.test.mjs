@@ -38,7 +38,7 @@ test("issue #1364: the nine writes the operator extension had are the chat's too
   for (const name of CHAT_ALWAYS_ASKS) assert.ok(writeTools.includes(name), name);
   // Where a mark would let an agent make it alone, the list is what keeps it a proposal.
   assert.deepEqual(CHAT_ALWAYS_ASKS.filter((name) => reached(name).some((a) => ACTION_AGENT_POLICIES[a].mode === "unattended")).sort(), ["dispatch_priorities_set", "dispatch_remove_failed", "dispatch_run", "dispatch_wait_cancel"]);
-  assert.equal(CHAT_TOOLS.length, 75);
+  assert.equal(CHAT_TOOLS.length, 77);
 });
 
 /** A body with a value for every field an action takes, so that a card that reads one shows it. */
@@ -99,6 +99,13 @@ test("issue #1364: whatever the model fills in is on the card the person confirm
     }
   }
   assert.deepEqual(lost, []);
+});
+
+test("issue #1328: a proposed view's card says each field of its spec as a row, and that a person still adopts it", () => {
+  const card = cardFor("project-view-propose", { project: "web", spec: { id: "lag", title: "Which part lags", layout: "matrix", source: "work", rows: "repository", cols: "lane", limit: 20, filter: { lane: ["work", "you"], flow: "fix" }, columns: [{ field: "item", label: "Which task" }, "since"] } });
+  assert.equal(card.title, "Propose a view of web");
+  assert.deepEqual(card.rows, [["View", "lag: Which part lags"], ["Shows", "work as matrix"], ["Only", "lane work or you, flow fix"], ["Fields", "item as Which task, since"], ["Rows", "repository"], ["Columns", "lane"], ["At most", "20"], ["Then", "it waits on the project's page until a person adopts it"], ["Writes", "one proposed view, as project-view-propose, with your name"]]);
+  assert.deepEqual(cardFor("project-view-default", { project: "web", view: "lag" }).rows[0], ["Opens with", "lag"]);
 });
 
 const session = { id: null, name: "ops", role: "operator" };

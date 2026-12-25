@@ -250,8 +250,8 @@ test("the project's latest: newest first and bounded, each with what it came to 
   // Its file says decide, and the switch says whether it does; where that was not read, nobody says which (#1241).
   for (const [stands, words] of [[{ mode: "decide" }, "decides · 3 members"], [{ mode: "shadow", why: "switch-off" }, "in shadow · 3 members"], [null, "set to decide · 3 members"]]) assert.ok(text(await drawCouncil({ run: null, councils: [CARD()], council: DECIDING, stands })).includes(words), words);
   // Where a person changes what the page says, they go to the project's own council settings (#1242); a viewer changes nothing.
-  const SET = 'href="/projects/api/settings#p-proj-council"';
-  assert.ok(!off.includes("#p-proj-council"), "a viewer turns nothing on");
+  const SET = 'href="/projects/api/settings#p-wps-council"';
+  assert.ok(!off.includes("#p-wps-council"), "a viewer turns nothing on");
   assert.ok(panel(await drawCouncil({ run: null, councils: [], council: null }), "p-wco-list").includes(`${SET}>`));
   assert.ok(panel(await drawCouncil(), "p-wco-knew").includes(`<a class="link" ${SET}>Change the notes</a>`));
 });
@@ -405,7 +405,7 @@ test("a roadmap's request is named for what it is: its kind is its mandate, its 
   assert.ok(/aria-label="Recorded">.*?no-class<\/span><\/b><\/td><td>Only a roadmap&#39;s request:/s.test(panel(goals, "p-wco-records")), "no-class is a word this release has");
   const idle = await draw(NO_MODEL());
   assert.ok(said(idle, "p-wco-states").includes("Its kind could not be said It never started: the decision model its council names is none this worker can ask"));
-  assert.ok(panel(idle, "p-wco-states").includes('href="/projects/api/settings#p-proj-council"'));
+  assert.ok(panel(idle, "p-wco-states").includes('href="/projects/api/settings#p-wps-council"'));
   assert.equal(councilViewerText(NO_MODEL().record, COUNCIL_NOW), "The council could not say what kind of request it is, so a person decides this.");
   assert.equal(councilLead({ outcomes: ["outside-mandate", "no-class"] }), "no-class", "what nobody could say comes before what follows from it");
   // Compared by its kind: an earlier choice on a roadmap is one like it, and one of the class its words read like is not.

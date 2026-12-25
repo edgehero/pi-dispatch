@@ -11,6 +11,7 @@
  *                            chat not running, a conversation not the person's)
  *     POST /api/chat/stop    `{ turn }`
  *     GET  /api/chat/conversations, GET /api/chat/conversation?id=
+ *     GET  /api/chat/view?project=&view=[&digest=]   `{ html }`: a view the Assistant proposed, as the console draws it
  *
  * The answer is polled from `chat:out:<turn>` on the console's held client, never a blocking read per page, and the
  * finished message is kept in the person's conversation even when the page went away before it came. An open answer
@@ -22,6 +23,7 @@
 import { CHAT_TEXT_MAX } from "../chat-service.mjs";
 import { scrubDeep } from "../chat-scrub.mjs";
 import { CHAT_SPENT_PART } from "./chat-parts.mjs";
+import { proposedViewAsk } from "./chat-proposed-view.mjs";
 
 /** How often a person's open answer is looked at, and the longest it is waited for. */
 export const CHAT_POLL_MS = 150;
@@ -302,6 +304,25 @@ export async function getChatConversation(ctx) {
   return conv === null ? sendJson(ctx.res, 404, { error: "no conversation of yours has that id" }) : sendJson(ctx.res, 200, { conversation: conv });
 }
 
+/**
+ * A view the Assistant proposed (issue #1328): the card its answer carries, drawn from what the project keeps now, for the person who
+ * asks. It reads and answers markup of the console's own; adopting is that card's form, an act of the person's like any page's.
+ */
+export async function getChatView(ctx) {
+  if (noChat(ctx)) return;
+  const q = new URL(ctx.req.url, "http://console").searchParams;
+  const ask = proposedViewAsk({ project: q.get("project"), view: q.get("view"), digest: q.get("digest") });
+  if (ask === null) return sendJson(ctx.res, 400, { error: "a proposed view is named by project and view, and digest where it is known" });
+  const draw = ctx.deps.actionDeps?.drawProposedView;
+  if (typeof draw !== "function") return sendJson(ctx.res, 503, { error: "this console cannot draw a project's views" });
+  try {
+    return sendJson(ctx.res, 200, { html: await draw(ask, { readOnly: Boolean(ctx.deps.config?.readOnly) }) });
+  } catch (error) {
+    ctx.deps.log?.(`console: a proposed view could not be drawn for the Assistant (${/^[A-Za-z0-9_]{1,40}$/.test(String(error?.code)) ? error.code : "error"})`);
+    return sendJson(ctx.res, 503, { error: "the proposed view could not be read; its project's page says more" });
+  }
+}
+
 /** The routes, as the server's table takes them. */
 export const CHAT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/chat/setup", auth: "fleet-chat", write: false, handler: getChatSetup },
@@ -314,4 +335,5 @@ export const CHAT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/chat/state", auth: "operator", write: false, handler: getChatState },
   { method: "GET", path: "/api/chat/conversations", auth: "operator", write: false, handler: getChatConversations },
   { method: "GET", path: "/api/chat/conversation", auth: "operator", write: false, handler: getChatConversation },
+  { method: "GET", path: "/api/chat/view", auth: "operator", write: false, handler: getChatView },
 ]);

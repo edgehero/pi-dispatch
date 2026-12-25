@@ -111,7 +111,7 @@ test("an empty index costs one SSCAN and no script; an answer of the wrong shape
 const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("held-sweep REQUIRES VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS=1");
 const skip = url ? false : "VALKEY_TEST_URL not set; CI runs these";
-// Database 11, this file's alone: the held index has one fixed key, and other files plant stale members in database 0's
+// Database 11, where no other file holds a job: the held index has one fixed key, and other files plant stale members in database 0's
 // and count them, so a sweep there would race them.
 const OWN_DB = url ? Object.assign(new URL(url), { pathname: "/11" }).href : undefined;
 

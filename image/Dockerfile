@@ -307,7 +307,7 @@ RUN chmod +x /entrypoint.sh \
 #
 # It must track the runner's pin in image/runner/package.json. The CI pin-check greps both, so they
 # cannot drift silently -- the same discipline the glab and gh pins get.
-ARG PI_VERSION=1.11.0
+ARG PI_VERSION=1.12.0
 LABEL dev.pi-dispatch.pi-version="${PI_VERSION}"
 
 # The image's family (issue #1422): beside the release the image workflow writes, it says what an image `pi-dispatch up`
@@ -404,6 +404,11 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # report_progress tool. An older runner handed the variable would ignore it: the job runs without the tool and the
 # trigger's phases never appear. The worker refuses that pairing pre-spend (its `reportProgress` capability row,
 # reason job-image-progress-unsupported). verify-image.sh checks the baked runner reads the variable.
+# `notePropose` (issue #1317) tells the worker this runner reads PI_PROPOSE_NOTES and offers the job note_propose, which
+# writes /outbox/notes.json. An older runner handed the variable would ignore it, and no job of the trigger would ever
+# propose a note. The worker refuses that pairing pre-spend (its `notePropose` capability row, reason
+# job-image-notes-unsupported). It says the same of a resident: PI_RESIDENT_PROPOSE_NOTES, the tool or its desk's notes, and
+# /pages/notes.json (the `resident` row, reason image-capability). verify-image.sh checks the baked runner reads both variables and carries the tool.
 # `recover` (issue #645) tells the worker this runner reads PI_RECOVER and PI_RECOVERING: with PI_RECOVER it runs the
 # job's tools one at a time, so a crash leaves at most one call whose effect is unknown, and with PI_RECOVERING it
 # answers the interrupted calls of the staged checkpoint (re-running only the builtin file tools and the job's own
@@ -554,7 +559,10 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # PI_QUESTION_PAUSE, and that a run can go on from a transcript that slept in that call, PI_WAKE (image/runner/src/question-wait.mjs).
 # An older runner refuses neither and does neither: its question ends the run. NOT a gate: the worker offers no pause on an image
 # without it, and the page says why. verify-image.sh freezes one container while it waits, answers it and lets it go on.
-LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,taskDraft,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel,progressSteps,council,reviewFindings,councilLooks,councilSets,reviewFinishLine,reviewMissingTest,protectedChange,questionPause,mcpSignIn"
+# `viewPropose` (issue #1328) tells the worker this runner reads PI_PROPOSE_VIEWS and offers the job view_propose, which writes one
+# view of the job's project to /outbox/view.json for a person to adopt. An older runner ignores the variable, so the worker refuses
+# the pairing pre-spend (its `viewPropose` row, reason job-image-view-propose-unsupported). verify-image.sh checks both are baked.
+LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,taskDraft,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel,progressSteps,council,reviewFindings,councilLooks,councilSets,reviewFinishLine,reviewMissingTest,protectedChange,questionPause,mcpSignIn,notePropose,viewPropose"
 
 # The binaries in this image that may need the network, at their real paths (issue #683). A venue whose egress policy
 # names binaries rather than hosts alone (OpenShell decides every connection per executable) needs the paths before it

@@ -27,16 +27,23 @@ export function makeWatchIssueAdapter({ getContext, fetchFn = fetch, maxPages = 
 		async createIssue({ target, title, body }) { const ctx = await context(target); const data = target.kind === "gitlab" ? { title, description: body } : { title, body }; return issueId(await request(ctx, "", "POST", data), target.kind); },
 		async updateIssue({ target, id, title, body, state }) { if (!/^[1-9][0-9]{0,14}$/.test(String(id))) throw new Error("invalid watch issue id"); const ctx = await context(target); const data = { ...(title !== undefined ? { title } : {}), ...(body !== undefined ? target.kind === "gitlab" ? { description: body } : { body } : {}), ...(state === "open" ? target.kind === "gitlab" ? { state_event: "reopen" } : { state: "open" } : {}) }; await request(ctx, `/${id}`, target.kind === "gitlab" ? "PUT" : "PATCH", data); },
 		async closeIssue({ target, id }) { if (!/^[1-9][0-9]{0,14}$/.test(String(id))) throw new Error("invalid watch issue id"); const ctx = await context(target); await request(ctx, `/${id}`, target.kind === "gitlab" ? "PUT" : "PATCH", target.kind === "gitlab" ? { state_event: "close" } : { state: "closed" }); },
-		async findIssue({ target, marker }) {
+		/**
+		 * The issue that carries `marker`, null where every page was read and none does, and a throw where that is not known: a page that
+		 * failed, or more pages than are read. `since` (ms) leaves out what the forge last changed before it, so a busy repository's
+		 * search has an end.
+		 */
+		async findIssue({ target, marker, since }) {
 			if (typeof marker !== "string" || !/^pi-dispatch-watch:[a-f0-9]{64}$/.test(marker)) throw new Error("invalid watch issue marker");
 			const ctx = await context(target);
+			const from = Number.isFinite(since) ? `&${target.kind === "gitlab" ? "created_after" : "since"}=${encodeURIComponent(new Date(since).toISOString())}` : "";
 			for (let page = 1; page <= maxPages; page++) {
-				const rows = await request(ctx, `?state=all&${target.kind === "forgejo" ? "limit" : "per_page"}=100&page=${page}`);
+				const rows = await request(ctx, `?state=all&${target.kind === "forgejo" ? "limit" : "per_page"}=100${from}&page=${page}`);
 				if (!Array.isArray(rows) || rows.length > 100) throw new Error("watch issue API response invalid");
 				const found = rows.filter(row => !row.pull_request && String(target.kind === "gitlab" ? row.description ?? "" : row.body ?? "").includes(`<!-- ${marker} -->`));
 				if (found.length > 1) throw new Error("watch issue marker ambiguous");
 				if (found.length === 1) return issueId(found[0], target.kind);
-				if (rows.length < 100) return null;
+				// A Forgejo instance may answer fewer rows than it was asked for (50 by default), so only an empty page is its last.
+				if (target.kind === "forgejo" ? rows.length === 0 : rows.length < 100) return null;
 			}
 			throw new Error("watch issue reconciliation page limit reached");
 		},

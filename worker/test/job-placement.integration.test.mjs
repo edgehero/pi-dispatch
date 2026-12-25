@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { parseConnection } from "../src/connection.mjs";
 import { makeFollowUpAsks } from "../src/follow-up-asks.mjs";
-import { makeDriveQueues, makeOwnPlacement, makeOwnQueuePaused, placeJob, taskQueueOf } from "../src/job-placement.mjs";
+import { makeOwnPlacement, makeOwnQueuePaused, placeJob, taskQueueOf } from "../src/job-placement.mjs";
 import { makeMergeGate } from "../src/merge-gate.mjs";
 import { makeMergeGateStore, placedKey } from "../src/merge-gate-store.mjs";
 import { makeMergeReview, makeReviewStart, reviewJobIdOf } from "../src/merge-review.mjs";
@@ -323,14 +323,6 @@ test("a machine's own paused queue holds what is placed on it alone, and the sha
 	await f.queueNamed("pi-jobs@mini2").resume();
 	await f.queueNamed().pause();
 	assert.deepEqual([await paused(), await paused("pi-jobs@mini1")], [true, true]);
-});
-
-test("host queues that cannot be listed stop drive only where a trigger asks something of a machine", async () => {
-	const many = async () => { throw Object.assign(new Error("65 names"), { code: "queues-unread" }); };
-	const queues = (runs, every = many) => makeDriveQueues({ every, before: () => ["shared", "own"], runs: () => runs })();
-	assert.deepEqual(await queues([{ flow: "fix" }, {}]), ["shared", "own"], "as before machines had labels");
-	assert.deepEqual(await queues([{ flow: "fix" }], async () => ["every"]), ["every"]);
-	for (const run of [{ requires: ["gpu"] }, { backend: "podman" }, { secretsProfile: "prod", secrets: { A: "b" } }]) await assert.rejects(queues([{ flow: "fix" }, run]), /65 names/);
 });
 
 // ── A review ──────────────────────────────────────────────────────────────────────────────────────────────────────────

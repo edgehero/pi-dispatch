@@ -46,6 +46,9 @@ test("the snapshot holds facts only: references, lanes, pins and links, the pers
   // In the roadmap's order, each with its place in its lane, then what no lane holds yet.
   assert.deepEqual(body.items.map((i) => [i.ref, i.lane, i.position, i.pinned]), [[R(3), "now", 0, "now"], [R(2), "later", 0, null], [R(1), "later", 1, null], [R(4), null, null, null]]);
   assert.equal(body.goals, "stable exports first");
+  assert.equal(body.goal, null, "a project with no goal says so");
+  const dated = buildRoadmapSnapshot({ project: "web", settings: settings("keep"), goal: { name: "Billing launch", date: "2027-01-15" }, current, read: { items } });
+  assert.deepEqual(JSON.parse(dated.body).goal, { name: "Billing launch", date: "2027-01-15" }, "what it works towards and by when, beside the words it steers by (#1363)");
   assert.deepEqual(body.limits, { now: 2, movesPerUpdate: 3 });
   assert.ok(!got.body.includes("secret title") && !got.body.includes("someone"), "no title, no author");
   const many = Array.from({ length: 2000 }, (_, i) => ({ ...items[0], ref: `github:acme/web#${i + 1}`, blockedBy: Array.from({ length: 20 }, (_, j) => `github:acme/web#${j + 1}`) }));

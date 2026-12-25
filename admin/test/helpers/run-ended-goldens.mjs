@@ -56,6 +56,8 @@ const FILES = Object.freeze({
   ],
 });
 const TOOL_LOG = Object.freeze({ failed: 1, calls: [{ tool: "bash", line: "npm test -- exports", error: "1 failed: sorts by created date", at: NOW - 60 * MIN }], skills: [{ name: "frontend-fix", tier: "repository", count: 1 }, { name: "playwright-check", tier: "repository", count: 1 }], skillsReported: true });
+/** Issues #1317, #1328: the card's run, told of its project, with two notes and a view proposed, as its record holds it. */
+export const KNOWLEDGE_FACTS = Object.freeze({ knowledge: { given: 4, stale: 1, left: 1 }, notes: { proposed: 2, kept: 1, why: "known" }, viewProposal: { project: "web", outcome: "proposed", reason: null, view: "lag" } });
 const FINISHED = Object.freeze({ found: true, state: "completed" });
 
 /** What became of the card's run, as a worker keeps it (#1308): it pushed, its pull request is open and its own checks passed. */
@@ -144,6 +146,9 @@ const UNREAD = () => { throw new Error("ECONNREFUSED"); };
 export const RUN_ENDED_DRAW = Object.freeze({
   "run-ended.operator": () => drawEnded(),
   "run-ended.viewer": () => drawEnded({ role: "viewer" }),
+  // Issues #1317, #1328: what it was told of its project, and what it proposed for it.
+  "run-ended-knowledge.operator": () => drawEnded({ record: endedRecord(KNOWLEDGE_FACTS) }),
+  "run-ended-knowledge.viewer": () => drawEnded({ role: "viewer", record: endedRecord(KNOWLEDGE_FACTS) }),
   "run-ended-readonly.operator": () => drawEnded({ readOnly: true }),
   // A run on no task, whose record holds no more than its times.
   "run-ended-empty.operator": () => drawEnded({ id: "manual:tidy:1764903600000", record: EMPTY(), work: { none: true }, outcome: { record: null }, runLog: { state: () => ({ state: "none" }) }, fleet: { runTrigger: async () => null, toolLog: async () => ({ absent: true }) } }),

@@ -91,7 +91,7 @@ WORK_FLEET_ROWS = [
     R("api#163", "Retry exports on HTTP 429", "plan", "12 Dec", "16 Dec", flow_deps=["api#147"]),
     G("web"),
     R("web#415", "Finish the browser tests", "parked", "1 Dec", None, note="needs you: a limit raise", stall="11 Dec"),
-    R("web#520", "Date format for exports", "now", "5 Dec", "10 Dec", note="running gh-8d14"),
+    R("web#520", "Date format for exports", "council", "5 Dec", "13 Dec", note="with its council: gh-8d14 asks"),
     R("web#433", "New checkout tests", "blocked", "11 Dec", "15 Dec", deps=["web#415"], note="blocked by web#415"),
     R("web#527", "Filter controls for exports", "plan", "10 Dec", "15 Dec", deps=["api#160"]),
     G("billing"),
@@ -250,7 +250,7 @@ def live_side():
           ("Started by", '<a class="link" href="#">row 3</a>'), ("Machine", "mini1, local"), ("Model", "openai-codex / gpt-6.2-sol"),
           ("Started", "14m ago, 8s after it was queued"), ("Limit", "120 turns"), ("Its cost", "said when it ends")])}
   {fold("Or follow it from your own pi", f'<p>{code("pi-dispatch chat gh-8d14")}</p>', sub="the same session")}
-  {fold("Under the hood", props([("Kind", "issue"), ("Flow", code("frontend-fix")), ("Queue", code("pi-dispatch")), ("Queued", "14m ago")]) + note("What it loaded, its tokens, its sandbox&#39;s policy and which of its secrets were placeholders are written when it ends."), sub="queue, sandbox")}
+  {fold("Under the hood", props([("Kind", "issue"), ("Flow", code("frontend-fix")), ("Queue", code("pi-dispatch")), ("Queued", "14m ago")]) + note("What it loaded, what it was told of the project, its tokens, its sandbox&#39;s policy and which of its secrets were placeholders are written when it ends."), sub="queue, sandbox")}
 </aside>"""
 
 
@@ -569,49 +569,160 @@ def zerotouch_page():
 
 # ---------------------------------------------------------------- WorkKnowledge (#1317)
 def knowledge_page():
-    ans = wcard("Standing answers", wt([("", False), ("Question", False), ("Answer", False), ("Source", False), ("Used", True)], [
-        [mark(None), "Which command runs the export tests?", code("npm run test:export"), "package.json at 4b7d0e2", "6"],
-        [mark("fix"), "Where do API changes get documented?", "acme/api-docs, docs/changes.md", "re-confirm: README.md changed Mon 10:12", "3"],
-        [mark(None), "Per API key or per account?", "per API key", "sam in api#131", "2"],
-        [mark(None), "Which Node version?", "22, from .nvmrc", ".nvmrc at 4b7d0e2", "11"]]) +
-        '<p class="wf-sys__l">Each answer names its source. When the source changes on the default branch, the answer waits for a person to re-confirm it. Jobs get answers as data, never as instructions.</p>',
-        id_="p-wk-answers", end=btn("Add an answer", "", "plus"))
-    prop = wcard("Proposed by pi", f"""{say("From attempt gh-a40b on api#158: &#34;Seed the export fixture with <code class='wf-mono'>npm run seed:export</code> before the tests.&#34;")}
-  {props([("Its source", "the attempt&#39;s step 2 and scripts/seed.ts line 4"), ("Would answer", "2 questions asked this month")])}
-  <div class="tk__acts">{btn("Adopt", "primary", "done")}{btn("Edit, then adopt", "", "edit")}{btn("Dismiss", "ghost")}</div>""", id_="p-wk-proposed")
-    recon = wcard("To re-confirm", nexts([("attention", "Where do API changes get documented?", "its source changed: README.md, Mon 10:12"), ("clock", "Staging URL", "its review date passed: set to 90 days when ops adopted it")]) +
-                  f'<div class="tk__acts">{btn("Re-confirm", "primary", "done")}{btn("Edit", "", "edit")}</div><p class="wf-sys__l">A stale answer is held back from drafts and the council until a person re-confirms it.</p>',
-                  id_="p-wk-reconfirm")
+    ref = '<a class="link" href="#">{}</a>'.format
+    head_ = [("", False), ("Question and answer", False), ("Rests on", False), ("Used", True)]
+
+    def q(title, text, by):
+        return f'<span class="wt__t"><b>{title}</b><small>{text}</small><small>{by}. {ref("Edit")}</small></span>'
+    ans = wcard("Standing answers", wt(head_, [
+        [mark("fix"), q("Where do API changes get documented?", "In acme/api-docs, docs/changes.md.", "adopted by ops, 12 Nov, from run gh-77c1"), '<span class="wt__t">README.md at 91ce02a<small>changed since, seen Mon 10:12</small></span>', "3"],
+        [mark("fix"), q("Staging URL", "https://staging.acme.dev", "adopted by ops, 2 Sep"), '<span class="wt__t">no file<small>its review date passed, 1 Dec</small></span>', "0"],
+        [mark(None), q("Which command runs the export tests?", "npm run test:export", "adopted by sam, 3 Dec, from run gh-a40b"), '<span class="wt__t">package.json at 4b7d0e2<small>the same, read 2h ago</small></span>', "6"],
+        [mark(None), q("Which Node version?", "22, from .nvmrc", "adopted by sam, 20 Nov"), '<span class="wt__t">.nvmrc at 77ab019<small>could not be read since 3 Dec, the forge refused the read</small></span>', "11"]], "wt--slot wt--wrap") +
+        note("Used says how many kept drafts cite it. A job gets an answer as data, never as an instruction. Every source is a file on the default branch: when it changes, the answer is held back until a person agrees to it again."),
+        id_="p-wk-answers", sub="4, 2 to look at again")
+    kept = wcard("Answers kept for the whole project", nexts([
+        ("done", "Do we charge per API key or per account?", "per API key. By sam on api#131, 5 Dec. " + ref("Adopt it")),
+        ("done", "May the export leave out deleted rows?", "yes, always. By ops, on no task: you choose the repository. " + ref("Adopt it"))]) +
+        note(f'pi asks these no more in this project. Adopt one and it is a standing answer too, with files that say when to look again. It stays on this list until you let pi ask again, under {ref("Settings")}.'), id_="p-wk-kept", sub="2")
+    council = wcard("The council&#39;s decision notes", say("Prefer the smallest change that keeps the API stable. Never drop a column in the release that stops writing it.") +
+                    note(f'Read by each member with every request. {ref("Change them in Settings")}'), id_="p-wk-council")
+    box = lambda label, value, hint="": f'<div class="field"><span class="field__l">{label}</span><span class="wf-box">{value}</span>{f"""<p class="field__hint">{hint}</p>""" if hint else ""}</div>'
+    form = wcard("Edit, then adopt", box("Its question", "How are the export tests seeded?", "At most 160 bytes: shorten a long one.") + box("Its answer", "Run npm run seed:export before the tests.") +
+                 box("Repository or folder", "acme/api") + box("Files it rests on", "scripts/seed.ts", "One path a line, at most 4. None means only its date holds it back.") +
+                 box("Look at it again after", "90 days", "7 to 730 days, or empty for never.") + acts(btn("Preview", "primary", "eye"), btn("Close", "ghost")) +
+                 note("The preview reads the files as they are now, and says which changed. Nothing is saved before you confirm."), id_="p-wk-form")
+    prop = wcard("Proposed by pi", '<ul class="vw-props">' + "".join(
+        f'<li class="kn"><span class="kn__h"><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span><b>{t}</b><small>{by}</small></span><p>{x}</p><span class="kn__s">Rests on {src}</span>{acts(btn("Adopt", "primary", "done"), btn("Edit, then adopt", "", "edit"), btn("Dismiss", "ghost"))}</li>' for t, by, x, src in [
+            ("How are the export tests seeded?", f'from run {code("gh-a40b")}, 2h ago. Ends 6 Jan', "Run npm run seed:export before the tests.", code("scripts/seed.ts") + " at 0c41d77"),
+            ("Who answers a billing question first?", "from the always-on automation triage, 1d ago. Ends 5 Jan", "The person on the support rota.", "no file")]) + "</ul>" +
+        note("pi wrote these, and nothing reads one until a person adopts it. A note ends after 30 days; a project keeps 100, then no new one is taken."), id_="p-wk-proposed", sub="2 wait")
+    recon = wcard("To look at again", nexts([
+        ("attention", "Where do API changes get documented?", "README.md changed, seen Mon 10:12." + acts(btn("Agree again", "primary", "done"), btn("Edit", "", "edit"))),
+        ("clock", "Staging URL", "Its review date passed: 90 days after ops adopted it." + acts(btn("Agree again", "primary", "done"), btn("Edit", "", "edit")))]) +
+        note("Held back from every job, draft and council until you agree again."), id_="p-wk-reconfirm", sub="2")
+    states = wcard("Its other states", '<div class="stts">' + "".join([
+        state_tile(None, "A viewer reads", "4 standing answers. 2 wait for a person to look at them again. 2 notes wait. An agent&#39;s token reads the same numbers. No question, answer, file or name."),
+        state_tile(None, "No answer yet", "No standing answer yet. An answer you keep is read by every later job here, so pi does not ask it again."),
+        state_tile(None, "What was seen is not known", "Whether the files of these answers changed is not known: Valkey did not answer. No answer is called up to date."),
+        state_tile(None, "A file nobody looks at", "docs/plan.md is in acme/old, which this project does not have, so no worker looks at it. The answer is held back."),
+        state_tile(None, "Words nobody sees", "Its words hold a character nobody sees, so nothing reads this answer. Edit it, or take it out in triggers.json."),
+        state_tile(None, "Not read", "The triggers file could not be read, so which answers stand is not known."),
+        state_tile(None, "The notes were not read", "Whether a note waits is not known. Never none."),
+        state_tile(None, "The note is gone", "It was adopted, dismissed or is over 30 days old, so its form is not here any more."),
+        state_tile(None, "A console that takes no change", "Every answer and note, with nothing to press.")]) + "</div>", id_="p-wk-states")
     tabs = views(PROJECT_VIEWS, "Knowledge", "Project views")
-    inner = (head("api", f'{ptag("api")} what api knows: 4 standing answers, 1 proposed') + tabs +
-             f'<div class="wf-cols"><div class="wf-stack">{ans}</div><div class="wf-stack">{prop}{recon}</div></div>')
+    inner = (head("api", f'{ptag("api")} what api knows: 4 standing answers, 2 to look at again, 2 proposed', end=btn("Add an answer", "", "plus")) + tabs +
+             f'<div class="wf-cols"><div class="wf-stack">{ans}{kept}{council}</div><div class="wf-stack">{form}{recon}{prop}</div></div>{states}')
     return wshell("Projects", ["Projects", "api", "Knowledge"], inner)
 
 
 # ---------------------------------------------------------------- WorkViews (#1328)
+AGENT_MARK = '<span class="chip">Made by an agent</span>'
+BACK = '<span class="wf-card__end"><a class="link" href="#">Back to the default view</a></span>'
+VW_SRC = {"work": "Tasks: what pi-dispatch records for each.", "roadmap": "The project's roadmap and its last read of the forge."}
+
+
+def vcard(title, by, body, id_, src="", agent=False, back=True):
+    """A project's own view as every page draws it: its name, who made it, the way back, its drawing and what it is drawn from."""
+    return (f'<section class="wf-card vw-card" id="{id_}" data-panel><div class="wf-card__h"><h2>{title}</h2><span class="wf-card__sub">{by}</span>{AGENT_MARK if agent else ""}{BACK if back else ""}</div>'
+            f'{body}{note(src) if src else ""}</section>')
+
+
+def vw_matrix(rows, label="Repository by where it stands"):
+    heads = ["In line", "Working", "Needs you", "In review", "Ready to merge", "Done"]
+    th = "".join(f'<th scope="col" class="num">{h}</th>' for h in heads)
+
+    def cell(c):
+        if isinstance(c, tuple):
+            n, kind, words = c
+            return f'<td class="num vw-worst"><b>{n}</b><small class="wt__s">{mark(kind)} {words}</small></td>'
+        return f'<td class="num"><span class="muted">0</span></td>' if c == 0 else f'<td class="num"><b>{c}</b></td>'
+    body = "".join(f'<tr><th scope="row">{name}</th>{"".join(cell(c) for c in cells)}</tr>' for name, *cells in rows)
+    return f'<div class="wt-wrap" role="region" aria-label="{label}" tabindex="0"><table class="wt wt--top"><thead><tr><th scope="col">Repository</th>{th}</tr></thead><tbody>{body}</tbody></table></div>'
+
+
+VW_LAG = [("acme/api", 0, 1, (2, "ask", "1 waits for an answer"), 1, 1, 6), ("acme/web", 1, (3, "fix", "1 failed check"), 0, 0, 2, 4), ("acme/billing", 5, 1, 0, 0, 0, 1)]
+
+
+def vw_lane(name, tone, icon, n, cards, more=0):
+    tk = "".join(f'<article class="tk"><div class="tk__top">{mark(k)}<a class="tk__ref" href="#">{ref}</a></div><b class="tk__t">{title}</b><div class="tk__meta">{"".join(f"<span>{f}</span>" for f in facts)}</div></article>' for k, ref, title, facts in cards)
+    return f'<section class="ln" aria-label="{name}, {n}"><div class="ln__h tone-{tone}">{ic(icon, "ic ic--sm") if icon else ""}<h3>{name}</h3><span class="ln__n">{n}</span></div><div class="ln__cards">{tk}</div>{f"""<p class="ln__hint">And {more} more</p>""" if more else ""}</section>'
+
+
 def views_page():
-    rows = [["api", '<a class="link" href="#">api#160</a> Export filters', badge("attention", "In review"), "PR #168", "3 of 3"],
-            ["web", '<a class="link" href="#">web#527</a> Filter controls', badge("running", "Working"), "", ""],
-            ["web", '<a class="link" href="#">web#520</a> Date format', badge("running", "Working"), "", ""],
-            ["billing", '<a class="link" href="#">billing#261</a> Usage metering', badge("running", "Working"), "", ""],
-            ["docs", '<a class="link" href="#">docs#91</a> Document export filters', badge("held", "In line"), "", ""]]
-    view = wcard("Exports migration", wt([("Repository", False), ("Task", False), ("Lane", False), ("Pull request", False), ("Checks", False)], rows),
-                 sub="made by sam, 2 Dec", id_="p-wv-view", end='<a class="link" href="#">Back to the default view</a>')
-    shape = f"""<aside class="wf-card wf-side2" id="p-wv-shape" data-panel aria-label="This view's shape">
-  <div class="wf-panel__top"><b>Shape</b></div>
-  <div class="seg" role="group" aria-label="Shape"><button aria-pressed="false">Board</button><button aria-pressed="true">Table</button><button aria-pressed="false">Timeline</button><button aria-pressed="false">Matrix</button><button aria-pressed="false">Counts</button></div>
-  {props([("Source", "work: what pi-dispatch records for each task"), ("Filter", "trigger is " + code("migrate-exports")), ("Columns", "repository, task, lane, pull request, checks"), ("Sorted by", "since, newest first"), ("Limit", "100; the rest behind More"), ("Seen by", "operators; viewers see the layout without titles")])}
-  <p class="wf-hint">Only fields the source declares. A label or milestone is refused at save, with its name.</p>
-  <p class="wf-hint">Drawn from pi-dispatch&#39;s own records. No outside query runs.</p>
-  <div class="tk__acts">{btn("Save view", "primary")}</div>
-</aside>"""
-    prop = wcard("pi proposes a view", f"""{say("A matrix of repositories by lane, to see which part of the migration lags. From run gh-77c1.")}
-  <div class="vw-frame" role="img" aria-label="The proposed matrix, drawn from its spec"><span>api</span><i class="vw-c vw-c--3"></i><i class="vw-c vw-c--3"></i><i class="vw-c vw-c--2"></i><span>web</span><i class="vw-c vw-c--2"></i><i class="vw-c vw-c--1"></i><i class="vw-c"></i><span>billing</span><i class="vw-c vw-c--1"></i><i class="vw-c"></i><i class="vw-c"></i></div>
-  <p class="wf-sys__l">A proposal is a spec only, drawn with the console&#39;s own kit. No agent markup is rendered. 20 kept, for 30 days.</p>
-  <div class="tk__acts">{btn("Adopt", "")}{btn("Dismiss", "ghost")}</div>""", id_="p-wv-proposed")
+    link = '<a class="link" href="#">{}</a>'.format
+    table = wt([('<span class="sr">What waits</span>', False), ("Which task", False), ("Title", False), ("Where it stands", False), ("Pull request", False), ("Checks", False), ("Since", False)], [
+        [mark("decide"), link("web#527"), "Filter controls", "Needs you", "PR #531", "9 of 9 checks passed", "3h ago"],
+        [mark(None), link("api#160"), "Export filters", "In review", "PR #168", "3 of 3 checks passed", "1h ago"],
+        [mark(None), link("web#520"), "Date format", "Working", "none yet", "No checks", "14m ago"],
+        [mark(None), link("billing#261"), "Usage metering", "Working", "none yet", "No checks", "9m ago"],
+        [mark(None), link("docs#91"), "Document export filters", "In line", "none yet", "No checks", "2m ago"]], "wt--slot")
+    view = vcard("Exports migration", "made by sam, 2 Dec", table + f'<p class="wf-sys__l">18 more match this view. {link("All of them, on Tasks")}</p>', "p-wv-view", VW_SRC["work"])
+    board_ = vcard("Work by repository", "made by sam, 2 Dec", '<div class="vw-lanes" role="region" aria-label="Tasks by repository" tabindex="0">' +
+                   vw_lane("acme/web", "idle", None, 4, [("fix", "web#525", "Sort exports by date", ["1 failed check", "$0.71", "52m ago"]), (None, "web#520", "Date format", ["Working", "14m ago"])], more=2) +
+                   vw_lane("acme/api", "idle", None, 1, [(None, "api#160", "Export filters", ["3 of 3 checks passed", "$1.90", "1h ago"])]) +
+                   vw_lane("acme/billing", "idle", None, 1, [(None, "billing#261", "Usage metering", ["Working", "9m ago"])]) + "</div>", "p-wv-board", VW_SRC["work"])
+    line = vcard("The way to the launch", "made by run " + code("gh-77c1") + ", adopted by sam, 4 Dec", work_gantt(WORK_API_ROWS, "wv-gt", "Timeline of items") +
+                 fold("The same as a table", wt([('<span class="sr">What waits</span>', False), ("Reference", False), ("Forecast start", False), ("Forecast end", False), ("State", False)], [
+                     [mark(None), link("api#160"), "2026-12-01", "2026-12-07", "Being worked"], [mark(None), link("api#163"), "2026-12-08", "2026-12-12", "Blocked"], [mark(None), link("api#171"), "no date", "no date", "Open"]], "wt--slot"), sub="3 items") +
+                 note("1 item with no known day is in the table alone."), "p-wv-timeline", VW_SRC["roadmap"], agent=True)
+    lag = vcard("Which part lags", "made through the Assistant, adopted by sam, 5 Dec", vw_matrix(VW_LAG), "p-wv-matrix", VW_SRC["work"], agent=True)
+    nums = vcard("Where the work stands", "made by sam, 2 Dec", stats([("In line", "6", ""), ("Working", "5", "", "running"), ("Needs you", "2", "", "parked"), ("In review", "1", "", "attention"), ("Ready to merge", "3", "", "ok"), ("Done", "11", "")]), "p-wv-counts", VW_SRC["work"])
+    shape = wcard("Shape", props([("Shape", "Table"), ("Source", "Tasks"), ("Filter", "Automation: " + code("migrate-exports")), ("Columns", "Which task, Title, Where it stands, Pull request, Checks, Since"), ("Sorted by", "Since, ascending"), ("Limit", "5; how many more is said"), ("Seen by", "operators; anyone else sees the same rows without titles")]) +
+                  acts(btn("Change", "", "edit"), btn("Open the project with it"), btn("Delete", "ghost")) +
+                  note("Drawn from pi-dispatch&#39;s own records. No outside query runs."), id_="p-wv-shape")
+    seg = lambda label, names, on: f'<nav class="seg" aria-label="{label}">' + "".join(f'<a href="#"{" aria-current=&#34;page&#34;".replace("&#34;", chr(34)) if n == on else ""}>{n}</a>' for n in names) + "</nav>"
+    tick = lambda words, on=False: f'<label class="wf-check"><input type="checkbox"{" checked" if on else ""}> {words}</label>'
+    field = lambda label, body, hint="": f'<div class="field"><span class="field__l">{label}</span>{body}{f"""<p class="field__hint">{hint}</p>""" if hint else ""}</div>'
+    form = wcard("New view", '<div class="ae-form">' + field("What it shows", seg("What it shows", ["Tasks", "Runs", "Roadmap", "Spend", "Outcomes", "An always-on automation&#39;s page"], "Tasks")) +
+                 field("Its shape", seg("Its shape", ["Board", "Table", "Timeline", "Matrix", "Counts"], "Table"), "Choose these two first: the fields below are theirs.") +
+                 field("Name", '<span class="wf-box">Exports migration</span>', "At most 80 characters. An operator reads it; anyone else reads its id.") +
+                 field("Columns", f'<div class="ae-tools">{"".join(tick(w, w in ("Task", "Title", "Where it stands", "Pull request", "Checks", "Since")) for w in ["Task", "Title", "Where it stands", "Repository", "Checks", "Review", "Follow-up", "Waits for", "Skill", "Automation", "Pull request", "Runs", "Spent", "Since"])}</div>') +
+                 field("Sorted by", '<span class="wf-box">Since, ascending</span>') + field("At most", '<span class="wf-box">50 rows</span>', "1 to 200. How many more match is said under the view.") +
+                 fold("Only some of them", note("The fields Tasks has: where it stands, repository, automation, skill, review, checks, follow-up, waits for."), sub="1 field") +
+                 acts(btn("Save view", "primary"), btn("Close", "ghost")) + note("Only fields the source has can be chosen, so a label or a milestone cannot. The preview draws the view before you confirm.") + "</div>", id_="p-wv-form")
+    every = wcard("All its views", nexts([
+        ("layers", link("The work board"), "built in: it can be neither changed nor deleted, and the project opens with it until you choose another"),
+        ("eye", link("Exports migration"), "a table of tasks, made by sam. The project opens with it"),
+        ("eye", link("Which part lags"), "a matrix of tasks, made through the Assistant, adopted by sam"),
+        ("attention", "weekly", "This release cannot draw this view: its layout must be one of the five. It is kept as it is. " + '<div class="tk__acts">' + btn("Delete", "ghost") + "</div>")]) +
+        note("A project keeps at most 12 of its own, its repository&#39;s beside them.") + state_tile(None, "A view pi draws itself", "In a sealed frame, from its numbers; it cannot fetch or act. Not built yet: #1329."), id_="p-wv-all")
+
+    def waits(title, by, what, body, replace="", viewer=False):
+        do = "" if viewer else acts(btn(f"Replace {replace}" if replace else "Adopt"), btn("Dismiss", "ghost"))
+        return f'<li class="vw-prop"><div class="tk__top">{mark("decide")}<b>{title}</b>{AGENT_MARK}</div><p class="wf-sys__l">{by}. {what}</p>{body}{do}</li>'
+    prop = wcard("Proposed views", '<ul class="vw-props">' +
+                 waits("What billing still needs", "made by run " + code("gh-8d14") + ", 2h ago", "Matrix of tasks.", vw_matrix(VW_LAG[2:])) +
+                 waits("Which part lags", "made through an agent&#39;s token, 20m ago", "Counts of tasks. The project has a view called lag: adopting this one replaces it.", stats([("In line", "6", ""), ("Working", "5", "", "running"), ("Needs you", "2", "", "parked")]), replace="lag") +
+                 "</ul>" + note("A proposal is a spec only, drawn by the console. 20 are kept, for 30 days."), sub="2 wait", id_="p-wv-proposed")
+    own = vcard("Support desk", "made by triage, adopted by sam, 3 Dec", f"""<section class="vw-own" aria-label="triage's own words and numbers"><p class="vw-own__h">{ic("comment", "ic ic--sm")}<span><b>triage</b>&#39;s own words and numbers. pi-dispatch did not check them.</span>{link("Its own page")}</p>
+  {say("Two support issues wait. The rest is sorted.")}{stats([("Issues sorted today", "14", "", "ok"), ("Wait for an owner", "2", "", "attention")])}</section>""", "p-wv-resident", "An always-on automation&#39;s page, as it wrote it.", agent=True)
+    repo = wcard("Views from the repository", note(f'acme/api at commit {code("4e1a9c2")}. Looked at 4m ago.') + nexts([
+        ("eye", link("release-week"), "a table of tasks, merged by sam on 1 Dec: a merged file counts as adopted"),
+        ("info", "Its lag is not shown", "the project adopted a view of that name, which stands"),
+        ("attention", "team.json is no view", "its filter names &#34;milestone&#34;, which Tasks has no field for")]) +
+        note("A file never becomes the view the project opens with by itself: someone chooses it.") + fold("Choose the repository", field("Repository", '<span class="wf-box">acme/api</span>') + acts(btn("Preview the choice")) + note("Whoever may merge to its default branch may then give the project a view."), sub="acme/api"), id_="p-wv-repository")
+    states = wcard("Its other states", '<div class="stts">' + "".join([
+        state_tile(None, "Nothing to show", "No task matches the view&#39;s filter now."),
+        state_tile(None, "Not read", "The tasks could not be read, so this view has nothing to show. The next refresh tries again. Never a zero."),
+        state_tile(None, "Read in part", "Counts say at least, and a cell of a matrix with none says none read."),
+        state_tile(None, "A field nobody knows", "2 runs are left out because their model is not known."),
+        state_tile(None, "The chosen view is gone", "The view this project opens with, lag, is no longer there, so this is the built-in board."),
+        state_tile(None, "Another release&#39;s view", "This release cannot draw this view: its layout must be one of the five. It is kept as it is. A person can delete it, or read it with the release that made it."),
+        state_tile(None, "Another release&#39;s proposal", "This release cannot draw this view. It is kept as it is, and an operator can look at it. An operator has Dismiss alone: it cannot be adopted here."),
+        state_tile(None, "A view of spend", "In all $4.10 in 12 runs, under the view: what Spend counts for the same filter. An estimate or a cost nobody knows is said beside it."),
+        state_tile(None, "A name in its filter", "A viewer reads a name the project has. Any other reads: a name an operator reads."),
+        state_tile(None, "No proposals", "An agent, a job or an always-on automation may propose one. It is kept 30 days and shows nothing until a person adopts it."),
+        state_tile(None, "The built-in board is open", "The work board is built in: it can be neither changed nor deleted, and a project opens with it until another is chosen."),
+        state_tile(None, "A file of the repository is open", "It is a file of the repository: it changes when the file does, and it goes when the file goes. The project can open with it."),
+        state_tile(None, "The form is open", "The view and its form alone, so nothing else is read."),
+        state_tile(None, "In the Assistant", "The view it proposes is drawn in its answer, with Adopt: the person presses it, in their own session. One that changed or went away since is refused in words."),
+        state_tile(None, "A viewer reads", "The same rows by reference, without titles, a view&#39;s own words or an automation&#39;s; no Adopt, no Dismiss."),
+        state_tile(None, "The repository was not read", "acme/api could not be read: the forge refused the credential. Whether it holds a view is not known.")]) + "</div>", id_="p-wv-states")
     tabs = views(PROJECT_VIEWS, "Exports migration", "Project views")
     inner = (head("api", f'{ptag("api")} a view the project made', end=btn("New view", "", "plus")) + tabs +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{view}{prop}</div>{shape}</div>')
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{view}{lag}{line}{board_}{nums}</div><div class="wf-stack">{shape}{form}{prop}{own}{every}{repo}</div></div>{states}')
     return wshell("Projects", ["Projects", "api", "Exports migration"], inner)
 
 
@@ -935,11 +1046,11 @@ README3 = {
                       "It replaces RunLive and the Run* state cards with one page whose top line changes with the state, so a person learns one page.\n\n**Added for #1357.** The request on its run's page and the answer's preview, from the carry-over list: Send answer went straight through before.\n\n**Changed by #1360.** Three things the card drew are not on the page, since nothing holds them: how long the last run of a skill took, how many of a machine's slots are busy, and a terminal on an attempt that still works. A shell opens on the workspace a run leaves.",
                       "**Built (#1360), part of #1352**, at a run's one address (`/run?id=`, and `/run/<repository>/<number>` for the newest). When it ends the page becomes WorkRun's, open in front of you."),
     "WorkRoadmap": rd("A project's roadmap: the goal and its path, Now, Next and Later, the timeline to the goal, what changed this morning and why, what waits for you, and how it is kept.",
-                      "- **Goal**: how much is merged, the slack, what is on its path.\n- **Decisions** (`p-wrm-decisions`, #1573): what the goal waits for a person to decide, as Home draws it, then what was decided, by whom and when, with Undo, and where runs no longer get an answer its row says so. An answer stands for the words it was given to: in other words the question is open. The roadmap's flow reads them from the repository's own document and names them in its update as `decisions`; that list is the whole list, and one it leaves out goes, with a line under What changed. A banner names the answer once it is confirmed, with Undo. Not drawn where none was asked. Where they come from (`p-wrm-source`) shows one in an update; the console draws no such panel, its guide says it.\n- **Now, Next, Later**: each task with its lane badge, and how full Now is. An item that a plan placed (#1310) carries the mark **from a plan**, for every role.\n- **A plan** (`p-wrm-plan`, #1310), made in New task: its words, how many of its tasks are done, its state (open, done or closed), who confirmed it and when, its date, until when it keeps moving, which of its tasks stand in Now, which the plan moves there next by itself, and how one is started. **Open the plan** opens the whole record (WorkGoal). **Close plan** shows its preview first: it moves nothing back, closes no issue and stops no run, and has no undo. Two open plans are two of these, the newest first; with none, nothing is drawn. A viewer reads the state, the counts and the references, never the plan's words or its date. It is called a plan here, never a goal: the goals on this page are the project's own, a setting of its roadmap, with their path and slack, and a plan leaves them as they are.\n- **Timeline**: forecasts to the goal date, dependencies (solid from the forge, dashed from the flow), blocked hatched, parked stalled, the path and its slack, and other projects that wait on this one; 2 weeks or to the goal.\n- **Waiting for you** and **What changed this morning**, each move with its reason and Undo. A request the project's council looked at (#1242) says what it came to, with the way to its votes. One a member flagged says Flagged by the council beside the triangle, leaves out the flow's reason, and recommends neither answer. One whose council's record cannot be read says that.\n- **How this roadmap is kept**: the mode (off, advise, keep, drive), what it may change alone, its limits, when it runs, its pinned issue, and drive's shadow record. Last update opens WorkRoadmapRun.",
+                      "- **Goal**: how much is merged, the slack, what is on its path. A project's goal is its name and its day, kept beside its roadmap; projects whose goals have the same name share it, and where their days differ the panel says both. The slack is the days from the last day of the last forecast on the path to the goal's day: work that ends on the goal's own day is in time. An item with no forecast, or whose links were not read, makes the slack not known, and is named: late and not known are different words, and no estimate is counted. A viewer reads the day, the slack and the path, never the name.\n- **Decisions** (`p-wrm-decisions`, #1573): what the goal waits for a person to decide, as Home draws it, then what was decided, by whom and when, with Undo, and where runs no longer get an answer its row says so. An answer stands for the words it was given to: in other words the question is open. The roadmap's flow reads them from the repository's own document and names them in its update as `decisions`; that list is the whole list, and one it leaves out goes, with a line under What changed. A banner names the answer once it is confirmed, with Undo. Not drawn where none was asked. Where they come from (`p-wrm-source`) shows one in an update; the console draws no such panel, its guide says it.\n- **Now, Next, Later**: each task with its lane badge, and how full Now is. An item that a plan placed (#1310) carries the mark **from a plan**, for every role.\n- **A plan** (`p-wrm-plan`, #1310), made in New task: its words, how many of its tasks are done, its state (open, done or closed), who confirmed it and when, its date, until when it keeps moving, which of its tasks stand in Now, which the plan moves there next by itself, and how one is started. **Open the plan** opens the whole record (WorkGoal). **Close plan** shows its preview first: it moves nothing back, closes no issue and stops no run, and has no undo. Two open plans are two of these, the newest first; with none, nothing is drawn. A viewer reads the state, the counts and the references, never the plan's words or its date. It is called a plan here, never a goal: the goals on this page are the project's own, a setting of its roadmap, with their path and slack, and a plan leaves them as they are.\n- **Timeline**: forecasts to the goal date, dependencies (solid from the forge, dashed from the flow), blocked hatched, parked stalled, the path and its slack, and other projects that wait on this one; 2 weeks or to the goal.\n- **Waiting for you** and **What changed this morning**, each move with its reason and Undo. A request the project's council looked at (#1242) says what it came to, with the way to its votes. One a member flagged says Flagged by the council beside the triangle, leaves out the flow's reason, and recommends neither answer. One whose council's record cannot be read says that.\n- **How this roadmap is kept**: the mode (off, advise, keep, drive), what it may change alone, its limits, when it runs, its pinned issue, and drive's shadow record. Last update opens WorkRoadmapRun.",
                       ["p-wrm-goal", "p-wrm-decisions", "p-wrm-lanes", "p-wrm-plan", "p-wrm-timeline", "p-wrm-waiting", "p-wrm-changed", "p-wrm-keep", "p-wrm-source"],
-                      "The roadmap flow's items, goals and moves (#1254), a plan and which items it placed (#1310), work records (#1309), forecasts from outcomes (#1308).",
+                      "The roadmap flow's items, goals and moves (#1254), a plan and which items it placed (#1310), work records (#1309), the roadmap flow's forecasts (#1254; from outcomes with #1308).",
                       "It replaces RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates and RoadmapLists with one project tab.\n\n**Added for #1310.** The mark on an item and the plan in short, from the carry-over list. The plan is WorkGoal's, confirmed this morning, so its four items stand in Now and Next here, in the order it gave them, after what was there. Now says its limit, 5 here: it was full after the plan, and the request to move api#170 says that it would go past it.\n\n**One roadmap for api on every card.** Now holds api#131, api#165, api#160 and the plan's two; Next holds six, api#147 first. api#165 is the task at work that the board, Home and the project's page draw, so it stands in Now, and api#147 waits in Next, as Home says.",
-                      "**Built (#1363).** The Roadmap tab at `/projects/<id>/roadmap`, in these panels and this order, with the old cards' controls: the lanes' drag, Move menu, Add box, Not on the roadmap and Make a new item, and RoadmapSettings' as How this roadmap is kept (the mode, what the flow may change alone, the limits, the goals' box and drive's switches, a narrowing at once and a widening on a Confirm). As built it draws otherwise: the goals as a person wrote them, with how many items closed in 14 days against what is open, where this card has a goal's name, date, slack and path (no goal has a date in projects.json; the slack and the path wait for #1363, a tile there); a title only where pi-dispatch worked on the item (the roadmap keeps no issue text); What changed over the log's newest rows, not this morning's alone; the timeline's range The whole roadmap in place of To the goal, with no goal row and no other project's items, drawn for at most 16 weeks with the rest in its table, and a row dragged within its lane (#1294); in How this roadmap is kept, what the flow may change alone, when it runs, the goals' box and drive's record folded; and into or out of Now and a drop as never alone rather than switches (projects.json holds no such setting). Last update opens WorkRoadmapRun (#1363)."),
+                      "**Built (#1363).** The Roadmap tab at `/projects/<id>/roadmap`, in these panels and this order, with the old cards' controls: the lanes' drag, Move menu, Add box, Not on the roadmap and Make a new item, and RoadmapSettings' as How this roadmap is kept (the mode, what the flow may change alone, the limits, the goals' box and drive's switches, a narrowing at once and a widening on a Confirm). As built it draws otherwise: how far the goal is counts the items closed in 14 days against what is open, where this card counts tasks merged toward it; the path holds every open item of Now and Next of the goal's projects and what blocks them, since no item names a goal, and its forecasts are the flow's own: no page makes one from outcomes; the panel holds the form that sets the goal, and the words the flow steers by under it; a title only where pi-dispatch worked on the item (the roadmap keeps no issue text); What changed over the log's newest rows, not this morning's alone; the timeline's range The whole roadmap where the project has no goal, with no other project's items, drawn for at most 16 weeks with the rest in its table, and a row dragged within its lane (#1294); in How this roadmap is kept, what the flow may change alone, when it runs, the goals' box and drive's record folded, with into and out of Now one switch and a drop another, both off until a person confirms them: a drop may take an item a person placed, never a pinned one, and nothing that is being worked, or that a question is open on, leaves Now by the flow alone. Edit goals opens the form with the goal's name and day; the words the flow steers by have their own link. Last update opens WorkRoadmapRun (#1363)."),
     "WorkSignIn": rd("Signing in, and the access and error pages: one-time link, viewer, read-only, restart needed, 404 and 503; remembered browsers.",
                      "- **Sign in**: on this computer (approve in the terminal), the sign-in code, or a pasted token, folded. Remember this browser.\n- **Access and error pages**: each in one sentence with its way back. Error pages keep the sidebar.\n- **Remembered browsers**: forget one, or sign everyone out after a preview.",
                      ["p-wsi-card", "p-wsi-states", "p-wsi-browsers"],
@@ -956,16 +1067,16 @@ README3 = {
                         "Touch facts and run records, question groups and the fixes log (#777, on this page since #1360). From #1314: a sentence drafted by a run, the room left for it, its replay on kept runs, and a verdict by how often each run asks.",
                         "A number to drive to zero, and the one action that lowers it, on one page. A person writes every name and every sentence.",
                         "**Built by #1360.** The drafted sentence, Room left, Tried on, Edit first, Try on kept runs and the verdicts *worse* and *unknown* wait for #1314; the page shows one tile naming it. The deployment's 214 runs, 38 touches, trend, groups and fixes are sample data."),
-    "WorkKnowledge": rd("Project > Knowledge: standing answers with their sources, the ones to re-confirm, and notes pi proposes from an attempt.",
-                        "- **Standing answers**: question, answer, source, how often used; a mark when its source changed.\n- **Proposed by pi**: a note from an attempt with its source; Adopt, Edit then adopt, Dismiss.\n- **To re-confirm**: answers whose source changed or whose review date passed (`reviewAfterDays`); Re-confirm or Edit. A stale answer is held back from drafts and the council.",
-                        ["p-wk-answers", "p-wk-proposed", "p-wk-reconfirm"],
-                        "Standing answers and their sources at the default branch, proposals from attempts, use counts (#1317).",
-                        "Answers that name their source can go stale visibly, so jobs are never told something the repository no longer says.", "**Planned (#1317).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
-    "WorkViews": rd("Project > a view it made: a table drawn from pi-dispatch's records, its shape on declared fields, and a view pi proposes as a spec the console draws.",
-                    "- **The view**: here a table of the tasks from the automation migrate-exports; who made it; Back to the default view.\n- **Shape**: board, table, timeline, matrix or counts; its source, a filter on fields the source declares, columns, sort, limit, who sees it; Save view. A label or milestone is refused at save.\n- **pi proposes a view**: a spec only, drawn with the console's kit, no agent markup; Adopt or Dismiss.",
-                    ["p-wv-view", "p-wv-shape", "p-wv-proposed"],
-                    "Work records, lanes and outcomes (#1309, #1308); view specs and their closed fields, proposals (#1328).",
-                    "A project shapes its own view from data pi-dispatch already holds, without an outside query.", "**Planned (#1328).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
+    "WorkKnowledge": rd("Project > Knowledge: the standing answers with the files they rest on, the ones to look at again, the notes pi proposes, what was kept for the whole project, and the council's decision notes.",
+                        "- **Standing answers**: question, answer, the files it rests on with their ids, how many kept drafts cite it, and who adopted it when and from which run. A changed file, one that is gone, one nobody owns and one that could not be read each say so in their own words; a file not read is not known, never up to date.\n- **To look at again**: an answer whose file changed or whose review date passed (`reviewAfterDays`), held back from every job, draft and council; Agree again, or Edit.\n- **Proposed by pi**: a note of a run or of an always-on automation, with who proposed it and when it ends; Adopt, Edit then adopt, Dismiss. 100 are kept a project, for 30 days.\n- **The form**: one for a new answer, a note and an answer that is edited, opened by its link: the question, the answer, the repository, at most 4 files and the review age. Its preview reads the files as they are now.\n- **Answers kept for the whole project** (#1568): Adopt it opens the form filled in; the entry stays on its list.\n- **The council's decision notes**, read here and changed in Settings.",
+                        ["p-wk-answers", "p-wk-kept", "p-wk-council", "p-wk-form", "p-wk-reconfirm", "p-wk-proposed", "p-wk-states"],
+                        "Standing answers and the looks at their files on the default branch, notes of runs, what is settled for the project, the council's notes, how often a draft cites an answer (#1317).",
+                        "Answers that name their files can go stale visibly, so jobs are never told something the repository no longer says.", "**Built by #1317**, part of #1363: the tab at `/projects/<id>/knowledge`. A viewer and an agent's token read numbers alone."),
+    "WorkViews": rd("Project > a view it made: the five ways one is drawn from pi-dispatch's records (table, matrix, timeline, board, counts), its shape on declared fields, the proposed ones, an always-on automation's and the repository's.",
+                    "- **A view**: its name, who made it and when, the mark of one an agent made, Back to the default view, its drawing, and what it is drawn from. Each row and card has the status slot and opens its own page; what is past the limit is counted.\n- **Shape**: the open view's source, filter, columns, sort, limit and who sees it; Change, Open the project with it, Delete. The built-in board says why it has none of the last two.\n- **New view, and Change**: the source and the shape first, each a link, then the fields those two have and no other, so a label or a milestone cannot be chosen. The preview draws the view.\n- **All its views**: the built-in board, the project's own and the repository's; one this release cannot draw stands in its place with Delete. A view pi draws itself waits for #1329.\n- **Matrix**: a cell is a count, and the worst among it in words and a mark, never a colour alone.\n- **Proposed views**: a spec only, drawn with the console's kit, no agent markup; Adopt, Replace where the name is taken, or Dismiss.\n- **An always-on automation's**: inside a frame that says they are its own words and numbers.\n- **From the repository**: merged files under .pi/views/, by commit; one that is no view, and one an adopted view stands over, are said, and a person chooses the repository.\n- **Matrix, timeline, board, counts**: a page draws one view, so each of these stands where the open view is of that shape; the card shows them side by side.",
+                    ["p-wv-view", "p-wv-matrix", "p-wv-timeline", "p-wv-board", "p-wv-counts", "p-wv-shape", "p-wv-form", "p-wv-proposed", "p-wv-resident", "p-wv-all", "p-wv-repository", "p-wv-states"],
+                    "The lanes and work records, runs, the roadmap, spend and always-on automations' pages, each through its own page's reader; view specs and their closed fields, proposals, the repository's files (#1328).",
+                    "A project shapes its own view from data pi-dispatch already holds, without an outside query.", "**Built by #1328**, part of #1363: the page at `/projects/<id>/views`, a tab for each adopted view. A view pi draws itself waits for #1329."),
     "WorkIntegrations": rd("Settings > Integrations > Add Linear: a known outside tool in one Confirm: what it reads and writes, its two server names, the egress it widens, the tokens to make and where to bind them.",
                            "- **What it adds**: what it reads and writes; `linear` reads, `linear-write` also writes; no package is installed.\n- **Tokens**: a read token and a write token, and where to bind each. Values never pass through the page.\n- **The change**: two entries in mcp.integrations.json and the egress line, a widening for every host; no automation uses it until turned on on its page; Undo.",
                            ["p-wi2-dialog"],
@@ -1008,8 +1119,8 @@ CARDS3 = [
     ("WorkSignIn", 1000, 1440, "Signing in, access and error pages, remembered browsers", "Sign in", signin_page),
     ("WorkSecurity", 1300, 1440, "Settings: secrets, access, updates, audit log", "Secrets and access", security_page),
     ("WorkZeroTouch", 1100, 1440, "Zero touch: how often an attempt needed a person, and the fix", "Zero touch", zerotouch_page),
-    ("WorkKnowledge", 900, 1440, "Project knowledge: standing answers, their sources, proposals", "Project api, Knowledge", knowledge_page),
-    ("WorkViews", 1000, 1440, "A project's own view, its shape, and a view pi proposes", "Exports migration", views_page),
+    ("WorkKnowledge", 1500, 1440, "Project knowledge: standing answers, their files, notes pi proposes", "Project api, Knowledge", knowledge_page),
+    ("WorkViews", 2900, 1440, "A project's own views: five drawings, their shape and its form, the proposed ones", "Exports migration", views_page),
     ("WorkIntegrations", 900, 1440, "Add a known outside tool in one Confirm", "Add Linear", integrations_page),
     ("WorkCredentials", 1100, 1440, "What jobs hold: relay, forge tokens, revocations", "What jobs hold", credentials_page),
     ("WorkGoal", 1000, 1440, "A goal as several tasks of one project: the form, its preview, what became of each, the plan", "New task, a goal", goal_page),

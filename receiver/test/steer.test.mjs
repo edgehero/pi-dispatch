@@ -760,13 +760,17 @@ const live = valkeyUrl ? false : "VALKEY_TEST_URL not set; the steer end-to-end 
 test("live Valkey: a run the worker registered takes the comment, a redelivery is dup, and a closed run falls through", { skip: live }, async () => {
 	const { makeRedisClient } = await import("@edgehero/pi-dispatch/connection");
 	const { closeInbox, readFallbacks, readInbox, registerLive } = await import("@edgehero/pi-dispatch/steer-inbox");
-	// Database 3: no other test file in the repository selects it.
+	// Database 14, where no other file keeps an inbox: only this test's own keys go.
 	const url = new URL(valkeyUrl);
-	url.pathname = "/3";
+	url.pathname = "/14";
 	const redis = makeRedisClient(url.toString());
 	redis.on("error", () => {});
+	const forget = async () => {
+		const keys = (await Promise.all(["run:inbox:*", "run:steer:*", "steer:steered:gh-live-*"].map((own) => redis.keys(own)))).flat();
+		if (keys.length > 0) await redis.del(...keys);
+	};
 	try {
-		await redis.flushdb();
+		await forget();
 		const now = Date.now();
 		const runId = "gh-live-run";
 		const runJob = { kind: "github", repo: "o/r", target: { type: "issue", number: 7 } };
@@ -805,7 +809,7 @@ test("live Valkey: a run the worker registered takes the comment, a redelivery i
 		assert.ok(after.logs.some((l) => l.event === "steer_fell_through" && l.reason === "no-live-run"));
 		noBodyInLogs([...first.logs, ...again.logs, ...after.logs]);
 	} finally {
-		await redis.flushdb().catch(() => {});
+		await forget().catch(() => {});
 		await redis.quit().catch(() => {});
 	}
 });

@@ -839,7 +839,7 @@ grants the project's environment **once**:
 
 `project` is an id from `projects.json` ([projects](projects.md)). Every job whose project is `shop` gets the
 bundle, whichever trigger made it: a new trigger or a new repository in the project needs no secrets edit. In the
-console a person binds it on the **project's own page**, under **Secret bundle**: the bundle resolver (one this host
+console a person binds it on the **project's Settings page**, under **Secrets**: the bundle resolver (one this host
 declares), the reference it is asked for (never shown back), and whether a fork's pull request gets it. The preview
 shows the triggers file's `secretBundles` as it changes, the reference written as not shown, and says on its own line
 that it hands the project's jobs a bundle's secrets; the first binding's Undo is its unbind. No tool, agent token or

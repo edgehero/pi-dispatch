@@ -20,6 +20,7 @@ import { hostLoadsKey } from "./host-loads.mjs";
 import { HOST_RETRY_HOSTS_KEY, faultKey, hostRetryKey } from "./host-lost.mjs";
 import { HOST_SET, hostKey, readLiveHosts } from "./host-registry.mjs";
 import { onlyThere, placeJob } from "./job-placement.mjs";
+import { moveLooks } from "./knowledge-looks.mjs";
 import { markAuditCopyGone } from "./resident-audit-copy.mjs";
 import { moveClaims } from "./machine-claims.mjs";
 import { MACHINE_LIMITS } from "./machine-contract.mjs";
@@ -102,7 +103,14 @@ export const NAME_VALUES = Object.freeze({
 	// Issue #1606: whose count of a login's credit it is, as in the journal below. The key has the login's id and no machine's name.
 	"dispatch:plan-credit, the machine that counts": "kept",
 	"approval:due by the digest of a name": "holds", "questions whose answer goes on in a kept conversation": "holds", "tasks:folder": "holds",
-	"claims on its own queue (machine-claims.mjs)": "moved", "run:recover:pending": "holds", "run:checkpoint": "holds", "resident:status": "kept", "resident:segments": "kept", "resident:audit-hosts": "kept", "run records and the run mirror": "kept", "egress:refused days, which machine's proxy refused a host": "kept", "scope, endpoint, lock and resident leases": "expires",
+	"claims on its own queue (machine-claims.mjs)": "moved", "run:recover:pending": "holds", "run:checkpoint": "holds", "resident:status": "kept",
+	// Issue #1317: a rename moves the rows (`moveLooks`). A retired machine's stay: a file it found changed is not told again because the
+	// machine went, and they end once another machine's look is 3 days newer, or a week after no answer names the file.
+	"knowledge:looks": "moved",
+	"knowledge:claim and knowledge:reads of its own folders, by the digest of a name": "expires", "project-views-reading, which machine reads": "expires", "project-views-lock, which machine or console writes": "expires",
+	// It keeps the name a person chose, as the runs it shows do.
+	"project-views, a view narrowed to a machine": "kept",
+	"resident:segments": "kept", "resident:audit-hosts": "kept", "run records and the run mirror": "kept", "egress:refused days, which machine's proxy refused a host": "kept", "scope, endpoint, lock and resident leases": "expires",
 });
 /** The files that hold it. `holds`: the machine's owner changes them first. */
 export const NAME_FILES = Object.freeze({
@@ -258,6 +266,7 @@ export async function clearNameKeys(redis, host, { to = null } = {}) {
 	if (!WORKER_NAME_RE.test(host ?? "") || (to !== null && !WORKER_NAME_RE.test(to))) throw new TypeError("a machine's name is needed");
 	let removed = 0;
 	await markAuditCopyGone(redis, host);
+	if (to !== null) await moveLooks(redis, host, to);
 	for (const { of, set, fate } of NAME_KEYS) {
 		if (typeof of !== "function") continue;
 		const key = of(host);

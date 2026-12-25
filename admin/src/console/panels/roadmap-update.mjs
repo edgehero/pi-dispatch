@@ -65,7 +65,8 @@ export const ROADMAP_SNAPSHOT_WORDS = Object.freeze([
   ["project", "the project's id"],
   ["roadmap", "the id of the roadmap in force, which the plan names as its basis; null for none yet"],
   ["mode", "off, advise, keep or drive"],
-  ["goals", "the person's own goals, the snapshot's only text"],
+  ["goals", "the words a person wrote for the flow to steer by"],
+  ["goal", "the project's goal, its name and its day, where it has one"],
   ["decisionNotes", "the project's council's decision notes, once it keeps them (empty now)"],
   ["limits", "how many items Now holds, and how many moves one update may make"],
   ["alone", "what the flow may change alone"],
@@ -98,13 +99,13 @@ export const ROADMAP_PLAN_WORDS = Object.freeze({
   decisions: `what the goal waits for a person to decide, the whole list, at most ${DECISIONS_MAX}: each with a question, why, ${DECISION_CHOICES.min} to ${DECISION_CHOICES.max} choices, one it suggests and the items it unblocks. A person alone decides one; an update without the key leaves the list as it was`,
 });
 
-/** What a change of a judged plan came to (`ROADMAP_CHANGE_OUTCOMES`), as its Result says it and as the outcome words list it. */
-export const ROADMAP_CHANGE_WORDS = Object.freeze({
+/** What a change of a judged plan came to (`ROADMAP_CHANGE_OUTCOMES`), as its Result says it and as the outcome words list it, to `you` or "a person". */
+export const roadmapChangeWords = (you) => ({
   applied: "it applied alone, within what the flow may change alone",
   clamped: "a move between Next and Later past the moves one update may make: the item stayed, and the next update may move it",
   pinned: "the item is pinned: it kept its lane and its place",
-  request: "the flow may not make it alone (into or out of Now, a drop, the goals, or what the project does not leave to it): it waits for you",
-  proposed: "advise mode: the whole plan waits for you to apply it or keep the roadmap as it is",
+  request: `the flow may not make it alone (the goals ever; into or out of Now and a drop until a person switches them on; or what the project does not leave to it), or Now is at its limit: it waits for ${you}`,
+  proposed: `advise mode: the whole plan waits for ${you} to apply it or keep the roadmap as it is`,
 });
 
 /** A count's order word, for a move clamped past the limit ("a 4th move"). */
@@ -299,7 +300,7 @@ export function roadmapUpdateChanges(view) {
     Array.isArray(u.row?.changes) && u.row.changes.length >= UPDATE_LOG_CHANGES ? note(`The roadmap's log keeps an update's first ${UPDATE_LOG_CHANGES} changes; the counts above are of those.`) : null,
     whole !== null ? note(`The roadmap is in advise mode, so this update waits whole: applying it is your change, audited as roadmap-apply, and Keep as is clears it.`) : null,
     acts,
-    waits > 0 && u.proposal !== null && whole === null ? note(html`${waits === 1 ? "One waits" : `${waits} wait`} for ${m.operator ? "you" : "a person"}: each is answered under <a class="link" href="${`${hrefOf("project-roadmap", { id: m.id })}#p-wrm-waiting`}">Waiting for you</a> on the roadmap, with what the project's council made of it.`) : null,
+    waits > 0 && u.proposal !== null && whole === null ? note(html`${waits === 1 ? "One waits" : `${waits} wait`} for ${m.operator ? "you" : "a person"}: each is answered under <a class="link" href="${`${hrefOf("project-roadmap", { id: m.id })}#p-wrm-waiting`}">Waiting for ${m.you}</a> on the roadmap, with what the project's council made of it.`) : null,
     waits > 0 && u.proposal === null && u.row !== null ? note("Its requests no longer wait: a person answered them, or a later update replaced them.") : null,
     why ? null : note(W.reasonsHidden),
   ];
@@ -309,10 +310,10 @@ export function roadmapUpdateChanges(view) {
 // ---- what it read ---------------------------------------------------------------------------------------------------------
 
 /** What the flow may change alone, in the card's short words: "Next and Later; at most 3 moves". */
-function aloneWords(settings) {
+function aloneWords(settings, you) {
   const alone = Array.isArray(settings?.alone) ? settings.alone : [];
-  const parts = [alone.includes("reorder") || alone.includes("next-later") ? "Next and Later" : null, alone.includes("add-later") ? "new items to Later" : null].filter(Boolean);
-  if (parts.length === 0) return "nothing: every change waits for you";
+  const parts = [alone.includes("reorder") || alone.includes("next-later") ? "Next and Later" : null, alone.includes("add-later") ? "new items to Later" : null, alone.includes("into-now") ? "into and out of Now" : null, alone.includes("drop") ? "to Not planned" : null].filter(Boolean);
+  if (parts.length === 0) return `nothing: every change waits for ${you}`;
   return `${parts.join(", ")}; at most ${plural(settings?.movesPerUpdate ?? 3, "move")}`;
 }
 
@@ -353,7 +354,7 @@ export function roadmapUpdateRead(view) {
       ? nextRow("issue", "The open items and their lanes", "not read yet: the forge is read when an update starts")
       : nextRow("issue", `${plural(items.length, "open item")} and their lanes`, html`from the forge's read of ${plural(repos.length, "repository", "repositories")}${unread > 0 ? `, ${unread} not read` : ""}${m.facts.cut === true ? ", cut at its bound" : ""}; each with its lane, its place and a pin`),
     nextRow("git", "Dependencies from the forge", m.facts === null ? "not read yet" : `${links}, from issue links`),
-    nextRow("info", "What it may change alone", aloneWords(m.settings)),
+    nextRow("info", "What it may change alone", aloneWords(m.settings, m.you)),
     nextRow("clock", "What happened since the last update", u.last === null ? "no update has run yet" : sinceWords(u) ?? "not known: the update's time was not recorded"),
   ];
   const list = (rows) => html`<ul class="wf-next">${rows.map(([key, words]) => html`<li>${ui.icon("info", { size: "sm" })}<span><b class="code">${key}</b> <small>${words}</small></span></li>`)}</ul>`;
@@ -371,11 +372,13 @@ function failedAt(reason, rule) {
   if (reason === "plan-too-soon") return "limits";
   return null;
 }
+/** The moves that are a person's until a roadmap's settings let the flow make them (issue #1363). */
+const PERSONS_KINDS = Object.freeze(["into-now", "out-of-now", "drop"]);
 const CHECK_ORDER = Object.freeze(["plan", "items", "basis", "limits", "now", "pins", "mirror"]);
 
 /**
  * `p-wru-judge`: the checks worker code made, never a model, in the judge's order (`roadmap-plan.mjs`): a plan in the contract's
- * shape, every item open, its basis the roadmap in force, inside its limits, nothing into Now without a person, pinned items
+ * shape, every item open, its basis the roadmap in force, inside its limits, nothing into Now without a person or a person's switch, pinned items
  * stay, and the pinned issue as the flow reports it. A refused update fails the check its reason names, and the ones after it
  * were not judged; and, folded, the plan's keys and bounds and the words an update and a change can record.
  */
@@ -383,7 +386,7 @@ export function roadmapUpdateJudge(view) {
   const u = roadmapUpdateModel(view);
   const m = u.m;
   if (m.project === null || m.unreadable) return null;
-  const folds = html`${fold(W.planFold, null, planHtml())}${fold(W.outcomesFold, null, outcomesHtml())}`;
+  const folds = html`${fold(W.planFold, null, planHtml())}${fold(W.outcomesFold, null, outcomesHtml(m.you))}`;
   if (u.last === null) return card({ title: W.judgeTitle, body: html`${note("No update has been judged yet: each one is checked here by worker code, never a model.")}${folds}` });
   const refused = u.last.outcome === "refused";
   const reason = refused ? (typeof u.last.reason === "string" ? u.last.reason : u.u?.reason ?? null) : null;
@@ -391,9 +394,10 @@ export function roadmapUpdateJudge(view) {
   const stop = refused ? failedAt(reason, rule) : null;
   const stopAt = stop === null ? (refused ? -1 : CHECK_ORDER.length) : CHECK_ORDER.indexOf(stop);
   const moves = u.changes.filter((c) => c.ref !== null);
-  const applied = moves.filter((c) => c.kind === "next-later" && c.outcome === "applied").length;
+  const applied = moves.filter((c) => ["next-later", ...PERSONS_KINDS].includes(c.kind) && c.outcome === "applied").length;
+  const itself = moves.filter((c) => PERSONS_KINDS.includes(c.kind) && c.outcome === "applied").length;
   const clamped = counted(moves, ["clamped"]);
-  const asked = moves.filter((c) => c.outcome === "request" && ["into-now", "out-of-now", "drop"].includes(c.kind)).length;
+  const asked = moves.filter((c) => c.outcome === "request" && PERSONS_KINDS.includes(c.kind)).length;
   const pinned = counted(moves, ["pinned"]);
   const advise = u.proposal?.roadmap ? true : false;
   const max = m.settings?.movesPerUpdate ?? 3;
@@ -410,8 +414,8 @@ export function roadmapUpdateJudge(view) {
     plan: ["A plan in the contract's shape", stop === "plan" ? refusalText(u) : `/outbox/roadmap.json, at most ${ROADMAP_PLAN_MAX_BYTES / 1024} KiB, of the contract's keys alone`],
     items: ["Every item exists and is open", stop === "items" ? refusalText(u) : W.worker],
     basis: ["Its basis is the roadmap in force", stop === "basis" ? refusalText(u) : typeof u.row?.from === "string" && typeof u.row?.id === "string" ? html`it named <span class="code">${u.row.from}</span>, the roadmap in force; <span class="code">${u.row.id}</span> replaced it` : u.proposal?.roadmap && typeof u.proposal.basis === "string" ? html`it named <span class="code">${u.proposal.basis}</span>, the roadmap in force` : u.row !== null && u.row.from === null ? "it named none, and no roadmap was kept before it" : "it named the roadmap in force"],
-    limits: ["Inside its limits", stop === "limits" ? refusalText(u) : advise ? html`nothing applies alone in advise mode${money}` : html`${plural(applied, "move")} between Next and Later, of at most ${max}${clamped > 0 ? `; ${clamped} more stayed where ${clamped === 1 ? "it was" : "they were"}` : ""}${money}`],
-    now: ["Nothing moved into Now without a person", asked > 0 ? `${plural(asked, "move")} into or out of Now, or to Not planned, became ${asked === 1 ? "a request" : "requests"}` : null],
+    limits: ["Inside its limits", stop === "limits" ? refusalText(u) : advise ? html`nothing applies alone in advise mode${money}` : html`${plural(applied, "move")} from lane to lane, of at most ${max}${clamped > 0 ? `; ${clamped} more stayed where ${clamped === 1 ? "it was" : "they were"}` : ""}${money}`],
+    now: itself > 0 ? ["Now and Not planned, as the switches allow", `${plural(itself, "move")} into or out of Now, or to Not planned, made alone, since a person switched that on${asked > 0 ? `; ${asked} more became ${asked === 1 ? "a request" : "requests"}` : ""}`] : ["Nothing moved into Now without a person", asked > 0 ? `${plural(asked, "move")} into or out of Now, or to Not planned, became ${asked === 1 ? "a request" : "requests"}` : null],
     pins: ["Pinned items stay", pinned > 0 ? `${plural(pinned, "pinned item")} kept ${pinned === 1 ? "its" : "their"} lane and place` : "the plan moved no pinned item"],
     mirror: ["The pinned issue", html`${mirrorWords}; pi-dispatch does not read it back`],
   };
@@ -436,13 +440,14 @@ function planHtml() {
 }
 
 /** The words an update can record (the run record's outcomes and `ROADMAP_UPDATE_REASONS`), and what each change can come to. */
-function outcomesHtml() {
+function outcomesHtml(you) {
+  const changes = roadmapChangeWords(you);
   const reasons = ROADMAP_UPDATE_REASONS.map((reason) => {
     const said = explainReason(reason, { field: "roadmapUpdate.reason" });
     return html`<li>${ui.icon("refused", { size: "sm" })}<span><b class="code">${reason}</b> <small>${said.known ? said.sentence.replace(/`/g, "") : "no explanation yet"}</small></span></li>`;
   });
-  const outcomes = [["applied", "a keep or drive update kept: what applies alone applied, and the rest waits for you"], ["proposed", "an advise update kept whole as a proposal, for you to apply"], ["refused", "nothing of it applied, for one of the reasons below"]];
-  return html`<ul class="wf-next">${outcomes.map(([word, words]) => html`<li>${ui.icon("done", { size: "sm" })}<span><b class="code">${word}</b> <small>${words}</small></span></li>`)}${reasons}</ul><h3 class="wf-h4">Each change</h3><ul class="wf-next">${ROADMAP_CHANGE_OUTCOMES.map((word) => html`<li>${ui.icon("info", { size: "sm" })}<span><b class="code">${word}</b> <small>${ROADMAP_CHANGE_WORDS[word]}</small></span></li>`)}</ul>`;
+  const outcomes = [["applied", `a keep or drive update kept: what applies alone applied, and the rest waits for ${you}`], ["proposed", `an advise update kept whole as a proposal, for ${you} to apply`], ["refused", "nothing of it applied, for one of the reasons below"]];
+  return html`<ul class="wf-next">${outcomes.map(([word, words]) => html`<li>${ui.icon("done", { size: "sm" })}<span><b class="code">${word}</b> <small>${words}</small></span></li>`)}${reasons}</ul><h3 class="wf-h4">Each change</h3><ul class="wf-next">${ROADMAP_CHANGE_OUTCOMES.map((word) => html`<li>${ui.icon("info", { size: "sm" })}<span><b class="code">${word}</b> <small>${changes[word]}</small></span></li>`)}</ul>`;
 }
 
 // ---- the roadmap in its other states --------------------------------------------------------------------------------------
@@ -473,7 +478,7 @@ export function roadmapUpdateStates(view) {
   // No roadmap yet: on, and nothing kept.
   const none = on && !m.unreadable && m.stored === null;
   tiles.push(stateTile(blank, "No roadmap yet", none ? "Nothing has been kept for this roadmap yet. Its goals steer the first update, which drafts Now, Next and Later from the open items." : "Before its first update keeps one. Its goals steer that update, which drafts Now, Next and Later from the open items.", none && m.act ? html`<a class="btn btn--sm btn--primary" href="${`${hrefOf("project-roadmap", { id: m.id })}#wrm-goals`}">Add a goal</a>` : null));
-  tiles.push(stateTile(blank, "Off", !on ? "This roadmap is off: nothing is ordered for you. The board still shows what runs." : "Nothing is ordered for you. The board still shows what runs."));
+  tiles.push(stateTile(blank, "Off", !on ? "This roadmap is off: nothing is ordered. The board still shows what runs." : "Nothing is ordered. The board still shows what runs."));
   const waiting = m.proposal?.roadmap ? m.proposal : null;
   const review = waiting !== null ? html`<a class="link" href="${waiting === u.proposal ? "#p-wru-changes" : `${hrefOf("project-roadmap", { id: m.id })}#p-wrm-waiting`}">Review and apply</a>` : null;
   tiles.push(stateTile(waiting !== null ? ui.mark("decide", { you: m.operator }) : blank, "Advise", mode === "advise" ? html`pi proposes moves; each update waits for ${m.operator ? "you" : "a person"} to apply it whole.${waiting !== null ? html` One from ${clockHtml(atOf(waiting.at), m.now)} waits now. Applying is a person's change, audited as roadmap-apply.` : null}` : "pi proposes moves; each update waits for a person to apply it whole, audited as roadmap-apply.", review));

@@ -10,7 +10,7 @@ import { recordedSkillSteps } from "@edgehero/pi-dispatch/skill-steps";
 import { STEP_NOTES_TEXT, STEP_STATE_WORDS, lastTookText, stepLine, stepStates, stepsFileText, stepsUnreadableText, stepsWhyText } from "../../skill-steps-words.mjs";
 import { COUNCIL_ID_RE } from "../../council-view.mjs";
 import { choiceHtml, councilHref, saidNoText, sayNoText } from "../council-part.mjs";
-import { NO_EXPLANATION, listed, recordReason } from "../../words.mjs";
+import { NO_EXPLANATION, REASON_HELD_TEXT, listed, recordReason } from "../../words.mjs";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { html } from "../html.mjs";
@@ -320,6 +320,7 @@ export function runEnded(view) {
 export function reasonHtml(view, { token, said, word }) {
   if (said?.known) return ui.withCode(said.sentence);
   if (token) return html`${bannerCut(token)}, ${NO_EXPLANATION}.`;
+  if (recordOf(view)?.reasonHeld === true) return html`${word === "refused" ? "The run was refused. " : word === "failed" ? "The run failed. " : ""}${REASON_HELD_TEXT}`;
   return html`${NO_REASON_TEXT[word] ?? NO_REASON_TEXT.failed}${word === "failed" ? view.role === "operator" ? " The Fleet page's failed list may say more." : " Failure reasons are shown to operators only." : ""}`;
 }
 

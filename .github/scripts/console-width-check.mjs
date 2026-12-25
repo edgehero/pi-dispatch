@@ -1056,20 +1056,6 @@ export function projectChartTextProblems(charts = [], slack = EDGE_SLACK) {
 	return problems;
 }
 
-/** moneyHtml wraps its visible amount in a span: reading the surrounding b alone misses a smaller, muted value. */
-export function projectKpiTextProblems(values = []) {
-	const problems = [];
-	for (const value of values) {
-		if (!Number.isFinite(value.fontPx) || value.fontPx < 24) problems.push("Project spend headline: its primary type is smaller than 24 px");
-		if (!value.texts?.length || value.label.includes("$") && !value.texts.some((part) => part.text.includes("$"))) problems.push("Project spend headline: no visible primary amount was measured");
-		for (const part of value.texts ?? []) {
-			if (!Number.isFinite(part.fontPx) || Math.abs(part.fontPx - value.fontPx) > EDGE_SLACK) problems.push(`Project spend headline: ${JSON.stringify(part.text)} does not keep the primary ${value.fontPx} px type`);
-			if (part.color !== value.ink) problems.push(`Project spend headline: ${JSON.stringify(part.text)} does not keep the card's primary ink`);
-		}
-	}
-	return problems;
-}
-
 /** An auto grid track can fit the page while turning a stacked label into one letter per line. */
 /**
  * Whether each button on the Updates page's rows can be pressed where it is drawn (issue #796): not sitting on its row's sentence, and not cut off by the table's scroll box. An action in a
@@ -1106,7 +1092,7 @@ export const UNSETTLED_NOTE = "the page did not settle within 1.5 s (its fonts, 
  * phone at and below the card breakpoint, desktop above it) and `settled`. Returns `{ failures, notes, width }`.
  */
 export function runVerdict({ csp, errors = [], canvas, want, expect, measured, emulation, settled = true, width = VIEWPORT.width, mobile = width <= PHONE_MAX }) {
-	const failures = [...cspFailures(csp), ...updateActionProblems(measured.updateActions), ...emulationProblems(emulation, mobile), ...projectChartTextProblems(measured.projectCharts), ...projectKpiTextProblems(measured.projectKpis), ...stackedLabelProblems(measured.stackedLabels)];
+	const failures = [...cspFailures(csp), ...updateActionProblems(measured.updateActions), ...emulationProblems(emulation, mobile), ...projectChartTextProblems(measured.projectCharts), ...stackedLabelProblems(measured.stackedLabels)];
 	const notes = [];
 	if (!settled) notes.push(UNSETTLED_NOTE);
 	for (const e of errors) notes.push(`page error: ${e}`);
@@ -1665,9 +1651,9 @@ export function measureSource(width, slack) {
 	}
 	Object.defineProperty(window, "__pdWidthKeep", { value: keep, configurable: true });
 	const projectCharts = [];
-	for (const svg of document.querySelectorAll("#p-proj-sizing svg.proj-chart")) {
+	for (const svg of document.querySelectorAll("#p-wps-size .wps-chart svg")) {
 		const texts = [];
-		for (const el of svg.querySelectorAll("text.proj-axis")) {
+		for (const el of svg.querySelectorAll("text.wps-axis")) {
 			const rect = el.getBoundingClientRect();
 			if (!(rect.width > 0 && rect.height > 0)) continue;
 			const matrix = el.getScreenCTM();
@@ -1676,23 +1662,6 @@ export function measureSource(width, slack) {
 		}
 		projectCharts.push({ rect: box(svg.getBoundingClientRect()), texts });
 	}
-	const projectKpis = [];
-	for (const headline of document.querySelectorAll("#p-proj-spend .proj-kv > b")) {
-		const texts = [];
-		const walk = document.createTreeWalker(headline, NodeFilter.SHOW_TEXT);
-		while (walk.nextNode()) {
-			const node = walk.currentNode;
-			const parent = node.parentElement;
-			if (!node.nodeValue.trim() || parent.closest('.sr,[hidden],[aria-hidden="true"],small,sup,sub')) continue;
-			const style = getComputedStyle(parent);
-			if (style.visibility !== "visible" || Number(style.opacity) === 0) continue;
-			const range = document.createRange(); range.selectNodeContents(node);
-			if (![...range.getClientRects()].some((rect) => rect.width > 0 && rect.height > 0)) continue;
-			texts.push({ text: node.nodeValue.trim(), fontPx: parseFloat(style.fontSize), color: style.color });
-		}
-		projectKpis.push({ label: headline.textContent, fontPx: parseFloat(getComputedStyle(headline).fontSize), ink: getComputedStyle(headline.closest(".card")).color, texts });
-	}
-	if (document.querySelector("#p-proj-runs .card") && projectKpis.length === 0) projectKpis.push({ label: "", fontPx: null, ink: null, texts: [] });
 	const stackedLabels = [];
 	if (W <= ${PHONE_MAX}) {
 		const canvas = document.createElement("canvas");
@@ -1724,7 +1693,7 @@ export function measureSource(width, slack) {
 			});
 		}
 	}
-	return { updateActions, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, projectKpis, stackedLabels };
+	return { updateActions, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, stackedLabels };
 })()`;
 }
 
@@ -2130,6 +2099,10 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 			// so the dock is measured holding one.
 			const body = path === "/api/chat/state" ? { state: { running: true, state: "running", name: "fleet-chat" } } : path === "/api/chat/conversations" ? { conversations: [{ id: CHAT_CONV.id, title: CHAT_CONV.title, at: 0, outsideSince: CHAT_CONV.outsideSince }] } : { conversation: CHAT_CONV };
 			res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(body));
+		} else if (path === "/api/chat/view") {
+			// Issue #1328: the card of a proposed view, which the page's script asks for. With no card in the answer the place
+			// keeps what its golden drew, so each state is measured as it is.
+			res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end("{}");
 		} else if (path === "/static/chat.js") {
 			// Issue #1191: the Assistant's bundle, which the chat page's script loads and starts from its seed; it asks for
 			// nothing until a person sends a message.

@@ -104,8 +104,6 @@ def shell(active, inner, title, sub="", end="", back="", parked=1, role="operato
 </main>"""
 
 # ---------------- sections and their tabs (#1257) ----------------
-NAV_NEXT = NAV
-PROJECT_TABS = ["Overview", "Roadmap", "Runs", "Council", "Settings"]
 AUTOMATION_TABS = ["All", "Triggers", "Watch", "Dispatchers", "Residents", "Starters"]
 RUNS_TABS = ["Runs", "Sandboxes", "Zero touch", "Kept pages"]
 SETTINGS_TABS = ["Secrets", "Connections", "Access", "Audit log", "Updates"]
@@ -123,9 +121,6 @@ def settings_tabs(cur):
 def section_tabs(label, names, cur):
     return (f'<nav class="tabs section-tabs" aria-label="{label}">'
             + "".join(f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == cur else ""}>{n}</a>' for n in names) + "</nav>")
-
-def shell_next(active, inner, title, sub="", end="", back="", parked=1, role="operator", tabs_html=""):
-    return shell(active, tabs_html + inner, title, sub, end, back, parked, role)
 
 # ---------------- small parts ----------------
 OUT = {  # outcome: (tone, glyph, word)
