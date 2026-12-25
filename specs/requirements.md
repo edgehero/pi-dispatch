@@ -14922,7 +14922,7 @@ says so in its own words.
 - **Decided when the job starts, from the worker's own files.** A job in line takes a change. What a queued job says chooses nothing.
 - **A lookup that finds nothing is not "nothing chosen".** An automation that is gone or changed and may have named a login refuses as
   `login-automation-changed`; one whose place in the file moved is found by what it is, and of several like it the one that names the
-  logins the job says it named; a council of an unknown project as `login-project-unknown`; a triggers file that was never read, or is
+  logins the job says it named; one that was edited or deleted leaves its job no other automation's login; a council of an unknown project as `login-project-unknown`; a triggers file that was never read, or is
   missing while the job says its automation chose, leaves the job waiting (`login-choice`). A file that broke since is read as it
   last was. None of them falls to the default.
 - **A run keeps the logins it started on.** They are written down before its first container, and a later attempt, a recovery, a
@@ -14934,8 +14934,11 @@ says so in its own words.
   not start a folder run again whose login was chosen for the work it came from, since its data chooses none.
 - **Signed out is a wait (2026-12-24, #1605).** A job whose login a person must sign in to again, a chosen one or its host's default,
   waits before its container starts (`login-signed-out`), names the login, uses no attempt, no container and no money, and goes on by
-  itself after the sign-in, with no limit of time, as one whose login's machine is away. Once its container started it ends as before. A
-  resident says that it cannot start, as before.
+  itself after the sign-in. After seven days of this wait it ends `failed` as `login-sign-in-expired`, which names the login and says to
+  sign in and run the job again; the run again has seven days of its own. Only the time in this wait counts (each look adds at most ten
+  minutes), so another wait before it or a worker that was off takes nothing away; a sign-in ends the count, and a recovery keeps its own
+  deadline. A login whose machine is away is waited for without an end. Once its container started the job ends as before. A resident says
+  that it cannot start, as before.
 - **The next login, where a person allowed it.** Per provider a person may give an ordered list of logins and say that they read the
   terms of those plans and that they allow it. Off without a list, and a list without that word is refused. When a job is picked
   up, is new work, has no login written down and its own login is on the list and at its plan's limit for every model the job could
@@ -14944,8 +14947,10 @@ says so in its own words.
   kept back by its reserve, is signed out, or whose usage could not be read. Never inside an attempt,
   and never for a later attempt, a recovery, a run that goes on after an answer or an approval, or any job that resumes a conversation: one that
   turns out to is put back on its own login before it starts. Until a container starts the list is asked again: off, without its terms, or
-  without one of the two logins, the job is back on its own. Where none has room the job waits for the one that comes free
-  first, and names it. The next login may be another machine's: the job then goes there, and no machine sends it back. The record says
+  without one of the two logins, the job is back on its own. The logins are asked again too: room on its own and the job goes back to it, else
+  the first of the list with room, else it is back on its own, waits and names that one. Where none had room to begin with the job waits for the one that comes free
+  first, and names it. The next login may be another machine's: the job then goes there. Where that login is full or signed out by then, that machine
+  puts the job back on its own, and only the machine that keeps its own moves it on, one move a look at most. The record says
   `next` beside the id. No tool, chat or agent sets the list.
 - **A person changes the logins.** Add one, what people call it and its plan, which one is a provider's default, the list of next
   logins, and take one away: asked from the console or by `pi-dispatch auth` on that machine, and written by the machine that keeps
@@ -16998,6 +17003,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`REQ-MANAGED-RUN-FORK` AMENDED**: such a fork runs on the drawn model or a pick of the pool, and carries no pool. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two bullets: one audit log of every machine with who kept each row, and on a run's page the sender and read time of a message, what it has spent so far and how long a step took last time; CORRECTED where it said that neither is recorded. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: every paid preview says what the tightest dollar limit has left now. **`REQ-STEER-RUNNING-JOB` AMENDED**: the sender and the read time are kept. **`REQ-RESIDENT-FORGE-READ` AMENDED**: a pull request's comments on code on every forge measured. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A job stays on its own login". |
+| 2026-12-25 (#1605, what its second review found) | **`REQ-WORK-LOGINS` AMENDED**: the wait for a sign-in ends after seven days (`login-sign-in-expired`); a job a list moved is decided again at each look until its container; an automation that was edited or deleted leaves its job no other automation's login. |
 | 2026-12-24 (#1605, what its review found) | **`REQ-WORK-LOGINS` AMENDED**: NEW bullet "Signed out is a wait"; a moved row, a chained child and a run that goes on without their note; the next login spends no paid extra usage, is asked again until a container starts and never takes a job that resumes; a run that waits for a person is use; a live machine without the login is not waited for; ten minutes without a machine count looks and not the clock. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED** in the bullet "A job stays on its own login": signed out waits. UNCHANGED, checked: `REQ-RESIDENT-SERVICES`, `REQ-RUN-RECOVERY`. |
 | 2026-12-24 (#1605, a person changes the logins) | **`REQ-WORK-LOGINS` AMENDED**, NEW bullet "A person changes the logins". **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "the logins": six person-only actions. UNCHANGED, checked: `REQ-SUBSCRIPTION-AUTHENTICATION` (the credentials stay on their host), `REQ-ADMIN-VIA-PI-EXTENSION` (no tool gains one). |
 | 2026-12-24 (#1605, going on with the next login) | **`REQ-WORK-LOGINS` AMENDED**, NEW bullet "The next login". **`REQ-MODEL-POLICY` AMENDED** in one clause: never switching accounts has that one exception. UNCHANGED, checked: `REQ-SUBSCRIPTION-AUTHENTICATION` (no account rotation inside a request or an attempt), `REQ-RUN-RECOVERY`, `REQ-RESIDENT-SERVICES`. |
