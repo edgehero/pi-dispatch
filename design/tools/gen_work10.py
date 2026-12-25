@@ -56,7 +56,7 @@ def net_page():
         else:
             hostcell = code(host)
             act = (allow_for(auto, project, i == 0) if auto else pick("Allow", "plus", [(f"For project {project}", f"every automation and task of {project}"), ("For everyone", "every job of every project")])) + block_for(project) + open_run
-        rows.append([hostcell, why, from_cell(auto, project, machines), f"{n}", f"{runs}", last, f'<div class="wnet-acts">{act}</div>'])
+        rows.append([hostcell, why, from_cell(auto, project, machines), f"{n}", f"{runs}", last + ('<small class="wnet-flag">first 1d ago</small>' if i < 2 else ""), f'<div class="wnet-acts">{act}</div>'])
     blocked = wcard("Refused in the last 7 days", wt([("Host", False), ("Why", False), ("From", False), ("Refused", True), ("Runs", True), ("Last", False), ("", False)], rows) +
                     note("A run that asks the same host again and again counts once a minute. Allow and Block ask for whom, and each opens a preview first. Secrets are taken out of a host before it is stored, and only operators read one.") +
                     note("7 more requests could not be tied to one run, so their hosts are not kept: a proxy or a clock that had just started, or a run whose secrets were not at hand."),
@@ -124,7 +124,7 @@ CSS10 = """
 
 README10 = {
     "WorkNetwork": rd("System > Fleet > Network: what the egress proxies refused, from which automation, project and machine, and the lists that decide what each job may reach.",
-                      "- **Refused in the last 7 days**: each host with why (on no list, on a blocklist, another port), the automation, project and machines it came from, how often, in how many runs, and when last. All, by project or by automation. **Allow** on a row asks for whom: the automation, its project or everyone; **Block** the same for a project or everyone. Each opens a preview first. What was counted without a name says so and why.\n"
+                      "- **Refused in the last 7 days**: each host with why (on no list, on a blocklist, another port), the automation, project and machines it came from, how often, in how many runs, and when first and last. All, by project or by automation. **Allow** on a row asks for whom: the automation, its project or everyone; **Block** the same for a project or everyone. Each opens a preview first. What was counted without a name says so and why.\n"
                       "- **Worth a look**: a host no list has that three runs of one automation were refused at. A proposal: a person confirms it or leaves it.\n"
                       "- **The lists**: everyone's, each project's and each automation's allows; everyone's and each project's blocks. Change opens one.\n"
                       "- **A list open**: take a host off, add one or more, and the preview.\n"

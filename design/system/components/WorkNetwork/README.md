@@ -3,7 +3,7 @@ System > Fleet > Network: what the egress proxies refused, from which automation
 **Built (#1416)**, at `/fleet/network`, with an automation's list on its Edit tab, a project's in its Settings and everyone's here. Decided by the owner on 12 Dec: lists for everyone, each project and each automation; a blocklist that wins over every allow; a person adds, pi may propose; refused hosts scrubbed, for operators only.
 
 **How a person uses it.**
-- **Refused in the last 7 days**: each host with why (on no list, on a blocklist, another port), the automation, project and machines it came from, how often, in how many runs, and when last. All, by project or by automation. **Allow** on a row asks for whom: the automation, its project or everyone; **Block** the same for a project or everyone. Each opens a preview first. What was counted without a name says so and why.
+- **Refused in the last 7 days**: each host with why (on no list, on a blocklist, another port), the automation, project and machines it came from, how often, in how many runs, and when first and last. All, by project or by automation. **Allow** on a row asks for whom: the automation, its project or everyone; **Block** the same for a project or everyone. Each opens a preview first. What was counted without a name says so and why.
 - **Worth a look**: a host no list has that three runs of one automation were refused at. A proposal: a person confirms it or leaves it.
 - **The lists**: everyone's, each project's and each automation's allows; everyone's and each project's blocks. Change opens one.
 - **A list open**: take a host off, add one or more, and the preview.
