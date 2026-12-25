@@ -10113,6 +10113,19 @@ test("each preview and each refusal of a login and of a plan's credit that a per
   assert.deepEqual(said, JSON.parse(read(fixture)));
 });
 
+test("what a person calls a login and its plan are in the preview they read, and in no audit row and no log line (#1605)", async () => {
+  const { paths } = deployment();
+  const machine = await loginMachine({ path: join(nodeFs.realpathSync(tempDir("pd-logins-")), "auth-connections.json"), bindings: {}, connections: [{ id: "gpt-a", name: "Koper login", provider: "openai", adapter: "openai-chatgpt", ownerHost: "mini1", plan: "Groene plan" }] });
+  const c = await start({ paths, a: { hostRequests: machine } }), logged = seen.logs.length;
+  const done = await c.both("host-auth-edit", { host: "mini1", connection: "gpt-a", name: "Zilver login", plan: "Gouden plan" });
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.match(done.preview.summary.join("\n"), /Zilver login/, "the person who writes it reads it");
+  assert.equal((await c.act("host-auth-edit", { host: "mini1", connection: "gpt-a", name: "x".repeat(61) })).status, 409);
+  const rows = c.audit.rows.filter((row) => row.kind === "host-auth-edit");
+  assert.ok(rows.length >= 2 && rows.some((row) => row.target === "mini1/gpt-a"), JSON.stringify(rows));
+  assert.doesNotMatch(JSON.stringify([rows, seen.logs.slice(logged)]), /Zilver|Koper|Gouden|Groene|xxx/);
+});
+
 test("everyone's egress lists are asked of every machine, one that cannot is named, and a part that failed is said (#1416)", async () => {
   const { paths } = deployment();
   const plan = (over = {}) => ({ list: "block", change: "add", names: ["ads.example.com"], covered: [], folded: [], shut: [], proxies: ["docker"], ...over });
