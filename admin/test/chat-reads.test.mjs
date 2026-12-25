@@ -803,5 +803,6 @@ test("issue #1356: the Assistant's page read follows the overview's old timeline
   const pages = await import("../src/console/pages.mjs");
   assert.deepEqual(chatPageOf("/?rows=host&zoom=3h", pages), { name: "timeline", query: { rows: "host", zoom: "3h", project: null }, path: "/timeline?rows=host&zoom=3h" });
   assert.equal(chatPageOf("/", pages).name, "overview", "the overview without it is the overview");
+  assert.deepEqual(chatPageOf("/projects/web?view=lag", pages), { name: "project-views", query: { id: "web", view: "lag" }, path: "/projects/web/views?view=lag" }, "issue #1328: and a project's view is on its Views page");
   assert.match(chatPageOf("/?rows=queue", pages).refusal, /rows must be one of/, "a refused value is the Timeline page's refusal");
 });

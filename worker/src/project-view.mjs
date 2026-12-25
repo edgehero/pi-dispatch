@@ -52,8 +52,8 @@ export const PROJECT_VIEW_DEFAULT = Object.freeze({ id: PROJECT_VIEW_DEFAULT_ID,
 /** Whether `id` may name a view somebody makes. */
 export const isProjectViewId = (id) => typeof id === "string" && PROJECT_VIEW_ID_RE.test(id) && !PROJECT_VIEW_RESERVED_IDS.includes(id);
 
-// `closed`: every value is one of this module's own words. Any other rule takes a name, which is whatever its author wrote.
-const oneOf = (words) => ({ ok: (v) => words.includes(v), says: `one of ${words.join(", ")}`, closed: true });
+// `closed`: every value is one of this module's own words, which `words` lists for a form. Any other rule takes a name, which is whatever its author wrote.
+const oneOf = (words) => ({ ok: (v) => words.includes(v), says: `one of ${words.join(", ")}`, closed: true, words });
 const YES_NO = { ok: (v) => typeof v === "boolean", says: "true or false", one: true, closed: true };
 const repositoryOk = (v) => {
 	const at = v.indexOf(":");
@@ -146,7 +146,7 @@ export const PROJECT_VIEW_SOURCE_IDS = Object.freeze(Object.keys(PROJECT_VIEW_SO
 
 /** The fields of a spec each layout uses beside the ones every view has. */
 const COMMON = ["id", "title", "layout", "source", "filter"];
-const USES = Object.freeze({ board: ["groupBy", "sort", "limit"], table: ["groupBy", "columns", "sort", "limit"], timeline: ["groupBy", "limit"], matrix: ["rows", "cols", "limit"], counts: ["groupBy", "limit"] });
+export const PROJECT_VIEW_LAYOUT_FIELDS = Object.freeze({ board: ["groupBy", "sort", "limit"], table: ["groupBy", "columns", "sort", "limit"], timeline: ["groupBy", "limit"], matrix: ["rows", "cols", "limit"], counts: ["groupBy", "limit"] });
 /** Every field a spec may have at all, so one in the wrong place is told from one that is none. */
 export const PROJECT_VIEW_FIELDS = Object.freeze([...COMMON, "groupBy", "columns", "sort", "rows", "cols", "limit"]);
 
@@ -238,7 +238,7 @@ export function judgeProjectView(input, { id = null } = {}) {
 		if (typeof raw.source !== "string" || !Object.hasOwn(PROJECT_VIEW_SOURCES, raw.source)) refuse("source", `must be one of ${PROJECT_VIEW_SOURCE_IDS.join(", ")}`);
 		const src = PROJECT_VIEW_SOURCES[raw.source];
 		if (!src.layouts.includes(raw.layout)) refuse("layout", `${src.label} cannot be drawn as ${raw.layout}: it can as ${src.layouts.join(", ")}`);
-		const uses = raw.source === "resident" ? [] : USES[raw.layout];
+		const uses = raw.source === "resident" ? [] : PROJECT_VIEW_LAYOUT_FIELDS[raw.layout];
 		for (const key of Object.keys(raw)) if (!COMMON.includes(key) && !uses.includes(key)) refuse(key, raw.source === "resident" ? `is no field of ${src.label}, which is drawn as it was written` : `is no field of a ${raw.layout}`);
 		const view = { id: named };
 		if (Object.hasOwn(raw, "title")) {

@@ -159,41 +159,16 @@
       "shows": "Settings in short"
     },
     {
-      "el": "p-wp-view",
-      "kind": "panel",
-      "status": "new",
-      "source": "admin/src/console/panels/project-overview.mjs#overviewView",
-      "golden": [
-        "panels/project-view.operator",
-        "panels/project-view-gone.operator",
-        "panels/project-proposal.operator"
-      ],
-      "shows": "wf-card",
-      "reason": "empty on the Overview itself, where it takes no room"
-    },
-    {
-      "el": "p-wp-files",
-      "kind": "panel",
-      "status": "new",
-      "source": "admin/src/console/panels/project-overview.mjs#overviewViewFiles",
-      "golden": [
-        "panels/project-view.operator"
-      ],
-      "shows": "wf-card",
-      "reason": "empty on the Overview itself, where it takes no room"
-    },
-    {
       "el": "Tabs: Overview, Board, Roadmap, Timeline, each view the project adopted, Runs, Skills, Settings. A view's tab draws that one view",
       "kind": "readme",
       "status": "new",
       "source": "admin/src/console/panels/section-tabs.mjs#projectTabs",
       "golden": [
-        "panels/project-overview.operator",
-        "panels/project-view.operator"
+        "panels/project-overview.operator"
       ],
       "shows": [
         "aria-label=\"Project views\"",
-        "href=\"/projects/api?view=exports-migration\"",
+        "href=\"/projects/api/views?view=exports-migration\"",
         "href=\"/projects/api/runs\"",
         "href=\"/projects/api/skills\"",
         "href=\"/projects/api/settings\""

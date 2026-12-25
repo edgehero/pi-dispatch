@@ -486,6 +486,8 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   if (["project-skills", "project-roadmap", "project-knowledge"].includes(name)) parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${heading}</a>`, html`<span aria-current="page">${PAGES[name].title}</span>`);
   // Issue #1363: and so are its settings, whose heading is its name (the WorkProjectSettings card's "Projects / api / Settings").
   else if (name === "project") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">Settings</span>`);
+  // Issue #1328: one of its views is a page of it too, by the view's own name (the WorkViews card's crumbs).
+  else if (name === "project-views") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">${heading}</span>`);
   // Issue #1363: one roadmap item is a page under its project's Roadmap tab, by the item (the WorkRoadmapItem card's crumbs).
   else if (name === "project-roadmap-item") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<a href="${ui.pageHref(PAGES, "project-roadmap", { id: query?.id }) ?? PAGES.projects.path}">${PAGES["project-roadmap"].title}</a>`, html`<span aria-current="page">${heading}</span>`);
   // Issue #1363: an update is a page of its project's roadmap, named by when it ran (the WorkRoadmapRun card's "06:00 update").

@@ -11,6 +11,7 @@
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { viewName } from "../project-view-draw.mjs";
+import { projectViewEntry } from "../project-view-page.mjs";
 import { AUTOMATION_TABS, PROJECT_TABS, sectionOf } from "../sections.mjs";
 
 /** The tab a page that draws a row counts as: a board as Watch, a starter as Starters; any other page as itself. */
@@ -38,13 +39,15 @@ export function projectTabs(view) {
   if (typeof id !== "string" || id === "") return null;
   // Issue #1363: a roadmap item's page stands under the Roadmap tab, which stays marked there.
   const at = view.page === "project-roadmap-item" ? "project-roadmap" : view.page;
-  const asked = view.query.view ?? null;
-  const row = PROJECT_TABS.map(([page, label, icon, query = {}]) => ({ href: hrefOf(page, { id, ...query }), label, icon, current: at === page && typeof view.query.proposal !== "string" && (query.view ?? null) === asked }));
-  // Issue #1363: and each view the project has adopted, after the built-in ones, by its title to an operator; one with no room is on its Overview.
+  // Issue #1328: a project's Views page with no view named draws the one the project opens with, so that one's tab is marked.
+  const plain = at === "project-views" && view.query.view === undefined && view.query.proposal === undefined && view.query.form === undefined;
+  const asked = plain ? projectViewEntry(view.data?.projectViews ?? null).id : view.query.view ?? null;
+  const row = PROJECT_TABS.map(([page, label, icon, query = {}]) => ({ href: hrefOf(page, { id, ...query }), label, icon, current: at === page && (query.view ?? null) === asked }));
+  // Issue #1363: and each view the project has adopted, after the built-in ones, by its title to an operator; one with no room is on their page.
   const state = view.data?.projectViews ?? null;
   const kept = Array.isArray(state?.views) ? state.views : [];
-  const own = kept.slice(0, VIEW_TABS_MAX).map((v) => ({ href: hrefOf("project-home", { id, view: v.id }), label: tabName(viewName(v, view)), current: at === "project-home" && asked === v.id }));
-  const more = kept.length > VIEW_TABS_MAX ? [{ href: `${hrefOf("project-home", { id })}#p-wp-views`, label: `${kept.length - VIEW_TABS_MAX} more`, current: at === "project-home" && kept.slice(VIEW_TABS_MAX).some((v) => v.id === asked) }] : [];
+  const own = kept.slice(0, VIEW_TABS_MAX).map((v) => ({ href: hrefOf("project-views", { id, view: v.id }), label: tabName(viewName(v, view)), current: at === "project-views" && asked === v.id }));
+  const more = kept.length > VIEW_TABS_MAX ? [{ href: `${hrefOf("project-views", { id })}#p-wv-all`, label: `${kept.length - VIEW_TABS_MAX} more`, current: at === "project-views" && kept.slice(VIEW_TABS_MAX).some((v) => v.id === asked) }] : [];
   // Its own views stand after the built-in ones and before what it knows.
   const at4 = PROJECT_TABS.findIndex(([page]) => page === "project-knowledge");
   return ui.tabs([...row.slice(0, at4), ...own, ...more, ...row.slice(at4)], { label: "Project views" });

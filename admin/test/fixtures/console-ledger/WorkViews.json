@@ -1,0 +1,310 @@
+{
+  "card": "WorkViews",
+  "pr": 1363,
+  "words": "f33e98ecdf335851b9b3a23deb91527018e781fb2941dc36705be87093f25adc",
+  "elements": [
+    {
+      "el": "p-wv-view",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-views.mjs#viewsView",
+      "golden": [
+        "project-views.operator",
+        "project-views.viewer",
+        "panels/project-views.operator",
+        "panels/project-views.viewer",
+        "panels/project-views-gone.operator",
+        "panels/project-views-broken.operator",
+        "panels/project-views-proposal.operator",
+        "panels/project-views-unread.operator"
+      ],
+      "shows": "wf-card"
+    },
+    {
+      "el": "p-wv-matrix",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-views.mjs#PROJECT_VIEWS_PANELS",
+      "golden": [
+        "panels/project-views-matrix.operator",
+        "panels/project-views-matrix.viewer"
+      ],
+      "shows": "wf-card vw-card",
+      "reason": "a page draws one view, in the panel of its shape; the card shows the shapes side by side"
+    },
+    {
+      "el": "p-wv-timeline",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-views.mjs#PROJECT_VIEWS_PANELS",
+      "golden": [
+        "panels/project-views-timeline.operator",
+        "panels/project-views-timeline.viewer"
+      ],
+      "shows": "wf-card vw-card",
+      "reason": "a page draws one view, in the panel of its shape; the card shows the shapes side by side"
+    },
+    {
+      "el": "p-wv-board",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-views.mjs#PROJECT_VIEWS_PANELS",
+      "golden": [
+        "panels/project-views-board.operator",
+        "panels/project-views-board.viewer"
+      ],
+      "shows": "wf-card vw-card",
+      "reason": "a page draws one view, in the panel of its shape; the card shows the shapes side by side"
+    },
+    {
+      "el": "p-wv-counts",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-views.mjs#PROJECT_VIEWS_PANELS",
+      "golden": [
+        "panels/project-views-counts.operator",
+        "panels/project-views-counts.viewer"
+      ],
+      "shows": "wf-card vw-card",
+      "reason": "a page draws one view, in the panel of its shape; the card shows the shapes side by side"
+    },
+    {
+      "el": "p-wv-resident",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-views.mjs#PROJECT_VIEWS_PANELS",
+      "golden": [
+        "panels/project-views-resident.operator",
+        "panels/project-views-resident.viewer"
+      ],
+      "shows": "wf-card vw-card",
+      "reason": "a page draws one view, in the panel of its shape; the card shows the shapes side by side"
+    },
+    {
+      "el": "p-wv-shape",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-views.mjs#viewsShape",
+      "golden": [
+        "panels/project-views.operator",
+        "panels/project-views.viewer",
+        "panels/project-views-built-in.operator",
+        "panels/project-views-file.operator"
+      ],
+      "shows": "Shape"
+    },
+    {
+      "el": "p-wv-form",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-views.mjs#viewsForm",
+      "golden": [
+        "panels/project-views.operator",
+        "panels/project-views-new.operator",
+        "panels/project-views-new-matrix.operator",
+        "panels/project-views-new-spend.operator",
+        "panels/project-views-new-resident.operator",
+        "panels/project-views-change.operator",
+        "panels/project-views-change-file.operator",
+        "panels/project-views-full.operator"
+      ],
+      "shows": "wf-card"
+    },
+    {
+      "el": "p-wv-proposed",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-views.mjs#viewsProposed",
+      "golden": [
+        "panels/project-views.operator",
+        "panels/project-views.viewer",
+        "panels/project-views-many.operator",
+        "panels/project-views-empty.operator"
+      ],
+      "shows": "Proposed views"
+    },
+    {
+      "el": "p-wv-all",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-views.mjs#viewsAll",
+      "golden": [
+        "panels/project-views.operator",
+        "panels/project-views.viewer",
+        "panels/project-views-many.operator",
+        "panels/project-views-unread.operator"
+      ],
+      "shows": "All its views"
+    },
+    {
+      "el": "p-wv-repository",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-views.mjs#viewsRepository",
+      "golden": [
+        "panels/project-views.operator",
+        "panels/project-views-empty.operator"
+      ],
+      "shows": "Views from the repository"
+    },
+    {
+      "el": "p-wv-states",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wv-view",
+      "source": "admin/src/console/panels/project-views.mjs#PROJECT_VIEWS_WORDS",
+      "golden": [
+        "panels/project-views-empty.operator",
+        "panels/project-views-records-unread.operator",
+        "panels/project-views-lost.operator",
+        "panels/project-views-broken.viewer",
+        "panels/project-views-built-in.operator",
+        "panels/project-views-file.operator",
+        "panels/project-views-read-only.operator"
+      ],
+      "reason": "the card lays the states side by side; the page draws each in the panel it is of"
+    },
+    {
+      "el": "A view: its name, who made it and when, the mark of one an agent made, Back to the default view, its drawing and what it is drawn from; what is past the limit is counted",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wv-matrix",
+      "source": "admin/src/console/project-view-draw.mjs#projectViewCard",
+      "golden": [
+        "panels/project-views-matrix.operator"
+      ],
+      "shows": [
+        "adopted by sam",
+        "Made by an agent",
+        "Back to the default view",
+        "what pi-dispatch records for each"
+      ]
+    },
+    {
+      "el": "Shape: source, filter, columns, sort, limit and who sees it; Change, Open the project with it, Delete",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wv-shape",
+      "source": "admin/src/console/panels/project-views.mjs#viewsShape",
+      "golden": [
+        "panels/project-views-board.operator"
+      ],
+      "shows": [
+        "Seen by",
+        "Change",
+        "Open the project with it",
+        "Delete",
+        "Drawn from pi-dispatch"
+      ]
+    },
+    {
+      "el": "New view, and Change: the source and the shape first, each a link, then the fields those two have and no other",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wv-form",
+      "source": "admin/src/console/project-view-form.mjs#projectViewForm",
+      "golden": [
+        "panels/project-views-new.operator",
+        "panels/project-views-change.operator"
+      ],
+      "shows": [
+        "What it shows",
+        "Its shape",
+        "Columns",
+        "Only some of them",
+        "Only fields the source has can be chosen"
+      ]
+    },
+    {
+      "el": "All its views: the built-in board, the project's own and the repository's; one this release cannot draw stands in its place with Delete; a view pi draws itself waits for #1329",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wv-all",
+      "source": "admin/src/console/panels/project-views.mjs#viewsAll",
+      "golden": [
+        "panels/project-views.operator"
+      ],
+      "shows": [
+        "it can be neither changed nor deleted",
+        "This release cannot draw this view",
+        "Not built yet: #1329"
+      ]
+    },
+    {
+      "el": "Matrix: a cell is a count, and the worst among it in words and a mark",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wv-matrix",
+      "source": "admin/src/console/project-view-draw.mjs#projectViewBody",
+      "golden": [
+        "panels/project-views-matrix.operator"
+      ],
+      "shows": "waits for a decision"
+    },
+    {
+      "el": "Proposed views: a spec only, drawn with the console's kit; Adopt, Replace where the name is taken, or Dismiss",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wv-proposed",
+      "source": "admin/src/console/project-view-draw.mjs#projectViewProposals",
+      "golden": [
+        "panels/project-views.operator"
+      ],
+      "shows": [
+        "Adopt",
+        "Replace lag",
+        "Dismiss",
+        "A proposal is a spec only"
+      ]
+    },
+    {
+      "el": "An always-on automation's: inside a frame that says they are its own words and numbers",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wv-resident",
+      "source": "admin/src/console/project-view-draw.mjs#projectViewBody",
+      "golden": [
+        "panels/project-views-resident.operator"
+      ],
+      "shows": "own words and numbers. pi-dispatch did not check them"
+    },
+    {
+      "el": "From the repository: merged files under .pi/views/, by commit; one that is no view and one an adopted view stands over are said, and a person chooses the repository",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wv-repository",
+      "source": "admin/src/console/project-view-draw.mjs#projectViewFilesHtml",
+      "golden": [
+        "panels/project-views.operator"
+      ],
+      "shows": [
+        "at commit",
+        "is no view",
+        "Choose the repository"
+      ]
+    },
+    {
+      "el": "Matrix, timeline, board, counts: a page draws one view, each of these where the open view is of that shape",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wv-timeline",
+      "source": "admin/src/console/panels/project-views.mjs#PROJECT_VIEWS_PANELS",
+      "golden": [
+        "panels/project-views-timeline.operator"
+      ],
+      "shows": "wf-card vw-card"
+    },
+    {
+      "el": "The lanes and work records, runs, the roadmap, spend and always-on automations' pages, each through its own page's reader; view specs and their closed fields, proposals, the repository's files",
+      "kind": "provides",
+      "status": "real",
+      "source": "admin/src/console/project-pages-load.mjs#loadProjectViewsPage"
+    },
+    {
+      "el": "The December story: exports across api, web and billing",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "the card's titles, steps, times and amounts are sample data"
+    }
+  ]
+}

@@ -42,7 +42,7 @@ import { mergeGateKeyOf } from "./merge-gate-view.mjs";
 import { projectViewForAgent, sharedProjectReads } from "./project-view.mjs";
 import { APPLIES_NOTICE } from "./applies-view.mjs";
 import { heldForAgent, hostsForAgent } from "./tool-reads.mjs";
-import { hrefOf, timelineAddressOf } from "./console/addresses.mjs";
+import { hrefOf, projectViewsAddressOf, timelineAddressOf } from "./console/addresses.mjs";
 import { isProtectedChange } from "./protected-change-view.mjs";
 import { waitingSinceOf } from "./work-view.mjs";
 import { agentWorkflowsStopped } from "./dispatchers-view.mjs";
@@ -942,6 +942,9 @@ export function chatPageOf(path, pages) {
   const found = pages.pageOfPath(url.pathname, url.searchParams);
   if (found === null) return { refusal: `the console has no page at ${url.pathname}` };
   if (found.refusal) return { refusal: found.refusal };
+  // Issue #1328: and a project's view asked for on its Overview is on its Views page.
+  const views = found.name === "project-home" ? projectViewsAddressOf(found.searchParams) : null;
+  if (views !== null) return chatPageOf(views, pages);
   const parsed = pages.parsePageQuery(found.name, found.searchParams);
   if (parsed.refusal) return { refusal: parsed.refusal };
   return { name: found.name, query: parsed.query, path: `${url.pathname}${url.search}` };

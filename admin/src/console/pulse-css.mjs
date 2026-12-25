@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "9d8a18c8a201012cb2f26c9274c803d9fccf3fce74951bef9a5ee8a4dfb48c1f";
+export const PULSE_CSS_SHA256 = "294f3017616a02c6b44c8986ca21c73810b04f59f87d289bcba17380a8f3f311";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2136,6 +2136,8 @@ input.cst-n { width: 76px; }
 .vw-prop { display: grid; gap: 10px; min-width: 0; }
 .vw-prop + .vw-prop { padding-top: 18px; border-top: 1px solid var(--line); }
 .vw-prop .tk__top { flex-wrap: wrap; }
+.vw-prop .tk__top b { min-width: 0; overflow-wrap: anywhere; }  /* a proposal's name is an agent's: 64 characters with no space wrap */
+.field > .seg { max-width: 100%; border-radius: 18px; flex-wrap: wrap; justify-self: start; }  /* what a view shows and its shape wrap in their field on a phone */
 .vw-prop .wt-wrap, .vw-card .wt-wrap { min-width: 0; }
 .vw-own { display: grid; gap: 12px; min-width: 0; padding: 14px 16px; border: 1.5px dashed var(--line-strong); border-radius: var(--radius-md); }
 .vw-own__h { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }

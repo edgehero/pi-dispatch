@@ -39,6 +39,7 @@ test("what could not be read is not known, and no answer is then called the same
   assert.match(await said("p-wk-answers", { site: { projects: null } }), /Whose files these are is not known/);
   const notes = (await page({ site: { down: ["notes"] } })).html;
   assert.ok(textOf(panel(notes, "p-wk-proposed")).endsWith(W.proposedUnread) && textOf(panel(notes, "p-wk-answers")).includes("Staging URL"), "a failed read costs its own panel alone");
+  assert.ok(textOf(notes).includes("its notes are not known") && !/\b0 proposed/.test(textOf(notes)), "and the head never counts what was not read");
   const file = (await page({ site: { text: "{" } })).html;
   assert.ok(textOf(panel(file, "p-wk-answers")).includes(W.fileUnread) && textOf(panel(file, "p-wk-proposed")).includes("How are the export tests seeded?"));
   const all = (await page({ knowledge: null, settled: null })).html;

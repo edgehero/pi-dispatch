@@ -720,6 +720,7 @@ const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "wh
 const PAGE_UNREAD = Object.freeze({
   // Issue #1363: the list and an Overview: the lanes and the requests in the snapshot, and each read of their own that a card says failed; the list also what Across projects counts.
   projects: (d) => projectPartsUnread(d) || needsPartsUnread(d) || decisionsUnread(d) || Boolean(d.roadmaps?.unreadable) || d.projectSplit?.state === "unread" || Object.values(d.councilTallies ?? {}).some((t) => t === null) || (d.roadmaps?.rows ?? []).some((r) => Boolean(r?.read?.unreadable)),
+  "project-views": (d) => d.projectViews?.unread === true || viewReadsUnread(d),
   "project-home": (d, operator) => d.projectViews?.unread === true || viewReadsUnread(d) || Object.values(d.councilTallies ?? {}).some((t) => t === null) || (operator && d.workTitles?.unreachable === true) || ((d.projectView !== undefined || d.healthByProject !== undefined) && (projectPartsUnread(d) || decisionsUnread(d) || Boolean(d.roadmap?.unreadable) || d.projectView?.state !== "ready" || (d.projectKnowledge !== undefined && d.projectKnowledge.state !== "read"))),
   council: (d) => d.councils?.unreachable === true || Boolean(d.snapshot?.projects?.unreadable) || (Boolean(d.snapshot?.parkedUnreachable) && d.councils?.council?.person === null),
   "project-skills": (d) => d.snapshot !== null && d.snapshot !== undefined && (Boolean(d.snapshot.projects?.unreadable) || ["unkept", "triggersUnread", "hostsUnread", "hostsPart"].some((mark) => d.projectSkills?.[mark] === true)),

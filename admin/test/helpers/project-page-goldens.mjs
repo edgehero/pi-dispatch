@@ -236,10 +236,5 @@ export const PROJECT_PAGE_DRAW = Object.freeze({
   "project-overview-long.operator": draw("project-home", { projects: LONG_PROJECTS, query: `id=${LONG}`, tasks: { list: TESTS_MISSING, running: [active("gh-b2c7", "acme/web#722", LONG, ago(4 * MIN))], waiting: [], parked: [] }, health: { sources: [{ source: "s", project: LONG, intervalMinutes: 5, targets: [target("open", { repo: LONG_MEMBER, label: "a label that a repository spells out in full so that nobody can mistake it for another", max: 10, state: "off", value: 41, offSince: ago(9 * DAY), issues: [{ repo: LONG_MEMBER, number: 12345, state: "open" }] })] }], projects: {}, probes: [] }, read: { ...PROJECT_READ, recent: [recent("repeat:nightly-checkout-exports-in-every-region:1791300000000", "northwind-platform-and-exports/checkout-api-gateway-service-for-every-region#12345", "failed", HOUR, 9_000_000)] } }),
   // Many automations, runs and views, and the view the project chose in the board's place.
   "project-overview-many.operator": draw("project-home", { ...API, triggers: [...TRIGGERS, ...Array.from({ length: 12 }, (_, i) => ({ index: 4 + i, type: "label", name: `Rule ${i + 1}`, forge: "github", any: [`pi:rule-${i + 1}`], flow: "fix", ...(i === 0 ? { off: true } : {}), ...(i === 1 ? { mergeGrant: { mode: "merge" } } : {}) }))], views: { ...API_VIEWS, default: "exports-migration", views: [...API_VIEWS.views, ...Array.from({ length: 9 }, (_, i) => kept(`view-${i + 1}`, { layout: "counts", source: "work", title: `View ${i + 1}` }))] } }),
-  ...both("project-view", "project-home", { query: "id=api&view=exports-migration" }),
-  "project-view-board.operator": draw("project-home", { query: "id=api&view=work-board" }),
-  "project-view-gone.operator": draw("project-home", { query: "id=api&view=no-such-view" }),
-  ...both("project-proposal", "project-home", { query: "id=api&proposal=aaaaaaaaaaaaaaaa" }),
-  "project-proposal-gone.operator": draw("project-home", { query: "id=api&proposal=ffffffffffffffff" }),
 });
 export const PROJECT_PAGE_STATES = Object.freeze(Object.keys(PROJECT_PAGE_DRAW));

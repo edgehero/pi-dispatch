@@ -26,6 +26,7 @@ import { makeConsoleAudit, verifyConsoleAudit } from "@edgehero/pi-dispatch/cons
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
 import { projectViewDigest } from "@edgehero/pi-dispatch/project-view-store";
 import { makeProjectViewsService } from "../src/project-views.mjs";
+import { VIEW_FORM_FIELDS } from "../src/console/project-view-form.mjs";
 import { DEFER_BUCKET_WORDS, DEFER_TIME_MAX_MS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { roadmapId } from "@edgehero/pi-dispatch/roadmap-plan";
@@ -585,7 +586,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #1242: the page's form is sent by place and by box; the fleet chat's narrowing has no field that could widen.
     "council-settings": ["project", "drawn", "whole", "mode", "members", "rounds", "maxCostUsd", "dayUsd", "maxMinutes", "classes", "gates", "notes", "decisionModel", "add", "remove", "put", "drop", "order", ...[1, 2, 3, 4, 5].flatMap((n) => [`role-${n}`, `model-${n}`, `looks-${n}`, `leave-${n}`]), ...COUNCIL_KINDS.map((kind) => `may-${kind.word}`)],
     "council-mandate": ["project", "add", "remove"], "council-notes": ["project", "notes"], "council-narrow": ["project", "remove", "mode", "dayUsd", "maxMinutes"], "council-undo": ["project", "add", "mode", "dayUsd", "maxMinutes"],
-    "project-view-set": ["project", "spec", "digest"], "project-view-delete": ["project", "view", "digest"], "project-view-default": ["project", "view"], "project-view-propose": ["project", "spec"], "project-view-adopt": ["project", "proposal", "digest", "as", "replace"], "project-view-dismiss": ["project", "proposal"], "project-view-repository": ["project", "repository"],
+    "project-view-set": ["project", "spec", "digest", ...VIEW_FORM_FIELDS], "project-view-delete": ["project", "view", "digest"], "project-view-default": ["project", "view"], "project-view-propose": ["project", "spec"], "project-view-adopt": ["project", "proposal", "digest", "as", "replace"], "project-view-dismiss": ["project", "proposal"], "project-view-repository": ["project", "repository"],
     "list-add": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-edit": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-delete": ["id"], "list-move": ["list", "ref", "refs", "lane", "position", "above", "below", "places"], "list-pin": ["list", "ref"], "list-unpin": ["list", "ref"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "memory", "cpus", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"], "automation-delete": ["index", "pageDigest"], "trigger-off": ["index", "pageDigest"], "trigger-on": ["index", "pageDigest"], "trigger-name": ["index", "name", "pageDigest"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],

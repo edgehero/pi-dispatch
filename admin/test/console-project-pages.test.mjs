@@ -228,7 +228,7 @@ test("the Overview has the card's twelve panels, and each one's failed read cost
 test("a project with nothing yet says in one line what each panel is, with the one way to start it, and a viewer has no such button", async () => {
   const empty = { triggers: [], tasks: { list: [], running: [], waiting: [], parked: [] }, projects: [{ id: "api", members: ["github:acme/api"] }], health: { sources: [], projects: {}, probes: [] }, roadmaps: {}, knowledge: { counts: [{ project: "api", answers: 0, reconfirm: 0, notes: 0 }], proposals: [] }, views: { ...API_VIEWS, views: [], proposals: [] }, decisions: { rows: [] }, outcomes: { ...OUTCOMES, groups: { project: [] } } };
   const W = PROJECT_OVERVIEW_WORDS;
-  const starts = { "p-wp-goal": [W.roadmapNone, `${hrefOf("project-roadmap", { id: "api" })}#p-wrm-keep`], "p-wp-chains": [W.chainsNone, hrefOf("trigger-add")], "p-wp-health": [W.healthNone, "/projects/api/settings#p-wps-health"], "p-wp-knowledge": [W.knowledgeNone, `${hrefOf("project-knowledge", { id: "api", open: "add" })}#p-wk-form`], "p-wp-council": [W.councilNone, "/projects/api/settings#p-wps-council"], "p-wp-views": [W.viewsNote, hrefOf("chat")] };
+  const starts = { "p-wp-goal": [W.roadmapNone, `${hrefOf("project-roadmap", { id: "api" })}#p-wrm-keep`], "p-wp-chains": [W.chainsNone, hrefOf("trigger-add")], "p-wp-health": [W.healthNone, "/projects/api/settings#p-wps-health"], "p-wp-knowledge": [W.knowledgeNone, `${hrefOf("project-knowledge", { id: "api", open: "add" })}#p-wk-form`], "p-wp-council": [W.councilNone, "/projects/api/settings#p-wps-council"], "p-wp-views": [W.viewsNote, `${hrefOf("project-views", { id: "api", form: "work.table" })}#p-wv-form`] };
   const op = (await drawProjectPage("project-home", { query: "id=api", ...empty })).html;
   const viewer = (await drawProjectPage("project-home", { query: "id=api", role: "viewer", ...empty })).html;
   for (const [id, [words, href]] of Object.entries(starts)) {
@@ -283,24 +283,13 @@ test("the project's chosen view stands in the board's place, and each view has a
   assert.match(panel(html, "p-wp-board"), /Exports migration/);
   assert.doesNotMatch(panel(html, "p-wp-board"), /class="minis"/);
   const tabs = html.slice(html.indexOf('aria-label="Project views"'), html.indexOf("</nav>", html.indexOf('aria-label="Project views"')));
-  assert.match(tabs, /href="\/projects\/api\?view=exports-migration"/);
-  const view = await drawProjectPage("project-home", { query: "id=api&view=exports-migration" });
-  assert.ok(has(view.html, "p-wp-view"));
+  assert.match(tabs, /href="\/projects\/api\/views\?view=exports-migration"/);
+  // On a view's own page (issue #1328) none of the Overview's panels stands.
+  const view = await drawProjectPage("project-views", { query: "id=api&view=exports-migration" });
   for (const id of OVERVIEW) assert.ok(!has(view.html, id), `${id} is not on a view's own tab`);
-  assert.match(view.html, /href="\/projects\/api\?view=exports-migration" aria-current="page"/);
-  assert.match(panel(view.html, "p-wp-view"), /data-action="project-view-default"/);
+  assert.match(view.html, /href="\/projects\/api\/views\?view=exports-migration" aria-current="page"/);
   // The board's own tab, whose id the leaf module spells out.
   assert.deepEqual(PROJECT_TABS.find(([, label]) => label === "Board")[3], { view: PROJECT_VIEW_DEFAULT_ID });
-});
-
-test("a view that is gone, and a proposal that was dismissed, say so and never the Overview's own panels", async () => {
-  assert.ok((await said("p-wp-view", { query: "id=api&view=no-such-view" })).includes(PROJECT_OVERVIEW_WORDS.viewGone));
-  assert.ok((await said("p-wp-view", { query: `id=api&proposal=${"f".repeat(16)}` })).includes(PROJECT_OVERVIEW_WORDS.proposalGone));
-  const proposal = panel((await drawProjectPage("project-home", { query: `id=api&proposal=${"a".repeat(16)}` })).html, "p-wp-view");
-  assert.match(proposal, /data-action="project-view-adopt"/);
-  assert.match(proposal, /data-action="project-view-dismiss"/);
-  const viewer = panel((await drawProjectPage("project-home", { role: "viewer", query: `id=api&proposal=${"a".repeat(16)}` })).html, "p-wp-view");
-  assert.doesNotMatch(viewer, /data-action|Which part lags/);
 });
 
 test("more views than have a tab are counted after them, and more than are listed under them", async () => {
@@ -314,7 +303,7 @@ test("more views than have a tab are counted after them, and more than are liste
 });
 
 test("the address takes one view or one proposal, and refuses what is neither", () => {
-  const parse = (qs) => parsePageQuery("project-home", new URLSearchParams(qs));
+  const parse = (qs) => parsePageQuery("project-views", new URLSearchParams(qs));
   assert.deepEqual(parse("id=api&view=lag").query, { id: "api", view: "lag" });
   assert.deepEqual(parse(`id=api&proposal=${"a".repeat(16)}`).query, { id: "api", proposal: "a".repeat(16) });
   for (const qs of ["id=api&view=NOT%20ONE", "id=api&proposal=xyz", `id=api&view=lag&proposal=${"a".repeat(16)}`]) assert.ok(parse(qs).refusal, qs);
@@ -479,7 +468,7 @@ test("the pages ask for each read once, and one view's own tab for nothing but t
   };
   assert.deepEqual(await count("projects", ""), { projectOutcomes: 1, projectsSpend: 1, health: 1, tally: 2 });
   assert.deepEqual(await count("project-home", "id=api"), { projectOutcomes: 1, projectOverview: 1, health: 1, knowledge: 1, views: 1, tally: 1 });
-  assert.deepEqual(await count("project-home", "id=api&view=exports-migration"), { views: 1 });
+  assert.deepEqual(await count("project-views", "id=api&view=exports-migration"), { views: 1 });
   assert.ok(Object.keys(ROADMAPS).length === 3);
 });
 

@@ -221,7 +221,7 @@ export function madeText(entry, view) {
 }
 
 /** What is said of a view this release cannot read, and what can still be done with it. What is wrong with it may repeat its author's words, so it is an operator's to read. */
-const brokenText = (entry, view, still) => (operatorOf(view) ? `This release cannot draw this view: its ${entry.broken?.field ?? "spec"} ${entry.broken?.rule ?? "could not be read"}. It is kept as it is. ${still}` : "This release cannot draw this view. It is kept as it is, and an operator can look at it.");
+const brokenText = (entry, view, still) => (operatorOf(view) ? html`${note(`This release cannot draw this view: its ${entry.broken?.field ?? "spec"} ${entry.broken?.rule ?? "could not be read"}.`)}${note(`It is kept as it is. ${still}`)}` : note("This release cannot draw this view. It is kept as it is, and an operator can look at it."));
 
 /** What a view is called: its title for an operator, its id for anyone else and where it has none. */
 export const viewName = (entry, view) => (entry?.id === PROJECT_VIEW_DEFAULT_ID ? "The work board" : operatorOf(view) && typeof entry?.spec?.title === "string" ? entry.spec.title : entry?.id ?? "A view with no name here");
@@ -237,7 +237,7 @@ export function projectViewCard(entry, view, { id = "vw", back = null, limit = n
   const broken = entry.spec === null;
   const time = Number.isFinite(Date.parse(entry.at ?? "")) ? html`, ${timeHtml(Date.parse(entry.at), view.now)}` : null;
   const end = back === null || entry.id === PROJECT_VIEW_DEFAULT_ID ? null : html`<span class="wf-card__end"><a class="link" href="${back}">Back to the default view</a></span>`;
-  return html`<div class="wf-card vw-card"><div class="wf-card__h"><h2>${viewName(entry, view)}</h2><span class="wf-card__sub">${madeText(entry, view)}${time}</span>${agentMark(entry)}${end}</div>${broken ? note(brokenText(entry, view, "A person can delete it, or read it with the release that made it.")) : projectViewBody(entry.spec, view, { id, limit })}</div>`;
+  return html`<div class="wf-card vw-card"><div class="wf-card__h"><h2>${viewName(entry, view)}</h2><span class="wf-card__sub">${madeText(entry, view)}${time}</span>${agentMark(entry)}${end}</div>${broken ? brokenText(entry, view, "A person can delete it, or read it with the release that made it.") : projectViewBody(entry.spec, view, { id, limit })}</div>`;
 }
 
 // ---- its shape, the proposals and the repository ---------------------------------------------------------------------------
@@ -270,9 +270,9 @@ const proposalActs = (project, p, view, taken) => (!canAct(view) ? null : html`<
 
 /**
  * The proposals that wait in a project, each drawn small from its spec with who asks and since when. `state` is the page's
- * `projectViews`. A proposal under the id of a view that stands says what adopting it would replace.
+ * `projectViews`. Past `drawn` of them each is said by its shape with the link `lookAt` gives. A proposal under the id of a view that stands says what adopting it would replace.
  */
-export function projectViewProposals(state, view, { id = "vp" } = {}) {
+export function projectViewProposals(state, view, { id = "vp", drawn = Infinity, lookAt = () => null } = {}) {
   const head = (sub) => html`<div class="wf-card__h"><h2>Proposed views</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}</div>`;
   if (state === null || state === undefined || state.unread || !Array.isArray(state.proposals)) return html`<div class="wf-card">${head(null)}${note("The proposed views could not be read, so whether one waits is not known. The next refresh tries again.")}</div>`;
   const more = state.moreProposals > 0 ? note(`${plural(state.moreProposals, "more proposal")} ${state.moreProposals === 1 ? "is" : "are"} kept that this release cannot read.`) : null;
@@ -283,10 +283,10 @@ export function projectViewProposals(state, view, { id = "vp" } = {}) {
   const top = (p) => html`<div class="tk__top">${ui.mark("decide", { you: operatorOf(view) })}<b>${viewName(p, view)}</b>${agentMark(p)}</div>`;
   const since = (p) => (Number.isFinite(Date.parse(p.at ?? "")) ? html`${madeText(p, view)}, ${timeHtml(Date.parse(p.at), view.now)}.` : html`${madeText(p, view)}, since when is not known.`);
   const items = state.proposals.map((p, i) => {
-    if (p.spec === null) return html`<li class="vw-prop">${top(p)}<p class="wf-sys__l">${since(p)}</p>${note(brokenText(p, view, "A person can dismiss it."))}${proposalActs(project, p, view, false)}</li>`;
+    if (p.spec === null) return html`<li class="vw-prop">${top(p)}<p class="wf-sys__l">${since(p)}</p>${brokenText(p, view, "A person can dismiss it.")}${proposalActs(project, p, view, false)}</li>`;
     const taken = own.get(p.id) ?? null;
     const stands = taken === null || taken.by?.kind === "repository" ? null : taken;
-    return html`<li class="vw-prop">${top(p)}<p class="wf-sys__l">${since(p)} ${LAYOUT_WORDS[p.spec.layout]} of ${PROJECT_VIEW_SOURCES[p.spec.source].label.toLowerCase()}.${stands === null ? null : ` The project has a view called ${p.id}: adopting this one replaces it.`}${taken !== null && stands === null ? ` The repository has a view called ${p.id} too: an adopted one stands over it.` : null}</p>${projectViewBody(p.spec, view, { id: `${id}-${i + 1}`, limit: VIEW_PREVIEW_LIMIT })}${proposalActs(project, p, view, stands !== null)}</li>`;
+    return html`<li class="vw-prop">${top(p)}<p class="wf-sys__l">${since(p)} ${LAYOUT_WORDS[p.spec.layout]} of ${PROJECT_VIEW_SOURCES[p.spec.source].label.toLowerCase()}.${stands === null ? null : ` The project has a view called ${p.id}: adopting this one replaces it.`}${taken !== null && stands === null ? ` The repository has a view called ${p.id} too: an adopted one stands over it.` : null}</p>${i < drawn ? projectViewBody(p.spec, view, { id: `${id}-${i + 1}`, limit: VIEW_PREVIEW_LIMIT }) : html`<p class="wf-sys__l"><a class="link" href="${lookAt(p.key)}">See it drawn</a></p>`}${proposalActs(project, p, view, stands !== null)}</li>`;
   });
   return html`<div class="wf-card">${head(`${count(items.length)} ${items.length === 1 ? "waits" : "wait"}`)}<ul class="vw-props">${items}</ul>${more}${note("A proposal is a spec only, drawn by the console. 20 are kept, for 30 days.")}</div>`;
 }
@@ -299,8 +299,8 @@ const READ_WHY = Object.freeze({ "refused": "the forge refused the credential", 
  * What the project's chosen repository holds, as a card: which commit was read and when, each view a merge adopted, what is no view
  * and why, and what an adopted one stands over. `href(id)` is where a page draws a view, or null where it draws none.
  */
-export function projectViewFilesHtml(state, view, { href = () => null } = {}) {
-  const card = (body) => html`<div class="wf-card"><div class="wf-card__h"><h2>Views from the repository</h2></div>${body}</div>`;
+export function projectViewFilesHtml(state, view, { href = () => null, end = null } = {}) {
+  const card = (body) => html`<div class="wf-card"><div class="wf-card__h"><h2>Views from the repository</h2></div>${body}${end}</div>`;
   if (state === null || state === undefined || state.unread || state.wrong) return card(note("Which repository gives this project views could not be read, so whether one does is not known."));
   if (typeof state.repository !== "string") return card(note("No repository of this project gives it views. A person chooses one; its files under .pi/views/ are then views a merge has adopted."));
   const f = state.files;

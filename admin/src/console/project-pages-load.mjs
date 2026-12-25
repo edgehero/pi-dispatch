@@ -16,6 +16,7 @@ import { agentProjectViews } from "../agent-read.mjs";
 import { councilDayOf, councilFacts, healthFacts, knowledgeFacts, splitFacts } from "../project-facts.mjs";
 import { deliveredOf } from "../project-outcomes.mjs";
 import { projectStartsOf, triggerMembers } from "../skills-view.mjs";
+import { viewsWanted } from "./panels/project-views.mjs";
 import { loadProjectViews, projectViewEntry } from "./project-view-page.mjs";
 
 /** The project pages whose tab row names the project's own views; its Overview draws them too (`homeReads`). */
@@ -57,22 +58,23 @@ export async function loadProjectsList(deps, { data, now, askedOr: ask, within }
   ].map((read) => read()));
 }
 
-/** The specs a project's Overview draws for its address: a view of its own, the proposal it opens, or on the Overview itself the view the project chose; the built-in board is drawn from the snapshot. */
-export function viewsWanted(state, query) {
-  if (typeof query.proposal === "string") return [(state?.proposals ?? []).find((p) => p.key === query.proposal)?.spec ?? null];
-  if (typeof query.view === "string") return [projectViewEntry(state, query.view)?.spec ?? null];
+/** The specs a project's Overview draws: the view the project chose, or none, since the built-in board is drawn from the snapshot. */
+export function homeViewsWanted(state) {
   const own = projectViewEntry(state);
   return own.id === PROJECT_VIEW_DEFAULT_ID ? [] : [own.spec];
+}
+
+/** What a project's Views page draws (issue #1328): its views, and the records of the one that is open and of the proposals drawn small. */
+export async function loadProjectViewsPage(deps, { data, query, who, now, askedOr }) {
+  Object.assign(data, await loadProjectViews(deps, { project: query.id, who, now, snapshot: data.snapshot, wanted: (state) => viewsWanted(state, query), ask: quietly(askedOr) }));
 }
 
 /** One project's Overview. `skills` reads its skills as its Skills tab does. */
 export async function loadProjectHome(deps, { data, query, who, now, askedOr: ask, within, skills }) {
   const askedOr = quietly(ask);
   const project = projectsOf(data.snapshot).find((p) => p.id === query.id) ?? null;
-  const views = async () => { Object.assign(data, await loadProjectViews(deps, { project: query.id, who, now, snapshot: data.snapshot, ...(data.roadmap === undefined ? {} : { roadmap: data.roadmap }), wanted: (state) => viewsWanted(state, query), ask: askedOr })); };
+  const views = async () => { Object.assign(data, await loadProjectViews(deps, { project: query.id, who, now, snapshot: data.snapshot, ...(data.roadmap === undefined ? {} : { roadmap: data.roadmap }), wanted: homeViewsWanted, ask: askedOr })); };
   data.projectStarts = projectStartsOf(data.snapshot, query.id);
-  // A view's own tab draws that view alone, so nothing else is read for it.
-  if (query.view !== undefined || query.proposal !== undefined) return views();
   const councils = deps.fleet?.councils;
   const crons = (Array.isArray(data.snapshot?.triggers?.triggers) ? data.snapshot.triggers.triggers : []).filter((t) => t.type === "cron" && typeof t.id === "string" && (t.roadmap === query.id || triggerMembers(t, project?.members ?? []).length > 0));
   await Promise.all([

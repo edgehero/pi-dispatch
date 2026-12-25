@@ -87,6 +87,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkProjects: 1363, WorkProject: 1363, WorkProjectSettings: 1363,
   // Issue #1317: what a project knows, its Knowledge tab.
   WorkKnowledge: 1363,
+  WorkViews: 1363,
   // Issue #1359 (row 5): New automation and an automation's Edit tab, the WorkAutomationEdit card, built whole but for the watch
   // and learning forms; its Follow-ups (#1309) and When it asks (#1242) are parts of it.
   WorkAutomationEdit: 1359,
@@ -149,8 +150,8 @@ const IN_SCOPE_CARDS = Object.freeze({
 const REVERSE_CHECKED = Object.freeze([
   ...SHOTS.flatMap(([shot]) => PAGE_ROLES.map((role) => `${shot}.${role}`)),
   ...STATIC_SHOTS,
-  // Issue #1328: a project's views are drawn before the page that holds them, so these states have panels of no card until WorkViews has a ledger.
-  ...PANEL_STATES.filter((state) => !PROJECT_VIEW_PANEL_STATES.includes(state) || existsSync(new URL("WorkViews.json", LEDGER_DIR))).map((state) => `panels/${state}`),
+  // Issue #1328: every layout of every source drawn by itself, several on one sheet, is no page: the Views page's own goldens are.
+  ...PANEL_STATES.filter((state) => !PROJECT_VIEW_PANEL_STATES.includes(state)).map((state) => `panels/${state}`),
 ]);
 
 const KINDS = Object.freeze(["readme", "panel", "provides", "state", "sample"]);

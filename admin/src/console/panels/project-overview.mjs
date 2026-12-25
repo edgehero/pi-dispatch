@@ -27,7 +27,8 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml, itemMark, itemWordOf } from "../needs-you.mjs";
 import { projectGoalForm } from "../project-goal-actions.mjs";
-import { LAYOUT_WORDS, madeText, projectViewCard, projectViewFilesHtml, projectViewProposals, projectViewsSaid, viewName } from "../project-view-draw.mjs";
+import { LAYOUT_WORDS, madeText, projectViewCard, projectViewsSaid, viewName } from "../project-view-draw.mjs";
+import { VIEW_FORM_FIRST } from "../project-view-form.mjs";
 import { projectViewEntry } from "../project-view-page.mjs";
 import { ROADMAP_DONE_DAYS, WITH_COUNCIL } from "../roadmap-status.mjs";
 import { shortBoardOf } from "../task-board.mjs";
@@ -67,10 +68,8 @@ export const PROJECT_OVERVIEW_WORDS = Object.freeze({
   viewsTitle: "Views",
   sealedTitle: "A view pi draws itself",
   sealedTile: "In a sealed frame, from its numbers; it cannot fetch or act. Not built yet: #1329.",
-  viewsAsk: "Ask pi to propose one",
+  viewsNew: "New view",
   viewsNote: "A view is a board, a table, a matrix or counts of what this project already has.",
-  viewGone: "This project has no view of that name.",
-  proposalGone: "This proposal no longer waits: it was adopted or dismissed, or its 30 days are over.",
   youNone: "Nothing here waits for a person.",
   youUnread: `What waits for a person could not be read, so nothing here says that nothing does. ${NEXT_TRY}`,
   healthNone: "No health targets. A target says what must stay true, such as a green main branch, and is measured without a model.",
@@ -105,11 +104,6 @@ const start = (href, label, icon = null) => html`<div class="tk__acts">${ui.btn(
 const props = (rows) => html`<dl class="wf-props">${rows.filter(Boolean).map(([k, v]) => html`<div><dt>${k}</dt><dd><span>${v}</span></dd></div>`)}</dl>`;
 const row = (mark, title, small) => html`<li>${mark}<span><b>${title}</b>${small === null ? null : html`<small>${small}</small>`}</span></li>`;
 const joined = (parts, between = " · ") => parts.filter((p) => p !== null && p !== undefined && p !== "").map((p, i) => html`${i > 0 ? between : null}${p}`);
-
-/** Whether the address asks for one of the project's views, or a proposed one, alone. */
-export const oneViewOf = (view) => typeof view?.query?.view === "string" || typeof view?.query?.proposal === "string";
-/** Only where the address asks for the whole Overview. */
-const onOverview = (draw) => (view) => (oneViewOf(view) ? null : draw(view));
 
 // ---- the head -----------------------------------------------------------------------------------------------------------------
 
@@ -148,7 +142,7 @@ const laneLine = (view, m, lane, max) => {
 };
 
 /** `p-wp-goal`: its goal with the day, the slack and the path, the decisions it waits for, Now and Next, and the form that sets it. */
-export const overviewGoal = onOverview((view) => {
+export const overviewGoal = (view) => {
   const m = roadmapModel(view);
   const id = idOf(view);
   if (m.s === null) return card({ title: W.goalTitle, body: line(snapshotMissingText(view)) });
@@ -193,15 +187,15 @@ export const overviewGoal = onOverview((view) => {
   }
   if (m.act) parts.push(foldHtml(got === null ? GOAL_DATE_WORDS.set : GOAL_DATE_WORDS.change, projectGoalForm({ id, goal: m.project.goal ?? null, prefix: "wp" }), { sub: "its name and its day" }));
   return card({ title: W.goalTitle, end: link(roadmap, "Roadmap"), body: html`${parts}` });
-});
+};
 
 // ---- the board ----------------------------------------------------------------------------------------------------------------
 
 /** `p-wp-board`: the project's work by lane, or the view the project chose to open with in its place. */
-export const overviewBoard = onOverview((view) => {
+export const overviewBoard = (view) => {
   const entry = projectViewEntry(view.data?.projectViews ?? null);
   return entry.id === PROJECT_VIEW_DEFAULT_ID ? projectBoard(view) : projectViewCard(entry, view, { id: "wpv" });
-});
+};
 
 // ---- how work runs ------------------------------------------------------------------------------------------------------------
 
@@ -239,7 +233,7 @@ function chainOf(view, t) {
 }
 
 /** `p-wp-chains`: each automation that starts work here with its boxes and its skill's steps, then its council and its roadmap. */
-export const overviewChains = onOverview((view) => {
+export const overviewChains = (view) => {
   const id = idOf(view);
   const s = view.data?.snapshot ?? null;
   const p = declaredOf(view);
@@ -262,14 +256,14 @@ export const overviewChains = onOverview((view) => {
   const more = mine.length > CHAINS_SHOWN ? line(html`And ${mine.length - CHAINS_SHOWN} more, on ${link(hrefOf("automation"), "Automations")}.`) : null;
   if (rows.length === 0) return card({ title, end, body: unread !== null ? unread : html`${line(W.chainsNone)}${changesOffered(view) ? start(hrefOf("trigger-add"), W.chainsStart, "plus") : null}` });
   return card({ title, end, body: html`${unread}<ul class="cr">${rows}</ul>${more}${mine.some((t) => starts.anywhere?.includes(t.index)) ? line(W.chainsAny) : null}${line(W.chainsFoot)}` });
-});
+};
 
 // ---- what was delivered -------------------------------------------------------------------------------------------------------
 
 const stat = (label, value, small = null) => html`<div class="wf-stat"><span>${label}</span><b>${value}</b>${small === null ? null : html`<small>${small}</small>`}</div>`;
 
 /** `p-wp-delivered`: what became of its pull requests, from the outcomes report. */
-export const overviewDelivered = onOverview((view) => {
+export const overviewDelivered = (view) => {
   const got = view.data?.projectsDelivered ?? null;
   const tile = html`<div class="stts stts--2"><article class="stt">${ui.mark()}<div><b>${W.forTitle}</b><p>${W.forTile}</p></div></article></div>`;
   const say = (words) => card({ title: W.deliveredTitle, body: html`${line(words)}${tile}` });
@@ -301,18 +295,18 @@ export const overviewDelivered = onOverview((view) => {
   ].filter((w) => w !== null);
   const foot = [rest.length === 0 ? null : `Of ${plural(d.pullRequests, "pull request")}, ${listed(rest)}.`, ...unsaid, part ? W.deliveredPart : null].filter((w) => w !== null).join(" ");
   return card({ title: W.deliveredTitle, body: html`<div class="wf-stats">${stats}</div>${foot === "" ? null : line(foot)}${tile}` });
-});
+};
 
 // ---- views --------------------------------------------------------------------------------------------------------------------
 
 /** How many views, and how many proposals, are listed here. */
 export const VIEWS_SHOWN = 8;
-const viewHref = (view, id) => hrefOf("project-home", { id: idOf(view), view: id });
+const viewHref = (view, id) => hrefOf("project-views", { id: idOf(view), view: id });
 const shapeOf = (spec) => (spec === null ? "a view this release cannot draw" : `${LAYOUT_WORDS[spec.layout].toLowerCase()} of ${PROJECT_VIEW_SOURCES[spec.source].label.toLowerCase()}`);
 const openWith = (view, entry, kind = ["sm", "ghost"]) => ui.actForm({ action: "project-view-default", hidden: [["project", idOf(view)], ["view", entry.id]], label: "Open with it", kind });
 
 /** `p-wp-views`: what the project may open with, which one it does, and each proposal with the way to look at it. */
-export const overviewViews = onOverview((view) => {
+export const overviewViews = (view) => {
   const state = view.data?.projectViews ?? null;
   const act = changesOffered(view);
   const chosen = projectViewEntry(state).id;
@@ -321,39 +315,12 @@ export const overviewViews = onOverview((view) => {
   const built = html`<li>${ui.icon("layers", { size: "sm" })}<span><b>${link(viewHref(view, PROJECT_VIEW_DEFAULT_ID), "Board")}</b><small>${chosen === PROJECT_VIEW_DEFAULT_ID ? "the default: tasks by lane" : "tasks by lane"}</small></span>${act && readable && chosen !== PROJECT_VIEW_DEFAULT_ID ? openWith(view, { id: PROJECT_VIEW_DEFAULT_ID }) : null}</li>`;
   const each = kept.slice(0, VIEWS_SHOWN).map((v) => html`<li>${ui.icon("eye", { size: "sm" })}<span><b>${link(viewHref(view, v.id), viewName(v, view))}</b><small>${chosen === v.id ? "the default: " : null}${shapeOf(v.spec)}, ${madeText(v, view)}</small></span>${act && v.spec !== null && chosen !== v.id ? openWith(view, v) : null}</li>`);
   const proposals = Array.isArray(state?.proposals) ? state.proposals : [];
-  const asked = proposals.slice(0, VIEWS_SHOWN).map((v) => html`<li>${ui.mark("decide", { you: operatorOf(view) })}<span><b>${viewName(v, view)}</b><small>${shapeOf(v.spec)}, ${madeText(v, view)}${Number.isFinite(Date.parse(v.at ?? "")) ? html`, ${timeHtml(Date.parse(v.at), view.now)}` : null}</small></span>${ui.btn({ href: hrefOf("project-home", { id: idOf(view), proposal: v.key }), kind: ["sm"], label: "Look at it" })}</li>`);
+  const asked = proposals.slice(0, VIEWS_SHOWN).map((v) => html`<li>${ui.mark("decide", { you: operatorOf(view) })}<span><b>${viewName(v, view)}</b><small>${shapeOf(v.spec)}, ${madeText(v, view)}${Number.isFinite(Date.parse(v.at ?? "")) ? html`, ${timeHtml(Date.parse(v.at), view.now)}` : null}</small></span>${ui.btn({ href: hrefOf("project-views", { id: idOf(view), proposal: v.key }), kind: ["sm"], label: "Look at it" })}</li>`);
   const more = [kept.length > VIEWS_SHOWN ? plural(kept.length - VIEWS_SHOWN, "more view") : null, proposals.length > VIEWS_SHOWN ? plural(proposals.length - VIEWS_SHOWN, "more proposal") : null].filter((w) => w !== null);
-  const ask = act && readable ? html`<div class="tk__acts">${ui.btn({ href: hrefOf("chat"), kind: ["sm"], icon: "comment", label: W.viewsAsk })}</div>` : null;
+  const ask = act && readable ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("project-views", { id: idOf(view), form: VIEW_FORM_FIRST })}#p-wv-form`, kind: ["sm"], icon: "plus", label: W.viewsNew })}</div>` : null;
   const tile = html`<div class="stts stts--2"><article class="stt">${ui.mark()}<div><b>${W.sealedTitle}</b><p>${W.sealedTile}</p></div></article></div>`;
   return card({ title: W.viewsTitle, body: html`${projectViewsSaid(state)}<ul class="vw">${built}${each}${asked}</ul>${more.length === 0 ? null : line(`And ${listed(more)}.`)}${readable && kept.length + proposals.length === 0 ? line(W.viewsNote) : null}${ask}${tile}` });
-});
-
-/** `p-wp-view`: one view of the project alone, or one that waits to be adopted, whichever the address asks for. */
-export function overviewView(view) {
-  if (!oneViewOf(view)) return null;
-  const state = view.data?.projectViews ?? null;
-  const back = hrefOf("project-home", { id: idOf(view) });
-  if (typeof view.query.proposal === "string") {
-    const p = (Array.isArray(state?.proposals) ? state.proposals : []).find((x) => x.key === view.query.proposal) ?? null;
-    if (state !== null && !state.unread && Array.isArray(state.proposals) && p === null) return card({ title: "Proposed view", end: link(back, "Overview"), body: line(W.proposalGone) });
-    return projectViewProposals(p === null ? state : { ...state, proposals: [p], moreProposals: 0 }, view);
-  }
-  const entry = projectViewEntry(state, view.query.view);
-  if (entry === null) return card({ title: "View", end: link(back, "Overview"), body: state === null || state.unread || state.wrong ? projectViewsSaid(state) : line(W.viewGone) });
-  const chosen = projectViewEntry(state).id;
-  const act = changesOffered(view) && state !== null && !state.unread && !state.wrong && entry.spec !== null && chosen !== entry.id ? html`<div class="tk__acts">${openWith(view, entry, ["sm"])}</div>` : null;
-  const drawn = projectViewCard(entry, view, { id: "wpv" });
-  // The built-in board stands whatever was read of the project's own views; that they were not read is said over it.
-  const lost = state === null || state.unread || state.wrong ? card({ title: W.viewsTitle, body: projectViewsSaid(state) }) : null;
-  return act === null && lost === null ? drawn : html`<div class="wf-stack">${lost}${drawn}${act}</div>`;
-}
-
-/** `p-wp-files`: where the project's repository gives it views, under a view of its own. */
-export function overviewViewFiles(view) {
-  const state = view.data?.projectViews ?? null;
-  if (typeof view?.query?.view !== "string" || state === null || state.unread || typeof state.repository !== "string") return null;
-  return projectViewFilesHtml(state, view, { href: (id) => (projectViewEntry(state, id) === null ? null : viewHref(view, id)) });
-}
+};
 
 // ---- what waits ---------------------------------------------------------------------------------------------------------------
 
@@ -361,7 +328,7 @@ export function overviewViewFiles(view) {
 export const WAITS_SHOWN = 6;
 
 /** `p-wp-you`: what of this project waits for a person, in Needs you's own order and words. */
-export const overviewYou = onOverview((view) => {
+export const overviewYou = (view) => {
   const s = view.data?.snapshot ?? null;
   const id = idOf(view);
   const title = operatorOf(view) ? "What waits for you" : "What waits for a person";
@@ -385,7 +352,7 @@ export const overviewYou = onOverview((view) => {
   const later = held === 0 ? null : line(`${plural(held, "To do")} ${held === 1 ? "is" : "are"} held until a day, in line.`);
   const first = withCouncil.length === 0 ? null : line(html`${plural(withCouncil.length, "request")} ${withCouncil.length === 1 ? "is" : "are"} with its council first: ${withCouncil.slice(0, 3).map((p, i) => html`${i === 0 ? null : ", "}${typeof p.jobId === "string" ? runLink(p.jobId, { pulse: true }) : "a run"}`)}${withCouncil.length > 3 ? ` and ${withCouncil.length - 3} more` : null}.`);
   return card({ title, sub: items.length === 0 ? null : `${unread ? "at least " : ""}${count(items.length)}`, end, body: html`${unread ? line(W.youUnread) : items.length === 0 ? line(W.youNone) : null}${each.length === 0 ? null : html`<ul class="htl">${each}</ul>`}${more}${first}${later}` });
-});
+};
 
 // ---- health -------------------------------------------------------------------------------------------------------------------
 
@@ -423,7 +390,7 @@ function repairHtml(view, r) {
 }
 
 /** `p-wp-health`: each target against its bound, off ones first, and what a repair would have started. */
-export const overviewHealth = onOverview((view) => {
+export const overviewHealth = (view) => {
   const got = view.data?.healthByProject ?? null;
   const at = settingsAt(view, "p-wps-health");
   if (got === null || got.state !== "read") return card({ title: "Health", body: line(W.healthUnread) });
@@ -434,12 +401,12 @@ export const overviewHealth = onOverview((view) => {
   const sorted = [...targets].sort((a, b) => order[a.state] - order[b.state]);
   const every = p.everyMinutes === null ? null : line(`Measured without a model, every ${plural(p.everyMinutes, "minute")}.`);
   return card({ title: "Health", end: ui.btn({ href: at, kind: ["sm", "ghost"], icon: "config", label: "Targets" }), body: html`<ul class="htl">${sorted.map((t) => targetLi(t, view.now))}</ul>${every}${repairHtml(view, p.repair)}` });
-});
+};
 
 // ---- what it knows ------------------------------------------------------------------------------------------------------------
 
 /** `p-wp-knowledge`: how many answers stand, how many wait to be looked at again, and the first note pi proposes. */
-export const overviewKnowledge = onOverview((view) => {
+export const overviewKnowledge = (view) => {
   const id = idOf(view);
   const k = view.data?.projectKnowledge ?? null;
   const title = `What ${id} knows`;
@@ -455,7 +422,7 @@ export const overviewKnowledge = onOverview((view) => {
   const waiting = k.notes > 0 && first === null ? line(`${plural(k.notes, "note")} pi proposed ${k.notes === 1 ? "waits" : "wait"} for ${youOf(view)}.`) : k.notes > 1 ? line(html`And ${plural(k.notes - 1, "more note")} ${k.notes === 2 ? "waits" : "wait"}. ${link(rules, "Read them")}`) : null;
   const none = k.answers === 0 ? html`<p class="wf-say">${W.knowledgeNone}</p>${act && first === null ? start(knowledgeFormHref(id, "add"), W.knowledgeStart, "plus") : null}` : null;
   return card({ title, end: op && k.answers > 0 ? link(rules, `All ${count(k.answers)}`) : null, body: html`${none ?? html`<p class="wf-say">${answers}${again}</p>`}${notes}${first === null ? null : noteHtml(view, first, act)}${waiting}` });
-});
+};
 
 /** A note a model proposed, whole, with the press that makes it an answer; its words are a model's, so an operator's alone. */
 function noteHtml(view, n, act) {
@@ -470,7 +437,7 @@ function noteHtml(view, n, act) {
 // ---- its council --------------------------------------------------------------------------------------------------------------
 
 /** `p-wp-council`: its mode and record, what it may decide, what today's came to and whose notes it reads. */
-export const overviewCouncil = onOverview((view) => {
+export const overviewCouncil = (view) => {
   const id = idOf(view);
   const p = declaredOf(view);
   const at = settingsAt(view, "p-wps-council");
@@ -490,14 +457,14 @@ export const overviewCouncil = onOverview((view) => {
     on ? ["Today", day] : null,
     ["Decision notes", notes ? "written by a person" : "none"],
   ])}${line(link(councilHref(id), "Its councils"))}` });
-});
+};
 
 // ---- runs, spend, settings ----------------------------------------------------------------------------------------------------
 
 const RUN_WHAT = Object.freeze({ council: "council", roadmap: "roadmap" });
 
 /** `p-wp-runs`: its newest runs with what each came to, council runs and roadmap updates among them, and the way to all of them. */
-export const overviewRuns = onOverview((view) => {
+export const overviewRuns = (view) => {
   const id = idOf(view);
   const p = own(view);
   const title = "Recent runs";
@@ -511,10 +478,10 @@ export const overviewRuns = onOverview((view) => {
   });
   const all = Number.isSafeInteger(p.totalRuns) ? `${p.historyIncomplete ? "At least" : "All"} ${count(p.totalRuns)} of its runs` : "Its runs";
   return card({ title, end: link(hrefOf("project-runs", { id }), all), body: each.length === 0 ? line(p.historyIncomplete ? W.runsPart : W.runsNone) : html`<ul class="htl">${each}</ul>${p.historyIncomplete ? line("The run history was not read whole, so a newer one may be missing.") : null}${line(W.runsFoot)}` });
-});
+};
 
 /** `p-wp-spend`: what it paid in the budget's window, what is held, and its floor and weight in the split. */
-export const overviewSpend = onOverview((view) => {
+export const overviewSpend = (view) => {
   const id = idOf(view);
   const p = own(view);
   const end = link(hrefOf("insights-budget-split"), "Budget split");
@@ -526,10 +493,10 @@ export const overviewSpend = onOverview((view) => {
   const money = (v) => (Number.isSafeInteger(v) ? usd2(v) : "not known");
   const split = a === null ? null : a.unset ? "No budget is set, so it has no share." : a.problem ? "Its share could not be read." : a.split === null ? `Its floor is ${money(a.floorMicros)}. No split has been published.` : `Its floor is ${money(a.floorMicros)} and its weight is ${a.weight ?? "not known"} in this ${a.window}'s split.`;
   return card({ title: `Spend ${windowWords(s.window).toLowerCase()}`, end, body: html`${spendRow({ label: id, spend: s })}${[words.why === null ? held : `${held} ${words.why}`, split].filter((w) => w !== null).map(line)}` });
-});
+};
 
 /** `p-wp-settings`: its members and what its runs get, in short, and the way to change them. */
-export const overviewSettings = onOverview((view) => {
+export const overviewSettings = (view) => {
   const id = idOf(view);
   const p = own(view);
   const declared = declaredOf(view);
@@ -548,11 +515,11 @@ export const overviewSettings = onOverview((view) => {
     p !== null && Array.isArray(p.limits) ? ["Limits", p.limitsUnreadable ? "not known" : p.limits.length === 0 ? "none of its own" : `${count(p.limits.length)} of its own`] : null,
     ["Automations", starts === null ? "not known" : starts === 0 ? "none can start work here" : `${count(starts)} can start work here`],
   ])}${lost}` });
-});
+};
 
 /** The page's panels in the card's order, and how they stand: one view alone has the page to itself. */
 export const PROJECT_HOME_PANELS = Object.freeze([
-  ["p-wp-view", overviewView], ["p-wp-files", overviewViewFiles], ["p-wp-goal", overviewGoal], ["p-wp-board", overviewBoard], ["p-wp-chains", overviewChains], ["p-wp-delivered", overviewDelivered], ["p-wp-views", overviewViews],
+  ["p-wp-goal", overviewGoal], ["p-wp-board", overviewBoard], ["p-wp-chains", overviewChains], ["p-wp-delivered", overviewDelivered], ["p-wp-views", overviewViews],
   ["p-wp-you", overviewYou], ["p-wp-health", overviewHealth], ["p-wp-knowledge", overviewKnowledge], ["p-wp-council", overviewCouncil], ["p-wp-runs", overviewRuns], ["p-wp-spend", overviewSpend], ["p-wp-settings", overviewSettings],
 ]);
-export const PROJECT_HOME_LAYOUT = Object.freeze(["p-wp-view", "p-wp-files", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wp-goal", "p-wp-board", "p-wp-chains", "p-wp-delivered", "p-wp-views"] }, { cls: "wf-stack", items: ["p-wp-you", "p-wp-health", "p-wp-knowledge", "p-wp-council", "p-wp-runs", "p-wp-spend", "p-wp-settings"] }] }]);
+export const PROJECT_HOME_LAYOUT = Object.freeze([{ cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wp-goal", "p-wp-board", "p-wp-chains", "p-wp-delivered", "p-wp-views"] }, { cls: "wf-stack", items: ["p-wp-you", "p-wp-health", "p-wp-knowledge", "p-wp-council", "p-wp-runs", "p-wp-spend", "p-wp-settings"] }] }]);

@@ -168,6 +168,7 @@ export const SHOTS = Object.freeze([
   ["project-skills", "project-skills", "id=web"],
   // Issue #1317: what a project knows; the fixture's knowledge is not read, which the page says.
   ["project-knowledge", "project-knowledge", "id=web"],
+  ["project-views", "project-views", "id=web"],
   // Issue #1240: a project's latest councils; one council is drawn over the panel goldens (council-goldens.mjs).
   ["council", "council", "id=web"],
   // Issue #1359: the Automations list (the WorkAutomations card), and narrowed to one kind, as its old Triggers address leads.

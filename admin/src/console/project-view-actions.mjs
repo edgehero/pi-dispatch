@@ -2,7 +2,8 @@
  * A project's own views changed (issue #1328, `INT-PROJECT-VIEW`): entries of the console's one action table, previewed and confirmed
  * through its one pipeline (`actions.mjs`), each confirm through `auditedWrite` and each store write first in the views' own audit file.
  *
- *   project-view-set         make a view, or change the one a person looks at (`digest` is what they saw).
+ *   project-view-set         make a view, or change the one a person looks at (`digest` is what they saw): a whole `spec`, or the New view
+ *                            form's own fields (`project-view-form.mjs`).
  *   project-view-delete      delete a view; the project opens with the built-in board where it opened with that one.
  *   project-view-default     which view the project opens with: the built-in board, an adopted one or one of its repository's.
  *   project-view-propose     ask for a view: an agent's token or the fleet chat. It is kept beside the views and shows nothing.
@@ -20,6 +21,7 @@ import { projectViewDigest } from "@edgehero/pi-dispatch/project-view-store";
 import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { Refused, byOf, guard, roleOf } from "./roadmap-actions.mjs";
 import { madeText, viewShape } from "./project-view-draw.mjs";
+import { VIEW_FORM_FIELDS, isViewForm, specFromForm } from "./project-view-form.mjs";
 
 const NEEDS = Object.freeze(["projectViews"]);
 export const VIEWS_UNREAD = "the deployment's Valkey did not answer the read of this project's views, so this could not be previewed; nothing was changed; try again";
@@ -93,11 +95,17 @@ const entry = (name, preview, apply) => ({ name, kind: name, paid: false, bulk: 
 export const PROJECT_VIEW_ACTIONS = [
   entry("project-view-set", async (body, ctx) => {
     const { project: id, spec: sent, digest } = body ?? {};
+    // The form's own fields, each read before anything is judged, so what this action takes is one list.
+    const boxes = Object.fromEntries(VIEW_FORM_FIELDS.map((field) => [field, body?.[field]]));
+    const { view } = boxes;
     const project = projectFor(id, ctx);
-    const spec = specOf(sent);
+    const form = isViewForm({ ...boxes, spec: sent });
+    const whole = form ? null : specOf(sent);
     const expect = digestOf(digest);
     const got = await stateFor(ctx, project.id);
     if (!got.held) return got;
+    // The New view form sends its fields, which one view's own columns and labels are put back into: judged as any spec is.
+    const spec = whole ?? specOf(specFromForm(boxes, absent(view) ? null : adoptedOf(got.held, idOf(view))?.spec ?? { id: idOf(view) }));
     const held = adoptedOf(got.held, spec.id);
     if (expect === null && held !== null) return { refusal: `the project has a view called ${spec.id}: open it to change it, or give this one another id` };
     if (expect !== null && held?.digest !== expect) return { refusal: `the view ${spec.id} changed or went since this page was drawn: reload it and change it again` };
@@ -231,7 +239,7 @@ export const PROJECT_VIEW_UNASKABLE = Object.freeze(PROJECT_VIEW_ACTION_NAMES.fi
 const setBack = (p, spec, digest) => ({ action: "project-view-set", body: { project: p.project, spec, digest } });
 export const PROJECT_VIEW_WRITE_RULES = {
   "project-view-set": {
-    fields: ["project", "spec", "digest"],
+    fields: ["project", "spec", "digest", ...VIEW_FORM_FIELDS],
     danger: false,
     undo: (out) => (overUnread(out.payload) ? UNREAD_BEFORE : out.payload.before === null ? `Delete the view ${out.payload.spec.id} again` : `Change the view ${out.payload.spec.id} back to what it was`),
     inverse: ({ payload: p }) => (overUnread(p) ? null : p.before === null ? { action: "project-view-delete", body: { project: p.project, view: p.spec.id, digest: projectViewDigest(p.spec) } } : setBack(p, p.before, projectViewDigest(p.spec))),
