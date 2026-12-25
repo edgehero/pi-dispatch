@@ -149,6 +149,8 @@ function envUsd(raw) {
  *     dollar invariant). With no dollar window set the worker holds nothing in dollars, and the runner still stops
  *     the job at `capMicros`.
  *   - `zeroRated`: whether the job can spend nothing at all.
+ *   - `onCredit` (issue #1606, only where the caller says it): the id of the login whose included credit the job goes on with. It holds
+ *     up to `capMicros` of that and nothing in any dollar window.
  *   - `unreserved` (issue #1008, only when true): the job reaches no billed route, so it holds nothing in any dollar
  *     window (`dollarsMicros` 0) and still runs under `capMicros`, `reserveVerdict`'s "none" for a job that can spend.
  *
@@ -206,7 +208,7 @@ export function estimateReserve(jobData, options = {}) {
 	return isNoLimit(jobData?.maxCostUsd) && r && !r.invalid ? { ...r, noLimit: true } : r;
 }
 
-function estimateReserveOf(jobData, { overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, drawn = null } = {}) {
+function estimateReserveOf(jobData, { overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, drawn = null, onCredit = null } = {}) {
 	const data = jobData ?? {};
 	const o = overlay ?? {};
 	// The deployment's allowed-model list (PI_ALLOWED_MODELS, env only, never the overlay), the worker's `effectiveJobOf`
@@ -228,6 +230,9 @@ function estimateReserveOf(jobData, { overlay = {}, env = {}, modelEndpoints = n
 	} catch (e) {
 		return { invalid: e?.message ?? String(e) };
 	}
+	// Issue #1606: held to the credit its first container was asked for on (login-pins.mjs `creditLoginOf`), so whatever it may call, its
+	// limit is set aside of that credit and nothing in a dollar window (dollar-budget.mjs).
+	if (typeof onCredit === "string") return { slots: 1, dollarsMicros: 0, capMicros, zeroRated: false, onCredit };
 	// Issue #1457: a continuation or retry of a pool job that already drew its model evaluates that drawn model and
 	// reports it on `drawn`, so Confirm says it keeps its drawn model and shows only that model's billing kind.
 	const drawnRef = drawn && typeof drawn.provider === "string" && typeof drawn.model === "string" && splitModelEntry(`${drawn.provider}/${drawn.model}`) !== null

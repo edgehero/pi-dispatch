@@ -459,6 +459,7 @@ export function endedOf(data) {
 export function reserveLine(r) {
 	if (!r || typeof r !== "object") return null;
 	if (r.unknown) return "reserve: unknown (the job's data could not be read)";
+	if (r.onCredit) return `reserve: 1 job slot and up to ${Number.isSafeInteger(r.capMicros) ? `$${formatMicros(r.capMicros)}` : "its limit"} of the included credit of ${r.onCredit}, and $0.00 in the dollar windows`;
 	if (r.zeroRated) return "reserve: 1 job slot and $0.00 (every model it may call is zero-rated)";
 	if (Number.isSafeInteger(r.dollarsMicros) && r.dollarsMicros >= 0) return `reserve: 1 job slot and $${formatMicros(r.dollarsMicros)} (the per-job cap) in each dollar window that applies`;
 	return "reserve: 1 job slot (no per-job dollar cap is set)";

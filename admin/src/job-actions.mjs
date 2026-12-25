@@ -88,7 +88,7 @@ import { basename } from "node:path";
 import { FILE_WORDS, fileCaseOfError, fileErrnoOf } from "./file-case.mjs";
 import { neverInContainer } from "./loaded-words.mjs";
 import { askedLogins, loginsAskedOf } from "@edgehero/pi-dispatch/login-choice";
-import { keepLoginPin } from "@edgehero/pi-dispatch/login-pins";
+import { creditLoginOf, keepLoginPin } from "@edgehero/pi-dispatch/login-pins";
 
 /** The most jobs one bulk action names, and so the most one preview lists (issue #642). */
 export const BULK_MAX = 100;
@@ -217,6 +217,15 @@ function notInFleet(jobId, fleet, action = null) {
 /** A failed job's identity for a preview and a re-check: the attempts made and the finish instant. */
 function failedFingerprint(job) {
   return { attemptsMade: Number.isInteger(job?.attemptsMade) ? job.attemptsMade : 0, finishedOn: Number.isFinite(job?.finishedOn) ? job.finishedOn : null };
+}
+
+/**
+ * What a job that goes on with the run `runId` holds (issue #1606): that run's own login and payer (login-pins.mjs), so one that ran on an
+ * included credit holds nothing in the dollar windows. A pin that could not be read leaves it unknown.
+ */
+async function continuedReserve(redis, runId, job, { timeoutMs, ...inputs }) {
+  const paid = await within(creditLoginOf(redis, runId), timeoutMs, () => ({ unread: true })).catch(() => ({ unread: true }));
+  return paid?.unread ? { unknown: true } : estimateReserve(job, { ...inputs, ...(paid === null ? {} : { onCredit: paid.login }) });
 }
 
 /** `targetFor` that never throws (a hand-built queue entry with no kind has none). */
@@ -540,7 +549,7 @@ export async function planFailedBulk({ url, filter = {}, limit = BULK_MAX, redis
           }
           taken += 1;
           const target = targetOf(job.data);
-          candidates.push({ jobId: job.id, queue: name, ...failedFingerprint(job), ...(job.data?.localEvent !== undefined ? { retryRefusal: LOCAL_EVENT_RETRY_REFUSAL } : {}), ...(target !== null ? { target } : {}) });
+          candidates.push({ jobId: job.id, queue: name, ...failedFingerprint(job), ...(Number.isSafeInteger(job.timestamp) ? { queuedAt: job.timestamp } : {}), ...(job.data?.localEvent !== undefined ? { retryRefusal: LOCAL_EVENT_RETRY_REFUSAL } : {}), ...(target !== null ? { target } : {}) });
         }
         if (page.length < pageSize) {
           exhausted = true;
@@ -2892,7 +2901,7 @@ export async function planParkedAnswer({
       },
     };
     const drawn = rule.run.modelSelection !== undefined && typeof record.provider === "string" && typeof record.model === "string" ? { provider: record.provider, model: record.model } : null;
-    return { ask, settles: settlesOf(question, { words: bounded.text, choice: picked, at: now() }), plan: { kind: "parked-answer", jobId, forge: kind, target: record.target ?? targetOf(data), said: answerSaid({ what: approval ? "approval" : "answer", data: job }, approvalKept), deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, decision: approvalDecision, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: estimateReserve(approval && record.approval.action === "budget-raise" && approvalDecision === "approved" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional, drawn }) } };
+    return { ask, settles: settlesOf(question, { words: bounded.text, choice: picked, at: now() }), plan: { kind: "parked-answer", jobId, forge: kind, target: record.target ?? targetOf(data), said: answerSaid({ what: approval ? "approval" : "answer", data: job }, approvalKept), deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, decision: approvalDecision, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: await continuedReserve(redis, jobId, approval && record.approval.action === "budget-raise" && approvalDecision === "approved" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional, drawn, timeoutMs }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the parked run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued`, unread: true }));
@@ -3055,7 +3064,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
       console: { by: who },
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: bounded.text } },
     };
-    return { ask: askOf(record), settles: settlesOf(record, { words: bounded.text, choice: chosen, at: now() }), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(pause?.live === true && pause.generation === record.generation ? { waits: true } : {}), ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { ask: askOf(record), settles: settlesOf(record, { words: bounded.text, choice: chosen, at: now() }), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(pause?.live === true && pause.generation === record.generation ? { waits: true } : {}), ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, record.askedRunId, next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, timeoutMs }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the question (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued`, unread: true }));
@@ -3265,7 +3274,7 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     const steps = record.todo?.steps?.length ?? 0;
     // Issue #1573: what a report does for the merge, in pi-dispatch's own words, where a review asked.
     const reviewSays = questionAskerOf(record)?.review === true ? questionTodoOf(record).effects?.[report.outcome] : undefined;
-    return { ask: record.text, plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(reviewSays !== undefined ? { reviewSays } : {}), ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { ask: record.text, plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(reviewSays !== undefined ? { reviewSays } : {}), ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, record.askedRunId, next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, timeoutMs }) } };
   } catch (err) {
     return { refusal: `could not read the To do (${boundedText(err?.message ?? String(err))}); nothing was queued` };
   } finally {

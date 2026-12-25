@@ -16209,3 +16209,27 @@ test("a change made here drops what is kept for the sidebar, whatever made it: a
   assert.deepEqual(await go("project-delete", { id: "kept-1449" }), ["lanes", "needs"]);
   assert.deepEqual(await go("setting-set", { key: "maxTurns", value: "41" }), ["needs"], "a change to anything else");
 });
+
+test("#1606 a retry of a run that went on a plan's included credit holds that credit and no dollars, alone and in a list, on every button and in the audit", async () => {
+  const { paths } = deployment();
+  const rm = { ...RM, planFailedBulk: async () => ({ jobs: ["gh-credit", "gh-key", "gh-dark"].map((jobId, i) => ({ jobId, queue: "pi-jobs", attemptsMade: 1, finishedOn: i, queuedAt: 100 + i })), more: 0, examinedAll: true }), retryFailedJobs: async ({ jobs }) => ({ results: jobs.map(({ jobId }) => ({ jobId, ok: true, queue: "pi-jobs" })) }) };
+  const asked = [];
+  let paid = new Map([["gh-credit", { login: "claude-own" }], ["gh-key", null], ["gh-dark", { unread: true }]]);
+  const c = await start({ paths, a: { rm, env: {}, fleet: { supersededOf: async () => new Map() }, readCreditLogins: async ({ runs }) => (asked.push(runs), paid), readJobsData: async ({ jobs }) => new Map(jobs.map((j) => [j.jobId, { kind: "github", provider: "anthropic", model: "claude-opus-5-5", maxCostUsd: "1.5" }])) } });
+  const all = (await c.act("retry-all-failed", {})).json();
+  assert.deepEqual(asked[0], [{ runId: "gh-credit", queuedAt: 100 }, { runId: "gh-key", queuedAt: 101 }, { runId: "gh-dark", queuedAt: 102 }], "each by its own moment, so another job's pin is not taken for it");
+  assert.deepEqual(all.reserve, { bulk: true, slots: 3, dollarsMicros: 1_500_000, unknown: 1, creditMicros: 1_500_000 });
+  assert.match(all.html, /gh-credit on pi-jobs, 1 attempt, reserve up to \$1\.50 of the included credit of claude-own</);
+  assert.match(all.html, /gh-key on pi-jobs, 1 attempt, reserve \$1\.50</);
+  assert.match(all.html, /gh-dark on pi-jobs, 1 attempt, reserve unknown</);
+  assert.equal(all.confirmLabel, "Retry 3, at least $1.50 and $1.50 of included credit");
+  assert.equal((await c.confirm("retry-all-failed", all.ticket)).status, 200);
+  assert.deepEqual(c.audit.rows.filter((x) => x.kind === "failed-retry-all" && x.action === "write").map((x) => [x.target, x.reserve ?? null]), [["gh-credit", 0], ["gh-key", 1_500_000], ["gh-dark", null]]);
+  rm.planFailedBulk = async () => ({ jobs: [{ jobId: "gh-credit", queue: "pi-jobs", attemptsMade: 1, finishedOn: 1, queuedAt: 100 }], more: 0, examinedAll: true });
+  const one = (await c.act("retry-failed", { jobId: "gh-credit" })).json();
+  assert.equal(one.confirmLabel, "Retry, up to $1.50 of the included credit");
+  assert.match(one.html, /up to \$1\.50 of the included credit of claude-own, the credit it started on, and \$0\.00 in the dollar windows/);
+  assert.equal((await c.act("retry-all-failed", {})).json().confirmLabel, "Retry 1 for up to $1.50 of included credit");
+  paid = new Map([["gh-credit", { unread: true }]]);
+  assert.equal((await c.act("retry-failed", { jobId: "gh-credit" })).json().confirmLabel, "Retry (reserve unknown)");
+});

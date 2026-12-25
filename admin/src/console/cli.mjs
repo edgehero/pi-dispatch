@@ -1415,6 +1415,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     host: hostname(),
     // A retry's reserve reads the failed job's queue data (read-only); only the reserve reaches a page.
     readJobsData: m.jobData?.readJobsData,
+    readCreditLogins: m.jobData?.readCreditLogins,
     // Every reserve estimate's zero-rated inputs, the worker's: the endpoint snapshot and the builtin catalog's costs.
     modelEndpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs }),
     builtinModel: m.modelCatalog?.builtinModel,

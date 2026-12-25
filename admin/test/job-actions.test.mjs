@@ -44,6 +44,7 @@ import {
 } from "../src/read-model.mjs";
 import { APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_AFTER_MS, CONFIRM_READ_TIMEOUT_MS, endApproval, FAILED_PLAN_TIMEOUT_MS, planApprovalEnd, STEER_PLAN_TIMEOUT_MS, failedActNotTried, failedActUnconfirmed, steerUnconfirmed } from "../src/job-actions.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
+import { loginPinKey, writeLoginPin } from "@edgehero/pi-dispatch/login-pins";
 import { loginsRowDigest, mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { createHash } from "node:crypto";
@@ -880,6 +881,14 @@ test("issue #1357: an approval whose trigger changed is planned and ended by a p
     await v.redis.set(`run:approval:request:${requestId}`, JSON.stringify({ ...JSON.parse(kept), change: JSON.stringify({ v: 1, step: "ask", files: [] }) }));
     assert.match((await approve()).refusal, /approved on its task's page, under its lines \(approval-change-console\); nothing was queued/);
     assert.ok((await approve("/decline not this way")).plan, "a decline goes as any other");
+    // Issue #1606: it goes on with the payer of the run that asked, so on a plan's included credit it holds nothing in the dollar windows.
+    const held = async () => (await approve("/decline not this way")).plan.reserve;
+    assert.equal((await held()).onCredit, undefined);
+    await writeLoginPin(v.redis, { runId: jobId, queuedAt: 1, logins: { anthropic: "claude-own" }, payers: { anthropic: "credit" } });
+    assert.deepEqual(await held(), { slots: 1, dollarsMicros: 0, capMicros: 5_000_000, zeroRated: false, onCredit: "claude-own" });
+    await v.redis.set(loginPinKey(jobId), "{");
+    assert.deepEqual(await held(), { unknown: true });
+    await v.redis.del(loginPinKey(jobId));
     await v.redis.set(`run:approval:request:${requestId}`, kept);
     write({ gateBudgetRaiseUsd: 20 });
     assert.equal((await approve()).refusal, APPROVAL_POLICY_MOVED);

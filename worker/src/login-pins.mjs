@@ -78,6 +78,18 @@ export async function readLoginPin(redis, runId, { queuedAt = null } = {}) {
 	return queuedAt !== null && pin.queuedAt !== queuedAt ? null : pin;
 }
 
+/**
+ * The login whose included credit the next start of `runId` goes on with (issue #1606), or null: no pin, or none that says a container was
+ * asked for on one. `{ unread: true }` for a pin nobody here can read, which is no answer. For a page that says what a start holds.
+ */
+export async function creditLoginOf(redis, runId, { queuedAt = null } = {}) {
+	const pin = await readLoginPin(redis, runId, { queuedAt });
+	if (pin === null) return null;
+	if (pin.newer || pin.invalid) return { unread: true };
+	const provider = Object.keys(pin.payers ?? {}).find((one) => pin.payers[one] === "credit");
+	return provider === undefined || typeof pin.logins[provider] !== "string" ? null : { login: pin.logins[provider] };
+}
+
 /** Write `runId`'s pin, for its whole life again. Rejects as the client does: the caller starts no container then. */
 export async function writeLoginPin(redis, { runId, queuedAt, logins, why = {}, chosen = {}, host = null, moved = null, payers = null, ran = false }) {
 	const raw = JSON.stringify({ v: LOGIN_PIN_VERSION, runId: String(runId), queuedAt, logins, why, chosen, host, ...(moved === null ? {} : { moved }), ...(payers === null ? {} : { payers }), ...(ran === true ? { ran: true } : {}) });

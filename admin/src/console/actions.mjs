@@ -143,7 +143,7 @@ import { agentReadProjection } from "../agent-read.mjs";
 import { blindToSwitch, takesIn } from "@edgehero/pi-dispatch/receiver-status";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
 import { drawnPaidLabel, drawnReserveText, poolPaidLabel, poolReserveText } from "../pool-cost-words.mjs";
-import { reserveText } from "./reserve-words.mjs";
+import { creditHeld, reserveText } from "./reserve-words.mjs";
 import { leftText, plannedJob } from "../dollars-left.mjs";
 import { SETUP_HTTP_ACTIONS, SETUP_WRITE_RULES } from "./setup-actions.mjs";
 // Issue #1293: the host operations the console asks of a host's worker (host-actions.mjs).
@@ -439,13 +439,18 @@ async function retryReserves(ctx, jobs) {
 /** `retryReserves` with each job's queue data beside its reserve, which is what a dollar limit is matched by (issue #1603). It never leaves this process. */
 async function retryHolds(ctx, jobs) {
   const { rm, paths, readJobsData } = ctx.a;
-  const data = typeof readJobsData === "function" ? await readJobsData({ url: paths.valkeyUrl, jobs }) : new Map();
-  const opts = await reserveInputsLive(ctx);
+  // Issue #1606: a job that started on a login's included credit goes on with that, so its retry holds nothing in the dollar windows.
+  const [data, credits, opts] = await Promise.all([
+    typeof readJobsData === "function" ? readJobsData({ url: paths.valkeyUrl, jobs }) : new Map(),
+    typeof ctx.a.readCreditLogins === "function" ? ctx.a.readCreditLogins({ url: paths.valkeyUrl, runs: jobs.map((j) => ({ runId: j.jobId, queuedAt: j.queuedAt ?? null })) }) : new Map(),
+    reserveInputsLive(ctx),
+  ]);
   return new Map(jobs.map((j) => {
     const d = data.get(j.jobId);
-    if (!d || typeof rm.estimateReserve !== "function") return [j.jobId, { data: null, reserve: { unknown: true } }];
+    const paid = credits.get(j.jobId) ?? null;
+    if (!d || paid?.unread || typeof rm.estimateReserve !== "function") return [j.jobId, { data: null, reserve: { unknown: true } }];
     try {
-      return [j.jobId, { data: d, reserve: rm.estimateReserve(d, opts) }];
+      return [j.jobId, { data: d, reserve: rm.estimateReserve(d, { ...opts, ...(paid === null ? {} : { onCredit: paid.login }) }) }];
     } catch {
       return [j.jobId, { data: null, reserve: { unknown: true } }];
     }
@@ -544,11 +549,13 @@ export async function readSetupExposure(ctx) {
 function bulkReserve(reserves) {
   let dollarsMicros = 0;
   let unknown = 0;
+  let creditMicros = 0;
   for (const r of reserves) {
     if (!r || r.unknown || r.invalid) unknown += 1;
+    else if (r.onCredit) creditMicros += r.capMicros ?? 0;
     else if (Number.isSafeInteger(r.dollarsMicros)) dollarsMicros += r.dollarsMicros;
   }
-  return { bulk: true, slots: reserves.length, dollarsMicros, unknown };
+  return { bulk: true, slots: reserves.length, dollarsMicros, unknown, ...(creditMicros > 0 ? { creditMicros } : {}) };
 }
 
 /** The job a plan would queue with what it holds, as `dollarsLeftOf` reads it. */
@@ -567,7 +574,7 @@ async function dollarsLeftOf(ctx, out) {
 }
 
 /** One job's reserve as a summary line's tail. */
-const reserveTail = (r) => (!r || r.unknown || r.invalid ? ", reserve unknown" : r.pool ? `, ${poolReserveText(r)}` : r.drawn ? `, ${drawnReserveText(r)}` : r.zeroRated ? ", reserve $0.00 (zero-rated)" : r.unreserved ? ", reserve $0.00 (subscription)" : Number.isSafeInteger(r.dollarsMicros) ? `, reserve $${formatMicros(r.dollarsMicros)}` : ", reserve 1 slot (no dollar cap)");
+const reserveTail = (r) => (!r || r.unknown || r.invalid ? ", reserve unknown" : r.onCredit ? `, reserve ${creditHeld(r)} of ${r.onCredit}` : r.pool ? `, ${poolReserveText(r)}` : r.drawn ? `, ${drawnReserveText(r)}` : r.zeroRated ? ", reserve $0.00 (zero-rated)" : r.unreserved ? ", reserve $0.00 (subscription)" : Number.isSafeInteger(r.dollarsMicros) ? `, reserve $${formatMicros(r.dollarsMicros)}` : ", reserve 1 slot (no dollar cap)");
 
 /** The reserve's micro-dollars for the audit row, or null. */
 function reserveMicros(r) {
@@ -3713,6 +3720,7 @@ const byHand = (what, field) => `Edit ${what} back by hand: ${field} had no valu
  */
 function paidLabel(verb, r) {
   if (!r || r.unknown || r.invalid) return `${verb} (reserve unknown)`;
+  if (r.onCredit) return `${verb}, ${creditHeld(r)}`;
   if (r.pool) return poolPaidLabel(verb, r);
   if (r.drawn) return drawnPaidLabel(verb, r);
   if (r.zeroRated) return `${verb} (zero-rated)`;
@@ -3730,7 +3738,9 @@ function bulkPaidLabel(verb, out) {
   const n = Array.isArray(out.targets) ? out.targets.length : 0;
   const r = out.reserve ?? {};
   const each = (out.targets ?? []).map((t) => t.reserve);
-  if (r.unknown > 0) return r.dollarsMicros > 0 ? `${verb} ${n}, at least $${formatMicros(r.dollarsMicros)}` : `${verb} ${n} (reserve unknown)`;
+  const credit = r.creditMicros > 0 ? `$${formatMicros(r.creditMicros)} of included credit` : null;
+  if (r.unknown > 0) return r.dollarsMicros > 0 || credit !== null ? `${verb} ${n}, at least ${[r.dollarsMicros > 0 ? `$${formatMicros(r.dollarsMicros)}` : null, credit].filter(Boolean).join(" and ")}` : `${verb} ${n} (reserve unknown)`;
+  if (credit !== null) return `${verb} ${n} for up to ${r.dollarsMicros > 0 ? `$${formatMicros(r.dollarsMicros)} and ` : ""}${credit}`;
   if (r.dollarsMicros > 0) return `${verb} ${n} for up to $${formatMicros(r.dollarsMicros)}`;
   if (each.length > 0 && each.every((x) => x?.zeroRated)) return `${verb} ${n} (zero-rated)`;
   return `${verb} ${n}, no dollar reserve`;
