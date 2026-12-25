@@ -97,6 +97,8 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 	const kept = async () => (await read()).connections.filter((row) => row.ownerHost === host).map(({ provider, id }) => ({ provider, id }));
 	/** The machine this host's file names as the owner of a login, null where it does not hold it. */
 	const ownerOf = async (provider, id) => (await read()).connections.find((row) => row.id === id && row.provider === provider)?.ownerHost ?? null;
+	/** Issue #1606: the included credit of a login this host owns, as its row says it, or null. Its key's slot goes no further than the worker. */
+	const creditOf = async (id) => (await read()).connections.find((row) => row.id === id && row.ownerHost === host)?.credit ?? null;
 	/** Issue #1605: the lists of logins that stand in for each other (auth-policy.mjs `next`), empty for none. Throws where the file cannot be read. */
 	const next = async () => (await read()).next ?? {};
 	/** Every login of this host's file, or the one named `only`, whose store alone is then read. */
@@ -250,7 +252,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 		return { kind: "observation", observedAt: now(), connectionId: id, provider: row.provider, ownerHost: row.ownerHost, accountGroup: prepared.snapshot.accountGroup, generation: prepared.snapshot.generation, payload: await adapter.usage({ access: Object.values(prepared.snapshot.env)[0], signal }) };
 	}
 	return {
-		status, defaults, kept, ownerOf, next, check, login, logout, prepareSnapshot, validateSnapshot, usage,
+		status, defaults, kept, ownerOf, next, creditOf, check, login, logout, prepareSnapshot, validateSnapshot, usage,
 		// Reading a sibling's committed replacement must never rotate a provider grant itself.
 		readSnapshot: (provider, options) => prepareSnapshot(provider, { ...options, refresh: false }),
 		watch: (id, changed) => store.watch?.(id, changed),

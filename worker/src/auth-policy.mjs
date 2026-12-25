@@ -6,6 +6,7 @@ import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
 import { MAX_USD_MICROS } from "./money.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 import { outOfSight } from "./unseen.mjs";
+import { CREDIT_PROVIDERS, creditOf } from "./plan-credit.mjs";
 /**
  * The providers a subscription connection may bind: the route table's (issue #1397). Issue #1155 reads them too: a job
  * routed to none needs no subscription authentication on any host.
@@ -66,6 +67,20 @@ function nextLoginsOf(value, connections) {
 	}));
 }
 
+/**
+ * Issue #1606: `credit`, the API credit that comes with a login's plan (plan-credit.mjs `creditOf` says what it holds), on a Claude or
+ * a ChatGPT row alone. It says, exactly `true`, that no paid credits are behind the key: the amount a person writes is then all there
+ * is to spend. Two rows never name one key. One that is not so refuses the file as `auth-policy-credit`. It needs version 2, as the
+ * fields above do.
+ */
+function creditField(row, keys) {
+	if (row.credit === undefined) return {};
+	const credit = CREDIT_PROVIDERS.includes(row.provider) ? creditOf(row.credit) : null;
+	if (credit === null || keys.has(credit.key)) throw authError("auth-policy-credit");
+	keys.add(credit.key);
+	return { credit };
+}
+
 /** The file versions this build reads. A file is written as the lowest that holds it: 2 only for a row with a field above, or `next`. */
 export const AUTH_CONNECTIONS_VERSIONS = Object.freeze([1, 2]);
 
@@ -73,7 +88,7 @@ export const AUTH_CONNECTIONS_VERSIONS = Object.freeze([1, 2]);
  * The fields of a row its binding signature leaves out (auth-connections.mjs `authBindingSignature`): what may change while
  * a job runs on the login without making it another login. Every other field is signed, so a new one is until it is named here.
  */
-export const UNSIGNED_CONNECTION_FIELDS = CONNECTION_TEXT_FIELDS;
+export const UNSIGNED_CONNECTION_FIELDS = Object.freeze([...CONNECTION_TEXT_FIELDS, "credit"]);
 
 /**
  * Whether `value` is text a row may carry: one line, 1 to `max` characters as a reader counts them, no space around it and
@@ -109,7 +124,8 @@ export function parseAuthConnections(text) {
 	if (!value || !AUTH_CONNECTIONS_VERSIONS.includes(value.version) || !onlyKeys(value, ["version", "connections", "bindings", ...(value.version === 1 ? [] : ["next"])]) || !Array.isArray(value.connections) || value.connections.length > SUBSCRIPTION_CONNECTION_LIMIT || !value.bindings || typeof value.bindings !== "object" || Array.isArray(value.bindings)) throw authError("auth-policy-invalid");
 	const ids = new Set();
 	const names = new Set();
-	const textFields = value.version === 1 ? [] : CONNECTION_TEXT_FIELDS;
+	const creditKeys = new Set();
+	const textFields = value.version === 1 ? [] : UNSIGNED_CONNECTION_FIELDS;
 	const connections = value.connections.map((row) => {
 		if (!row || !onlyKeys(row, ["id", "provider", "adapter", "ownerHost", ...ROW_FIELDS, ...GOOGLE_ROW_FIELDS, ...textFields]) || typeof row.id !== "string" || !AUTH_ID_RE.test(row.id) || ids.has(row.id) || !PROVIDERS.has(row.provider) || typeof row.ownerHost !== "string" || !AUTH_ID_RE.test(row.ownerHost)) throw authError("auth-policy-invalid");
 		ids.add(row.id);
@@ -117,7 +133,7 @@ export function parseAuthConnections(text) {
 		if (row.plan !== undefined && !connectionText(row.plan, CONNECTION_PLAN_MAX)) throw authError("auth-policy-invalid");
 		if (row.name !== undefined) names.add(nameKey(row.name));
 		// Last in the parsed row, and only when written, so a row without them is the row it always was.
-		const text = { ...(row.name === undefined ? {} : { name: row.name }), ...(row.plan === undefined ? {} : { plan: row.plan }) };
+		const text = { ...(row.name === undefined ? {} : { name: row.name }), ...(row.plan === undefined ? {} : { plan: row.plan }), ...creditField(row, creditKeys) };
 		const adapter = COMMUNITY_AUTH_ADAPTERS[row.adapter];
 		if (!adapter || adapter.provider !== row.provider) throw authError("auth-adapter-unsupported");
 		// A row holds only its own provider's fields (`connectionRowFields`): another provider's is refused, never ignored.

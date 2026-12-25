@@ -16,6 +16,7 @@ import { stagedLoginPackages, wireLoginOperations } from "../src/login-wiring.mj
 import { loginToken } from "../src/capabilities.mjs";
 import { PACKAGES_SUBDIR, STAGE_MANIFEST, readStageManifest } from "../src/packages.mjs";
 import { SETUP_LOCK_FILE, acquireSetupLock } from "../src/setup-lock.mjs";
+import { creditView } from "../src/plan-credit-counter.mjs";
 import { hostInputOf, validHostResult } from "../src/setup-contract.mjs";
 
 // Issue #1605, section 5: a person's changes to a host's logins, over a real file, the real lock and the worker's own parser.
@@ -269,7 +270,7 @@ test("a resident that names a login is found", async () => {
 	assert.deepEqual(said, ["resident watcher"]);
 });
 
-test("the worker answers the five operations through its own door, and refuses them where it has none", async () => {
+test("the worker answers the operations through its own door, and refuses them where it has none", async () => {
 	const w = world({ version: 1, connections: [gpt("gpt-a")], bindings: {} });
 	const hostLogins = makeLoginOperations({ host: "h", path: w.path, usesOf: async () => NONE, lock: () => null });
 	const operations = makeHostOperations({ host: "h", hostLogins });
@@ -279,7 +280,7 @@ test("the worker answers the five operations through its own door, and refuses t
 	assert.deepEqual(w.file().bindings, { openai: "gpt-a" });
 	for (const op of HOST_LOGIN_OPERATIONS) assert.equal((await makeHostOperations({ host: "h" }).plan(op, {})).reason, "unsupported", op);
 	const start = fs.readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	assert.match(start, /hostLogins: wireLoginOperations\(\{\n\s+config, redis, auth: subscriptions\?\.auth \?\? null, queues: everyJobQueue,/);
+	assert.match(start, /hostLogins: wireLoginOperations\(\{\n\s+config, redis, auth: subscriptions\?\.auth \?\? null, counter: subscriptions\?\.counter \?\? null, queues: everyJobQueue,/);
 });
 
 test("the wiring reads this machine's real files, and a machine list that is not whole is unread", async () => {
@@ -324,8 +325,11 @@ test("the command line: its words, no change without a yes, and the same file af
 		["next openai a b --accept-terms", "auth-next", { provider: "openai", logins: ["a", "b"], terms: true }],
 		["next openai --off", "auth-next", { provider: "openai", logins: [] }],
 		["remove gpt-b", "auth-remove", { connection: "gpt-b" }],
+		["credit gpt-b --usd 20 --renews monthly --next-billing 2027-01-10 --no-paid-credits --used-by every --spent 1.5 --key-slot PI_PLAN_CREDIT_KEY_B", "auth-credit", { connection: "gpt-b", usd: "20", renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_B", usedBy: "every", spent: "1.5", confirmed: true }],
+		["credit-stop gpt-b", "auth-credit-stop", { connection: "gpt-b" }],
+		["credit-count gpt-b --spent 0", "auth-credit-count", { connection: "gpt-b", spent: "0" }],
 	]) { const got = loginAskOf(line.split(" ")); assert.deepEqual([got.op, got.input, got.yes], [op, input, line.endsWith("--yes")], line); }
-	for (const line of ["add gpt-b", "edit gpt-b", "edit gpt-b --name x --no-name", "next openai", "next openai a --off", "default a b", "default a --force", "remove a --yes --yes", "login a"]) assert.equal(loginAskOf(line.split(" ")), null, line);
+	for (const line of ["add gpt-b", "edit gpt-b", "edit gpt-b --name x --no-name", "next openai", "next openai a --off", "default a b", "default a --force", "remove a --yes --yes", "login a", "credit a", "credit a --usd 20", "credit a --usd 0 --renews monthly --next-billing 2027-01-10", "credit-count a", "credit-count a --spent -1", "credit-stop a --spent 1", "edit a --usd 1"]) assert.equal(loginAskOf(line.split(" ")), null, line);
 
 	const w = world({ version: 1, connections: [gpt("gpt-a")], bindings: {} });
 	const run = async (line, answer = null) => {
@@ -356,4 +360,99 @@ test("the command line: its words, no change without a yes, and the same file af
 	assert.equal((await run("edit gpt-a --name Home --yes"))[0], 0);
 	assert.deepEqual([(await run("default"))[0], (await run("default"))[1]], [2, `${LOGIN_USAGE}\n`]);
 	assert.deepEqual(w.files().filter((name) => name !== "store"), ["auth-connections.json"]);
+});
+
+// Issue #1606: the credit that comes with a login's plan. The count is a stand-in of one document; its own test has the real one.
+function counted({ host = "h", now = Date.parse("2027-01-15T00:00:00Z") } = {}) {
+	const held = { doc: null, calls: [], fail: false };
+	const put = (doc) => { if (held.fail) throw new Error("away"); held.doc = doc; };
+	const cycle = { start: Date.parse("2027-01-10T00:00:00Z"), end: Date.parse("2027-02-10T00:00:00Z") };
+	const fresh = (spent) => ({ v: 1, id: "x", host, epoch: 0, seq: 1, at: now, cycles: [{ ...cycle, spent, holds: {} }], closed: null });
+	return Object.assign(held, {
+		now: () => now,
+		counter: { kept: async () => { if (held.fail) throw new Error("away"); return held.doc; }, setUp: async (id, credit, { spent }) => { held.calls.push(["setUp", id, spent]); put(held.doc ?? fresh(spent)); }, set: async (id, credit, spent) => { held.calls.push(["set", id, spent]); put(fresh(spent)); } },
+	});
+}
+const CREDIT = { usd: 20, renews: "monthly", nextBilling: "2027-01-10", confirmed: true };
+
+test("a person sets a login's included credit, changes it, sets its count and stops using it", async () => {
+	const c = counted();
+	const keys = {};
+	const w = world({ version: 1, connections: [gpt("gpt-a"), gpt("gpt-b")], bindings: { openai: "gpt-a" } }, { deps: { counter: c.counter, now: c.now, keyState: (slot) => keys[slot] ?? "missing" } });
+	const first = await w.plan("auth-credit", { connection: "gpt-a", ...CREDIT, spent: "1.5" });
+	assert.deepEqual(first.plan, { connection: "gpt-a", provider: "openai", before: null, after: { usd: 20, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_GPT_A", usedBy: "marked" }, counted: false, spent: 1_500_000, keyState: "missing", rewrites: true });
+	assert.deepEqual(c.calls, [], "a plan counts nothing");
+	assert.equal((await w.apply("auth-credit", { connection: "gpt-a", ...CREDIT, spent: "1.5" }, first.digest)).state, "applied");
+	assert.deepEqual([w.file().version, w.file().connections[0].credit], [2, { usd: 20, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_GPT_A", usedBy: "marked", confirmsNoPaidCredits: true }]);
+	assert.deepEqual(c.calls, [["setUp", "gpt-a", 1_500_000]]);
+	assert.equal((await w.ask("auth-credit", { connection: "gpt-a", ...CREDIT })).state, "unchanged");
+	// A change keeps the count, the slot and who uses it where it says nothing of them.
+	const changed = await w.ask("auth-credit", { connection: "gpt-a", ...CREDIT, usd: 10, usedBy: "every" });
+	assert.deepEqual([changed.plan.before.usd, changed.plan.after.usd, changed.plan.counted, changed.plan.spent, c.calls.length], [20, 10, true, 1_500_000, 1]);
+	assert.equal((await w.ask("auth-credit", { connection: "gpt-a", ...CREDIT })).plan.after.usedBy, "every");
+	// The count.
+	const count = await w.ask("auth-credit-count", { connection: "gpt-a", spent: "7.25" });
+	assert.deepEqual([count.plan.before, count.plan.after, count.plan.usd, c.calls.at(-1)], [1_500_000, 7_250_000, 20, ["set", "gpt-a", 7_250_000]]);
+	// A setting whose count was never made is made whole by asking again.
+	c.doc = null;
+	assert.equal((await w.ask("auth-credit", { connection: "gpt-a", ...CREDIT })).state, "applied");
+	assert.equal(creditView(c.doc, { usd: 20, renews: "monthly", nextBilling: "2027-01-10" }, c.now()).spent, 0);
+	const stop = await w.ask("auth-credit-stop", { connection: "gpt-a" });
+	assert.equal(stop.plan.before.usd, 20);
+	assert.deepEqual([w.file().version, w.file().connections[0].credit], [1, undefined]);
+	assert.notEqual(c.doc, null, "what was counted stays");
+	assert.equal((await w.ask("auth-credit-stop", { connection: "gpt-a" })).reason, "credit-missing");
+	assert.equal((await w.ask("auth-credit-count", { connection: "gpt-a", spent: 1 })).reason, "credit-missing");
+});
+
+test("a credit that could pay twice, or that nobody confirmed, is not written", async () => {
+	const c = counted();
+	const w = world({ version: 1, connections: [gpt("gpt-a"), gpt("gpt-b"), google("goo"), gpt("far", { ownerHost: "h2" })], bindings: {} }, { deps: { counter: c.counter, now: c.now } });
+	const { confirmed: _no, ...unsaid } = CREDIT;
+	assert.equal((await w.ask("auth-credit", { connection: "gpt-a", ...unsaid })).reason, "credit-unconfirmed");
+	assert.equal((await w.ask("auth-credit", { connection: "goo", ...CREDIT })).reason, "credit-provider");
+	assert.equal((await w.ask("auth-credit", { connection: "far", ...CREDIT })).reason, "auth-other-host");
+	await w.ask("auth-credit", { connection: "gpt-a", ...CREDIT, key: "PI_PLAN_CREDIT_KEY_ONE" });
+	assert.equal((await w.ask("auth-credit", { connection: "gpt-b", ...CREDIT, key: "PI_PLAN_CREDIT_KEY_ONE" })).reason, "credit-key-taken");
+	const before = fs.readFileSync(w.path, "utf8");
+	c.doc = null;
+	c.counter.kept = async () => null;
+	const planned = await w.plan("auth-credit", { connection: "gpt-b", ...CREDIT });
+	c.fail = true;
+	assert.equal((await w.apply("auth-credit", { connection: "gpt-b", ...CREDIT }, planned.digest)).reason, "credit-count-unwritten");
+	assert.equal(fs.readFileSync(w.path, "utf8"), before, "no count, no credit in the file");
+	assert.deepEqual(w.files().filter((name) => name !== "auth-connections.json"), [], "and its lock is gone");
+	for (const [op, input] of [["auth-credit", { connection: "gpt-a", ...CREDIT, usd: 0 }], ["auth-credit", { connection: "gpt-a", ...CREDIT, value: "sk-x" }], ["auth-credit", { connection: "gpt-a", ...CREDIT, key: "OPENAI_API_KEY" }], ["auth-credit", { connection: "gpt-a", ...CREDIT, confirmed: "yes" }], ["auth-credit-count", { connection: "gpt-a" }], ["auth-credit-count", { connection: "gpt-a", spent: -1 }], ["auth-credit-stop", { connection: "gpt-a", spent: 1 }]]) assert.equal(hostInputOf(op, input), null, op);
+	assert.equal((await world({ version: 1, connections: [gpt("gpt-a")], bindings: {} }).ask("auth-credit", { connection: "gpt-a", ...CREDIT })).reason, "unavailable", "a host that cannot count takes none");
+});
+
+test("what a credit's plan says: that it is spent after the plan and never past the amount, and where its key goes", () => {
+	const after = { usd: 20, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_A", usedBy: "marked" };
+	const lines = (plan) => loginPlanLines("auth-credit", { connection: "gpt-a", provider: "openai", before: null, after, counted: false, spent: 0, keyState: "missing", rewrites: false, ...plan }, { host: "h" }).join("\n");
+	assert.match(lines(), /\$20\.00 a month[\s\S]*only while the plan is full, and never past that amount[\s\S]*run\.planCredit[\s\S]*auto-reload is off[\s\S]*not used until its key is in PI_PLAN_CREDIT_KEY_A/);
+	assert.match(lines({ before: { ...after, usd: 5 }, counted: true, spent: 1_500_000, keyState: "shared" }), /not \$5\.00[\s\S]*\$1\.50 of it is counted as spent this cycle, and that stays[\s\S]*same value/);
+	assert.match(loginPlanLines("auth-credit-count", { connection: "gpt-a", provider: "openai", usd: 20, before: null, after: 0, end: Date.parse("2027-02-10T00:00:00Z") }, { host: "h" }).join("\n"), /not known now[\s\S]*2027-02-10[\s\S]*too low spends past the credit/);
+	assert.match(loginPlanLines("auth-credit-stop", { connection: "gpt-a", provider: "openai", before: after }, { host: "h" }).join("\n"), /Stop using/);
+});
+
+test("a sealed key goes in a credit's slot with no restart, and one another variable has is refused", () => {
+	const w = world({ version: 1, connections: [gpt("gpt-a")], bindings: {} });
+	const put = (text) => { fs.writeFileSync(join(w.dir, ".env"), text, { mode: 0o600 }); fs.chmodSync(join(w.dir, ".env"), 0o600); };
+	put("OPENAI_API_KEY=sk-same\n");
+	const sealed = (value) => ({ keyId: "k", open: () => ({ value: Buffer.from(value) }) });
+	const ask = async (value) => {
+		const now = Date.now();
+		const operations = makeHostOperations({ host: "h", now: () => now, seal: sealed(value), envFile: { dir: w.dir, fs, uid: process.geteuid(), platform: process.platform, processEnv: {} } });
+		const input = { key: "PI_PLAN_CREDIT_KEY_GPT_A", mode: "add", restart: "drained" };
+		const plan = await operations.plan("env-set", input);
+		assert.deepEqual([plan.state, plan.plan?.restart.mode, plan.plan?.after ?? null], ["planned", "live", plan.plan?.after ?? null], JSON.stringify(plan));
+		assert.doesNotMatch(JSON.stringify(plan), /sk-/);
+		return operations.apply("env-set", { ...input, sealed: "x" }, plan.digest, { id: "a".repeat(32), host: "h", requestedAt: now });
+	};
+	return ask("sk-same").then(async (got) => {
+		assert.deepEqual([got.state, got.reason], ["refused", "key-shared"], JSON.stringify(got));
+		assert.equal(fs.readFileSync(join(w.dir, ".env"), "utf8"), "OPENAI_API_KEY=sk-same\n");
+		assert.equal((await ask("sk-own")).state, "applied");
+		assert.match(fs.readFileSync(join(w.dir, ".env"), "utf8"), /PI_PLAN_CREDIT_KEY_GPT_A='?sk-own/);
+	});
 });

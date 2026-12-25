@@ -1,7 +1,7 @@
 /**
  * A person's changes to the logins (issue #1605, REQ-WORK-LOGINS, REQ-OPERATOR-CONSOLE-ACTIONS):
  *
- *   host-auth-add, -edit, -default, -next, -remove   a machine's own logins, asked of its worker, which writes its own
+ *   host-auth-add, -edit, -default, -next, -credit, -credit-stop, -credit-count, -remove   a machine's own logins, asked of its worker, which writes its own
  *                      connections file (`INT-HOST-REQUESTS`). The plan and the apply are that worker's; the words are
  *                      login-words.mjs', the same as `pi-dispatch auth` prints there.
  *   login-choose       which login a project or an automation runs on, in the deployment's own files (login-plans.mjs)
@@ -17,7 +17,7 @@ import { listed } from "../egress-plans.mjs";
 import { byOf } from "./host-auth.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 
-export const HOST_LOGIN_ACTION_NAMES = Object.freeze(["host-auth-add", "host-auth-edit", "host-auth-default", "host-auth-next", "host-auth-remove"]);
+export const HOST_LOGIN_ACTION_NAMES = Object.freeze(["host-auth-add", "host-auth-edit", "host-auth-default", "host-auth-next", "host-auth-credit", "host-auth-credit-stop", "host-auth-credit-count", "host-auth-remove"]);
 export const LOGIN_CHOOSE_ACTION = "login-choose";
 export const LOGIN_ACTION_NAMES = Object.freeze([...HOST_LOGIN_ACTION_NAMES, LOGIN_CHOOSE_ACTION]);
 const FIELDS = Object.freeze({
@@ -25,6 +25,9 @@ const FIELDS = Object.freeze({
   "host-auth-edit": Object.freeze(["host", "connection", "name", "plan"]),
   "host-auth-default": Object.freeze(["host", "connection"]),
   "host-auth-next": Object.freeze(["host", "provider", "logins", "terms"]),
+  "host-auth-credit": Object.freeze(["host", "connection", "usd", "renews", "nextBilling", "usedBy", "spent", "key", "confirmed"]),
+  "host-auth-credit-stop": Object.freeze(["host", "connection"]),
+  "host-auth-credit-count": Object.freeze(["host", "connection", "spent"]),
   "host-auth-remove": Object.freeze(["host", "connection"]),
 });
 const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -42,6 +45,11 @@ function inputOf(name, body) {
   // A tick is a person's word, so only a tick is one.
   if (asked.terms === "true" || asked.terms === "on") asked.terms = true;
   if (asked.terms === "" || asked.terms === false) delete asked.terms;
+  if (op === "auth-credit") {
+    for (const field of ["usedBy", "spent", "key"]) if (asked[field] === "") delete asked[field];
+    if (asked.confirmed === "true" || asked.confirmed === "on") asked.confirmed = true;
+    if (asked.confirmed === "" || asked.confirmed === false) delete asked.confirmed;
+  }
   if (typeof asked.logins === "string") asked.logins = asked.logins.split(/[\s,]+/).filter(Boolean);
   return { op, input: loginInputOf(op, asked) };
 }
@@ -139,6 +147,9 @@ export const LOGIN_WRITE_RULES = Object.freeze({
   "host-auth-default": { fields: FIELDS["host-auth-default"], danger: true, undo: (out) => (out.payload.plan.defaultNow === null ? "No page takes a default away: do that in the connections file on that machine" : `Make ${out.payload.plan.defaultNow} the default again`), inverse: (out) => (out.payload.plan.defaultNow === null ? null : { action: "host-auth-default", body: { host: at(out), connection: out.payload.plan.defaultNow } }), confirmLabel: () => "Make it the default", done: (out) => `Work on ${at(out)} that chose no login runs on ${id(out)} from now on` },
   // A list that was there is not put back by one step: a person says again that they read the terms.
   "host-auth-next": { fields: FIELDS["host-auth-next"], danger: true, undo: (out) => (out.payload.plan.before === null ? "Take the list away again" : "Write the list again, and say again that the plans allow it"), inverse: (out) => (out.payload.plan.before === null ? { action: "host-auth-next", body: { host: at(out), provider: out.payload.plan.provider, logins: "" } } : null), confirmLabel: (out) => (out.payload.plan.after === null ? "Take the list away" : "Use the list"), done: (out) => (out.payload.plan.after === null ? `Jobs on ${at(out)} wait for their own login again` : `New jobs on ${at(out)} go on with the next login at a limit`) },
+  "host-auth-credit": { fields: FIELDS["host-auth-credit"], danger: true, undo: (out) => (out.payload.plan.before === null ? "Stop using it again" : "Set it as it was, and say again that no credits were bought"), inverse: (out) => (out.payload.plan.before === null ? { action: "host-auth-credit-stop", body: { host: at(out), connection: id(out) } } : null), confirmLabel: () => "Use this credit", done: (out) => `Set the included credit of ${id(out)} on ${at(out)}` },
+  "host-auth-credit-stop": { fields: FIELDS["host-auth-credit-stop"], danger: true, undo: () => "Set it up again, and say again that no credits were bought", inverse: () => null, confirmLabel: () => "Stop using it", done: (out) => `${id(out)} on ${at(out)} no longer uses its included credit` },
+  "host-auth-credit-count": { fields: FIELDS["host-auth-credit-count"], danger: true, undo: () => "Set the count again", inverse: () => null, confirmLabel: () => "Set the count", done: (out) => `Set what was spent of ${id(out)}'s included credit on ${at(out)}` },
   "host-auth-remove": { fields: FIELDS["host-auth-remove"], danger: true, undo: () => "Add it again and sign it in", inverse: () => null, confirmLabel: () => "Remove the login", done: (out) => `Removed ${id(out)} from ${at(out)}` },
   [LOGIN_CHOOSE_ACTION]: { fields: Object.freeze(["level", "project", "index", "pageDigest", "provider", "login"]), danger: true, undo: ({ plan: p }) => (p.before === null ? "Take the choice away again" : `Choose ${p.before} again`), inverse: chooseBack, confirmLabel: ({ plan: p }) => (p.login === null ? "Take it away" : "Use this login"), done: ({ plan: p }) => (p.login === null ? `${whose(p)} chooses no login for ${p.provider} any more` : `${whose(p)} runs on ${p.login}`) },
 });

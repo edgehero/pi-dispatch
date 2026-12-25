@@ -94,9 +94,11 @@
 import { createHash, randomBytes } from "node:crypto";
 import { DISK_OPERATIONS, ELSEWHERE_OPERATIONS, HOST_AUTH_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_LOGIN_OPERATIONS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, MACHINE_LIMITS, MACHINE_OPERATIONS, leftoverName } from "./setup-contract.mjs";
 import { envDigestInputs, envFacts, planEnvChange, planOverlayChange, writeEnvChange, writeOverlayChange } from "./host-env-ops.mjs";
+import { creditSlotOf } from "./env-registry.mjs";
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
 import { isNoLimit } from "./no-limit.mjs";
+import { makeCreditKeys } from "./plan-credit-runtime.mjs";
 import { effectiveSettings } from "./runtime-settings.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -145,6 +147,8 @@ export function makeHostOperations({
 	envFile = null,
 	settingsPath = null,
 	settingsUnder = null,
+	// Issue #1606: `(slot, value) => boolean`, whether another variable of that `.env` has the value already (plan-credit-runtime.mjs).
+	creditKeyHeld = (slot, value) => makeCreditKeys(envFile).holds(slot, value),
 	// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): this host's seal key, `{ keyId, open(sealed, binding) }` (`host-seal.mjs`), null
 	// where it has none (a secret's set then answers `no-seal-key`); and its GitHub App's webhook secret, `{ held(),
 	// setHookSecret(value) }`, null where this host holds no App.
@@ -306,6 +310,8 @@ export function makeHostOperations({
 		}
 		const planned = planEnvChange({ op: "env-set", key: input.key, value, ...envFile, origin: "queue", secret: true });
 		if (planned.refusal) return { refusal: planned.refusal, buffer: opened.value };
+		// Issue #1606: a key two logins have would be spent by both, each counting only its own.
+		if (creditSlotOf(input.key) !== null && creditKeyHeld(input.key, value)) return { refusal: "key-shared", buffer: opened.value };
 		// The file the value is written over is the one the plan (and its digest) read, or the apply is stale.
 		if (planned.read.digest !== got.planned.read.digest || hash(planned.read.identity) !== hash(got.planned.read.identity)) return { refusal: "plan-stale", buffer: opened.value };
 		return { planned, buffer: opened.value };

@@ -2,12 +2,18 @@
  * A change of a host's logins in a person's words (issue #1605): what a plan would do, and why one was refused, the same for the
  * console and for `pi-dispatch auth`. `host` is the machine's name. The words say who pays, since that is what these change.
  */
+import { formatMicros, parseUsdMicros } from "./money.mjs";
 import { subscriptionRoute } from "./subscription-routes.mjs";
 
 const listed = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 const planOf = (provider) => subscriptionRoute(provider).name ?? provider;
 const REWRITES = "The connections file becomes version 2: a worker or console from before this release refuses it whole, and with it every subscription on this machine";
 const JOBS_STAY = "Jobs that already started keep the login they are on";
+const usd = (micros) => `$${formatMicros(micros)}`;
+const amountOf = (credit) => usd(parseUsdMicros(credit.usd, "usd"));
+const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
+const USED_BY = { marked: "Only automations with run.planCredit go on with it", every: "Every automation and every other run with a dollar limit of its own goes on with it" };
+const KEY_SAYS = { ok: "Its key is in", missing: "It is not used until its key is in", shared: "It is not used while another variable of that file has the same value as" };
 const textLine = (word, before, after) => (before === after ? [] : [after === null ? `Its ${word} is taken away` : `Its ${word} becomes ${after}`]);
 
 /** The lines of a plan that would change something. */
@@ -37,6 +43,21 @@ export function loginPlanLines(op, plan, { host }) {
 			...(plan.away.length > 0 ? [`${listed(plan.away)} ${plan.away.length === 1 ? "is" : "are"} another machine's: a job that goes on with ${plan.away.length === 1 ? "it" : "one of them"} runs there`] : []),
 			JOBS_STAY, ...more,
 		];
+		case "auth-credit": {
+			const { before, after } = plan;
+			return [
+				before === null ? `Use the API credit that comes with ${about} on ${host}: ${amountOf(after)} a ${after.renews === "yearly" ? "year" : "month"}` : `Change the included credit of ${about} on ${host}: ${amountOf(after)} a ${after.renews === "yearly" ? "year" : "month"}${amountOf(before) === amountOf(after) ? "" : `, not ${amountOf(before)}`}`,
+				"It is spent only while the plan is full, and never past that amount",
+				USED_BY[after.usedBy],
+				`It starts again on the billing day, next on ${after.nextBilling}`,
+				plan.counted ? `${usd(plan.spent)} of it is counted as spent this cycle, and that stays` : `${usd(plan.spent)} of it counts as spent this cycle so far`,
+				"You say that auto-reload is off and that no credits were bought for that key: whatever else it could pay would be spent uncounted",
+				`${KEY_SAYS[plan.keyState]} ${after.key} in the .env of ${host}`,
+				...more,
+			];
+		}
+		case "auth-credit-stop": return [`Stop using the included credit of ${about} on ${host}`, "A job on it now ends on it. New work waits until the plan has room again", "What was counted is kept, for when it is used again", ...more];
+		case "auth-credit-count": return [`Say that ${usd(plan.after)} of the included credit of ${about} was spent this cycle`, plan.before === null ? "What was spent of it is not known now, so nothing uses it" : `${usd(plan.before)} is counted now`, `What runs at work set aside stays set aside. The cycle ends on ${dayOf(plan.end)}`, "Take the number from the provider's own page: a number too low spends past the credit", ...more];
 		case "auth-remove": return [`Take ${about} off ${host}`, "Nothing names it. To use it again, add it and sign it in", ...more];
 		default: return [];
 	}
@@ -79,6 +100,11 @@ export function loginReasonWords(reason, { host, connection = null, plan = null 
 		"login-in-use": plan ? `${it} is used by ${loginUsesLine(plan)}. ${giveUp(plan, it, host)}` : `${it} is used.`,
 		"login-use-unread": `Whether ${it} is still used is not known: ${listed((plan?.unread ?? []).map((word) => UNREAD[word])) || "something"} could not be read. Nothing was removed.`,
 		"login-signed-in": `${it} is not signed out on ${host}. Sign it out first, so that its credentials go too.`,
+		"credit-provider": "Only a Claude or a ChatGPT plan comes with an API credit that is used here.",
+		"credit-unconfirmed": "Say first that auto-reload is off for that key and that no credits were bought: whatever else it could pay would be spent uncounted.",
+		"credit-key-taken": "Another login on this machine has its credit's key in that slot. Two logins never share a key: choose another slot.",
+		"credit-missing": `${it} has no included credit set up on ${host}.`,
+		"credit-count-unwritten": `What was spent of the credit could not be written down on ${host}, so nothing was changed. Try again when Valkey and the private subscription store there answer.`,
 		"auth-connection-unknown": `${host}'s connections file has no such login.`,
 		"auth-other-host": `${it} belongs to another machine. Change it there.`,
 	}[reason] ?? null;

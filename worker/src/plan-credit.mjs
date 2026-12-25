@@ -45,6 +45,8 @@ export const CREDIT_WHYS = Object.freeze(["other-provider", "not-for-this-work",
 export const CREDIT_KEY_STATES = Object.freeze(["ok", "missing", "shared"]);
 /** The ones the next cycle ends by itself; any other needs a person. */
 export const CREDIT_ENDS_WITH_CYCLE = Object.freeze(["provider-closed", "used-up", "too-little-left"]);
+/** Whether a run held to the credit waits for a person, and not for the cycle that `resetAt` names. */
+export const creditNeedsPerson = ({ credit, resetAt }) => typeof credit === "string" && !(CREDIT_ENDS_WITH_CYCLE.includes(credit) && Number.isSafeInteger(resetAt));
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const lastDay = (year, month) => new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
@@ -97,12 +99,33 @@ export function creditCycle(credit, at) {
 	return { start: starts(index), end: starts(index + step) };
 }
 
+const micros = (value) => Number.isSafeInteger(value);
+/**
+ * What a machine published of one login's credit (plan-credit-runtime.mjs `view`), rebuilt field by field, or null for anything it would
+ * not have written. A count nobody there could read has no amounts but the whole, and is closed by that word.
+ */
+export function creditSaid(value) {
+	if (value === null || typeof value !== "object" || Array.isArray(value) || !CREDIT_USED_BY.includes(value.usedBy) || !CREDIT_RENEWS.includes(value.renews) || !micros(value.amount) || value.amount <= 0 || !CREDIT_KEY_STATES.includes(value.key)) return null;
+	const said = { usedBy: value.usedBy, renews: value.renews, amount: value.amount, key: value.key };
+	const { spent, reserved, left, start, end, counted } = value;
+	if (left === null) return { ...said, spent: null, reserved: null, left: null, start: null, end: null, closed: "count-unknown", counted: null };
+	if (![spent, reserved, left, start, end].every(micros) || !(value.closed === null || CREDIT_WHYS.includes(value.closed)) || !(counted === null || micros(counted))) return null;
+	return { ...said, spent, reserved, left, start, end, closed: value.closed, counted };
+}
+
 /** A job's own dollar limit in micro-dollars, or null: the deployment's does not count, since nobody chose it for this work. */
 export function ownCapMicros(job) {
 	if (job?.maxCostUsd === undefined || job.maxCostUsd === null || isNoLimit(job.maxCostUsd)) return null;
 	try { parseUsdMicros(job.maxCostUsd, "maxCostUsd"); } catch { return null; }
 	return Number.isSafeInteger(job.maxCostMicros) && job.maxCostMicros > 0 ? job.maxCostMicros : null;
 }
+
+/**
+ * What a verified refusal of a run on the credit says of the credit: `provider-closed` for a used-up quota, balance or billing limit, which
+ * ends with the cycle, or null for a throttle that passes. The image read it from the provider's own answer. A 429 that names neither a
+ * reset nor a cause reads as used up there, as it does for a plan, so it closes a credit that may have had room: too soon, never too late.
+ */
+export const creditRefusalOf = (failure) => (failure?.kind === "quota-exhausted" && failure.subscriptionCode !== "rate_limit_exceeded" ? "provider-closed" : null);
 
 /** The fields of work that never spends a credit, whoever it is for. */
 const NEVER = Object.freeze(["canary", "packageCanary", "modelPoolCheck", "resident", "chat"]);
@@ -111,10 +134,10 @@ export const neverOnCredit = (job) => NEVER.some((field) => job?.[field] !== und
 /**
  * THE one answer. `credit` the login's own as `creditOf` gives it, or null; `marked` whether the job's automation says
  * `run.planCredit: true` now; `cap` the job's own limit (`ownCapMicros`); `view` the counter's (`creditView`), null where it cannot
- * be known; `key` one of `ok`, `missing`, `shared`, `refused`. Answers `{ ok: true }` or `{ ok: false, why, until }`, `until` the end of
+ * be known; `micros` what would be set aside, the whole limit unless a run that waited has spent some of it; `key` one of `ok`, `missing`, `shared`, `refused`. Answers `{ ok: true }` or `{ ok: false, why, until }`, `until` the end of
  * the cycle where that is what ends it.
  */
-export function creditVerdict({ job, provider, routes, credit, marked = false, view = null, key = "missing" }) {
+export function creditVerdict({ job, provider, routes, credit, marked = false, view = null, key = "missing", micros = null }) {
 	const no = (why, until = null) => ({ ok: false, why, until });
 	if (!routes.every((ref) => ref.provider === provider)) return no("other-provider");
 	if (neverOnCredit(job)) return no("not-for-this-work");
@@ -127,6 +150,6 @@ export function creditVerdict({ job, provider, routes, credit, marked = false, v
 	if (view.closed !== null) return no(view.closed, view.closed === "provider-closed" ? view.end : null);
 	if (view.left <= 0) return no("used-up", view.end);
 	// A limit above the whole amount fits in no cycle: a person's to change, and never a wait for the next one.
-	if (cap > view.left) return no("too-little-left", cap > view.amount ? null : view.end);
+	if ((micros ?? cap) > view.left) return no("too-little-left", cap > view.amount ? null : view.end);
 	return { ok: true };
 }

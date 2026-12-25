@@ -1214,18 +1214,24 @@ export function makeTriggerEgress({ triggersPath, fs = nodeFs } = {}) {
 
 /** `() => entries | null`: the live file's RAW entries, through the shared validator, null on every doubt. Never throws. */
 function makeLiveEntries({ triggersPath, fs = nodeFs } = {}) {
-	let cache = null; // { mtimeMs, size, entries }
+	const read = makeLiveDocument({ triggersPath, fs });
+	return () => read()?.entries ?? null;
+}
+
+/** The same with `written` beside the raw `entries`: each as the shared loader reads it, on or off, at the same place. */
+function makeLiveDocument({ triggersPath, fs = nodeFs } = {}) {
+	let cache = null; // { mtimeMs, size, doc }
 	return () => {
 		if (typeof triggersPath !== "string" || triggersPath === "") return null;
 		try {
 			const st = fs.statSync?.(triggersPath) ?? null;
-			if (cache && st && cache.mtimeMs === st.mtimeMs && cache.size === st.size) return cache.entries;
+			if (cache && st && cache.mtimeMs === st.mtimeMs && cache.size === st.size) return cache.doc;
 			const text = fs.readFileSync(triggersPath, "utf8");
-			parseTriggersDocument(text, triggersPath);
+			const parsed = parseTriggersDocument(text, triggersPath);
 			const raw = JSON.parse(text).triggers;
-			const entries = Array.isArray(raw) ? raw : null;
-			cache = st ? { mtimeMs: st.mtimeMs, size: st.size, entries } : null;
-			return entries;
+			const doc = Array.isArray(raw) ? { entries: raw, written: entriesAsWritten(parsed.triggers) } : null;
+			cache = st ? { mtimeMs: st.mtimeMs, size: st.size, doc } : null;
+			return doc;
 		} catch {
 			cache = null;
 			return null;
@@ -1610,6 +1616,31 @@ export function makeFindLogins({ triggersPath, fs = nodeFs, log = () => {} } = {
 		const entry = triggerIdentityOf(job) === "forge" ? rowOfJob(doc, job) : rawEntryOfJob(doc.entries, job);
 		if (entry !== null) return { logins: entry.run?.logins };
 		return said || doc.entries.some((one) => one?.run?.logins !== undefined) ? { changed: true } : {};
+	};
+}
+
+/**
+ * Issue #1606: `(job) => boolean`, whether the job's automation says `run.planCredit: true` in this host's triggers file as it is now:
+ * its runs may go on with the credit that comes with their login's plan. Every doubt answers false, which spends nothing: no file, one
+ * that is not read or not one, a job that is no automation's own work (`NO_AUTOMATION_FIELDS`), a row that cannot be told from another.
+ * A forge job's row is found by its digest where it has one (`loginsRowDigest`), so a mark is never read from a row that moved into its
+ * place. Unlike `makeFindLogins` no older copy answers for a file that is broken: a mark a person took away may be what broke it.
+ */
+export function makeFindPlanCredit({ triggersPath, fs = nodeFs } = {}) {
+	const docOf = makeLiveDocument({ triggersPath, fs });
+	return function findPlanCredit(job) {
+		try {
+			const identity = triggerIdentityOf(job);
+			if (identity === null || NO_AUTOMATION_FIELDS.some((key) => job?.[key] !== undefined)) return false;
+			const doc = docOf();
+			if (doc === null) return false;
+			const { entries } = doc;
+			if (identity !== "forge") return rawEntryOfJob(entries, job)?.run?.planCredit === true;
+			const mark = loginsRowOf(job);
+			const own = mark === null ? entries.filter((one) => isForgeTriggerOf(entries, one, job)) : entries.filter((_, i) => loginsRowDigest(doc.written[i]) === mark);
+			// Rows alike but for who pays: only where every one of them has the mark is it the job's.
+			return own.length > 0 && own.every((one) => one.run?.planCredit === true);
+		} catch { return false; }
 	};
 }
 

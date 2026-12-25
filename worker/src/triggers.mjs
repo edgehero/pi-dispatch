@@ -855,6 +855,7 @@ function normalizeKind(entry, index, path, state) {
 	// Issue #1310: a review after the checks, on an automation with no grant, judged here once for every type as the grant is.
 	try { validateReview(run, on.type); } catch (error) { throw configError(`${at}: ${error.message}: ${path}`); }
 	validateQuotaReserve(run, on.type, at, path);
+	validatePlanCredit(run, on, at, path);
 	validateRetainSandbox(run, on.type, at, path);
 	validateCouncilSwitch(run, on.type, at, path);
 	validatePauseHours(run, on.type, at, path);
@@ -1647,6 +1648,31 @@ function validateQuotaReserve(run, onType, at, path) {
 	if (run.quotaReserve === undefined) return;
 	if (typeof run.quotaReserve !== "boolean") throw configError(`${at}: run.quotaReserve must be true or false: ${path}`);
 	if (onType === "watch") throw configError(`${at}: run.quotaReserve is not available on a watch rule: ${path}`);
+}
+
+/**
+ * `run.planCredit` (issue #1606, optional boolean): `true` lets this automation's jobs go on with the API credit that comes with their
+ * login's plan while the plan is full, where that login has one (plan-credit.mjs). It spends money, so a person alone writes it
+ * (`wideningFieldRefusal`) and a near miss is refused. It needs the automation's own `run.maxCostUsd` as an amount: a run sets that
+ * much of the credit aside, and one with no limit could take all of it.
+ *
+ * NOT CARRIED, AND NOT NORMALIZED, `run.quotaReserve`'s way: the login's host reads it from its own triggers file when the plan is full
+ * (triggers-file.mjs `makeFindPlanCredit`), and again before anything is set aside, so a mark a person takes away holds a job in line. No
+ * version row: a worker from before it drops it and has no credit to spend, so the absence it reads is the truth for it.
+ */
+export const PLAN_CREDIT_NEAR = new Set(["plancredit", "plancredits", "useplancredit", "useplancredits", "includedcredit", "includedcredits", "plansincludedcredit", "apicredit", "apicredits"]);
+export const isPlanCreditNearMiss = (key) => key !== "planCredit" && PLAN_CREDIT_NEAR.has(mcpKeySkeleton(key));
+function validatePlanCredit(run, on, at, path) {
+	for (const [label, source] of [["run", run], ["on", on]]) {
+		for (const key of Object.keys(source ?? {})) {
+			if (isPlanCreditNearMiss(key) || (label === "on" && key === "planCredit")) throw configError(`${at}: ${label}.${key} is not a field -- did you mean run.planCredit, true or false? A mark the loader drops says something the file does not do: ${path}`);
+		}
+	}
+	if (run.planCredit === undefined) return;
+	if (typeof run.planCredit !== "boolean") throw configError(`${at}: run.planCredit must be true or false: ${path}`);
+	if (on.type === "watch") throw configError(`${at}: run.planCredit is not available on a watch rule: ${path}`);
+	if (!run.planCredit) return;
+	if (run.maxCostUsd === undefined || run.maxCostUsd === null || isNoLimit(run.maxCostUsd)) throw configError(`${at}: run.planCredit needs run.maxCostUsd as an amount: that is what each run sets aside of the credit: ${path}`);
 }
 
 /**

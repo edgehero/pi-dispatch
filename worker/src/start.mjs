@@ -203,7 +203,7 @@ import { makeReviewTodo } from "./review-todo.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeFindQuestionPause, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makeFindQuestionPause, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeFindPlanCredit, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makePauseBoard } from "./question-pause.mjs";
 import { makeQuestionPauseStore } from "./question-pause-store.mjs";
 import { makeDefaultBranchLook, makeEndLostPause } from "./question-pause-ends.mjs";
@@ -2115,7 +2115,9 @@ export async function startWorker(
 	const startersDir = startersDirOf(onceTriggersFile);
 	// Issue #1008: the quota reserve's trigger flag is read from that same file, by the owner host that holds the job.
 	const reserveGranted = makeCheckQuotaReserve({ triggersPath: onceTriggersFile });
-	const subscriptions = configuredSubscriptions({ config, redis, now: () => Number(now()), reserveGranted });
+	// Issue #1606: and so is an automation's mark for the credit that comes with its login's plan.
+	const creditMarked = makeFindPlanCredit({ triggersPath: onceTriggersFile });
+	const subscriptions = configuredSubscriptions({ config, redis, now: () => Number(now()), reserveGranted, creditMarked, log });
 	// Issue #1605: the logins this host keeps, ids only, for its capability row: work on one of them is sent here.
 	const keptLogins = makeKeptLogins(subscriptions?.auth);
 	await keptLogins.read();
@@ -5189,7 +5191,7 @@ export async function startWorker(
 			subscriptionRuntime: subscriptions?.runtime ?? null,
 			// Issue #1605: which login a job runs on, whether this machine keeps it, and the note that holds its later attempts to it.
 			// Wired on a host with no connections file too, where a job somebody chose a login for must not run on a key instead.
-			...makeLoginDeps({ redis, host: config.workerName ?? null, auth: subscriptions?.auth, runtime: subscriptions?.runtime ?? null, reserveGranted, triggersPath: onceTriggersFile, projects: () => projects.current, approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo, readFleet: () => readLiveHosts(redis, { now, prune: false }), now: () => Number(now()), log }),
+			...makeLoginDeps({ redis, host: config.workerName ?? null, auth: subscriptions?.auth, runtime: subscriptions?.runtime ?? null, reserveGranted, creditMarked, triggersPath: onceTriggersFile, projects: () => projects.current, approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo, readFleet: () => readLiveHosts(redis, { now, prune: false }), now: () => Number(now()), log }),
 			// Issue #1397: both from one reader of the bindings (`boundSubscriptionProviders`): whether any of the job's routes
 			// is bound, and which, for the image capability a route's token mode needs (a Google AI Ultra plan's).
 			subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, subscriptions.auth.check)).length > 0 : false),
@@ -5779,7 +5781,7 @@ export async function startWorker(
 				}),
 				// Issue #1605: a person's changes to this host's logins, in its own connections file, read again at every use.
 				hostLogins: wireLoginOperations({
-					config, redis, auth: subscriptions?.auth ?? null, queues: everyJobQueue, now: () => Number(now()),
+					config, redis, auth: subscriptions?.auth ?? null, counter: subscriptions?.counter ?? null, queues: everyJobQueue, now: () => Number(now()),
 					sourceOf: makeSourceOf({ approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo }),
 					fleet: () => readLiveHosts(redis, { now, prune: false }),
 					by: "worker",

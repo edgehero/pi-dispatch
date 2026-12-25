@@ -50,6 +50,7 @@ export function secretReasonWords(reason, { host = "the host", key = "this key" 
     "key-not-secret": `${key} is not a secret, so it is changed with the settings form and its value shown, never sealed. Nothing was asked.`,
     "key-present": `${key} is already set on ${host}. Choose Replace and preview its own confirm; nothing was changed.`,
     "key-missing": `${key} is not set on ${host}, so there is nothing to replace. Choose Add; nothing was changed.`,
+    "key-shared": `Another variable of ${host}'s .env has that value already. A credit's key is one login's alone, so nothing was written.`,
     "app-hook-failed": `${host} wrote ${key}, but GitHub did not take it as the App's webhook secret, so the receiver was not restarted and goes on with the secret GitHub signs with.`,
     "invalid-value": `That is not a value ${key} can take: at most 4 KiB, one line, no space at either end and no control character or single quote. The value is not shown back, and nothing was asked.`,
   };

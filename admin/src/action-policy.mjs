@@ -290,6 +290,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-auth-edit": rule("person", "What a login is called is a person's to say, so nobody else can make one look like another."),
   "host-auth-default": rule("person", "The default login decides which plan pays for work that chose none; only a person sets it."),
   "host-auth-next": rule("person", "Going on with another login at a limit needs a person who read those plans' terms."),
+  "host-auth-credit": rule("person", "It lets work spend the credit that comes with a plan, and only a person knows what else its key could pay."),
+  "host-auth-credit-stop": rule("person", "Whether work may spend a plan's included credit is a person's to say."),
+  "host-auth-credit-count": rule("person", "A count set too low spends past the credit; a person reads it from the provider's own page."),
   "host-auth-remove": rule("person", "Removing a login stops the work that would use it; only a person does it."),
   "login-choose": rule("person", "Which login work runs on decides which plan pays; only a person chooses it."),
   // Issue #1264: a host's sign-in to an MCP server. Whoever signs in decides whose account the jobs then act in.

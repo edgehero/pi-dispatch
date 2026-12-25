@@ -102,6 +102,7 @@
     "./login-choice": "./src/login-choice.mjs",
     "./login-contract": "./src/login-contract.mjs",
     "./login-words": "./src/login-words.mjs",
+    "./plan-credit": "./src/plan-credit.mjs",
     "./login-pins": "./src/login-pins.mjs",
     "./egress-refusals": "./src/egress-refusals.mjs",
     "./egress": "./src/egress.mjs",

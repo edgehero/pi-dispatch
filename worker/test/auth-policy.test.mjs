@@ -122,7 +122,7 @@ test("a name and a plan are short, on one line, whole on a screen, and no two lo
 test("a name and a plan are not what a login is: its signature is the golden of the row without them, and every other field moves it", async () => {
 	const { authBindingSignature } = await import("../src/auth-connections.mjs");
 	const { UNSIGNED_CONNECTION_FIELDS } = await import("../src/auth-policy.mjs");
-	assert.deepEqual(UNSIGNED_CONNECTION_FIELDS, ["name", "plan"]);
+	assert.deepEqual(UNSIGNED_CONNECTION_FIELDS, ["name", "plan", "credit"]);
 	const row = { id: "chatgpt", provider: "openai", adapter: "openai-chatgpt", ownerHost: "host-a", extraUsageCreditMicros: 5_000_000, quotaWindows: ["seven-day"] };
 	const signed = (fields) => authBindingSignature(parseAuthConnections(fileOf(2, { ...row, ...fields })).connections[0]);
 	for (const fields of [{}, { name: "Work" }, { name: "Home", plan: "Pro" }]) assert.equal(signed(fields), "59793a7a4fe44b59c19cf7ea2449edacd0e7d4df129aa65c06ffe04343790ecd");

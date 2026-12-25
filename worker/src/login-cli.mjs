@@ -1,5 +1,5 @@
 /**
- * `pi-dispatch auth add | edit | default | next | remove` (issue #1605): a person's changes to this machine's logins, by the plan and
+ * `pi-dispatch auth add | edit | default | next | credit | credit-stop | credit-count | remove` (issues #1605, #1606): a person's changes to this machine's logins, by the plan and
  * the apply the console asks the worker for (host-logins.mjs). It says what would change and asks; without a terminal it changes
  * nothing unless `--yes` was given.
  */
@@ -12,7 +12,7 @@ import { HOST_LOGIN_OPERATIONS, loginInputOf } from "./login-contract.mjs";
 import { lockFileOf, wireLoginOperations } from "./login-wiring.mjs";
 import { loginPlanLines, loginReasonWords } from "./login-words.mjs";
 import { discoverHostQueuesReporting, makeQueue } from "./queue.mjs";
-import { configuredSubscriptions } from "./subscription-config.mjs";
+import { configuredSubscriptions, creditCounterOf } from "./subscription-config.mjs";
 
 export const LOGIN_VERBS = Object.freeze(HOST_LOGIN_OPERATIONS.map((op) => op.slice("auth-".length)));
 export const LOGIN_USAGE = [
@@ -21,11 +21,16 @@ export const LOGIN_USAGE = [
 	"       pi-dispatch auth default CONNECTION",
 	"       pi-dispatch auth next PROVIDER CONNECTION CONNECTION... --accept-terms",
 	"       pi-dispatch auth next PROVIDER --off",
+	"       pi-dispatch auth credit CONNECTION --usd AMOUNT --renews monthly|yearly --next-billing YYYY-MM-DD --no-paid-credits [--used-by marked|every] [--spent AMOUNT] [--key-slot NAME]",
+	"       pi-dispatch auth credit-stop CONNECTION",
+	"       pi-dispatch auth credit-count CONNECTION --spent AMOUNT",
 	"       pi-dispatch auth remove CONNECTION",
 	"       each asks before it changes anything; --yes answers for you",
 ].join("\n");
-const TAKES = { add: ["--name", "--plan", "--client", "--accept-terms"], edit: ["--name", "--plan", "--no-name", "--no-plan"], default: [], next: ["--accept-terms", "--off"], remove: [] };
-const VALUED = ["--name", "--plan", "--client"];
+const TAKES = { add: ["--name", "--plan", "--client", "--accept-terms"], edit: ["--name", "--plan", "--no-name", "--no-plan"], default: [], next: ["--accept-terms", "--off"], credit: ["--usd", "--renews", "--next-billing", "--no-paid-credits", "--used-by", "--spent", "--key-slot"], "credit-stop": [], "credit-count": ["--spent"], remove: [] };
+const VALUED = ["--name", "--plan", "--client", "--usd", "--renews", "--next-billing", "--used-by", "--spent", "--key-slot"];
+/** A credit's flags as its input's fields. */
+const CREDIT = { "--usd": "usd", "--renews": "renews", "--next-billing": "nextBilling", "--used-by": "usedBy", "--spent": "spent", "--key-slot": "key" };
 
 /** The operation a command line asks for, `{ op, input, yes }`, or null where it is not one. */
 export function loginAskOf([verb, ...args]) {
@@ -44,7 +49,8 @@ export function loginAskOf([verb, ...args]) {
 	if (verb !== "next" && words.length !== (verb === "add" ? 2 : 1)) return null;
 	if (verb === "next" && (words.length === 0 || flags.has("--off") !== (words.length === 1) || (flags.has("--off") && flags.has("--accept-terms")))) return null;
 	const op = `auth-${verb}`;
-	const input = loginInputOf(op, verb === "next" ? { provider: words[0], logins: words.slice(1), ...terms }
+	const credit = () => ({ ...Object.fromEntries(Object.entries(CREDIT).filter(([flag]) => flags.has(flag)).map(([flag, field]) => [field, flags.get(flag)])), ...(flags.has("--no-paid-credits") ? { confirmed: true } : {}) });
+	const input = loginInputOf(op, verb.startsWith("credit") ? { connection: words[0], ...credit() } : verb === "next" ? { provider: words[0], logins: words.slice(1), ...terms }
 		: { connection: words[0], ...(verb === "add" ? { provider: words[1], ...text("name"), ...text("plan"), ...(flags.has("--client") ? { client: flags.get("--client") } : {}), ...terms } : verb === "edit" ? { ...text("name"), ...text("plan") } : {}) });
 	return input === null ? null : { op, input, yes: flags.has("--yes") };
 }
@@ -70,7 +76,7 @@ export async function runLoginEdit(args, { env = process.env, write = (value) =>
 		const auth = configuredSubscriptions({ config, redis: null, now }).auth;
 		const open = (name) => { const queue = queueFn(parseConnection(config.valkeyUrl, { failFast: true }), { ...(name ? { name } : {}), metaWrite: false }); queue.on?.("error", () => {}); queues.push(queue); return queue; };
 		const operations = wire({
-			config, redis, auth, sourceOf, now,
+			config, redis, auth, counter: creditCounterOf({ config, redis, now }), sourceOf, now,
 			queues: async () => {
 				const found = await discoverHostQueuesReporting(redis);
 				if (found.incomplete) throw new Error("the queues could not be listed");
@@ -99,6 +105,7 @@ export async function runLoginEdit(args, { env = process.env, write = (value) =>
 		}
 		const done = await operations.apply(ask.op, ask.input, got.digest);
 		if (done.state !== "applied") return said(done);
+		if (ask.op === "auth-credit" && got.plan.keyState !== "ok") write(`Its key is not here yet: put it in ${got.plan.after.key} in this deployment's .env, which only this account may read. No restart is needed.\n`);
 		write(ask.op === "auth-add" ? `Done. Sign it in: pi-dispatch auth login ${connection}\n` : "Done.\n");
 		return 0;
 	} catch (error) {

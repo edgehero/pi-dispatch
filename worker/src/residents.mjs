@@ -208,6 +208,7 @@ export const RESIDENT_REFUSAL_REASONS = Object.freeze([
 	"auth-policy-google-client",
 	"auth-policy-unpaid-terms",
 	"auth-policy-next-terms",
+	"auth-policy-credit",
 	"auth-model-unverified",
 	"auth-capability-unsupported",
 	"auth-endpoint-unsupported",

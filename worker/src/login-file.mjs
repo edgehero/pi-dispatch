@@ -10,7 +10,8 @@
 import * as nodeFs from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname } from "node:path";
-import { CONNECTION_NAME_MAX, CONNECTION_PLAN_MAX, CONNECTION_TEXT_FIELDS, NEXT_LOGINS_MAX, connectionText, nameKey, parseAuthConnections } from "./auth-policy.mjs";
+import { CONNECTION_NAME_MAX, CONNECTION_PLAN_MAX, NEXT_LOGINS_MAX, UNSIGNED_CONNECTION_FIELDS, connectionText, nameKey, parseAuthConnections } from "./auth-policy.mjs";
+import { CREDIT_PROVIDERS, creditOf } from "./plan-credit.mjs";
 import { SUBSCRIPTION_CONNECTION_LIMIT } from "./subscription-limits.mjs";
 
 /** The reader's own bound (`readAuthPolicy`). */
@@ -43,7 +44,7 @@ export function readLoginFile(path, { fs = nodeFs, uid = process.geteuid?.() } =
 function lowest(doc) {
 	const { next, ...rest } = doc;
 	const lists = next && Object.keys(next).length > 0 ? { next } : {};
-	const needs = has(lists, "next") || doc.connections.some((row) => CONNECTION_TEXT_FIELDS.some((field) => row[field] !== undefined));
+	const needs = has(lists, "next") || doc.connections.some((row) => UNSIGNED_CONNECTION_FIELDS.some((field) => row[field] !== undefined));
 	return { ...rest, version: needs ? 2 : 1, ...lists };
 }
 
@@ -63,8 +64,8 @@ function texted(row, asked, others) {
 /**
  * What `edit` makes of `doc`: `{ doc }`, `{ unchanged: true }` or `{ refusal }`. One of
  * `{ op: "add", row, name, plan }`, `{ op: "edit", id, name, plan }`, `{ op: "default", id }`,
- * `{ op: "next", provider, logins, terms }` (no logins takes the list away) and `{ op: "remove", id }`. A login that is still named
- * in the file, as a default or on a list, is not taken out of it.
+ * `{ op: "next", provider, logins, terms }` (no logins takes the list away), `{ op: "credit", id, credit }` (null takes it away) and
+ * `{ op: "remove", id }`. A login that is still named in the file, as a default or on a list, is not taken out of it.
  */
 export function editLogins(doc, edit) {
 	const rows = doc.connections;
@@ -92,6 +93,15 @@ export function editLogins(doc, edit) {
 			const made = texted(row, edit, rows.filter((other) => other !== row));
 			if (made.refusal) return made;
 			next = { ...doc, connections: rows.map((one) => (one === row ? made.row : one)) };
+		} else if (edit.op === "credit") {
+			const { credit: _was, ...plain } = row;
+			if (edit.credit !== null) {
+				if (!CREDIT_PROVIDERS.includes(row.provider)) return no("credit-provider");
+				if (edit.credit.confirmsNoPaidCredits !== true) return no("credit-unconfirmed");
+				if (creditOf(edit.credit) === null) return no("invalid-value");
+				if (rows.some((other) => other !== row && other.credit?.key === edit.credit.key)) return no("credit-key-taken");
+			}
+			next = { ...doc, connections: rows.map((one) => (one === row ? { ...plain, ...(edit.credit === null ? {} : { credit: edit.credit }) } : one)) };
 		} else if (edit.op === "default") next = { ...doc, bindings: { ...doc.bindings, [row.provider]: row.id } };
 		else if (Object.values(doc.bindings).includes(row.id) || Object.values(doc.next ?? {}).some((list) => list.logins.includes(row.id))) return no("login-in-use");
 		else next = { ...doc, connections: rows.filter((one) => one !== row) };

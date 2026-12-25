@@ -26,7 +26,7 @@ import * as nodeFs from "node:fs";
 import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { councilMayAnswer } from "@edgehero/pi-dispatch/council-decide";
-import { ISSUE_ACTIONS, excludeExtensionToolsNearMiss, excludeExtensionsNearMiss, excludeToolsNearMiss, isModelRolesField, isMcpNearMiss, isPrivateEndpointsNearMiss, isResidentsNearMiss, isSecretFilesNearMiss, runModelFieldNearMiss, validateModelRef } from "@edgehero/pi-dispatch/triggers";
+import { ISSUE_ACTIONS, excludeExtensionToolsNearMiss, excludeExtensionsNearMiss, excludeToolsNearMiss, isModelRolesField, isMcpNearMiss, isPlanCreditNearMiss, isPrivateEndpointsNearMiss, isResidentsNearMiss, isSecretFilesNearMiss, runModelFieldNearMiss, validateModelRef } from "@edgehero/pi-dispatch/triggers";
 import { DOLLAR_SETTING_KEYS, formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
@@ -439,6 +439,20 @@ export function wideningFieldRefusal(params, tool) {
     }
     return null;
   };
+  // Issue #1606: whether a full plan's jobs may go on with its included credit, which is money.
+  const creditSeen = new Set();
+  const creditPath = (value, path = "") => {
+    if (!value || typeof value !== "object" || creditSeen.has(value)) return null;
+    creditSeen.add(value);
+    for (const [key, entry] of Object.entries(value)) {
+      if (key === "planCredit" || isPlanCreditNearMiss(key)) return path + key;
+      const nested = creditPath(entry, path + key + ".");
+      if (nested !== null) return nested;
+    }
+    return null;
+  };
+  const creditAt = creditPath(params);
+  if (creditAt !== null) return `${tool} cannot set run.planCredit (sent as ${creditAt}): whether an automation's jobs may spend a plan's included credit is a person's to say, in the reviewed triggers file, never a tool's`;
   const reserveAt = reservePath(params);
   if (reserveAt !== null) return `${tool} cannot set run.quotaReserve (sent as ${reserveAt}): whether a trigger's jobs may use the subscription quota reserve is set by hand in the reviewed triggers file, never by a tool`;
   if (answerField === "run.mayMerge") return `${tool} cannot set run.mayMerge or its policy reference: merge permission is set by hand in the reviewed triggers file, never by a tool`;

@@ -46,9 +46,16 @@ export function mcpTokenEnvName(server) {
 	return `${MCP_TOKEN_ENV_PREFIX}${String(server).toUpperCase().replaceAll("-", "_")}`;
 }
 
-/** Whether `name` falls under a prefix whose variables only the worker writes. */
+/**
+ * Issue #1606: the slot of the host's `.env` that holds the key of one login's included credit, `PI_PLAN_CREDIT_KEY_<NAME>`
+ * (plan-credit.mjs `CREDIT_KEY_RE`). The worker alone reads it, for an attempt that credit pays for, and no container is given it
+ * under this name: a trigger, a bundle, an MCP server or PI_FORWARD_ENV that names one would hand a job a key that pays past every limit.
+ */
+export const PLAN_CREDIT_KEY_PREFIX = "PI_PLAN_CREDIT_KEY_";
+
+/** Whether `name` falls under a prefix whose variables only the worker reads or writes. */
 export function isWorkerPrefixedEnvName(name) {
-	return isPrivateEndpointEnvName(name) || isMcpTokenEnvName(name);
+	return isPrivateEndpointEnvName(name) || isMcpTokenEnvName(name) || (typeof name === "string" && name.startsWith(PLAN_CREDIT_KEY_PREFIX));
 }
 
 /**
