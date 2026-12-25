@@ -324,6 +324,8 @@ const SCAN_EXEMPTIONS = [
 	["worker/src/subscription-quota.mjs", 'return observation("openai", at, [...rows.values()]);'],
 	// pi's own rules for the provider, whatever pays for the call: which input is Anthropic's, and pi's ChatGPT sign-in
 	// (openai-responses.js `isChatGPTSignIn`), which leaves out the output cap.
+	// The words of Anthropic's own API for a balance that is too low, which say it for no other provider (issue #1606).
+	["image/runner/src/provider-failure.mjs", 'const head = terminal.provider === "anthropic" ? STATUS_WITH_BODY.exec(text) : null;'],
 	["image/runner/src/usage-meter.mjs", 'if (model?.api !== "anthropic-messages" || model.provider !== "anthropic") return false;'],
 	["image/runner/src/usage-meter.mjs", 'if (model.provider === "openai" && model.baseUrl === "https://api.openai.com/v1"'],
 ];

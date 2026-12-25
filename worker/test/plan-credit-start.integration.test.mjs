@@ -489,9 +489,9 @@ for (const kind of OWN_WORK) it(`a ${kind} that found the credit gone at its sta
 	assert.equal((await start(w)).end?.outcome, "completed");
 });
 
-/** Another worker process of `w`'s host (helpers/credit-worker.mjs), and what it says: `said(key)` is its line with that key. */
+/** Another worker process of `w`'s host (helpers/credit-worker.mjs), its temp folder inside this one's, since a killed one removes none, and what it says: `said(key)` is its line with that key. */
 const workerOf = (w, options, more = {}) => {
-	const child = spawn(process.execPath, [fileURLToPath(new URL("./helpers/credit-worker.mjs", import.meta.url)), JSON.stringify({ at: { dir: w.dir, id: w.id, key: w.key }, options, usd: 1, holdMs: 20, ...more })], { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, NODE_TEST_CONTEXT: undefined } });
+	const child = spawn(process.execPath, [fileURLToPath(new URL("./helpers/credit-worker.mjs", import.meta.url)), JSON.stringify({ at: { dir: w.dir, id: w.id, key: w.key }, options, usd: 1, holdMs: 20, ...more })], { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, NODE_TEST_CONTEXT: undefined, TMPDIR: tempDir("credit-worker-") } });
 	const lines = [], waiting = [];
 	let rest = "", errors = "", gone = false;
 	const look = () => { for (const one of [...waiting]) { const line = lines.find((said) => Object.hasOwn(said, one.key)); if (line || gone) { waiting.splice(waiting.indexOf(one), 1); line ? one.go(line) : one.stop(new Error(`the worker ended without "${one.key}": ${errors}`)); } } };

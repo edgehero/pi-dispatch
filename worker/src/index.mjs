@@ -2623,9 +2623,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (settingsThrew) throw settingsError;
 			if (selectionError) throw selectionError;
 			if (handedOn) {
-				await settleSteer({ result: handedOn });
-				recordAfterGate({ job, result: handedOn, startedAt, endedAt: new Date().toISOString() });
-				return handedOn;
+				const result = handedOn;
+				await settleSteer({ result });
+				recordAfterGate({ job, result, startedAt, endedAt: new Date().toISOString() });
+				return result;
 			}
 			if (selectionRefused) {
 				const result = { outcome: "policy", reason: selectionRefused, exitCode: null, turns: null, tokens: null, budgetReserved: false };

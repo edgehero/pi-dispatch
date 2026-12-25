@@ -174,8 +174,8 @@ test("BY SHAPE: below the pickup gate every record goes through the one bound re
 	// remains above the wait gate and carries the pickup project and size by hand (pinned below).
 	// Twelve: issue #1394's two named lock ends (a refused lock list or changed trigger, and a lock wait past its limit).
 	// Thirteen: issue #1593's end of a wait for a plan's usage.
-	// Fourteen: issue #1606's end of a wait for the credit a run is held to.
-	assert.equal((code.match(/\brecordAfterGate\(\{/g) ?? []).length, 14, "exactly the 14 post-gate record paths (including a missing local workspace, the two named lock ends, an unread plan's usage and a credit that stayed closed) use it; a new one must be counted here");
+	// Fifteen: issue #1606's end of a wait for the credit a run is held to, and of a run on it that is not started again after its tools.
+	assert.equal((code.match(/\brecordAfterGate\(\{/g) ?? []).length, 15, "exactly the 15 post-gate record paths (including a missing local workspace, the two named lock ends, an unread plan's usage, a credit that stayed closed and a run on it that used its tools) use it; a new one must be counted here");
 	const above = src.slice(src.indexOf("const size = resolveJobSize({ project, limits, env: jobSizeEnv, trigger: triggerSize });"), at);
 	assert.deepEqual(above.match(/recordRun\(\{ job, result, startedAt: at, endedAt: new Date\(\)\.toISOString\(\), project, size, earlier \}\)/g)?.length, 1, "the never-fits refusal carries the pickup project and size, and the earlier attempts (#599)");
 });
