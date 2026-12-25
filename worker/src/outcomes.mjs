@@ -305,7 +305,7 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 	});
 	const rows = inWindow.filter(matches);
 	const byOutcome = wanted.filter(([name]) => OUTCOMES_OWN_DIMENSIONS.includes(name));
-	if (byOutcome.length < wanted.length && inWindow.some((row) => !row.recorded && byOutcome.every(([name, value]) => row[name] === value))) reasons.add("run-records-missing");
+	if (inWindow.some((row) => !row.recorded && byOutcome.every(([name, value]) => row[name] === value))) reasons.add("run-records-missing");
 	const shownKeys = new Set(rows.map((r) => r.pull).filter((k) => k !== null));
 	const shown = [...shownKeys].map((k) => pulls.get(k));
 	// A forge run with no outcome record was not followed: its worker had outcomes off, or could not write one. One before the

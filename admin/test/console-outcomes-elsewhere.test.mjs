@@ -6,13 +6,16 @@ import { deliveredIn } from "../src/spend-data.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { loadPageData, pagePanels, parsePageQuery } from "../src/console/pages.mjs";
 import { outcomeMisses, outcomeNumbers } from "../src/console/panels/outcome-parts.mjs";
+import { homeWeek } from "../src/console/panels/home.mjs";
+import { spendTop } from "../src/console/panels/spend.mjs";
+import { fleetDelivered, fleetPayload, fleetRecords } from "./helpers/spend-fleet.mjs";
 import { opensNoPullRequest, outcomeKeyOf } from "../src/console/panels/automation-page.mjs";
 import { outcomeParts } from "../src/console/panels/common.mjs";
 import { workEndedWord } from "../src/work-view.mjs";
 import { cardDocument, cardText } from "./helpers/card-structure.mjs";
 import { AUTOMATION_DRAW, HISTORY_DRAW, drawAutomation } from "./helpers/automation-page-goldens.mjs";
 import { outcomeReport, outcomeWorld, outcomesOver } from "./helpers/outcome-goldens.mjs";
-import { drawPanelState } from "./helpers/panel-goldens.mjs";
+import { drawPanelState, overviewSnapshot } from "./helpers/panel-goldens.mjs";
 import { drawEnded, endedData, endedOutcome, endedPanels, endedRecord, endedWork, mergedOutcome } from "./helpers/run-ended-goldens.mjs";
 import { LIVE_ID, asked, atWork, liveData, livePanels, refused, stopped } from "./helpers/run-live-goldens.mjs";
 
@@ -208,6 +211,18 @@ test("#1308 Spend's Merged opens Outcomes over its own days and project, and is 
   const merged = (doc) => /href="(\/runs\/outcomes[^"]*)"/.exec(panel(doc, "p-ws-tiles") || String(doc))?.[1].replaceAll("&amp;", "&") ?? null;
   const link = merged(await drawPanelState("spend-populated.operator"));
   assert.ok(parsePageQuery("outcomes", new URLSearchParams(link.split("?")[1])).query.days, link);
+});
+
+test("#1308 a run whose own record is gone is said beside the merges it may be of, on Spend and on Home's week", async () => {
+  const report = fleetDelivered(fleetRecords()), lost = report.pulls.find((p) => p.mergedAt !== null && p.mergedAt > NOW - 6 * 86_400_000);
+  const gone = { ...report, rows: report.rows.map((row) => (lost.runs.includes(row.runId) ? { ...row, project: null, recorded: false } : row)) };
+  for (const [delivered, is] of [[report, false], [gone, true]]) {
+    const payload = await fleetPayload("spend", { delivered });
+    assert.equal(/own records are gone/.test(String(spendTop({ query: {}, role: "viewer", now: NOW, data: { insights: payload } }))), is);
+    const data = await loadPageData("overview", {}, { fleet: { snapshot: async () => overviewSnapshot() }, now: () => NOW, insights: async () => payload }, { role: "viewer" });
+    assert.equal(data.weekSpend.merged.recordsGone, is);
+    assert.equal(/own records are gone/.test(String(homeWeek({ query: {}, role: "viewer", now: NOW, data }))), is);
+  }
 });
 
 test("#1308 the cards that named the issue draw its numbers in the places their addresses named", async () => {
