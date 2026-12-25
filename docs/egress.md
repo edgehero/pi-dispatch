@@ -121,7 +121,8 @@ names is refused, as before, and a job with none of the new lists reaches exactl
 first. They are a person's: no agent token, tool, chat card or kept page can use one. A change of a project's or an
 automation's lists reaches its running jobs within 30 seconds, and nobody else's. Everyone's lists are asked of every live
 host, and the preview names each host that cannot take the change. pi-dispatch may propose a host, and never adds one.
-The console's page for this is not there yet: until it is, write the lists in the files.
+Fleet's [Network](console.md#network) has every list with what was refused, a project's Settings and an automation's Edit tab
+have their own, and pi may ask for a host itself ([hosts it asks to reach](questions.md#hosts-it-asks-to-reach)).
 
 **A connection that is already open stays open until it ends.** The proxy decides when a connection opens, so a block stops
 the next one. To end what is open now, end the job.

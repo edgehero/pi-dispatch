@@ -1989,6 +1989,10 @@ refactor apart.
   session file and an exit key; absent otherwise, and refused by a resident. The runner then registers `done_means` (`lines`: 1 to 8 different strings of at most 300
   characters), which takes the first valid call and answers every later one with an error, and holds its name against any other extension at each call. Anything
   but `1` is a configuration failure. Reserved and non-secret on `PI_REPORT_PROGRESS`' terms. An older runner ignores it, so no image capability gates it.
+- **AMENDED 2026-12-25 (#1416)**: `PI_REQUEST_EGRESS`, `1`, written exactly where `PI_REQUEST_FIELDS` is; absent otherwise. It says that
+  this worker reads `egressHosts`, so the runner offers it on `await_human_input` (`INT-REQUEST-FIELDS-CONTRACT`). A flag of its own for
+  `PI_REQUEST_SUMMARY`'s reason, refused by the runner and by a resident, reserved and non-secret on the same terms. An older runner ignores it, so
+  no image capability gates it.
 - **AMENDED 2026-12-23 (#1568)**: `PI_REQUEST_SETTLED`, `1`, written exactly where `PI_REQUEST_FIELDS` is; absent otherwise. It says that
   this worker keeps what is settled on an item and reads `changed`, so the runner refuses a settled question that does not say it and offers
   `changed` (`REQ-SETTLED-ANSWERS`). A flag of its own for `PI_REQUEST_SUMMARY`'s reason, refused by the runner and by a resident, reserved and
@@ -5369,7 +5373,8 @@ contract governs the argv of one container, this governs the estate that argv jo
   (`egress-refusal-scrub.mjs`): percent-encoding decoded, case ignored, dots ignored, the value plain, in hexadecimal, base64
   and base32, each of these backwards too, any eight letters or digits of it in a row, and every label of 40 characters or a known token's shape.
 - **Readers**: the admin alone (`egress-view.mjs`), the hosts for an operator and the numbers for everyone. Nothing decides on
-  it: it is a display, and a lost key loses seven days of counts.
+  it: it is a display, and a lost key loses seven days of counts. **AMENDED 2026-12-25**: `/fleet/network`, a project's Settings, and, by the
+  run's own hash, the run's page (`fleet.refusedHosts`, `fleet.runRefusals`), each given the role it reads for.
 - **Traces to**: `REQ-EGRESS-ALLOWLIST`, `REQ-CONSOLE-SECURITY`, `DES-EGRESS-LISTS-IN-THE-GRANT`.
 
 ## INT-SANDBOX-CONTRACT
@@ -18375,6 +18380,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   own `kind`, `target` the projects file. AMENDED 2026-12-22 (#1241): and `council-decide-on` and `council-decide-off`, `target` the projects file, or `council:decide:<project>` where it says the mode already and the switch alone is written. No row holds the notes or what a member looks for. The trigger's switch is `trigger-run-set`.
 - **The egress lists (AMENDED 2026-12-23, #1416)**: three action names, `egress-allow`, `egress-block` and `egress-remove`, each its own
   `kind`. `target` is the projects or triggers file, or `everyone's <list> list on <hosts>`. No row holds a host a proxy refused.
+  **AMENDED 2026-12-25**: and `egress-answer`, whose row names the question and the automation, and no host.
 
 ## INT-CONSOLE-SETUP-HOST
 
@@ -22397,6 +22403,13 @@ project's council was asked about.
   (`settledRefusalText`, `image/runner/src/settled.mjs`). `scrubRequest` cleans it and drops one the scrub emptied. Whether it is true, or the question was settled at
   all, the worker does not judge. Tests: `image/runner/test/request-fields.test.mjs`, `worker/test/request-contract.test.mjs`,
   `worker/test/request-fields.test.mjs`.
+- **A question's `egressHosts` (NEW 2026-12-25, #1416)**: the hosts it asks to reach, 1 to `REQUEST_EGRESS_HOSTS_MAX` (4) names by
+  `egressNameProblem`'s rule, none twice, on one question with options `free-text` and only with it; never beside a set, on a To do, on an approval
+  or on a resident's page. The runner offers it only where its worker wrote `PI_REQUEST_EGRESS`, and otherwise refuses it ("egressHosts is
+  not offered here: leave it out."). The wire form has them in lower case. `scrubRequest` leaves out a name that holds a secret and counts it in
+  `held.hosts`. **It is asked for and nothing more**: no reader opens one but `egress-answer` (`REQ-OPERATOR-CONSOLE-ACTIONS`), no
+  council votes on such a question, and an operator alone reads the names. Tests: `image/runner/test/request-fields.test.mjs`,
+  `worker/test/request-contract.test.mjs`, `worker/test/request-fields.test.mjs`, `admin/test/network-wired.test.mjs`.
 - **A question's `questions` (AMENDED 2026-12-22, #1566)**: a set, with options `free-text` and only with it ("questions comes with
   options free-text, and only with it."), 1 to `REQUEST_QUESTIONS_MAX` (5) of `{ key, name, question, text, details, choices,
   suggested }`, an unknown key refused. `key`, by a choice's own rule, no two the same; `name`, one line of at most 20; `question`, one
@@ -24759,3 +24772,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-24 (#1610, a trigger's own job size) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.memory` and `run.cpus`, version 24, with their near misses and the watch refusal. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: where the size is resolved from. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `size.source` gains `trigger`, and what the sizing reader keeps. **`INT-DEFER-REASON-KEY` AMENDED**: a `host-budget` record names the job's size. **UNCHANGED, checked**: job data and its version, `INT-SCOPED-LIMITS-FILE-CONTRACT`, the sandbox manifest. |
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**: a job with `fork` carries no `modelSelection`. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **NEW `INT-RESIDENT-AUDIT-COPY`, `INT-RUN-MESSAGES-KEY`, `INT-RUN-SPENT-KEY`, `INT-STEP-TIMES-KEY`**, each read by nobody older. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the signed `spent` line, for a page alone. **`INT-STEER-INBOX-CONTRACT` AMENDED**: `a:<id>` and `r:<id>` in the state hash, and `on` beside a comment on code in a resident's item file. **`INT-RUN-STEPS-KEY` AMENDED**: `lastTook`, and the record's `skillSteps.took`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: one list, `whose`, `machine`, `message`, and `GET /api/audit/export`. **UNCHANGED, checked**: job data and its version, the audit chain's rows, the exit codes, and what a run settles from. |
+| 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_EGRESS`. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: `egressHosts`, its bounds and `held.hosts`. **`INT-EGRESS-REFUSALS-KEY` AMENDED**: NEW `egress:refused:run:<job id>` and `m:<id>:<machine>`, and its readers. **The audit log AMENDED**: `egress-answer`. The question record's and the run record's `v`, job data 28 and triggers file 24 are UNCHANGED, checked. |
