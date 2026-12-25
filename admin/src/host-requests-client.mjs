@@ -46,6 +46,8 @@ const sealKeyOf = (op, input) => (secretOp(op, input) ? input.key : loginSealKey
 
 /** Whether a host operation names a `.env` key only the console's own host may change (`INT-ENV-REGISTRY` `local`). */
 export const localKeyOp = (op, input) => (op === "env-set" || op === "env-unset") && envKeyOf(input?.key)?.class === "local";
+/** Whether it changes one of a machine's own scripts, which the machine may take from any console (issue #1362). */
+export const scriptKeyOp = (op, input) => localKeyOp(op, input) && envKeyOf(input.key).scripts !== null;
 
 /** The queue's factory, for the fleet reader that holds each host's queue (`read-model.mjs` `hostRequestsQueue`). */
 export { makeHostRequestsQueue } from "@edgehero/pi-dispatch/host-requests";
@@ -87,7 +89,7 @@ export function rowOfRead(read, host) {
  * not reach it, which refuses every operation (`registry-unread`) and never falls to the setup child: a stopped worker is
  * what lets the child serve, and an unread row says nothing of that (security review of #1293).
  */
-export function hostTransport({ host, op, input = {}, row, rowUnread = false, selfHost = null, childGranted = false, childOperations = [], local = false }) {
+export function hostTransport({ host, op, input = {}, row, rowUnread = false, selfHost = null, childGranted = false, childOperations = [], local = false, script = false }) {
   // Issue #1264: a worker that publishes no sign-ins to MCP servers knows neither operation, so it is asked nothing.
   if (HOST_MCP_OPERATIONS.includes(op) && rowUnread !== true && row && !Array.isArray(row.mcpSignIns)) return { refused: "host-older-for-mcp", version: typeof row.version === "string" && /^[0-9A-Za-z.+-]{1,32}$/.test(row.version) ? row.version : null };
   // A secret's set: the queue alone, where the row says its worker answers and publishes its seal key; never the child.
@@ -101,7 +103,9 @@ export function hostTransport({ host, op, input = {}, row, rowUnread = false, se
   }
   if (local === true) {
     const child = HOST_CHILD_OPERATIONS[op] ?? null;
-    return host === selfHost && childGranted === true && child !== null && childOperations.includes(child) ? { transport: "child", operation: child } : { refused: "key-local" };
+    return host === selfHost && childGranted === true && child !== null && childOperations.includes(child) ? { transport: "child", operation: child }
+      // Issue #1362: a script is asked of the machine itself, which takes it only from the folders of its own list, and says so where it has none.
+      : script === true && row && rowUnread !== true && Number.isSafeInteger(row.hostRequests) && row.hostRequests >= 1 ? { transport: "queue" } : { refused: "key-local" };
   }
   if (rowUnread === true) return { refused: "registry-unread" };
   if (row && Number.isSafeInteger(row.hostRequests) && row.hostRequests >= 1) return { transport: "queue" };
@@ -182,7 +186,7 @@ export function makeHostRequestsClient({ queueFor, readRow, readDisk = async () 
     try { self = selfHost(); } catch { self = null; }
     let granted = false;
     try { granted = child?.granted?.() === true; } catch { granted = false; }
-    return { ...hostTransport({ host, op, input, row: read.row ?? null, rowUnread: read.unread === true, selfHost: self, childGranted: granted, childOperations: child?.operations?.() ?? [], local: localKeyOp(op, input) }), row: read.row ?? null };
+    return { ...hostTransport({ host, op, input, row: read.row ?? null, rowUnread: read.unread === true, selfHost: self, childGranted: granted, childOperations: child?.operations?.() ?? [], local: localKeyOp(op, input), script: scriptKeyOp(op, input) }), row: read.row ?? null };
   }
 
   /**

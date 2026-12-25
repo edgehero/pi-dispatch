@@ -81,6 +81,10 @@ thing a job chose that a worker comment carries, held to letters, digits, dot, d
 PI_ON_FAILURE=/opt/pi/notify.sh
 ```
 
+It is changed in this machine's `.env` or on this machine's own console. Where the machine also names the folders
+its scripts live in (`PI_SCRIPT_ROOTS`), a person can choose it
+[from any console](multi-host.md#a-machines-own-scripts-from-any-console), and the machine runs it only from those folders.
+
 When a paid job reaches a terminal failure, the worker runs your command, once, with four id-only
 arguments:
 

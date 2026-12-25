@@ -15545,9 +15545,13 @@ that only the jobs of the triggers naming them may reach through the egress prox
   a promoted job holds to its date or asks its check again, as before. The run record names what was skipped
   (`INT-RUN-HISTORY-FILE-CONTRACT`, `startedNow`).
 
+- **AMENDED 2026-12-25 (#1362), a profile chosen in a console.** With `PI_SCRIPT_ROOTS` set on the machine, `PI_WAIT_PROFILES` is
+  written into its `.env` from any console by `env-set` (`INT-HOST-REQUESTS`), and every script of it is judged by
+  `DES-SCRIPT-ROOTS` at the save and before each check. One that does not pass answers `profileUnknown`, so the job is refused
+  pre-spend as `wait-profile-unknown`, and `script_refused` is logged with the reason. There is still no overlay half.
+
 - **Status**: LANDED in full, including the running of a check. What remains deferred is stated where it
-  belongs rather than here: declaring a profile from the panel (there is no overlay half, and the Why below
-  says why there cannot be one), and letting a check return a reason string worth showing on a held row.
+  belongs rather than here: letting a check return a reason string worth showing on a held row.
 - **Producer/Consumer**: operator → worker, through the environment. The receiver carries `run.waitFor`
   into job data and evaluates nothing. The admin extension declares no profile, and READS the `wait:`
   keyspace: the panel's held section and both wait tools take their rows from it.
@@ -15560,11 +15564,10 @@ that only the jobs of the triggers naming them may reach through the egress prox
   different questions (one fetches a value, one says whether to go), they grow different bounds, and one
   merged list would make a resolver reachable as a gate and a gate reachable as a resolver. The duplication
   is the cheaper of the two mistakes.
-- **Why there is no `PI_WAIT_RESOLVER_ROOTS` twin.** `PI_SECRET_RESOLVER_ROOTS` exists to bound paths
-  arriving from the settings OVERLAY, which is not a reviewed artifact. A wait profile has no overlay half
-  to bound, and cannot: the pickup gate runs ABOVE the per-job settings read, so a profile can only ever be
-  declared in the environment, beside the forge tokens. A bound with nothing to bound would be theatre.
-  Declaring profiles from the panel is deferred, and the roots variable arrives with it if it ever does.
+- **The folders** (AMENDED 2026-12-25, #1362; this said there was no such variable, as no console could declare a profile).
+  `PI_SCRIPT_ROOTS` bounds the wait checks and the failure script together. `PI_SECRET_RESOLVER_ROOTS` stays its own: it bounds
+  paths arriving from the settings OVERLAY. A wait profile has no overlay half and cannot, since the pickup gate runs ABOVE the
+  per-job settings read: it is declared in the environment alone, by hand or by `env-set`.
 - **Invocation**: the worker spawns the named path with the job's **id-only target** as `argv[1]`
   (`run-history.mjs`'s `targetFor` shape — `owner/repo#12`, or `local:<basename>`), never a title, a body,
   or any payload text. `shell: false`, an argv array, stdin `ignore` so a check that prompts dies at once
@@ -17807,7 +17810,9 @@ this project never grows one.
   byte counters, and with no pipes the backgrounded-grandchild EOF hazard cannot arise (the listener is
   still `exit`). It runs on the HOST as the worker, with the worker's environment: this is not a weaker
   blast radius than `--env-setup`, it is the same one at a different time, and what bounds it is that
-  the operator named the script in a file only they can write.
+  the operator named the script in a file only they can write. AMENDED 2026-12-25 (#1362): or that a person chose it in a console
+  and it lies in a folder that file names (`PI_SCRIPT_ROOTS`, `DES-SCRIPT-ROOTS`); one that does not pass there is not spawned,
+  its detail is `unresolvable`, and `script_refused` is logged with the reason.
 - **The reason is shape-guarded at the spawn**, the single normalizing door: a value that is not a record reason
   token (`RECORD_REASON_RE`, `^[a-z0-9][a-z0-9-]{0,63}$`, the run record's own rule from the worker's leaf
   `record-reason.mjs`; AMENDED 2026-10-26, #737 PR 4a, where it was `^[a-z0-9-]{1,40}$`, which flattened a reason of
@@ -19329,7 +19334,11 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     worker from before the keys refuses the key as one it does not know, and nothing is written.
   - **The transport for a `local` key**: `hostTransport`'s `local` flag (`localKeyOp`, from the registry) sends an
     `env-set` or `env-unset` of a `local` key to the console's own setup child on its own host under the grant,
-    whatever the row says, and refuses it `key-local` on every other host before anything is asked. The overlay
+    whatever the row says, and refuses it `key-local` on every other host before anything is asked. AMENDED 2026-12-25 (#1362): a
+    `local` key that holds scripts (`PI_ON_FAILURE`, `PI_WAIT_PROFILES`; `scriptKeyOp`) is put to the machine over the queue
+    where the child does not serve it. The machine takes it only where its own `PI_SCRIPT_ROOTS` names folders, else it answers
+    `key-local`, as a worker from before this does; a script that does not pass is refused `script-outside`,
+    `script-not-runnable`, `script-writable` or `script-job-reach` (`DES-SCRIPT-ROOTS`). The overlay
     operations have no child operation: the console's own settings.json is its own `setting-set`'s to write.
 - **What it is**: one request and result contract for a host operation the console asks of a host's worker, carried
   two ways. On the console's own host it is `INT-CONSOLE-SETUP-HOST`'s fixed child, under its grant and bounds. On every
@@ -19509,7 +19518,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   type, the registry refuses; an `exact` key refuses nothing more. A rule across keys or files (a dollar window needs a
   per-job cap; the merge identity needs its installation and key) is the host's plan's own: it asks `loadConfig` of the
   whole environment the worker would start with (`INT-HOST-REQUESTS`).
-- **The classes** (112 `remote`, 41 `local`, 13 `never`):
+- **The classes** (112 `remote`, 42 `local`, 13 `never`):
   - `remote`: any host, through that host's worker (`env-set`, `env-unset`). Its restart is the worker's, the
     receiver's, or none.
   - `local`: the console's own host only, through its setup child (`setup-env-set`, `setup-env-unset`). A key that
@@ -19519,10 +19528,12 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `PI_WAIT_PROFILES`, `PI_ON_FAILURE`); the image every job runs with its credentials inside (`PI_JOB_IMAGE`) and the
     container every job's traffic goes through (`PI_EGRESS_PROXY`); the registry an update is offered from
     (`PI_UPDATES_REGISTRY`); the bounds that a bound widened from the surface it bounds would not be
-    (`PI_SECRET_RESOLVER_ROOTS`, `PI_DISPATCH_RUN_ROOTS`); and the keys only the console reads, from its own host's
+    (`PI_SECRET_RESOLVER_ROOTS`, `PI_DISPATCH_RUN_ROOTS`, `PI_SCRIPT_ROOTS`); and the keys only the console reads, from its own host's
     `.env` (`PI_ARTIFACTS_RENDER_HTML`, `PI_ARTIFACTS_SCRIPTS`, `PI_CONSOLE_IDLE_MINUTES`, `PI_CONSOLE_MAX_HOURS`,
     `PI_CONSOLE_MAX_STREAMS`). A console key's new value is judged with the console's other settings as its next start
     reads them (`consoleConfig`), so a change that would keep it from starting is refused before the child is asked.
+    AMENDED 2026-12-25 (#1362): `PI_WAIT_PROFILES` and `PI_ON_FAILURE` carry `scripts`, the paths a value names. They stay `local`,
+    and a machine whose `PI_SCRIPT_ROOTS` names folders takes them from any console, inside those folders alone.
   - `never`, each with its reason: `PI_CONSOLE_READ_ONLY` (a safety switch a browser must not lift); `VALKEY_URL` and
     `VALKEY_PASSWORD` (the way to the queue and its key, the trust boundary every request crosses); `PI_VALKEY_PORT` and
     `PI_VALKEY_SHARED` (where the queue listens, and other accounts reading it, decided on the host); `PI_VALKEY_LISTEN` (AMENDED
@@ -24567,6 +24578,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-11-05 (#695, doctor's words) | **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: the fix of `settings.unknown-keys` says 5.0.0 where it said issue #761's release, now that the release has its number. |
 | 2026-11-15 (#903) | NEW INT-HISTORY-READ-TRANSPORT and extension to INT-CONSOLE-STATE-API for authenticated paged history markup and bounded worker file reads over ephemeral pub/sub. INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: JSON shape and retention stand. INT-CONSOLE-EVENT-STREAM UNCHANGED, checked: the browser holds its historical panel and no archive reads enter the shared live data key. |
 | 2026-12-25 (#1604) | **`INT-MODEL-POOL-CHECK-JOB`, the merge gate's step job and the council's job AMENDED**: each waits in a pause window over everything; NEW key `pause:held:<job id>`, the window's end, kept 24 hours past it; `check-deadline` and `council-late` count from it. |
+| 2026-12-25 | Issue #1362, script folders. **AMENDED `INT-ENV-REGISTRY`** (`PI_SCRIPT_ROOTS`, `scripts` on two keys), **`INT-HOST-REQUESTS`** (the transport of those two, four reasons), **`INT-WAIT-PROFILES-CONTRACT`** and **`INT-ON-FAILURE-HOOK-CONTRACT`** (judged before each run). |
 
 | 2026-11-15 (#907) | INT-HISTORY-READ-TRANSPORT AMENDED: validated structured interval responses, role projection, source failures and idle-cursor eviction under pressure. Worker pub/sub shape, file/page limits, run-record format and retention UNCHANGED, checked. INT-RUN-HISTORY-FILE-CONTRACT and INT-CONSOLE-STATE-API UNCHANGED, checked. |
 | 2026-11-16 (#912) | INT-HISTORY-READ-TRANSPORT, INT-CONSOLE-STATE-API, INT-CONSOLE-EVENT-STREAM and INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: the timeline styling correction consumes the same metadata and live seed, changes no endpoint, record, cursor or retention behavior, and creates no persistent state. |

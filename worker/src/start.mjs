@@ -307,6 +307,7 @@ import { parseAllowlist } from "./egress-allowlist.mjs";
 import { mcpGrantsFor } from "./mcp-grants.mjs";
 import { jobTakesMcpToken, makeMcpCheck, reservedJobNames } from "./mcp-preflight.mjs";
 import { makeSecretsResolver, realExecutable } from "./secrets.mjs";
+import { makeScriptGate, scriptJobPaths } from "./script-roots.mjs";
 import { servableSecretProfiles } from "./secret-profiles.mjs";
 import { buildRecord, RUNNER_COMPLETED_REASONS, EXIT_OOM_KILLED, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, newerRecord, recordOfThisJob, recordReadable, RUNNER_POLICY_REASONS, sanitizeJobId, UNREADABLE_RECORD } from "./run-history.mjs";
 import { openRunSpent as makeRunSpent } from "./run-spent.mjs";
@@ -1491,6 +1492,9 @@ export async function startWorker(
 		}
 	};
 	const envelopeJobPathsNow = makeEnvelopeJobPaths(config);
+	// Issue #1362: the failure script and the wait checks are judged before each run where this machine names their folders.
+	const scriptPathsNow = () => scriptJobPaths(envelopeJobPathsNow(), config);
+	const scriptGate = (probe) => makeScriptGate({ roots: config.scriptRoots, jobPaths: scriptPathsNow, probe, log });
 	const envelope = { current: null, digest: null };
 	if (config.envelopeFile !== null && config.envelopeFile !== undefined) {
 		envelope.current = loadEnvelopeChecked(config, { projects: projects.current, limits: scopedLimits.current, maxCostMicros: envelopeCap(), jobPaths: envelopeJobPathsNow() }, { io: recording("envelope", config.envelopeFile) });
@@ -4423,7 +4427,7 @@ export async function startWorker(
 	const hookRuns = config.onFailure ? makeHookRunsPublisher({ redis, name: config.workerName, now, log }) : null;
 	if (hookRuns) extraClosers.push(hookRuns);
 	const onFailure = config.onFailure
-		? makeOnFailure({ command: config.onFailure, timeoutMs: config.onFailureTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: hookRuns.publish })
+		? makeOnFailure({ command: config.onFailure, timeoutMs: config.onFailureTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: hookRuns.publish, realExecutablePath: scriptGate(realExecutable) })
 		: null;
 	// Which POLICY reasons page the operator. Paid terminals only: worker-abort, runner-policy and every
 	// named runner reason cost a container and ended wrong. The runner's named reasons are SPREAD from
@@ -5302,7 +5306,7 @@ export async function startWorker(
 				const entry = (schedules.current ?? []).find((s) => s.schedulerId === triggerId) ?? offScheduleOf(config, triggerId, { fleet: config.workerNameDeclared });
 				return entry && !entry.unserved ? entry.data : null;
 			},
-			checkWait: makeWaitChecker({ profiles: config.waitProfiles, timeoutMs: config.waitCheckTimeoutMs, log }),
+			checkWait: makeWaitChecker({ profiles: config.waitProfiles, timeoutMs: config.waitCheckTimeoutMs, log, realExecutablePath: scriptGate(realExecutable) }),
 			isJobLive: async (id, queueName) => {
 				// The shared queue unless the caller names the queue the holder is on (a dated hold, issue #1126).
 				const held = await queueNamed(queueName).getJob(id);
@@ -5695,7 +5699,7 @@ export async function startWorker(
 			};
 			const hostRestart = makeWorkerRestart({ supervisor: worker.consumerSupervisor, workers: () => [worker, worker.hostWorker], atRest: () => worker.leftJobsRest?.(), stop: () => worker.stop(), log });
 			const hostReceiver = setupPlatform ? receiverOps({ serviceDeps, planService: async (argv, deps) => (await service()).planServiceSetup(argv, deps), runService: async (argv, deps) => (await service()).runService(argv, deps) }) : null;
-			const hostEnvFile = { dir: deployDir, fs: nodeFs, uid, platform: process.platform, processEnv: env, bootCheck: (next) => loadConfigFn(next) };
+			const hostEnvFile = { dir: deployDir, fs: nodeFs, uid, platform: process.platform, processEnv: env, bootCheck: (next) => loadConfigFn(next), jobPaths: scriptPathsNow };
 			const unitHere = async (which) => (await service()).serviceUnitState({ which, env });
 			// Issue #1361 (DES-MACHINE-LEAVES-NOTHING-UNREAD): what this machine is asked to do about itself, put together in
 			// machine-wiring.mjs from what is held here.

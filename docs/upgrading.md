@@ -649,6 +649,15 @@ automation's page and a run's page.
   `/api/outcomes` answer a signed-in session.
 - **`pi-dispatch backup` takes the portfolio manager's folder**, with the priorities you wrote.
 
+### A machine's scripts, from any console (#1362)
+
+Nothing changes until you set `PI_SCRIPT_ROOTS` in a machine's `.env`. With it, the machine's failure script and wait checks can be
+chosen from any console, and it runs them only from those folders ([how](multi-host.md#a-machines-own-scripts-from-any-console)).
+
+- **Once it is set, a script outside the folders does not run**, also one you set years ago. Run `pi-dispatch doctor` on the machine
+  after the change: it names each one that would not run.
+- **The machine's worker needs this release.** An earlier one still refuses the change from another console.
+
 ### Pause windows hold all paid work, and end on time when the clock changes
 
 - **A pause window for everything (`"scope": "*"`) now holds dispatchers** (#1586): their decisions and workflow steps wait

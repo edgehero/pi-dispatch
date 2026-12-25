@@ -57,6 +57,13 @@ export function configError(message) {
 export const CHAIN_DEPTH_MAX_DEFAULT = 1; // DES-JOB-OUTBOX-CHAINING; 0 = chaining kill-switch (fail-closed)
 export const CHAIN_MAX_PER_JOB_DEFAULT = 2; // INT-OUTBOX-CONTRACT: max request-<n>.json collected per parent
 
+/** Issue #1362: the folders this machine's own scripts may live in, each absolute, for the failure script's reason below. */
+export function scriptRootsOf(raw) {
+	const roots = delimitedList(raw);
+	for (const root of roots) if (!isAbsolute(root)) throw configError(`invalid PI_SCRIPT_ROOTS: ${JSON.stringify(root)} (want absolute folders)`);
+	return roots;
+}
+
 // The failure hook's command (issue #288). Unset/blank -> null (the feature is off). Set -> one
 // ABSOLUTE path, verbatim; a relative path refuses at boot, because resolving it against a service
 // manager's working directory would make the hook fire or vanish depending on who started the worker.
@@ -767,6 +774,9 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// "because a pointer that could widen the AI-run folder allowlist would be a second, unreviewed door",
 		// and a bound that can be widened from the surface it bounds is not a bound.
 		secretResolverRoots: delimitedList(env.PI_SECRET_RESOLVER_ROOTS),
+		// Issue #1362: the folders the failure script and the wait checks may live in (script-roots.mjs). [] = no bound, and neither can be
+		// chosen from another console. A relative folder refuses the boot, on the failure script's own reason.
+		scriptRoots: scriptRootsOf(env.PI_SCRIPT_ROOTS),
 		// Per-reference ceiling. Tighter than doctor's 30s on purpose: this runs before a paid container, is
 		// multiplied by the reference count, and holds a PI_CONCURRENCY slot while it waits.
 		secretResolveTimeoutMs: positiveInt(env, "PI_SECRET_RESOLVE_TIMEOUT_MS", 10000),

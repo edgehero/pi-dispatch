@@ -15337,6 +15337,32 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   cancel of a job no reachable worker owns says so instead of doing nothing; `dispatch_wait_cancel` is
   no longer the only door to a held job.
 
+## DES-SCRIPT-ROOTS
+
+**Issue #1362.** A machine's failure script (`PI_ON_FAILURE`) and its wait checks (`PI_WAIT_PROFILES`) run on the host as the
+worker's own account, outside every sandbox. Who names one runs a program there, so both were changed on that machine alone. With
+several machines that kept a browser from finishing the job on any other.
+
+- **The bound.** `PI_SCRIPT_ROOTS`, absolute folders, at most eight, in the machine's own `.env`. It is a `local` key: changed on
+  that machine alone, since a bound widened by what it bounds is none. Unset is as before, in every way: no other console may name a
+  script, and the worker judges nothing it did not judge.
+- **The judgement** (`judgeScript`, worker/src/script-roots.mjs), by the machine that runs it, never by the console that asks: the
+  script's REAL path lies in a named folder (a link out of it is outside); it is a regular file that can be run; the file and every
+  folder above it belong to the worker's account or root, take no write from group or others (a sticky folder above is safe, as
+  `/tmp` is), and the file has no second hard link; and it lies in no folder a job can write (the jobs, sandboxes, residents,
+  artifacts, logs and sessions dirs, every trigger's folder and skills dir, the run roots, the global pi dir). Where those folders
+  cannot be said, no script passes.
+- **When.** At the save (`planEnvChange`, whoever asks), and again before EACH run (`makeScriptGate`), which is what counts: a file
+  can be swapped after it was chosen. Between that look and the spawn stays the moment every path check has; who can use it can
+  already write as the worker's account, or as root.
+- **What a refusal does.** The failure script is not run and its detail is `unresolvable`; a wait check answers as a profile the
+  machine does not have, so the job is refused before it spends and is never let through. Both log `script_refused` with the reason
+  and no path. Doctor fails with the script and the way out, and says the folders are set (`scripts.folders`).
+- **Folders that leave out a script in use** are refused at the save (`script-outside`): the change would silence it.
+- **Not covered**: secret resolvers and bundles keep `PI_SECRET_RESOLVER_ROOTS` and stay this machine's alone, since they are handed
+  secrets. What a script does once it runs is its author's: the bound says which files may be named, not what they contain.
+- **Tests**: `worker/test/script-roots.test.mjs`, `admin/test/host-requests-client.test.mjs`.
+
 ## DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK
 
 - **Refusal and retry (2026-12-22).** An explicit OpenAI request denial uses the existing policy stop.
@@ -28935,6 +28961,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-11-05 (#800, #695, one release) | **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED** in the release rule: a first row of a version table must not be used until every host runs #761's release, where it said must not ship. `run.excludeExtensions` and `run.excludeExtensionTools` ship in 5.0.0 with #761. REJECTED, the two tags the rule asked for: the release between them reads `version` and less, so it loads a file that lost its stamp and runs wider, which is the residual this removes, and nothing makes a fleet stop at it. What stays is a 4.3.1 host on a half-upgraded fleet: the console refuses and names it, doctor warns, and a hand edit is not stopped. `packageCanary` already shipped on these terms. UNCHANGED, checked: `TRIGGERS_FILE_VERSION` at 2, `JOB_DATA_VERSION` at 3 and `DES-PER-TRIGGER-LOAD-EXCLUSIONS`: the versions and the console's check still guard a build from `main` between #761 and #800, and any later row. **`DES-RUN-PROGRESS` CORRECTED** in Residuals: a recovered run's synthetic results are read by their mark, in `RECOVERY_MARKS`, and were not counted as ordinary results since #645 settled their shape; the release's own issue named the sentence stale. |
 | 2026-11-15 (#903) | DES-OPERATOR-CONSOLE AMENDED: separate now from the displayed anchor, hold historical panels during live updates, reuse bounded SVG geometry with a complete page list, and localize timestamps in the browser. REJECTED: an unbounded SVG, treating the hot index as the archive, and applying today’s offset to history. DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED UNCHANGED, checked: the new transport retains no state. |
 | 2026-12-25 (#1604) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: the pickup's gate asks the windows over everything for the four purposes of `EVERYTHING_PURPOSES`, after their resolve and before a slot, and keeps the window's end with the job (`pause-marks.mjs`) for the clocks that start there. |
+| 2026-12-25 | Issue #1362, script folders. **NEW `DES-SCRIPT-ROOTS`**: `PI_SCRIPT_ROOTS`, how a machine judges its failure script and wait checks at the save and before each run, and what a refusal does. |
 
 | 2026-11-15 (#907) | DES-OPERATOR-CONSOLE AMENDED: locally bundled read-only vis timeline, text-only metadata rendering, bounded range cache and visual density drill-down, stable SSE/Back and per-instant offsets. Narrowly supersedes the rejected browser build step and general JSON rendering for this chart alone. DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED UNCHANGED, checked: no new persistent state. |
 | 2026-11-16 (#912) | DES-OPERATOR-CONSOLE AMENDED for the restored Pulse timeline styling, short-label layout and library-managed future background. Reject unchanged tokens as a sufficient visual-preservation claim. Bounded history loading, text-only projection, CSP, dependency pins, DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED are UNCHANGED, checked. |

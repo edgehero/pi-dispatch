@@ -846,6 +846,32 @@ queue whatever asks.
 The registry row also carries `restartNeeded`, the names of the `.env` keys this worker reads differently now from
 when it started (read every minute, file to file, names only), so Fleet can mark a host that still runs older settings.
 
+## A machine's own scripts, from any console
+
+Two settings name programs a machine runs outside every sandbox, as its worker's own account: the failure script
+(`PI_ON_FAILURE`, [notifications](notifications.md)) and the wait checks (`PI_WAIT_PROFILES`, [waiting for something](wait-for.md)).
+They are changed on that machine alone, until it says where its scripts live:
+
+```sh
+# .env, on the machine itself
+PI_SCRIPT_ROOTS=/opt/pi
+```
+
+After a restart of its worker a person can choose either from any console. The machine takes a script only when all of this holds:
+
+- its real path is inside one of the folders (a link that leads out of them does not count);
+- it is an executable file;
+- it and every folder above it belong to the worker's account or root, and nobody else can write to them;
+- no job can write where it lies: not in the jobs, sandbox, residents, artifacts, logs or sessions folders, and not in a
+  folder that a trigger or an agent's run uses.
+
+It looks when the change is saved and again before each run, so a script that somebody swaps later does not run. `doctor` names a
+script in use that would not run, and why. Several folders are separated by `:` (`;` on Windows), at most 8.
+
+- **Set it on the machine.** No other console can change `PI_SCRIPT_ROOTS`.
+- **Not set**: everything is as it was.
+- **Secret resolvers are not part of this.** They are handed secrets, so they keep `PI_SECRET_RESOLVER_ROOTS` and their own machine.
+
 ## Inspecting a host in the console
 
 Fleet and the System page link each host to `/fleet/host?name=<worker-name>`. Its live page shows the last published

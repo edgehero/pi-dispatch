@@ -43,7 +43,11 @@ export function settingReasonWords(reason, { host = "the host", key = "this key"
   const own = {
     "key-unknown": `${key} is not a setting this deployment knows, so nothing was asked.`,
     "key-never": `${key} is never changed from a browser: ${envKeyOf(key)?.reason ?? "it guards the console itself"}. Nothing was asked.`,
-    "key-local": `${key} is changed only on this console's own host, through its setup child: ${envKeyOf(key)?.reason ?? "it names something the host would read, run or mount"}. Nothing was asked of ${host}.`,
+    "key-local": envKeyOf(key)?.scripts ? `${host} takes no choice of its scripts from here: its own .env names no folders for them, or its worker is of an earlier release. Set PI_SCRIPT_ROOTS on ${host} first. Nothing was changed.` : `${key} is changed only on this console's own host, through its setup child: ${envKeyOf(key)?.reason ?? "it names something the host would read, run or mount"}. Nothing was asked of ${host}.`,
+    "script-outside": `That script's real path is in none of the folders ${host} names for its scripts (PI_SCRIPT_ROOTS). Nothing was changed.`,
+    "script-not-runnable": `${host} has no executable file there. Nothing was changed.`,
+    "script-writable": `Another account on ${host} can change that script, or a folder above it, so it is not run there. Nothing was changed.`,
+    "script-job-reach": `A job can write where that script lies on ${host}, so it is not run there. Nothing was changed.`,
     "key-secret": `${key} is a secret: its value is never shown or sent from this page, so nothing was asked.`,
     "invalid-value": `That is not a value ${key} takes${envKeyOf(key) ? `: ${envKeyOf(key).sentence.replace(/\.$/, "")}` : ""}. The value is not shown back, and nothing was asked.`,
     "settings-invalid": `${host}'s settings file does not load as it stands, so it is never written over. Doctor on ${host} names what to fix.`,
@@ -90,7 +94,8 @@ export function settingPlanLines(name, host, plan, { entry = null, widens = null
   const what = entry ? [entry.sentence] : [];
   const change = `Now: ${sideText(plan.before)}. After this: ${sideText(plan.after, { def: plan.after.set ? null : isEnv(name) ? "its default" : key in PERSON_KEY_LINES ? null : "the .env value" })}.`;
   const how = isEnv(name) ? restartLines(plan, host, entry) : PERSON_KEY_LINES[key]?.(host) ?? [`${host}'s worker applies it at the next job's start; nothing restarts.`];
-  return [title, ...what, change, ...how, ...(widens ? [`This widens what jobs may do: ${widens}.`] : [])];
+  const runs = entry?.scripts && plan.after.set ? [`${host}'s worker runs it outside every sandbox, as its own account. ${host} looked at it: it is in one of its folders for scripts, nobody else can change it, and no job can reach it. It looks again before each run.`] : [];
+  return [title, ...what, change, ...runs, ...how, ...(widens ? [`This widens what jobs may do: ${widens}.`] : [])];
 }
 
 function byOf(ctx) {
@@ -193,7 +198,7 @@ export const HOST_SETTING_ACTIONS = HOST_SETTING_ACTION_NAMES.map((name) => ({
       beforeDigest: got.digest,
       afterDigest: sha({ host: req.host, op, input: req.input }),
       summary: [...settingPlanLines(name, req.host, got.plan, { entry: req.entry, widens, op }), ...(isEnv(name) ? await envPausedCloseOf(ctx, req.host, got.plan.restart) : [])],
-      danger: widens !== null || interrupts,
+      danger: widens !== null || interrupts || (Boolean(req.entry?.scripts) && got.plan.after.set),
     };
   },
   async apply(entry, ctx) {

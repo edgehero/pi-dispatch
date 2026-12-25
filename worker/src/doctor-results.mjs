@@ -138,6 +138,8 @@ export const DOCTOR_SECTIONS = Object.freeze([
  * Issue #1359: `merge.identity`, whether this worker's merge identity loads (ok where it is set, a failure where the worker
  * refuses it), and `merge.identity-none`, where a GitHub merge grant is declared and no identity is set up: an automation's
  * Merging tab says each worker's answer by them (merge-doctor.mjs marks the line, doctor.mjs names it).
+ * Issue #1362: `scripts.folders`, where this machine names the folders of its own scripts (`PI_SCRIPT_ROOTS`), so a console knows
+ * that it takes a choice of one. Never a path.
  * No id names a forge's credentials, because no one check holds them: the `github` section alone prints about twenty
  * lines across its three auth sources, and the other forges print theirs under `forges`. A reader judges those by the
  * section part of their derived ids, which `DOCTOR_SECTIONS` pins.
@@ -168,6 +170,7 @@ export const NAMED_CHECK_IDS = Object.freeze([
 	"state.older",
 	"egress.proxy",
 	"provider.key",
+	"scripts.folders",
 	"watch.sources",
 	"models.key-read",
 	"merge.identity",

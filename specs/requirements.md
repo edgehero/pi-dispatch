@@ -1170,6 +1170,8 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   never change a job's outcome, all stdio ignored, exit code logged and published for display only (`INT-HOOK-RUNS-KEY`). Unset, the deployment is
   byte-identical to one where the feature does not exist. This project ships NO transport, ever; the
   operator wires ntfy, Slack or mail themselves in one line.
+- **AMENDED 2026-12-25 (#1362)**: a person may choose the command from any console once the machine names the folders its scripts
+  live in (`PI_SCRIPT_ROOTS`, `DES-SCRIPT-ROOTS`). It is then run only while the machine itself finds it safe.
 - **Why**: the cheap failures announce themselves (every pre-spend refusal comments) while the expensive
   ones -- the only ones that already cost a container and tokens -- were the silent ones, visible only in
   a worker log nothing tails. A hook with id-only argv is the entire notification feature; a transport
@@ -16356,6 +16358,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-25 | Issue #1362, script folders. **AMENDED `REQ-OPERATOR-FAILURE-NOTIFICATION`**: the command may be chosen from any console where the machine names the folders its scripts live in. |
 | 2026-12-25 (#1604) | **`REQ-SCOPED-PAUSE-WINDOWS` AMENDED**, the owner's decision: a window over everything also holds councils, merge reviews, question groupings and paid model checks; the six hours after which a review or a council is given up count from its end; a model check started inside it is refused. |
 | 2026-12-25 (#1308, the review of its pages) | **`REQ-RUN-OUTCOMES` AMENDED**: a narrowed number says that a run record is gone, a run without one is "not recorded", and an agent's page narrowed to a repository has no number. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "what became of the work": names with the numbers they stand beside, the rows of a run that asks, and the Timeline's word. **UNCHANGED, checked**: `REQ-MODEL-PROPOSALS-AND-CANARY` and `REQ-ZERO-TOUCH-RATE`. |
 | 2026-12-24 (#1308, #1361, what became of the work, on the pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "what became of the work": Outcomes under Runs, an ended run's Outcome, and what was delivered on Runs, Home and an automation's page, in place of the tiles that named #1308. **`REQ-RUN-OUTCOMES` AMENDED**: split by forge, a run that stopped to ask is not completed, and who reads what. |
