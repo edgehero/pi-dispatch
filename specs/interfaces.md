@@ -22501,14 +22501,17 @@ for 400 days from its last change (`PLAN_CREDIT_TTL_MS`), and `plan-credit/` in 
   that was lost then and comes back later never wins from it.
 - **Never less by itself.** One copy lost or restored older: the other counts and is written back. Both gone, a document of a newer
   release (`v`), one that is damaged, or one another host counts in: not known, and the credit is closed (`count-unknown`). Only the
-  operations that set a credit up or set its count make a first document. A clock set back stays in the cycle of the last change.
+  operations that set a credit up or set its count make a first document. A clock set back stays in the cycle of the last change, but a person's count is of the clock
+  as it is: a cycle that a clock once ahead made goes, and what is at work in it moves to the current one.
   Both copies restored from one backup would be the count of that day, so `pi-dispatch restore` writes `closed` `count-unknown` into the journal as it goes back
   (`worker/src/plan-credit-restored.mjs`), where Valkey went back too or no readable journal is on this host: of the later of the two copies, with
   an `epoch` as a person's count has, which no older copy in Valkey can pass. Such a count is not known to any reader, and only a person's count takes the
   word away: no setting, no refusal of the provider. Without Valkey going back the later of the backup's journal and the one here stays. A login of this
   host with a credit and a journal in neither gets one that says the same. A journal that cannot be written fails the restore. Residual: a backup put back by hand.
 - **Holds** are an attempt's own random id. Settling or releasing one a second time does nothing: `settled` has a mark of the last 256 that
-  are over, taken over ones too. A step that the client sent twice stands once. A worker's first look at a login's credit counts every hold it finds there as spent, whole, since the process that made them is gone.
+  are over, taken over ones too. A step that the client sent twice stands once. A settlement or release that fails is
+  kept in that process and written at the next look at the login's credit, its next reserve or a person's count, with what the attempt cost (its whole hold where that is
+  not known) and the moment it ended. A worker's first look at a login's credit counts every hold it finds there as spent, whole, since the process that made them is gone.
 - **A cycle's edge** (`creditCycle` `{ start, end, sure }`, `creditView`). `start` is 00:00 UTC of the day written, so that it is never after the provider's
   renewal, and `sure` the moment by which that has come: 48 hours (`CYCLE_EDGE_MS`) after the latest day the written one can mean. From `start` to `sure` the view's
   `spent` holds what the cycle before spent as well, `before` says how much that is, and `left` is less by it. A run that fits but for `before`

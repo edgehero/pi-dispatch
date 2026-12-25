@@ -91,7 +91,7 @@ export const statedEpoch = (doc, at) => Math.max((doc?.epoch ?? 0) + 1, Math.flo
 
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 const overlaps = (one, two) => one.start < two.end && two.start < one.end;
-/** Now, and never before the last change: a clock that was set back opens no cycle that was over, and none of its room. */
+/** Now, and never before the last change: a clock that was set back opens no cycle that was over, and none of its room. Only a person's count is of now. */
 const nowOf = (doc, at) => Math.max(at, doc.at);
 
 /**
@@ -152,9 +152,9 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 
 	/**
 	 * One change: `edit(doc, at)` answers `{ next, answer }`, `next` the `cycles`, `closed`, `host` and `epoch` to write, or null for none.
-	 * With `undo`, a journal that cannot be written takes the step in Valkey back: what is thrown then set nothing aside.
+	 * With `clock`, `at` is what the clock says and never a later moment that a copy has. With `undo`, a journal that cannot be written takes the step in Valkey back: what is thrown then set nothing aside.
 	 */
-	async function change(id, edit, { undo = false } = {}) {
+	async function change(id, edit, { undo = false, clock = false } = {}) {
 		return store.transaction(id, async (saved, write) => {
 			const journal = creditDocument(saved?.count ?? null, id);
 			const onDisk = async ({ next, base, text }) => {
@@ -171,7 +171,7 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 				// This very step stands there already: the client sent it again after an answer that was lost, and the second one did not match.
 				if (sent !== null && raw === sent.text) { await onDisk(sent); return sent.answer; }
 				const base = laterCopy(kept, journal);
-				const at = base === null ? now() : nowOf(base, now());
+				const at = base === null || clock ? now() : nowOf(base, now());
 				const got = edit(base, at);
 				if (got.next === null) return got.answer;
 				const cycles = got.next.cycles.filter((one) => Object.keys(one.holds).length > 0 || one.end > at - CYCLES_KEPT_MS).sort((a, b) => a.start - b.start);
@@ -188,6 +188,28 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 			}
 			throw Object.assign(new Error("the count of a plan's credit changed at every try"), { code: "plan-credit-busy" });
 		}, { replaceInvalid: true });
+	}
+
+	/**
+	 * What could not be written down of attempts that are over, by login: what each cost, or null where it gives all of it back. A hold that nobody
+	 * settles would count in every cycle after it, so each is written at the next look or change of that login. Only this process knows them; where
+	 * it goes first, the next one counts their holds whole (`takeOver`).
+	 */
+	const owed = new Map();
+	const orOwe = async (id, hold, step) => {
+		try { return await step(); } catch (error) {
+			if (!owed.has(id)) owed.set(id, new Map());
+			owed.get(id).set(hold, step);
+			throw error;
+		}
+	};
+	async function pay(id) {
+		for (const [hold, step] of [...owed.get(id) ?? []]) {
+			try { await step(); } catch { return; }
+			owed.get(id)?.delete(hold);
+			if (owed.get(id)?.size === 0) owed.delete(id);
+			log("plan_credit_settled_late", { connection: id });
+		}
 	}
 
 	const copied = (doc) => ({ host: doc.host, epoch: doc.epoch, closed: doc.closed, settled: [...doc.settled], cycles: doc.cycles.map((one) => ({ ...one, holds: { ...one.holds } })) });
@@ -212,6 +234,7 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 	return {
 		/** What stands now, for a look, or for the attempt `hold` that has some of it: `creditView`, or null where nobody knows or another machine counts. A Valkey that does not answer throws. */
 		async read(id, credit, { hold = null } = {}) {
+			await pay(id);
 			const doc = await documentOf(id);
 			return mine(doc) && !unknown(doc) ? { ...creditView(doc, credit, now(), { hold }), mark: doc.closed?.mark ?? null } : null;
 		},
@@ -231,20 +254,28 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 			cycleIn(next, credit, at).spent = spent;
 			return { next, answer: { made: true } };
 		}),
-		/** A person says what was spent this cycle. What runs at work set aside stays, and a credit that the provider or a restored backup closed is open again. */
-		set: (id, credit, spent) => change(id, (doc, at) => {
+		/**
+		 * A person says what was spent this cycle, by the clock as it is: one that was once ahead holds no cycle back any more (`nowOf`). What runs at work set aside stays, and a credit that
+		 * the provider or a restored backup closed is open again.
+		 */
+		set: async (id, credit, spent) => pay(id).then(() => change(id, (doc, at) => {
 			const next = { ...(doc === null ? { closed: null, settled: [], cycles: [] } : copied(doc)), host, epoch: statedEpoch(doc, at) };
 			if (next.closed !== null && next.closed.why !== "key-refused") next.closed = null;
 			const cycle = creditCycle(credit, at);
+			// Cycles that a clock once ahead of now made are not there yet: what is at work in one is of this one.
+			const ahead = next.cycles.filter((one) => one.start > at);
+			next.cycles = next.cycles.filter((one) => one.start <= at);
 			for (const one of next.cycles) { one.late = null; if (overlaps(one, cycle)) one.spent = 0; }
-			cycleIn(next, credit, at).spent = spent;
+			const current = cycleIn(next, credit, at);
+			current.spent = spent;
+			for (const one of ahead) Object.assign(current.holds, one.holds);
 			return { next, answer: { ok: true } };
-		}),
+		}, { clock: true })),
 		/**
 		 * Set `micros` aside for the attempt `hold`, or say why not: `{ ok: true, start, end }`, or `{ ok: false, why, until }`. `mark` is the
 		 * key's: another one than the provider refused opens the credit again.
 		 */
-		reserve: (id, credit, { hold, micros, mark = null }) => change(id, (kept, at) => {
+		reserve: async (id, credit, { hold, micros, mark = null }) => pay(id).then(() => change(id, (kept, at) => {
 			const no = (why, until = null) => ({ next: null, answer: { ok: false, why, until } });
 			if (!mine(kept)) return no("count-unknown");
 			const doc = kept.closed?.why === "key-refused" && mark !== null && kept.closed.mark !== mark ? { ...kept, closed: null } : kept;
@@ -261,13 +292,13 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 			const cycle = cycleIn(next, credit, at);
 			cycle.holds[hold] = micros;
 			return { next, answer: { ok: true, start: cycle.start, end: cycle.end } };
-		}, { undo: true }),
+		}, { undo: true })),
 		/**
 		 * The attempt `hold` is over and cost `micros`, in the cycle it was set aside in. Said again, or of one that was taken over as spent, it
 		 * changes nothing. A hold nobody marked is one a person's new count, after both copies were lost, does not know: what it cost is counted
-		 * all the same.
+		 * all the same. One that fails is written later (`owed`), with the moment it ended at.
 		 */
-		settle: (id, hold, micros, { start, end }) => change(id, (doc, at) => {
+		settle: (id, hold, micros, { start, end }) => { const ended = now(); return orOwe(id, hold, () => change(id, (doc, at) => {
 			// Neither copy is there: the credit is closed until a person says what was spent, which is this too.
 			if (doc === null) return { next: null, answer: { ok: false } };
 			const next = copied(doc);
@@ -275,17 +306,17 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 			if (cycle === undefined && next.settled.includes(settledMark(hold))) return { next: null, answer: { ok: true } };
 			cycle ??= next.cycles.find((one) => one.start === start && one.end === end);
 			if (cycle === undefined) next.cycles.push(cycle = { start, end, spent: 0, late: null, holds: {} });
-			spend(next, cycle, hold, micros, at);
+			spend(next, cycle, hold, micros, Math.min(at, ended));
 			return { next, answer: { ok: true } };
-		}),
+		})); },
 		/** Nothing of `hold` was spent, since its container never started: all of it back. */
-		release: (id, hold) => change(id, (doc) => {
+		release: (id, hold) => orOwe(id, hold, () => change(id, (doc) => {
 			const cycle = doc?.cycles.find((one) => Object.hasOwn(one.holds, hold));
 			if (cycle === undefined) return { next: null, answer: { ok: false } };
 			const next = copied(doc);
 			delete next.cycles.find((one) => Object.hasOwn(one.holds, hold)).holds[hold];
 			return { next, answer: { ok: true } };
-		}),
+		})),
 		/**
 		 * The provider said no: `provider-closed` until the next cycle, with what was counted when it did; `key-refused` until the setting
 		 * or the key itself changes, which `mark` tells apart (plan-credit-runtime.mjs `keyMark`); or `refused-for-now` for a while

@@ -409,6 +409,59 @@ it("a refusal that may pass closes for a quarter of an hour, twice as long at ea
 	assert.equal((await w.seen()).closed, null);
 });
 
+it("a settlement that could not be written down is written at the next look or reserve, as what the run cost and in the cycle it ended in, and once", async () => {
+	for (const next of ["look", "reserve", "count"]) {
+		const w = world();
+		await w.counter.setUp(w.id, CREDIT);
+		const [paid, whole, back] = [await w.take("paid", 3), await w.take("whole", 2), await w.take("back", 1)];
+		const { transaction } = w.store;
+		w.store.transaction = async () => { throw new Error("no space left"); };
+		await assert.rejects(w.cost("paid", 1.25, paid));
+		await assert.rejects(w.cost("whole", 2, whole));
+		await assert.rejects(w.counter.release(w.id, "back"));
+		assert.deepEqual(await w.seen(), { spent: 0, reserved: 6, left: 14, closed: null }, "still not: all of it stays set aside");
+		w.store.transaction = transaction;
+		void back;
+		w.clock.at = at("2027-02-15");
+		if (next === "look") await w.seen();
+		if (next === "reserve") assert.equal((await w.take("next", 20)).ok, true, "all of the new cycle");
+		if (next === "count") await w.counter.set(w.id, CREDIT, 0);
+		const { cycles } = await w.counter.kept(w.id);
+		assert.deepEqual([cycles[0].spent, cycles[0].late, Object.keys(cycles[0].holds)], [3.25 * M, null, []], next);
+		assert.equal((await w.seen()).spent, 0, "the run was over before this cycle began");
+		// Said again it changes nothing.
+		await w.cost("paid", 1.25, paid);
+		assert.equal((await w.counter.kept(w.id)).cycles[0].spent, 3.25 * M);
+	}
+	// A step that stood in Valkey and not on disk is no second one.
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT);
+	const got = await w.take("a", 3);
+	const { transaction } = w.store;
+	w.store.transaction = (id, edit, options) => transaction(id, (saved) => edit(saved, async () => { throw new Error("no space left"); }), options);
+	await assert.rejects(w.cost("a", 1, got));
+	w.store.transaction = transaction;
+	assert.deepEqual(await w.seen(), { spent: 1, reserved: 0, left: 19, closed: null });
+	assert.deepEqual(await w.seen(), { spent: 1, reserved: 0, left: 19, closed: null });
+});
+
+it("a clock that was once ahead gives no second amount by itself, and a person's count takes the clock as it is, for every cycle after it", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT, { spent: 20 * M });
+	const now = w.clock.at;
+	w.clock.at = at("2030-06-15");
+	await w.cost("a", 3, await w.take("a", 3));
+	const open = await w.take("open", 2);
+	for (const day of ["2027-01-16", "2027-02-20", "2029-02-20"]) { w.clock.at = at(day); assert.deepEqual(await w.seen(), { spent: 3, reserved: 2, left: 15, closed: null }, day); }
+	w.clock.at = now;
+	await w.counter.set(w.id, CREDIT, 5 * M);
+	assert.deepEqual(await w.seen(), { spent: 5, reserved: 2, left: 13, closed: null });
+	assert.equal((await w.counter.read(w.id, CREDIT)).end, at("2027-02-10"));
+	await w.cost("open", 2, open);
+	assert.deepEqual(await w.seen(), { spent: 7, reserved: 0, left: 13, closed: null }, "what was at work then is of now");
+	for (const day of ["2027-02-15", "2027-03-15", "2030-06-15"]) { w.clock.at = at(day); assert.deepEqual(await w.seen(), { spent: 0, reserved: 0, left: 20, closed: null }, day); await w.cost(day, 1, await w.take(day, 1)); }
+});
+
 it("when a pause is over one run tries first, and the others wait until it was taken, refused or is gone", async () => {
 	const w = world();
 	await w.counter.setUp(w.id, CREDIT);
