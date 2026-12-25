@@ -67,7 +67,7 @@ import { reconcileGated, reloadSchedules, removeSwitchedOff } from "./cron.mjs";
 import { makeGitHubAuth } from "./get-token.mjs";
 import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, checkDraftAnswerSource } from "./processor.mjs";
 import { consoleDraftOf } from "./console-answer.mjs";
-import { FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, HOST_WAIT_COMMENTS, RECOVERY_HOST_LOST_COMMENT, SUBSCRIPTION_LIMIT_AFTER_TOOLS } from "./comment-tables.mjs";
+import { FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, HOST_WAIT_COMMENTS, RECOVERY_HOST_LOST_COMMENT, ENDED_AFTER_TOOLS } from "./comment-tables.mjs";
 import { DISK_HOLD_REASON } from "./disk-guard.mjs";
 import { checkpointFloor } from "./disk-marks.mjs";
 import { makeDiskKeeping } from "./disk-keeping.mjs";
@@ -4439,7 +4439,7 @@ export async function startWorker(
 	// another recovery returns `failed`/`recovery-failed` (the processor posts its own sentence), so it reaches the
 	// completed listener and never the failed one: without this it would be a paid terminal that pages nobody.
 	// Issue #1592: and a job its subscription's limit ended after its tools ran, returned for the same reason.
-	const RETURNED_FAILURES = new Set(["recovery-failed", SUBSCRIPTION_LIMIT_AFTER_TOOLS]);
+	const RETURNED_FAILURES = new Set(["recovery-failed", ...ENDED_AFTER_TOOLS]);
 	const pagesAsReturnedFailure = (result) => Boolean(onFailure) && result?.outcome === "failed" && RETURNED_FAILURES.has(result.reason);
 	// The infra-terminal sentences (FAILED_COMMENT, FAILED_COMMENT_BY_REASON, issue #288) and the host-lost one
 	// (RECOVERY_HOST_LOST_COMMENT, issue #645) are module constants in comment-tables.mjs since issue #710, with why each is fixed.

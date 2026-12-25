@@ -1760,7 +1760,7 @@ worker and console before you do.
 | Valkey `dispatch:job-logins:<hash>`, `payers` | New: which runs were started on the credit. |
 | Valkey `dispatch:model-selection:v1:<hash>`, checkpoints and parked sessions of a random pool | The class of what pays has a new word, `credit`. An older worker does not know it and refuses that run. It never goes on with an API key or the plan instead. |
 | Valkey `dispatch:subscription-status:<host>`, `defer:job:<id>` | New `credit`: how a login's credit stands, and why it did not help a job that waits. An older console shows neither. |
-| Run records | New `planCredit`, a new word `plan-credit` for where the key came from, and the reason [`plan-credit-closed`](reasons.md#plan-credit-closed). Additive, no version. **An older console shows the money of such a run as paid.** |
+| Run records | New `planCredit`, a new word `plan-credit` for where the key came from, and the reasons [`plan-credit-closed`](reasons.md#plan-credit-closed) and [`plan-credit-after-tools`](reasons.md#plan-credit-after-tools). Additive, no version. **An older console shows the money of such a run as paid.** |
 | Host requests and audit log | New operations `auth-credit`, `auth-credit-stop` and `auth-credit-count`, in the audit log as `host-auth-credit` and so on. |
 | The job image | Nothing new is asked of it. The image has to hold a dollar limit (`costCap`), as for every job with `run.maxCostUsd`; one that does not is refused before it starts. |
 | Rolling back | Let runs on the credit end first. Run `pi-dispatch auth credit-stop` for each login, and take the keys out of `.env`. A run on the credit that still waits would be started on the plan by an older worker. |

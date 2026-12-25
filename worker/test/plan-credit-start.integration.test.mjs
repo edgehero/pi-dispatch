@@ -9,6 +9,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Redis } from "ioredis";
 import { creditOf } from "../src/plan-credit.mjs";
+import { loginPinKey } from "../src/login-pins.mjs";
 import { makeCreditSpend } from "../src/plan-credit-start.mjs";
 import { planCreditKey } from "../src/plan-credit-counter.mjs";
 import { M, SLOT, credited as creditedOn, ranFor } from "./helpers/credited-host.mjs";
@@ -32,6 +33,8 @@ const credited = (more = {}) => creditedOn({ valkey, used, ...more });
 const VARIABLE = { openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY" };
 /** A job of the marked automation, for the parts that are asked without a processor. */
 const markedJob = (w) => ({ kind: "github", repo: "org/repo", loginsRow: w.loginsRow, ...delivery() });
+/** The provider was too busy before any tool ran: the one end of a run on the credit after which it may be started again on it. */
+const overloaded = ranFor(0, 3, { code: 1, exitLineCode: 1, toolsStarted: false, replaySafe: true, providerFailure: { kind: "overloaded" } });
 const CYCLE = { start: Date.parse("2027-01-10"), end: Date.parse("2027-02-10") };
 
 for (const provider of ["openai", "anthropic"]) it(`a full ${provider} plan: the job runs on the credit's key, with no sign-in of the plan beside it, and is counted once`, async () => {
@@ -146,7 +149,7 @@ it("a run held to a credit that only a person opens ends after seven days of loo
 		["the count is lost", async (w) => { await valkey.del(planCreditKey(w.id)); fs.unlinkSync(join(w.dir, "plan-credit", `${w.id}.json`)); }, "count-unknown"],
 	]) {
 		const w = await credited();
-		await w.start({ container: async () => { throw new Error("the runtime went away"); }, attempts: 1 });
+		await w.start({ container: overloaded, attempts: 1 });
 		await act(w);
 		let out, data = {}, waited = 0;
 		for (let look = 0; look < 1_200; look++) {
@@ -162,7 +165,7 @@ it("a run held to a credit that only a person opens ends after seven days of loo
 		assert.deepEqual([out.end.name, out.end.reason, out.handed.length, waited], ["UnrecoverableError", "plan-credit-closed", 0, 4], name);
 	}
 	const w = await credited();
-	await w.start({ container: async () => { throw new Error("the runtime went away"); }, attempts: 1 });
+	await w.start({ container: overloaded, attempts: 1 });
 	const [entryNow] = [entry({ provider: "openai", planCredit: true, maxCostUsd: 3 })];
 	w.write([entry({ provider: "openai", maxCostUsd: 3 })]);
 	const held = await w.start({ container: ranFor(1), attemptsMade: 1, data: { loginSignInHeldMs: DAYS - 35 * 60_000, loginSignInLastMs: NOW } });
@@ -200,6 +203,51 @@ it("a run on the credit whose tools ran is not started again after any limit, an
 	const passing = await w.start({ container: ranFor(1, 3, { code: 1, exitLineCode: 1, toolsStarted: false, providerFailure: { kind: "rate-limited", resetAt: NOW + 60_000 } }), attempts: 1 });
 	assert.ok(passing.end instanceof Error);
 	assert.equal((await w.view()).closed, null);
+});
+
+it("a run on the credit that may have used its tools is never started again on it, whatever it failed of, and says why", async () => {
+	const failed = (more) => ranFor(1, 3, { code: 1, exitLineCode: 1, ...more });
+	for (const [name, container, ended] of [
+		["too busy, after its tools", failed({ toolsStarted: true, providerFailure: { kind: "overloaded" } }), "returned"],
+		["a timeout, after its tools", failed({ toolsStarted: true }), "returned"],
+		["an image that does not say", failed({ providerFailure: { kind: "overloaded" } }), "returned"],
+		["a line nobody signed", failed({ toolsStarted: false, exitAuth: "unverified" }), "returned"],
+		["an unknown exit", failed({ code: 139, toolsStarted: false }), "returned"],
+		["a container whose end was not seen", async () => { throw new Error("the runtime went away"); }, "thrown"],
+	]) {
+		const w = await credited();
+		const out = await w.start({ container, attempts: 1 });
+		if (ended === "returned") { assert.deepEqual([out.end?.outcome, out.end?.reason, out.said.length], ["failed", "plan-credit-after-tools", 1], JSON.stringify([name, out.end?.message ?? out.end, out.logs])); continue; }
+		const before = await w.view();
+		const again = await w.start({ container: ranFor(1), attemptsMade: 1 });
+		assert.deepEqual([again.end?.name, again.end?.reason, again.handed.length], ["UnrecoverableError", "plan-credit-after-tools", 0], JSON.stringify([name, again.end?.message, again.logs]));
+		assert.deepEqual(await w.view(), before, "nothing set aside for it");
+		// A person's Retry is a new start, still on the credit.
+		const retried = await w.start({ container: ranFor(1), attemptsMade: 1 });
+		assert.deepEqual([retried.end?.outcome, retried.handed[0]?.planCredit], ["completed", w.id], JSON.stringify([retried.end?.message, retried.logs]));
+	}
+	// Before any tool it is started again, on the credit.
+	const w = await credited();
+	const free = await w.start({ container: overloaded, attempts: 1 });
+	assert.ok(free.end instanceof Error);
+	assert.deepEqual((await w.start({ container: ranFor(1), attemptsMade: 1 })).handed.map((one) => one.planCredit), [w.id]);
+	// One that never started has no end to speak of.
+	const never = await credited();
+	await never.start({ container: boom, attempts: 1 });
+	assert.equal((await never.start({ container: ranFor(1), attemptsMade: 1 })).end?.outcome, "completed");
+});
+
+it("with `run.recover` a run on the credit that failed after its tools goes on from its checkpoint, also where nobody saw it end", async () => {
+	const run = { planCredit: true, maxCostUsd: 3, recover: true };
+	const pointer = { v: 1, host: "h", hostQueue: null, seq: 4, attempt: 1, at: 1, jobDir: "job-abc" };
+	const w = await credited({ run });
+	const asked = [];
+	const deps = { readCheckpointPointer: async () => pointer, enqueueRecovery: async ({ pointer: at, cause }) => { asked.push([at.seq, cause]); return { enqueued: true, n: 1 }; } };
+	w.redis.store.set(loginPinKey("gh-1"), JSON.stringify({ v: 1, runId: "gh-1", queuedAt: NOW, logins: { openai: w.id }, why: { openai: "default" }, chosen: {}, host: "h", payers: { openai: "credit" }, ran: true }));
+	const out = await w.start({ container: ranFor(1), attemptsMade: 1, data: { recover: true }, deps });
+	assert.deepEqual([out.end?.outcome, out.end?.reason, out.handed.length, asked, out.said], ["failed", "recovery-enqueued", 0, [[4, "infra"]], []], JSON.stringify([out.end?.message, out.logs]));
+	const none = await w.start({ container: ranFor(1), attemptsMade: 1, data: { recover: true }, deps: { ...deps, readCheckpointPointer: async () => null } });
+	assert.deepEqual([none.end?.reason, none.handed.length], ["plan-credit-after-tools", 0]);
 });
 
 it("a key the provider refuses closes the credit until the key is another one", async () => {
@@ -399,12 +447,12 @@ it("two jobs at once with room for one: one container starts, the other waits wi
 
 it("a later attempt of a run that began on the credit stays on it, though the plan has room again, and pays its limit anew", async () => {
 	const w = await credited();
-	const first = await w.start({ container: async () => { throw new Error("the runtime went away"); }, attempts: 1 });
+	const first = await w.start({ container: overloaded, attempts: 1 });
 	assert.equal(first.handed[0].planCredit, w.id);
 	w.clock.at += 6 * HOUR;
 	const second = await w.start({ container: ranFor(1), attemptsMade: 1 });
 	assert.deepEqual([second.end?.outcome, second.handed[0]?.planCredit, second.handed[0]?.subscriptionAuth], ["completed", w.id, undefined], JSON.stringify([second.end?.message, second.logs]));
-	assert.deepEqual(await w.view(), { spent: 4, reserved: 0, left: 16, closed: null });
+	assert.deepEqual(await w.view(), { spent: 1, reserved: 0, left: 19, closed: null });
 	// And one that began on the plan never goes to the credit, however full the plan is by then.
 	const plan = await credited({ full: false });
 	const began = await plan.start({ container: async () => { throw new Error("the runtime went away"); }, attempts: 1 });

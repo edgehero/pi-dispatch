@@ -1214,6 +1214,21 @@ reset; the Models page shows the reset when the provider gave one. Set `run.reco
 on from its last checkpoint by itself once the plan has room ([durable-runs.md](durable-runs.md)). See
 [subscription-auth.md](subscription-auth.md#a-limit-while-a-job-runs).
 
+### plan-credit-after-tools
+
+The job ran on [the API credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) and did not finish, and
+nothing shows that it had not used its tools yet. The credit is a fixed amount that is counted, and what the job did, a push or a
+comment, would be done twice. So it is not started again from the beginning, whatever it failed of: a busy provider, a lost network, a
+container that stopped or a worker that went away. It is started again only when the job image says that no tool ran. The issue is told:
+
+> Failed: this job ran on the included API credit of a subscription and did not finish, after it may have begun to work. It is
+> not started again from the beginning, which could do the same work twice and spend the credit twice. Partial work may exist.
+> Look at what it left, then run the job again.
+
+What to do: look at what the job left (its branch, its pull request, its comments) and at the job log for why it failed, then run it
+again. Set `run.recover` on the trigger, and such a job goes on from its last checkpoint by itself, still on the credit
+([durable-runs.md](durable-runs.md)).
+
 ### container-exit-unknown
 
 The job's container ended with an exit code the runner never uses, so the worker could not tell what happened. A

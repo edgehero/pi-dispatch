@@ -15014,8 +15014,9 @@ says so in its own words.
   back at no attempt, and every reserve given back.
 - **A run never changes what pays for it.** What it started on is written down before its first container (`INT-JOB-LOGINS-KEY`,
   `payers`). A later attempt, a recovery, a run that goes on after an answer or an approval and a job that resumes a conversation stay on
-  it. One held to a credit that only a person can open waits for seven days and ends as `plan-credit-closed`. A run on the credit whose
-  tools ran is not started again after any limit. A container that is proven never to have started leaves the choice open again.
+  it. One held to a credit that only a person can open waits for seven days and ends as `plan-credit-closed`. A run on the credit
+  that failed in any way is started again only where its image shows that no tool ran; else it goes on from its checkpoint (`run.recover`) or
+  ends as `plan-credit-after-tools`, also where its worker went away and nobody saw its end. A person's Retry starts it again. A container that is proven never to have started leaves the choice open again.
 - **A copy is not the automation's.** A chained child and a fork choose their logins and what pays anew, whatever their parent or source run was
   paid with. The mark of the trigger they still name is not theirs, so only a credit for every automation pays for them. The same for a forge
   job without its row's digest, which an older receiver queued: its automation may be gone and a neighbour marked.

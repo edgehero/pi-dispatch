@@ -38,7 +38,8 @@ const over = (under, map) => ({ ...under, ...(map ?? {}) });
  * decided it; `own` where that is this very job, `from` the other run it is, `parked` where a conversation says so, `host` the machine
  * that wrote it, `moved` what the list of next logins took it from while no container was asked for. `payers` what is decided of who
  * pays at each login, its plan or its credit (issue #1606): nothing for new work, and for a run that goes on what that run used, which
- * is the plan for every provider where its pin does not say or a release before pins ran it. `goesOnWith` in place of
+ * is the plan for every provider where its pin does not say or a release before pins ran it. `ran` that a container of this very job was
+ * asked for on a credit and may have used its tools. `goesOnWith` in place of
  * `sourceOf`, null for new work, for a job whose conversation is known now (`makeSettleLogins`): its own pin is not asked then.
  *
  * `listsOf(host)` the lists of next logins of a machine, `{ provider: [id] }`, none where it says nothing, null where that cannot be read.
@@ -62,7 +63,7 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 	async function sourceOfLogins(job, { project = null, priorRecord = null, goesOnWith } = {}) {
 		const own = goesOnWith === undefined ? await pinOf(job.id, { queuedAt: job.timestamp }) : null;
 		if (own?.newer || own?.refused) return own;
-		if (own && own.moved === null) return held(own, { own: true });
+		if (own && own.moved === null) return held(own, { own: true, ran: own.ran === true });
 		// The attempt before this one says it ran on a login, and what holds this one to it is gone.
 		if (own === null && Array.isArray(priorRecord?.logins) && priorRecord.logins.length > 0) return { refused: "login-pin-missing" };
 		const decided = await decide(job, { project, goesOnWith });
@@ -180,7 +181,7 @@ export function makeSettleLogins({ redis, loginsOf, host = null }) {
 }
 
 /** The pin of `job` on what its pickup decided. */
-export const pinOfSource = (job, source, host = null, { moved = null } = {}) => ({ runId: job.id, queuedAt: job.timestamp, logins: source.logins, why: source.why ?? {}, chosen: source.chosen ?? {}, host, moved, ...(source.payers === undefined || source.payers === null ? {} : { payers: source.payers }) });
+export const pinOfSource = (job, source, host = null, { moved = null } = {}) => ({ runId: job.id, queuedAt: job.timestamp, logins: source.logins, why: source.why ?? {}, chosen: source.chosen ?? {}, host, moved, ...(source.payers === undefined || source.payers === null ? {} : { payers: source.payers }), ...(source.ran === true ? { ran: true } : {}) });
 
 /** The providers whose login a list of next logins chose, by who chose each: what `withLogins` holds inside its plan. */
 export const nextOnes = (source) => Object.entries(source?.why ?? {}).filter(([provider, why]) => why === "next" && typeof source.logins?.[provider] === "string").map(([provider]) => provider);

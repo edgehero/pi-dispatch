@@ -67,7 +67,7 @@ import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { githubFailureFields } from "./octokit-log.mjs";
 // The forge-comment tables (issue #710): every fixed sentence this file posts, in one leaf the reason catalog can import
 // without the job path. Re-exported below under the names they always had here.
-import { AUTOMATION_OFF_TODO_COMMENT, COUNCIL_UNCAPPED_COMMENTS, FAILED_COMMENT_BY_REASON, QUESTION_ANSWERED_PAUSED_COMMENT, QUESTION_COMMENTS, SUBSCRIPTION_LIMIT_AFTER_TOOLS, questionOpenComment } from "./comment-tables.mjs";
+import { AUTOMATION_OFF_TODO_COMMENT, COUNCIL_UNCAPPED_COMMENTS, FAILED_COMMENT_BY_REASON, QUESTION_ANSWERED_PAUSED_COMMENT, PLAN_CREDIT_AFTER_TOOLS, QUESTION_COMMENTS, ENDED_AFTER_TOOLS, SUBSCRIPTION_LIMIT_AFTER_TOOLS, questionOpenComment } from "./comment-tables.mjs";
 import { answersOnly, askModeOf, isAnswerCandidate, phrasedReply, readQuestionHandoff, savedAnswerQuestion } from "./question-runtime.mjs";
 import { isTodo, todoTrailComment } from "./question-todo.mjs";
 import { readApprovalHandoff } from "./request-fields.mjs";
@@ -700,7 +700,7 @@ async function runJobInner(job, deps) {
 		}
 		// Issue #1592: this failure is returned, so the failed listener, which closes a failed job's claim, never sees it. Its own
 		// reason stands whatever the close answers.
-		if (approval?.request && result?.reason === SUBSCRIPTION_LIMIT_AFTER_TOOLS) {
+		if (approval?.request && ENDED_AFTER_TOOLS.includes(result?.reason)) {
 			const closed = await Promise.resolve(deps.approvalRuntime.finish({ requestId: approval.request.requestId, jobId: deps.approvalJobId })).catch(() => null);
 			if (!closed?.ok) deps.log?.("approval_terminal_finish_failed", { jobId: deps.approvalJobId, reason: "approval-finish-unavailable" });
 		}
@@ -4062,8 +4062,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Issue #1592: a subscription's limit met after the tools ran ENDS the job, returned like the recovery's failure and for its
 		// reason: a throw would start it again from the beginning, and what its tools did (a push, a comment, a deployment)
 		// would be done twice. `limitAfterTools` is index.mjs's own reading of the limit, never a field of the container's.
+		// Issue #1606: on the credit that comes with a plan, after any failure and not a limit alone, unless the image shows that no tool ran.
 		const notQueued = async (err) => {
-			const ended = isRecovery ? "recovery-failed" : deps.limitAfterTools?.() === true ? SUBSCRIPTION_LIMIT_AFTER_TOOLS : null;
+			const ended = neverStartedExit ? null : isRecovery ? "recovery-failed" : deps.limitAfterTools?.() === true ? SUBSCRIPTION_LIMIT_AFTER_TOOLS : deps.creditAfterTools?.() === true ? PLAN_CREDIT_AFTER_TOOLS : null;
 			if (ended === null) throw err;
 			await comment(job, isRecovery ? RECOVERY_COMMENTS[ended] : FAILED_COMMENT_BY_REASON[ended]);
 			return { outcome: "failed", reason: ended, exitCode: code, turns, tokens, usage: usage ?? null, provider: job.provider ?? null, model: job.model ?? null, session: mergeSession(prepared, session), budgetReserved: true, ...(dollars ? { dollars } : {}), ...(resources ? { resources } : {}), ...(progress ? { progress } : {}) };

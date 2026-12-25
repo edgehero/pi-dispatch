@@ -227,7 +227,8 @@ with a limit of their own.
 4. The credit: that of the job's own login, then that of the others in the order of the list.
 
 **A run keeps what pays for it.** A run that started on the credit goes on with it alone, also in a later attempt or after an approval, and
-one that started on the plan never moves to the credit. A run that already used its tools when a limit came is not started again.
+one that started on the plan never moves to the credit. A run on the credit that fails after it may have used its tools is not started again, whatever it failed of
+([`plan-credit-after-tools`](reasons.md#plan-credit-after-tools)): with `run.recover` it goes on from its last checkpoint, else it ends.
 
 **How it is counted.** The job's whole limit is set aside before its container starts. After the run, what it did not use comes back. Where
 the cost of a run cannot be read, its whole limit counts as spent, so the count can be too high and is meant to be. The count is kept in
