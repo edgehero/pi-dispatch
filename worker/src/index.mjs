@@ -591,7 +591,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 	// The job lifecycle feed (issue #1136, `lifecycle-feed.mjs`), when the wiring hands one in: `deferTo` writes every
 	// deferral's line, the pickup below the first-pickup `admitted` and every attempt's `started`. It never throws.
 	const lifecycleFeed = deps?.lifecycleFeed ?? null;
-	const { deferTo, noteRetry } = makeDeferTo({ redis, DelayedError, now, hostName, release, log: (event, fields) => deps?.log?.(event, fields), feed: lifecycleFeed });
+	const { deferTo, putBack, noteRetry } = makeDeferTo({ redis, DelayedError, now, hostName, release, log: (event, fields) => deps?.log?.(event, fields), feed: lifecycleFeed });
 	/**
 	 * Issue #1501: a job that only answers a question (`answersOnly`), through the processor's question step alone, with what
 	 * the pickup hands that step: its queue id, when it was queued, its queue, Valkey, when the answer came and the attempt's
@@ -3493,7 +3493,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				throw error;
 			}
 			// Issue #1604: a pause window over everything held the review, so its deadline is that much later, and this look with it.
-			if (Number.isSafeInteger(answer?.lookAgainAt)) await deferTo(job, token, answer.lookAgainAt, "pause-window", {});
+			if (Number.isSafeInteger(answer?.lookAgainAt)) await putBack(job, token, answer.lookAgainAt);
 			return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
 		}
 		// Issue #1308: one look at what became of a run's work, as deterministic and as free as the gate's step above. Its last

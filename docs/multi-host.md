@@ -871,6 +871,9 @@ It looks when the change is saved and again before each run, so a script that so
 script in use that would not run, and why. Several folders are separated by `:` (`;` on Windows), at most 8.
 
 - **Set it on the machine.** No other console can change `PI_SCRIPT_ROOTS`.
+- **Give the scripts a folder of their own**, one that no job has ever worked in. A job whose folder holds the scripts, or lies among
+  them, is refused before it starts (`local-folder-holds-scripts`): with `PI_SCRIPT_ROOTS=/srv/scripts`, one on `/srv` too. `doctor` counts
+  the automations' folders this is so for.
 - **Not set**: everything is as it was.
 - **Secret resolvers are not part of this.** They are handed secrets, so they keep `PI_SECRET_RESOLVER_ROOTS` and their own machine.
 

@@ -63,7 +63,7 @@ test("an entry that merges, approves, deploys or deletes is refused, as is one w
 });
 
 test("what no integration offers is told by its words, whatever their case", () => {
-	for (const tool of ["merge_pr", "mergePr", "MERGE_PR", "DELETE_ISSUE", "closeAndMERGE", "PRMerge", "auto-approve", "HTTPDelete"]) assert.equal(neverOffered(tool), true, tool);
+	for (const tool of ["merge_pr", "mergePr", "MERGE_PR", "DELETE_ISSUE", "closeAndMERGE", "PRMerge", "auto-approve", "HTTPDelete", "automerge", "undeploy", "unpublish_page"]) assert.equal(neverOffered(tool), true, tool);
 	for (const tool of ["search_issues", "list_merged", "getEmergency", "submerge"]) assert.equal(neverOffered(tool), tool === "list_merged", tool);
 });
 

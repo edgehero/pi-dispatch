@@ -128,6 +128,8 @@ function failureOf(outcome) {
  *   - `deferTo(job, token, untilMs, why, extra)`: the one deferral. Writes the reason, then `job.moveToDelayed(untilMs,
  *     token)`, then throws BullMQ's `DelayedError`, the throw by which BullMQ learns the job was deferred. NEVER
  *     returns. A rejected move removes this write's record and is rethrown unchanged.
+ *   - `putBack(job, token, untilMs)`: a look of the worker's own (a merge review's deadline) back to its delay, with no
+ *     record: nobody's job waits, so no waiting list names a reason. Throws `DelayedError` as `deferTo` does.
  *   - `noteRetry(job, { project })`: before an infrastructure retry's throw, the `retry` record, when BullMQ will
  *     delay the retry by a known amount (`retryDelayOf`). Never throws.
  *
@@ -234,5 +236,11 @@ export function makeDeferTo({ redis, DelayedError, now = () => Date.now(), hostN
 		}
 	};
 
-	return { writeReason, deferTo, noteRetry };
+	/** A look of the worker's own that goes back to the delay it was queued with (issue #1604): no job of a person's waits, so no reason is written. */
+	const putBack = async (job, token, untilMs) => {
+		await job.moveToDelayed(untilMs, token);
+		throw new DelayedError();
+	};
+
+	return { writeReason, deferTo, putBack, noteRetry };
 }

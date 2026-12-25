@@ -124,6 +124,33 @@ test("what a job reads is what the alert says, without what looks like a secret;
 	assert.doesNotMatch(JSON.stringify(r.ingested), /ghp_|jane@|shared-watch-secret/);
 });
 
+test("a secret an alert spells out is taken out whole, before the text is cut, and never costs the alert", async () => {
+	const cfg = { watchSources: SOURCES, watchTriggers: [rule("alerts", ["service"])] };
+	const samples = async (annotations, labels = {}) => { const r = receiver({ cfg }); const got = await r.send("alerts", group([alert(1, { annotations, labels: { service: "svc-1", ...labels } })]), bearer()); assert.deepEqual([got.body.alerts.taken, got.body.alerts.invalid], [1, 0]); return r.ingested[0].finding; };
+	const said = await samples({ a: '{"password":"hunter2","ok":1}', b: 'password: "my hunter2 pass" then', c: "Cookie: session=hunter2; other=hunter2", d: "Authorization: Basic aHVudGVyMg==", e: "no secret here" });
+	assert.doesNotMatch(JSON.stringify(said), /hunter2|aHVudGVyMg/);
+	assert.match(said.samples.join("\n"), /then[\s\S]*e: no secret here/);
+	const token = `ghp_${"a1B2c3D4e5F6".repeat(3)}`;
+	const long = await samples({ a: `${"x ".repeat(1010)}${token}`, b: "token=a ".repeat(255) });
+	assert.doesNotMatch(JSON.stringify(long), /ghp_/, "a token across the end leaves no part");
+	assert.ok(long.samples.every((s) => Buffer.byteLength(s) <= 2048));
+	assert.deepEqual((await samples({}, { password: "hunter2", zone: "a" })).fields, { service: "svc-1", zone: "a" }, "a label that names a secret is no field");
+	const named = receiver({ cfg: { ...cfg, watchTriggers: [rule("alerts", ["service", "secret"])] } });
+	await named.send("alerts", group([alert(1, { labels: { service: "s", secret: "web-tls" } })]), bearer());
+	assert.equal(named.ingested[0].finding.fields.secret, "web-tls", "a rule that asks for one gets it: here it is a certificate's name");
+	// Text a stranger can choose is read in bounded time, on the thread that answers every forge.
+	const at = performance.now();
+	const r = receiver({ cfg });
+	await r.send("alerts", group(Array.from({ length: 60 }, (_, i) => alert(i, { annotations: Object.fromEntries(Array.from({ length: 8 }, (_, n) => [`n${n}`, ["token".repeat(400), "password ".repeat(220), "a-".repeat(1000)][n % 3]])) }))), bearer());
+	assert.ok(performance.now() - at < 3000, "480 hostile lines");
+});
+
+test("Alertmanager says again what goes on; an alert of Sentry's that comes again is a replay", async () => {
+	const r = receiver();
+	await r.send("alerts", group([alert(1)]), bearer()); await r.send("errors", SENTRY, sentrySigned);
+	assert.deepEqual(r.ingested.map((i) => i.repeats), [true, false]);
+});
+
 test("a body that is not the vendor's is a 400, and one above a collector's 64 KiB is read for a vendor", async () => {
 	const r = receiver();
 	for (const body of ["{bad", "[]", JSON.stringify({ alerts: "x" })]) assert.equal((await r.send("alerts", body, bearer())).status, 400, body);

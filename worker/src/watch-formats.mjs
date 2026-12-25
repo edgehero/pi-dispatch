@@ -20,45 +20,49 @@ import { WATCH_ALERTS_MAX, WATCH_SEVERITIES } from "./watch-contract.mjs";
 const FIELD_RE = /^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/;
 const RESERVED = new Set(["__proto__", "prototype", "constructor"]);
 const FIELDS_MAX = 32;
-const VALUE_BYTES = 256;
+export const VALUE_BYTES = 256;
 const SAMPLES_MAX = 8;
-const SAMPLE_BYTES = 2048;
+export const SAMPLE_BYTES = 2048;
 /** The words the two vendors and their users write for a severity, as the five a finding has. */
 const SEVERITY_WORDS = Object.freeze({
 	fatal: "critical", page: "critical", emergency: "critical", high: "error", err: "error", major: "error",
 	warn: "warning", medium: "warning", minor: "warning", low: "info", notice: "info", none: "info", informational: "info", sample: "info",
 });
 
+/** A label whose name says its value is one: kept only where a rule names it (`secret` may be a certificate's name). */
+const SECRET_NAME_RE = /(?:password|passwd|token|secret|api[-_]?key|credential)/i;
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const digest = (...parts) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 const usableName = (name) => FIELD_RE.test(name) && !name.split(".").some((part) => RESERVED.has(part));
 
 /** `text` within `max` UTF-8 bytes, never through the middle of a character. */
-function cut(text, max) {
+export function cutBytes(text, max) {
 	if (Buffer.byteLength(text, "utf8") <= max) return text;
 	const bytes = Buffer.from(text, "utf8");
 	let end = max;
 	while (end > 0 && (bytes[end] & 0xc0) === 0x80) end--;
 	return bytes.subarray(0, end).toString("utf8");
 }
+/** `text` without its secrets, then cut: the other way round a token that stands across the end keeps a part no shape knows. */
+const shortened = (text, max, redact) => cutBytes(redact(cutBytes(text, max * 4)), max);
 /** A label's value as a field takes it, or null for one with nothing to say. */
-function fieldValue(value) {
+function fieldValue(value, redact) {
 	if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") return null;
-	const text = cut(String(value).replace(/[\u0000-\u001f]+/g, " ").trim(), VALUE_BYTES);
+	const text = shortened(String(value).replace(/[\u0000-\u001f]+/g, " ").trim(), VALUE_BYTES, redact);
 	return text === "" ? null : text;
 }
 /** The first `FIELDS_MAX` usable pairs, `first` before the rest in name order, so two deliveries of one alert read alike. */
-function fieldsOf(pairs, first = []) {
+function fieldsOf(pairs, first, redact) {
 	const usable = new Map();
 	for (const [name, value] of pairs) {
 		if (typeof name !== "string" || !usableName(name)) continue;
-		const text = fieldValue(value);
+		const text = fieldValue(value, redact);
 		if (text !== null) usable.set(name, text);
 	}
 	const names = [...first.filter((name) => usable.has(name)), ...[...usable.keys()].filter((name) => !first.includes(name)).sort()];
 	return Object.fromEntries(names.slice(0, FIELDS_MAX).map((name) => [name, usable.get(name)]));
 }
-const samplesOf = (lines) => lines.filter((line) => typeof line === "string" && line.trim() !== "").slice(0, SAMPLES_MAX).map((line) => cut(line, SAMPLE_BYTES));
+const samplesOf = (lines, redact) => lines.filter((line) => typeof line === "string" && line.trim() !== "").slice(0, SAMPLES_MAX).map((line) => shortened(line, SAMPLE_BYTES, redact));
 
 /** A finding's severity for a vendor's word: a word nobody here knows, and none at all, is a warning. */
 export function severityOf(word) {
@@ -73,7 +77,7 @@ function seenAt(text, now) {
 	return new Date(Number.isFinite(at) && at > 0 && at <= now ? at : now).toISOString();
 }
 
-function alertmanager(body, source, now) {
+function alertmanager(body, source, now, named, redact) {
 	if (!Array.isArray(body.alerts)) return null;
 	const said = { findings: [], resolved: 0, over: 0, invalid: 0 };
 	const severityLabel = source.severityLabel ?? "severity";
@@ -88,12 +92,12 @@ function alertmanager(body, source, now) {
 		said.findings.push({
 			delivery: digest("alertmanager", mark, alert.startsAt),
 			finding: {
-				fields: fieldsOf(labels, ["alertname"]),
+				fields: fieldsOf(labels.filter(([name]) => named.includes(name) || !SECRET_NAME_RE.test(name)), ["alertname"], redact),
 				severity: severityOf(alert.labels[severityLabel]),
 				count: 1,
 				firstSeen: seenAt(alert.startsAt, now),
 				lastSeen: new Date(now).toISOString(),
-				samples: samplesOf(notes.filter(([, value]) => typeof value === "string" && value.trim() !== "").map(([name, value]) => `${name}: ${value}`)),
+				samples: samplesOf(notes.filter(([, value]) => typeof value === "string" && value.trim() !== "").map(([name, value]) => `${name}: ${value}`), redact),
 			},
 		});
 	}
@@ -108,7 +112,7 @@ function sentryProject(event) {
 	return named ?? event.project;
 }
 
-function sentry(body, _source, now, named) {
+function sentry(body, source, now, named, redact) {
 	const event = plain(body.data) ? body.data.event : undefined;
 	// Sentry signs and sends more than alerts (an installation, a comment, an issue's change). None of them is a finding, and an
 	// error would make Sentry switch the webhook off, so each is taken and does nothing.
@@ -124,12 +128,12 @@ function sentry(body, _source, now, named) {
 		findings: [{
 			delivery: digest("sentry", event.event_id, rule),
 			finding: {
-				fields: fieldsOf([...tags.filter(([name]) => named.includes(name)), ...own.filter(([, value]) => value !== undefined && value !== null)], own.map(([name]) => name)),
+				fields: fieldsOf([...tags.filter(([name]) => named.includes(name)), ...own.filter(([, value]) => value !== undefined && value !== null)], own.map(([name]) => name), redact),
 				severity: severityOf(event.level),
 				count: 1,
 				firstSeen: seenAt(event.datetime, now),
 				lastSeen: new Date(now).toISOString(),
-				samples: samplesOf([event.title, event.culprit, event.message, typeof event.web_url === "string" ? event.web_url : null]),
+				samples: samplesOf([event.title, event.culprit, event.message, typeof event.web_url === "string" ? event.web_url : null], redact),
 			},
 		}],
 	};
@@ -140,8 +144,9 @@ const READERS = Object.freeze({ alertmanager, sentry });
 /**
  * A vendor's delivery as findings: `{ findings: [{ delivery, finding }], resolved, over, invalid, ignored? }`, or null for a body
  * that is not that vendor's. `delivery` is what the store knows each alert by, `named` the fields the source's rules match or tell apart by.
+ * `redact` takes a secret out of a text before it is cut.
  */
-export function readVendorAlerts(source, body, now = Date.now(), named = []) {
+export function readVendorAlerts(source, body, now = Date.now(), named = [], redact = (text) => text) {
 	if (!plain(body) || !Object.hasOwn(READERS, source.format ?? "")) return null;
-	return READERS[source.format](body, source, now, named);
+	return READERS[source.format](body, source, now, named, redact);
 }

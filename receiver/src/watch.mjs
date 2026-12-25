@@ -7,8 +7,10 @@ import { respond } from "@edgehero/pi-dispatch/http-body";
 
 export { ingestWatchFinding };
 
-/** A word that names a secret, and what is written after it. */
-const NAMED_SECRET = /([\w.-]*(?:password|passwd|token|secret|api[-_]?key|credential)[\w.-]*\s*[:=]\s*)\S+/gi;
+/** A word that names a secret, and what is written after it. Every run is bounded: what an alert says can be anybody's text, read on the one thread that answers every forge. */
+const NAMED_SECRET = /((?:password|passwd|token|secret|api[-_]?key|credential)[\w.-]{0,40}\\?["']?\s{0,4}[:=]\s{0,4})(?:"[^"\r\n]{0,1024}"|'[^'\r\n]{0,1024}'|\S{1,2048})/gi;
+/** A cookie or an authorization, whose whole line is the value. */
+const COOKIE = /(\b(?:cookie|authorization)["']?\s{0,4}[:=]\s{0,4})[^\r\n]{1,4096}/gi;
 
 /**
  * A vendor's delivery (issue #1323): each alert as a finding of its own, through the one admission above. An alert that cannot be
@@ -18,15 +20,17 @@ const NAMED_SECRET = /([\w.-]*(?:password|passwd|token|secret|api[-_]?key|creden
 async function ingestVendorDelivery({ source, declared, body, now, log, secret, ...rest }) {
 	// What the alert says is what a job needs to look into it, so it is kept without what looks like a secret. A collector's own sample is not.
 	const known = makeRedactor({ values: [secret].filter(Boolean) });
-	const redact = (text) => known(text).replace(NAMED_SECRET, "$1[redacted]");
+	const redact = (text) => known(text).replace(NAMED_SECRET, "$1[redacted]").replace(COOKIE, "$1[redacted]");
 	const rules = (rest.cfg.watchTriggers ?? rest.cfg.triggers?.watch ?? []).map((entry) => entry.on ?? entry).filter((on) => on.source === source);
-	const read = readVendorAlerts(declared, body, now(), rules.flatMap((on) => [...Object.keys(on.match?.labels ?? {}), ...(on.fingerprint ?? [])]));
+	const read = readVendorAlerts(declared, body, now(), rules.flatMap((on) => [...Object.keys(on.match?.labels ?? {}), ...(on.fingerprint ?? [])]), redact);
 	if (read === null) return null;
 	if (read.ignored) return { status: "ignored", alerts: { taken: 0 } };
+	// Alertmanager says every few minutes what still goes on, under one id. Sentry sends an alert once, so the same one again is a retry or a replay.
+	const repeats = watchFormatOf(declared) === "alertmanager";
 	const counts = { taken: 0, held: 0, suppressed: 0, capped: read.over, unmatched: 0, invalid: read.invalid, resolved: read.resolved };
 	for (const { delivery, finding } of read.findings) {
 		try {
-			const { status } = await ingestWatchFinding({ ...rest, source, finding, delivery, log, redact, repeats: true });
+			const { status } = await ingestWatchFinding({ ...rest, source, finding, delivery, log, redact, repeats });
 			counts.taken++;
 			counts[status]++;
 		} catch (error) {

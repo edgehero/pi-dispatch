@@ -6302,11 +6302,16 @@ function scriptsAsTheWorker(env, waitProfiles) {
 	let healthProbes = {};
 	try { healthProbes = parseHealthProbes(env.PI_HEALTH_PROBES); } catch { /* said there */ }
 	// Read at each script, never kept: a triggers file that does not load is its own line, and leaves no script judged as safe.
-	const jobPaths = () => scriptJobPaths(
-		envelopeJobPaths({ triggersFile: nonEmpty(env.PI_TRIGGERS_FILE), dispatchRunRoots: delimitedList(env.PI_DISPATCH_RUN_ROOTS), globalPiDir: nonEmpty(env.PI_GLOBAL_PI_DIR) }),
-		{ jobsDir: jobsDirPath(env), sandboxDir: env.PI_SANDBOX_DIR || defaultSandboxDir(env), residentsDir: residentsDirPath(env), artifactsDir: artifactsDirPath(env), logsDir: logsDirPath(env), sessionsDir: nonEmpty(env.PI_SESSIONS_DIR) },
-	);
-	return scriptDoctorChecks({ roots, onFailure: typeof onFailure === "string" ? onFailure : null, waitProfiles, healthProbes, jobPaths }).map(({ about, ...check }) => (about === "folders" ? { id: "scripts.folders", ...check } : check));
+	// A FIFO there would hang the read (#396): what it holds is then not known, which is no script's all-clear.
+	const triggersFile = nonEmpty(env.PI_TRIGGERS_FILE);
+	const ofJobs = () => typeof triggersFile === "string" && !regularOrAbsent(triggersFile) ? null : envelopeJobPaths({ triggersFile, dispatchRunRoots: delimitedList(env.PI_DISPATCH_RUN_ROOTS), globalPiDir: nonEmpty(env.PI_GLOBAL_PI_DIR) });
+	const jobPaths = () => {
+		const paths = ofJobs();
+		return paths === null ? null : scriptJobPaths(paths, { jobsDir: jobsDirPath(env), sandboxDir: env.PI_SANDBOX_DIR || defaultSandboxDir(env), residentsDir: residentsDirPath(env), artifactsDir: artifactsDirPath(env), logsDir: logsDirPath(env), sessionsDir: nonEmpty(env.PI_SESSIONS_DIR) });
+	};
+	let jobFolders = [];
+	try { jobFolders = ofJobs()?.cronFolders ?? []; } catch { /* the triggers file has its own line */ }
+	return scriptDoctorChecks({ roots, jobFolders, onFailure: typeof onFailure === "string" ? onFailure : null, waitProfiles, healthProbes, jobPaths }).map(({ about, ...check }) => (about === "folders" ? { id: "scripts.folders", ...check } : check));
 }
 
 /** Is this path something the worker could actually execute? The resolver's probe, reused verbatim. */

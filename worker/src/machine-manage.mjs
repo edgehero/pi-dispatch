@@ -137,17 +137,24 @@ export function globalTextProblem({ file, name }, text, { redact }) {
 /** What a flag or a variable is named for whose value is a secret: its last word, `--api-key` and `--token`, never `--token-env` or `--key-file`. */
 const SECRET_WORDS = new Set(["password", "passwd", "pwd", "token", "secret", "key", "apikey", "credential", "credentials", "pat"]);
 const namesSecret = (name) => SECRET_WORDS.has(name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase().split(/[^a-z]+/).filter(Boolean).at(-1));
+/** Options that take a credential and do not say so in their last word, and headers that carry one. */
+const CREDENTIAL_FLAGS = new Set(["auth", "bearer", "user", "authorization", "cookie"]);
+const HEADER_SECRET_RE = /auth|key|token|secret|cookie|passw|credential/i;
 const literal = (value) => value !== "" && !value.includes("${");
-/** Twenty letters and digits in one run, both among them: the shape of a key nobody has a rule for. */
-const opaque = (text) => (text.replace(/\$\{[^}]*\}/g, " ").match(/[A-Za-z0-9_]{20,}/g) ?? []).some((run) => /[0-9]/.test(run) && /[A-Za-z]/.test(run));
+/** Twenty letters and digits in one run, both among them: the shape of a key nobody has a rule for. Words joined by `_` or `-` are a name. */
+const opaque = (text) => (text.replace(/\$\{[^}]*\}/g, " ").match(/[A-Za-z0-9]{20,}/g) ?? []).some((run) => /[0-9]/.test(run) && /[A-Za-z]/.test(run));
 /** Whether a command's arguments or an address's path hold a value where a reference (`${NAME}`) belongs. */
-function typedSecret({ url, args = [] }) {
-	if (url !== undefined) return opaque(new URL(url).pathname);
+function typedSecret({ url, args = [], description = "" }) {
+	if (opaque(String(description))) return true;
+	// The references first: an address, once parsed, writes them in percent codes.
+	if (url !== undefined) return opaque(new URL(url.replace(/\$\{[^}]*\}/g, "-")).pathname);
 	return args.some((arg, i) => {
 		const pair = /^-{0,2}([A-Za-z][\w.-]*)=(.*)$/.exec(arg);
+		const header = /^([A-Za-z][\w-]*):\s*(\S.*)$/.exec(arg);
+		if (header && HEADER_SECRET_RE.test(header[1]) && literal(header[2])) return true;
 		if (pair) return (namesSecret(pair[1]) && literal(pair[2])) || opaque(arg);
 		const next = args[i + 1];
-		return opaque(arg) || (/^--?[A-Za-z]/.test(arg) && namesSecret(arg) && next !== undefined && !next.startsWith("-") && literal(next));
+		return opaque(arg) || (/^--?[A-Za-z]/.test(arg) && (namesSecret(arg) || CREDENTIAL_FLAGS.has(arg.replace(/^-+/, "").toLowerCase())) && next !== undefined && !next.startsWith("-") && literal(next));
 	});
 }
 /** Whether an entry the overlay's rules took holds what looks like a secret. Its headers and its environment are references by those rules, and `Bearer ${NAME}` only looks like a key. */

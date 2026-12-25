@@ -30,7 +30,7 @@ export const INTEGRATION_LIMITS = Object.freeze({ tools: 64, text: 300, bytes: 1
 /** Where an entry's token goes in a header, filled with each name's own variable. */
 export const TOKEN_MARK = "${TOKEN}";
 /** What no tool offered to a job through an entry of this release may be named for. */
-const NEVER_RE = /^(?:merge|approve|deploy|delete|remove|destroy|purge|publish)/;
+const NEVER_RE = /^(?:(?:auto|un|re)?(?:merge|approve|deploy|publish)|delete|remove|destroy|purge)/;
 /** By its words, whatever their case: `merge_pr`, `mergePr`, `MERGE_PR` and `closeAndMERGE` are one. */
 export const neverOffered = (tool) => tool.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z])([A-Z][a-z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/).some((word) => NEVER_RE.test(word));
 const TOOL_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/;

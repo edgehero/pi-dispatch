@@ -42,6 +42,10 @@ test("one that holds, or lies in, what the machine keeps for itself is refused, 
 	// What the account and the machine run by themselves: a run there would edit what starts next.
 	for (const at of ["home/.local/bin", "home/.nvm", "home/bin", "home/Library/LaunchAgents", "home/.dotfiles"]) { mkdirSync(m.at(at), { recursive: true }); assert.equal(runRootProblem(m.at(at), { own: m.own, home: m.at("home") }), "folder-own-files", at); }
 	for (const at of [new URL("../src", import.meta.url).pathname, dirname(process.execPath), "/usr", "/etc"]) assert.equal(runRootProblem(at, { own: m.own }), "folder-own-files", at);
+	// Where the worker finds programs is the machine's; a node of one's own in ~/bin or /opt/bin claims no more than its folder and library.
+	mkdirSync(m.at("home/go/bin"), { recursive: true }); mkdirSync(m.at("opt/bin"), { recursive: true }); mkdirSync(m.at("opt/site"));
+	const own = ownPaths({ env: { PATH: `${m.at("home/go/bin")}:${m.at("home/work/site/node_modules/.bin")}:rel` }, dir: m.at("deploy"), home: m.at("home"), execPath: m.at("opt/bin/node") });
+	assert.deepEqual(["home/go/bin", "opt/bin", "opt", "opt/site", "home/work/site"].map((at) => runRootProblem(m.at(at), { own, home: m.at("home") })), ["folder-own-files", "folder-own-files", "folder-own-files", null, null]);
 	assert.equal(runRootProblem(m.at("home/work/site"), { own: [m.at("home/work/site/later/on/.env")] }), "folder-own-files", "one that will be made in it");
 });
 

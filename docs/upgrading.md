@@ -807,6 +807,7 @@ chosen from any console, and it runs them only from those folders ([how](multi-h
 
 - **Once it is set, a script outside the folders does not run**, also one you set years ago. Run `pi-dispatch doctor` on the machine
   after the change: it names each one that would not run.
+- **Once it is set, a job on a folder that holds the scripts or lies among them is refused**, so choose a folder no automation works in.
 - **The machine's worker needs this release.** An earlier one still refuses the change from another console.
 
 ### Pause windows hold all paid work, and end on time when the clock changes

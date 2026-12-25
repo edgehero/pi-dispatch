@@ -76,6 +76,9 @@ function identityAt(path, fs) {
 	}
 }
 
+/** Whether a job in `folder` could write in one of the folders this machine runs scripts from, or lies in one (issue #1362). */
+export const scriptsExposed = (folder, scriptRoots, { fs = realFs, resolvedFolder = null } = {}) => scriptRoots.some((root) => privateStoreExposed(folder, root, { fs, resolvedFolder }) || privateStoreExposed(root, resolvedFolder ?? canonicalFuturePath(folder, { fs }), { fs }));
+
 /** Host-only mount check, repeated at preparation against the exact resolved /workspace source. */
 export function privateStoreExposed(folder, storeDir, { fs = realFs, resolvedFolder = null } = {}) {
 	if (!storeDir || typeof folder !== "string" || folder.length === 0) return false;

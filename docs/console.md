@@ -6399,9 +6399,11 @@ Three limits, each a person's to set, for one machine or for all of them, in Set
   its own line. No agent token, tool or card of the Assistant can change one.
 - **At once for agents.** The console and a pi session read them at each call. The worker, which runs the tasks of a folder, takes the
   first two after a restart, which the preview offers.
-- **A value a pi process was started with wins**, on and off, until that process ends.
+- **The narrower one wins** where a pi process was started with a value of its own and the file has another: fewer folders, fewer runs,
+  no writes. A wider value in the shell counts no longer. A process that could not trust the file when it started keeps what it had until it ends.
 - **The machine judges a folder you add.** It has to be there, and it may not hold, or lie in, what the machine keeps for itself:
-  the deployment's folder, a file or folder its settings name, or an account's keys (`.ssh`, `.aws`, `.config` and the like).
+  the deployment's folder, a file or folder its settings name, the system's folders (`/usr`, `/etc` and the like), a folder it finds
+  programs in, and in the home folder every hidden folder (`.ssh`, `.config`), `Library` and `bin`.
 - They come from that machine's `.env` only while the file is the account's own and nobody else can write it, never from the pointer.
 
 Agent Fire now and local/cron re-run require explicit `PI_DISPATCH_RUN_ROOTS` and `PI_DISPATCH_RUN_PER_HOUR`. Current HEAD flow permission, realpath containment, a clean tree and the shared hourly

@@ -13,7 +13,7 @@ import { checkResidentFolders } from "./resident-folder-guard.mjs";
 import { checkSecretFilesPlacement } from "./secret-files-placement.mjs";
 import { readLocalWorkspaceIdentity } from "./local-workspace.mjs";
 import { FORGE_KINDS, LOCAL_EVENT_ID_RE } from "./triggers.mjs";
-import { LOCAL_FOLDER_HOLDS_MCP_SIGN_INS, LOCAL_FOLDER_HOLDS_SCRIPTS, LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH, privateStoreExposed } from "./private-store-boundary.mjs";
+import { LOCAL_FOLDER_HOLDS_MCP_SIGN_INS, LOCAL_FOLDER_HOLDS_SCRIPTS, LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH, privateStoreExposed, scriptsExposed } from "./private-store-boundary.mjs";
 export { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
 
 const exec = promisify(execFile);
@@ -82,7 +82,7 @@ export async function prepareLocalWorkspace({ folder: named, task, jobDir, git =
 		if (privateStoreExposed(named, mcpAuthStore?.() ?? null, { fs, resolvedFolder: folder })) return { outcome: "policy", reason: LOCAL_FOLDER_HOLDS_MCP_SIGN_INS };
 		// Issue #1362: nor a folder this machine runs scripts from, or one in it. What a job leaves there outlives the job, and
 		// could be chosen later as a script the worker itself runs, when no trigger names the folder any more.
-		for (const root of scriptRoots) if (privateStoreExposed(named, root, { fs, resolvedFolder: folder }) || privateStoreExposed(root, folder, { fs })) return { outcome: "policy", reason: LOCAL_FOLDER_HOLDS_SCRIPTS };
+		if (scriptsExposed(named, scriptRoots, { fs, resolvedFolder: folder })) return { outcome: "policy", reason: LOCAL_FOLDER_HOLDS_SCRIPTS };
 	} catch (error) {
 		if (error?.transient === false) return { outcome: "policy", reason: "auth-store-unavailable" };
 		throw new InfraRetry("the private subscription store boundary could not be read");

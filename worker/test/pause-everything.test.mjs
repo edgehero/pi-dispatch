@@ -83,7 +83,7 @@ test("the mark is the last window's end, and outlives both clocks", async () => 
 	assert.equal(await marks.heldUntil("own-3"), null);
 });
 
-test("a merge review's deadline goes back to its delay, by the one path every deferral takes", async () => {
+test("a merge review's deadline goes back to its delay, and no list says it waits in a pause window", async () => {
 	const later = NOW + 3_600_000;
 	const moves = [];
 	const evals = [];

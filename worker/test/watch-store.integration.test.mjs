@@ -41,6 +41,15 @@ test("a sender that repeats what goes on: a held alert is known again, a suppres
 	setNow(first.dueAt + 1); assert.equal((await send("b")).status, "suppressed"); assert.equal((await send("c", "other")).status, "capped");
 	// The next day and past the cooldown it still fires: the same delivery, and now a job.
 	setNow(CLOCK + 86400000); assert.equal((await send("b")).status, "held");
+	// Said again every five minutes for a day, a suppressed alert is one of the source's day and one verdict, so a new alert still gets in.
+	const many = await fixture(t); const say = (delivery, service = "checkout", over = {}) => many.store.ingest({ source: "prod", rule: { ...rule(), ...over }, finding: finding(service), delivery, repeats: true, sourceMaxPerDay: 3 });
+	const one = await say("a"); many.setNow(one.dueAt + 1);
+	const said = []; for (let i = 0; i < 50; i++) said.push(await say("b"));
+	assert.deepEqual([said[0].status, said[0].repeated, said.slice(1).every((s) => s.status === "suppressed" && s.repeated === true)], ["suppressed", undefined, true]);
+	assert.equal((await say("c", "new")).status, "held", "the third of the day");
+	assert.deepEqual([(await say("d", "late")).status, (await say("d", "late")).repeated], ["capped", true], "the source's day is full, and that is said once");
+	assert.equal((await say("b")).status, "suppressed", "what was counted today is not turned away by the cap");
+	many.setNow(CLOCK + 86400000); assert.equal((await say("d", "late")).status, "held");
 	// A collector's own finding keeps its first answer: it is sent once, and a second time is a retry.
 	const two = await fixture(t); const once = (delivery) => two.store.ingest({ source: "prod", rule: r, finding: finding(), delivery });
 	const held = await once("a"); two.setNow(held.dueAt + 1); await once("b"); two.setNow(CLOCK + 86400000);

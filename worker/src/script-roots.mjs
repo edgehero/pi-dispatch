@@ -13,6 +13,7 @@
 import * as nodeFs from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { envelopeInsideJobPaths } from "./envelope.mjs";
+import { scriptsExposed } from "./private-store-boundary.mjs";
 import { withinRoots } from "./secret-profiles.mjs";
 
 /**
@@ -105,7 +106,7 @@ const DOCTOR_WORDS = Object.freeze({
  * is a failure, since the failure script stays silent, a job that waits on a check is refused and a target goes unmeasured. A line that
  * failed is published, so it names a script by its setting and its name, never by its path. doctor.mjs names the fact by its mark.
  */
-export function scriptDoctorChecks({ roots, onFailure = null, waitProfiles = {}, healthProbes = {}, jobPaths, ...io }) {
+export function scriptDoctorChecks({ roots, onFailure = null, waitProfiles = {}, healthProbes = {}, jobPaths, jobFolders = [], ...io }) {
 	if (roots.length === 0) return [];
 	const out = [{ ok: true, about: "folders", label: `PI_SCRIPT_ROOTS: a person may choose the failure script, the wait checks and the health probes from any console, in ${roots.join(", ")}` }];
 	const used = [...(onFailure === null ? [] : [["The failure script (PI_ON_FAILURE)", onFailure, "it is not run, so nobody hears of a failure"]]), ...Object.keys(waitProfiles).sort().map((name) => [`Wait check ${name}`, waitProfiles[name], "every job that waits on it is refused before it spends"]), ...Object.keys(healthProbes).sort().map((name) => [`Health probe ${name}`, healthProbes[name], "a target that names it is not known here"])];
@@ -113,5 +114,7 @@ export function scriptDoctorChecks({ roots, onFailure = null, waitProfiles = {},
 		const { problem } = judgeScript(script, { roots, jobPaths, ...io });
 		if (problem) out.push({ ok: false, label: `${what} ${DOCTOR_WORDS[problem][0]}, so ${costs}`, fix: DOCTOR_WORDS[problem][1] });
 	}
+	const refused = [...new Set(jobFolders)].filter((folder) => { try { return scriptsExposed(folder, roots, { fs: io.fs ?? nodeFs }); } catch { return true; } }).length;
+	if (refused > 0) out.push({ ok: false, label: `${refused} ${refused === 1 ? "folder that automations work in holds, or lies" : "folders that automations work in hold, or lie"} in, a folder PI_SCRIPT_ROOTS names, so every job there is refused before it starts`, fix: "give the scripts a folder of their own, outside every folder jobs work in" });
 	return out;
 }

@@ -161,6 +161,11 @@ test("doctor: nothing without the folders; with them the fact, by an id a consol
 	assert.match(bad[1].label, /^The failure script \(PI_ON_FAILURE\) is not an executable file, so it is not run/);
 	assert.match(bad[2].label, /^Wait check ci can be changed by another account, so every job that waits on it is refused before it spends/);
 	assert.match(bad[3].label, /^Health probe coverage is not an executable file, so a target that names it is not known here/);
+	// The jobs it turns away are counted before one is refused.
+	const jobs = checks({ jobFolders: [m.dir, m.folder, join(m.dir, "elsewhere"), m.dir] });
+	assert.match(jobs[1].label, /^2 folders that automations work in hold, or lie in, a folder PI_SCRIPT_ROOTS names, so every job there is refused/);
+	assert.equal(checks({ jobFolders: [join(m.dir, "elsewhere")] }).length, 1);
+	bad.push(jobs[1]);
 	for (const c of bad.slice(1)) { assert.ok(c.fix.length > 0); assert.doesNotMatch(c.label, /\//, "a line that failed is published, so it holds no path"); }
 });
 

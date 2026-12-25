@@ -24,13 +24,16 @@ const PLACE = /_(?:FILE|DIR|PATH|ROOTS)$/;
 const SYSTEM = Object.freeze(["/bin", "/sbin", "/lib", "/usr", "/etc", "/boot", "/System", "/Library", "/opt/homebrew"]);
 const HOME_OWN = (name) => name.startsWith(".") || name === "Library" || name === "bin";
 const PACKAGE = join(dirname(fileURLToPath(import.meta.url)), "..");
-const NODE = dirname(dirname(process.execPath));
+/** The node that runs this worker: its own folder and its library, and not all that stands beside them (`~/bin/node` is no claim on the home folder). */
+const nodeFolders = (execPath) => [dirname(execPath), join(dirname(dirname(execPath)), "lib", "node_modules")];
 
 /** The paths this machine keeps for itself, from the environment its worker starts with and the folders `config` resolved. */
-export function ownPaths({ env = {}, dir, config = null, home = homedir() }) {
+export function ownPaths({ env = {}, dir, config = null, home = homedir(), execPath = process.execPath }) {
 	const named = Object.keys(ENV_REGISTRY).filter((key) => PLACE.test(key) && key !== "PI_DISPATCH_RUN_ROOTS").flatMap((key) => (typeof env[key] === "string" ? env[key].split(key.endsWith("_ROOTS") ? delimiter : "\0") : []));
+	// Where this worker looks for a program by its name. npm's own are a project's, and say nothing about the machine.
+	const programs = (env.PATH ?? "").split(delimiter).filter((p) => isAbsolute(p) && !/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(p));
 	const resolved = config === null ? [] : Object.entries(config).filter(([key, value]) => typeof value === "string" && /(?:Dir|File|Path)$/.test(key)).map(([, value]) => value);
-	return [...new Set([dir, PACKAGE, NODE, ...SYSTEM, ...named, ...resolved, ...HOME_KEYS.map((name) => join(home, name))].map((p) => (typeof p === "string" ? p.trim() : "")).filter(isAbsolute))];
+	return [...new Set([dir, PACKAGE, ...nodeFolders(execPath), ...programs, ...SYSTEM, ...named, ...resolved, ...HOME_KEYS.map((name) => join(home, name))].map((p) => (typeof p === "string" ? p.trim() : "")).filter(isAbsolute))];
 }
 
 const identity = (st) => `${st.dev}:${st.ino}`;

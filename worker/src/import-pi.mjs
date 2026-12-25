@@ -86,7 +86,7 @@ export function findLiteralSecret(models) {
 		if (typeof cfg?.apiKey === "string" && !isIndirection(cfg.apiKey)) return `${at}.apiKey`;
 		if (cfg?.headers && typeof cfg.headers === "object") {
 			for (const [h, val] of Object.entries(cfg.headers)) {
-				if (/auth|api[-_]?key|token|secret|bearer/i.test(h) && typeof val === "string" && !isIndirection(val)) return `${at}.headers.${h}`;
+				if (/auth|key|token|secret|bearer|cookie|passw|credential/i.test(h) && typeof val === "string" && !isIndirection(val)) return `${at}.headers.${h}`;
 			}
 		}
 		for (const under of ["models", "modelOverrides"]) {

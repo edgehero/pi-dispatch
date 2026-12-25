@@ -15,10 +15,24 @@ export const WATCH_INGEST_SCRIPT = `
 local now = tonumber(ARGV[1])
 local ttl = tonumber(ARGV[2])
 local replay = redis.call('GET', KEYS[1])
-if replay then local r = cjson.decode(replay); r.replayed = true; return cjson.encode(r) end
-local sourceCount = tonumber(redis.call('GET', KEYS[2]) or '0')
-if sourceCount >= tonumber(ARGV[3]) then return cjson.encode({status='capped',reason='watch-cap'}) end
-redis.call('INCR', KEYS[2]); redis.call('PEXPIRE', KEYS[2], 172800000)
+local seen
+if replay then
+ local r = cjson.decode(replay)
+ if not r.again then r.replayed = true; return cjson.encode(r) end
+ seen = r
+end
+-- A sender that says again what goes on (ARGV[16]): not held, it leaves a mark, so that it is judged anew and counted once a day.
+local function answer(result, day)
+ if ARGV[16] ~= '1' then return cjson.encode(result) end
+ redis.call('SET', KEYS[1], cjson.encode({again=true,status=result.status,day=day}), 'PX', ttl)
+ if seen and seen.status == result.status then result.repeated = true end
+ return cjson.encode(result)
+end
+if not (seen and seen.day == ARGV[17]) then
+ local sourceCount = tonumber(redis.call('GET', KEYS[2]) or '0')
+ if sourceCount >= tonumber(ARGV[3]) then return answer({status='capped',reason='watch-cap'}, seen and seen.day or nil) end
+ redis.call('INCR', KEYS[2]); redis.call('PEXPIRE', KEYS[2], 172800000)
+end
 redis.call('ZREMRANGEBYSCORE', KEYS[4], '-inf', now)
 local active = redis.call('GET', KEYS[3])
 local result
@@ -59,7 +73,9 @@ else
  redis.call('HSET', KEYS[7], ARGV[13], ARGV[14]); redis.call('PEXPIRE', KEYS[7], ttl)
  result = cjson.encode({status='held',id=ARGV[10],fingerprint=ARGV[9],dueAt=due})
 end
-if ARGV[16] ~= '1' or cjson.decode(result).status == 'held' then redis.call('SET', KEYS[1], result, 'PX', ttl) end
+local done = cjson.decode(result)
+if ARGV[16] == '1' and done.status ~= 'held' then return answer(done, ARGV[17]) end
+redis.call('SET', KEYS[1], result, 'PX', ttl)
 return result
 `;
 /** How many versions of a board the store keeps, the newest last: the Watch page says so of a change it previews (issue #1359). */
@@ -140,7 +156,7 @@ export function makeWatchStore(redis, { now = () => Date.now(), prefix = "watch"
 			const ruleKey = `${source}:${rule.id}`;
 			const result = await redis.eval(WATCH_INGEST_SCRIPT, 7,
 				key(`delivery:${source}:${rule.id}:${delivery}`), key(`source-day:${source}:${day}`), key(`active:${ruleKey}:${fingerprint}`), key(`fingerprints:${ruleKey}`), key(`rule-day:${ruleKey}:${day}`), key(`findings:${rule.id}`), key("rules"),
-				clock, TTL_MS, sourceMaxPerDay ?? sourceCaps[source] ?? WATCH_SOURCE_MAX_PER_DAY, rule.maxFingerprints ?? 256, rule.maxPerDay, rule.windowMs ?? watchDurationMs(rule.window), rule.cooldownMs ?? watchDurationMs(rule.cooldown), JSON.stringify(finding), fingerprint, id, source, prefix, rule.id, JSON.stringify({ id: rule.id, source, maxPerDay: rule.maxPerDay }), rule.minCount ?? 1, repeats ? "1" : "0");
+				clock, TTL_MS, sourceMaxPerDay ?? sourceCaps[source] ?? WATCH_SOURCE_MAX_PER_DAY, rule.maxFingerprints ?? 256, rule.maxPerDay, rule.windowMs ?? watchDurationMs(rule.window), rule.cooldownMs ?? watchDurationMs(rule.cooldown), JSON.stringify(finding), fingerprint, id, source, prefix, rule.id, JSON.stringify({ id: rule.id, source, maxPerDay: rule.maxPerDay }), rule.minCount ?? 1, repeats ? "1" : "0", day);
 			return parse(result);
 		},
 		async takeFinding(id) {

@@ -118,8 +118,10 @@ async function previewOf(name, body, ctx, snapshotOf) {
   const names = adds ? listable : ask.close;
   const egress = names.length === 0 ? null : { list: "allow", change: adds ? "add" : "remove", names };
   const askHost = (host, op, asked) => ctx.a.hostRequests.askHost({ host, op, phase: "plan", input: asked, by: byOf(ctx) });
-  // A host another server there still uses stays open: closing it would cut that one off.
+  // A host another server there still uses stays open: closing it would cut that one off. Where the server is not in the list,
+  // nothing says who the open host is for, so it is left alone: Fleet > Network closes it.
   const netOf = async (host, got) => {
+    if (!adds && got.state !== "planned") return { net: null, asked: null };
     const open = adds ? names : names.filter((h) => !(got.plan?.stays ?? []).includes(h));
     if (open.length === 0) return { net: null, asked: null };
     const asked = { ...egress, names: open };
