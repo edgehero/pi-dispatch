@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "30296d871fe31615ed00ff4395fb7b0327542b96e9382d420c94c8cefe24abf4";
+export const PULSE_CSS_SHA256 = "03832a5386c1cc03bb9ab0220edb4711c5e4010f34aee5fe5a75bd0520216c8c";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2241,7 +2241,7 @@ input.cst-n { width: 76px; }
 .wnet-pick[open] { flex: 1 1 100%; }
 .wnet-menu { display: grid; gap: 2px; width: min(100%, 260px); margin: 6px 0 0; padding: 6px; border-radius: var(--radius-md); background: var(--surface-2); }
 .wnet-menu form { display: grid; }
-.wnet-menu button { display: grid; gap: 2px; width: 100%; height: auto; padding: 8px 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); text-align: left; white-space: normal; font: inherit; font-size: 14px; line-height: 20px; cursor: pointer; }
+.wnet-menu button { display: grid; justify-content: stretch; justify-items: start; gap: 2px; width: 100%; height: auto; padding: 8px 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); text-align: left; white-space: normal; font: inherit; font-size: 14px; line-height: 20px; cursor: pointer; }
 .wnet-menu button:hover, .wnet-menu button:focus-visible { background: var(--surface-3); }
 .wnet-menu small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .wnet-sug, .wnet-steps, .wnet-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }

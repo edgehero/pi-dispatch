@@ -9703,6 +9703,7 @@ test("the hosts a question asks for: one press puts them on its automation's lis
   assert.equal(preview.status, 200, preview.text);
   assert.equal(preview.json().agent.mode, "person");
   assert.ok(preview.json().html.includes("$1.50") && preview.json().summary.some((l) => /pkg\.example\.com/.test(l)), preview.text);
+  assert.deepEqual(preview.text.match(/Audited as [a-z-]+/g).filter((words) => words !== "Audited as egress-answer"), [], "it names the one row it writes");
   assert.deepEqual(w.list(), [undefined], "a preview opens nothing");
   assert.deepEqual(w.calls.filter(([k]) => k === "queue"), []);
   assert.equal((await w.c.confirm("egress-answer", preview.json().ticket)).status, 200);

@@ -217,10 +217,11 @@ export function makeEgressAnswer({ allow, fresh, resumed }) {
       if (opens.plan && !asksStill({ record, index, after: opens.policyEvidence.after, triggersPath: paths.triggersPath })) {
         return { refusal: `Another automation asks the same way as the one that asked this, or it stands elsewhere in the file by now, so a change of its list would withdraw the question. Allow ${hosts.length === 1 ? "the host" : "the hosts"} for its project on Fleet > Network, then answer in your own words. ${NOTHING}`, status: 409 };
       }
+      // The answer's own line of its audit row is left out: this press has one row, under its own name, which the table's line says.
       return {
         ...says,
         payload: { mode: record.mode, opens: opens.plan ? { target: opens.target, expect: opens.expect, payload: opens.payload, beforeDigest: opens.beforeDigest, afterDigest: opens.afterDigest } : null, says: says.payload, hosts },
-        summary: [...(opens.plan ? opens.summary : [`${listed(hosts)} ${hosts.length === 1 ? "is" : "are"} on this automation's list already`]), ...(goesOn === index ? [] : ["That is the automation the answer goes on under, and not the one that asked: its own list stays as it is"]), ...says.summary],
+        summary: [...(opens.plan ? opens.summary : [`${listed(hosts)} ${hosts.length === 1 ? "is" : "are"} on this automation's list already`]), ...(goesOn === index ? [] : ["That is the automation the answer goes on under, and not the one that asked: its own list stays as it is"]), ...says.summary.filter((line) => !/^Audited as /.test(line))],
       };
     },
     async apply(entry, ctx) {
