@@ -16,8 +16,9 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 
 const VALKEY = process.env.VALKEY_TEST_URL;
 if (!VALKEY && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS) throw new Error("outcomes-wired.test REQUIRES VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS is set");
-// Database 8, which no other test uses: tests that share a store must not run beside each other.
-const databaseUrl = () => { const url = new URL(VALKEY); url.pathname = "/8"; return url.href; };
+// Database 3, where no other file keeps a run and none empties the database. Not 8, which the page renders need empty
+// (helpers/console-pages-harness.mjs): the files of the suite run beside each other on one Valkey.
+const databaseUrl = () => { const url = new URL(VALKEY); url.pathname = "/3"; return url.href; };
 const NOW = 1_800_000_000_000, DAY = 86_400_000;
 const text = (doc, id) => { const d = cardDocument(doc); return d.byId.has(id) ? cardText(String(d.within(d.byId.get(id)))).replace(/&#39;/g, "'") : ""; };
 
@@ -41,7 +42,7 @@ test("what a worker kept is drawn the same on Outcomes, Runs, Spend, the run's p
   let stop = () => {}, running = null;
   t.after(async () => {
     stop(); await running?.catch(() => {});
-    const mine = (await direct.keys("*")).filter((key) => !before.has(key));
+    const mine = (await direct.keys("*")).filter((key) => !before.has(key) && /^(?:runs:|outcome:|touch:|skills:asks$|console:audit$)/.test(key));
     if (mine.length > 0) await direct.del(...mine);
     direct.disconnect();
   });

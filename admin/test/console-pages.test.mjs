@@ -132,6 +132,14 @@ test("the read-only pages answer to every page rule: a read-only render with a f
   assert.throws(() => assertReadOnlyPages(stray, writable), /panel p-a is the page's section, byte for byte/, "the panel rule");
 });
 
+test("no other test file of the console is on database 8, which has to be empty when the pages are drawn", () => {
+  // The files of a package run beside each other on one Valkey: two of them had taken it, and the renders failed whenever they met.
+  const dir = new URL(".", import.meta.url), takes = /["'`]\/8["'`]|\}\/8[`"']/;
+  const files = readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".mjs") && !/(?:^|\/)console-pages(?:-harness|\.test)\.mjs$/.test(f));
+  assert.ok(files.length > 100 && takes.test('u.pathname = "/8";') && takes.test("`${BASE}/8`"), "the files and each spelling are seen");
+  assert.deepEqual(files.filter((f) => takes.test(readFileSync(new URL(f, dir), "utf8"))), []);
+});
+
 test("console pages: every screen, both roles, byte-identical to the fixtures and to a second render", { skip, timeout: 400_000 }, async () => {
   const { pages: first, readOnly } = await renderAll("plain");
   // First, so a golden that differs (a markup change not yet written back) cannot hide a read-only page that breaks a

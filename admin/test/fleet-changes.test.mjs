@@ -143,7 +143,8 @@ test("upgrade: the record with what is left once it is over, a refused run that 
 const BASE = process.env.VALKEY_TEST_URL;
 if (!BASE && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("fleet-changes REQUIRES VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS=1");
 const skip = BASE ? false : "needs VALKEY_TEST_URL";
-const live = BASE ? (() => { const u = new URL(BASE); u.pathname = "/8"; return u.toString(); })() : null;
+// Database 2, which no test flushes: every key and queue here carries this file's own names. Not 8, which the page renders need empty.
+const live = BASE ? (() => { const u = new URL(BASE); u.pathname = "/2"; return u.toString(); })() : null;
 const client = live ? makeRedisClient(live) : null;
 const KEYS = ["pd-fc-a", "pd-fc-b"].flatMap((n) => [hostChangingKey(n), hostRetiredKey(n)]);
 after(async () => { if (client) { await client.del(...KEYS); client.disconnect(); } });
