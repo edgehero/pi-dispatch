@@ -7,6 +7,7 @@ import { recordedMainCredential, recordedSecretFiles, roleChoiceOf } from "@edge
 import { basename } from "node:path";
 import { REASONS, SESSION_REASON_TEXT, PLAN_REASON_TEXT } from "@edgehero/pi-dispatch/reason-catalog";
 import { DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
+import { HEALTH_PROBE_RE } from "@edgehero/pi-dispatch/watch-contract";
 import { LIFECYCLE_TRIGGER_ID_RE, RECEIVER_DROP_OTHER, RECEIVER_DROP_REASONS } from "@edgehero/pi-dispatch/lifecycle-feed";
 import { MEMORY_REASONS, CPU_REASONS } from "@edgehero/pi-dispatch/size-suggest";
 import { NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_SENTENCE } from "./newer-release.mjs";
@@ -457,6 +458,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "projectsDelivered") return deliveredFacts(value);
   if (key === "projectSplit") return splitFacts(value);
   if (key === "healthByProject") return healthFacts(value);
+  // Issue #1316: of what a machine's row says it can do, the names of its health probes, which every reader has. The rest stays out, as before.
+  if (key === "caps" && Array.isArray(value)) return value.filter((cap) => typeof cap === "string" && cap.startsWith("h:") && HEALTH_PROBE_RE.test(cap.slice(2)));
   if (key === "projectKnowledge") return knowledgeFacts(value);
   if (key === "councilTallies") return councilFacts(value);
   if (key === "projectStarts") return value === null || typeof value !== "object" ? null : { here: (Array.isArray(value.here) ? value.here : []).filter(Number.isSafeInteger), anywhere: (Array.isArray(value.anywhere) ? value.anywhere : []).filter(Number.isSafeInteger), roadmap: Number.isSafeInteger(value.roadmap) ? value.roadmap : null };

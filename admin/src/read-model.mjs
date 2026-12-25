@@ -5876,6 +5876,9 @@ export function createFleetReader(
     // pointer reads the deployment's `.env`. Empty by default, so a test or a caller that passes none sees the
     // overlay's caps alone.
     dollarEnvFn = () => ({}),
+    // Issue #1316: the same as the deployment's `.env` says it now, for this machine's own probes: a form sends the others back as they are,
+    // so one drawn from the values of the console's start would drop a probe added since.
+    probeEnvFn = dollarEnvFn,
     // Issue #964: this host's own queue for the kill switch (`deploymentOwnQueues` over the deployment's `.env`, which
     // each surface passes), none by default. Read at each press and each switch read; never the merged env above, whose
     // PI_WORKER_NAME can be this shell's rather than the one the worker service runs.
@@ -7198,7 +7201,7 @@ export function createFleetReader(
     // Issue #1316: the health targets, their states, issues and repair record (health-view.mjs). Never throws.
     health: (ask = {}) => withTimeout(healthReads.read(ask), FLEET_READ_TIMEOUT_MS, { unread: "store-unreadable" }),
     // Issue #1316: this machine's own probes with their paths, for its page and an operator alone. No other machine's paths are read.
-    healthProbes: () => { const env = dollarEnvFn() ?? {}; return { host: doctorSelfName(env), ...ownProbes(env) }; },
+    healthProbes: () => { const env = probeEnvFn() ?? {}; return { host: doctorSelfName(env), ...ownProbes(env) }; },
     // Issue #1242: what a project's council did, as its Settings count it, and what it knows. Never throws.
     councilRecord: (project, council, options = {}) => withTimeout(councilReads.settingsOf(project, council, options), FLEET_READ_TIMEOUT_MS, { unread: true }).catch(() => ({ unread: true })),
     // Issue #1358: what a person asked for through New task, and what became of it (new-task-view.mjs).

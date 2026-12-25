@@ -5,6 +5,7 @@ import { parseHealthProbes } from "@edgehero/pi-dispatch/health-profiles";
 import { ownProbes } from "../src/health-view.mjs";
 import { HOST_SETTING_ACTIONS } from "../src/console/host-settings.mjs";
 import { HOST_PROBE_WORDS, hostProbes, probeNamesOf } from "../src/console/panels/host-probes.mjs";
+import { createFleetReader } from "../src/read-model.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 
@@ -77,6 +78,18 @@ test("the page's data holds a script's path for an operator on this console's ow
   const load = (name, role) => loadPageData("host", { name }, { now: () => 1_800_000_000_000, env: {}, fleet }, { role });
   assert.deepEqual((await load("mini1", "operator")).hostProbes?.probes, [A]);
   for (const [name, role] of [["mini2", "operator"], ["mini1", "viewer"], ["mini1", "agent"]]) assert.ok(!JSON.stringify(await load(name, role)).includes("/srv/probes"), `${role} on ${name}`);
+  // An agent reads the names, as a viewer does: a list that came out empty would say that the machine declares none.
+  const rows = { ...fleet, snapshot: async () => ({ hostBudgets: [{ name: "mini1", caps: ["b:local", "s:vault", "h:error-rate"], capsSeen: true }] }) };
+  const copy = await loadPageData("host", { name: "mini1" }, { now: () => 1_800_000_000_000, env: {}, fleet: rows }, { role: "agent" });
+  assert.deepEqual([probeNamesOf(copy.host), JSON.stringify(copy).includes("vault")], [["error-rate"], false]);
   assert.equal(asked, 2, "a reader who may not see it asks for nothing");
   assert.equal((await loadPageData("host", { name: "mini1" }, { now: () => 1_800_000_000_000, env: {}, fleet: { ...fleet, healthProbes: async () => { throw new Error("down"); } } }, { role: "operator" })).hostProbes, undefined, "a read that failed costs its own panel only");
+});
+
+test("this machine's probes are the ones its settings hold now, not at the console's start: a form would send the others back without the newest", () => {
+  let held = `${A.name}:${A.path}`;
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir: "/nonexistent-pd-1316" }, { redisFn: () => ({ on() {}, disconnect() {} }), dollarEnvFn: () => ({ PI_WORKER_NAME: "mini1", PI_HEALTH_PROBES: "at-start:/srv/x.sh" }), probeEnvFn: () => ({ PI_WORKER_NAME: "mini1", PI_HEALTH_PROBES: held }) });
+  assert.deepEqual(reader.healthProbes(), { host: "mini1", state: "read", probes: [A] });
+  held = `${held},${B.name}:${B.path}`;
+  assert.deepEqual(reader.healthProbes().probes, [A, B]);
 });
