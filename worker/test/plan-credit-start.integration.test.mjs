@@ -310,3 +310,13 @@ it("the key is in one container's environment by its provider's name, and in no 
 	assert.deepEqual(holding, [join(w.dir, ".env")]);
 	assert.equal(JSON.stringify([record, out.records, out.logs, w.logs, out.said, [...w.redis.store], await valkey.get(planCreditKey(w.id))]).includes(w.key), false);
 });
+
+it("whoever writes the queue does not choose the payer: a job that says it is on the credit is asked as any other", async () => {
+	const { effectiveJobOf } = await import("../src/effective-job.mjs");
+	assert.equal(Object.hasOwn(effectiveJobOf({ provider: "openai", model: "gpt-6.1-sol", payers: { openai: "credit" }, planCredit: true }, { provider: "openai", model: "gpt-6.1-sol", maxTurns: 5 }), "payers"), false);
+	const w = await credited({ full: false });
+	const room = await w.start({ data: { payers: { openai: "credit" }, planCredit: true }, container: ranFor(1) });
+	assert.deepEqual([room.logins, room.handed[0]?.planCredit, (await w.view()).spent], [[[w.id]], undefined, 0], JSON.stringify([room.end?.message, room.logs]));
+	const full = await credited({ run: { maxCostUsd: 3 } });
+	waitsFor(await full.start({ data: { payers: { openai: "credit" }, planCredit: true }, container: ranFor(1) }), "not-marked", full.id);
+});
