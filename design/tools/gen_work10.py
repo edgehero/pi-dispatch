@@ -40,7 +40,7 @@ NET_ROWS = [
 
 def from_cell(auto, project, machines):
     who = f'<a class="link" href="#">{auto}</a>' if auto else "a run started by hand"
-    return f'{who} {ptag(project)}<small class="wnet-flag">on {machines}</small>'
+    return f'<div class="wnet-from">{who} {ptag(project)}<small class="wnet-flag">on {machines}</small></div>'
 
 
 def net_page():
@@ -56,7 +56,7 @@ def net_page():
         else:
             hostcell = code(host)
             act = (allow_for(auto, project, i == 0) if auto else pick("Allow", "plus", [(f"For project {project}", f"every automation and task of {project}"), ("For everyone", "every job of every project")])) + block_for(project) + open_run
-        rows.append([hostcell, why, from_cell(auto, project, machines), f"{n}", f"{runs}", last + ('<small class="wnet-flag">first 1d ago</small>' if i < 2 else ""), f'<div class="wnet-acts">{act}</div>'])
+        rows.append([hostcell, why, from_cell(auto, project, machines), f"{n}", f"{runs}", last + ('<small class="wnet-flag wnet-first">first 1d ago</small>' if i < 2 else ""), f'<div class="wnet-acts">{act}</div>'])
     blocked = wcard("Refused in the last 7 days", wt([("Host", False), ("Why", False), ("From", False), ("Refused", True), ("Runs", True), ("Last", False), ("", False)], rows) +
                     note("A run that asks the same host again and again counts once a minute. Allow and Block ask for whom, and each opens a preview first. Secrets are taken out of a host before it is stored, and only operators read one.") +
                     note("7 more requests could not be tied to one run, so their hosts are not kept: a proxy or a clock that had just started, or a run whose secrets were not at hand."),

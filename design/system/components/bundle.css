@@ -2238,4 +2238,8 @@ input.cst-n { width: 76px; }
 .wnet-add, .wnet-add > form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; }
 .wnet-add .field { width: 100%; }
 .wnet-host { white-space: normal; overflow-wrap: anywhere; min-width: 170px; }
-.wnet-ago { white-space: nowrap; }
+.wnet-ago, .wnet-first { white-space: nowrap; }
+td > .wnet-host { display: inline-block; min-width: 184px; }
+.wnet-from { min-width: 128px; overflow-wrap: anywhere; }
+.wnet-from > * { max-width: 100%; height: auto; min-height: 20px; white-space: normal; }
+.wnet-from > a, .wnet-from > small { min-height: 0; }
