@@ -60,6 +60,17 @@ import { WATCH_LEARN_WORDS } from "./automation-watch-learn.mjs";
 
 /** The card's own words, for the ledger, the docs and the tests. */
 export const EDIT_WORDS = Object.freeze({
+  // Issues #1316, #1317, #1328: what its jobs are told of their project, what they may propose for it, and whose health issues it repairs.
+  knowsTitle: "What it knows and proposes",
+  told: "Told what the project knows",
+  toldSub: "run.knowledge: its standing answers, as data. A review, a follow-up's draft, a council and a task on a folder are never told",
+  notes: "May propose notes",
+  notesSub: "run.proposeNotes: up to 3 a run; nothing reads one until a person adopts it. It needs a job image that has the tool",
+  views: "May propose a view",
+  viewsSub: "run.proposeViews: one a run, drawn by the console; it shows nothing until a person adopts it. It needs a job image that has the tool",
+  repairs: "Repairs health targets of",
+  repairsHint: "run.healthRepair: recorded, and nothing is started yet. Its own label is what starts it",
+  knowsProject: "Only a job of a project has any of these. A run on a pull request from another repository is told nothing and proposes no note.",
   // Issue #1567: where a question's sandbox waits, and what it holds meanwhile.
   asks: "Stop and ask a person",
   pauseHours: "Hours its sandbox waits",
@@ -440,6 +451,49 @@ export function chainEditBody(view, t) {
   return html`<form class="act" data-action="trigger-run-set" data-structured="review" data-slot-to="${EDIT_CHANGE_AT}" autocomplete="off"><input type="hidden" name="index" value="${String(view.query.index)}" data-type="int"><input type="hidden" name="pageDigest" value="${view.data.triggerGets.pageDigest}">${chainStages(t, { review: sw, reviewSmall: small, reviewOff: !on, repair: repair.small, repairOff: repair.off })}${reviewBoxes({ flow: r?.flow ?? "review", cap: typeof r?.maxCostUsd === "string" ? `$${r.maxCostUsd}` : "", names: { flow: "flow", cap: "maxCostUsd" }, disabled: true })}${errSlot("value")}<div class="tk__acts"><button class="btn btn--sm" type="submit"${DIS}>Preview</button></div></form>${note(EDIT_WORDS.reviewAfter)}`;
 }
 
+/**
+ * Why it can have none of one of the four, in words, or null where it can: the loader's own refusals (`validateKnowledgeFlags`,
+ * `validateHealthRepair`), and what a command, which has no model, can do nothing with.
+ */
+export function knowsNotOffered(t, key) {
+  if (typeof t?.command === "string") return key === "healthRepair" ? "a command's jobs repair no issue" : key === "knowledge" ? "a command has nobody to tell" : "a command's jobs have nobody to propose one";
+  if (key !== "healthRepair") return null;
+  if (t?.type !== "label") return "only an issue's label starts a repair";
+  return Number.isSafeInteger(t.replicas) && t.replicas > 1 ? "a repair is one run for one issue, and this one starts several" : null;
+}
+
+/** `p-wae-knows` in a line, as the card's: "told what its project knows; proposes nothing; repairs no health target". */
+export function knowsLine(t) {
+  const may = [t.proposeNotes === true ? "notes" : null, t.proposeViews === true ? "a view" : null].filter(Boolean);
+  return `${t.knowledge === true ? "told what its project knows" : "told nothing of its project's answers"}; ${may.length === 0 ? "proposes nothing" : `may propose ${may.join(" and ")}`}; ${typeof t.healthRepair === "string" ? `repairs ${t.healthRepair}'s health targets` : "repairs no health target"}`;
+}
+
+/**
+ * `p-wae-knows`: three switches and a project, each a person's field with its own preview (`trigger-run-set`). Where one cannot be had
+ * its place says why; one the file holds all the same can still be switched off. The projects are the file's, and one it names that is
+ * there no more is said so.
+ */
+function knowsBody(view, t) {
+  const digest = view.data?.triggerGets?.pageDigest;
+  const may = changesOffered(view) && typeof digest === "string" && Number.isSafeInteger(view.query?.index);
+  const set = (key, control) => html`<form class="act" data-action="trigger-run-set" data-slot-to="${EDIT_CHANGE_AT}" autocomplete="off"><input type="hidden" name="index" value="${String(view.query.index)}" data-type="int"><input type="hidden" name="pageDigest" value="${digest}"><input type="hidden" name="key" value="${key}"><span class="ae-lim">${control}<button class="btn btn--sm" type="submit">Preview</button></span>${errSlot("value")}</form>`;
+  const toggle = (key, name, sub) => {
+    const why = knowsNotOffered(t, key);
+    if (why !== null && t[key] !== true) return setRow(name, `Not here: ${why}.`, null);
+    return setRow(name, sub, may ? set(key, switchBox(html` name="value"`, name, t[key] === true)) : html`<span class="muted">${t[key] === true ? "on" : "off"}</span>`);
+  };
+  const why = knowsNotOffered(t, "healthRepair");
+  const now = typeof t.healthRepair === "string" ? t.healthRepair : null;
+  const declared = view.data?.snapshot?.projects?.projects;
+  const ids = Array.isArray(declared) ? declared.map((p) => p?.id).filter((id) => typeof id === "string") : null;
+  const options = [...(ids ?? []), ...(now === null || ids?.includes(now) ? [] : [now])];
+  const named = (id) => (id !== now || ids === null || ids.includes(id) ? id : `${id}, which is no project any more`);
+  const pick = html`<select class="select" name="value" data-type="json" aria-label="${EDIT_WORDS.repairs}"${DIS}><option value="">no project</option>${options.map((id) => html`<option value="${JSON.stringify({ project: id })}"${id === now ? html` selected` : null}>${named(id)}</option>`)}</select>`;
+  const repair = why !== null && now === null ? setRow(EDIT_WORDS.repairs, `Not here: ${why}.`, null)
+    : setRow(EDIT_WORDS.repairs, `${EDIT_WORDS.repairsHint}${ids === null ? ". The projects could not be read, so no other can be chosen" : ""}`, may ? set("healthRepair", pick) : html`<span class="muted">${now ?? "no project"}</span>`);
+  return html`<ul class="setl ae-set">${toggle("knowledge", EDIT_WORDS.told, EDIT_WORDS.toldSub)}${toggle("proposeNotes", EDIT_WORDS.notes, EDIT_WORDS.notesSub)}${toggle("proposeViews", EDIT_WORDS.views, EDIT_WORDS.viewsSub)}${repair}</ul>${note(EDIT_WORDS.knowsProject)}${note("Each changes after its own preview and your Confirm, with an audit row; no tool and no agent can change one.")}`;
+}
+
 /** Its parts as lines, with nothing to change: what a page that takes no change still says of it. */
 function readBack(t, view) {
   return props([
@@ -448,6 +502,7 @@ function readBack(t, view) {
     ["Runs", doesHtml(t)],
     ["Limits", limitsLine(t, view)],
     ["Its jobs get", `Bundle: ${bundleWord(t, view)}.`],
+    [EDIT_WORDS.knowsTitle, knowsLine(t)],
   ]);
 }
 
@@ -479,6 +534,7 @@ export function editParts(view) {
     // Issue #1310: its own review is a person's field with its own preview, so Its chain stands with the parts that have forms.
     part({ key: "chain", icon: "chain", title: "Its chain", id: "p-wae-chain", says: chainLine(t), body: chainEditBody(view, t) }),
     follow === null ? null : part({ key: "follow", icon: "rerun", title: "Follow-ups", id: "p-wae-follow", says: followUpLine(view) ?? "", body: follow }),
+    part({ key: "knows", icon: "info", title: EDIT_WORDS.knowsTitle, id: "p-wae-knows", says: knowsLine(t), body: knowsBody(view, t) }),
     council === null ? null : part({ key: "council", icon: "fleet", title: "When it asks", says: council.line, body: council.body }),
     typeof t.command === "string" ? null : part({ key: "person", icon: "shield", title: "Image, skills folder, waiting, locks, labels", says: personLine(t), body: personBody(view, t) }),
   ].filter(Boolean);

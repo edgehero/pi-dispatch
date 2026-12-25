@@ -23,6 +23,19 @@ function probePathsOf(env) {
   }
 }
 
+/**
+ * This machine's own probes for the page of the machine (an operator's alone, which the caller holds): `{ state: "read", probes: [{ name,
+ * path }] }` in the order they are declared, or `{ state: "refused", why }` where the worker would not start with the value. `why` is the
+ * parser's, which names an entry and never a path.
+ */
+export function ownProbes(env) {
+  try {
+    return { state: "read", probes: Object.entries(parseHealthProbes(env?.PI_HEALTH_PROBES)).map(([name, path]) => ({ name, path })) };
+  } catch (error) {
+    return { state: "refused", why: error?.piDispatchConfig === true ? error.message : "it could not be read" };
+  }
+}
+
 /** The probes the registry's rows advertise, `[{ name, hosts }]` by name: what a target's form can offer. */
 export function declaredProbes(hosts) {
   const by = new Map();

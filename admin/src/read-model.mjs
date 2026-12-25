@@ -41,7 +41,7 @@ import { makeQuestionPauseStore } from "@edgehero/pi-dispatch/question-pause";
 import { WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { makeRoadmapService } from "./roadmap-view.mjs";
 import { makeProjectViewsService } from "./project-views.mjs";
-import { makeHealthReads } from "./health-view.mjs";
+import { makeHealthReads, ownProbes } from "./health-view.mjs";
 import { makeNewTaskService } from "./new-task-view.mjs";
 import { makeTaskDraftService } from "./task-draft-view.mjs";
 import { makeFolderTaskService } from "./folder-task-view.mjs";
@@ -7197,6 +7197,8 @@ export function createFleetReader(
     projectViews: makeProjectViewsService({ redis, logsDir: paths.logsDir, fs, now: nowFn }),
     // Issue #1316: the health targets, their states, issues and repair record (health-view.mjs). Never throws.
     health: (ask = {}) => withTimeout(healthReads.read(ask), FLEET_READ_TIMEOUT_MS, { unread: "store-unreadable" }),
+    // Issue #1316: this machine's own probes with their paths, for its page and an operator alone. No other machine's paths are read.
+    healthProbes: () => { const env = dollarEnvFn() ?? {}; return { host: doctorSelfName(env), ...ownProbes(env) }; },
     // Issue #1242: what a project's council did, as its Settings count it, and what it knows. Never throws.
     councilRecord: (project, council, options = {}) => withTimeout(councilReads.settingsOf(project, council, options), FLEET_READ_TIMEOUT_MS, { unread: true }).catch(() => ({ unread: true })),
     // Issue #1358: what a person asked for through New task, and what became of it (new-task-view.mjs).

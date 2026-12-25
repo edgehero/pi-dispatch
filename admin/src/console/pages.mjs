@@ -71,6 +71,7 @@ import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { projectTitle, projectDescription } from "./panels/project.mjs";
 import { projectAllocation, projectBundle, projectDefaults, projectDelete, projectKinds, projectLimits, projectLoads, projectMembers, projectNetwork, projectRunsHere, projectSettingsHeadline, projectSettled, projectState } from "./panels/project-settings.mjs";
 import { projectHealth } from "./panels/project-health.mjs";
+import { hostProbes } from "./panels/host-probes.mjs";
 import { projectSizing } from "./panels/project-size.mjs";
 import { projectNetworkOf } from "../project-network.mjs";
 // Issue #1359: Check an event, the WorkEventCheck card.
@@ -129,7 +130,7 @@ import { viewFormOf } from "./project-view-form.mjs";
 import { PROJECT_KNOWLEDGE_LAYOUT, PROJECT_KNOWLEDGE_PANELS, projectKnowledgeEnd, projectKnowledgeHeadline, projectKnowledgeTitle } from "./panels/project-knowledge.mjs";
 import { PROJECT_HOME_LAYOUT, PROJECT_HOME_PANELS, projectHomeEnd, projectHomeHeadline, projectHomeKnown, projectHomeTitle } from "./panels/project-overview.mjs";
 import { PROJECT_VIEW_DEFAULT_ID, isProjectViewId } from "@edgehero/pi-dispatch/project-view";
-import { PROJECT_TAB_PAGES, loadProjectHome, loadProjectKnowledge, loadProjectTabs, loadProjectViewsPage, loadProjectsList } from "./project-pages-load.mjs";
+import { PROJECT_TAB_PAGES, loadHomeHealth, loadProjectHome, loadProjectKnowledge, loadProjectTabs, loadProjectViewsPage, loadProjectsList } from "./project-pages-load.mjs";
 import { TIMELINE_WORDS, timelineBlocked, timelineChart, timelineParked, timelinePath } from "./panels/projects-timeline.mjs";
 import { homeDecisions, roadmapDecisions } from "./panels/goal-decisions.mjs";
 import { roadmapChangedTab, roadmapGoal, roadmapHeadEnd, roadmapHeadline, roadmapKeep, roadmapLanesTab, roadmapLayout, roadmapPlanTab, roadmapTimelineTab, roadmapTitle, roadmapWaitingTab } from "./panels/roadmap-tab.mjs";
@@ -479,7 +480,7 @@ const PAGE_PANELS = Object.freeze({
   "resident-history": [["p-wrs2-segments", residentSegmentsCard], ["p-wrs2-log", residentLog], ["p-wrs2-more", residentMoreCard], ["p-wrs2-delete", residentDelete]],
   // Issue #1359: its entry in eight groups, and beside them the change before its one Confirm (the WorkResidentEdit card).
   "resident-edit": [["p-wre-form", residentEditForm], ["p-wre-change", residentChange]],
-  host: [["p-hoststate", hostState], ["p-hostjobs", hostJobs], ["p-hostsandboxes", hostSandboxes], ["p-hostbudget", hostBudget], ["p-hostcap", hostCapacity], ["p-hostrow", hostRow], ["p-hostops", hostOperations], ["p-hostdoctor", hostDoctor]],
+  host: [["p-hoststate", hostState], ["p-hostjobs", hostJobs], ["p-hostsandboxes", hostSandboxes], ["p-hostbudget", hostBudget], ["p-hostcap", hostCapacity], ["p-hostrow", hostRow], ["p-hostops", hostOperations], ["p-hostprobes", hostProbes], ["p-hostdoctor", hostDoctor]],
   locks: [["p-locks-tabs", locksTabs], ["p-wlk-list", locksList], ["p-wlk-line", locksLine], ["p-wlk-how", locksHow], ["p-wlk-states", locksStates]],
   venue: [["p-venue", venueSummary], ["p-venue-serves", venueServes], ["p-venue-hosts", venueHosts], ["p-venue-props", venueProperties], ["p-venue-fix", venueFix], ["p-venue-compare", venueCompare]],
   config: [["cf-navigation", configNavigation], ["cf-settings", configSettings], ["cf-triggers", configTriggers], ["cf-pause-windows", configPauseWindows], ["cf-scoped-limits", configScopedLimits], ["cf-projects", configProjects], ["cf-files", configFiles], ["cf-unset", configUnset], ["cf-mcp-servers", configMcp], ["cf-packages", configPackages], ["cf-secret-profiles", configSecretProfiles], ["cf-secret-bundles", configSecretBundles]],
@@ -641,7 +642,7 @@ const PAGE_LAYOUT = Object.freeze({
   "resident-history": [{ cls: "wf-stack", items: ["p-wrs2-segments", { cls: "wf-cols", slotAfter: true, items: [{ cls: "wf-stack", items: ["p-wrs2-log"] }, { cls: "wf-stack", items: ["p-wrs2-more", "p-wrs2-delete"] }] }] }],
   // The change's preview opens in its right column (the form's `data-slot-to`), as the card draws it beside the form.
   "resident-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wre-form"] }, { cls: "wf-stack", items: ["p-wre-change"] }] }],
-  host: [{ cls: "stack", items: ["p-hoststate"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-hostjobs", "p-hostsandboxes", "p-hostbudget", "p-hostcap"] }, { cls: "stack", items: ["p-hostrow", "p-hostops", "p-hostdoctor"] }] }],
+  host: [{ cls: "stack", items: ["p-hoststate"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-hostjobs", "p-hostsandboxes", "p-hostbudget", "p-hostcap"] }, { cls: "stack", items: ["p-hostrow", "p-hostops", "p-hostprobes", "p-hostdoctor"] }] }],
   locks: [{ cls: "stack", items: ["p-locks-tabs", "p-wlk-list"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-wlk-line"] }, { cls: "stack", items: ["p-wlk-how"] }] }, { cls: "stack", items: ["p-wlk-states"] }],
   venue: [{ cls: "cols", items: [{ cls: "stack", items: ["p-venue-props"] }, { cls: "stack", items: ["p-venue", "p-venue-serves", "p-venue-hosts", "p-venue-fix"] }] }, { cls: "stack", items: ["p-venue-compare"] }],
   // Issue #1360: the WorkRun card's order for an ended run. While it is not ended the same sections stand in the WorkRunLive card's:
@@ -2647,6 +2648,11 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       try { const history = await runsPageOf({ filter: { host: q.name }, limit: RUNS_PER_PAGE }); data.hostHistory = { ...history, records: history?.runs ?? [] }; } catch { data.hostHistory = null; }
     }
   };
+  // Issue #1316: which script answers to each health probe, on this console's own machine and for an operator alone.
+  const hostProbesRead = async () => {
+    if (name !== "host" || !findingsLoad(who) || typeof deps.fleet?.healthProbes !== "function") return;
+    try { const own = await deps.fleet.healthProbes(); if (own?.host === q.name) data.hostProbes = own; } catch { /* its names stand without its paths */ }
+  };
   const hostCapacityRead = async () => {
     if (name === "host") {
       // Capacity is an expensive historical fold. A live replacement deliberately omits its panel, keeping the initial chart.
@@ -3294,7 +3300,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   // Issue #1363: what the Projects list and a project's pages read of their own (`project-pages-load.mjs`).
   const projectPagesRead = async () => {
-    if (name === "projects") await loadProjectsList(deps, { data, now, askedOr, within });
+    if (name === "overview") await loadHomeHealth(deps, { data, askedOr });
+    else if (name === "projects") await loadProjectsList(deps, { data, now, askedOr, within });
     else if (name === "project-home") { await roadmapRead(); await loadProjectHome(deps, { data, query: q, who, now, askedOr, within, skills: skillsOfMembers }); }
     else if (name === "project-views") await loadProjectViewsPage(deps, { data, query: q, who, now, askedOr });
     else if (name === "project-knowledge") await Promise.all([loadProjectTabs(deps, { data, query: q, who, askedOr }), loadProjectKnowledge(deps, { data, query: q, who, askedOr, within })]);
@@ -3906,7 +3913,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   await together([
     councilsRead, watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, pausedSandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, questionGroupsRead, snapshotReads,
-    updatesRead, fireCheckRead, mergeStopRead, editorRead, hostHistoryRead, hostCapacityRead, locksRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
+    updatesRead, fireCheckRead, mergeStopRead, editorRead, hostHistoryRead, hostProbesRead, hostCapacityRead, locksRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
     transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, keptFilesRead, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead, draftCardRead,
   ]);
   await councilWentRead();

@@ -41,10 +41,7 @@ import { basename } from "node:path";
 import { ANSWER_ID_RE } from "@edgehero/pi-dispatch/answerer";
 import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES, FOLLOW_UP_TRIES, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
 import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
-import { healthIssueRules, healthRepairTriggersOf } from "@edgehero/pi-dispatch/health-repair";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
-import { servedMembersOf } from "@edgehero/pi-dispatch/roadmap-drive";
-import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { WATCH_ID_RE, isHealthSource } from "@edgehero/pi-dispatch/watch-contract";
 import { DISPATCHER_ID_RE, validateDispatchers } from "@edgehero/pi-dispatch/dispatcher-contract";
@@ -57,6 +54,7 @@ import { HEALTH_FORM_FIELDS, healthFromForm } from "./health-forms.mjs";
 import { FOLLOW_UP_GOES_ON_TEXT, FOLLOW_UP_NONE_WORDS, followUpCausesText, followUpEachText, followUpItemText, followUpNoneFitsText, followUpTriesText } from "./follow-up-words.mjs";
 import { followUpSettingsOf, followUpsStart } from "./follow-up-view.mjs";
 import { normalizeTriggerForDisplay, writeInputs } from "./read-model.mjs";
+import { repairsLeftLines } from "./repairs-left.mjs";
 import { rowName, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 
@@ -141,6 +139,8 @@ const WIDENS = Object.freeze({
   // Issue #1317: what a person adopted reaches its jobs, and its jobs may say something back, which reaches nobody but you.
   knowledge: (b, a) => (a === true && b !== true ? "Reads: its jobs get what the project knows, the answers a person adopted, in a file. No run of a pull request from another repository does." : null),
   proposeNotes: (b, a) => (a === true && b !== true ? "Notes: its jobs may each propose up to 3 notes for the project. Only a person adopts one. They need a job image that has the tool; an older image refuses its jobs until it is rebuilt." : null),
+  // Issue #1328: the same for a view.
+  proposeViews: (b, a) => (a === true && b !== true ? "Views: its jobs may each propose one view of the project. Only a person adopts one. They need a job image that has the tool; an older image refuses its jobs until it is rebuilt." : null),
   // Issue #1310: a review bought on every head once its checks passed, with nobody asking, or one that may now cost more.
   review: (b, a) => (plain(a) && (!plain(b) || grew(b.maxCostUsd ?? null, a.maxCostUsd ?? null) || (b.maxCostUsd !== undefined && a.maxCostUsd === undefined)) ? `Spend: a second agent reviews each head of its pull requests once the checks passed, with the skill ${a.flow}, up to ${a.maxCostUsd === undefined ? "this automation's own cap" : `$${a.maxCostUsd}`} each, on its model, with nobody asking.` : null),
 });
@@ -320,29 +320,13 @@ function healthLines(id, current, next) {
   ];
 }
 
-/**
- * Each automation that repairs the issues of health targets (`run.healthRepair`) and had one it could be started for, where `after` leaves it
- * none: said by name, since its own entry does not change. Nothing where either file does not load, which the write itself refuses.
- */
-function repairsLeftLines(doc, after) {
-  let was, is;
-  try { [was, is] = [doc, after].map((d) => parseTriggersDocument(JSON.stringify(d), "triggers.json")); } catch { return []; }
-  const issuesOf = (d, project) => Object.entries(d.watchSources ?? {}).filter(([, s]) => isHealthSource(s) && s.project === project).flatMap(([id, s]) => s.health.targets.flatMap((t) => healthIssueRules(d, id, t.id))).map((r) => `${r.target.kind}:${r.target.repo}`);
-  const projects = [...new Set(was.triggers.map((t) => t?.run?.healthRepair?.project).filter((p) => typeof p === "string"))];
-  return projects.flatMap((project) => {
-    const [had, has] = [issuesOf(was, project), issuesOf(is, project)];
-    return healthRepairTriggersOf(was.triggers, project)
-      .filter((r) => servedMembersOf([r], had).size > 0 && servedMembersOf([r], has).size === 0)
-      .map(({ index }) => `${automationName(doc.triggers[index], index)} is left with nothing to repair: no health target of ${project} opens an issue for it any more. Its label still starts it`);
-  });
-}
-
-/** A change of health targets as `watch-set` plans it, and what it leaves the automations that repair them. */
-function healthPlan(raw, doc) {
-  const plan = watchSetPlan(raw, doc);
-  if (plan.refusal || plan.unchanged) return plan;
+/** The forms that can take a health target or the rule that opens its issue away: each says what that leaves (`repairsLeftLines`). */
+const LEAVES_REPAIRS = Object.freeze(["watch-rule-set", "watch-source-set", "watch-set", "health-set"]);
+const planOf = (name, body, doc) => {
+  const plan = PLANNERS[name](body, doc);
+  if (!LEAVES_REPAIRS.includes(name) || plan.refusal || plan.unchanged) return plan;
   return { ...plan, lines: [...plan.lines, ...repairsLeftLines(doc, plan.edit(structuredClone(doc)))] };
-}
+};
 
 /** A form's boxes out of a body, its digests left to the planner. */
 const boxesOf = (body, fields) => Object.fromEntries(fields.filter((k) => !["sourceDigest", "ruleDigest", "expectedDigest"].includes(k) && body[k] !== undefined).map((k) => [k, body[k]]));
@@ -793,14 +777,14 @@ const PLANNERS = {
    * page drew), or as its Undo puts them back, as `watch-set` does. One write, by the same two planners.
    */
   "health-set"(body, doc) {
-    if (body.source !== undefined || body.rule !== undefined) return healthPlan(body, doc);
+    if (body.source !== undefined || body.rule !== undefined) return watchSetPlan(body, doc);
     const form = boxesOf(body, HEALTH_FORM_FIELDS);
     const stale = drawnRefusal(body, doc, form);
     if (stale) return stale;
     const got = healthFromForm(form, doc, { sourceDrawn: body.sourceDigest !== undefined, ruleDrawn: body.ruleDigest !== undefined });
     if (got.refusal) return { refusal: got.refusal, field: got.field, status: 400 };
     if (got.source === undefined && got.rule === undefined) return { unchanged: "the form says what the file holds already; nothing was changed" };
-    return healthPlan({
+    return watchSetPlan({
       sourceId: got.sourceId, ...(got.source === undefined ? {} : { source: got.source, ...(body.sourceDigest === undefined ? {} : { sourceDigest: body.sourceDigest }) }),
       ruleId: got.ruleId, ...(got.rule === undefined ? {} : { rule: got.rule, ...(body.ruleDigest === undefined ? {} : { ruleDigest: body.ruleDigest }) }),
     }, doc);
@@ -907,7 +891,7 @@ export function createFileFormActions({ paths, fs = nodeFs, now = Date.now, vers
       }
       if (!plain(doc)) return refuse("the triggers file does not hold an object, so this could not be judged; nothing was changed", 409);
     }
-    const plan = PLANNERS[name](bodyOf(body), doc);
+    const plan = planOf(name, bodyOf(body), doc);
     if (plan.refusal || plan.unchanged) return plan;
     return { ...plan, doc, expect, beforeText };
   }

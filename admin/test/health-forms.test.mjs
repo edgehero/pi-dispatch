@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileFormValueDigest } from "../src/file-form-fields.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { HEALTH_FORM_FIELDS, healthFormValues, healthFromForm } from "../src/health-forms.mjs";
+import { planAutomationDelete } from "../src/automation-delete.mjs";
 import { declaredProbes, makeHealthReads } from "../src/health-view.mjs";
 import { watchFormValues, watchFromForm } from "../src/watch-learn-forms.mjs";
 import { watchSources } from "../src/console/watch.mjs";
@@ -66,6 +67,16 @@ test("taking away the last target an automation repairs says by name that it is 
   for (const other of [repair({ healthRepair: { project: "shop" } }), repair({ kind: "gitlab" }), FIX]) { const d = file([other]); assert.deepEqual(left(d, drawn(d, "ci", { remove: "yes" })), []); }
   // An issue kept on another forge from now on leaves it the same.
   assert.equal(left(one, drawn(one, "ci", { issueForge: "gitlab" })).length, 1);
+  // The rule alone taken away, from its own pages: Watch's form, and its History tab's delete, which also names no one where one is left.
+  const ruleGone = (doc) => world(doc).forms.preview("watch-rule-set", { id: "web-off", rule: null, expectedDigest: fileFormValueDigest(doc.triggers.at(-1)) }, WHO);
+  assert.match(ruleGone(one).summary.find((l) => /nothing to repair/.test(l)), said);
+  const deleted = (doc, index) => planAutomationDelete({ index, pageDigest: digestOf(doc.triggers[index]), paths: { triggersPath: world(doc).triggersPath } }).plan.repairs;
+  assert.match(deleted(one, 1)[0], said);
+  assert.equal(deleted(one, 1).length, 1);
+  assert.deepEqual(deleted(one, 0), [], "deleting the repairer itself leaves nobody without work");
+  const twice = file([repair(), { ...structuredClone(RULE), on: { ...RULE.on, id: "web-off-2" } }]);
+  assert.deepEqual(deleted(twice, 1), [], "another rule still opens the issue");
+  assert.deepEqual(deleted({ triggers: [FIX] }, 0), []);
 });
 
 test("one target changed keeps the others, the cap and the rule as they are; the interval of a source is all its targets'", () => {

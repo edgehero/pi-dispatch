@@ -1143,7 +1143,7 @@ function goldenForms() {
         for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [...shared, key, ...boxes.filter((b) => b[1] === value).flatMap((b) => [...b[2].matchAll(/\sname="([^"]+)"/g)].map((n) => n[1]))] });
         continue;
       }
-      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starter-upgrade|review)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
+      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starter-upgrade|review|probe)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
       // or nothing for the row whose words are the answer.
       names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"[^>]*>/g)].flatMap((n) => (/ type="radio"/.test(n[0]) ? (/ data-key="([^"]+)"/.exec(n[0])?.[1] ?? []) : [n[1]])) });
     }
@@ -1181,6 +1181,13 @@ test("every form a golden draws names a known action and sends only fields that 
         assert.equal(action, "trigger-run-set");
         for (const name of names) assert.ok(["index", "pageDigest", "on", "flow", "maxCostUsd"].includes(name), `${file}: structured ${name} is packed by bodyOf`);
         for (const n of ["index", "pageDigest", "key", "value"]) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
+        continue;
+      }
+      // Issue #1316: one health probe, joined with the machine's others to PI_HEALTH_PROBES' one value.
+      if (structured === "probe") {
+        assert.equal(action, "host-env-set");
+        for (const name of names) assert.ok(["host", "key", "rest", "name", "path"].includes(name), `${file}: structured ${name} is packed by bodyOf`);
+        for (const n of ["host", "key", "value"]) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
         continue;
       }
       if (structured === "resolver") assert.ok(["secret-profile-add", "secret-bundle-add"].includes(action), `${file}: the resolver picker uses an existing declaration action`);

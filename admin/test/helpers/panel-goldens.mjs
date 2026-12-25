@@ -1,3 +1,4 @@
+import { HOME_HEALTH } from "./home-health-goldens.mjs";
 import { SETUP_DRAW } from "./setup-goldens.mjs";
 import { noSnapshotFleet, RUNS_PAGE_IN_OUTAGE } from "./no-snapshot.mjs";
 import { MODELS_DRAW } from "./models-goldens.mjs";
@@ -1372,10 +1373,15 @@ const FOLLOW_HOME = Object.freeze({
   "needs-meanwhile.operator": async () => drawNeeds({ snapshot: await meanwhileSnapshot() }),
   "overview-meanwhile.operator": async () => homeOver(await meanwhileSnapshot()),
   "overview-meanwhile.viewer": async () => homeOver(await meanwhileSnapshot(), { session: VIEWER }),
+  // Issue #1316: a health target that is off, for each reader, and the read that failed.
+  "overview-health.operator": async () => homeHealthPage(OPERATOR),
+  "overview-health.viewer": async () => homeHealthPage(VIEWER),
+  "overview-health-unread.operator": async () => homeHealthPage(OPERATOR, async () => { throw new Error("ECONNREFUSED"); }),
   "overview-follow-ups.operator": async () => homeOver(await followedSnapshot()),
   "overview-follow-ups.viewer": async () => homeOver(await followedSnapshot(), { session: VIEWER }),
 });
 /** Home over what `snapshot` holds of its tasks and requests, on a calm day. */
+const homeHealthPage = (session, health = async () => HOME_HEALTH) => { const s = overviewSnapshot(); return overviewLive(s, { session, fleet: { snapshot: async () => s, health } }); };
 const homeOver = (snapshot, opts) => overviewLive(overviewSnapshot({ ...CALM, work: snapshot.work, parked: snapshot.parked }), opts);
 const FILE_FORM_CONFIRM = Object.freeze({
   "watch-forms.operator": () => watchFormsPage(),

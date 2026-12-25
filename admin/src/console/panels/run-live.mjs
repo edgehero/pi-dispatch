@@ -564,7 +564,7 @@ export function runLiveFacts(view) {
     [VENUE_LABEL, facts.backend ?? (r !== null ? UNATTRIBUTED_BACKEND : "not published yet")],
     ["A shell on its workspace", serves === null || r !== null ? null : sandboxShellRefusal(facts.backend) ? "none: its venue cannot reopen a sandbox" : "once it ends"],
     ["Queued", Number.isFinite(queued) ? clockHtml(queued, now) : null], [r !== null && refusedBeforeStart(r) ? "Picked up" : "Started", !inLine && Number.isFinite(started) ? clockHtml(started, now) : null], ["Ended", Number.isFinite(ended) ? clockHtml(ended, now) : null],
-  ])}${r !== null ? null : small("What it loaded, its tokens, its sandbox's policy and endpoints, and which of its variables were placeholders are written when it ends.")}`, { sub: inLine ? "queue" : "queue, sandbox" });
+  ])}${r !== null ? null : small("What it loaded and was told of the project, its tokens, its sandbox's policy and endpoints, and which variables were placeholders are written when it ends.")}`, { sub: inLine ? "queue" : "queue, sandbox" });
   return html`<aside class="wf-card wf-side2" aria-label="About this attempt" data-live-fold>${top}${terminal}${hood}</aside>`;
 }
 

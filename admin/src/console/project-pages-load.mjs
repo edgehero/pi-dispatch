@@ -41,6 +41,11 @@ async function talliesOf(deps, projects, askedOr, more = async () => null) {
 const healthOfDeps = async (deps, project, askedOr) => healthFacts(typeof deps.fleet?.health !== "function" ? null : await askedOr(() => deps.fleet.health({ project }), null));
 const deliveredOfDeps = async (deps, askedOr) => deliveredOf(typeof deps.projectOutcomes !== "function" ? null : await askedOr(() => deps.projectOutcomes(), null));
 
+/** Home's line of the health targets that are off (issue #1316). A console that reads none has no line, never "not read". */
+export async function loadHomeHealth(deps, { data, askedOr }) {
+  if (typeof deps.fleet?.health === "function") data.healthByProject = await healthOfDeps(deps, null, quietly(askedOr));
+}
+
 /** The list's reads, side by side. */
 export async function loadProjectsList(deps, { data, now, askedOr: ask, within }) {
   const askedOr = quietly(ask);

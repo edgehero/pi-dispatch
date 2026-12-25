@@ -1022,6 +1022,7 @@ function automationDeleteAction() {
         renumberedLine(p.index, p.count),
         later ? "Questions and approvals that the later rows' runs wait for end too: they name the row their automation stood at" : null,
         p.grant ? "Its merge grant goes with it" : null,
+        ...p.repairs,
         "Audited as trigger-delete, with your name",
       ].filter((l) => l !== null);
       const res = await fileChange(ctx, { target: ctx.a.paths.triggersPath, expect: p.expect, summary: [p.title, ...lines], run: (fs, exp) => writeTriggersOf(p, ctx, { fs, expect: exp }), payload: { cancels, listed: listedOf(line.rows), local: line.local === true, index: at, entry: p.entry }, plan: p });

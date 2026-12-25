@@ -21,6 +21,7 @@ import { envKeyOf, envValueProblem } from "@edgehero/pi-dispatch/env-registry";
 import { HOST_PERSON_KEYS, HOST_PERSON_TEXT_MAX, hostDescriptionProblem, hostLabelsProblem, labelsFromText } from "@edgehero/pi-dispatch/host-labels";
 import { HOST_SET_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
+import { ownProbes } from "../health-view.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 import { ageText } from "./panels/common.mjs";
 import { plural } from "./confirm-view.mjs";
@@ -109,6 +110,9 @@ function requestOf(name, body) {
     if (!RESTARTS.includes(restartRaw)) return { refusal: "restart must be drained, now or later; nothing was changed", status: 400 };
     if (name === "host-env-set") {
       const value = typeof raw === "string" ? raw.trim() : typeof raw === "number" ? String(raw) : raw;
+      // Issue #1316: a probe's rule in its own words, which name the entry and never a path.
+      const probes = key === "PI_HEALTH_PROBES" && typeof value === "string" ? ownProbes({ [key]: value }) : null;
+      if (probes?.state === "refused") return { refusal: `The worker refuses that: ${probes.why}. Nothing was changed`, status: 400 };
       if (envValueProblem(key, value) !== null) return { refusal: settingReasonWords("invalid-value", { host, key }), status: 400 };
       return { host, key, entry, input: { key, value, restart: restartRaw } };
     }
