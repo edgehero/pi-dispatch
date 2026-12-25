@@ -67,7 +67,8 @@ const said = (key, words, more = {}) => ({ key, words, ...more });
 /** A field nobody could read, and one that has nothing: never the same. */
 export const NOT_KNOWN = Object.freeze({ key: null, words: "not known" });
 /** One this reader's copy leaves out (`agentOutcomeRows`), which is neither. */
-const LEFT_OUT = Object.freeze({ key: null, words: LEFT_OUT_TEXT });
+// Made as it is asked for: machine-parts.mjs may still be loading when this module is, by the order a page or a test imports them in.
+const leftOut = () => ({ key: null, words: LEFT_OUT_TEXT });
 /** Nothing there. Its key is no name anyone could give, so a skill called "none" is a skill and a run without one is not it. */
 export const NOTHING = "";
 const none = (words = "none") => ({ key: NOTHING, words });
@@ -498,14 +499,14 @@ const outcomes = {
   more: (view) => ["Its runs, on Runs", hrefTo(view, "runs", { project: view.query?.id })],
   fields: {
     run: (r) => said(String(r.runId), String(r.runId), { code: true }),
-    item: (r) => (r.leftOut === true ? LEFT_OUT : typeof r.target === "string" && r.target !== "" ? said(r.target, shortRef(r.target), { title: wholeRef(r.target) }) : NOT_KNOWN),
+    item: (r) => (r.leftOut === true ? leftOut() : typeof r.target === "string" && r.target !== "" ? said(r.target, shortRef(r.target), { title: wholeRef(r.target) }) : NOT_KNOWN),
     change: (r) => (r.change === "unknown" ? { ...NOT_KNOWN, matches: ["unknown"] } : said(r.change, OUTCOME_CHANGE_WORDS[r.change])),
-    pull: (r) => (r.leftOut === true ? LEFT_OUT : r.pull === null ? none("none") : said(`${r.pull.repo}#${r.pull.number}`, `${r.pull.repo.slice(r.pull.repo.indexOf(":") + 1)}#${r.pull.number}`)),
+    pull: (r) => (r.leftOut === true ? leftOut() : r.pull === null ? none("none") : said(`${r.pull.repo}#${r.pull.number}`, `${r.pull.repo.slice(r.pull.repo.indexOf(":") + 1)}#${r.pull.number}`)),
     delivery: (r) => (r.delivery === "unknown" ? { ...NOT_KNOWN, matches: ["unknown"] } : said(r.delivery, OUTCOME_DELIVERY_WORDS[r.delivery], { tone: { merged: "ok", open: "running" }[r.delivery] ?? "idle" })),
     // Only a merged pull request has a first pass to speak of, or anything after its merge.
     firstPass: (r) => (r.delivery !== "merged" ? none("not merged") : r.firstPass === null ? NOT_KNOWN : yesNo(r.firstPass, "Merged as first pushed", "Changed before its merge")),
     after: (r) => (r.delivery !== "merged" ? none("not merged") : r.after === null || r.after === "unknown" ? { ...NOT_KNOWN, matches: ["unknown"] } : said(r.after, OUTCOME_AFTER_WORDS[r.after], { tone: { stable: "ok", reverted: "failed", "checks-failed": "failed" }[r.after] ?? "idle" })),
-    repository: (r) => (r.leftOut === true ? LEFT_OUT : repository(r.repository)),
+    repository: (r) => (r.leftOut === true ? leftOut() : repository(r.repository)),
     flow: (r) => (typeof r.flow === "string" && r.flow !== "" ? said(r.flow, r.flow) : NOT_KNOWN),
     trigger: (r, view) => (r.trigger === null ? NOT_KNOWN : r.trigger.startsWith("cron:") ? automation(view, r.trigger.slice(5), null) : automation(view, null, Number(r.trigger.slice(5)))),
     model: (r) => (typeof r.model === "string" ? said(r.model, r.model, { matches: [r.model, r.model.slice(r.model.indexOf("/") + 1)] }) : NOT_KNOWN),
