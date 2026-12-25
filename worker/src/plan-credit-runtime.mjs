@@ -10,7 +10,7 @@
  * the value of when the worker started (plan-credit-keys.mjs, which nothing a console loads reaches). It is in no status, log line, record or error; a look answers `ok`, `missing` or `shared`.
  */
 import { createHash } from "node:crypto";
-import { creditMicros, creditVerdict, ownCapMicros } from "./plan-credit.mjs";
+import { creditMicros, creditOpenTo, creditVerdict, ownCapMicros } from "./plan-credit.mjs";
 
 /** What tells two keys of one login apart, for a key the provider refused; it is written beside the count and says nothing of the key. */
 export const keyMark = (id, value) => createHash("sha256").update(`plan-credit\0${id}\0${value}`).digest("hex").slice(0, 16);
@@ -45,7 +45,7 @@ export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = a
 	}
 	/** The one answer over what stands. The mark is read only where it decides: for a credit that is for marked work. */
 	async function judged({ job, provider, routes, micros = null }, { credit, view, key }) {
-		const mark = credit !== null && credit.usedBy !== "every" ? await marked(job) === true : false;
+		const mark = credit !== null && !creditOpenTo(credit) ? await marked(job) === true : false;
 		// A price list nobody can read prices nothing. Asked only where there is a credit to spend.
 		let known = true;
 		if (credit !== null) try { known = routes.every((ref) => priced(ref) === true); } catch { known = false; }
@@ -89,8 +89,9 @@ export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = a
 			const credit = await creditOf(id);
 			return credit === null ? { ok: false } : counter.accepted(id, credit);
 		},
-		/** What everybody who may see the logins may see of one, for this host's published status; null where it has none. */
+		/** What everybody who may see the logins may see of one, for this host's published status; null where it has none, undefined where its setting could not be read. */
 		async view(id) {
+			try { await settingOf(id); } catch { return undefined; }
 			const { credit, view, key } = await standing(id);
 			if (credit === null) return null;
 			const said = { usedBy: credit.usedBy, renews: credit.renews, amount: creditMicros(credit), key };
@@ -107,7 +108,7 @@ export function publishedCredits({ viewOf, marked = async () => false }) {
 			const said = viewOf(id);
 			const credit = said === null ? null : { usedBy: said.usedBy };
 			const view = said === null || said.left === null ? null : { amount: said.amount, left: said.left, before: said.before, sure: said.sure, closed: said.closed, opens: said.opens, end: said.end };
-			const mark = credit !== null && credit.usedBy !== "every" ? await marked(job) === true : false;
+			const mark = credit !== null && !creditOpenTo(credit) ? await marked(job) === true : false;
 			const got = creditVerdict({ job, provider, routes, credit, marked: mark, view, key: said?.key ?? "missing" });
 			return { ...got, set: credit !== null, spend: ownCapMicros(job), left: view?.left ?? null };
 		},

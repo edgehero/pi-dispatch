@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
 import { builtinModel } from "./model-catalog.mjs";
 import { auxiliaryModelsProblem, subscriptionRoutes } from "./model-ref.mjs";
+import { CREDIT_PROVIDERS } from "./plan-credit.mjs";
 import { notionalConnection } from "./reserve-estimate.mjs";
 import { normalizeSubscriptionQuotaError, SUBSCRIPTION_QUOTA_LIMITS, SUBSCRIPTION_QUOTA_NORMALIZERS, statusForModel } from "./subscription-quota.mjs";
 import { SUBSCRIPTION_LIMIT_KINDS } from "./subscription-limit.mjs";
@@ -477,10 +478,14 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 		if (lost(written) && written.status?.fresh === true) return { kind: "observation", reason: written.reason, quota: written.status };
 		return { kind: written.ok ? "observation" : "unavailable", reason: written.reason ?? null, quota: written.status };
 	}
-	/** Issue #1606: the credit of a login this host keeps, as everybody may see it (`view`: amounts, days and closed words, never where its key is). */
+	/**
+	 * Issue #1606: the credit of a login this host keeps, as everybody may see it (`view`: amounts, days and closed words, never where its key
+	 * is). `null` says that there is none; where nothing can be said there is no field, as from a worker before this one.
+	 */
 	const creditSaid = async (row) => {
-		const said = credits === null || row.state === "other-host" ? null : await credits.view(row.connectionId ?? row.id);
-		return said === null ? {} : { credit: said };
+		if (credits === null || row.state === "other-host" || !CREDIT_PROVIDERS.includes(row.provider)) return {};
+		const said = await credits.view(row.connectionId ?? row.id);
+		return said === undefined ? {} : { credit: said };
 	};
 	async function status() {
 		const rows = await auth.status();

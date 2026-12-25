@@ -83,12 +83,12 @@ const credited = (v) => keys(v, ["usd", "renews", "nextBilling", "key", "usedBy"
 /** What a plan says it saw, `states` the closed words of a sign-in. */
 export function loginPlanOk(op, plan, states) {
 	if (!object(plan) || !provider(plan.provider) || !orNone(bool)(plan.rewrites)) return false;
-	if (op === "auth-next") return keys(plan, ["provider", "before", "after", "away", "rewrites"]) && [plan.before, plan.after].every(orNull((ids) => list(ids, id, LOGIN_LIST_MAX))) && list(plan.away, id, LOGIN_LIST_MAX);
+	if (op === "auth-next") return keys(plan, ["provider", "before", "after", "away", "credits", "rewrites"]) && [plan.before, plan.after].every(orNull((ids) => list(ids, id, LOGIN_LIST_MAX))) && list(plan.away, id, LOGIN_LIST_MAX) && orNone((ids) => list(ids, id, LOGIN_LIST_MAX))(plan.credits);
 	if (!id(plan.connection)) return false;
 	const with_ = (...more) => keys(plan, ["connection", "provider", "rewrites", ...more]);
 	if (op === "auth-add") return with_("adapter", "from", "after", "defaultNow", "alsoOn") && short(plan.adapter, 128) && ["built-in", "login", "staged"].includes(plan.from) && texts(plan.after) && orNull(id)(plan.defaultNow) && orNull((hosts) => list(hosts, id, 16))(plan.alsoOn);
 	if (op === "auth-edit") return with_("before", "after") && texts(plan.before) && texts(plan.after);
-	if (op === "auth-credit") return with_("before", "after", "spent", "counted", "keyState") && orNull(credited)(plan.before) && credited(plan.after) && (plan.spent === null ? plan.counted === true : micros(plan.spent)) && bool(plan.counted) && CREDIT_KEY_STATES.includes(plan.keyState);
+	if (op === "auth-credit") return with_("before", "after", "spent", "counted", "keyState", "end") && orNull(credited)(plan.before) && credited(plan.after) && (plan.spent === null ? plan.counted === true : micros(plan.spent)) && bool(plan.counted) && CREDIT_KEY_STATES.includes(plan.keyState) && micros(plan.end);
 	if (op === "auth-credit-stop") return with_("before") && credited(plan.before);
 	if (op === "auth-credit-count") return with_("usd", "before", "after", "previous", "sure", "end") && typeof plan.usd === "number" && orNull(micros)(plan.before) && micros(plan.after) && micros(plan.previous) && orNull(micros)(plan.sure) && micros(plan.end);
 	if (op === "auth-default") return with_("defaultNow", "state") && orNull(id)(plan.defaultNow) && states.includes(plan.state);

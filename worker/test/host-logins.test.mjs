@@ -380,7 +380,7 @@ test("a person sets a login's included credit, changes it, sets its count and st
 	const keys = {};
 	const w = world({ version: 1, connections: [gpt("gpt-a"), gpt("gpt-b")], bindings: { openai: "gpt-a" } }, { deps: { counter: c.counter, now: c.now, keyState: (slot) => keys[slot] ?? "missing" } });
 	const first = await w.plan("auth-credit", { connection: "gpt-a", ...CREDIT, spent: "1.5" });
-	assert.deepEqual(first.plan, { connection: "gpt-a", provider: "openai", before: null, after: { usd: 20, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_GPT_A", usedBy: "marked" }, counted: false, spent: 1_500_000, keyState: "missing", rewrites: true });
+	assert.deepEqual(first.plan, { connection: "gpt-a", provider: "openai", before: null, after: { usd: 20, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_GPT_A", usedBy: "marked" }, counted: false, spent: 1_500_000, keyState: "missing", end: Date.parse("2027-02-10T00:00:00Z"), rewrites: true });
 	assert.deepEqual(c.calls, [], "a plan counts nothing");
 	assert.equal((await w.apply("auth-credit", { connection: "gpt-a", ...CREDIT, spent: "1.5" }, first.digest)).state, "applied");
 	assert.deepEqual([w.file().version, w.file().connections[0].credit], [2, { usd: 20, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_GPT_A", usedBy: "marked", confirmsNoPaidCredits: true }]);
@@ -434,13 +434,37 @@ test("a credit that could pay twice, or that nobody confirmed, is not written", 
 	assert.equal((await world({ version: 1, connections: [gpt("gpt-a")], bindings: {} }).ask("auth-credit", { connection: "gpt-a", ...CREDIT })).reason, "unavailable", "a host that cannot count takes none");
 });
 
+test("a list of next logins says which credits it reaches, and when: after every plan, the job's own login's first", async () => {
+	const c = counted();
+	const credit = (slot) => ({ usd: 20, renews: "monthly", nextBilling: "2027-01-10", key: `PI_PLAN_CREDIT_KEY_${slot}`, confirmsNoPaidCredits: true });
+	const w = world({ version: 2, connections: [gpt("gpt-a", { credit: credit("A") }), gpt("gpt-b"), gpt("gpt-c", { credit: credit("C") }), gpt("far", { ownerHost: "h2" })], bindings: {} }, { deps: { counter: c.counter, now: c.now } });
+	const says = async (logins) => { const got = await w.plan("auth-next", { provider: "openai", logins, terms: true }); return { credits: got.plan.credits, lines: loginPlanLines("auth-next", got.plan, { host: "h" }).join("\n") }; };
+	const both = await says(["gpt-c", "gpt-b", "gpt-a"]);
+	assert.deepEqual(both.credits, ["gpt-c", "gpt-a"], "in the list's own order");
+	assert.match(both.lines, /Every plan in the list goes first\. Then a job that may use them goes on with their included credits: its own login's first, then in this order: gpt-c and gpt-a/);
+	const far = await says(["gpt-b", "far"]);
+	assert.deepEqual(far.credits, []);
+	assert.match(far.lines, /Every plan in the list goes first\nWhether far has an included credit is its own machine's to say/);
+	assert.doesNotMatch(far.lines, /None of them/, "another machine's is not known to be none");
+	const none = loginPlanLines("auth-next", { provider: "openai", before: null, after: ["a", "b"], away: [], credits: [] }, { host: "h" }).join("\n");
+	assert.match(none, /None of them has an included credit now, so only their plans pay/);
+	assert.match(loginPlanLines("auth-next", { provider: "openai", before: null, after: ["a", "b"], away: [] }, { host: "h" }).join("\n"), /then the included credits of the logins that have one/, "a machine that does not say");
+	assert.match(loginPlanLines("auth-next", { provider: "openai", before: ["a", "b"], after: null, away: [], credits: [] }, { host: "h" }).join("\n"), /goes on with no other login\. It waits, or uses that login's own included credit where it may/);
+	assert.match(loginReasonWords("credit-key-taken", { host: "h", connection: "gpt-b" }), /on h with pi-dispatch auth credit gpt-b, and give it a slot of its own after --key-slot/);
+});
+
 test("what a credit's plan says: that it is spent after the plan and never past the amount, and where its key goes", () => {
 	const after = { usd: 20, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_A", usedBy: "marked" };
-	const lines = (plan) => loginPlanLines("auth-credit", { connection: "gpt-a", provider: "openai", before: null, after, counted: false, spent: 0, keyState: "missing", rewrites: false, ...plan }, { host: "h" }).join("\n");
-	assert.match(lines(), /\$20\.00 a month[\s\S]*only while the plan is full, and never past that amount[\s\S]*run\.planCredit[\s\S]*auto-reload is off[\s\S]*not used until its key is in PI_PLAN_CREDIT_KEY_A/);
+	const lines = (plan) => loginPlanLines("auth-credit", { connection: "gpt-a", provider: "openai", before: null, after, counted: false, spent: 0, keyState: "missing", end: Date.parse("2027-01-10T00:00:00Z"), rewrites: false, ...plan }, { host: "h" }).join("\n");
+	assert.match(lines(), /\$20\.00 a month[\s\S]*only while the plan is full, and never past that amount[\s\S]*Only the automations you allow go on with it, each by the switch on its own Edit tab[\s\S]*auto-reload is off[\s\S]*not used until its key is in PI_PLAN_CREDIT_KEY_A/);
 	assert.match(lines({ before: { ...after, usd: 5 }, counted: true, spent: 1_500_000, keyState: "shared" }), /not \$5\.00[\s\S]*\$1\.50 of it is counted as spent this cycle, and that stays[\s\S]*same value/);
 	assert.match(loginPlanLines("auth-credit-count", { connection: "gpt-a", provider: "openai", usd: 20, before: null, after: 0, end: Date.parse("2027-02-10T00:00:00Z") }, { host: "h" }).join("\n"), /not known now[\s\S]*2027-02-10[\s\S]*too low spends past the credit/);
 	assert.match(lines(), /the day the provider's page shows, and a day earlier only where your own clock is ahead of UTC\n.*first two days/);
+	// A day that has passed: the coming one is named, and what still counts of the one that was written.
+	assert.match(lines(), /next on 2027-01-10: /);
+	assert.doesNotMatch(lines(), /has passed|run\.planCredit/);
+	assert.match(lines({ end: Date.parse("2027-03-10T00:00:00Z") }), /next on 2027-03-10: [\s\S]*2027-01-10 has passed, so only its day of the month counts/);
+	assert.match(lines({ after: { ...after, renews: "yearly" }, end: Date.parse("2028-01-10T00:00:00Z") }), /next on 2028-01-10: [\s\S]*so only its day and month count/);
 	const edge = { connection: "gpt-a", provider: "openai", usd: 20, before: 20_000_000, after: 2_000_000, previous: 18_000_000, sure: Date.parse("2027-01-12T00:00:00Z"), end: Date.parse("2027-02-10T00:00:00Z") };
 	assert.match(loginPlanLines("auth-credit-count", edge, { host: "h" }).join("\n"), /Beside it, \$18\.00 of the cycle before counts until 2027-01-12[\s\S]*Say 0 as long as the credit has not renewed on that page/);
 	assert.match(loginPlanLines("auth-credit-stop", { connection: "gpt-a", provider: "openai", before: after }, { host: "h" }).join("\n"), /Stop using/);

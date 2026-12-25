@@ -184,6 +184,9 @@ export function creditRoom(view, micros, cap = micros) {
 	return view.left <= 0 ? { ok: false, why: "used-up", until: view.end } : { ok: false, why: "too-little-left", until: cap > view.amount ? null : view.end };
 }
 
+/** Whether a credit is open to work: one for every automation is, whatever is marked; any other only to work that is marked. */
+export const creditOpenTo = (credit, marked = false) => credit.usedBy === "every" || marked === true;
+
 /**
  * THE one answer. `credit` the login's own as `creditOf` gives it, or null; `marked` whether the job's automation says
  * `run.planCredit: true` now; `cap` the job's own limit (`ownCapMicros`); `priced` whether every
@@ -196,7 +199,7 @@ export function creditVerdict({ job, provider, routes, credit, marked = false, p
 	if (!routes.every((ref) => ref.provider === provider)) return no("other-provider");
 	if (neverOnCredit(job)) return no("not-for-this-work");
 	if (credit === null) return no("none");
-	if (credit.usedBy !== "every" && marked !== true) return no("not-marked");
+	if (!creditOpenTo(credit, marked)) return no("not-marked");
 	const cap = ownCapMicros(job);
 	if (cap === null) return no("no-limit");
 	if (priced !== true) return no("no-price");

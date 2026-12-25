@@ -12,7 +12,20 @@ const JOBS_STAY = "Jobs that already started keep the login they are on";
 const usd = (micros) => `$${formatMicros(micros)}`;
 const amountOf = (credit) => usd(parseUsdMicros(credit.usd, "usd"));
 const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
-const USED_BY = { marked: "Only automations with run.planCredit go on with it", every: "Every automation and every other run with a dollar limit of its own goes on with it" };
+const USED_BY = { marked: "Only the automations you allow go on with it, each by the switch on its own Edit tab", every: "Every automation and every other run with a dollar limit of its own goes on with it" };
+/** The coming billing day, and which part of a day that has passed still counts. */
+const renewsLines = ({ nextBilling, renews }, end) => [
+	`It starts again on the billing day, next on ${dayOf(end)}: the day the provider's page shows, and a day earlier only where your own clock is ahead of UTC`,
+	...(nextBilling < dayOf(end) ? [`${nextBilling} has passed, so only its ${renews === "yearly" ? "day and month count" : "day of the month counts"}`] : []),
+];
+/** Which credits a list of next logins reaches: `credits` the ones this machine's file has, `away` the logins only another machine can say it of. */
+const listPays = ({ credits, away }) => {
+	const order = "Every plan in the list goes first";
+	const there = away.length === 0 ? [] : [`Whether ${listed(away)} ${away.length === 1 ? "has" : "have"} an included credit is ${away.length === 1 ? "its" : "their"} own machine's to say. A job may go on with it too, after every plan`];
+	if (credits === undefined) return [`${order}, then the included credits of the logins that have one, for a job that may use them`];
+	if (credits.length === 0) return away.length === 0 ? ["None of them has an included credit now, so only their plans pay"] : [order, ...there];
+	return [`${order}. Then a job that may use ${credits.length === 1 ? `it goes on with the included credit of ${credits[0]}` : `them goes on with their included credits: its own login's first, then in this order: ${listed(credits)}`}`, ...there];
+};
 const KEY_SAYS = { ok: "Its key is in", missing: "It is not used until its key is in", shared: "It is not used while another variable of that file has the same value as" };
 const textLine = (word, before, after) => (before === after ? [] : [after === null ? `Its ${word} is taken away` : `Its ${word} becomes ${after}`]);
 
@@ -38,8 +51,8 @@ export function loginPlanLines(op, plan, { host }) {
 		];
 		case "auth-next": return [
 			...(plan.after === null
-				? [`Take away the list of next logins of ${about} on ${host}`, "A job whose login is at its limit waits for it again"]
-				: [`New jobs on ${host} go on with the next login of ${about}, in this order: ${listed(plan.after)}`, "They do when the login they would run on is one of these and is at its plan's limit", "You say that you read the terms of these plans and that they allow it. A provider may close accounts that are used to get past a limit"]),
+				? [`Take away the list of next logins of ${about} on ${host}`, "A job whose login is at its limit goes on with no other login. It waits, or uses that login's own included credit where it may"]
+				: [`New jobs on ${host} go on with the next login of ${about}, in this order: ${listed(plan.after)}`, "They do when the login they would run on is one of these and is at its plan's limit", "You say that you read the terms of these plans and that they allow it. A provider may close accounts that are used to get past a limit", ...listPays(plan)]),
 			...(plan.away.length > 0 ? [`${listed(plan.away)} ${plan.away.length === 1 ? "is" : "are"} another machine's: a job that goes on with ${plan.away.length === 1 ? "it" : "one of them"} runs there`] : []),
 			JOBS_STAY, ...more,
 		];
@@ -49,7 +62,7 @@ export function loginPlanLines(op, plan, { host }) {
 				before === null ? `Use the API credit that comes with ${about} on ${host}: ${amountOf(after)} a ${after.renews === "yearly" ? "year" : "month"}` : `Change the included credit of ${about} on ${host}: ${amountOf(after)} a ${after.renews === "yearly" ? "year" : "month"}${amountOf(before) === amountOf(after) ? "" : `, not ${amountOf(before)}`}`,
 				"It is spent only while the plan is full, and never past that amount",
 				USED_BY[after.usedBy],
-				`It starts again on the billing day, next on ${after.nextBilling}: the day the provider's page shows, and a day earlier only where your own clock is ahead of UTC`,
+				...renewsLines(after, plan.end),
 				"In a cycle's first two days what was spent of the one before counts too, since the provider's new credit may not be there yet",
 				plan.spent === null ? "What was spent of it is not known since a backup was restored, so nothing uses it until you say what was" : plan.counted ? `${usd(plan.spent)} of it is counted as spent this cycle, and that stays` : `${usd(plan.spent)} of it counts as spent this cycle so far`,
 				"You say that auto-reload is off and that no credits were bought for that key: whatever else it could pay would be spent uncounted",
@@ -57,7 +70,7 @@ export function loginPlanLines(op, plan, { host }) {
 				...more,
 			];
 		}
-		case "auth-credit-stop": return [`Stop using the included credit of ${about} on ${host}`, "A job on it now ends on it. New work waits until the plan has room again", "What was counted is kept, for when it is used again", ...more];
+		case "auth-credit-stop": return [`Stop using the included credit of ${about} on ${host}`, "A job on it now ends on it. New work waits until the plan has room again, or goes on with another login where a list of next logins is on", "What was counted is kept, for when it is used again", ...more];
 		case "auth-credit-count": return [`Say that ${usd(plan.after)} of the included credit of ${about} was spent this cycle`, plan.before === null ? "What was spent of it is not known now, so nothing uses it" : `${usd(plan.before)} is counted now`, `What runs at work set aside stays set aside. The cycle ends on ${dayOf(plan.end)}`, ...(plan.previous > 0 ? [`Beside it, ${usd(plan.previous)} of the cycle before counts until ${dayOf(plan.sure)}`] : []), "Take the number from the provider's own page: a number too low spends past the credit", "It is of the cycle that has begun here. Say 0 as long as the credit has not renewed on that page: what it shows then is of the cycle before", ...more];
 		case "auth-remove": return [`Take ${about} off ${host}`, "Nothing names it. To use it again, add it and sign it in", ...more];
 		default: return [];
@@ -103,7 +116,7 @@ export function loginReasonWords(reason, { host, connection = null, plan = null 
 		"login-signed-in": `${it} is not signed out on ${host}. Sign it out first, so that its credentials go too.`,
 		"credit-provider": "Only a Claude or a ChatGPT plan comes with an API credit that is used here.",
 		"credit-unconfirmed": "Say first that auto-reload is off for that key and that no credits were bought: whatever else it could pay would be spent uncounted.",
-		"credit-key-taken": "Another login on this machine has its credit's key in that slot. Two logins never share a key: choose another slot.",
+		"credit-key-taken": `Another login on this machine has its credit's key in that slot. Two logins never share a key. So set this one up on ${host} with pi-dispatch auth credit ${it}, and give it a slot of its own after --key-slot.`,
 		"credit-missing": `${it} has no included credit set up on ${host}.`,
 		"credit-count-unwritten": `What was spent of the credit could not be written down on ${host}, so nothing was changed. Try again when Valkey and the private subscription store there answer.`,
 		"auth-connection-unknown": `${host}'s connections file has no such login.`,

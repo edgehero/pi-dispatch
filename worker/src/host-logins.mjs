@@ -61,7 +61,7 @@ export function makeLoginOperations({ host, path = null, stagedAdapters = () => 
 		if (op === "auth-next") {
 			const list = read.parsed.next?.[input.provider]?.logins ?? null;
 			const away = input.logins.filter((id) => rows.some((row) => row.id === id && row.ownerHost !== host));
-			return { edit: { op: "next", provider: input.provider, logins: input.logins, terms: input.terms }, plan: { provider: input.provider, before: list, after: input.logins.length === 0 ? null : input.logins, away } };
+			return { edit: { op: "next", provider: input.provider, logins: input.logins, terms: input.terms }, plan: { provider: input.provider, before: list, after: input.logins.length === 0 ? null : input.logins, away, credits: input.logins.filter((id) => rows.some((row) => row.id === id && row.ownerHost === host && row.credit)) } };
 		}
 		if (op === "auth-add") {
 			const got = rowFor(input, read.doc.connections);
@@ -95,7 +95,7 @@ export function makeLoginOperations({ host, path = null, stagedAdapters = () => 
 				edit: { op: "credit", id: row.id, credit },
 				// A count that is there goes on, whatever changes. Only without one does what a person says was spent make the first.
 				...(counted && doc.host === host && !["key-refused", "refused-for-now"].includes(doc.closed?.why) ? {} : { count: () => counter.setUp(row.id, credit, { spent }) }),
-				plan: { ...base, before: creditFacts(row.credit), after: creditFacts(credit), counted, spent: !counted ? spent : doc.closed?.why === "count-unknown" ? null : creditView(doc, credit, Number(now())).spent, keyState: keyState(credit.key) },
+				plan: { ...base, before: creditFacts(row.credit), after: creditFacts(credit), counted, spent: !counted ? spent : doc.closed?.why === "count-unknown" ? null : creditView(doc, credit, Number(now())).spent, keyState: keyState(credit.key), end: creditCycle(credit, Number(now())).end },
 			};
 		}
 		// auth-remove
