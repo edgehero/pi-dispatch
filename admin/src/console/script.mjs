@@ -3208,6 +3208,15 @@ ${FIT_JS}
     var form = ev.target;
     if (form && typeof form.querySelectorAll === "function" && form.querySelector("[data-shown-with]")) later(function () { shownWith(form); }, 0);
   });
+  // Issue #1605: a row of an ordered list goes one up. The list is sent as its ticked rows stand (\`data-in-list\`), so nothing else keeps the order.
+  document.addEventListener("click", function (ev) {
+    var button = closestOf(ev.target, "[data-order-move]");
+    var row = button ? closestOf(button, "li") : null, list = row && row.parentElement;
+    if (!list || !row.previousElementSibling) return;
+    list.insertBefore(row, row.previousElementSibling);
+    for (var i = 0; i < list.children.length; i++) list.children[i].firstElementChild.textContent = String(i + 1);
+    (row.previousElementSibling ? button : row.querySelector("input")).focus();
+  });
   // \`opener\` is the button that was pressed: of a form's named buttons only that one says anything (New task's Only open
   // the issue beside Create task), where every one of them stands in the form's elements.
   function bodyOf(form, opener) {
@@ -3228,7 +3237,7 @@ ${FIT_JS}
         continue;
       }
       // Issue #1456: a tick that sends a word of its own (\`data-sends\`), as No limit beside a number sends "none" over it.
-      if (el.type === "checkbox") { if (el.checked) out[el.name] = el.getAttribute("data-sends") || true; continue; }
+      if (el.type === "checkbox") { if (el.checked && withPicked(el, els)) out[el.name] = el.getAttribute("data-sends") || true; continue; }
       // A request's rows (issue #1357): the picked one is sent under its own key, and a row's words only while it is picked.
       if (el.type === "radio") { if (el.checked && el.getAttribute("data-key")) out[el.getAttribute("data-key")] = el.getAttribute("data-posts") || el.value; continue; }
       var of = typeof el.closest === "function" ? el.closest("[data-with]") : null, on = !of;

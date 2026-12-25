@@ -2091,6 +2091,13 @@ input.cst-n { width: 76px; }
 .lgn-w { display: inline-flex; align-items: center; gap: 6px; }
 .lgn-t td > b + small { display: block; color: var(--ink-muted); font-size: 12px; }
 .lgn-t td { overflow-wrap: anywhere; }
+.crd-more > td { border-top: 0; padding-top: 0; }
+.crd-more > td > .lgn__n { margin-bottom: 8px; }
+.wf-card__h + .lgn-list { margin-top: 0; }
+.lgn-new { display: grid; gap: 10px; }
+.lgn-new .field, .lgn-f .field { min-width: 0; }
+.lgn-f .input, .lgn-f .select { width: 100%; }
+.lgo li:first-child > .btn { display: none; }  /* the first goes nowhere up */
 .lgn-list { display: grid; gap: 6px; margin: 16px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
 .lgn-list b { color: var(--ink); }
 .lgw { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }

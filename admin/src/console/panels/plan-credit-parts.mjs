@@ -25,16 +25,17 @@ export function creditShut(credit) {
   return credit.left > 0 ? null : "used-up";
 }
 
-/** The one short line of a credit: what is left of it, or what it waits for. `now` is the page's clock. */
-export function creditLine(credit, now) {
+/** The one short line of a credit: what is left of it, or what it waits for. `now` is the page's clock; `whole: false` where the whole amount stands beside it. */
+export function creditLine(credit, now, { whole = true } = {}) {
   const why = creditShut(credit), amount = spentText(credit.amount);
+  const of = whole ? ` of ${amount}` : "";
   const day = credit.end === null ? null : dayText(credit.end, now);
-  if (why === null) return html`${leftText(credit.left)} left of ${amount}`;
-  if (why === "count-unknown") return html`not known, of ${amount}. Closed until you say what was spent`;
-  if (why === "key-missing") return html`${amount}, not used until its key is in`;
-  if (why === "key-shared") return html`${amount}, not used while its key is another one's too`;
-  if (why === "key-refused") return html`the provider refused its key. ${leftText(credit.left)} left of ${amount} by our count`;
-  if (why === "refused-for-now") return credit.opens !== null && credit.opens > now ? html`refused just now, opens at ${clockHtml(credit.opens, now)}. ${leftText(credit.left)} left of ${amount}` : html`refused a while ago, and one job is trying it. ${leftText(credit.left)} left of ${amount}`;
+  if (why === null) return html`${leftText(credit.left)} left${of}`;
+  if (why === "count-unknown") return html`${whole ? `not known, of ${amount}` : "what is left is not known"}. Closed until you say what was spent`;
+  if (why === "key-missing") return html`${whole ? `${amount}, ` : null}not used until its key is in`;
+  if (why === "key-shared") return html`${whole ? `${amount}, ` : null}not used while its key is another one's too`;
+  if (why === "key-refused") return html`the provider refused its key. ${leftText(credit.left)} left${of} by our count`;
+  if (why === "refused-for-now") return credit.opens !== null && credit.opens > now ? html`refused just now, opens at ${clockHtml(credit.opens, now)}. ${leftText(credit.left)} left${of}` : html`refused a while ago, and one job is trying it. ${leftText(credit.left)} left${of}`;
   if (why === "provider-closed") return html`used up, the provider says, at ${spentText(credit.spent)} by our count. Closed until ${day}`;
   if (why === "used-up") return html`used up until ${day}`;
   return html`${DEFER_CREDIT_WHYS[why] ?? "closed"}`;

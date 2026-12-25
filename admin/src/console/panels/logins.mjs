@@ -16,7 +16,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { canAct, clockHtml, deploymentUnread, hostRowOf, plural, timeHtml, upgradeButton, upgradeOfferOf } from "./common.mjs";
-import { addLoginForm, editLoginForm, opens } from "./login-forms.mjs";
+import { addLoginForm, editLoginForm, nextLogins } from "./login-forms.mjs";
 import { creditLine } from "./plan-credit-parts.mjs";
 import { AUTH_ACTION_OF, STATES, authRowState, commands, connectionFacts, connectionNote, heldByReserve, readsUsage, signIn, subscriptionEmpty, subscriptionGuides, subscriptionPartial } from "./subscription-auth.mjs";
 
@@ -168,3 +168,6 @@ export function whichWorkLogins(view) {
     body: html`<ol class="lgw">${first}${tiles.slice(0, TILES_SHOWN - 1)}</ol>${more.length === 0 ? null : html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${more.length} more</b></summary><div class="wf-fold__b"><ol class="lgw">${more}</ol></div></details>`}${m.unreadFiles.length === 0 ? null : html`<p class="wf-sys__l">The ${listed(m.unreadFiles)} could not be read, so what they chose is not here.</p>`}<p class="wf-sys__l">${W.whoNote}</p>`,
   });
 }
+
+/** Going on with the next login, off until a person turns it on (the card's `p-wlg-next`). */
+export const goOnWithNext = (view) => nextLogins(view, loginsOf(view));

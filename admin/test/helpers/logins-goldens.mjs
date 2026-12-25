@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
-import { loginsFixture, loginsWork } from "./logins-fixture.mjs";
+import { creditFixture, loginsFixture, loginsWork } from "./logins-fixture.mjs";
 
 const NOW = Date.UTC(2026, 6, 18, 15, 50);
 
@@ -36,6 +36,10 @@ const twelve = (s, { row }) => {
     s.hosts.mini2.logins[id] = { provider: "anthropic", ownerHost: "mini2" };
   }
 };
+// mini1's file also has the login mini2 keeps, as going on with it needs.
+const both = (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; };
+// Closed by the provider, closed for a moment, and a count nobody knows since a backup was put back.
+const closed = (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { closed: "provider-closed", spent: 91_200_000, reserved: 0, left: 8_800_000 }); row("claude-own").credit = creditFixture(now, { closed: "refused-for-now", opens: now + 40 * 60_000 }); row("chatgpt-main").credit = creditFixture(now, { spent: null, reserved: null, left: null, before: null, sure: null, start: null, end: null, closed: "count-unknown", opens: null }); };
 const noWork = (s) => { s.triggers = { triggers: [] }; s.projects = { missing: true }; };
 
 export const LOGINS_DRAW = Object.freeze({
@@ -51,5 +55,13 @@ export const LOGINS_DRAW = Object.freeze({
   "connections-logins-older.operator": () => drawLogins({ work: (s) => { Object.assign(s.hostBudgets[1], { version: "5.8.1", caps: [], capsSeen: true }); } }),
   "connections-logins-unread.operator": () => drawLogins({ logins: (s) => { Object.assign(s, { state: "unavailable", partial: true, connections: [], hosts: undefined }); }, text: null }),
   "connections-logins-names-unread.operator": () => drawLogins({ text: null, work: (s) => { s.triggers = { unreadable: "EACCES" }; } }),
+  "connections-logins-next.operator": () => drawLogins({ logins: both }),
+  "connections-logins-next-on.operator": () => drawLogins({ logins: (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; } }),
+  "connections-logins-next-on.viewer": () => drawLogins({ role: "viewer", logins: (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; } }),
+  "connections-credit-none.operator": () => drawLogins({ logins: (s) => { for (const row of s.connections) row.credit = undefined; } }),
+  "connections-credit-closed.operator": () => drawLogins({ logins: closed }),
+  "connections-credit-closed.viewer": () => drawLogins({ role: "viewer", logins: closed }),
+  "connections-credit-key.operator": () => drawLogins({ logins: (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { key: "missing" }); row("claude-own").credit = creditFixture(now, { key: "shared" }); row("chatgpt-main").credit = creditFixture(now, { closed: "key-refused" }); } }),
+  "connections-credit-edge.operator": () => drawLogins({ logins: (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { spent: 91_200_000, reserved: 0, left: 8_800_000, before: 91_200_000, start: now - 3_600_000, sure: now + 47 * 3_600_000 }); row("claude-own").credit = creditFixture(now, { spent: 100_000_000, reserved: 0, left: 0 }); row("chatgpt-main").credit = creditFixture(now, { closed: "refused-for-now", opens: null }); } }),
   "connections-logins-twelve.operator": () => drawLogins({ logins: twelve }),
 });

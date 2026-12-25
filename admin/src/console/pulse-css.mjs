@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "7fea133c9bd1672ff327199927ea9def41ad3287930f2e45b83ccb0de9a3eb70";
+export const PULSE_CSS_SHA256 = "ace75bda672e2451d8d43e42e2886e293e3e9fabc4723aa85ab88a5b765d9e32";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2107,6 +2107,13 @@ input.cst-n { width: 76px; }
 .lgn-w { display: inline-flex; align-items: center; gap: 6px; }
 .lgn-t td > b + small { display: block; color: var(--ink-muted); font-size: 12px; }
 .lgn-t td { overflow-wrap: anywhere; }
+.crd-more > td { border-top: 0; padding-top: 0; }
+.crd-more > td > .lgn__n { margin-bottom: 8px; }
+.wf-card__h + .lgn-list { margin-top: 0; }
+.lgn-new { display: grid; gap: 10px; }
+.lgn-new .field, .lgn-f .field { min-width: 0; }
+.lgn-f .input, .lgn-f .select { width: 100%; }
+.lgo li:first-child > .btn { display: none; }  /* the first goes nowhere up */
 .lgn-list { display: grid; gap: 6px; margin: 16px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
 .lgn-list b { color: var(--ink); }
 .lgw { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }

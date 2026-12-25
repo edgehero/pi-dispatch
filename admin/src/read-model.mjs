@@ -4602,6 +4602,8 @@ function displayByKind(entry) {
     // Issue #1416: how many hosts of its own the automation allows. A count for every role: the names are its lists' own page's.
     // Issue #1605: the logins it chose: a provider and a login's id, which any role reads.
     ...(loginsAskedOf({ loginsAsked: run.logins }) && { logins: { ...loginsAskedOf({ loginsAsked: run.logins }) } }),
+    // Issue #1606: whether it is marked for the credit its login's plan includes.
+    ...(run.planCredit === true && { planCredit: true }),
     ...(Array.isArray(run.egress?.allow) && run.egress.allow.length > 0 && { egress: { allow: run.egress.allow.length } }),
     // Expose the possible names, never the private repository map.
     ...repositoryLockDisplay(entry),
