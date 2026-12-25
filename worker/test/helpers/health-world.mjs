@@ -26,10 +26,15 @@ export const sourceOf = (targets = [targetOf()], patch = {}) => ({ project: "web
 export const ruleOf = (issue = {}, on = {}) => ({ on: { type: "watch", id: "web-rule", source: "web-health", fingerprint: ["target"], window: "1m", cooldown: "30m", maxPerDay: 50, ...on }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/web", closeAfter: "2h", ...issue } } });
 export const repairOf = (run = {}) => ({ on: { type: "label", any: ["pi-fix"] }, run: { kind: "github", flow: "fix", healthRepair: { project: "web" }, ...run } });
 
-export async function healthWorld(t, { sources = { "web-health": sourceOf() }, triggers = [ruleOf()], probes = {}, runProbe = async () => ({ value: 100 }), db = 9 } = {}) {
+// Databases 6 and 10, one for each file that builds this world: no test empties them and other files' keys stand in them, so a world
+// takes away its own keys and no other (database 9, which this took before, is panel-audit-wiring's alone).
+const OWN = Object.freeze(["health:*", "watch:*"]);
+
+export async function healthWorld(t, { sources = { "web-health": sourceOf() }, triggers = [ruleOf()], probes = {}, runProbe = async () => ({ value: 100 }), db = 6 } = {}) {
 	const redis = makeRedisClient(url, {});
 	await redis.select(db);
-	const wipe = async () => { const keys = await redis.keys("*"); if (keys.length > 0) await redis.del(...keys); };
+	const ownKeys = async () => (await Promise.all(OWN.map((pattern) => redis.keys(pattern)))).flat();
+	const wipe = async () => { const keys = await ownKeys(); if (keys.length > 0) await redis.del(...keys); };
 	await wipe();
 	const path = join(tempDir("pd-1316-world-"), "triggers.json");
 	const world = { redis, path, clock: Date.UTC(2026, 11, 1), answer: () => ({ value: 0 }), reads: 0, forge: new Map(), wrote: [], logs: [], queue: [], items: { items: [], repos: [{ member: "github:acme/web", state: "read" }] }, busy: new Set(), capped: false };
@@ -53,7 +58,7 @@ export async function healthWorld(t, { sources = { "web-health": sourceOf() }, t
 	const readTarget = async (target) => { world.reads += 1; const got = await world.answer(target); if (got instanceof Error) throw got; return got; };
 	world.measurer = (options = {}) => makeHealthMeasurer({ redis, store, watchStore, triggersPath: path, projects: () => world.projects, enqueue: async (fields) => { world.queue.push(fields); }, requestFor: async () => async () => assert.fail("the test answers its own reads"), probes, runProbe, repair, now, log, readTarget, ...options });
 	const first = world.measurer();
-	Object.assign(world, { store, watchStore, adapter, publisher, runtime, repair, repairStore });
+	Object.assign(world, { ownKeys, store, watchStore, adapter, publisher, runtime, repair, repairStore });
 	/** The queue's jobs that are due, as a worker takes them. */
 	world.work = async () => {
 		const due = world.queue.filter((f) => f.dueAt <= world.clock);

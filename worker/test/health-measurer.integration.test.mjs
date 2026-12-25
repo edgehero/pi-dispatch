@@ -207,7 +207,7 @@ test("no log line, state or finding holds a label, a probe's path or what a prob
 	const w = await healthWorld(t, { sources: { "web-health": sourceOf([targetOf({ label: "very-private-label" }), { id: "p", measure: "probe", probe: "cov", max: 1 }]) }, probes: { cov: "/private/place/cov" } });
 	w.answer = off;
 	await w.pass(60);
-	const keys = await w.redis.keys("*");
+	const keys = await w.ownKeys();
 	const all = await Promise.all(keys.map(async (k) => { const type = await w.redis.type(k); return type === "string" ? w.redis.get(k) : type === "hash" ? JSON.stringify(await w.redis.hgetall(k)) : type === "zset" ? JSON.stringify(await w.redis.zrange(k, 0, -1)) : JSON.stringify(await w.redis.lrange(k, 0, -1)); }));
 	assert.doesNotMatch(`${JSON.stringify(w.logs)}${all.join("\n")}${keys.join("\n")}${JSON.stringify([...w.forge.values()])}`, /very-private-label|\/private\/place/);
 	assert.ok(keys.some((k) => k === "health:state:web-health"));
