@@ -3075,6 +3075,8 @@ ${FIT_JS}
   var ENTRY_FORM = 'form[data-structured="resident-entry"]';
   function entryMoved(el) {
     if (el.type === "checkbox" || el.type === "radio") return el.checked !== el.defaultChecked;
+    // A choice from a list has no value of its own to go back to: the option the page drew as chosen is.
+    if (el.options) { for (var i = 0; i < el.options.length; i++) if (el.options[i].selected !== el.options[i].defaultSelected) return true; return false; }
     return String(el.value).trim() !== String(el.defaultValue).trim();
   }
   function entryValue(el) {

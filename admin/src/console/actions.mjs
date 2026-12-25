@@ -152,7 +152,7 @@ import { FLEET_UPGRADE_ACTIONS, FLEET_UPGRADE_ACTION_NAMES, FLEET_UPGRADE_WRITE_
 import { DISK_ACTIONS, DISK_ACTION_NAMES, DISK_WRITE_RULES } from "./disk-actions.mjs";
 import { MACHINE_ACTIONS, MACHINE_ACTION_NAMES, MACHINE_WRITE_RULES } from "./machine-actions.mjs";
 import { SPEND_ACTIONS, SPEND_ACTION_NAMES, SPEND_WRITE_RULES, planFileActions } from "./spend-actions.mjs";
-import { LOGIN_ACTION_NAMES, LOGIN_WRITE_RULES, makeLoginActions } from "./login-actions.mjs";
+import { LOGIN_ACTION_NAMES, LOGIN_WRITE_RULES, makeLoginActions, residentLoginLines } from "./login-actions.mjs";
 import { EGRESS_ACTION_NAMES, EGRESS_WRITE_RULES, makeEgressActions, makeEgressAnswer } from "./egress-actions.mjs";
 import { ELSEWHERE_ACTION_NAMES, elsewhereWriteRules, makeElsewhereActions } from "./elsewhere-actions.mjs";
 // Issue #1293 (PR 4): a host's settings and this console's own restart (host-settings.mjs).
@@ -4407,7 +4407,7 @@ const residentEntryActions = RESIDENT_ENTRY_ACTIONS.map((name) => ({
   name, kind: name, paid: RESIDENT_PAID_ACTIONS.includes(name), ...(RESIDENT_PAID_ACTIONS.includes(name) ? { mayBeFree: true } : {}), bulk: false, needs: ["residentEntries"],
   async preview(body, ctx) {
     const params = Object.fromEntries(RESIDENT_ENTRY_FIELDS.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
-    const out = await ctx.a.residentEntries.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null, catalogNotes: (refs, resident = null) => catalogNotesOf(refs, ctx, [], [], resident), ...(name === "resident-delete" ? { questionsWaiting: (n) => residentQuestionsWaiting(ctx, n) } : {}) });
+    const out = await ctx.a.residentEntries.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null, catalogNotes: (refs, resident = null) => catalogNotesOf(refs, ctx, [], [], resident), loginNotes: (written) => residentLoginLines(written, ctx), ...(name === "resident-delete" ? { questionsWaiting: (n) => residentQuestionsWaiting(ctx, n) } : {}) });
     if (!out.plan) return out;
     // Its lines in the file, folded under its words (the WorkResidentEdit card's change); free where nothing it runs spends.
     const free = RESIDENT_PAID_ACTIONS.includes(name) && spendsNothing(out.payload?.entry);

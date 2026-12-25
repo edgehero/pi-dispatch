@@ -8320,6 +8320,10 @@ export function createFleetReader(
       return (readTriggers({ triggersPath: paths.triggersPath, fs }).triggers ?? []).filter((t) => typeof t.name === "string")
         .map((t) => ({ index: t.index, type: t.type, name: t.name, ...(typeof t.forge === "string" ? { forge: t.forge } : {}), ...(typeof t.id === "string" ? { id: t.id } : {}) }));
     },
+    // Issue #1606: whether today's file marks this row to use the credit that comes with a plan, for the page of a job in line.
+    runTriggerUsesCredit(index) {
+      return readTriggers({ triggersPath: paths.triggersPath, fs }).triggers?.find((t) => t.index === index)?.planCredit === true;
+    },
     // Only the current row's display attribution, and only while its kind still matches the recorded one. No
     // instructions, secret references, environment values or job payload can leave through this read (#747).
     async runTrigger(index, kind) {

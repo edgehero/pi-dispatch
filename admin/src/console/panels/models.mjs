@@ -159,7 +159,7 @@ export function modelsPoolLogins(view) {
   const apart = [...groups.values()].filter((pools) => new Set(pools.map(own)).size > 1);
   if (apart.length === 0) return html``;
   const state = (c) => {
-    const until = (at) => (Number.isSafeInteger(at) ? html` until ${when(at)}` : null);
+    const until = (at) => (Number.isSafeInteger(at) ? html` until ${wholeTime(at)}` : null);
     if (c.onCredit) return html`full${until(c.planUntil)}, on its included credit`;
     const stop = stopOf(c);
     if (stop !== null) return html`${c.stoppedCode === "plan-window-full" ? "full" : stop.charAt(0).toLowerCase() + stop.slice(1)}${until(c.stoppedUntil)}, left out`;

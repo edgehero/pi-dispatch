@@ -140,6 +140,20 @@ async function statusOf(ctx) {
   return Promise.race([Promise.resolve().then(() => ctx.a.readSubscriptionStatus?.()).catch(() => null), late]).finally(() => clearTimeout(timer));
 }
 
+/**
+ * Whether the logins an always-on automation's entry names are on its machine, in a preview's words (issue #1605): it runs on that one alone,
+ * so a login another machine keeps does not start its models there, and its machine's API key never takes its place.
+ */
+export async function residentLoginLines(entry, ctx) {
+  const status = await statusOf(ctx), worker = entry.worker, said = status?.hosts?.[worker];
+  const line = ([provider, id]) => {
+    if (said === undefined || said === null || typeof said !== "object") return `Whether ${worker} has ${id} could not be read just now`;
+    const has = said.logins?.[id]?.provider === provider && said.logins[id].ownerHost === worker;
+    return has ? `${worker} has ${id}, so its ${planName(provider)} plan pays` : `${worker} does not say it has ${id}: its models do not start there until it does, and no API key takes its place`;
+  };
+  return Object.entries(entry.logins ?? {}).map(line);
+}
+
 /** The entry a preview is about, as the file has it now, and what the deployment runs where it names no model. */
 const entryOf = ({ index, pageDigest }, ctx) => triggerToMark({ index, pageDigest, paths: ctx.a.paths, surface: "console", fs: ctx.fs }).entry;
 const modelsHere = (ctx) => {

@@ -30,7 +30,7 @@ import { foldHtml, needItemHtml, onItsTask, wholeWithin } from "../needs-you.mjs
 import { settledList } from "../settled-part.mjs";
 import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
-import { RUN_ID_RE, ageText, canAct, count, draftsUnread, moneyHtml, plural, snapshotMissingText, clockHtml } from "./common.mjs";
+import { RUN_ID_RE, ageText, canAct, count, draftsUnread, moneyHtml, plural, snapshotMissingText, clockHtml, withCreditHtml } from "./common.mjs";
 import { END_WORDS, endChoiceText, endTagText, taskEndBody } from "../task-end-part.mjs";
 import { comesFirst, pauseAt, pauseHtml, pauseLineHtml, waitsPaused } from "../pause-part.mjs";
 import { DECIDE_NOW_TEXT, choiceHtml, councilHref, decideNowForm, saidNoText, sayNoText, standsText } from "../council-part.mjs";
@@ -248,7 +248,7 @@ function endCard(view, card, record, need) {
   const kept = [...(view.data?.boardFindings?.byItem?.[card.item] ?? [])].reverse().find((r) => r.head === card.verdict?.head) ?? null;
   return wfCard(END_WORDS.title, html`<span class="wf-tag wq-tag">${endTagText(f)}</span>`, taskEndBody({
     item: itemOf(view), f, rounds: record?.rounds ?? [], holds: f.cause === "review" ? kept?.holds ?? {} : {}, n: (f.cause === "review" ? card.verdict?.count : f.cause === "checks" ? card.checks?.failed : null) ?? null, yours: card.verdict?.yours ?? null,
-    red: card.checks?.state === "failed", conflict: card.mergeable === "conflict", spentMicros: card.spentMicros, limitText: Number.isSafeInteger(f.limit) ? followUpItemText(f.limit) : null, forge: FORGE_LABELS[itemParts(card.item)?.kind] ?? "its forge",
+    red: card.checks?.state === "failed", conflict: card.mergeable === "conflict", spentMicros: card.spentMicros, creditMicros: card.creditMicros, limitText: Number.isSafeInteger(f.limit) ? followUpItemText(f.limit) : null, forge: FORGE_LABELS[itemParts(card.item)?.kind] ?? "its forge",
     lead: need.lead, detail: need.detail, fold: need.fold ?? null, finish: operator && got !== null && !got.unread && got.digest !== undefined ? { lines: got.finish?.lines ?? [], digest: got.digest } : null, acts: operator && canAct(view), viewer: !operator,
   }));
 }
@@ -302,12 +302,12 @@ function askCard(view) {
   const operator = operatorOf(view);
   if (s === null) return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${snapshotMissingText(view)}</p>`);
   if (requests.length > 0) {
-    const spentOf = (id) => (Array.isArray(record?.runs) ? record.runs : []).find((r) => r.runId === id)?.settledMicros ?? null;
+    const runOf = (id) => (Array.isArray(record?.runs) ? record.runs : []).find((r) => r.runId === id) ?? null;
     const at = (over) => hrefTo(view, "task", { item, draft: null, ...over });
     const behind = s.work?.read !== "whole" ? null : (card?.waits ?? []).filter((id) => !requests.some((p) => answeringJobOf(p, view) === id));
     const title = titleOf(view, item);
     const parts = requests.map((p, i) => {
-      const part = requestFull(p, view, { id: `ans-${i + 1}`, at, facts: { title, refHref: null, who: whoAsked(view, p), behind, spentMicros: spentOf(p.jobId), beside: null } });
+      const part = requestFull(p, view, { id: `ans-${i + 1}`, at, facts: { title, refHref: null, who: whoAsked(view, p), behind, spentMicros: runOf(p.jobId)?.settledMicros ?? null, creditMicros: runOf(p.jobId)?.creditMicros ?? null, beside: null } });
       const waits = pauseOf(p, view);
       const whole = waits === null ? part : html`${part}${waits}`;
       return operator && RUN_ID_RE.test(p.jobId) && (requests.length > 1 || cardQuestions(card).length > 0) ? html`<div id="ask-${p.jobId}" tabindex="-1">${whole}</div>` : whole;
@@ -371,7 +371,7 @@ function folderLine(card, lane, at) {
   const p = card.lane === "work" ? progressOf(at, card.jobs[0]) : null;
   const step = p === null ? null : taskStepOf(p, operator);
   const text = card.lane === "done" ? endedHtml(card, at, true) : wait !== null ? wait.text : card.lane === "work" ? stepLead(step) ?? (operator ? doingWords(p, step) : "Working") : sayOf(card, at).text;
-  const more = wait === null || wait.row === null ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(at.data?.snapshot, at.role, at.now), href: (name, query) => hrefTo(at, name, query), operator, drop: (l) => l.page === "run" });
+  const more = wait === null || wait.row === null ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(at.data?.snapshot, at.role, at.now, at.data?.loginText), href: (name, query) => hrefTo(at, name, query), operator, drop: (l) => l.page === "run" });
   const acts = card.lane === "work" ? actsOf(card, at, { cancel: TASK_PAGE_WORDS.cancel }).slice(-1) : wait === null ? [] : actsOf(card, at);
   return wfCard(lane.name, null, html`<p class="wf-now tone-${lane.tone}">${ui.icon(lane.icon, { size: "sm" })}<span><b>${text}</b>${time === null ? null : ` · ${time}`}</span></p>${more}${step === null ? null : stepsPart(step, card.project)}${acts.length > 0 ? html`<div class="tk__acts" data-slot-here>${acts}</div>` : wait === null ? null : waitActs(wait, at)}`);
 }
@@ -467,8 +467,8 @@ export function taskProps(view) {
   const facts = factsOf(at, item, { card, record, run, requests, roadmap, whole: true });
   // What the run that asked spent of its own limit, where both are known: an operator's, as its answer's cost is.
   const limit = requests.length === 0 || !operatorOf(view) ? null : view.data?.parkedChecks?.[requests[0].jobId]?.limitMicros ?? null;
-  const asking = (Array.isArray(record?.runs) ? record.runs : []).find((r) => r.runId === requests[0]?.jobId)?.settledMicros ?? null;
-  if (Number.isSafeInteger(limit) && Number.isSafeInteger(asking)) facts.splice(facts.findIndex(([k]) => k === "On the roadmap") === -1 ? facts.length : facts.findIndex(([k]) => k === "On the roadmap"), 0, ["Spent", html`<span>${moneyHtml(asking, { spent: true })} of its ${moneyHtml(limit)} limit</span>`]);
+  const asking = (Array.isArray(record?.runs) ? record.runs : []).find((r) => r.runId === requests[0]?.jobId) ?? null;
+  if (Number.isSafeInteger(limit) && Number.isSafeInteger(asking?.settledMicros)) facts.splice(facts.findIndex(([k]) => k === "On the roadmap") === -1 ? facts.length : facts.findIndex(([k]) => k === "On the roadmap"), 0, ["Spent", html`<span>${withCreditHtml(asking.settledMicros, asking.creditMicros)}${asking.creditMicros > 0 ? "," : ""} of its ${moneyHtml(limit)} limit</span>`]);
   const runId = [card?.jobs[0], requests[0]?.jobId, card?.waits[0], card?.last?.runId, record?.runs?.[0]?.runId].find((id) => typeof id === "string" && RUN_ID_RE.test(id)) ?? null;
   const work = record === null ? null : html`<h3 class="wf-h3">${TASK_PAGE_WORDS.work}</h3>${workBody(record, view, { now: view.now, asked: requests.length > 0 })}`;
   return html`<aside class="wf-card wf-side2" aria-label="About this task"><dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${work}${folderWords(view)}${hoodOf(at, item, { card, record, run, runId })}</aside>`;

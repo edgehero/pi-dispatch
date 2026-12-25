@@ -54,11 +54,11 @@ export function needsFleet(snapshot, { checks = CHECKS, texts = undefined, over 
 const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "operator" }), viewer: Object.freeze({ name: "watcher", role: "viewer" }), agent: Object.freeze({ name: "agent-1", role: "agent" }) });
 
 /** The page's data, as a load for `role` (or a live load, which names none) reads it. */
-export async function needsData({ snapshot = null, role = "operator", readOnly = false, query = "", fleet = null, roadmap = { waiting: async () => ROADMAP_WORDS }, answerer = null, live = false, chat = false } = {}) {
+export async function needsData({ snapshot = null, role = "operator", readOnly = false, query = "", fleet = null, roadmap = { waiting: async () => ROADMAP_WORDS }, answerer = null, live = false, chat = false, loginText = null } = {}) {
   const parsed = parsePageQuery("parked", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const s = snapshot ?? (await needsSnapshot());
-  const deps = { fleet: fleet ?? needsFleet(s), now: () => NEEDS_NOW, deployment: { folder: "pi-dispatch" }, roadmap, ...(answerer === null ? {} : { answerer }) };
+  const deps = { fleet: fleet ?? needsFleet(s), now: () => NEEDS_NOW, deployment: { folder: "pi-dispatch" }, roadmap, ...(answerer === null ? {} : { answerer }), ...(loginText === null ? {} : { loginText }) };
   return { query: parsed.query, data: await loadPageData("parked", parsed.query, deps, live ? { live: true, readOnly } : { role, readOnly, ...(chat ? { chat: true } : {}) }) };
 }
 

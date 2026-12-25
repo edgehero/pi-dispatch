@@ -231,7 +231,8 @@ export function workSpentTail(record) {
 
 /** `$0.89 across 2 runs`, the amount written with `usdText`, for a reader that has no hover (an agent, the chat). */
 export function workSpentText(record, usdText) {
-  return `${usdText(record.spentMicros)}${workSpentTail(record)}`;
+  const credit = record.creditMicros > 0 ? ` and ${usdText(record.creditMicros)} of included credit` : "";
+  return `${usdText(record.spentMicros)}${credit}${workSpentTail(record)}`;
 }
 
 /** What the look line says instead of "Looked at", or null when it says when it last looked. */
@@ -576,7 +577,7 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
     const workItems = [...lanes.you.map((e) => ({ ...e, lane: "you" })), ...lanes.work.map((e) => ({ ...e, lane: "work" }))].slice(0, WORK_LANE_ITEMS_MAX).map(({ item, since, facts: f, lane }) => ({
       item, lane, since,
       pr: f?.pr ? { number: f.pr.number, state: f.pr.state, draft: f.pr.draft } : null,
-      checks: f?.checks ?? null, review: f?.review ?? null, mergeable: f?.mergeable ?? null, spentMicros: f?.spentMicros ?? null, runs: f?.runs ?? null,
+      checks: f?.checks ?? null, review: f?.review ?? null, mergeable: f?.mergeable ?? null, spentMicros: f?.spentMicros ?? null, ...creditPart(f), runs: f?.runs ?? null,
     }));
     return {
       read: complete ? "whole" : "partial",
@@ -621,6 +622,7 @@ function workCardOf(lane, { item, since, facts: f, live }) {
     itemState: f?.itemState ?? null,
     closedAt: f?.closedAt ?? null,
     spentMicros: f?.spentMicros ?? null,
+    ...creditPart(f),
     runs: f?.runs ?? null,
     lastRunAt: f?.lastRunAt ?? null,
     last: f?.last ?? null,
@@ -671,7 +673,7 @@ function agentWorkCard(card, lane) {
   const ids = (list) => (Array.isArray(list) ? list : []).filter((id) => RUN_ID_RE.test(id ?? "")).slice(0, 10);
   // Issue #1461: the always-on automations' questions on it by id alone, as an agent reads every question.
   const questions = (Array.isArray(card.questions) ? card.questions : []).filter((id) => QUESTION_ID_RE.test(id ?? "")).slice(0, 10);
-  return { item: r.item, lane, since: int(card.since), project: r.project, type: r.type, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, measured: r.measured, gate: r.gate, followUp, itemState: r.itemState, closedAt: r.closedAt, spentMicros: r.spentMicros, runs: int(card.runs), last: r.runs[0] ?? null, jobs: ids(card.jobs), runAsked: runAskedCopy(card.runAsked), waits: ids(card.waits), asks: ids(card.asks), holds: (Array.isArray(card.holds) ? card.holds : []).filter((h) => RUN_ID_RE.test(h?.jobId ?? "") && TODO_HOLD_KINDS.includes(h.kind) && int(h.until) !== null).slice(0, 10).map(({ jobId, kind, until }) => ({ jobId, kind, until })), questions };
+  return { item: r.item, lane, since: int(card.since), project: r.project, type: r.type, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, measured: r.measured, gate: r.gate, followUp, itemState: r.itemState, closedAt: r.closedAt, spentMicros: r.spentMicros, ...creditPart(r), runs: int(card.runs), last: r.runs[0] ?? null, jobs: ids(card.jobs), runAsked: runAskedCopy(card.runAsked), waits: ids(card.waits), asks: ids(card.asks), holds: (Array.isArray(card.holds) ? card.holds : []).filter((h) => RUN_ID_RE.test(h?.jobId ?? "") && TODO_HOLD_KINDS.includes(h.kind) && int(h.until) !== null).slice(0, 10).map(({ jobId, kind, until }) => ({ jobId, kind, until })), questions };
 }
 
 /** The lanes block for an agent or `/api/state`'s agent copy: references, lane words, numbers and times, rebuilt. */
@@ -684,8 +686,8 @@ export function agentWorkLanes(block) {
     return [lane, { count: Number.isSafeInteger(l.count) ? l.count : 0, refs: (Array.isArray(l.refs) ? l.refs : []).filter((r) => WORK_ITEM_RE.test(r?.item ?? "")).slice(0, WORK_LANE_REFS).map((r) => ({ item: r.item, since: Number.isSafeInteger(r.since) ? r.since : null })), oldestSince: Number.isSafeInteger(l.oldestSince) ? l.oldestSince : null, spentMicros: Number.isSafeInteger(l.spentMicros) && l.spentMicros >= 0 ? l.spentMicros : null }];
   }));
   const items = (Array.isArray(block.items) ? block.items : []).filter((i) => WORK_ITEM_RE.test(i?.item ?? "")).slice(0, WORK_LANE_ITEMS_MAX).map((i) => {
-    const r = agentWorkRecord({ item: i.item, pr: i.pr, checks: i.checks, review: i.review, mergeable: i.mergeable, runs: [], spentMicros: i.spentMicros });
-    return { item: i.item, lane: ["you", "work"].includes(i.lane) ? i.lane : null, since: Number.isSafeInteger(i.since) ? i.since : null, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, spentMicros: r.spentMicros, runs: Number.isSafeInteger(i.runs) ? i.runs : null };
+    const r = agentWorkRecord({ item: i.item, pr: i.pr, checks: i.checks, review: i.review, mergeable: i.mergeable, runs: [], spentMicros: i.spentMicros, creditMicros: i.creditMicros });
+    return { item: i.item, lane: ["you", "work"].includes(i.lane) ? i.lane : null, since: Number.isSafeInteger(i.since) ? i.since : null, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, spentMicros: r.spentMicros, ...creditPart(r), runs: Number.isSafeInteger(i.runs) ? i.runs : null };
   });
   const projects = Number.isSafeInteger(block.projects) && block.projects >= 0 ? block.projects : null;
   const byItem = block.byItem !== null && typeof block.byItem === "object" ? Object.fromEntries(Object.entries(block.byItem).filter(([item, lane]) => WORK_ITEM_RE.test(item) && WORK_LANES.includes(lane)).slice(0, WORK_LANES_ITEMS_READ)) : {};

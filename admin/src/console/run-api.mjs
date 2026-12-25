@@ -32,7 +32,7 @@ import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { SESSION_NOT_SAVED } from "@edgehero/pi-dispatch/record-reason";
-import { modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, questionRecordOf, recordedEgressProxy, recordedMainCredential, recordedProgress } from "@edgehero/pi-dispatch/run-history";
+import { modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, questionRecordOf, recordedEgressProxy, recordedLogins, recordedMainCredential, recordedProgress } from "@edgehero/pi-dispatch/run-history";
 import { QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS } from "@edgehero/pi-dispatch/question-contract";
 import { questionStateForRun } from "@edgehero/pi-dispatch/question-record";
 import { todoHeld } from "@edgehero/pi-dispatch/question-todo";
@@ -167,6 +167,9 @@ function safeRunFields(id, record) {
     // Issue #1147: what the running job's egress check did, a count and a closed word with its instant, rebuilt by the
     // worker's own rule, for every reader alike.
     ...(recordedEgressProxy(r.egressProxy) ? { egressProxy: recordedEgressProxy(r.egressProxy) } : {}),
+    // Issue #1605: the logins it ran on, an id and who chose it each, rebuilt by the worker's own rule. An id is all any reader of this
+    // route gets: a login's name is in no record.
+    ...(recordedLogins(r.logins) ? { logins: recordedLogins(r.logins) } : {}),
     host: str(r.host, WORKER_NAME_RE),
     backend: str(r.backend, BACKEND_RE),
     project: str(r.project, PROJECT_ID_RE),

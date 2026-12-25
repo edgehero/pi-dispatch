@@ -24,6 +24,7 @@ export const AUTOMATION_LOGIN_WORDS = Object.freeze({
   credit: "Use the included credit when the plan is full",
   unread: "The logins could not be read just now, so none can be chosen here. Reload the page.",
   wins: "A login chosen here wins over its project's and over the default. A run at work keeps the login it has.",
+  always: "A login chosen here wins over its project's and over the default, and must be on its own machine. An always-on automation never uses an included credit.",
 });
 const W = AUTOMATION_LOGIN_WORDS;
 const connections = (words) => html`<a class="link" href="${hrefOf("connections")}#p-wpc-each">${words}</a>`;
@@ -100,6 +101,35 @@ function creditRow(view, m, t, form) {
   return html`${row(most, mark)}${each}${c.never === null ? null : note(`${c.never}.`)}${unknown}${orderNotes(c, on ? c.set : c.open)}${change}${none}`;
 }
 
+/**
+ * The choice of one provider's login, as a select has it: `{ id, options, hint, lost }`, `id` the one the file names or "", `lost` the word that
+ * no machine has it. One id is one choice, whichever machines keep a login of it: work that chooses it runs on any of them.
+ */
+function choiceOf(m, t, provider) {
+  const p = m.providers.find((one) => one.provider === provider), id = t.logins?.[provider] ?? "", known = p?.logins.some((l) => l.id === id) === true;
+  const ids = [...new Set((p?.logins ?? []).map((l) => l.id))];
+  const optionOf = (one) => { const title = titleNamed(m, provider, one), hosts = loginsNamed(m, provider, one).map((l) => l.host); return { value: one, label: `${title === one ? one : `${title}, ${one}`}${hosts.length > 1 ? `, on ${listed(hosts)}` : ""}` }; };
+  const options = [{ value: "", label: "Same as everyone" }, ...ids.map(optionOf), ...(id !== "" && !known ? [{ value: id, label: `${id}, which ${m.partial ? "could not be read" : "no machine has"}` }] : [])];
+  return { id, options, hint: defaultLine(p), lost: id !== "" && !known && !m.partial };
+}
+/**
+ * The login of an always-on automation (issue #1605), for its one form: a row for each provider there is a choice of, `[label, select]`, and
+ * the words under them; null with one login of each provider and none chosen. It has no included credit: an always-on automation spends none.
+ */
+export function residentLoginRows(view, entry, selectOf) {
+  const m = loginsOf(view);
+  if (m.unread) return Object.keys(entry.logins ?? {}).length === 0 ? null : { rows: [], says: `on ${listed(Object.values(entry.logins))}`, note: W.unread };
+  const providers = providersOf(m, entry);
+  if (providers.length === 0) return null;
+  const chosen = Object.entries(entry.logins ?? {});
+  // It runs on the one machine its entry names, so a login another machine keeps pays for none of its calls.
+  const away = (provider, id) => id !== "" && !m.partial && !loginsNamed(m, provider, id).some((l) => l.host === entry.worker);
+  return {
+    rows: providers.map((provider) => { const c = choiceOf(m, entry, provider); return [planProviderName(provider), html`${selectOf(provider, c)}${c.lost ? html`<p class="field__err">No machine has ${c.id}: its models do not start. Choose another.</p>` : away(provider, c.id) ? html`<p class="field__err">${entry.worker}, its machine, does not have ${c.id}: its models do not start there. Choose another.</p>` : html`<small class="ae-why">${c.hint}</small>`}`]; }),
+    says: chosen.length === 0 ? null : `on ${listed(chosen.map(([provider, id]) => titleNamed(m, provider, id)))}`, note: W.always,
+  };
+}
+
 /** The part, as `{ says, body }`, or null where nothing is asked. `slot` is where the tab opens a preview. */
 export function automationLoginPart(view, t, { index, pageDigest, slot }) {
   if (view?.role !== "operator" || typeof t.command === "string" || t.type === "watch") return null;
@@ -111,13 +141,9 @@ export function automationLoginPart(view, t, { index, pageDigest, slot }) {
   const credit = creditRow(view, m, t, form);
   if (providers.length === 0 && credit === null) return null;
   const pick = (provider) => {
-    const p = m.providers.find((one) => one.provider === provider), id = t.logins?.[provider] ?? "", known = p?.logins.some((l) => l.id === id) === true, label = planProviderName(provider), at = `wae-login-${provider}`;
-    const ids = [...new Set((p?.logins ?? []).map((l) => l.id))];
-    // One id is one choice, whichever machines keep a login of it: work that chooses it runs on any of them.
-    const optionOf = (one) => { const title = titleNamed(m, provider, one), hosts = loginsNamed(m, provider, one).map((l) => l.host); return { value: one, label: `${title === one ? one : `${title}, ${one}`}${hosts.length > 1 ? `, on ${listed(hosts)}` : ""}` }; };
-    const options = [{ value: "", label: "Same as everyone" }, ...ids.map(optionOf), ...(id !== "" && !known ? [{ value: id, label: `${id}, which ${m.partial ? "could not be read" : "no machine has"}` }] : [])];
-    const lost = id !== "" && !known && !m.partial ? html`<p class="field__err">No machine has ${id}: its jobs wait, and are refused after ten minutes. Choose another.</p>` : null;
-    return form("login-choose", html`${ui.field({ label, id: at, hint: defaultLine(p), control: ui.select({ id: at, name: "login", options, value: id, sendsEmpty: true }) })}${lost}<button class="btn btn--sm" type="submit">${ofWhat("Preview", `the login of ${label}`)}</button>`, html`<input type="hidden" name="level" value="automation"><input type="hidden" name="provider" value="${provider}">`);
+    const label = planProviderName(provider), at = `wae-login-${provider}`, { id, options, hint, lost: gone } = choiceOf(m, t, provider);
+    const lost = gone ? html`<p class="field__err">No machine has ${id}: its jobs wait, and are refused after ten minutes. Choose another.</p>` : null;
+    return form("login-choose", html`${ui.field({ label, id: at, hint, control: ui.select({ id: at, name: "login", options, value: id, sendsEmpty: true }) })}${lost}<button class="btn btn--sm" type="submit">${ofWhat("Preview", `the login of ${label}`)}</button>`, html`<input type="hidden" name="level" value="automation"><input type="hidden" name="provider" value="${provider}">`);
   };
   const names = chosen.map(([provider, id]) => titleNamed(m, provider, id));
   const says = [names.length === 0 ? "the same login as everyone" : `runs on ${listed(names)}`, automationCreditLine(view, t)].filter(Boolean).join(", ");

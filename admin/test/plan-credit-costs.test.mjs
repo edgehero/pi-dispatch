@@ -37,14 +37,14 @@ test("a run a plan's credit paid for is in neither what was paid nor what the pl
 	assert.deepEqual(spends.map((s) => [s.micros, s.notionalMicros ?? 0, s.creditMicros ?? 0]), [[1_000_000, 0, 0], [0, 2_000_000, 0], [0, 0, 4_000_000]]);
 	const costs = [paid, onPlan, credit].map((record) => runCost(record));
 	assert.deepEqual(costs.map((c) => [c.class, c.usd, c.notional ?? 0, c.credit ?? 0]), [["metered", 1, 0, 0], ["subscription", 0, 2, 0], ["plan-credit", 0, 0, 4]]);
-	assert.deepEqual(costs.map(fmtCost), ["$1.00", "$2.00 notional", "$4.00 of plan credit"]);
+	assert.deepEqual(costs.map(fmtCost), ["$1.00", "$2.00 notional", "$4.00 of included credit"]);
 });
 
 test("a fold of the three keeps three amounts apart, and says one class only where one is alone", () => {
 	const fold = (records, subscriptions = []) => foldCosts({ records, subscriptions, pricing: PRICING, nowMs: NOW, sinceMs: NOW - 7 * 86_400_000 });
 	const all = fold([paid, onPlan, credit]);
 	assert.deepEqual(all.byFlow.map(({ cost }) => cost), [{ usd: 1, class: "metered", floor: false, notional: 2, credit: 4 }]);
-	assert.equal(fmtCost(all.byFlow[0].cost), "$1.00 + $2.00 notional + $4.00 of plan credit");
+	assert.equal(fmtCost(all.byFlow[0].cost), "$1.00 + $2.00 notional + $4.00 of included credit");
 	assert.deepEqual(fold([credit]).byFlow[0].cost, { usd: 0, class: "plan-credit", floor: false, credit: 4 });
 	// A declared plan of the same provider does not take the run: the credit has one payer, and it was that.
 	const declared = [{ id: "max", vendor: "Anthropic", provider: "anthropic", models: ["*"], price: { amount: 100, currency: "USD", period: "month" } }];
@@ -53,7 +53,7 @@ test("a fold of the three keeps three amounts apart, and says one class only whe
 	const unread = { ...credit, tokens: null, usage: null, planCredit: { ...credit.planCredit, settledMicros: 5_000_000, basis: "floor" } };
 	const cost = fold([paid, unread]).byFlow[0].cost;
 	assert.deepEqual([cost.usd, cost.floor, cost.credit], [1, false, 5]);
-	assert.equal(drawnRunBillingLine(credit, runCost(credit)), "claude-opus-5-5 on the credit that comes with its plan ($4.00 of it, not billed)");
+	assert.equal(drawnRunBillingLine(credit, runCost(credit)), "claude-opus-5-5 on its plan's included credit ($4.00 of included credit, not billed)");
 });
 
 // A plan a person declared for the same provider, which a run on a credit is no use of.

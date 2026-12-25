@@ -41,6 +41,7 @@ import { sourceSummaries } from "./console/watch.mjs";
 import { mergeGateKeyOf } from "./merge-gate-view.mjs";
 import { projectViewForAgent, sharedProjectReads } from "./project-view.mjs";
 import { APPLIES_NOTICE } from "./applies-view.mjs";
+import { creditsNow } from "./spend-view.mjs";
 import { heldForAgent, hostsForAgent } from "./tool-reads.mjs";
 import { hrefOf, timelineAddressOf } from "./console/addresses.mjs";
 import { isProtectedChange } from "./protected-change-view.mjs";
@@ -777,6 +778,13 @@ export function chatStartersOf(view) {
 /** The Spend ranges a read takes, the page's own. */
 export const CHAT_SPEND_RANGES = Object.freeze(["24h", "7d", "30d", "mtd"]);
 
+/** Issue #1606: the credit each login's plan includes, by the login's id and machine, as its machine counts it now; nothing where no login has one. */
+function includedCredits(data) {
+  const now = unreadOf(data) || data?.subscriptionAuth === undefined ? undefined : creditsNow(data.subscriptionAuth);
+  if (now === undefined || (now !== null && now.rows.length === 0 && now.unsaid.length === 0)) return {};
+  return { includedCredits: now === null ? { unread: "unread" } : { ...now, howToRead: "In neither what was paid nor what ran on plans, and never added together: each plan renews on its own day." } };
+}
+
 /**
  * `dispatch_spend`: today's use against the budget and each cap (the deployment's and each scoped limit's), the budget
  * split inside the envelope (each project's allocation and spend), capacity (each host's busy time, slots and money held),
@@ -796,6 +804,7 @@ export async function spendForChat(input, d, who) {
     split: view(split, (i) => ({ allocation: i.allocation ?? null })),
     capacity: view(capacity, (i) => ({ capacity: i.capacity ?? null })),
     breakdown: view(spend, (i) => ({ window: i.fold?.window ? { fromMs: i.fold.window.fromMs, toMs: i.fold.window.toMs, days: i.fold.window.days } : null, byFlow: i.fold?.byFlow ?? null, byModel: i.fold?.byModel ?? null, byProject: i.fold?.byProject ?? null, costsUnreachable: i.costsUnreachable ? true : null })),
+    ...includedCredits(spend),
     howToRead: "Amounts in micro-dollars (1 USD = 1000000) where a field ends in Micros; a cost's class says whether it is metered, estimated or a floor.",
     page: "/spend",
   };

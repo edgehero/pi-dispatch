@@ -12332,6 +12332,30 @@ test("issue #1359: a resident's add and change are paid confirms named for it, f
   assert.deepEqual(["resident-add", "resident-edit", "resident-delete"].map((name) => [name, ACTIONS.find((a) => a.name === name).paid, ACTIONS.find((a) => a.name === name).mayBeFree === true]), [["resident-add", true, true], ["resident-edit", true, true], ["resident-delete", false, false]]);
 });
 
+test("issue #1605: a change of an always-on automation's logins says whose plan pays before and after, and whether its one machine has that login", async (t) => {
+  const { dir, paths } = deployment();
+  t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
+  const digest = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 16, triggers: [], residents: {} }, null, 2)}\n`);
+  const residentEntries = createResidentEntryActions({ paths, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [digest] }] }), workerName: "mini1" });
+  let status = { state: "ready", connections: [], hosts: { mini1: { bound: {}, logins: { "claude-own": { provider: "anthropic", ownerHost: "mini1" }, "claude-far": { provider: "anthropic", ownerHost: "mini2" } } } } };
+  const c = await start({ paths, a: { residentEntries, readSubscriptionStatus: async () => { if (status === null) throw new Error("ETIMEDOUT"); return status; } } });
+  const add = { name: "triage-desk", purpose: "sorts new issues", command: "/triage --since 1h", models: ["anthropic/claude-haiku-5-5"], dayHoldUsd: "0.30", heartbeat: false };
+  assert.equal((await c.both("resident-add", add)).confirm.status, 200);
+  const entry = () => JSON.parse(read(paths.triggersPath)).residents["triage-desk"];
+  const ask = async (body) => (await c.act("resident-edit", { name: "triage-desk", expectedDigest: residentEntryDigestOf(entry()), ...body })).json().summary;
+  const own = await ask({ logins: { anthropic: "claude-own" } });
+  assert.ok(own.some((line) => /^Whose plan pays/.test(line) && line.includes("its project's login or its machine's default") && line.includes("claude-own for anthropic")), own.join("\n"));
+  assert.ok(own.some((line) => /^mini1 has claude-own, so its .+ plan pays$/.test(line)), own.join("\n"));
+  // A login another machine keeps does not pay here, and nothing else takes its place.
+  const far = await ask({ logins: { anthropic: "claude-far" } });
+  assert.ok(far.includes("mini1 does not say it has claude-far: its models do not start there until it does, and no API key takes its place"), far.join("\n"));
+  status = null;
+  assert.ok((await ask({ logins: { anthropic: "claude-own" } })).includes("Whether mini1 has claude-own could not be read just now"));
+  // Any other change says nothing of a login.
+  assert.ok(!(await ask({ dayHoldUsd: "0.50" })).some((line) => /claude-own|Whose plan/.test(line)));
+});
+
 test("a resident's entry and the Assistant's switch through the ticket, audit and CAS pipeline: defaults filled, exact Undo, a refused clash, person-only for the switch (issue #1193)", async (t) => {
   const { dir, paths } = deployment();
   t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));

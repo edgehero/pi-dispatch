@@ -16,7 +16,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { REVIEW_WORDS, askedSaid, findingsCount, foundBody, foundCount, rejectionStays, rejectionWent, reviewOfAutomation, testsSaid, verdictMark, verdictOf, verdictWord, yoursCount } from "../review-part.mjs";
 import { VERDICT_REASON_WORDS } from "../../work-view.mjs";
-import { timeHtml, moneyHtml, count, runLink, canAct, usdText } from "./common.mjs";
+import { timeHtml, moneyHtml, count, runLink, canAct, usdText, withCreditHtml } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { END_WORDS } from "../task-end-part.mjs";
 import { followUpAsksEnd } from "../../follow-up-words.mjs";
@@ -76,11 +76,11 @@ export function workBody(r, view, { runId = null, heading = null, now = null, as
     ["Checks", checks === null ? null : html`${checks.mark ? ui.mark(checks.mark) : null} ${checks.text}`],
     ["Review", pr === null || pr.state === null ? null : workReviewText(r)],
     ["Merges", merges],
-    ["Spent on it", html`<span>${paidHtml(r.spentMicros)}${workSpentTail(r)}</span>`],
+    ["Spent on it", html`<span>${withCreditHtml(r.spentMicros, r.creditMicros, paidHtml)}${workSpentTail(r)}</span>`],
   ].filter(([, value]) => value !== null);
   return html`<dl class="wf-props">${rows.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
       ${heading === null ? null : html`<h3 class="wf-h3">${heading}</h3>`}
-      <ul class="wf-att">${runs.map((run) => html`<li><span class="code">${run.runId}</span><span>${workRunText(run, runId, runs)}</span><span class="muted">${paidHtml(run.settledMicros)}${run.final === true && Number.isSafeInteger(run.endedAt) ? html` · ${when(run.endedAt)}` : null}</span></li>`)}</ul>
+      <ul class="wf-att">${runs.map((run) => html`<li><span class="code">${run.runId}</span><span>${workRunText(run, runId, runs)}</span><span class="muted">${withCreditHtml(run.settledMicros, run.creditMicros, paidHtml)}${run.final === true && Number.isSafeInteger(run.endedAt) ? html` · ${when(run.endedAt)}` : null}</span></li>`)}</ul>
       ${own ? null : html`<p class="wf-sys__l">${look ?? html`Looked at ${when(r.lookedAt)}.`}</p>`}`;
 }
 
@@ -118,7 +118,7 @@ export function runReview(view) {
     ["Verdict", html`${verdictMark(v)} <span>${verdictWord(v)}${head === null ? "" : `, at the head ${head}`}</span>`],
     ["When", Number.isSafeInteger(v.at) ? html`<span>${when(v.at)}, once ${checks} had passed</span>` : null],
     ["By", v.runId === null ? (set === null ? null : `the skill ${set.flow}`) : html`<span>${set === null ? "its review" : set.flow}, in ${runLink(v.runId)}</span>`],
-    ["Cost", run === null ? null : html`<span>${moneyHtml(run.settledMicros)}${cap === null ? "" : ` of its ${cap}`}</span>`],
+    ["Cost", run === null ? null : html`<span>${withCreditHtml(run.settledMicros, run.creditMicros, moneyHtml)}${cap === null ? "" : run.creditMicros > 0 ? `, of its ${cap}` : ` of its ${cap}`}</span>`],
   ].filter(([, value]) => value !== null);
   const went = v.verdict === "reject" ? rejectionWent(r.followUps) : null;
   const n = Number.isSafeInteger(v.count) ? v.count : null;

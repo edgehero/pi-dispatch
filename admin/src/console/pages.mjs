@@ -2101,6 +2101,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1308: what an automation's runs cost is Spend's Breakdown of 30 days, which needs nothing of the snapshot either.
   const automationSpendStarted = name === "trigger" && typeof deps.insights === "function" ? (async () => deps.insights("30d", { role: who?.role ?? "viewer", view: "breakdown", within }))() : null;
   automationSpendStarted?.catch(() => {});
+  // Issue #1605: the names and plans a person gave the logins are that person's words, so a load for the Assistant (`chat`) or an agent never
+  // reads them: a login is its id there, on every page and in every tool.
+  const readLoginText = who?.chat === true || who?.role === "agent" ? undefined : deps.loginText;
   const drawn = async (read) => {
     const got = await deadline.settle(read, passed, { grace: true });
     if (shortened && deadline.spent()) cut();
@@ -2438,7 +2441,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       try { data.models = typeof deps.modelsView === "function" ? await drawn(() => deps.modelsView(data.snapshot, { within, files: data.files ?? null, comparisonDays: name === "models" || q.advice ? Number(q.days ?? COMPARISON_DAYS[0]) : null })) : null; }
       catch { data.models = null; }
       // Issue #1605: a login by the name a person gave it, on an operator's page alone.
-      if ((name === "models" || name === "models-edit") && who?.role === "operator" && typeof deps.loginText === "function") data.loginText = await drawn(() => deps.loginText()).catch(() => null) ?? null;
+      if ((name === "models" || name === "models-edit") && who?.role === "operator" && typeof readLoginText === "function") data.loginText = await drawn(() => readLoginText()).catch(() => null) ?? null;
     }
     // Issue #1361: what doctor asks about models. The proxy's address goes to an operator's page alone.
     if (reads.includes("modelChecks")) {
@@ -2459,7 +2462,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       try { data.connections = typeof deps.connections === "function" ? await drawn(() => deps.connections(data.snapshot, { within, files: data.files ?? null })) : null; }
       catch { data.connections = null; }
       // Issue #1605: the names and plans a person gave the logins, read for an operator's page alone; null is a read that failed.
-      if (who?.role === "operator" && typeof deps.loginText === "function") data.loginText = await drawn(() => deps.loginText()).catch(() => null) ?? null;
+      if (who?.role === "operator" && typeof readLoginText === "function") data.loginText = await drawn(() => readLoginText()).catch(() => null) ?? null;
       // Issue #1193: whether this console signs a connection in from the browser, and on which host.
       data.browserLogin = typeof deps.browserLogin === "function" ? deps.browserLogin() : null;
     }
@@ -2777,7 +2780,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   const editorRead = async () => {
     // Issue #1605: the names and plans of the logins, for its choice of one. Null is a read that failed, and the ids stand in.
-    if (name === "trigger-edit" && who?.role === "operator" && who?.live !== true && typeof deps.loginText === "function") data.loginText = await drawn(() => deps.loginText()).catch(() => null) ?? null;
+    if ((name === "trigger-edit" || name === "resident-edit") && who?.role === "operator" && who?.live !== true && typeof readLoginText === "function") data.loginText = await drawn(() => readLoginText()).catch(() => null) ?? null;
     if (name === "trigger-edit" || name === "trigger-history" || name === "trigger-add") {
       try { data.triggerEditor = typeof deps.triggerEditor === "function" ? await deps.triggerEditor() : readTriggerEditor({ paths: deps.paths ?? {}, env: deps.env ?? {} }); } catch { data.triggerEditor = {}; }
     }
@@ -2798,7 +2801,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (who?.role === "agent" || who?.chat === true || !deps.fleetChanges || !["fleet", "host-retire", "host-add", "upgrade"].includes(name)) return;
     if (name === "host-retire" || name === "host-add") data.valkeyAt = deps.fleetChanges.valkey();
     // Issue #1605: the logins it keeps by the names a person gave them; an operator's page.
-    if (name === "host-retire" && typeof deps.loginText === "function") data.loginText = await drawn(() => deps.loginText()).catch(() => null) ?? null;
+    if (name === "host-retire" && typeof readLoginText === "function") data.loginText = await drawn(() => readLoginText()).catch(() => null) ?? null;
     await Promise.all([
       name === "host-retire" ? askedOr(() => deps.fleetChanges.leaving(q.name), { unread: true }).then((got) => { data.leaving = got; }) : null,
       name === "host-add" ? null : askedOr(() => deps.fleetChanges.upgrade(), { unread: true }).then((got) => { data.fleetUpgrade = got; }),
@@ -2876,15 +2879,21 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         }
         // Issue #1340: a wait on a subscription is said by its connection's state (a sign-in only a person can renew, a
         // subscription used up for six hours), so its page reads the subscriptions' state too, and only then.
-        const row = Array.isArray(data.waiting?.rows) ? data.waiting.rows.find((r) => r?.jobId === q.id) : null;
-        if (typeof row?.connection === "string" && typeof row.why === "string" && row.why.startsWith("subscription-") && typeof deps.fleet?.subscriptionAuth === "function") {
-          try {
-            data.waitingSubscriptions = await asked(() => deps.fleet.subscriptionAuth());
-          } catch {
-            data.waitingSubscriptions = { state: "unavailable", partial: true, connections: [] };
-          }
-        }
+        await waitingLoginRead();
       }
+    }
+  };
+  const waitingLoginRead = async () => {
+    const row = Array.isArray(data.waiting?.rows) ? data.waiting.rows.find((r) => r?.jobId === q.id) : null;
+    if (typeof row?.connection !== "string" || typeof deps.fleet?.subscriptionAuth !== "function") return;
+    try {
+      data.waitingSubscriptions = await asked(() => deps.fleet.subscriptionAuth());
+    } catch {
+      data.waitingSubscriptions = { state: "unavailable", partial: true, connections: [] };
+    }
+    // Issue #1606: that no credit is set up is why it waits only where its automation is marked to use one.
+    if (row.credit === "none" && Number.isSafeInteger(row.trigger)) {
+      try { if (deps.fleet.runTriggerUsesCredit?.(row.trigger) === true) data.waitingTriggers = { triggers: [{ index: row.trigger, planCredit: true }] }; } catch { /* the words say nothing of a credit */ }
     }
   };
   const childrenRead = async () => {
@@ -3014,6 +3023,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const waitingAgainRead = async () => {
     if (name !== "run" || !data.run?.record || !QUEUED_STATES.includes(data.chat?.jobState) || typeof deps.fleet?.waiting !== "function") return;
     data.waiting = await askedOr(() => deps.fleet.waiting(), null);
+    await waitingLoginRead();
   };
   // Issue #1567: whether the sandbox of this run waits for an answer, and why the one of a run that ended asking closed. The worker's
   // word is by the RUN, which a recovery of it goes on as, and names the question, which no record says while its run waits. A question
@@ -3188,7 +3198,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       if (["insights", "insights-breakdown"].includes(name) && who?.role !== "agent") {
         const asked = async (read) => { try { return (await read?.()) ?? null; } catch { return null; } };
         // What a person called each login is an operator's to read (issue #1605).
-        [data.subscriptionAuth, data.metricsFile, data.loginText] = await Promise.all([asked(deps.fleet?.subscriptionAuth), name === "insights" ? asked(deps.metricsFile) : undefined, who?.role === "operator" ? asked(deps.loginText) : undefined]);
+        [data.subscriptionAuth, data.metricsFile, data.loginText] = await Promise.all([asked(deps.fleet?.subscriptionAuth), name === "insights" ? asked(deps.metricsFile) : undefined, who?.role === "operator" ? asked(readLoginText) : undefined]);
       }
       if (typeof q.whatif === "string") {
         if (typeof deps.whatIf !== "function") data.whatIf = { model: q.whatif, flow: q.flow, unreachable: "the what-if reader is not wired" };
@@ -3709,6 +3719,19 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (name === "run" && !data.run?.record && live && typeof live.kind === "string" && typeof live.target === "string" && deps.work) data.work = await askedOr(() => deps.work.ofRun({ kind: live.kind, target: live.target }), { unread: true });
   };
   const ownOperator = () => who?.chat !== true && (who?.role === "operator" || (who?.live === true && who?.role === undefined));
+  // Issue #1605: what a person called the logins a job in line waits for or a run was started on: an operator's own load alone, never one for
+  // the fleet chat, and only where a page of this load has such a login to name. Not read is its id.
+  const loginNamesRead = async () => {
+    const rowsOf = (key, ...reads) => reads.flatMap((read) => (Array.isArray(read?.[key]) ? read[key] : []));
+    const ran = [data.run?.record, ...rowsOf("runs", data.runsPage)].some((r) => Array.isArray(r?.logins));
+    // Runs and a run's page read no snapshot, so which logins there are is asked there where a run names one.
+    if (["run", "runs"].includes(name) && data.snapshot === undefined && ran && typeof deps.fleet?.subscriptionAuth === "function") {
+      data.loginStatus = data.waitingSubscriptions ?? await drawn(() => deps.fleet.subscriptionAuth()).catch(() => ({ connections: null }));
+    }
+    if (data.loginText !== undefined || typeof readLoginText !== "function" || !ownOperator()) return;
+    if (!rowsOf("rows", data.snapshot?.waiting, data.waiting).some((row) => typeof row?.connection === "string") && !ran) return;
+    data.loginText = await drawn(() => readLoginText()).catch(() => null) ?? null;
+  };
   const endedRead = async () => {
     const record = data.run?.record;
     if (name === "run" && record && !fromNewerRelease(record) && ownOperator()) await titleRead(record);
@@ -4102,6 +4125,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, keptFilesRead, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead, draftCardRead,
   ]);
   await councilWentRead();
+  await loginNamesRead();
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept
   // beside an agent's copy of the data. That copy holds no transcript and no progress, and a page that judged the
   // places from it read two keys it was never handed as two reads that failed: an agent's unknown run id answered

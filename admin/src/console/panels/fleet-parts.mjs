@@ -89,7 +89,7 @@ export const fleetItems = (snapshot) => [...new Set([snapshot?.waiting, { rows: 
 // ---- a waiting job ---------------------------------------------------------------------------------------------------------
 
 const WAIT_LINKS = waitLinksOf(PAGE_PATHS);
-const ctxOf = (view) => waitContextOf(view.data?.snapshot, operatorOf(view) ? "operator" : "viewer", view.now);
+const ctxOf = (view) => waitContextOf(view.data?.snapshot, operatorOf(view) ? "operator" : "viewer", view.now, view.data?.loginText);
 /** A waiting job's status slot (issue #1325): one only a person can clear needs a fix; the rest ask nothing. */
 export const waitSlot = (view, row) => slotOf(view, waitNeedsPerson(row, ctxOf(view)) === null ? null : "fix");
 /** What a row in line waits on, by its bucket, where no status mark takes the slot. */

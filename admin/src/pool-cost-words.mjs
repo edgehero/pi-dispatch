@@ -138,11 +138,13 @@ export function drawnReserveText(r) {
 /**
  * The plan or API key a run record ran on, from its own `provider`, `notionalProviders` and declared `subscriptions`.
  */
-export function runPlanOrKey(record, subscriptions = []) {
+export function runPlanOrKey(record, subscriptions = [], login = null) {
   const provider = record?.provider;
   if (typeof provider !== "string" || provider === "") return null;
+  // Issue #1605: the login itself, as this reader knows it (`runLoginOf`), where its plan's name would not say which one.
+  if (login !== null) return login;
   // Issue #1606: neither the plan nor a paid key.
-  if (recordCreditMicros(record) !== null) return "the credit that comes with its plan";
+  if (recordCreditMicros(record) !== null) return "its plan's included credit";
   const notional = recordNotionalProviders(record);
   const declared = Array.isArray(subscriptions) ? subscriptions.find((s) => s?.provider === provider && typeof s?.id === "string") : null;
   return providerPlanOrKey(provider, { notional, planId: declared?.id ?? null });
@@ -152,10 +154,10 @@ export function runPlanOrKey(record, subscriptions = []) {
  * A drawn run's model + plan/key label, e.g. "gemini-3.5-flash-lite on Google AI Ultra" or "gpt-5 on OpenRouter".
  * Returns null if the record has no model.
  */
-export function runModelWhereText(record, subscriptions = []) {
+export function runModelWhereText(record, subscriptions = [], login = null) {
   const model = typeof record?.model === "string" && record.model !== "" ? record.model : null;
   if (model === null) return null;
-  const where = runPlanOrKey(record, subscriptions);
+  const where = runPlanOrKey(record, subscriptions, login);
   return where ? `${model} on ${where}` : model;
 }
 
@@ -166,9 +168,9 @@ export function runModelWhereText(record, subscriptions = []) {
  * - Billed run without cap: "$1.12 on OpenRouter (gpt-5)"
  * Never adds paid dollars and list price into one figure.
  */
-export function drawnRunBillingLine(record, cost, capMicros = null, subscriptions = []) {
+export function drawnRunBillingLine(record, cost, capMicros = null, subscriptions = [], login = null) {
   const model = typeof record?.model === "string" && record.model !== "" ? record.model : null;
-  const where = runPlanOrKey(record, subscriptions);
+  const where = runPlanOrKey(record, subscriptions, login);
   if (!model && !where) return null;
   const on = model && where ? `${model} on ${where}` : model ?? where;
   if (!cost) return on;
@@ -178,7 +180,7 @@ export function drawnRunBillingLine(record, cost, capMicros = null, subscription
     const listPart = Number.isFinite(cost.notional) && cost.notional > 0 ? ` ($${cost.notional.toFixed(2)} at ${basis}, not billed)` : " (within plan window, not billed)";
     return `${on}${listPart}`;
   }
-  if (cost.class === "plan-credit") return `${on} ($${(cost.credit ?? 0).toFixed(2)} of it, not billed)`;
+  if (cost.class === "plan-credit") return `${on} ($${(cost.credit ?? 0).toFixed(2)} of included credit, not billed)`;
   if (cost.class === "plan") {
     return `${on} (billed by plan:${cost.planId ?? "?"})`;
   }

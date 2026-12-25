@@ -16,6 +16,7 @@ import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { replyErrorWords } from "@edgehero/pi-dispatch/reply-error-class";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
+import { recordedLogins } from "@edgehero/pi-dispatch/run-history";
 import { classifiedRows, recordCreditMicros, refusedBeforeSpend } from "../../costs.mjs";
 import { beatAgeOf } from "../../doctor-view.mjs";
 import { fmtCost, usd2 } from "../../panel.mjs";
@@ -615,11 +616,13 @@ export function subscriptionsReadFor(s, waiting) {
   const state = s?.subscriptionAuth?.state;
   // Only a wait that names its connection can be judged by any read (`waitNeedsPerson`): one for the subscription's host
   // (`subscription-owner`) or from an older worker names none, so no status could change what is said of it.
-  const rows = waiting === null ? [] : waiting.rows.filter((r) => typeof r?.why === "string" && r.why.startsWith("subscription-") && typeof r.connection === "string");
+  const rows = waiting === null ? [] : waiting.rows.filter((r) => typeof r?.why === "string" && (r.why.startsWith("subscription-") || r.why === "login-signed-out") && typeof r.connection === "string");
   if (rows.length === 0 || (state !== "unavailable" && state !== "partial")) return true;
   if (state === "unavailable") return false;
   const connections = Array.isArray(s.subscriptionAuth.connections) ? s.subscriptionAuth.connections : [];
-  return rows.every((r) => connections.some((c) => c?.id === r.connection && c.state !== "other-host"));
+  // Issue #1605: the login of that name on the machine that keeps it (`loginMachine`), since another machine may have one of the same name.
+  const at = (r) => (r.why === "subscription-owner" ? r.owner : r.host);
+  return rows.every((r) => connections.some((c) => c?.id === r.connection && c.state !== "other-host" && (typeof at(r) !== "string" || typeof c.ownerHost !== "string" || c.ownerHost === at(r))));
 }
 
 /** A snapshot read with one of `parts` unread (`{ unreachable }`, each part's reader's own answer in an outage). */
@@ -1523,6 +1526,47 @@ export function runCost(record, subscriptions = []) {
   return { usd, class: "estimated", floor, planId: null, ...notional };
 }
 
+/**
+ * What runs cost, from an amount billed and what the credit of a plan paid beside it (issue #1606, `creditMicros` on a work record's run, on
+ * the record and on its card): `$1.12 and $0.42 of included credit`, the credit alone where nothing was billed, and the amount as it always
+ * was where no credit paid. The two are never one figure. `money` draws the billed amount.
+ */
+export function withCreditHtml(micros, creditMicros, money = (n) => moneyHtml(n, { spent: true })) {
+  if (!(Number.isSafeInteger(creditMicros) && creditMicros > 0)) return money(micros);
+  const credit = html`${moneyHtml(creditMicros, { spent: true })} of included credit`;
+  return Number.isSafeInteger(micros) && micros > 0 ? html`${money(micros)} and ${credit}` : credit;
+}
+
+/**
+ * The login a run was started on (issue #1605), for the provider of its main model: `{ id, name, why }`, `name` what a person called it,
+ * an operator's alone. Null where the record names none, and where the machine it ran on has that one login of the provider and there is no
+ * other: the page then says the plan, as it did. An id is a login's name on its own machine, so both are looked at.
+ */
+export function runLoginOf(record, view, provider = record?.provider) {
+  const row = (recordedLogins(record?.logins) ?? []).find((one) => one.provider === provider) ?? null;
+  if (row === null) return null;
+  // A load that did not ask which logins there are cannot tell one from several, and says the plan. One that asked and got no answer says the id.
+  const read = view?.data?.snapshot ?? view?.data?.loginStatus;
+  if (read === undefined || read === null) return null;
+  const said = (read.subscriptionAuth ?? read)?.connections;
+  const of = Array.isArray(said) ? said.filter((c) => c?.provider === row.provider && c.state !== "other-host") : null;
+  if (of !== null && of.length === 1 && of[0].id === row.id && of[0].ownerHost === record.host) return null;
+  const text = view?.role === "operator" && Array.isArray(view.data?.loginText?.connections) ? view.data.loginText.connections : [];
+  const name = text.find((c) => c?.id === row.id && c.ownerHost === record.host)?.name;
+  return { id: row.id, name: typeof name === "string" && name !== "" ? name : null, why: row.why };
+}
+
+/** That login as text beside a model, by its name for an operator and its id for everyone else, or null. */
+export const runLoginText = (record, view) => ((login) => login?.name ?? login?.id ?? null)(runLoginOf(record, view));
+
+/** Who chose the login a run was started on, by the record's word (`LOGIN_WHYS`). */
+const LOGIN_CHOSEN = Object.freeze({ automation: "its automation chose it", project: "its project chose it", default: "its machine's default", next: "the next one, as the one before it was full" });
+/** Every login a run was started on, with who chose it (`runLoginOf`), or null where the page has nothing to add to the plan's name. */
+export function runLoginsHtml(record, view) {
+  const said = (recordedLogins(record?.logins) ?? []).map((one) => runLoginOf(record, view, one.provider)).filter((one) => one !== null);
+  return said.length === 0 ? null : html`${said.map((one, i) => html`${i > 0 ? "; " : null}${one.name ?? html`<span class="code">${one.id}</span>`}, ${LOGIN_CHOSEN[one.why]}`)}`;
+}
+
 /** A typed cost as text (`fmtCost`'s shapes), or "not metered" for a run that measured nothing. */
 function costText(cost) {
   return cost ? fmtCost(cost) : "not metered";
@@ -1536,6 +1580,9 @@ function costText(cost) {
 function capMicrosOf(record) {
   const reserved = record?.dollars?.reservedMicros;
   const cap = record?.tokens?.costCapMicros;
+  // Issue #1606: a run on a plan's included credit had its cap set aside of that credit, and holds none of a dollar window.
+  const credit = record?.planCredit?.reservedMicros;
+  if (Number.isSafeInteger(credit)) return Number.isSafeInteger(cap) ? cap : credit;
   if (record?.dollars?.basis === "unreserved" && Number.isSafeInteger(cap)) return cap;
   if (Number.isSafeInteger(reserved)) return reserved;
   return Number.isSafeInteger(cap) ? cap : null;

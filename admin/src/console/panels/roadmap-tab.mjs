@@ -31,7 +31,7 @@ import { HOME_LANES } from "./home.mjs";
 import { fromPlanTag, roadmapPlans } from "./goal.mjs";
 import { decisionsOpenOf, goalDecisionsOf } from "./goal-decisions.mjs";
 import { roadmapUpdateText } from "./run.mjs";
-import { clockHtml, dayText, exactTimeHtml, moneyHtml, residentQuestionHref, snapshotMissingText, timeHtml } from "./common.mjs";
+import { clockHtml, dayText, exactTimeHtml, moneyHtml, residentQuestionHref, snapshotMissingText, timeHtml, withCreditHtml } from "./common.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS } from "../roadmap-status.mjs";
 import { DONE_WORDS, DRIVE_LINKS_UNREAD, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, ROADMAP_LANE_ROWS, roadmapDoneRows, roadmapModel, roadmapTimelineRows, waitWho, writerText } from "./roadmap.mjs";
 import { DRIVE_BAR, shadowBar } from "@edgehero/pi-dispatch/roadmap-drive";
@@ -173,7 +173,7 @@ export function workOf(m) {
   const cards = m.s?.work?.cards;
   const out = new Map();
   if (cards === null || typeof cards !== "object") return out;
-  for (const lane of WORK_LANES) for (const c of Array.isArray(cards[lane]) ? cards[lane] : []) if (typeof c?.item === "string" && !out.has(c.item)) out.set(c.item, { lane, spentMicros: Number.isSafeInteger(c.spentMicros) ? c.spentMicros : null });
+  for (const lane of WORK_LANES) for (const c of Array.isArray(cards[lane]) ? cards[lane] : []) if (typeof c?.item === "string" && !out.has(c.item)) out.set(c.item, { lane, spentMicros: Number.isSafeInteger(c.spentMicros) ? c.spentMicros : null, ...(c.creditMicros > 0 ? { creditMicros: c.creditMicros } : {}) });
   return out;
 }
 
@@ -226,7 +226,7 @@ function factsLine(m, item, work) {
   const refs = (list) => list.slice(0, 4).map((r, i) => html`${i > 0 ? ", " : ""}${refHtml(m, r)}`);
   const parts = [
     ...holdWords(m, item),
-    work?.spentMicros > 0 ? html`${moneyHtml(work.spentMicros, { spent: true })} spent` : null,
+    work?.spentMicros > 0 || work?.creditMicros > 0 ? html`${withCreditHtml(work.spentMicros, work.creditMicros)} spent` : null,
     item.forecast ? `from ${item.forecast.start}, ${item.forecast.days} day${item.forecast.days === 1 ? "" : "s"}` : null,
     item.parent !== null ? html`part of ${refs([item.parent])}` : null,
     item.parts.length > 0 ? html`parts ${refs(item.parts)}` : null,

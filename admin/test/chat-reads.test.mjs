@@ -435,6 +435,18 @@ test("dispatch_automation and dispatch_fleet say what the viewer's Automations a
   assert.ok(fleetPage.includes(`${held.jobs[0].jobId} (/run?id=${held.jobs[0].jobId})`) && fleetPage.includes(`${held.jobs[0].checks} of 96 checks`), "Held and delayed: the job and its checks");
 });
 
+test("issue #1606: dispatch_spend says what is left of each login's included credit by our count, by id and machine; one login with none adds nothing", async () => {
+  const { creditFixture, loginsFixture } = await import("./helpers/logins-fixture.mjs");
+  const ask = async (change) => { const d = fixture(); d.pageDeps.fleet = { ...d.pageDeps.fleet, subscriptionAuth: async () => (change === null ? Promise.reject(new Error("ETIMEDOUT")) : loginsFixture(NOW, change).status) }; return spendForChat({}, d, { role: "operator" }); };
+  const got = (await ask((s, { row }) => { row("chatgpt-main").credit = creditFixture(NOW, { left: null, spent: null, reserved: null, closed: "count-unknown" }); })).includedCredits;
+  const text = JSON.stringify(got);
+  assert.deepEqual(got.rows.map((r) => [r.login, r.machine]), [["claude-team", "mini1"], ["claude-own", "mini2"], ["chatgpt-main", "mini1"]]);
+  assert.ok(text.includes("61900000") && !/Claude, work|Claude Max|PI_PLAN_CREDIT_KEY/.test(text), text);
+  assert.equal(got.rows[2].leftMicros, null, "a count nobody knows is no zero");
+  assert.equal(Object.hasOwn(await ask((s) => { s.connections = s.connections.slice(0, 1); s.connections[0].credit = null; }), "includedCredits"), false);
+  assert.deepEqual((await ask(null)).includedCredits, { unread: "unread" });
+});
+
 test("dispatch_spend: the Spend pages' assemblies for the role through the agent's copy: amounts and closed words, never a plan's reason", async () => {
   const answer = await spendForChat({ range: "7d" }, fixture(), { role: "operator" });
   assert.equal(answer.range, "7d");

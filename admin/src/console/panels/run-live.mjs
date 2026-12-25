@@ -24,7 +24,7 @@ import { PAUSE_WORDS, askEnded, pauseHtml, pauseLineHtml, pauseStandsAs, runPaus
 import { BUCKET_STATES, LIFE_STATES, PAUSE_STATE_OF, WAIT_STATES, familyOf } from "../run-states.mjs";
 import { sandboxBrowserLink, sandboxCopy, sandboxDriverLine, sandboxNativeLink } from "../sandbox-links.mjs";
 import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitActionsOf, waitContextOf, waitLinksOf } from "../wait-words.mjs";
-import { HOSTS_UNREAD, RUN_ID_RE, SHELLS_SHOWN, ageText, bannerCut, canAct, cell, clockHtml, costText, count, exactTimeHtml, hostOperation, hostPartCase, hostsUnread, msOf, registryReadInPart, rowLastSeen, runCost, runLink, shellsShort, staleText, targetLink, timeHtml, upgradeLeverCtx, waitsForMachine, cancellable } from "./common.mjs";
+import { HOSTS_UNREAD, RUN_ID_RE, SHELLS_SHOWN, ageText, bannerCut, canAct, cell, clockHtml, costText, count, exactTimeHtml, hostOperation, hostPartCase, hostsUnread, msOf, registryReadInPart, rowLastSeen, runCost, runLink, runLoginsHtml, shellsShort, staleText, targetLink, timeHtml, upgradeLeverCtx, waitsForMachine, cancellable } from "./common.mjs";
 import { wfCard } from "./home.mjs";
 import { hrefTo } from "./overview.mjs";
 import { pausedRequestOf, requestOfRun } from "./request.mjs";
@@ -203,7 +203,7 @@ function waitOf(view) {
   const row = waitingRow(view);
   if (row === null) return null;
   // Issue #1340: with the subscriptions' state and the clock, so a sign-in only a person can renew is said as one.
-  const ex = explainWait(row, waitContextOf({ subscriptionAuth: view.data?.waitingSubscriptions }, operatorOf(view) ? "operator" : "viewer", Number.isFinite(view.now) ? view.now : null));
+  const ex = explainWait(row, waitContextOf({ subscriptionAuth: view.data?.waitingSubscriptions, triggers: view.data?.waitingTriggers }, operatorOf(view) ? "operator" : "viewer", Number.isFinite(view.now) ? view.now : null, view.data?.loginText));
   const why = row.pausedUnknown !== true && row.goneHost === undefined && row.bucket !== "due" && row.known === true && Object.hasOwn(WAIT_STATES, row.why ?? "") ? WAIT_STATES[row.why] : null;
   const bucket = typeof row.goneHost === "string" ? "gone-host" : row.pausedUnknown === true ? "slot-or-pause" : Object.hasOwn(BUCKET_STATES, row.bucket ?? "") ? row.bucket : "none";
   return { row, state: why ?? BUCKET_STATES[bucket], ex };
@@ -551,6 +551,7 @@ export function runLiveFacts(view) {
     ["Let go on by", letGoOnBy(view)],
     ["Machine", facts.host ? `${facts.host}${facts.backend ? `, ${facts.backend}` : ""}` : inLine ? "none yet" : r === null ? "not known yet" : "not known"],
     ["Its host needs", neededText(r)],
+    ["Its login", r === null ? null : runLoginsHtml(r, view)],
     ["Model", model === "" ? (inLine ? "chosen when it starts" : "not known") : model],
     r === null ? ["Started", inLine ? (first ? "not yet" : "an earlier try did") : Number.isFinite(started) ? html`${timeHtml(started, now)}${waited === null ? "" : `, after ${waited} in line`}` : "not known"] : [s.id === "cancelled" ? "Cancelled" : "Refused", Number.isFinite(ended) ? timeHtml(ended, now) : "not known"],
     ["In line since", inLine && Number.isFinite(queued) ? timeHtml(queued, now) : null],

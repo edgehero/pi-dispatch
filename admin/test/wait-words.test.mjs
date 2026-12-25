@@ -107,13 +107,14 @@ test("issue #1605: a job whose login is signed out waits for a person, says whic
 	assert.match(partsText(waitWhy(r)), /signed out\. It goes on by itself once a person signs in again/);
 	const out = { connections: [{ id: "chatgpt-two", state: "reauth-required" }], now: NOW };
 	const said = explainWait(r, { ...out, role: "operator" });
-	assert.equal(partsText(said.blocker), "Subscription chatgpt-two, which needs signing in again");
+	assert.equal(partsText(said.blocker), "Waits for a person to sign in to chatgpt-two");
+	assert.equal(partsText(explainWait({ ...r, giveUpAt: NOW + 7 * 86_400_000 }, out).blocker), "Waits for a person to sign in to chatgpt-two. If nobody does that, the job ends at 2026-12-15 09:00 UTC");
 	assert.deepEqual([said.selfClears, said.levers.map((lever) => lever.command ?? lever.page)], [false, ["connections", "pi-dispatch auth login chatgpt-two"]]);
 	assert.deepEqual([waitNeedsPerson(r, out), waitNeedsPerson(r, {}), waitNeedsPerson({ ...r, connection: undefined }, out)], ["subscription-sign-in", "subscription-sign-in", null], "the worker looked, so no status is needed");
 	assert.equal(waitNeedsPerson(r, { connections: [{ id: "chatgpt-two", state: "connected" }] }), null, "signed in since: the next look starts it");
 	const agent = waitForAgent(r, out);
 	assert.equal(agent.needsPerson, "subscription-sign-in");
-	assert.ok(!JSON.stringify(agent).includes("chatgpt-two"));
+	assert.equal(agent.holds, "Waits for a person to sign in to chatgpt-two", "an agent reads the login's id and nothing else of it");
 });
 
 test("levers: pages as links where the reader can open them, a command for an operator only, the row's own button never twice", () => {

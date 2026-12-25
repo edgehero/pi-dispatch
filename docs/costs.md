@@ -603,7 +603,7 @@ whether you only consider it. A plan you only consider changes nothing in what c
 
 A run that [the API credit of a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) paid for is on no bill, and it used nothing of the
 plan. So it is counted in no dollar window (day, week, month, project, repository or model), and it reserves nothing there. The slots that
-count jobs do count it. This page shows its money apart: `$1.25 of plan credit`, or `+ $1.25 of plan credit` after a billed amount. The run
+count jobs do count it. This page shows its money apart: `$1.25 of included credit`, or `+ $1.25 of included credit` after a billed amount. The run
 still stops at its own `run.maxCostUsd`.
 
 Its record has `planCredit`: the login, the cycle, what was set aside and what was counted. `basis` is `metered`, `floor` where the cost was

@@ -39,14 +39,22 @@ export function creditLine(credit, now, { whole = true } = {}) {
 /** The reasons a moment ends by itself, with what happens then: every other one waits for a person, or for nothing. */
 const CREDIT_OPENS = Object.freeze({ "refused-for-now": "opens again at", "renewal-pending": "the new cycle counts alone from", "used-up": "its next cycle begins", "provider-closed": "its next cycle begins", "too-little-left": "its next cycle begins" });
 /**
- * Why a full plan's credit did not help, in the one sentence of `DEFER_CREDIT_WHYS` that every page, the CLI and the Assistant have for it,
- * and when that passes by itself where it is known (`until`). Null for a word this console does not know, and for no reason.
+ * Why a full plan's credit did not help, in the one sentence of `DEFER_CREDIT_WHYS` that every page and the Assistant have for it,
+ * and when that passes by itself where it is known (`until`), or what is left where that is too little (`left`): `{ words, opens, at, day }`,
+ * `at` a moment or, with `day`, the day of one. Null for a word this console does not know, and for no reason.
  */
-export function creditWhyHtml(why, { until = null, now } = {}) {
+export function creditWhyOf(why, { until = null, left = null, now = null } = {}) {
   if (typeof why !== "string" || !Object.hasOwn(DEFER_CREDIT_WHYS, why)) return null;
-  const opens = CREDIT_OPENS[why], day = why !== "refused-for-now" && why !== "renewal-pending";
-  return html`${DEFER_CREDIT_WHYS[why]}${opens !== undefined && Number.isSafeInteger(until) && until > now ? html`; ${opens} ${day ? dayText(until, now) : clockHtml(until, now)}` : null}.`;
+  const at = CREDIT_OPENS[why] !== undefined && Number.isSafeInteger(until) && (now === null || until > now) ? until : null;
+  return { words: `${DEFER_CREDIT_WHYS[why]}${why === "too-little-left" && Number.isSafeInteger(left) ? `: ${leftText(left)}` : ""}`, opens: at === null ? null : CREDIT_OPENS[why], at, day: why !== "refused-for-now" && why !== "renewal-pending" };
 }
+export const creditWhyHtml = (why, { until = null, left = null, now } = {}) => creditSaidHtml(creditWhyOf(why, { until, left, now }), now);
+/** What `creditWhyOf` says, on a page: with the day or the clock a reader compares it by. */
+export function creditSaidHtml(said, now) {
+  return said === null ? null : html`${said.words}${said.at === null ? null : html`; ${said.opens} ${said.day ? dayText(said.at, now) : clockHtml(said.at, now)}`}.`;
+}
+/** When what a published credit says no for passes by itself: the moment a refusal ends, a new cycle is certain, or the next one begins; else null. */
+export const creditUntilOf = (why, credit) => ({ "refused-for-now": credit?.opens, "renewal-pending": credit?.sure, "used-up": credit?.end, "provider-closed": credit?.end })[why] ?? null;
 
 /** The status a credit reads as: `attention` where a person can do something, `idle` where only time does. */
 export const creditStatus = (credit) => ({ "count-unknown": "attention", "key-missing": "attention", "key-shared": "attention", "key-refused": "attention", "provider-closed": "attention" })[creditShut(credit)] ?? (creditShut(credit) === null ? "ok" : "idle");

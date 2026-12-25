@@ -64,6 +64,8 @@ export const NEED_KINDS = Object.freeze({
   doctor: Object.freeze({ of: "do", mark: "fix", word: "Doctor failing", request: false, since: "Checked" }),
   "subscription-sign-in": Object.freeze({ of: "do", mark: "fix", word: "Waits for you", request: false, since: "Waiting since" }),
   "subscription-used": Object.freeze({ of: "do", mark: "fix", word: "Used up", request: false, since: "Waiting since" }),
+  // Issue #1606: a run that is held to its plan's included credit, which only a person opens again.
+  "included-credit": Object.freeze({ of: "do", mark: "fix", word: "Waits for you", request: false, since: "Waiting since" }),
   "wait-unclear": Object.freeze({ of: "do", mark: "fix", word: "A wait check unread", request: false, since: "Waiting since" }),
   resident: Object.freeze({ of: "do", mark: "fix", word: "Always on", request: false, since: "Stopped" }),
   // Issue #1359 (#1462): a dispatcher's workflow that stopped for a person, who resumes or cancels it.
@@ -94,7 +96,7 @@ export const needTab = (kinds, asked) => (Object.hasOwn(NEED_GROUPS, asked ?? ""
 export const requestKindOf = (p) => (typeof p?.resident === "string" ? "resident-question" : p?.reason === "awaiting-approval" ? "approval" : "question");
 
 /** A kind's word for who reads it: a viewer clears nothing, so nothing is said to wait for them. */
-const VIEWER_KIND_WORDS = Object.freeze({ "subscription-sign-in": "Waits for a person", "merge-left": "A merge left to a person" });
+const VIEWER_KIND_WORDS = Object.freeze({ "subscription-sign-in": "Waits for a person", "included-credit": "Waits for a person", "merge-left": "A merge left to a person" });
 export const needWordOf = (kind, viewer = false) => (viewer ? VIEWER_KIND_WORDS[kind] : null) ?? NEED_KINDS[kind]?.word ?? kind;
 /** An item's own word where it has one (a To do's, which is a question's record and no question, issue #1470), else its kind's. */
 export const itemWordOf = (item, viewer = false) => item.word ?? needWordOf(item.kind, viewer);
@@ -118,6 +120,7 @@ export const NEED_WHY = Object.freeze({
   doctor: "a machine whose doctor fails may refuse the jobs it takes until it is fixed",
   "subscription-sign-in": "only a person can sign in again; the jobs wait until someone does",
   "subscription-used": "the jobs wait until the subscription resets or a person changes what they run on",
+  "included-credit": "a run that started on a plan's included credit goes on with that alone, and only a person can open it",
   "wait-unclear": "a wait check nobody can read keeps its jobs waiting until a person looks",
   resident: "an always-on automation that needs a person stays as it is until one acts",
   "workflow-stopped": "a workflow that stopped for a person starts no step until one resumes or cancels it",

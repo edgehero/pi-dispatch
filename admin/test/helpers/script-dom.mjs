@@ -409,6 +409,23 @@ class Element extends Node {
     this.liveValue = String(v);
   }
 
+  /** A list's options, and an option's own state beside the one it was drawn with, as a browser has them. */
+  get options() {
+    return this.localName === "select" ? this.querySelectorAll("option") : undefined;
+  }
+
+  get selected() {
+    return this.liveSelected ?? this.defaultSelected;
+  }
+
+  set selected(v) {
+    this.liveSelected = v === true;
+  }
+
+  get defaultSelected() {
+    return this.hasAttribute("selected");
+  }
+
   get checked() {
     return this.liveChecked ?? this.hasAttribute("checked");
   }
