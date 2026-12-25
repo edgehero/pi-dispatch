@@ -26,7 +26,7 @@ test("every page takes its path from the address table, and no two pages share o
   const paths = Object.values(PAGE_PATHS);
   assert.equal(new Set(paths).size, paths.length);
   // The pages that carry their subject in the path, and nothing else.
-  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["council", "project", "project-home", "project-roadmap", "project-roadmap-item", "project-roadmap-update", "project-runs", "project-skills", "resident", "resident-edit", "resident-history", "resident-messages", "starter", "task", "trigger", "trigger-edit", "trigger-history", "trigger-merging", "trigger-tasks"]);
+  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["council", "project", "project-home", "project-knowledge", "project-roadmap", "project-roadmap-item", "project-roadmap-update", "project-runs", "project-skills", "resident", "resident-edit", "resident-history", "resident-messages", "starter", "task", "trigger", "trigger-edit", "trigger-history", "trigger-merging", "trigger-tasks"]);
 });
 
 test("issue #1359: an always-on automation's four views, each its own address, its name the one segment, and the old address still its Overview", () => {

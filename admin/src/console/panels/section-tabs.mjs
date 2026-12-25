@@ -32,7 +32,7 @@ export function sectionTabs(view, id, current = COUNTS_AS[view?.page] ?? view?.p
 export const VIEW_TABS_MAX = 6;
 /** A view's title on its tab: the start of a long one, whose whole is on the view itself. */
 const tabName = (name) => ([...name].length > 32 ? `${[...name].slice(0, 31).join("").trimEnd()}…` : name);
-/** A project's tab row: its Overview, its board and its roadmap (issue #1254) as lanes and in time, its own views (#1328), its runs, its skills (issue #1355) and its settings, for the project the page's query names. */
+/** A project's tab row: its Overview, its board and its roadmap (issue #1254) as lanes and in time, its own views (#1328), what it knows (#1317), its runs, its skills (issue #1355) and its settings, for the project the page's query names. */
 export function projectTabs(view) {
   const id = view?.query?.id;
   if (typeof id !== "string" || id === "") return null;
@@ -45,10 +45,9 @@ export function projectTabs(view) {
   const kept = Array.isArray(state?.views) ? state.views : [];
   const own = kept.slice(0, VIEW_TABS_MAX).map((v) => ({ href: hrefOf("project-home", { id, view: v.id }), label: tabName(viewName(v, view)), current: at === "project-home" && asked === v.id }));
   const more = kept.length > VIEW_TABS_MAX ? [{ href: `${hrefOf("project-home", { id })}#p-wp-views`, label: `${kept.length - VIEW_TABS_MAX} more`, current: at === "project-home" && kept.slice(VIEW_TABS_MAX).some((v) => v.id === asked) }] : [];
-  // What it knows has no page of its own yet (issue #1317): the answers of every project are on Answer rules, an operator's page.
-  const knows = view?.role === "operator" ? [{ href: hrefOf("answer-rules"), label: "Knowledge", icon: "info", current: false }] : [];
-  const at4 = PROJECT_TABS.findIndex(([page]) => page === "project-runs");
-  return ui.tabs([...row.slice(0, at4), ...own, ...more, ...knows, ...row.slice(at4)], { label: "Project views" });
+  // Its own views stand after the built-in ones and before what it knows.
+  const at4 = PROJECT_TABS.findIndex(([page]) => page === "project-knowledge");
+  return ui.tabs([...row.slice(0, at4), ...own, ...more, ...row.slice(at4)], { label: "Project views" });
 }
 
 /**

@@ -445,6 +445,9 @@ export function answeredWords({ item, said = null, amount = null }) {
   return `${verb} ${what}${tail(decision === "declined" ? said.words : null)}`;
 }
 
+/** Why a file a standing answer rests on could not be read (issue #1317), by the look's own word: on the page and in a preview. */
+export const SOURCE_WHY_WORDS = Object.freeze({ "no-credential": "no worker here has a credential for it", refused: "the forge refused the read", "not-found": "it was not found", "no-commit": "the folder has no commit", link: "it is a link", "no-answer": "the forge did not answer", timeout: "the read took too long", "too-large": "the repository is too large to read", redirected: "the forge sent the read elsewhere", failed: "the read failed" });
+
 /** Names in a sentence: "a", "a and b", "a, b and c". The order is the caller's. */
 export function listed(names) {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;

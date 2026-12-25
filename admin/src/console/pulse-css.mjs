@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "c0e397e0b95b57eda7a7e9a807306fdbb54c3735ffc981663da6af888508b86d";
+export const PULSE_CSS_SHA256 = "9d8a18c8a201012cb2f26c9274c803d9fccf3fce74951bef9a5ee8a4dfb48c1f";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2175,7 +2175,9 @@ input.cst-n { width: 76px; }
 .htl li > span:last-child { display: grid; gap: 1px; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
 .htl small { color: var(--ink-muted); font-size: 12.5px; }
 .htl .code { white-space: normal; overflow-wrap: anywhere; }  /* a schedule's run has an id as long as its name: it wraps in the card */
-.kn { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); font-size: 13.5px; line-height: 19px; }
+.kn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); font-size: 13.5px; line-height: 19px; }
+.kn .code { white-space: normal; }
+.kn > *, .kn__h > b { min-width: 0; overflow-wrap: anywhere; }  /* a model's words, a path and a title with no space in them wrap, and push no page aside (#1317) */
 .kn__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .kn__h small, .kn__s { color: var(--ink-faint); font-size: 12px; }
 .vw { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }

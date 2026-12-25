@@ -19,7 +19,7 @@ import { projectStartsOf, triggerMembers } from "../skills-view.mjs";
 import { loadProjectViews, projectViewEntry } from "./project-view-page.mjs";
 
 /** The project pages whose tab row names the project's own views; its Overview draws them too (`homeReads`). */
-export const PROJECT_TAB_PAGES = Object.freeze(["project", "project-runs", "project-roadmap", "project-roadmap-item", "project-skills"]);
+export const PROJECT_TAB_PAGES = Object.freeze(["project", "project-runs", "project-roadmap", "project-roadmap-item", "project-skills", "project-knowledge"]);
 
 const projectsOf = (snapshot) => (Array.isArray(snapshot?.projects?.projects) ? snapshot.projects.projects.filter((p) => typeof p?.id === "string") : []);
 /** A read that throws is one that was not made: its own key says so, and no other read of the page is lost with it. */
@@ -84,6 +84,27 @@ export async function loadProjectHome(deps, { data, query, who, now, askedOr: as
     async () => { if (project !== null) data.projectSkills = await skills(project); },
     // Whose clock each schedule here runs by, for the words of when it starts.
     async () => { if (crons.length > 0 && typeof deps.scheduleZones === "function") data.scheduleZones = await askedOr(() => deps.scheduleZones(crons, { within }), null); },
+  ].map((read) => read()));
+}
+
+/**
+ * What a project knows, for its Knowledge tab (issue #1317): the counts for every reader, and for a load whose words an operator reads the
+ * answers, the notes and what a person keeps for the whole project (#1568). An agent's page has no card of the last.
+ */
+export async function loadProjectKnowledge(deps, { data, query, who, askedOr: ask, within }) {
+  const askedOr = quietly(ask);
+  const words = wordsLoad(who);
+  await Promise.all([
+    async () => {
+      const got = typeof deps.knowledge?.read !== "function" ? null : await askedOr(() => deps.knowledge.read({ role: words ? "operator" : "viewer", project: query.id, used: words, within }), null);
+      data.projectKnowledge = knowledgeFacts(got, { project: query.id });
+      if (words) data.knowledge = got;
+    },
+    async () => {
+      if (who?.chat === true || who?.role === "agent") return;
+      const got = typeof deps.fleet?.settledAnswers?.project !== "function" ? { unread: true } : await askedOr(() => deps.fleet.settledAnswers.project(query.id), { unread: true });
+      data.projectSettled = !Array.isArray(got?.settled) ? { unread: true } : { count: got.settled.length, ...(words ? { answers: got.settled } : {}) };
+    },
   ].map((read) => read()));
 }
 

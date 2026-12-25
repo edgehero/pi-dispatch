@@ -92,6 +92,8 @@ export const PAGE_PATHS = Object.freeze({
   // names it, one segment percent-encoded (`/projects/web/roadmap/github%3Aacme%2Fweb%2312`). Its project is the path's too.
   "project-roadmap-item": "/projects/:id/roadmap/:item",
   "project-skills": "/projects/:id/skills",
+  // Issue #1317: what a project knows (the WorkKnowledge card), the form it has open in its query.
+  "project-knowledge": "/projects/:id/knowledge",
   council: "/projects/:id/council",
   project: "/projects/:id/settings",
   automation: "/automation",

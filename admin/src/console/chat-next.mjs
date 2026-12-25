@@ -51,6 +51,7 @@ export const CHAT_TRY = Object.freeze({
   "projects-lists": ITS_ROADMAP,
   "project-home": ITS_PROJECT,
   "project-runs": ITS_PROJECT,
+  "project-knowledge": ITS_PROJECT,
   "project-roadmap": ITS_ROADMAP,
   "project-roadmap-update": ITS_ROADMAP,
   "project-roadmap-item": Object.freeze(["Where does this item stand?", "What does it wait for?", "What did it cost so far?"]),

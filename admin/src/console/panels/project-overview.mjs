@@ -36,6 +36,7 @@ import { changesOffered, clockHtml, count, durText, outcomeCell, plural, runLink
 import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
 import { askItemOf, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./overview.mjs";
 import { card, forPersons, withItsCouncil, healthAmount, healthBound, healthTitle, healthUnknownWords, line, membersShort, NEXT_TRY, operatorOf, projectTag, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
+import { knowledgeFormHref, originHtml } from "./project-knowledge.mjs";
 import { goalOf } from "./roadmap-tab.mjs";
 import { roadmapModel } from "./roadmap.mjs";
 import { projectBoard, titleOf } from "./tasks.mjs";
@@ -442,7 +443,7 @@ export const overviewKnowledge = onOverview((view) => {
   const id = idOf(view);
   const k = view.data?.projectKnowledge ?? null;
   const title = `What ${id} knows`;
-  const rules = hrefOf("answer-rules");
+  const rules = hrefOf("project-knowledge", { id });
   if (k === null || k.state !== "read") return card({ title, body: line(W.knowledgeUnread) });
   const op = operatorOf(view);
   const act = changesOffered(view);
@@ -452,7 +453,7 @@ export const overviewKnowledge = onOverview((view) => {
   const proposals = op && Array.isArray(k.proposals) ? k.proposals : [];
   const first = proposals[0] ?? null;
   const waiting = k.notes > 0 && first === null ? line(`${plural(k.notes, "note")} pi proposed ${k.notes === 1 ? "waits" : "wait"} for ${youOf(view)}.`) : k.notes > 1 ? line(html`And ${plural(k.notes - 1, "more note")} ${k.notes === 2 ? "waits" : "wait"}. ${link(rules, "Read them")}`) : null;
-  const none = k.answers === 0 ? html`<p class="wf-say">${W.knowledgeNone}</p>${act && first === null ? start(rules, W.knowledgeStart, "plus") : null}` : null;
+  const none = k.answers === 0 ? html`<p class="wf-say">${W.knowledgeNone}</p>${act && first === null ? start(knowledgeFormHref(id, "add"), W.knowledgeStart, "plus") : null}` : null;
   return card({ title, end: op && k.answers > 0 ? link(rules, `All ${count(k.answers)}`) : null, body: html`${none ?? html`<p class="wf-say">${answers}${again}</p>`}${notes}${first === null ? null : noteHtml(view, first, act)}${waiting}` });
 });
 
@@ -460,9 +461,9 @@ export const overviewKnowledge = onOverview((view) => {
 function noteHtml(view, n, act) {
   const id = idOf(view);
   const sources = n.sources.map((s) => s.path).filter((path) => path !== null);
-  const from = joined([n.runId === null ? null : html`from ${runLink(n.runId, { pulse: true })}`, n.at === null ? null : timeHtml(n.at, view.now)], ", ");
+  const from = joined([n.runId === null ? null : html`from ${originHtml(n.runId)}`, n.at === null ? null : timeHtml(n.at, view.now)], ", ");
   const whole = n.id !== null && n.title !== null && n.text !== null;
-  const acts = !act || !whole ? null : html`<div class="tk__acts">${ui.actForm({ action: "knowledge-adopt", hidden: [["project", id], ["id", n.id]], label: "Adopt", kind: ["sm", "primary"], icon: "done" })}${ui.btn({ href: hrefOf("answer-rules"), kind: ["sm"], label: "Edit, then adopt" })}${ui.actForm({ action: "knowledge-dismiss", hidden: [["project", id], ["id", n.id]], label: "Dismiss", kind: ["sm", "ghost"] })}</div>`;
+  const acts = !act || !whole ? null : html`<div class="tk__acts">${ui.actForm({ action: "knowledge-adopt", hidden: [["project", id], ["id", n.id]], label: "Adopt", kind: ["sm", "primary"], icon: "done" })}${ui.btn({ href: knowledgeFormHref(id, "note", n.id), kind: ["sm"], label: "Edit, then adopt" })}${ui.actForm({ action: "knowledge-dismiss", hidden: [["project", id], ["id", n.id]], label: "Dismiss", kind: ["sm", "ghost"] })}</div>`;
   return html`<div class="kn"><span class="kn__h"><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span><b>pi proposes a note${n.title === null ? null : `: ${n.title}`}</b><small>${from}</small></span><p>${n.text ?? "Its words could not be read."}</p>${sources.length === 0 ? null : html`<span class="kn__s">Source: ${sources.map((path, i) => html`${i > 0 ? ", " : null}<code class="wf-mono">${path}</code>`)}</span>`}${acts}</div>`;
 }
 

@@ -1,8 +1,9 @@
 /**
  * The acts of a person on what a project knows (issue #1317, `REQ-PROJECT-KNOWLEDGE`), each with a preview, a Confirm and an audit row:
  *
- *   standing-answer-add    { title, text, projects, repo | folder, sources?, reviewAfterDays?, runId? }  Add an answer. `runId` is the run
- *                          whose answer it was: its draft's citations fill the sources where the form names none
+ *   standing-answer-add    { title, text, projects, repo | folder | about, sources?, reviewAfterDays?, runId? }  Add an answer. `runId` is the
+ *                          run whose answer it was: its draft's citations fill the sources where the form names none. `about` is the one
+ *                          choice of the Knowledge tab's form: a repository as `github:acme/web`, or a folder
  *   knowledge-adopt        { project, id, title?, text?, sources?, reviewAfterDays? }  a note, as it is or edited
  *   knowledge-dismiss      { project, id }
  *   knowledge-reconfirm    { id, seen, title?, text?, sources?, reviewAfterDays? }  agree again, as it is or edited. `seen` is the row's own
@@ -36,6 +37,7 @@ export const KNOWLEDGE_ACTIONS = KNOWLEDGE_ACTION_NAMES.map((name) => ({
       const value = body[key];
       if (value !== undefined && value !== null && (value !== "" || keepsBlank(name, key))) params[key] = value;
     }
+    if (name === "standing-answer-add" && typeof body.about === "string" && body.about !== "" && params.repo === undefined && params.folder === undefined) params[body.about.startsWith("/") ? "folder" : "repo"] = body.about;
     const got = await ctx.a.knowledge.preview(name, params, { by: ctx.session.name });
     if (!got.plan) return got;
     const { target, expect = null, beforeText, afterText, beforeDigest = null, afterDigest = null, summary, title, standingAnswers, note } = got.plan;
@@ -50,7 +52,7 @@ export const KNOWLEDGE_ACTIONS = KNOWLEDGE_ACTION_NAMES.map((name) => ({
 
 const BY_HAND = "Remove the standing answer by hand from triggers.json after reviewing any draft that cited it.";
 export const KNOWLEDGE_WRITE_RULES = Object.freeze({
-  "standing-answer-add": { fields: FIELDS["standing-answer-add"], danger: false, undo: () => BY_HAND, inverse: () => null, confirmLabel: () => "Adopt standing answer", done: () => "Adopted the standing answer" },
+  "standing-answer-add": { fields: [...FIELDS["standing-answer-add"], "about"], danger: false, undo: () => BY_HAND, inverse: () => null, confirmLabel: () => "Adopt standing answer", done: () => "Adopted the standing answer" },
   "knowledge-adopt": { fields: FIELDS["knowledge-adopt"], danger: false, undo: () => BY_HAND, inverse: () => null, confirmLabel: () => "Adopt the note", done: () => "Adopted the note" },
   "knowledge-dismiss": { fields: FIELDS["knowledge-dismiss"], danger: false, undo: () => "Add the answer yourself; a later run may propose it again after 30 days.", inverse: () => null, confirmLabel: () => "Dismiss the note", done: () => "Dismissed the note" },
   "knowledge-reconfirm": { fields: FIELDS["knowledge-reconfirm"], danger: false, undo: () => "Change the answer again on this page.", inverse: () => null, confirmLabel: (out) => (out.plan?.title?.startsWith("Change") ? "Change the answer" : "Agree again"), done: (out) => (out.plan?.title?.startsWith("Change") ? "Changed the answer" : "Agreed to the answer again") },

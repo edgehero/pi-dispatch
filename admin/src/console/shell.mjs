@@ -483,7 +483,7 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   // section's own and the crumbs would say "Spend / Spend"; a page about one subject names the subject.
   const view = section !== null && section.page !== name && Object.hasOwn(PAGES, name) && heading === PAGES[name].title ? section.tabs.find(([tab]) => tab.split("#")[0] === name)?.[1] : null;
   // Issue #1355: a project's skills are a page of the project, which its title names; issue #1363: and its roadmap.
-  if (name === "project-skills" || name === "project-roadmap") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${heading}</a>`, html`<span aria-current="page">${PAGES[name].title}</span>`);
+  if (["project-skills", "project-roadmap", "project-knowledge"].includes(name)) parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${heading}</a>`, html`<span aria-current="page">${PAGES[name].title}</span>`);
   // Issue #1363: and so are its settings, whose heading is its name (the WorkProjectSettings card's "Projects / api / Settings").
   else if (name === "project") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">Settings</span>`);
   // Issue #1363: one roadmap item is a page under its project's Roadmap tab, by the item (the WorkRoadmapItem card's crumbs).

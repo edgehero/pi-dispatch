@@ -31,7 +31,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkAfterMerge: "Planned by #1581, in the one layout of #1352: main after a merge; a part of WorkProject, WorkTask and WorkAutomationEdit, whose ledgers take it.",
   WorkNetwork: "Planned by #1416, in the one layout of #1352: what the egress proxy refused and the lists for everyone, a project and an automation; its ledger arrives when it is built.",
   WorkMerging: "Planned by #1315: merge grants by risk class in the one layout; its ledger arrives when it is built.",
-  WorkKnowledge: "Planned by #1317: project knowledge in the one layout; its ledger arrives when it is built.",
   WorkViews: "Planned by #1328: a project's own views in the one layout; its ledger arrives when it is built.",
   WorkIntegrations: "Planned by #1323: an integration in one Confirm; its ledger arrives when it is built.",
   WorkCredentials: "Planned by #1311: what jobs hold; its ledger arrives when it is built.",

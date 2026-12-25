@@ -1,0 +1,200 @@
+{
+  "card": "WorkKnowledge",
+  "pr": 1363,
+  "words": "41ed861b8fbf385fd4feabb605058ff654294e796d37581020b27d7f51e562c4",
+  "elements": [
+    {
+      "el": "p-wk-answers",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeAnswers",
+      "golden": [
+        "project-knowledge.operator",
+        "project-knowledge.viewer",
+        "panels/project-knowledge.operator",
+        "panels/project-knowledge.viewer"
+      ],
+      "shows": "Standing answers"
+    },
+    {
+      "el": "p-wk-kept",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeKept",
+      "golden": [
+        "panels/project-knowledge.operator",
+        "panels/project-knowledge.viewer"
+      ],
+      "shows": "Answers kept for the whole project"
+    },
+    {
+      "el": "p-wk-council",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeCouncil",
+      "golden": [
+        "panels/project-knowledge.operator",
+        "panels/project-knowledge.viewer"
+      ],
+      "shows": "The council's decision notes"
+    },
+    {
+      "el": "p-wk-form",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeForm",
+      "golden": [
+        "panels/project-knowledge.operator",
+        "panels/project-knowledge-add.operator",
+        "panels/project-knowledge-note.operator",
+        "panels/project-knowledge-answer.operator",
+        "panels/project-knowledge-kept.operator",
+        "panels/project-knowledge-gone.operator"
+      ]
+    },
+    {
+      "el": "p-wk-reconfirm",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeReconfirm",
+      "golden": [
+        "panels/project-knowledge.operator",
+        "panels/project-knowledge-empty.operator"
+      ],
+      "shows": "To look at again"
+    },
+    {
+      "el": "p-wk-proposed",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeProposed",
+      "golden": [
+        "panels/project-knowledge.operator",
+        "panels/project-knowledge-notes-unread.operator"
+      ],
+      "shows": "Proposed by pi"
+    },
+    {
+      "el": "p-wk-states",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wk-answers",
+      "source": "admin/src/console/panels/project-knowledge.mjs#PROJECT_KNOWLEDGE_WORDS",
+      "golden": [
+        "panels/project-knowledge-empty.operator",
+        "panels/project-knowledge-looks-unread.operator",
+        "panels/project-knowledge-file-unread.operator",
+        "panels/project-knowledge-unread.operator",
+        "panels/project-knowledge-agent.viewer",
+        "panels/project-knowledge-read-only.operator"
+      ],
+      "reason": "the card lays the states side by side; the page draws each in the panel it is of"
+    },
+    {
+      "el": "Standing answers: question, answer, the files it rests on with their ids, how often it is cited, who adopted it when and from which run; each file's state in its own words",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wk-answers",
+      "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeAnswers",
+      "golden": [
+        "panels/project-knowledge.operator"
+      ],
+      "shows": [
+        "changed since, seen",
+        "its review date passed",
+        "not read since",
+        "from the always-on automation"
+      ]
+    },
+    {
+      "el": "To look at again: held back until a person agrees again; Agree again, or Edit",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wk-reconfirm",
+      "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeReconfirm",
+      "golden": [
+        "panels/project-knowledge.operator"
+      ],
+      "shows": [
+        "Agree again",
+        "Held back from every job, draft and council"
+      ]
+    },
+    {
+      "el": "Proposed by pi: who proposed it and when it ends; Adopt, Edit then adopt, Dismiss; 100 a project, 30 days",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wk-proposed",
+      "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeProposed",
+      "golden": [
+        "panels/project-knowledge.operator"
+      ],
+      "shows": [
+        "Edit, then adopt",
+        "Dismiss",
+        "A note ends after 30 days; a project keeps 100"
+      ]
+    },
+    {
+      "el": "The form: one for a new answer, a note and an answer that is edited, opened by its link",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wk-form",
+      "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeForm",
+      "golden": [
+        "panels/project-knowledge-note.operator"
+      ],
+      "shows": [
+        "Edit, then adopt",
+        "Files it rests on",
+        "The preview reads the files as they are now"
+      ]
+    },
+    {
+      "el": "Answers kept for the whole project (#1568): Adopt it opens the form filled in; the entry stays on its list",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wk-kept",
+      "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeKept",
+      "golden": [
+        "panels/project-knowledge.operator"
+      ],
+      "shows": [
+        "Adopt it",
+        "It stays on this list until you let pi ask again"
+      ]
+    },
+    {
+      "el": "The council's decision notes, read here and changed in Settings",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wk-council",
+      "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeCouncil",
+      "golden": [
+        "panels/project-knowledge.operator"
+      ],
+      "shows": [
+        "Prefer the smallest change",
+        "Change them in Settings"
+      ]
+    },
+    {
+      "el": "A viewer and an agent's token read numbers alone",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wk-answers",
+      "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeAnswers",
+      "golden": [
+        "panels/project-knowledge.viewer",
+        "panels/project-knowledge-agent.viewer"
+      ],
+      "shows": "4 standing answers. 2 wait for a person"
+    },
+    {
+      "el": "Standing answers and the looks at their files on the default branch, notes of runs, what is settled for the project, the council's notes, how often a draft cites an answer (#1317)",
+      "kind": "provides",
+      "status": "new",
+      "source": "admin/src/console/project-pages-load.mjs#loadProjectKnowledge"
+    }
+  ]
+}

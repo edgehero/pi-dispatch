@@ -131,7 +131,7 @@ export const PROJECT_READ = Object.freeze({
 });
 
 /** A deployment as both pages' loads read it. Each read may be replaced; one that is `null` answers as a read that failed. */
-export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, tasks = {}, over = {}, health = HEALTH, outcomes = OUTCOMES, split = SPLIT, knowledge = KNOWLEDGE, views = API_VIEWS, roadmaps = ROADMAPS, read = PROJECT_READ, runs = RUNS_READ, tally = { would: 10, agreed: 9 }, day = [["would-settle"], ["split"]], skills = keptOf({ repositories: { "github:acme/api": answer("github:acme/api", listOf(SKILLS)), "github:acme/api-docs": answer("github:acme/api-docs", listOf({})) } }), decisions = { rows: [{ project: "api", open: 6 }] }, titles, now = PAGES_NOW } = {}) {
+export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, tasks = {}, over = {}, health = HEALTH, outcomes = OUTCOMES, split = SPLIT, knowledge = KNOWLEDGE, views = API_VIEWS, roadmaps = ROADMAPS, read = PROJECT_READ, runs = RUNS_READ, tally = { would: 10, agreed: 9 }, day = [["would-settle"], ["split"]], skills = keptOf({ repositories: { "github:acme/api": answer("github:acme/api", listOf(SKILLS)), "github:acme/api-docs": answer("github:acme/api-docs", listOf({})) } }), decisions = { rows: [{ project: "api", open: 6 }] }, titles, settled = { settled: [] }, now = PAGES_NOW } = {}) {
   const at = await tasksSnapshot(tasks);
   const snapshot = { ...at, recordsWhole: true, projects: { projects }, triggers: { triggers }, goalDecisions: decisions, ...over };
   if (snapshot.hostBudgets?.some((h) => Array.isArray(h.jobs))) snapshot.hostBudgets = withHolds(snapshot.hostBudgets);
@@ -146,9 +146,10 @@ export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, ta
       ...fleet,
       health: async () => (health === null ? { unread: "store-unreadable" } : health),
       skills: { read: async () => skills },
+      settledAnswers: { project: async () => { if (settled === null) throw new Error("no answer"); return settled; } },
       councils: { tallyOf: async (entry) => { if (tally === null) throw new Error("no answer"); return entry.id === "api" ? tally : { would: 0, agreed: 0 }; }, standingOf: async () => null, ofProject: async () => { if (day === null) throw new Error("no answer"); return { rows: day.map((outcomes_) => ({ outcomes: outcomes_, endedAt: now - HOUR })) }; }, ofRows: async () => new Map(), ofRoadmap: async () => new Map() },
     },
-    knowledge: { read: async () => { if (knowledge === null) throw new Error("no answer"); return knowledge; } },
+    knowledge: { read: async (ask) => { if (knowledge === null) throw new Error("no answer"); return typeof knowledge === "function" ? knowledge(ask) : knowledge; } },
     projectOutcomes: async () => outcomes, projectsSpend: async (ids, seen) => spendOf(ids, seen),
     projectSpend: async (id) => ({ parts: [1, 2].map((n) => ({ ...runSpendOf(run(n, { project: id }), { subscriptions: [], pricing }), paid: recordSpendOf(run(n, { project: id }), { subscriptions: [], pricing }) })), newer: 0 }),
     projectViews: { read: async () => (views === null ? { unread: true } : views) },

@@ -12,6 +12,7 @@ import { answerConfigDigest } from "@edgehero/pi-dispatch/answerer";
 import { HOST_LOOK_COUNTS_MS, KNOWLEDGE_LIMITS, isSourceRef, memberOf, outOfSightIn, ownsMember, sourceKey } from "@edgehero/pi-dispatch/knowledge";
 import { noteFrom } from "@edgehero/pi-dispatch/knowledge-notes";
 import { planStandingAnswerAdd, readStandingAnswers, standingAnswerId, standingAnswersPlan } from "./answerer-actions.mjs";
+import { SOURCE_WHY_WORDS } from "./words.mjs";
 
 /** What a page sends back of an answer it drew, so an answer that changed since is never agreed to unread. */
 export const answerSeen = (answer) => answerConfigDigest(answer).slice(0, 24);
@@ -20,13 +21,19 @@ const quoted = (text) => { const chars = [...String(text).replace(/\s+/gu, " ").
 const ago = (ms) => (ms < 3_600_000 ? "within the last hour" : ms < 86_400_000 ? `${Math.floor(ms / 3_600_000)} h ago` : `${Math.floor(ms / 86_400_000)} d ago`);
 
 /**
- * The sources a person named, as references: a path of the answer's own repository or folder, or a whole `{ repo | folder, path }`. `{ sources }`
+ * The sources a person named, as references: a path of the answer's own repository or folder, or a whole `{ repo | folder, path }`. A line of
+ * the form is a path, or another member of the answer's projects, a space and a path (`github:acme/docs docs/guide.md`). `{ sources }`
  * or a refusal. A file of no project the answer is for is refused, since no worker would ever look at it.
  */
 export function sourceRefs(value, { about, projects, owned }) {
   const list = typeof value === "string" ? value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) : value ?? [];
   if (!Array.isArray(list)) return { refusal: "Name the source files as paths, one a line." };
-  const refs = list.map((one) => (typeof one === "string" ? { ...about, path: one.trim() } : one));
+  const members = (owned ?? []).filter((project) => projects.includes(project.id)).flatMap((project) => project.members ?? []);
+  const refOf = (line) => {
+    const other = members.find((member) => line.toLowerCase().startsWith(`${member.toLowerCase()} `));
+    return other === undefined ? { ...about, path: line } : { ...(other.startsWith("/") ? { folder: other } : { repo: other }), path: line.slice(other.length + 1).trim() };
+  };
+  const refs = list.map((one) => (typeof one === "string" ? refOf(one.trim()) : one));
   if (refs.length > KNOWLEDGE_LIMITS.sources) return { refusal: `An answer rests on at most ${KNOWLEDGE_LIMITS.sources} files; name fewer.` };
   const unseen = outOfSightIn({ sources: refs });
   if (unseen !== null) return { refusal: `${unseen} Nothing was changed.` };
@@ -81,8 +88,7 @@ export function sourcesNow(refs, { looks, ask, now, was = () => null, leave = fa
   return { sources, lines };
 }
 
-const WHY_WORDS = Object.freeze({ "no-credential": "no worker here has a credential for it", refused: "the forge refused the read", "not-found": "it was not found", "no-commit": "the folder has no commit", link: "it is a link", "no-answer": "the forge did not answer", timeout: "the read took too long", "too-large": "the repository is too large to read", redirected: "the forge sent the read elsewhere", failed: "the read failed" });
-const whyWords = (rows) => { const last = [...rows].filter((row) => row.why).sort((a, b) => b.triedAt - a.triedAt)[0]; return last ? ` (${WHY_WORDS[last.why] ?? "the read failed"})` : ""; };
+const whyWords = (rows) => { const last = [...rows].filter((row) => row.why).sort((a, b) => b.triedAt - a.triedAt)[0]; return last ? ` (${SOURCE_WHY_WORDS[last.why] ?? "the read failed"})` : ""; };
 
 /** `reviewAfterDays` as a form sends it: nothing for never, or a refusal. */
 export function reviewDaysOf(value) {

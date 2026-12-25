@@ -38,6 +38,7 @@
         "panels/needs-set-read-only",
         "panels/overview-decisions-read-only",
         "panels/project-council-read-only",
+        "panels/project-knowledge-read-only",
         "panels/project-overview-read-only",
         "panels/project-readonly",
         "panels/project-settings-read-only",

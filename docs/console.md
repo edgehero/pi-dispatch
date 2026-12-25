@@ -993,6 +993,7 @@ opens the page it pointed at.
 | `/projects/<id>/roadmap/<item>` | One item of a project's roadmap, as the WorkRoadmapItem card draws it (#1363), its reference one segment of the address (`/projects/web/roadmap/github%3Aacme%2Fweb%2312`): where it stands (its lane and place, its badge and marks, for an operator its title and the flow's reason, who put it in its lane and when, its pin, what holds it, when it starts, and a request on it that waits with what the project's council made of it), with Pin here or Unpin and its Move menu, each previewed and confirmed with its Undo; its parent, its parent's parts and its own, as its forge gives them; what it waits on and what waits on it, the forge's links across repositories and projects and the flow's order; what an item of the project may cost and take, measured from the items it closed as done in 90 days (#1318), and what was spent on this one so far; its history from the roadmap's log; and the open items no lane holds, with Add to a lane, Add by reference, Make a new item and what was asked of the host that keeps the roadmap. Each item on the Roadmap tab's lanes and in its timeline's table links here. Viewers see references, lanes, statuses and facts; titles and the flow's reasons are an operator's. See [roadmaps.md](roadmaps.md#one-items-page). |
 | `/projects/<id>/roadmap/update` | The newest update of one project's roadmap, as the WorkRoadmapRun card draws it (#1363), which the Roadmap tab's Last update opens: each change with the flow's reason (an operator's) and its result (applied, waits for you, refused past the moves an update may make or because the item is pinned), and an advise update's Apply the proposal and Keep as is; what the flow read (the roadmap it named, the open items and their lanes from the forge's read, the forge's links, what it may change alone and what happened since the update before it, and, folded, the keys of `/job/roadmap.json`); the checks worker code made in the judge's order, a refused update failing the check its reason names, with what a plan may hold and what an update can record folded under them; and every state a roadmap can be in, a state it is in now marked with its act (Add a goal, Review and apply, Update now, Open the update). Update now, a paid run with its preview, stands at the head beside Open the roadmap. pi-dispatch keeps no update's snapshot or plan after its job, so the page draws the newest update from the roadmap's store and its run record; an older one is its run's page. See [roadmaps.md](roadmaps.md#an-updates-own-page). |
 | `/projects/<id>/skills` | Every skill pi can run in one project: the steps each declares, what it calls, what starts it and where it lives, the files that need a fix, and one skill's file beside the list ([A project's Skills](#a-projects-skills)). |
+| `/projects/<id>/knowledge` | What one project knows, as the WorkKnowledge card draws it (#1317): the answers it gives without asking again, each with where it came from, its files and when to look again, with Edit and Remove; the answers a person settled for its council; the notes a run left, with Adopt, Adopt as edited and Keep out; what to look at again; and the form that adds one. `?open=` is one form open ([A project's Knowledge](#a-projects-knowledge)). |
 | `/projects/<id>/council` | A project's latest councils, each with what it came to and what a person then chose; with `?run=` one council: the request it judged, each vote and why, the count, what it knew, its job, and Decide now while it waits or votes ([A project's council](#a-projects-council)). |
 | `/projects/<id>/settings` | One project's Settings: its council, health targets, job size, what its runs load, its members, network, limits, secrets and share of a budget split ([One project](#one-project)). |
 | `/settings/updates` | Which pi and which extensions jobs run, what is newer, a canary and Adopt ([Updates](#updates)). |
@@ -5897,6 +5898,25 @@ yet.
 commit are for operators. An agent reads which skills there are and how many steps each has, never a step's name. Only an
 operator's page has a repository read: a viewer's and an agent's show what was last read, and a viewer's says so where that is
 nothing. The page changes nothing, so a read-only console shows it whole.
+
+### A project's Knowledge
+
+**Knowledge** on a project's pages (`/projects/<id>/knowledge`) is what pi knows in one project (issue #1317). A viewer and an
+agent's token read how many of each there are; an operator reads the rest:
+
+- **Standing answers**: each question with the answer jobs get, who agreed to it and when, the files it comes from and how each
+  stands (as agreed, changed since, gone, or not read since when and why), the day to look again, how often a kept draft cited
+  it, and Edit and Remove. An answer that is held back stands first, outside every fold, with why.
+- **Answered for its council**: what a person answered once and pi does not ask again in this project, with Adopt as a standing
+  answer. It stays on this list until the person lets pi ask again, under Settings.
+- **To look at again**: an answer whose file changed or whose day came, with **It still holds**, which agrees to it as it reads
+  now, and Edit.
+- **Proposed by runs**: a note a run left, with the run, what it read and Adopt, Adopt as edited and Keep out. A note is data
+  until a person adopts it: no job gets it.
+- **Add an answer**: the title, the answer, the files that prove it and the days until pi asks a person to look again.
+
+Every change shows a preview first and asks a person's Confirm; the Assistant and an agent's token are refused. See
+[What pi knows](knowledge.md).
 
 ### A project's council
 
