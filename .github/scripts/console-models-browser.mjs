@@ -267,15 +267,17 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     await navigate("/settings/connections");
     assert.ok(await evaluate("document.querySelector('#p-subscription-auth').textContent.includes('No subscription connection is configured')"));
     // Issue #1073: null is a status nobody read (the reader returns it when the registry is unreachable or the read
-    // throws), so the card says it is not known. Hosts that published nothing are a status that was read and holds no
-    // connection, which keeps "not published".
+    // throws), so the card says it is not known. Issue #1361: hosts that published nothing are no failure, and a status
+    // that was damaged or cut may hide a connection; neither is "not published".
     fixture.state.subscriptionAuth = null;
     await navigate("/settings/connections");
     assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-subscription-auth').textContent;return t.includes('Subscription status not known')&&!t.includes('Subscription status not published')&&!t.includes('No subscription connection is configured')})()"));
     await capture("subscription-connections-unread");
-    fixture.state.subscriptionAuth = { state: "partial", partial: true, connections: [] };
-    await navigate("/settings/connections");
-    assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-subscription-auth').textContent;return t.includes('Subscription status not published')&&!t.includes('Subscription status not known')&&!t.includes('No subscription connection is configured')})()"));
+    for (const [status, words] of [[{ state: "partial", partial: true, missing: true, connections: [] }, "What a machine says of its plans was not read whole"], [{ state: "partial", partial: true, missing: false, silent: true, connections: [] }, "No machine reports a subscription connection"]]) {
+      fixture.state.subscriptionAuth = status;
+      await navigate("/settings/connections");
+      assert.ok(await evaluate(`(()=>{const t=document.querySelector('#p-subscription-auth').textContent;return t.includes(${JSON.stringify(words)})&&!t.includes('Subscription status not known')&&!t.includes('Subscription status not published')&&!t.includes('No subscription connection is configured')})()`), words);
+    }
     await capture("subscription-connections-unpublished");
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock);
     stage = "subscription no-JavaScript facts and terminal instructions";
