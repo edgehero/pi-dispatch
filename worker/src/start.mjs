@@ -211,7 +211,8 @@ import { makeQuestionPauseStore } from "./question-pause-store.mjs";
 import { makeDefaultBranchLook, makeEndLostPause } from "./question-pause-ends.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
-import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseHoldOfEverything, pauseUntilMs } from "./pause-windows.mjs";
+import { makePauseMarks } from "./pause-marks.mjs";
+import { loadPauseWindows, PAUSE_WINDOWS_VERSION, heldByEverything, pauseHoldOf, pauseHoldOfEverything, pauseUntilMs } from "./pause-windows.mjs";
 import { PAUSE_RELEASE_AGAIN_MS, releasePausedJobs } from "./pause-release.mjs";
 import { checkProjectRows, danglingProjectRows, dollarCapsFor, dollarRowsWithoutCap, makeInFlight, loadScopedLimits, modelDollarRows, projectDollarCapsFor, SCOPED_LIMITS_VERSION, scopeClaimRows } from "./scoped-limits.mjs";
 import { escapeControls, followUpsOptedOut, loadProjects, projectOf, projectsFingerprint } from "./projects.mjs";
@@ -2944,7 +2945,9 @@ export async function startWorker(
 			}),
 		}),
 	};
-	const reviewStart = makeReviewStart({ store: mergeGateStore, placement: ownPlacement, onShared: async (jobId) => Boolean(await runtimeQueue.getJob(jobId)), enqueue: (queue, reference, opts) => enqueueMergeReviewJob(queueNamed(queue), reference, opts) });
+	// Issue #1604: until when a pause window over everything held a job, for the clocks that start at its end.
+	const pauseMarks = makePauseMarks({ redis, now });
+	const reviewStart = makeReviewStart({ store: mergeGateStore, placement: ownPlacement, onShared: async (jobId) => Boolean(await runtimeQueue.getJob(jobId)), enqueue: (queue, reference, opts) => enqueueMergeReviewJob(queueNamed(queue), reference, opts), pauseMarks });
 	// Issue #1571: a change to a protected file a person approved. The merge identity's token for the push alone, asked for one
 	// repository, with the right to write a workflow file only where the change holds one: an App without it answers no token. It is
 	// handed the reads and the jobs' identity by name, never an adapter that holds `merge`.
@@ -2992,6 +2995,7 @@ export async function startWorker(
 		// Issue #1321: on the queue its venue and labels lead to, kept before the add.
 		enqueueReview: reviewStart.ask,
 		reviewAway: reviewStart.away,
+		reviewHeldUntil: reviewStart.heldUntil,
 		// Issue #1228: the boot switch of this worker, or the stop every worker reads; a read that fails throws, and each reader fails closed.
 		stopped: async () => config.mergeGate === false || (await mergeGateStore.stopOf()) !== null,
 		forges: gateForges,
@@ -4828,6 +4832,7 @@ export async function startWorker(
 		resolveClassifier,
 		enqueue: (reference, jobId) => enqueueCouncilJob(runtimeQueue, reference, jobId),
 		jobState: async (jobId) => { const job = await runtimeQueue.getJob(jobId); return job ? job.getState() : "missing"; },
+		pauseMarks,
 		env, now, log,
 	});
 	councilOverruled = councilRuntime.overruled;
@@ -5031,7 +5036,8 @@ export async function startWorker(
 		// Reads the live-reloaded ref, so an operator edit takes effect on the next job without a restart.
 		pauseUntil: (job, now) => pauseUntilMs(pauseWindows.current, job, now),
 		// Issue #1298: the same judgement with the window that decides it, which the wait's record names.
-		pauseHold: (job, now) => pauseHoldOf(pauseWindows.current, job, now),
+		// Issue #1604: paid work on no repository and no folder has no scope, and waits under a window over everything.
+		pauseHold: (job, now) => (heldByEverything(job) ? pauseHoldOfEverything(pauseWindows.current, now) : pauseHoldOf(pauseWindows.current, job, now)),
 		// Issue #761: while the file on disk was written by a newer pi-dispatch, `pauseUntil` above reads the last good
 		// windows, which may not pause what the file pauses, so every job waits for this host's upgrade instead.
 		pauseWindowsNewer: () => pauseWindows.newer === true,
@@ -5136,6 +5142,8 @@ export async function startWorker(
 			// Issue #834: a merge gate step, answered before any slot (index.mjs), and a grant's review, resolved at pickup.
 			mergeGate,
 			mergeReview,
+			// Issue #1604: the end of a pause window over everything, kept with the job it held.
+			pauseMarks,
 			// Issue #1308: a look at what became of a run's work, answered before any slot too, and the mark of a run's start.
 			outcomes,
 			// Issue #1571: and a person's step on a proposed change.

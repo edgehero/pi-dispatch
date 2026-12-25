@@ -9366,6 +9366,17 @@ test("model-pool-check over its route: a person's paid preview names each call, 
   assert.deepEqual(queued[0].payload, { index: 0, rowDigest: queued[0].payload.rowDigest, capMicros: 70_000, candidates: ["anthropic/claude-opus-5-5", "anthropic/claude-haiku-4-5"] });
   assert.match(queued[0].opts.ticketDigest, /^[a-f0-9]{64}$/);
   assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["model-pool-check", "row 1 pool", "ok"]);
+  // Issue #1604: a pause window over everything holds model checks too, so one a person starts inside it is refused, at the preview
+  // and at a confirm the window overtook.
+  const open = (await c.act("model-pool-check", { index: 0 })).json();
+  writeFileSync(paths.pauseWindowsPath, JSON.stringify({ windows: [{ scope: "*", from: "00:00", to: "23:59", tz: "UTC" }] }));
+  const shut = await c.act("model-pool-check", { index: 0 });
+  assert.equal(shut.status, 400, shut.text);
+  assert.match(shut.text, /A pause window over everything is on until 2026-10-15 23:59 UTC, and it holds model checks too\. Nothing was queued\./);
+  const overtaken = await c.confirm("model-pool-check", open.ticket);
+  assert.match(overtaken.text, /A pause window over everything is on until/);
+  assert.equal(queued.length, 1, "nothing more was queued");
+  writeFileSync(paths.pauseWindowsPath, JSON.stringify({ windows: [{ scope: "acme/web", from: "00:00", to: "23:59", tz: "UTC" }] }));
   // A cap the person names leaves out what it cannot admit, and above a dollar is refused.
   const capped = (await c.act("model-pool-check", { index: 0, capUsd: "0.02" })).json();
   assert.ok(capped.summary.includes(`anthropic/claude-opus-5-5 is left out: its one call needs up to ${dollars(opus)}, above this $0.02 cap`), capped.summary.join("\n"));

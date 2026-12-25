@@ -43,7 +43,7 @@ import { splitModelEntry } from "./model-ref.mjs";
 import { dollarWindowCaps, valkeyEndpointTag } from "./dollar-budget.mjs";
 import { concurrencyFor, dollarCapsFor, makeInFlight, modelDollarRows, projectDollarCapsFor, projectRowFor, rowScopeFor, scopedLedgers } from "./scoped-limits.mjs";
 import { memberScopeOf, projectOf } from "./projects.mjs";
-import { pauseHolds } from "./pause-windows.mjs";
+import { heldByEverything, pauseHolds } from "./pause-windows.mjs";
 import { resolveJobSize } from "./job-size.mjs";
 import { BUDGET_RECHECK_MS, HOST_BUDGET_TICK_MS, NEVER_FITS_RECHECK_MS, makeHostBudget, misfitOf } from "./host-budget.mjs";
 import { governedDollars } from "./allocation.mjs";
@@ -908,7 +908,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		}
 		const held = pauseHoldNow(judged, nowMs);
 		// Issue #1298: the record names the window, and a change of the file wakes the job (`releasePausedJobs`, start.mjs).
-		if (pauseHolds(held, nowMs)) await deferTo(job, token, held.until, "pause-window", { project, window: held.window });
+		if (pauseHolds(held, nowMs)) {
+			// Issue #1604: a council and a merge review are given up some hours after they were asked. Those hours start when the window
+			// ends, so its end is kept with the job. A mark that was not written leaves the clock as it was, and never stops the wait.
+			if (heldByEverything(judged)) await Promise.resolve().then(() => deps?.pauseMarks?.mark(job.id, held.until)).catch(() => deps?.log?.("pause_mark_failed", { jobId: job.id }));
+			await deferTo(job, token, held.until, "pause-window", { project, window: held.window });
+		}
 
 		// The limits snapshot and the size, read here, right after the pause gate and ABOVE the wait gate, so the
 		// never-fits check below can refuse a size before a job waits (issue #596, gate round 1 of phase 2).
@@ -3467,12 +3472,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		if (job.data?.kind === "merge-gate") {
 			if (!deps.mergeGate) return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false };
 			const { step, subject } = job.data.mergeGate ?? {};
+			let answer;
 			try {
 				// Issue #834: a review's verdict and its deadline look again from the look that asked for the review.
-				const answer = typeof step === "string" && step.startsWith("agreement-") ? await deps.mergeGate.agreement(subject)
+				answer = typeof step === "string" && step.startsWith("agreement-") ? await deps.mergeGate.agreement(subject)
 					: step === "check-deadline" ? await deps.mergeGate.reviewDeadline(subject)
 					: await deps.mergeGate.check(subject, step === "check-review" ? reviewStepOf(subject) : Number(String(step).slice("check-".length)) || 0);
-				return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
 			} catch (error) {
 				if (error?.newer === true) {
 					deps?.log?.("newer_release_hold", { jobId: job.id, what: "the triggers file", delayMs: NEWER_RELEASE_RECHECK_MS });
@@ -3481,11 +3486,18 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// The last attempt records `unknown` rather than leaving a `waiting` nothing will finish; an earlier one retries.
 				const attempts = Number.isSafeInteger(job.opts?.attempts) ? job.opts.attempts : 1;
 				if ((Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0) + 1 >= attempts) {
-					const answer = await deps.mergeGate.giveUp(subject, step).catch(() => null);
-					return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
+					const given = await deps.mergeGate.giveUp(subject, step).catch(() => null);
+					return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: given?.outcome ?? null };
 				}
 				throw error;
 			}
+			// Issue #1604: a pause window over everything held the review, so its deadline is that much later. The look goes back to
+			// the delay it was queued with: it holds nothing and is no job of a person's, so it records no reason to wait.
+			if (Number.isSafeInteger(answer?.lookAgainAt)) {
+				await job.moveToDelayed(answer.lookAgainAt, token);
+				throw new DelayedError();
+			}
+			return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
 		}
 		// Issue #1308: one look at what became of a run's work, as deterministic and as free as the gate's step above. Its last
 		// attempt keeps a look that read nothing, so the run's next look still comes.

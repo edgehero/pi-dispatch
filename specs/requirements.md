@@ -9521,6 +9521,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   AMENDED 2026-12-23 (#1586): work that runs on no repository and no folder has no scope, so no window is over it, but a
   dispatcher's decision and a workflow's step, which a window with `"*"` shall defer to its end before anything is held or
   spent, the wait naming the window. A council, a merge grant's review, a question grouping and a paid model check stay out.
+  AMENDED 2026-12-25 (#1604, the owner's decision): those four wait too. A window with `"*"` shall defer a council, a merge review, a
+  question grouping and a paid model check to its end before a slot or a dollar is held. The hours after which a merge review
+  or a council is given up shall count from that end. A model check a person starts inside such a window shall be refused, the
+  window's end named, in the console and in `doctor --check-pools`. What already runs goes on.
   AMENDED 2026-12-23 (#1587): a window is on while the clock of its `tz` shows a time from `from` up to `to`, also on the night
   that clock changes. A time the clock skips is the moment of the change; an hour shown twice counts both times.
 - **Why**: "Pause runs for this repo/folder between certain times and resume after" is quiet-hours. Deferring
@@ -9540,7 +9544,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   given a bare `acme/web` window, then both are deferred, as before; given `gitub:acme/web`, then the file is
   refused naming the forge kinds. Given a window with `"*"` covering now (#1586), when a dispatcher's decision or a workflow's
   step is picked, then it is delayed to the window's end with its event or workflow as it was; given a window of one repository
-  or folder, then it goes on. Given 00:30 to 01:30 in Amsterdam on 29 March 2026 (#1587), then a job is deferred in every
+  or folder, then it goes on. Given the same window over ten hours (#1604), when it ends, then a merge review and a council
+  asked before it start, and each is given up six hours after the end, not after it was asked; given a review that settled,
+  then its deadline is not moved. Given 00:30 to 01:30 in Amsterdam on 29 March 2026 (#1587), then a job is deferred in every
   minute of it, to 01:30.
 
 ---
@@ -16350,6 +16356,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-25 (#1604) | **`REQ-SCOPED-PAUSE-WINDOWS` AMENDED**, the owner's decision: a window over everything also holds councils, merge reviews, question groupings and paid model checks; the six hours after which a review or a council is given up count from its end; a model check started inside it is refused. |
 | 2026-12-25 (#1308, the review of its pages) | **`REQ-RUN-OUTCOMES` AMENDED**: a narrowed number says that a run record is gone, a run without one is "not recorded", and an agent's page narrowed to a repository has no number. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "what became of the work": names with the numbers they stand beside, the rows of a run that asks, and the Timeline's word. **UNCHANGED, checked**: `REQ-MODEL-PROPOSALS-AND-CANARY` and `REQ-ZERO-TOUCH-RATE`. |
 | 2026-12-24 (#1308, #1361, what became of the work, on the pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "what became of the work": Outcomes under Runs, an ended run's Outcome, and what was delivered on Runs, Home and an automation's page, in place of the tiles that named #1308. **`REQ-RUN-OUTCOMES` AMENDED**: split by forge, a run that stopped to ask is not completed, and who reads what. |
 | 2026-12-24 (#1361, #1313, Models and its editors) | **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**, NEW top bullet: models compared by what they delivered, the advice bar, the checks form and a first canary. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Models and Change models. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `model-checks-save`. **UNCHANGED, checked**: `REQ-MODEL-POLICY`, `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`. |

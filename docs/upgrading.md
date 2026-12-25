@@ -649,16 +649,20 @@ automation's page and a run's page.
   `/api/outcomes` answer a signed-in session.
 - **`pi-dispatch backup` takes the portfolio manager's folder**, with the priorities you wrote.
 
-### Pause windows hold dispatchers, and end on time when the clock changes
+### Pause windows hold all paid work, and end on time when the clock changes
 
 - **A pause window for everything (`"scope": "*"`) now holds dispatchers** (#1586): their decisions and workflow steps wait
   until it ends. They ran and spent during it, although it was meant to hold them. If you want a dispatcher to go on during
   quiet hours, give your windows the repositories and folders they are for in place of `"*"`.
+- **It holds councils, merge reviews, the grouping of questions and model checks as well** (#1604). A request that comes in at night gets
+  no council votes until the window ends; you can still answer it yourself. The 6 hours after which a council or a review is given up
+  start when the window ends ([what it holds](pause-windows.md#what-a-window-for-everything-also-holds)).
 - **On the night the clocks change a window now follows the clock** (#1587). It could end up to an hour early, so that jobs
   started in it, or up to an hour late ([how it works](pause-windows.md#how-it-works)).
 
-Upgrade every worker, and the console with them. Decisions and steps wait in the line all workers share, so while one worker
-still runs an earlier release it can take them during a window and spend, although System of this release says they are held.
+Upgrade every worker, and the console with them. This work waits in the line all workers share, so while one worker still runs an
+earlier release it can take it during a window and spend, although System of this release says it is held. That worker also gives up
+a review 6 hours after it was asked, whatever window held it.
 The files do not change.
 
 ### A machine's page, and its Settings (#1361)

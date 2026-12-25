@@ -9227,7 +9227,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `merge-gate-<32 hex of sha256(run id)>-<step>`, `step` `check-<n>`, `check-review`, `check-deadline` or
   `agreement-0`/`agreement-1`, two attempts. `check-review` (queued by the review that stored its verdict) and
   `check-deadline` (queued with the review, 6 hours later) look again from the subject's `reviewStep`, the look that
-  asked. The deadline stores a null verdict (`timed-out`) and looks; when a verdict was stored first, it looks only while
+  asked. AMENDED 2026-12-25 (#1604): where a pause window over everything held the review (`pause:held:<job id>`, the window's end as
+  epoch milliseconds, kept 24 hours past it), the deadline goes back to its delay until 6 hours after that end. Otherwise the deadline stores a null verdict (`timed-out`) and looks; when a verdict was stored first, it looks only while
   the decision still waits on the review. A step's last failed attempt records `unknown` only over no decision or a
   waiting one. The
   subject holds the run's id, type (`cron`, `label` or `issue`), forge, repository, flow, a cron run's task and id or a
@@ -22171,7 +22172,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
 - **At pickup** (`council-runtime.mjs resolve`) it becomes a local job with `purpose: "council"`, no folder, `packages: false`,
   `secretBundle: false`, `github: false`, `maxTurns: 1`, the members' models (and the decision model) as `models` and
   `auxiliaryModels`, the council's `maxCostUsd`, and its minutes plus five for the container. It runs under the asking run's
-  project. Ends before any spend: `council-not-needed`, `council-late` (asked more than 6 hours ago), `council-taken-over`,
+  project. Ends before any spend: `council-not-needed`, `council-late` (asked more than 6 hours ago, or, #1604, 6 hours after the end of a pause window over everything that held it), `council-taken-over`,
   `council-request-changed`, `council-trigger-changed`, `council-no-files`, `council-no-class`, `council-day-cap`, `council-unavailable`. A triggers file or a record of a later release holds it
   (`newer-release`, `council`).
 - **Input**, `/job/council.json`, exactly `{ version: 1, members: [{ role, looksFor, model: { provider, id } }], rounds, limitMs,
@@ -23747,7 +23748,8 @@ known before a real run draws it.
   <cap>, maxTurns: 1, packages: false, github: false }`, with the row's `image` and `backend` and, of its secrets, only
   the candidate provider's declared key and its profile (`declaredKeyFields`), so the key resolves as a job's does:
   `run.secrets` first, then the worker's own. No `modelSelection`, fallbacks or auxiliaries: one model, no draw. It
-  holds its cap in every dollar window and waits for a job slot like any job; its project is none.
+  holds its cap in every dollar window and waits for a job slot like any job; its project is none. AMENDED 2026-12-25 (#1604): a pause
+  window over everything defers it to the window's end, and starting one inside such a window is refused, here and in doctor.
 - **Workspace** (`prepareModelPoolCheck`): an empty read-only workspace, an empty prompt, and
   `/job/model-pool-check.json` `{ version: 1, model: { provider, id } }` (`INT-CONTAINER-JOB-INPUTS`). No global
   extensions, no forwarded variables, no forge.
@@ -24564,6 +24566,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-11-05 (#800, #695, one release) | `INT-TRIGGERS-FILE-CONTRACT`, `INT-HOST-REGISTRY-CONTRACT`, `INT-CONTAINER-RUNTIME-CONTRACT` and `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked: both keys ship in 5.0.0 with #761 (`DES-STORE-VERSION-WHEN-NEEDED`), which changes when they arrive and no version, field or key. |
 | 2026-11-05 (#695, doctor's words) | **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: the fix of `settings.unknown-keys` says 5.0.0 where it said issue #761's release, now that the release has its number. |
 | 2026-11-15 (#903) | NEW INT-HISTORY-READ-TRANSPORT and extension to INT-CONSOLE-STATE-API for authenticated paged history markup and bounded worker file reads over ephemeral pub/sub. INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: JSON shape and retention stand. INT-CONSOLE-EVENT-STREAM UNCHANGED, checked: the browser holds its historical panel and no archive reads enter the shared live data key. |
+| 2026-12-25 (#1604) | **`INT-MODEL-POOL-CHECK-JOB`, the merge gate's step job and the council's job AMENDED**: each waits in a pause window over everything; NEW key `pause:held:<job id>`, the window's end, kept 24 hours past it; `check-deadline` and `council-late` count from it. |
 
 | 2026-11-15 (#907) | INT-HISTORY-READ-TRANSPORT AMENDED: validated structured interval responses, role projection, source failures and idle-cursor eviction under pressure. Worker pub/sub shape, file/page limits, run-record format and retention UNCHANGED, checked. INT-RUN-HISTORY-FILE-CONTRACT and INT-CONSOLE-STATE-API UNCHANGED, checked. |
 | 2026-11-16 (#912) | INT-HISTORY-READ-TRANSPORT, INT-CONSOLE-STATE-API, INT-CONSOLE-EVENT-STREAM and INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: the timeline styling correction consumes the same metadata and live seed, changes no endpoint, record, cursor or retention behavior, and creates no persistent state. |
