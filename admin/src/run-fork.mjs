@@ -2,7 +2,7 @@
 import { forkAskOf, forkBranch, FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { modelIdProblem, providerIdProblem, modelOnList } from "@edgehero/pi-dispatch/model-ref";
+import { drawnModels, modelIdProblem, providerIdProblem, modelOnList, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER } from "@edgehero/pi-dispatch/config";
 import { canonicalJson } from "@edgehero/pi-dispatch/priorities";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
@@ -55,8 +55,11 @@ export async function readForkPoints({ jobId, env = {}, now = Date.now, store = 
  * model or a message (issue #1360): `planRunFork`'s judgement, which the run page asks too before it offers the form. Its
  * saved session is the other half (`readForkPoints`). `{ refusal }`, or `{ digest, provider, model, models }`: the policy it
  * would run under, the model it has where nobody picks one, and the list a pick must be on (null for none).
+ *
+ * Issue #1619: a fork runs on one model, so of an automation that draws one from a pool it has the model the run drew (`drawn`, null
+ * where its record does not say), and a pick is one of the pool that the allowed list still holds. `pool` is true of it.
  */
-export async function judgeFork({ kind, forge, job, neverStarted }, { triggersPath, fs, overlay, env, policyDigestFn } = {}) {
+export async function judgeFork({ kind, forge, job, neverStarted, drawn = null }, { triggersPath, fs, overlay, env, policyDigestFn } = {}) {
   if (neverStarted === true) return { refusal: "fork-never-started" };
   if (kind !== "forge" || job?.target?.type !== "issue") return { refusal: "fork-target-unsupported" };
   if (job.replica !== undefined || job.replicas !== undefined) return { refusal: "fork-replicas-unsupported" };
@@ -64,18 +67,27 @@ export async function judgeFork({ kind, forge, job, neverStarted }, { triggersPa
   const checkPolicy = policyDigestFn ?? (await import("@edgehero/pi-dispatch/fork-policy")).forkPolicyDigest;
   const policy = await checkPolicy({ triggersPath, job: { ...job, kind: forge }, fs });
   if (!policy.ok) return { refusal: policy.refused ?? "fork-policy-unavailable" };
-  return { digest: policy.digest, provider: job.provider || overlay?.provider || env?.PI_PROVIDER || DEFAULT_PROVIDER, model: job.model || overlay?.model || env?.PI_MODEL || DEFAULT_MODEL, models: job.models ?? (env?.PI_ALLOWED_MODELS ? env.PI_ALLOWED_MODELS.split(",") : null) };
+  const allowed = job.models ?? (env?.PI_ALLOWED_MODELS ? env.PI_ALLOWED_MODELS.split(",") : null);
+  if (job.modelSelection !== undefined) {
+    const models = job.modelSelection.candidates.filter((ref) => { const { provider, model } = splitModelEntry(ref); return modelOnList(allowed, provider, model); });
+    return models.length === 0 ? { refusal: "fork-pool-not-allowed" } : { digest: policy.digest, pool: true, provider: drawn?.provider ?? null, model: drawn?.model ?? null, models };
+  }
+  return { digest: policy.digest, provider: job.provider || overlay?.provider || env?.PI_PROVIDER || DEFAULT_PROVIDER, model: job.model || overlay?.model || env?.PI_MODEL || DEFAULT_MODEL, models: allowed };
 }
+
+/** What a fork of a pool run may use: the one model it runs on and the auxiliary ones, as the job its pool draws may. Nothing changes without a pool. */
+const narrowed = (fork, job, provider, model) => (fork.pool === true ? { models: drawnModels(`${provider}/${model}`, job.auxiliaryModels) } : {});
 
 /**
  * What the run page says of a fork nobody has filled in yet (issue #1360), from `judgeFork`'s own answer: `{ refusal }`, or its model,
  * the list a pick must be on, whether that model is on it (`listed`; the planner refuses one that is not, so the form then asks for
- * a pick), and what the fork's preview will say it holds.
+ * a pick), and what the fork's preview will say it holds. `model` is null for a pool whose draw the run's record does not say.
  */
 export function forkFormOf(judged, fork, deps = {}) {
   if (fork.refusal) return { refusal: fork.refusal };
-  const { thinkingLevel: _level, ...base } = judged.job;
-  const reserve = estimateReserve({ ...base, provider: fork.provider, model: fork.model }, deps);
+  if (fork.model === null) return { model: null, models: fork.models, listed: false, reserve: null };
+  const { thinkingLevel: _level, modelSelection: _pool, ...base } = judged.job;
+  const reserve = estimateReserve({ ...base, provider: fork.provider, model: fork.model, ...narrowed(fork, base, fork.provider, fork.model) }, deps);
   if (reserve.invalid) return { refusal: "fork-reserve-invalid" };
   const listed = modelOnList(fork.models, fork.provider, fork.model);
   return { model: `${fork.provider}/${fork.model}`, models: fork.models, listed, reserve: listed ? reserve : null };
@@ -118,8 +130,9 @@ export async function planRunFork({ jobId, entry, position = "before", provider,
   if (!source.ok) return source;
   const got = await (deps.planRerunFn ?? planRerun)({ ...deps, jobId, lookAlready: false });
   if (!got.plan) return got;
-  const p = got.plan;
-  const judged = await judgeFork(p, deps);
+  // What the run drew is the judgement's to read, and no part of what is queued.
+  const { drawn, ...p } = got.plan;
+  const judged = await judgeFork({ ...p, drawn }, deps);
   if (judged.refusal) return judged;
   const id = forkId ?? (deps.random ?? randomBytes)(16).toString("hex");
   if (!/^[0-9a-f]{32}$/.test(id)) return { refusal: "fork-id-invalid" };
@@ -131,9 +144,17 @@ export async function planRunFork({ jobId, entry, position = "before", provider,
   // one a person picks here, checked strictly against its one frozen model (`INT-MANAGED-FORK-CONTRACT`); with none picked
   // it continues at the level its source transcript holds, which is the trigger's level as pi clamped it for the source's
   // model. Kept, the trigger's level would turn into a strict choice nobody made. The worker's skew check exempts a fork.
-  const { thinkingLevel: _triggerLevel, ...base } = p.job;
-  const { thinkingLevel: _triggerShown, ...shown } = p.runFields ?? {};
-  const job = { ...base, provider: effectiveProvider, model: effectiveModel, ...(maxCostUsd !== undefined ? { maxCostUsd } : {}), ...(thinking ? { thinkingLevel: thinking } : {}), fork: { id, fromJob: jobId, fromEntry: entry, position, sourceDigest: source.manifest.sourceDigest, rootKey: source.manifest.sessionKey, ...(message ? { message } : {}) } };
+  // Issue #1619: nor does it take the pool, which the worker refuses beside a model of the job's own. Its trigger's digest
+  // (`forkPolicy`) still covers the pool, so one that changed before the pickup refuses the fork.
+  const { thinkingLevel: _triggerLevel, modelSelection: _pool, ...base } = p.job;
+  const { thinkingLevel: _triggerShown, modelSelection: _poolShown, ...shown } = p.runFields ?? {};
+  if (judged.pool === true && !modelOnList(judged.models, effectiveProvider, effectiveModel)) {
+    const why = effectiveProvider === null || effectiveModel === null ? "its automation draws one of several models, and the run's record does not say which it drew"
+      : provider || model ? `${effectiveProvider}/${effectiveModel} is not one its automation may draw` : `the run drew ${effectiveProvider}/${effectiveModel}, which its automation may no longer draw`;
+    return { refusal: `Pick the model the fork runs on: ${why}. It can be ${judged.models.join(", ")}. Nothing was queued` };
+  }
+  const own = narrowed(judged, base, effectiveProvider, effectiveModel);
+  const job = { ...base, provider: effectiveProvider, model: effectiveModel, ...own, ...(maxCostUsd !== undefined ? { maxCostUsd } : {}), ...(thinking ? { thinkingLevel: thinking } : {}), fork: { id, fromJob: jobId, fromEntry: entry, position, sourceDigest: source.manifest.sourceDigest, rootKey: source.manifest.sessionKey, ...(message ? { message } : {}) } };
   job.forkPolicy = judged.digest;
   if (!modelOnList(judged.models, effectiveProvider, effectiveModel)) return { refusal: "model-not-allowed" };
   const reserve = estimateReserve(job, deps);
@@ -144,7 +165,7 @@ export async function planRunFork({ jobId, entry, position = "before", provider,
   if (Number.isSafeInteger(reserve.capMicros) && reserve.capMicros > 0) job.maxCostUsd = formatMicros(reserve.capMicros);
   const queue = source.manifest.hostQueue ?? p.queue;
   const request = { jobId, entry, position, provider: effectiveProvider, model: effectiveModel, ...(job.maxCostUsd !== undefined ? { maxCostUsd: job.maxCostUsd } : {}), ...(thinking ? { thinking } : {}), ...(message ? { message } : {}), forkId: id, sourceDigest: source.manifest.sourceDigest };
-  return { plan: { ...p, queue, branch: forkBranch(job), job, request, sourceDigest: source.manifest.sourceDigest, policyDigest: policyDigest(job, reserve), reserve, runFields: { ...shown, maxCostUsd: job.maxCostUsd ?? null, model: effectiveProvider && effectiveModel ? `${effectiveProvider}/${effectiveModel}` : effectiveModel } }, already: deps.lookAlready === false ? null : await forkAlready(job, p.forge, [...new Set([p.queue, queue])], deps), ...(got.goesOnUnread === true ? { goesOnUnread: true } : {}) };
+  return { plan: { ...p, queue, branch: forkBranch(job), job, request, sourceDigest: source.manifest.sourceDigest, policyDigest: policyDigest(job, reserve), reserve, runFields: { ...shown, ...own, maxCostUsd: job.maxCostUsd ?? null, model: effectiveProvider && effectiveModel ? `${effectiveProvider}/${effectiveModel}` : effectiveModel } }, already: deps.lookAlready === false ? null : await forkAlready(job, p.forge, [...new Set([p.queue, queue])], deps), ...(got.goesOnUnread === true ? { goesOnUnread: true } : {}) };
 }
 
 function policyDigest(job, reserve) {

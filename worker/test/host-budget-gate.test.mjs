@@ -959,3 +959,63 @@ test("a logger that throws on host_budget_ended leaves the admitted job its room
 	assert.equal((await again).outcome, "completed");
 	assert.equal(b.entries().length, 0);
 });
+
+/** `spyJob`'s job as the queue hands it over: with the moment it was added, and the delay it was added with. */
+const madeAt = (made, timestamp, { delay = 0, data = {} } = {}) => (Object.assign(made.job, { timestamp, opts: { delay }, data: { ...made.job.data, ...data } }), made);
+const deferred = (h, made) => assert.rejects(() => h.processor(made.job, "tok", signal()), (e) => e.name === "DelayedError");
+const inOrder = (b) => b.waiting().sort((x, y) => x.firstAt - y.firstAt).map((w) => w.id);
+const MIN = 60_000;
+
+test("issue #1617: a job whose start failed takes its place in line back from the jobs that were queued after it, on this worker and on one that restarted", { skip }, async () => {
+	for (const restarts of [false, true]) {
+		const clock = { t: NOW };
+		let { b } = await budgetOf({ clock });
+		const failing = { on: true };
+		const make = () => harness({ hostBudget: b, clock, jobSizeEnv: { PI_JOB_MEMORY: "20g", PI_JOB_CPUS: "4" }, extraDeps: { mintToken: async (data) => {
+			if (data?.repo === "acme/old" && failing.on) throw new Error("subscription authentication unavailable");
+			return "tok";
+		} } });
+		let h = make();
+		const old = madeAt(ghJob("old", "acme/old"), NOW - 240 * MIN);
+		await assert.rejects(() => h.processor(old.job, "tok", signal()), (e) => e.name !== "DelayedError");
+		assert.deepEqual(b.waiting(), [], "a job that waits for its next try keeps no room free");
+		if (restarts) {
+			({ b } = await budgetOf({ clock }));
+			h = make();
+		}
+		const running = h.processor(madeAt(ghJob("run", "acme/run"), NOW - 200 * MIN).job, "tok", signal());
+		await h.untilStarted(1);
+		clock.t = NOW + MIN;
+		const young = madeAt(ghJob("young", "acme/young"), NOW - 5 * MIN);
+		await deferred(h, young);
+		clock.t = NOW + 2 * MIN;
+		failing.on = false;
+		await deferred(h, old);
+		assert.deepEqual(inOrder(b), ["old", "young"], restarts ? "restarted" : "the same worker");
+		h.releaseNext();
+		await running;
+		await deferred(h, young);
+		const started = h.processor(old.job, "tok", signal());
+		await Promise.race([h.untilStarted(2), started]);
+		h.releaseNext();
+		assert.equal((await started).outcome, "completed");
+	}
+});
+
+test("issue #1617: a job stands in line from when it was due: a delay it was added with, a cron slot and an `after` count, a held gate and a recovery do not", { skip }, async () => {
+	const clock = { t: NOW };
+	const { b } = await budgetOf({ clock });
+	const h = harness({ hostBudget: b, clock, jobSizeEnv: { PI_JOB_MEMORY: "20g", PI_JOB_CPUS: "4" } });
+	const running = h.processor(madeAt(ghJob("run", "acme/run"), NOW - 300 * MIN).job, "tok", signal());
+	await h.untilStarted(1);
+	const after = (at) => ({ waitFor: [{ after: new Date(at).toISOString() }] });
+	// Each was added long before `plain`; what they were added for came later, or, for the last two, earlier.
+	await deferred(h, madeAt(ghJob("debounced", "acme/a"), NOW - 200 * MIN, { delay: 190 * MIN }));
+	await deferred(h, madeAt(localJob(`repeat:tidy:${NOW - 8 * MIN}`), NOW - 1500 * MIN, { delay: 1492 * MIN + 4 }));
+	await deferred(h, madeAt(ghJob("after", "acme/b"), NOW - 200 * MIN, { data: after(NOW - 6 * MIN) }));
+	await deferred(h, madeAt(ghJob("plain", "acme/c"), NOW - 20 * MIN));
+	await deferred(h, madeAt(ghJob("recovery", "acme/d"), NOW - MIN, { data: { recoveryOf: "gone", recovery: 1, recoverBy: NOW + 60 * MIN, recoveryOfCreatedAt: NOW - 100 * MIN } }));
+	assert.deepEqual(inOrder(b), ["recovery", "plain", "debounced", `repeat:tidy:${NOW - 8 * MIN}`, "after"]);
+	h.releaseNext();
+	await running;
+});

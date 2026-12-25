@@ -1430,7 +1430,7 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
  * size alone and are re-exported here, so every caller still reaches the queue through this one funnel. And the
  * worker's reserve rule, for the reserve a paid action shows before confirm.
  */
-import { nextRunOf, answerFirstOf, ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, judgeRerun, machineWaitOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
+import { nextRunOf, answerFirstOf, ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, judgeRerun, machineWaitOf, RERUN_BAD_ID, within, trackedWrite } from "./job-actions.mjs";
 import { forkFormOf, judgeFork } from "./run-fork.mjs";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { fileCaseOfError } from "./file-case.mjs";
@@ -2388,14 +2388,14 @@ async function writeClient(url, redisFn, connectTimeoutMs = CONFIRM_READ_TIMEOUT
 }
 
 /** The commands of the applied split's state that change nothing: every other one, a new one included, is a write. */
-const ALLOCATION_READS = Object.freeze(["get", "exists", "lrange"]);
+const ALLOCATION_READS = Object.freeze(["get", "exists", "lrange", "hget", "mget", "time"]);
 
 /**
  * A write client that knows what it sent (issue #987), for the worker's allocation state (`makeAllocationState`) run
  * from the console: `{ redis, wrote, unsent(err) }`. `redis` forwards every command to the client it was given.
  *
  * `wrote` turns true BEFORE any command that is not a read leaves. The state sends, by name: `get` (the plan, the
- * expected digest), `exists` (`fleetGoverned`) and `lrange` (`lastAttempt`), which read; and `eval` (the seed, the
+ * expected digest), `exists` (`fleetGoverned`) and `lrange` (`lastAttempt`), which read, as `hget`, `mget` and `time` do in a store of issue #1614; and `eval` (the seed, the
  * compare-and-set, the lock's release), `set` (the lock, and the expected digest with NX), `lpush` and `ltrim` (a row
  * of `alloc:log`), which write. A plan or a revert reads first (`reconcile`), and a read that was sent and not answered
  * carries the client's `valkeyMayStillRun` as a write's does, so a plan stopped at its first GET read as a change that
@@ -6959,6 +6959,14 @@ export function createFleetReader(
   // pages and for the snapshot's read of the workflows that stopped for a person (Needs you, #1462).
   const dispatchersService = makeDispatchersService({ redis, triggersPath: paths.triggersPath, now: nowFn, dayCap: () => dispatcherDayCap(readSettingsView({ settingsFile: paths.settingsFile, fs }), dollarEnvFn()) });
 
+  // Issue #1614: the worker's words do not say whether a write left. One more round asks for a look before its ask, so its `unreachable`
+  // may be that look's answer; and its `unsure` may be of a write that was never sent.
+  const askFollowUps = async (name, ask) => {
+    const tracked = writeTracking(redis);
+    const got = await makeFollowUpAsks({ store: makeWorkStore({ redis: tracked.redis }), now: nowFn })[name](ask);
+    return got.why === "unsure" || got.why === "unreachable" ? { ...got, why: tracked.mayStand ? "unsure" : "unreachable" } : got;
+  };
+
   return {
     watch,
     // Issue #1394: the named locks the triggers file names, who holds each and who waits (`readLocks`).
@@ -6997,35 +7005,36 @@ export function createFleetReader(
         const ask = ({ queues, whole }) => lastFollowUpNow({ record, queues, whole });
         return withTimeout(lookUp(ask, (got) => (got.state === null ? null : got.state !== "gone"), { key }), 2 * FLEET_READ_TIMEOUT_MS, null).catch(() => null);
       },
-      end: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).end(ask),
-      stop: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).stop(ask),
-      resume: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).resume(ask),
+      end: (ask) => askFollowUps("end", ask),
+      stop: (ask) => askFollowUps("stop", ask),
+      resume: (ask) => askFollowUps("resume", ask),
     },
     // Issue #1568: what people settled on a task, and one answer taken off it so pi may ask again: `{ settled }` or `{ unread }`, and
-    // `{ dropped }` (null for one that is not there any more) or `{ error }`. A reader of its own, off the `work` service above, for
+    // `{ dropped }` (null for one that is not there any more) or `{ error }`, with `mayStand` where the change was sent and not answered
+    // (`trackedWrite`, issue #1614), as every write here says it. A reader of its own, off the `work` service above, for
     // `workTitles`' reason: a person's words, which only a page that asked for them may hold.
     settledAnswers: {
       async read(item) {
         const got = await withTimeout(makeWorkStore({ redis }).settledOn(item), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
         return got.error !== undefined ? { unread: true } : got;
       },
-      drop: (item, id) => makeWorkStore({ redis }).dropSettled(item, id),
+      drop: (item, id) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).dropSettled(item, id)),
       // The answers kept for every run of a project, in the same three acts, and one more: a person keeps what they answer.
       async project(id) {
         const got = await withTimeout(makeWorkStore({ redis }).settledForProject(id), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
         return got.error !== undefined ? { unread: true } : got;
       },
-      keepForProject: (id, entries, item, replaces) => makeWorkStore({ redis }).keepForProject(id, entries, { source: "answer", item, replaces }),
+      keepForProject: (id, entries, item, replaces) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).keepForProject(id, entries, { source: "answer", item, replaces })),
       // Issue #1573: a goal's decision, by its own door, so that nothing sent with an answer of a run can call itself one.
-      keepGoalAnswer: (id, entry, replaces) => makeWorkStore({ redis }).keepForProject(id, [entry], { source: "goal", replaces }),
-      dropForProject: (id, ids) => makeWorkStore({ redis }).dropForProject(id, ids),
+      keepGoalAnswer: (id, entry, replaces) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).keepForProject(id, [entry], { source: "goal", replaces })),
+      dropForProject: (id, ids) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).dropForProject(id, ids)),
     },
     // Issue #1567: where the sandbox that asked a question is while that waits, `{ pause }` (null for none) or `{ unread }`; the same of
-    // the question a run waited on; and a person's word to the worker that holds it, true where it was left.
+    // the question a run waited on; and a person's word to the worker that holds it, `{ ok: true }` where it was left, else `{ error }`.
     questionPause: {
       read: (id) => pauseRead((store) => store.read(id)),
       ofRun: (runId) => pauseRead((store) => store.ofRun(runId)),
-      command: (id, generation, what) => makeQuestionPauseStore({ redis }).command(id, generation, what),
+      command: (id, generation, what) => trackedWrite(redis, async (client) => ((await makeQuestionPauseStore({ redis: client }).command(id, generation, what)) ? { ok: true } : { error: "valkey" })),
     },
     // Issue #1568: and what it is done by: `{ finish, digest }` or `{ unread }`, `digest` naming the lines as they stand, and a person's
     // lines set over them, `{ set }` (false where others stand by now) or `{ error }`.
@@ -7036,11 +7045,11 @@ export function createFleetReader(
       },
       async set(item, { lines, was }) {
         let set = false;
-        const got = await makeWorkStore({ redis }).changeFinish(item, (current) => {
+        const got = await trackedWrite(redis, (client) => makeWorkStore({ redis: client }).changeFinish(item, (current) => {
           set = finishDigest(current) === was;
           return set ? finishWith(current, { lines, by: "person", at: Date.now() }) : current;
-        });
-        return got.error !== undefined ? { error: got.error } : { set };
+        }));
+        return got.error !== undefined ? got : { set };
       },
     },
     // Issue #1309 part 3: what a trigger's follow-ups did, summed over the items its runs worked on. `detail` is the trigger's own

@@ -337,7 +337,9 @@ would wait forever. Two optional fields on a project row, and one rule that need
 
 - **Room kept for the oldest waiting job.** The worker keeps room for the oldest job that waits for the budget, in
   memory, CPU and a job slot, so a smaller job that arrives later cannot take it. While that room is kept the machine
-  may run below full for a moment: that is the price of not starving the big job.
+  may run below full for a moment: that is the price of not starving the big job. The oldest is the job that was due
+  first: when it was queued, or the time of its schedule or its date when that came later. A start that failed, a
+  Retry and a restart of the worker do not change that.
 - **`minJobs`** (an integer, at least 1) is a soft minimum per machine. While the project runs fewer than that many
   jobs here, its oldest waiting job has room kept for it ahead of the oldest waiting job of all. It never stops a job
   that is already running. It needs a `memory` or `cpus` on the same row and may not be above the row's

@@ -5526,7 +5526,7 @@ export async function startWorker(
 			// armed job before it spends); the ledger, the pointer read and the enqueue exist on every host.
 			workspaceCheckpointer,
 			forkStore,
-			checkForkPolicy: makeCheckForkPolicy({ triggersPath: onceTriggersFile }),
+			checkForkPolicy: makeCheckForkPolicy({ triggersPath: onceTriggersFile, allowedModels: config.allowedModels }),
 			checkThinking: (job) => thinkingLevelAllowed(job, { models: readOverlayModels(config.globalPiDir), builtinModel }),
 			// Issue #1409: a job that carries no thinking level takes its trigger's from the live file at pickup (`makeFindThinkingLevel`).
 			findThinkingLevel: makeFindThinkingLevel({ triggersPath: onceTriggersFile, log }),

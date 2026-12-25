@@ -990,6 +990,26 @@ async function storeWrite(redis, timeoutMs, unconfirmed, write) {
   return { silent: tracked.mayStand ? { invalid: unconfirmedWrite(unconfirmed), partial: true } : { unreachable: "Valkey did not answer; nothing was changed" } };
 }
 
+/** What a store that answers `{ error }` says of its own accord: Valkey answered, and the store wrote nothing. */
+const STORE_SAID = Object.freeze(["newer", "contended", "moved"]);
+/**
+ * One write through a store the fleet reader holds (issue #1614): the store's answer, with `mayStand: true` beside an error that is its
+ * client's where the write was asked for and not answered. `write` is handed the client the store must use. A store that throws throws
+ * on, with the same mark on what it threw.
+ */
+export async function trackedWrite(redis, write) {
+  const tracked = writeTracking(redis);
+  try {
+    const got = await write(tracked.redis);
+    return got?.error !== undefined && !STORE_SAID.includes(got.error) && tracked.mayStand ? { ...got, mayStand: true } : got;
+  } catch (error) {
+    if (tracked.mayStand && error !== null && typeof error === "object" && !STORE_SAID.includes(error.code)) error.mayStand = true;
+    throw error;
+  }
+}
+/** What a confirm says where Valkey did not answer such a write: `unconfirmed`'s sentence where it may stand, else that nothing was changed. */
+export const writeUnanswered = (got, unconfirmed) => (got?.mayStand === true ? { invalid: unconfirmedWrite(unconfirmed), partial: true } : { unreachable: true });
+
 /**
  * The one word each store's own timer rejects with (the worker's question groups, fixes and answer drafts). Such a
  * timer ends a read before the client's bound does, and its error carries no code and no name, so the word is the only
@@ -2106,7 +2126,8 @@ function notParkedRefusal(jobId, record) {
  *
  * `{ refusal }`, or what would run: `{ kind: "local" | "cron" | "forge", job, match }` with `schedule` (cron), `runFields`
  * (local and forge), `forge` and `deliveryId` (forge), and `deferredStart` for a dated cron one. `match` finds a job like it, and
- * `neverStarted` is true of a run no container of which started, which a fork refuses (`judgeFork`). `live` is what the queue
+ * `neverStarted` is true of a run no container of which started, which a fork refuses (`judgeFork`), and `drawn` the model a run of a
+ * pool had, off its record. `live` is what the queue
  * says of the run (`goesOnRefusal`): one that still goes on is refused before anything else of its data is judged.
  */
 export async function judgeRerun(asked = {}) {
@@ -2191,7 +2212,9 @@ async function judgedRerun({ record, data, live = null, triggersPath = null, env
       ...(dated ? { deferredStart: dated } : {}),
       trigger: { ...(data.trigger ?? {}), deliveryId },
     };
-    return { kind: "forge", forge: kind, deliveryId, job, runFields: runFieldsSummary(job), match: ALREADY_MATCH.forge({ kind, repo: job.repo, target: job.target, flow: job.flow }) };
+    // Issue #1619: what a run of a pool drew, which a fork of it goes on with; a re-run draws again.
+    const drawn = job.modelSelection !== undefined && typeof record.provider === "string" && typeof record.model === "string" ? { drawn: { provider: record.provider, model: record.model } } : {};
+    return { kind: "forge", forge: kind, deliveryId, job, runFields: runFieldsSummary(job), match: ALREADY_MATCH.forge({ kind, repo: job.repo, target: job.target, flow: job.flow }), ...drawn };
   }
   // Unreachable: `rerunRefusalOf` refused every kind that is neither local nor a forge's. Kept so a kind added to one
   // and not the other still refuses rather than returning nothing.

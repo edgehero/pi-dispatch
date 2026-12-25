@@ -162,7 +162,7 @@ import { residentDoctorChecks } from "./resident-doctor.mjs";
 import { makeResidentEgress } from "./resident-egress.mjs";
 import { readResidents } from "./resident-state.mjs";
 import { triggerJobDataVersion } from "./job-data-version.mjs";
-import { secretBundleChecks, secretFileChecks } from "./doctor-bundles.mjs";
+import { poolProvidersOf, poolsReserving, secretBundleChecks, secretFileChecks } from "./doctor-bundles.mjs";
 import { doctorModelProposalChecks } from "./doctor-model-proposals.mjs";
 import { poolKeyReadChecks } from "./doctor-pool-checks.mjs";
 import { readOpenRouterKey } from "./model-pool-checks.mjs";
@@ -4780,9 +4780,12 @@ export async function collectChecks(shellVars, seams) {
 		if (seams.secrets === true) {
 			try {
 				const { makeSecretsResolver } = await import("./secrets.mjs");
+				const { providerKeyCandidates } = await import("./env-allowlist.mjs");
 				const settings = fileExists(settingsFilePath(env, home)) ? readOverlay(settingsFilePath(env, home)) : { overlay: {} };
 				const resolver = makeSecretsResolver({ envProfiles: parseSecretProfilesSafe(env.PI_SECRET_PROFILES).profiles, roots: delimitedList(env.PI_SECRET_RESOLVER_ROOTS), forwardEnv: (env.PI_FORWARD_ENV ?? "").split(",").map((n) => n.trim()).filter(Boolean), hostEnv: spawnEnv, timeoutMs: Math.max(BUNDLE_DOCTOR_TIMEOUT_MS, Number(env.PI_SECRET_RESOLVE_TIMEOUT_MS) || 0), ...(seams.secretSpawn ? { spawnFn: seams.secretSpawn } : {}) });
-				resolveFiles = (run) => resolver({ provider: run.provider ?? provider, secretsProfile: run.secretsProfile, secretFiles: run.secretFiles }, { overlayProfiles: settings.invalid ? {} : settings.overlay?.secretProfiles ?? {} });
+				// Issue #1619: a pool's job may run on any of its models, so a name that one of their providers reserves refuses it. The
+				// resolver itself is asked once.
+				resolveFiles = async (run) => run.pool.some((p) => providerKeyCandidates(p).some((name) => Object.hasOwn(run.secretFiles, name))) ? { reserved: true } : resolver({ provider: run.pool[0] ?? run.provider ?? provider, secretsProfile: run.secretsProfile, secretFiles: run.secretFiles }, { overlayProfiles: settings.invalid ? {} : settings.overlay?.secretProfiles ?? {} });
 			} catch {
 				checks.push({ ok: false, label: "--secrets could not load the file secret resolver (pi did not load; its own line above says why)" });
 			}
@@ -4822,8 +4825,13 @@ export async function collectChecks(shellVars, seams) {
 				try {
 					const { makeBundleResolver } = await import("./secret-bundles.mjs");
 					const { parseSecretBundleProfilesSafe } = await import("./doctor-bundles.mjs");
+					const { providerKeyCandidates } = await import("./env-allowlist.mjs");
 					const resolver = makeBundleResolver({ envBundles: parseSecretBundleProfilesSafe(env.PI_SECRET_BUNDLES).bundles, roots: delimitedList(env.PI_SECRET_RESOLVER_ROOTS), forwardEnv: (env.PI_FORWARD_ENV ?? "").split(",").map((n) => n.trim()).filter((n) => n !== ""), hostEnv: spawnEnv, timeoutMs: Math.max(BUNDLE_DOCTOR_TIMEOUT_MS, Number(env.PI_SECRET_RESOLVE_TIMEOUT_MS) || 0), ...(seams.bundleSpawn ? { spawnFn: seams.bundleSpawn } : {}) });
-					resolveBundle = (binding) => resolver.resolve({ provider }, binding, { overlayBundles });
+					const pools = modelRuns.map((run) => ({ label: run.label, providers: poolProvidersOf(run) })).filter((pool) => pool.providers.length > 0);
+					resolveBundle = async (binding) => {
+						const read = await resolver.resolve({ provider }, binding, { overlayBundles });
+						return read.ok === true ? { ...read, pools: poolsReserving(pools, Object.keys(read.vars), providerKeyCandidates) } : read;
+					};
 				} catch {
 					checks.push({ ok: false, label: "--secrets could not load the bundle resolver (pi did not load; its own line above says why)" });
 				}
@@ -8208,7 +8216,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// Issue #1114: the same without run.secretFiles' names, whose variable holds a path and never the secret: the names
 			// a job's env takes a credential under, for the argv line (`argvCredentialChecks`).
 			envSecretNames: [...new Set([...triggers.flatMap((t) => Object.keys(t.run.secrets ?? {})), ...keyHolders.flatMap((h) => h.secretNames)])].sort(),
-			fileSecretRuns: triggers.map((t, index) => ({ label: automationLabel(t, index), provider: t.run.provider, secretsProfile: t.run.secretsProfile, secretFiles: t.run.secretFiles })).filter((run) => run.secretFiles !== undefined),
+			fileSecretRuns: triggers.map((t, index) => ({ label: automationLabel(t, index), provider: t.run.provider, secretsProfile: t.run.secretsProfile, secretFiles: t.run.secretFiles, pool: poolProvidersOf(t.run) })).filter((run) => run.secretFiles !== undefined),
 			// Issue #242: every local run.folder, CANONICALIZED the way the scoped-limits matcher
 			// canonicalizes a job's folder (one derivation -- canonicalScope, never re-spelled here), so
 			// the unreferenced-scope advisory compares like with like across spelling variants.

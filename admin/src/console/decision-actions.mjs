@@ -51,19 +51,29 @@ function keepsRoadmap(project, ctx) {
   return mode === undefined || mode === "off" ? refuse(`Project ${project} keeps no roadmap now, so nothing waits for this answer. Nothing was changed.`) : null;
 }
 
-/** Change what the project's runs are told, as the store asks it (`roadmap-store.mjs` `decide`): the new answer in, then the old one out. */
-const settleBy = (project, replaces, ctx) => async ({ add, drop }) => {
+/**
+ * Change what the project's runs are told, as the store asks it (`roadmap-store.mjs` `decide`): the new answer in, then the old one out.
+ * `seen.mayStand` turns true where what is kept may have changed after all (issue #1614): a step was sent and not answered, or one that
+ * was made could not be taken back.
+ */
+const settleBy = (project, replaces, ctx, seen) => async ({ add, drop }) => {
   const settled = ctx.a.fleet.settledAnswers;
+  const noted = (got) => { if (got?.mayStand === true) seen.mayStand = true; return got; };
   if (add !== null) {
-    const kept = await settled.keepGoalAnswer(project, add, replaces);
+    const kept = noted(await settled.keepGoalAnswer(project, add, replaces));
     if (kept?.error !== undefined) return kept;
   }
   if (drop === null || drop.id === add?.id) return {};
-  const gone = await settled.dropForProject(project, [drop.id]);
+  const gone = noted(await settled.dropForProject(project, [drop.id]));
   if (gone?.error === undefined) return {};
-  if (add !== null) await settled.dropForProject(project, [add.id]);
+  if (add !== null && (await settled.dropForProject(project, [add.id]))?.error !== undefined) seen.mayStand = true;
   return gone;
 };
+/** One change of a decision over that, as the console says it. */
+async function decided(project, replaces, ctx, change) {
+  const seen = { mayStand: false };
+  return outcomeOf(await change(settleBy(project, replaces, ctx, seen)), seen);
+}
 
 /** What keeping `entry` takes off the project's settled answers, named: `{ lines, replaces }`, or a refusal where they could not be read. */
 async function placeFor(project, entry, ctx, but = []) {
@@ -75,9 +85,10 @@ async function placeFor(project, entry, ctx, but = []) {
 }
 
 /** What the store answered, as the console says it. */
-function outcomeOf(out) {
+function outcomeOf(out, { mayStand }) {
   if (out?.outcome === "applied") return { ok: true, at: out.entry.at };
   if (out?.unreadable) return { invalid: "Valkey did not answer the write, so this may or may not have happened: read the list again before you try again", partial: true };
+  if (out?.outcome === "unkept" && mayStand) return { invalid: "Valkey did not answer the change of the project's settled answers, so the decision was not kept and its runs may or may not get another answer: read both lists again before you try again", partial: true };
   if (out?.outcome === "unkept") return { invalid: out.error === "moved" ? "What the project keeps changed since the preview, and this would take off an answer you were not shown. Nothing was changed: try again." : out.error === "newer" ? LATER : "The project's settled answers could not be written, so nothing was changed. Try again." };
   return { invalid: { moved: MOVED, decided: DECIDED, gone: GONE, newer: LATER, busy: "The roadmap is being written just now, so nothing was changed. Try again in a moment." }[out?.outcome] ?? "The decisions could not be read back, so nothing was changed." };
 }
@@ -125,7 +136,7 @@ const answer = {
     const p = entry.payload;
     const off = keepsRoadmap(p.project, ctx);
     if (off !== null) return { invalid: off.refusal };
-    return outcomeOf(await ctx.a.roadmap.decide(p.project, { id: p.decision, digest: p.digest, answer: p.answer, way: p.way, took: p.took, by: byOf(ctx), settle: settleBy(p.project, p.replaces, ctx) }));
+    return decided(p.project, p.replaces, ctx, (settle) => ctx.a.roadmap.decide(p.project, { id: p.decision, digest: p.digest, answer: p.answer, way: p.way, took: p.took, by: byOf(ctx), settle }));
   },
 };
 
@@ -160,7 +171,7 @@ const undo = {
   },
   async apply(entry, ctx) {
     const p = entry.payload;
-    return outcomeOf(await ctx.a.roadmap.undecide(p.project, { id: p.decision, at: p.at, by: byOf(ctx), settle: settleBy(p.project, p.replaces, ctx) }));
+    return decided(p.project, p.replaces, ctx, (settle) => ctx.a.roadmap.undecide(p.project, { id: p.decision, at: p.at, by: byOf(ctx), settle }));
   },
 };
 

@@ -471,6 +471,7 @@ export const FORK_WHY = Object.freeze({
   "fork-target-unsupported": Object.freeze(["Fork not offered", "Only a run on an issue can be forked, since a fork opens a pull request of its own for it."]),
   "fork-replicas-unsupported": Object.freeze(["Fork not offered", "Its automation races several attempts at once, and a fork goes on from one alone."]),
   "fork-await-input-unsupported": Object.freeze(["Fork not offered", "Its automation may wait for an answer while it runs, which a fork cannot."]),
+  "fork-pool-not-allowed": Object.freeze(["Fork not offered", "None of the models its automation draws from is on the allowed list."]),
   "fork-reserve-invalid": Object.freeze(["Fork not offered", "The deployment's dollar setting does not parse, so what it would hold cannot be said."]),
   "fork-trigger-changed": Object.freeze(["Fork not offered", "Its automation changed since this run started."]),
   "fork-trigger-unavailable": Object.freeze(["Fork not offered", "Its automation is not in the triggers file as it reads now."]),
@@ -524,7 +525,7 @@ function forkCard(r, offer, solid) {
   const rows = [
     [label("fork-point", "From"), ui.select({ id: "fork-point", name: "point", options: points.map((p) => ({ value: `${p.id}:${p.position}`, label: `${p.position} ${p.id} (${p.role})` })) })],
     [label("fork-provider", "Provider"), ui.input({ id: "fork-provider", name: "provider", placeholder: pick ? null : provider, required: pick, autocomplete: "off", spellcheck: false })],
-    [label("fork-model", "Model"), html`${ui.input({ id: "fork-model", name: "model", placeholder: pick ? null : name, required: pick, autocomplete: "off", spellcheck: false })}${models === null ? null : html`<span class="wf-hint">${pick ? `Its automation no longer lists ${model}. Pick one: ${models.join(", ")}.` : `One of ${models.join(", ")}.`}</span>`}`],
+    [label("fork-model", "Model"), html`${ui.input({ id: "fork-model", name: "model", placeholder: pick ? null : name, required: pick, autocomplete: "off", spellcheck: false })}${models === null ? null : html`<span class="wf-hint">${pick ? `${model === null ? "Its automation draws one of several models, and this run does not say which it drew" : `Its automation no longer lists ${model}`}. Pick one: ${models.join(", ")}.` : `One of ${models.join(", ")}.`}</span>`}`],
     [label("fork-thinking", "Thinking"), ui.select({ id: "fork-thinking", name: "thinking", options: [{ value: "", label: "as its session has it" }, ...FORK_THINKING_LEVELS] })],
     [label("fork-message", "Message"), ui.textarea({ id: "fork-message", name: "message", rows: 2, maxlength: 16_384, placeholder: "What pi does differently from there" })],
     ["Kept apart", html`<span>a new branch and pull request; the original run stays as it is</span>`],

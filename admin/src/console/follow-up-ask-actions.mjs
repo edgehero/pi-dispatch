@@ -27,7 +27,9 @@ import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { deploymentCapOf, eachRose, eachUnder, reviewDeploymentCap } from "../follow-up-view.mjs";
 import { FOLLOW_AGAIN_MOVED, FOLLOW_UP_COST_MOVED, FOLLOW_UP_CRASH_TEXT, followAgainCostText, followAgainNowText, followUpCostText, followUpPastText, followUpProblemText, followUpUntoldText, followUpWhyText, lowerFirst } from "../follow-up-words.mjs";
+import { unconfirmedWrite } from "../job-actions.mjs";
 import { FORGE_LABELS, shortRef } from "../words.mjs";
+import { FINISH_FAILED, FINISH_UNANSWERED } from "./finish-actions.mjs";
 import { workItemOfRun } from "../work-view.mjs";
 import { eachCostLabel, goesOn } from "./file-form-actions.mjs";
 
@@ -237,11 +239,14 @@ const end = {
       const may = mayEndTask(task.record, choice);
       if (!may.ok || task.record.pr.number !== pullRequest || task.record.pr.head !== head) return answerOf({ ok: false, why: may.ok ? "moved" : may.why });
       const got = await ctx.a.fleet.finishLine.set(item, { lines, was });
-      if (got.error !== undefined) return { unreachable: true };
+      if (got.mayStand === true) return { invalid: `${unconfirmedWrite(FINISH_UNANSWERED)} The last round was not asked for.`, partial: true };
+      if (got.error !== undefined) return FINISH_FAILED[got.error] === undefined ? { unreachable: true } : { invalid: FINISH_FAILED[got.error] };
       if (!got.set) return { invalid: FINISH_MOVED };
       set = true;
     }
     const res = answerOf(await ctx.a.fleet.followUpAsks.end({ item, choice, pullRequest, head }));
+    // Issue #1614: an ask that may stand is never told as one that was not made.
+    if (set && res.partial === true) return { ...res, invalid: `Done means is set to your lines. ${res.invalid}` };
     return res.ok || !set ? res : { invalid: `Done means is set to your lines, and the last round was not asked for. ${res.invalid ?? "Valkey did not answer."}`, partial: true };
   },
 };

@@ -679,7 +679,9 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       // The worker's is null where it serves no GitLab, and such a host refuses the job for that; this host cannot tell.
       gitlabUrl,
       read,
-      reserved: (job) => reservedJobNames(job, { readModels: readOverlayDoc, defaultProvider: facts.deployment.provider, allowedModels: facts.envList, everyProvider: Object.keys(PROVIDER_KEY_NAMES), candidatesOf: providerKeyNames }),
+      // Issue #1619: a pool's job runs on a model it drew, and never on the deployment's in its place: what any of them holds.
+      reserved: (job) => new Set((job.modelSelection === undefined ? [job] : [...new Set(job.modelSelection.candidates.map((ref) => splitModelEntry(ref).provider))].map((provider) => ({ ...job, provider })))
+        .flatMap((one) => [...reservedJobNames(one, { readModels: readOverlayDoc, defaultProvider: facts.deployment.provider, allowedModels: facts.envList, everyProvider: Object.keys(PROVIDER_KEY_NAMES), candidatesOf: providerKeyNames })])),
       allowlist: named("egress allowlist", () => {
         try {
           return parseAllowlist(fs.readFileSync(join(deploymentDir, "egress-allowlist.conf"), "utf8"));
