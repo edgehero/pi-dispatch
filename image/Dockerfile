@@ -307,7 +307,7 @@ RUN chmod +x /entrypoint.sh \
 #
 # It must track the runner's pin in image/runner/package.json. The CI pin-check greps both, so they
 # cannot drift silently -- the same discipline the glab and gh pins get.
-ARG PI_VERSION=1.11.0
+ARG PI_VERSION=1.12.0
 LABEL dev.pi-dispatch.pi-version="${PI_VERSION}"
 
 # The image's family (issue #1422): beside the release the image workflow writes, it says what an image `pi-dispatch up`
