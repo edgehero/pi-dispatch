@@ -1401,7 +1401,7 @@ export function makeRunContainer({
 			// Issue #1567: the signed line a wait begins with, and the one that says its answer was read, each handed over once per wait, whole lines only and off a bounded buffer. What does
 			// not carry this attempt's signature is a tool's own output and hands over nothing.
 			// Issue #1603: and what the run has spent so far, said the same way (image/runner/src/spent.mjs), for its page alone.
-			const spent = exitKey !== null && exitKey !== undefined && typeof openRunSpent === "function" && jobId !== null && jobId !== undefined ? openRunSpent({ runId: jobId, goesOn: recovering === true || waking !== null, capMicros: job.maxCostMicros ?? null }) : null;
+			const spent = exitKey !== null && exitKey !== undefined && typeof openRunSpent === "function" && jobId !== null && jobId !== undefined ? openRunSpent({ runId: jobId, goesOn: recovering === true || waking !== null, capMicros: job.maxCostMicros ?? null, ...(planCredit !== null ? { credit: true } : {}) }) : null;
 			if (answerDir !== null || spent !== null) {
 				let held = "";
 				const heard = new Set();

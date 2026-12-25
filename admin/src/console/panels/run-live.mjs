@@ -512,7 +512,7 @@ function starterHtml(view, record, facts) {
 }
 /**
  * What a run at work has spent so far (issue #1603), an operator's: against its own cap, a plan's at list price, and "at least"
- * where it is not known whole. For reading alone: its worker settles it from its last line, and its container holds it to the cap.
+ * where it is not known whole. What the credit of its login's plan pays (issue #1606) is said as that, never as billed. For reading alone: its worker settles it from its last line, and its container holds it to the cap.
  */
 function spentSoFar(view) {
   const s = view.data?.runSpent ?? null;
@@ -520,6 +520,7 @@ function spentSoFar(view) {
   if (s.unreachable) return "could not be read now";
   if (s.absent) return html`not said so far <small class="muted">its record has the amount when it ends</small>`;
   const least = s.atLeast ? "at least " : "", cap = s.capMicros === null ? "" : ` of at most $${formatMicros(s.capMicros)}`;
+  if (s.credit === true) return html`${least}$${formatMicros(s.billedMicros)}${cap} so far, of the credit that comes with its login's plan, nothing billed <small class="muted">${timeHtml(s.at, view.now)}</small>`;
   // With every call of a plan so far at a price nobody knows there is no amount to say, only that.
   const unpriced = s.planMicros === 0 && s.planAtLeast && !s.atLeast;
   const plan = s.planMicros > 0 ? `${s.planAtLeast ? "at least " : ""}$${formatMicros(s.planMicros)} at list price on a plan` : null;

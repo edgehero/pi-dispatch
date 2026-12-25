@@ -5,7 +5,10 @@ import { authenticExitLines, sanitizeJobId } from "./run-history.mjs";
  * What a run at work has spent so far (issue #1603, `INT-RUN-SPENT-KEY`): the last amount its runner said under the
  * attempt's own key (image/runner/src/spent.mjs), in `run:spent:<sanitized run id>`, for the run's page.
  *
- *   { v: 1, at, billedMicros, planMicros, atLeast, planAtLeast, capMicros }
+ *   { v: 1, at, billedMicros, planMicros, atLeast, planAtLeast, capMicros, credit? }
+ *
+ * `credit: true` stands on a run that the credit of its login's plan pays for (issue #1606): `billedMicros` then counts against
+ * the run's cap all the same, and is money of that credit, on no bill and in no dollar limit.
  *
  * `billedMicros` counts against the run's cap, `planMicros` is the list price of what a subscription paid for, `atLeast`
  * says that the first is not the whole amount, as the settlement would (`FLOOR_COUNTERS`), and `planAtLeast` that the second is not. They are read off the line by the settlement's own rules (dollar-budget.mjs), so
@@ -71,7 +74,7 @@ export function parseRunSpent(raw) {
 		return null;
 	}
 	if (v === null || typeof v !== "object" || v.v !== 1 || !Number.isSafeInteger(v.at) || v.at < 1 || !isMicros(v.billedMicros) || !isMicros(v.planMicros) || typeof v.atLeast !== "boolean" || typeof v.planAtLeast !== "boolean" || !(v.capMicros === null || (isMicros(v.capMicros) && v.capMicros > 0))) return null;
-	return { at: v.at, billedMicros: v.billedMicros, planMicros: v.planMicros, atLeast: v.atLeast, planAtLeast: v.planAtLeast, capMicros: v.capMicros };
+	return { at: v.at, billedMicros: v.billedMicros, planMicros: v.planMicros, atLeast: v.atLeast, planAtLeast: v.planAtLeast, capMicros: v.capMicros, ...(v.credit === true ? { credit: true } : {}) };
 }
 
 function bounded(promise, ms) {
@@ -86,9 +89,10 @@ function bounded(promise, ms) {
 
 /**
  * One container's teller: `said(amounts)` keeps the newest amount, one write at a time, so amounts that come faster than
- * Valkey answers leave the last one. `goesOn` is a run's next container (see the header). `idle()` is for a test. Never throws.
+ * Valkey answers leave the last one. `goesOn` is a run's next container (see the header), `credit`
+ * says that the credit of a plan pays for it. `idle()` is for a test. Never throws.
  */
-export function openRunSpent({ redis, runId, goesOn = false, capMicros = null, now = () => Date.now(), log = () => {}, timeoutMs = OP_TIMEOUT_MS }) {
+export function openRunSpent({ redis, runId, goesOn = false, capMicros = null, credit = false, now = () => Date.now(), log = () => {}, timeoutMs = OP_TIMEOUT_MS }) {
 	const key = runSpentKeyFor(runId);
 	let before = { billedMicros: 0, planMicros: 0, atLeast: false, planAtLeast: false, capMicros: isMicros(capMicros) && capMicros > 0 ? capMicros : null };
 	let waiting = null;
@@ -98,7 +102,7 @@ export function openRunSpent({ redis, runId, goesOn = false, capMicros = null, n
 		if (!failed) log("run_spent_unavailable", { runId: sanitizeJobId(runId) });
 		failed = true;
 	});
-	const put = (a) => bounded(redis.set(key, JSON.stringify({ v: 1, at: now(), billedMicros: before.billedMicros + a.billedMicros, planMicros: before.planMicros + a.planMicros, atLeast: before.atLeast || a.atLeast, planAtLeast: before.planAtLeast || a.planAtLeast, capMicros: before.capMicros }), "PX", RUN_SPENT_TTL_MS), timeoutMs);
+	const put = (a) => bounded(redis.set(key, JSON.stringify({ v: 1, at: now(), billedMicros: before.billedMicros + a.billedMicros, planMicros: before.planMicros + a.planMicros, atLeast: before.atLeast || a.atLeast, planAtLeast: before.planAtLeast || a.planAtLeast, capMicros: before.capMicros, ...(credit === true ? { credit: true } : {}) }), "PX", RUN_SPENT_TTL_MS), timeoutMs);
 	// What the key held is read, or cleared by a new attempt, BEFORE anything is written over it, and tried again with each
 	// amount until Valkey answered: an amount without what came before it would be a false one, and none is not.
 	let opened = false;

@@ -20633,9 +20633,10 @@ are exported from `@edgehero/pi-dispatch/run-progress` (`STEPS_KEY_PREFIX`, `ste
 **worker → Valkey → the console's run page.** What a run at work has spent so far (issue #1603, `worker/src/run-spent.mjs`).
 
 - **Key**: `run:spent:<sanitized run id>`, by the RUN's id, for `RUN_SPENT_TTL_MS` (8 days, longer than a run may sleep on a question).
-- **Value**: `{ "v": 1, "at", "billedMicros", "planMicros", "atLeast", "planAtLeast", "capMicros" }`: what counts against the run's cap, the list price of
+- **Value**: `{ "v": 1, "at", "billedMicros", "planMicros", "atLeast", "planAtLeast", "capMicros", "credit"? }`: what counts against the run's cap, the list price of
   what a subscription paid for, whether the amount is not the whole of it (any of the settlement's `FLOOR_COUNTERS` but a call under way,
-  for which it takes the whole hold), whether the plan's is not (a plan's call with no known price), and the cap the run began with (null for none). They are read off the
+  for which it takes the whole hold), whether the plan's is not (a plan's call with no known price), and the cap the run began with (null for none). `credit: true` (issue #1606) stands where the credit of the
+  login's plan pays: the first amount is then money of that credit, and a page never calls it billed. They are read off the
   spent lines this attempt's key signed (`INT-RUNNER-EXIT-CODE-PROTOCOL`), by the settlement's own rules. AN AMOUNT ONLY GROWS and `atLeast`
   stays once said: a tool can write an earlier signed line again, and it is passed over.
 - **One run, several containers**: a run that goes on after a sleep or a lost machine adds each container's amounts to what the key held. A
