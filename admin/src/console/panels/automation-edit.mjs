@@ -14,7 +14,7 @@
  *     p-wae-parts    the parts of a new one, by kind: what starts it, what it runs, its limits with No limit;
  *     p-wae-preview  the change: Save automation, whose preview says it in words with the per-run reserve and Undo;
  *     p-wae-paste    lines pasted as JSON, a Delete's among them, previewed as they are;
- *     p-wae-reach          a tile until #1416.
+ *     p-wae-reach          where its hosts are added: on New automation a way to them, on Edit the list (network-parts.mjs).
  *     p-wae-labels         the labels its machines can hold, and where one is required (issue #1321).
  *
  * ONE FORM, ONE CONFIRM. The Edit tab's parts are one form (`trigger-environment-edit`, the person's planner over
@@ -127,8 +127,8 @@ export const EDIT_WORDS = Object.freeze({
   pastePreview: "Preview these lines",
   pasteFoot: "Its lines, as the file holds one automation: the preview says each part in words before anything is saved, and what it cannot read stands under the box.",
   reachTitle: "May reach",
-  reachTile: "Waits for #1416",
-  reachText: "Hosts for this automation alone show here once that lands. Until then its jobs reach everyone's list, under Fleet > Network.",
+  reachText: "Its jobs reach everyone's list and its project's. Save it first; hosts for this automation alone are added on its Edit tab or on Fleet > Network.",
+  reachOpen: "Open Fleet > Network",
   labelsTitle: "Machine labels",
   labelsText: "Its jobs run on any machine that runs its venue. To keep them to some machines, save it, then name the labels a machine must hold on its Edit tab, under Image, skills folder, locks, labels.",
   labelsNone: "No live machine says it holds a label.",
@@ -689,7 +689,7 @@ export function newPaste(view) {
 }
 
 /** `p-wae-reach`: the tile of what comes later. */
-export const newReach = (view) => (mayAdd(view) ? wfCard({ title: EDIT_WORDS.reachTitle, body: tile(EDIT_WORDS.reachTile, EDIT_WORDS.reachText) }) : null);
+export const newReach = (view) => (mayAdd(view) ? wfCard({ title: EDIT_WORDS.reachTitle, body: html`${note(EDIT_WORDS.reachText)}<div class="tk__acts">${ui.btn({ kind: ["ghost", "sm"], icon: "chev-r", label: EDIT_WORDS.reachOpen, href: hrefOf("network") })}</div>` }) : null);
 /** `p-wae-labels` (issue #1321): where a machine's label is asked for, and the labels the live machines hold. */
 export const newLabels = (view) => {
   if (!mayAdd(view)) return null;

@@ -42,7 +42,7 @@ const actions = (markup) => [...markup.matchAll(/<form[^>]*data-action="([a-z-]+
 // ---- the pages ------------------------------------------------------------------------------------------------------------------
 
 test("Fleet's pages: their addresses, which are live, and queries that are closed and round trip without echoing what they refuse", () => {
-  assert.deepEqual(["fleet", "jobs", "locks", "venues"].map((name) => [PAGES[name].path, PAGES[name].live === true]), [["/fleet", true], ["/fleet/jobs", true], ["/fleet/locks", false], ["/fleet/venues", false]]);
+  assert.deepEqual(["fleet", "jobs", "locks", "network", "venues"].map((name) => [PAGES[name].path, PAGES[name].live === true]), [["/fleet", true], ["/fleet/jobs", true], ["/fleet/locks", false], ["/fleet/network", false], ["/fleet/venues", false]]);
   for (const [page, query] of [["fleet", { label: "gpu", venue: "podman", state: "held", version: "5.8.1" }], ["venues", { name: "openshell-bind" }], ["locks", { lock: "deploy" }]]) {
     const parsed = parsePageQuery(page, new URLSearchParams(query));
     assert.deepEqual(parsed.query, query, page);

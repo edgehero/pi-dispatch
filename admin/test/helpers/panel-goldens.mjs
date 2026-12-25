@@ -1,4 +1,5 @@
 import { SETUP_DRAW } from "./setup-goldens.mjs";
+import { NETWORK_DRAW, networkReads } from "./network-goldens.mjs";
 import { OUTCOMES_DRAW, cannedOutcomes, missedWorld, outcomeWorld, outcomesOver } from "./outcome-goldens.mjs";
 import { fleetPayload, missedDelivered } from "./spend-fleet.mjs";
 import { noSnapshotFleet, RUNS_PAGE_IN_OUTAGE } from "./no-snapshot.mjs";
@@ -1625,9 +1626,9 @@ function longQueuesSnapshot(paused) {
 const LET_GO = settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON }).record;
 const LET_GO_WORKING = Object.freeze({ id: WENT_ON, rec: null, chat: { state: "active", mode: "none", jobState: "active" }, activeRun: { target: "acme/api#118", kind: "github", host: "mini1", project: "api", backend: "podman", flow: "fix", provider: "anthropic", model: "claude-sonnet-5-5", maxTurns: 40, queue: "pi-jobs", startedAt: new Date(NOW - 12 * MIN).toISOString(), queuedAt: new Date(NOW - 14 * MIN).toISOString(), triggerIndex: 0, triggerType: "label" } });
 const letGoOnQueued = () => runCard({ id: WENT_ON, rec: null, chat: { state: "finished", mode: "none", jobState: "waiting" }, waiting: waitingOf([{ ...WAITING_BY_BUCKET.slot[0], jobId: WENT_ON, target: "acme/api#118", project: "api", queue: "pi-jobs", attemptsMade: 0, stalled: 0, recovery: false, schedulerNext: false }]), runCouncil: LET_GO, runCouncilReplies: "all" });
-async function runCard({ role = "operator", rec = record({ jobId: "gh-pulse", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "comment" }), chat = { state: "finished", mode: "fork", jobState: "completed" }, transcript = { exists: false }, id = null, ...extra } = {}) {
+async function runCard({ role = "operator", rec = record({ jobId: "gh-pulse", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "comment" }), chat = { state: "finished", mode: "fork", jobState: "completed" }, transcript = { exists: false }, id = null, readOnly = false, ...extra } = {}) {
   const data = { now: NOW, env: {}, run: rec ? { record: rec, source: "local" } : { missing: true }, chat, transcript, children: [], childrenSearched: 50, ...extra };
-  const result = await renderPage("run", { query: { id: id ?? rec?.jobId ?? "gh-pulse" }, session: role === "operator" ? OPERATOR : VIEWER, data });
+  const result = await renderPage("run", { query: { id: id ?? rec?.jobId ?? "gh-pulse" }, session: role === "operator" ? OPERATOR : VIEWER, data, readOnly });
   return String(result.html);
 }
 /**
@@ -1725,6 +1726,11 @@ const RUN_ASKS = Object.freeze({
   work: { record: { v: 1, item: "github:acme/api#131", type: "issue", project: "api", spentMicros: 120_000, spentEarlierMicros: 0, runs: [{ runId: ASK.jobId, flow: "triage", triggerIndex: 1, outcome: "completed", reason: "awaiting-input", cause: "start", endedAt: NOW - 26 * MIN, settledMicros: 120_000, attempts: ["1"], final: true }], pr: null, prs: [], checks: null, review: null, mergeable: null, measured: true, gate: null, itemState: "open", look: null, unreadable: false, since: NOW - 37 * MIN, updatedAt: NOW - 6 * MIN, lookedAt: NOW - 6 * MIN, closedAt: null } },
   transcript: { exists: true, ended: true, outcome: "completed" },
 });
+/** The same run, asking in words to reach two hosts it was refused (issue #1416). */
+const RUN_ASKS_HOSTS = Object.freeze({
+  ...RUN_ASKS, questionChoices: undefined, question: { question: { ...ASK.question, options: "free-text" } },
+  requestTexts: { texts: { [ASK.question.id]: { text: "The tests need the package registry and its files. May I reach them?", request: { egressHosts: ["registry.yarnpkg.com", ".files.example.com"] } } } },
+});
 /** A To do on the page of the run that asked it (issue #1470), due and as a viewer reads it. */
 const RUN_TODO = (record = todoRecord({ ticks: TODO_TICKED })) => ({
   rec: globalRecord(record), chat: { state: "finished", mode: "none", jobState: "completed" }, todoCheck: { ok: true, limitMicros: 1_000_000 },
@@ -1795,6 +1801,13 @@ const RUN_CARD_STATES = {
   "run-todo-reported.operator": () => runCard({ ...RUN_TODO(), todoCheck: undefined, questionAnswering: { jobId: REPORT_PLAN.jobId, by: "ops" }, requestAnswers: { [todoRecord().askedRunId]: { plan: REPORT_PLAN, auditSeq: 45 } } }),
   "run-todo.viewer": () => runCard({ ...RUN_TODO(), role: "viewer", requestTexts: undefined, waiting: undefined, todoCheck: undefined }),
   // Issue #1240: the same with its project's council, for each role, and the page of the run that was that council.
+  // Issue #1416: a question that asks to reach two hosts, and what a run was refused.
+  "run-asks-hosts.operator": () => runCard(RUN_ASKS_HOSTS),
+  "run-asks-hosts-read-only.operator": () => runCard({ ...RUN_ASKS_HOSTS, readOnly: true }),
+  "run-asks-hosts.viewer": () => runCard({ ...RUN_ASKS_HOSTS, role: "viewer", requestTexts: undefined, questionChoices: undefined, waiting: undefined, chatAnswer: undefined }),
+  "run-refused-hosts.operator": async () => runCard({ refusals: await networkReads().runRefusals("gh-77b1", "operator") }),
+  "run-refused-hosts.viewer": async () => runCard({ role: "viewer", refusals: await networkReads().runRefusals("gh-77b1", "viewer") }),
+  "run-refused-hosts-unread.operator": () => runCard({ refusals: null }),
   "run-asks-council.operator": () => runCard({ ...RUN_ASKS, council: SPLIT, councilReasons: { [SPLIT.id]: CARD_REASONS } }),
   "run-asks-council.viewer": () => runCard({ ...RUN_ASKS, role: "viewer", council: SPLIT, requestTexts: undefined, questionChoices: undefined, waiting: undefined, chatAnswer: undefined }),
   "run-council.operator": () => runCard({ rec: record({ jobId: SPLIT.jobId, target: "acme/api#131", project: "api", flow: null, purpose: "council", council: { id: SPLIT.id }, turns: null, maxTurns: null, triggerIndex: 0, triggerType: "label" }), chat: { state: "finished", mode: "none", jobState: "completed" } }),
@@ -1918,6 +1931,7 @@ const DRAW = {
   ...MODELS_DRAW,
   ...MODELS_EDIT_DRAW,
   ...OUTCOMES_DRAW,
+  ...NETWORK_DRAW,
   ...MODEL_ROLE_CONFIRM,
   ...FILE_FORM_CONFIRM,
   ...ZERO_TOUCH_DRAW,

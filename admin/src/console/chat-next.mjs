@@ -66,6 +66,8 @@ export const CHAT_TRY = Object.freeze({
   fleet: MACHINES,
   host: MACHINES,
   jobs: Object.freeze(["What is running now?", "What waits, and for what?", "Why did a job fail?"]),
+  // Issue #1416: counts, which are all the Assistant is given here. No host is an agent's to read.
+  network: Object.freeze(["How many requests were refused this week?", "How many hosts are worth a look?", "Is every machine well?"]),
   venues: MACHINES,
 });
 

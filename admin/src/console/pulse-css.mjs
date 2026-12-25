@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "731a4199b0c0462d76a14e61375a75eaecae6fef129b905a16a63ec82da144fe";
+export const PULSE_CSS_SHA256 = "c0bda937f7d4f365e3d466a48330cc6e5833edbeea88b654ec1d15d901f303f6";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2232,4 +2232,31 @@ input.cst-n { width: 76px; }
 .wf-rec + .wf-rec, .wf-rec + .wf-fold { margin-top: 14px; }
 .wf-rec .wf-fold, .wf-rec .tk__acts { margin-top: 8px; }
 .sp-form .textarea--sm { min-height: 84px; }
+
+/* Fleet, Network (#1416): what the proxies refused, and the lists. Whom an Allow is for opens under its button, never over a scrolling table. */
+.wnet-flag { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.wnet-acts { display: flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; min-width: 210px; }
+.wnet-pick > summary { list-style: none; cursor: pointer; }
+.wnet-pick > summary::-webkit-details-marker { display: none; }
+.wnet-pick[open] { flex: 1 1 100%; }
+.wnet-menu { display: grid; gap: 2px; width: min(100%, 260px); margin: 6px 0 0; padding: 6px; border-radius: var(--radius-md); background: var(--surface-2); }
+.wnet-menu form { display: grid; }
+.wnet-menu button { display: grid; gap: 2px; width: 100%; height: auto; padding: 8px 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); text-align: left; white-space: normal; font: inherit; font-size: 14px; line-height: 20px; cursor: pointer; }
+.wnet-menu button:hover, .wnet-menu button:focus-visible { background: var(--surface-3); }
+.wnet-menu small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.wnet-sug, .wnet-steps, .wnet-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wnet-sug li, .wnet-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-2); }
+.wnet-sug li > span:first-child { display: grid; gap: 2px; flex: 1 1 220px; min-width: 0; font-size: 14px; line-height: 20px; }
+.wnet-sug small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.wnet-steps li { display: grid; gap: 2px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 14px; line-height: 20px; }
+.wnet-steps span:not(.code) { color: var(--ink-muted); }
+.wnet-list .code, .wnet-sug .code, .wnet-sug b, .wnet-steps span { overflow-wrap: anywhere; min-width: 0; }
+.wnet-add, .wnet-add > form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; }
+.wnet-add .field { width: 100%; }
+.wnet-host { white-space: normal; overflow-wrap: anywhere; min-width: 170px; }
+.wnet-ago, .wnet-first { white-space: nowrap; }
+td > .wnet-host { display: inline-block; min-width: 184px; }
+.wnet-from { min-width: 128px; overflow-wrap: anywhere; }
+.wnet-from > * { max-width: 100%; height: auto; min-height: 20px; white-space: normal; }
+.wnet-from > a, .wnet-from > small { min-height: 0; }
 `;

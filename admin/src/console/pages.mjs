@@ -167,6 +167,7 @@ import {
   hostState, hostJobs, hostSandboxes, hostBudget, hostCapacity, hostRow, hostOperations, hostDoctor,
   venuesList, venuesCompare, venuesOne, venuesServes, venuesFloors, venuesGateway,
   locksList, locksLine, locksHeld, locksHow, locksStates,
+  networkRefused, networkSuggest, networkLists, networkEdit, networkReach, networkInbound, networkStates, LIST_KEY_RE, automationReach, projectNetwork, runRefusedHosts,
   INSIGHTS_DEFAULT_RANGE,
   INSIGHTS_RANGES,
   insightsPanel,
@@ -283,6 +284,8 @@ export const PAGES = Object.freeze({
   host: Object.freeze({ path: PAGE_PATHS["host"], auth: "viewer", live: true, title: "Host", nav: null, icon: "fleet", section: "fleet" }),
   // Issue #1361: Fleet's views, each under Fleet's own head: its jobs, its locks (issue #1394) and its venues.
   jobs: Object.freeze({ path: PAGE_PATHS["jobs"], auth: "viewer", live: true, title: "Jobs", nav: null, icon: "fleet", section: "fleet" }),
+  // Issue #1416: what the egress proxies refused, and the lists that decide it.
+  network: Object.freeze({ path: PAGE_PATHS["network"], auth: "viewer", live: false, title: "Network", nav: null, icon: "fleet", section: "fleet" }),
   locks: Object.freeze({ path: PAGE_PATHS["locks"], auth: "viewer", live: false, title: "Locks", nav: null, icon: "fleet", section: "fleet" }),
   venues: Object.freeze({ path: PAGE_PATHS["venues"], auth: "viewer", live: false, title: "Venues", nav: null, icon: "fleet", section: "fleet" }),
   // Issue #1136: residents, a tab of Fleet, and one resident's page.
@@ -402,7 +405,7 @@ const PAGE_PANELS = Object.freeze({
   updates: [["p-up-problems", updatesProblems], ["p-up-jobs", updatesJobs], ["p-up-hosts", updatesHosts], ["p-up-backup", updatesBackup], ["p-up-how", updatesHow], ["p-up-recent", updatesRecent]],
   devices: [["p-dev-this", devicesThis], ["p-dev-list", devicesList], ["p-dev-invite", devicesInvite], ["p-dev-all", devicesEndAll]],
   connections: [["p-connection-problems", connectionsProblems], ["p-provider-keys", connectionsProviderKeys], ["p-forges", connectionsForges], ["p-egress", connectionsEgress], ["p-endpoints", connectionsEndpoints], ["p-private-endpoints", connectionsPrivateEndpoints], ["p-subscription-auth", connectionsSubscriptionAuth], ["p-notify", connectionsNotify], ["p-mcp", connectionsMcp], ["p-env", connectionsEnvironment], ["p-packages", connectionsPackages]],
-  project: [["p-proj-spend", projectSpend], ["p-proj-runs", projectRuns], ["p-proj-size", projectSize], ["p-proj-council", projectCouncil], ["p-proj-loads", projectLoads], ["p-proj-members", projectMembers], ["p-proj-sizing", projectSizing], ["p-proj-recent", projectRecent], ["p-proj-defaults", projectDefaults], ["p-proj-settled", projectSettled], ["p-proj-alloc", projectAllocation], ["p-proj-limits", projectLimits], ["p-proj-bundle", projectBundle], ["p-proj-triggers", projectTriggers], ["p-proj-delete", projectDelete]],
+  project: [["p-proj-spend", projectSpend], ["p-proj-runs", projectRuns], ["p-proj-size", projectSize], ["p-proj-council", projectCouncil], ["p-proj-loads", projectLoads], ["p-proj-members", projectMembers], ["p-proj-sizing", projectSizing], ["p-proj-recent", projectRecent], ["p-proj-defaults", projectDefaults], ["p-proj-settled", projectSettled], ["p-wps-network", projectNetwork], ["p-proj-alloc", projectAllocation], ["p-proj-limits", projectLimits], ["p-proj-bundle", projectBundle], ["p-proj-triggers", projectTriggers], ["p-proj-delete", projectDelete]],
   // Issue #1359 (`panels/event-check.mjs`): the event and its answer's three panels, what never takes effect, a whole file, what a
   // real delivery must also pass, and what a viewer has.
   // Issue #1359 (`panels/automation-map.mjs`): the map or its list, the key, the selected rule, what the map finds, what it does
@@ -447,7 +450,7 @@ const PAGE_PANELS = Object.freeze({
   artifact: [["p-wkp-page", artifactPanel], ["p-wkp-ask", artifactAsk], ["p-wkp-side", artifactSide], ["p-wkp-states", artifactStates]],
   // Issue #1360: the WorkRun card's panels (`p-wr-`) for an ended run and the WorkRunLive card's (`p-wrl-`) for every other state. One
   // set of sections for both, of which a state draws its own, so a live update can take the page from one to the other.
-  run: [["p-wr-crumbs", runCrumbs], ["p-wr-title", runTitle], ["p-wr-acts", runActs], ["p-viewer", runViewer], ["p-wr-outcome", runEndedOutcome], ["p-wrl-state", runState], ["p-question", runQuestion], ["p-wrl-refused", runRefused], ["p-wrl-journey", runJourney], ["p-wrl-progress", runLiveProgress], ["p-workspace", runWorkspace], ["p-wr-review", runReview], ["p-wr-work", runWork], ["p-wr-did", runDid], ["p-transcript", runTranscriptState], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-inbox", runInbox], ["p-recovery", runRecovery], ["p-wr-could", runCouldRead], ["p-artifacts", runArtifacts], ["p-run-merge", runMergeGate], ["p-actions", runActionsPanel], ["p-wr-props", runAttempt], ["p-wrl-facts", runLiveFacts], ["p-wr-nolimit", runNoLimit]],
+  run: [["p-wr-crumbs", runCrumbs], ["p-wr-title", runTitle], ["p-wr-acts", runActs], ["p-viewer", runViewer], ["p-wr-outcome", runEndedOutcome], ["p-wrl-state", runState], ["p-question", runQuestion], ["p-wrl-refused", runRefused], ["p-wr-hosts", runRefusedHosts], ["p-wrl-journey", runJourney], ["p-wrl-progress", runLiveProgress], ["p-workspace", runWorkspace], ["p-wr-review", runReview], ["p-wr-work", runWork], ["p-wr-did", runDid], ["p-transcript", runTranscriptState], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-inbox", runInbox], ["p-recovery", runRecovery], ["p-wr-could", runCouldRead], ["p-artifacts", runArtifacts], ["p-run-merge", runMergeGate], ["p-actions", runActionsPanel], ["p-wr-props", runAttempt], ["p-wrl-facts", runLiveFacts], ["p-wr-nolimit", runNoLimit]],
   // Issue #1357: the board (or the list), and the task open beside it, which the shell draws in its side panel.
   tasks: [["p-wb-board", tasksBoard], ["p-wb-panel", taskPanel]],
   // Issue #1357, the WorkTask card: what it needs now, its story and its facts, then how a request is written and travels.
@@ -477,6 +480,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1359: its entry in eight groups, and beside them the change before its one Confirm (the WorkResidentEdit card).
   "resident-edit": [["p-wre-form", residentEditForm], ["p-wre-change", residentChange]],
   host: [["p-hoststate", hostState], ["p-hostjobs", hostJobs], ["p-hostsandboxes", hostSandboxes], ["p-hostbudget", hostBudget], ["p-hostcap", hostCapacity], ["p-hostrow", hostRow], ["p-hostops", hostOperations], ["p-hostdoctor", hostDoctor]],
+  network: [["p-wnet-refused", networkRefused], ["p-wnet-suggest", networkSuggest], ["p-wnet-lists", networkLists], ["p-wnet-edit", networkEdit], ["p-wnet-reach", networkReach], ["p-wnet-inbound", networkInbound], ["p-wnet-states", networkStates]],
   locks: [["p-wlk-list", locksList], ["p-wlk-line", locksLine], ["p-wlk-held", locksHeld], ["p-wlk-how", locksHow], ["p-wlk-states", locksStates]],
   venues: [["p-wvn-list", venuesList], ["p-wvn-compare", venuesCompare], ["p-wvn-one", venuesOne], ["p-wvn-serves", venuesServes], ["p-wvn-floors", venuesFloors], ["p-wvn-gateway", venuesGateway]],
   config: [["cf-navigation", configNavigation], ["cf-settings", configSettings], ["cf-triggers", configTriggers], ["cf-pause-windows", configPauseWindows], ["cf-scoped-limits", configScopedLimits], ["cf-projects", configProjects], ["cf-files", configFiles], ["cf-unset", configUnset], ["cf-mcp-servers", configMcp], ["cf-packages", configPackages], ["cf-secret-profiles", configSecretProfiles], ["cf-secret-bundles", configSecretBundles]],
@@ -493,7 +497,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1359 (row 5): the WorkAutomationEdit card. Its Edit tab: every part as a line that opens in place, one form and one
   // Confirm beside them, an agent token's Who may, then Every field and Who and what it trusts; a viewer and a read-only console read
   // the last two alone, as Settings. A row past the file's end is said as the other tabs say it.
-  "trigger-edit": [["p-wae-it", (v) => (automationOf(v) === null || automationRowMissing(v) ? noRowCard(v) : editParts(v))], ["p-wae-watch", (v) => (automationRowMissing(v) ? null : editWatch(v, EDIT_CHANGE_AT))], ["p-wae-change", editChange], ["p-wae-who", editWho], ["p-wae-settings", (v) => (automationRowMissing(v) ? null : automationSettings(v))], ["p-wae-trust", (v) => (automationRowMissing(v) ? null : automationTrust(v))]],
+  "trigger-edit": [["p-wae-it", (v) => (automationOf(v) === null || automationRowMissing(v) ? noRowCard(v) : editParts(v))], ["p-wae-watch", (v) => (automationRowMissing(v) ? null : editWatch(v, EDIT_CHANGE_AT))], ["p-wae-change", editChange], ["p-wae-who", editWho], ["p-wae-settings", (v) => (automationRowMissing(v) ? null : automationSettings(v))], ["p-wae-reach", (v) => (automationOf(v) === null || automationRowMissing(v) ? null : automationReach(v, v.query.index))], ["p-wae-trust", (v) => (automationRowMissing(v) ? null : automationTrust(v))]],
   // New automation: the sentence or its place with no Assistant, the parts of each kind, the change, pasted lines, and the two tiles.
   // Issue #1359: a watch and a learning automation as forms of their own, each at its kind's address.
   "trigger-add": [["p-wae-sentence", newSentence], ["p-wae-sentence-off", newSentenceOff], ["p-wae-parts", newParts], ["p-wae-watch", (v) => newWatch(v, NEW_CHANGE_AT)], ["p-wae-learn", (v) => newLearn(v, NEW_CHANGE_AT)], ["p-wae-paste", newPaste], ["p-wae-preview", newChange], ["p-wae-reach", newReach], ["p-wae-labels", newLabels]],
@@ -570,7 +574,7 @@ const PAGE_LAYOUT = Object.freeze({
   "zero-touch": [{ cls: "wf-stack", items: ["p-wzt-numbers"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wzt-asks", "p-wzt-projects"] }, { cls: "wf-stack", items: ["p-wzt-fixed", "p-wzt-rules"] }] }],
   updates: [{ cls: "stack", items: ["p-up-problems"] }, { cls: "cols updates-layout", items: [{ cls: "stack", items: ["p-up-jobs", "p-up-hosts", "p-up-backup"] }, { cls: "stack", items: ["p-up-how", "p-up-recent"] }] }],
   connections: [{ cls: "stack", items: ["p-connection-problems"] }, { cls: "cols connections-layout", items: [{ cls: "stack", items: ["p-provider-keys", "p-forges", "p-egress", "p-endpoints", "p-private-endpoints", "p-subscription-auth"] }, { cls: "stack", items: ["p-notify", "p-mcp", "p-env", "p-packages"] }] }],
-  project: [{ cls: "cards-3 project-kpis", items: ["p-proj-spend", "p-proj-runs", "p-proj-size"] }, { cls: "cols project-layout", items: [{ cls: "stack", items: ["p-proj-council", "p-proj-loads", "p-proj-members", "p-proj-sizing", "p-proj-recent"] }, { cls: "stack", items: ["p-proj-defaults", "p-proj-settled", "p-proj-alloc", "p-proj-limits", "p-proj-bundle", "p-proj-triggers", "p-proj-delete"] }] }],
+  project: [{ cls: "cards-3 project-kpis", items: ["p-proj-spend", "p-proj-runs", "p-proj-size"] }, { cls: "cols project-layout", items: [{ cls: "stack", items: ["p-proj-council", "p-proj-loads", "p-proj-members", "p-proj-sizing", "p-proj-recent"] }, { cls: "stack", items: ["p-proj-defaults", "p-proj-settled", "p-wps-network", "p-proj-alloc", "p-proj-limits", "p-proj-bundle", "p-proj-triggers", "p-proj-delete"] }] }],
   ...SPEND_LAYOUTS,
   config: [{ cls: "stack", items: ["cf-navigation"] }, { cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["cf-settings", "cf-triggers", "cf-pause-windows", "cf-scoped-limits", "cf-projects", "cf-files"] }, { cls: "stack", items: ["cf-unset", "cf-mcp-servers", "cf-packages", "cf-secret-profiles", "cf-secret-bundles"] }] }],
   // Issue #1359, the WorkAutomation card: what is off and what needs you first, a schedule's machines above its chain, then What
@@ -581,7 +585,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1359, the WorkAutomationHistory card: the day, then its runs beside what waits and how it starts, then what its jobs get
   // and Delete, each the width of the page.
   "trigger-history": ["p-wah-day", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wah-runs", "p-wah-other"] }, { cls: "wf-stack", items: ["p-wah-line", "p-wah-fire", "p-wah-schedule", "p-wah-fire-now", "p-wah-elsewhere", "p-wah-before"] }] }, "p-wah-gets", "p-wah-delete"],
-  "trigger-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-it", "p-wae-watch", "p-wae-who"] }, { cls: "wf-stack", items: ["p-wae-change"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-trust"] }] }],
+  "trigger-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-it", "p-wae-watch", "p-wae-who"] }, { cls: "wf-stack", items: ["p-wae-change"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-reach", "p-wae-trust"] }] }],
   // Issue #1364: the WorkAssistantPage card's three columns (the conversations, the conversation, then about it), and under them its rules.
   chat: [{ cls: "as-full", items: ["p-wap-list", "p-wap-chat", { cls: "wf-stack as-side", items: ["p-wap-about", "p-wap-state"] }] }, "p-wap-on", "p-wac-marks", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wap-never"] }, { cls: "wf-stack", items: ["p-wap-who"] }] }, "p-wac-all", "p-wap-built"],
   // Issue #1359: the WorkAutomations card's starters: what is applied, the nine, then a starter from outside beside the Assistant's.
@@ -640,12 +644,13 @@ const PAGE_LAYOUT = Object.freeze({
   // The change's preview opens in its right column (the form's `data-slot-to`), as the card draws it beside the form.
   "resident-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wre-form"] }, { cls: "wf-stack", items: ["p-wre-change"] }] }],
   host: [{ cls: "stack", items: ["p-hoststate"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-hostjobs", "p-hostsandboxes", "p-hostbudget", "p-hostcap"] }, { cls: "stack", items: ["p-hostrow", "p-hostops", "p-hostdoctor"] }] }],
+  network: [{ cls: "wf-stack", items: ["p-wnet-refused"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wnet-suggest", "p-wnet-lists", "p-wnet-edit"] }, { cls: "wf-stack", items: ["p-wnet-reach", "p-wnet-inbound"] }] }, { cls: "wf-stack", items: ["p-wnet-states"] }],
   locks: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wlk-list", "p-wlk-line"] }, { cls: "wf-stack", items: ["p-wlk-held", "p-wlk-how"] }] }, { cls: "wf-stack", items: ["p-wlk-states"] }],
   venues: [{ cls: "wf-stack", items: ["p-wvn-list", "p-wvn-compare"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wvn-one"] }, { cls: "wf-stack", items: ["p-wvn-serves", "p-wvn-floors", "p-wvn-gateway"] }] }],
   // Issue #1360: the WorkRun card's order for an ended run. While it is not ended the same sections stand in the WorkRunLive card's:
   // what it is doing leads and what becomes of it waits below (run-css.mjs), so a page that is swapped reads as one that is loaded.
   // The transcript's box is in the frame of What pi did, the Live card while the run goes on.
-  run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack run-main", items: ["p-wrl-state", "p-question", "p-wr-outcome", "p-wrl-refused", "p-wrl-journey", "p-wrl-progress", "p-workspace", "p-wr-review", "p-wr-work", { cls: "wf-card run-did", items: ["p-wr-did", "p-transcript"] }, "p-chat", "p-answer-draft", "p-inbox", "p-recovery", "p-wr-could", "p-artifacts", "p-run-merge", "p-actions"] }, { cls: "wf-stack run-side", items: ["p-wr-props", "p-wrl-facts", "p-wr-nolimit"] }] }],
+  run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack run-main", items: ["p-wrl-state", "p-question", "p-wr-outcome", "p-wrl-refused", "p-wr-hosts", "p-wrl-journey", "p-wrl-progress", "p-workspace", "p-wr-review", "p-wr-work", { cls: "wf-card run-did", items: ["p-wr-did", "p-transcript"] }, "p-chat", "p-answer-draft", "p-inbox", "p-recovery", "p-wr-could", "p-artifacts", "p-run-merge", "p-actions"] }, { cls: "wf-stack run-side", items: ["p-wr-props", "p-wrl-facts", "p-wr-nolimit"] }] }],
   overview: Object.freeze([
     Object.freeze({ cls: "cols", items: Object.freeze(["p-setup", Object.freeze({ cls: "stack", items: Object.freeze(["p-setup-pi", "p-setup-empty"]) })]) }),
     // Issue #1356: the WorkHome card's layout: the lanes across, then new work, Needs you and what runs on the left, and
@@ -702,11 +707,12 @@ function zeroTouchLayout(state) {
   if (state === "not-started" || state === "unavailable" || state === "waiting") return [PAGE_LAYOUT["zero-touch"][0]];
   return PAGE_LAYOUT["zero-touch"];
 }
-/** Issue #1361: Fleet's four views, all under its one head, each with the line that says what it holds. */
+/** Issue #1361: Fleet's five views, all under its one head, each with the line that says what it holds. */
 const FLEET_VIEWS = Object.freeze({
   fleet: FLEET_WORDS.description,
   jobs: "Every job the queues hold: running, waiting, held, failed, and what runs on a schedule.",
   locks: "Locks: jobs that share a resource, such as one test stack, run one at a time across every machine.",
+  network: "Network: what the proxy refused, and the lists that decide what each job may reach.",
   venues: "Venues: where a job's container runs, what each promises, and which machines allow it",
 });
 /** A page's panels that stand in its head, in none of its layout's wrappers: the last at the head's end, beside its title. */
@@ -779,6 +785,8 @@ const PAGE_PARAMS = Object.freeze({
   host: ["name"],
   venues: ["name"],
   locks: ["lock"],
+  // Issue #1416: how the refused hosts are grouped, whether every row is drawn, and the list open to change. Never a host.
+  network: ["by", "rows", "list"],
   config: [],
   secrets: [],
   // Issue #1293 (PR 4): the host whose settings the Deployment environment card changes (this console's own by default).
@@ -962,6 +970,13 @@ export function parsePageQuery(name, searchParams) {
       const lock = one("lock");
       if (lock !== null && !LOCK_NAME_RE.test(lock)) return { refusal: "lock must be a lock's name" };
       return { query: Object.freeze(lock === null ? {} : { lock }) };
+    }
+    case "network": {
+      const by = one("by"), rows = one("rows"), listed = one("list");
+      if (by !== null && !["project", "automation"].includes(by)) return { refusal: "by must be project or automation" };
+      if (rows !== null && rows !== "all") return { refusal: "rows must be all" };
+      if (listed !== null && !LIST_KEY_RE.test(listed)) return { refusal: "list must be everyone, project- and a project's id, or automation- and its row" };
+      return { query: Object.freeze({ ...(by === null ? {} : { by }), ...(rows === null ? {} : { rows }), ...(listed === null ? {} : { list: listed }) }) };
     }
     case "venues": {
       const value = one("name");
@@ -1444,7 +1459,7 @@ export function pageQueryString(name, query) {
     p.set("name", q.name);
     if (q.log) p.set("log", q.log);
     if (Number.isSafeInteger(q.segment)) p.set("segment", String(q.segment));
-  } else if (name === "fleet" || name === "locks") {
+  } else if (name === "fleet" || name === "locks" || name === "network") {
     for (const k of PAGE_PARAMS[name]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   } else if ((name === "host" || name === "venues" || RESIDENT_PAGES.includes(name) || name === "starter") && q.name) p.set("name", q.name);
   else if (["run", "project", "project-home", "project-runs", "projects-lists"].includes(name) && q.id) p.set("id", q.id);
@@ -1604,7 +1619,7 @@ export const PAGE_READS = Object.freeze({
   timeline: ["snapshot", "waiting"],
   runs: ["runsPage", "subscriptions", "runsWindow", "projectColours", "questionGroups", "outcomes", "parkedCount"],
   // Issue #1298: a queued job's page says why it waits, from the same waiting read the overview draws.
-  run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog", "pins", "approvalChoices", "waiting"],
+  run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog", "pins", "approvalChoices", "waiting", "refusals"],
   "kept-pages": ["keptFiles", "parkedCount"],
   artifact: ["artifactEntry", "parkedCount", "pins"],
   // Issue #1357: the board: the lanes with their cards, then for the cards drawn alone each title, running job's limit and
@@ -1639,13 +1654,14 @@ export const PAGE_READS = Object.freeze({
   venues: ["snapshot"],
   // Issue #1394: the named locks, with the hosts and running jobs the snapshot reads and the waiting rows' give-up times.
   locks: ["snapshot", "waiting", "locks", "workTitles"],
+  network: ["snapshot", "network"],
   config: ["snapshot"],
   secrets: ["snapshot", "secrets"],
   connections: ["snapshot", "connections", "setup"],
   // Issue #1324: and the starters, for a row of one applied here whose copy this release changed.
   updates: ["snapshot", "updates", "starters"],
   devices: ["devices", "parkedCount"],
-  project: ["snapshot", "waiting", "project"],
+  project: ["snapshot", "waiting", "project", "network"],
   // Issue #1259: every project from the snapshot; a project's Overview reads what its settings page reads; its runs the
   // runs page's reads, filtered to it; Automation's All the triggers file, the residents and the dispatchers.
   projects: ["snapshot", "waiting", "roadmapNow"],
@@ -1675,7 +1691,7 @@ export const PAGE_READS = Object.freeze({
   // it draws; its Tasks tab what the board reads for the cards it draws; its History what today's trigger page read.
   trigger: ["snapshot", "waiting", "workCards", "workTitles", "parkedChecks", "questionChoices", "requestTexts"],
   "trigger-tasks": ["snapshot", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "parkedChecks", "questionChoices", "requestTexts"],
-  "trigger-edit": ["snapshot", "waiting", "hostLoads"],
+  "trigger-edit": ["snapshot", "waiting", "hostLoads", "network"],
   "trigger-merging": ["snapshot"],
   "trigger-history": ["snapshot", "waiting", "hostLoads"],
   "trigger-check": ["snapshot"],
@@ -2750,6 +2766,16 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         try { data.hostCapacity = typeof deps.hostCapacity === "function" ? await drawn(() => deps.hostCapacity(q.name, { within })) : null; } catch { data.hostCapacity = null; }
       } else data.live = true;
     }
+  };
+  // Issue #1416: what the egress proxies refused and the lists, and one run's own refused hosts. HOSTS ARE AN OPERATOR'S: the fleet chat,
+  // which hands a page to a model, and every other role's load hold numbers alone. A stream several roles share loads them, and each
+  // tab's panel draws its own role's.
+  const refusedRole = who?.chat !== true && (who?.role === "operator" || (who?.live === true && who?.role === undefined)) ? "operator" : "viewer";
+  const networkRead = async () => {
+    if (reads.includes("network")) data.network = typeof deps.fleet?.refusedHosts === "function" ? await askedOr(() => deps.fleet.refusedHosts(refusedRole).catch(() => null), null) : null;
+  };
+  const refusalsRead = async () => {
+    if (reads.includes("refusals") && typeof q.id === "string" && typeof deps.fleet?.runRefusals === "function") data.refusals = await askedOr(() => deps.fleet.runRefusals(q.id, refusedRole).catch(() => null), null);
   };
   // Issue #1394: the named locks the triggers file names, who holds each and who waits (`readLocks`). A read that threw, or a
   // console that wires none, is null: the page says the locks were not read, never that no lock is held.
@@ -4023,7 +4049,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   await together([
     councilsRead, watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, pausedSandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, outcomesRead, questionGroupsRead, snapshotReads,
-    updatesRead, fireCheckRead, mergeStopRead, editorRead, hostHistoryRead, hostCapacityRead, locksRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
+    updatesRead, fireCheckRead, mergeStopRead, editorRead, hostHistoryRead, hostCapacityRead, locksRead, networkRead, refusalsRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
     transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, keptFilesRead, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead, draftCardRead,
   ]);
   await councilWentRead();
@@ -4065,7 +4091,7 @@ function viewOf(name, ctx) {
 }
 
 /** The viewer card's fixed visible panels. The other ids remain empty for live state swaps. */
-export const RUN_VIEWER_PANELS = Object.freeze(["p-wr-crumbs", "p-wr-title", "p-wr-acts", "p-viewer", "p-wr-outcome", "p-wr-did", "p-wr-props", "p-wrl-state", "p-wrl-refused", "p-wrl-journey", "p-wrl-progress", "p-wrl-facts", "p-wr-review", "p-wr-work", "p-transcript", "p-chat", "p-inbox", "p-artifacts", "p-run-merge"]);
+export const RUN_VIEWER_PANELS = Object.freeze(["p-wr-crumbs", "p-wr-title", "p-wr-acts", "p-viewer", "p-wr-outcome", "p-wr-did", "p-wr-props", "p-wrl-state", "p-wrl-refused", "p-wr-hosts", "p-wrl-journey", "p-wrl-progress", "p-wrl-facts", "p-wr-review", "p-wr-work", "p-transcript", "p-chat", "p-inbox", "p-artifacts", "p-run-merge"]);
 
 /**
  * The run page's panels for a record a NEWER pi-dispatch wrote (issue #761), for both roles: the outcome banner and the
@@ -4157,7 +4183,7 @@ const dispatchersLayout = (view) => DISPATCHER_LAYOUTS[dispatchersPageKind(view)
  */
 export const FORM_LAYOUTS = Object.freeze({
   new: Object.freeze([{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-watch", "p-wae-learn", "p-wae-preview", "p-wae-paste"] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }]),
-  edit: Object.freeze([{ cls: "wf-stack", items: ["p-wae-it", "p-wae-who", "p-wae-watch", "p-wae-change"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-trust"] }] }]),
+  edit: Object.freeze([{ cls: "wf-stack", items: ["p-wae-it", "p-wae-who", "p-wae-watch", "p-wae-change"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-reach", "p-wae-trust"] }] }]),
 });
 const triggerAddLayout = (view) => (["watch", "learning"].includes(view?.query?.starts) || (view?.query?.starts === undefined && ["watch", "learning"].includes(view?.query?.draft?.kind)) ? FORM_LAYOUTS.new : PAGE_LAYOUT["trigger-add"]);
 /** Issue #1359 row 6: New automation's address with a source or a learning automation named changes that one, and says so. */

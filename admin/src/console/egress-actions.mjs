@@ -5,6 +5,7 @@
  *   egress-allow    open hosts for one automation, one project or everyone
  *   egress-block    shut hosts for one project or everyone, whatever any list allows
  *   egress-remove   take hosts off one of those lists
+ *   egress-answer   open the hosts a question asks to reach, for the automation that asked, and answer it, in one press
  *
  * An automation's and a project's lists are triggers.json and projects.json, written through their one funnel. Everyone's are two
  * files on each machine, so they are asked of each machine's worker (`egress-lists`, INT-HOST-REQUESTS), planned there and applied
@@ -15,6 +16,7 @@
  */
 import { createHash } from "node:crypto";
 import { egressNamesOf, listed, planProjectEgress, planTriggerEgress } from "../egress-plans.mjs";
+import { allowedAnswer, asksStill, hostsAsked } from "../egress-answer.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 import { plural } from "./confirm-view.mjs";
 
@@ -176,6 +178,70 @@ export function makeEgressActions({ fileAction, writeProjects, writeTriggers, sn
       apply: (entry, ctx) => (Array.isArray(entry.payload?.asks) ? applyEveryone(entry, ctx) : files[entry.payload.level].apply(entry, ctx)),
     };
   });
+}
+
+/**
+ * `egress-answer` (issue #1416): the hosts a question asks to reach go on its automation's list, and pi is answered that they are open.
+ * Both are the actions that were there, `allow` (`egress-allow`) and the answer's own (`question-answer` for a question asked without a
+ * saved conversation, `parked-answer` for one that has it), so each keeps its own checks at the preview and at the Confirm.
+ *
+ * THE LIST FIRST, THEN THE ANSWER: an answer that says Allowed before the list holds it would be untrue. Where the answer then fails, the
+ * host is open and the question still asks, and the bar says both.
+ */
+export function makeEgressAnswer({ allow, fresh, resumed }) {
+  return {
+    name: "egress-answer",
+    kind: "egress-answer",
+    paid: true,
+    bulk: false,
+    forgetsQuestions: true,
+    answers: true,
+    needs: [...new Set([...allow.needs, ...(fresh.needs ?? []), ...(resumed.needs ?? [])])],
+    async preview(body, ctx) {
+      const { paths, rm } = ctx.a;
+      const read = rm.readProjects({ projectsPath: paths.projectsFile, fs: ctx.fs });
+      const projects = Array.isArray(read?.projects) ? read.projects : read?.missing || read?.unset ? [] : null;
+      const asked = await hostsAsked({ url: paths.valkeyUrl, id: body.questionId, generation: Number(body.generation), triggersPath: paths.triggersPath, projects, dir: ctx.config?.dir ?? null, fs: ctx.fs, now: ctx.now, ...(ctx.a.redisFn ? { redisFn: ctx.a.redisFn } : {}) });
+      if (asked.refusal) return asked;
+      const { record, hosts, index, digestOf } = asked;
+      const text = allowedAnswer(hosts);
+      const says = await (record.mode === "fresh" ? fresh.preview({ questionId: record.id, generation: record.generation, text }, ctx) : resumed.preview({ jobId: record.askedRunId, text }, ctx));
+      if (!says.payload) return says;
+      // THE LIST OF THE RUN THAT GOES ON, and not always the asker's: a saved conversation goes on under the automation its reply goes
+      // through, the one with the comment's phrase, and the worker reads that one's list for it (`makeTriggerEgress`).
+      const goesOn = record.mode === "fresh" ? index : says.payload.plan?.job?.trigger?.matched?.index;
+      const pageDigest = Number.isSafeInteger(goesOn) ? digestOf(goesOn) : null;
+      if (pageDigest === null) return { refusal: `Which automation goes on with this is not known, so there is no list to put ${hosts.length === 1 ? "the host" : "the hosts"} on. ${NOTHING}`, status: 409 };
+      const opens = await allow.preview({ level: "automation", index: goesOn, pageDigest, names: hosts }, ctx);
+      if (opens.refusal) return opens;
+      if (opens.plan && !asksStill({ record, index, after: opens.policyEvidence.after, triggersPath: paths.triggersPath })) {
+        return { refusal: `Another automation asks the same way as the one that asked this, or it stands elsewhere in the file by now, so a change of its list would withdraw the question. Allow ${hosts.length === 1 ? "the host" : "the hosts"} for its project on Fleet > Network, then answer in your own words. ${NOTHING}`, status: 409 };
+      }
+      return {
+        ...says,
+        payload: { mode: record.mode, opens: opens.plan ? { target: opens.target, expect: opens.expect, payload: opens.payload, beforeDigest: opens.beforeDigest, afterDigest: opens.afterDigest } : null, says: says.payload, hosts },
+        summary: [...(opens.plan ? opens.summary : [`${listed(hosts)} ${hosts.length === 1 ? "is" : "are"} on this automation's list already`]), ...(goesOn === index ? [] : ["That is the automation the answer goes on under, and not the one that asked: its own list stays as it is"]), ...says.summary],
+      };
+    },
+    async apply(entry, ctx) {
+      const { mode, opens, says } = entry.payload;
+      if (opens !== null) {
+        const opened = await allow.apply({ ...entry, ...opens }, ctx);
+        if (opened?.ok !== true) return opened;
+      }
+      const it = entry.payload.hosts.length === 1 ? "The host is" : "The hosts are";
+      let answered;
+      try {
+        answered = await (mode === "fresh" ? fresh : resumed).apply({ ...entry, payload: says }, ctx);
+      } catch (error) {
+        if (opens === null) throw error;
+        answered = { invalid: "whether the answer was sent is not known" };
+      }
+      if (answered?.ok === true || opens === null) return answered;
+      const why = typeof answered?.invalid === "string" ? answered.invalid.replace(/[.\s]+$/, "") : "Valkey did not answer";
+      return { invalid: `${it} on the automation's list now, and the question may still be open: ${why}. Look at the question again, or take ${entry.payload.hosts.length === 1 ? "it" : "them"} off on Fleet > Network.`, partial: true };
+    },
+  };
 }
 
 const FIELDS = Object.freeze(["level", "project", "index", "pageDigest", "names", "host"]);

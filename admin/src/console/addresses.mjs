@@ -54,6 +54,7 @@ export const PAGE_PATHS = Object.freeze({
   // Issue #1361: Fleet's other views, each a page of its own (the WorkJobs, WorkLocks and WorkVenues cards).
   jobs: "/fleet/jobs",
   locks: "/fleet/locks",
+  network: "/fleet/network",
   venues: "/fleet/venues",
   trigger: "/automation/triggers/:index",
   // Issue #1359: one automation's other tabs (the WorkAutomation card), each under its row.

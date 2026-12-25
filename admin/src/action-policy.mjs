@@ -259,6 +259,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // proposes most of them, so none of the three is ever an agent's, a tool's, a chat card's or a page's.
   "egress-allow": rule("person", "Allowing a host lets jobs send what they hold to it; only a person opens one."),
   "egress-block": rule("person", "Which hosts jobs may never reach is a person's to say."),
+  "egress-answer": rule("person", "Opening the hosts a question asks to reach is a person's, under the question; no answer from anywhere else opens one."),
   "egress-remove": rule("person", "Taking a host off a list opens or shuts it for jobs; only a person does it."),
   // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade. Each is one person's preview and Confirm; the
   // machine's own worker refuses one that does not carry what that Confirm makes.

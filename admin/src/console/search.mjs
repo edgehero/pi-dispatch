@@ -86,7 +86,7 @@ function projectOf(snapshot, words, byNames) {
 export const runsTake = (words) => parseRunFilter({ q: words }).filter?.q === words;
 
 /** Issue #1361: the words that name one of Fleet's views whole. */
-const FLEET_VIEWS = Object.freeze({ fleet: "fleet", machines: "fleet", jobs: "jobs", queues: "jobs", locks: "locks", venues: "venues" });
+const FLEET_VIEWS = Object.freeze({ fleet: "fleet", machines: "fleet", jobs: "jobs", queues: "jobs", locks: "locks", network: "network", venues: "venues" });
 /** The machine, the venue or the view of Fleet that `words` name whole, as a page and its query, or null. */
 function fleetPlaceOf(snapshot, words) {
   const name = folded(words);
