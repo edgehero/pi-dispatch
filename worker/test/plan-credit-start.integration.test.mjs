@@ -13,7 +13,7 @@ import { makeCreditSpend } from "../src/plan-credit-start.mjs";
 import { planCreditKey } from "../src/plan-credit-counter.mjs";
 import { M, SLOT, credited as creditedOn, ranFor } from "./helpers/credited-host.mjs";
 import { boom, delivery, entry } from "./helpers/login-host.mjs";
-import { CHATGPT, HOUR, NOW } from "./helpers/login-world.mjs";
+import { CHATGPT, HOUR, MODEL, NOW } from "./helpers/login-world.mjs";
 import { makeRunContainer } from "../src/run-container.mjs";
 import { buildRecord } from "../src/run-history.mjs";
 import { normalizeSubscriptionQuotaError } from "../src/subscription-quota.mjs";
@@ -31,7 +31,7 @@ const credited = (more = {}) => creditedOn({ valkey, used, ...more });
 
 const VARIABLE = { openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY" };
 /** A job of the marked automation, for the parts that are asked without a processor. */
-const MARKED = { kind: "github", repo: "org/repo", ...delivery() };
+const markedJob = (w) => ({ kind: "github", repo: "org/repo", loginsRow: w.loginsRow, ...delivery() });
 const CYCLE = { start: Date.parse("2027-01-10"), end: Date.parse("2027-02-10") };
 
 for (const provider of ["openai", "anthropic"]) it(`a full ${provider} plan: the job runs on the credit's key, with no sign-in of the plan beside it, and is counted once`, async () => {
@@ -65,6 +65,16 @@ it("each reason a full plan's job waits for the plan and does not take the credi
 		assert.equal(out.end?.name, "DelayedError", why);
 		waitsFor(out, why, w.id);
 		assert.deepEqual([out.minted, slotsHeld(w)], [0, []], why);
+	}
+	// A Claude plan is found full only as the job starts, which was asked as a job on the plan: the same reasons, and not that it is held to it.
+	const claude = (made) => ({ ...made, provider: "anthropic", ...(made.overlay ? { overlay: JSON.parse(JSON.stringify(made.overlay).replace("openai", "anthropic").replace("gpt-6.1-sol", MODEL.anthropic)) } : {}), ...(made.env?.includes("OPENAI") ? { env: made.env.replace("OPENAI", "ANTHROPIC") } : {}) });
+	for (const [why, made] of rows) {
+		const w = await credited(made.usd === null ? { provider: "anthropic" } : claude(made));
+		if (why === "none") delete w.policy.connections[0].credit;
+		const out = await w.start();
+		waitsFor(out, why, w.id);
+		assert.equal(out.moved.at(-1) - w.clock.at <= (why === "none" ? 5 * HOUR : 5 * 60_000), true, `${why}: looked at again before the plan has room`);
+		assert.deepEqual(slotsHeld(w), [], why);
 	}
 });
 
@@ -120,10 +130,10 @@ it("a container that never started costs the credit nothing; one whose cost nobo
 
 it("a worker that went away with a run going: the next one counts what was set aside as spent, once, before it takes any itself", async () => {
 	const w = await credited();
-	const hold = await w.planCredits.take({ job: { ...MARKED, maxCostUsd: 3, maxCostMicros: 3 * M }, provider: "openai", routes: [{ provider: "openai", id: "gpt-6.1-sol" }], id: w.id, hold: randomUUID() });
+	const hold = await w.planCredits.take({ job: { ...markedJob(w), maxCostUsd: 3, maxCostMicros: 3 * M }, provider: "openai", routes: [{ provider: "openai", id: "gpt-6.1-sol" }], id: w.id, hold: randomUUID() });
 	assert.equal(hold.ok, true);
 	const next = w.restarted();
-	const ask = (hold) => next.take({ job: { ...MARKED, maxCostUsd: 2, maxCostMicros: 2 * M }, provider: "openai", routes: [{ provider: "openai", id: "gpt-6.1-sol" }], id: w.id, hold });
+	const ask = (hold) => next.take({ job: { ...markedJob(w), maxCostUsd: 2, maxCostMicros: 2 * M }, provider: "openai", routes: [{ provider: "openai", id: "gpt-6.1-sol" }], id: w.id, hold });
 	const both = await Promise.all([ask(randomUUID()), ask(randomUUID())]);
 	assert.deepEqual(both.map((one) => one.ok), [true, true]);
 	assert.deepEqual(await w.view(), { spent: 3, reserved: 4, left: 13, closed: null }, "its own two runs are not taken for the lost one's");
@@ -214,7 +224,7 @@ it("a sign-in in the credit's slot is no key: the job is refused as a wrong sett
 
 it("a run that waits in its sandbox settles what it cost and takes only the rest of its limit when it goes on", async () => {
 	const w = await credited();
-	const spend = makeCreditSpend({ credits: w.planCredits, hold: randomUUID(), job: { ...MARKED, provider: "openai", model: "gpt-6.1-sol", maxCostUsd: 3, maxCostMicros: 3 * M }, login: { provider: "openai", connectionId: w.id } });
+	const spend = makeCreditSpend({ credits: w.planCredits, hold: randomUUID(), job: { ...markedJob(w), provider: "openai", model: "gpt-6.1-sol", maxCostUsd: 3, maxCostMicros: 3 * M }, login: { provider: "openai", connectionId: w.id } });
 	const tokens = async (usd) => { const { tokens, usage } = await ranFor(usd)(); return { tokens, usage, trusted: true }; };
 	assert.equal((await spend.take()).ok, true);
 	await spend.settle(await tokens(1));
@@ -331,11 +341,11 @@ for (const kind of OWN_WORK) it(`a ${kind} that found the credit gone at its sta
 
 /** Another worker process of `w`'s host (helpers/credit-worker.mjs), and what it says: `said(key)` is its line with that key. */
 const workerOf = (w, options, more = {}) => {
-	const child = spawn(process.execPath, [fileURLToPath(new URL("./helpers/credit-worker.mjs", import.meta.url)), JSON.stringify({ at: { dir: w.dir, id: w.id, key: w.key }, options, usd: 1, holdMs: 20, ...more })], { stdio: ["pipe", "pipe", "pipe"] });
+	const child = spawn(process.execPath, [fileURLToPath(new URL("./helpers/credit-worker.mjs", import.meta.url)), JSON.stringify({ at: { dir: w.dir, id: w.id, key: w.key }, options, usd: 1, holdMs: 20, ...more })], { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, NODE_TEST_CONTEXT: undefined } });
 	const lines = [], waiting = [];
 	let rest = "", errors = "", gone = false;
 	const look = () => { for (const one of [...waiting]) { const line = lines.find((said) => Object.hasOwn(said, one.key)); if (line || gone) { waiting.splice(waiting.indexOf(one), 1); line ? one.go(line) : one.stop(new Error(`the worker ended without "${one.key}": ${errors}`)); } } };
-	child.stdout.on("data", (chunk) => { rest += chunk; const cut = rest.lastIndexOf("\n"); if (cut === -1) return; lines.push(...rest.slice(0, cut).split("\n").map((line) => JSON.parse(line))); rest = rest.slice(cut + 1); look(); });
+	child.stdout.on("data", (chunk) => { rest += chunk; const cut = rest.lastIndexOf("\n"); if (cut === -1) return; lines.push(...rest.slice(0, cut).split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line))); rest = rest.slice(cut + 1); look(); });
 	child.stderr.on("data", (chunk) => { errors += chunk; });
 	const closed = new Promise((go) => { child.on("close", () => { gone = true; look(); go(); }); });
 	return { child, closed, go: () => child.stdin.write("go"), said: (key) => new Promise((go, stop) => { waiting.push({ key, go, stop }); look(); }) };

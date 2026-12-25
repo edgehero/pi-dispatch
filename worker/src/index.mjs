@@ -1833,11 +1833,14 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			const ended = await signInExpired(waiting.connection ?? null);
 			return ended === null ? null : Object.assign(new UnrecoverableError(`the included credit of ${waiting.connection ?? "its login"} stayed closed for seven days, which this run is held to`), { reason: PLAN_CREDIT_CLOSED, provider: ended.provider, model: ended.model, budgetReserved: false });
 		};
-		/** Whether the job would start at its next look, on the credit of a plan that was found full at its start: asked as that look will. */
-		const creditOpens = async (waiting) => {
+		/**
+		 * What the next look will say of the credit of a plan that was found full at the job's start, null where the job is held to what it
+		 * started on: `ok` where it would start on it, else `credit` says why not. The start itself was asked as a job on the plan.
+		 */
+		const nextCreditLook = async (waiting) => {
 			const provider = Object.keys(loginSource?.logins ?? {}).find((one) => loginSource.logins[one] === waiting.connection);
-			if (provider === undefined || !selectedEffective || payerOf({ payers: loginSource.payers }, provider) !== undefined) return false;
-			return (await Promise.resolve(deps.subscriptionRuntime?.check({ ...selectedEffective, payers: loginSource.payers })).catch(() => null))?.ok === true;
+			if (provider === undefined || !selectedEffective || payerOf({ payers: loginSource.payers }, provider) !== undefined) return null;
+			return Promise.resolve(deps.subscriptionRuntime?.check({ ...selectedEffective, payers: loginSource.payers })).catch(() => null);
 		};
 		// Issue #1606: the payer this attempt wrote into its pin, until the container it wrote it for proves to have never started.
 		let payerWritten = false;
@@ -3327,7 +3330,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1298: the model the subscription held, by the job the processor ran.
 				const named = modelWaitOf(selectedEffective ?? job.data, error.wait, error.wait === "subscription-auth" ? error.until : error.resetAt, chosenModel);
 				if (error.wait === "subscription-auth") await deferTo(job, token, error.until, "subscription-auth", { project, connection: error.connection, ...named });
-				if (error.wait === "subscription-quota") await deferTo(job, token, reconsider || (loginSource !== null && !creditGone && ((await deps?.nextLogins?.stands(job, loginSource, error.connection)) || (await creditOpens(error)))) ? now() + 1_000 : error.until, "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection, credit: error.credit, ...named });
+				if (error.wait === "subscription-quota") {
+					const free = reconsider || (loginSource !== null && !creditGone && (await deps?.nextLogins?.stands(job, loginSource, error.connection)));
+					const look = free || loginSource === null || creditGone ? null : await nextCreditLook(error);
+					const until = free || look?.ok === true ? now() + 1_000 : Math.min(error.until, look?.credit !== undefined && Number.isSafeInteger(look.until) ? look.until : error.until);
+					await deferTo(job, token, until, "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection, credit: look?.credit ?? error.credit, ...named });
+				}
 				if (error.wait === "subscription-owner") await deferTo(job, token, error.until, "subscription-owner", { project, ...named });
 				// Issue #1605: a retest this attempt claimed goes back, since the plan was never asked: kept, it held the job for hours
 				// after the sign-in it waited for.
