@@ -1398,6 +1398,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     plans: m.writePlans ?? null,
     paths: side.paths,
     env: side.env,
+    // Issue #1605: the models a job runs on that names none, from the `.env` as it is now; null where that could not be read.
+    modelsEnv: () => m.readModel.readModelsEnv({ env: side.env, deploymentDir: config.dir, platform: io.platform ?? process.platform, uid, fs }),
     // Issue #1136: where a job this console removes before it ran writes its job lifecycle feed lines (`writer` console):
     // this host's logs folder, the one `/api/lifecycle-feed` reads.
     lifecycleFeed: operatorLifecycleFeed({ logsDir: config.logsDir, env: side.env, writer: "console", now }),

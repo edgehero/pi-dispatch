@@ -225,7 +225,7 @@ export const CHAIN_PLANS = Object.freeze({ project: "web", plans: [{ id: "0f1e2d
 const spentOn = (over = {}) => ({ paid: { trigger: [{ key: "rule:1", index: 1, type: "label", label: "Fix frontend issues", runs: 41, paidMicros: 24_800_000, paidFloor: false, paidEstimated: false, paidUnpriced: 0, planRuns: 9, planListMicros: 9_400_000, planListUnknown: 0, ...over }] }, records: { fromMs: NOW - 60 * 24 * HOUR, partial: false, others: true, short: false } });
 const SPENT = Object.freeze(spentOn());
 
-export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, logins = null, skew = null, asks = null, network = {}, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false, outcomes = outcomesOver(outcomeWorld({ now: NOW })), spent = SPENT, unchanged = [] } = {}) {
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, logins = null, editorSays = {}, skew = null, asks = null, network = {}, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false, outcomes = outcomesOver(outcomeWorld({ now: NOW })), spent = SPENT, unchanged = [] } = {}) {
   const path = newer ? newerDeployment() : await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
@@ -253,7 +253,8 @@ export async function drawAutomation({ page = "trigger", index = 1, role = "oper
     triggerFireCheck: async () => fire ?? { refusal: "Fire now could not be checked here." },
     // Issue #1359 (row 11): the requests of work on other machines this console sent, as the host request client keeps them.
     ...(asks === null ? {} : { elsewhereAsks: async () => asks }),
-    triggerEditor: () => EDITOR,
+    // A page with logins says what each job may call, so its deployment's own model is there, as the real reader always gives one it read.
+    triggerEditor: () => (logins === null ? EDITOR : { ...EDITOR, defaults: { ...EDITOR.defaults, provider: "anthropic", model: "claude-sonnet-5-5" }, ...editorSays }),
   };
   const data = await loadPageData(page, parsed.query, deps, { role, readOnly });
   // An agent's load is already its copy (`agentReadProjection`), as the console hands it.
@@ -320,6 +321,8 @@ export const AUTOMATION_DRAW = Object.freeze({
   // It may call models of two providers, so no login's credit pays for its jobs.
   "automation-edit-login-two.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "2.00", models: ["anthropic/claude-sonnet-5", "openai/gpt-5"] } } }),
   "automation-edit-login-away.operator": () => drawAutomation({ page: "trigger-edit", logins: (s, { row }) => { s.partial = true; s.state = "partial"; Object.assign(row("claude-own"), { state: "other-host", quota: undefined, credit: undefined, name: undefined, plan: undefined }); delete s.hosts.mini2; }, file: { run: { maxCostUsd: "2.00", logins: { anthropic: "claude-own" }, planCredit: true } } }),
+  // The .env could not be read, so nobody knows which models a job of it runs on: that is said, never the default's credit alone.
+  "automation-edit-login-models-unread.operator": () => drawAutomation({ page: "trigger-edit", logins: true, editorSays: { forgeProblem: "The deployment metadata could not be read completely; configured webhook endpoints may be missing." }, file: { run: { maxCostUsd: "2.00" } } }),
   "automation-edit-credit-no-limit.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "none" } } }),
   "automation-edit-login-one.operator": () => drawAutomation({ page: "trigger-edit", logins: (s) => { s.connections = s.connections.filter((row) => row.id !== "claude-own").map((row) => ({ ...row, credit: null })); }, file: { run: { maxCostUsd: "2.00" } } }),
   "automation-edit-login.viewer": () => drawAutomation({ page: "trigger-edit", role: "viewer", logins: true, file: { run: { maxCostUsd: "2.00", logins: { anthropic: "claude-own" }, planCredit: true } } }),

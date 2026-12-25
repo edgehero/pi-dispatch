@@ -2843,7 +2843,7 @@ test("a waiting job's line is the worker's own sentence filled from its row: tim
     const [text, bar] = said({ ...full, why, bucket });
     assert.ok(!/[{}]/.test(text) && !/[{}]/.test(bar), `${why}: ${text}`);
     assert.notEqual(text, DEFER_BUCKET_WORDS[bucket].title, `${why}: its own sentence`);
-    assert.equal(text.split(/build3|gh-parent|local-gpu|2026-10-15 12:12 UTC|\b[23]\b/).join("{}"), machineWords(sentence).replace(/\{[a-z]+\}/g, "{}") + (why === "subscription-quota" || why === "subscription-reserve" ? ". Reset time unknown." : ""), `${why}: the worker's words, a machine where it says host, plus the explicitly separate reset evidence`);
+    assert.equal(text.split(/build3|gh-parent|local-gpu|2026-10-15 12:12 UTC|\b[23]\b/).join("{}"), machineWords(sentence).replace(/\{[a-z]+\}/g, "{}") + (why === "subscription-quota" || why === "subscription-reserve" ? ". Reset time unknown" : ""), `${why}: the worker's words, a machine where it says host, plus the explicitly separate reset evidence`);
   }
 });
 
@@ -9938,6 +9938,19 @@ test("a person marks an automation for its plan's included credit, only with dol
   assert.equal((await c.act("plan-credit-use", ask(true), await c.cookieFor(AGENT_TOKEN))).status, 403);
   assert.ok(!PAGE_ASKABLE_ACTIONS.includes("plan-credit-use"));
   assert.equal(actionAgentPolicy("plan-credit-use").mode, "person");
+});
+
+test("a credit switch's preview never takes a .env it could not read as the worker's default model (#1606)", async () => {
+  const { paths } = deployment(), file = JSON.parse(read(paths.triggersPath));
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ ...file, triggers: [{ ...file.triggers[0], run: { ...file.triggers[0].run, maxCostUsd: "2.00" } }] }, null, 2)}\n`);
+  const said = async (more) => (await (await start({ paths, a: { readSubscriptionStatus: async () => loginsFixture(T0).status, ...more } })).act("plan-credit-use", { index: 0, pageDigest: triggerDigest(paths), on: true })).json().summary.join("\n");
+  // The environment this console started with is no answer where its own read of the file says it could not be read.
+  const unread = await said({ env: { PI_PROVIDER: "openai", PI_MODEL: "gpt-5" }, modelsEnv: () => null });
+  assert.match(unread, /^Which models it uses is not known: it takes this deployment's, and the \.env or the settings they stand in could not be read$/m);
+  assert.match(unread, /claude-team/);
+  assert.match(unread, /chatgpt-main/, "every login it may turn out to run on, not only the default provider's");
+  const known = await said({ env: {}, modelsEnv: () => ({ PI_PROVIDER: "openai", PI_MODEL: "gpt-5", PI_ALLOWED_MODELS: "openai/gpt-5" }) });
+  assert.doesNotMatch(known, /not known|claude-team/, "and the file as it is now, not as this console started with it");
 });
 
 test("a login's change names the jobs in line it reaches, and a line nobody could read is never none (#1605)", async () => {

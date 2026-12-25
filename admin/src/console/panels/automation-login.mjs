@@ -8,7 +8,7 @@
  * always shown, also one that names a login nobody has, so it can be taken away.
  */
 import { creditMarkRefusal } from "../../login-plans.mjs";
-import { apartWords, automationOfRow, loginReach, unsaidWords } from "../../login-reach.mjs";
+import { apartWords, automationOfRow, loginReach, MODELS_UNREAD, unsaidWords } from "../../login-reach.mjs";
 import { loginsNamed, planProviderName, titleNamed } from "../../logins-view.mjs";
 import { capText } from "../../no-limit-words.mjs";
 import { listed } from "../../words.mjs";
@@ -54,7 +54,7 @@ function creditsOf(view, m, t) {
   if (reach === null) return null;
   const named = reach.credits.map((one) => ({ ...one, login: m.logins.find((l) => l.provider === one.provider && l.id === one.id && l.host === one.host) ?? { id: one.id, name: null, title: one.id }, twice: reach.credits.some((other) => other.id === one.id && other.host !== one.host) }));
   const set = named.filter((one) => one.credit !== null), unsaid = named.filter((one) => one.unsaid !== null);
-  return { ...reach, never: apartWords(reach), named, set, unsaid, open: set.filter((one) => one.open), doubt: unsaid.length > 0 || reach.lost.length > 0 || reach.projectsUnread };
+  return { ...reach, never: apartWords(reach), named, set, unsaid, open: set.filter((one) => one.open), doubt: unsaid.length > 0 || reach.lost.length > 0 || reach.projectsUnread || reach.modelsUnread };
 }
 const nameHtml = ({ login, host, twice }) => html`${loginName(login)}${twice ? ` on ${host}` : null}`;
 const nameText = ({ login, host, twice }) => `${login.title}${twice ? ` on ${host}` : ""}`;
@@ -95,7 +95,7 @@ function creditRow(view, m, t, form) {
   if (c.open.length > 0 && c.open.length === c.set.length && !c.doubt && c.never === null) return html`${row(html`${most}. ${c.set.length === 1 ? "This credit is" : "These credits are"} open to every automation, so it is no choice here. ${connections("Change who may use it")}`, still(true))}${c.set.map((one) => line(one))}${orderNotes(c, c.set)}`;
   // What each credit does whatever the switch says stands with it, so an off switch never reads as "nothing is spent".
   const each = c.set.map((one) => line(one, c.open.length === 0 ? null : one.open ? ". Used with this off too: it is open to every automation" : ". Used only with this on"));
-  const unknown = [...c.unsaid.map((one) => note(html`${nameHtml(one)}: not known, ${unsaidWords(one)}`)), ...c.lost.map(({ id }) => note(html`<span class="code">${id}</span>: not known, since not every machine could be read`)), ...(c.projectsUnread ? [note("Its project may have chosen another login: the projects could not be read.")] : [])];
+  const unknown = [...c.unsaid.map((one) => note(html`${nameHtml(one)}: not known, ${unsaidWords(one)}`)), ...c.lost.map(({ id }) => note(html`<span class="code">${id}</span>: not known, since not every machine could be read`)), ...(c.modelsUnread ? [note(`${MODELS_UNREAD}.`)] : []), ...(c.projectsUnread ? [note("Its project may have chosen another login: the projects could not be read.")] : [])];
   const change = c.open.length === 0 ? null : note(connections("Change who may use a credit"));
   const none = c.set.length > 0 || c.doubt ? null : note(html`No login it can run on has an included credit, so there is none to use. ${connections("Included credit")}`);
   return html`${row(most, mark)}${each}${c.never === null ? null : note(`${c.never}.`)}${unknown}${orderNotes(c, on ? c.set : c.open)}${change}${none}`;

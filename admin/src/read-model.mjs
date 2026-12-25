@@ -4221,6 +4221,15 @@ export function configLocationsOf({ paths = {}, deploymentDir = null, home = hom
   };
 }
 
+/**
+ * What this deployment's `.env` says of the models a job runs on that names none (issue #1605), by the service's own rule for its keys: null
+ * where the file or a line that names one could not be read, which is no answer, and never the worker's default.
+ */
+export function readModelsEnv({ env = {}, deploymentDir, platform = process.platform, uid = process.geteuid?.(), fs = nodeFs }) {
+  const read = deploymentServiceEnv({ env, dir: deploymentDir, keys: ["PI_PROVIDER", "PI_MODEL", "PI_ALLOWED_MODELS"], platform, fs, uid });
+  return read.unreadable || read.untrusted || read.hazardSkipped.length > 0 || read.unread.length > 0 ? null : read.env;
+}
+
 /** Editor hints are advisory reads, never authorization, and carry no secret values or prompt text. */
 export function readTriggerEditor({ paths, env = {}, folder = null, deploymentDir = null, platform = process.platform, uid = process.geteuid?.(), fs = nodeFs, folderSkillsFn = readFolderSkills, overlaySkillsFn = readOverlaySkills, stagedSkillsFn = readStagedSkillsList } = {}) {
   const settings = readSettingsView({ settingsFile: paths.settingsFile, fs });

@@ -71,7 +71,8 @@ const nameOf = (provider) => (SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) ? 
 /**
  * The models its jobs may call, by the worker's own reading of a job: `only` the providers a login is asked for, null where a role or a
  * default nobody read may choose any; `calls(provider)` whether a job may call a model of it at all; `pays(provider)` whether that provider's
- * credit could pay for a whole job; `held` whether a job stays with its machine's logins; and `names` every provider it may call.
+ * credit could pay for a whole job; `held` whether a job stays with its machine's logins; `names` every provider it may call; and `unread` whether it runs on
+ * the deployment's own models, which could not be read.
  */
 function modelsOf(run, deployment) {
   const job = effectiveJobOf(Object.fromEntries(MODEL_FIELDS.filter((field) => run?.[field] !== undefined && run[field] !== null).map((field) => [field, run[field]])), deployment ?? {}, deployment?.allowedModels ?? null);
@@ -81,7 +82,7 @@ function modelsOf(run, deployment) {
   const called = [...new Set([...mains.keys(), ...asked.aux.keys(), ...subscriptionRoutes(job).map((ref) => ref.provider)])];
   // A role's or a default's model that nobody read is one of the allowed list, where there is one.
   const only = open ? (job.models === undefined ? null : called) : [...new Set([...mains.keys(), ...asked.aux.keys()])];
-  return { only, calls: (provider) => only === null || called.includes(provider), pays: (provider) => creditCouldPay(job, provider, asked), held: heldToItsMachine({ mains, aux: asked.aux }), names: called.map(nameOf) };
+  return { only, calls: (provider) => only === null || called.includes(provider), pays: (provider) => creditCouldPay(job, provider, asked), held: heldToItsMachine({ mains, aux: asked.aux }), names: called.map(nameOf), unread: open && (deployment ?? null) === null };
 }
 
 /** Whether a list moves any job of this automation. A comment may be on an issue or on a pull request, so it counts as an issue's, which one moves. */
@@ -155,7 +156,7 @@ export function creditOfDraw({ status, run, deployment = null, at, provider, ref
 }
 
 /**
- * `{ credits, apart, uses, lists, listUnread, projectsUnread, lost }` for the automation `{ on, run }`, or null where the logins were not read. `credits`
+ * `{ credits, apart, uses, lists, listUnread, projectsUnread, modelsUnread, lost }` for the automation `{ on, run }`, or null where the logins were not read. `credits`
  * is each login of a plan that can bring one, its own first and then those of the lists in their order: `{ provider, id, host, next,
  * credit, unsaid, open }`, `open` where it is spent with no mark. `apart` are those no job of it can spend, since what it may call is not
  * all of that provider, and `uses` names the providers it may call. `lists` is each list it can go on with, `{ provider, host, from, to }`.
@@ -163,10 +164,10 @@ export function creditOfDraw({ status, run, deployment = null, at, provider, ref
  */
 export function loginReach({ status, on, run, projects, deployment = null }) {
   if (!Array.isArray(status?.connections) || status.state === "unavailable") return null;
-  const { only, pays, held, names } = modelsOf(run, deployment);
+  const { only, pays, held, names, unread } = modelsOf(run, deployment);
   const asked = { status, worker: typeof run?.worker === "string" ? run.worker : null, moves: listMoves(on, run), held };
   const scope = automationScope({ on, run });
-  const reach = { credits: [], apart: [], uses: names, lists: [], listUnread: false, projectsUnread: false, lost: [] };
+  const reach = { credits: [], apart: [], uses: names, lists: [], listUnread: false, projectsUnread: false, modelsUnread: unread, lost: [] };
   const seen = new Set();
   const add = (at, row, next) => {
     const key = `${at.ownerHost}:${at.id}`;
@@ -211,6 +212,9 @@ export function apartWords({ credits, apart, uses, lists }) {
     : `It uses models of ${listed(uses)}, and a credit pays for one provider alone. So its jobs spend none, and wait for ${room}`;
 }
 
+/** An automation that names no model runs on the deployment's, and that one was not read, so its logins above are all it may be. */
+export const MODELS_UNREAD = "Which models it uses is not known: it takes this deployment's, and the .env or the settings they stand in could not be read";
+
 /** In which order the plans and the credits of `credits` go, or where that is not known, that a list may be on. */
 function orderLines({ lists, listUnread, credits, projectsUnread, lost }, name, used) {
   const lines = lists.flatMap((list) => {
@@ -234,6 +238,7 @@ export function creditMarkLines(reach, on, { limited = true } = {}) {
     ...unsaid.map((one) => `Whether ${name(one)} has a credit${on ? "" : " that is open to every automation"} is not known: ${unsaidWords(one)}`),
     ...reach.lost.map(({ id }) => `No machine that could be read has ${id}, so whether it has a credit is not known`),
     ...(reach.projectsUnread ? ["Its project may have chosen another login: the projects file could not be read"] : []),
+    ...(reach.modelsUnread ? [MODELS_UNREAD] : []),
   ];
   const apart = apartWords(reach), unsure = doubt.length > 0;
   if (apart !== null && set.length === 0) return [apart, ...doubt];

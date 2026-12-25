@@ -158,7 +158,9 @@ export async function residentLoginLines(entry, ctx) {
 const entryOf = ({ index, pageDigest }, ctx) => triggerToMark({ index, pageDigest, paths: ctx.a.paths, surface: "console", fs: ctx.fs }).entry;
 const modelsHere = (ctx) => {
   const settings = readSettingsView({ settingsFile: ctx.a.paths.settingsFile, fs: ctx.fs });
-  return settings?.invalid ? null : deploymentModelsOf(ctx.a.env, settings?.overlay);
+  // The console's own read of the `.env` (`modelsEnv`) is null where that file, or a line that names a model, could not be read: not known, never the default.
+  const env = typeof ctx.a.modelsEnv === "function" ? ctx.a.modelsEnv() : ctx.a.env;
+  return settings?.invalid || env === null ? null : deploymentModelsOf(env, settings?.overlay);
 };
 
 /** Where the login is now and what may take its place, in the preview's words: no machine that says it keeps it is no refusal, since one that is off may. */

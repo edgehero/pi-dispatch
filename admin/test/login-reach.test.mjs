@@ -16,7 +16,7 @@ function said({ change = () => {}, t = {}, projects = NO_PROJECTS, defaults, edi
   const view = { role: "operator", now: NOW, data: { now: NOW, loginText: names, ...(defaults ? { triggerEditor: { defaults, ...editor } } : {}), snapshot: { subscriptionAuth: status, projects } } };
   const part = automationLoginPart(view, row, { index: 0, pageDigest: "a".repeat(64), slot: "x" });
   const { type, forge, folder, repository, runKind, ...run } = row;
-  const reach = loginReach({ status, on: { type }, run: { ...run, kind: runKind ?? forge, folder, repository }, projects: projects.projects ?? (projects.missing ? [] : null), deployment: defaults ? { ...defaults, allowedModels: defaults.models } : null });
+  const reach = loginReach({ status, on: { type }, run: { ...run, kind: runKind ?? forge, folder, repository }, projects: projects.projects ?? (projects.missing ? [] : null), deployment: defaults && Object.keys(editor ?? {}).length === 0 ? { ...defaults, allowedModels: defaults.models } : null });
   const body = text(part?.body ?? ""), at = body.indexOf("Use the included credit when the plan is full");
   return { reach, row: at < 0 ? "" : body.slice(at), html: String(part?.body ?? ""), line: automationCreditLine(view, row), on: creditMarkLines(reach, true).join("\n"), off: creditMarkLines(reach, false).join("\n") };
 }
@@ -193,6 +193,14 @@ test("the models an automation does not name are the deployment's: its default, 
   const view = said({ t: { models: undefined }, defaults: { provider: "anthropic", model: "claude-opus-4-1", models: ["anthropic/claude-opus-4-1", "openai/gpt-5"] } });
   assert.match(view.row, /It uses models of Claude and ChatGPT/, "on the tab too, from what its editor read");
   for (const editor of [{ settingsProblem: "does not load" }, { forgeProblem: "could not be read" }]) assert.doesNotMatch(said({ t: { models: undefined }, defaults: { provider: "anthropic", model: "claude-opus-4-1", models: ["anthropic/claude-opus-4-1", "openai/gpt-5"] }, editor }).row, /It uses models of/, "nothing is said from a file that was not read");
+});
+
+test("models nobody could read are said as not known, on the tab and in the switch's preview, and only of an automation that takes the deployment's", () => {
+  const unread = { settingsProblem: "does not load" }, NOT_KNOWN = /Which models it uses is not known: it takes this deployment's, and the ?\.env or the settings they stand in could not be read/;
+  const said1 = (t, editor) => { const { row, on, off } = said({ t, defaults: { provider: "openai", model: "gpt-5", models: null }, ...(editor ? { editor } : {}) }); return [row, on, off].map((words) => NOT_KNOWN.test(words)); };
+  assert.deepEqual(said1({ provider: undefined, model: undefined }, unread), [true, true, true]);
+  assert.deepEqual(said1({ provider: undefined, model: undefined }, null), [false, false, false], "read, so nothing is in doubt");
+  assert.deepEqual(said1({}, unread), [false, false, false], "its own model stands in its own entry");
 });
 
 test("a job of one machine's own queue: that machine's default pays, and no login another machine keeps", () => {
