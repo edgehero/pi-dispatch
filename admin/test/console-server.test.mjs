@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { AUTOMATION_ADDRESSES_BEFORE_1534 } from "./helpers/automation-addresses.mjs";
+import { PROJECT_ADDRESSES_BEFORE_1363 } from "./helpers/project-addresses.mjs";
 import { ROADMAP_ADDRESSES_BEFORE_1556, sentOf } from "./helpers/roadmap-addresses.mjs";
 import { LOOPBACK_HOSTS, makeLoginLimiter } from "../src/console/guards.mjs";
 import { SECURITY_HEADERS } from "../src/console/headers.mjs";
@@ -2483,6 +2484,24 @@ test("every address the roadmap pages had before #1556 draws its page at once, w
     const id = /^\/projects\/([^/]+)\/roadmap$/.exec(url.pathname)?.[1] ?? url.searchParams.get("id");
     if (id !== null) assert.equal(loads.at(-1).query.id, id, path);
     for (const key of ["view", "repo"]) if (url.searchParams.has(key)) assert.equal(loads.at(-1).query[key], url.searchParams.get(key), `${path}: ${key}`);
+  }
+});
+
+// Issue #1363, its last part: the project pages' own addresses before their cards, the same way, as an operator and as a viewer.
+for (const [role, token] of [["operator", OP_TOKEN], ["viewer", VIEW_TOKEN]]) test(`every address the project pages had before #1363 draws its page, with its query, in one redirect at most, for the ${role}`, async () => {
+  const loads = [];
+  const c = await start({ pages: fakePages(loads) });
+  const { cookie } = await c.login(token);
+  for (const [address, name, query] of PROJECT_ADDRESSES_BEFORE_1363) {
+    let path = sentOf(address);
+    let out = await c.send({ path, headers: { cookie } });
+    if (out.status === 308) {
+      path = out.headers.location;
+      out = await c.send({ path, headers: { cookie } });
+    }
+    assert.equal(out.status, 200, `${address} -> ${path}: ${out.status}`);
+    assert.equal(loads.at(-1)?.name, name, address);
+    for (const [key, value] of Object.entries(query)) assert.equal(loads.at(-1).query[key], value, `${address}: ${key}`);
   }
 });
 
