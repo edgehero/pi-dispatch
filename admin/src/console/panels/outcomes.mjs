@@ -15,7 +15,7 @@ import * as ui from "../kit.mjs";
 import { NO_CHANGE_WORD, outcomeAfterText, outcomeChecksText, outcomeReviewText, pullText, emptyText } from "../outcome-words.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { changesOffered, hostSettingForm, outcomeParts, plural } from "./common.mjs";
-import { OUTCOME_STATES, countText, outcomeNumbers } from "./outcome-parts.mjs";
+import { NO_REPOSITORY, OUTCOME_STATES, countText, outcomeNumbers } from "./outcome-parts.mjs";
 import { WHAT_IT_IS, runLink, tableOf, taskOf } from "./fleet-parts.mjs";
 import { slotOf } from "./overview.mjs";
 import { projectTag } from "./runs.mjs";
@@ -27,11 +27,13 @@ const small = (value, under) => html`${value}<small class="wt-n">${under}</small
 const of = (view) => view.data?.outcomes ?? { state: "unavailable" };
 const daysOf = (view) => (OUTCOME_DAYS.includes(view.query?.days) ? view.query.days : OUTCOME_DAYS[0]);
 const splitOf = (view) => (OUTCOME_SPLITS.some(([key]) => key === view.query?.by) ? view.query.by : OUTCOME_SPLITS[0][0]);
-const narrowedOf = (view) => OUTCOME_SPLITS.filter(([key]) => typeof view.query?.[key] === "string");
+/** The names a reader may narrow by: an agent's token reads no repository, so no address or chip of its page has one. */
+const splitsOf = (view) => OUTCOME_SPLITS.filter(([key]) => view.role !== "agent" || key !== "repository");
+const narrowedOf = (view) => splitsOf(view).filter(([key]) => typeof view.query?.[key] === "string");
 /** This page with `over` on top of what it is narrowed to; another window, split or name starts the list at its first page. */
 function here(view, over = {}, anchor = null) {
   const q = view.query ?? {};
-  const all = { days: daysOf(view), by: q.by, show: q.show, ...Object.fromEntries(OUTCOME_SPLITS.map(([key]) => [key, q[key]])), ...over };
+  const all = { days: daysOf(view), by: q.by, show: q.show, ...Object.fromEntries(splitsOf(view).map(([key]) => [key, q[key]])), ...over };
   return `${hrefOf("outcomes", Object.fromEntries(Object.entries(all).filter(([, value]) => value !== null && value !== undefined).map(([k, value]) => [k, String(value)])))}${anchor === null ? "" : `#${anchor}`}`;
 }
 
@@ -40,10 +42,12 @@ export const FORGES_ELSEWHERE = "GitLab and Azure DevOps";
 
 // ---- what the runs delivered ---------------------------------------------------------------------------------------------------
 
+/** The row of the runs whose own record is gone, in a split by what only that record says. */
+const NOT_RECORDED = "not recorded";
 /** A split's name for a row or a filter's chip: a project's tag, an automation's own name, else the value as it is. */
 function nameOf(view, split, key, label = null) {
   if (split === "project") return key === null || key === "~" ? "no project" : PROJECT_ID_RE.test(key) ? projectTag(key, view) : key;
-  if (key === null) return { trigger: "no automation on record", flow: "no skill", model: "not recorded" }[split] ?? "not recorded";
+  if (key === null) return { trigger: "no automation on record", flow: "no skill", model: "no model on record" }[split] ?? NOT_RECORDED;
   if (split === "forge") return FORGE_WORDS[key] ?? key;
   if (split === "repository") return key.slice(key.indexOf(":") + 1);
   if (split !== "trigger") return key;
@@ -78,7 +82,7 @@ export function outcomesNumbers(view) {
 // ---- what these numbers miss ---------------------------------------------------------------------------------------------------
 
 const REASONS = Object.freeze({
-  "run-records-missing": () => ["fix", "Some runs' own records are gone", "Their automation, skill, model and cost are not known, so no split by those has them."],
+  "run-records-missing": () => ["fix", "Some runs' own records are gone", "Their project, automation, skill, model and cost are not known. A split by one of those has them in a row of their own, and a page narrowed to one does not count them."],
   "run-history-unavailable": () => ["fix", "The run history could not be read", "No task, automation or cost is known of any run here."],
   "run-history-partial": () => ["fix", "Not every machine's runs could be read", "A run that is missing may have worked on one of these pull requests."],
   "outcomes-unread": () => ["fix", "Not every look got an answer", "What some runs changed, or how their pull requests ended, could not be read on the forge."],
@@ -123,16 +127,17 @@ export function outcomesSplit(view) {
   const label = OUTCOME_SPLITS.find(([key]) => key === split)[1];
   const end = ui.seg(OUTCOME_SPLITS.map(([key, words]) => ({ label: words, href: here(view, { by: key }, "p-wo-by"), on: key === split })), { label: "Split by" });
   const draw = (body) => wfCard({ title: "Split", end, body });
-  if (o.by.rows === null) return draw(say("An agent's token reads no repository, so this split is left out."));
+  if (o.by.rows === null) return draw(say(`${NO_REPOSITORY}, so this split is left out.`));
   const num = (words) => ({ words, num: true });
   const cell = (x) => (x.under === null ? x.value : small(x.value, x.under));
   const rows = o.by.rows.map((g) => {
     const by = Object.fromEntries(outcomeNumbers(g, o).map((x) => [x.title, x]));
     const blank = (title) => (g.pullRequests === 0 && !o.short ? "" : cell(by[title]));
     const cost = by["Paid, each merged"];
-    const name = nameOf(view, split, g.key, g.label ?? null);
-    // A name with a value of its own narrows the page; runs of no project are asked for by "~", as Zero touch does.
-    const to = g.key ?? (split === "project" ? "~" : null);
+    const name = g.recorded ? nameOf(view, split, g.key, g.label ?? null) : NOT_RECORDED;
+    // A name with a value of its own narrows the page; runs of no project are asked for by "~", as Zero touch does. A run whose
+    // record is gone has no name to ask for it by.
+    const to = g.key ?? (g.recorded && split === "project" ? "~" : null);
     return [to === null ? name : html`<a class="link" href="${here(view, { [split]: to })}">${name}</a>`, by["Pull requests"].value, by.Merged.value, blank("Merge share"), blank("First pass"),
       g.pullRequests === 0 && !o.short ? "" : by["Time to merge"].value, g.pullRequests === 0 && !o.short ? "" : cell({ value: cost.value, under: cost.under === "every run on it" ? null : cost.under }), by[NO_CHANGE_WORD].value];
   });

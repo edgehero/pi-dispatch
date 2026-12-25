@@ -3,7 +3,8 @@
  * asked for. PURE: nothing here counts a pull request again, so a number is the reader's own on every page.
  *
  * WHO READS WHAT. The records hold no text, so an operator and a viewer read the same numbers and rows. An agent token reads the
- * numbers and the runs, and no repository: its split by repository is left out, and a row's task and repository with it.
+ * numbers and the runs, and no repository: its split by repository is left out, a page narrowed to one has no number (`withheld`), and a
+ * row's task and repository are left out too.
  */
 import { outcomeKey } from "./words.mjs";
 
@@ -36,17 +37,21 @@ export const OUTCOME_SHOWS = Object.freeze({
  */
 const NOT_SHORT = Object.freeze(["window-cut", "costs-unknown", "touches-unknown", "pull-requests-cut"]);
 
+/** Whether what a page is narrowed to is not this reader's to ask: nothing is read then, and no number of a wider question stands in. */
+export const outcomesWithheld = (query, role) => role === "agent" && typeof query?.repository === "string";
+
 const nothing = (state, { days, followedHere }) => ({ state, days, followedHere, coverage: null, short: true, totals: null, onPulls: null, by: null, list: null });
 
 /**
  * `{ state, days, followedHere, coverage, short, totals, names, onPulls, by, list }`. `state` is the reader's (`ready`, `off`, `not-started`,
- * `unavailable`); any but `ready` has no number at all. `short` says that a run may be missing from every count. `by` is
- * `{ dimension, rows }`, `rows` null for a reader who may not have that split; `list` the runs behind one number (`query.show`) or
+ * `unavailable`), or `withheld` (`outcomesWithheld`); any but `ready` has no number at all. `short` says that a run may be missing from every count. `by` is
+ * `{ dimension, rows }`, `rows` null for a reader who may not have that split, and a row of `recorded` false the runs whose record is gone; `list` the runs behind one number (`query.show`) or
  * all of them, newest first, `{ show, runs, pulls, part, parts, rows }`, each row with its pull request's own facts.
  */
 export function outcomesView(report, { query = {}, role = "viewer", names = [] } = {}) {
   const days = OUTCOME_DAYS.includes(query.days) ? query.days : OUTCOME_DAYS[0];
   const followedHere = report?.followedHere !== false;
+  if (outcomesWithheld(query, role)) return nothing("withheld", { days, followedHere: true });
   if (report === null || report === undefined || report.state !== "ready") return nothing(["off", "not-started"].includes(report?.state) ? report.state : "unavailable", { days, followedHere });
   const agent = role === "agent";
   const split = OUTCOME_SPLITS.some(([key]) => key === query.by) ? query.by : OUTCOME_SPLITS[0][0];

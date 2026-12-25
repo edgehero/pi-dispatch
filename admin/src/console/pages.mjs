@@ -20,7 +20,7 @@ import { ZERO_TOUCH_PANELS, zeroTouchTabs } from "./panels/zero-touch.mjs";
 import { zeroTouchView } from "../zero-touch-view.mjs";
 import { outcomeFactOf } from "../outcome-view.mjs";
 import { OUTCOME_UNFOLLOWED_PURPOSES } from "@edgehero/pi-dispatch/outcome-record";
-import { OUTCOME_DAYS, OUTCOME_SHOWS, OUTCOME_SPLITS, outcomesView } from "../outcomes-view.mjs";
+import { OUTCOME_DAYS, OUTCOME_SHOWS, OUTCOME_SPLITS, outcomesView, outcomesWithheld } from "../outcomes-view.mjs";
 import { OUTCOMES_DESCRIPTION, OUTCOME_PANELS } from "./panels/outcomes.mjs";
 /**
  * The console's screens (issue #641, REQ-OPERATOR-CONSOLE-SCREENS): which screens exist, what each one's query may say,
@@ -2292,6 +2292,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1308: what the runs of `days` delivered, by the one reader Spend and Models use, as this role may read it. A read that
   // failed, or that the page's deadline cut, is `unavailable`: never a zero. The log gets a failure's code alone.
   const outcomesAsk = async ({ days, filters = {}, query = {} }) => {
+    if (outcomesWithheld(query, who?.role)) return outcomesView(null, { query: { ...query, days }, role: who?.role });
     let got = null;
     try { got = typeof deps.outcomes === "function" ? await drawn(() => deps.outcomes({ days, filters, within })) : null; }
     catch (err) {

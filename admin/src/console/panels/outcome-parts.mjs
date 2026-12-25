@@ -10,11 +10,14 @@ import { NO_CHANGE_WORD } from "../outcome-words.mjs";
 import { durText, plural } from "./common.mjs";
 import { NOT_KNOWN, facts, note, say, usd, wholeTime } from "./spend-parts.mjs";
 
-/** Why there is no number at all, by the report's own state: four different sentences, none of them a zero. */
+/** What an agent's token reads in place of numbers by repository. */
+export const NO_REPOSITORY = "An agent's token reads no repository";
+/** Why there is no number at all, by the report's own state: a sentence each, none of them a zero. */
 export const OUTCOME_STATES = Object.freeze({
   unavailable: ["fix", "Could not be read", "What the runs delivered could not be read now. No number is drawn, nor a zero. Reload to try again."],
   off: [null, "Not followed", "This console's own machine does not follow what its runs deliver, and nothing is kept from any other."],
   "not-started": [null, "Not followed yet", "A worker of this release starts it by itself, for the runs that end from then on. Nothing is read back for a run from before."],
+  withheld: [null, NO_REPOSITORY, "So this page has no number of one."],
 });
 
 // ---- a number ------------------------------------------------------------------------------------------------------------------
@@ -57,7 +60,7 @@ export function outcomeNumbers(n, { short, onPulls = null }) {
     { key: null, title: "Paid, each merged", value: paid === null ? noneMerged(short) : paid.text, under: paid === null ? null : paid.under ?? "every run on it", noCost: n.costUnknown > 0 },
     { key: null, title: "On plans, each merged", value: plans === null ? noneMerged(short) : plans.text, under: plans === null ? null : "at list price, not paid" },
     { key: "no-touch", title: "Merged with no touch", n: n.mergedNoTouch, value: n.merged === 0 ? noneMerged(short) : countText(n.mergedNoTouch, f.touch), under: n.merged === 0 ? null : beside([`${ofMerged}: no person in any of its runs`, n.touchUnknown > 0 ? `${n.touchUnknown} not known` : null]) },
-    { key: "no-change", title: NO_CHANGE_WORD, n: n.noChange, value: countText(n.noChange, f.count), under: `of ${plural(n.completed, "completed run")}` },
+    { key: "no-change", title: NO_CHANGE_WORD, n: n.noChange, value: countText(n.noChange, f.count), under: `of ${plural(n.completed, "completed run")}${seen}` },
     { key: "reverted", title: "Reverted", n: n.reverted, value: n.merged === 0 ? noneMerged(short) : countText(n.reverted, f.after), under: n.merged === 0 ? null : beside([ofMerged, n.afterUnknown > 0 ? `${n.afterUnknown} not known` : null]), tone: n.reverted > 0 ? "attention" : null },
     { key: "checks-failed", title: "Checks failed after", n: n.checksFailed, value: n.merged === 0 ? noneMerged(short) : countText(n.checksFailed, f.after), under: n.merged === 0 ? null : "on the merge commit", tone: n.checksFailed > 0 ? "attention" : null },
     { key: "stable", title: "Stable", n: n.stable, value: n.merged === 0 ? noneMerged(short) : countText(n.stable, f.after), under: n.merged === 0 ? null : beside(["7 days on", n.watching > 0 ? `${n.watching} still watched` : null]) },

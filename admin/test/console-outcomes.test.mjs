@@ -121,6 +121,49 @@ test("#1308 a viewer reads every number, and no task's title; an agent's page ha
   assert.match(said(agent, "p-wo-by"), /An agent's token reads no repository/);
 });
 
+test("#1308 an agent's page narrowed to a repository is refused as that split is: no number, no name, and one answer for any", async () => {
+  const world = outcomeWorld(), asked = [];
+  const own = await drawOutcomes("days=30&repository=github:acme/web&show=merged", { role: "agent", world: { ...world, get records() { asked.push(1); return world.records; } } });
+  assert.deepEqual(asked, [], "the reader is not asked");
+  assert.match(said(own, "p-wo-numbers"), /An agent's token reads no repository/);
+  assert.doesNotMatch(said(own, "p-wo-numbers"), /Merged|\d+ of \d+/);
+  for (const name of ["p-wo-numbers", "p-wo-states", "p-wo-by", "p-wo-list"]) assert.doesNotMatch(panel(own, name), /acme/, name);
+  assert.ok(links(panel(own, "p-wo-numbers")).every((href) => parsed(href).query.repository === undefined));
+  const other = await drawOutcomes("days=30&repository=github:nobody/here&show=merged", { role: "agent", world });
+  assert.equal(said(other, "p-wo-numbers"), said(own, "p-wo-numbers"), "whether it is one of this deployment's is not told");
+  // With another name beside it the answer is the same: whole numbers under a name that was left out would be a lie.
+  assert.match(said(await drawOutcomes("repository=github:acme/web&project=web", { role: "agent" }), "p-wo-numbers"), /reads no repository/);
+  assert.match(said(await drawOutcomes("days=30&repository=github:acme/web", { role: "viewer" }), "p-wo-numbers"), /Merged/);
+});
+
+test("#1308 runs whose record is gone have a row of their own with no link, and a narrowed page says it may miss them", async () => {
+  const world = outcomeWorld(), lost = world.records.filter((r) => r.project === "web").slice(0, 3).map((r) => r.jobId);
+  const gone = { ...world, records: world.records.filter((r) => !lost.includes(r.jobId)) };
+  const rowsOf = (doc) => [...panel(doc, "p-wo-by").matchAll(/<tr\b[^>]*>([^]*?)<\/tr>/g)].map((m) => m[1]);
+  const none = { project: "no project", trigger: "no automation on record", flow: "no skill", model: "no model on record" };
+  for (const by of ["project", "trigger", "flow", "model"]) {
+    const rows = rowsOf(await drawOutcomes(`days=30&by=${by}`, { world: gone })), own = rows.filter((r) => text(r).includes("not recorded"));
+    assert.equal(own.length, 1, by);
+    assert.deepEqual(links(own[0]), [], `${by}: nothing can be opened by a name nobody knows`);
+    assert.match(text(own[0]), /not recorded\s+≥3/, by);
+    assert.ok(rows.filter((r) => text(r).includes(none[by])).every((r) => !own.includes(r)), by);
+    assert.ok(rowsOf(await drawOutcomes(`days=30&by=${by}`, { world })).every((r) => !text(r).includes("not recorded")), `${by}: every record is here`);
+  }
+  for (const by of ["repository", "forge"]) assert.doesNotMatch(said(await drawOutcomes(`days=30&by=${by}`, { world: gone }), "p-wo-by"), /not recorded/, by);
+  // No project is for the runs that are known to have none, and its link opens as many.
+  const project = rowsOf(await drawOutcomes("days=30&by=project", { world: gone })).find((r) => text(r).includes("no project"));
+  const [open] = links(project), narrowed = said(await drawOutcomes(open.split("?")[1].replaceAll("&amp;", "&"), { world: gone }), "p-wo-numbers");
+  assert.match(text(project), /no project\s+not known/);
+  assert.match(narrowed, /Pull requests\s+not known/);
+  for (const query of ["project=web", "trigger=rule:0", "flow=frontend-fix", "model=anthropic/claude-sonnet-5-5"]) {
+    const short = await drawOutcomes(`days=30&${query}`, { world: gone });
+    assert.match(said(short, "p-wo-numbers"), /Merged\s+≥\d/, query);
+    assert.match(said(short, "p-wo-states"), /Some runs' own records are gone\s+Their project, automation, skill, model and cost are not known/, query);
+    assert.match(said(await drawOutcomes(`days=30&${query}`, { world }), "p-wo-numbers"), /Merged\s+\d/, query);
+  }
+  assert.match(said(await drawOutcomes("days=30&repository=forgejo:acme/docs", { world: gone }), "p-wo-numbers"), /Merged\s+\d/, "a run elsewhere is not missing here");
+});
+
 test("#1308 every name a person, a model or a forge gave is text on the page", async () => {
   const evil = "<img src=x onerror=alert(1)>";
   const work = { project: "web", target: "acme/web", forge: "github", triggerIndex: 0, flow: evil, provider: "openrouter", model: `${evil}"'` };
