@@ -82,7 +82,7 @@ export function makeLoginOperations({ host, path = null, stagedAdapters = () => 
 			const spent = input.spent === undefined ? 0 : spentMicrosOf(input.spent);
 			if (op === "auth-credit-count") {
 				if (!row.credit) return refused("credit-missing");
-				const seen = doc === null ? null : creditView(doc, row.credit, Number(now()));
+				const seen = doc === null || doc.closed?.why === "count-unknown" ? null : creditView(doc, row.credit, Number(now()));
 				return { edit: null, count: () => counter.set(row.id, row.credit, spent), plan: { ...base, usd: creditUsdOf(creditMicros(row.credit)), before: seen?.spent ?? null, after: spent, end: creditCycle(row.credit, Number(now())).end } };
 			}
 			// The amount a person says is all that is spent, so it says that the provider adds nothing to it.
@@ -93,7 +93,7 @@ export function makeLoginOperations({ host, path = null, stagedAdapters = () => 
 				edit: { op: "credit", id: row.id, credit },
 				// A count that is there goes on, whatever changes. Only without one does what a person says was spent make the first.
 				...(counted && doc.host === host && !["key-refused", "refused-for-now"].includes(doc.closed?.why) ? {} : { count: () => counter.setUp(row.id, credit, { spent }) }),
-				plan: { ...base, before: creditFacts(row.credit), after: creditFacts(credit), counted, spent: counted ? creditView(doc, credit, Number(now())).spent : spent, keyState: keyState(credit.key) },
+				plan: { ...base, before: creditFacts(row.credit), after: creditFacts(credit), counted, spent: !counted ? spent : doc.closed?.why === "count-unknown" ? null : creditView(doc, credit, Number(now())).spent, keyState: keyState(credit.key) },
 			};
 		}
 		// auth-remove

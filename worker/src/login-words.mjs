@@ -50,7 +50,7 @@ export function loginPlanLines(op, plan, { host }) {
 				"It is spent only while the plan is full, and never past that amount",
 				USED_BY[after.usedBy],
 				`It starts again on the billing day, next on ${after.nextBilling}: the day on the provider's page, and in doubt a day earlier, never later`,
-				plan.counted ? `${usd(plan.spent)} of it is counted as spent this cycle, and that stays` : `${usd(plan.spent)} of it counts as spent this cycle so far`,
+				plan.spent === null ? "What was spent of it is not known since a backup was restored, so nothing uses it until you say what was" : plan.counted ? `${usd(plan.spent)} of it is counted as spent this cycle, and that stays` : `${usd(plan.spent)} of it counts as spent this cycle so far`,
 				"You say that auto-reload is off and that no credits were bought for that key: whatever else it could pay would be spent uncounted",
 				`${KEY_SAYS[plan.keyState]} ${after.key} in the .env of ${host}`,
 				...more,

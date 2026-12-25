@@ -393,6 +393,14 @@ test("a person sets a login's included credit, changes it, sets its count and st
 	// The count.
 	const count = await w.ask("auth-credit-count", { connection: "gpt-a", spent: "7.25" });
 	assert.deepEqual([count.plan.before, count.plan.after, count.plan.usd, c.calls.at(-1)], [1_500_000, 7_250_000, 20, ["set", "gpt-a", 7_250_000]]);
+	// A restored backup closed the count: neither a change nor its preview says a number, and a person's count is asked with none known.
+	const open = c.doc;
+	c.doc = { ...open, closed: { why: "count-unknown", at: 1, end: 1, counted: 0, mark: null, step: 0 } };
+	const setUps = c.calls.filter(([call]) => call === "setUp").length;
+	const over = await w.plan("auth-credit", { connection: "gpt-a", ...CREDIT, usd: 30 });
+	assert.deepEqual([over.plan.counted, over.plan.spent, c.calls.filter(([call]) => call === "setUp").length], [true, null, setUps]);
+	assert.equal((await w.plan("auth-credit-count", { connection: "gpt-a", spent: "1" })).plan.before, null);
+	c.doc = open;
 	// A setting whose count was never made is made whole by asking again.
 	c.doc = null;
 	assert.equal((await w.ask("auth-credit", { connection: "gpt-a", ...CREDIT })).state, "applied");

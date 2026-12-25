@@ -14999,7 +14999,7 @@ says so in its own words.
   person marks an automation (`run.planCredit`): no tool, chat, agent, starter, import or file of a repository.
 - **Never past its amount.** The provider offers no read of what is left, so pi-dispatch counts. A job's whole dollar limit is set aside
   before its container and settled once from its verified exit line. What cannot be known counts as spent whole. A lost count is never
-  zero: it closes the credit until a person says what was spent. The credit is never topped up from anything. A cycle starts on the day a
+  zero: it closes the credit until a person says what was spent, and so does a restored backup, whose count is of another day. The credit is never topped up from anything. A cycle starts on the day a
   person wrote, at 00:00 UTC, never later than that; a shorter month has it on its last day. A run at work when a cycle ends counts in both.
 - **When it pays.** Only where the login's plan is at its limit, by a reading that is valid. Not for a login that is signed out, that
   another machine keeps, that is held back by the quota reserve, whose usage could not be read or that has a retest due, and not for a

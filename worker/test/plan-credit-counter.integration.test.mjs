@@ -9,6 +9,7 @@ import { Redis } from "ioredis";
 import { createAuthStore } from "../src/auth-store.mjs";
 import { creditOf } from "../src/plan-credit.mjs";
 import { PLAN_CREDIT_KEY_PREFIX, PLAN_CREDIT_TTL_MS, checkCreditRow, creditDocument, laterCopy, makeCreditCounter, planCreditKey } from "../src/plan-credit-counter.mjs";
+import { restoredJournal } from "../src/plan-credit-restored.mjs";
 import { makePlanCredits } from "../src/plan-credit-runtime.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -290,6 +291,26 @@ it("a person's count takes the place of what was counted, and runs at work keep 
 	assert.equal((await w.seen()).spent, 3, "an older copy does not bring the old count back");
 	await w.cost("run", 1, got);
 	assert.deepEqual(await w.seen(), { spent: 4, reserved: 0, left: 16, closed: null });
+});
+
+it("both copies restored from one backup: closed until a person's count, whatever the setting or the provider says, and no older copy opens it", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT, { spent: 5 * M });
+	const old = { valkey: await redis.get(w.key), file: fs.readFileSync(w.file, "utf8") };
+	await w.take("run", 3);
+	const back = () => { fs.writeFileSync(w.file, restoredJournal({ id: w.id, host: "h", backupText: old.file, currentText: fs.readFileSync(w.file, "utf8"), valkeyBack: true, now: w.clock.at })); return redis.set(w.key, old.valkey); };
+	await back();
+	const shut = async (name) => assert.deepEqual([await w.counter.read(w.id, CREDIT), (await w.take("b", 1)).why], [null, "count-unknown"], name);
+	await shut("restored");
+	await w.counter.setUp(w.id, CREDIT, { spent: 0 });
+	await shut("set up again");
+	for (const why of ["provider-closed", "refused-for-now", "key-refused"]) assert.equal((await w.counter.close(w.id, CREDIT, why)).ok, false);
+	await redis.set(w.key, old.valkey);
+	await shut("an older Valkey copy once more");
+	await w.counter.set(w.id, CREDIT, 11 * M);
+	assert.deepEqual([(await w.seen()).spent, (await w.seen()).closed, (await w.take("c", 1)).ok], [11, null, true]);
+	await redis.set(w.key, old.valkey);
+	assert.equal((await w.seen()).spent, 11, "nor does it take the person's count back");
 });
 
 it("a refusal that may pass closes for a quarter of an hour, twice as long at each next one, six hours at most, and an accepted run begins again", async () => {

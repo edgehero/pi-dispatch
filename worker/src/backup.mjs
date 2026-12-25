@@ -74,6 +74,8 @@ import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { openerDirectory } from "./opener-cli.mjs";
 import { QUADLET_FILES, quadletDir, valkeyEnvPath, valkeyTarget } from "./podman-stack.mjs";
 import { mcpAuthStoreDir } from "./private-store-boundary.mjs";
+import { PLAN_CREDIT_DIR } from "./plan-credit-counter.mjs";
+import { creditJournalOf, creditsWithoutJournal, restoreCloses, restoredJournal } from "./plan-credit-restored.mjs";
 import { cliDeploymentEnv } from "./service-env.mjs";
 import { BACKUP_FORMAT, BACKUP_RUN_FILE, DRAIN_TIMEOUT_S, MANIFEST_NAME, parseRunRecord, runRecordText } from "./backup-record.mjs";
 import { BACKUP_ID_RE } from "./setup-contract.mjs";
@@ -1877,9 +1879,10 @@ export function oneShotsFiringAgain(currentText, backupText) {
  *   - the deployment dollar windows doctor's `dollars.window-reset` would warn about once the backup's counters are
  *     back (`doctorDollarWindows`, its counter read answered from the manifest's facts), against this host's records;
  *   - the held jobs of the backup's wait list that are not held now: they come back held;
- *   - the run records newer than the backup, which a restore keeps as they are.
+ *   - the run records newer than the backup, which a restore keeps as they are;
+ *   - the logins whose plan's credit closes until a person sets its count (`plan-credit-restored.mjs`), `valkeyBack` saying whether Valkey goes back too.
  */
-export async function restoreFindings({ folder, manifest, env, cwd, home, live, now = () => Date.now(), fs = nodeFs, judgeWindows = null }) {
+export async function restoreFindings({ folder, manifest, env, cwd, home, live, now = () => Date.now(), fs = nodeFs, judgeWindows = null, valkeyBack = false }) {
 	const notes = [];
 	// The same findings as closed facts (issue #1293 PR 11, `--json`): one-shot rows, each window and its shortfall, the
 	// held jobs' ids, the count of newer records, and which notes apply.
@@ -1967,7 +1970,13 @@ export async function restoreFindings({ folder, manifest, env, cwd, home, live, 
 		}
 	}
 	rows.newer = newer.length;
-	return { oneShots, staysOff, offUnmatched, followUps, windows, held, newer, revoked, tokensProblem, notes, rows };
+	// Issue #1606: which logins' credit closes, by name on this host's own lines alone.
+	const planCredits = manifest.entries.flatMap((entry) => {
+		const id = creditJournalOf(entry);
+		const path = id === null ? null : targetOf(entry, stores, new Map());
+		return path !== null && restoreCloses({ id, currentText: read(path), valkeyBack }) ? [id] : [];
+	});
+	return { planCredits, oneShots, staysOff, offUnmatched, followUps, windows, held, newer, revoked, tokensProblem, notes, rows };
 }
 
 function printFindings(ctx, f) {
@@ -1979,6 +1988,7 @@ function printFindings(ctx, f) {
 	ctx.out(f.held.length > 0 ? `held jobs that COME BACK (held in the backup, not held now): ${listed(f.held)}\n` : "held jobs that come back: none\n");
 	ctx.out(f.newer.length > 0 ? `run records newer than the backup, kept as they are: ${f.newer.length} (${listed(f.newer)})\n` : "run records newer than the backup: none\n");
 	ctx.out(f.revoked.length > 0 ? `console tokens that STAY REVOKED (in the backup, revoked or rotated since; not put back): ${listed(f.revoked)}\n` : "console tokens revoked since the backup: none\n");
+	if (f.planCredits.length > 0) ctx.out(`included credit of a plan that CLOSES until you say what was spent of it (what was spent since the backup is not in it; \`pi-dispatch auth credit-count <login> --spent <amount>\`, from the provider's own page): ${listed(f.planCredits)}\n`);
 	for (const n of f.notes) ctx.out(`note: ${n}\n`);
 }
 
@@ -2142,6 +2152,39 @@ function markRestored(ctx, env, fs) {
 	try { for (const logsDir of folders) markCouncilsRestored({ logsDir, fs }); return null; } catch (error) { return error?.code ?? "error"; }
 }
 
+/**
+ * Issue #1606: a credit's journal as it goes back (plan-credit-restored.mjs), from the one that is here now. One that is here and cannot be read counts
+ * as none, and the credit is closed.
+ */
+function creditTransform(id, target, { valkeyBack, host, now, fs }) {
+	let currentText = null;
+	try { currentText = readNoFollow(target, fs); } catch {}
+	return (backupText) => restoredJournal({ id, host, backupText, currentText, valkeyBack, now: Number(now()) });
+}
+
+/**
+ * Issue #1606: Valkey went back, and a login with a credit has a journal neither here nor in the backup, so the old count in Valkey would stand alone:
+ * it gets one that says so. The error's code where one could not be written, else null.
+ */
+function closeUncounted(ctx, env, fs) {
+	try {
+		const now = deploymentOf(ctx).env ?? env;
+		const stores = resolveStores({ env: now, cwd: ctx.cwd, home: ctx.home, fs });
+		const pathOf = (id) => stores.find((store) => store.id === id)?.path ?? null;
+		const [connections, storeDir] = [pathOf("auth-connections"), pathOf("subscription-auth")];
+		if (connections === null || storeDir === null || !fs.existsSync(connections)) return null;
+		const host = workerName(now);
+		for (const id of creditsWithoutJournal({ connectionsText: fs.readFileSync(connections, "utf8"), storeDir, host, stat: (path) => fs.lstatSync(path) })) {
+			const dir = join(storeDir, PLAN_CREDIT_DIR);
+			fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+			const mine = join(dir, `.${id}.${randomBytes(6).toString("hex")}.tmp`);
+			fs.writeFileSync(mine, restoredJournal({ id, host, backupText: null, currentText: null, valkeyBack: true, now: Number(ctx.now()) }), { mode: 0o600, flag: "wx" });
+			fs.renameSync(mine, join(dir, `${id}.json`));
+		}
+		return null;
+	} catch (error) { return error?.code ?? "error"; }
+}
+
 /** `pi-dispatch restore <folder> [--check]`. */
 export async function runRestore(argv = [], deps = {}) {
 	const ctx = contextOf(deps);
@@ -2191,7 +2234,7 @@ async function restoreCommand(argv, ctx, deps) {
 		ctx.out(`the volume goes back into ${valkey.describe} (${valkey.volume})\n`);
 	} else if (archive) ctx.out("--files-only: the backup's Valkey volume is left out\n");
 	const live = ctx.live({ env: dep.env, cwd: ctx.cwd, now: ctx.now });
-	const findings = await restoreFindings({ folder, manifest, env: dep.env, cwd: ctx.cwd, home: ctx.home, live, now: ctx.now, fs, judgeWindows: deps.judgeWindows ?? null });
+	const findings = await restoreFindings({ folder, manifest, env: dep.env, cwd: ctx.cwd, home: ctx.home, live, now: ctx.now, fs, judgeWindows: deps.judgeWindows ?? null, valkeyBack: valkey !== null });
 	if (findings.tokensProblem) return refuse(ctx, `${findings.tokensProblem}: which console tokens were revoked since the backup cannot be told, and a revoked one must not come back. Nothing was changed`, "tokens-unreadable");
 	printFindings(ctx, findings);
 	const writersOf = () => ctx.writers ?? defaultWriters({ env: dep.env, cwd: ctx.cwd, home: ctx.home, platform: ctx.platform, spawn: ctx.spawn, out: ctx.out, err: ctx.err });
@@ -2308,7 +2351,8 @@ async function restoreCommand(argv, ctx, deps) {
 								}
 							} catch {}
 						}
-						const transform = e.store === "console-tokens" ? tokensTransform(to, fs) : e.store === "triggers" ? await triggersTransform(triggersHere ?? to, ctx) : null;
+						const credit = creditJournalOf(e);
+						const transform = credit !== null ? creditTransform(credit, to, { valkeyBack: volumeBack, host: workerName(env), now: ctx.now, fs }) : e.store === "console-tokens" ? tokensTransform(to, fs) : e.store === "triggers" ? await triggersTransform(triggersHere ?? to, ctx) : null;
 						const put = putBack(join(folder, ...e.name.split("/")), to, e, { fs, uid: ctx.uid, transform });
 						if (put.changed) {
 							failed = `${put.changed} since it was checked, so nothing more was put back (${restored} file(s) were): restore again from a backup you trust`;
@@ -2340,6 +2384,12 @@ async function restoreCommand(argv, ctx, deps) {
 				if (unmarked !== null) {
 					ctx.err(`the councils could not be told that Valkey went back (${unmarked}): set every project's council to shadow in projects.json, or write {"restored":true} to councils/seen.json in the logs folder\n`);
 					failed ??= "Valkey went back, and the councils that decide could not be told (above)";
+					why ??= "restore-failed";
+				}
+				const uncounted = closeUncounted(ctx, dep.env, fs);
+				if (uncounted !== null) {
+					ctx.err(`the credit of a plan could not be closed (${uncounted}), and its count in Valkey is the backup's: run \`pi-dispatch auth credit-count <login> --spent <amount>\` for each login that has one, before work starts on it\n`);
+					failed ??= "Valkey went back, and the count of a plan's credit could not be closed (above)";
 					why ??= "restore-failed";
 				}
 			}
@@ -2408,6 +2458,7 @@ async function restoreCheckFacts({ manifest, sha256, findings, valkey, archive, 
 		...(rows.staysOff.length > 0 && { staysOff: rows.staysOff.slice(0, LISTED).map((r) => ({ row: r.index + 1, flow: flowOk(r.flow) ? r.flow : null, name: r.name ?? null })), staysOffMore: Math.max(0, rows.staysOff.length - LISTED) }),
 		...(rows.offUnmatched.length > 0 && { offUnmatched: rows.offUnmatched.slice(0, LISTED).map((r) => ({ row: r.index + 1, flow: flowOk(r.flow) ? r.flow : null, name: r.name ?? null })), offUnmatchedMore: Math.max(0, rows.offUnmatched.length - LISTED) }),
 		...(rows.followUps.length > 0 && { followUps: rows.followUps.slice(0, LISTED).map((r) => ({ row: r.index + 1, flow: flowOk(r.flow) ? r.flow : null, forge: r.forge, ...(r.name !== undefined && { name: r.name }) })), followUpsMore: Math.max(0, rows.followUps.length - LISTED) }),
+		...(findings.planCredits.length > 0 && { planCredits: findings.planCredits.length }),
 		windows: rows.windows.filter((w) => ["day", "week", "month"].includes(w.window)).map((w) => ({ window: w.window, shortMicros: Math.max(0, (Number(w.floor) || 0) - (Number(w.counter) || 0)) })),
 		held: held.slice(0, LISTED),
 		heldMore: Math.max(0, held.length - LISTED),

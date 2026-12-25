@@ -88,7 +88,7 @@ export function loginPlanOk(op, plan, states) {
 	const with_ = (...more) => keys(plan, ["connection", "provider", "rewrites", ...more]);
 	if (op === "auth-add") return with_("adapter", "from", "after", "defaultNow", "alsoOn") && short(plan.adapter, 128) && ["built-in", "login", "staged"].includes(plan.from) && texts(plan.after) && orNull(id)(plan.defaultNow) && orNull((hosts) => list(hosts, id, 16))(plan.alsoOn);
 	if (op === "auth-edit") return with_("before", "after") && texts(plan.before) && texts(plan.after);
-	if (op === "auth-credit") return with_("before", "after", "spent", "counted", "keyState") && orNull(credited)(plan.before) && credited(plan.after) && micros(plan.spent) && bool(plan.counted) && CREDIT_KEY_STATES.includes(plan.keyState);
+	if (op === "auth-credit") return with_("before", "after", "spent", "counted", "keyState") && orNull(credited)(plan.before) && credited(plan.after) && (plan.spent === null ? plan.counted === true : micros(plan.spent)) && bool(plan.counted) && CREDIT_KEY_STATES.includes(plan.keyState);
 	if (op === "auth-credit-stop") return with_("before") && credited(plan.before);
 	if (op === "auth-credit-count") return with_("usd", "before", "after", "end") && typeof plan.usd === "number" && orNull(micros)(plan.before) && micros(plan.after) && micros(plan.end);
 	if (op === "auth-default") return with_("defaultNow", "state") && orNull(id)(plan.defaultNow) && states.includes(plan.state);

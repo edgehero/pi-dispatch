@@ -534,7 +534,7 @@ export function backupPlanOk(op, p) {
 		return keys(p, ["mode", "sessions", "scope", "valkey", "writers", "entries", "bytes", "secret", "jobs", "jobsMore", "drainMin", "manager", "last", "backups"]) && backupCommonOk(p) && bool(p.sessions) && ["full", "files-only"].includes(p.scope)
 			&& (p.valkey === null || ["docker", "podman"].includes(p.valkey)) && count(p.entries) && count(p.bytes) && names(p.secret, (s) => BACKUP_SECRET_STORES.includes(s), BACKUP_SECRET_STORES.length) && count(p.backups);
 	}
-	return keys(p, ["backup", "at", "release", "from", "sameHost", "scope", "entries", "bytes", "secret", "withSessions", "volume", "valkey", "oneShots", "oneShotsMore", "staysOff", "staysOffMore", "offUnmatched", "offUnmatchedMore", "followUps", "followUpsMore", "windows", "held", "heldMore", "newer", "notes", "revoked", "revokedMore", "writers", "jobs", "jobsMore", "mode", "drainMin", "manager", "last"]) && backupCommonOk(p)
+	return keys(p, ["backup", "at", "release", "from", "sameHost", "scope", "entries", "bytes", "secret", "withSessions", "volume", "valkey", "oneShots", "oneShotsMore", "staysOff", "staysOffMore", "offUnmatched", "offUnmatchedMore", "followUps", "followUpsMore", "planCredits", "windows", "held", "heldMore", "newer", "notes", "revoked", "revokedMore", "writers", "jobs", "jobsMore", "mode", "drainMin", "manager", "last"]) && backupCommonOk(p)
 		// The console's sign-in tokens the backup holds and the tokens file now lacks, which stay revoked: a name and a role.
 		&& Array.isArray(p.revoked) && p.revoked.length <= HOST_LIMITS.jobsListed && new Set(p.revoked.map((t) => t?.name)).size === p.revoked.length && p.revoked.every((t) => keys(t, ["name", "role"]) && typeof t.name === "string" && /^[a-z0-9][a-z0-9._-]{0,31}$/.test(t.name) && typeof t.role === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(t.role)) && count(p.revokedMore)
 		&& backupId(p.backup) && count(p.at, INSTANT_MAX_MS) && (p.release === null || versionText(p.release)) && (p.from === null || (typeof p.from === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(p.from))) && bool(p.sameHost)
@@ -545,6 +545,8 @@ export function backupPlanOk(op, p) {
 		&& automationRowsOk(p.staysOff, p.staysOffMore)
 		// And the ones that are off there and could not be told for certain in the backup, by their row on that machine, the same way.
 		&& automationRowsOk(p.offUnmatched, p.offUnmatchedMore)
+		// Issue #1606: how many logins' included credit closes until a person sets its count; absent where there is none.
+		&& (p.planCredits === undefined || (count(p.planCredits) && p.planCredits > 0))
 		// Issue #1309: the automations that start follow-ups again, each by its row, its flow and its forge; absent where there is none.
 		&& (p.followUps === undefined ? p.followUpsMore === undefined : Array.isArray(p.followUps) && p.followUps.length > 0 && p.followUps.length <= HOST_LIMITS.jobsListed && p.followUps.every((f) => keys(f, ["row", "flow", "forge", "name"]) && (f.name === undefined || automationNameProblem(f.name) === null) && count(f.row) && f.row >= 1 && (f.flow === null || canaryFlow(f.flow)) && isForgeKind(f.forge)) && count(p.followUpsMore))
 		&& Array.isArray(p.windows) && p.windows.length <= BACKUP_WINDOWS.length && new Set(p.windows.map((w) => w?.window)).size === p.windows.length && p.windows.every((w) => keys(w, ["window", "shortMicros"]) && BACKUP_WINDOWS.includes(w.window) && count(w.shortMicros))

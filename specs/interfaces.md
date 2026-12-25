@@ -18875,6 +18875,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
       from the check's line, both absent where there is none, bound by the digest. **And the ones that are off there and could not
       be told for certain in the backup**: `offUnmatched` and `offUnmatchedMore`, the same shape, `row` counting in that machine's
       file. A row of `followUps` may hold `name` too.
+    - **AMENDED 2026-12-25 (#1606): and the included credits that close**: `planCredits`, how many logins' credit is closed until a person
+      sets its count (`INT-PLAN-CREDIT-COUNTER`), above 0, absent where there is none, bound by the digest. The names are on the host's own lines.
   - **AMENDED the same day (the PR 11 lab, on real systemd)**:
     - **A run that dies with no handler run** (a SIGKILL, a crash, a stop past its grace) is cleaned up by the worker, at
       its start and every minute, and only there: where the record's pid is dead and the record reads `running` or
@@ -22488,7 +22490,7 @@ for 400 days from its last change (`PLAN_CREDIT_TTL_MS`), and `plan-credit/` in 
 
 - Amounts are whole micro-dollars. A cycle is `[start, end)` in UTC. `holds` is what each attempt has set aside, which counts as spent until
   its settlement. `closed` is null; `provider-closed` until `end`; `refused-for-now` until `end`, and then kept for its `step`,
-  which of `REFUSED_FOR_MS` it was, until a run is accepted; or `key-refused` with `mark`, 16 hex of a hash of the login and
+  which of `REFUSED_FOR_MS` it was, until a run is accepted; `count-unknown` after a restore, below; or `key-refused` with `mark`, 16 hex of a hash of the login and
   the key, which tells another key from the one that was refused. No name, plan, account or key.
 - **A change**: the journal's lock, both copies read, the later taken (`epoch`, which a person's count raises, then `seq`; of the same step the
   higher of each amount), Valkey by a compare-and-set of the whole document, then the journal, on disk before anything goes on. A reserve
@@ -22496,7 +22498,11 @@ for 400 days from its last change (`PLAN_CREDIT_TTL_MS`), and `plan-credit/` in 
 - **Never less by itself.** One copy lost or restored older: the other counts and is written back. Both gone, a document of a newer
   release (`v`), one that is damaged, or one another host counts in: not known, and the credit is closed (`count-unknown`). Only the
   operations that set a credit up or set its count make a first document. A clock set back stays in the cycle of the last change.
-  Residual: both copies restored from one backup are the count of that day.
+  Both copies restored from one backup would be the count of that day, so `pi-dispatch restore` writes `closed` `count-unknown` into the journal as it goes back
+  (`worker/src/plan-credit-restored.mjs`), where Valkey went back too or no readable journal is on this host: of the later of the two copies, with
+  `epoch` at least the seconds of now, which no older copy in Valkey can pass. Such a count is not known to any reader, and only a person's count takes the
+  word away: no setting, no refusal of the provider. Without Valkey going back the later of the backup's journal and the one here stays. A login of this
+  host with a credit and a journal in neither gets one that says the same. A journal that cannot be written fails the restore. Residual: a backup put back by hand.
 - **Holds** are an attempt's own random id. Settling or releasing one a second time does nothing: `settled` has a mark of the last 256 that
   are over, taken over ones too. A step that the client sent twice stands once. A worker's first look at a login's credit counts every hold it finds there as spent, whole, since the process that made them is gone.
 - A cycle that ends keeps its open holds, which settle in it: `late` is the part of its `spent` that was settled after its end, and when. Every
@@ -23979,6 +23985,7 @@ is said before a run draws it.
   this host now and on in the backup, which the restore writes off, and `offUnmatched` and `offUnmatchedMore`, the ones that
   are off here and could not be told for certain in the backup. Each pair is absent where there is none. The manifest is
   UNCHANGED: what a restore leaves off is judged against the file that is here, never stored in a backup.
+- **AMENDED 2026-12-25 (#1606)**: a restore's check line gains `planCredits`, absent where it is none. The manifest is UNCHANGED.
 - **AMENDED 2026-12-10 (#1322, #1293 PR 11), the checks' `--json`**: `backup <folder> --check [--with-sessions] --json`
   prints one line `{ v, ok, op, scope, valkey, writers, entries, bytes, links, secret, sessions }` and changes nothing;
   `restore <folder> --check --json` one line `{ v, ok, op, manifestSha256, at, release, from, sameHost, scope, entries,

@@ -46,7 +46,7 @@ const whole = (value) => Number.isSafeInteger(value) && value >= 0;
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const HOLD_RE = /^[A-Za-z0-9._:@#/-]{1,300}$/;
 const MARK_RE = /^[a-f0-9]{16}$/;
-const CLOSED = Object.freeze(["provider-closed", "refused-for-now", "key-refused"]);
+const CLOSED = Object.freeze(["provider-closed", "refused-for-now", "key-refused", "count-unknown"]);
 /** How long a refusal that may pass closes the credit: a quarter of an hour, twice as long at each next one, six hours at most. */
 export const REFUSED_FOR_MS = Object.freeze([15, 30, 60, 120, 240, 360].map((minutes) => minutes * 60_000));
 /**
@@ -188,12 +188,14 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 		next.settled = [...next.settled.filter((mark) => mark !== settledMark(hold)), settledMark(hold)];
 	};
 	const mine = (doc) => doc !== null && doc.host === host;
+	/** A restored backup closed it (plan-credit-restored.mjs): what it holds is of another day, and only a person's count opens it. */
+	const unknown = (doc) => doc.closed?.why === "count-unknown";
 
 	return {
 		/** What stands now, for a look: `creditView`, or null where nobody knows or another machine counts. A Valkey that does not answer throws. */
 		async read(id, credit) {
 			const doc = await documentOf(id);
-			return mine(doc) ? { ...creditView(doc, credit, now()), mark: doc.closed?.mark ?? null } : null;
+			return mine(doc) && !unknown(doc) ? { ...creditView(doc, credit, now()), mark: doc.closed?.mark ?? null } : null;
 		},
 		/** The same for a person's change: also what another machine counted, which a set-up here goes on from. */
 		async kept(id) { return documentOf(id); },
@@ -204,14 +206,14 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 		setUp: (id, credit, { spent = 0 } = {}) => change(id, (doc, at) => {
 			if (doc !== null) {
 				const next = { ...copied(doc), host };
-				if (next.closed !== null && next.closed.why !== "provider-closed") next.closed = null;
+				if (["key-refused", "refused-for-now"].includes(next.closed?.why)) next.closed = null;
 				return { next, answer: { made: false } };
 			}
 			const next = { host, epoch: 0, closed: null, settled: [], cycles: [] };
 			cycleIn(next, credit, at).spent = spent;
 			return { next, answer: { made: true } };
 		}),
-		/** A person says what was spent this cycle. What runs at work set aside stays, and a credit the provider closed is open again. */
+		/** A person says what was spent this cycle. What runs at work set aside stays, and a credit that the provider or a restored backup closed is open again. */
 		set: (id, credit, spent) => change(id, (doc, at) => {
 			const next = doc === null ? { host, epoch: 0, closed: null, settled: [], cycles: [] } : { ...copied(doc), host, epoch: doc.epoch + 1 };
 			if (next.closed !== null && next.closed.why !== "key-refused") next.closed = null;
@@ -269,7 +271,7 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 		 * (`CYCLE_EDGE_MS`). A refusal that may pass changes nothing in a credit that is closed. Answers `{ ok, why, until }`, how it stands.
 		 */
 		close: (id, credit, asked, { mark = null } = {}) => change(id, (doc, at) => {
-			if (!mine(doc)) return { next: null, answer: { ok: false } };
+			if (!mine(doc) || unknown(doc)) return { next: null, answer: { ok: false } };
 			const view = creditView(doc, credit, at);
 			const why = asked === "provider-closed" && at - view.start < CYCLE_EDGE_MS ? "refused-for-now" : asked;
 			if (why === "refused-for-now" && view.closed !== null) return { next: null, answer: { ok: true, why: view.closed, until: view.opens } };

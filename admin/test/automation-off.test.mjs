@@ -432,6 +432,13 @@ test("a restore's preview says which automations stay switched off, by their nam
   assert.deepEqual(said({ staysOff: [{ row: 1, flow: "triage", name: "Nightly triage" }, { row: 4, flow: "fix", name: null }], staysOffMore: 2 }), ["Automations that stay switched off, off here now and on in the backup: Nightly triage and fix (Trigger 4) and 2 more. Switch one on after the restore, on its page, if it should start runs again."]);
 });
 
+test("a restore's preview says how many logins' included credit closes, and what opens it (issue #1606)", () => {
+  const plan = { backup: "2026-12-01T080000Z", at: Date.UTC(2026, 11, 1, 8), release: "5.7.1", from: "mini1", sameHost: true, scope: "full", entries: 4, bytes: 300, secret: 1, withSessions: false, volume: true, valkey: "docker", oneShots: [], oneShotsMore: 0, windows: [], held: [], heldMore: 0, newer: 0, notes: [], revoked: [], revokedMore: 0, writers: [], jobs: [], jobsMore: 0, mode: "drain", drainMin: 10, manager: "systemd", last: null };
+  const said = (more) => restoreLines("mini1", { ...plan, ...more }).filter((l) => /credit/.test(l));
+  assert.deepEqual(said({}), []);
+  assert.match(said({ planCredits: 2 })[0], /closes for 2 logins: what was spent since the backup is not in it\. .*auth credit-count/);
+});
+
 test("a restore's preview says which automations are off here and were not found in the backup", () => {
   const plan = { backup: "2026-12-01T080000Z", at: Date.UTC(2026, 11, 1, 8), release: "5.7.1", from: "mini1", sameHost: true, scope: "files-only", entries: 4, bytes: 300, secret: 1, withSessions: false, volume: false, valkey: null, oneShots: [], oneShotsMore: 0, windows: [], held: [], heldMore: 0, newer: 0, notes: [], revoked: [], revokedMore: 0, writers: [], jobs: [], jobsMore: 0, mode: "drain", drainMin: 5, manager: "systemd", last: null };
   const line = restoreLines("mini1", { ...plan, offUnmatched: [{ row: 2, flow: "fix", name: null }], offUnmatchedMore: 0 }).find((l) => /could not be told for certain/.test(l));

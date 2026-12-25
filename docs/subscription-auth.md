@@ -238,8 +238,9 @@ Valkey and in this machine's private store. If both are lost, the credit is clos
 pi-dispatch auth credit-count claude-main --spent <amount from the provider's page>
 ```
 
-Do the same after you used that key for something else, after the login moved to a machine of another name, and after you restored a backup of this machine and Valkey together: such a backup
-has the count of the day it was made.
+Do the same after you used that key for something else, and after the login moved to a machine of another name. After a restore of Valkey and this
+machine's files from one backup it is asked of you: what was spent since that day is not in the backup, so `pi-dispatch restore` closes the credit until
+you set the count, and its preview names the logins ([backup](backup.md)).
 
 **When it closes by itself.** The provider can refuse a job on the credit. What happens then depends on what it said:
 
