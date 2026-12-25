@@ -117,7 +117,7 @@ test("the mark is the live file's, on the job's own row, and every doubt is no",
 	const on = flow({ maxCostUsd: 2, planCredit: true });
 	put(on);
 	assert.equal(marked(job), true);
-	for (const field of ["purpose", "council", "taskDraft", "answerDraft", "mergeReview", "questionGrouping"]) assert.equal(marked({ ...job, [field]: "x" }), false, field);
+	for (const field of ["purpose", "council", "taskDraft", "answerDraft", "mergeReview", "questionGrouping", "fork", "parentJobId", "chainDepth"]) assert.equal(marked({ ...job, [field]: "x" }), false, field);
 	assert.equal(marked({ ...job, trigger: undefined }), false, "a run no automation started");
 	put(row);
 	assert.equal(marked(job), false, "taken away, it holds a job in line");

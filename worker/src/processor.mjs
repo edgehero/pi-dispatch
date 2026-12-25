@@ -2213,8 +2213,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			const expected = job.forkReserveMicros;
 			if (expected !== null && (!Number.isSafeInteger(expected) || expected < 0)) return await forkRefusal("fork-request-invalid");
 			// The reservation the job will take (reserveVerdict, the reserve step's own rule): one that reserves nothing
-			// (zero-rated, or every route notional, issue #1008) never exceeds what the person confirmed.
-			if (expected !== null && reserveVerdict(job, { notional: notionalSnapshotProviders(subscriptionAuth), modelEndpoints, builtinModel }).reserve === "cap" && (expected === 0 || !Number.isSafeInteger(job.maxCostMicros) || job.maxCostMicros > expected)) return await forkRefusal("fork-reservation-changed");
+			// (zero-rated, or every route notional, issue #1008) never exceeds what the person confirmed. Nor does one on the credit of its
+			// login's plan (issue #1606): no dollar window holds it, its limit is the one the person confirmed, and that credit's own setting
+			// said that it is for such work.
+			if (expected !== null && creditSpend === null && reserveVerdict(job, { notional: notionalSnapshotProviders(subscriptionAuth), modelEndpoints, builtinModel }).reserve === "cap" && (expected === 0 || !Number.isSafeInteger(job.maxCostMicros) || job.maxCostMicros > expected)) return await forkRefusal("fork-reservation-changed");
 			const sourceKey = sessionKeyFor({ ...job, fork: undefined });
 			if (sourceKey !== job.fork.rootKey) return await forkRefusal("fork-source-target-mismatch");
 			// A recovery continues THIS fork's checkpoint; selecting the parent's original point again loses its work.

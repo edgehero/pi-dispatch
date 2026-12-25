@@ -12,12 +12,13 @@ import { makeCreditSpend } from "../src/plan-credit-start.mjs";
 import { checkCreditRow, makeCreditCounter, planCreditKey } from "../src/plan-credit-counter.mjs";
 import { makeCreditKeys } from "../src/plan-credit-keys.mjs";
 import { makePlanCredits } from "../src/plan-credit-runtime.mjs";
-import { boom, done, entry, host } from "./helpers/login-host.mjs";
+import { boom, delivery, done, entry, host } from "./helpers/login-host.mjs";
 import { CHATGPT, CLAUDE, HOUR, NOW } from "./helpers/login-world.mjs";
 import { makeRunContainer } from "../src/run-container.mjs";
 import { buildRecord } from "../src/run-history.mjs";
 import { overlayPriced } from "../src/subscription-config.mjs";
 import { normalizeSubscriptionQuotaError } from "../src/subscription-quota.mjs";
+import { makeFindPlanCredit } from "../src/triggers-file.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1606: a job whose plan is full, through the worker's own processor and login parts, with the count on a real Valkey and in a real
@@ -32,6 +33,8 @@ after(async () => { if (valkey) { if (used.length > 0) await valkey.del(used.map
 const M = 1_000_000;
 const SLOT = "PI_PLAN_CREDIT_KEY_A";
 const VARIABLE = { openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY" };
+/** A job of the marked automation, for the parts that are asked without a processor. */
+const MARKED = { kind: "github", repo: "org/repo", ...delivery() };
 const CYCLE = { start: Date.parse("2027-01-10"), end: Date.parse("2027-02-10") };
 /** What an image says of a run that cost `usd` under `cap` dollars. */
 const ranFor = (usd, cap = 3, more = {}) => async () => ({ ...(await done()), turns: 2, tokens: { input: 10, output: 5, total: 15, cost: usd, metered: true, calls: 1, sessions: 1, unresolved: 0, unpriced: 0, unmeteredChildren: 0, costUnreported: 0, boundExceeded: 0, longContext: 0, costUnjudged: 0, costUnanswered: 0, costCapMicros: cap * M }, usage: { models: [{ provider: "openai", model: "gpt-6.1-sol", calls: 1, input: 10, output: 5, cost: usd }] }, ...more });
@@ -54,8 +57,9 @@ async function credited({ provider = "openai", usd = 20, spent = 0, usedBy = "ma
 		return makePlanCredits({ creditOf: (login) => auth.creditOf(login), counter, keys: makeCreditKeys({ dir }), marked: async (job) => (await marked(job)), priced: overlayPriced(() => overlay), log: (event, fields) => logs.push([event, fields]) });
 	};
 	const list = [entry({ provider, ...run })];
-	let marked = async () => list[0].run.planCredit === true;
+	let marked = () => false;
 	const w = await host({ rows: [row, ...more], bindings: { [provider]: id }, triggers: list, credits: makeCredits, creditMarked: (job) => marked(job), ...rest });
+	marked = makeFindPlanCredit({ triggersPath: w.triggersPath });
 	if (full) { if (provider === "openai") await w.quota.record(await w.identity(provider, id), { ...normalizeSubscriptionQuotaError({ provider, code: "subscription_sharing_usage_limit_exceeded", status: 429, resetAt: NOW + 5 * HOUR }, { observedAt: NOW }) }); else w.used[id] = 100; }
 	if (setUp) await counter.setUp(id, creditOf(credit), { spent: spent * M });
 	const view = async () => { const seen = await counter.read(id, creditOf(w.policy.connections[0].credit)); return seen && { spent: seen.spent / M, reserved: seen.reserved / M, left: seen.left / M, closed: seen.closed }; };
@@ -151,10 +155,10 @@ it("a container that never started costs the credit nothing; one whose cost nobo
 
 it("a worker that went away with a run going: the next one counts what was set aside as spent, once, before it takes any itself", async () => {
 	const w = await credited();
-	const hold = await w.planCredits.take({ job: { maxCostUsd: 3, maxCostMicros: 3 * M }, provider: "openai", routes: [{ provider: "openai", id: "gpt-6.1-sol" }], id: w.id, hold: randomUUID() });
+	const hold = await w.planCredits.take({ job: { ...MARKED, maxCostUsd: 3, maxCostMicros: 3 * M }, provider: "openai", routes: [{ provider: "openai", id: "gpt-6.1-sol" }], id: w.id, hold: randomUUID() });
 	assert.equal(hold.ok, true);
 	const next = w.restarted();
-	const ask = (hold) => next.take({ job: { maxCostUsd: 2, maxCostMicros: 2 * M }, provider: "openai", routes: [{ provider: "openai", id: "gpt-6.1-sol" }], id: w.id, hold });
+	const ask = (hold) => next.take({ job: { ...MARKED, maxCostUsd: 2, maxCostMicros: 2 * M }, provider: "openai", routes: [{ provider: "openai", id: "gpt-6.1-sol" }], id: w.id, hold });
 	const both = await Promise.all([ask(randomUUID()), ask(randomUUID())]);
 	assert.deepEqual(both.map((one) => one.ok), [true, true]);
 	assert.deepEqual(await w.view(), { spent: 3, reserved: 4, left: 13, closed: null }, "its own two runs are not taken for the lost one's");
@@ -212,7 +216,7 @@ it("a sign-in in the credit's slot is no key: the job is refused as a wrong sett
 
 it("a run that waits in its sandbox settles what it cost and takes only the rest of its limit when it goes on", async () => {
 	const w = await credited();
-	const spend = makeCreditSpend({ credits: w.planCredits, hold: randomUUID(), job: { provider: "openai", model: "gpt-6.1-sol", maxCostUsd: 3, maxCostMicros: 3 * M }, login: { provider: "openai", connectionId: w.id } });
+	const spend = makeCreditSpend({ credits: w.planCredits, hold: randomUUID(), job: { ...MARKED, provider: "openai", model: "gpt-6.1-sol", maxCostUsd: 3, maxCostMicros: 3 * M }, login: { provider: "openai", connectionId: w.id } });
 	const tokens = async (usd) => { const { tokens, usage } = await ranFor(usd)(); return { tokens, usage, trusted: true }; };
 	assert.equal((await spend.take()).ok, true);
 	await spend.settle(await tokens(1));
@@ -228,6 +232,51 @@ it("a run that waits in its sandbox settles what it cost and takes only the rest
 
 /** The provider says this ChatGPT login's plan is full, until `hours` from now. */
 const fill = async (w, id, hours = 5) => w.quota.record(await w.identity("openai", id), normalizeSubscriptionQuotaError({ provider: "openai", code: "subscription_sharing_usage_limit_exceeded", status: 429, resetAt: w.clock.at + hours * HOUR }, { observedAt: w.clock.at }));
+
+it("a job whose start failed on the credit keeps its place in line, gives its money back once and stands no further for a wait on the credit", async () => {
+	const { dueInLineMs } = await import("../src/run-history.mjs");
+	const w = await credited({ spent: 15 });
+	const failed = await w.start({ container: boom, attempts: 1 });
+	assert.equal(failed.end?.reason, "container-never-started");
+	assert.deepEqual(await w.view(), { spent: 15, reserved: 0, left: 5, closed: null });
+	const other = await w.counter().reserve(w.id, creditOf(w.credit), { hold: "the-other", micros: 3 * M });
+	assert.equal(other.ok, true);
+	const waited = await w.start({ container: ranFor(1), attemptsMade: 1 });
+	assert.deepEqual([waited.end?.name, waited.deferred.credit, waited.job.attemptsMade], ["DelayedError", "too-little-left", 1], "the wait costs no attempt");
+	assert.deepEqual([failed.job, waited.job].map(dueInLineMs), [NOW, NOW]);
+});
+
+/** What a fork of a run needs of its host, over the login parts of `credited`. */
+const forkOf = async (more = {}) => {
+	const { sessionKeyFor } = await import("../src/session-key.mjs");
+	const job = { kind: "github", repo: "org/repo", target: { type: "issue", number: 1 }, flow: "fix", provider: "openai", model: "gpt-6.1-sol", resume: true, trigger: { deliveryId: "d1", receivedAt: new Date(NOW).toISOString(), matched: { index: 0, type: "label", label: "pi" } } };
+	const sha = "a".repeat(40), fork = { id: "b".repeat(32), rootKey: sessionKeyFor(job), fromJob: "gh-original", fromEntry: "aabbccdd", position: "at", sourceDigest: "c".repeat(64) };
+	const source = { ok: true, point: { seq: 1 }, manifest: { sessionKey: fork.rootKey, baseSha: sha, piVersion: "1.2.0", venue: "local", host: "h" }, transcriptPath: "/private/transcript.jsonl" };
+	return {
+		data: { resume: true, fork, forkPolicy: "d".repeat(64), forkReserveMicros: 0, ...more },
+		deps: {
+			sessionsDir: "/sessions", hostName: "h", checkForkPolicy: async () => ({ ok: true }), baseHasExtensions: async () => false, resetTrustPaths: async () => {},
+			imagePreflight: async () => ({ ok: true, piVersion: "1.2.0", capabilities: ["exitAuth", "modelPolicy", "modelRoles", "modelFailover", "subscriptionAuth", "costCap"] }),
+			forkStore: { readPoint: async () => source, restorePoint: async () => ({ ok: true, written: 1 }), baseSourceUrl: () => "/private/base.git", primeBase: async () => ({ ok: true }), publish: () => ({ ok: true }) },
+			prepareWorkspace: async () => ({ workspace: "/w", jobDir: "/j", sha }), stageRecovered: async () => ({ hostDir: "/j/session", key: `${fork.rootKey}.${fork.id}`, resume: true }), promoteSession: () => ({ promoted: true }),
+		},
+	};
+};
+
+it("a fork is new work: on its own login's credit where that is for every automation, though its preview held nothing of a full plan's, and never by the mark or the payer of the run it copies", async () => {
+	const every = await credited({ usedBy: "every", run: { maxCostUsd: 3 } });
+	const out = await every.start({ ...(await forkOf()), container: ranFor(1) });
+	assert.deepEqual([out.end?.outcome, out.end?.reason, out.handed[0]?.planCredit], ["completed", undefined, every.id], JSON.stringify([out.end?.message, out.deferred, out.logs]));
+	assert.deepEqual([(await every.view()).spent, buildRecord(out.records.at(-1)).dollars], [1, null]);
+	const marked = await credited();
+	await marked.pin("gh-original", { openai: marked.id }, { payers: { openai: "credit" } });
+	const held = await marked.start({ ...(await forkOf()), container: ranFor(1) });
+	waitsFor(held, "not-marked", marked.id);
+	const room = await credited({ full: false, usedBy: "every", run: { maxCostUsd: 3 } });
+	await room.pin("gh-original", { openai: room.id }, { payers: { openai: "credit" } });
+	const plan = await room.start({ ...(await forkOf()), container: ranFor(1) });
+	assert.deepEqual([plan.end?.outcome, plan.logins, plan.handed[0]?.planCredit], ["completed", [[room.id]], undefined], JSON.stringify([plan.end?.message, plan.logs]));
+});
 
 it("two jobs at once with room for one: one container starts, the other waits with nothing of its own set aside", async () => {
 	const w = await credited({ usd: 4 });

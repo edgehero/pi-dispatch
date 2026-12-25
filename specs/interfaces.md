@@ -8626,7 +8626,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   (`trigger-run-set`, AMENDED 2026-12-10, #1293 PR 7), whose preview says the endpoints it adds on a line of its own.
 - **`run.planCredit` (every trigger kind but a watch rule, optional boolean, AMENDED 2026-12-25, #1606, `REQ-PLAN-CREDIT`)**: `true` lets this
   trigger's jobs go on with the credit that comes with their login's plan when the plan is full, where that credit is for marked
-  automations. Strictly boolean, and refused without the trigger's own positive `run.maxCostUsd` in the same `run`, as is a spelling folded the
+  automations. A chained child and a fork, which still name its trigger, are no work of the automation: they take only a credit for every one.
+  Strictly boolean, and refused without the trigger's own positive `run.maxCostUsd` in the same `run`, as is a spelling folded the
   same way. **Read by the worker, never carried**, as `run.quotaReserve` is, from its own triggers file and only when it decides. A forge job's row is
   the one whose digest it carries (`loginsRow`), never the index alone; every doubt is no. The row's digest leaves the
   field out, so marking an automation orphans no queued job. **No version**: an older loader drops it, and its job waits for the plan. **Not
@@ -21691,7 +21692,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   AMENDED 2026-12-24 (#1619): a job with `fork` carries no `modelSelection`, and of a pool its `models` are the one it runs on and the auxiliary ones; its trigger's pool is held by `forkPolicy` alone,
   and the check for a field that a job lost on its way (`makeCheckWaitSkew`, `trigger-skew`) does not count the pool as lost on a fork.
   A zero-rated preview becoming paid, or a current paid cap greater than the confirmed reservation, returns
-  `fork-reservation-changed` before minting rather than silently increasing the authorized spend. A trigger with
+  `fork-reservation-changed` before minting rather than silently increasing the authorized spend. A fork that goes on the credit of its login's
+  plan (AMENDED 2026-12-25, #1606) holds nothing in a dollar window and is not refused by it: its limit is the frozen ceiling. A trigger with
   `run.awaitInput: true` returns `fork-await-input-unsupported` before spend: parked replies do not yet preserve
   fork namespaces. Recovery of an already admitted managed fork instead restores that fork's own durable checkpoint;
   it does not reselect the original source entry. Recovery-attempt records remain unavailable as new fork sources.

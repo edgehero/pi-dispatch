@@ -15015,6 +15015,8 @@ says so in its own words.
   `payers`). A later attempt, a recovery, a run that goes on after an answer or an approval and a job that resumes a conversation stay on
   it. One held to a credit that only a person can open waits for seven days and ends as `plan-credit-closed`. A run on the credit whose
   tools ran is not started again after any limit. A container that is proven never to have started leaves the choice open again.
+- **A copy is not the automation's.** A chained child and a fork choose their logins and what pays anew, whatever their parent or source run was
+  paid with. The mark of the trigger they still name is not theirs, so only a credit for every automation pays for them.
 - **After the next logins.** With a list of next logins every plan with room goes first. Then the credit of the job's own login, then
   those of the list in its order. The credit is the paying login's.
 - **The key.** It is in the closed `.env` of the login's machine, read when an attempt starts, and is in that one container's environment

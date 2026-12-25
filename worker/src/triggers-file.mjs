@@ -1622,7 +1622,8 @@ export function makeFindLogins({ triggersPath, fs = nodeFs, log = () => {} } = {
 /**
  * Issue #1606: `(job) => boolean`, whether the job's automation says `run.planCredit: true` in this host's triggers file as it is now:
  * its runs may go on with the credit that comes with their login's plan. Every doubt answers false, which spends nothing: no file, one
- * that is not read or not one, a job that is no automation's own work (`NO_AUTOMATION_FIELDS`), a row that cannot be told from another.
+ * that is not read or not one, a job that is no automation's own work (`NO_AUTOMATION_FIELDS`) or a copy of its run (`LOCK_EXEMPT_FIELDS`:
+ * a chained child or a fork, which still names its trigger), a row that cannot be told from another.
  * A forge job's row is found by its digest where it has one (`loginsRowDigest`), so a mark is never read from a row that moved into its
  * place. Unlike `makeFindLogins` no older copy answers for a file that is broken: a mark a person took away may be what broke it.
  */
@@ -1631,7 +1632,7 @@ export function makeFindPlanCredit({ triggersPath, fs = nodeFs } = {}) {
 	return function findPlanCredit(job) {
 		try {
 			const identity = triggerIdentityOf(job);
-			if (identity === null || NO_AUTOMATION_FIELDS.some((key) => job?.[key] !== undefined)) return false;
+			if (identity === null || [...NO_AUTOMATION_FIELDS, ...LOCK_EXEMPT_FIELDS].some((key) => job?.[key] !== undefined)) return false;
 			const doc = docOf();
 			if (doc === null) return false;
 			const { entries } = doc;

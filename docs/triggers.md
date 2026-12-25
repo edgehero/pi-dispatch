@@ -1956,6 +1956,7 @@ for automations that say so, with a dollar limit of their own:
 
 - It is `true` or `false`. Without `maxCostUsd` in the same `run` the file is refused.
 - Every trigger type takes it but a watch rule.
+- It is for the automation's own runs. A chained run and a fork of a run use the credit only where it is set to `every`.
 - The worker reads it when the job starts, from its own triggers file, as it reads `quotaReserve`. Where the automation changed or is gone,
   the job waits for the plan.
 - No tool, chat or agent can set it.
