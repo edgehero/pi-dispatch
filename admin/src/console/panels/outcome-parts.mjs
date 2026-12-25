@@ -17,7 +17,7 @@ export const OUTCOME_STATES = Object.freeze({
   unavailable: ["fix", "Could not be read", "What the runs delivered could not be read now. No number is drawn, nor a zero. Reload to try again."],
   off: [null, "Not followed", "This console's own machine does not follow what its runs deliver, and nothing is kept from any other."],
   "not-started": [null, "Not followed yet", "A worker of this release starts it by itself, for the runs that end from then on. Nothing is read back for a run from before."],
-  withheld: [null, NO_REPOSITORY, "So this page has no number of one."],
+  withheld: [null, NO_REPOSITORY, "So a page narrowed to one has no numbers."],
 });
 
 // ---- a number ------------------------------------------------------------------------------------------------------------------

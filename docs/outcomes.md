@@ -38,9 +38,13 @@ model or forge, with the runs behind each number. A run's page says what it deli
 and Models each show their part. All count with one reader, so a number is the same on each.
 
 An operator and a viewer read the same numbers and rows. An agent token reads the numbers and the runs, and no repository or
-task on Outcomes.
+task on Outcomes, nor a number narrowed to a repository.
 
-A run that stopped to ask a person counts as neither completed nor completed with no change: it is not done yet.
+A run's project, automation, skill, model and cost are on the run's own record, which can be gone while what it delivered is kept.
+Such a run is "not recorded" in a split by one of those, and a number narrowed to one says that it is at least what it shows.
+
+A run that stopped to ask a person counts as neither completed nor completed with no change: it is not done yet. What it had
+changed stands on its page, after what it asks.
 
 ## When it looks
 

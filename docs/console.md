@@ -5895,10 +5895,10 @@ It draws what pi-dispatch [wrote down about each run](outcomes.md), and changes 
   sum; merged with no touch; completed with no change; and, of the merged ones, reverted, checks failed after the merge and
   stable. Each share says how many it is of. A number is a link to the runs behind it.
 - **What these numbers miss**: runs on a forge nobody follows yet (GitLab, Azure DevOps), left out of every number and share;
-  runs nobody followed and since when; records that were trimmed, lost or written by a newer release; a machine whose
-  `PI_OUTCOMES` is 0. While something may be missing a count reads "≥", and a zero reads "not known".
+  runs nobody followed and since when; runs whose own record is gone; records that were trimmed, lost or written by a newer
+  release; a machine whose `PI_OUTCOMES` is 0. While something may be missing a count reads "≥", and a zero reads "not known".
 - **Split** by project, repository, automation, skill, model or forge. A name narrows the whole page to it, and stands as a
-  chip that takes it off again.
+  chip that takes it off again. Runs whose own record is gone are "not recorded", a row with no link.
 - **The runs behind them**, 25 a page: the task, the run and how it ended, its pull request and how that ended, the checks at
   its head, the review, what followed the merge, and what it was paid.
 - **The week** and **What it learned**: tiles that name #1572 and #1327.
@@ -5906,7 +5906,7 @@ It draws what pi-dispatch [wrote down about each run](outcomes.md), and changes 
 Records that could not be read, following that has not started, following that is switched off, and nothing in these days are
 four sentences of their own, with no number under them. Where a machine's setting is off, an operator on a writable console
 gets the form that turns it on for that machine, with its preview. A viewer reads every number and row, and no form. An agent
-token reads the numbers and the runs, without the repositories and tasks. Spend and Models count with the same reader, so a
+token reads the numbers and the runs, without the repositories and tasks, and no number of one repository. Spend and Models count with the same reader, so a
 number is the same there.
 
 ## Zero touch
