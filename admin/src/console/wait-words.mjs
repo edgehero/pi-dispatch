@@ -309,7 +309,7 @@ function blockerOf(row, ctx) {
 	}
 	if (Array.isArray(row.models) && row.models.length > 0) return [t(modelsLead(row.strategy)), ...modelsParts(row.models)];
 	if (why === "scope-repo" || why === "scope-folder" || why === "scope-project" || (why === "chained" && typeof row.scope === "string")) {
-		if (typeof row.scope !== "string") return why === "scope-folder" ? [t("Its folder is busy with another run")] : null;
+		if (typeof row.scope !== "string") return null;
 		const limit = limitRowOf(row, ctx);
 		const ceiling = Number.isSafeInteger(row.limit) ? t(`, ${row.limit} at once`) : null;
 		// A page that did not read the limits (`ctx.limits` absent) says the kind, never "no longer in the file".
