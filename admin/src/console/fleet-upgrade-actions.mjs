@@ -6,10 +6,11 @@
 import { createHash } from "node:crypto";
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
-import { FLEET_UPGRADE_LIMITS, backProblem, goOn, leftImage, machinesFor, newFleetUpgrade, oldImages, pausesAgain, putBack } from "../fleet-upgrade.mjs";
-import { plural } from "./confirm-view.mjs";
+import { FLEET_UPGRADE_LIMITS, backProblem, goOn, leftImage, machinesFor, newFleetUpgrade, oldImages, pastConsole, pausesAgain, putBack } from "../fleet-upgrade.mjs";
+import { plural } from "../words.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 import { machineReasonWords } from "./machine-actions.mjs";
+import { pausedCloseLines } from "./paused-close.mjs";
 
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const byOf = (ctx) => (/^[a-z0-9][a-z0-9._-]{0,31}$/.test(ctx.session?.name ?? "") ? ctx.session.name : "console");
@@ -30,9 +31,9 @@ export function stoppedWords(record) {
     "put-back": "One machine was put back, so the others wait for you.",
     "pause-failed": "Not every queue could be paused, so no machine was touched.",
     "resume-failed": "Every machine is done, and not every queue could be resumed.",
-    "resumed-meanwhile": "Somebody resumed a queue before every job was done. Go on pauses the fleet again.",
+    "resumed-meanwhile": "Somebody resumed a queue before every job was done. Go on pauses everything again.",
     "units-by-hand": `${host} runs jobs on Podman. If its services are Quadlet units, run pi-dispatch service install --force there now, then go on.`,
-    "console-by-hand": `This console could not restart itself into ${record.to}. Restart it on ${host}, then go on.`,
+    "console-by-hand": `The console on ${host} could not restart itself into ${record.to}. Restart it there, then go on.`,
     "doctor-failed": `Doctor on ${host} fails on something it did not fail on before: ${(m?.found ?? []).join("; ")}. Its page says what settles it; go on takes it as it is.`,
     "doctor-silent": `No doctor result came back from ${host}. Go on leaves it at that.`,
     "timed-out": `${host} did not finish ${STEP_WORDS[m?.step] ?? "its step"} in time. Look at its page.`,
@@ -77,7 +78,7 @@ const start = {
     const list = body.hosts;
     if (typeof version !== "string" || !UPGRADE_VERSION_RE.test(version)) return refuse("the version is one exact release, such as 5.9.0; nothing was changed", 400);
     const only = list === undefined || list === "" ? null : String(list).split(",").map((n) => n.trim()).filter((n) => n !== "");
-    if (only !== null && (only.length === 0 || only.length > FLEET_UPGRADE_LIMITS.machines || !only.every((n) => NAME_RE.test(n)))) return refuse("hosts is a list of machine names; nothing was changed", 400);
+    if (only !== null && (only.length === 0 || only.length > FLEET_UPGRADE_LIMITS.machines || !only.every((n) => NAME_RE.test(n)))) return refuse("Tick at least one machine by its name. Nothing was changed.", 400);
     const got = await svc.read().catch(() => null);
     if (got === null) return refuse("Valkey did not answer, so nothing was started.", 503);
     if (got.unreadable) return refuse("A newer console keeps an upgrade of this fleet that this one cannot read. Use that console. Nothing was changed.");
@@ -101,7 +102,7 @@ const start = {
     const images = await Promise.all(take.map(async (m) => ({ m, got: await svc.planImage(m.name, version, byOf(ctx)).catch(() => null) })));
     const kept = images.filter(({ got: a }) => leftImage(a?.plan)).map(({ m, got: a }) => `${m.name} (${a.plan.setting.value})`);
     const untold = images.filter(({ got: a }) => !a?.plan).map(({ m }) => m.name);
-    const record = newFleetUpgrade({ to: version, by: byOf(ctx), at: nowOf(ctx), pausedBefore: queues.filter((q) => q.paused).map((q) => q.queue), machines: answers.map(({ m, got: a }) => ({ ...m, stores: a.plan.stores ?? null })) });
+    const record = newFleetUpgrade({ to: version, by: byOf(ctx), at: nowOf(ctx), pausedBefore: queues.filter((q) => q.paused).map((q) => q.queue), machines: answers.map(({ m, got: a }) => ({ ...m, console: a.plan.console === true, stores: a.plan.stores ?? null })) });
     const active = queues.reduce((n, q) => n + q.active, 0);
     const consoles = answers.filter(({ m, got: a }) => a.plan.console === true && !m.own).map(({ m }) => m.name);
     const receivers = answers.filter(({ got: a }) => a.plan.receiver === "not-ours").map(({ m }) => m.name);
@@ -110,6 +111,7 @@ const start = {
       `Upgrade ${plural(take.length, "machine")} to ${version}`,
       `It pauses every queue first and waits for the ${active === 0 ? "running jobs, of which there are none now" : `${plural(active, "job")} that ${active === 1 ? "runs" : "run"} now`}. Webhooks still come in and wait.`,
       `Then one machine at a time: ${record.machines.map((m) => `${m.name} (${m.from})`).join(", ")}. Each gets its job image, its packages, a restart of its receiver and worker, and a doctor run.`,
+      ...pausedCloseLines(take.map((m) => rows.find((h) => h.name === m.name) ?? null), "on them"),
       ...(record.machines.some((m) => m.own) ? [`${self} goes last, since this console runs there: it restarts itself and goes on where it was. Open pages reconnect.`] : [`This console stays on ${svc.version}: upgrade the machine it runs on too.`]),
       ...(kept.length > 0 ? [`Not the job image of ${kept.join(", ")}: ${kept.length === 1 ? "that is" : "those are"} your own, or nothing proves ${kept.length === 1 ? "it is" : "they are"} the official one. Jobs there go on in the image they have, and the end names what to do.`] : []),
       ...(untold.length > 0 ? [`Whether ${untold.join(", ")} ${untold.length === 1 ? "runs" : "run"} the official job image could not be told now; the end says it.`] : []),
@@ -179,6 +181,26 @@ export function onWords(record) {
   if (left[0]?.back) return [`It goes on putting ${left[0].name} back to ${left[0].from}, from this console. Nothing else is touched meanwhile.`];
   return [`It goes on to ${record.to} with ${left.map((m) => m.name).join(", ") || "resuming the queues"}, from this console.`, "At the end the queues run again, and jobs that waited start and spend."];
 }
+/** The consoles that `self`'s console leaves to a person when it goes on with `record`: a console restarts only itself. */
+const consolesLeft = (record, self) => {
+  const left = record.machines.filter((m) => m.state !== "done");
+  // One that is past its console step restarted, or has a note that says it did not; and Go on takes one that could not as restarted by hand.
+  const over = (m) => (pastConsole(m) ? !m.notes.includes("console-by-hand") : m.step === "console" && record.reason === "console-by-hand");
+  return (left[0]?.back ? [] : left).filter((m) => m.name !== self && (m.console || m.own) && !over(m)).map((m) => m.name);
+};
+/**
+ * The machines whose worker this record still stops, as registry rows, null for one that was not read. A machine that runs the release
+ * it goes to is not stopped again, but for the late restart after an image it could only take on the new release.
+ */
+function stillStops(record, rows) {
+  const left = record.machines.filter((m) => m.state !== "done");
+  return (left[0]?.back ? left.slice(0, 1) : left).flatMap((m) => {
+    if (m.state !== "waiting" && !["image", "worker", "late-image", "late-restart"].includes(m.step)) return [];
+    const row = rows?.find((h) => h.name === m.name) ?? null;
+    const there = row !== null && row.version === (m.back ? m.from : record.to);
+    return there && !(m.lateImage && !m.back) ? [] : [{ name: m.name, row }];
+  });
+}
 const go = change("fleet-upgrade-go-on", async (r, _host, ctx, got) => {
   if (["done", "ended"].includes(r.state)) return { refusal: "It is over, so there is nothing to go on with. Start an upgrade again for the machines that are left. Nothing was changed." };
   if (r.state !== "stopped" && !got.stranded) return { refusal: "It does not stand still, so there is nothing to go on with. Nothing was changed." };
@@ -186,9 +208,11 @@ const go = change("fleet-upgrade-go-on", async (r, _host, ctx, got) => {
   const queues = pauses ? await ctx.a.fleetUpgrade.counts() : [];
   if (queues === null) return { refusal: "The queues could not be read just now, so nothing was changed. Try again.", status: 503 };
   const paused = queues.filter((q) => q.paused).map((q) => q.queue);
+  const stops = stillStops(r, await ctx.a.fleetUpgrade.rows().catch(() => null));
+  const consoles = consolesLeft(r, ctx.a.fleetUpgrade.self());
   return {
   next: (record) => (got.stranded ? record : goOn(record, pauses ? { paused } : {})), danger: false,
-  summary: ["Go on with the fleet upgrade", ...(got.stranded ? [waitingWords(got), `${r.by} began it. Go on only if you know of it: this console then does the rest.`] : [`Why it stands still: ${stoppedWords(r)}`]), ...(pauses ? [`It pauses every queue again first and waits for the jobs that run now${paused.length > 0 ? `; ${paused.join(", ")}, paused now, ${paused.length === 1 ? "stays" : "stay"} paused at the end` : ""}.`] : []), ...onWords(r)],
+  summary: ["Go on with the fleet upgrade", ...(got.stranded ? [waitingWords(got), `${r.by} began it. Go on only if you know of it: this console then does the rest.`] : [`Why it stands still: ${stoppedWords(r)}`]), ...(pauses ? [`It pauses every queue again first and waits for the jobs that run now${paused.length > 0 ? `; ${paused.join(", ")}, paused now, ${paused.length === 1 ? "stays" : "stay"} paused at the end` : ""}.`] : []), ...onWords(r), ...(consoles.length > 0 ? [`Restart the console on ${consoles.join(", ")} yourself afterwards.`] : []), ...pausedCloseLines(stops.map((s) => s.row), `on ${stops.map((s) => s.name).join(", ")}`)],
   };
 });
 const end = change("fleet-upgrade-end", async (r, _host, ctx) => {
@@ -226,9 +250,10 @@ const back = change("fleet-upgrade-back", async (r, host, ctx) => {
     next: (record) => putBack(record, host),
     summary: [
       `Put ${host} back to ${m.from}`,
-      `It gets the job image of ${m.from}, then exactly the packages the upgrade replaced, a restart, and a doctor run. Nothing else is touched meanwhile.`,
+      `It gets the job image of ${m.from} (an image of your own stays as it is), then exactly the packages the upgrade replaced, a restart, and a doctor run. Nothing else is touched meanwhile.`,
+      ...(row.version === m.from ? [] : pausedCloseLines([row], "there")),
       ...(older.length > 0 ? [`${older.join(", ")} ${older.length === 1 ? "stays" : "stay"} on ${r.to}. A job queued there with something new waits until ${host} is upgraded again, or another machine takes it.`] : []),
-      ...(m.own ? ["This console runs there and goes on with its newer code until you restart it. End this upgrade first: the older console does not know it."] : []),
+      ...(m.own || m.console ? [`${svc.self() === host ? "This console runs there and" : `The console on ${host}`} goes on with its newer code until you restart it. End this upgrade first: the older console does not know it.`] : []),
       r.resumedAt === null ? "The queues stay paused, and the upgrade stands still again after it." : "Jobs on the other machines go on.",
     ],
   };
@@ -308,7 +333,7 @@ export const FLEET_UPGRADE_WRITE_RULES = Object.freeze({
   "fleet-upgrade-start": rule(["version", "hosts"], true, "Stop it on Fleet, then put a machine back to the release it had", "Upgrade the fleet", (out) => `Started the fleet upgrade to ${out.payload?.record?.to ?? "that release"}; Fleet shows each step`),
   "fleet-upgrade-stop": rule([], false, "Go on with it", "Stop it", () => "Stopped the fleet upgrade. The queues are still paused", () => ({ action: "fleet-upgrade-go-on", body: {} })),
   "fleet-upgrade-go-on": rule([], false, "Stop it", "Go on", () => "The fleet upgrade goes on", () => ({ action: "fleet-upgrade-stop", body: {} })),
-  "fleet-upgrade-end": rule([], false, "Pause the fleet again, then start the upgrade anew: machines that are done are left out.", "End it and resume", () => "Ended the fleet upgrade; the queues run again"),
+  "fleet-upgrade-end": rule([], false, "Pause everything again, then start the upgrade anew: machines that are done are left out.", "End it and resume", () => "Ended the fleet upgrade; the queues run again"),
   "fleet-upgrade-rerun": rule([], false, "Cancel a run on its own page before it starts", "Run them again", (_out, _body, { done, count }) => (done === count ? `Queued ${plural(count, "run")} again` : `Queued ${done} of ${count} runs again`)),
   "fleet-upgrade-back": rule(["host"], true, "Upgrade the machine again from its page.", "Put it back", (out) => `${out.target} is going back to the release it had; Fleet shows each step`),
 });

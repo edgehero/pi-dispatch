@@ -27,6 +27,11 @@ test("an owner's publication wins over other-host copies and is shown only once"
 test("unpublished, corrupt and owner-absent status never claims a complete empty configuration", async () => {
 	assert.equal((await readSubscriptionStatus({ get: async () => null }, ["host1"])).partial, true);
 	assert.equal((await readSubscriptionStatus({ get: async () => "{" }, ["host1"])).partial, true);
+	// Issue #1361: a host that published nothing is no failure, and one whose status is damaged is.
+	for (const [value, missing, silent] of [[null, false, true], ["{", true, false]]) {
+		const said = await readSubscriptionStatus({ get: async () => value }, ["host1"]);
+		assert.deepEqual([said.missing, said.silent], [missing, silent], String(value));
+	}
 	const result = await readSubscriptionStatus({ get: async () => JSON.stringify({ state: "ready", connections: [{ id: "claude", ownerHost: "owner", state: "connected" }] }) }, ["peer"]);
 	assert.equal(result.partial, true);
 	assert.equal(result.connections[0].state, "other-host");

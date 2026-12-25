@@ -14,6 +14,7 @@ import { resolveModelRoles } from "@edgehero/pi-dispatch/model-roles";
 import { parseScopedLimits } from "@edgehero/pi-dispatch/scoped-limits";
 import { dollarWindowSpecs } from "../../src/dollar-windows.mjs";
 import { readModelsView } from "../../src/models-view.mjs";
+import { readModelChecks } from "../../src/model-checks-file.mjs";
 import { createModelRoleActions } from "../../src/model-role-plans.mjs";
 import * as cookies from "../../src/console/sessions.mjs";
 import { makeConfirmTickets } from "../../src/console/confirm.mjs";
@@ -21,6 +22,7 @@ import { makeLoginLimiter } from "../../src/console/guards.mjs";
 import { createConsoleServer } from "../../src/console/server.mjs";
 import * as pages from "../../src/console/pages.mjs";
 import * as rm from "../../src/read-model.mjs";
+import * as plans from "../../src/write-plans.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 
 export const MODELS_BROWSER_TOKENS = Object.freeze({ operator: `pdc_${"o".repeat(43)}`, viewer: `pdc_${"v".repeat(43)}`, agent: `pdc_${"a".repeat(43)}` });
@@ -53,7 +55,7 @@ export async function startModelsBrowserFixture(dir, { url = process.env.VALKEY_
     writeFileSync(paths.settingsFile, '{"maxCostUsd":"1","provider":"anthropic","model":"claude-sonnet-5-5"}');
     const limitDoc = { version: 2, limits: empty ? [] : [{ scope: `model:${MODEL_REFS.primary}`, weekUsd: "80" }] };
     writeFileSync(paths.scopedLimitsPath, JSON.stringify(limitDoc));
-    const env = { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5", PI_MAX_COST_USD: "1", PI_GLOBAL_PI_DIR: paths.globalPiDir };
+    const env = { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5", PI_MAX_COST_USD: "1", PI_GLOBAL_PI_DIR: paths.globalPiDir, PI_LOGS_DIR: paths.logsDir };
     const records = new Map();
     const record = (jobId, model, cost, turns, total, extra = {}) => {
       const slash = model.indexOf("/");
@@ -87,9 +89,9 @@ export async function startModelsBrowserFixture(dir, { url = process.env.VALKEY_
       runById: async id => records.has(id) ? { source: "local", record: records.get(id) } : { missing: true },
       async dispose() {},
     };
-    const modelsView = async snapshot => {
+    const modelsView = async (snapshot, { comparisonDays = null } = {}) => {
       if (state.unavailable) throw Error("synthetic model observation failure");
-      const view = await readModelsView({ paths, env, deploymentDir: dir, now, snapshot, fleet, redis });
+      const view = await readModelsView({ paths, env, deploymentDir: dir, now, snapshot, fleet, redis, comparisonDays });
       return state.partial ? { ...view, partial: true } : view;
     };
     const modelRoles = createModelRoleActions({ paths, env, now, canarySample: async tuple => (await modelsView()).canaries.find(sample => sample.role === tuple.role && sample.candidate === tuple.candidate && sample.flow === tuple.flow) ?? null });
@@ -98,8 +100,8 @@ export async function startModelsBrowserFixture(dir, { url = process.env.VALKEY_
     const sessions = cookies.makeSessionStore({ now });
     const audit = makeConsoleAudit({ logsDir: paths.logsDir, now });
     const connections = async snapshot => readConnections({ paths, env, deploymentDir: dir, now: now(), snapshot, redis, reads: { environment: () => ({ env: {} }), allowlist: () => [], endpoints: () => [] } });
-    const pageDeps = { now, fleet, modelsView, connections, env };
-    server = createConsoleServer({ config, now, sessions, cookies, tickets: makeConfirmTickets({ now }), limiter: makeLoginLimiter({ now }), audit, readTokens: () => ({ file: tokens }), findToken, pageDeps, actionDeps: { modelRoles, rm, paths, fleet, env }, log: () => {} });
+    const pageDeps = { now, fleet, modelsView, connections, env, modelChecks: () => readModelChecks({ dir }) };
+    server = createConsoleServer({ config, now, sessions, cookies, tickets: makeConfirmTickets({ now }), limiter: makeLoginLimiter({ now }), audit, readTokens: () => ({ file: tokens }), findToken, pageDeps, actionDeps: { modelRoles, rm, plans, paths, fleet, env }, log: () => {} });
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     return { server, origin: `http://127.0.0.1:${server.address().port}`, paths, redis, state, records, tokens, modelsView,
       document: () => JSON.parse(readFileSync(paths.triggersPath, "utf8")), saveDocument: save,

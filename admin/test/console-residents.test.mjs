@@ -9,7 +9,7 @@ import { RESIDENTS_FILE, RESIDENTS_READ } from "./helpers/residents-goldens.mjs"
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
 import { stateOf } from "../src/console/live.mjs";
-import { capacityMemory } from "../src/console/panels/capacity-pulse.mjs";
+import { capacityTop } from "../src/console/panels/capacity-pulse.mjs";
 import { OVERVIEW_RESIDENTS_MAX, OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, RESIDENT_REFUSAL_FIX, RESIDENT_STATE_MEANING, crashLoopText, overviewResidentOrder, overviewResidentsView, residentGroups, residentNeeds, residentsList, residentsNeeds, residentsStates, residentsSummary } from "../src/console/panels/residents.mjs";
 import { SEGMENTS_HELP_TEXT, modelsLine, residentGetsCard, residentHeadEnd, residentItsPage, residentKeptPages, residentMoreCard, residentNeedsYou, residentSegmentsCard, residentSpend, residentStatusLine } from "../src/console/panels/resident-page.mjs";
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
@@ -301,7 +301,7 @@ test("not known is never none: an unread lease, pause, segment, spend or reserva
   assert.match(none, /could not be read/);
   assert.doesNotMatch(none, /\$0\.00|0 GiB/);
   // A registry whose rows publish no reservation: not said, never 0 GiB; one that says none reserves: nothing.
-  assert.match(textOf(residentsSummary(viewOf(part, { snapshot: { hostBudgets: [{ name: "build3", budgetMemMiB: "8192" }] } }))), /what they reserve not said: no host's worker publishes it/);
+  assert.match(textOf(residentsSummary(viewOf(part, { snapshot: { hostBudgets: [{ name: "build3", budgetMemMiB: "8192" }] } }))), /what they reserve not said: no machine's worker publishes it/);
   assert.match(textOf(residentsSummary(viewOf(part, { snapshot: { hostBudgets: [{ name: "build3", residentMemMiB: "0", residentCpuCenti: "0", residentCount: "0" }] } }))), /nothing reserved now/);
   // Valkey answered, no status, closed segments: no word from its worker, never not started.
   const quiet = await readResidentsView({ triggersPath, redis: {}, now: NOW, read: async (_r, names) => ({ residents: names.map((name) => ({ name, paused: null, status: null, lease: null, segments: name === "triage" ? RESIDENTS_READ.residents[0].segments : [] })), unreadable: null }) });
@@ -590,7 +590,7 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
   const op = look("operator");
   assert.match(op, /<b class="code">triage<\/b> runs with its egress grant lost since <time datetime="2026-10-08T15:36:00.000Z" data-time="clock">2026-10-08 15:36 UTC<\/time>: the proxy could not be connected to its network again, so it reaches no host until a check writes its grant again; its container keeps running <span class="code">connect<\/span>/);
   assert.match(op, /<b class="code">triage<\/b> runs with its egress grant unconfirmed since <time datetime="2026-10-08T15:37:38.000Z" data-time="clock">2026-10-08 15:37 UTC<\/time>: its egress check could not inspect the proxy \(removed, or its runtime not answering\), so no check can confirm or restore its grant until one inspects the proxy again; its container keeps running<\/p>/);
-  assert.match(op, /<b class="code">labeler<\/b> is held under the worker name build3, which two workers carry, and the one without its lease starts nothing: give each host its own PI_WORKER_NAME<\/p>/);
+  assert.match(op, /<b class="code">labeler<\/b> is held under the worker name build3, which two workers carry, and the one without its lease starts nothing: give each machine its own PI_WORKER_NAME<\/p>/);
   assert.ok(op.indexOf("egress grant lost") < op.indexOf("egress grant unconfirmed") && op.indexOf("egress grant unconfirmed") < op.indexOf("two workers carry"), "in the order the card states");
   assert.ok(op.indexOf("two workers carry") < op.indexOf("spent its $4.00 day hold"), "the spent hold last");
   assert.equal((op.match(/<span class="code">hold-spent<\/span>/g) ?? []).length, 1, "the status's reason beside the spent hold alone");
@@ -600,7 +600,7 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
     assert.match(words, /runs with its egress grant lost since .*: its proxy is off its network, so it reaches no host until a check writes its grant again; its container keeps running<\/p>/, role);
     assert.doesNotMatch(words, /connect|could not be connected/, `${role}: no cause`);
     assert.match(words, /egress grant unconfirmed since/, role);
-    assert.match(words, /give each host its own PI_WORKER_NAME/, role);
+    assert.match(words, /give each machine its own PI_WORKER_NAME/, role);
   }
   assert.match(look("viewer").replace(/<[^>]+>/g, ""), /crash loops first, then refusals, exits 2, egress lost or unconfirmed, shared worker names, questions and holds spent/);
   const stayedLook = String(residentsNeeds({ role: "viewer", now: NOW, data: { snapshot: { residents: stayed, parked: [] } } }));
@@ -611,7 +611,7 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
     const page = String((await renderPage("overview", { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: view } } })).html);
     assert.match(page, /<b class="ny__t">triage resident with its egress grant lost: it reaches no host<\/b>[^]*?href="\/automation\/residents\/triage"><svg[^]*?<\/svg>Open its page<\/a>/, role);
     assert.match(page, /<b class="ny__t">triage resident whose egress grant no check can confirm: its proxy could not be inspected<\/b>[^]*?href="\/automation\/residents\/triage"><svg[^]*?<\/svg>Open its page<\/a>/, role);
-    assert.match(page, /<b class="ny__t">labeler resident on a worker name two workers carry: give each host its own PI_WORKER_NAME<\/b>[^]*?href="\/automation\/residents\/labeler"><svg[^]*?<\/svg>Open its page<\/a>/, role);
+    assert.match(page, /<b class="ny__t">labeler resident on a worker name two workers carry: give each machine its own PI_WORKER_NAME<\/b>[^]*?href="\/automation\/residents\/labeler"><svg[^]*?<\/svg>Open its page<\/a>/, role);
     assert.match(page.replace(/<[^>]+>/g, " "), /\b3\s+to fix\b/, role);
   }
   const stayedPage = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: stayed } } })).html);
@@ -619,21 +619,21 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
   // A crash loop's stored pause offers Resume on its own row, never on the twin row beside it.
   const loopPage = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: looping } } })).html);
   assert.match(loopPage, /<b class="ny__t">labeler resident in a crash loop<\/b>[^]*?data-action="resident-resume"[^]*?value="labeler"><button class="btn btn--sm" type="submit"><svg[^]*?<\/svg>Resume<\/button>/);
-  assert.match(loopPage, /<b class="ny__t">labeler resident on a worker name two workers carry: give each host its own PI_WORKER_NAME<\/b>[^]*?href="\/automation\/residents\/labeler"><svg[^]*?<\/svg>Open its page<\/a>/);
+  assert.match(loopPage, /<b class="ny__t">labeler resident on a worker name two workers carry: give each machine its own PI_WORKER_NAME<\/b>[^]*?href="\/automation\/residents\/labeler"><svg[^]*?<\/svg>Open its page<\/a>/);
 });
 
 test("Spend's Capacity: residents' share of memory, from the registry rows the capacity view itself reads; nothing said where none reserves (#1136)", async () => {
   const draw = async (rows, incomplete = null) => {
-    const reads = { capacity: async () => ({ fleet: { promisedMemPerMille: 500, busiestHourMs: NOW }, hosts: [] }), hosts: async () => ({ hosts: rows, ...(incomplete ? { incomplete } : {}) }) };
+    const reads = { capacity: async () => ({ window: { fromMs: NOW - 24 * 3_600_000, toMs: NOW, bucketMs: 3_600_000 }, fleet: { promisedMemPerMille: 500, busiestHourMs: NOW }, hosts: [] }), hosts: async () => ({ hosts: rows, ...(incomplete ? { incomplete } : {}) }) };
     const pricing = { listPricedModels: () => [], getPricedModel: () => null, isZeroRated: () => false, reprice: () => ({ usd: 0 }), piAiVersion: () => "fixture" };
     const insights = await assembleInsightsView({ valkeyUrl: "redis://fixture.invalid/0", logsDir: "/nowhere" }, "24h", { view: "capacity", pricing, nowMs: NOW, reads });
-    return String(capacityMemory({ data: { insights } })).replace(/<[^>]+>/g, "");
+    return String(capacityTop({ query: {}, data: { insights } })).replace(/<[^>]+>/g, "");
   };
-  assert.match(await draw([{ name: "build3", budgetMemMiB: "6656", residentMemMiB: "1536", residentCpuCenti: "75", residentCount: "2" }, { name: "mini1", budgetMemMiB: "8192", residentMemMiB: "0", residentCpuCenti: "0", residentCount: "0" }]), /Residents: 2 reserve 1\.5 GiB, 18\.8% of the memory on its host, taken off the budget before any job is admitted\./);
-  assert.match(await draw([{ name: "build3", budgetMemMiB: "6656", residentMemMiB: "1536", residentCount: "2" }], "1 of 3 hosts"), /; of the hosts read\./);
+  assert.match(await draw([{ name: "build3", budgetMemMiB: "6656", residentMemMiB: "1536", residentCpuCenti: "75", residentCount: "2" }, { name: "mini1", budgetMemMiB: "8192", residentMemMiB: "0", residentCpuCenti: "0", residentCount: "0" }]), /2 always-on automations reserve 1\.5 GiB, 18\.8% of the memory on its machine, before any job is admitted\./);
+  assert.match(await draw([{ name: "build3", budgetMemMiB: "6656", residentMemMiB: "1536", residentCount: "2" }], "1 of 3 hosts"), /before any job is admitted; of the machines read\./);
   // One resident reserves, in the singular; a host whose memory budget is off gives no share to take it of.
-  assert.match(await draw([{ name: "mini2", budgetMemMiB: "off", residentMemMiB: "1024", residentCount: "1" }]), /Residents: 1 reserves 1 GiB, taken off the budget before any job is admitted\./);
-  assert.doesNotMatch(await draw([{ name: "mini1", budgetMemMiB: "8192", residentMemMiB: "0", residentCount: "0" }, { name: "mini2", budgetMemMiB: "8192" }]), /Residents/, "none reserved, or none published: nothing said");
+  assert.match(await draw([{ name: "mini2", budgetMemMiB: "off", residentMemMiB: "1024", residentCount: "1" }]), /1 always-on automation reserves 1 GiB, before any job is admitted\./);
+  assert.doesNotMatch(await draw([{ name: "mini1", budgetMemMiB: "8192", residentMemMiB: "0", residentCount: "0" }, { name: "mini2", budgetMemMiB: "8192" }]), /always-on/, "none reserved, or none published: nothing said");
 });
 
 // ---- the two tools, over the worker's own pause hash ---------------------------------------------------------------------
@@ -910,7 +910,7 @@ test("issue #1167: a refusal names what to fix: one sentence per reason the work
   for (const [code, fix] of said) assert.equal(RESIDENT_REFUSAL_FIX[code], fix, code);
   // An operator reads it beside the code, a viewer the sentence that says an operator has it.
   const card = (role) => textOf(residentsList({ role, now: NOW, query: { name: "triage" }, data: { snapshot: { residents: { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "none", restart: { maxRestarts: 5, withinMinutes: 10 } }, status: { state: "refused", reason: "host-budget", at: new Date(NOW).toISOString(), restarts: 0 }, paused: null, lease: null, segments: [] }] } } } }));
-  assert.match(card("operator"), /Refused \(host-budget\)\. Free room on this host: one job of the default size must still fit beside it\. Its worker tries again on its own\./);
+  assert.match(card("operator"), /Refused \(host-budget\)\. Free room on this machine: one job of the default size must still fit beside it\. Its worker tries again on its own\./);
   assert.doesNotMatch(card("viewer"), /host-budget|Free room/);
   assert.match(card("viewer"), /What to fix is for operators\./);
   assert.equal(RESIDENT_STATE_MEANING.refused[1], "Fix what its card says to fix: the next try starts it", "its one action names what a person does");

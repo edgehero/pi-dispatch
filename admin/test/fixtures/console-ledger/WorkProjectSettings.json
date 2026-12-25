@@ -1,7 +1,7 @@
 {
   "card": "WorkProjectSettings",
   "pr": 1309,
-  "words": "0ee7ef697c8e1df33c5e719edace0246812dab9ee0c176a9f5d6ab24457abb92",
+  "words": "600e5554507552742a2b2c88995e418eb11b765a933326f3bd7e5b376655bfaa",
   "elements": [
     {"el":"p-wps-defaults","kind":"panel","status":"new","as":"p-proj-defaults","source":"admin/src/console/panels/project.mjs#projectDefaults","golden":["project.operator","project.viewer","panels/project-opted-out.operator"],"shows":"Defaults this project opts out of","reason":"built on today's project settings, in that page's card"},
     {"el":"Defaults this project opts out of: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off","kind":"readme","status":"new","panel":"p-proj-defaults","source":"admin/src/console/panels/project.mjs#PROJECT_DEFAULTS_WORDS","holds":"a few rounds a task","golden":["panels/project-opted-out.operator"],"shows":["Follow-ups","pi fixes its own failed checks and conflicts, a few rounds a task","aria-checked=\"false\""],"reason":"follow-ups alone: the relay (#1311), Draft a fix (#1314), the snapshot (#1329) and merging back to shadow (#1315) are no setting yet, and each adds its row when it is built"},
@@ -46,7 +46,8 @@
     {"el":"Never decided by a council: the floor","kind":"readme","status":"new","panel":"p-proj-council","source":"admin/src/console/panels/council-settings.mjs#projectCouncil","golden":["panels/project-council-shadow.operator"],"shows":["Never decided by a council","the floor"]},
     {"el":"No council yet: one line, and the same form folded under it, with three roles to start from","kind":"readme","status":"new","panel":"p-proj-council","source":"admin/src/council-settings-view.mjs#COUNCIL_FIRST_MEMBERS","golden":["panels/project-council-none.operator"],"shows":["No council.","Give it a council","what could go wrong, and what cannot be undone"]},
     {"el":"A viewer reads the mode, the mandate and the record's counts, and no notes, words or form","kind":"readme","status":"new","panel":"p-proj-council","source":"admin/src/console/panels/council-settings.mjs#projectCouncil","golden":["panels/project-council-shadow.viewer"],"shows":["Shadow","8 of 9"]},
-    {"el":"Network (#1416)","kind":"readme","status":"illustrative","reason":"#1416's"},
+    {"el":"Network (#1416): what it allows and blocks beyond everyone's list, and what was refused in 7 days; Change opens its list on Fleet > Network","kind":"readme","status":"new","panel":"p-wps-network","source":"admin/src/console/panels/network-parts.mjs#projectNetwork","golden":["panels/project-network.operator","panels/project-network-read-only.operator"],"shows":["hooks.slack.com","9 requests to 1 host"]},
+    {"el":"Network for a viewer, and where its file was not read","kind":"state","status":"new","panel":"p-wps-network","source":"admin/src/console/panels/network-parts.mjs#projectNetwork","golden":["panels/project-network-unread.operator","panels/project-network.viewer"],"shows":["<h2>Network</h2>"]},
     {"el":"Health targets (#1316)","kind":"readme","status":"illustrative","reason":"#1316's"},
     {"el":"Job size, What its runs load, Members, Share of the budget, Limits, Secrets and Delete","kind":"readme","status":"illustrative","reason":"today's page has each (the ProjectDetail and ProjectLoads ledgers); #1363 redraws them"},
     {"el":"Council settings, from projects.json","kind":"provides","status":"new","source":"admin/src/council-settings-view.mjs#councilSettingsView"},

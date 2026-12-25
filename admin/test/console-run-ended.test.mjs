@@ -372,7 +372,7 @@ test("a run refused before its container offers nothing of one: no workspace, no
   assert.equal(rowOf(panels["p-wr-outcome"], "First pass"), null);
   // One that did start has all three.
   const ran = await endedPanels();
-  assert.match(rowOf(ran["p-wr-outcome"], "Change"), /not recorded yet: waits for #1308/);
+  assert.match(rowOf(ran["p-wr-outcome"], "Change"), /^pushed, its head is 3f2a1c9$/);
   assert.match(wordsOf(ran["p-workspace"]), /Open in Terminal[^]*pi-dispatch sandbox/);
   assert.match(wordsOf(ran["p-wr-did"]), /pi-dispatch chat/);
   assert.match(ran["p-wr-could"], /reopens a retained workspace/);

@@ -10,7 +10,7 @@
  *            fenced code block (a line of three backticks, an optional language word, the lines, a line of three
  *            backticks);
  *   inline   bold (`**...**`), inline code (one backtick each side) and a link whose address is a console path
- *            (`[words](/runs?id=...)`: one `/` and no second, no backslash, no scheme, no space or control character).
+ *            (`[words](/run?id=...)`: one `/` and no second, no backslash, no scheme, no space or control character).
  * Everything else stays text, as written: a heading's `#`, a quote's `>`, an image, raw HTML, a link to anywhere but a
  * console path (`javascript:`, `//host`, `https://...`), a marker that is not closed, and bold inside bold.
  *

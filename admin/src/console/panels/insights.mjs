@@ -1,8 +1,9 @@
 /**
- * The spend screen's panels (the window picker, the insights and the what-if), split out of `../panels.mjs` (issue
- * #737), which re-exports what this module exports. The rules every panel keeps (one pure, deterministic renderer per
- * region, every value through `html`, the role and run-text rule, the action controls and the PATHS rule) are stated
- * once, in `../panels.mjs`'s header.
+ * What Spend's pages share of the old spend screen, split out of `../panels.mjs` (issue #737), which re-exports what
+ * this module exports: the ranges, who may see full paths and a skill's name. `insightsBody` and `graphNodesHtml` stand on
+ * no page any more; they are the frame the tests and `.github/scripts/label-fit-check.mjs` draw the shared renderers
+ * and the map's scene in. The rules every panel keeps (one pure, deterministic renderer per region, every value through
+ * `html`, the role and run-text rule, the action controls and the PATHS rule) are stated once, in `../panels.mjs`'s header.
  */
 import { bannersHtml, buildGraphScene } from "../../graph-html.mjs";
 import {
@@ -30,17 +31,15 @@ import {
   topologySectionHtml,
   topologySpend,
 } from "../../insights-html.mjs";
-import { renderWhatIf } from "../../render.mjs";
-import { OUTCOME_WORD_OF, SPEND_TITLE } from "../../words.mjs";
+import { OUTCOME_WORD_OF } from "../../words.mjs";
 import { html, trustedRenderer } from "../html.mjs";
-import { titled } from "./common.mjs";
-import { hrefOf } from "../addresses.mjs";
 
 // ---- insights --------------------------------------------------------------------------------------------------------
 
 /** The spend window's choices, in the order the picker shows them, and the one a bare `/spend` shows. */
-export const INSIGHTS_RANGES = Object.freeze(["7d", "30d", "mtd"]);
-export const INSIGHTS_DEFAULT_RANGE = "30d";
+/** Issue #1361: a day and 90 days beside the three; the tools' own windows (`COSTS_WINDOWS`) stay the three. */
+export const INSIGHTS_RANGES = Object.freeze(["24h", "7d", "30d", "90d", "mtd"]);
+export const INSIGHTS_DEFAULT_RANGE = "7d";
 
 /**
  * Whether this view draws full local folder paths: `?paths=full`, and the OPERATOR role. A viewer always gets
@@ -50,25 +49,6 @@ export const INSIGHTS_DEFAULT_RANGE = "30d";
  */
 export function insightsFullPaths(view) {
   return view?.role === "operator" && view?.query?.paths === "full";
-}
-
-/** An `/spend` link for this view's query with `over` laid on it (a null value drops the key). */
-function insightsHref(view, over) {
-  const q = view?.query ?? {};
-  const merged = { range: q.range ?? INSIGHTS_DEFAULT_RANGE, whatif: q.whatif ?? null, flow: q.flow ?? null, paths: q.paths ?? null, ...over };
-  const p = new URLSearchParams();
-  for (const k of ["range", "whatif", "flow", "paths"]) if (merged[k] !== null && merged[k] !== undefined) p.set(k, merged[k]);
-  return `${hrefOf("insights")}?${p}`;
-}
-
-export function insightsRange(view) {
-  const cur = view.query?.range ?? INSIGHTS_DEFAULT_RANGE;
-  const ranges = html`<ul class="range">${INSIGHTS_RANGES.map((r) => html`<li><a href="${insightsHref(view, { range: r })}"${r === cur ? html` aria-current="page"` : null}>${insightsWindowLabel(r)}</a></li>`)}</ul>`;
-  // The paths toggle is drawn for an operator alone; a viewer who asked for full paths is told why they are not shown.
-  let paths = null;
-  if (view.role === "operator") paths = insightsFullPaths(view) ? html`<p class="note">Folder labels show full local paths. <a href="${insightsHref(view, { paths: null })}">Show folder names only</a></p>` : html`<p class="note">Folder labels show folder names only. <a href="${insightsHref(view, { paths: "full" })}">Show full local paths</a></p>`;
-  else if (view.query?.paths === "full") paths = html`<p class="note">Full local paths are shown to operators only; folder labels show folder names.</p>`;
-  return titled("Spend window", html`${ranges}${paths}`);
 }
 
 /** `fn()`, or `fallback` when it throws: a hostile slice takes its own section down and nothing else. */
@@ -165,48 +145,5 @@ export function insightsBody(payload, nowMs, { fullPaths = false } = {}) {
   return html`${parts}${graphNodesHtml(scene)}<ol id="insights-tips" class="hidden-tips" hidden>${tips.map((t) => html`<li>${t}</li>`)}</ol>`;
 }
 
-export function insightsPanel(view) {
-  const d = view.data ?? {};
-  if (d.insightsError) return titled(SPEND_TITLE, html`<p class="warn">${d.insightsError}</p>`);
-  return html`<h2>${SPEND_TITLE}, ${insightsWindowLabel(view.query?.range ?? INSIGHTS_DEFAULT_RANGE)}</h2>${insightsBody(d.insights, view.now, { fullPaths: insightsFullPaths(view) })}`;
-}
-
-/** The flows the what-if form suggests: the window's flows from the fold, in the skill-name charset, sorted. */
-function whatIfFlows(payload) {
-  const rows = Array.isArray(payload?.fold?.byFlow) ? payload.fold.byFlow : [];
-  const out = new Set();
-  for (const r of rows) if (typeof r?.flow === "string" && WHATIF_FLOW_RE.test(r.flow)) out.add(r.flow);
-  return [...out].sort();
-}
-
 /** A flow name, the worker's skill charset (`SKILL_NAME_RE`), restated for the datalist and held to it by a test. */
 export const WHATIF_FLOW_RE = /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/;
-
-/**
- * The what-if panel (REQ-COST-ANALYTICS): a GET form back to `/spend` (the range and the paths choice ride along as
- * hidden fields), with the priced model ids and the window's flows as datalists, and the answer for the page's
- * `whatif` and `flow`. A read for every role, so no `data-action` and no ticket: the browser submits it as a plain
- * navigation. The answer is the old command's text (`renderWhatIf`), escaped in a `<pre>`; an unknown model lists the
- * closest priced ids as links that ask again.
- */
-export function insightsWhatIf(view) {
-  const d = view.data ?? {};
-  const q = view.query ?? {};
-  const models = Array.isArray(d.pricedModels) ? d.pricedModels : [];
-  const flows = whatIfFlows(d.insights);
-  const hidden = [["range", q.range ?? INSIGHTS_DEFAULT_RANGE], ...(q.paths === "full" ? [["paths", "full"]] : [])];
-  const form = html`<form class="filters" method="get" action="${hrefOf("insights")}">${hidden.map(([n, v]) => html`<input type="hidden" name="${n}" value="${v}">`)}<label>Model (provider/model)<input name="whatif" list="whatif-models" required maxlength="193" spellcheck="false" autocomplete="off" value="${q.whatif ?? ""}"></label><label>Flow<input name="flow" list="whatif-flows" required maxlength="64" spellcheck="false" autocomplete="off" value="${q.flow ?? ""}"></label><div class="actions"><button type="submit">Estimate</button></div></form><datalist id="whatif-models">${models.map((m) => html`<option value="${m}">`)}</datalist><datalist id="whatif-flows">${flows.map((f) => html`<option value="${f}">`)}</datalist>`;
-  const w = d.whatIf;
-  let answer = null;
-  if (w && typeof w === "object") {
-    if (w.unknown) {
-      const near = Array.isArray(w.near) ? w.near : [];
-      answer = html`<p class="warn">Unknown model: <span class="mono">${w.model}</span>. The pricing tables cannot price it.</p>${near.length > 0 ? html`<p class="note">Closest priced ids:</p><ul class="plain">${near.map((m) => html`<li><a class="mono" href="${insightsHref(view, { whatif: m })}">${m}</a></li>`)}</ul>` : html`<p class="note">No priced id resembles it.</p>`}`;
-    } else if (typeof w.unreachable === "string") {
-      answer = html`<p class="warn">The run records could not be read, so there is nothing to estimate from. The console's log has the reason.</p>`;
-    } else if (w.result) {
-      answer = html`<pre class="answer">${linesHtml(renderWhatIf(w.result, { flow: w.flow, target: w.model }))}</pre>`;
-    }
-  }
-  return titled("What if", html`<p class="note">What would one flow cost per run on another model? The median of the flow's ledgered runs in the last 92 days, re-priced at the model's rates, whatever the window above.</p>${form}${answer}`);
-}

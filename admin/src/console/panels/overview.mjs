@@ -28,7 +28,7 @@ import { partsHtml as waitPartsHtml, waitContextOf, waitNeedsPerson, waitWhy } f
  * was recorded", which would be false. A wait check's profile names are the operator's own configuration, so a viewer
  * never reads them. Never a failure's text, a form, a command or a reader's own error message (every read that fails
  * is said in a fixed sentence). An operator on a console that takes changes also gets the writes (`canAct`): Retry,
- * Cancel, a host's pause, Pause fleet, a question's Answer (its run page's Chat panel takes the answer only there; a
+ * Cancel, a host's pause, Pause everything, a question's Answer (its run page's Chat panel takes the answer only there; a
  * question is Open otherwise), and the waitlists' links; on a read-only console an operator still reads the commands,
  * which run in a shell, not here.
  *
@@ -91,10 +91,10 @@ export const NO_WORKER_TEXT = "No worker online: jobs queue but nothing runs the
  * a clock out of step is the likely cause, and a wedged worker (which keeps its connection) the other one, so it never
  * says jobs are being run.
  */
-export const STALE_BEATS_TEXT = "Host beats look stale (clock skew?), but the queue still sees its workers connected.";
+export const STALE_BEATS_TEXT = "Machine beats look stale (clock skew?), but the queue still sees its workers connected.";
 
 /** The hosts panel's note when the registry could not be read this tick: the rows are the last ones read. */
-export const REGISTRY_UNREAD_TEXT = "The host registry could not be read; this shows the fleet as it was last seen.";
+export const REGISTRY_UNREAD_TEXT = "The machine registry could not be read; this shows the fleet as it was last seen.";
 
 /** The line under the caps: the budget's windows reset on UTC boundaries, not on the reader's local ones. */
 export const COUNT_WINDOWS_UTC_TEXT = "Days, weeks (Monday to Sunday) and months here are UTC, as the budget counts them.";
@@ -119,7 +119,7 @@ const RESIDENT_NEED_ROWS = Object.freeze({
   "exit-2": ["attention", (r, noun) => `${noun} exited 2`],
   "egress-lost": ["attention", (r, noun) => (r.stayed ? `${noun} with its egress grant lost: it may reach more than its own hosts` : `${noun} with its egress grant lost: it reaches no host`)],
   "egress-unread": ["attention", (r, noun) => `${noun} whose egress grant no check can confirm: its proxy could not be inspected`],
-  twin: ["attention", (r, noun) => `${noun} on a worker name two workers carry: give each host its own PI_WORKER_NAME`],
+  twin: ["attention", (r, noun) => `${noun} on a worker name two workers carry: give each machine its own PI_WORKER_NAME`],
 });
 
 /** The same need as a row of Tasks' Needs you says it (issue #1357), after the automation's own name: a sentence. */
@@ -129,7 +129,7 @@ const RESIDENT_NEED_SAYS = Object.freeze({
   "exit-2": () => "Stopped: it exited 2",
   "egress-lost": (r) => (r.stayed ? "Its egress grant is lost: it may reach more than its own hosts" : "Its egress grant is lost: it reaches no host"),
   "egress-unread": () => "No check can confirm its egress grant: its proxy could not be inspected",
-  twin: () => "Two workers carry its host's name: give each host its own PI_WORKER_NAME",
+  twin: () => "Two workers carry its machine's name: give each machine its own PI_WORKER_NAME",
 });
 
 /**
@@ -166,25 +166,25 @@ export const WAITING_UNKNOWN_PROJECT_TEXT = "A job with no project tag is in no 
  */
 export const NEEDS_EMPTY = Object.freeze({ title: "nothing needs you", body: "No questions, failures or refusals in the last 24 hours." });
 export const WAITING_EMPTY = Object.freeze({ title: "nothing is waiting", body: "No job is waiting to start." });
-export const RUNNING_EMPTY = Object.freeze({ title: "nothing is running", body: "No job is running on any host." });
+export const RUNNING_EMPTY = Object.freeze({ title: "nothing is running", body: "No job is running on any machine." });
 export const SPEND_EMPTY = Object.freeze({ title: "no runs in the spend window", body: "No run has settled any spend today." });
 /** Running's words where the active jobs could not be read and none is listed (issue #962). */
 export const RUNNING_UNREAD_TITLE = "running jobs are not known";
 
-export const HOSTS_EMPTY = Object.freeze({ title: "no host is registered yet", body: "No host is registered. A worker registers when it starts." });
+export const HOSTS_EMPTY = Object.freeze({ title: "no machine is registered yet", body: "No machine is registered. A worker registers when it starts." });
 
 /** In line's sentence when nothing waits on a slot, another run or a check (a retry or a pause may still wait). */
 export const WAITLISTS_CALM = "No job waits for a slot, another run, or a time or check.";
 
 /** A slot held by a job that is gone: the console cannot free it (no action reaches another host's runtime). */
-export const FREE_SLOT_TEXT = "The slot frees when that job's container is gone; nothing in the console reaches another host's runtime.";
+export const FREE_SLOT_TEXT = "The slot frees when that job's container is gone; nothing in the console reaches another machine's runtime.";
 
 /**
  * A registry row with no expiry (`noExpiry`). Never a host's first beat: a beat sets the row, its expiry, then its
  * place in the live set, and readers walk the live set, so a row without an expiry was left so (by an earlier worker
  * of the same name that crashed, or written by hand).
  */
-export const HOST_NO_EXPIRY_TEXT = "Its registry row has no expiry, so it will not leave the registry by itself, and the host may be gone. Doctor or a restart of its worker clears it.";
+export const HOST_NO_EXPIRY_TEXT = "Its registry row has no expiry, so it will not leave the registry by itself, and the machine may be gone. Doctor or a restart of its worker clears it.";
 
 /** A host that has published no doctor result. */
 export const NO_DOCTOR_TEXT = "No doctor result yet";
@@ -223,7 +223,7 @@ export const TIMELINE_HEADLINE = "What ran, what runs and what waits, on one tim
 export const TIMELINE_LINK_TEXT = Object.freeze(["By project, window and machine on the ", "Timeline"]);
 
 /** Machines' line where the doctor results were not read (issue #1356). */
-export const HOSTS_DOCTOR_UNREAD_TEXT = "The doctor results could not be read, so no host's doctor is shown.";
+export const HOSTS_DOCTOR_UNREAD_TEXT = "The doctor results could not be read, so no machine's doctor is shown.";
 
 export const UNREAD = Object.freeze({
   requests: "A machine runs an older release, which keeps no list of the approvals that wait, so one may be missing here. Fleet says which machine, and its release.",
@@ -232,11 +232,11 @@ export const UNREAD = Object.freeze({
   parked: "The parked runs could not be read, so the questions are not counted.",
   failed: "The failed jobs could not be read, so they are not counted.",
   doctor: "The doctor results could not be read, so failing doctors are not counted.",
-  registry: "The host registry could not be read, so failing doctors are not counted.",
-  registryNoWorker: "The host registry could not be read and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known.",
+  registry: "The machine registry could not be read, so failing doctors are not counted.",
+  registryNoWorker: "The machine registry could not be read and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known.",
   // Issue #1062: a registry that answered with some hosts' rows not read in time.
-  registryPart: "The host registry was read in part, so failing doctors are not counted.",
-  registryPartNoWorker: "The host registry was read in part and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known.",
+  registryPart: "The machine registry was read in part, so failing doctors are not counted.",
+  registryPartNoWorker: "The machine registry was read in part and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known.",
   // Issue #1136: the residents' reads (Valkey's, or the triggers file's) did not answer whole.
   residents: "The residents could not be read whole, so a resident that needs a person may not be counted.",
   // Issue #1357: the roadmaps' proposals and requests, which Needs you lists and counts.
@@ -276,6 +276,7 @@ export const OVERVIEW_LINKS = Object.freeze({
   task: Object.freeze({ path: "/tasks/:item" }),
   insights: Object.freeze({ path: hrefOf("insights") }),
   fleet: Object.freeze({ path: "/fleet" }),
+  jobs: Object.freeze({ path: "/fleet/jobs" }),
   config: Object.freeze({ path: hrefOf("config") }),
 });
 
@@ -290,7 +291,7 @@ export function hrefTo(view, name, query = null, fallback = null) {
 /** A run's page, for an id `/run?id=` takes (`RUN_ID_RE`); null for any other. */
 export const runHref = (view, jobId) => (typeof jobId === "string" && RUN_ID_RE.test(jobId) ? hrefTo(view, "run", { id: jobId }) : null);
 
-const failedJobsHref = (view) => `${hrefTo(view, "fleet", null, "fleet")}#p-failed`;
+const failedJobsHref = (view) => `${hrefTo(view, "jobs", null, "jobs")}#p-wj-failed`;
 
 // ---- small words ----------------------------------------------------------------------------------------------------------
 
@@ -378,7 +379,7 @@ export const NEEDS_READS = Object.freeze([
   ["parked", "the parked runs"],
   ["failed", "the failed jobs"],
   ["doctor", "the doctor results"],
-  ["registry", "the host registry"],
+  ["registry", "the machine registry"],
   ["residents", "the residents"],
   // Issue #1298: a wait only a person can clear needs the person, so a list of waiting jobs nobody read (or read only in
   // part) is no All clear, nor is a subscription's state nobody read while a job waits on a subscription.
@@ -586,7 +587,7 @@ function runningText(s) {
 const capFirst = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** Issue #1298: each bucket's words after "N wait", for the headline. */
-const WAITING_TAIL_WORDS = Object.freeze({ slot: "for a free slot", run: "for another run", check: "on a time or a check", retry: "in retry backoff", pause: "in a pause window", ready: "for a host to get ready", paused: "in a paused queue", due: "overdue" });
+const WAITING_TAIL_WORDS = Object.freeze({ slot: "for a free slot", run: "for another run", check: "on a time or a check", retry: "in retry backoff", pause: "in a pause window", ready: "for a machine to get ready", paused: "in a paused queue", due: "overdue", "gone-host": "for a machine that is gone" });
 
 /**
  * Issue #1298: when nothing needs the person, what still waits to start, so "All clear" never hides a long line: "; 8 wait
@@ -745,7 +746,7 @@ export function overviewHeadline(view) {
     const nouns = unreadNouns(need, part ? ["registry"] : []);
     const older = need.unread.includes("requests") ? `${OLDER_MACHINE_TEXT} ` : "";
     if (nouns.length === 0 && !part) return html`${lead}${older}${capFirst(running)}.`;
-    const said = [...(nouns.length > 0 ? [`${capFirst(andList(nouns))} could not be read`] : []), ...(part ? [`${nouns.length > 0 ? "the" : "The"} host registry was read in part`] : [])].join(" and ");
+    const said = [...(nouns.length > 0 ? [`${capFirst(andList(nouns))} could not be read`] : []), ...(part ? [`${nouns.length > 0 ? "the" : "The"} machine registry was read in part`] : [])].join(" and ");
     return html`${lead}${said}, so ${parts.length > 0 ? "more may need you" : "what needs you is not known"}. ${older}${capFirst(running)}.`;
   }
   return own !== "" ? html`${lead}${capFirst(running)}.` : html`${lead}Nothing${more} needs you. ${capFirst(running)}${need.clear ? waitingTail(s, view) : ""}.`;
@@ -1196,7 +1197,7 @@ export function needsNotes(s, view, need, items, shownCount, { whole = false, on
   const unreadText = (key) => (key === "registry" ? UNREAD[`${part ? "registryPart" : "registry"}${need.workerKnown ? "" : "NoWorker"}`] : key === "lanes" && s.work?.read === "partial" ? UNREAD.lanesPart : UNREAD[key]);
   const notes = [
     // Past the rows shown here, everything is on Needs you; past the failed jobs the reader reads, only Fleet holds the rest.
-    ...(fixHidden ? [note(whole ? html`The failed jobs past these are on <a class="link" href="${hrefTo(view, "fleet")}">Fleet</a>.` : html`What is to fix past these is in <a class="link" href="${hrefTo(view, "parked", on === null ? null : { kind: "do" }) ?? hrefTo(view, "parked")}">Needs you</a>.`)] : []),
+    ...(fixHidden ? [note(whole ? html`The failed jobs past these are on <a class="link" href="${failedJobsHref(view)}">Fleet, Jobs</a>.` : html`What is to fix past these is in <a class="link" href="${hrefTo(view, "parked", on === null ? null : { kind: "do" }) ?? hrefTo(view, "parked")}">Needs you</a>.`)] : []),
     ...testsNote(s).map(note),
     ...(need.questionsMore > 0 && has("decide") ? [note(whole ? questionsNotShownText(need.questionsMore) : html`<a class="link" href="${hrefTo(view, "parked")}">${questionsNotShownText(need.questionsMore)}</a>`)] : []),
     ...(need.answering > 0 && !whole ? [note(`${plural(need.answering, "more question is", "more questions are")} being answered now.`)] : []),
@@ -1208,7 +1209,7 @@ export function needsNotes(s, view, need, items, shownCount, { whole = false, on
     ...(need.councilsUnread ? [note(COUNCILS_UNREAD_TEXT)] : []),
     // Issue #1241: what councils settled by themselves in the last day never came to this list, so it says that, with the way to it.
     ...(whole ? [] : [homeSettledNote(view)]),
-    ...(need.superseded > 0 ? [note(html`<a class="link" href="${hrefTo(view, "fleet")}">${supersededText(need.superseded)}</a>`)] : []),
+    ...(need.superseded > 0 ? [note(html`<a class="link" href="${failedJobsHref(view)}">${supersededText(need.superseded)}</a>`)] : []),
     ...[...(need.retriesAside ?? [])].map(([why, n]) => note(html`<a class="link" href="${failedJobsHref(view)}">${plural(n, "failed job")} on Fleet</a>. ${why}`)),
     ...(need.noWorker ? [note(NO_WORKER_TEXT)] : []),
     ...need.unread.map((key) => note(unreadText(key))),
@@ -1499,7 +1500,7 @@ function stepHtml(st, i, view) {
     if (st.id === "token") way = html`<p class="su-alt"><a class="link" href="${hrefOf("devices")}#p-dev-invite">Invite a viewer on Access</a></p>${fold}`;
     // A proxy that is down on a host whose worker runs (its doctor said so): that worker starts it, asked from here.
     else if (st.id === "egress" && typeof st.host === "string" && st.host !== "") way = hostOperation(view, { action: "egress-start", host: st.host, label: `Start the egress proxy on ${st.host}`, icon: "running", argv: [...commands[0]], cls: "su-alt" });
-    else way = html`<p class="su-alt">${!canAct(view) ? "This console is read-only, so it does no step on a host." : view.data?.setupGranted === true ? "That host is not this console's, so this step is done there." : "This console has no host setup grant, so this step is done on the host."}</p>${fold}`;
+    else way = html`<p class="su-alt">${!canAct(view) ? "This console is read-only, so it does no step on a machine." : view.data?.setupGranted === true ? "That machine is not this console's, so this step is done there." : "This console has no host setup grant, so this step is done on the machine."}</p>${fold}`;
   }
   const cmds = html`${way}${doctor}`;
   const href = docsHref("docs/triggers.md");
@@ -1545,6 +1546,6 @@ export function overviewSetupEmpty(view) {
   return ui.card({
     title: "Home and System, once it runs",
     sub: "each panel says what it is waiting for",
-    body: html`<div class="stack su-empties">${line("parked", "Needs you", NEEDS_EMPTY.title)}${line("queue", "In line", waiting)}${line("running", "Running", activeUnread(s) && active === 0 ? "could not be read" : active === 0 ? RUNNING_EMPTY.title : `${activeUnread(s) ? "at least " : ""}${plural(active, "job")} running`)}${line("spend", "Spend today", SPEND_EMPTY.title)}${line("fleet", "Hosts", hosts === 0 ? HOSTS_EMPTY.title : `${plural(hosts, "host")} registered`)}</div>`,
+    body: html`<div class="stack su-empties">${line("parked", "Needs you", NEEDS_EMPTY.title)}${line("queue", "In line", waiting)}${line("running", "Running", activeUnread(s) && active === 0 ? "could not be read" : active === 0 ? RUNNING_EMPTY.title : `${activeUnread(s) ? "at least " : ""}${plural(active, "job")} running`)}${line("spend", "Spend today", SPEND_EMPTY.title)}${line("fleet", "Machines", hosts === 0 ? HOSTS_EMPTY.title : `${plural(hosts, "machine")} registered`)}</div>`,
   });
 }

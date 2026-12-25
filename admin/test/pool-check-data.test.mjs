@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { hostQueueName, makeQueue } from "@edgehero/pi-dispatch/queue";
+import { parseConnection } from "@edgehero/pi-dispatch/connection";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { poolRowDigest } from "@edgehero/pi-dispatch/model-pool-checks";
 import { enqueueModelPoolChecks, poolCheckJobId, POOL_CHECK_CHANGED } from "../src/pool-check-data.mjs";
@@ -53,4 +56,24 @@ test("an add that fails after the first says how many were queued, so nobody sta
   const got = await enqueueModelPoolChecks({ index: 0, rowDigest: poolRowDigest(rows[0]), capMicros: 70_000, candidates: pool }, { url: "redis://127.0.0.1:1/0", triggersPath, ticketDigest, queueFn, parseConnectionFn: () => ({}) });
   assert.equal(got.partial, true);
   assert.match(got.invalid, /^1 of 2 checks were queued/);
+});
+
+test("a candidate whose check is still in line gets no second one, whoever confirms it, and a new one once that one is gone (#1361)", { skip: !process.env.VALKEY_TEST_URL && "needs VALKEY_TEST_URL" }, async (t) => {
+  // A queue of its own, as a row pinned to a host nobody has.
+  const worker = `t${randomUUID().slice(0, 12)}`, triggersPath = join(tempDir("pool-check-twice-"), "triggers.json");
+  const pinned = (candidates) => ({ on: { type: "label", any: ["w"] }, run: { kind: "github", flow: "deliver", worker, models: candidates, modelSelection: { strategy: "random", candidates } } });
+  writeFileSync(triggersPath, JSON.stringify({ triggers: [pinned(pool)] }));
+  const rowDigest = poolRowDigest(pinned(pool)), queue = makeQueue(parseConnection(process.env.VALKEY_TEST_URL, { failFast: true }), { name: hostQueueName(worker) });
+  t.after(async () => { await queue.obliterate({ force: true }); await queue.close(); });
+  const ask = (ticket, candidates = pool) => enqueueModelPoolChecks({ index: 0, rowDigest, capMicros: 70_000, candidates }, { url: process.env.VALKEY_TEST_URL, triggersPath, ticketDigest: ticket.repeat(64) });
+  const one = await ask("a", [pool[0]]);
+  assert.deepEqual(one.jobIds, [poolCheckJobId("a".repeat(64), 0)]);
+  assert.deepEqual((await ask("a", [pool[0]])).jobIds, one.jobIds, "the same ticket again is the same check");
+  assert.deepEqual(await ask("b", [pool[0]]), { refusal: "Each of these checks is already in line or running. Nothing was queued." });
+  const both = await ask("c");
+  assert.deepEqual([both.partial, both.jobIds], [true, [poolCheckJobId("c".repeat(64), 1)]]);
+  assert.match(both.invalid, /^1 of 2 checks were queued .*A check of anthropic\/claude-opus-5-5 was already in line or running\.$/);
+  assert.equal(await queue.count(), 2);
+  await (await queue.getJob(one.jobIds[0])).remove();
+  assert.equal((await ask("d", [pool[0]])).ok, true, "one that was cancelled leaves room for another");
 });

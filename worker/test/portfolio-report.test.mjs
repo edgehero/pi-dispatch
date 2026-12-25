@@ -58,8 +58,12 @@ const ROADMAP = { [roadmapKeys("shop").roadmap]: JSON.stringify({ id: "012345678
 const FINISHED = [1, 2, 3, 4, 5].map((n) => ({ jobId: `j${n}`, kind: "github", target: `acme/platform#${n}`, project: "platform", outcome: "completed", startedAt: new Date(T - (n + 2) * DAY).toISOString(), endedAt: new Date(T - (n + 2) * DAY + 3600_000).toISOString(), dollars: { reservedMicros: 2 * USD, settledMicros: n * 200_000, basis: "metered", modelBasis: null } }));
 const WORK = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [workFactsKey(`github:acme/platform#${n}`), JSON.stringify({ v: 1, type: "issue", itemState: "closed", closedAt: T - 2 * DAY, since: T - (n + 2) * DAY, pr: { number: 100 + n, state: "merged", closedAt: T - 2 * DAY } })]));
 
+/** What the outcome report says of two projects (issue #1318): shop's in part, platform's whole with no cost known, ops not in it. */
+const counts = { closedUnmerged: 1, open: 2, reverted: 0, noChange: 3, mergedNoTouch: 4 };
+const DELIVERED = { state: "ready", windowDays: 30, coverage: { reasons: ["costs-unknown"] }, groups: { project: [{ key: "shop", ...counts, pullRequests: 12, merged: 9, firstPass: 7, reverted: 1, costPerMergedMicros: 1_400_000, partial: true }, { key: "platform", ...counts, pullRequests: 5, merged: 2, firstPass: 2, costPerMergedMicros: null, partial: false }] } };
+
 async function snapshot(lastAttempt = { at: "2026-10-05T06:01:10.000Z", outcome: "applied", reason: null, planId: FIXTURE.id, writer: "portfolio-job", triggerId: "pm-weekly" }) {
-	return buildPortfolioSnapshot({ envelope: ENVELOPE, digest: envelopeDigest(ENVELOPE), projects: PROJECTS, allocation: { state: appliedState(), lastAttempt }, redis: fakeRedis({ ...SPEND, ...ROADMAP, ...WORK }), runs: { records: FINISHED, complete: false }, now: NOW });
+	return buildPortfolioSnapshot({ envelope: ENVELOPE, digest: envelopeDigest(ENVELOPE), projects: PROJECTS, allocation: { state: appliedState(), lastAttempt }, redis: fakeRedis({ ...SPEND, ...ROADMAP, ...WORK }), runs: { records: FINISHED, complete: false }, outcomes: DELIVERED, now: NOW });
 }
 
 /**
@@ -132,6 +136,14 @@ Run counts in the snapshot cover this host only.
 | shop | 2 | 3 | 1 | 1 | 1 | under 5 items |  |  |
 
 An item's cost and time are the median of the items closed as done in the last 90 days that runs worked on.
+
+| Project | Merged in 30 days | Passed first time | Reverted | Closed unmerged | Runs with no change | A merged one cost |
+|---|---:|---:|---:|---:|---:|---:|
+| ops | 0 | 0 | 0 | 0 | 0 | not known |
+| platform | 2 | 2 | 0 | 1 | 3 | not known |
+| shop | 9, in part | 7 | 1 | 1 | 3 | $1.40, in part |
+
+Merged counts the pull requests that runs of the last 30 days opened or worked on. "In part" means some runs, or some costs, could not be read.
 
 Written 2026-10-12T06:03:00.000Z by the portfolio-manager flow.
 `;

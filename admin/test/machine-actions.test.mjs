@@ -130,7 +130,7 @@ test("a live machine is not retired while this console's own triggers file sends
   w.ctx.a.goneMachines = { automations: async (host) => { assert.equal(host, "mini1"); if (names === null) throw new Error("it does not read"); return names; } };
   const held = await act("host-retire").preview(BODIES["host-retire"], w.ctx);
   assert.deepEqual([held.status, held.payload], [409, undefined]);
-  assert.match(held.refusal, /^The triggers file of this console's own machine still sends work to mini1, so it is not retired\. 2 automations that are on name it: nightly, fix\. To settle it: switch it off, or give it another machine[^]*Nothing was changed\.$/);
+  assert.match(held.refusal, /^The triggers file of this console's own machine still sends work to mini1, so it is not retired\. 2 automations that are on name it: nightly, fix\. To settle it: switch it off, or change its machine \(run\.worker\) on its page\. Nothing was changed\.$/);
   names = null;
   assert.equal((await act("host-retire").preview(BODIES["host-retire"], w.ctx)).status, 503, "a file that does not read is no such answer");
   names = [];
@@ -140,7 +140,16 @@ test("a live machine is not retired while this console's own triggers file sends
   w.asked.length = 0;
   assert.match((await act("host-retire").apply({ payload: out.payload }, w.ctx)).invalid, /nightly/);
   assert.deepEqual(w.asked, [], "one that came after the preview: that machine is not asked");
-  assert.equal((await act("host-rename").preview(BODIES["host-rename"], w.ctx)).refusal, undefined, "a rename leaves the automations to a person, and says so");
+  // A rename leaves them to a person, and names those of this console's own file, which that machine cannot see.
+  const renamed = async () => { const got = await act("host-rename").preview(BODIES["host-rename"], w.ctx); assert.ok(got.summary, got.refusal); return got.summary.join("\n"); };
+  assert.match(await renamed(), /\n1 automation in its triggers file names mini1\.[^\n]*\nIn the triggers file of this console's own machine, nightly names mini1\. This does not change that file either: give it the new name afterwards, or its jobs wait for a machine that is not there\./);
+  names = null;
+  assert.match(await renamed(), /The triggers file of this console's own machine could not be read, so whether it names mini1 is not known\./);
+  names = [];
+  assert.doesNotMatch(await renamed(), /this console's own machine/);
+  names = ["nightly"];
+  const own = { ...w.ctx, a: { ...w.ctx.a, hostRequests: { ...w.ctx.a.hostRequests, self: () => "mini1" } } };
+  assert.doesNotMatch((await act("host-rename").preview(BODIES["host-rename"], own)).summary.join("\n"), /this console's own machine/, "on that machine itself it is the file its worker counted");
 });
 
 // ---- The fleet upgrade's buttons ------------------------------------------------------------------------------------------------
@@ -194,6 +203,7 @@ test("nothing is paused where a machine cannot take the upgrade, one is open, or
   assert.match((await start.apply({ payload: out.payload }, fleetCtx(s))).invalid, /Another upgrade was begun meanwhile/);
   s.rows = async () => [{ name: "m1", version: "5.9.0" }, { name: "m2", version: "5.8.1" }];
   assert.match((await start.apply({ payload: out.payload }, fleetCtx(s))).invalid, /changed since the preview/);
+  for (const hosts of [[], [""], ["m 1"]]) assert.match((await start.preview({ version: "5.9.0", hosts }, fleetCtx(s))).refusal, /^Tick at least one machine by its name\. Nothing was changed\.$/);
   assert.deepEqual(s.started, []);
 });
 
@@ -223,6 +233,7 @@ test("stop, go on, end and put back each do one thing, over the revision a perso
   assert.match(await both("fleet-upgrade-back", { host: "m1" }), /m1 does not report now/);
   s.rows = async () => [{ name: "m1", version: "5.9.0" }, { name: "m2", version: "5.8.1" }];
   s.stores = { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 };
+  assert.ok((await fleetAct("fleet-upgrade-back").preview({ host: "m1" }, ctx)).summary.some((line) => line.startsWith("It gets the job image of 5.8.1 (an image of your own stays as it is), then exactly the packages")));
   assert.deepEqual(await both("fleet-upgrade-back", { host: "m1" }), { ok: true, state: "applied" });
   assert.deepEqual([s.record.state, s.record.machines[0].back, s.record.machines[0].step], ["running", true, "image"]);
   s.record = { ...s.record, state: "stopped", reason: "doctor-failed" };

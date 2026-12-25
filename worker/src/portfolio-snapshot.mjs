@@ -20,10 +20,11 @@
  * `recordReadable`) is not counted, from either source, and makes `fleet.runsComplete` false the same way: a count that
  * reads a record past its stable core could count a field that release gave another meaning.
  *
- * WHAT A PROJECT'S MONEY BOUGHT (issue #1318). Each project row also carries two blocks of counts (portfolio-evidence.mjs
- * holds their shapes): `roadmap`, its lanes and what holds them, read from the roadmap store (`roadmap:<p>` and the last
+ * WHAT A PROJECT'S MONEY BOUGHT (issue #1318). Each project row also carries three blocks of counts (portfolio-evidence.mjs
+ * holds their shapes): `outcomes30d`, the pull requests its runs of 30 days opened, merged and what a merged one cost,
+ * counted by outcomes.mjs from the outcome records (issue #1308) as the Outcomes page counts them; `roadmap`, its lanes and what holds them, read from the roadmap store (`roadmap:<p>` and the last
  * read's facts, `roadmap:<p>:items`), and `itemCost`, what an item it finished cost and how long it took, from its run
- * records grouped by the item they ran on. Both are read here and never written: the snapshot changes no roadmap
+ * records grouped by the item they ran on. All three are read here and never written: the snapshot changes no roadmap
  * (`REQ-ROADMAPS`). A source that does not answer makes its block null with `unread` beside it and the job still runs:
  * a manager can plan without them, as it planned before them. `runs7d` and `fleet.runsComplete` are read as before; the
  * days past them, 90 back, are read for `itemCost` alone.
@@ -34,7 +35,8 @@ import { basename, isAbsolute, join } from "node:path";
 import { AUDIT_OUTCOMES, STATE_WRITERS, memberDollarKeyPrefix } from "./allocation.mjs";
 import { dayKey, monthKey, weekKey } from "./budget.mjs";
 import { targetSeparator, isForgeKind } from "./forges.mjs";
-import { ITEM_COST_DAYS, ITEM_COST_MIN_ITEMS, PORTFOLIO_EVIDENCE_KEY, ROADMAP_BLOCK_MODES, ROADMAP_DONE_WINDOW_DAYS, evidenceOf, portfolioEvidenceOf } from "./portfolio-evidence.mjs";
+import { outcomes30dOf } from "./outcomes.mjs";
+import { ITEM_COST_DAYS, ITEM_COST_MIN_ITEMS, OUTCOMES_30D_DAYS, PORTFOLIO_EVIDENCE_KEY, ROADMAP_BLOCK_MODES, ROADMAP_DONE_WINDOW_DAYS, evidenceOf, portfolioEvidenceOf } from "./portfolio-evidence.mjs";
 import { OTHER, PLAN_FIELDS, PLAN_RULES, envelopeEntries, scopeRef } from "./priorities.mjs";
 import { InfraRetry } from "./processor.mjs";
 import { isProjectId } from "./project-id.mjs";
@@ -363,12 +365,34 @@ async function readEvidence(redis, ids, records) {
 }
 
 /**
- * Each envelope entry's two blocks, `{ roadmap, roadmapWhy?, itemCost, itemCostWhy? }` (portfolio-evidence.mjs
+ * What makes ANOTHER project's numbers short and not this one's: a word of the report's own counts (outcomes.mjs
+ * `OUTCOME_PARTIALS`) that names a run or a pull request the report did attribute. Every other word is about the read
+ * itself, or about a run nobody can put in a project, so it stands for every project.
+ */
+const OUTCOMES_OWN_REASONS = Object.freeze(["outcomes-unread", "pull-requests-cut", "costs-unknown", "touches-unknown"]);
+/** No run of the project was followed in the window: its counts are zero, and a cost with nothing merged under it is null. */
+const NO_OUTCOMES = Object.freeze({ pullRequests: 0, merged: 0, closedUnmerged: 0, open: 0, firstPass: 0, reverted: 0, noChange: 0, mergedNoTouch: 0, costPerMergedMicros: null, partial: false });
+
+/**
+ * A project's `outcomes30d` (issue #1318): `{ block }`, or `{ why }` for a null one. `report` is outcomes.mjs
+ * `readOutcomes`'s answer over `OUTCOMES_30D_DAYS`, or null for a read that failed. A project the report holds no run of
+ * has zeros only because the report was read; `complete` is then still false where the read was cut.
+ */
+export function outcomes30dCountsOf(report, id) {
+	if (report?.state === "off") return { why: "off" };
+	if (report?.state === "not-started") return { why: "not-started" };
+	if (report?.state !== "ready" || report.windowDays !== OUTCOMES_30D_DAYS) return { why: "unread" };
+	const numbers = report.groups.project.find((g) => g.key === id) ?? NO_OUTCOMES;
+	return { block: outcomes30dOf(numbers, { partial: report.coverage.reasons.some((r) => !OUTCOMES_OWN_REASONS.includes(r)) }) };
+}
+
+/**
+ * Each envelope entry's three blocks, `{ roadmap, roadmapWhy?, itemCost, itemCostWhy?, outcomes30d, outcomes30dWhy? }` (portfolio-evidence.mjs
  * `evidenceOf`), by id. `_other` is no project and has neither. A Valkey fault in their reads makes every block that
  * needed them null and `unread`; a project whose roadmap is off says `off` whatever Valkey answered, since that is
  * projects.json's to say.
  */
-async function evidenceRows({ redis, entries, byId, records, runs, reachMs, closesKnownMs, nowMs }) {
+async function evidenceRows({ redis, entries, byId, records, runs, reachMs, closesKnownMs, outcomes, nowMs }) {
 	const ids = entries.filter((id) => id !== OTHER);
 	const sinceMs = nowMs - ITEM_COST_DAYS * DAY_MS;
 	const reach = Number.isFinite(reachMs) ? Math.max(reachMs, sinceMs) : sinceMs;
@@ -378,7 +402,7 @@ async function evidenceRows({ redis, entries, byId, records, runs, reachMs, clos
 	} catch {
 		read = null;
 	}
-	const out = new Map([[OTHER, evidenceOf({ roadmapWhy: "not-a-project", itemCostWhy: "not-a-project" })]]);
+	const out = new Map([[OTHER, evidenceOf({ roadmapWhy: "not-a-project", itemCostWhy: "not-a-project", outcomes30d: null, outcomes30dWhy: "not-a-project" })]]);
 	for (const id of ids) {
 		const settings = byId.get(id)?.roadmap ?? null;
 		const r = !ROADMAP_BLOCK_MODES.includes(settings?.mode) ? { why: "off" } : read === null ? { why: "unread" } : roadmapCountsOf({ settings, record: read.roadmaps.get(id).record, facts: read.roadmaps.get(id).facts, nowMs });
@@ -386,17 +410,26 @@ async function evidenceRows({ redis, entries, byId, records, runs, reachMs, clos
 			read === null
 				? { why: "unread" }
 				: itemCostOf({ runs: records.filter((x) => x?.project === id), done: doneItemsOf(read.roadmaps.get(id).facts), work: read.work, sinceMs, reachMs: reach, nowMs, runsComplete: (runs.itemsComplete ?? runs.complete) === true, closesKnownMs });
-		out.set(id, evidenceOf({ roadmap: r.block ?? null, roadmapWhy: r.why ?? null, itemCost: c.block ?? null, itemCostWhy: c.why ?? null }));
+		const o = outcomes30dCountsOf(outcomes, id);
+		out.set(id, evidenceOf({ roadmap: r.block ?? null, roadmapWhy: r.why ?? null, itemCost: c.block ?? null, itemCostWhy: c.why ?? null, outcomes30d: o.block ?? null, outcomes30dWhy: o.why ?? null }));
 	}
 	return out;
 }
 
 /**
- * `snapshot` as a snapshot before issue #1318 was, every row without its two blocks (a null one with its why costs about
+ * `snapshot` as a snapshot before issue #1318 was, every row without its three blocks (a null one with its why costs about
  * 110 bytes too), and `fleet.blocksOmitted` true, so a manager can tell them left out from a worker that has none.
  */
 function withoutEvidence(snapshot) {
-	return { ...snapshot, projects: snapshot.projects.map(({ roadmap, roadmapWhy, itemCost, itemCostWhy, ...rest }) => rest), fleet: { ...snapshot.fleet, blocksOmitted: true } };
+	return { ...snapshot, projects: snapshot.projects.map(({ roadmap, roadmapWhy, itemCost, itemCostWhy, outcomes30d, outcomes30dWhy, ...rest }) => rest), fleet: { ...snapshot.fleet, blocksOmitted: true } };
+}
+
+/**
+ * `snapshot` without `outcomes30d` alone, and `fleet.outcomesOmitted` true: what is left out first, so a fleet whose
+ * snapshot held the other two blocks before the third existed keeps them.
+ */
+function withoutOutcomes(snapshot) {
+	return { ...snapshot, projects: snapshot.projects.map(({ outcomes30d, outcomes30dWhy, ...rest }) => rest), fleet: { ...snapshot.fleet, outcomesOmitted: true } };
 }
 
 /** The roadmap's Done items of one project's last read, by lower-cased reference, for `itemCostOf`. */
@@ -414,10 +447,10 @@ function doneItemsOf(facts) {
  * itemsComplete? }` (the merged history of the last 7 days and whether it was read whole; for `itemCost` the runs back to
  * `ITEM_COST_DAYS`, which default to `records`, and whether those were, which defaults to `complete`), `reachMs` how far
  * back that history reaches (the window's start, or the run history's retention where that is shorter), `closesKnownMs`
- * how long a close stays known (`ITEM_CLOSES_KNOWN_MS`) and `now` the clock. Throws on a Valkey fault in the counters; the caller
+ * how long a close stays known (`ITEM_CLOSES_KNOWN_MS`), `outcomes` the 30 days' outcome report (null: not read) and `now` the clock. Throws on a Valkey fault in the counters; the caller
  * turns that into an InfraRetry. A fault in the reads of the roadmap and the work records is the blocks' `unread`.
  */
-export async function buildPortfolioSnapshot({ envelope, digest, projects = [], limits = null, allocation = {}, redis, runs = { records: [], complete: false }, reachMs = null, closesKnownMs = ITEM_CLOSES_KNOWN_MS, now }) {
+export async function buildPortfolioSnapshot({ envelope, digest, projects = [], limits = null, allocation = {}, redis, runs = { records: [], complete: false }, reachMs = null, closesKnownMs = ITEM_CLOSES_KNOWN_MS, outcomes = null, now }) {
 	const at = asDate(now);
 	const state = allocation.state ?? null;
 	const kind = envelope.window;
@@ -441,7 +474,7 @@ export async function buildPortfolioSnapshot({ envelope, digest, projects = [], 
 	const values = keys.length > 0 ? await redis.mget(...keys) : [];
 	const records = Array.isArray(runs.records) ? runs.records : [];
 	const counted = countRuns(records, entries, at.getTime() - RUNS_WINDOW_DAYS * DAY_MS);
-	const evidence = await evidenceRows({ redis, entries, byId, records: Array.isArray(runs.itemRecords) ? runs.itemRecords : records, runs, reachMs, closesKnownMs, nowMs: at.getTime() });
+	const evidence = await evidenceRows({ redis, entries, byId, records: Array.isArray(runs.itemRecords) ? runs.itemRecords : records, runs, reachMs, closesKnownMs, outcomes, nowMs: at.getTime() });
 
 	return {
 		version: PORTFOLIO_SNAPSHOT_VERSION,
@@ -609,11 +642,13 @@ async function readOlderItemRuns({ mirror, readMirror, mirrorStart, redis, index
  * this host's files without holding the event loop where that read was not whole), so a cut or failed longer read makes
  * `itemCost` incomplete and changes nothing else. `retentionDays` is this host's `PI_LOG_RETENTION_DAYS` (0 keeps every
  * record), the history's reach where it is shorter than the window. `closesKnownMs` is how long a close stays known
- * (`ITEM_CLOSES_KNOWN_MS`), a seam for the tests of a future where it is longer. A snapshot that is written leaves a copy of its two blocks per
+ * (`ITEM_CLOSES_KNOWN_MS`), a seam for the tests of a future where it is longer. `readOutcomes` is `({ now, windowDays }) =>
+ * report` (outcomes.mjs), wired with this host's facts; one that throws leaves `outcomes30d` null and `unread`, and the job
+ * runs on without it. A snapshot that is written leaves a copy of its three blocks per
  * project in `alloc:snapshot` (`PORTFOLIO_EVIDENCE_KEY`), what the console's Budget split draws as "what the last snapshot
  * gave". The copy is a view: a write that fails is logged and costs the job nothing. `queueJobId` names the job there.
  */
-export function makePortfolioSnapshot({ checkPortfolioFlag, governing, projects = () => [], limits = () => null, allocation, redis, logsDir, mirror = false, readMirror = readMirroredRuns, mirrorStart = readMirrorStart, indexMax = RUNS_INDEX_MAX, retentionDays = 0, closesKnownMs = ITEM_CLOSES_KNOWN_MS, fs = nodeFs, now = () => new Date(), log = () => {} }) {
+export function makePortfolioSnapshot({ checkPortfolioFlag, governing, projects = () => [], limits = () => null, allocation, redis, logsDir, mirror = false, readMirror = readMirroredRuns, mirrorStart = readMirrorStart, indexMax = RUNS_INDEX_MAX, retentionDays = 0, closesKnownMs = ITEM_CLOSES_KNOWN_MS, readOutcomes = null, fs = nodeFs, now = () => new Date(), log = () => {} }) {
 	return async function portfolioSnapshot(job, { queueJobId = null } = {}) {
 		const flagged = await Promise.resolve()
 			.then(() => checkPortfolioFlag(job))
@@ -656,7 +691,8 @@ export function makePortfolioSnapshot({ checkPortfolioFlag, governing, projects 
 			// Issue #1318: the days past the 7, for itemCost alone, after the 7 days' read and whatever it said.
 			const older = await readOlderItemRuns({ mirror, readMirror, mirrorStart, redis, indexMax, logsDir, fsp: fs.promises ?? nodeFs.promises, sinceMs: readSinceMs, untilMs: sinceMs, nowMs });
 			const itemRecords = mergeRuns(records.map(itemRunOf).filter((r) => r !== null), older.records, { limit: Number.POSITIVE_INFINITY });
-			snapshot = await buildPortfolioSnapshot({ envelope: g.envelope, digest: g.digest, projects: projects(), limits: limits(), allocation: { state, lastAttempt: last }, redis, runs: { records, complete, itemRecords, itemsComplete: complete && older.complete }, reachMs, closesKnownMs, now: at });
+			const outcomes = readOutcomes === null ? null : await Promise.resolve().then(() => readOutcomes({ now: () => nowMs, windowDays: OUTCOMES_30D_DAYS })).catch(() => null);
+			snapshot = await buildPortfolioSnapshot({ envelope: g.envelope, digest: g.digest, projects: projects(), limits: limits(), allocation: { state, lastAttempt: last }, redis, runs: { records, complete, itemRecords, itemsComplete: complete && older.complete }, reachMs, closesKnownMs, outcomes, now: at });
 		} catch (error) {
 			log("portfolio_snapshot_failed", { code: typeof error?.code === "string" ? error.code : "error" });
 			throw new InfraRetry("the portfolio snapshot could not be read", { cause: error });
@@ -664,17 +700,23 @@ export function makePortfolioSnapshot({ checkPortfolioFlag, governing, projects 
 		let body = JSON.stringify(snapshot, null, 2);
 		let bytes = Buffer.byteLength(body, "utf8");
 		if (bytes > PORTFOLIO_SNAPSHOT_MAX_BYTES) {
-			// Issue #1318: the two blocks add up to about 450 bytes a project, and projects.json sets no project count. A
-			// snapshot that fits without them is written without them (`fleet.blocksOmitted`), rather than refusing a
-			// manager that ran before they existed.
-			const without = withoutEvidence(snapshot);
-			const smaller = JSON.stringify(without, null, 2);
-			const smallerBytes = Buffer.byteLength(smaller, "utf8");
+			// Issue #1318: the three blocks add up to about 750 bytes a project, and projects.json sets no project count. A
+			// snapshot that fits without the outcomes is written without them (`fleet.outcomesOmitted`), else without all three
+			// (`fleet.blocksOmitted`), rather than refusing a manager that ran before they existed.
+			let without;
+			let smaller;
+			let smallerBytes;
+			for (const leaner of [withoutOutcomes, withoutEvidence]) {
+				without = leaner(snapshot);
+				smaller = JSON.stringify(without, null, 2);
+				smallerBytes = Buffer.byteLength(smaller, "utf8");
+				if (smallerBytes <= PORTFOLIO_SNAPSHOT_MAX_BYTES) break;
+			}
 			if (smallerBytes > PORTFOLIO_SNAPSHOT_MAX_BYTES) {
 				log("refused_portfolio_snapshot_oversize", { projects: snapshot.projects.length, bytes: smallerBytes, max: PORTFOLIO_SNAPSHOT_MAX_BYTES });
 				return { outcome: "policy", reason: PORTFOLIO_SNAPSHOT_OVERSIZE };
 			}
-			log("portfolio_snapshot_blocks_dropped", { projects: snapshot.projects.length, bytes, max: PORTFOLIO_SNAPSHOT_MAX_BYTES });
+			log("portfolio_snapshot_blocks_dropped", { blocks: without.fleet.blocksOmitted === true ? "all" : "outcomes30d", projects: snapshot.projects.length, bytes, max: PORTFOLIO_SNAPSHOT_MAX_BYTES });
 			snapshot = without;
 			body = smaller;
 			bytes = smallerBytes;

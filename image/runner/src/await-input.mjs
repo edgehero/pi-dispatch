@@ -37,7 +37,7 @@ import { registerExact } from "./exact-arguments.mjs";
 import { askDigestOf, normalizeAsk, QUESTION_CHOICE_KEY_RE, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN, QUESTION_CUES, QUESTION_FILE, QUESTION_KEY_RE, QUESTION_OPTIONS, QUESTION_TEXT_MAX, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, QUESTION_WITHDRAW_MAX, questionFileText } from "./question-contract.mjs";
 import { pickRequestFields, questionSetText, REQUEST_FIELDS, requestFieldProblems } from "./request-contract.mjs";
 import { REQUEST_SETTLED_WORDS, settledAlready, settledRefusalText } from "./settled.mjs";
-import { REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
+import { REQUEST_EGRESS_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
 
 export const AWAIT_INPUT_TOOL = "await_human_input";
 export const WITHDRAW_QUESTION_TOOL = "withdraw_question";
@@ -147,12 +147,12 @@ const offeredCues = (todo) => QUESTION_CUES.filter((cue) => todo || cue !== QUES
  * #1566) joins a set, whose text the runner writes, so `question` is then judged in `execute` and no longer required here.
  * `settled` (issue #1568) joins `changed`, on a question and on one of a set.
  */
-export function parametersFor(mode, { choice = false, request = false, summary = false, images = false, todo = false, questions = false, settled = false } = {}) {
+export function parametersFor(mode, { choice = false, request = false, summary = false, images = false, todo = false, questions = false, settled = false, egress = false } = {}) {
 	if (request === true) {
 		const base = parametersFor(questions === true ? "resume" : mode, { choice: true });
 		const { question, ...rest } = base.properties;
 		const asks = todo === true ? { cue: { type: "string", enum: offeredCues(true) }, options: { type: "string", enum: offeredOptions(true, true) } } : {};
-		return { ...base, properties: { ...rest, ...asks, ...requestProperties({ kind: "question", summary: summary === true, images: images === true, todo: todo === true, questions: questions === true, settled: settled === true }), question } };
+		return { ...base, properties: { ...rest, ...asks, ...requestProperties({ kind: "question", summary: summary === true, images: images === true, todo: todo === true, questions: questions === true, settled: settled === true, egress: egress === true }), question } };
 	}
 	return {
 		type: "object",
@@ -191,7 +191,7 @@ const refusal = (text) => ({ content: [{ type: "text", text }], details: {}, isE
  * that does not terminate leaves pi's loop running. `state.ask` is the last call's normalized arguments and
  * `state.withdraw` the keys withdrawn, both read only by `writeQuestionFile` at a completed exit.
  */
-export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, request = null, summary = false, images = false, todo = false, questions = false, settled = null, pause = null, writeFile = writeFileSync } = {}) {
+export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, request = null, summary = false, images = false, todo = false, questions = false, settled = null, egress = false, pause = null, writeFile = writeFileSync } = {}) {
 	// Issue #1238: `request` is the forge the request fields are judged against, offered only beside `choice`.
 	const forge = request !== null && choice === true ? request : null;
 	// Issue #1356: a question's summary, offered only beside the request fields.
@@ -204,6 +204,8 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 	const questionsOffered = forge !== null && questions === true;
 	// Issue #1568: what people settled on this item, `readSettled`'s list, or null where the worker reads no `changed`.
 	const settledOffered = forge !== null && Array.isArray(settled);
+	// Issue #1416: hosts to reach, offered only beside the request fields.
+	const egressOffered = forge !== null && egress === true;
 	const offered = offeredOptions(choice === true, todoOffered);
 	const cues = offeredCues(todoOffered);
 	// `pause` (issue #1567, question-wait.mjs): the call's own wait, or null on a job that ends when it asks. `pauseSkipped` is
@@ -216,9 +218,9 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 				registerExact(api, {
 					name: AWAIT_INPUT_TOOL,
 					label: "await human input",
-					description: `${(summaryOffered ? AWAIT_INPUT_SUMMARY_DESCRIPTIONS : forge !== null ? AWAIT_INPUT_REQUEST_DESCRIPTIONS : choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume}${imagesOffered ? ` ${REQUEST_IMAGE_WORDS}` : ""}${questionsOffered ? ` ${REQUEST_QUESTIONS_WORDS}` : ""}${settledOffered ? ` ${REQUEST_SETTLED_WORDS}` : ""}${todoOffered ? ` ${REQUEST_TODO_WORDS}` : ""}${pause !== null ? ` ${AWAIT_INPUT_PAUSE_WORDS}` : ""}`,
+					description: `${(summaryOffered ? AWAIT_INPUT_SUMMARY_DESCRIPTIONS : forge !== null ? AWAIT_INPUT_REQUEST_DESCRIPTIONS : choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume}${imagesOffered ? ` ${REQUEST_IMAGE_WORDS}` : ""}${questionsOffered ? ` ${REQUEST_QUESTIONS_WORDS}` : ""}${settledOffered ? ` ${REQUEST_SETTLED_WORDS}` : ""}${egressOffered ? ` ${REQUEST_EGRESS_WORDS}` : ""}${todoOffered ? ` ${REQUEST_TODO_WORDS}` : ""}${pause !== null ? ` ${AWAIT_INPUT_PAUSE_WORDS}` : ""}`,
 					promptSnippet: "end the run and wait for a person's answer to a question you posted",
-					parameters: parametersFor(mode, { choice: choice === true, request: forge !== null, summary: summaryOffered, images: imagesOffered, todo: todoOffered, questions: questionsOffered, settled: settledOffered }),
+					parameters: parametersFor(mode, { choice: choice === true, request: forge !== null, summary: summaryOffered, images: imagesOffered, todo: todoOffered, questions: questionsOffered, settled: settledOffered, egress: egressOffered }),
 					async execute(callId, args = {}, signal = undefined) {
 						// Issue #1238: every bound of the request fields at once, a choice's own bounds among them, before anything
 						// else is judged; then the ask without them (its choices as `{ key, label }`, the rule older readers hold).
@@ -235,6 +237,8 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 							if (!questionsOffered && args.questions !== undefined) return refusal(requestRefusalText(["a set of questions is not offered here: ask one question."]));
 							// Issue #1568: what changed, to a worker that does not read it, is refused for the summary's reason.
 							if (!settledOffered && (args.changed !== undefined || (Array.isArray(args.questions) && args.questions.some((q) => q?.changed !== undefined)))) return refusal(requestRefusalText(["changed is not offered here: leave it out."]));
+							// Issue #1416: hosts, to a worker that does not read them, are refused for the summary's reason.
+							if (!egressOffered && args.egressHosts !== undefined) return refusal(requestRefusalText(["egressHosts is not offered here: leave it out."]));
 							const alone = args.questions === undefined || args.question === undefined || args.question === null;
 							const paired = (args.cue === QUESTION_TODO_CUE) === (args.options === QUESTION_TODO_OPTIONS);
 							const worded = args.options !== QUESTION_TODO_OPTIONS || (args.question !== undefined && args.question !== null);
@@ -242,7 +246,7 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 							if (problems.length > 0) return refusal(requestRefusalText(problems));
 							fields = pickRequestFields(args, { kind: "question" });
 							// The summary rides the request fields, never the ask (issue #1356); the schema refuses it where it is not offered.
-							const plain = Object.fromEntries(Object.entries(args).filter(([key]) => (!REQUEST_FIELDS.includes(key) && key !== "summary" && key !== "changed" && key !== "todo" && key !== "questions") || key === "choices"));
+							const plain = Object.fromEntries(Object.entries(args).filter(([key]) => (!REQUEST_FIELDS.includes(key) && key !== "summary" && key !== "changed" && key !== "todo" && key !== "questions" && key !== "egressHosts") || key === "choices"));
 							if (Array.isArray(plain.choices)) plain.choices = plain.choices.map(({ key, label }) => ({ key, label }));
 							if (fields?.questions !== undefined) plain.question = questionSetText(fields.questions);
 							args = plain;

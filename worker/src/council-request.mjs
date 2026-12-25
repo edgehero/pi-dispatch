@@ -81,7 +81,8 @@ export function councilRequestOf(kind, record) {
 		choices = [...own(raiseMicros), ...(approvalChoicesOf(record) ?? []).map((c) => ({ key: c.key, label: c.label, effect: c.effect ?? null }))];
 		ask = record.summary ?? "";
 	} else {
-		if (record.mode === QUESTION_PAGE_MODE || isTodo(record)) return null;
+		// Issue #1416: a question that asks to reach a host is a person's, whatever else it holds: no member votes on opening the network.
+		if (record.mode === QUESTION_PAGE_MODE || isTodo(record) || record.request?.egressHosts !== undefined) return null;
 		if (record.request?.questions !== undefined) choices = [];
 		else if (record.options === "approve-decline") choices = own(null);
 		else if (record.options === "choice") choices = (record.choices ?? []).map((c) => ({ key: c.key, label: c.label, effect: given.effects?.[c.key] ?? null }));

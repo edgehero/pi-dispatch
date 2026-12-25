@@ -364,9 +364,10 @@ export function readReply(text, { phrase } = {}) {
  * nothing is handed over (no file, not a regular file, too large, a digest that does not match, a file outside the
  * contract). Opened `O_NOFOLLOW` and held to what was checked, so a link or a swapped file is never followed. Issue #1238:
  * an ask's request fields are judged again against the job's `forge` (an ask that carries them with no forge refuses the
- * whole file, as any ask outside the contract does) and scrubbed as the question is (`scrubRequest`).
+ * whole file, as any ask outside the contract does) and scrubbed as the question is (`scrubRequest`). `secrets` are the job's own
+ * values, which a host it asks to reach (issue #1416) is held against in every spelling a name can carry.
  */
-export function readQuestionHandoff({ dir, digest, redact = (text) => text, forge = null, fs = nodeFs } = {}) {
+export function readQuestionHandoff({ dir, digest, redact = (text) => text, secrets = [], forge = null, fs = nodeFs } = {}) {
 	if (typeof dir !== "string" || !/^[a-f0-9]{64}$/.test(digest ?? "")) return { refused: "question-file-unsigned" };
 	const path = join(dir, QUESTION_FILE);
 	let fd;
@@ -399,7 +400,7 @@ export function readQuestionHandoff({ dir, digest, redact = (text) => text, forg
 	// Issue #1165: each label is model text, cleaned as the question is. One the cleaning leaves outside the label rule (a
 	// secret's mark made it too long) shows its key instead: the key is what binds, and it is never a secret's text.
 	if (Array.isArray(ask.choices)) ask.choices = ask.choices.map((choice) => ({ key: choice.key, label: questionChoiceLabel(scrubModelText(choice.label, redact)) ?? choice.key }));
-	if (ask.request !== undefined) ask.request = scrubRequest(ask.request, { redact, forge, kind: "question" });
+	if (ask.request !== undefined) ask.request = scrubRequest(ask.request, { redact, secrets, forge, kind: "question" });
 	// Issue #1566: a set's own text is written from its cleaned questions, never taken as the file had it, so what a next run, the
 	// forge and an older console read of it is what a person was shown.
 	if (Array.isArray(ask.request?.questions)) ask.question = questionSetText(ask.request.questions);

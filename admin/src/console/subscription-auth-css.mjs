@@ -16,9 +16,6 @@ export const SUBSCRIPTION_AUTH_CSS = `
 .sa-commands > * { min-width: 0; max-width: 100%; }
 .sa-commands .cmd { min-width: 0; }
 .sa-commands .cmd code { overflow-wrap: anywhere; white-space: normal; }
-.sa-windows { list-style: none; padding: 0; display: grid; gap: 10px; margin-top: 12px; }
-.sa-window { padding: 12px; background: var(--surface-2); border-radius: var(--radius-md); min-width: 0; }
-.sa-window b { display: block; margin-bottom: 5px; }
 @media (max-width: 600px) {
   .sa-facts { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .sa-facts dd { margin-bottom: 8px; }

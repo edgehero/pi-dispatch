@@ -31,8 +31,8 @@ export const CHAT_TOOL_WORDS = Object.freeze({
   dispatch_merge_stop: "Stop all merging",
   dispatch_trigger_fire: "Fire a trigger",
   dispatch_cancel: "Cancel a job",
-  dispatch_pause: "Pause the fleet",
-  dispatch_resume: "Resume the fleet",
+  dispatch_pause: "Pause everything",
+  dispatch_resume: "Resume everything",
   // Issue #1292: the writes the console has, and the answer card.
   dispatch_answer: "Drafted an answer for you",
   // Issue #1310: a goal as several tasks, as a card.

@@ -29,7 +29,7 @@ behind the panel's, a notice points you back at `/dispatch setup`.
 | `l` `o` | open the running job's live log, change the runs sort |
 | `t` `T` on a running job | steer it, or send a follow-up ([steering](steering.md)) |
 | `x` on a running job | cancel it (asks first) |
-| `i` | show the address of the console's insights page |
+| `i` | show the address of the console's Spend page |
 
 `Enter` on a run opens its full record. In that view, `b` reopens the run's workspace, which is not the list's `b`, and `y` and
 `Y` copy its job id and its target's address.

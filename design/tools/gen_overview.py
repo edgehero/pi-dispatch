@@ -92,7 +92,7 @@ def projseg(counts=PROJECTS):
     return ('<div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project</span>'
             + "".join(f'<button type="button" aria-pressed="{"true" if p == "All" else "false"}">{p if p == "All" else tag(p)}<b>{n}</b></button>' for p, n in counts)
             + "</div>")
-FILTERS = projseg() + f'<button class="fpill" type="button">Window: <b>24 hours</b>{ic("chev", "ic ic--sm")}</button><button class="fpill" type="button">Host: <b>All</b>{ic("chev", "ic ic--sm")}</button>'
+FILTERS = projseg() + f'<button class="fpill" type="button">Window: <b>24 hours</b>{ic("chev", "ic ic--sm")}</button><button class="fpill" type="button">Machine: <b>All</b>{ic("chev", "ic ic--sm")}</button>'
 
 # ---------------- timeline ----------------
 W0, W1 = m("13:15"), m("16:45")
@@ -362,7 +362,7 @@ def hosts_card(clear=False):
           if clear else hostrow("build3", "attention", "podman", "2m", "attention", "rhf", f'<span class="tinted tone-failed">{ic("failed", "ic ic--sm")}Doctor: Docker daemon unreachable, 3 days old</span><span><span class="code">@build3</span> 0 waiting, 1 running</span>'))
     rows = b3 + hostrow("mini1", "ok", "local", "22s", "", "rrff", f'<span class="tinted tone-attention">{ic("attention", "ic ic--sm")}1 doctor warning</span><span><span class="code">@mini1</span> 0 waiting, 2 running</span>') \
               + hostrow("mini2", "ok", "local, openshell", "22s", "", "rf", '<span class="faint">No doctor result yet</span><span><span class="code">@mini2</span> 0 waiting, 1 running</span>')
-    return card("Hosts", f'<ul class="hosts">{rows}</ul>', end=btn("Pause fleet", "danger", "pause"), sub="3 beating", id_="p-hosts")
+    return card("Machines", f'<ul class="hosts">{rows}</ul>', end=btn("Pause everything", "danger", "pause"), sub="3 beating", id_="p-hosts")
 
 def overview(clear=False):
     kpis = f'<div class="cards-4">{needs_card(clear, resident=not clear)}{inline_card(clear)}{running_card(clear)}{spend_card(clear)}</div>'

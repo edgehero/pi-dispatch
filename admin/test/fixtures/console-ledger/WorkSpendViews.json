@@ -1,0 +1,14 @@
+{
+  "card": "WorkSpendViews",
+  "pr": 1361,
+  "words": "7677c6dd648c91da703fba0631315e8cf03f35c0bdbdee09f3829b93f47d709b",
+  "elements": [
+    {"el":"p-wsv-split","kind":"panel","status":"new","source":"admin/src/console/panels/spend-split.mjs#splitTop","golden":["panels/spend-split.operator","panels/spend-split-fleet.operator"],"shows":["Allocated","Paid and held"]},
+    {"el":"p-wsv-capacity","kind":"panel","status":"new","source":"admin/src/console/panels/capacity-pulse.mjs#capacityTop","golden":["panels/spend-capacity.viewer"],"shows":["Wait for a slot","Memory promised"]},
+    {"el":"p-wsv-breakdown","kind":"panel","status":"new","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownTop","golden":["panels/spend-breakdown-fleet.operator"],"shows":["Most","On plans"]},
+    {"el":"Budget split: the envelope, what is allocated and spent, the plan in force; per project its allocation, spend and floor; Set priorities and History.","kind":"readme","status":"new","panel":"p-wsv-split","source":"admin/src/console/panels/spend-split.mjs#splitTop","golden":["panels/spend-split-fleet.operator"],"shows":["$120.00","4 days left","weight 500"]},
+    {"el":"Capacity: busy, peak, wait for a slot, memory promised, per machine, by window; memory always-on automations reserve.","kind":"readme","status":"new","panel":"p-wsv-capacity","source":"admin/src/console/panels/capacity-pulse.mjs#capacityTop","golden":["panels/spend-capacity-residents.viewer"],"shows":["Busy","1 always-on automation reserves 1 GiB"]},
+    {"el":"Breakdown: by automation, repository, model and skill, with metered, estimated and floor marks.","kind":"readme","status":"new","panel":"p-wsv-breakdown","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownTop","golden":["panels/spend-breakdown-fleet.operator"],"shows":["Automation","Repository","Skill","≥$20.62"]},
+    {"el":"The allocation envelope and plans, capacity per host, the spend ledger by flow, trigger, repository and model.","kind":"provides","status":"new","panel":"p-wsv-split","source":"admin/src/insights-assembly.mjs#assembleInsightsView","golden":["panels/spend-split-fleet.operator"],"shows":"$5.80 of $5.00"}
+  ]
+}

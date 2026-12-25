@@ -241,11 +241,11 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
     assert.equal(fixture.effects.ended.length, 0); await click("[data-confirm]"); await until("!document.querySelector('[data-action=sandbox-end]')");
     assert.equal(fixture.effects.ended.length, 1); assert.equal(fixture.effects.ended[0].nonce, "1".repeat(32));
     stage = "Fleet settings";
-    await navigate("/fleet/host?name=mini1"); await until("document.querySelector('[data-action=sandbox-host-set]')");
-    await type("#sb-target-target", "ops@mini1-new"); await click("[data-action=sandbox-host-set] button"); await until("document.querySelector('[data-confirm]') && !document.querySelector('[data-confirm]').disabled");
-    assert.equal(fixture.service.hosts().config.hosts.mini1.target, "ops@mini1"); await click("[data-confirm]"); await until("document.querySelector('#sb-target-target')?.value === 'ops@mini1-new'");
+    await navigate("/fleet/host/settings?name=mini1"); await until("document.querySelector('[data-action=sandbox-host-set]')");
+    await type("#whs-t-target", "ops@mini1-new"); await click("[data-action=sandbox-host-set] button"); await until("document.querySelector('[data-confirm]') && !document.querySelector('[data-confirm]').disabled");
+    assert.equal(fixture.service.hosts().config.hosts.mini1.target, "ops@mini1"); await click("[data-confirm]"); await until("document.querySelector('#whs-t-target')?.value === 'ops@mini1-new'");
     assert.equal(fixture.service.hosts().config.hosts.mini1.target, "ops@mini1-new");
-    await navigate("/fleet/host?name=mini1"); await until("document.querySelector('#sb-target-target')?.value === 'ops@mini1-new'"); await shot("host-target-saved");
+    await navigate("/fleet/host/settings?name=mini1"); await until("document.querySelector('#whs-t-target')?.value === 'ops@mini1-new'"); await shot("host-target-saved");
     const state = await evaluate("fetch('/api/state').then(r=>r.text())"); assert.doesNotMatch(state, /sandboxHosts|sandbox:shell|\"nonce\"|ops@mini1-new/);
     assert.deepEqual(await evaluate("window.__sandboxCsp"), []);
     stage = "incomplete registrations and cleanup warnings";

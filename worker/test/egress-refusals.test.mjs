@@ -4,7 +4,7 @@ import { readFileSync, statSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { makeHostScrub } from "../src/egress-refusal-scrub.mjs";
-import { BOOK_KEEP_MS, DAY_HOSTS_MAX, JOB_HOSTS_MAX, makeJobEgress, makeRefusalBook, makeRefusalReader, makeRefusalStore, START_MARGIN_MS, parseRefusal, parseRefusalRead, readRefusals, readRefusalsArgs, REFUSAL_READ_BYTES, refusalAutomation, refusalKeyFor, refusalSuggestions, tieRefusals } from "../src/egress-refusals.mjs";
+import { BOOK_KEEP_MS, DAY_HOSTS_MAX, JOB_HOSTS_MAX, makeJobEgress, makeRefusalBook, makeRefusalReader, makeRefusalStore, START_MARGIN_MS, readRunRefusals, refusalRunKeyFor, parseRefusal, parseRefusalRead, readRefusals, readRefusalsArgs, REFUSAL_READ_BYTES, refusalAutomation, refusalKeyFor, refusalSuggestions, tieRefusals } from "../src/egress-refusals.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1416 (REQ-EGRESS-ALLOWLIST, INT-EGRESS-REFUSALS-KEY): what the proxy refused, whose job asked, and what is kept of it.
@@ -168,6 +168,8 @@ test("a line is the job's whose network has the address, with the host scrubbed 
 	assert.equal(tieRefusals([parseRefusal(line("new.example"))], { bin: "podman", book, ...NO_LISTS }).untied, 1, "an address of the other runtime is another network's");
 	assert.deepEqual(refusalAutomation({ flow: "tidy", trigger: { id: "nightly", pattern: "0 3 * * *" } }), { id: "nightly", flow: "tidy" });
 	assert.equal(refusalAutomation({ flow: "tidy" }), null);
+	assert.deepEqual(refusalAutomation(JOB, "a1".repeat(8)), { mark: "a1".repeat(8), type: "label", flow: "fix" }, "with its own mark, its place is not kept: rows move");
+	assert.deepEqual(refusalAutomation({ flow: "tidy", trigger: { id: "nightly" } }, "a1".repeat(8)), { id: "nightly", flow: "tidy" }, "a schedule is its id, whatever is changed of it");
 	// A label on a GitLab merge request is a `pull_request` entry's: its own word there, or its Allow would find another automation.
 	assert.deepEqual(refusalAutomation({ ...JOB, kind: "gitlab", target: { type: "pull_request", number: 4 } }), { index: 3, type: "pull_request", flow: "fix" });
 });
@@ -397,7 +399,7 @@ test("a proxy with no log, a log that cannot be emptied, a skipped part and a st
 test("the run's page: its address from the grant, or asked beside the start where there was none", async () => {
 	const book = makeRefusalBook({ now: () => T0 });
 	const asked = [];
-	const egress = makeJobEgress({ projects: () => [], triggerEgress: () => ({ ok: true, allow: [] }), heldBy: async () => ({ held: true }), book, projectOf: () => "shop", run: async (_s, bin, args) => (asked.push([bin, args.at(-1)]), { code: 0, stdout: JSON.stringify({ [NETWORK]: { IPAddress: "10.77.1.9", IPPrefixLen: 24 } }) }) });
+	const egress = makeJobEgress({ projects: () => [], triggerEgress: () => ({ ok: true, allow: [], mark: "b2".repeat(8) }), heldBy: async () => ({ held: true }), book, projectOf: () => "shop", run: async (_s, bin, args) => (asked.push([bin, args.at(-1)]), { code: 0, stdout: JSON.stringify({ [NETWORK]: { IPAddress: "10.77.1.9", IPPrefixLen: 24 } }) }) });
 	const at = { bin: "docker", proxy: PROXY, network: NETWORK, job: JOB, secrets: () => [] };
 	egress.opened({ ...at, jobId: "granted", addresses: [{ address: "10.77.5.9" }] });
 	assert.deepEqual(asked, []);
@@ -408,6 +410,9 @@ test("the run's page: its address from the grant, or asked beside the start wher
 	assert.equal(book.of("docker", "10.77.1.9", then).entry.jobId, "plain");
 	assert.equal(book.of("docker", "10.77.5.9", then).entry.jobId, "granted");
 	assert.equal(book.of("docker", "10.77.5.9", then).entry.project, "shop");
+	assert.equal(book.of("docker", "10.77.5.9", then).entry.mark, "b2".repeat(8), "the automation's mark as the job starts");
+	const tied = tieRefusals([parseRefusal(line("new.example", { address: "10.77.5.9" }))].map((l) => ({ ...l, at: l.at + 60_000 })), { bin: "docker", book, everyone: { allow: [], block: [] }, clock: { at: T0, began: T0, ended: T0 } });
+	assert.deepEqual(tied.rows.map(({ row }) => row.automation), [{ mark: "b2".repeat(8), type: "label", flow: "fix" }]);
 });
 
 // ── the counts ───────────────────────────────────────────────────────────────────────────────────────
@@ -435,7 +440,7 @@ test("the counts add up over runs and days, are kept 7 days, and say the first, 
 	const day = 86_400_000;
 	await store.record({ rows: [{ row: rowOf("new.example"), jobId: "a", at: T0 - day, first: true }, { row: rowOf("new.example"), jobId: "a", at: T0 - day + 60_000, first: false }], untied: 0, held: 0 }, T0 - day);
 	await store.record({ rows: [{ row: rowOf("new.example"), jobId: "b/1", at: T0, first: true }, { row: rowOf("new.example", { reason: "port" }), jobId: "b/1", at: T0 + 5, first: true }], untied: 2, held: 7 }, T0);
-	assert.deepEqual([...redis.expires], [[refusalKeyFor(T0 - day), 7 * 86_400], [refusalKeyFor(T0), 7 * 86_400]]);
+	assert.deepEqual([...redis.expires], [refusalKeyFor(T0 - day), refusalRunKeyFor("a"), refusalKeyFor(T0), refusalRunKeyFor("b/1")].map((key) => [key, 7 * 86_400]));
 	const back = await readRefusals(redis, { now: () => T0 });
 	assert.deepEqual(back.rows.map((r) => [r.host, r.reason, r.count, r.runs, r.first, r.last]), [["new.example", "port", 1, 1, T0 + 5, T0 + 5], ["new.example", "unlisted", 3, 2, T0 - day, T0]]);
 	assert.deepEqual([back.more, back.untied, back.total], [7, 2, 11]);
@@ -456,8 +461,28 @@ test("past 500 hosts in a day the rest are counted and not listed, and a listed 
 	assert.equal(back.rows.some((r) => r.host === "h510.example"), false);
 });
 
+test("a row says which machines refused it, and a run's own page has that run's rows alone, a retried one's among them", async () => {
+	const redis = fakeRedis();
+	const at = (host) => makeRefusalStore({ redis, host });
+	await at("mini1").record({ rows: [{ row: rowOf("new.example"), jobId: "a", at: T0, first: true }, { row: rowOf("other.example"), jobId: "b", at: T0, first: true }], untied: 3, held: 0 }, T0);
+	await at("mini-2.lan").record({ rows: [{ row: rowOf("new.example"), jobId: "a", at: T0 + 60_000, first: false }], untied: 0, held: 0 }, T0);
+	const back = await readRefusals(redis, { now: () => T0 });
+	const row = (host) => back.rows.find((r) => r.host === host);
+	assert.deepEqual([row("new.example").machines, row("other.example").machines], [["mini1", "mini-2.lan"], ["mini1"]]);
+	assert.deepEqual((await readRunRefusals(redis, "a", back)).map((r) => [r.host, r.last]), [["new.example", T0 + 60_000]]);
+	assert.deepEqual(await readRunRefusals(redis, "none", back), []);
+	assert.match(refusalRunKeyFor("b/1:*"), /^egress:refused:run:b_1__$/, "a job id as every key writes it");
+	// A row past the day's 500 is not listed, and leaves nothing under its run.
+	const full = fakeRedis();
+	await makeRefusalStore({ redis: full }).record({ rows: Array.from({ length: DAY_HOSTS_MAX + 1 }, (_, i) => ({ row: rowOf(`h${i}.example`), jobId: i === DAY_HOSTS_MAX ? "late" : "a", at: T0, first: true })), untied: 0, held: 0 }, T0);
+	assert.equal(full.keys.has(refusalRunKeyFor("late")), false);
+});
+
 test("a proposal is a host no list allows that three runs of one automation were refused at, and never one with a part hidden", () => {
-	const of = (extra) => ({ ...rowOf("new.example"), runs: 3, last: T0, hidden: false, ...extra });
-	assert.deepEqual(refusalSuggestions([of()]), [{ host: "new.example", project: "shop", automation: { index: 3, type: "label", flow: "fix" }, runs: 3, last: T0 }]);
+	const automation = { mark: "a1".repeat(8), type: "label", flow: "fix" };
+	const of = (extra) => ({ ...rowOf("new.example"), automation, runs: 3, last: T0, hidden: false, ...extra });
+	assert.deepEqual(refusalSuggestions([of()]), [{ host: "new.example", project: "shop", automation, runs: 3, last: T0 }]);
+	assert.equal(refusalSuggestions([of({ automation: { id: "nightly", flow: "tidy" } })]).length, 1);
+	assert.deepEqual(refusalSuggestions([of({ automation: { index: 3, type: "label", flow: "fix" } })]), [], "a place alone does not say which automation it was");
 	for (const no of [{ runs: 2 }, { reason: "port" }, { reason: "blocked-project" }, { reason: "blocked-everyone" }, { reason: "proxy" }, { hidden: true }, { automation: null }]) assert.deepEqual(refusalSuggestions([of(no)]), [], JSON.stringify(no));
 });

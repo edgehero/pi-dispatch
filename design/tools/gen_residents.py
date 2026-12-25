@@ -1,8 +1,8 @@
 """Residents (#1136, built): long-running services an operator reviewed, supervised by their worker outside the job
 slots. The fixture's two residents and the words other cards draw them with (gen_overview.py).
 The residents' own cards went with their pages in #1359: WorkResident and WorkResidentEdit draw them, and their
-generator with them. Writes no card. Pulse kit. It reads fixture.RESIDENTS and never imports gen_fleet or gen_fleet2
-(they write their cards when imported)."""
+generator with them. Writes no card. Pulse kit. It reads fixture.RESIDENTS and never imports gen_fleet
+(it writes its cards when imported)."""
 from pulse import *
 from fixture import RESIDENTS
 

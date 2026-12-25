@@ -918,6 +918,9 @@ test("snapshot({ waiting: true }): a queue no registry row names is read too, by
   const first = await reader.snapshot(ASK);
   assert.deepEqual(first.waiting.rows.map((r) => [r.jobId, r.queue]).sort(), [["gh-left", "pi-jobs@stopped"], ["gh-shared", "pi-jobs"]]);
   assert.deepEqual(first.waiting.byQueue.map((q) => q.queue), ["pi-jobs", "pi-jobs@stopped"]);
+  // Issue #1361: the registry was read whole and does not name that machine, so its queue and its job say that it is gone.
+  assert.deepEqual([...first.waiting.rows, ...first.waiting.byQueue].map((r) => [r.jobId ?? r.queue, r.goneHost]).sort(), [["gh-left", "stopped"], ["gh-shared", undefined], ["pi-jobs", undefined], ["pi-jobs@stopped", "stopped"]]);
+  assert.equal((await reader.waiting()).rows.find((r) => r.jobId === "gh-left").goneHost, "stopped", "a run's page reads the waiting jobs alone");
   assert.deepEqual(first.queueCounts.map((c) => c.queue), ["pi-jobs"], "the per-tick reads stay the registry's");
   assert.equal(scans.length, 1);
   // Inside the minute the discovery is not asked again, though the waiting read is.

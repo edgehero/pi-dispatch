@@ -1,0 +1,31 @@
+{
+  "card": "WorkSpendBreakdown",
+  "pr": 1361,
+  "words": "03b7f0c552409812ee5911ce6d7f2d36fb000575723f70e6cce032e0818989a9",
+  "elements": [
+    {"el":"p-wsv-breakdown","kind":"panel","status":"new","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownTop","golden":["panels/spend-breakdown-fleet.operator"],"shows":["Most","fix"]},
+    {"el":"p-daily","kind":"panel","status":"new","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownDaily","golden":["panels/spend-breakdown-fleet.operator"],"shows":["Paid by day","Added up"]},
+    {"el":"p-daily-flow","kind":"panel","status":"new","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownBySkill","golden":["panels/spend-breakdown-fleet.operator"],"shows":"One scale for all of them."},
+    {"el":"p-breakdown","kind":"panel","status":"new","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownRows","golden":["panels/spend-breakdown-fleet.operator"],"shows":["By automation","By repository","By model"]},
+    {"el":"p-whatif-flow","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#whatIf","golden":["panels/spend-whatif-flow.viewer"],"shows":"What if, for one skill"},
+    {"el":"p-plans","kind":"panel","status":"new","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownPlans","golden":["panels/spend-breakdown-fleet.operator"],"shows":["claude-max","kimi"]},
+    {"el":"p-money-legend","kind":"panel","status":"new","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownLegend","golden":["panels/spend-breakdown-fleet.operator"],"shows":"Never added to what was paid"},
+    {"el":"p-provenance","kind":"panel","status":"new","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownProvenance","golden":["panels/spend-breakdown-fleet.operator"],"shows":"Where these numbers come from"},
+    {"el":"p-bk-states","kind":"panel","status":"new","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownStates","golden":["panels/spend-breakdown-empty.viewer"],"shows":"No run in the last 7 days"},
+    {"el":"Two columns of money in every table: what was paid, and what plans carried at list price. They are never added up.","kind":"readme","status":"new","panel":"p-breakdown","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownRows","golden":["panels/spend-breakdown-fleet.operator"],"shows":["On plans, at list price","Paid"]},
+    {"el":"Plans are compared with their price for this range, and are added, changed and removed here.","kind":"readme","status":"new","panel":"p-plans","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownPlans","golden":["panels/spend-breakdown-fleet.operator"],"shows":["saves $7.51","costs $11.55 more"]},
+    {"el":"Full paths shows an operator a folder's whole path. A viewer sees its last part.","kind":"readme","status":"new","panel":"p-breakdown","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownRows","golden":["panels/spend-breakdown-fleet.operator"],"shows":"/srv/work"},
+    {"el":"Where these numbers come from counts the runs that could not be priced whole.","kind":"readme","status":"new","panel":"p-provenance","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownProvenance","golden":["panels/spend-breakdown-fleet.operator"],"shows":["Without usage","Priced with other rates"]},
+    {"el":"The fleet's run records, the triggers file, projects.json, subscriptions.json and pi's list prices.","kind":"provides","status":"new","panel":"p-breakdown","source":"admin/src/spend-data.mjs#paidTables","golden":["panels/spend-breakdown-fleet.operator"],"shows":"Fix frontend issues"},
+    {"el":"breakdown fleet","kind":"state","status":"new","panel":"p-plans","source":"admin/src/console/panels/spend-breakdown.mjs#verdictText","golden":["panels/spend-breakdown-fleet.operator"],"shows":"costs $11.55 more"},
+    {"el":"breakdown read only","kind":"state","status":"new","panel":"p-plans","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownPlans","golden":["panels/spend-breakdown-read-only.operator"],"shows":"claude-max"},
+    {"el":"breakdown plans unread","kind":"state","status":"new","panel":"p-plans","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownPlans","golden":["panels/spend-breakdown-plans-unread.operator"],"shows":"does not load, so no plan is known"},
+    {"el":"breakdown, for a viewer","kind":"state","status":"new","panel":"p-breakdown","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownRows","golden":["panels/spend-breakdown.viewer"],"shows":"acme/web"},
+    {"el":"breakdown unreadable, for a viewer","kind":"state","status":"new","panel":"p-bk-states","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownStates","golden":["panels/spend-breakdown-unreadable.viewer"],"shows":"The run records were not read"},
+    {"el":"breakdown triggers unread, for a viewer","kind":"state","status":"new","panel":"p-breakdown","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownRows","golden":["panels/spend-breakdown-triggers-unread.viewer"],"shows":"so what each automation paid is not known"},
+    {"el":"breakdown empty, for a viewer","kind":"state","status":"new","panel":"p-bk-states","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownStates","golden":["panels/spend-breakdown-empty.viewer"],"shows":"Try 30 days"},
+    {"el":"whatif flow, for a viewer","kind":"state","status":"new","panel":"p-whatif-flow","source":"admin/src/console/panels/spend.mjs#whatIf","golden":["panels/spend-whatif-flow.viewer"],"shows":"about $0.20"},
+    {"el":"whatif unknown, for a viewer","kind":"state","status":"new","panel":"p-whatif-flow","source":"admin/src/console/panels/spend.mjs#whatIf","golden":["panels/spend-whatif-unknown.viewer"],"shows":"No price is known for acme/missing."},
+    {"el":"whatif seeded, for a viewer","kind":"state","status":"new","panel":"p-whatif-flow","source":"admin/src/console/panels/spend.mjs#whatIf","golden":["panels/spend-whatif-seeded.viewer"],"shows":["a guess","no priced run yet"]}
+  ]
+}

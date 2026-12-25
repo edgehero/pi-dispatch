@@ -177,6 +177,7 @@ const FIXED_STORES = new Map([
 	// Issue #1361: a rename or a retirement under way, and the fleet upgrade a console confirmed.
 	[".pi-dispatch-machine.json", [["worker/src/machine-journal.mjs", 'MACHINE_JOURNAL_FILE = ".pi-dispatch-machine.json"']]],
 	[".pi-dispatch-fleet-upgrade.json", [["admin/src/fleet-upgrade.mjs", 'FLEET_UPGRADE_FILE = ".pi-dispatch-fleet-upgrade.json"']]],
+	["portfolio-manager/", [["admin/src/portfolio-manager.mjs", 'MANAGER_NAME = "portfolio-manager"'], ["worker/src/backup.mjs", '"portfolio-manager")']]],
 	[".pi-dispatch-valkey-volume.json", [["worker/src/valkey-auth.mjs", 'VALKEY_VOLUME_RECORD = ".pi-dispatch-valkey-volume.json"'], ["worker/src/up.mjs", "join(cwd, VALKEY_VOLUME_RECORD)"], ["admin/src/setup-wizard.ts", "join(dir, VALKEY_VOLUME_RECORD)"]]],
 	["console-login-codes/", [["admin/src/console/login-codes.mjs", 'join(dirname(tokensPath), "console-login-codes")']]],
 	["console-devices/", [["worker/src/console-devices.mjs", 'CONSOLE_DEVICES_DIRNAME = "console-devices"']]],
@@ -223,6 +224,7 @@ const KEY_FAMILIES = new Map([
 	// Central lists: the index of every list's id, each list's declaration and roadmap, and its write's lock.
 	["roadmap-lists", [["worker/src/roadmap-store.mjs", 'ROADMAP_LISTS_KEY = "roadmap-lists"']]],
 	["roadmap-list:*", [["worker/src/roadmap-store.mjs", "config: `roadmap-list:${l}:config`"], ["worker/src/roadmap-store.mjs", "roadmap: `roadmap-list:${l}`"]]],
+	["counter-restore:usd", [["worker/src/dollar-budget.mjs", 'COUNTER_RESTORE_KEY = "counter-restore:usd"']]],
 	["roadmap-list-lock:*", [["worker/src/roadmap-store.mjs", "lock: `roadmap-list-lock:${l}`"]]],
 	// Issue #1416: what the egress proxies refused, a display of seven days.
 	["egress:refused:*", [["worker/src/egress-refusals.mjs", 'REFUSAL_KEY_PREFIX = "egress:refused:"']]],

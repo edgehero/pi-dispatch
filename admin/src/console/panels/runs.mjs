@@ -13,7 +13,7 @@
  *     reader's `runsWindow`, a fold of the wide window it already caches), then the runs themselves, newest first, 50 a
  *     page through the whole history (`readRunsPage`), grouped by UTC day, stacked on a phone, with where they were read
  *     from and the pager under them. A project's Runs tab (`p-runs`, `runsTable`) draws the same table without the counts;
- *   - `p-wrs-delivered`, a tile that names #1308 until outcomes are recorded: no number stands in for one;
+ *   - `p-wrs-delivered`, what the runs of the last 7 days delivered, by the reader Outcomes draws (#1308), with its states in words;
  *   - `p-wrs-asks`, an operator's: Zero touch's question groups that runs asked in the last 7 days. Read when the page is
  *     opened and kept on the stream's ticks, since it folds two weeks of history.
  *
@@ -26,6 +26,7 @@
  * `runsFind`, `runsList`, `runsTable` and `runsAsks` draw them and add only fixed text and the wrappers, so a test reads what a panel shows without parsing its markup, as `timeline.mjs` splits its
  * model from its drawing.
  */
+import { outcomeCardBody } from "./outcome-parts.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { RUN_KINDS } from "@edgehero/pi-dispatch/forges";
@@ -152,7 +153,7 @@ function triggerName(v, view) {
 }
 
 /** A project's tag in its colour (`projectSlot`, its place in the projects file). */
-function projectTag(project, view) {
+export function projectTag(project, view) {
   const slot = projectSlot(project, view?.data?.projects ? view.data : view?.data?.snapshot);
   return html`<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${project}</span>`;
 }
@@ -520,8 +521,8 @@ export function runsTable(view) {
 
 export const RUNS_ASIDE_WORDS = Object.freeze({
   delivered: "Delivered, last 7 days",
-  deliveredWaits: "Waits for #1308",
-  deliveredText: "Pull requests opened and merged, how many passed the first time and what a merged change cost. Until then a task's own page says what became of its pull request.",
+  // Read once, when the page is drawn, and never by the stream: so "on this load", and no word of the pill's.
+  deliveredUnread: "What the runs delivered could not be read on this load. No number is drawn, nor a zero. Reload to try again.",
   asks: "Questions runs keep asking",
   viewer: "The questions runs keep asking are for operators. Rates, causes, streaks and fixes are under",
   draftWaits: "Waits for #1314",
@@ -538,9 +539,17 @@ export const RUNS_ASIDE_WORDS = Object.freeze({
 });
 const waits = (title, text) => html`<article class="stt">${ui.mark()}<div><b>${title}</b><p>${text}</p></div></article>`;
 
-/** `p-wrs-delivered`: what the runs delivered, which no record holds until #1308. */
-export function runsDelivered() {
-  return wfCard({ title: RUNS_ASIDE_WORDS.delivered, body: waits(RUNS_ASIDE_WORDS.deliveredWaits, RUNS_ASIDE_WORDS.deliveredText) });
+/**
+ * `p-wrs-delivered`: what the runs of the last 7 days delivered (issue #1308), off the reader Outcomes draws, for the project the list
+ * is filtered by; no other filter changes it, which it says where one stands.
+ */
+export function runsDelivered(view) {
+  const f = view.query?.filter ?? {};
+  const project = typeof f.project === "string" ? f.project : null;
+  const wide = Object.keys(f).some((k) => k !== "project" && f[k] !== undefined);
+  const about = (n, one) => `Of the ${n} pull request${one === 1 ? "" : "s"} that runs of these days worked on${wide ? ", whatever else the list is filtered by" : ""}.`;
+  const end = html`<a class="link" href="${hrefOf("outcomes", project === null ? {} : { project })}">Outcomes</a>`;
+  return wfCard({ title: RUNS_ASIDE_WORDS.delivered, sub: project === null ? null : projectTag(project, view), end, body: outcomeCardBody(view.data?.delivered, ["merged", "pass", "paid", "reverted"], { about, unread: ["fix", "Could not be read", RUNS_ASIDE_WORDS.deliveredUnread] }) });
 }
 
 /** How many groups the panel shows; Zero touch lists them all. */

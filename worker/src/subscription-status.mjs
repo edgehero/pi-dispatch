@@ -25,6 +25,11 @@ export async function publishSubscriptionStatus(redis, host, runtime) {
  * publishes nothing, since one with a connections file publishes every 15 seconds; null for one whose status could not be
  * read. `next`, `{ provider: [id] }`, is on a host whose file lets a job go on with another login. Each host reads its own file, so the merged rows alone cannot say which login a host has.
  *
+ * `partial` says that this is not every live host's own word. Issue #1361 tells its two halves apart, since only one of them
+ * is a failure: `missing`, something was published and did not arrive whole (a damaged or an oversized status, one that calls
+ * itself partial, a host past the bound, a connection whose owner did not say how it stands), and `silent`, a live host
+ * published nothing, as one with no connections file does, so what it holds is not said here.
+ *
  * What a person called a login and which plan they say it is (`CONNECTION_TEXT_FIELDS`) is an operator's, so it is left out
  * here, for every reader, unless the caller asks (`text: true`): one that shows it to an operator alone.
  */
@@ -35,7 +40,8 @@ export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500, t
 	let results;
 	try { results = await Promise.race([Promise.all(names.map((name) => redis.get(subscriptionStatusKey(name)))), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("subscription status unavailable")), timeoutMs); timer.unref?.(); })]); }
 	finally { clearTimeout(timer); }
-	let partial = requested.length > names.length || names.length === 0 || results.some((raw) => raw === null);
+	const silent = names.length === 0 || results.some((raw) => raw === null);
+	let missing = requested.length > names.length;
 	const connections = new Map();
 	const said = {};
 	for (const [index, raw] of results.entries()) {
@@ -47,13 +53,13 @@ export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500, t
 			if (Buffer.byteLength(raw) > SUBSCRIPTION_STATUS_BYTES) throw new Error("oversized status");
 			const value = JSON.parse(raw);
 			if (value.state !== "ready" || !Array.isArray(value.connections) || value.connections.length > SUBSCRIPTION_CONNECTION_LIMIT) throw new Error("invalid status");
-			if (value.partial !== false) partial = true;
+			if (value.partial !== false) missing = true;
 			for (const published of value.connections) {
 				const row = text || published === null || typeof published !== "object" ? published : Object.fromEntries(Object.entries(published).filter(([field]) => !CONNECTION_TEXT_FIELDS.includes(field)));
 				// Issue #1606: the credit that comes with the plan, as its machine counts it: null where it says there is none, no field where it does not say.
 				const credit = creditSaid(row?.credit ?? null);
 				if (row && row.credit !== undefined && row.credit !== null) { if (credit === null) delete row.credit; else row.credit = credit; }
-				if (!row || !SAFE_HOST.test(row.ownerHost) || !SAFE_HOST.test(row.id)) { partial = true; continue; }
+				if (!row || !SAFE_HOST.test(row.ownerHost) || !SAFE_HOST.test(row.id)) { missing = true; continue; }
 				if (row.active === true && SUBSCRIPTION_ROUTE_PROVIDERS.includes(row.provider)) bound[row.provider] = { id: row.id, ownerHost: row.ownerHost };
 				logins[row.id] = { provider: row.provider, ownerHost: row.ownerHost };
 				const key = `${row.ownerHost}:${row.id}`;
@@ -63,10 +69,11 @@ export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500, t
 			// Issue #1605: the lists of logins that stand in for each other there, by id, only where it has one.
 			const next = Object.entries(value.next ?? {}).filter(([provider, ids]) => SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && Array.isArray(ids) && ids.every((id) => SAFE_HOST.test(id)));
 			said[names[index]] = { bound, logins, ...(next.length === 0 ? {} : { next: Object.fromEntries(next) }) };
-		} catch { partial = true; }
+		} catch { missing = true; }
 	}
-	if ([...connections.values()].some((value) => !value.owner)) partial = true;
-	return { state: partial ? "partial" : "ready", partial, connections: [...connections.values()].map((value) => value.row), hosts: said };
+	if ([...connections.values()].some((value) => !value.owner)) missing = true;
+	const partial = missing || silent;
+	return { state: partial ? "partial" : "ready", partial, missing, silent, connections: [...connections.values()].map((value) => value.row), hosts: said };
 }
 
 /**

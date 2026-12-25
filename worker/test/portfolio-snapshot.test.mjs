@@ -106,8 +106,8 @@ const EXPECTED = {
 	plan: { id: "3f9a0c1d2e4b5a67", writer: "portfolio-job", appliedAt: "2026-10-05T06:00:00.000Z", validUntil: "2026-10-19T06:00:00.000Z", clamped: false },
 	lastAttempt: { at: "2026-10-06T06:00:01.000Z", outcome: "refused", reason: "plan-too-soon", planId: "0123456789abcdef" },
 	projects: [
-		{ id: "_other", floorMicros: 0, weight: 0, allocationMicros: 0, spentMicros: 0, members: [], runs7d: { completed: 0, policy: 1, failed: 1, byReason: { "scope-cap": 1 } }, roadmap: null, roadmapWhy: "not-a-project", itemCost: null, itemCostWhy: "not-a-project" },
-		{ id: "platform", floorMicros: 10_000_000, weight: 1, allocationMicros: 30_000_000, spentMicros: 5_000_000, members: [{ ref: INFRA, label: "github:acme/infra" }], runs7d: { completed: 1, policy: 0, failed: 0, byReason: {} }, roadmap: null, roadmapWhy: "off", itemCost: null, itemCostWhy: "too-few-items" },
+		{ id: "_other", floorMicros: 0, weight: 0, allocationMicros: 0, spentMicros: 0, members: [], runs7d: { completed: 0, policy: 1, failed: 1, byReason: { "scope-cap": 1 } }, roadmap: null, roadmapWhy: "not-a-project", itemCost: null, itemCostWhy: "not-a-project", outcomes30d: null, outcomes30dWhy: "not-a-project" },
+		{ id: "platform", floorMicros: 10_000_000, weight: 1, allocationMicros: 30_000_000, spentMicros: 5_000_000, members: [{ ref: INFRA, label: "github:acme/infra" }], runs7d: { completed: 1, policy: 0, failed: 0, byReason: {} }, roadmap: null, roadmapWhy: "off", itemCost: null, itemCostWhy: "too-few-items", outcomes30d: null, outcomes30dWhy: "unread" },
 		{
 			id: "shop",
 			floorMicros: 10_000_000,
@@ -122,7 +122,7 @@ const EXPECTED = {
 			roadmap: null,
 			roadmapWhy: "off",
 			itemCost: null,
-			itemCostWhy: "too-few-items",
+			itemCostWhy: "too-few-items", outcomes30d: null, outcomes30dWhy: "unread",
 		},
 	],
 	fleet: { runsComplete: true },

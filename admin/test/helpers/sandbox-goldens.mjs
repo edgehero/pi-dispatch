@@ -1,3 +1,4 @@
+import { readerOf } from "./draw-as.mjs";
 import nodeFs from "node:fs";
 import { readSandboxGateways } from "../../src/sandbox-gateways.mjs";
 import { makeGatewayBroker } from "../../src/console/gateway-broker.mjs";
@@ -36,6 +37,7 @@ export function sandboxFixture(now = NOW) {
   };
 }
 async function draw({ role = "operator", readOnly = false, change = () => {}, unavailable = false, down = false, browser = false, query = "id=gh-9575&host=mini1", waits = null, hosts = { config: SANDBOX_HOSTS_FIXTURE }, record = null } = {}) {
+  role = readerOf("sandboxes", role);
   const parsed = parsePageQuery("sandboxes", query);
   if (parsed.refusal) throw new Error(parsed.refusal);
   const report = sandboxFixture(); change(report);

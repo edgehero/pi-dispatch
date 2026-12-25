@@ -25,8 +25,9 @@ import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { STOP_FOLLOWING_DOES, followUpAsksEnd, followUpDoingText, followUpEndLeft, followUpFactText, followUpLeftText, followUpMachineText, followUpProblemText, followUpSpentText, followUpStartsText, followUpStoppedText, followUpTryText, followUpWaitText, followUpWhyText, followUpWhyYouText, isAsked, isFollowUpJobId, meanwhileText } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-words.mjs";
-import { startedAgain, WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
+import { startedAgain, workAskedWord, workEndedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
+import { hrefOf } from "../addresses.mjs";
 import * as ui from "../kit.mjs";
 import { findingsCount, foundCount, keptFindings, rejectionShort, reviewOfAutomation } from "../review-part.mjs";
 import { END_WORDS } from "../task-end-part.mjs";
@@ -130,8 +131,14 @@ export function itemParts(item) {
   return m === null ? null : { kind: m[1], repo: m[2], sep: m[3], number: Number(m[4]) };
 }
 
-/** A task's own address: the board with it open beside. */
-const openHref = (view, item) => `${tasksHref(view, { open: item })}#${TASK_OPEN_ANCHOR}`;
+/**
+ * Where a card's task opens: beside the board, whose panel is named so that a phone goes to it, or on the task's own page. Null in a
+ * console without a Tasks page, whose Needs you draws the reference as text.
+ */
+const openHref = (view, item) => {
+  const at = tasksHref(view, { open: item });
+  return at === null || at.startsWith(`${hrefOf("tasks")}/`) ? at : `${at}#${TASK_OPEN_ANCHOR}`;
+};
 /** Issue #1470: the same task with its To do's form open at what a person pressed (`TODO_DO`). */
 const todoHref = (view, item, question, what) => todoPlace((over) => tasksHref(view, { open: item, do: null, ...over }), question.id, what);
 
@@ -344,7 +351,7 @@ export function followUpOf(card, view) {
 // ---- what a waiting task waits for -------------------------------------------------------------------------------------------
 
 /** Queued with nothing recorded against it, or put back for a slot: a job that waits for a machine with room and nothing else. */
-const plainSlot = (row) => (row.bucket === "slot" && row.why === null) || (row.why === "host-slot" && row.known === true);
+const plainSlot = (row) => typeof row.goneHost !== "string" && ((row.bucket === "slot" && row.why === null) || (row.why === "host-slot" && row.known === true));
 
 /**
  * The To do a task waits for until its day (issue #1470), where no job of it is in line: `{ hold, question, text }`, the text with who
@@ -399,6 +406,8 @@ export function waitLine(card, view) {
   if (row === null && card.followUp?.end?.choice === "close") return { icon: "hourglass", text: TASK_WORDS.closing, row: null, ex: null };
   if (row === null) return { icon: "hourglass", text: "In line", row: null, ex: null };
   const ex = explainWait(row, waitContextOf(s, view.role, view.now));
+  // Issue #1361: whatever it waited on, only a machine that is gone takes it.
+  if (typeof row.goneHost === "string") return { icon: "hourglass", text: cap(ex.short), row, ex };
   const due = at(row.untilAt) ?? at(row.dueAt);
   if (row.why === "deferred-start" && row.known === true && due !== null) return { icon: "clock", text: html`Dated: starts ${sameDay(due, view.now) ? "at " : ""}${clockHtml(due, view.now)}`, row, ex };
   if (row.why === "chained" && row.known === true && typeof row.holder === "string") {
@@ -928,7 +937,7 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   const add = (ms, text, icon = "info") => { if (Number.isSafeInteger(ms) && ms > 0) lines.push({ at: ms, text, icon }); };
   for (const run of Array.isArray(record?.runs) ? record.runs : []) {
     const spent = Number.isSafeInteger(run.settledMicros) && run.settledMicros > 0 ? html`, ${moneyHtml(run.settledMicros, { spent: true })}` : null;
-    add(run.endedAt, html`${startedAgain(run, record.runs) ? "Another run" : CAUSE_SUBJECTS[run.cause] ?? "A run"} ${run.final === true ? workAskedWord(run) ?? WORK_OUTCOME_WORDS[run.outcome] ?? "ended" : "ended an attempt"}${spent}`, run.final === true && run.outcome === "failed" ? "failed" : run.final === true && run.outcome === "policy" ? "refused" : workAskedWord(run) !== null ? "parked" : "done");
+    add(run.endedAt, html`${startedAgain(run, record.runs) ? "Another run" : CAUSE_SUBJECTS[run.cause] ?? "A run"} ${run.final === true ? workEndedWord(run) : "ended an attempt"}${spent}`, run.final === true && run.outcome === "failed" ? "failed" : run.final === true && run.outcome === "policy" ? "refused" : workAskedWord(run) !== null ? "parked" : "done");
   }
   const pr = card === null ? record?.pr ?? null : card.pr;
   const label = pr === null || (card ?? record) === null ? null : pullRequestOf({ item: (card ?? record).item, type: (card ?? record).type, pr }, view)?.label ?? "Its pull request";

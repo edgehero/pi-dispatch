@@ -7,33 +7,18 @@ import { parseModelsJson } from "./models-json.mjs";
 import { endpointsForModel, loadModelEndpoints } from "./model-endpoints.mjs";
 import { lifecycleModels, roleProposalChecks } from "./model-proposals.mjs";
 import { getPricedModel } from "./pricing.mjs";
-import { splitModelEntry } from "./model-ref.mjs";
+import { parseProposalConfig } from "./model-proposal-config.mjs";
 
 // The default catalog omits retired models, which would make a role's warning vanish on retirement.
 // Match the provider SDK's bracket-array query encoding (internal/utils/query.ts).
 const APIS = Object.freeze({ anthropic: "https://api.anthropic.com/v1/models?limit=1000&lifecycle%5B%5D=active&lifecycle%5B%5D=deprecated&lifecycle%5B%5D=retired", openai: "https://api.openai.com/v1/models" });
 const KEYS = Object.freeze({ anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" });
+export { parseProposalConfig };
 const safeRead = (path) => {
 	const stat = lstatSync(path);
 	if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error("not a bounded regular file");
 	return readFileSync(path, "utf8");
 };
-
-export function parseProposalConfig(text) {
-	const value = JSON.parse(text);
-	if (!value || value.version !== 1 || Object.keys(value).some((key) => !["version", "lifecycleProviders", "proxyUrl", "noticeDays", "replacements", "routes"].includes(key))) throw new Error("invalid proposal configuration");
-	const providers = value.lifecycleProviders ?? [];
-	if (!Array.isArray(providers) || providers.length > 2 || new Set(providers).size !== providers.length || providers.some((p) => !Object.hasOwn(APIS, p))) throw new Error("unsupported lifecycle provider");
-	if (value.noticeDays !== undefined && (!Number.isInteger(value.noticeDays) || value.noticeDays < 1 || value.noticeDays > 365)) throw new Error("invalid notice window");
-	if (providers.length) {
-		const proxy = new URL(value.proxyUrl);
-		if (!["http:", "https:"].includes(proxy.protocol) || proxy.username || proxy.password || proxy.pathname !== "/" || proxy.search || proxy.hash) throw new Error("invalid lifecycle egress proxy");
-	}
-	const ref = (v) => splitModelEntry(v) !== null;
-	if (value.replacements !== undefined && (!value.replacements || typeof value.replacements !== "object" || Array.isArray(value.replacements) || Object.entries(value.replacements).some(([a, b]) => !ref(a) || !ref(b)))) throw new Error("invalid replacements");
-	if (value.routes !== undefined && (!Array.isArray(value.routes) || value.routes.length > 100 || value.routes.some((r) => !r || Object.keys(r).some((k) => !["model", "alternative"].includes(k)) || !ref(r.model) || !ref(r.alternative)))) throw new Error("invalid declared equivalent routes");
-	return { ...value, lifecycleProviders: providers };
-}
 
 /** Every request traverses an operator-declared proxy; no direct fallback and no redirects. */
 export async function fetchLifecycle(provider, { key, proxyUrl, fetch: request, timeoutMs = 5000 }) {

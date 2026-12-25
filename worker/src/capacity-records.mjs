@@ -48,6 +48,7 @@
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { READ_SCRIPT, RUNS_HORIZON, RUNS_HORIZON_MEMBER, RUNS_INDEX, RUNS_INDEX_MAX, RUNS_SINCE, mergeRuns, mirrorWindowMs, runRecordKey } from "./run-mirror.mjs";
 import { recordReadable } from "./run-history.mjs";
@@ -178,9 +179,7 @@ export function readLocalWindow(logsDir, { sinceMs, fs = { readdirSync, readFile
 		const absent = err?.code === "ENOENT";
 		return { records: [], skipped: 0, unreachable: absent ? null : `logs dir unreadable (${err?.code ?? "read-error"})`, absent };
 	}
-	const records = [];
-	let skipped = 0;
-	const newerIds = [];
+	const found = localWindow(sinceMs);
 	let cutShort = false;
 	for (const name of names) {
 		if (typeof name !== "string" || !name.endsWith(".json")) continue;
@@ -190,32 +189,69 @@ export function readLocalWindow(logsDir, { sinceMs, fs = { readdirSync, readFile
 		}
 		try {
 			const path = join(logsDir, name);
-			const st = fs.statSync(path);
-			// A record file is written when its run ends, so one last written before the window (less a day of skew) holds
-			// no run that reaches into it.
-			if (!st.isFile() || st.mtimeMs < sinceMs - DAY_MS) continue;
-			if (st.size > SIZING_RECORD_MAX_BYTES) {
-				skipped++;
-				continue;
-			}
-			const buf = fs.readFileSync(path);
-			if (buf.length > SIZING_RECORD_MAX_BYTES) {
-				skipped++; // it grew between the stat and the read
-				continue;
-			}
-			const record = JSON.parse(buf.toString("utf8"));
-			if (record === null || typeof record !== "object" || Array.isArray(record) || typeof record.jobId !== "string") continue;
-			// `endedAt` is in the stable core, so a newer record is judged against the window before it is skipped: only one
-			// the report would have read is counted.
-			const end = Date.parse(record.endedAt ?? "");
-			if (!Number.isFinite(end) || end <= sinceMs) continue;
-			if (recordReadable(record)) records.push(record);
-			else newerIds.push(record.jobId);
+			if (found.opens(fs.statSync(path))) found.take(fs.readFileSync(path));
 		} catch {
 			// unparseable, or reaped between the listing and the read
 		}
 	}
-	return { records, skipped, unreachable: null, absent: false, ...newerOf(newerIds), ...(cutShort ? { cutShort: true } : {}) };
+	return { ...found.result(), ...(cutShort ? { cutShort: true } : {}) };
+}
+
+/** The rules one local record file is read by, for both readers below: which file is opened, and what of it counts. */
+function localWindow(sinceMs) {
+	const records = [];
+	const newerIds = [];
+	let skipped = 0;
+	return {
+		opens(st) {
+			// A record file is written when its run ends, so one last written before the window (less a day of skew) holds
+			// no run that reaches into it.
+			if (!st.isFile() || st.mtimeMs < sinceMs - DAY_MS) return false;
+			if (st.size > SIZING_RECORD_MAX_BYTES) skipped++;
+			return st.size <= SIZING_RECORD_MAX_BYTES;
+		},
+		take(buf) {
+			if (buf.length > SIZING_RECORD_MAX_BYTES) {
+				skipped++; // it grew between the stat and the read
+				return;
+			}
+			const record = JSON.parse(buf.toString("utf8"));
+			if (record === null || typeof record !== "object" || Array.isArray(record) || typeof record.jobId !== "string") return;
+			// `endedAt` is in the stable core, so a newer record is judged against the window before it is skipped: only one
+			// the report would have read is counted.
+			const end = Date.parse(record.endedAt ?? "");
+			if (!Number.isFinite(end) || end <= sinceMs) return;
+			if (recordReadable(record)) records.push(record);
+			else newerIds.push(record.jobId);
+		},
+		result: () => ({ records, skipped, unreachable: null, absent: false, ...newerOf(newerIds) }),
+	};
+}
+
+/**
+ * `readLocalWindow` without holding the event loop (issue #1318: a worker reads 30 days of runs while it prepares a
+ * portfolio job, beside every other job of the host): the same files by the same rules, every stat and read awaited.
+ * `fsp` is `{ readdir, stat, readFile }`.
+ */
+export async function readLocalWindowAsync(logsDir, { sinceMs, fsp = { readdir, stat, readFile } } = {}) {
+	let names;
+	try {
+		names = await fsp.readdir(logsDir);
+	} catch (err) {
+		const absent = err?.code === "ENOENT";
+		return { records: [], skipped: 0, unreachable: absent ? null : `logs dir unreadable (${err?.code ?? "read-error"})`, absent };
+	}
+	const found = localWindow(sinceMs);
+	for (const name of names) {
+		if (typeof name !== "string" || !name.endsWith(".json")) continue;
+		try {
+			const path = join(logsDir, name);
+			if (found.opens(await fsp.stat(path))) found.take(await fsp.readFile(path));
+		} catch {
+			// unparseable, or reaped between the listing and the read
+		}
+	}
+	return found.result();
 }
 
 /**
@@ -225,11 +261,12 @@ export function readLocalWindow(logsDir, { sinceMs, fs = { readdirSync, readFile
  * hosts } | null, skipped }` as `computeCapacity` reads it, plus `newerSkipped` when records from a newer pi-dispatch
  * were left out (the reason then names how many). `redis` may be null (no Valkey to ask); `noMirrorReason` then
  * says why, in place of "no run mirror". `localHost` is this host's name. `indexMax` is the deployment's run index cap
- * (`readMirrorWindow`; capacity-cli.mjs `deploymentFacts` reads it). Never throws.
+ * (`readMirrorWindow`; capacity-cli.mjs `deploymentFacts` reads it). `yielding` reads the files without holding the event
+ * loop (`readLocalWindowAsync`), for a caller inside a running worker. Never throws.
  */
-export async function readCapacityRecords({ redis = null, logsDir, sinceMs, nowMs, fs, retentionDays = 0, localHost = null, noMirrorReason = null, timeoutMs = CAPACITY_OP_TIMEOUT_MS, chunk = CAPACITY_MGET_CHUNK, indexMax = RUNS_INDEX_MAX } = {}) {
+export async function readCapacityRecords({ redis = null, logsDir, sinceMs, nowMs, fs, retentionDays = 0, localHost = null, noMirrorReason = null, timeoutMs = CAPACITY_OP_TIMEOUT_MS, chunk = CAPACITY_MGET_CHUNK, indexMax = RUNS_INDEX_MAX, yielding = false } = {}) {
 	const mirror = await readMirrorWindow(redis, { sinceMs, nowMs, timeoutMs, chunk, indexMax });
-	const local = readLocalWindow(logsDir, { sinceMs, ...(fs ? { fs } : {}) });
+	const local = yielding ? await readLocalWindowAsync(logsDir, { sinceMs, ...(fs ? { fsp: fs } : {}) }) : readLocalWindow(logsDir, { sinceMs, ...(fs ? { fs } : {}) });
 	const mirrored = mirror.state === "ok";
 	const days = Number(retentionDays);
 	const localFromMs = Math.min(nowMs, Number.isFinite(days) && days > 0 ? Math.max(sinceMs, nowMs - days * DAY_MS) : sinceMs);
@@ -269,4 +306,32 @@ export async function readCapacityRecords({ redis = null, logsDir, sinceMs, nowM
 			...(newerSkipped > 0 ? { newerSkipped } : {}),
 		},
 	};
+}
+
+/**
+ * From when on `read` (a `readCapacityRecords` answer) holds EVERY machine's runs: `{ fromMs, partial, others }`, for a
+ * surface that adds money or runs up over a window and must say when it may be too low (issues #1312, #1361). A window that
+ * starts before `fromMs`, or a `partial` read, is not whole.
+ *
+ *   - Another machine's runs are in the mirror alone, so where there is one (`others`: a live row, a mirrored record or a
+ *     local record of another host) the mirror's own start counts, and with no mirror nothing is whole.
+ *   - This machine's runs are in its own files, so a young or absent mirror takes nothing from a deployment of one.
+ *   - A mirror that did not answer leaves nothing whole: it may have named a machine nothing else does.
+ *   - `partial`: a record was there and was not read (too large, or a newer release's).
+ *
+ * `live` is the registry rows' names, or null where the registry was not read whole: then another machine is assumed.
+ */
+export function recordsWholeFrom(read, { localHost = null, live = null, nowMs }) {
+	const { coverage, mirrorState } = read;
+	// A folder that is not there is a machine that never ran a job, unless the mirror holds a run: then its files are gone.
+	const local = coverage.local ?? (coverage.mirror === null ? read.localAbsent : null) ?? null;
+	const names = new Set([...(live ?? []), ...coverage.localHosts, ...(coverage.mirror?.hosts ?? [])]);
+	names.delete(localHost);
+	const others = live === null || names.size > 0;
+	const partial = coverage.skipped > 0 || (coverage.newerSkipped ?? 0) > 0;
+	if (mirrorState.startsWith("unreachable") || (local === null && coverage.mirror === null)) return { fromMs: nowMs, partial: true, others };
+	if (!others) return { fromMs: local?.fromMs ?? coverage.mirror.fromMs, partial, others };
+	if (coverage.mirror === null) return { fromMs: nowMs, partial: true, others };
+	// This machine's own files may be reaped sooner than the mirror's copies of its runs, or not be here at all.
+	return { fromMs: Math.max(coverage.mirror.fromMs, local?.fromMs ?? 0), partial, others };
 }

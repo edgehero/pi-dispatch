@@ -259,14 +259,15 @@
 		/** The models in use, and the page's word for each. Two are enough to say more than one. */
 		models: {
 			setup() {
-				const section = one("#p-models");
-				const card = one(".card", section);
+				// Issue #1361: Models in use is a table; the film keeps each model and its state.
+				const section = one("#p-wm2-use");
+				const card = one(".wf-card", section);
 				section.style.width = "560px";
-				hide(one(".card__sub", card));
-				const rows = all(".md-m", card);
+				hide(one(".wf-card__sub", card), one("thead", card), one(":scope > .wf-sys__l", card));
+				const rows = all("tbody tr", card);
 				hide(...rows.slice(2));
 				this.rows = rows.slice(0, 2);
-				for (const row of this.rows) hide(...all("small, .md-windows", row));
+				for (const row of this.rows) hide(...all("td", row).slice(1, -1));
 				only(section);
 				this.card = card;
 				this.view = aim([card], 1040);

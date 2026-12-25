@@ -3,10 +3,11 @@
  * stylesheet modules and the width check read it, and `page-css.mjs` imports the stylesheet modules, so this imports
  * none of them.
  *
- * `SHELL_LAYOUT` is bundle.css's two breakpoints, which the stylesheet test pins. At `phoneMax` and below the sidebar is
+ * `SHELL_LAYOUT` is bundle.css's breakpoints, which the stylesheet test pins, the first two the shell's own. At `phoneMax` and below the sidebar is
  * a row with the pi-dispatch mark alone, the phone's tab bar holds the way round, and the top line keeps only the live
  * pill's 16 px slot. At `narrowMax` and below the sidebar narrows from 248 px to 220 px. Nothing the browser script
- * changes moves either, so the shell keeps its size whatever the stream says.
+ * changes moves either, so the shell keeps its size whatever the stream says. `rowsMax` is a page's (Fleet > Network, issue #1416): its
+ * table needs 948 px of card, which the shell leaves it from 1280 px, so at `rowsMax` and below each of its rows is a block.
  *
  * `SHELL_SIZES` is the rest of bundle.css's shell a page's width depends on: the sidebar's two widths and `.wf-main`'s
  * sides (28 px each) above a phone. `FRAME_SIDES` is the old frame's (the pill bar's `.page`, 24 px each side), which
@@ -29,7 +30,7 @@
  * window says what one on `<main>` would, at the console's browser floor, and without making `<main>` a container (a
  * container's own rules cannot query it, and many page rules style `main` itself).
  */
-export const SHELL_LAYOUT = Object.freeze({ phoneMax: 760, narrowMax: 1180 });
+export const SHELL_LAYOUT = Object.freeze({ phoneMax: 760, narrowMax: 1180, rowsMax: 1279 });
 export const SHELL_SIZES = Object.freeze({ side: 248, sideNarrow: 220, sides: 56 });
 export const FRAME_SIDES = 48;
 /** Both frames' sides on a phone (bundle.css's `.page` and `.wf-main`, 16 px each), so a phone's content never changed. */

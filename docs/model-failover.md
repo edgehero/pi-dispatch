@@ -88,13 +88,14 @@ doctor, in the same words:
 - **A candidate that cannot run** leads Models as a banner naming the rows whose runs would draw it, and is a failing
   doctor line (`models.key-read`) with the fix: raise the budget, or take the candidate out of the pool.
 
-- **The paid check.** Any other candidate stays *Not checked* until a person starts a paid check: **Check row N** under
-  its pool on Models, or `pi-dispatch doctor --check-pools --cap-usd <amount>` on a host. Each candidate gets one call
+- **The paid check.** Any other candidate stays *Not checked* until a person starts a paid check: **Preview the check**
+  under its pool on Change models, or `pi-dispatch doctor --check-pools --cap-usd <amount>` on a host. Each candidate gets one call
   of at most 16 output tokens, the way a job of that row reaches it: on the queue its jobs take (its `run.worker`'s, else
   the shared one), with the trigger's job image and venue, and its key resolved as a job resolves it, `run.secrets`
   first, then the worker's own. A candidate a current free read already speaks for is left out. The preview names each
   call's most possible cost: the runner bounds even a short call by its 8,192-token allowance, so a dear model needs a
-  few cents. A blank cap is the least that admits every candidate. Each call holds that cap in every dollar window that
+  few cents, and adds them up. A blank cap is the least that admits every candidate. A candidate whose check is still in line or
+  running gets no second one, whoever starts it. Each call holds that cap in every dollar window that
   applies until it settles, waits for a free job slot like a run, and is audited as `model-pool-check`; a one-word answer
   costs a fraction of a cent. Only a person starts one: an agent token reads the lines and starts nothing.
 - **What a paid result says.** *Answered one call*, or *cannot run* with the reason its run record names, such as

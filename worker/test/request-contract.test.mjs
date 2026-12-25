@@ -238,7 +238,7 @@ test("a wire form read back is judged again, and a question's effects must name 
 	const choices = [{ key: "a", label: "A" }, { key: "b", label: "B" }];
 	assert.deepEqual(requestWireProblems({ priority: "low", effects: { a: "Does A." } }, { kind: "question", options: "choice", choices, forge: GITHUB }), []);
 	assert.deepEqual(requestWireProblems({ effects: { c: "Does C." } }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request.effects names a choice the question does not offer."]);
-	assert.deepEqual(requestWireProblems({ choices }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request is { summary, changed, todo, questions, priority, blocks, effects, recommendation, details, links }."]);
+	assert.deepEqual(requestWireProblems({ choices }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request is { summary, changed, todo, questions, egressHosts, priority, blocks, effects, recommendation, details, links }."]);
 	// Issue #1356: a question's summary rides its wire form, judged as the tool judged it; an approval's is its tool's own
 	// argument, so its wire form refuses one. A worker of an earlier release refused this key, which is why only a worker
 	// that writes PI_REQUEST_SUMMARY is ever sent it (the runner's request-fields test holds that gate).
@@ -368,4 +368,13 @@ test("issue #1566: a set's wire form: what was sent alone, judged again, its cou
 	assert.ok(questionSetText(longest).length < 3000 && questionSetText(longest).length < QUESTION_TEXT_MAX, String(questionSetText(longest).length));
 	const ask = { key: "limit", cue: "decision", options: "free-text", question: questionSetText(wire.questions), request: wire };
 	assert.deepEqual(parseQuestionFile(questionFileText({ ask }), { forge: GITHUB }).ask, ask);
+});
+
+test("a host a question may ask for is a host an allow list takes, by the lists' own rule (issue #1416)", async () => {
+	const { requestHostProblem } = await import("../src/request-contract.mjs");
+	const { egressNameProblem } = await import("../src/egress-names.mjs");
+	const names = ["registry.example.com", ".example.com", "a_b.example.com", "xn--bcher-kva.example", "a.b", ".a.b", "com", ".com", "", ".", "..a.b", "a..b", "-a.example.com", "a-.example.com", "a.example.com.", "UPPER.Example.COM",
+		"10.0.0.7", "0x7f.1", "1.2130706433", "[::1]", "::1", "fe80::1", "a.example.com:443", "https://a.example.com", "a.example.com/x", "u@a.example.com", "*.example.com", "a b.example.com", "b\u00fccher.example", "a.example.com\n", "localhost", "x.localhost", ".localhost",
+		"host.docker.internal", ".docker.internal", ".internal", "x.host.docker.internal", "gateway.docker.internal", "host.containers.internal", ".containers.internal", `${"a".repeat(63)}.example`, `${"a".repeat(64)}.example`, `${"a.".repeat(126)}ab`, `${"a.".repeat(127)}ab`, null, 7, {}, []];
+	for (const name of names) assert.equal(requestHostProblem(name) === null, egressNameProblem(name) === null, JSON.stringify(name));
 });

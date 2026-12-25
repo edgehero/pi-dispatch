@@ -16,7 +16,7 @@ import { parseArgs } from "node:util";
 import { CAPACITY_WINDOWS, computeCapacity } from "./capacity.mjs";
 import { readCapacityRecords } from "./capacity-records.mjs";
 import { formatCpus, formatMemory } from "./job-size.mjs";
-import { RUN_MIRROR_MAX_RUNS_MAX, RUN_MIRROR_MAX_RUNS_MIN, runMirrorMaxRunsOf } from "./retention.mjs";
+import { RUN_MIRROR_MAX_RUNS_MAX, RUN_MIRROR_MAX_RUNS_MIN, logRetentionDaysOf, runMirrorMaxRunsOf } from "./retention.mjs";
 
 /** How long the CLI waits on the host registry, the kill switch's budget. */
 const FLEET_READ_TIMEOUT_MS = 2_000;
@@ -115,13 +115,13 @@ export function onlyHost(report, host) {
  * retention or a cap the worker would refuse to boot with.
  */
 export async function deploymentFacts(env) {
-	const raw = env.PI_LOG_RETENTION_DAYS;
-	if (raw !== undefined && raw !== "" && !/^\d{1,6}$/.test(raw)) return { problem: `PI_LOG_RETENTION_DAYS must be a non-negative integer (got ${JSON.stringify(raw)})` };
+	const retentionDays = logRetentionDaysOf(env.PI_LOG_RETENTION_DAYS);
+	if (retentionDays === null) return { problem: `PI_LOG_RETENTION_DAYS must be a non-negative integer (got ${JSON.stringify(env.PI_LOG_RETENTION_DAYS)})` };
 	const cap = runMirrorMaxRunsOf(env.PI_RUN_MIRROR_MAX_RUNS);
 	if (cap.problem) return { problem: `PI_RUN_MIRROR_MAX_RUNS must be an integer ${RUN_MIRROR_MAX_RUNS_MIN}-${RUN_MIRROR_MAX_RUNS_MAX} (got ${JSON.stringify(env.PI_RUN_MIRROR_MAX_RUNS)})` };
 	const { logsDirPath, defaultWorkerName, WORKER_NAME_RE } = await import("./config.mjs");
 	const named = env.PI_WORKER_NAME;
-	return { logsDir: logsDirPath(env), retentionDays: raw === undefined || raw === "" ? 30 : Number(raw), localHost: typeof named === "string" && WORKER_NAME_RE.test(named) ? named : defaultWorkerName(), runMirrorMaxRuns: cap.value };
+	return { logsDir: logsDirPath(env), retentionDays, localHost: typeof named === "string" && WORKER_NAME_RE.test(named) ? named : defaultWorkerName(), runMirrorMaxRuns: cap.value };
 }
 
 /** A span in the largest whole units that say it: `40s`, `6m`, `2h 5m`, `3d 4h`. */

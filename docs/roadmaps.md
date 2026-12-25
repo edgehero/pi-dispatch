@@ -154,7 +154,7 @@ Timeline and Lists; a link to one of the old pages' panels by its anchor (`#p-ro
 
 - **Goals**: your goals, as you wrote them (only an operator sees them), how many items closed in the last 14 days
   against what is open on Now, Next and Later, and a tile for the slack and the path to a goal, which wait for
-  forecasts from outcomes (#1308). Above them, each state the roadmap is in, with what is left to do: no roadmap yet,
+  forecasts from outcomes (#1363). Above them, each state the roadmap is in, with what is left to do: no roadmap yet,
   no trigger keeps it, its automation switched off, the first update not run, the last update refused or clamped, the
   forge mirror not written, items closed on the forge, a viewer's page, a console that takes no changes.
 - **Now, Next, Later**: Now (of its limit), Next and Later side by side (one under another on a narrow screen), and,
@@ -382,7 +382,7 @@ table**, folded, says every row in words with whole references, for a screen rea
 
 The server draws it, in the page itself: it needs no script, and the same roadmap on the same day draws the same
 picture. Its path to a goal date, the goal's slack and other projects' items that wait on this one are not drawn: no
-goal has a date in projects.json, and a forecast from outcomes waits for #1308.
+goal has a date in projects.json, and a forecast from outcomes waits for #1363.
 
 Under Later, **Done (14 days)**: every item of the project closed in the last 14 days as a finished bar, solid green
 (the ok tone) with a check (done, merged, or closed), or dotted grey with a cross when it was closed as not planned,
@@ -412,7 +412,7 @@ Under it, **Needs you, and what each holds up** lists every item a person is wai
 do, a resident's question about it, the flow's wait for you), with everything that waits on it, followed down every arrow and
 across projects, the one that holds up most first, and **Decide**, which opens where it is answered: its task's page, or the
 resident's question. **Blocked** lists what the forge says is blocked by an open item, by what, and how long the person up its
-chain has waited. The path to a goal and its slack wait for goals with dates and forecasts from outcomes (#1308), a tile
+chain has waited. The path to a goal and its slack wait for goals with dates and forecasts from outcomes (#1363), a tile
 until then.
 
 ### What was done

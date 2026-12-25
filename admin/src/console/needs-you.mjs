@@ -309,6 +309,12 @@ export function heldImagesText(request) {
   return n === 0 ? null : `${imagesText(n)}: ${rows.map((why) => HELD_COUNTS[why](held[why])).join(", ")}`;
 }
 
+/** Issue #1416: how many hosts a question asked to reach and the worker left out (`held.hosts`), never which: the name is what may be the secret. */
+export function heldHostsText(request) {
+  const n = request?.held?.hosts;
+  return !Number.isSafeInteger(n) || n < 1 ? null : `${n === 1 ? "1 host" : `${n} hosts`} it asked to reach left out: a part of ${n === 1 ? "it" : "each"} may be a secret`;
+}
+
 /** Issue #1405: how many images were held back that no detail lists, their names being what could not be said. */
 export const heldUnnamedOf = (request) => (Number.isSafeInteger(request?.held?.images?.secret) ? request.held.images.secret : 0);
 
@@ -528,7 +534,7 @@ export function pageRequestHtml(request, { labelOf = (key) => key, full = true }
   // What the worker held back of it (`held`, `storedPageRequest`), in the words a run's request says it in (`heldText`).
   const h = request.held && typeof request.held === "object" ? request.held : {};
   const n = (v) => (Number.isSafeInteger(v) && v > 0 ? v : 0);
-  const heldWords = [n(h.secrets) > 0 ? `${n(h.secrets)} ${n(h.secrets) === 1 ? "secret" : "secrets"} replaced` : null, n(h.links) > 0 ? `${n(h.links)} ${n(h.links) === 1 ? "link" : "links"} left out` : null, n(h.blocks) > 0 ? `${n(h.blocks)} blocked ${n(h.blocks) === 1 ? "item" : "items"} left out` : null].filter(Boolean);
+  const heldWords = [n(h.secrets) > 0 ? `${n(h.secrets)} ${n(h.secrets) === 1 ? "secret" : "secrets"} replaced` : null, n(h.links) > 0 ? `${n(h.links)} ${n(h.links) === 1 ? "link" : "links"} left out` : null, n(h.blocks) > 0 ? `${n(h.blocks)} blocked ${n(h.blocks) === 1 ? "item" : "items"} left out` : null, heldHostsText(request)].filter(Boolean);
   const held = heldWords.length > 0 ? html`<p class="ny__src">Held back: ${heldWords.join("; ")}.</p>` : null;
   if (prio === null && facts === null && parts === null && held === null) return null;
   return html`${prio === null ? null : html`<p class="ny__s">${prio}</p>`}${parts?.short ?? null}${facts}${parts?.acc ?? null}${parts === null ? null : html`<p class="ny__src">${NEED_MORE_SOURCE}</p>`}${held}`;

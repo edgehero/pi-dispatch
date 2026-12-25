@@ -18,25 +18,39 @@ import { memberScopeOf } from "./projects.mjs";
 export { hasLists, NO_LISTS } from "./egress-names.mjs";
 
 /**
- * A job's own lists: the hosts its project and its automation allow, and the hosts its project blocks, each once and sorted, so
- * the same lists always write the same file.
+ * The projects whose lists count for a job, `[{ project, allows }]`: what a run is held to, and so what the console judges by.
  *
- * WHICH PROJECT. As `projectOf`, but a repository is compared without case: every forge reads its path so, and a member spelled
- * another way than the webhook spells it must not be the reason a blocked host is open. A folder's case can tell two folders
- * apart, so a folder's project ALLOWS only where the spelling is the same, and still BLOCKS where it is not.
+ * As `projectOf`, but a repository is compared without case: every forge reads its path so, and a member spelled another way than
+ * the webhook spells it must not be the reason a blocked host is open. A folder's case can tell two folders apart, so a folder's
+ * project ALLOWS (`allows`) only where the spelling is the same, and still BLOCKS where it is not.
+ */
+export function listProjectsOf(job, projects) {
+	const scope = memberScopeOf(job);
+	if (typeof scope !== "string" || scope === "") return [];
+	return (Array.isArray(projects) ? projects : []).flatMap((project) => {
+		if (!Array.isArray(project?.members)) return [];
+		const same = project.members.includes(scope);
+		if (!same && !project.members.some((member) => String(member).toLowerCase() === scope.toLowerCase())) return [];
+		return [{ project, allows: same || job?.kind !== "local" }];
+	});
+}
+
+/** The id of the project a job's refusals are written down for: the one whose list would open the host, spelled the same first. */
+export function listProjectIdOf(job, projects) {
+	const found = listProjectsOf(job, projects).filter(({ allows }) => allows);
+	return (found.find(({ project }) => project.members.includes(memberScopeOf(job))) ?? found[0])?.project.id ?? null;
+}
+
+/**
+ * A job's own lists: the hosts its projects (`listProjectsOf`) and its automation allow, and the hosts its projects block, each once
+ * and sorted, so the same lists always write the same file.
  */
 export function jobListsOf(job, { projects = [], triggerAllow = [] } = {}) {
-	const scope = memberScopeOf(job);
 	const allow = new Set(triggerAllow);
 	const block = new Set();
-	if (typeof scope === "string" && scope !== "") {
-		for (const project of Array.isArray(projects) ? projects : []) {
-			if (project?.egress === undefined || !Array.isArray(project.members)) continue;
-			const same = project.members.includes(scope);
-			if (!same && !project.members.some((member) => String(member).toLowerCase() === scope.toLowerCase())) continue;
-			for (const host of project.egress.block ?? []) block.add(host);
-			if (same || job?.kind !== "local") for (const host of project.egress.allow ?? []) allow.add(host);
-		}
+	for (const { project, allows } of listProjectsOf(job, projects)) {
+		for (const host of project.egress?.block ?? []) block.add(host);
+		if (allows) for (const host of project.egress?.allow ?? []) allow.add(host);
 	}
 	return allow.size === 0 && block.size === 0 ? NO_LISTS : { allow: [...allow].sort(), block: [...block].sort() };
 }

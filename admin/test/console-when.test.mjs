@@ -53,7 +53,7 @@ test("the server's <time>: the instant in datetime, its words, and UTC on hover 
 });
 
 /** Run the console script over `times` (`[iso, text, attributes]`) read at `now` in a zone `offsetMin` east of UTC. */
-function inZone(times, offsetMin, { live = false, now = NOW } = {}) {
+function inZone(times, offsetMin, { live = false, now = NOW, more = {} } = {}) {
   const RealDate = Date;
   // The script's only zone reads are getTimezoneOffset and the local getters: this Date answers them for a fixed zone, so
   // the test does not depend on the machine's TZ.
@@ -80,7 +80,7 @@ function inZone(times, offsetMin, { live = false, now = NOW } = {}) {
   const document = {
     body: { getAttribute: (n) => (n === "data-page" ? "overview" : n === "data-live" && live ? "overview" : null) },
     getElementById: (id) => (id === "p-x" ? panel : null),
-    querySelectorAll: (sel) => (sel === "time[datetime]" ? els : []),
+    querySelectorAll: (sel) => (sel === "time[datetime]" ? els : more[sel] ?? []),
     querySelector: () => null,
     addEventListener() {},
   };
@@ -109,6 +109,14 @@ test("the script says each <time> in the reader's own zone by the same rule, the
   const live = inZone([[at, "x"]], 60, { live: true });
   live.listeners.get("panel")({ data: JSON.stringify({ id: "p-x", html: "<time>" }) });
   assert.deepEqual([live.panel.innerHTML, live.swapped[0].textContent, live.swapped[0].attrs.title], ["<time>", "14h ago", "2026-10-08 01:05 UTC"]);
+});
+
+test("a chart's hours and days are said in the reader's zone as the times beside it are, and the page says which zone", () => {
+  const at = Date.UTC(2026, 9, 8, 22);
+  const tick = (form, text) => { const el = { textContent: text, getAttribute: (n) => (n === "data-axis-at" ? String(at) : n === "data-axis" ? form : null) }; return el; };
+  const said = (offset) => { const [hour, day, zone] = [tick("hour", "22:00"), tick("day", "8 Oct"), { textContent: "UTC" }]; inZone([], offset, { more: { "[data-axis-at]": [hour, day], "[data-axis-zone]": [zone] } }); return [hour.textContent, day.textContent, zone.textContent]; };
+  const own = "The hours under a chart are in your own time zone.";
+  assert.deepEqual([said(0), said(120), said(-300)], [["22:00", "8 Oct", own], ["00:00", "9 Oct", own], ["17:00", "8 Oct", own]]);
 });
 
 test("an age goes on being true on a page left open: the words alone change, under the reader's focus, and nothing read aloud is said again", () => {

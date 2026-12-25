@@ -1,20 +1,35 @@
-import { consoleSubscriptionFixture } from "./subscription-auth-fixture.mjs";
-/** #773 exceptional states use production page renderers, with an injected clock and operational facts. */
+/** Models and Models > Change in every state (#773, #1361), drawn by the console's own renderer over an injected clock and facts. */
+import { readerOf } from "./draw-as.mjs";
 import { renderPage } from "../../src/console/pages.mjs";
+import { compareModels } from "../../src/model-comparison.mjs";
+import { modelsForAgent } from "../../src/models-view.mjs";
+import { modelChecksFacts } from "../../src/model-checks-file.mjs";
+import { comparisonWorld, OPUS, POOL_A, POOL_B } from "./comparison-fixture.mjs";
+import { consoleSubscriptionFixture } from "./subscription-auth-fixture.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
+import { computeOutcomes } from "@edgehero/pi-dispatch/outcomes";
 import { poolCheckLine } from "@edgehero/pi-dispatch/model-pool-checks";
-/** Issue #1108: a hand-drawn pool's candidates take the check line the view gives a candidate nobody has checked. */
-const unchecked = (pools) => pools.map((pool) => ({ ...pool, candidates: pool.candidates.map((c) => ({ ...c, check: c.check ?? { ...poolCheckLine({ provider: c.ref.split("/")[0], keySource: { kind: "worker" } }), host: null } })) }));
 const worker = { kind: "worker", name: "OPENROUTER_API_KEY" };
 const read = (over = {}) => ({ provider: "openrouter", key: "OPENROUTER_API_KEY", state: "read", scope: "workspace", limitMicros: 50_000_000, spendMicros: 12_400_000, remainingMicros: 37_600_000, resetsAt: Date.UTC(2026, 10, 1), host: "mini1", at: NOW - 12 * 60_000, stale: false, ...over });
 const line = (input) => ({ ...poolCheckLine(input), host: input.keyRead?.host ?? input.paid?.host ?? null });
-/** The ModelPoolChecks card's two pools: row 3 as on ModelsScreen, row 6 holding the OpenRouter candidate whose workspace budget is spent. */
+const GEMINI = "google-ai-ultra/gemini-3.5-flash-lite", QWEN = "openrouter/qwen/qwen3-coder";
+/** Two pools: row 3 of plans and a key, two of its models left out now, and row 6 whose OpenRouter workspace budget is spent. */
 export function poolCheckPools() {
   const spent = line({ provider: "openrouter", keySource: worker, keyRead: read({ spendMicros: 50_000_000, remainingMicros: 0 }) });
+  const plan = (provider) => line({ provider, keySource: { kind: "worker" } });
+  const base = { pageDigest: "d".repeat(64), capMicros: 2_000_000, planCapUsd: "20.00" };
   return {
     pools: [
-      { index: 2, number: 3, flow: "triage", candidates: [{ ref: "anthropic/claude-haiku-4-5", state: "available", check: line({ provider: "anthropic", keySource: { kind: "worker" } }) }, { ref: "openrouter/qwen/qwen3-coder", state: "available", check: line({ provider: "openrouter", keySource: worker, keyRead: read() }) }] },
-      { index: 5, number: 6, flow: "deliver", candidates: [{ ref: "anthropic/claude-opus-5-5", state: "available", check: line({ provider: "anthropic", keySource: { kind: "worker" } }) }, { ref: "openrouter/deepseek/deepseek-chat", state: "available", check: spent }] },
+      { ...base, index: 2, number: 3, flow: "triage", weighted: true, weights: { [POOL_A]: 2, [QWEN]: 2 }, candidates: [
+        { ref: POOL_A, planOrKey: "Claude", state: "unknown", stoppedBy: "Needs signing in again", stoppedCode: "subscription-reauth", share: 33, shareNow: 0, drawsToday: 0, check: plan("anthropic") },
+        { ref: POOL_B, planOrKey: "ChatGPT", state: "cooling-down", stoppedBy: "Cooling down", stoppedCode: "cooling-down", stoppedUntil: NOW + 9 * 60_000, share: 17, shareNow: 0, drawsToday: 0, check: plan("openai") },
+        { ref: GEMINI, planOrKey: "Google AI Ultra", state: "unknown", stoppedBy: null, share: 17, shareNow: 33, drawsToday: 0, check: line({ provider: "google-ai-ultra", keySource: { kind: "worker" }, paid: { answered: true, at: NOW - 2 * 3_600_000, host: "mini1", costMicros: 400, stale: false } }) },
+        { ref: QWEN, planOrKey: "OpenRouter", state: "available", stoppedBy: null, share: 33, shareNow: 67, drawsToday: 0, check: line({ provider: "openrouter", keySource: worker, keyRead: read(), capMicros: 2_000_000 }) },
+      ] },
+      { ...base, pageDigest: "e".repeat(64), index: 5, number: 6, flow: "deliver", weighted: false, weights: null, planCapUsd: null, candidates: [
+        { ref: OPUS, planOrKey: "Claude", state: "available", stoppedBy: null, shareNow: 100, drawsToday: 0, check: plan("anthropic") },
+        { ref: "openrouter/deepseek/deepseek-chat", planOrKey: "OpenRouter", state: "available", stoppedBy: "Its key's budget is spent", stoppedCode: "budget-spent", shareNow: 0, drawsToday: 0, check: spent },
+      ] },
     ],
     banner: { kind: "pool-cannot-run", reason: "budget-spent", ref: "openrouter/deepseek/deepseek-chat", text: spent.text, index: 5, triggers: [{ index: 5 }] },
   };
@@ -34,60 +49,123 @@ export function poolCheckStates() {
     ["openrouter/f/old-result", line({ provider: "openrouter", keySource: worker, keyRead: read({ stale: true, at: NOW - 3 * 24 * 3_600_000 }) })],
   ].map(([ref, check]) => ({ ref, state: "available", check })) }];
 }
+/** What the models delivered over `days`, compared by the console's own arithmetic over followed runs. */
+export function modelsComparison(now, { days = 30, ...over } = {}) {
+  const w = comparisonWorld(now, { others: [GEMINI, QWEN], weights: { [POOL_A]: 2, [QWEN]: 2 } });
+  return compareModels({ report: w.report, records: w.records, wholeFromMs: null, pools: w.pools, roles: w.roles, join: w.join, now, days, ...over });
+}
+const known = (runs, over) => ({ runs, knownCosts: runs, knownTurns: runs, knownTokens: runs, ...over });
 export function consoleModelsFixture(now) {
   if (!Number.isFinite(now)) throw new TypeError("consoleModelsFixture needs its injected clock");
-  const primary = "anthropic/claude-sonnet-4-5", fallback = "openai/gpt-5";
+  const fallback = POOL_B, { pools } = poolCheckPools();
   return {
-    now, state: "ready", partial: false, scopes: ["default", "web"], banners: [],
+    now, state: "ready", partial: false, scopes: ["default", "docs"], banners: [],
     roles: [
-      { scope: "default", role: "planner", model: primary, fallbackModels: [{ ref: fallback, known: true, priced: true }], triggers: [{ index: 0, number: 1, flow: "fix" }, { index: 2, number: 3, flow: "triage", project: "api" }], next: { kind: "candidate", model: fallback } },
-      { scope: "default", role: "editor", model: primary, fallbackModels: [], triggers: [{ index: 1, number: 2, flow: "frontend-fix", project: "web" }], next: { kind: "direct", model: primary } },
-      { scope: "web", role: "planner", model: fallback, fallbackModels: [{ ref: "example/unpriced", known: true, priced: false, skipped: true }], triggers: [{ index: 3, number: 4, flow: "review", project: "web" }], next: { kind: "candidate", model: fallback } },
+      { scope: "default", role: "editor", model: OPUS, fallbackModels: [{ ref: fallback, known: true, priced: true }], triggers: [{ index: 0, number: 1, flow: "fix", project: "api" }], next: { kind: "candidate", model: fallback } },
+      { scope: "default", role: "review", model: "openai/gpt-5.4", fallbackModels: [], candidates: ["openai/gpt-5.4", { ref: "local/qwen3-coder", known: true, priced: false }], triggers: [{ index: 1, number: 2, flow: "review" }, { index: 3, number: 4, flow: "review", project: "docs" }], next: { kind: "direct", model: "openai/gpt-5.4" } },
+      { scope: "docs", role: "editor", model: "anthropic/claude-sonnet-4-5", fallbackModels: [{ ref: "example/unpriced", known: true, priced: false, skipped: true }], triggers: [], next: { kind: "candidate", model: "anthropic/claude-sonnet-4-5" } },
     ],
-    cooldowns: [{ ref: primary, kind: "rate-limited", until: now + 13 * 60000 }],
-    waiting: [{ jobId: "gh-77c1", why: "model-cooldown" }, { jobId: "gh-80e1", why: "model-window" }],
-    recentFallbacks: [{ jobId: "gh-c41f", provider: "openai", model: "gpt-5", modelRole: "planner", modelWhy: "fallback-cooldown" }],
-    models: [{ ref: primary, provider: "anthropic", model: "claude-sonnet-4-5", known: true, priced: true, state: "cooldown", windows: [{ scope: `model:${primary}`, window: "week", spentMicros: 32460000, capMicros: 80000000 }] }, { ref: fallback, provider: "openai", model: "gpt-5", known: true, priced: true, state: "configured", windows: [] }, { ref: "example/unpriced", provider: "example", model: "unpriced", known: true, priced: false, state: "configured", windows: [] }],
-    proposals: [{ id: "model-proposal.default.planner.newer", host: "mini1", at: now - 5 * 60000, stale: false, kind: "newer-sibling", scope: "default", role: "planner", model: primary, candidate: fallback, label: "A newer model is available for the planner role.", fix: "Compare the candidate with a capped canary before changing the role." }],
-    canaries: [{ id: "sample", digest: "a".repeat(64), role: "planner", candidate: fallback, flow: "fix", count: 2, scopes: ["default", "web"], partial: false, suggestedCapUsd: 2, whatIf: "/insights/breakdown?whatif=openai%2Fgpt-5&flow=fix", candidateStats: { runs: 2, completed: 1, costPerRun: .06, averageTurns: 11.2, averageTokens: 131900, knownCosts: 2, knownTurns: 2, knownTokens: 2 }, sourceStats: { runs: 2, completed: 2, costPerRun: .19, averageTurns: 9.4, averageTokens: 118400, knownCosts: 2, knownTurns: 2, knownTokens: 2 }, rows: [{ jobId: "canary-c41f", sourceJobId: "gh-c41f", candidate: { outcome: "completed", model: fallback }, source: { outcome: "completed", model: primary } }, { jobId: "canary-c42f", sourceJobId: "gh-c42f", candidate: { outcome: "failed", model: fallback }, source: { outcome: "completed", model: primary } }] }],
+    randomPools: pools, comparison: modelsComparison(now),
+    recentRandom: [{ jobId: "gh-random-initial", provider: "anthropic", model: "claude-haiku-4-5", modelWhy: "random" }, { jobId: "gh-random", provider: "openai", model: "gpt-5", modelWhy: "random-subscription-limit" }],
+    cooldowns: [{ ref: OPUS, kind: "rate-limited", until: now + 13 * 60000 }, { ref: fallback, kind: "rate-limited", until: now + 9 * 60000 }],
+    waiting: [{ jobId: "gh-77c1", reason: "model-cooldown", resetAt: null }, { jobId: "gh-80e1", reason: "model-window", resetAt: null }],
+    recentFallbacks: [{ jobId: "gh-c41f", provider: "openai", model: "gpt-5", modelRole: "editor", modelWhy: "fallback-cooldown" }],
+    models: [
+      { ref: OPUS, provider: "anthropic", model: "claude-opus-5-5", known: true, priced: true, state: "cooling-down", windows: [{ scope: `model:${OPUS}`, window: "week", spentMicros: 32460000, capMicros: 80000000 }] },
+      { ref: fallback, provider: "openai", model: "gpt-5", known: true, priced: true, state: "available", windows: [] },
+      { ref: "example/unpriced", provider: "example", model: "unpriced", known: true, priced: false, state: "unpriced", windows: [] },
+    ],
+    keyReads: [{ ...read(), host: "mini1", at: now - 12 * 60_000 }], subscriptionAuth: consoleSubscriptionFixture(now),
+    proposals: [{ id: "model-proposal.default.editor.retires", host: "mini1", at: now - 5 * 60000, stale: false, kind: "retirement", scope: "default", role: "editor", model: OPUS, candidate: "anthropic/claude-sonnet-4-5" }],
+    canaries: [{ id: "sample", digest: "a".repeat(64), role: "editor", candidate: fallback, flow: "fix", count: 2, scopes: ["default", "docs"], partial: false, suggestedCapUsd: "2.00", candidateStats: known(2, { completed: 1, costPerRun: .06, averageTurns: 11.2, averageTokens: 131900 }), sourceStats: known(2, { completed: 2, costPerRun: .19, averageTurns: 9.4, averageTokens: 118400 }), rows: [{ jobId: "canary-c41f", sourceJobId: "gh-c41f", candidate: { outcome: "completed", model: fallback }, source: { outcome: "completed", model: OPUS } }, { jobId: "canary-c42f", sourceJobId: "gh-c42f", candidate: { outcome: "failed", model: fallback }, source: { outcome: "completed", model: OPUS } }] }],
     coverage: { complete: false, partial: true, records: 24, days: 30, notes: [] },
   };
 }
-async function draw({ change = () => {}, role = "operator", readOnly = false, data = {} } = {}) {
+/** A job in line as the reader gives one (the fields a wait's own words read). */
+const waitRow = (over) => ({ queue: "pi-jobs", state: "delayed", bucket: "check", known: true, kind: "github", dueAt: NOW + 60_000, queuedAt: NOW - 9 * 60_000, recordedAt: NOW, untilAt: NOW + 60_000, project: "api", projectFrom: "record", host: "mini1", holder: null, endpoint: null, budgetWhy: null, trigger: 0, attempt: 1, attempts: 3, attemptsMade: 0, stalled: 0, recovery: false, held: null, models: null, ...over });
+export const MODEL_CHECKS_HELD = Object.freeze({ state: "ready", digest: "c".repeat(64), value: { version: 1, lifecycleProviders: ["anthropic"], proxyUrl: "http://127.0.0.1:3128", noticeDays: 60, replacements: { [OPUS]: "anthropic/claude-sonnet-4-5" }, routes: [] } });
+/** The machines and the automations by name, as the page's snapshot holds them, and the jobs that wait on a model. */
+export const modelsSnapshot = () => ({
+  doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1, sealKeyId: "k1" }, { name: "build3", hostRequests: 1, sealKeyId: "k2" }],
+  triggers: { count: 4, triggers: [[0, "Fix api issues"], [1, "Review pull requests"], [2, "Answer @pi in comments"], [3, "Review docs"], [5, "Deliver"]].map(([index, name]) => ({ index, type: "label", any: ["pi"], forge: "github", name })) },
+  waiting: { rows: [
+    waitRow({ jobId: "gh-77c1", why: "model-cooldown", strategy: "failover", models: [{ ref: OPUS, blocker: "cooldown", freeAt: NOW + 13 * 60_000 }, { ref: POOL_B, blocker: "cooldown", freeAt: NOW + 9 * 60_000 }] }),
+    waitRow({ jobId: "gh-80e1", why: "model-window", strategy: "random", models: [{ ref: QWEN, blocker: "window", freeAt: NOW + 7 * 3_600_000 }] }),
+    waitRow({ jobId: "gh-90aa", why: "host-slot", bucket: "slot" }),
+  ] },
+});
+/** One page as it is drawn: `change` the view, `data` the page's other reads, `checks` the file doctor reads, `query` its address. */
+export async function drawModels(name, { change = () => {}, role = "operator", readOnly = false, data = {}, query = {}, checks = MODEL_CHECKS_HELD } = {}) {
+  role = readerOf(name, role);
   const m = consoleModelsFixture(NOW); change(m);
-  return (await renderPage("models", { session: { name: role === "operator" ? "ops" : "watcher", role }, data: { now: NOW, models: m, ...data }, query: {}, readOnly })).html;
+  const agent = role === "agent";
+  const all = { now: NOW, models: agent ? modelsForAgent(m) : m, snapshot: agent ? null : modelsSnapshot(), ...(name === "models-edit" ? { modelChecks: checks === null ? null : modelChecksFacts(checks, { fields: role === "operator" }) } : {}), ...data };
+  return (await renderPage(name, { session: { name: role === "operator" ? "ops" : "watcher", role }, data: all, query, readOnly })).html;
 }
+const draw = (over) => drawModels("models", over);
+const edit = (over) => drawModels("models-edit", over);
+const auth = (change) => (m) => { m.subscriptionAuth = consoleSubscriptionFixture(NOW, change); };
+const LISTS = ["roles", "models", "cooldowns", "proposals", "canaries", "waiting", "recentFallbacks", "randomPools", "recentRandom", "keyReads"];
+const none = (m) => { for (const k of LISTS) m[k] = []; m.subscriptionAuth = consoleSubscriptionFixture(NOW, (v) => { v.connections = []; }); const w = comparisonWorld(NOW, { pool: [], role: [] }); m.comparison = compareModels({ ...w, pools: [], roles: [], now: NOW, days: 30 }); m.coverage.records = 0; };
+const NOTHING = { snapshot: { waiting: { rows: [] }, triggers: { count: 0, triggers: [] }, hostBudgets: [{ name: "mini1" }], doctorSelf: "mini1" } };
+const unreadable = (m) => { m.state = "unreadable"; m.partial = true; m.configProblem = { file: "triggers file", word: "does not load" }; for (const k of LISTS) m[k] = []; };
+const LONG = `${"p".repeat(64)}/${"m".repeat(64)}`, LONG_TWO = `${"f".repeat(64)}/${"n".repeat(64)}`;
+const longNames = (m) => { m.roles[0].role = "a".repeat(32); m.roles[0].model = LONG; m.roles[0].fallbackModels[0].ref = LONG_TWO; m.models[0].ref = LONG; m.cooldowns[0].ref = LONG; m.randomPools[0].candidates[0].ref = LONG; m.randomPools[0].candidates[1].ref = LONG_TWO; m.randomPools[0].weights = { [LONG]: 2 }; };
+/** The advice of `kind` as the fixture's comparison gives it, which an edit is opened from. */
+export const adviceOf = (kind) => modelsComparison(NOW).advice.find((a) => a.kind === kind);
+
 export const MODELS_DRAW = Object.freeze({
-  "models-subscription.operator": () => draw({ change: m => { m.subscriptionAuth = consoleSubscriptionFixture(NOW); } }),
-  "models-subscription.viewer": () => draw({ role: "viewer", change: m => { m.subscriptionAuth = consoleSubscriptionFixture(NOW); } }),
-  "models-subscription-stale.operator": () => draw({ change: m => { m.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].quota.observedAt = NOW - 600_000; }); } }),
-  "models-subscription-unknown-reset.operator": () => draw({ change: m => { m.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { const q = v.connections[0].quota; q.blockedUnknownReset = true; q.until = null; q.trialAvailable = true; q.windows[0].resetAt = null; }); } }),
-  "models-subscription-unknown.viewer": () => draw({ role: "viewer", change: m => { m.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].quota = null; }); } }),
-  // Issue #1046: a ChatGPT connection reads no usage, so the card offers no usage refresh and says how its quota is known.
-  "models-subscription-chatgpt.operator": () => draw({ change: m => { m.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { Object.assign(v.connections[0], { id: "chatgpt-main", provider: "openai", adapter: "openai-chatgpt" }); Object.assign(v.connections[0].quota, { blockedUnknownReset: true, until: null, trialAvailable: false, retestAt: NOW + 6 * 3_600_000, trialClaimedAt: null }); v.connections[0].quota.windows = [{ id: "provider-error", window: "other", scope: "quota", usedPercent: null, resetAt: null, state: "exhausted" }]; }); } }),
-  "models-random.operator": () => draw({ change: m => { m.randomPools = unchecked([{ index: 2, number: 3, candidates: [{ ref: "anthropic/claude-haiku-4-5", state: "unknown" }, { ref: "openai/gpt-5", state: "cooling-down" }] }]); m.recentRandom = [{ jobId: "gh-random-initial", provider: "anthropic", model: "claude-haiku-4-5", modelWhy: "random" }, { jobId: "gh-random", provider: "openai", model: "gpt-5", modelWhy: "random-subscription-limit" }]; } }),
-  // Issue #996: a weighted pool beside one without weights, each weighted candidate with its share of the whole pool.
-  "models-random-weighted.operator": () => draw({ change: m => { m.randomPools = unchecked([{ index: 2, number: 3, weighted: true, candidates: [{ ref: "anthropic/claude-haiku-4-5", state: "unknown", share: 75 }, { ref: "openai/gpt-5", state: "cooling-down", share: 25 }] }, { index: 3, number: 4, candidates: [{ ref: "anthropic/claude-sonnet-4-5", state: "unknown" }, { ref: "openai/gpt-5", state: "cooling-down" }] }]); } }),
-  "models-random-blocked.operator": () => draw({ change: m => { m.randomPools = unchecked([{ index: 2, number: 3, candidates: [{ ref: "anthropic/claude-haiku-4-5", state: "cooling-down" }, { ref: "openai/gpt-5", state: "window-full" }] }]); m.waiting = [{ jobId: "gh-random-wait", reason: "subscription-quota", resetAt: NOW + 1_800_000 }, { jobId: "gh-random-unknown-reset", reason: "subscription-quota" }]; m.subscriptionAuth = consoleSubscriptionFixture(NOW); } }),
-  // Issue #1108: each pool candidate's check line, the free read of an OpenRouter key among them, and the banner for the
-  // candidate whose workspace budget is spent; then every state a line takes.
-  "models-pool-checks.operator": () => draw({ change: m => { const { pools, banner } = poolCheckPools(); m.randomPools = pools; m.banners = [banner]; } }),
-  "models-pool-checks.viewer": () => draw({ role: "viewer", change: m => { const { pools, banner } = poolCheckPools(); m.randomPools = pools; m.banners = [banner]; } }),
-  "models-pool-states.operator": () => draw({ change: m => { m.randomPools = poolCheckStates(); } }),
-  // Issue #1293 (PR 6c): the hosts a canary may run on, so Run canary is drawn with its host, cap and runs.
-  "models-populated.operator": () => draw({ data: { snapshot: { doctorSelf: "mini1", hostBudgets: [{ name: "mini1" }, { name: "build3" }] } } }),
+  "models-populated.operator": () => draw(),
   "models-populated.viewer": () => draw({ role: "viewer" }),
   "models-readonly.operator": () => draw({ readOnly: true }),
-  "models-radius.operator": () => draw({ change: (m) => { m.banners = [{ title: "A capped Radius model cannot start", label: "Doctor on mini1: Radius cannot be bounded by a per-job dollar cap.", fix: "Choose a priced, boundable model for this capped role or trigger.", triggers: [0] }]; } }),
-  "models-undeclared.operator": () => draw({ change: (m) => { m.banners = [{ title: "Undeclared model role", label: "A trigger names a role no scope declares. Pickup refuses it.", fix: "Declare the role or change the trigger.", triggers: [2] }]; } }),
-  "models-provider-clash.operator": () => draw({ change: (m) => { m.banners = [{ title: "Provider and role disagree", label: "A trigger's provider differs from its role model. Pickup refuses it.", fix: "Align the trigger provider with the role model.", triggers: [1] }]; } }),
-  "models-fallback-clash.operator": () => draw({ change: (m) => { m.banners = [{ title: "Two fallback lists", label: "A trigger and its role both declare fallbacks. Pickup refuses it.", fix: "Keep a fallback list on one side only.", triggers: [3] }]; } }),
-  "models-partial-canary.operator": () => draw({ change: (m) => { const c = m.canaries[0]; c.partial = true; c.rows[1].source = null; c.sourceStats = { runs: 1, completed: 1, costPerRun: null, averageTurns: null, averageTokens: null, knownCosts: 0, knownTurns: 0, knownTokens: 0 }; } }),
-  "models-empty.viewer": () => draw({ role: "viewer", change: (m) => { for (const k of ["roles", "models", "cooldowns", "proposals", "canaries", "waiting", "recentFallbacks"]) m[k] = []; m.coverage.records = 0; } }),
-  "models-unreadable.viewer": () => draw({ role: "viewer", change: (m) => { m.state = "unreadable"; m.partial = true; for (const k of ["roles", "models", "cooldowns", "proposals", "canaries", "waiting", "recentFallbacks"]) m[k] = []; } }),
-  // Issue #962: the page's snapshot could not be read. The roles and models are the files'; the waiting jobs and the
-  // doctor proposals are not known, and no list says "none". One role: a models golden is read at every width.
-  "models-no-snapshot.viewer": () => draw({ role: "viewer", data: { snapshot: null, readFailed: true }, change: (m) => { m.waiting = []; m.proposals = []; m.cooldowns = []; m.waitingUnread = true; m.proposalsUnread = true; m.cooldownsUnread = true; for (const r of m.roles) if (r.next.kind !== "direct") r.next = { kind: "unknown", model: null, reason: "cooldowns-unavailable" }; for (const row of m.models) row.state = "unknown"; m.banners = [{ kind: "cooldowns-unavailable", reason: "model-cooldown", label: "Model cooldowns could not be read. Current failover routing is unknown.", fix: "Check Valkey and reload; no model was selected." }]; m.coverage.notes = ["Waiting jobs could not be read; an empty list is not proof that none wait.", "No published doctor proposal evidence is available. Reload after doctor publishes on a host."]; } }),
-  "models-long-names.operator": () => draw({ change: (m) => { m.roles[0].role = "a".repeat(32); m.roles[0].model = `${"p".repeat(64)}/${"m".repeat(64)}`; m.roles[0].fallbackModels[0].ref = `${"f".repeat(64)}/${"n".repeat(64)}`; } }),
+  "models-empty.operator": () => draw({ change: none, data: NOTHING }),
+  "models-empty.viewer": () => draw({ role: "viewer", change: none, data: NOTHING }),
+  "models-unreadable.viewer": () => draw({ role: "viewer", change: unreadable }),
+  // What runs delivered: not read, turned off, not begun, and the runs themselves not read.
+  "models-outcomes-unread.operator": () => draw({ change: (m) => { m.comparison = modelsComparison(NOW, { report: { state: "unavailable" } }); } }),
+  "models-outcomes-off.operator": () => draw({ change: (m) => { m.comparison = modelsComparison(NOW, { report: { state: "off" } }); } }),
+  "models-outcomes-not-started.operator": () => draw({ change: (m) => { m.comparison = modelsComparison(NOW, { report: { state: "not-started" } }); } }),
+  "models-runs-unread.operator": () => draw({ change: (m) => { m.comparison = modelsComparison(NOW, { records: [], unread: true }); } }),
+  "models-in-part.operator": () => draw({ change: (m) => { m.comparison = modelsComparison(NOW, { wholeFromMs: NOW - 12 * 24 * 3_600_000 }); } }),
+  // A run nobody followed that names no item: it may have been on any of the pull requests (#1313).
+  "models-costs-uncertain.operator": () => draw({ change: (m) => {
+    const w = comparisonWorld(NOW, { others: [GEMINI, QWEN], weights: { [POOL_A]: 2, [QWEN]: 2 } }), one = w.records[0], records = [...w.records, { ...one, jobId: "gh-beside", target: "acme/web", endedAt: new Date(NOW - 3_600_000).toISOString() }];
+    m.comparison = modelsComparison(NOW, { records, report: { ...computeOutcomes({ outcomes: w.outcomes, records, nowMs: NOW, windowDays: 90, coverage: { fromMs: NOW - 90 * 86_400_000, touchFromMs: NOW - 90 * 86_400_000 } }), state: "ready" } });
+  } }),
+  "models-pool-cannot-run.operator": () => draw({ change: (m) => { m.banners = [poolCheckPools().banner]; } }),
+  "models-pool-states.viewer": () => draw({ role: "viewer", change: (m) => { m.randomPools = poolCheckStates(); } }),
+  "models-pool-all-out.operator": () => draw({ change: (m) => { m.randomPools = [m.randomPools[0]]; for (const c of m.randomPools[0].candidates) { c.stoppedBy = c.stoppedBy ?? "Dollar window full"; c.shareNow = 0; } } }),
+  "models-conflicts.operator": () => draw({ change: (m) => { m.banners = [{ kind: "role-conflict", reason: "model-role-provider-conflict", index: 1 }, { kind: "role-conflict", reason: "model-selection-policy-changed", index: 2 }, { kind: "radius-cost-cap", triggers: [0] }, { kind: "catalog-unavailable" }]; } }),
+  // Issue #962: the page's snapshot could not be read. The roles and models are the files'; the waiting jobs and the doctor proposals
+  // are not known, and no list says "none".
+  "models-no-snapshot.viewer": () => draw({ role: "viewer", data: { snapshot: null, readFailed: true }, change: (m) => { m.waiting = []; m.proposals = []; m.cooldowns = []; m.waitingUnread = true; m.proposalsUnread = true; m.cooldownsUnread = true; for (const r of m.roles) if (r.next.kind !== "direct") r.next = { kind: "unknown", model: null, reason: "cooldowns-unavailable" }; for (const row of m.models) row.state = "unknown"; m.banners = [{ kind: "cooldowns-unavailable", reason: "model-cooldown" }]; m.coverage.notes = ["Waiting jobs could not be read; an empty list is not proof that none wait.", "No published doctor proposal evidence is available. Reload after doctor publishes on a host."]; } }),
+  "models-long-names.operator": () => draw({ change: longNames }),
+  "models-many.operator": () => draw({ change: (m) => { m.roles = Array.from({ length: 16 }, (_, i) => ({ ...m.roles[0], role: `role-${i + 1}` })); m.models = Array.from({ length: 40 }, (_, i) => ({ ...m.models[1], ref: `openai/model-${i + 1}` })); m.waiting = []; }, data: { snapshot: { ...modelsSnapshot(), waiting: { rows: Array.from({ length: 30 }, (_, i) => waitRow({ jobId: `gh-wait-${i + 1}`, why: "model-cooldown", strategy: "failover", models: [{ ref: OPUS, blocker: "cooldown", freeAt: NOW + 13 * 60_000 }] })) } } } }),
 });
-export const MODELS_PANEL_STATES = Object.freeze(Object.keys(MODELS_DRAW));
+export const MODELS_EDIT_DRAW = Object.freeze({
+  "models-edit-populated.operator": () => edit(),
+  "models-edit-populated.viewer": () => edit({ role: "viewer" }),
+  "models-edit-readonly.operator": () => edit({ readOnly: true }),
+  "models-edit-empty.operator": () => edit({ change: none, data: NOTHING, checks: { state: "missing", digest: "c".repeat(64), value: { version: 1, lifecycleProviders: [] } } }),
+  "models-edit-empty.viewer": () => edit({ role: "viewer", change: none, data: NOTHING, checks: { state: "missing", digest: "c".repeat(64), value: { version: 1, lifecycleProviders: [] } } }),
+  "models-edit-unreadable.operator": () => edit({ change: unreadable }),
+  "models-edit-new-role.operator": () => edit({ query: { add: "1" } }),
+  "models-edit-role-advice.operator": () => { const a = adviceOf("role"); return edit({ query: { role: a.role, scope: a.scope, days: "30", advice: a.digest } }); },
+  "models-edit-pool-advice.operator": () => { const a = adviceOf("pool"); return edit({ query: { pool: String(a.index), days: "30", advice: a.digest } }); },
+  "models-edit-moved.operator": () => edit({ query: { role: "editor", scope: "default", days: "30", advice: "0".repeat(64) } }),
+  "models-edit-canary.operator": () => edit({ query: { canary: "a".repeat(64) } }),
+  "models-edit-try-again.operator": () => edit({ query: { try: "a".repeat(64) } }),
+  "models-edit-no-machine.operator": () => edit({ data: { snapshot: { ...modelsSnapshot(), doctorSelf: null, hostBudgets: [] } } }),
+  "models-edit-partial-canary.operator": () => edit({ change: (m) => { const c = m.canaries[0]; c.partial = true; c.rows[1].source = null; c.sourceStats = { runs: 1, completed: 1, costPerRun: null, averageTurns: null, averageTokens: null, knownCosts: 0, knownTurns: 0, knownTokens: 0 }; c.candidateStats.knownCosts = 1; } }),
+  "models-edit-proposals-unread.viewer": () => edit({ role: "viewer", change: (m) => { m.proposals = []; m.proposalsUnread = true; } }),
+  "models-edit-checks-invalid.operator": () => edit({ checks: { state: "invalid", digest: "c".repeat(64), value: null } }),
+  "models-edit-checks-unread.operator": () => edit({ checks: null }),
+  "models-edit-plans-stale.operator": () => edit({ change: auth((v) => { v.connections[0].quota.observedAt = NOW - 600_000; }) }),
+  "models-edit-plans-unknown-reset.operator": () => edit({ change: auth((v) => { const q = v.connections[0].quota; q.blockedUnknownReset = true; q.until = null; q.trialAvailable = true; q.windows[0].resetAt = null; }) }),
+  "models-edit-plans-unknown.viewer": () => edit({ role: "viewer", change: auth((v) => { v.connections[0].quota = null; }) }),
+  // Issue #1046: a ChatGPT connection reads no usage, so the card offers no usage refresh and says how its quota is known.
+  "models-edit-plans-chatgpt.operator": () => edit({ change: auth((v) => { Object.assign(v.connections[0], { id: "chatgpt-main", provider: "openai", adapter: "openai-chatgpt" }); Object.assign(v.connections[0].quota, { blockedUnknownReset: true, until: null, trialAvailable: false, retestAt: NOW + 6 * 3_600_000, trialClaimedAt: null }); v.connections[0].quota.windows = [{ id: "provider-error", window: "other", scope: "quota", usedPercent: null, resetAt: null, state: "exhausted" }]; }) }),
+  "models-edit-many.operator": () => edit({ change: (m) => { m.roles = Array.from({ length: 16 }, (_, i) => ({ ...m.roles[0], role: `role-${i + 1}` })); m.randomPools = Array.from({ length: 12 }, (_, i) => ({ ...m.randomPools[0], index: i })); m.proposals = Array.from({ length: 12 }, () => m.proposals[0]); } }),
+  "models-edit-long-names.operator": () => edit({ change: (m) => { longNames(m); m.roles[1] = { ...m.roles[1], role: "e".repeat(32), scope: "w".repeat(32) }; Object.assign(m.canaries[0], { role: "a".repeat(32), candidate: LONG_TWO, flow: "s".repeat(64) }); m.canaries[0].rows[0] = { ...m.canaries[0].rows[0], jobId: `canary-${"candidate".repeat(20)}`, sourceJobId: `gh-${"source".repeat(30)}` }; auth((v) => { Object.assign(v.connections[0], { id: "c".repeat(64), ownerHost: "h".repeat(64) }); })(m); } }),
+});
+export const MODELS_PANEL_STATES = Object.freeze([...Object.keys(MODELS_DRAW), ...Object.keys(MODELS_EDIT_DRAW)]);

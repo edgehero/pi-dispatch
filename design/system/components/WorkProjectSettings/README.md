@@ -7,7 +7,7 @@ A project's Settings tab: its council, health targets, job size, what its runs l
 - **The council's changes, and when it may decide** (`p-wps-council-states`): the preview; open, with the danger preview; deciding, with how much it settled of what it may and Back to shadow, which needs no Confirm; back in shadow by itself, with why; decide written in the file without the switch; refused while a machine runs an older release, or while a run may go on with no dollar cap; no council; a viewer.
 - **Defaults this project opts out of**: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off.
 - **Settled for the whole project** (#1568): the answers a person kept for all its tasks with the box beside an answer, the newest first, with when and on which task each was given. Let pi ask again takes one off: one preview, free. The task it was given on keeps it. A viewer reads how many.
-- **Network** (#1416): what api allows and blocks beyond everyone's list, and what was refused today; Change opens Fleet > Network.
+- **Network** (#1416): what api allows and blocks beyond everyone's list, and what was refused in 7 days; Change opens its list on Fleet > Network.
 - **Health targets** (#1316): each target, its limit and now; Change targets.
 - **Job size**: given against used, a suggestion, Preview this size.
 - **What its runs load**, per machine, where machines differ.

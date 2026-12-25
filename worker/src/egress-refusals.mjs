@@ -38,6 +38,8 @@ import { sanitizeJobId } from "./run-history.mjs";
 import { matchedEventType } from "./trigger-identity.mjs";
 
 export const REFUSAL_KEY_PREFIX = "egress:refused:";
+/** What one run was refused: a row's id each, and when last. The rows stand in the day's hash. */
+export const refusalRunKeyFor = (jobId) => `${REFUSAL_KEY_PREFIX}run:${sanitizeJobId(jobId)}`;
 /** One UTC day's key. */
 export const refusalKeyFor = (at) => `${REFUSAL_KEY_PREFIX}${new Date(at).toISOString().slice(0, 10)}`;
 export const REFUSAL_KEEP_DAYS = 7;
@@ -127,10 +129,11 @@ export function parseRefusalRead(stdout) {
 }
 
 /**
- * Which job each address is. `open({ bin, network, job, jobId, project, secrets })` as a job's network is made, `{ at(addresses),
+ * Which job each address is. `open({ bin, network, job, jobId, project, mark, secrets })` as a job's network is made, `{ at(addresses),
  * close() }` for the addresses the proxy is found at there (more than one over a run whose proxy was replaced) and its end, which is
  * before the network goes. An address is the job's from the moment it is told, never from the job's start. `secrets` is a function,
- * read when a refusal comes, since a run's credentials are renewed. `mono` is a clock that only runs forward.
+ * read when a refusal comes, since a run's credentials are renewed. `mark` is its automation's (`automationMark`) as the job starts, or
+ * null where that is not certain. `mono` is a clock that only runs forward.
  */
 export function makeRefusalBook({ now = () => Date.now(), mono = now, keepMs = BOOK_KEEP_MS } = {}) {
 	const entries = new Set();
@@ -150,9 +153,9 @@ export function makeRefusalBook({ now = () => Date.now(), mono = now, keepMs = B
 		for (const entry of entries) if (entry.to !== null && now() - entry.to > keepMs) entries.delete(entry);
 	};
 	return {
-		open({ bin, network, job, jobId, project = null, secrets = () => [] }) {
+		open({ bin, network, job, jobId, project = null, mark = null, secrets = () => [] }) {
 			look();
-			const entry = { bin, network, job, jobId, project, secrets, addresses: new Map(), to: null, counted: new Map(), scrub: null, values: [] };
+			const entry = { bin, network, job, jobId, project, mark, secrets, addresses: new Map(), to: null, counted: new Map(), scrub: null, values: [] };
 			entries.add(entry);
 			return {
 				at(addresses) {
@@ -207,14 +210,22 @@ function scrubbed(name, had) {
 	return { host, hidden };
 }
 
-/** The automation a job is of, as a row keeps it: its place and its entry's own kind (`matchedEventType`), or a schedule's id, and its skill. Never text a payload chose. */
-export function refusalAutomation(job) {
+/**
+ * The automation a job is of, as a row keeps it: a schedule's id, or its entry's `mark` with its kind of event (`matchedEventType`), and
+ * its skill. THE PLACE IS NO IDENTITY: a row added or deleted above gives it to another automation, whose list an Allow would then open.
+ * So the place is kept only where there is no mark, for the page to say that which automation it was is not known. Never text a
+ * payload chose.
+ */
+export function refusalAutomation(job, mark = null) {
 	const trigger = job?.trigger;
 	if (trigger === null || typeof trigger !== "object") return null;
 	const flow = typeof job.flow === "string" ? job.flow : null;
-	if (Number.isSafeInteger(trigger.matched?.index)) return { index: trigger.matched.index, type: matchedEventType(job) ?? null, flow };
+	if (Number.isSafeInteger(trigger.matched?.index)) return { ...(mark === null ? { index: trigger.matched.index } : { mark }), type: matchedEventType(job) ?? null, flow };
 	return typeof trigger.id === "string" ? { id: trigger.id, flow } : null;
 }
+
+/** Whether a row says for certain which automation it is of. */
+export const automationCertain = (automation) => typeof automation?.mark === "string" || typeof automation?.id === "string";
 
 const rowId = (row) => createHash("sha256").update(JSON.stringify([row.host, row.project, row.automation, row.reason])).digest("hex").slice(0, 16);
 
@@ -247,7 +258,7 @@ export function tieRefusals(lines, { bin, book, clock, everyone, listsOf = () =>
 		}
 		const first = !entry.counted.has(what);
 		entry.counted.set(what, minute);
-		rows.push({ row: { host, ...(hidden && { hidden }), reason, project: entry.project, automation: refusalAutomation(entry.job) }, jobId: entry.jobId, at: line.at, first });
+		rows.push({ row: { host, ...(hidden && { hidden }), reason, project: entry.project, automation: refusalAutomation(entry.job, entry.mark) }, jobId: entry.jobId, at: line.at, first });
 	}
 	return { rows, untied, held };
 }
@@ -264,11 +275,11 @@ const bounded = (promise) =>
 
 /**
  * The counts in Valkey, one hash a UTC day: `r:<id>` the row as JSON, `n:<id>` its count, `f:` and `l:` the first and last
- * instant, `j:` how many runs and `i:` the last of them; `rows` how many rows there are, `more` what is counted and not listed,
+ * instant, `j:` how many runs and `i:` the last of them, `m:<id>:<machine>` when `host`'s proxy refused it last; `rows` how many rows there are, `more` what is counted and not listed,
  * and `untied` the requests that were no job's. Every write is one atomic command on one field, so workers never overwrite each
  * other, and the 500th row is counted by the server.
  */
-export function makeRefusalStore({ redis }) {
+export function makeRefusalStore({ redis, host = null }) {
 	return {
 		async record({ rows, untied, held }, at) {
 			const keep = async (key) => bounded(redis.expire(key, REFUSAL_KEEP_DAYS * 86_400));
@@ -288,7 +299,10 @@ export function makeRefusalStore({ redis }) {
 				}
 				await bounded(redis.hincrby(key, `n:${id}`, 1));
 				if (first) await bounded(redis.hincrby(key, `j:${id}`, 1));
-				await bounded(redis.hset(key, `l:${id}`, String(when), `i:${id}`, sanitizeJobId(jobId)));
+				await bounded(redis.hset(key, `l:${id}`, String(when), `i:${id}`, sanitizeJobId(jobId), ...(host === null ? [] : [`m:${id}:${host}`, String(when)])));
+				const run = refusalRunKeyFor(jobId);
+				await bounded(redis.hset(run, id, String(when)));
+				keys.add(run);
 			}
 			const today = refusalKeyFor(at);
 			if (held > 0) await bounded(redis.hincrby(today, "more", held));
@@ -313,9 +327,14 @@ export async function readRefusals(redis, { now = () => Date.now() } = {}) {
 		const hash = (await bounded(redis.hgetall(refusalKeyFor(now() - day * 86_400_000)))) ?? {};
 		more += int(hash.more);
 		untied += int(hash.untied);
+		const rowsOf = [];
+		const machinesOf = new Map();
+		// One pass: a day holds 500 rows and a field a machine for each, and the console's process waits for this.
 		for (const [field, text] of Object.entries(hash)) {
-			if (!/^r:[0-9a-f]{16}$/.test(field)) continue;
-			const id = field.slice(2);
+			if (/^r:[0-9a-f]{16}$/.test(field)) rowsOf.push([field.slice(2), text]);
+			else if (/^m:[0-9a-f]{16}:/.test(field)) machinesOf.set(field.slice(2, 18), [...(machinesOf.get(field.slice(2, 18)) ?? []), field.slice(19)]);
+		}
+		for (const [id, text] of rowsOf) {
 			let row;
 			try {
 				row = JSON.parse(text);
@@ -323,12 +342,13 @@ export async function readRefusals(redis, { now = () => Date.now() } = {}) {
 				continue;
 			}
 			if (typeof row?.host !== "string") continue;
-			const kept = byId.get(id) ?? { id, host: row.host, hidden: row.hidden === true, reason: row.reason ?? null, project: row.project ?? null, automation: row.automation ?? null, count: 0, runs: 0, first: null, last: null, lastRun: null };
+			const kept = byId.get(id) ?? { id, host: row.host, hidden: row.hidden === true, reason: row.reason ?? null, project: row.project ?? null, automation: row.automation ?? null, count: 0, runs: 0, first: null, last: null, lastRun: null, machines: [] };
 			const [first, last] = [int(hash[`f:${id}`]) || null, int(hash[`l:${id}`]) || null];
 			kept.count += int(hash[`n:${id}`]);
 			kept.runs += int(hash[`j:${id}`]);
 			if (first !== null && (kept.first === null || first < kept.first)) kept.first = first;
 			if (last !== null && (kept.last === null || last > kept.last)) [kept.last, kept.lastRun] = [last, hash[`i:${id}`] ?? null];
+			for (const machine of machinesOf.get(id) ?? []) if (!kept.machines.includes(machine)) kept.machines.push(machine);
 			byId.set(id, kept);
 		}
 	}
@@ -337,11 +357,21 @@ export async function readRefusals(redis, { now = () => Date.now() } = {}) {
 }
 
 /**
+ * What one run was refused, off the same read (`got`): its rows with when it was refused each last, the latest first. A request that was no
+ * certain run's is in no run's list.
+ */
+export async function readRunRefusals(redis, jobId, got) {
+	const own = (await bounded(redis.hgetall(refusalRunKeyFor(jobId)))) ?? {};
+	return got.rows.filter((row) => Object.hasOwn(own, row.id)).map(({ id, host, hidden, reason, project, automation }) => ({ id, host, hidden, reason, project, automation, last: int(own[id]) || null })).sort((a, b) => (b.last ?? 0) - (a.last ?? 0));
+}
+
+/**
  * What pi-dispatch proposes from them: a host no list allows that `SUGGEST_RUNS` runs of ONE automation were refused at. A
- * proposal and nothing more: a person allows it or does not. Never a host part of which is hidden.
+ * proposal and nothing more: a person allows it or does not. Never a host part of which is hidden, and never for an automation
+ * the row does not name for certain (`automationCertain`).
  */
 export function refusalSuggestions(rows) {
-	return rows.filter((row) => row.reason === "unlisted" && !row.hidden && row.automation !== null && row.runs >= SUGGEST_RUNS).map(({ host, project, automation, runs, last }) => ({ host, project, automation, runs, last }));
+	return rows.filter((row) => row.reason === "unlisted" && !row.hidden && automationCertain(row.automation) && row.runs >= SUGGEST_RUNS).map(({ host, project, automation, runs, last }) => ({ host, project, automation, runs, last }));
 }
 
 /**
@@ -395,7 +425,7 @@ export function makeRefusalReader({ proxies, book, store, everyone, listsOf, spa
 /**
  * What `run-container.mjs` is handed (`jobEgress`): the job's own lists as the files are now, whether the proxy holds lists, and the
  * book's page for the job. `projects()` is the live projects, `triggerEgress(job)` the live automation's hosts
- * (triggers-file.mjs `makeTriggerEgress`), `heldBy({ spawnFn, bin, proxy })` the proof (egress-held.mjs), `projectOf(job)` its id, and
+ * and its mark (triggers-file.mjs `makeTriggerEgress`), `heldBy({ spawnFn, bin, proxy })` the proof (egress-held.mjs), `projectOf(job)` its id, and
  * `helperOld()` what the preflight asks (egress.mjs).
  */
 export function makeJobEgress({ projects, triggerEgress, heldBy, book, projectOf = () => null, helperOld = () => false, run = runWithInput }) {
@@ -409,7 +439,7 @@ export function makeJobEgress({ projects, triggerEgress, heldBy, book, projectOf
 		held: heldBy,
 		helperOld,
 		opened({ spawnFn = nodeSpawn, bin, proxy, network, job, jobId, secrets, addresses = [] }) {
-			const page = book.open({ bin, network, job, jobId, project: projectOf(job), secrets });
+			const page = book.open({ bin, network, job, jobId, project: projectOf(job), mark: triggerEgress(job).mark ?? null, secrets });
 			page.at(addresses);
 			// A job with no grant had its proxy's address read by nobody. Asked beside the start, never before it.
 			if (addresses.length === 0) {

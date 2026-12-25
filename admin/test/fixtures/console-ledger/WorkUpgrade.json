@@ -1,0 +1,384 @@
+{
+  "card": "WorkUpgrade",
+  "pr": 1361,
+  "words": "632d56e1e4c798e91fa8bc896f630364e4ffad729744f2aa7dad83ec2e7a82ce",
+  "elements": [
+    {
+      "el": "p-wup-order",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-stopped.operator"
+      ],
+      "shows": [
+        "The order",
+        "stopped"
+      ]
+    },
+    {
+      "el": "p-wup-after",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeAfter",
+      "golden": [
+        "panels/upgrade-none.operator"
+      ],
+      "shows": [
+        "What stays yours"
+      ]
+    },
+    {
+      "el": "p-wup-what",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeWhat",
+      "golden": [
+        "panels/upgrade-stopped.operator"
+      ],
+      "shows": [
+        "Paused before it",
+        "pi-jobs@mini1"
+      ]
+    },
+    {
+      "el": "p-wup-back",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeBack",
+      "golden": [
+        "panels/upgrade-stopped.operator"
+      ],
+      "shows": [
+        "Put it back",
+        "still on 4.3.1"
+      ]
+    },
+    {
+      "el": "p-wup-start",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wup-what",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeWhat",
+      "golden": [
+        "panels/upgrade-none.operator"
+      ],
+      "shows": [
+        "Start an upgrade",
+        "Preview the upgrade"
+      ],
+      "reason": "The release as it stands while no upgrade is open: the page draws it in the release's place, the card beside it."
+    },
+    {
+      "el": "p-wup-left",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wup-after",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeAfter",
+      "golden": [
+        "panels/upgrade-done.operator"
+      ],
+      "shows": [
+        "3 jobs were refused for want of a field.",
+        "Run them again"
+      ],
+      "reason": "After it, once the upgrade is over: the page draws it in place, the card beside it."
+    },
+    {
+      "el": "p-wup-states",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "The card's own list of states: the page draws each in place, where it holds; the goldens below show them."
+    },
+    {
+      "el": "**The order**: pause, wait, one machine at a time, resume; a row a machine with its image, services, console and doctor. Stop it, Go on, End it and resume.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-stopped.operator"
+      ],
+      "shows": [
+        "Go on",
+        "End it and resume",
+        "not here"
+      ]
+    },
+    {
+      "el": "**After it**: the jobs refused for want of a field, to run again; what this upgrade left to a person; and the five things that always stay a person's.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wup-after",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeAfter",
+      "golden": [
+        "panels/upgrade-done.operator"
+      ],
+      "shows": [
+        "Run them again",
+        "Restart the console on build3.",
+        "Windows"
+      ]
+    },
+    {
+      "el": "**The release**: one exact version and which machines, then what is open, who began it and what was paused before it.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wup-what",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeWhat",
+      "golden": [
+        "panels/upgrade-none.operator"
+      ],
+      "shows": [
+        "One exact version.",
+        "last: this console runs there"
+      ]
+    },
+    {
+      "el": "**Roll back**: one machine at a time, and why one cannot now.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wup-back",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeBack",
+      "golden": [
+        "panels/upgrade-running.operator"
+      ],
+      "shows": [
+        "stop the upgrade first"
+      ]
+    },
+    {
+      "el": "The upgrade's record in Valkey, the host registry, each machine's worker carrying out its steps, doctor, run records (docs/upgrading.md).",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-running.operator"
+      ],
+      "shows": [
+        "1 of 3 machines done"
+      ]
+    },
+    {
+      "el": "**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "The card's sample deployment, never a value of the console's."
+    },
+    {
+      "el": "upgrade-none.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-none.operator"
+      ],
+      "shows": [
+        "none is open"
+      ]
+    },
+    {
+      "el": "upgrade-running.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-running.operator"
+      ],
+      "shows": [
+        "The fleet goes to 5.9.0.",
+        "Stop it"
+      ]
+    },
+    {
+      "el": "upgrade-silent.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-silent.operator"
+      ],
+      "shows": [
+        "does not report since",
+        "this stops by itself at"
+      ]
+    },
+    {
+      "el": "upgrade-put-back.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-put-back.operator"
+      ],
+      "shows": [
+        "is over",
+        "Put back: build3 to 4.3.1."
+      ]
+    },
+    {
+      "el": "upgrade-waiting.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-waiting.operator"
+      ],
+      "shows": [
+        "It waits for the jobs that run on pi-jobs@build3."
+      ]
+    },
+    {
+      "el": "upgrade-stopped.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-stopped.operator"
+      ],
+      "shows": [
+        "stands still"
+      ]
+    },
+    {
+      "el": "upgrade-stranded.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-stranded.operator"
+      ],
+      "shows": [
+        "No console goes on with it"
+      ]
+    },
+    {
+      "el": "upgrade-back.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-back.operator"
+      ],
+      "shows": [
+        "build3 goes back to 4.3.1"
+      ]
+    },
+    {
+      "el": "upgrade-done.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-done.operator"
+      ],
+      "shows": [
+        "is done",
+        "yours to restart"
+      ]
+    },
+    {
+      "el": "upgrade-ended.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-ended.operator"
+      ],
+      "shows": [
+        "was ended early",
+        "not done"
+      ]
+    },
+    {
+      "el": "upgrade-unread.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-unread.operator"
+      ],
+      "shows": [
+        "It was not read."
+      ]
+    },
+    {
+      "el": "upgrade-newer-console.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-newer-console.operator"
+      ],
+      "shows": [
+        "A newer console keeps this upgrade."
+      ]
+    },
+    {
+      "el": "upgrade-busy.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-what",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeWhat",
+      "golden": [
+        "panels/upgrade-busy.operator"
+      ],
+      "shows": [
+        "build3 is being renamed or retired. Let that end first."
+      ]
+    },
+    {
+      "el": "upgrade-read-only.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-read-only.operator"
+      ],
+      "shows": [
+        "stands still"
+      ]
+    },
+    {
+      "el": "upgrade-terminal.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-what",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeWhat",
+      "golden": [
+        "panels/upgrade-terminal.operator"
+      ],
+      "shows": [
+        "no service manager runs this console, so upgrade it by itself",
+        "its worker takes no requests: upgrade it there"
+      ]
+    },
+    {
+      "el": "upgrade-no-snapshot.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-what",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeWhat",
+      "golden": [
+        "panels/upgrade-no-snapshot.operator"
+      ],
+      "shows": [
+        "Nothing can be started from here until the upgrade can be read."
+      ]
+    }
+  ]
+}

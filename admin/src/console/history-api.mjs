@@ -3,6 +3,7 @@ import { HISTORY_CURSOR_TTL_MS, HISTORY_CURSORS_MAX, HISTORY_TOKEN_RE, historyRo
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_ZOOMS } from "./timeline.mjs";
 import { historyPageHtml } from "./history-view.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
+import { markUnchanged } from "../outcome-view.mjs";
 import { timelineRecord } from "./timeline-data.mjs";
 
 export function parseHistoryQuery(params, now) {
@@ -81,6 +82,8 @@ export async function getTimeline(ctx) {
   catch { return ctx.json(503, { error: "Run history could not be read. Try again." }); }
   const failed = Boolean(page.error);
   if (ctx.session.role === "agent") page = { ...agentReadProjection(page), ...(failed ? { error: true } : {}) };
+  // Issue #1308: the same word as Runs has of a run that completed and changed nothing.
+  else if (typeof fleet.outcome?.unchanged === "function") page = { ...page, runs: await markUnchanged(page.runs, fleet.outcome.unchanged) };
   if (q.format === "data") return ctx.json(failed ? 409 : 200, {
     items: page.runs.map(timelineRecord), next: page.next, partial: page.partial,
     olderAt: page.olderAt, unavailable: page.unavailable ?? [],

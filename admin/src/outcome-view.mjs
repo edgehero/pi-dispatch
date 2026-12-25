@@ -12,7 +12,26 @@ export function makeOutcomeService({ redis }) {
     async run(id) {
       try { return await store.get(id); } catch { return { unread: true }; }
     },
+    /** Which of these runs left their branch as it was, as a set of ids. A run nobody followed, or whose record could not be read, is not in it. */
+    async unchanged(ids) {
+      try { return new Set((await store.getMany(ids)).filter((o) => o?.change === "none").map((o) => o.runId)); } catch { return new Set(); }
+    },
   };
+}
+
+/** The most runs of one list that one read asks of: a list holds 100, and a day's bars more. */
+const LIST_MAX = 200;
+export const DAY_MARK_MAX = 2000;
+/**
+ * A list's rows, each that completed and left its branch as it was marked `noChange`, so every list says "Completed, no change" of the
+ * same runs. `unchanged(ids)` is one read for the whole list, a set of ids: where it fails, or nobody followed a run, the word stays.
+ */
+export async function markUnchanged(rows, unchanged, max = LIST_MAX) {
+  const idOf = (r) => r?.jobId ?? r?.runId;
+  const ids = rows.filter((r) => r?.outcome === "completed" && typeof idOf(r) === "string").map(idOf).slice(0, max);
+  if (ids.length === 0) return rows;
+  const left = await Promise.resolve().then(() => unchanged(ids)).catch(() => null);
+  return left instanceof Set && left.size > 0 ? rows.map((r) => (left.has(idOf(r)) ? { ...r, noChange: true } : r)) : rows;
 }
 
 /**

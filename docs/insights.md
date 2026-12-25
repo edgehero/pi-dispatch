@@ -2,20 +2,32 @@
 
 Spend has four views on the [operator console](console.md), all readable by operators and viewers. Each is drawn once per load. The tabs preserve the range, project and path choices the destination supports.
 
-- `/spend`: weekly and daily money, tokens today, average metered cost over 24 hours, settled daily spend with today's actual running-job holds, cost by flow/model/project, job-cost histogram, caps, run-set what-if, metered and plan runs, and a budget split summary.
-- `/spend/budget-split`: the envelope, allocation, spent amount, current plan, project rows, history and host envelope digests. The amounts and refusal counts use the envelope's window; the range is carried for navigation. Operators can preview and confirm priorities, envelope changes and history reverts here. Each project row also says its roadmap's Now and Next and what a finished item cost and took (the median), as the last portfolio snapshot gave them (issue #1318), with "not known" and why where the snapshot had none, and when that snapshot was made. Merged pull requests in 30 days and their cost come with #1308.
-- `/spend/capacity`: fleet utilization, simultaneous peak, wait percentiles and promised memory, followed by each host's charts and coverage. Choose 24 hours, 7 days or 30 days; a carried `mtd` link is supported too. Project memory/CPU sizing remains here until the project page replaces it.
-- `/spend/breakdown`: settled window spend, ledger coverage, plan comparisons, daily charts, trigger/repository/model breakdowns and per-flow what-if estimates.
+- `/spend`: what was paid today and in the range, how many changes were merged and what one cost, and what the plans carried; each day's paid dollars with what running jobs hold on today's; today's money, tokens and holds; the caps; paid and plan runs by skill, model and project; job sizes; the plans in short; the what-if; and where a dashboard of your own reads the same numbers.
+- `/spend/budget-split`: the envelope, what is allocated and paid, the plan in force, and a row for each project with its floor, its share, what it merged in 30 days and what one merged change cost (issue #1318), its roadmap's Now and Next, and what a finished item cost and took. The last four are what the last portfolio snapshot gave the portfolio job, with "not known" and why where it had none. Operators preview and confirm priorities, the envelope, a way back to an earlier plan, and [the portfolio manager](portfolio-manager.md) here.
+- `/spend/capacity`: how busy the machines are, the most jobs at once, the wait for a slot and the memory promised, a row for each machine, then each machine's own chart, numbers and what is missing from them. The hours are in your own time zone.
+- `/spend/breakdown`: the money of the range by automation, repository, model, plan and skill, each day in a chart with the daily cap and what was merged, and in numbers, each plan against its price, and the what-if for one skill.
 
 The Flows map was a fifth view until #1359. It is [Automations > Map](console.md#the-map) now, at `/automation/map`, and `/spend/flows` answers with it: it answers what starts what, and counts its runs and its money over one window, the last 30 days of run records.
 
 ## Ranges and projects
 
-Spend and Breakdown offer 7 days, 30 days (the default) and month to date. Project chips filter the records and charts. Headline cards explicitly name their own week, today or 24-hour windows. Project money uses its own configured dollar windows where available, otherwise the deployment's, identified on the page. Budget split's project filter narrows rows; its headline totals and history remain for the whole envelope. Capacity always covers the fleet.
+Spend, Breakdown and Capacity offer 24 hours, 7 days (the default), 30 days, 90 days and month to date. Project chips narrow Spend and Breakdown to one project, and Budget split's rows; Budget split's totals stay the whole envelope's, and it has no range, since the envelope has its own window. Capacity always covers every machine. What names its own time (Today, "last 24 hours", a cap's window) keeps it whatever the range is.
 
-History is bounded by log retention and the 92-day scan cap. A missing read, truncated history or unknown amount is named rather than shown as zero. Reload to refresh.
+The sums are over every machine's runs, from this machine's run records and [the run mirror](multi-host.md). Where they are one machine's alone, or some could not be read, or the mirror began after the range did, the page says so and marks the sums ≥, at least this much. Raise `PI_LOG_RETENTION_DAYS` (30 as it comes) for 90 whole days; the console reads it from the deployment's `.env`, as the worker does, so restart it after a change. History is bounded by the 92-day scan cap too. A day nobody could read is a "?", never an empty bar. Reload to refresh: the numbers are at most 30 seconds old, and new after any change you confirm in this console.
 
-A run record a newer pi-dispatch wrote (issue #761) is left out of every total, chart and count on these pages. Spend, its what-if and Breakdown say how many they left out ("2 records from a newer pi-dispatch not read: the totals leave them out."; on Spend, only records up to now, and only the selected project's when one is selected), and the capacity view names them among its coverage reasons; the job sizes section leaves them out without saying how many yet. The runs list and the run's own page still show which run it was, how it ended and when ([console.md](console.md#a-run-a-newer-release-recorded)).
+A run record a newer pi-dispatch wrote (issue #761) is left out of every total, chart and count on these pages. Each view says how many it left out ("2 records from a newer pi-dispatch not read: the totals leave them out."), of the selected project alone when one is selected. The runs list and the run's own page still show which run it was, how it ended and when ([console.md](console.md#a-run-a-newer-release-recorded)).
+
+## Merged changes and what one cost
+
+Spend counts the pull requests merged in the range that runs worked on, on the day each was merged, from [what became of the work](outcomes.md). What one cost is everything billed for the runs that worked on it, over the merged ones whose cost is known. One whose outcome could not be read is said apart and counted neither as merged nor as not merged; a merged one whose cost is not known is counted, is not in the average, and is said beside it ("$1.30 each, 1 of 5 with no known cost"). Where some of the days were not read, the count is marked ≥ and the cost says "in part": a mean over a part may be too high as well as too low. A day from before pi-dispatch followed what its runs delivered, or since a run that was not followed (its worker had `PI_OUTCOMES=0`), has no number of merges ("merges not known" in its line), never 0, and one seen merged on it is marked ≥.
+
+## A dollar counter that Valkey lost
+
+Every dollar cap is a counter in Valkey. A Valkey that lost its keys starts it at zero, and the cap then lets more through than it says. Caps on Spend compares the deployment's counters with what every machine's runs put into them. Where a counter holds less, an operator sees **Put it back**: it asks each machine what its own runs counted, shows the sum, and after the confirm raises the counter to it. It never lowers one. It refuses, and says which machine, where one is off, was renamed or removed in that window, or runs an earlier release: a sum with something missing is not a total. With an always-on automation that has a day hold, paused or not, there is no button at all, since no run record says what it holds; Caps says so and [costs.md](costs.md#when-a-counter-resets) has the way by hand. A run that ends while you press it ends in no change, and you look again. The sum leaves out what an always-on automation that is gone now spent before, which the preview says. Jobs that run keep their holds.
+
+## The numbers for a dashboard of your own
+
+`pi-dispatch metrics` writes a file for Prometheus ([metrics](metrics.md)), and `/api/spend`, `/api/zero-touch` and `/api/outcomes` give the numbers of Spend, Zero touch and [Outcomes](outcomes.md) as JSON to a session that is signed in, an agent token's included, which reads what a viewer reads ([the console](console.md#spend-zero-touch-and-outcomes-as-json)).
 
 ## Settled, held and caps
 
@@ -43,9 +55,15 @@ History row numbers start at 1. Revert previews the target weights and writer `o
 
 Changing the envelope writes this host's file and re-bases the split without a step. Other hosts must receive the same file or their governed jobs refuse with `envelope-mismatch`.
 
+**Set up the portfolio manager** writes its skill, its priorities file and its weekly trigger, and adds the project it is paid from and its floor in the envelope where there is none, in one preview. **Stop it** deletes its schedule, and the split it wrote stays until it ends. **Stop plans** takes the default weights back and refuses every later plan, yours too. **Remove** takes the split out of Valkey once no machine names an envelope. It stands on the page for as long as Valkey holds a split, with a manager or without one, also on a machine that names no envelope.
+
+## Plans
+
+A plan is an entry of `subscriptions.json`: what a subscription costs a month and what its runs would have cost otherwise. Operators add, change and remove one on Breakdown, with the same preview and confirm. It changes what the pages say, and no cap ([plans](costs.md)).
+
 ## Breakdown's rules and paths
 
-A Breakdown trigger opens the map (`/automation/map?select=<index>`) with that rule selected by its stable trigger index.
+An automation's row opens that automation's own page; a run no automation of now started is in the row Not known which.
 
 Charts fit the phone viewport. Tabs and project chips scroll inside their own containers. Both themes retain readable labels and keyboard focus.
 
@@ -54,7 +72,7 @@ Local folders are shown by their last folder. Only an operator asking for `paths
 ## What each run records about resources
 
 Every run record carries `resources`: what the job's container used, read from its own cgroup just before the
-runner's last line (issue #596). It is in each `<logsDir>/<jobId>.json`, and Capacity's **Memory and CPU sizing** section draws the memory part of it.
+runner's last line (issue #596). It is in each `<logsDir>/<jobId>.json`, and a project's page draws the memory part of it under **Job size**.
 
 | Field | What it is |
 |---|---|

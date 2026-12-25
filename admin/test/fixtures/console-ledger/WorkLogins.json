@@ -1,7 +1,7 @@
 {
   "card": "WorkLogins",
   "pr": 1605,
-  "words": "68f9290b41fea2384913fb9631f3288fcae090736c515a4d4b14ad21a85b7c50",
+  "words": "664d64231ca6c64ecac27763fe54adfffd821edd23bd9a50d31eaa4d7cddc6ee",
   "elements": [
     {"el":"p-wlg-logins","kind":"panel","status":"new","source":"admin/src/console/panels/logins.mjs#connectionsSubscriptionAuth","golden":["panels/connections-logins.operator"],"shows":["Claude, work","Claude Max","Make it the default","Used by"],"as":"p-subscription-auth","reason":"the panel keeps the id its links use"},
     {"el":"p-wlg-who","kind":"panel","status":"new","source":"admin/src/console/panels/logins.mjs#whichWorkLogins","golden":["panels/connections-logins.operator"],"shows":["Everything","Nightly tests"]},

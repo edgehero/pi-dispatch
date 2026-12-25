@@ -1,0 +1,134 @@
+{
+  "card": "WorkDisk",
+  "pr": 1422,
+  "words": "cf1a71e8dcc502f62c29b009ace338856faa485d8be8f0c825b0a3e963ca28d7",
+  "elements": [
+    {
+      "el": "p-wdk-now",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "96 GB free"
+      ]
+    },
+    {
+      "el": "p-wdk-alone",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsDisk",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "What it does by itself"
+      ]
+    },
+    {
+      "el": "p-wdk-preview",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "The card's preview of the clean-up: drawn in the one confirm slot; what it names is held by disk-actions' tests."
+    },
+    {
+      "el": "p-wdk-states",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "The card's own list of states: the page draws each in place, where it holds; the goldens below show them."
+    },
+    {
+      "el": "**How much is free** leads, with one bar to scale: other files, what pi-dispatch keeps, what it may remove, and free.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "other files on this machine",
+        "pi-dispatch keeps",
+        "free"
+      ]
+    },
+    {
+      "el": "**A table** says for each kind what it uses, what may go, and why the rest stays.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "Build cache",
+        "Why the rest stays",
+        "used in the last 72 hours"
+      ]
+    },
+    {
+      "el": "**Free space now** opens a preview that names what goes. It has no undo: what is needed again is built or pulled again.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "Free space now"
+      ]
+    },
+    {
+      "el": "**What it does by itself**: the daily sweep, cleaning up at once below 15% or 30 GB free, and no new job below 5% or 10 GB, whichever is less for each disk. Jobs start again by themselves a quarter above that, at least 2 GB. The numbers can be changed.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wdk-alone",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsDisk",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Below 30 GB",
+        "Below 10 GB",
+        "Jobs start again by themselves at 13 GB."
+      ]
+    },
+    {
+      "el": "**Every state**: cleaning up, no new job starts, nothing left to remove, Docker did not answer, not read, on the other pages, as a viewer.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-disk-no-image.operator"
+      ],
+      "shows": [
+        "Docker has no image left",
+        "Pull the job image"
+      ]
+    },
+    {
+      "el": "Each machine's free space where pi-dispatch writes and where Docker does, the split by kind with what may go, and whether it holds new jobs back (#1422).",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "Measured"
+      ]
+    },
+    {
+      "el": "**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "The card's sample deployment, never a value of the console's."
+    }
+  ]
+}

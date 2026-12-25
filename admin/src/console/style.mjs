@@ -1,6 +1,5 @@
 import { SUBSCRIPTION_AUTH_CSS } from "./subscription-auth-css.mjs";
 import { PROVIDER_KEYS_CSS } from "./provider-keys-css.mjs";
-import { MODELS_CSS } from "./models-css.mjs";
 import { AGENT_POLICY_CSS } from "./agent-policy-css.mjs";
 /**
  * The console stylesheet (#750): shared tokens and the pinned Pulse bundle, then shell and page rules.
@@ -25,6 +24,6 @@ import { shellMedia } from "./shell-geometry.mjs";
  * it was measured beside no sidebar (issue #1356, `shell-geometry.mjs` `shellMedia`). The tokens, bundle.css, the
  * shell's own rules and the dock's phone rules (last, after the dock's own) keep theirs: they are the window's.
  */
-export const PAGE_STYLESHEETS = Object.freeze([AGENT_POLICY_CSS, FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS]);
+export const PAGE_STYLESHEETS = Object.freeze([AGENT_POLICY_CSS, FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS]);
 
 export const CONSOLE_CSS = [tokenCss(), PULSE_CSS, SHELL_CSS, ...PAGE_STYLESHEETS.map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n");

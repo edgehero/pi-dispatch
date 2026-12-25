@@ -354,7 +354,12 @@ test("issue #1495: a question block may carry a job's request fields, judged by 
 		[{ links: [{ label: "x", url: "http://example.org/" }] }, "a link that is not https"],
 		[{ todo: { steps: ["buy it"] } }, "a To do"],
 		[{ extra: 1 }, "a key the wire form lacks"],
+		[{ egressHosts: ["registry.example.com"] }, "hosts to reach (issue #1416)"],
 	]) assert.deepEqual(asking({ ...ASK, request: { ...REQUEST, ...over } }), { refused: "page-invalid" }, why);
+	// Its one form is a free-text question, which the contract itself would take from a job.
+	const { choices: _choices, ...words } = ASK;
+	assert.deepEqual(asking({ ...words, options: "free-text", request: { priority: "low", egressHosts: ["registry.example.com"] } }), { refused: "page-invalid" });
+	assert.equal(asking({ ...words, options: "free-text", request: { priority: "low" } }).refused, undefined);
 	for (const bad of [{}, [], null, "high"]) assert.deepEqual(asking({ ...ASK, request: bad }), { refused: "page-invalid" }, JSON.stringify(bad));
 	// Without an item a block names nothing on a forge, so `blocks` refuse it; the rest is taken.
 	const { item, ...noItem } = ASK;

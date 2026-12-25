@@ -18,10 +18,11 @@ import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { canaryComparisonLines, collectModelPolicies } from "./models-view.mjs";
+import { COMPARISON_DAYS, comparisonLines } from "./model-comparison.mjs";
 import { providerKeyNames } from "./provider-key-names.mjs";
 import { modelRefusalWhy } from "./words.mjs";
 
-export const MODEL_ROLE_EDIT_FIELDS = Object.freeze(["scope", "role", "model", "fallbackModels", "candidates", "remove", "canary", "entry", "pruneScope", "pruneMap", "expectedEntry"]);
+export const MODEL_ROLE_EDIT_FIELDS = Object.freeze(["scope", "role", "model", "fallbackModels", "candidates", "remove", "canary", "comparison", "entry", "pruneScope", "pruneMap", "expectedEntry"]);
 const POLICY_BYTES_MAX = 8 * 1024 * 1024;
 /** The trigger edit preview's bounds for the jobs in line: how long their read may take, and how many one sentence names. */
 const JOBS_READ_MS = 10_000;
@@ -46,10 +47,10 @@ function inputProblem(body) {
   if (typeof body.role !== "string" || !MODEL_ROLE_RE.test(body.role) || ["inherit", "constructor", "prototype"].includes(body.role)) return "A role must be a lowercase identifier of at most 32 characters; inherit is reserved.";
   for (const key of ["remove", "pruneScope", "pruneMap"]) if (body[key] !== undefined && typeof body[key] !== "boolean") return `${key} must be true or false.`;
   if (body.remove === true) {
-    if (["model", "fallbackModels", "candidates", "entry", "canary"].some(key => body[key] !== undefined)) return "A removal cannot also choose a model, fallbacks, candidates or a canary.";
+    if (["model", "fallbackModels", "candidates", "entry", "canary", "comparison"].some(key => body[key] !== undefined)) return "A removal cannot also choose a model, fallbacks, candidates, a canary or a comparison.";
   } else {
     if (body.pruneScope !== undefined || body.pruneMap !== undefined) return "Empty policy containers can be removed only while removing a role.";
-    if (body.entry !== undefined && (body.model !== undefined || body.fallbackModels !== undefined || body.canary !== undefined)) return "An Undo entry cannot also choose another model, fallbacks or a canary.";
+    if (body.entry !== undefined && (body.model !== undefined || body.fallbackModels !== undefined || body.canary !== undefined || body.comparison !== undefined)) return "An Undo entry cannot also choose another model, fallbacks or a canary.";
     const model = body.entry === undefined ? body.model : typeof body.entry === "string" ? body.entry : body.entry?.model ?? (Array.isArray(body.entry?.candidates) ? body.entry.candidates[0] : undefined);
     if (!splitModelEntry(model)) return "Choose a model written as provider/model.";
     if (body.entry === undefined && body.fallbackModels !== undefined && (!Array.isArray(body.fallbackModels) || body.fallbackModels.length && modelListProblem(body.fallbackModels) !== null)) return "Fallbacks must be an ordered list of at most 16 unique provider/model references.";
@@ -65,6 +66,12 @@ function inputProblem(body) {
   if (body.canary !== undefined) {
     const c = body.canary;
     if (!plain(c) || Object.keys(c).some(key => !["role", "candidate", "flow", "digest"].includes(key)) || c.role !== body.role || c.candidate !== body.model || typeof c.flow !== "string" || !SKILL_NAME_RE.test(c.flow) || typeof c.digest !== "string" || !/^[a-f0-9]{64}$/.test(c.digest)) return "The canary comparison does not match this role and candidate; reload Models and adopt again.";
+  }
+  // Issue #1313: the advice this edit was opened from. The scope is a person's own choice, so it need not be the advice's.
+  if (body.comparison !== undefined) {
+    const c = body.comparison;
+    if (body.canary !== undefined) return "An edit is opened from a canary or from pi's advice, not from both.";
+    if (!plain(c) || Object.keys(c).some(key => !["days", "digest"].includes(key)) || !COMPARISON_DAYS.includes(c.days) || typeof c.digest !== "string" || !/^[a-f0-9]{64}$/.test(c.digest)) return "The comparison this edit was opened from does not read; open Models and take the advice again.";
   }
   return null;
 }
@@ -147,8 +154,11 @@ function checkPolicy({ loaded, raw, projects, deployment, envList, models, fs, c
     return `${row} ${descriptions[check.reason] ?? "cannot resolve under the proposed role policy"}; correct it before confirming.`;
   }
   for (const run of collected.runs) {
-    if (!splitModelEntry(`${run.provider}/${run.model}`)) return "An effective trigger model cannot be resolved; correct the deployment's provider and model.";
-    const refs = [{ provider: run.provider, id: run.model, main: true }, ...(run.models ?? []).map(ref => { const split = splitModelEntry(ref); return { provider: split.provider, id: split.model }; })];
+    // A pool's jobs have no one model: each draws its own. So none is asked as the main one, and every model it may draw is.
+    const pool = run.modelSelection;
+    if (!pool && !splitModelEntry(`${run.provider}/${run.model}`)) return "An effective trigger model cannot be resolved; correct the deployment's provider and model.";
+    const listed = (items, more = {}) => (items ?? []).map(ref => { const split = splitModelEntry(ref); return { provider: split.provider, id: split.model, ...more }; });
+    const refs = [...(pool ? listed(pool.candidates, { main: true }) : [{ provider: run.provider, id: run.model, main: true }]), ...listed(run.models)];
     const problem = knownProblem(refs, checkKnown, models);
     if (problem) return problem;
   }
@@ -296,7 +306,7 @@ function policyEffectDigest(before, after) {
  * file, the proposed one and the write are judged by the same ones. `readRoleSkew(judge)` reads the jobs in line and
  * answers those `judge` refuses (the reader's `modelRoleSkew` over its `waiting()`, issue #1145); without one no line is
  * read, and the preview says so. */
-export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Date.now, checkModelsKnown = catalogCheck, canarySample = null, versions = {}, readRoleSkew = async () => ({ rows: [], incomplete: true }), jobsReadMs = JOBS_READ_MS } = {}) {
+export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Date.now, checkModelsKnown = catalogCheck, canarySample = null, comparisonAdvice = null, versions = {}, readRoleSkew = async () => ({ rows: [], incomplete: true }), jobsReadMs = JOBS_READ_MS } = {}) {
   /**
    * Each job in line asked of the worker's model role step (`pickupModelRoles`) under the role map as it stands and as
    * proposed, with the same deployment default, allowed-model list and projects (the job's project as the pickup finds
@@ -391,6 +401,11 @@ export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Dat
       try { sample = await canarySample?.({ role: body.canary.role, candidate: body.canary.candidate, flow: body.canary.flow }); } catch { /* The fixed refusal below names missing evidence, never the reader's text. */ }
       if (!sample || sample.digest !== body.canary.digest) return refuse("The retained canary comparison changed or is unavailable; reload Models and review it again.", 409);
     }
+    let advice = null;
+    if (body.comparison) {
+      try { advice = await comparisonAdvice?.({ days: body.comparison.days, digest: body.comparison.digest }); } catch { /* As above. */ }
+      if (!advice || advice.kind !== "role" || advice.role !== body.role || advice.to.ref !== body.model) return refuse("The comparison this advice stood on has changed or could not be read; open Models and look at it again.", 409);
+    }
     const before = collectModelPolicies({ entries: raw.triggers, modelRoles: loaded.modelRoles, projects, deployment, envList, resolveFolder: path => readFs.realpathSync(path) });
     const impact = policyImpact(before, checked.collected);
     const affected = impact.affected;
@@ -398,10 +413,10 @@ export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Dat
     const previous = raw.modelRoles?.[body.scope]?.[body.role];
     const inverseBody = { ...(previous === undefined ? { scope: body.scope, role: body.role, remove: true, pruneScope: !Object.hasOwn(raw.modelRoles ?? {}, body.scope), pruneMap: !Object.hasOwn(raw, "modelRoles") } : { scope: body.scope, role: body.role, entry: structuredClone(previous) }), expectedEntry: structuredClone(next.modelRoles?.[body.scope]?.[body.role] ?? null) };
     const beforeText = roleText(raw), afterText = roleText(next);
-    const summary = [`${body.remove ? "Remove" : "Set"} model role ${body.scope}/${body.role}`, impact.selected.length ? `Trigger ${impact.selected.length === 1 ? "row" : "rows"} ${impact.selected.map(index => automationName(raw.triggers[index], index, () => null) === null ? index + 1 : `${index + 1} (${automationName(raw.triggers[index], index)})`).join(", ")} ${impact.selected.length === 1 ? "uses" : "use"} the reviewed mapping on ${impact.selected.length === 1 ? "its" : "their"} next delivery.` : "No current trigger changes its selected model or fallback order.", ...(impact.permissions.length ? [`Trigger ${impact.permissions.length === 1 ? "row" : "rows"} ${impact.permissions.map(index => index + 1).join(", ")} ${impact.permissions.length === 1 ? "keeps its" : "keep their"} selected model and fallback order, but the allowed-model list or role aliases change on ${impact.permissions.length === 1 ? "its" : "their"} next delivery.`] : []), ...refusedInLine, "Nothing runs now. Recovery keeps its checkpoint's physical model and still validates the reviewed policy.", ...(sample ? canaryComparisonLines(sample) : [])];
+    const summary = [`${body.remove ? "Remove" : "Set"} model role ${body.scope}/${body.role}`, impact.selected.length ? `Trigger ${impact.selected.length === 1 ? "row" : "rows"} ${impact.selected.map(index => automationName(raw.triggers[index], index, () => null) === null ? index + 1 : `${index + 1} (${automationName(raw.triggers[index], index)})`).join(", ")} ${impact.selected.length === 1 ? "uses" : "use"} the reviewed mapping on ${impact.selected.length === 1 ? "its" : "their"} next delivery.` : "No current trigger changes its selected model or fallback order.", ...(impact.permissions.length ? [`Trigger ${impact.permissions.length === 1 ? "row" : "rows"} ${impact.permissions.map(index => index + 1).join(", ")} ${impact.permissions.length === 1 ? "keeps its" : "keep their"} selected model and fallback order, but the allowed-model list or role aliases change on ${impact.permissions.length === 1 ? "its" : "their"} next delivery.`] : []), ...refusedInLine, "Nothing runs now. Recovery keeps its checkpoint's physical model and still validates the reviewed policy.", ...(sample ? canaryComparisonLines(sample) : []), ...(advice ? comparisonLines(advice, body.comparison.days) : [])];
     return { target: paths.triggersPath, expect: captured.expect, beforeText, afterText, beforeDigest: sha(captured.expect.find(input => input.path === paths.triggersPath).text), afterDigest: sha(nextText), summary, inverseBody,
       plan: { scope: body.scope, role: body.role, remove: body.remove === true, affected, inverseBody },
-      payload: { body: structuredClone(body), envDigest: envDigest(env), effectDigest: policyEffectDigest(before, checked.collected), ...(sample ? { canary: { ...body.canary } } : {}) } };
+      payload: { body: structuredClone(body), envDigest: envDigest(env), effectDigest: policyEffectDigest(before, checked.collected), ...(sample ? { canary: { ...body.canary } } : {}), ...(advice ? { comparison: { ...body.comparison } } : {}) } };
   }
   async function apply(entry, ctx) {
     if (!authority(ctx)) return { invalid: denied.refusal };

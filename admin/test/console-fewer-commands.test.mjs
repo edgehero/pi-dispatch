@@ -4,13 +4,15 @@ import { NOW } from "../../launch/fixture-deployment.mjs";
 import { REASONS } from "@edgehero/pi-dispatch/reason-catalog";
 import { PAGES, loadPageData, panelIds, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { SETUP_DOES_STEPS, SETUP_DOES_TEXT } from "../src/console/panels/overview.mjs";
-import { hostDoctor, hostSandboxes, orphanContainer } from "../src/console/panels/host.mjs";
-import { fleetDoctor, fleetBar } from "../src/console/panels/fleet.mjs";
+import { html } from "../src/console/html.mjs";
+import { hostDoctor, hostJobs, hostKept, orphanContainer } from "../src/console/panels/host.mjs";
+import { fleetMachines, fleetState } from "../src/console/panels/fleet.mjs";
+import { jobsPause } from "../src/console/panels/jobs.mjs";
 import { connectionsPackages } from "../src/console/panels/connections.mjs";
 import { REASON_FIXES } from "../src/console/panels/run.mjs";
 import { runSaid } from "./helpers/run-said.mjs";
 import { updatesHosts } from "../src/console/panels/updates.mjs";
-import { modelsProposals } from "../src/console/panels/models.mjs";
+import { modelsEditCanary } from "../src/console/panels/models-edit.mjs";
 import { firstRunState } from "../src/doctor-view.mjs";
 import { firstRun } from "./helpers/panel-goldens.mjs";
 
@@ -77,7 +79,7 @@ test("the Doctor card's Run doctor is an operator's on a console that acts, its 
   assert.doesNotMatch(String(hostDoctor(view({ role: "viewer" }))), /data-action="host-doctor"|<span>doctor<\/span>/);
   const ro = String(hostDoctor(view({ readOnly: true })));
   assert.doesNotMatch(ro, /data-action="host-doctor"/);
-  assert.match(ro, /This console is read-only, so it asks no host for this\./);
+  assert.match(ro, /This console is read-only, so it changes nothing here\./);
   assert.match(ro, DOCTOR_FOLDED, "a person on that host still has the command");
 });
 
@@ -137,23 +139,24 @@ test("each first-run step another host's doctor judged carries that host, on eve
   assert.deepEqual([worker.state, worker.host], ["check", "build3"], "a stale worker");
 });
 
-test("the Fleet card offers Run doctor on every row whose worker can be asked, each command folded; an older worker's row says why it has none", () => {
-  const row = (name) => ({ name, ageMs: 1000, counts: { fail: 1, warn: 0, ok: 0 }, checks: [{ id: "node.1", level: "fail", label: "x" }] });
-  const hostRow = (name, hostRequests) => ({ name, hostRequests, version: "5.6.1" });
-  const html = String(fleetDoctor({ role: "operator", readOnly: false, data: { setupGranted: true, snapshot: { doctorSelf: "mini1", doctor: { hosts: [row("mini1"), row("mini2"), row("old")], more: 0 }, hostBudgets: [hostRow("mini1", null), hostRow("mini2", 1), hostRow("old", null)] } } }));
-  const blocks = html.split('<div class="fl-doc">').slice(1);
+test("Fleet offers Run doctor on every machine whose result is old and whose worker can be asked, each command folded; an older worker's card says why it has none", () => {
+  const row = (name) => ({ name, ageMs: 72 * 3_600_000, every: 24, counts: { fail: 0, warn: 0, ok: 9 }, checks: [] });
+  const hostRow = (name, hostRequests) => ({ name, hostRequests, version: "5.6.1", staleMs: 1000 });
+  const html = String(fleetMachines({ role: "operator", readOnly: false, now: NOW, query: {}, data: { setupGranted: true, snapshot: { doctorSelf: "mini1", doctor: { hosts: [row("mini1"), row("mini2"), row("old")], more: 0 }, hostBudgets: [hostRow("mini1", null), hostRow("mini2", 1), hostRow("old", null)] } } }));
+  const blocks = html.split('<article class="mc">').slice(1);
   const block = (name) => blocks.find((b) => b.includes(`>${name}<`));
   assert.match(block("mini1"), DOCTOR_FORM("mini1"), "this console's own host, whose worker takes no request, under the grant: the setup child does it");
   assert.match(block("mini2"), DOCTOR_FORM("mini2"), "a worker that takes requests");
   assert.doesNotMatch(block("old"), /data-action="host-doctor"/);
-  assert.match(block("old"), /old&#39;s worker \(version 5\.6\.1\) takes no requests from the console, so this is done on the host\./);
+  assert.match(block("old"), /old&#39;s worker \(version 5\.6\.1\) takes no requests from the console, so this is done on the machine\./);
   for (const name of ["mini1", "mini2", "old"]) assert.match(block(name), DOCTOR_FOLDED, `${name}: the command folded`);
 });
 
 test("the host page offers Run doctor for any host, and the preview asks the host", () => {
-  const view = (name) => ({ role: "operator", readOnly: false, query: { name }, data: { setupGranted: true, snapshot: { doctorSelf: "mini1" } } });
-  assert.match(String(hostDoctor(view("mini1"))), DOCTOR_FORM("mini1"));
+  const view = (name) => ({ role: "operator", readOnly: false, query: { name }, data: { setupGranted: true, snapshot: { doctorSelf: "mini1", hostBudgets: [{ name: "mini2", hostRequests: 1 }] } } });
+  assert.match(String(hostDoctor(view("mini1"))), DOCTOR_FORM("mini1"), "this console's own, through its setup child");
   assert.match(String(hostDoctor(view("mini2"))), DOCTOR_FORM("mini2"));
+  assert.match(String(hostDoctor(view("mini3"))), /No worker runs on mini3, so nothing there can be asked\./, "a request nobody would take is not offered");
 });
 
 test("the overview, Fleet and host pages read the grant, and the run page its host, from the deps serve gives them", async () => {
@@ -180,22 +183,24 @@ test("a leftover's Remove names its container as its runtime lists it, Remove al
   assert.equal(orphanContainer(orphan({ id: "sha256:0123" })), null, "a digest names no container: Remove all reaches it");
   assert.equal(orphanContainer(orphan({ v: undefined })), null);
   const view = (fields = {}, jobs = [orphan({})]) => ({ role: "operator", readOnly: false, now: NOW, query: { name: "build3" }, data: { snapshot: { hostBudgets: [{ name: "build3", hostRequests: 1, jobs, sandboxes: [{ id: "gh-pinned", v: "local", until: NOW - 1000 }] }] } }, ...fields });
-  const html = String(hostSandboxes(view()));
-  assert.match(html, /<form class="act" data-action="host-leftover-remove" autocomplete="off"><input type="hidden" name="host" value="build3"><input type="hidden" name="name" value="pi-job-gh-4a7e">/);
-  assert.match(html, /<input type="hidden" name="all" value="1">/, "Remove all");
-  assert.match(html, FOLDED("<span>docker</span> <span>rm</span> <span>-f</span> <span>pi-job-gh-4a7e</span>"));
-  assert.match(html, /<form class="act" data-action="sandbox-pin" autocomplete="off"><input type="hidden" name="host" value="build3"><input type="hidden" name="id" value="gh-pinned">/, "Pin where the page showed --pin");
-  assert.match(html, FOLDED("<span>--pin</span>"));
-  const digest = String(hostSandboxes(view({}, [orphan({ id: "sha256:0123", v: "podman" })])));
+  // Issue #1361: the leftovers stand among the machine's jobs, the pins in its kept sandboxes.
+  const drawn = (v) => html`${hostJobs(v)}${hostKept(v)}`;
+  const page = String(drawn(view()));
+  assert.match(page, /<form class="act" data-action="host-leftover-remove" autocomplete="off"><input type="hidden" name="host" value="build3"><input type="hidden" name="name" value="pi-job-gh-4a7e">/);
+  assert.doesNotMatch(page, /name="all"/, "one leftover, one button");
+  assert.match(String(drawn(view({}, [orphan({}), orphan({ id: "gh-5b8f" })]))), /<input type="hidden" name="all" value="1">/, "Remove all beside two");
+  assert.match(page, FOLDED("<span>docker</span> <span>rm</span> <span>-f</span> <span>pi-job-gh-4a7e</span>"));
+  assert.match(page, /<form class="act" data-action="sandbox-pin" autocomplete="off"><input type="hidden" name="host" value="build3"><input type="hidden" name="id" value="gh-pinned">/, "Pin where the page showed --pin");
+  assert.match(page, FOLDED("<span>--pin</span>"));
+  const digest = String(drawn(view({}, [orphan({ id: "sha256:0123", v: "podman" })])));
   assert.doesNotMatch(digest, /name="name"/, "no name, no per-container Remove");
   assert.match(digest, /name="all" value="1"/);
-  const viewer = String(hostSandboxes(view({ role: "viewer" })));
+  const viewer = String(drawn(view({ role: "viewer" })));
   assert.doesNotMatch(viewer, /data-action=|<span>docker<\/span>|<span>--pin<\/span>/);
-  const ro = String(hostSandboxes(view({ readOnly: true })));
+  const ro = String(drawn(view({ readOnly: true })));
   assert.doesNotMatch(ro, /data-action=/);
-  assert.match(ro, /This console is read-only, so it asks no host for this\./);
+  assert.match(ro, /This console is read-only, so it changes nothing here\./);
   assert.match(ro, FOLDED("<span>pi-job-gh-4a7e</span>"), "a person on that host still has the command");
-  assert.match(ro, /this console is read-only, so it pins nothing/);
 });
 
 test("Import pi packages is a button on Connections for this console's own host, its command folded, and an import asked is said until its staging shows", () => {
@@ -210,17 +215,19 @@ test("Import pi packages is a button on Connections for this console's own host,
   assert.doesNotMatch(String(connectionsPackages(view({ role: "viewer" }))), /data-action=|<span>import-pi<\/span>/);
 });
 
-test("where this console and the .env name two Valkeys, Fleet offers Resume the deployment's Valkey, naming it, its command folded; a read-only console and a viewer get no button", () => {
+test("where this console and the .env name two Valkeys, Fleet and its Jobs offer Resume the deployment's Valkey, naming it, its command folded; a read-only console and a viewer get no button", () => {
   const plan = { disagreement: "VALKEY_URL is redis://shell:6379 in this shell and redis://env:6379 in /srv/pd/.env (what the service uses)", refused: "resumes neither", resumeArgv: ["pi-dispatch", "resume", "--valkey-url", "redis://env:6379"], deploymentShown: "redis://env:6379", otherShown: "redis://shell:6379" };
   const view = (fields = {}) => ({ role: "operator", readOnly: false, now: NOW, data: { killSwitch: plan, snapshot: { queueCounts: [], hostBudgets: [], at: NOW } }, ...fields });
-  const html = String(fleetBar(view()));
-  assert.match(html, /<form class="act" data-action="fleet-resume-deployment" autocomplete="off">/);
-  assert.match(html, /read their jobs from <span class="code">redis:\/\/env:6379<\/span>, the one its \.env names/);
-  assert.match(html, FOLDED("<span>resume</span> <span>--valkey-url</span>"));
-  const ro = String(fleetBar(view({ readOnly: true })));
-  assert.doesNotMatch(ro, /data-action="fleet-resume-deployment"/);
-  assert.match(ro, FOLDED("<span>resume</span>"));
-  assert.doesNotMatch(String(fleetBar(view({ role: "viewer" }))), /fleet-resume-deployment|<span>resume<\/span>/);
+  for (const card of [fleetState, jobsPause]) {
+    const html = String(card(view()));
+    assert.match(html, /<form class="act" data-action="fleet-resume-deployment" autocomplete="off">/);
+    assert.match(html, /read their jobs from <span class="code">redis:\/\/env:6379<\/span>, the one its \.env names/);
+    assert.match(html, FOLDED("<span>resume</span> <span>--valkey-url</span>"));
+    const ro = String(card(view({ readOnly: true })));
+    assert.doesNotMatch(ro, /data-action="fleet-resume-deployment"/);
+    assert.match(ro, FOLDED("<span>resume</span>"));
+    assert.doesNotMatch(String(card(view({ role: "viewer" }))), /fleet-resume-deployment|<span>resume<\/span>/);
+  }
 });
 
 // Issue #1293 (PR 6c): Update pi on a host and Run canary on Models are buttons a host's worker carries out, each command
@@ -241,26 +248,26 @@ test("Update pi is a button on each host of Updates' pi on each host, its comman
   assert.doesNotMatch(html, /yours to update/);
   const ro = String(updatesHosts(view({ readOnly: true })));
   assert.doesNotMatch(ro, /data-action="host-pi-update"/);
-  assert.match(ro, /This console is read-only, so it asks no host for this\./);
+  assert.match(ro, /This console is read-only, so it asks no machine for this\./);
   assert.match(ro, FOLDED("<span>update</span>"), "a person on that host still has the command");
   const viewer = String(updatesHosts(view({ role: "viewer" })));
   assert.doesNotMatch(viewer, /data-action=|<span>update<\/span>/);
   assert.match(viewer, /Updated from 1\.6\.0 to 1\.7\.0/, "what changed is a fact a viewer reads too");
 });
 
-test("Run canary is a form on each canary of Models, on a host a person picks, with the cap and the runs, its command folded; a viewer and a read-only console get neither", () => {
-  const canary = { id: "c1", role: "editor", candidate: "anthropic/claude-sonnet-4-5", flow: "edit", rows: [], candidateStats: {}, sourceStats: {}, partial: false, scopes: [] };
-  const view = (fields = {}) => ({ role: "operator", readOnly: false, now: NOW, data: { models: { state: "ok", roles: [], models: [], proposals: [], canaries: [canary], coverage: { days: 30, records: 4 } }, snapshot: { doctorSelf: "mini1", hostBudgets: [{ name: "mini1" }, { name: "build3" }] } }, ...fields });
-  const html = String(modelsProposals(view()));
-  assert.match(html, /<form class="act" data-action="host-canary" autocomplete="off"><input type="hidden" name="role" value="editor"><input type="hidden" name="model" value="anthropic\/claude-sonnet-4-5"><input type="hidden" name="flow" value="edit">/);
-  assert.match(html, /<select id="md-run-0-host" class="select" name="host"><option selected>mini1<\/option><option>build3<\/option><\/select>/);
-  assert.match(html, /name="capUsd"/);
-  assert.match(html, /name="count" value="1"/);
+test("Run canary is a form on Change models, on a machine a person picks, with the dollars and the runs, its command folded; a viewer and a read-only console get neither", () => {
+  const digest = "a".repeat(64);
+  const canary = { digest, role: "editor", candidate: "anthropic/claude-sonnet-4-5", flow: "edit", rows: [{ jobId: "gh-1", sourceJobId: "gh-0" }], candidateStats: {}, sourceStats: {}, partial: false, scopes: [] };
+  const view = (fields = {}) => ({ role: "operator", readOnly: false, now: NOW, query: { try: digest }, data: { models: { state: "ok", roles: [{ role: "editor", scope: "default", triggers: [{ flow: "edit" }] }], models: [], proposals: [], canaries: [canary], coverage: { days: 30, records: 4 } }, snapshot: { doctorSelf: "mini1", hostBudgets: [{ name: "mini1" }, { name: "build3" }] } }, ...fields });
+  const html = String(modelsEditCanary(view()));
+  const form = /<form class="[^"]*" data-action="host-canary"[^]*?<\/form>/.exec(html)?.[0] ?? "";
+  for (const [name, value] of [["host", "mini1"], ["role", "editor"], ["flow", "edit"]]) assert.match(form, new RegExp(`<select[^>]* name="${name}"[^>]*><option[^>]*selected[^>]*>${value}</option>`), name);
+  assert.match(form, /<option[^>]*>build3<\/option>/);
+  for (const [name, value] of [["model", "anthropic/claude-sonnet-4-5"], ["count", "1"], ["capUsd", ""]]) assert.ok([...form.matchAll(/<input[^>]*>/g)].some(([x]) => x.includes(`name="${name}"`) && (value === "" || x.includes(`value="${value}"`))), name);
   assert.match(html, FOLDED("<span>canary</span> <span>--role</span> <span>editor</span>"));
-  assert.doesNotMatch(html, /not a button yet/);
-  assert.doesNotMatch(String(modelsProposals(view({ readOnly: true }))), /data-action="host-canary"|<span>canary<\/span>/);
-  assert.doesNotMatch(String(modelsProposals(view({ role: "viewer" }))), /data-action="host-canary"|<span>canary<\/span>/);
-  const lonely = String(modelsProposals(view({ data: { ...view().data, snapshot: { hostBudgets: [] } } })));
-  assert.match(lonely, /No host is known here to run it on\./);
+  for (const who of [{ readOnly: true }, { role: "viewer" }]) assert.doesNotMatch(String(modelsEditCanary(view(who))), /data-action="host-canary"|<span>canary<\/span>/);
+  const lonely = String(modelsEditCanary(view({ data: { ...view().data, snapshot: { hostBudgets: [] } } })));
+  assert.doesNotMatch(lonely, /data-action="host-canary"/);
+  assert.match(lonely, /No machine/);
   assert.match(lonely, FOLDED("<span>canary</span>"));
 });

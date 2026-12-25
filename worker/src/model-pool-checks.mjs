@@ -197,7 +197,7 @@ export const usd = (micros) => `$${formatMicros(Math.max(0, safe(micros) ? micro
 export const KEY_SOURCES = Object.freeze(["worker", "run-secrets", "none"]);
 
 /**
- * The nine states a candidate's check line takes (the ModelPoolChecks card), each with its tone:
+ * The nine states a candidate's check line takes (the WorkModels card), each with its tone:
  * `can-run` and `answered` ok; `little-room`, `run-secrets` and `old-result` attention; `budget-spent`, `key-refused` and
  * `call-failed` failed; `not-checked` idle.
  */

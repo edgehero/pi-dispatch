@@ -82,7 +82,7 @@ test("each read of these pages that fails is said by a panel and by the pill, in
     // The open shells behind an operator's Workspace row.
     ["run", "id=gh-1", "operator", () => ({ redis: failing(healthy(HOST), ["time"]), records: [RUN] }), [/p-workspace: .*Some shell or browser status could not be read/], (d) => [d.workspace.sessionsUnknown]],
     // A run refused before it started draws the snapshot too: the hosts, behind a registry that did not answer.
-    ["run", "id=gh-2", "operator", () => ({ redis: failing(healthy(HOST), ["smembers"]), records: [REFUSED] }), [/p-wrl-refused: .*the hosts could not be read/], (d) => [Boolean(d.snapshot.queue.fleetDegraded)]],
+    ["run", "id=gh-2", "operator", () => ({ redis: failing(healthy(HOST), ["smembers"]), records: [REFUSED] }), [/p-wrl-refused: .*the machines could not be read/], (d) => [Boolean(d.snapshot.queue.fleetDegraded)]],
     // And its doctor results, behind the same card.
     ["run", "id=gh-2", "operator", () => ({ redis: failing(healthy(HOST), ["mget"]), records: [REFUSED] }), [/p-wrl-refused: .*Its doctor could not be read/], (d) => [Boolean(d.snapshot.doctor.unreachable)]],
     // Sandboxes: the report arrived, its open shells did not.
@@ -98,11 +98,11 @@ test("each read of these pages that fails is said by a panel and by the pill, in
     // The same file on a host's own page, whose editor and commands an operator alone is drawn.
     ["host", "name=build3", "operator", () => ({ redis: healthy(HOST), files: { hosts: "invalid" }, records: [RUN] }), [/The terminal targets could not be read/], (d) => [d.sandboxHostsUnread]],
     // A host with no row: its run records are all that can say when it was last seen, and the mirror did not answer.
-    ["host", "name=build9", "viewer", () => ({ redis: mirrorDown() }), [/p-hostrow: .*This host's run records could not be read/], (d) => [d.host === null, d.hostHistory.records.length === 0 && /unreachable/.test(d.hostHistory.mirror)]],
+    ["host", "name=build9", "viewer", () => ({ redis: mirrorDown() }), [/p-who-now: .*Its runs could not be read/], (d) => [d.host === null, d.hostHistory.records.length === 0 && /unreachable/.test(d.hostHistory.mirror)]],
     // The waiting jobs, which the reader asks for in one pipeline.
-    ["host", "name=build3", "viewer", () => ({ redis: { ...healthy(HOST), pipeline: () => unanswered }, records: [RUN] }), [/p-hostjobs: .*Waiting jobs could not be read/], (d) => [Boolean(d.snapshot.waiting.unreachable)]],
+    ["host", "name=build3", "viewer", () => ({ redis: { ...healthy(HOST), pipeline: () => unanswered }, records: [RUN] }), [/p-who-jobs: .*Waiting jobs could not be read/], (d) => [Boolean(d.snapshot.waiting.unreachable)]],
     // Its doctor results.
-    ["host", "name=build3", "viewer", () => ({ redis: failing(healthy(HOST), ["mget"]), records: [RUN] }), [/p-hostdoctor: .*the doctor results could not be read/], (d) => [Boolean(d.snapshot.doctor.unreachable)]],
+    ["host", "name=build3", "viewer", () => ({ redis: failing(healthy(HOST), ["mget"]), records: [RUN] }), [/p-who-doctor: .*the doctor results could not be read/], (d) => [Boolean(d.snapshot.doctor.unreachable)]],
   ];
   for (const [page, qs, role, make, sentences, marks] of cases) {
     const got = await drawn(page, qs, consoleOn(make()), role);
@@ -121,7 +121,7 @@ test("a waiting read cut only by its own bound leaves the pill Live: the page sa
   const line = Array.from({ length: WAITING_PER_LIST_MAX + 1 }, (_, i) => `gh-${1000 + i}`);
   const cut = () => ({ redis: healthy({ ...HOST, "bull:pi-jobs:wait": line }), records: [RUN] });
   // Issue #1356: In line and the timeline, which say it, are the System page's and the Timeline page's.
-  for (const [page, qs] of [["system", ""], ["timeline", ""], ["fleet", ""], ["host", "name=build3"]]) {
+  for (const [page, qs] of [["system", ""], ["timeline", ""], ["fleet", ""], ["jobs", ""], ["host", "name=build3"]]) {
     for (const role of rolesOf(page)) {
       const what = `/${page}?${qs} for ${role}`;
       const got = await drawn(page, qs, consoleOn(cut()), role);
@@ -200,8 +200,39 @@ test("Home and Needs you are Not live where a job waits on a subscription whose 
   }
 });
 
+test("Home over a week whose merges could not be read is Not live and says so, for every role, and one nobody asked for is not known and Live (#1308)", async () => {
+  const spend = { daily: [{ date: "2026-10-08", settledMicros: 1_000_000 }] };
+  for (const role of rolesOf("overview")) {
+    for (const [what, insights, unread, says] of [
+      ["the outcomes gave no answer", async () => ({ spend, delivered: { state: "unavailable" } }), true, "What the runs delivered could not be read now."],
+      ["no worker follows a run yet", async () => ({ spend, delivered: { state: "not-started" } }), false, "A worker of this release starts it by itself"],
+      ["the spend gave no answer", async () => { throw new Error("ETIMEDOUT"); }, true, "The spend by day could not be read."],
+      ["a console with no such read", undefined, false, "What each day cost is not known here."],
+    ]) {
+      const got = await drawn("overview", "", { ...consoleOn({ redis: healthy(HOST), records: [RUN] }), insights }, role);
+      assert.ok(got.words.includes(says), `${what}: ${role}`);
+      assert.deepEqual([got.pill, got.marked, saysUnread(got.words)], [unread, unread, unread], `${what}: ${role}`);
+    }
+  }
+});
+
+test("a run's page whose outcome gave no answer is Not live where its Outcome card says so, and only there (#1308)", async () => {
+  const on = (run) => consoleOn({ redis: failingKey(healthy(HOST), /^outcome:/), records: [run] });
+  for (const role of rolesOf("run")) {
+    for (const [what, run, unread] of [
+      ["a completed run", RUN, true],
+      ["one refused before it started", REFUSED, false],
+      ["a kind of run that changes no branch", { ...RUN, purpose: "answer-draft" }, false],
+    ]) {
+      const got = await drawn("run", `id=${run.jobId}`, on(run), role);
+      assert.equal(got.words.includes("could not be read just now"), unread, `${what}: ${role}`);
+      assert.deepEqual([got.pill, got.marked], [unread, unread], `${what}: ${role}`);
+    }
+  }
+});
+
 /** Every live page, as the real loader draws it here: `[page, query]`. */
-const LIVE_PAGES = [["overview", ""], ["system", ""], ["timeline", ""], ["timeline", "rows=host"], ["fleet", ""], ["setup", ""], ["parked", ""], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"], ["project-skills", "id=web"], ["tasks", ""], ["tasks", "view=list"], ["tasks", "project=web"], ["tasks", "who=pi"], ["tasks", "q=web"], ["task-new", ""]];
+const LIVE_PAGES = [["overview", ""], ["system", ""], ["timeline", ""], ["timeline", "rows=host"], ["fleet", ""], ["jobs", ""], ["setup", ""], ["parked", ""], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"], ["project-skills", "id=web"], ["tasks", ""], ["tasks", "view=list"], ["tasks", "project=web"], ["tasks", "who=pi"], ["tasks", "q=web"], ["task-new", ""]];
 
 /**
  * Where the rule does not hold yet on the real reader, each with why and what ends it. An entry is `state | page for
@@ -245,32 +276,28 @@ test("the words of a failed read and the sentences that are never the pill's are
   assert.deepEqual(UNREAD_WORDS.map((phrase) => phrase.source), ["could not be read", "could not read\\b", "cannot be read", "\\bnot read\\b", "\\bunreadable\\b", "read in part", "could not be opened", "did not answer", "\\bincomplete\\b",
     "\\bNot every [\\w' ]{1,40}? could be (?:read|found)\\b", "\\bNot read\\b", "\\bnot asked\\b", "answered this page's read with\\b", "failed while it read\\b"]);
   assert.deepEqual(NOT_THE_PILLS.map(([sentence]) => sentence.source), [
-    "The host's capacity history could not be read\\.",
+    "The machine's history could not be read\\.",
     "logs dir unreadable \\([A-Z_-]+\\)",
     "Its list of running jobs could not be read",
-    "The runtime's CPU reserve could not be read\\.",
     "The \\d+ files? this run kept could not be read (?:here|on [A-Za-z0-9._-]+)\\.",
     "\\(its data could not be read\\)",
     "The console could not read the deployment's data; this is the page as it was last seen\\.",
-    "The retained workspace list is unreadable or was not published by this worker\\.",
-    "(?:Memory|CPU): budget not known yet or unreadable\\.",
     "[A-Za-z0-9._-]+ ?: publication unreadable\\. What it keeps is not known\\.",
-    "Its doctor result cannot be read|Its published result cannot be read \\(a worker of another version may have written it\\)\\.",
-    "The host's running-job list is unreadable\\.",
-    "CPU reserve [^.]{0,60}?: unreadable",
+    "Its doctor result cannot be read|Doctor's result cannot be read|Its published result cannot be read \\(a worker of another version may have written it\\)\\.",
     "Published doctor observations are incomplete or stale\\.",
     "\\b(?!rows\\b)[\\w.@-]+ did not answer in time",
-    "Result unreadable|CPU budget unreadable|running jobs unreadable",
+    "running jobs unreadable",
     "The registered shell list is incomplete: at least \\d+ more(?: and \\d+ unreadable registrations?)?\\.",
     "\\bgrant(?:-folder)?-unreadable\\b",
     "\\b[Tt]his run's request could not be read\\b",
     "The queue was not read\\. Nothing was queued: try again\\.",
     "\\bunreadable, line \\d+\\b|\\b[\\w-]+: steps unreadable\\b",
+    "What the runs delivered could not be read on this load\\b",
     "The question groups could not be read on this load\\b",
     "Part of the history or of the groups could not be read, so each count is at least the number shown\\.",
     "\\b[Tt]he worker could not read (?:how much of its subscription's plan is used|its plan's usage)\\b|\\bon a subscription whose usage the worker could not read\\b",
   ]);
-  assert.equal(NOT_THE_PILLS.length, 24);
+  assert.equal(NOT_THE_PILLS.length, 20);
   for (const [sentence, why] of NOT_THE_PILLS) assert.ok(sentence.global && typeof why === "string" && why.length > 20, `${sentence.source}: every entry says why`);
   // Each phrase is seen where a page says it, and a sentence on the second list is not.
   assert.equal(saysUnread("Held jobs 2 cron schedules; held jobs unreadable"), true);
@@ -290,15 +317,15 @@ test("the words of a failed read and the sentences that are never the pill's are
   assert.equal(saysUnread("The triggers file does not load, so its answer rules and standing answers are not shown. No live registry row for build9."), false);
 });
 
-test("Fleet's held jobs that could not be read are said by its card, its header and the pill, with every other read answering", async () => {
+test("the held jobs that could not be read are said by the Jobs view's card and the pill, with every other read answering", async () => {
   const held = READS.find(([what]) => what === "the held jobs")[1];
-  for (const role of rolesOf("fleet")) {
-    const got = await drawn("fleet", "", consoleOn({ redis: failingKey(healthy(HOST), held), records: [RUN] }), role);
-    assert.ok(got.words.includes("The held jobs could not be read.") && got.words.includes("held jobs unreadable"), role);
+  for (const role of rolesOf("jobs")) {
+    const got = await drawn("jobs", "", consoleOn({ redis: failingKey(healthy(HOST), held), records: [RUN] }), role);
+    assert.ok(got.words.includes("The held jobs could not be read."), role);
     assert.deepEqual([got.data.snapshot.held.unreachable !== undefined, got.pill, got.marked], [true, true, true], role);
     // Nothing else is unread: the hosts, the waiting jobs and the doctor results answered.
     assert.ok(!got.data.snapshot.queue.fleetDegraded && !got.data.snapshot.activeUnreachable && !got.data.snapshot.parkedUnreachable, role);
-    const well = await drawn("fleet", "", consoleOn({ redis: healthy(HOST), records: [RUN] }), role);
+    const well = await drawn("jobs", "", consoleOn({ redis: healthy(HOST), records: [RUN] }), role);
     assert.deepEqual([well.pill, well.marked, saysUnread(well.words)], [false, false, false], role);
   }
 });

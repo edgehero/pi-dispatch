@@ -60,8 +60,8 @@ test("the head, the crumbs and the panels in the card's order: the chart, then t
   const at = (id) => html.indexOf(`<section id="${id}" data-panel>`);
   assert.ok(at("p-wtl-chart") > 0 && at("p-wtl-chart") < html.indexOf('<div class="gt-row3">'));
   assert.ok(html.indexOf('<div class="gt-row3">') < at("p-wtl-path") && at("p-wtl-path") < at("p-wtl-parked") && at("p-wtl-parked") < at("p-wtl-blocked"));
-  // The path and its slack: a tile that names #1308, and no number made up.
-  assert.match(panelOf(html, "p-wtl-path"), /<b>Waits for #1308<\/b>/);
+  // The path and its slack: a tile that names #1363, and no number made up.
+  assert.match(panelOf(html, "p-wtl-path"), /<b>Waits for #1363<\/b>/);
   assert.doesNotMatch(html, /data-roadmap-seed|style=/, "drawn by the server, every position an attribute");
 });
 

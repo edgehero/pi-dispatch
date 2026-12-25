@@ -35,7 +35,7 @@
  * `redis` is any ioredis-compatible client, injected so the logic is testable without a server.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { DAY_TTL_SECONDS, MONTH_TTL_SECONDS, WEEK_TTL_SECONDS, dayKey, monthKey, weekKey } from "./budget.mjs";
 import { MICROS_PER_USD, optionalUsdMicros } from "./money.mjs";
 
@@ -105,16 +105,20 @@ function assertMicros(value, what, { positive }) {
 }
 
 /**
- * DECRBY every key already added to, BEST EFFORT PER KEY: each key is tried whatever happened to the one before it,
- * and a key whose DECRBY fails is logged (`dollar_giveback_error`, the error's code and the key, which is a date and
- * a fixed prefix, never a value) and left holding the amount. Never throws. Returns how many keys it could not give
- * back. One fault stranding every later key would leave a refused job's whole cap in windows it never ran in.
+ * Gives `amountMicros` back on every key already added to, BEST EFFORT PER KEY: each key is tried whatever happened to the
+ * one before it, and a key whose give-back fails is logged (`dollar_giveback_error`, the error's code and the key, which is
+ * a date and a fixed prefix, never a value) and left holding the amount. Never throws. Returns how many keys it could not
+ * give back. One fault stranding every later key would leave a refused job's whole cap in windows it never ran in.
+ *
+ * By the settlement's own step (`SETTLE_SCRIPT`), never a bare DECRBY (issue #1361): a key lost since the reserve is not
+ * made again below zero, and a restore of a lost counter that read this amount in the counter ends.
  */
 async function giveBack(redis, touched, amountMicros, log) {
 	let failed = 0;
 	for (const w of touched) {
 		try {
-			await redis.decrby(w.key, amountMicros);
+			const [status] = await redis.eval(SETTLE_SCRIPT, 1, w.key, String(-amountMicros));
+			logSettledKeys([w.key], [status], log);
 		} catch (error) {
 			failed++;
 			log("dollar_giveback_error", { code: typeof error?.code === "string" ? error.code : "error", key: w.key });
@@ -223,6 +227,9 @@ export function holdPart(hold, keep) {
 	return { amountMicros: hold?.amountMicros, keys: ledgers.flatMap((l) => l.keys), ledgers };
 }
 
+/** Where a restore of a lost counter keeps its token (`beginCounterRestore`). Outside `budget:usd:`, which doctor reads as counters. */
+export const COUNTER_RESTORE_KEY = "counter-restore:usd";
+
 /**
  * The per-key settlement rule, as a Lua function every settling script carries: `settle_key(key, delta)` moves one window
  * key by `delta` (micro-dollars, as text) and returns its status, 0 adjusted, 1 missing, 2 clamped, and the new total when
@@ -235,9 +242,14 @@ export function holdPart(hold, keep) {
  * edit, `maxmemory` eviction) would be recreated by a negative INCRBY as a NEGATIVE counter with no TTL, or with a fresh
  * one, and every later job in that window would then fit under a cap it should not. Missing means the window's history
  * is gone; there is nothing true to subtract from.
+ *
+ * It also ends a restore of a lost counter that is under way (issue #1361, `COUNTER_RESTORE_KEY`), in the same step: the sum that
+ * restore made may hold this job's whole reservation, and what comes off it here is off no counter (a missing key), off part of
+ * one (a clamped one), or off one that then reads as it did when the sum was made (a job reserved and settled in between).
  */
 export const SETTLE_KEY_LUA = `local function settle_key(key, delta)
 	if delta == '0' then return 0 end
+	redis.call('DEL', '${COUNTER_RESTORE_KEY}')
 	if redis.call('EXISTS', key) == 0 then return 1 end
 	local total = redis.call('INCRBY', key, delta)
 	if total < 0 then redis.call('INCRBY', key, -total) return 2 end
@@ -717,4 +729,46 @@ export function dollarWindowFloors(records, { host, valkey, buckets }) {
 		}
 	}
 	return floors;
+}
+
+/**
+ * Raise one deployment window's counter that lost its history to `ARGV[2]` micro-dollars, ATOMIC and never down (issue #1361):
+ * only while the restore's own token (`ARGV[4]`) is still under KEYS[2] and the counter still holds exactly what was read when the
+ * sum was made (`ARGV[1]`, empty for no key). The value alone does not say that nothing happened: a job that settles into a missing
+ * counter leaves it missing. The token does, since every settlement that moves money removes it (`settle_key`), a flush takes it
+ * along, and a second restore puts its own over it. The counter gets the window's own lifetime (`ARGV[3]`, seconds), which one that
+ * came back by a bare INCRBY may lack. One token writes once.
+ */
+export const RAISE_COUNTER_SCRIPT = `if redis.call('GET', KEYS[2]) ~= ARGV[4] then return {'moved'} end
+local held = redis.call('GET', KEYS[1])
+if (held or '') ~= ARGV[1] then return {'changed'} end
+if tonumber(ARGV[2]) <= tonumber(held or '0') then return {'enough'} end
+redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+redis.call('DEL', KEYS[2])
+return {'raised'}`;
+
+/** How long a restore's token stands: longer than the machines take to answer, and gone soon after a console that died. */
+export const COUNTER_RESTORE_TTL_S = 300;
+const RESTORE_TOKEN = /^[0-9a-f]{32}$/;
+
+/** Begin a restore: a token of its own in Valkey, over any other's. It has to be there BEFORE the counter is read and a machine is asked. */
+export async function beginCounterRestore(redis, { token = randomBytes(16).toString("hex"), ttlSeconds = COUNTER_RESTORE_TTL_S } = {}) {
+	if (!RESTORE_TOKEN.test(token)) throw new TypeError("a restore's token is 32 hex characters");
+	await redis.set(COUNTER_RESTORE_KEY, token, "EX", ttlSeconds);
+	return token;
+}
+
+/** A counter as `GET` gives it: micro-dollars, 0 for no key, or null for what is no whole number of them. */
+export const counterMicrosOf = (raw) => (raw === null ? 0 : typeof raw === "string" && /^\d{1,16}$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : null);
+
+/**
+ * `{ state: "raised" | "enough" | "changed" | "moved" }` for `window` (`deploymentWindowsAt`'s, of now): `moved` is a token that is
+ * no longer this restore's, `changed` a counter another job used. `held` is the raw value the sum was made beside, null for no key,
+ * `token` what `beginCounterRestore` put. Throws on a Valkey fault, and on an amount that is no positive micro-dollar count.
+ */
+export async function raiseWindowCounter(redis, { window, held, toMicros, token }) {
+	if (typeof token !== "string" || !RESTORE_TOKEN.test(token)) throw new TypeError("a counter is raised under a restore's own token");
+	if (counterMicrosOf(held) === null || !Number.isSafeInteger(toMicros) || toMicros <= 0 || deploymentWindowOfKey(window?.key) === null) throw new TypeError("a counter is raised to a positive number of micro-dollars, from one that reads");
+	const [state] = await redis.eval(RAISE_COUNTER_SCRIPT, 2, window.key, COUNTER_RESTORE_KEY, held ?? "", String(toMicros), String(window.ttlSeconds), token);
+	return { state: String(state) };
 }

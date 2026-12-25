@@ -416,7 +416,7 @@ test("the Backup card: each host's record read in the same wave, another host's 
 	assert.match(viewer, /2026-12-01T080000Z/);
 	const readOnly = card(await updatesPage({ readOnly: true, fleet, facts }));
 	assert.doesNotMatch(readOnly, /data-action="host-/);
-	assert.match(readOnly, /This console is read-only, so it asks no host for this\./);
+	assert.match(readOnly, /This console is read-only, so it asks no machine for this\./);
 	assert.match(readOnly, /<details class="fallback">/, "the command stays folded for a person on the host");
 	// The security review of PR 11: a host whose backup folder is not its account's own gets no button and says why.
 	const unsafe = card(await updatesPage({ fleet, facts: { redis: { backups: { mini1: { dir: true, dirUnsafe: true, backups: [], last: null } } } } }));

@@ -3,7 +3,7 @@
  * queue the row's own jobs take (its `run.worker`'s, `pi-jobs@<worker>`, else the shared one), each a reference the worker
  * resolves at pickup against the triggers file as it then stands. The file is read again first: a row whose JSON moved since the preview queues
  * nothing. Each job's id is the ticket's digest and the candidate's place, so a second confirm of one ticket queues
- * nothing new (BullMQ keeps the first).
+ * nothing new (BullMQ keeps the first). A candidate whose check is still in line or running gets no second one (#1361).
  */
 import * as nodeFs from "node:fs";
 import { closeWithin, enqueueModelPoolCheckJob, hostQueueName, makeQueue, QUEUE } from "@edgehero/pi-dispatch/queue";
@@ -31,11 +31,15 @@ export async function enqueueModelPoolChecks(payload, { url, triggersPath, ticke
   const connected = await connectedQueue({ url, options: { name }, queueFn, parseConnectionFn, connectTimeoutMs });
   if (!connected.queue) return { unreachable: "The deployment's queue could not be reached. Nothing was queued." };
   const { queue } = connected;
-  const jobIds = [];
+  const jobIds = [], waiting = [];
   try {
     for (const [n, candidate] of candidates.entries()) {
-      jobIds.push(await enqueueModelPoolCheckJob(queue, { index, candidate, rowDigest, capMicros }, { jobId: poolCheckJobId(ticketDigest, n) }));
+      const jobId = poolCheckJobId(ticketDigest, n);
+      if (await enqueueModelPoolCheckJob(queue, { index, candidate, rowDigest, capMicros }, { jobId }) === jobId) jobIds.push(jobId);
+      else waiting.push(candidate);
     }
+    if (waiting.length === candidates.length) return { refusal: "Each of these checks is already in line or running. Nothing was queued." };
+    if (waiting.length > 0) return { invalid: `${jobIds.length} of ${candidates.length} checks were queued (${jobIds.join(", ")}). A check of ${waiting.join(" and of ")} was already in line or running.`, partial: true, jobIds };
     return { ok: true, jobIds, queue: name };
   } catch (err) {
     if (jobIds.length === 0 && addNeverLeft(err)) {

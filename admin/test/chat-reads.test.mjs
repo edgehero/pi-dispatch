@@ -429,10 +429,10 @@ test("dispatch_automation and dispatch_fleet say what the viewer's Automations a
   assert.ok(triggersPage.includes(`Next: ${triggers.triggers[0].id}`) || triggersPage.includes("Next:"), "the schedule's next start is on the list's line");
   const fleet = await fleetForChat({}, fixture(), { role: "viewer" });
   const held = await automationForChat({ section: "held" }, fixture(), { role: "viewer" });
-  const fleetPage = await pageText("/fleet", "viewer");
+  const fleetPage = await pageText("/fleet/jobs", "viewer");
   const q = fleet.queues[0];
-  assert.ok(fleetPage.includes(`${q.queue} shared by 1 hosts | Running | ${q.counts.waiting} |`), "the Queues table's row");
-  assert.ok(fleetPage.includes(`${held.jobs[0].jobId} (/run?id=${held.jobs[0].jobId})`) && fleetPage.includes(`${held.jobs[0].checks} of 96 checks`), "the Held card's job and its checks");
+  assert.ok(fleetPage.includes(`${q.queue} shared by 1 machine | Running | ${q.counts.waiting} |`), "the Queues table's row");
+  assert.ok(fleetPage.includes(`${held.jobs[0].jobId} (/run?id=${held.jobs[0].jobId})`) && fleetPage.includes(`${held.jobs[0].checks} of 96 checks`), "Held and delayed: the job and its checks");
 });
 
 test("dispatch_spend: the Spend pages' assemblies for the role through the agent's copy: amounts and closed words, never a plan's reason", async () => {
@@ -757,15 +757,19 @@ test("issue #1321: what a person wrote about a machine is on its page for them, 
   const seen = [];
   d.fleet.snapshot = async (...a) => { const s = { ...(await before(...a)), hostDescriptions: { mini1: said } }; seen.push(s); return s; };
   const pages = await import("../src/console/pages.mjs");
-  const at = (await import("../src/chat-reads.mjs")).chatPageOf("/fleet/host?name=mini1", pages);
-  const data = await pages.loadPageData(at.name, at.query, d.pageDeps, { role: "operator", name: "rob" });
-  const drawn = await pages.renderPage(at.name, { data, session: { role: "operator", name: "rob" }, query: at.query, readOnly: false, theme: null });
-  assert.ok(String(drawn.html).includes(said), "the person's own page says it");
-  for (const role of ["operator", "viewer", "agent"]) {
-    const got = await pageForChat({ path: "/fleet/host?name=mini1" }, d, { role, person: "rob" });
-    assert.ok(got.text.includes("mini1"), role);
-    assert.doesNotMatch(JSON.stringify(got), /Kerkstraat/, role);
-    assert.doesNotMatch(JSON.stringify(await fleetForChat({}, d, { role, person: "rob" })), /Kerkstraat/, role);
+  const { chatPageOf } = await import("../src/chat-reads.mjs");
+  // Its own page, and since issue #1361 its card on Fleet.
+  for (const path of ["/fleet/host?name=mini1", "/fleet"]) {
+    const at = chatPageOf(path, pages);
+    const data = await pages.loadPageData(at.name, at.query, d.pageDeps, { role: "operator", name: "rob" });
+    const drawn = await pages.renderPage(at.name, { data, session: { role: "operator", name: "rob" }, query: at.query, readOnly: false, theme: null });
+    assert.ok(String(drawn.html).includes(said), "the person's own page says it");
+    for (const role of ["operator", "viewer", "agent"]) {
+      const got = await pageForChat({ path }, d, { role, person: "rob" });
+      assert.ok(got.text.includes("mini1"), role);
+      assert.doesNotMatch(JSON.stringify(got), /Kerkstraat/, role);
+      assert.doesNotMatch(JSON.stringify(await fleetForChat({}, d, { role, person: "rob" })), /Kerkstraat/, role);
+    }
   }
   assert.ok(seen.every((s) => s.hostDescriptions.mini1 === said), "the snapshot others read keeps it");
 });

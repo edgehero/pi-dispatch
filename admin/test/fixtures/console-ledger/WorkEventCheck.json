@@ -1,7 +1,7 @@
 {
   "card": "WorkEventCheck",
   "pr": 1359,
-  "words": "40dce08b44a662f90baa554bcef5e537d78fca7fe7aac936dcc3864e861f5e8f",
+  "words": "039f1e5572523d8b2eb232f2e621d811cedd8d64bb94a40770f79508a0b17d6c",
   "elements": [
     {"el":"p-wec-form","kind":"panel","status":"new","source":"admin/src/console/panels/event-check.mjs#eventCheckForm","golden":["panels/event-check-match.operator","trigger-check.operator","trigger-check.viewer"],"shows":["An event","Its labels, one a line","Nothing is sent, queued or spent, and your text is not kept.","What other events ask for"],"reason":"Check is a button, not a link, and every control is drawn disabled until the script arms it, so without one nothing is sent into the address bar; a page handed the event it answered holds it in the form, as a person's own words stay there"},
     {"el":"p-wec-result","kind":"panel","status":"new","source":"admin/src/console/panels/event-check.mjs#eventCheckResult","golden":["panels/event-check-match.operator","panels/event-check-match.viewer"],"shows":["Which automation would start","Open rule 7","It would not get far now: build3's network proxy is down."],"reason":"drawn empty with the page and filled by the script from the server's answer; the fixture's rule 7 is the card's rule 9"},

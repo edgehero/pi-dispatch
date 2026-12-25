@@ -515,12 +515,12 @@ test("setFlash holds a JSON copy for a held session only, past FLASH_MAX_BYTES i
   const now = clock();
   const s = store(now);
   const id = signIn(s);
-  const change = { summary: "Paused the fleet", by: "rob", auditSeq: 41, count: 1, undo: "Resume it", inverse: { action: "fleet-resume", body: {} }, at: new Date(T0) };
+  const change = { summary: "Paused everything", by: "rob", auditSeq: 41, count: 1, undo: "Resume it", inverse: { action: "fleet-resume", body: {} }, at: new Date(T0) };
   assert.equal(s.setFlash(id, change), true);
   change.summary = "changed afterwards";
   change.inverse.body.x = 1;
   assert.deepEqual(s.get(id, FILE), { id, name: "rob", role: "operator", tokenHash: H("a"), generation: 0, createdAt: T0, lastSeen: T0 }, "a session's copy carries no flash");
-  assert.deepEqual(s.takeFlash(id), { summary: "Paused the fleet", by: "rob", auditSeq: 41, count: 1, undo: "Resume it", inverse: { action: "fleet-resume", body: {} }, at: new Date(T0).toISOString() });
+  assert.deepEqual(s.takeFlash(id), { summary: "Paused everything", by: "rob", auditSeq: 41, count: 1, undo: "Resume it", inverse: { action: "fleet-resume", body: {} }, at: new Date(T0).toISOString() });
   assert.equal(s.takeFlash(id), null, "once");
   assert.equal(s.setFlash(ID_OF(205), change), false, "no session");
   assert.equal(s.takeFlash(ID_OF(205)), null);

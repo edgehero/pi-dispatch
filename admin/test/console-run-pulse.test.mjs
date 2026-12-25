@@ -139,7 +139,7 @@ test("the parked question leads the main column while live steering stands after
   assert.match(parked, /class="wf-stack run-main"><section id="p-chat" data-panel>/);
   assert.equal((parked.match(/id="p-chat"/g) ?? []).length, 1);
   const live = String((await renderPage("run", ctx("live"))).html);
-  assert.match(live, /class="wf-stack run-main"><section id="p-wr-outcome" data-panel>/);
+  assert.match(live, /class="wf-stack run-main"><section id="p-wrl-state" data-panel>/);
   assert.ok(live.indexOf('id="p-chat"') > live.indexOf('id="transcript"'));
 });
 

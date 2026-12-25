@@ -19,7 +19,7 @@ import { makeReleaseLookup, releaseBefore } from "./host-upgrade.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
 import { MACHINE_BOUND } from "./machine-contract.mjs";
 import { proxiesHere, removeProxies, removeTimer, removeWorker, valkeyIsHere } from "./machine-here.mjs";
-import { freeJournalLock, readJournal, writeJournal } from "./machine-journal.mjs";
+import { freeJournalLock, nameInUseAgain, readJournal, writeJournal } from "./machine-journal.mjs";
 import { automationsOn, claimName, freeName, boundHere, boundInValkey, failedOn, fleetUpgrading, hostChangingKey, markChanging, mergeBound, nameTaken } from "./machine-names.mjs";
 import { makeImagePull, makeMetricsTimer, makeServiceLog, makeVenueCheck, metricsTimerNow } from "./machine-ops.mjs";
 import { makeProxyOperations } from "./machine-proxy.mjs";
@@ -115,7 +115,7 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 			host, dir: deployDir, own, venues: bins, env: envFile, lock, now, log, spawner: pulls,
 			back: () => releaseBefore({ deployDir, fs }),
 			published: makeReleaseLookup({ deployDir, umask, env }),
-			held: () => disk?.guard?.held?.() === true,
+			held: () => disk?.guard?.pullHeld?.() === true,
 			digests: async (bin, ref) => {
 				const got = await execs[bin](["image", "inspect", "--format", "{{json .RepoDigests}}", ref]);
 				if (got.code !== 0) return NO_IMAGE_RE.test(got.stderr) ? false : null;
@@ -141,6 +141,8 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 			const { journal, unread } = under();
 			// A mark of a change this folder knows nothing of any more: a start with no journal is the end of it.
 			if (journal === null && !unread && config.workerNameDeclared) redis.del(hostChangingKey(host)).catch(() => {});
+			// Another machine may have had this name and got another. A rename's own finish says it for its own.
+			if (journal?.op !== "rename") nameInUseAgain(redis, host).catch(() => {});
 			if (journal?.op === "retire" && journal.host === host) drain();
 			if (journal?.op === "rename" && journal.to === host) {
 				finishing = finishRename({ dir: deployDir, redis, open, fs, log, dropClaims: dropClaims({ run, bins, dir: deployDir, fs }), afterwards: async () => {

@@ -36,6 +36,11 @@
  * A TO DO (issue #1470) is a question for what only a person can do outside pi-dispatch. What it adds is one object, `todo`,
  * judged here like every field and sent only under PI_REQUEST_TODO. Its cost is two strings, an amount and a currency, and
  * the word that it is an estimate: never a number anything adds up.
+ *
+ * HOSTS TO REACH (issue #1416) are one to four names in `egressHosts`, on one free-text question, sent only under
+ * PI_REQUEST_EGRESS. They are asked for and nothing more: no answer opens one, whoever gives it. A person opens them from the request,
+ * at the console, by a change of the automation's own list. `requestHostProblem` is `egress-names.mjs`'s rule for an allow, restated
+ * because this file imports nothing (a test holds the two to one verdict).
  */
 
 /** The fields this contract adds, in the order a refusal names them. */
@@ -140,6 +145,22 @@ export const REQUEST_SET_CHOICE_KEYS = Object.freeze(["key", "label", "note", "w
 export const REQUEST_NOTE_MAX = 60;
 export const REQUEST_CHOICE_WHY_MAX = 280;
 export const REQUEST_UNDO_MAX = 140;
+
+/** How many hosts one question asks to reach (issue #1416). */
+export const REQUEST_EGRESS_HOSTS_MAX = 4;
+const HOST_LABEL = "[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?";
+const HOST_RE = new RegExp(`^\\.?${HOST_LABEL}(?:\\.${HOST_LABEL})+$`);
+/** The machine itself, as a container names it: no list opens it. */
+const HOST_OWN = Object.freeze(["localhost", "host.docker.internal", "gateway.docker.internal", "host.containers.internal"]);
+
+/** Why a name cannot be asked for, in words that never repeat it, or null. */
+export function requestHostProblem(text) {
+	const name = typeof text === "string" ? text.toLowerCase() : "";
+	const bare = name.replace(/^\./, "");
+	if (/[^\x21-\x7e]/.test(String(text)) || bare.length > 253 || !HOST_RE.test(name) || /^(?:[0-9]+|0x[0-9a-f]*)$/.test(bare.slice(bare.lastIndexOf(".") + 1))) return "is a host name alone, such as registry.example.com, or with a leading dot the names under it too: no scheme, port, path, address or *.";
+	if (bare.endsWith(".localhost") || HOST_OWN.some((own) => own === bare || (name.startsWith(".") && own.endsWith(name)))) return "is this machine, which nothing here opens.";
+	return null;
+}
 
 /** The forges a ref is judged for: the worker's `FORGE_KINDS`, restated for the leaf's reason. */
 export const REQUEST_FORGE_KINDS = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
@@ -445,6 +466,20 @@ export function requestFieldProblems(args, ctx = {}) {
 		}
 	}
 
+	// Issue #1416: hosts to reach, on one free-text question: any other answer could be read as a yes that opened them.
+	if (args.egressHosts !== undefined) {
+		if (approval || options !== "free-text") out.push("egressHosts comes with options free-text, and only with it.");
+		else if (args.questions !== undefined) out.push("egressHosts goes with one question, never with a set.");
+		else if (!Array.isArray(args.egressHosts) || args.egressHosts.length < 1 || args.egressHosts.length > REQUEST_EGRESS_HOSTS_MAX) out.push(`egressHosts holds 1 to ${REQUEST_EGRESS_HOSTS_MAX} host names.`);
+		else {
+			args.egressHosts.forEach((host, i) => {
+				const why = requestHostProblem(host);
+				if (why !== null) out.push(`egressHosts[${i}] ${why}`);
+			});
+			if (new Set(args.egressHosts.map((host) => String(host).toLowerCase())).size !== args.egressHosts.length) out.push("egressHosts names a host twice.");
+		}
+	}
+
 	// Issue #1566: a set, on a free-text question alone. Its details stand with the question each explains.
 	if (args.questions !== undefined) {
 		if (approval || options !== "free-text") out.push("questions comes with options free-text, and only with it.");
@@ -602,6 +637,7 @@ export function pickRequestFields(args, { kind } = {}) {
 	if (kind !== "approval" && args.changed !== undefined) out.changed = args.changed;
 	const todo = kind === "approval" ? null : pickTodo(args.todo);
 	if (todo !== null) out.todo = todo;
+	if (kind !== "approval" && Array.isArray(args.egressHosts) && args.egressHosts.length > 0) out.egressHosts = args.egressHosts.map((host) => host.toLowerCase());
 	if (args.priority !== undefined) out.priority = args.priority;
 	if (Array.isArray(args.blocks) && args.blocks.length > 0) out.blocks = args.blocks.map((b) => ({ ref: b.ref, why: b.why }));
 	if (Array.isArray(args.choices) && args.choices.length > 0) {
@@ -621,8 +657,8 @@ export function pickRequestFields(args, { kind } = {}) {
 // Issue #1356: a question's wire form also carries `summary`, sent only by a runner whose worker wrote PI_REQUEST_SUMMARY,
 // since a worker of an earlier release refuses a wire form with a key it does not know. Issue #1470: and `todo`, on the same
 // terms, only under PI_REQUEST_TODO. Issue #1566: and `questions`, only under PI_REQUEST_QUESTIONS. Issue #1568:
-// and `changed`, there and in a set's question, only under PI_REQUEST_SETTLED.
-const WIRE_KEYS = Object.freeze({ question: ["summary", "changed", "todo", "questions", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
+// and `changed`, there and in a set's question, only under PI_REQUEST_SETTLED. Issue #1416: and `egressHosts`, only under PI_REQUEST_EGRESS.
+const WIRE_KEYS = Object.freeze({ question: ["summary", "changed", "todo", "questions", "egressHosts", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
 
 /**
  * Every bound a wire form read back from a file breaks (the worker's check of what a runner handed over), as
@@ -636,7 +672,7 @@ export function requestWireProblems(request, ctx = {}) {
 	if (unknownKeys(request, WIRE_KEYS[kind])) return [`request is ${shape(WIRE_KEYS[kind])}.`];
 	// The wire form leaves an empty list out (`pickRequestFields`), so one read back is not one a runner of this contract
 	// wrote; the stores' scripts would re-encode it as an object, too.
-	const empty = ["blocks", "choices", "details", "links"].filter((field) => Array.isArray(request[field]) && request[field].length === 0);
+	const empty = ["egressHosts", "blocks", "choices", "details", "links"].filter((field) => Array.isArray(request[field]) && request[field].length === 0);
 	if (Array.isArray(request.details)) request.details.forEach((detail, i) => { if (Array.isArray(detail?.images) && detail.images.length === 0) empty.push(`details[${i}].images`); });
 	if (Array.isArray(request.questions)) request.questions.forEach((q, i) => { for (const field of ["details", "choices"]) if (Array.isArray(q?.[field]) && q[field].length === 0) empty.push(`questions[${i}].${field}`); });
 	if (isObject(request.todo)) {

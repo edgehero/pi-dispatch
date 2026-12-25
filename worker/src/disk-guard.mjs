@@ -435,6 +435,11 @@ export function makeDiskGuard({
 		},
 		running: () => cleaning !== null,
 		held: () => since !== null,
+		/**
+		 * Whether an image may not be pulled onto this machine: held for a disk that says how full it is, or does not answer. A Docker that
+		 * only has no image left to measure its disk with is no such one: the pull is what lets the next look read it, and end the hold.
+		 */
+		pullHeld: () => since !== null && [...heldBy].some((id) => volumes.find((v) => v.id === id)?.unmeasured !== true),
 		/** Whether a disk has no room at all, by the last look: less than 1% or 2 GB free, and never above the hold's mark. */
 		full: () => volumes.some((v) => below(v, "full", settings)),
 		record,

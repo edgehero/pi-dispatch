@@ -82,6 +82,21 @@ test("it waits while a job runs and touches no machine, and a fleet somebody res
   assert.equal(r.state, "done");
 });
 
+test("a machine that restarts and does not come back is written down once, by when it was first seen without a row, and forgotten when it reports", async () => {
+  const w = worldOf(["m1"]);
+  const ask = w.ask;
+  w.ask = async (name, op, phase, input) => { const got = await ask(name, op, phase, input); if (op === "upgrade" && phase === "apply") { w.m.m1.version = FROM; w.m.m1.down = true; } return got; };
+  let r = await run(begin(["m1"]), w, { max: 6 });
+  assert.equal(r.machines[0].step, "worker");
+  const { silent, asked } = r.machines[0];
+  assert.ok(silent > asked);
+  r = await run(r, w, { max: 5 });
+  assert.equal(r.machines[0].silent, silent);
+  w.m.m1.down = false;
+  r = await run(r, w, { max: 1 });
+  assert.equal(r.machines[0].silent, undefined);
+});
+
 test("counts that could not be read whole are never taken as no job running", async () => {
   const w = worldOf(["m1"]);
   w.counts = async () => null;
@@ -153,6 +168,9 @@ test("an image of one's own is left and named", async () => {
   w.m.m1.custom = true;
   const r = await run(begin(["m1"]), w);
   assert.deepEqual([r.state, r.reason, r.machines[0].notes, w.m.m1.image, w.m.m1.version], ["done", "old-image", ["image-custom"], FROM, TO]);
+  // Put back, it is left alone again, which is said as that and asks nobody for anything.
+  const back = await run(putBack({ ...r, state: "stopped" }, "m1"), w);
+  assert.deepEqual([back.machines[0].notes, w.m.m1.image, w.m.m1.version, oldImages(back)], [["image-kept"], FROM, FROM, []]);
   assert.match(overWords(r)[0], /^m1 still runs its jobs in the image it had[^]*set PI_JOB_IMAGE to ghcr\.io\/edgehero\/pi-job:5\.9\.0/);
 });
 

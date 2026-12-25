@@ -66,6 +66,15 @@ test("what did not read is said and does not go; nothing read at all is no previ
 	assert.equal((await ask(w, "apply", "disk-clean", {}, "0".repeat(64))).reason, "running");
 	assert.deepEqual(w.cleaned, []);
 });
+test("a machine whose Docker has no image left can still be asked to clean up: its disk is named as not measured", async () => {
+	const w = world();
+	w.survey = { ...w.survey, volumes: [{ id: "docker", read: false, free: null, total: null, unmeasured: true }] };
+	const plan = await ask(w, "plan", "disk-clean");
+	assert.deepEqual([plan.state, plan.plan.volumes], ["planned", [{ id: "docker", read: false, free: null, total: null, unmeasured: true }]]);
+	// Only that one mark, and only as true: any other shape is still no answer.
+	const answer = (volume) => validHostResult({ version: 1, id: "a".repeat(32), op: "disk-clean", phase: "plan", ...plan, plan: { ...plan.plan, volumes: [volume] } });
+	assert.deepEqual([{ ...plan.plan.volumes[0], unmeasured: false }, { ...plan.plan.volumes[0], more: 1 }].map(answer), [false, false]);
+});
 test("a tick puts the image on the list by its id, and taking it back removes it; nothing is removed from the machine", async () => {
 	const w = world();
 	const input = { ids: [id(7)], adopted: true };

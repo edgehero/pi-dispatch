@@ -199,9 +199,21 @@ test("one notice a day for a disk, whichever of its folders is read first, and o
 test("a Docker that lost every image it could be measured with starts no hold and ends none", async () => {
 	const b = bench({ dockerFree: 4 });
 	await b.guard.tick();
+	assert.equal(b.guard.pullHeld(), true, "a full disk takes no image");
 	b.dockerFree = "unmeasured";
 	await b.guard.tick();
 	assert.equal(b.guard.held(), true, "a prune may have made no room");
+	assert.equal(b.guard.pullHeld(), false, "the image that ends the hold may be pulled");
+	b.own = { logs: 4 };
+	await b.guard.tick();
+	assert.equal(b.guard.pullHeld(), true, "not while another disk is full");
+	b.own = {};
+	await b.guard.tick();
+	b.dockerFree = null;
+	await b.guard.tick();
+	assert.equal(b.guard.pullHeld(), true, "nor on a Docker that does not answer");
+	b.dockerFree = "unmeasured";
+	await b.guard.tick();
 	const said = parseDiskRecord(JSON.stringify(b.published.at(-1))).volumes.find((v) => v.id === "docker");
 	assert.match(volumeWords(said), /no image left to measure it with/);
 	b.at += 2 * 86_400_000;

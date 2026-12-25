@@ -26,7 +26,7 @@ import { choicesShown, choiceShown } from "@edgehero/pi-dispatch/council-record"
 import { councilKindWord } from "../../council-view.mjs";
 import { DECIDE_NOW_TEXT, ENDED, FLAGGED_VIEWER_TEXT, councilFactHtml, choiceHtml, councilHref, councilOutcomeText, councilRefText, councilSettingsHref, decideNowForm, isSet, keyWords, labelsOf, lastVotes, saidNoText, setAnswerText, settledBy, standsText, unshownText } from "../council-part.mjs";
 import { backText } from "../../council-door.mjs";
-import { NEED_CHECK_UNREAD, NEED_GROUP_WORDS, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, firstEvidence, heldImagesText, itemMark, itemWordOf, linkedTask, markHtml, needsYouOrder, NEEDS_YOU_HELP } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_GROUP_WORDS, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, firstEvidence, heldHostsText, heldImagesText, itemMark, itemWordOf, linkedTask, markHtml, needsYouOrder, NEEDS_YOU_HELP } from "../needs-you.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
@@ -507,7 +507,7 @@ function heldText(view, it) {
   const request = texts !== null && typeof texts === "object" && typeof id === "string" && Object.hasOwn(texts, id) ? texts[id]?.request ?? null : null;
   if (request === null) return null;
   const held = request.held ?? {};
-  const parts = [held.secrets > 0 ? `${plural(held.secrets, "secret")} replaced` : "no secrets found", held.links > 0 ? `${plural(held.links, "link")} left out` : null, held.blocks > 0 ? `${plural(held.blocks, "blocked item")} left out` : null, heldImagesText(request), Array.isArray(request.links) && request.links.length > 0 ? `${plural(request.links.length, "link")} kept, never fetched` : null];
+  const parts = [held.secrets > 0 ? `${plural(held.secrets, "secret")} replaced` : heldHostsText(request) !== null ? null : "no secrets found", held.links > 0 ? `${plural(held.links, "link")} left out` : null, held.blocks > 0 ? `${plural(held.blocks, "blocked item")} left out` : null, heldImagesText(request), heldHostsText(request), Array.isArray(request.links) && request.links.length > 0 ? `${plural(request.links.length, "link")} kept, never fetched` : null];
   return parts.filter((x) => x !== null).join("; ");
 }
 

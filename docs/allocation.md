@@ -308,10 +308,10 @@ split again. With `minIntervalHours` 0, the next run of the trigger can undo a r
 delegation off or remove the trigger's `run.portfolio` flag.
 
 While the newest `envelope-changed-externally` outcome reports an envelope other than the one the applied split was
-made for, the view, `/dispatch priorities` and the insights page show "a host reported envelope <digest> at <time>,
+made for, the view and `/dispatch priorities` show "a host reported envelope <digest> at <time>,
 not the one the split was made for (<digest>); a host still on it refuses governed jobs as envelope-mismatch". It is
 history, not a live check: a host logs each digest once per process, so the log cannot say whether that host still
-runs the edited file, and it cannot see a hand edit put back. Check the host's log or restart it to be sure.
+runs the edited file, and it cannot see a hand edit put back. The console's Budget split says "The split was made for another envelope" in that case. Check the host's log or restart it to be sure.
 
 ### The other surfaces
 
@@ -319,7 +319,7 @@ runs the edited file, and it cannot see a hand edit put back. Check the host's l
 - **A run's detail** shows a `plan` line for a run that left one (the outcome, its reason, `clamped`, the plan
   id) and a `dollars` line (what the run settled, and on what basis).
 - **A portfolio trigger** carries `[portfolio]` in the panel's trigger list and in `/dispatch triggers`. Its
-  drill-in and its tip on the insights page's topology say that its jobs write the budget split.
+  drill-in says that its jobs write the budget split.
 - **`/dispatch priorities`** shows the same split as text, with the history, but not the reasons a plan gave.
 
 ## The guard on pi's file tools

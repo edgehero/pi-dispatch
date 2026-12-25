@@ -81,14 +81,32 @@ export const failuresOf = (checks) => checks.filter((c) => c.level === "fail").m
 /** What a person confirmed: everything of a record that no step may change. */
 export const confirmedDigest = (r) => createHash("sha256").update(JSON.stringify([r.id, r.to, r.by, r.at, r.pausedBefore, r.machines.map((m) => [m.name, m.from, m.own === true, m.podman === true])])).digest("hex");
 
-/** A new upgrade's record. `machines` are `{ name, from, own, podman, reads, failing }` in the order they go; this console's is last. */
+/** A new upgrade's record. `machines` are `{ name, from, own, console, podman, reads, failing }` in the order they go; this console's is last. */
 export function newFleetUpgrade({ to, by, at, pausedBefore, machines, id = randomBytes(16).toString("hex") }) {
   const ordered = [...machines.filter((m) => !m.own), ...machines.filter((m) => m.own)];
   return {
     v: 1, id, to, by, at, rev: 0, state: "running", phase: "pause", reason: null, tries: 0, pausedBefore: [...pausedBefore], waits: null, resumedAt: null,
-    machines: ordered.map((m) => ({ name: m.name, from: m.from, own: m.own === true, podman: m.podman === true, reads: m.reads ?? {}, stores: m.stores ?? null, failing: m.failing ?? [], state: "waiting", step: "image", asked: null, back: false, lateImage: false, passed: [], notes: [] })),
+    machines: ordered.map((m) => ({ name: m.name, from: m.from, own: m.own === true, console: m.own === true || m.console === true, podman: m.podman === true, reads: m.reads ?? {}, stores: m.stores ?? null, failing: m.failing ?? [], state: "waiting", step: "image", asked: null, back: false, lateImage: false, passed: [], notes: [] })),
   };
 }
+
+/** Whether a machine's console step is behind it. */
+export const pastConsole = (m) => m.state === "done" || m.step === "doctor";
+/**
+ * The record as a console takes it up: `self` is the machine that console runs on, and `version` its release. A console restarts
+ * itself and never another, so `own` is always the one that drives now, whoever began it. `console` stays on every machine a console
+ * is known to run on: the one of another machine is a person's to restart, by that machine's name.
+ */
+export const takenUp = (record, { self = null, version = null } = {}) => ({
+  ...record,
+  machines: record.machines.map((m) => {
+    const own = self !== null && m.name === self;
+    const notes = own && !m.back && version === record.to ? m.notes.filter((n) => n !== "console-by-hand") : [...m.notes];
+    // Its console step is behind it, taken while no console was known there: this one did not restart, so a person does it.
+    if (own && version !== null && version !== (m.back ? m.from : record.to) && pastConsole(m) && !notes.includes("console-by-hand")) notes.push("console-by-hand");
+    return { ...m, own, console: m.console === true || m.own === true || own, notes };
+  }),
+});
 
 const CAS_LUA = `local cur = redis.call('GET', KEYS[1])
 if ARGV[1] == '' then
@@ -160,6 +178,8 @@ export function removeIntent(dir, record, { fs = nodeFs } = {}) {
 }
 
 const LEFT_IMAGES = Object.freeze({ custom: "image-custom", default: "image-unproven" });
+/** The same of a machine that goes back: nobody has to do anything for it, so it is no `oldImages`. */
+const KEPT_IMAGE = "image-kept";
 /** Why the image a machine's jobs run stays, by its `image-pull` plan, or null where the official one takes its place. */
 export const leftImage = (plan) => (plan?.repoint === false ? LEFT_IMAGES[plan.setting?.kind] : null) ?? null;
 /** The machines whose jobs this upgrade left on the image they had. */
@@ -213,6 +233,8 @@ export async function stepFleetUpgrade(before, world, save) {
   const next = (step) => { m.step = step; m.asked = null; r.tries = 0; return r; };
   const note = (word) => { if (!m.notes.includes(word) && m.notes.length < FLEET_UPGRADE_LIMITS.notes) m.notes.push(word); };
   const late = (ms) => m.asked !== null && now - m.asked > ms;
+  /** Since when a machine that restarts has no row: a restart has none for a moment, and one that does not come back stays without. */
+  const heard = (row) => { if (row !== null) delete m.silent; else if (m.asked !== null) m.silent ??= now; };
   /** Ask a step's plan and, where it is planned and was not asked yet, its apply. */
   const ask = async (op, input, judge) => {
     const got = await world.ask(m.name, op, "plan", input);
@@ -239,7 +261,7 @@ export async function stepFleetUpgrade(before, world, save) {
     const out = await ask("image-pull", { release: to }, (got) => {
       // Whose image its jobs run is said by that machine: one that is not ours is left, whether the official one is there or not.
       const left = leftImage(got?.plan);
-      if (left && !m.back) note(left);
+      if (left) note(m.back ? KEPT_IMAGE : left);
       if (got?.state === "unchanged") return got.reason === "running" ? (late(FLEET_UPGRADE_LIMITS.imageMs) ? stop("timed-out") : r) : next(after === "late-restart" && m.asked === null ? "units" : after);
       // A worker from before this kind takes its image once it runs the new release; nothing runs meanwhile.
       if (m.step === "image" && ["unsupported", "invalid-request", "host-takes-no-requests"].includes(got?.reason)) { m.lateImage = true; return next("worker"); }
@@ -252,6 +274,7 @@ export async function stepFleetUpgrade(before, world, save) {
   if (m.step === "worker") {
     const row = await world.row(m.name);
     if (row === undefined) return r;
+    heard(row);
     if (row?.version === to) return next(m.lateImage && !m.back ? "late-image" : "units");
     // Its row is gone while it restarts, and its npm runs for minutes: it is asked how it goes once a minute.
     if (m.asked !== null && (row === null || now - (m.looked ?? m.asked) < FLEET_UPGRADE_LIMITS.askAgainMs)) return late(FLEET_UPGRADE_LIMITS.workerMs) ? stop("timed-out") : r;
@@ -264,7 +287,7 @@ export async function stepFleetUpgrade(before, world, save) {
       if (got?.state !== "planned") return null;
       // Back is only ever to the exact versions that machine's own last upgrade replaced.
       if (m.back !== (got.plan?.undo === true)) return stop(m.back ? "nothing-to-put-back" : "not-newer");
-      if (got.plan?.console === true && !m.own) note("console-by-hand");
+      if (got.plan?.console === true) m.console = true;
       if (got.plan?.receiver === "not-ours") note("receiver-by-hand");
       return ended(got.plan?.last);
     });
@@ -274,6 +297,7 @@ export async function stepFleetUpgrade(before, world, save) {
   if (m.step === "late-restart") {
     const row = await world.row(m.name);
     if (row === undefined) return r;
+    heard(row);
     if (m.asked !== null) return row !== null && row.startedAt !== m.startedBefore ? next("units") : late(FLEET_UPGRADE_LIMITS.consoleMs) ? stop("timed-out") : r;
     if (row === null) return again("host-not-live");
     m.startedBefore = row.startedAt;
@@ -285,8 +309,11 @@ export async function stepFleetUpgrade(before, world, save) {
   }
   if (m.step === "console") {
     // An older console may not know this record, so it would never end it: after a going back a person restarts it.
-    if (m.back) { if (m.own) note("console-by-hand"); return next("doctor"); }
-    if (!m.own || world.version === to || m.passed.includes("console")) return next("doctor");
+    if (m.back) { if (m.own || m.console) note("console-by-hand"); return next("doctor"); }
+    if (m.passed.includes("console")) return next("doctor");
+    // One of another machine is not this console's to restart, and whether it runs the new release is not known here.
+    if (!m.own) { if (m.console) note("console-by-hand"); return next("doctor"); }
+    if (world.version === to) return next("doctor");
     if (m.asked !== null) return late(FLEET_UPGRADE_LIMITS.consoleMs) ? stop("console-by-hand") : r;
     m.asked = now;
     const kept = await save(r);
@@ -327,7 +354,7 @@ export function goOn(record, { paused = record.pausedBefore } = {}) {
     if (record.reason === "console-by-hand") m.passed.push("console");
     if (["doctor-failed", "doctor-silent"].includes(record.reason)) m.passed.push("doctor");
     if (record.reason === "doctor-silent") { m.state = "done"; m.notes.push("doctor-silent"); }
-    if (record.reason !== "asked" || m.step === "doctor") { m.asked = null; delete m.looked; }
+    if (record.reason !== "asked" || m.step === "doctor") { m.asked = null; delete m.looked; delete m.silent; }
     delete m.found;
   }
   return r;
@@ -340,7 +367,7 @@ export function putBack(record, name) {
   const [m] = r.machines.splice(at, 1);
   const cut = Math.max(0, r.machines.findIndex((x) => x.state !== "done"));
   // It goes next, and a machine that was half way keeps its place behind it.
-  r.machines.splice(r.machines.every((x) => x.state === "done") ? r.machines.length : cut, 0, { ...m, back: true, state: "going", step: "image", asked: null, lateImage: false, passed: [], notes: m.notes.filter((n) => !Object.values(LEFT_IMAGES).includes(n)), looked: undefined, found: undefined });
+  r.machines.splice(r.machines.every((x) => x.state === "done") ? r.machines.length : cut, 0, { ...m, back: true, state: "going", step: "image", asked: null, lateImage: false, passed: [], notes: m.notes.filter((n) => !Object.values(LEFT_IMAGES).includes(n)), looked: undefined, silent: undefined, found: undefined });
   return r;
 }
 
@@ -486,7 +513,7 @@ export function makeFleetUpgradeService({ redis, fleet, hostRequests, readRows, 
       if (got.record?.state !== "running" || confirmedHere(dir, got.record, { fs }) || (await store.driven())) return got;
       return { ...got, stranded: true };
     },
-    /** The live machines with what their release reads and which checks fail on them now, or null where they were not read. */
+    /** The live machines with what their release reads, which checks fail on them now and their running jobs, or null where they were not read. */
     async rows() {
       const rows = await readRows().catch(() => null);
       if (rows === null) return null;
@@ -494,6 +521,8 @@ export function makeFleetUpgradeService({ redis, fleet, hostRequests, readRows, 
         name: h.name, version: h.version, backends: h.backends ?? null,
         reads: Object.fromEntries(Object.entries(STORE_FIELDS).flatMap(([store_, field]) => (/^\d{1,6}$/.test(String(h[field] ?? "")) ? [[store_, Number(h[field])]] : []))),
         failing: ((await doctor(h.name))?.failing ?? []).map((f) => f.key),
+        // Its running jobs, for the sandboxes among them that wait: its restart closes those, and every preview of one says so.
+        jobs: h.jobs ?? null, jobsMore: h.jobsMore ?? null, jobsUnreadable: h.jobsUnreadable === true,
       })));
     },
     planUpgrade: plan,
@@ -520,7 +549,8 @@ export function makeFleetUpgradeService({ redis, fleet, hostRequests, readRows, 
     },
     /** A person's change of an open upgrade, over the revision they saw: the record as kept, or null where it moved meanwhile. */
     async change(before, after) {
-      const kept = await store.save(before, after);
+      // Whoever sets it going drives it from here: another console's file does not confirm this record any more.
+      const kept = await store.save(before, after.state === "running" ? takenUp(after, { self: self(), version }) : after);
       if (kept === null) return null;
       if (kept.state === "running") { writeIntent(dir, kept, { fs }); void driver.kick(); }
       return kept;

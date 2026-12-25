@@ -46,7 +46,7 @@ def logins_page():
                 note("The last one that is set wins, so two automations of one project can each have their own."), id_="p-wlg-who")
     row = lambda m, w, a, b: [f"<b>{code(m)}</b><small>{w} of the draws</small>", a, b]
     both = lambda name, says_: [f"<b>{name}</b><small>{says_}</small>"] * 2
-    pool = wcard("One pool, two automations of web", wt([("The pool strong", False), ("Fix frontend issues", False), ("Nightly tests", False)], [
+    pool = wcard("One pool, two automations of web", wt([("The pool", False), ("Fix frontend issues", False), ("Nightly tests", False)], [
         row("claude-sonnet-5-5", "43%", f'<b class="lgn-w">{sm("hourglass")}Claude, work</b><small>full until 17:10, left out</small>', "<b>Claude, own</b><small>can run</small>"),
         row("gpt-6.2-sol", "29%", *both("ChatGPT", "can run")), row("gemini-4-neon", "14%", *both("Google", "can run")), row("qwen3-coder", "14%", *both("OpenRouter key", "paid, as in any pool"))]) +
                  note("The pool draws a model first. Then the job takes its automation&#39;s login for that provider. A login that is full leaves the draw for the automations that use it, and for no other, unless they may use the credit its plan includes (#1606). The same model on two logins in one pool is not in the first version."),

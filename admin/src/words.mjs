@@ -94,6 +94,12 @@ export function outcomeWord(outcome, reason) {
   return { known: true, word: o.word, glyph: o.glyph, tone: o.tone, status: o.status, qualified: false, says: false };
 }
 
+/**
+ * The same word for a run of a plain list, in the middle of a line: "completed, no change" where the list's load marked that it left its
+ * branch as it was (`markUnchanged`, issue #1308). One that stopped to ask did not complete, whatever it changed.
+ */
+export const listedWord = (r) => (r.noChange === true && outcomeKey(r.outcome, r.reason) === "completed" ? "completed, no change" : outcomeWord(r.outcome, r.reason).word);
+
 /** The five outcomes a person filters and counts by (issue #737): each word `outcomeWord` gives, as a query value. */
 export const OUTCOME_KEYS = Object.freeze(["completed", "refused", "failed", "awaiting-input", "awaiting-approval", "cancelled"]);
 const KEY_OF_WORD = Object.freeze({ completed: "completed", refused: "refused", failed: "failed", "awaiting input": "awaiting-input", "awaiting approval": "awaiting-approval", cancelled: "cancelled" });

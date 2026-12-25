@@ -47,6 +47,7 @@ export const SETUP_REASON_WORDS = Object.freeze(Object.fromEntries(SETUP_REASONS
   "valkey-by-hand": "No Valkey that pi-dispatch started runs on this machine, or its published ports were set by hand. Change where it listens where it was started, such as the compose file. Nothing was changed.",
   "valkey-no-password": "Valkey has no password of at least 16 characters here, so it is not opened to a network. Run pi-dispatch up, which gives it one. Nothing was changed.",
   "valkey-not-back": "Valkey did not come up on the new address, and the old one was put back where that was possible. Run pi-dispatch doctor on this machine, and pi-dispatch up if Valkey is away.",
+  "valkey-closed": "Valkey listens on 127.0.0.1 alone, so no other machine can reach it: it did not come up on the address, or VALKEY_PASSWORD in this machine's .env is not one an address is given to. Run pi-dispatch doctor here, then choose the address again.",
   "invalid-value": "That value cannot be used here. For Valkey's address: one IPv4 address this machine has, on a private network. Nothing was changed.",
 }[reason] ?? `Host setup reports ${reason}. Inspect the deployment with pi-dispatch doctor or use its terminal command.`])));
 const problem = (refusal, status = 409) => ({ refusal, status });
@@ -60,7 +61,7 @@ const safeId = value => typeof value === "string" && /^[0-9a-f]{32}$/.test(value
  * `privateInputs` is the console's one private input store (`private-inputs.mjs`, issue #1293 PR 5), shared with a host's
  * sealed secrets so one key per session and 32 per process hold across both; without one this module keeps its own.
  */
-export function makeSetupActions({ broker, enabled = false, reason = null, entryLoose = null, operations = SETUP_ACTION_NAMES, deployment, tokensPath, provider = null, readExposure = async () => ({ complete: false }), sessions, readTokens, isAuthorized, now = Date.now, fs = nodeFs, random = randomBytes, mintCode = mintLoginCode, interval = setInterval, clearIntervalFn = clearInterval, ttlMs = SETUP_PRIVATE_TTL_MS, maxPrivate = SETUP_PRIVATE_MAX, privateInputs = null } = {}) {
+export function makeSetupActions({ broker, enabled = false, reason = null, entryLoose = null, operations = SETUP_ACTION_NAMES, deployment, tokensPath, provider = null, readExposure = async () => ({ complete: false }), readPausedClose = async () => [], sessions, readTokens, isAuthorized, now = Date.now, fs = nodeFs, random = randomBytes, mintCode = mintLoginCode, interval = setInterval, clearIntervalFn = clearInterval, ttlMs = SETUP_PRIVATE_TTL_MS, maxPrivate = SETUP_PRIVATE_MAX, privateInputs = null } = {}) {
   const store = privateInputs ?? makePrivateInputs({ now, random, interval, clearIntervalFn, ttlMs, max: maxPrivate });
   const ownStore = privateInputs === null;
   const held = store.held;
@@ -206,7 +207,10 @@ export function makeSetupActions({ broker, enabled = false, reason = null, entry
         "Default provider, models, roles, routing, allowlists and budgets stay unchanged. Saving makes no paid validation call.",
         "A running worker needs a separately confirmed restart to load it. Keep the previous provider-side key valid until reload is verified, then revoke it at the provider if appropriate.",
       ] : [];
-      const summary = [isSetupKeyAction(action) ? keySummary[0] : effects[0] ?? "Confirm host setup", `On ${got.plan.host}, as account ${got.plan.account}, through ${got.plan.manager}.`, ...effects.slice(1), ...(exposure?.lines ?? []), ...(action.endsWith("-stop") || action.endsWith("-restart") ? ["SIGTERM can interrupt in-flight work, including a job admitted after this preview. Stopping cannot undo money already spent."] : []), ...keySummary.slice(1)];
+      // Issue #1567: what waits on this machine for an answer closes with its worker.
+      const closes = action === "setup-worker-stop" || action === "setup-worker-restart" ? await readPausedClose() : [];
+      if (action === "setup-worker-stop" && closes.length > 0) closes.push("No run starts here while the worker is stopped.");
+      const summary = [isSetupKeyAction(action) ? keySummary[0] : effects[0] ?? "Confirm host setup", `On ${got.plan.host}, as account ${got.plan.account}, through ${got.plan.manager}.`, ...effects.slice(1), ...(exposure?.lines ?? []), ...(action.endsWith("-stop") || action.endsWith("-restart") ? ["SIGTERM can interrupt in-flight work, including a job admitted after this preview. Stopping cannot undo money already spent."] : []), ...closes, ...keySummary.slice(1)];
       const ttlMs = stored.expiresAt - now();
       if (ttlMs <= 0) return problem("The private setup preview expired while planning. Enter its inputs again.");
       keepKey = true;

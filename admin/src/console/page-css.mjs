@@ -90,9 +90,6 @@ import { ANSWERER_CSS } from "./answerer-css.mjs";
  * a container query) must leave the page readable where it is not understood: a browser drops the whole rule, so the
  * rule may only add to a layout that already works without it.
  */
-import { SPEND_CSS } from "./spend-css.mjs";
-import { FLEET_DESIGN_CSS } from "./fleet-css.mjs";
-import { HOST_DETAIL_CSS, VENUE_DETAIL_CSS } from "./host-venue-css.mjs";
 import { PINNED_CSS } from "./artifact-css.mjs";
 import { SETUP_WAY_CSS } from "./starters-css.mjs";
 import { BTN_KINDS } from "./kit.mjs";
@@ -349,7 +346,7 @@ export { SHELL_LAYOUT };
  *   which pushed a 375 px page sideways by up to 250 px. The bar breaks every name in it as the page does (below): its
  *   title, its Undo line and that line's sentence (a flex item, which shrinks only below its content when told), and
  *   its note may shrink and break anywhere, and a button's label (Confirm's names what it changes: "Pause queue
- *   pi-jobs@<a 64-character host>") wraps inside the button, which grows down from its one-line 38 px. Resume fleet's
+ *   pi-jobs@<a 64-character host>") wraps inside the button, which grows down from its one-line 38 px. Resume everything's
  *   Undo line naming two 64-character queues was 624 px wide at 375 px and 1,554 at 1,440, and a long host's Pause
  *   label 811 px;
  * - A COMMAND IN A COPY BOX WRAPS (`.cmd`, everywhere the kit draws one): bundle.css keeps it on one line and scrolls
@@ -465,8 +462,7 @@ ${SECONDARY_BTN}{box-shadow:var(--stale-ring,none)}
 section[data-panel]>.held{margin:0 0 var(--space-3)}
 .stack{grid-template-columns:minmax(0,1fr)}
 .sls{flex-wrap:wrap}
-.rowpill>.sls{padding:6px 0}
-.hostrow>.sls,.rowpill>.sls{max-width:132px}
+.rowpill>.sls{padding:6px 0;max-width:132px}
 .sd{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 .rowpill>.code,.rowpill>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rowpill>span:not([class]),.rowpill>.sls{flex:none}
@@ -784,7 +780,7 @@ const OVERVIEW_CSS = `
 .su-empties{gap:8px}
 .su-empties .collapsed{background:var(--surface-2)}
 main>.cards-4>section>.card{height:100%}
-.card>.rows+.card__sub,.card>.axis+.card__sub,.card>.bigpair+.card__sub{margin-top:var(--space-3)}
+.card>.rows+.card__sub,.card>.axis+.card__sub{margin-top:var(--space-3)}
 .card>.card__sub+.card__sub,.card>.keyrow+.card__sub{margin-top:6px}
 .card>.banner+*{margin-top:var(--space-3)}
 .card__head>.end{flex-wrap:wrap;justify-content:flex-end;min-width:0}
@@ -803,22 +799,7 @@ main>.cards-4>section>.card{height:100%}
 @media ${PHONE}{main>.cards-4{grid-template-columns:minmax(0,1fr)}main>.cards-4,main>.cols,main>.cols>.stack{gap:12px}.su-step{grid-template-columns:minmax(0,1fr);gap:10px}.su-step__t .chip{margin-left:0}#p-wrt-chart .projseg{flex-wrap:nowrap}.tl-wrap{direction:rtl}.tl-wrap>.tl{direction:ltr}}
 `;
 
-/** Venue declaration treatments and local switch wrapping, from gen_fleet2.py's card rules. */
-const FLEET_CSS = `${FLEET_DESIGN_CSS}
-
-/* A model's whole name is one word here: unbroken it put Cancel past the panel's edge, and on a phone it was cut to what reads as another model (#1325). */
-#p-delayed td[data-l="Why it waits"] .code{white-space:normal;overflow-wrap:anywhere}
-@media ${PHONE}{#p-delayed td[data-l="Why it waits"],#p-delayed td[data-l="Action"]{grid-column:1/-1}}
-.vw .ic{width:13px;height:13px}
-.vw--asserted>.chip{background:var(--surface-2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line-strong)}
-.vw--absent>.chip{background:transparent;color:var(--ink-muted);box-shadow:none;border:1px dashed var(--line)}
-`;
-const VENUE_CSS = `${VENUE_DETAIL_CSS}
-${FLEET_CSS}
-#p-venue .seg{flex-wrap:wrap;height:auto;max-width:100%}
-.venue-compare--local th:nth-child(2),.venue-compare--local td:nth-child(2),.venue-compare--podman th:nth-child(3),.venue-compare--podman td:nth-child(3),.venue-compare--openshell th:nth-child(4),.venue-compare--openshell td:nth-child(4),.venue-compare--openshell-bind th:nth-child(5),.venue-compare--openshell-bind td:nth-child(5){background:var(--surface-2)}
-`;
-
+/** Of Fleet's old rules, what a machine's page still draws: doctor's line. */
 /**
  * Issue #1356: the Timeline page's own rule. The history styles (the design's `gen_overview.py` bytes) hide the card
  * head's end once the script's timeline runs, since it held a second set of the rows and zoom controls; on the Timeline
@@ -829,8 +810,7 @@ const TIMELINE_PAGE_CSS = `
 `;
 
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
-export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, "answer-rules": ANSWERER_CSS, fleet: FLEET_CSS, resident: PINNED_CSS, host: `${HOST_DETAIL_CSS}
-${FLEET_CSS}`, venue: VENUE_CSS });
+export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS });
 
 /**
  * Every page's rules, each confined to `body[data-page="<page>"]`, in the table's order. `table` is `PAGE_CSS`; a test

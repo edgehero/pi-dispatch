@@ -1,0 +1,22 @@
+{
+  "card": "WorkSpendCapacity",
+  "pr": 1361,
+  "words": "033604a408a33b6e85eaf56842348e69ef44e6119fc4c90708433dfcff4bdf61",
+  "elements": [
+    {"el":"p-wsv-capacity","kind":"panel","status":"new","source":"admin/src/console/panels/capacity-pulse.mjs#capacityTop","golden":["panels/spend-capacity.viewer"],"shows":"Jobs only: a machine busy with other work reads as idle"},
+    {"el":"p-cap-hosts","kind":"panel","status":"new","source":"admin/src/console/panels/capacity-pulse.mjs#capacityHosts","golden":["panels/spend-capacity.viewer"],"shows":["build3","slots now"]},
+    {"el":"p-cap-key","kind":"panel","status":"new","source":"admin/src/console/panels/capacity-pulse.mjs#capacityKey","golden":["panels/spend-capacity.viewer"],"shows":"No data: neither busy nor idle"},
+    {"el":"p-cap-coverage","kind":"panel","status":"new","source":"admin/src/console/panels/capacity-pulse.mjs#capacityCoverage","golden":["panels/spend-capacity.viewer"],"shows":["What it counts","Refused before a slot"]},
+    {"el":"p-cap-states","kind":"panel","status":"new","source":"admin/src/console/panels/capacity-pulse.mjs#capacityStates","golden":["panels/spend-capacity-machines-unread.viewer"],"shows":"The machines were not read"},
+    {"el":"A machine's chart shows the average and the most jobs at once against its slots. Hatched time has no data.","kind":"readme","status":"new","panel":"p-cap-hosts","source":"admin/src/console/panels/capacity-pulse.mjs#capacityHosts","golden":["panels/spend-capacity-truncated.viewer"],"shows":["2 slots now","16:00"]},
+    {"el":"Its facts say how often it was full, what it promised, how long jobs waited and for which project it worked.","kind":"readme","status":"new","panel":"p-cap-hosts","source":"admin/src/console/panels/capacity-pulse.mjs#capacityHosts","golden":["panels/spend-capacity.viewer"],"shows":["All slots busy","Memory promised","Wait for a slot","By project"]},
+    {"el":"What it counts says which runs are in it and which are not.","kind":"readme","status":"new","panel":"p-cap-coverage","source":"admin/src/console/panels/capacity-pulse.mjs#capacityCoverage","golden":["panels/spend-capacity.viewer"],"shows":["Runs counted","Live runs not counted"]},
+    {"el":"The capacity report over the fleet's run records and the machines' rows.","kind":"provides","status":"new","panel":"p-wsv-capacity","source":"admin/src/insights-assembly.mjs#capacityViewOf","golden":["panels/spend-capacity.viewer"],"shows":"mini2"},
+    {"el":"capacity, for a viewer","kind":"state","status":"new","panel":"p-wsv-capacity","source":"admin/src/console/panels/capacity-pulse.mjs#capacityTop","golden":["panels/spend-capacity.viewer"],"shows":"Peak"},
+    {"el":"capacity no time, for a viewer","kind":"state","status":"new","panel":"p-wsv-capacity","source":"admin/src/console/panels/capacity-pulse.mjs#capacityTop","golden":["panels/spend-capacity-no-time.viewer"],"shows":"No time in this range yet"},
+    {"el":"capacity unreadable, for a viewer","kind":"state","status":"new","panel":"p-wsv-capacity","source":"admin/src/console/panels/capacity-pulse.mjs#capacityTop","golden":["panels/spend-capacity-unreadable.viewer"],"shows":"nothing reads as idle"},
+    {"el":"capacity machines unread, for a viewer","kind":"state","status":"new","panel":"p-cap-states","source":"admin/src/console/panels/capacity-pulse.mjs#capacityStates","golden":["panels/spend-capacity-machines-unread.viewer"],"shows":"the hours of the records stand"},
+    {"el":"capacity truncated, for a viewer","kind":"state","status":"new","panel":"p-wsv-capacity","source":"admin/src/console/panels/capacity-pulse.mjs#capacityTop","golden":["panels/spend-capacity-truncated.viewer"],"shows":"Missing time is no data, never idle."},
+    {"el":"capacity residents, for a viewer","kind":"state","status":"new","panel":"p-wsv-capacity","source":"admin/src/console/panels/capacity-pulse.mjs#residentsShare","golden":["panels/spend-capacity-residents.viewer"],"shows":"before any job is admitted"}
+  ]
+}

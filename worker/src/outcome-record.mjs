@@ -171,3 +171,15 @@ export function nextLookOf(record, { after = false, expiresAt = Infinity } = {})
 	}
 	return next;
 }
+
+/** How long past its time a look may still come: a worker that was down takes it late, and past this nobody waits for it. */
+const LOOK_LATE_MS = DAY;
+/** Whether a look at this run is still to come, so an empty field is "not read yet"; without one it was never read. One that was missed hides no later one. */
+export function outcomePending(record, nowMs) {
+	const looks = [...record.looks];
+	for (let next = nextLookOf(record, { after: true }); next !== null; next = nextLookOf({ ...record, looks }, { after: true })) {
+		if (next.at > nowMs - LOOK_LATE_MS) return true;
+		looks.push({ step: next.step });
+	}
+	return false;
+}

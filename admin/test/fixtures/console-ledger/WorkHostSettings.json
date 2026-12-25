@@ -1,0 +1,510 @@
+{
+  "card": "WorkHostSettings",
+  "pr": 1361,
+  "words": "f52772bb39a1fe14630e03fcc84cf1f46405b61343852490b3508db812665ada",
+  "elements": [
+    {
+      "el": "p-whs-ident",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsIdentity",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Rename or retire it",
+        "Only people read it."
+      ]
+    },
+    {
+      "el": "p-whs-room",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsRoom",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Jobs at once",
+        "Memory budget"
+      ]
+    },
+    {
+      "el": "p-whs-venues",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsVenues",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Allowed venues",
+        "Check podman for real"
+      ]
+    },
+    {
+      "el": "p-whs-folders",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsKeeps",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Kept sandboxes",
+        "Run records",
+        "/srv/pi/logs"
+      ]
+    },
+    {
+      "el": "p-whs-terminal",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsTerminal",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "SSH target",
+        "ops@build3"
+      ]
+    },
+    {
+      "el": "p-wdk-alone",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsDisk",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "It cleans up at once",
+        "No new job starts",
+        "Clean up below"
+      ]
+    },
+    {
+      "el": "p-whs-requests",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsRequests",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "its worker has it",
+        "no answer"
+      ]
+    },
+    {
+      "el": "p-whs-services",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsServices",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Receiver",
+        "Leftover containers",
+        "The worker's log"
+      ]
+    },
+    {
+      "el": "p-whs-proxy",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsProxy",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Reload the rules",
+        "Take the new rules",
+        "Jobs go through it"
+      ]
+    },
+    {
+      "el": "p-whs-image",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsImage",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Pull 4.3.1",
+        "Extensions of its own"
+      ]
+    },
+    {
+      "el": "p-whs-images",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsImages",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "acme/pi-job:2025-11",
+        "yours, and it may go"
+      ]
+    },
+    {
+      "el": "p-whs-valkey",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsValkey",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Also listen on",
+        "127.0.0.1 and 10.0.0.5"
+      ]
+    },
+    {
+      "el": "p-whs-console",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsConsole",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Sets this machine up",
+        "Restart the console"
+      ]
+    },
+    {
+      "el": "p-whs-states",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "The card's own list of states: the page draws each in place, where it holds; the goldens below show them."
+    },
+    {
+      "el": "**Identity**: one line of description and the labels (#1321), with a link to rename or retire the machine (WorkHostRetire). An emptied field takes the value away. The description is for people alone.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whs-ident",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsIdentity",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Empty takes it away"
+      ]
+    },
+    {
+      "el": "**Room**: jobs at once and both budgets, each beside what holds now. A change is written at once and holds once the worker restarts, so several take one restart.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whs-room",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsRoom",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Preview",
+        "then restart once, under Services."
+      ]
+    },
+    {
+      "el": "**Venues**: which are allowed, what the machine asks of one, and Check for real.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whs-venues",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsVenues",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Asks of each venue"
+      ]
+    },
+    {
+      "el": "**What it keeps, and for how long**: sandboxes, an idle shell, run records, and the folders of the console's own machine.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whs-folders",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsKeeps",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Idle shell closes after"
+      ]
+    },
+    {
+      "el": "**Open its sandboxes from here**: the SSH target of a machine this console does not run on.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whs-terminal",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsTerminal",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "over SSH"
+      ]
+    },
+    {
+      "el": "**What it does by itself** (#1422): the three marks of its disk, with the numbers to change.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wdk-alone",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsDisk",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "The daily sweep",
+        "15% or 30 GB free"
+      ]
+    },
+    {
+      "el": "**Requests**: each with who asked, when, and how it ended: done, refused with its reason, or no answer.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whs-requests",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsRequests",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "refused",
+        "asked by ops"
+      ]
+    },
+    {
+      "el": "**Services**: worker, receiver, doctor, leftover containers, the metrics file, and the end of the worker's log, forgotten after 10 minutes.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whs-services",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsServices",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Metrics file",
+        "This console forgets them after 10 minutes."
+      ]
+    },
+    {
+      "el": "**Network proxy**: Start, Reload the rules, Take the new rules, and whether jobs go through it at all.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whs-proxy",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsProxy",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Start"
+      ]
+    },
+    {
+      "el": "**Image and keys**: pull the job image of this release, which keys are here, the sign-ins it owns, and whether its own overlay may load extensions.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whs-image",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsImage",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Model keys here",
+        "Subscriptions it owns"
+      ]
+    },
+    {
+      "el": "**Images it may remove** (#1422): the images a person built or pulled, to tick. The machine lists them when a person asks.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whs-images",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsImages",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "It never removes one an automation names."
+      ]
+    },
+    {
+      "el": "**Valkey's address**: only on Valkey's own machine, in a console that may set the machine up.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whs-valkey",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsValkey",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Whoever holds the address with its password can do anything in this fleet."
+      ]
+    },
+    {
+      "el": "**This console**: on the machine it runs on.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whs-console",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsConsole",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Runs here"
+      ]
+    },
+    {
+      "el": "The machine's own settings and .env, read and written by its worker on request (#1293, #1321), its registry row, doctor's result, the last requests to it, and, on the console's own machine, its folders and its service.",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-whs-folders",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsKeeps",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "45 minutes"
+      ]
+    },
+    {
+      "el": "**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "The card's sample deployment, never a value of the console's."
+    },
+    {
+      "el": "host-settings.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whs-ident",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsIdentity",
+      "golden": [
+        "panels/host-settings.operator"
+      ],
+      "shows": [
+        "Linux build box in the office"
+      ]
+    },
+    {
+      "el": "host-settings-other.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whs-proxy",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsProxy",
+      "golden": [
+        "panels/host-settings-other.operator"
+      ],
+      "shows": [
+        "not known",
+        "No machine publishes that value"
+      ]
+    },
+    {
+      "el": "host-settings-read-only.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whs-room",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsRoom",
+      "golden": [
+        "panels/host-settings-read-only.operator"
+      ],
+      "shows": [
+        "This console is read-only, so it changes nothing here."
+      ]
+    },
+    {
+      "el": "host-settings-no-requests.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whs-services",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsServices",
+      "golden": [
+        "panels/host-settings-no-requests.operator"
+      ],
+      "shows": [
+        "takes no requests from the console"
+      ]
+    },
+    {
+      "el": "host-settings-unread.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whs-requests",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsRequests",
+      "golden": [
+        "panels/host-settings-unread.operator"
+      ],
+      "shows": [
+        "the last requests could not be read"
+      ]
+    },
+    {
+      "el": "host-settings-console-only.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whs-console",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsConsole",
+      "golden": [
+        "panels/host-settings-console-only.operator"
+      ],
+      "shows": [
+        "no: this console runs where no worker does"
+      ]
+    },
+    {
+      "el": "host-settings-valkey-closed.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whs-valkey",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsValkey",
+      "golden": [
+        "panels/host-settings-valkey-closed.operator"
+      ],
+      "shows": [
+        "Valkey listens on 127.0.0.1 alone."
+      ]
+    },
+    {
+      "el": "host-settings-older.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whs-services",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsServices",
+      "golden": [
+        "panels/host-settings-older.operator"
+      ],
+      "shows": [
+        "It runs with older settings: PI_EGRESS, PI_BACKENDS."
+      ]
+    },
+    {
+      "el": "host-settings-no-snapshot.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whs-ident",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsIdentity",
+      "golden": [
+        "panels/host-settings-no-snapshot.operator"
+      ],
+      "shows": [
+        "It was not read."
+      ]
+    },
+    {
+      "el": "host-settings-no-release.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whs-image",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsImage",
+      "golden": [
+        "panels/host-settings-no-release.operator"
+      ],
+      "shows": [
+        "It does not publish its release, so which image to pull is not known here."
+      ]
+    }
+  ]
+}

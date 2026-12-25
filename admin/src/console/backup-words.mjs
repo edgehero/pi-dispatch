@@ -11,7 +11,7 @@ import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { FORGE_LABELS } from "../words.mjs";
 import { html } from "./html.mjs";
 import { ageText, timeHtml } from "./panels/common.mjs";
-import { plural } from "./confirm-view.mjs";
+import { plural } from "../words.mjs";
 
 /** What each writer is, as a person reads it. */
 export const BACKUP_WRITER_WORDS = Object.freeze({ worker: "the worker", receiver: "the receiver", "receiver-container": "the receiver container", console: "the console", "sandbox-gateway": "the sandbox gateway" });

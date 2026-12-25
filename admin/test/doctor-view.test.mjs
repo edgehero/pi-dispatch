@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NAMED_CHECK_IDS } from "@edgehero/pi-dispatch/doctor-results";
 import { DOCTOR_FILE_CHECKS, FIRST_RUN_COMMANDS, FIRST_RUN_COMMAND_HINTS, FIRST_RUN_STATES, FIRST_RUN_STEPS, doctorQuote, doctorStale, firstRunCommandHint, firstRunState, stepSentenceText } from "../src/doctor-view.mjs";
-import { BEAT_FRESH_MS, configPauseWindows, configSettings, configTriggers, fleetDoctor } from "../src/console/panels.mjs";
+import { BEAT_FRESH_MS, configPauseWindows, configSettings, configTriggers } from "../src/console/panels.mjs";
+import { fleetMachines } from "../src/console/panels/fleet.mjs";
+import { hostDoctor } from "../src/console/panels/host.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { readTriggers } from "../src/read-model.mjs";
 import { stripAnsi, visibleLen } from "../src/style.mjs";
@@ -58,69 +60,74 @@ test("stale is two of the host's own intervals; an interval of 0 or unknown is n
   assert.equal(doctorStale({ every: null, ageMs: 900 * H }), false);
 });
 
-test("the console's Doctor panel: per host its age, counts and problems with fixes, failing first, stale and silent hosts said", () => {
-  const out = render(fleetDoctor, snapshot()).replace(/\s+/g, " ");
-  assert.match(out, /<h2>Doctor<\/h2>/);
-  assert.match(out, /href="\/fleet\/host\?name=mini1">mini1<\/a>/);
-  const doc = cardDocument(out);
-  const hostText = (name, markup = out) => {
-    const parsed = markup === out ? doc : cardDocument(markup);
-    const host = parsed.nodes.find((node) => node.classes.includes("fl-doc") && parsed.descendants(node).some((child) => child.attrs.href === `/fleet/host?name=${name}`));
-    assert.ok(host, `${name}: its own doctor group is drawn`);
-    return cardText(parsed.within(host));
-  };
-  assert.ok(doc.nodes.some((node) => node.classes.includes("fl-chk") && doc.descendants(node).some((child) => child.classes.includes("tone-failed"))), "the failing check has a failure indication");
-  assert.match(out, /Doctor ran <time datetime="[^"]+" title="[^"]+">3h ago<\/time>/);
-  assert.match(out, /Worker 4\.3\.1/);
-  assert.match(hostText("mini1"), /1 failing 1 warning 40 passing/, "the count strip belongs to mini1");
-  assert.match(hostText("mini1"), /run by the worker/);
-  assert.match(out, /The openshell venue was judged/);
-  assert.ok(out.indexOf("triggers.file") < out.indexOf("valkey.2"), "failing before warning");
-  assert.match(hostText("mini1"), /Fix: fix <path> so it loads/, "the failing check keeps its actionable fix despite emphasis markup");
-  assert.doesNotMatch(out, /node\.1/, "an ok check is never listed");
-  assert.match(out, /href="\/fleet\/host\?name=build3">build3<\/a>/);
-  assert.match(out, /Doctor ran <time datetime="[^"]+" title="[^"]+">(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d\d:\d\d UTC<\/time>/);
-  assert.match(out, /Worker 4\.3\.0/);
-  assert.match(hostText("build3"), /0 failing 0 warnings? 30 passing/, "the passing host has its own count strip");
-  assert.match(hostText("build3"), /run on the host by uid 0/);
-  assert.match(out, /It replaced the worker's own run/);
-  assert.match(out, /uid 1001/);
-  assert.match(hostText("build3"), /Older than two of this host's doctor runs \(every 24h\)/);
-  assert.match(out, /Every check passed\./);
-  assert.match(out, /href="\/fleet\/host\?name=odd">odd<\/a>/);
-  assert.match(out, /Its published result cannot be read/);
-  assert.match(out, /No doctor result published by: quiet\./, "a live host that never published is named, never read as healthy");
-  assert.ok(!out.includes("data-copy"), "a viewer reads fixes as sentences");
-  const operator = render(fleetDoctor, snapshot(), "operator");
-  assert.ok(operator.includes("data-copy"), "an operator can copy the doctor command");
-  assert.match(hostText("mini1", operator), /1 failing 1 warning 40 passing/);
-  assert.match(hostText("build3", operator), /0 failing 0 warnings? 30 passing/);
-  for (const fact of ["triggers.file", "Every check passed", "No doctor result published by: quiet"]) assert.ok(operator.includes(fact), `${fact}: published facts are shared by both roles`);
+// Issue #1361: a machine's checks, each with its fix, are on its own page; Fleet's card of it has the counts and its first problem.
+const onHost = (name, snap, role = "operator") => render((v) => hostDoctor({ ...v, query: { name } }), snap, role).replace(/\s+/g, " ");
+const said = (markup) => cardText(cardDocument(markup).source);
+
+test("a machine's Doctor card: its age, counts and problems with fixes, failing first, a stale and a silent machine said", () => {
+  const mini1 = onHost("mini1", snapshot());
+  assert.match(mini1, /<h2>Doctor<\/h2>/);
+  assert.match(said(mini1), /1 failing, 1 warning, 40 passing, 3h ago/);
+  assert.match(said(mini1), /It was run by the worker, pi-dispatch 4\.3\.1\./);
+  assert.match(mini1, /The openshell venue was judged/);
+  assert.ok(mini1.indexOf("triggers.file") < mini1.indexOf("valkey.2"), "failing before warning");
+  assert.match(said(mini1), /fix <path> so it loads/, "the failing check keeps its actionable fix despite emphasis markup");
+  assert.doesNotMatch(mini1, /node\.1/, "an ok check is never listed");
+  const build3 = onHost("build3", snapshot());
+  assert.match(build3, /pi-dispatch 4\.3\.0/);
+  assert.match(said(build3), /0 failing, 0 warnings?, 30 passing/);
+  assert.match(said(build3), /run on the host by uid 0/);
+  assert.match(build3, /uid 1001/, "the worker's own run it replaced");
+  assert.match(build3, /This result is old\..*older than two of its runs/);
+  assert.match(build3, /Every check passed\./);
+  assert.match(onHost("odd", snapshot()), /Its published result cannot be read/);
+  assert.match(onHost("quiet", snapshot()), /Doctor has not run on quiet/, "a live host that never published is said, never read as healthy");
+  assert.ok(mini1.includes("data-copy"), "an operator can copy the doctor command");
+  const viewer = said(onHost("mini1", snapshot(), "viewer"));
+  assert.match(viewer, /1 failing, 1 warning, 40 passing/);
+  assert.match(viewer, /What it found is an operator's to read\./);
+  assert.doesNotMatch(viewer, /so it loads|valkey\.2|uid \d/, "a viewer reads that something fails, as on Fleet");
 });
 
-test("the console's Doctor panel escapes a hostile label and scrubs its control bytes", () => {
-  const out = render(fleetDoctor, snapshot());
-  assert.doesNotMatch(out, /<script>/);
-  assert.match(out, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
-  assert.doesNotMatch(out, /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‪-‮]/);
+test("Fleet says each machine's counts, its first problem, one that never published, one it cannot read, and a result of a machine that has gone", () => {
+  const fresh = { staleMs: 2000, ttlAgeMs: 2000 };
+  const snap = snapshot(undefined, { hostBudgets: [{ name: "mini1", ...fresh }, { name: "quiet", ...fresh }, { name: "odd", ...fresh }] });
+  const cards = Object.fromEntries(render(fleetMachines, snap).split('<article class="mc">').slice(1).map((part) => [/name=([a-z0-9]+)"/.exec(part)[1], cardText(cardDocument(part).source)]));
+  assert.match(cards.mini1, /doctor: 1 failing, 1 warning, 40 passing/);
+  assert.match(cards.quiet, /doctor: no result/); assert.match(cards.quiet, /Doctor has not run/);
+  assert.match(cards.odd, /doctor: not readable/); assert.match(cards.odd, /Doctor's result cannot be read/);
+  assert.match(render(fleetMachines, snap), /Doctor results are kept for build3/);
+  const operator = render(fleetMachines, snap, "operator");
+  assert.match(operator, /fix &lt;path&gt; so it loads/, "an operator reads the first fix");
+  assert.doesNotMatch(render(fleetMachines, snap), /so it loads/, "a viewer reads that something fails");
+  assert.match(render(fleetMachines, snapshot({ hosts: [], more: 3 })), /3 more doctor results are published and not read here/);
+  for (const doctor of [{ unreachable: "timeout" }, null]) {
+    const out = render(fleetMachines, snapshot(doctor));
+    assert.match(out, /doctor: not read/); assert.doesNotMatch(out, /Doctor has not run/);
+  }
+});
+
+test("a doctor label that is hostile is escaped and its control bytes scrubbed, on both pages", () => {
+  for (const out of [onHost("mini1", snapshot()), render(fleetMachines, snapshot(), "operator")]) {
+    assert.doesNotMatch(out, /<script>/);
+    assert.match(out, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    assert.doesNotMatch(out, /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e]/);
+  }
 });
 
 test("the console shows the published cooldown's model, cause, reset and observation age", () => {
   const label = "Model anthropic/primary is cooling down until 2026-10-21T10:00:00.000Z (quota-exhausted)";
   const row = { ...ROWS[0], checks: [{ id: "models.1", level: "warn", label, fix: "new jobs use only the reviewed fallback list" }], counts: { ok: 1, warn: 1, fail: 0 } };
-  const out = render(fleetDoctor, snapshot({ hosts: [row], more: 0 }));
-  assert.match(out, /Doctor ran <time datetime="[^"]+" title="[^"]+">3h ago<\/time>/);
+  const out = onHost("mini1", snapshot({ hosts: [row], more: 0 }));
+  assert.match(out, /<time datetime="[^"]+" title="[^"]+">3h ago<\/time>/);
   assert.ok(out.includes(label));
   assert.match(out, /reviewed fallback list/);
 });
 
-test("the console's Doctor panel: nothing published, an unreadable read, and a capped index each say what they are", () => {
-  assert.match(render(fleetDoctor, snapshot({ hosts: [], more: 0 })), /No host has published doctor results yet\. Each worker runs doctor a minute after it starts/);
-  assert.match(render(fleetDoctor, snapshot({ unreachable: "timeout" })), /The published doctor results could not be read\./);
-  assert.match(render(fleetDoctor, snapshot(null)), /could not be read/, "a snapshot from a reader without the field");
-  assert.match(render(fleetDoctor, snapshot({ hosts: [], more: 3 })), /3 more hosts published results/);
+test("a machine's Doctor card: an unreadable read, and a list past its cap, each say what they are", () => {
+  for (const doctor of [{ unreachable: "timeout" }]) assert.match(onHost("mini1", snapshot(doctor)), /doctor results could not be read/);
   const many = { ...ROWS[0], checks: Array.from({ length: 12 }, (_, i) => ({ id: `env.${i + 1}`, level: "warn", label: `w${i}` })), more: 5 };
-  assert.match(render(fleetDoctor, snapshot({ hosts: [many], more: 0 })), /9 more not shown here/, "4 past the eight shown, plus the 5 the record did not list");
+  assert.match(onHost("mini1", snapshot({ hosts: [many], more: 0 })), /5 more checks not published/, "every one of the 12 published is drawn, and the 5 the record did not list are said");
 });
 
 test("a file that does not load quotes the newest published check about it, naming the host; without one, the old pointer", () => {

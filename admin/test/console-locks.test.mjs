@@ -12,7 +12,7 @@ import { readLocks } from "../src/read-model.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
-import { FLEET_CARD_SNAPSHOT } from "./helpers/fleet-goldens.mjs";
+import { ASKING, FLEET_CARD_SNAPSHOT, PAUSE_WORDS, drawAsks } from "./helpers/fleet-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1394: the Locks page of Fleet, the read behind it (`readLocks`), an agent's copy of it, a lock's wait in the
@@ -41,11 +41,11 @@ const text = (html) => html.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").repl
 test("the page: each lock, the triggers naming it, its holder and claim, and who waits oldest first, for a viewer too", async () => {
   for (const role of ["operator", "viewer"]) {
     const page = text(await draw({ role }));
-    assert.match(page, /billing row 4 \(label\) free none 0/, role);
-    assert.match(page, /web-test-stack row 5 \(label\), row 13 \(cron\) held gh-578 on build3 , claim 31m left 2/, role);
-    assert.match(page, /Who waits .* 1 gh-580 .* 2 gh-581/, role);
+    assert.match(page, /billing row 4 \(label\) free 0/, role);
+    assert.match(page, /web-test-stack row 5 \(label\), row 13 \(cron\) held by gh-578 , on build3 2 /, role);
+    assert.match(page, /web-test-stack: who waits .* 1 gh-580 .* 2 gh-581 .* Held now web-test-stack By gh-578 On build3 .* 31m left now/, role);
     assert.match(page, /How a lock is set .*One at a time with/, role);
-    assert.match(page, /Every state .*its host stopped/, role);
+    assert.match(page, /A lock in every state .*Its machine stopped/, role);
   }
   const html = await draw();
   assert.match(html, /href="\/run\?id=gh-578"/);
@@ -56,18 +56,83 @@ test("the page: each lock, the triggers naming it, its holder and claim, and who
 test("the states: free, held, its host stopped, kept by a container not confirmed gone, a claim no worker wrote, not known", () => {
   const held = LOCKS.locks[1];
   assert.equal(lockState(LOCKS.locks[0]), "free");
-  assert.equal(lockState(held, { live: ["build3", "mini1"] }), "held");
-  assert.equal(lockState(held, { live: ["mini1"] }), "host-stopped");
-  assert.equal(lockState(held, { live: null }), "held", "a registry with no row is not judged");
-  assert.equal(lockState(held, { live: ["build3"], orphans: new Set(["build3#gh-578"]) }), "kept");
+  assert.equal(lockState(held, { beats: "yes" }), "held");
+  assert.equal(lockState(held, { beats: "no" }), "host-stopped");
+  assert.equal(lockState(held, { beats: null }), "held", "a registry with no row is not judged");
+  assert.equal(lockState(held, { beats: "unread" }), "host-unread", "a row that was not read is no machine that stopped");
+  assert.equal(lockState({ ...LOCKS.locks[0], claimUnread: true }), "unread", "a claim that was not read is not free");
+  assert.equal(lockState(held, { beats: "yes", orphans: new Set(["build3#gh-578"]) }), "kept");
   assert.equal(lockState({ ...held, holder: null, holderOdd: true }), "odd");
   assert.equal(lockState(held, { unreachable: true }), "unknown");
+});
+
+test("whether the holder's machine stopped is said only where its row was asked for and is not there", async () => {
+  const of = async (change) => {
+    const snap = FLEET_CARD_SNAPSHOT();
+    change(snap);
+    return text(await draw({ snap }));
+  };
+  const others = (s) => s.hostBudgets.filter((h) => h.name !== "build3");
+  const stopped = /its machine stopped/;
+  const unknown = /whether its machine still runs is not known: its row was not read/;
+  const cases = [
+    ["its row is there", () => {}, null],
+    ["a whole read has no row of it", (s) => { s.hostBudgets = others(s); }, stopped],
+    ["the registry could not be read", (s) => { s.hostBudgets = others(s); s.queue.fleetDegraded = "registry unreadable"; }, unknown],
+    ["its row stands as it was last read", (s) => { s.queue.fleetDegraded = "registry unreadable"; }, unknown],
+    ["its row alone was not read", (s) => { s.hostBudgets = s.hostBudgets.map((h) => (h.name === "build3" ? { ...h, notRead: true } : h)); s.queue.fleetDegraded = "WRONGTYPE"; s.queue.registryReadInPart = true; }, unknown],
+    ["another row was not read, and its own was", (s) => { s.hostBudgets = s.hostBudgets.map((h) => (h.name === "build3" ? h : { ...h, notRead: true })); s.queue.fleetDegraded = "WRONGTYPE"; s.queue.registryReadInPart = true; }, null],
+  ];
+  for (const [name, change, says] of cases) {
+    const page = (await of(change)).split("A lock in every state")[0];
+    for (const words of [stopped, unknown]) assert.equal(words.test(page), words === says, `${name}: ${words}`);
+  }
+});
+
+test("a claim, a count or a line that was not read is said as that, never as free or as nobody", async () => {
+  const [billing, stack] = LOCKS.locks;
+  const none = { ...stack, holder: null, claimLeftMs: null, waiting: 0, line: [] };
+  const page = async (...locks) => text(await draw({ locks: { ...LOCKS, locks } })).split("How a lock is set")[0];
+  const claim = await page(billing, { ...none, claimUnread: true });
+  assert.match(claim, /Who holds web-test-stack could not be read\./);
+  assert.doesNotMatch(claim, /No job holds a lock/);
+  const line = await page(billing, { ...none, waiting: null });
+  assert.match(line, /web-test-stack .* not read .*Who waits for web-test-stack could not be read\./);
+  assert.doesNotMatch(line, /No job waits for/);
+  const held = await page(billing, { ...stack, waiting: null, line: [] });
+  assert.match(held, /web-test-stack: who waits .*Who waits for it could not be read\./);
+  assert.doesNotMatch(held, /No job waits for/);
+  assert.match(await page(billing, none), /No job waits for a lock\. .*No job holds a lock\./, "read, and nobody");
+});
+
+test("what frees a held lock now is told to who has the button: a viewer reads that an operator can", async () => {
+  assert.match(text(await draw()), /Cancel the holder to free the lock now/);
+  const viewer = text(await draw({ role: "viewer" }));
+  assert.doesNotMatch(viewer, /Cancel the holder to free/);
+  assert.match(viewer, /the lock is free\. An operator can cancel the holder/);
+});
+
+test("a lock whose job waits for an answer: which question, since when, until when, and Free it now with its preview; a lock given back is free", async () => {
+  const of = async (role, words) => String(await drawAsks("locks", { role, words }));
+  const heldNow = (html) => /<section id="p-wlk-held"[^]*?<\/section>/.exec(html)[0];
+  const operator = heldNow(await of("operator"));
+  assert.match(text(operator), /Held now, while its job waits for you .*By gh-c41f .*On mini1 .*Waits for your answer Keep the old &lt;b&gt;webhook&lt;\/b&gt; while .*Asked .*6m ago .*Until .* at most, in 9m/);
+  assert.match(operator, /href="\/tasks\/github%3Aacme%2Fweb%2312">Keep the old/, "the way to the question, on its task");
+  assert.match(operator, /<form[^>]*data-action="question-free"[^]*?Free it now/);
+  const viewer = heldNow(await of("viewer"));
+  assert.match(text(viewer), /while its job waits for an answer .*Until .* at most/);
+  assert.doesNotMatch(viewer, /data-action|webhook/);
+  // Its worker's word names no lock any more: it was given back, so the page draws no question at the lock.
+  const words = PAUSE_WORDS();
+  words[ASKING] = { ...words[ASKING], state: "paused", lock: null };
+  assert.doesNotMatch(text(heldNow(await of("operator", words))), /while its job waits/);
+  assert.match(text(heldNow(await of("operator", null))), /could not be read, so until when is not known/, "a word that was not read is said");
 });
 
 test("the page says what it could not read, and a file that names no lock says how one is set", async () => {
   assert.match(text(await draw({ locks: { ...LOCKS, unreachable: true } })), /Valkey did not answer .* none starts on a guess/);
   assert.match(text(await draw({ locks: { locks: [], unread: true, unreachable: false } })), /The triggers file could not be read/);
-  assert.match(text(await draw({ locks: { locks: [], unread: false, unreachable: false } })), /No trigger names a lock\. One at a time with/);
+  assert.match(text(await draw({ locks: { locks: [], unread: false, unreachable: false } })), /No automation names a lock\. One at a time with/);
   assert.match(text(await draw({ locks: null })), /The locks were not read for this page/);
 });
 
@@ -158,6 +223,26 @@ test("issue #1567: how long a sandbox waits is a person's, 1 to 24 hours beside 
 });
 
 const url = process.env.VALKEY_TEST_URL;
+test("the read: a claim, a count or a line Valkey answers with an error is not read, never free and never nobody", { skip: url ? false : "VALKEY_TEST_URL not set" }, async () => {
+  const { makeRedisClient } = await import("@edgehero/pi-dispatch/connection");
+  const redis = makeRedisClient(url);
+  const triggersPath = join(tempDir("pd-1361-locks-"), "triggers.json");
+  const names = ["a-claim", "b-line", "c-free"].map((n) => `${n}-${Date.now().toString(36)}`);
+  writeFileSync(triggersPath, JSON.stringify({ version: 19, triggers: [{ on: { type: "label", any: ["pi:x"] }, run: { kind: "github", flow: "x", locks: names } }] }));
+  try {
+    await redis.hset(lockClaimKey(names[0]), "not", "a claim");
+    await redis.set(lockQueueKey(names[1]), "not a line");
+    const { locks, unreachable } = await readLocks(redis, { triggersPath });
+    assert.equal(unreachable, false);
+    assert.deepEqual(locks.map((l) => [l.claimUnread, l.holder, l.holderOdd, l.waiting, l.line, lockState(l)]), [[true, null, false, 0, [], "unread"], [undefined, null, false, null, [], "free"], [undefined, null, false, 0, [], "free"]]);
+    const agent = agentReadProjection({ locks, unread: false, unreachable }, "locks");
+    assert.deepEqual(agent.locks.map((l) => l.claimUnread), [true, undefined, undefined], "an agent reads it too");
+  } finally {
+    await redis.del(lockClaimKey(names[0]), lockQueueKey(names[1]));
+    await redis.quit().catch(() => {});
+  }
+});
+
 test("the read: the file's locks, each claim, its time left and its line with when each first met it", { skip: url ? false : "VALKEY_TEST_URL not set" }, async () => {
   const { makeRedisClient } = await import("@edgehero/pi-dispatch/connection");
   const redis = makeRedisClient(url);

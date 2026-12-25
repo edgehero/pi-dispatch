@@ -14,7 +14,7 @@ import { readProjectView } from "../../src/project-view.mjs";
 import { projectsRead, readTaskTriggers, taskPlaces } from "../../src/new-task-view.mjs";
 import { readModelsView } from "../../src/models-view.mjs";
 import { planTriggerFire } from "../../src/trigger-fire.mjs";
-import { configLocationsOf, createFleetReader, readCapacity, readProjects, readSubscriptions, readSettingsView, readTriggerEditor, scanRunRecords, WIDE_RUNS_CUT_TEXT } from "../../src/read-model.mjs";
+import { configLocationsOf, createFleetReader, readCapacity, readDeliveredByName, readModelDelivery, readProjects, readSubscriptions, readSettingsView, readTriggerEditor, scanRunRecords, WIDE_RUNS_CUT_TEXT } from "../../src/read-model.mjs";
 import { makeSandboxService } from "../../src/sandbox-data.mjs";
 import { triggerListOf } from "../../src/trigger-list.mjs";
 import { answeredWith, downQueue, downRedis, keyedRedis, quietQueue, registryKeys } from "./fleet-reader-fakes.mjs";
@@ -75,6 +75,8 @@ export function consoleOn({ redis, queue = quietQueue(), records = [], logs = "f
     sandboxes: makeSandboxService({ ...services, deploymentDir: dir, fleet }),
     // Issue #1360: Zero touch's groups beside the runs, as `cli.mjs` wires the service.
     zeroTouch: (query) => makeZeroTouchService({ ...services, queueFn: queue, parseConnectionFn: () => ({}) }).read(query),
+    // Issue #1308: what the runs delivered beside them, by the console's own reader (its URL is parsed and never dialled).
+    outcomes: async ({ days, filters = {}, within } = {}) => readDeliveredByName({ url: "redis://127.0.0.1:1", env, now, redisFn: () => redis, windowDays: days, filters, triggersPath: paths.triggersPath, ...(within ? { timeoutMs: within(2_500) } : {}) }),
     hostLoads: () => readHostLoadsView(redis, { now }),
     // Issue #1358: New task's places, from this folder's projects and triggers files.
     newTask: async (query) => taskPlaces({ projects: projectsRead(readProjects({ projectsPath: paths.projectsFile })), triggers: readTaskTriggers({ path: paths.triggersPath, fs: { readFileSync } }), query }),
@@ -85,7 +87,9 @@ export function consoleOn({ redis, queue = quietQueue(), records = [], logs = "f
     selfHost: () => "build3",
     setupGranted: () => false,
     watch: fleet.watch,
-    modelsView: (snapshot, { within } = {}) => readModelsView({ paths, env, deploymentDir: dir, now: now(), snapshot, fleet, redis, within }),
+    modelsView: (snapshot, { within, comparisonDays = null } = {}) => readModelsView({ paths, env, deploymentDir: dir, now: now(), snapshot, fleet, redis, within, comparisonDays,
+      // The comparison dials a client of its own, which here would wait out a deadline on every page.
+      reads: { delivery: (io) => readModelDelivery({ ...io, redisFn: () => redis }) } }),
     triggerEditor: () => readTriggerEditor({ paths, env, deploymentDir: dir }),
     // Fire now's check, as `cli.mjs` wires it: the real planner over the real triggers file and the queue this console
     // is on, which here knows a schedule for every cron id (`getJobScheduler`) unless the queue itself says otherwise.
@@ -136,27 +140,23 @@ export const UNREAD_WORDS = [/could not be read/, /could not read\b/, /cannot be
  * grows only where a person reads the addition.
  */
 export const NOT_THE_PILLS = [
-  [/The host's capacity history could not be read\./g, "read once when the page is drawn and never by the stream, as its card says"],
+  [/The machine's history could not be read\./g, "read once when the page is drawn and never by the stream, as its card says"],
   [/logs dir unreadable \([A-Z_-]+\)/g, "the capacity report's own note on this host's run files, read with that card once when the page is drawn"],
   [/Its list of running jobs could not be read/g, "what a host published about itself, which no read of the console's changes"],
-  [/The runtime's CPU reserve could not be read\./g, "what a host published about itself"],
   [/The \d+ files? this run kept could not be read (?:here|on [A-Za-z0-9._-]+)\./g, "a store of a run's kept files, this host's or (issue #942) the one of the host that kept them, which it could not read: no read of the console's own"],
   [/\(its data could not be read\)/g, "one job's data in an action's preview, which the preview read and says"],
   [/The console could not read the deployment's data; this is the page as it was last seen\./g, "the live stream's own banner, in every page and hidden until the stream says a read failed"],
-  [/The retained workspace list is unreadable or was not published by this worker\./g, "what a host published about itself"],
-  [/(?:Memory|CPU): budget not known yet or unreadable\./g, "what a host published about itself"],
   [/[A-Za-z0-9._-]+ ?: publication unreadable\. What it keeps is not known\./g, "what a host published about itself: its own sandbox inventory"],
-  [/Its doctor result cannot be read|Its published result cannot be read \(a worker of another version may have written it\)\./g, "what a host published about itself: a doctor result this console's reader refuses"],
-  [/The host's running-job list is unreadable\./g, "what a host published about itself: its list of running jobs"],
-  [/CPU reserve [^.]{0,60}?: unreadable/g, "what a host published about itself: its runtime's CPU reserve"],
+  [/Its doctor result cannot be read|Doctor's result cannot be read|Its published result cannot be read \(a worker of another version may have written it\)\./g, "what a host published about itself: a doctor result this console's reader refuses"],
   [/Published doctor observations are incomplete or stale\./g, "what the hosts published: a doctor run that does not cover a step, or is old"],
   [/\b(?!rows\b)[\w.@-]+ did not answer in time/g, "a run's own record: an MCP server of the job that did not answer the job; or (issue #942) the host that keeps a run's files, which did not answer its request for them"],
-  [/Result unreadable|CPU budget unreadable|running jobs unreadable/g, "the labels of the three sentences above, on a host's row"],
+  [/running jobs unreadable/g, "the label of the list of running jobs a host published, on its row"],
   [/The registered shell list is incomplete: at least \d+ more(?: and \d+ unreadable registrations?)?\./g, "a list that was read and is full, or holds a registration that does not parse: not a read that failed"],
   [/\bgrant(?:-folder)?-unreadable\b/g, "a resident's egress check's closed word (issue #1152), on its card, its page and its audit row: the proxy's grant helper did not confirm its grant, or its worker could not list its grant folder, not a read of the console's"],
   [/\b[Tt]his run's request could not be read\b/g, "a run's own fact (issue #1405): its worker could not read the request it handed over, so the files it kept are an operator's"],
   [/The queue was not read\. Nothing was queued: try again\./g, "one of the reasons a question cannot be answered here (issue #1357), listed on a page whose own reason is another"],
   [/\bunreadable, line \d+\b|\b[\w-]+: steps unreadable\b/g, "the steps a skill declares (issue #1355), by the line of its file that is at fault, or the skill whose card says the line: the page read what the run recorded of it, or what a machine read of the file"],
+  [/What the runs delivered could not be read on this load\b/g, "what the last 7 days delivered beside the runs (issue #1308), read once when the page is drawn and never by the stream, as its words say"],
   [/The question groups could not be read on this load\b/g, "Zero touch's groups beside the runs (issue #1360), read once when the page is drawn and never by the stream, as its words say"],
   [/Part of the history or of the groups could not be read, so each count is at least the number shown\./g, "the same groups, read once when the page is drawn: the runs list has its own sentence for the history it could not read"],
   [/\b[Tt]he worker could not read (?:how much of its subscription's plan is used|its plan's usage)\b|\bon a subscription whose usage the worker could not read\b/g, "why a job waits (issue #1593): its worker asked the plan's provider and got no usable answer, not a read of the console's"],
@@ -167,7 +167,7 @@ export const saysUnread = (words) => { const left = NOT_THE_PILLS.reduce((rest, 
 export const unreadWordsIn = (words) => { const left = NOT_THE_PILLS.reduce((rest, [sentence]) => rest.replace(sentence, " "), words); return UNREAD_WORDS.map((phrase) => left.match(new RegExp(`[^.]{0,80}(?:${phrase.source})[^.]{0,60}`))?.[0]).find(Boolean) ?? null; };
 /**
  * Whether a page says anywhere what it lacks, in any of the words the panels have for it. Not in a sentence that is
- * never the pill's (`NOT_THE_PILLS`): a host's page always says its capacity history is read once, which is no word
+ * never the pill's (`NOT_THE_PILLS`): a machine's page says of its history alone that it is read once, which is no word
  * of what a read that failed left out, and it stood in for one on every host's page.
  */
 export const saysWhatIsMissing = (words) => { const left = NOT_THE_PILLS.reduce((rest, [sentence]) => rest.replace(sentence, " "), words); return /could not be read|was read in part|not read this time|could not be counted|cannot be told|not known|could be found|may be missing|more may be registered|Not read, so not in|(?:was|were) not asked|answered this page's read with|failed while it read/.test(left); };
@@ -222,8 +222,9 @@ export const healthy = (keys = {}, opts = {}) => ({
   async xrange() { return []; },
   async xrevrange() { return []; },
   async zrangebyscore() { return []; },
-  // The touch index's read (`touch-state.mjs`): an index that holds nothing. Any other script answers as it did.
-  async eval(_script, _count, key) { return key === TOUCH_META ? [[], []] : [0]; },
+  // The touch index's read (`touch-state.mjs`) and the outcomes' (`outcome-store.mjs`): an index that holds nothing. Any other
+  // script answers as it did.
+  async eval(_script, _count, key) { return key === TOUCH_META ? [[], []] : key === "outcome:index" ? [[], 0, []] : [0]; },
 });
 /**
  * That Valkey on a fleet whose run mirror is on and holds `records`: the index, read by score from the newest as the

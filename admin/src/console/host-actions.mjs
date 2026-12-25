@@ -41,7 +41,8 @@ import { BACKUP_ID_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { SETUP_REASON_WORDS } from "../setup-actions.mjs";
 import { backupLines, restoreLines } from "./backup-words.mjs";
 import { ageText } from "./panels/common.mjs";
-import { plural } from "./confirm-view.mjs";
+import { plural } from "../words.mjs";
+import { pausedCloseOf } from "./paused-close.mjs";
 
 export const HOST_ACTION_NAMES = Object.freeze(["host-doctor", "host-restart", "receiver-restart", "egress-start", "host-leftover-remove", "host-import-pi", "host-upgrade", "host-pi-update", "host-canary", "host-backup", "host-restore"]);
 const OP_OF = Object.freeze({ "host-doctor": "doctor", "host-restart": "worker-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "leftover-remove", "host-import-pi": "import-pi", "host-upgrade": "upgrade", "host-pi-update": "pi-update", "host-canary": "canary", "host-backup": "backup", "host-restore": "restore" });
@@ -62,26 +63,26 @@ const MANAGER_WORDS = Object.freeze({ systemd: "its systemd user service", launc
  * What a refusal says, by its closed reason (the setup child's words where it has them). `host` and `version` fill the
  * host request's own: a page never names a command here, only what happened and what to do in the console.
  */
-export function hostReasonWords(reason, { host = "the host", version = null, op = null } = {}) {
+export function hostReasonWords(reason, { host = "the machine", version = null, op = null } = {}) {
   const own = {
     "host-takes-no-requests": `${host}'s worker${version ? ` (version ${version})` : ""} takes no requests from the console: it is from before them, or its own settings turn them off. Nothing was asked.`,
     "host-not-live": `No worker on ${host} is running now, so nothing there can answer. Nothing was asked.`,
     "registry-unread": `${host}'s registry row could not be read just now, so whether its worker can answer is not known. Nothing was asked; try again.`,
     "host-did-not-answer": `${host}'s worker did not answer in time. Nothing was changed by this preview; the request expires on its own in two minutes.`,
     expired: `The request waited too long before ${host}'s worker took it, so it did nothing. Preview it again.`,
-    "wrong-host": `The request reached another host's worker, which did nothing. Preview it again.`,
+    "wrong-host": `The request reached another machine's worker, which did nothing. Preview it again.`,
     // Issue #1293 (PR 6c): an upgrade waits on an import, a pi update or a canary, each of which it would cut off; so does
     // a backup or a restore (PR 11), which stops the worker that runs it.
     running: op === "backup" || op === "restore" ? `An import of ${host}'s pi setup, an update of its pi or a model canary is running there, and a ${op} stops the worker that runs it, so nothing was asked. Preview it again once it is done.` : op === "upgrade" ? `An import of ${host}'s pi setup, an update of its pi or a model canary is running there, and an upgrade would replace the code it runs or end it with its restart, so nothing was asked. Preview it again once it is done.` : `A doctor run is already going on ${host}, so none was started; its result shows here when it publishes.`,
     restarting: `${host}'s worker is already restarting, so no second restart was asked.`,
-    "not-managed": `No service manager runs ${host}'s worker, so nothing would start it again after it stops. Install it as a service on that host first; nothing was changed.`,
+    "not-managed": `No service manager runs ${host}'s worker, so nothing would start it again after it stops. Install it as a service on that machine first; nothing was changed.`,
     "requests-full": `${host} already has 32 requests waiting. Wait for them to finish, then preview again.`,
     "plan-stale": `${host} changed since the preview, so nothing was done. Preview it again.`,
     "missing-service": `No receiver service is installed on ${host}, so there is none to restart.`,
     "missing-receiver": `The receiver package is not installed beside ${host}'s worker, so there is no receiver to restart.`,
     "already-running": `The egress proxy on ${host} is already running.`,
     "egress-off": `${host} runs no egress policy, so it has no proxy to start.`,
-    "unsafe-proxy": `${host}'s egress proxy is not set up the way its worker can start it safely: its files are missing or writable by another account, or another proxy holds its name. Nothing was started. Setting the proxy up the first time is done on the host.`,
+    "unsafe-proxy": `${host}'s egress proxy is not set up the way its worker can start it safely: its files are missing or writable by another account, or another proxy holds its name. Nothing was started. Setting the proxy up the first time is done on the machine.`,
     "proxy-refresh-required": `${host}'s egress proxy files are older than its worker and need writing again before it starts. Nothing was started.`,
     unavailable: `${host}'s worker could not make this plan just now. Nothing was changed; try again.`,
     "invalid-request": "The request did not hold to the host request contract, so nothing was asked.",
@@ -96,15 +97,15 @@ export function hostReasonWords(reason, { host = "the host", version = null, op 
     "no-lockfile": `${host}'s deployment folder keeps no package-lock.json, or its npm is set to write none, so what npm would install cannot be checked against this preview before anything is installed. Nothing was changed.`,
     "npm-unavailable": `No npm of this account's alone sits beside the node that runs ${host}'s worker, so the console cannot upgrade it. Nothing was changed.`,
     unsupported: `${host}'s worker cannot do this operation on its platform. Nothing was changed.`,
-    "leftover-gone": `${host}'s runtime lists no such leftover now, so there is nothing to remove: it is gone already, or the host budget gave its room back.`,
+    "leftover-gone": `${host}'s runtime lists no such leftover now, so there is nothing to remove: it is gone already, or the machine budget gave its room back.`,
     "leftover-held": `A job running on ${host} holds that container now, so it is not a leftover and was not removed.`,
     "no-pi-setup": `${host} has no pi setup of its own to import (its worker's account has no pi folder). Nothing was asked.`,
-    "pi-literal-secret": `${host}'s pi setup keeps a key written into its models.json, and the import never copies a key into the overlay every job mounts. Move the key out of models.json on that host first; nothing was imported.`,
+    "pi-literal-secret": `${host}'s pi setup keeps a key written into its models.json, and the import never copies a key into the overlay every job mounts. Move the key out of models.json on that machine first; nothing was imported.`,
     "no-overlay-dir": `${host} names no global pi overlay folder, so an import there would stage nothing any job loads. Nothing was asked.`,
     "no-own-pi": `${host}'s worker account has no pi of its own on its path, so there is no pi there for this to update. Jobs run the pi of their image, and pi-dispatch's own copy moves with a pi-dispatch release. Nothing was asked.`,
-    "canary-venue": `${host} cannot run a canary: a canary runs on the local Docker venue alone, as an account that is not root, in a deployment with no envelope, scoped limits, pause windows, host budget or declared endpoints. Nothing was asked.`,
+    "canary-venue": `${host} cannot run a canary: a canary runs on the local Docker venue alone, as an account that is not root, in a deployment with no envelope, scoped limits, pause windows, machine budget or declared endpoints. Nothing was asked.`,
     "canary-model": `A canary tries a pinned first-party chat model of Anthropic or OpenAI only, reached at that provider's own address; this candidate is not one. Nothing was asked.`,
-    "canary-no-sources": `${host} kept no completed run of this flow under this role in the last seven days, so a canary there has nothing to replay. Choose the host that ran them, or run the flow with workspaces kept first. Nothing was asked.`,
+    "canary-no-sources": `${host} kept no completed run of this flow under this role in the last seven days, so a canary there has nothing to replay. Choose the machine that ran them, or run the flow with workspaces kept first. Nothing was asked.`,
     "canary-busy": `Another canary holds the deployment's lease now, so a second would wait for nothing. Run this one once it has finished. Nothing was asked.`,
     "setup-busy": `${host}'s deployment is busy with an upgrade or a setup step, so nothing was started beside it. Try again when it has finished.`,
     // The PR 11 lab: the lock's holder is gone, which no request removes (a backup's own run aside: its worker does).
@@ -116,15 +117,15 @@ export function hostReasonWords(reason, { host = "the host", version = null, op 
     "setup-lock-stale": `${host}'s deployment setup lock is held by a process that is gone, so nothing was started: no upgrade or setup step runs there now. Remove the file .pi-dispatch-setup.lock from its deployment folder on ${host}, then try again.`,
     // Issue #1322 (PR 11): a backup's and a restore's own, the command's check's included.
     "no-backup-dir": `${host} names no folder for its backups (PI_BACKUP_DIR), so there is nowhere to write one. Set it on the Backup card of the console on ${host}, then preview again. Nothing was asked.`,
-    "no-detached-run": `${host} has no service manager that can keep a backup running while its worker is stopped (no systemd-run there, or Windows), so the console starts none there. Nothing was asked; the command below runs it on the host.`,
+    "no-detached-run": `${host} has no service manager that can keep a backup running while its worker is stopped (no systemd-run there, or Windows), so the console starts none there. Nothing was asked; the command below runs it on the machine.`,
     "backup-running": `A backup or a restore is running on ${host} now, so nothing else is started there until it ends. Its Backup card says how it ended once its worker is back.`,
     "backup-unknown": `${host} lists no backup of that id now, so nothing was restored. Reload the page to see its list.`,
     "backup-newer": `A newer pi-dispatch wrote that backup: upgrade ${host} to its release first, then restore. Nothing was changed.`,
     "backup-unreadable": `That backup's manifest could not be read, or names a file outside its folder, so this release does not restore it. Nothing was changed.`,
     "checksum-mismatch": `A file of that backup no longer matches its manifest: it was changed or cut short since it was written. Nothing was changed.`,
-    "valkey-absent": `That backup holds a Valkey volume, and ${host} runs no Valkey of this deployment. Restore it on the host that runs Valkey; nothing was changed.`,
+    "valkey-absent": `That backup holds a Valkey volume, and ${host} runs no Valkey of this deployment. Restore it on the machine that runs Valkey; nothing was changed.`,
     "valkey-unknown": `Whether ${host} runs this deployment's Valkey could not be told just now. Nothing was changed; try again.`,
-    "writer-system-unit": `A writer on ${host} runs as a system service, which a backup never stops: stop it on the host first. Nothing was changed.`,
+    "writer-system-unit": `A writer on ${host} runs as a system service, which a backup never stops: stop it on the machine first. Nothing was changed.`,
     "writer-unknown": `Whether a writer on ${host} runs could not be read from its service manager just now. Nothing was changed; try again.`,
     "folder-in-store": `${host}'s folder for backups lies inside a folder a backup copies, or holds one, so a backup would copy itself. Choose another folder for PI_BACKUP_DIR. Nothing was changed.`,
     // The security review of PR 11.
@@ -151,7 +152,7 @@ export function hostReasonWords(reason, { host = "the host", version = null, op 
  */
 function refusalOf(reason, words, status) {
   if (reason !== "setup-lock-stale") return { refusal: words, status };
-  return { refusal: words, status, refusalHtml: html`<p>${words}</p>${fallback([["rm", ".pi-dispatch-setup.lock"]], { host: "In the deployment folder on that host." })}` };
+  return { refusal: words, status, refusalHtml: html`<p>${words}</p>${fallback([["rm", ".pi-dispatch-setup.lock"]], { host: "In the deployment folder on that machine." })}` };
 }
 
 /** The body's host and the operation's input, or a refusal. */
@@ -215,8 +216,8 @@ export function planLines(name, host, plan, now = Date.now()) {
   if (name === "host-doctor") {
     return [
       `Run doctor on ${host} now`,
-      `${host}'s worker runs the full doctor there, as its own scheduled run does, and stops it at ${plan.boundSec} seconds if it has not finished. Doctor changes nothing on the host; its result replaces the one this page shows.`,
-      plan.lastAt === null ? "No doctor result is published for it yet." : `Its last result was published ${ageText(Math.max(0, now - plan.lastAt))} ago${plan.lastByWorker === true ? ", by the worker" : plan.lastByWorker === false ? ", from a run on the host" : ""}.`,
+      `${host}'s worker runs the full doctor there, as its own scheduled run does, and stops it at ${plan.boundSec} seconds if it has not finished. Doctor changes nothing on the machine; its result replaces the one this page shows.`,
+      plan.lastAt === null ? "No doctor result is published for it yet." : `Its last result was published ${ageText(Math.max(0, now - plan.lastAt))} ago${plan.lastByWorker === true ? ", by the worker" : plan.lastByWorker === false ? ", from a run on the machine" : ""}.`,
       ...(plan.running ? ["A doctor run is going there now: confirming starts no second one."] : []),
       plan.everyHours > 0 ? `It also runs every ${plural(plan.everyHours, "hour")} on its own.` : "It runs no schedule of its own.",
     ];
@@ -235,7 +236,7 @@ export function planLines(name, host, plan, now = Date.now()) {
         ];
     return [
       ...lines,
-      `Only this worker stops taking jobs: the shared queue is not paused, so other hosts go on taking them.`,
+      `Only this worker stops taking jobs: the shared queue is not paused, so other machines go on taking them.`,
       `It then exits ${plan.exitCode}, and ${by} starts it again; this page sees it back when its start time changes.`,
       "A restart cannot be taken back, and money already spent stays spent.",
     ];
@@ -254,7 +255,7 @@ export function planLines(name, host, plan, now = Date.now()) {
   const extra = plan.effects.includes("write-stack-files") ? ["It also writes the runtime's stack files the proxy is started from."] : [];
   return [
     `Start the egress proxy on ${host}`,
-    `${host}'s worker starts its stopped proxy (${plan.engine}) after checking it is this deployment's and local to the host. Jobs behind the egress policy can reach their providers again.`,
+    `${host}'s worker starts its stopped proxy (${plan.engine}) after checking it is this deployment's and local to the machine. Jobs behind the egress policy can reach their providers again.`,
     ...extra,
   ];
 }
@@ -269,7 +270,7 @@ function leftoverLines(host, plan) {
   return [
     plan.scope === "one" ? `Remove the leftover ${rows[0]?.name ?? "container"} on ${host}` : `Remove ${plural(rows.length, "leftover job container")} on ${host}`,
     `${host}'s runtime lists ${rows.length === 1 ? "it" : "them"} in this deployment's job namespace, and no job running there holds ${rows.length === 1 ? "it" : "any of them"}: ${leftoverList(rows)}.`,
-    `${host}'s worker removes exactly ${rows.length === 1 ? "this one" : "these"} by name, asking again right before each whether a job took it since; whatever still runs inside is stopped. The host budget gives the room back within seconds of each one going.`,
+    `${host}'s worker removes exactly ${rows.length === 1 ? "this one" : "these"} by name, asking again right before each whether a job took it since; whatever still runs inside is stopped. The machine budget gives the room back within seconds of each one going.`,
     ...(plan.held > 0 ? [`${plural(plan.held, "container")} a running job holds ${plan.held === 1 ? "is" : "are"} left alone.`] : []),
     ...(plan.more > 0 ? [`${plural(plan.more, "more leftover")} ${plan.more === 1 ? "waits" : "wait"} for another Remove all: one request removes at most 32.`] : []),
     ...(plan.unread.length > 0 ? [`The runtime of ${plan.unread.map(venueText).join(" and ")} could not be listed, so a leftover there is not in this list.`] : []),
@@ -285,12 +286,12 @@ function importLines(host, plan) {
   const packages = plan.packages.length + plan.packagesMore;
   return [
     `Import pi packages on ${host}`,
-    `${host}'s worker copies the credential-free part of its own pi setup into the overlay every job there mounts, and stages its pi packages from npm, as the import does on the host. It stops the import at ${plural(Math.round(plan.boundSec / 60), "minute")} if it has not finished.`,
+    `${host}'s worker copies the credential-free part of its own pi setup into the overlay every job there mounts, and stages its pi packages from npm, as the import does on the machine. It stops the import at ${plural(Math.round(plan.boundSec / 60), "minute")} if it has not finished.`,
     copies.length > 0 ? `It copies ${copies.join(", ")}.` : "It finds no models, skills, persona or MCP servers to copy.",
     ...(extensions > 0 ? [`Extensions that load in every job from now on: ${names(plan.extensions, plan.extensionsMore)}. Their code runs against each job's input; vet each one.`] : []),
-    ...(packages > 0 ? [`Packages staged at the version the host runs, loaded in every job but those whose trigger turns packages off: ${names(plan.packages, plan.packagesMore)}.`] : []),
+    ...(packages > 0 ? [`Packages staged at the version the machine runs, loaded in every job but those whose trigger turns packages off: ${names(plan.packages, plan.packagesMore)}.`] : []),
     ...(plan.blocked > 0 ? [`${plural(plan.blocked, "admin extension")} ${plan.blocked === 1 ? "is" : "are"} never copied: it could start paid jobs from inside one.`] : []),
-    ...(plan.disabled > 0 ? [`${plural(plan.disabled, "extension")} turned off in the host's pi settings ${plan.disabled === 1 ? "stays" : "stay"} behind.`] : []),
+    ...(plan.disabled > 0 ? [`${plural(plan.disabled, "extension")} turned off in the machine's pi settings ${plan.disabled === 1 ? "stays" : "stay"} behind.`] : []),
     "Its sign-ins, settings and sessions are never copied.",
     ...(plan.running ? ["An import is going there now: confirming starts no second one."] : []),
   ];
@@ -359,7 +360,7 @@ export function upgradeLines(host, plan, { to, consoleVersion = null, hosts = nu
   const others = Array.isArray(hosts) ? hosts.filter((h) => h?.name !== host && isRelease(h?.version) && h.version !== to) : [];
   if (others.length > 0) {
     const shown = others.slice(0, 5).map((h) => `${h.name} (${h.version})`).join(", ");
-    lines.push(`Other hosts run other releases: ${shown}${others.length > 5 ? ` and ${others.length - 5} more` : ""}. Until each moves, a worker older than ${to} defers what only ${to} writes, and doctor says the versions differ.`);
+    lines.push(`Other machines run other releases: ${shown}${others.length > 5 ? ` and ${others.length - 5} more` : ""}. Until each moves, a worker older than ${to} defers what only ${to} writes, and doctor says the versions differ.`);
   }
   lines.push(plan.receiver === "restart" ? `Its receiver moves with it. A receiver elsewhere that stays older drops the run fields it does not know, and an upgraded worker refuses such a job before it spends (trigger-skew).` : `A receiver that stays older than the workers drops the run fields it does not know, and an upgraded worker refuses such a job before it spends (trigger-skew): move the receivers in the same window.`);
   lines.push("The job image is not part of this: the release's image goes first, since a newer worker settles a capped job on an older image at the floor (an overcharge, never an undercharge).");
@@ -369,6 +370,11 @@ export function upgradeLines(host, plan, { to, consoleVersion = null, hosts = nu
   lines.push(plan.undo ? "Undo is not offered for this: upgrading again is the way forward." : `Undo puts back exactly the versions this replaces (${plan.packages.find((p) => p.name === WORKER_PACKAGE)?.from}). Money already spent stays spent.`);
   return lines;
 }
+
+/** `more` after what the preview says is done, which is its first four lines: before what it cannot undo. */
+const afterFacts = (lines, more) => [...lines.slice(0, 4), ...more, ...lines.slice(4)];
+/** The operations that stop the worker, and with it what waits on it for an answer. */
+const STOPS_WORKER = Object.freeze(["host-restart", "host-backup", "host-restore"]);
 
 /**
  * The upgrade's preview: the host's plan in words, refused where the host refuses, where a loose entry would make the
@@ -397,7 +403,7 @@ async function upgradePreview(req, got, ctx) {
     payload: { transport: "queue", host, op: "upgrade", input: req.input, digest: got.digest, undo: got.plan.undo, from, to },
     beforeDigest: got.digest,
     afterDigest: sha({ host, op: "upgrade", input: req.input }),
-    summary: upgradeLines(host, got.plan, { to, consoleVersion: facts?.consoleVersion ?? null, hosts: facts?.hosts ?? null }),
+    summary: afterFacts(upgradeLines(host, got.plan, { to, consoleVersion: facts?.consoleVersion ?? null, hosts: facts?.hosts ?? null }), await pausedCloseOf(ctx, host)),
     danger: true,
   };
 }
@@ -413,7 +419,7 @@ function piUpdateLines(host, plan, now) {
     `${host}'s worker runs pi update --all for the pi its account runs as its own${plan.installed ? `, now ${plan.installed}` : " (its version could not be read)"}: pi and every package it has installed, from the registry, as that account. It stops the update at ${plural(Math.round(plan.boundSec / 60), "minute")} if it has not finished.`,
     plan.newest === null ? "Its last look found no newest version to compare, so what it moves to is not known before it runs." : newer ? `The newest pi its last look found is ${plan.newest}${plan.checks ? `, and ${CHECK_WORDS[plan.checks] ?? CHECK_WORDS.unknown}` : ""}.` : `Its last look found ${plan.newest} newest, which it already runs; packages with a newer version are still updated.`,
     ...(plan.tested ? [`pi-dispatch is tested with pi ${plan.tested}.`] : []),
-    "No job changes: every job runs the pi of its image, never this one, so a running job ends on the pi it started with. This changes the pi that /dispatch and a chat start on this host, and what the next Import pi packages copies; jobs go on loading the staged packages until a person adopts a newer version on Updates.",
+    "No job changes: every job runs the pi of its image, never this one, so a running job ends on the pi it started with. This changes the pi that /dispatch and a chat start on this machine, and what the next Import pi packages copies; jobs go on loading the staged packages until a person adopts a newer version on Updates.",
     ...(plan.last ? [`The last update asked here ${ageText(Math.max(0, now - plan.last.at))} ago ${(PI_ENDING_WORDS[plan.last.state] ?? PI_ENDING_WORDS.failed)(plan.last)}.`] : []),
     ...(plan.running ? ["An update is going there now: confirming starts no second one."] : []),
     "An update is not taken back from this page: pi keeps no copy of the version it replaced.",
@@ -449,7 +455,7 @@ async function packageCanaryLines(ctx) {
   const rows = Array.isArray(facts?.packages) ? facts.packages.filter((p) => typeof p?.newest === "string" && p.newest !== p.version) : [];
   if (rows.length === 0) return [];
   const verdict = (p) => (p.state === "canary-completed" ? "its canary completed" : p.state === "canary-failed" ? "its canary failed" : "no canary of it has run");
-  return [`Staged packages with a newer version, which the host's own pi may move to: ${rows.slice(0, 8).map((p) => `${p.name} ${p.newest} (${verdict(p)})`).join(", ")}${rows.length > 8 ? ` and ${rows.length - 8} more` : ""}.`];
+  return [`Staged packages with a newer version, which the machine's own pi may move to: ${rows.slice(0, 8).map((p) => `${p.name} ${p.newest} (${verdict(p)})`).join(", ")}${rows.length > 8 ? ` and ${rows.length - 8} more` : ""}.`];
 }
 
 function byOf(ctx) {
@@ -489,6 +495,7 @@ export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
     const summary = name === "host-backup" ? backupLines(req.host, got.plan, { self, now: at }) : name === "host-restore" ? restoreLines(req.host, got.plan, { self, now: at }) : planLines(name, req.host, got.plan, at);
     // Issue #1293 (PR 6c): the staged packages a pi update may move, with their canaries' verdicts, before its last line.
     if (name === "host-pi-update") summary.splice(summary.length - 1, 0, ...(await packageCanaryLines(ctx)));
+    if (STOPS_WORKER.includes(name)) summary.splice(2, 0, ...(await pausedCloseOf(ctx, req.host)));
     return {
       // A canary's reserve: the cap across its replays, each holding its share (`reserveText`'s canary words).
       ...(name === "host-canary" ? { reserve: { canary: true, dollarsMicros: got.plan.capMicros, shareMicros: got.plan.shareMicros, runs: Math.min(got.plan.count, got.plan.sources) } } : {}),
@@ -517,6 +524,8 @@ export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
       return { invalid: done, ...(got.state === "partial" ? { partial: true } : {}) };
     }
     if (got?.state === "applied") return { ok: true, state: "applied", host: p.host, op: p.op };
+    // Another one, confirmed since the preview, is said as what it is, as a preview says it.
+    if (got?.reason === "running" && RUNNING_WORDS[name]) return { invalid: RUNNING_WORDS[name](p.host) };
     const words = hostReasonWords(got?.reason ?? "unavailable", { host: p.host, version: got?.version ?? null, op: p.op });
     if (got?.state === "partial" || got?.state === "unknown") return { invalid: got.reason === "host-did-not-answer" ? `${p.host}'s worker did not answer in time, so whether it acted is not known; the request expires two minutes after it was asked. Look again on its page.` : words, partial: true };
     return { invalid: words };
@@ -535,21 +544,21 @@ function leftoverOutcomes(host, rows) {
   return `On ${host}: ${rows.map((r) => `${r.name} ${OUTCOME_WORDS[r.outcome] ?? "not known"}`).join("; ")}. Look again on its page.`;
 }
 
-const upgradeUndo = (out) => (out?.payload?.undo ? "This is the way back already; upgrading again is the way forward." : `Upgrade ${out?.target ?? "the host"} back to ${out?.payload?.from ?? "the versions it replaced"}`);
-const DOCTOR_UNDO = "Doctor changes nothing on the host, so there is nothing to put back; a later run replaces its result.";
+const upgradeUndo = (out) => (out?.payload?.undo ? "This is the way back already; upgrading again is the way forward." : `Upgrade ${out?.target ?? "the machine"} back to ${out?.payload?.from ?? "the versions it replaced"}`);
+const DOCTOR_UNDO = "Doctor changes nothing on the machine, so there is nothing to put back; a later run replaces its result.";
 const RESTART_UNDO = "A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own.";
 export const HOST_WRITE_RULES = Object.freeze({
   "host-doctor": { fields: ["host"], danger: false, undo: () => DOCTOR_UNDO, inverse: () => null, confirmLabel: () => "Run doctor", done: (out) => `Started doctor on ${out.target}; its result shows here when it publishes` },
   "host-restart": { fields: ["host", "mode", "deadlineMin"], danger: false, undo: () => RESTART_UNDO, inverse: () => null, confirmLabel: (out) => (out.danger ? "Restart now" : "Restart when its jobs finish"), done: (out) => `Asked ${out.target}'s worker to restart; Fleet shows it back when its start time changes` },
   "receiver-restart": { fields: ["host"], danger: true, undo: () => "A restart cannot be taken back.", inverse: () => null, confirmLabel: () => "Restart the receiver", done: (out) => `${out.target}'s service manager restarted the receiver. Connections shows its beat once it is back; one that stops again at boot drops off the list.` },
   "host-upgrade": { fields: ["host", "version", "undo"], danger: true, undo: upgradeUndo, inverse: (out) => (out?.payload?.undo || !out?.payload?.from ? null : { action: "host-upgrade", body: { host: out.target, version: out.payload.from, undo: true } }), confirmLabel: (out) => (out?.payload?.undo ? "Put it back" : "Upgrade"), done: (out) => (out?.payload?.undo ? `Asked ${out.target}'s worker to put back ${out.payload.to}: it installs, checks, restarts its receiver and then itself once its jobs finish. Fleet shows ${out.payload.to} when it is back.` : `Asked ${out.target}'s worker to upgrade to ${out?.payload?.to}: it installs, checks, restarts its receiver and then itself once its jobs finish. Fleet shows ${out?.payload?.to} when it is back; if it does not come back, preview the upgrade again to see how it ended.`) },
-  "egress-start": { fields: ["host"], danger: false, undo: () => "Stopping the proxy is left to the host: this page cannot tell that no job still needs it.", inverse: () => null, confirmLabel: () => "Start the proxy", done: (out) => `Started the egress proxy on ${out.target}` },
-  "host-leftover-remove": { fields: ["host", "name", "all"], danger: true, undo: () => "A removed container cannot be brought back; what ran in it ended with it.", inverse: () => null, confirmLabel: (out) => (out.payload?.input?.all ? "Remove them" : "Remove it"), done: (out) => (out.payload?.input?.all ? `Removed the leftovers on ${out.target}; the host budget gives their room back within seconds` : `Removed ${out.payload?.input?.name ?? "the leftover"} on ${out.target}; the host budget gives its room back within seconds`) },
+  "egress-start": { fields: ["host"], danger: false, undo: () => "Stopping the proxy is left to the machine: this page cannot tell that no job still needs it.", inverse: () => null, confirmLabel: () => "Start the proxy", done: (out) => `Started the egress proxy on ${out.target}` },
+  "host-leftover-remove": { fields: ["host", "name", "all"], danger: true, undo: () => "A removed container cannot be brought back; what ran in it ended with it.", inverse: () => null, confirmLabel: (out) => (out.payload?.input?.all ? "Remove them" : "Remove it"), done: (out) => (out.payload?.input?.all ? `Removed the leftovers on ${out.target}; the machine budget gives their room back within seconds` : `Removed ${out.payload?.input?.name ?? "the leftover"} on ${out.target}; the machine budget gives its room back within seconds`) },
   "host-pi-update": { fields: ["host"], danger: false, undo: () => "An update is not taken back from this page: pi keeps no copy of the version it replaced.", inverse: () => null, confirmLabel: () => "Update pi", done: (out) => `Started pi update on ${out.target}; Updates shows what changed when it finishes` },
   "host-canary": { fields: ["host", "role", "model", "flow", "count", "capUsd"], danger: false, undo: () => "Money a replay spent stays spent. The role map is not changed, so there is nothing to put back.", inverse: () => null, confirmLabel: (out) => (Number.isSafeInteger(out.reserve?.dollarsMicros) ? `Run the canary for up to ${usd(out.reserve.dollarsMicros)}` : "Run the canary (reserve unknown)"), done: (out) => `Started a canary on ${out.target}; its replays show on Models as each one finishes` },
   // Issue #1322 (PR 11): a backup copies and changes nothing it copies; a restore puts a host's state back and is not
   // taken back here. Both stop the host's services while they run, so both say when the host's card shows the ending.
-  "host-backup": { fields: ["host", "jobs", "sessions"], danger: false, undo: () => "A backup changes nothing it copies, so there is nothing to put back. A backup folder is removed on the host.", inverse: () => null, confirmLabel: (out) => (out.danger ? "Back up now, interrupting the jobs" : "Back up now"), done: (out) => `Asked ${out.target}'s worker to back up. Its services stop while it copies; its Backup card says how it ended once they are back` },
+  "host-backup": { fields: ["host", "jobs", "sessions"], danger: false, undo: () => "A backup changes nothing it copies, so there is nothing to put back. A backup folder is removed on the machine.", inverse: () => null, confirmLabel: (out) => (out.danger ? "Back up now, interrupting the jobs" : "Back up now"), done: (out) => `Asked ${out.target}'s worker to back up. Its services stop while it copies; its Backup card says how it ended once they are back` },
   "host-restore": { fields: ["host", "backup", "jobs"], danger: true, undo: () => "A restore is not taken back from this page: Back up now first to keep what is there now.", inverse: () => null, confirmLabel: () => "Restore", done: (out) => `Asked ${out.target}'s worker to restore ${out.payload?.input?.backup ?? "the backup"}. Its services stop while it puts the files back; its Backup card says how it ended once they are back` },
-  "host-import-pi": { fields: ["host"], danger: false, undo: () => "The import replaces the overlay's copy each time; to change what jobs load, change the host's own pi setup and import again.", inverse: () => null, confirmLabel: () => "Import", done: (out) => `Started the import on ${out.target}; its staged packages show on Connections when it finishes` },
+  "host-import-pi": { fields: ["host"], danger: false, undo: () => "The import replaces the overlay's copy each time; to change what jobs load, change the machine's own pi setup and import again.", inverse: () => null, confirmLabel: () => "Import", done: (out) => `Started the import on ${out.target}; its staged packages show on Connections when it finishes` },
 });

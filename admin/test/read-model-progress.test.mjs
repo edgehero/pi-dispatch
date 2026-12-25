@@ -214,13 +214,13 @@ test("the fleet snapshot's active rows carry integers and a tool name only, a re
       const state = stateOf(snap, role, { now: AT });
       leaks(JSON.stringify(state), `/api/state for ${role}`);
       assert.deepEqual(state.active.find((a) => a.jobId === "gh-remote").progress.phase, { index: 0, count: 1, done: 2, total: 9 });
-      for (const page of ["overview", "fleet"]) {
+      for (const page of ["overview", "fleet", "jobs"]) {
         const panels = await pagePanels(page, { query: {}, session: { name: "x", role }, data: { page, now: AT, env: {}, snapshot: snap }, readOnly: false });
         const text = panels.map((p) => p.html).join("");
         leaks(text, `the ${page} panels for ${role}`);
-        // Since issue #737 the active table with its progress is Fleet's alone: the overview counts the running jobs in
+        // Since issue #737 the active table with its progress is Fleet's alone, on its Jobs view: the overview counts the running jobs in
         // each host's slots.
-        if (page === "fleet") assert.match(text, /turn 2, 1 step, bash running, phase 1\/1/, `the ${page} panels show the integers (a since after now shows no age)`);
+        if (page === "jobs") assert.match(text, /turn 2, 1 step, bash running, phase 1\/1/, `the ${page} panels show the integers (a since after now shows no age)`);
       }
     }
     // The single read (the run page's and the TUI's) carries the whole snapshot, names included: an operator surface's.

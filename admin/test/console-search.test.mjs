@@ -49,6 +49,21 @@ test("a task is found by its number, whole, its pull request's too, or by its re
   assert.equal(taskMatcher("a")({}), false);
 });
 
+test("the name of a machine, a venue or one of Fleet's views opens it, after a run, a project and a task of that name (#1361)", async () => {
+  const s = { ...TASKS, hostBudgets: [{ name: "Build3" }, { name: "jobs" }] };
+  const to = (words, over = {}) => resolveSearch(fleetOf({ ...s, ...over }), words, "viewer");
+  assert.deepEqual(await to("build3"), { page: "host", query: { name: "Build3" } }, "whatever the letter case, by its own name");
+  for (const [words, page, query] of [["podman", "venues", { name: "podman" }], ["openshell-bind", "venues", { name: "openshell-bind" }], ["Fleet", "fleet", {}], ["machines", "fleet", {}], ["queues", "jobs", {}], ["locks", "locks", {}], ["venues", "venues", {}]]) {
+    const got = await to(words);
+    assert.deepEqual(got, { page, query }, words);
+    assert.ok(parsePageQuery(got.page, new URLSearchParams(got.query)).query, `${words}: a query its page takes`);
+  }
+  assert.deepEqual(await to("jobs"), { page: "host", query: { name: "jobs" } }, "a machine of that name before the view");
+  assert.deepEqual(await to("jobs", { hostBudgets: [] }), { page: "jobs", query: {} });
+  assert.deepEqual(await to("podman", { projects: { projects: [{ id: "podman" }] } }), { page: "project-home", query: { id: "podman" } }, "a project before a venue");
+  for (const words of ["buil", "constructor", "local jobs"]) assert.deepEqual(await to(words), { page: "tasks", query: { view: "list", q: words } }, words);
+});
+
 test("the top line's words open the run of that id, the project of that name, the task that alone has that number, else Tasks as a list", async () => {
   const to = (words, fleet = fleetOf(), role = "viewer") => resolveSearch(fleet, words, role);
   assert.deepEqual(await to("gh-8d14"), { page: "run", query: { id: "gh-8d14" } }, "a run that runs has no record yet");

@@ -11,6 +11,9 @@ import { QUEUE_KEY, queueKey } from "@edgehero/pi-dispatch/bullmq-internals";
 import { hostChangingKey } from "@edgehero/pi-dispatch/machine-names";
 import { pauseKey, pausedRunKey } from "@edgehero/pi-dispatch/question-pause";
 import { FLEET_UPGRADE_FILE, FLEET_UPGRADE_KEY, FLEET_UPGRADE_LEASE_KEY, FLEET_UPGRADE_RERUNS_KEY, confirmedHere, makeFleetUpgradeService, newFleetUpgrade } from "../src/fleet-upgrade.mjs";
+import { hostKey, HOST_SET, makeHostRegistry } from "@edgehero/pi-dispatch/host-registry";
+import { FLEET_UPGRADE_ACTIONS } from "../src/console/fleet-upgrade-actions.mjs";
+import { hostRowsOf, readHosts } from "../src/read-model.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const BASE = process.env.VALKEY_TEST_URL;
@@ -119,4 +122,172 @@ test("a refused run is claimed once, and one that sent nothing may be tried agai
   assert.deepEqual([(await service.skewed(1_000)).runs.map((r) => r.jobId), fleet.pages.length], [["x"], 0]);
   fleet.pages = [page(1_500), page(null, true)];
   assert.equal((await service.skewed(1_000)).short, true);
+});
+
+const act = (name) => FLEET_UPGRADE_ACTIONS.find((a) => a.name === name);
+const ctxOf = (service) => ({ session: { name: "ann" }, now: () => 9_000, a: { fleetUpgrade: service, killSwitchPlanFn: () => ({}) } });
+const press = async (service, name, body = {}) => {
+  const seen = await act(name).preview(body, ctxOf(service));
+  assert.ok(seen.summary, seen.refusal);
+  assert.deepEqual(await act(name).apply({ payload: seen.payload }, ctxOf(service)), { ok: true, state: "applied" });
+  return seen.summary.join("\n");
+};
+/** Two machines that take what they are asked, each with a console of its own over one Valkey. `restarts` names each console that restarted itself. */
+function twoConsoles(names = ["a", "b"]) {
+  const m = Object.fromEntries(names.map((name) => [name, { version: "5.8.1", doctorAt: 1, console: "5.8.1" }]));
+  const fleet = { restarts: [], m, consoles: {} };
+  const queue = { paused: false };
+  const ask = async ({ host, op, phase, input }) => {
+    if (op === "image-pull") return { state: "unchanged", reason: "ready", plan: { setting: { kind: "official" } } };
+    if (phase === "plan") return { state: "planned", digest: "d".repeat(64), plan: { undo: op === "upgrade" && input.version === "5.8.1", console: fleet.noConsole !== true, receiver: "restart", last: null, stores: { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 } } };
+    if (op === "upgrade") m[host].version = input.version;
+    if (op === "doctor") m[host].doctorAt += 1;
+    return { state: "applied" };
+  };
+  for (const name of names) {
+    const dir = tempDir("pd-fleet-two-");
+    fleet.consoles[name] = () => makeFleetUpgradeService({
+      redis, dir, version: m[name].console, self: () => name, hostRequests: { askHost: ask },
+      fleet: { pause: async () => { queue.paused = true; return { results: [{ res: { ok: true } }] }; }, pauseQueue: async ({ paused }) => { queue.paused = paused; return { ok: true }; }, snapshot: async () => ({ queueCounts: [{ queue: "pi-jobs", paused: queue.paused, counts: { active: 0 } }] }) },
+      readRows: async () => names.map((n) => ({ name: n, version: m[n].version, startedAt: 1 })), doctorOf: async (n) => ({ at: m[n].doctorAt, checks: [] }),
+      consoleRestart: { managed: () => true, schedule: () => { fleet.restarts.push(name); m[name].console = m[name].version; } }, timers: { setTimer: () => ({ unref() {} }), clearTimer() {} },
+    });
+  }
+  return fleet;
+}
+/** Looks until it stands still, over or stopped; a console that restarted itself is a new service over the same folder. */
+async function drive(fleet, name, until = (r) => r.state !== "running", max = 60) {
+  let service = fleet.consoles[name](), restarts = fleet.restarts.length;
+  for (let i = 0; i < max; i += 1) {
+    await service.kick();
+    if (until(await kept())) return service;
+    if (fleet.restarts.length > restarts) { restarts = fleet.restarts.length; await service.close(); service = fleet.consoles[name](); }
+  }
+  throw new Error(`it did not get there: ${JSON.stringify(await kept())}`);
+}
+const notesOf = (r) => Object.fromEntries(r.machines.map((x) => [x.name, x.notes]));
+
+for (const [first, other] of [["a", "b"], ["b", "a"]]) {
+  test(`begun on ${first}'s console and gone on with on ${other}'s: each console restarts only itself, and the one left is ${first}'s, by its name`, { skip }, async () => {
+    await redis.del(...KEYS);
+    const fleet = twoConsoles();
+    const one = fleet.consoles[first]();
+    await press(one, "fleet-upgrade-start", { version: "5.9.0" });
+    await one.close();
+    // Stopped after the first machine, which is the other's: its console was not this one's to restart.
+    const atFirst = await drive(fleet, first, (r) => r.machines[0].state === "done");
+    await press(atFirst, "fleet-upgrade-stop");
+    await atFirst.close();
+    assert.deepEqual([notesOf(await kept()), fleet.restarts], [{ [other]: ["console-by-hand"], [first]: [] }, []]);
+    const two = fleet.consoles[other]();
+    assert.match(await press(two, "fleet-upgrade-go-on"), new RegExp(`\\nRestart the console on ${first} yourself afterwards\\.`));
+    await two.close();
+    await (await drive(fleet, other)).close();
+    const over = await kept();
+    assert.deepEqual([over.state, notesOf(over), fleet.restarts], ["done", { [other]: ["console-by-hand"], [first]: ["console-by-hand"] }, []], "no console was restarted by another's");
+    assert.deepEqual(over.machines.map((x) => [x.name, x.own]), [[other, true], [first, false]]);
+    assert.equal(confirmedHere(tempDir("pd-none-"), over), false);
+  });
+}
+
+test("a Go on from the console of the machine that is next restarts that console, and says so of the one that began it", { skip }, async () => {
+  await redis.del(...KEYS);
+  const fleet = twoConsoles(["a", "b", "c"]);
+  const c = fleet.consoles.c();
+  await press(c, "fleet-upgrade-start", { version: "5.9.0" });
+  await press(c, "fleet-upgrade-stop");
+  await c.close();
+  const a = fleet.consoles.a();
+  assert.match(await press(a, "fleet-upgrade-go-on"), /\nRestart the console on b, c yourself afterwards\./);
+  await a.close();
+  await (await drive(fleet, "a")).close();
+  const over = await kept();
+  assert.deepEqual([over.state, notesOf(over), fleet.restarts, fleet.m.a.console], ["done", { a: [], b: ["console-by-hand"], c: ["console-by-hand"] }, ["a"], "5.9.0"]);
+  // The one that began it comes back: it confirmed another run of it, so two never drive one upgrade.
+  await redis.set(FLEET_UPGRADE_KEY, JSON.stringify({ ...over, state: "running", phase: "machines", machines: over.machines.map((x) => ({ ...x, state: "waiting" })) }));
+  await redis.del(FLEET_UPGRADE_LEASE_KEY);
+  const back = fleet.consoles.c();
+  await back.kick();
+  assert.equal((await kept()).rev, over.rev);
+  await back.close();
+});
+
+test("a console that restarted before the upgrade stopped is not asked for again, one that never could is", { skip }, async () => {
+  await redis.del(...KEYS);
+  const fleet = twoConsoles();
+  const b = fleet.consoles.b();
+  await press(b, "fleet-upgrade-start", { version: "5.9.0" });
+  await b.close();
+  const atDoctor = await drive(fleet, "b", (r) => r.machines[1].step === "doctor");
+  assert.deepEqual([(await kept()).machines[1].name, fleet.restarts], ["b", ["b"]]);
+  await press(atDoctor, "fleet-upgrade-stop");
+  await atDoctor.close();
+  const a = fleet.consoles.a();
+  const goOnWords = async () => (await act("fleet-upgrade-go-on").preview({}, ctxOf(a))).summary.join("\n");
+  assert.doesNotMatch(await goOnWords(), /Restart the console on b/);
+  const r = await kept();
+  const as = async (over, more = {}) => { await redis.set(FLEET_UPGRADE_KEY, JSON.stringify({ ...r, ...more, machines: [r.machines[0], { ...r.machines[1], ...over }] })); return goOnWords(); };
+  assert.match(await as({ notes: ["console-by-hand"] }), /\nRestart the console on b yourself afterwards\./, "its note says that it did not");
+  assert.match(await as({ step: "units" }), /\nRestart the console on b yourself afterwards\./, "not there yet");
+  assert.doesNotMatch(await as({ step: "console" }, { reason: "console-by-hand" }), /afterwards/, "restart it there, then go on: not twice");
+  await a.close();
+});
+
+test("a console nobody knew of that goes on after its machine was done is a person's to restart, and never done", { skip }, async () => {
+  await redis.del(...KEYS);
+  const fleet = twoConsoles();
+  fleet.noConsole = true;
+  const b = fleet.consoles.b();
+  await press(b, "fleet-upgrade-start", { version: "5.9.0" });
+  await b.close();
+  const atB = await drive(fleet, "b", (r) => r.machines[0].state === "done");
+  assert.deepEqual(notesOf(await kept()).a, [], "its worker knew of none");
+  await press(atB, "fleet-upgrade-stop");
+  await atB.close();
+  const a = fleet.consoles.a();
+  await press(a, "fleet-upgrade-go-on");
+  assert.deepEqual(notesOf(await kept()).a, ["console-by-hand"]);
+  await a.close();
+  // The same console once it runs the new release: nothing is left of it.
+  fleet.m.a.console = "5.9.0";
+  await redis.set(FLEET_UPGRADE_KEY, JSON.stringify({ ...(await kept()), state: "stopped", reason: "person" }));
+  await redis.del(FLEET_UPGRADE_LEASE_KEY);
+  const again = fleet.consoles.a();
+  await press(again, "fleet-upgrade-go-on");
+  assert.deepEqual(notesOf(await kept()).a, []);
+  await again.close();
+});
+
+test("Start, Go on and Put back count the sandboxes that wait off the machines' own rows, as the registry gives them", { skip }, async () => {
+  const names = ["pd-fup-a", "pd-fup-b"];
+  const url = BASE.replace(/\/\d+$/, "").concat("/11");
+  await redis.del(...KEYS, ...names.map(hostKey));
+  const job = (id, waits) => ({ id, p: null, m: 4096, c: 200, at: 1, ...(waits ? { w: 1 } : {}) });
+  const jobs = { "pd-fup-a": [job("gh-1", true), job("gh-2")], "pd-fup-b": [job("gh-3", true)] };
+  const registries = names.map((name) => makeHostRegistry({ redis, name }));
+  try {
+    for (const [i, name] of names.entries()) await registries[i].start({ version: "5.8.1", jobs: JSON.stringify(jobs[name]), jobsMore: name === "pd-fup-b" ? 2 : 0 });
+    const service = makeFleetUpgradeService({
+      redis, dir: tempDir("pd-fleet-rows-"), version: "5.9.0", self: () => null, doctorOf: async () => null, consoleRestart: { managed: () => true },
+      hostRequests: { askHost: async ({ op, input }) => (op === "image-pull" ? null : { state: "planned", plan: { undo: input.version === "5.8.1", stores: { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 } } }) },
+      fleet: { snapshot: async () => ({ queueCounts: [{ queue: "pi-jobs", paused: false, counts: { active: 0 } }] }) },
+      readRows: async () => hostRowsOf((await readHosts({ url, prune: false })).hosts), timers: { setTimer: () => ({ unref() {} }), clearTimer() {} },
+    });
+    const said = async (name, body = {}) => { const got = await act(name).preview(body, ctxOf(service)); assert.ok(got.summary, got.refusal); return got.summary.join("\n"); };
+    assert.match(await said("fleet-upgrade-start", { version: "5.9.0" }), /\nAt least 2 sandboxes wait on them for an answer\. This closes them\./);
+    const record = { ...upgrade({ machines: names.map((name) => ({ name, from: "5.8.0" })) }), phase: "machines", state: "stopped", reason: "asked" };
+    const at = async (machine) => redis.set(FLEET_UPGRADE_KEY, JSON.stringify({ ...record, machines: [{ ...record.machines[0], ...machine }, record.machines[1]] }));
+    await at({ state: "going", step: "worker" });
+    assert.match(await said("fleet-upgrade-go-on"), /\nAt least 2 sandboxes wait on pd-fup-a, pd-fup-b for an answer\./);
+    await at({ state: "done", step: "doctor" });
+    assert.match(await said("fleet-upgrade-back", { host: "pd-fup-a" }), /\n1 sandbox waits there for an answer\. This closes it\./);
+    // A list that does not read is said, never taken for none.
+    await redis.hset(hostKey("pd-fup-a"), "jobs", "{broken");
+    assert.match(await said("fleet-upgrade-back", { host: "pd-fup-a" }), /Whether a sandbox waits there for an answer could not be read/);
+    await service.close();
+  } finally {
+    for (const r of registries) await r.close();
+    await redis.del(...names.map(hostKey));
+    await redis.srem(HOST_SET, ...names);
+  }
 });

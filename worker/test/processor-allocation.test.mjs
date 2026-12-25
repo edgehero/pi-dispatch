@@ -198,7 +198,7 @@ test("a shrink never touches a running job: its reservation stands and settles, 
 	const ra = await a;
 	assert.equal(ra.outcome, "completed");
 	assert.equal(redis.store.get(SHOP_WEEK), 1_500_000, "A settled to its own cost");
-	assert.ok(!redis.ops.some((o) => o[0] === "decrby" && o[1] === SHOP_WEEK && o[2] !== 2 * USD), "nothing decremented A's hold but its own settle");
+	assert.deepEqual(redis.ops.filter((o) => o[1] === SHOP_WEEK && o[0] !== "incrby"), [["settle", SHOP_WEEK, -2 * USD], ["settle", SHOP_WEEK, -500_000]], "B's own amount given back, then A's own settle, and nothing else took anything off");
 });
 
 test("envelope-mismatch is a free gate: refused before the mint, the clone and every reserve, never retried (#504)", async () => {

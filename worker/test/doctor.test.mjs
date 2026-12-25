@@ -246,7 +246,7 @@ test("doctor says what this host's worker would remove from its disk, and why it
 		return text();
 	};
 	const said = await read(() => record);
-	assert.match(said, /This machine starts no new job: its disk is nearly full \(Docker's own disk: 3\.0 GB free of 100 GB \(3%\), and it needs 7\.0 GB\), since 2026-12-23T11:59:00\.000Z\. It cleans up by itself, and starts jobs again by itself when there is room/);
+	assert.match(said, /This machine starts no new job: its disk is nearly full \(Docker's own disk: 3\.0 GB free of 100 GB \(3%\), and it needs 7\.0 GB\), since 2026-12-23T11:59:00\.000Z\. Jobs start again once a look at its disk finds room/);
 	assert.match(said, /build cache 9\.0 GB \(4\.0 GB may go\), kept sandboxes not read, Valkey 5 MB/);
 	assert.match(said, /job images it would remove: pi-job:5\.6\.0 and 2 more; it keeps 1 because an automation names it, 1 because it is the version before/);
 	assert.match(await read(() => null), /what this machine would clean up is not known: its worker has published no reading/);

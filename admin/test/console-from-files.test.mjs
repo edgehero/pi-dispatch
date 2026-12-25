@@ -10,9 +10,9 @@ import { readProviderInventory, PROVIDER_KEY_REASONS } from "../src/provider-inv
 import { SUBSCRIPTION_UNREAD_TITLE } from "../src/console/panels/subscription-auth.mjs";
 import { CONNECTIONS_FROM_FILES_TEXT, EGRESS_HOSTS_UNREAD, GRANTS_UNREAD } from "../src/console/panels/connections.mjs";
 import { SECRETS_AGENT_TEXT, SECRETS_OVERLAY_UNKNOWN, SECRETS_OVERLAY_UNKNOWN_TOO } from "../src/console/panels/secrets.mjs";
-import { HOSTS_AS_LAST_READ, NO_HOST_AS_LAST_READ, hostsAsLastRead, hostsUnread } from "../src/console/panels/common.mjs";
+import { HOSTS_AS_LAST_READ, hostsAsLastRead, hostsUnread } from "../src/console/panels/common.mjs";
 import { REGISTRY_UNREAD_TEXT } from "../src/console/panels/overview.mjs";
-import { SPLIT_UNSET_TEXT, splitAllocatedKpi, splitEnvelopeKpi, splitPlanKpi, splitRows, splitSpentKpi } from "../src/console/panels/spend.mjs";
+import { ENVELOPE_WORDS, SPLIT_UNSET_TEXT, splitCounts, splitTop } from "../src/console/panels/spend-split.mjs";
 import { noSnapshotFleet, fileViewsFixture } from "./helpers/no-snapshot.mjs";
 import { CONFIGURATION_DRAW, SECRET_FILES_ENV, consoleConnectionsFixture, consoleSecretsFixture, secretFilesFixture } from "./helpers/configuration-goldens.mjs";
 import { FLEET_DRAW, FLEET_CARD_SNAPSHOT } from "./helpers/fleet-goldens.mjs";
@@ -144,31 +144,28 @@ test("Fleet and a venue say the hosts are as the registry was last read where th
   assert.deepEqual([hostsAsLastRead(lastRead), hostsUnread(lastRead)], [true, false], "the reason hostsUnread cannot be the test");
   for (const s of [null, { queue: {}, hostsReadAt: NOW }, { queue: { fleetDegraded: "registry" }, hostsReadAt: null }, { queue: { fleetDegraded: "registry", registryReadInPart: true }, hostsReadAt: NOW }]) assert.equal(hostsAsLastRead(s), false, JSON.stringify(s));
   const fleet = wordsOf(await FLEET_DRAW["fleet-registry-unreadable.operator"]());
-  assert.ok(fleet.includes(`3 hosts' registry rows ${HOSTS_AS_LAST_READ}`) && fleet.includes(`shared by 3 hosts ${HOSTS_AS_LAST_READ}`));
-  assert.ok(fleet.includes(NO_HOST_AS_LAST_READ) && !fleet.includes("no live host"), "a venue no host blessed when last read is not one no live host blesses");
-  const venue = wordsOf(await FLEET_DRAW["venue-registry-unreadable.operator"]());
-  assert.ok(venue.includes(REGISTRY_UNREAD_TEXT) && !venue.includes("no live host") && !venue.includes("No live host"));
-  // The control: a registry that answered keeps "no live host" and says nothing of a last read.
-  const read = wordsOf(await FLEET_DRAW["venue-openshell.operator"]());
-  assert.ok(!read.includes(REGISTRY_UNREAD_TEXT));
+  assert.ok(fleet.includes("As it was last seen") && fleet.includes(REGISTRY_UNREAD_TEXT) && !fleet.includes("No machine is registered"));
+  const jobs = wordsOf(await FLEET_DRAW["jobs-registry-unreadable.operator"]());
+  assert.ok(jobs.includes(`shared by 3 machines ${HOSTS_AS_LAST_READ}`));
+  const venue = wordsOf(await FLEET_DRAW["venues-registry-unreadable.operator"]());
+  assert.ok(venue.includes(REGISTRY_UNREAD_TEXT) && venue.includes("none when the machines were last read"), "a venue no machine allowed when last read is not one none allows");
+  // The control: a registry that answered says "none", and nothing of a last read.
+  const read = wordsOf(await FLEET_DRAW["venues-openshell.operator"]());
+  assert.ok(!read.includes(REGISTRY_UNREAD_TEXT) && !read.includes("last read"));
   assert.equal(FLEET_CARD_SNAPSHOT().queue.fleetDegraded, undefined);
 });
 
-test("the budget split draws no amount over an envelope nobody read, and says why on each card", () => {
+test("the budget split draws no amount over an envelope nobody read, and says why", () => {
   const view = (allocation) => ({ now: NOW, role: "operator", query: {}, data: { insights: { allocation } } });
-  const cards = (allocation) => [splitEnvelopeKpi, splitAllocatedKpi, splitSpentKpi, splitPlanKpi, splitRows].map((card) => wordsOf(card(view(allocation))));
-  for (const [envelopeCase, title] of [["absent", "The envelope file does not exist."], ["unreadable", "The envelope file could not be read."], ["refused", "The envelope does not load."]]) {
-    const drawn = cards({ problem: "the reader's words", envelopeCase });
-    for (const card of drawn) {
-      assert.ok(!/\$\d/.test(card), `${envelopeCase}: no amount: ${card}`);
-      for (const never of ["Delegation off", "0 projects", "No split yet", "Floors total"]) assert.ok(!card.includes(never), `${envelopeCase}: ${never}`);
-    }
-    for (const card of drawn.slice(0, 4)) assert.ok(card.includes("not known") && card.includes(title), `${envelopeCase}: ${card}`);
-    assert.ok(drawn[4].includes(title.replace(/\.$/, "")), envelopeCase);
+  const drawn = (allocation) => { assert.equal(String(splitCounts(view(allocation))), "", "and counts no refusal under it"); return wordsOf(splitTop(view(allocation))); };
+  for (const [envelopeCase, { title }] of Object.entries(ENVELOPE_WORDS)) {
+    const card = drawn({ problem: "the reader's words", envelopeCase });
+    assert.ok(!/\$\d/.test(card) && card.includes(title) && !card.includes("the reader's words"), `${envelopeCase}: ${card}`);
+    for (const never of ["not allowed", "none yet", "floors"]) assert.ok(!card.includes(never), `${envelopeCase}: ${never}`);
   }
-  const unset = cards({ unset: true });
-  for (const card of unset.slice(0, 4)) assert.ok(card.includes("No envelope is configured.") && !/\$\d/.test(card), card);
-  assert.ok(unset[4].includes(SPLIT_UNSET_TEXT));
+  const unset = drawn({ unset: true, stored: false });
+  assert.ok(unset.includes(SPLIT_UNSET_TEXT) && !/\$\d/.test(unset));
+  assert.match(drawn(null), /could not be read/, "a payload with no split at all");
 });
 
 test("the provider inventory says a source of references that does not load apart from one nobody could read", () => {

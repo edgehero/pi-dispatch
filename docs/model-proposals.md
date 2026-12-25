@@ -17,8 +17,8 @@ executed, and no archive file is written to the checkout. Both downloads and dec
 
 Doctor does no lifecycle network requests by default (its one default request off the host is the free read of an
 OpenRouter key's budget, see [model failover](model-failover.md#random-pool-candidates-checked-before-a-run-draws-them)).
-To opt in, create `model-proposals.json` in the
-deployment folder:
+To opt in, tick a provider under **Model lifecycle checks** on **Spend → Models → Change**, which writes
+`model-proposals.json` in the deployment folder, or write the file yourself:
 
 ```json
 {
@@ -68,6 +68,8 @@ declaration to the same file:
 }
 ```
 
+In the form this is a line of its own under Cheaper routes, `anthropic/claude-sonnet-5-5 = my-gateway/claude-sonnet-5-5`.
+
 This explicitly declares equivalence; matching model names alone proves nothing. The source must
 appear in the current role map. The alternative must be present in the overlay `models.json`, resolve
 to a declared endpoint and have recorded prices. Doctor proposes it only when all four base rates are
@@ -77,7 +79,7 @@ live quotes or measured savings. Run a capped canary before editing the role map
 
 ## Proposals in Models
 
-**More → Models** reads the doctor results each host already published. Loading or reloading the page makes
+**Spend → Models → Change** lists, under Proposals and canaries, what the doctor results each host already published propose. Loading or reloading the page makes
 no lifecycle request. Explicitly typed proposal checks retain bounded redacted labels even when successful;
 other successful doctor labels remain private. The read-only model tool receives only typed proposal facts,
 not those labels. Missing, stale or older evidence is not a claim that no new model exists.
@@ -87,3 +89,8 @@ explicit scope and carries the comparison identity and digest into a new preview
 comparison and repeats its observed numbers before confirmation. Neither opening the form nor confirming
 the map edit starts a canary or any other run. There is no proposal date or Dismiss action because no proposal
 store exists. See [canary.md](canary.md) for the measured comparison and host command.
+
+## What the models delivered
+
+Models also compares models by what their own runs delivered, and advises a change where the numbers pass a fixed bar. That advice
+needs no canary and changes nothing by itself: see [What each model delivered](console.md#what-each-model-delivered).

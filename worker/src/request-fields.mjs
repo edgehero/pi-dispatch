@@ -16,6 +16,7 @@
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { scrubAnswerText } from "./console-answer.mjs";
+import { makeHostScrub } from "./egress-refusal-scrub.mjs";
 import { askDigestOf, questionChoiceLabel } from "./question-contract.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
 import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_UNDO_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge } from "./request-contract.mjs";
@@ -92,7 +93,7 @@ function scrubQuestions(questions, { clean, details }) {
  * address or the ref; `images`, by reason, one whose file name the redactor changed). `held` is present only when
  * something was. `kind` is "question" or "approval".
  */
-export function scrubRequest(request, { redact = (text) => text, forge = null, kind = "question" } = {}) {
+export function scrubRequest(request, { redact = (text) => text, secrets: values = [], forge = null, kind = "question" } = {}) {
 	if (request === null || typeof request !== "object" || Array.isArray(request)) return null;
 	let secrets = 0;
 	const clean = (text, max) => {
@@ -108,7 +109,7 @@ export function scrubRequest(request, { redact = (text) => text, forge = null, k
 		return true;
 	};
 	const out = {};
-	const held = { links: 0, blocks: 0, images: 0 };
+	const held = { links: 0, blocks: 0, images: 0, hosts: 0 };
 	/** A list of details, each text cleaned, an image whose name the cleaning changes held back. */
 	const details = (list, bodyMax) => list.map((d) => {
 		const images = [];
@@ -153,6 +154,13 @@ export function scrubRequest(request, { redact = (text) => text, forge = null, k
 		if (Object.keys(todo).length > 0) out.todo = todo;
 	}
 	if (kind !== "approval" && Array.isArray(request.questions)) out.questions = scrubQuestions(request.questions, { clean, details });
+	// Issue #1416: a host is kept as it was written or not at all, by the rule a refused one is kept by: a name can carry what the job holds.
+	if (kind !== "approval" && Array.isArray(request.egressHosts)) {
+		const hostScrub = makeHostScrub(values);
+		const hosts = request.egressHosts.filter((host) => !changed(host) && !hostScrub(host).hidden);
+		held.hosts = request.egressHosts.length - hosts.length;
+		if (hosts.length > 0) out.egressHosts = hosts;
+	}
 	if (request.priority !== undefined) out.priority = request.priority;
 	if (Array.isArray(request.blocks)) {
 		const blocks = [];
@@ -186,8 +194,8 @@ export function scrubRequest(request, { redact = (text) => text, forge = null, k
 		}
 		if (links.length > 0) out.links = links;
 	}
-	const anyHeld = secrets > 0 || held.links > 0 || held.blocks > 0 || held.images > 0;
-	if (anyHeld) out.held = { secrets, links: held.links, ...(held.blocks > 0 ? { blocks: held.blocks } : {}), ...(held.images > 0 ? { images: { secret: held.images } } : {}) };
+	const anyHeld = secrets > 0 || held.links > 0 || held.blocks > 0 || held.images > 0 || held.hosts > 0;
+	if (anyHeld) out.held = { secrets, links: held.links, ...(held.blocks > 0 ? { blocks: held.blocks } : {}), ...(held.images > 0 ? { images: { secret: held.images } } : {}), ...(held.hosts > 0 ? { hosts: held.hosts } : {}) };
 	return out;
 }
 

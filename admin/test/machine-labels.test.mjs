@@ -117,5 +117,5 @@ test("what a person wrote about a machine is on a person's page, escaped, and in
   assert.equal(hostDescriptionOf({ role: "viewer", data: { snapshot: { hostDescriptions: descriptions } } }, "id"), said);
   const page = String(await FLEET_DRAW["host-labels.operator"]());
   assert.ok(page.includes("Mac mini in the hall, &lt;b&gt;not&lt;/b&gt; on the UPS"));
-  assert.match(wordsOf(page), /Labels arch:arm64 gpu [^]*Profiles secret prod Jobs/, "a venue and a label are not drawn as profiles");
+  assert.match(wordsOf(page), /Labels arch:arm64 gpu pi-dispatch [^]*Secret profiles prod : a job that asks for one comes here Wait profiles none/, "a venue and a label are not drawn as profiles");
 });

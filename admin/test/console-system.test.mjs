@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEFER_BUCKETS, DEFER_BUCKET_WORDS, WAITING_DUE_GRACE_MS } from "@edgehero/pi-dispatch/defer-reasons";
+import { DEFER_BUCKETS, WAITING_DUE_GRACE_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { parsePauseWindows } from "@edgehero/pi-dispatch/pause-windows";
 import {
   BEAT_NOT_READ_WORDS, CAPS_EMPTY_TEXT, COUNT_WINDOWS_UTC_TEXT, FREE_SLOT_TEXT, HOSTS_EMPTY, HOST_NO_EXPIRY_TEXT, JOBS_UNREAD_TEXT,
   LAST_SEEN_WORDS, NO_DOCTOR_TEXT, OVERVIEW_LINKS, OVERVIEW_UNREAD_TEXT, REGISTRY_UNREAD_TEXT, STALE_BEATS_TEXT, WAITING_UNKNOWN_PROJECT_TEXT, WAITLISTS_CALM,
 } from "../src/console/panels/overview.mjs";
-import { BEAT_FRESH_MS, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, dataUnread } from "../src/console/panels/common.mjs";
+import { withGoneHosts } from "../src/read-model.mjs";
+import { WAIT_BUCKET_WORDS, BEAT_FRESH_MS, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, dataUnread } from "../src/console/panels/common.mjs";
 import { homeFlow } from "../src/console/panels/home.mjs";
 import {
   SCHEDULED_MAX, SYSTEM_WORDS, WAITLIST_ROWS_MAX, systemDeeper, systemLimits, systemLine, systemMachines, systemPause, systemProblems, systemState,
@@ -222,7 +223,7 @@ test("Machines: a host that does not beat, whose jobs were not read, or that is 
 });
 
 test("Machines: its count says what it counts", () => {
-  const head = (snap) => /^Machines (.*?)(?: ·| build3| No host| The )/.exec(said(systemMachines, snap))?.[1] ?? null;
+  const head = (snap) => /^Machines (.*?)(?: ·| build3| No machine| The )/.exec(said(systemMachines, snap))?.[1] ?? null;
   const q = snapshot().queue;
   assert.equal(head(snapshot()), "3 beating");
   assert.equal(head(snapshot({ queue: { ...q, workers: 5 } })), "3 registered, 3 beating, 5 connected");
@@ -273,20 +274,20 @@ test("Machines: a host's queue is paused, or resumed as a paid write, by an oper
 test("In line: a fold a reason, in the worker's order, with its count and a link's id; the job that waited longest", () => {
   const out = draw(systemLine, snapshot());
   const folds = foldsOf(out);
-  assert.deepEqual([...folds.keys()].filter((t) => t !== SYSTEM_WORDS.queues), DEFER_BUCKETS.map((b) => DEFER_BUCKET_WORDS[b].title));
-  assert.equal(folds.get(DEFER_BUCKET_WORDS.due.title).sub, "2");
+  assert.deepEqual([...folds.keys()].filter((t) => t !== SYSTEM_WORDS.queues), DEFER_BUCKETS.map((b) => WAIT_BUCKET_WORDS[b].title));
+  assert.equal(folds.get(WAIT_BUCKET_WORDS.due.title).sub, "2");
   for (const b of DEFER_BUCKETS) assert.ok(out.includes(`<details class="wf-fold" id="wl-${b}" data-live-fold>`), b);
   assert.match(text(out), /^In line 11 jobs /);
   assert.match(text(out), /Waiting longest, 2h 14m: gh-77c1, [^.]+\./);
   assert.ok(out.includes(WAITING_UNKNOWN_PROJECT_TEXT));
   // A bucket this console does not know is counted under none, so the counts add up to the total.
-  assert.equal(foldsOf(draw(systemLine, snapshot({ waiting: waitingOf([row({ jobId: "gh-z", bucket: "zzz" })]) }))).get(DEFER_BUCKET_WORDS.none.title).sub, "1");
+  assert.equal(foldsOf(draw(systemLine, snapshot({ waiting: waitingOf([row({ jobId: "gh-z", bucket: "zzz" })]) }))).get(WAIT_BUCKET_WORDS.none.title).sub, "1");
   assert.match(said(systemLine, snapshot({ waiting: waitingOf([]) })), /^In line 0 jobs /);
 });
 
 test("In line: each job with its project, id, why and one action", () => {
   const out = draw(systemLine, snapshot());
-  const body = (b) => foldsOf(out).get(DEFER_BUCKET_WORDS[b].title).body;
+  const body = (b) => foldsOf(out).get(WAIT_BUCKET_WORDS[b].title).body;
   // A slot a gone job holds: nothing here frees it, so a link to the host, and the sentence that says how it frees.
   assert.match(text(body("slot")), /billing gh-c9e1 build3 has no free job slot\. gh-4a7e still holds one of its slots\. What you can do: Change the slots/);
   assert.ok(body("slot").includes(esc(FREE_SLOT_TEXT)) && !body("slot").includes("data-action"));
@@ -339,14 +340,14 @@ test("In line: the first jobs of a reason, the rest counted and linked; calm onl
   const calm = draw(systemLine, snapshot({ waiting: waitingOf(many) }));
   assert.ok(calm.includes(WAITLISTS_CALM));
   assert.equal((calm.match(/<li><span class="wf-line__t">/g) ?? []).length, WAITLIST_ROWS_MAX);
-  assert.match(calm, /And 2 more waiting for this; <a class="link" href="\/fleet#p-delayed">every one is on Fleet<\/a>\./);
+  assert.match(calm, /And 2 more waiting for this; <a class="link" href="\/fleet\/jobs#p-wj-held">every one is on Jobs<\/a>\./);
   assert.ok(!draw(systemLine, snapshot()).includes(WAITLISTS_CALM));
 });
 
 test("In line under a cut read: every count a floor, no job named the longest, never calm; one that failed is not known", () => {
   for (const extra of [{ truncated: true, queuesCut: 2 }, { truncated: true, byQueue: [{ queue: "pi-jobs", inLine: 1, scheduled: 0, truncated: true }] }]) {
     const out = draw(systemLine, snapshot({ waiting: waitingOf([WAITING[0], WAITING[0], WAITING[3]], extra) }));
-    assert.equal(foldsOf(out).get(DEFER_BUCKET_WORDS.slot.title).sub, "2 or more");
+    assert.equal(foldsOf(out).get(WAIT_BUCKET_WORDS.slot.title).sub, "2 or more");
     assert.match(text(out), /^In line 3 or more jobs /);
     assert.ok(/the counts are a floor\./i.test(text(out)) && !text(out).includes("Waiting longest"));
     const calm = draw(systemLine, snapshot({ waiting: waitingOf([WAITING[3]], extra) }));
@@ -379,14 +380,16 @@ test("In line for a viewer: the worker's vocabulary, no action, no check's profi
 
 test("In line: a job in the queue of a host the registry no longer names says so, and What each queue holds lists that queue", () => {
   const stray = row({ jobId: "gh-z1", bucket: "slot", why: "host-slot", known: true, host: "zeta", queue: "pi-jobs@zeta" });
-  const waiting = waitingOf([stray], { byQueue: [{ queue: "pi-jobs", inLine: 0, scheduled: 0, truncated: false }, { queue: "pi-jobs@zeta", inLine: 1, scheduled: 0, truncated: false }, { queue: "pi-jobs@old", inLine: 0, scheduled: 0, truncated: false }] });
+  const read = waitingOf([stray], { byQueue: [{ queue: "pi-jobs", inLine: 0, scheduled: 0, truncated: false }, { queue: "pi-jobs@zeta", inLine: 1, scheduled: 0, truncated: false }, { queue: "pi-jobs@old", inLine: 0, scheduled: 0, truncated: false }] });
+  // As the reader marks them (`withGoneHosts`), off the same registry the snapshot holds.
+  const waiting = withGoneHosts(read, { hosts: snapshot().hostBudgets, degraded: null });
   for (const role of ["operator", "viewer"]) {
     const out = said(systemLine, snapshot({ waiting }), { role });
-    assert.match(out, /\. It is in pi-jobs@zeta, whose host is not in the registry/);
-    assert.match(out, /@zeta 1 in line, its host not in the registry/);
+    assert.match(out, /\. It is in pi-jobs@zeta, whose machine is not in the registry/);
+    assert.match(out, /@zeta 1 in line, its machine not in the registry/);
     assert.ok(!out.includes("@old"), "a queue with nothing in line is not listed");
   }
-  assert.ok(!said(systemLine, snapshot({ waiting, queue: { ...snapshot().queue, fleetDegraded: "x" } })).includes("whose host is not in the registry"), "an unread registry judges none");
+  assert.equal(withGoneHosts(read, { hosts: snapshot().hostBudgets, degraded: "x" }), read, "an unread registry judges none");
   assert.match(said(systemLine, snapshot()), /What each queue holds pi-jobs 1 waiting, 8 delayed @build3 0 @mini1 0 @mini2 paused, 1 held by the pause/);
 });
 

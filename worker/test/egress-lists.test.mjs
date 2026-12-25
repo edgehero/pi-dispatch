@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync, writeFileSync
 import { join } from "node:path";
 import { test } from "node:test";
 import { heldArgs, judgeHeld, proxyHoldsLists } from "../src/egress-held.mjs";
-import { hasLists, jobListsOf, NO_LISTS, refusalReasonOf, sameLists } from "../src/egress-lists.mjs";
+import { hasLists, jobListsOf, listProjectIdOf, listProjectsOf, NO_LISTS, refusalReasonOf, sameLists } from "../src/egress-lists.mjs";
 import { EGRESS_LIST_MAX, egressListed, egressNameProblem, isEgressNearMiss, parseEgressBlock, storedEgress } from "../src/egress-names.mjs";
 import { GRANTS_TARGET } from "../src/egress-proxy-state.mjs";
 import { makeEgressWiring } from "../src/egress-wiring.mjs";
@@ -14,6 +14,7 @@ import { makeEgressPreflight } from "../src/egress.mjs";
 import { changeGrant, grantOnAttach, grantText, wantedGrant } from "../src/endpoint-grants.mjs";
 import { heldField, parseHeldField } from "../src/host-registry.mjs";
 import { parseProjects, projectsFingerprint, projectsVersionFor } from "../src/projects.mjs";
+import { automationMark } from "../src/trigger-identity.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
 import { makeTriggerEgress } from "../src/triggers-file.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -152,7 +153,8 @@ test("a job's lists: its project's and its automation's allows together, its pro
 test("the automation's hosts come from the live file by the trigger's identity, and a broken file says so", () => {
 	const path = join(tempDir("egress-triggers-"), "triggers.json");
 	const write = (rows) => writeFileSync(path, JSON.stringify({ version: 24, triggers: rows }));
-	const egressOf = makeTriggerEgress({ triggersPath: path });
+	const read = makeTriggerEgress({ triggersPath: path });
+	const egressOf = (of) => { const { mark: _m, ...rest } = read(of); return rest; };
 	const job = { kind: "github", repo: "acme/web", flow: "fix", trigger: { matched: { index: 1, type: "label", label: "fix" } } };
 	assert.deepEqual(egressOf(job), { ok: false, allow: [] }, "no file");
 	write([label({ flow: "x" }), label({ egress: { allow: ["Files.example.com"] } })]);
@@ -163,6 +165,45 @@ test("the automation's hosts come from the live file by the trigger's identity, 
 	assert.deepEqual(egressOf(job), { ok: true, allow: [] }, "its row is gone");
 	writeFileSync(path, "{ half");
 	assert.deepEqual(egressOf(job), { ok: false, allow: [] });
+});
+
+test("a refusal keeps its automation's own mark, which a moved row, a cap and a list leave as it is, and none where two rows could be the job's (#1416)", () => {
+	const path = join(tempDir("egress-marks-"), "triggers.json");
+	const write = (rows) => writeFileSync(path, JSON.stringify({ version: 24, triggers: rows }));
+	const read = makeTriggerEgress({ triggersPath: path });
+	const markOf = (job) => read(job).mark;
+	const one = { ...label({ flow: "fix" }), name: "Fix it" };
+	const two = { ...one, name: "Fix the other", on: { ...one.on, any: ["other"] } };
+	const job = (index, word) => ({ kind: "github", repo: "acme/web", flow: "fix", trigger: { matched: { index, type: "label", label: word } } });
+	write([one, two]);
+	const [a, b] = [markOf(job(0, "fix")), markOf(job(1, "other"))];
+	assert.match(a, /^[0-9a-f]{16}$/);
+	assert.deepEqual([a, b], [automationMark(one), automationMark(two)]);
+	assert.notEqual(a, b, "the same skill and the same kind of event, and not the same automation");
+	write([two]);
+	assert.equal(markOf(job(0, "other")), b, "the row above it is gone");
+	write([{ ...one, run: { ...one.run, maxCostUsd: 2, egress: { allow: ["files.example.com"] } } }]);
+	assert.equal(markOf(job(0, "fix")), a, "its settings do not make it another one");
+	for (const other of [{ ...one, name: "Renamed" }, { ...one, on: { ...one.on, any: ["fix", "more"] } }]) { write([other]); assert.notEqual(markOf(job(0, "fix")), a, JSON.stringify(other)); }
+	// The job says its place and its label: with two rows it fits, one that moved up could be either.
+	write([one, { ...one, name: "Its twin" }]);
+	assert.equal(markOf(job(0, "fix")), null);
+	assert.equal(markOf(job(7, "fix")), null, "no row at its place");
+	assert.equal(markOf({ kind: "github", repo: "acme/web" }), null);
+	writeFileSync(path, "{ half");
+	assert.equal(markOf(job(0, "fix")), null);
+});
+
+test("which projects' lists count for a job, a repository in any case and a folder's allow in its own alone (#1416)", () => {
+	const projects = [{ id: "web", members: ["github:Acme/Web"], egress: { block: ["a.example"] } }, { id: "docs", members: ["/srv/Docs"], egress: { allow: ["b.example"], block: ["c.example"] } }, { id: "none", members: ["github:acme/none"] }];
+	const of = (job) => listProjectsOf(job, projects).map(({ project, allows }) => [project.id, allows]);
+	assert.deepEqual(of({ kind: "github", repo: "acme/web" }), [["web", true]]);
+	assert.deepEqual(of({ kind: "gitlab", repo: "acme/web" }), []);
+	assert.deepEqual(of({ kind: "local", folder: "/srv/docs" }), [["docs", false]]);
+	assert.deepEqual([listProjectIdOf({ kind: "github", repo: "acme/web" }, projects), listProjectIdOf({ kind: "local", folder: "/srv/Docs" }, projects), listProjectIdOf({ kind: "local", folder: "/srv/docs" }, projects), listProjectIdOf({ kind: "github", repo: "acme/none" }, projects), listProjectIdOf({ kind: "github", repo: "else/where" }, projects)], ["web", "docs", null, "none", null], "a refusal is written down for the project whose Allow would open it");
+	const both = [{ id: "loose", members: ["github:ACME/web"] }, { id: "exact", members: ["github:acme/web"] }];
+	assert.equal(listProjectIdOf({ kind: "github", repo: "acme/web" }, both), "exact");
+	assert.equal(listProjectIdOf({}, projects), null);
 });
 
 test("why a request was refused: a block of everyone's, of the project's, no list, a port, or the proxy itself", () => {

@@ -1,7 +1,7 @@
 {
   "card": "WorkRuns",
   "pr": 1360,
-  "words": "c8a1dfa000a86e9d29083c1eeab2879d095d0396183d4d0580779907349bc75d",
+  "words": "3c2c7584a4243dfbc42ef3f81109104c92bc3ff5cc922dc158539ff9ba1d82b0",
   "elements": [
     {"el":"p-wrs-find","kind":"panel","status":"new","source":"admin/src/console/panels/runs.mjs#runsFind","golden":["runs.operator","runs.viewer","panels/runs-full.operator","panels/runs-full.viewer"]},
     {"el":"p-wrs-list","kind":"panel","status":"new","source":"admin/src/console/panels/runs.mjs#runsList","golden":["runs.operator","runs.viewer","panels/runs-full.operator","panels/runs-full.viewer"],"shows":"Every attempt"},
@@ -33,14 +33,18 @@
     {"el":"No group with a question this week","kind":"readme","status":"new","panel":"p-wrs-asks","source":"admin/src/console/panels/runs.mjs#runsAsks","golden":["panels/runs-asks-none.operator"],"shows":["No group of questions was asked by a run of the last 7 days."]},
     {"el":"Touch history that has not started","kind":"readme","status":"new","panel":"p-wrs-asks","source":"admin/src/console/panels/runs.mjs#runsAsks","golden":["panels/runs-asks-not-started.operator"],"shows":["Touch tracking has not started"]},
     {"el":"A window read in part","kind":"readme","status":"new","panel":"p-wrs-asks","source":"admin/src/console/panels/runs.mjs#runsAsks","golden":["panels/runs-asks-part.operator"],"shows":["each count is at least the number shown"]},
-    {"el":"Delivered waits for #1308: a tile naming it, and no number","kind":"readme","status":"new","panel":"p-wrs-delivered","source":"admin/src/console/panels/runs.mjs#runsDelivered","golden":["runs.operator","runs.viewer"],"shows":["Waits for #1308"]},
+    {"el":"Delivered, last 7 days: merged, with those closed and open, first pass, what one merged cost and reverted, off the reader Outcomes draws","kind":"readme","status":"new","panel":"p-wrs-delivered","source":"admin/src/console/panels/runs.mjs#runsDelivered","golden":["panels/runs-no-change.operator","panels/runs-full.viewer"],"shows":["Delivered, last 7 days","24, 1 closed unmerged, 1 open","of 24 merged","href=\"/runs/outcomes\""]},
+    {"el":"Not read, not followed yet and switched off each say so, with no number","kind":"readme","status":"new","panel":"p-wrs-delivered","source":"admin/src/console/panels/outcome-parts.mjs#outcomeCardBody","golden":["panels/runs-delivered-not-started.viewer"],"shows":["Not followed yet"],"holds":"OUTCOME_STATES"},
+    {"el":"What the count misses, and the project it is of","kind":"readme","status":"new","panel":"p-wrs-delivered","source":"admin/src/console/panels/runs.mjs#runsDelivered","golden":["panels/runs-delivered-part.operator"],"shows":["whatever else the list is filtered by","a count is at least (≥) what it says","own machine does not follow its runs"]},
+    {"el":"A run that ended well and changed nothing reads Completed, no change in every list","kind":"readme","status":"new","panel":"p-wrs-list","source":"admin/src/console/panels/common.mjs#outcomeParts","golden":["panels/runs-no-change.operator","panels/runs-no-change.viewer"],"shows":["Completed, no change"]},
     {"el":"The drafted sentence waits for #1314","kind":"readme","status":"new","panel":"p-wrs-asks","source":"admin/src/console/panels/runs.mjs#runsAsks","golden":["panels/runs-full.operator"],"shows":["Waits for #1314"]},
-    {"el":"Runs' tab row: Runs, Zero touch, Kept pages, and Sandboxes for an operator","kind":"readme","status":"real","source":"admin/src/console/panels/section-tabs.mjs#runsTabs","golden":["runs.operator"],"shows":["Zero touch","Kept pages","Sandboxes"]},
-    {"el":"Tab: Outcomes","kind":"readme","status":"illustrative","reason":"Comes with #1308, which builds the page; a tab to nothing is not drawn."},
+    {"el":"Runs' tab row: Runs, Outcomes, Zero touch, Kept pages, and Sandboxes for an operator","kind":"readme","status":"real","source":"admin/src/console/panels/section-tabs.mjs#runsTabs","golden":["runs.operator"],"shows":["Outcomes","Zero touch","Kept pages","Sandboxes"]},
+    {"el":"Tab: Outcomes","kind":"readme","status":"new","source":"admin/src/console/sections.mjs#SECTIONS","golden":["runs.operator","runs.viewer"],"shows":["href=\"/runs/outcomes\""],"holds":"[\"outcomes\",\"Outcomes\"]"},
     {"el":"The run history of this host and the fleet's mirror, 50 a page","kind":"provides","status":"real","source":"admin/src/console/pages.mjs#RUNS_PER_PAGE"},
     {"el":"The last 24 hours by outcome and project","kind":"provides","status":"real","source":"admin/src/read-model.mjs#createFleetReader"},
     {"el":"Zero touch's question groups, for an operator","kind":"provides","status":"new","source":"admin/src/zero-touch-data.mjs#askedIn"},
-    {"el":"Later: outcome records (#1308) and a drafted sentence (#1314)","kind":"provides","status":"illustrative","reason":"Those issues build these reads; until then the page names them."},
+    {"el":"The outcome records","kind":"provides","status":"new","source":"admin/src/read-model.mjs#readDelivered"},
+    {"el":"Later: a drafted sentence (#1314)","kind":"provides","status":"illustrative","reason":"That issue builds the read; until then the page names it."},
     {"el":"The December story the roadmap cards draw: its runs, titles, steps, times and amounts","kind":"sample","status":"illustrative","reason":"Sample data. The goldens draw their own fixture; the behavioural tests check the counts."}
   ]
 }

@@ -1,5 +1,5 @@
 /**
- * A paid model pool check (issue #1108, the ModelPoolChecks card's Check row N): one minimal call to each candidate of one
+ * A paid model pool check (issue #1108, the WorkModelsEdit card's Check): one minimal call to each candidate of one
  * trigger row's random pool, the way a job of that row reaches it: on the queue its jobs take (its `run.worker`'s, else
  * the shared one), so on a host that would run them (INT-MODEL-POOL-CHECK-JOB).
  * A person's action alone (`action-policy.mjs`, person): an agent token reads the check lines and starts nothing.
@@ -87,10 +87,12 @@ export const POOL_CHECK_ACTIONS = [
         reserve: { dollarsMicros: capMicros * n },
         summary: [
           `Check ${r.called}'s pool: ${n === 1 ? "1 call, to" : `${n} calls, one to each of`} ${admitted.map((c) => `${c.ref} (at most ${usd(c.bound)})`).join(", ")}`,
+          ...(n > 1 ? [`Together they cost at most ${usd(admitted.reduce((sum, c) => sum + c.bound, 0))}, and hold ${usd(capMicros * n)} until they settle`] : []),
           ...left,
           `Each runs ${r.where}, and reaches its model the way that job does: the job image, the job's egress, and the key resolved as a job resolves it, run.secrets first, then the worker's own`,
           "Each waits for a free job slot, like a run, and holds it for the seconds the call takes",
           `Each holds ${usd(capMicros)} in each dollar window that applies until it settles; a one-word answer costs a fraction of a cent`,
+          "A model whose check is still in line or running gets no second one",
           "Each result replaces that candidate's line on Models. A check never takes a candidate out of the pool, and a failed call cools nothing down",
           "Audited as model-pool-check",
         ],

@@ -1,0 +1,636 @@
+{
+ "venues": [
+  {
+   "name": "local",
+   "custody": "container",
+   "properties": [
+    {
+     "property": "isolation",
+     "label": "isolation flags",
+     "question": "capabilities dropped, no-new-privileges, pid and memory bounds on the job container",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": "the daemon reports that it applies a container's pid and memory bounds, and is neither rootless nor Podman"
+    },
+    {
+     "property": "ephemeral",
+     "label": "one container per job",
+     "question": "one container per job, destroyed after it, never reused across jobs",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "mountSet",
+     "label": "declared mounts only",
+     "question": "only the declared mounts exist; no docker socket, no home dir, no shared session store",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": "the container runtime adds no mounts of its own to a job container"
+    },
+    {
+     "property": "egress",
+     "label": "egress allowlist",
+     "question": "the job reaches only what the allowlist proxy permits (CONST-EGRESS-POLICY-IN-THE-ARGV)",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": "PI_EGRESS",
+     "observedText": null
+    },
+    {
+     "property": "jobToJobIsolation",
+     "label": "jobs cannot reach each other",
+     "question": "two jobs cannot reach each other, structurally rather than by policy",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": "PI_EGRESS",
+     "observedText": null
+    },
+    {
+     "property": "imagePinning",
+     "label": "image never pulled",
+     "question": "the image cannot be fetched at run time, so a typo'd name is unreachable (--pull=never)",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "exitCodes",
+     "label": "exit code unmodified",
+     "question": "the container's integer exit code reaches the processor unmodified (INT-RUNNER-EXIT-CODE-PROTOCOL)",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "abortable",
+     "label": "stoppable on timeout",
+     "question": "a running job can be stopped on a job limit, a cancel or a shutdown, and the abort is distinguishable from a crash",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "readOnlyJobInputs",
+     "label": "read-only /job",
+     "question": "/job is read-only by the kernel, not by convention (INT-CONTAINER-JOB-INPUTS)",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "nonRoot",
+     "label": "agent not root",
+     "question": "the agent runs as a non-root user",
+     "word": "asserted",
+     "assertedBy": "the job image's USER directive (this repo's builds `USER pi`; an operator-built image may not), or, on a daemon that enforces bind-mount ownership with a worker uid other than 1001, the worker's own non-zero uid passed as `--user`",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "secretsCustody",
+     "label": "no secret value logged",
+     "question": "no resolved secret VALUE reaches a log, a run record or a forge comment",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "credentialTransit",
+     "label": "credentials stay on owned networks",
+     "question": "the provider key and the per-job forge token reach the container without crossing a network this deployment does not own",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": "the docker endpoint this host's docker CLI resolves is on this host"
+    },
+    {
+     "property": "localFolders",
+     "label": "local folders in place",
+     "question": "a local folder can be bind-mounted and edited in place (DES-WORKER-ON-HOST finding 2)",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "pausable",
+     "label": "freezable",
+     "question": "a running job can be frozen by the cgroup freezer and thawed again, so the host reads its workspace while nothing in the container runs",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    }
+   ],
+   "serves": [
+    {
+     "key": "liveTranscript",
+     "word": "yes",
+     "text": "streams the live transcript and progress",
+     "label": "Live transcript"
+    },
+    {
+     "key": "steering",
+     "word": "yes",
+     "text": "takes steering messages (run.steer)",
+     "label": "Steering"
+    },
+    {
+     "key": "recovery",
+     "word": "yes",
+     "text": "recovers a lost run (run.recover)",
+     "label": "Recovery"
+    },
+    {
+     "key": "sandboxShell",
+     "word": "yes",
+     "text": "reopens a retained workspace (pi-dispatch sandbox)",
+     "label": "Sandbox shell"
+    }
+   ]
+  },
+  {
+   "name": "podman",
+   "custody": "container",
+   "properties": [
+    {
+     "property": "isolation",
+     "label": "isolation flags",
+     "question": "capabilities dropped, no-new-privileges, pid and memory bounds on the job container",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": "this worker's rootless Podman runs on cgroup v2 with a systemd user manager running for its account, the pids, memory and cpu controllers delegated to that manager, and Podman putting containers under it, and no containers.conf it reads sets `cgroups`"
+    },
+    {
+     "property": "ephemeral",
+     "label": "one container per job",
+     "question": "one container per job, destroyed after it, never reused across jobs",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "mountSet",
+     "label": "declared mounts only",
+     "question": "only the declared mounts exist; no docker socket, no home dir, no shared session store",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": "this worker's rootless Podman adds no mounts of its own to a job container"
+    },
+    {
+     "property": "egress",
+     "label": "egress allowlist",
+     "question": "the job reaches only what the allowlist proxy permits (CONST-EGRESS-POLICY-IN-THE-ARGV)",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": "PI_EGRESS",
+     "observedText": null
+    },
+    {
+     "property": "jobToJobIsolation",
+     "label": "jobs cannot reach each other",
+     "question": "two jobs cannot reach each other, structurally rather than by policy",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": "PI_EGRESS",
+     "observedText": null
+    },
+    {
+     "property": "imagePinning",
+     "label": "image never pulled",
+     "question": "the image cannot be fetched at run time, so a typo'd name is unreachable (--pull=never)",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "exitCodes",
+     "label": "exit code unmodified",
+     "question": "the container's integer exit code reaches the processor unmodified (INT-RUNNER-EXIT-CODE-PROTOCOL)",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "abortable",
+     "label": "stoppable on timeout",
+     "question": "a running job can be stopped on a job limit, a cancel or a shutdown, and the abort is distinguishable from a crash",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "readOnlyJobInputs",
+     "label": "read-only /job",
+     "question": "/job is read-only by the kernel, not by convention (INT-CONTAINER-JOB-INPUTS)",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "nonRoot",
+     "label": "agent not root",
+     "question": "the agent runs as a non-root user",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "secretsCustody",
+     "label": "no secret value logged",
+     "question": "no resolved secret VALUE reaches a log, a run record or a forge comment",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "credentialTransit",
+     "label": "credentials stay on owned networks",
+     "question": "the provider key and the per-job forge token reach the container without crossing a network this deployment does not own",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": "the podman CLI this worker spawns runs containers on this host, not through a remote service"
+    },
+    {
+     "property": "localFolders",
+     "label": "local folders in place",
+     "question": "a local folder can be bind-mounted and edited in place (DES-WORKER-ON-HOST finding 2)",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "pausable",
+     "label": "freezable",
+     "question": "a running job can be frozen by the cgroup freezer and thawed again, so the host reads its workspace while nothing in the container runs",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    }
+   ],
+   "serves": [
+    {
+     "key": "liveTranscript",
+     "word": "yes",
+     "text": "streams the live transcript and progress",
+     "label": "Live transcript"
+    },
+    {
+     "key": "steering",
+     "word": "yes",
+     "text": "takes steering messages (run.steer)",
+     "label": "Steering"
+    },
+    {
+     "key": "recovery",
+     "word": "yes",
+     "text": "recovers a lost run (run.recover)",
+     "label": "Recovery"
+    },
+    {
+     "key": "sandboxShell",
+     "word": "yes",
+     "text": "reopens a retained workspace (pi-dispatch sandbox)",
+     "label": "Sandbox shell"
+    }
+   ]
+  },
+  {
+   "name": "openshell",
+   "custody": "layer",
+   "properties": [
+    {
+     "property": "isolation",
+     "label": "isolation flags",
+     "question": "capabilities dropped, no-new-privileges, pid and memory bounds on the job container",
+     "word": "asserted",
+     "assertedBy": "OpenShell's compute driver (the agent container it creates with every capability dropped, no new privileges, networking off and a pids limit, under Landlock and seccomp)",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "ephemeral",
+     "label": "one container per job",
+     "question": "one container per job, destroyed after it, never reused across jobs",
+     "word": "asserted",
+     "assertedBy": "the OpenShell gateway, which removes a sandbox's containers when the worker deletes it",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "mountSet",
+     "label": "declared mounts only",
+     "question": "only the declared mounts exist; no docker socket, no home dir, no shared session store",
+     "word": "asserted",
+     "assertedBy": "OpenShell's compute driver, which mounts its own runtime and the supervisor's socket and nothing of the job's",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "egress",
+     "label": "egress allowlist",
+     "question": "the job reaches only what the allowlist proxy permits (CONST-EGRESS-POLICY-IN-THE-ARGV)",
+     "word": "asserted",
+     "assertedBy": "OpenShell's supervisor, which decides every connection by the sandbox's policy",
+     "armedBy": "PI_EGRESS",
+     "observedText": null
+    },
+    {
+     "property": "jobToJobIsolation",
+     "label": "jobs cannot reach each other",
+     "question": "two jobs cannot reach each other, structurally rather than by policy",
+     "word": "asserted",
+     "assertedBy": "OpenShell's compute driver, which gives each sandbox's agent no network beside its own supervisor",
+     "armedBy": "PI_EGRESS",
+     "observedText": null
+    },
+    {
+     "property": "imagePinning",
+     "label": "image never pulled",
+     "question": "the image cannot be fetched at run time, so a typo'd name is unreachable (--pull=never)",
+     "word": "asserted",
+     "assertedBy": "the OpenShell gateway's image pull policy on its compute driver",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "exitCodes",
+     "label": "exit code unmodified",
+     "question": "the container's integer exit code reaches the processor unmodified (INT-RUNNER-EXIT-CODE-PROTOCOL)",
+     "word": "asserted",
+     "assertedBy": "OpenShell's exec relay, which returns the command's own code and 128 plus the signal",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "abortable",
+     "label": "stoppable on timeout",
+     "question": "a running job can be stopped on a job limit, a cancel or a shutdown, and the abort is distinguishable from a crash",
+     "word": "asserted",
+     "assertedBy": "the OpenShell gateway, whose sandbox delete ends the running exec",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "readOnlyJobInputs",
+     "label": "read-only /job",
+     "question": "/job is read-only by the kernel, not by convention (INT-CONTAINER-JOB-INPUTS)",
+     "word": "asserted",
+     "assertedBy": "the job image's /opt/pi-dispatch/pi-landlock (the sandboxLayout capability), which the worker starts the runner through after the upload",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "nonRoot",
+     "label": "agent not root",
+     "question": "the agent runs as a non-root user",
+     "word": "asserted",
+     "assertedBy": "OpenShell, which refuses a root workload, with the image's uid as the policy's run_as_user",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "secretsCustody",
+     "label": "no secret value logged",
+     "question": "no resolved secret VALUE reaches a log, a run record or a forge comment",
+     "word": "asserted",
+     "assertedBy": "the OpenShell gateway and supervisor, which hold the job's environment while it runs",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "credentialTransit",
+     "label": "credentials stay on owned networks",
+     "question": "the provider key and the per-job forge token reach the container without crossing a network this deployment does not own",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": "the OpenShell gateway this worker's openshell CLI talks to listens on a loopback address or a unix socket on this host"
+    },
+    {
+     "property": "localFolders",
+     "label": "local folders in place",
+     "question": "a local folder can be bind-mounted and edited in place (DES-WORKER-ON-HOST finding 2)",
+     "word": "absent",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "pausable",
+     "label": "freezable",
+     "question": "a running job can be frozen by the cgroup freezer and thawed again, so the host reads its workspace while nothing in the container runs",
+     "word": "absent",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    }
+   ],
+   "serves": [
+    {
+     "key": "liveTranscript",
+     "word": "image",
+     "text": "streams the live transcript and progress only from a job image that declares transcriptStderr and exitAuth",
+     "label": "Live transcript"
+    },
+    {
+     "key": "steering",
+     "word": "image",
+     "text": "takes steering messages only from a job image that declares steerStdin, transcriptStderr and exitAuth",
+     "label": "Steering"
+    },
+    {
+     "key": "recovery",
+     "word": "no",
+     "text": "recovers no lost run: run.recover is refused there",
+     "label": "Recovery"
+    },
+    {
+     "key": "sandboxShell",
+     "word": "no",
+     "text": "has no sandbox shell: pi-dispatch sandbox cannot reopen its runs",
+     "label": "Sandbox shell"
+    }
+   ]
+  },
+  {
+   "name": "openshell-bind",
+   "custody": "layer",
+   "properties": [
+    {
+     "property": "isolation",
+     "label": "isolation flags",
+     "question": "capabilities dropped, no-new-privileges, pid and memory bounds on the job container",
+     "word": "asserted",
+     "assertedBy": "OpenShell's compute driver (the agent container it creates with every capability dropped, no new privileges, networking off and a pids limit, under Landlock and seccomp)",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "ephemeral",
+     "label": "one container per job",
+     "question": "one container per job, destroyed after it, never reused across jobs",
+     "word": "asserted",
+     "assertedBy": "the OpenShell gateway, which removes a sandbox's containers when the worker deletes it",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "mountSet",
+     "label": "declared mounts only",
+     "question": "only the declared mounts exist; no docker socket, no home dir, no shared session store",
+     "word": "asserted",
+     "assertedBy": "OpenShell's compute driver, which applies the binds the worker passes in --driver-config-json and mounts its own runtime and the supervisor's socket beside them",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "egress",
+     "label": "egress allowlist",
+     "question": "the job reaches only what the allowlist proxy permits (CONST-EGRESS-POLICY-IN-THE-ARGV)",
+     "word": "asserted",
+     "assertedBy": "OpenShell's supervisor, which decides every connection by the sandbox's policy",
+     "armedBy": "PI_EGRESS",
+     "observedText": null
+    },
+    {
+     "property": "jobToJobIsolation",
+     "label": "jobs cannot reach each other",
+     "question": "two jobs cannot reach each other, structurally rather than by policy",
+     "word": "asserted",
+     "assertedBy": "OpenShell's compute driver, which gives each sandbox's agent no network beside its own supervisor",
+     "armedBy": "PI_EGRESS",
+     "observedText": null
+    },
+    {
+     "property": "imagePinning",
+     "label": "image never pulled",
+     "question": "the image cannot be fetched at run time, so a typo'd name is unreachable (--pull=never)",
+     "word": "asserted",
+     "assertedBy": "the OpenShell gateway's image pull policy on its compute driver",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "exitCodes",
+     "label": "exit code unmodified",
+     "question": "the container's integer exit code reaches the processor unmodified (INT-RUNNER-EXIT-CODE-PROTOCOL)",
+     "word": "asserted",
+     "assertedBy": "OpenShell's exec relay, which returns the command's own code and 128 plus the signal",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "abortable",
+     "label": "stoppable on timeout",
+     "question": "a running job can be stopped on a job limit, a cancel or a shutdown, and the abort is distinguishable from a crash",
+     "word": "asserted",
+     "assertedBy": "the OpenShell gateway, whose sandbox delete ends the running exec",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "readOnlyJobInputs",
+     "label": "read-only /job",
+     "question": "/job is read-only by the kernel, not by convention (INT-CONTAINER-JOB-INPUTS)",
+     "word": "asserted",
+     "assertedBy": "OpenShell's compute driver, which binds /job read-only, and its supervisor, which applies the policy that lists it read_only",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "nonRoot",
+     "label": "agent not root",
+     "question": "the agent runs as a non-root user",
+     "word": "asserted",
+     "assertedBy": "OpenShell, which refuses a root workload, with the job user's uid as the policy's run_as_user",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "secretsCustody",
+     "label": "no secret value logged",
+     "question": "no resolved secret VALUE reaches a log, a run record or a forge comment",
+     "word": "asserted",
+     "assertedBy": "the OpenShell gateway and supervisor, which hold the job's environment while it runs",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "credentialTransit",
+     "label": "credentials stay on owned networks",
+     "question": "the provider key and the per-job forge token reach the container without crossing a network this deployment does not own",
+     "word": "enforced",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": "the OpenShell gateway this worker's openshell CLI talks to listens on a loopback address or a unix socket on this host"
+    },
+    {
+     "property": "localFolders",
+     "label": "local folders in place",
+     "question": "a local folder can be bind-mounted and edited in place (DES-WORKER-ON-HOST finding 2)",
+     "word": "asserted",
+     "assertedBy": "OpenShell's compute driver, which binds the operator's folder read-write as /workspace",
+     "armedBy": null,
+     "observedText": null
+    },
+    {
+     "property": "pausable",
+     "label": "freezable",
+     "question": "a running job can be frozen by the cgroup freezer and thawed again, so the host reads its workspace while nothing in the container runs",
+     "word": "absent",
+     "assertedBy": null,
+     "armedBy": null,
+     "observedText": null
+    }
+   ],
+   "serves": [
+    {
+     "key": "liveTranscript",
+     "word": "yes",
+     "text": "streams the live transcript and progress",
+     "label": "Live transcript"
+    },
+    {
+     "key": "steering",
+     "word": "yes",
+     "text": "takes steering messages (run.steer)",
+     "label": "Steering"
+    },
+    {
+     "key": "recovery",
+     "word": "yes",
+     "text": "recovers a lost run (run.recover)",
+     "label": "Recovery"
+    },
+    {
+     "key": "sandboxShell",
+     "word": "no",
+     "text": "has no sandbox shell: pi-dispatch sandbox cannot reopen its runs",
+     "label": "Sandbox shell"
+    }
+   ]
+  }
+ ]
+}

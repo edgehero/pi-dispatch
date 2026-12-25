@@ -5,7 +5,7 @@
  * its loader. A person's alone: no tool plans one (`action-policy.mjs`).
  */
 import * as nodeFs from "node:fs";
-import { EGRESS_LIST_MAX, coveringEntry, egressNameProblem, storedEgress } from "@edgehero/pi-dispatch/egress-names";
+import { EGRESS_LIST_MAX, coveringEntry, egressListed, egressNameProblem, storedEgress } from "@edgehero/pi-dispatch/egress-names";
 import { confirmOf, triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { projectAt, projectPlan, projectsPlanned, triggerToMark } from "./write-plans.mjs";
 
@@ -41,12 +41,18 @@ function changed(held, { change, names }) {
 const tooMany = (count, whose) => ({ refusal: `${whose} would hold ${count} hosts on this list, and it takes ${EGRESS_LIST_MAX}. A name with a leading dot covers every name under it. Nothing was changed.`, status: 409 });
 const nothing = (change, list, whose, edit) => ({ unchanged: `${change === "remove" ? `None of these is on ${whose}'s ${list === "allow" ? "allow" : "block"} list` : `${whose} ${list === "allow" ? "allows" : "blocks"} ${edit.covered.length === 1 ? "it" : "them"} already`}; nothing was changed` });
 
+/** What a leading dot takes in, in a sentence of its own for a preview, or none: `.co.uk` reads as one name and is a whole country's. */
+export function wideWords(names) {
+  const wide = names.filter((name) => name.startsWith("."));
+  return wide.length === 0 ? [] : [wide.length === 1 ? `${wide[0]} is ${wide[0].slice(1)} and every name under it` : `${listed(wide)} are each that name and every name under it`];
+}
+
 /** What the change does, in the preview's words. `whose` is `a project's` or an automation's name, `jobs` whose jobs. */
 function lines({ change, list, edit, jobs }) {
   const { changed: names, covered } = edit;
   const said = [];
   if (change === "add") {
-    said.push(list === "allow" ? `${jobs} may reach ${listed(names)}, on port 443 and on 80 for plain HTTP: what they hold can be sent there` : `${jobs} may not reach ${listed(names)}, whatever any list allows`);
+    said.push(list === "allow" ? `${jobs} may reach ${listed(names)}, on port 443 and on 80 for plain HTTP: what they hold can be sent there` : `${jobs} may not reach ${listed(names)}, whatever any list allows`, ...wideWords(names));
     for (const { name, by } of covered.slice(0, 4)) said.push(`${name} is ${list === "allow" ? "allowed" : "blocked"} already${by === name ? "" : `, through ${by}`}`);
   } else {
     said.push(list === "allow" ? `${jobs} may reach ${listed(names)} only where another list allows it` : `${jobs} may reach ${listed(names)} again where a list allows it`);
@@ -74,6 +80,8 @@ export function planProjectEgress({ params, paths, env, fs = nodeFs }) {
   // A block wins, so an allow it shuts is said before it is confirmed.
   const shut = change === "add" && list === "allow" ? edit.changed.filter((name) => coveringEntry(cur.egress?.block ?? [], name) !== null) : [];
   if (shut.length > 0) said.push(`${listed(shut)} ${shut.length === 1 ? "stays" : "stay"} blocked: ${cur.id} blocks ${shut.length === 1 ? "it" : "them"}, and a block wins over every allow`);
+  const inside = change === "add" && list === "allow" ? (cur.egress?.block ?? []).filter((name) => edit.changed.some((host) => host.startsWith(".") && !shut.includes(host) && egressListed([host], name.replace(/^\./, "")) !== null)) : [];
+  if (inside.length > 0) said.push(`${listed(inside)} ${inside.length === 1 ? "stays" : "stay"} blocked: ${cur.id} blocks ${inside.length === 1 ? "it" : "them"}, and a block wins over every allow`);
   return projectPlan({
     paths, env, mutate, planned: judged.planned, fs,
     title: `${change === "remove" ? "Take" : list === "allow" ? "Allow" : "Block"} ${listed(edit.changed)} ${change === "remove" ? `off ${cur.id}'s ${list} list` : `for ${cur.id}`}`,

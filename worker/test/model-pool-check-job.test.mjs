@@ -173,6 +173,13 @@ test("doctor --check-pools queues one reference per call, reads each result from
 	const waited = await runCheckPools(["--check-pools", "--cap-usd=0.10"], {}, { cwd: root, write: (s) => (late += s), writeErr: (s) => (late += s), sleep: async () => {}, now: () => clock.shift() ?? 700_000, deps: { ...deps, redis: { get: async () => null } } });
 	assert.equal(waited, 1);
 	assert.match(late, /no result within the wait/);
+	// One in line already is the one that is waited for: it says so, and reads that one's result.
+	let had = "";
+	const line = { ...deps, makeQueue: () => ({ add: async (name, data, opts) => ({ id: data.modelPoolCheck.candidate === pool[0] ? "model-pool-check-there" : opts.jobId }), close: async () => {} }) };
+	const asked = [];
+	await runCheckPools(["--check-pools", "--cap-usd", "0.10"], {}, { cwd: root, write: (s) => (had += s), writeErr: (s) => (had += s), sleep: async () => {}, now: () => (asked.length < 2 ? 0 : 700_000), deps: { ...line, redis: { get: async (key) => { asked.push(key); return null; } } } });
+	assert.match(had, /Queued 1 check; 1 was in line or running already, with the cap it was queued with; waiting up to/);
+	assert.deepEqual(asked, ["runs:rec:model-pool-check-there", `runs:rec:model-pool-check-${"c".repeat(32)}-1`]);
 	// No cap, nothing queued.
 	added.length = 0;
 	assert.equal(await runCheckPools(["--check-pools"], {}, { cwd: root, write: () => {}, writeErr: () => {}, deps }), 2);

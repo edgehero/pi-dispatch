@@ -493,3 +493,18 @@ test("issue #1470: every text of a To do is scrubbed as a request's is, and its 
 	assert.deepEqual([got.todo.neededBy.date, got.todo.outsideCost, got.todo.report, got.todo.effects], ["2026-12-20", { amount: "38", currency: "EUR", note: "from [redacted]", basis: "estimate" }, { reference: "its [redacted]", note: true }, { done: "It signs in with [redacted]." }]);
 	assert.equal("todo" in (scrubRequest({ todo: { steps: ["x"] } }, { forge: GITHUB, kind: "approval" }) ?? {}), false);
 });
+
+test("a host a question asks to reach is kept as it was written or not at all, whatever spelling of a secret it carries (issue #1416)", () => {
+	const asked = (hosts, over = {}) => scrubRequest({ egressHosts: hosts }, { redact, forge: GITHUB, ...over });
+	assert.deepEqual(asked(["registry.example.com", ".cdn.example.com"]), { egressHosts: ["registry.example.com", ".cdn.example.com"] });
+	const value = "Zx81Qr77LmNo42Vw";
+	const hex = Buffer.from(value).toString("hex");
+	for (const host of [`${value.toLowerCase()}.evil.example`, `${hex}.evil.example`, `${value.toLowerCase().slice(0, 6)}.${value.toLowerCase().slice(6)}.evil.example`, `${"a".repeat(41)}.evil.example`]) {
+		const out = asked([host, "registry.example.com"], { secrets: [value] });
+		assert.deepEqual(out.egressHosts, ["registry.example.com"], host);
+		assert.equal(out.held.hosts, 1);
+		assert.ok(!JSON.stringify(out).includes(host));
+	}
+	assert.equal(asked([`${hex}.evil.example`], { secrets: [value] }).egressHosts, undefined, "none left is no field, never an empty list");
+	assert.equal(scrubRequest({ egressHosts: ["registry.example.com"] }, { redact, forge: GITHUB, kind: "approval" }).egressHosts, undefined);
+});

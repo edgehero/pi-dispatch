@@ -31,7 +31,7 @@ import { fileCaseOfView } from "./file-case.mjs";
 /** A closed display vocabulary: arbitrary strings, even numeric-looking secrets, are never printed. */
 export const CONNECTION_ENV_TYPES = Object.freeze({
   ...Object.fromEntries(PANEL_SERVICE_KEYS.map((key) => [key, /(?:_FILE|_DIR)$|^(?:TMPDIR|TEMP)$/.test(key) ? "path" : Object.values(DOLLAR_ENV_NAMES).includes(key) ? "decimal" : "present"])),
-  RECEIVER_PORT: "port", RECEIVER_BIND: "present", GITHUB_AUTH_SOURCE: ["app", "pat", "gh"], GITHUB_INGEST: GITHUB_INGEST_VALUES,
+  PI_LOG_RETENTION_DAYS: "integer", RECEIVER_PORT: "port", RECEIVER_BIND: "present", GITHUB_AUTH_SOURCE: ["app", "pat", "gh"], GITHUB_INGEST: GITHUB_INGEST_VALUES,
   WEBHOOK_SECRET: "present", GITHUB_PAT: "present", GITHUB_APP_ID: "present", GITHUB_APP_PRIVATE_KEY_PATH: "path", GITHUB_APP_INSTALLATION_ID: "present",
   GITLAB_WEBHOOK_MODE: ["signature", "token"], GITLAB_WEBHOOK_SECRET: "present", GITLAB_TOKEN: "present", GITLAB_URL: "present",
   FORGEJO_WEBHOOK_SECRET: "present", FORGEJO_TOKEN: "present", FORGEJO_URL: "present", FORGEJO_BOT_ID: "present", FORGEJO_PERMISSION_TOKEN: "present",

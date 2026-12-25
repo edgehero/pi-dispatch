@@ -107,7 +107,7 @@ function snapshot(fs, path) {
 }
 
 /** `fs` with some files read as given: a dry run of a later writer against an earlier one's planned text. */
-function overlayFs(fs, files) {
+export function overlayFs(fs, files) {
   return { ...fs, readFileSync: (path, ...rest) => (Object.hasOwn(files, path) ? files[path] : fs.readFileSync(path, ...rest)) };
 }
 
@@ -138,7 +138,7 @@ function checkApplyBody(body) {
 }
 
 /** A folder the cron parts can run on: a real folder, a git repository with a commit. */
-function folderRefusal(fs, folder) {
+export function starterFolderRefusal(fs, folder) {
   try {
     if (!fs.statSync(folder).isDirectory()) return `${folder} is not a folder.`;
   } catch {
@@ -210,7 +210,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       if (proposal) return refuse(proposal, 403);
     }
     if (body.folder) {
-      const bad = folderRefusal(fs, body.folder);
+      const bad = starterFolderRefusal(fs, body.folder);
       if (bad) return refuse(bad, 409);
     }
     const triggersSnap = snapshot(fs, paths.triggersPath);

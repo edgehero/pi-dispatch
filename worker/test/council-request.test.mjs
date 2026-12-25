@@ -471,3 +471,11 @@ test("a question that is long enough to dilute itself has no class, and so have 
 	assert.deepEqual([raise(300), raise(301)], ["whole", "long"], "an approval's summary is its question");
 	assert.equal(gather({ view: viewOf({ text: padded(301) }) }).data.request.question.length, 301, "the members still read all of it");
 });
+
+test("a question that asks to reach a host is never a council's, whatever way it may be answered (issue #1416)", () => {
+	for (const options of ["free-text", "approve-decline"]) {
+		const asks = (request) => councilRequestOf("question", question({ options, choices: undefined, request: { priority: "high", ...request, askedRunId: "gh-2f6a" } }));
+		assert.equal(asks({ egressHosts: ["registry.example.com"] }), null, options);
+	}
+	assert.notEqual(councilRequestOf("question", question({ options: "approve-decline", choices: undefined, request: { priority: "high", askedRunId: "gh-2f6a" } })), null, "the same question with no host is");
+});

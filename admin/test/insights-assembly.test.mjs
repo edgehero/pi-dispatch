@@ -101,12 +101,14 @@ test("a triggers file that could not be read leaves the spend by trigger not com
   assert.equal(failed.costByTrigger, null);
   assert.equal(failed.fold.provenance.runsTotal, read.fold.provenance.runsTotal, "the rest of the fold stands");
   // The console's Breakdown says so where its table would stand empty, and still draws the table for a file it read.
-  const breakdown = async (insights) => {
+  const breakdown = async () => {
+    const insights = await assembleInsightsView(paths, "7d", { view: "breakdown", role: "operator", nowMs, pricing: PRICING, envFn: () => env });
     const parsed = parsePageQuery("insights-breakdown", "");
     return String((await renderPage("insights-breakdown", { query: parsed.query, session: { name: "ops", role: "operator" }, data: { now: nowMs, env: {}, insights }, readOnly: false })).html).replace(/\s+/g, " ");
   };
-  const NOT_SPLIT = "The triggers file could not be read, so this spend is not split by trigger.";
-  const without = await breakdown(failed);
+  const NOT_SPLIT = "The triggers file could not be read, so what each automation paid is not known.";
+  const rowsOf = (page) => page.slice(page.indexOf(">By automation<"), page.indexOf(">By repository<"));
+  const without = await breakdown();
   assert.ok(without.includes(NOT_SPLIT));
   assert.equal(failed.fold.triggersFile, "unreadable");
   // One word per case (issue #988): a file that was read and is refused does not load. It was split as if it held no
@@ -115,19 +117,18 @@ test("a triggers file that could not be read leaves the spend by trigger not com
   writeFileSync(paths.triggersPath, "{ not json");
   const refused = await assembleInsights(paths, "7d", { pricing: PRICING, nowMs, envFn: () => env });
   assert.deepEqual([refused.fold.byTrigger, refused.fold.triggersFile], [null, "refused"]);
-  const unsplit = await breakdown(refused);
-  assert.ok(unsplit.includes("The triggers file does not load, so this spend is not split by trigger.") && !unsplit.includes(NOT_SPLIT));
-  assert.ok(unsplit.slice(unsplit.indexOf("By trigger"), unsplit.indexOf("By repository")).indexOf("<table") < 0, "no empty table");
+  const unsplit = await breakdown();
+  assert.ok(unsplit.includes("The triggers file does not load, so what each automation paid is not known.") && !unsplit.includes(NOT_SPLIT));
+  assert.ok(!rowsOf(unsplit).includes("<table"), "no empty table");
   // A file that is not there holds no trigger: split, with nothing said of the file.
   rmSync(paths.triggersPath, { force: true });
   const absent = await assembleInsights(paths, "7d", { pricing: PRICING, nowMs, envFn: () => env });
   assert.ok(Array.isArray(absent.fold.byTrigger) && !Object.hasOwn(absent.fold, "triggersFile"));
+  const withTable = await breakdown();
+  assert.ok(!withTable.includes(NOT_SPLIT) && rowsOf(withTable).includes("<table"), "a table, with the runs no automation is known for");
   // Back to the file nobody could read, for what follows.
   mkdirSync(paths.triggersPath, { recursive: true });
-  assert.ok(without.includes("By trigger") && without.slice(without.indexOf("By trigger"), without.indexOf("By repository")).indexOf("<table") < 0, "no empty table");
-  const withTable = await breakdown(read);
-  assert.ok(!withTable.includes(NOT_SPLIT));
-  assert.ok(withTable.slice(withTable.indexOf("By trigger"), withTable.indexOf("By repository")).includes("<table"));
+  assert.ok(rowsOf(without) !== "" && !rowsOf(without).includes("<table"), "no empty table");
   // The insights page's own words hold for this shape as for a caller that wired no join.
   const REASON = "not computed (no list of triggers to join its runs to)";
   assert.ok(html.breakdownHtml(html.normFold(failed.fold), new Map(), []).includes(REASON));
@@ -368,6 +369,25 @@ test("with an envelope set, the split is read through readAllocations, without h
     ia._setAllocationSeamsForTests({});
   }
   assert.equal(dials, 0, "no queue read for an unset or a broken envelope");
+
+  // Budget split alone asks whether a split is still stored (issue #1361): any key of it, a text this build cannot read too.
+  const kept = fakeAllocRedis();
+  const stored = async (at) => (await ia.assembleAllocationView(at, null, { askStored: true })).stored;
+  ia._setAllocationSeamsForTests({ redisFn: () => kept, prefix: "t507" });
+  try {
+    for (const at of [{ ...paths, envelopeFile: null }, paths]) {
+      assert.equal(await stored(at), false);
+      for (const [key, value] of [["t507:envelope:expected", "abc"], ["t507:plan", JSON.stringify({ v: 1, planId: null })], ["t507:plan", "not json"]]) {
+        kept.store.set(key, value);
+        assert.equal(await stored(at), true, `${key} ${value}`);
+        kept.store.clear();
+      }
+    }
+    ia._setAllocationSeamsForTests({ redisFn: () => { throw new Error("down"); }, prefix: "t507" });
+    assert.equal(await stored({ ...paths, envelopeFile: null }), null, "not known, never none");
+  } finally {
+    ia._setAllocationSeamsForTests({});
+  }
 });
 
 test("during an envelope mismatch every total shown is the applied split's, and the mismatch line says this host's file differs, on the text twin, the assembler and the insights page (#507)", async () => {
@@ -647,7 +667,7 @@ test("assembleCapacityView: the page's window and instant reach the read, mtd fr
   await ia.assembleCapacityView(paths, "30d", CNOW, { readCapacityFn, env: {} });
   assert.equal(seen[2].span.sinceMs(CNOW), CNOW - 30 * 24 * CH);
   assert.equal(seen[2].span.bucketMs, 6 * CH);
-  assert.deepEqual(ia.INSIGHTS_CAPACITY_BUCKET_MS, { "24h": CH, "7d": CH, "30d": 6 * CH, mtd: 6 * CH });
+  assert.deepEqual(ia.INSIGHTS_CAPACITY_BUCKET_MS, { "24h": CH, "7d": CH, "30d": 6 * CH, "90d": 24 * CH, mtd: 6 * CH });
   // a read that fails says so; it is never a host with nothing to show
   assert.deepEqual(await ia.assembleCapacityView(paths, "7d", CNOW, { readCapacityFn: async () => ({ error: "PI_LOG_RETENTION_DAYS must be a non-negative integer" }), env: {} }), { unreachable: "PI_LOG_RETENTION_DAYS must be a non-negative integer" });
   assert.deepEqual(await ia.assembleCapacityView(paths, "7d", CNOW, { readCapacityFn: async () => { throw new Error("EACCES"); }, env: {} }), { unreachable: "the capacity report could not be read (EACCES)" });

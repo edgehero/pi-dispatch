@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { KNOWN_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
-import { renderStatus, renderRuns, renderBudget, renderScopedLimits, renderTriggers, renderSettingsView, renderWhatIf, commandSlashLabel, renderAllocations } from "../src/render.mjs";
+import { renderStatus, renderRuns, renderBudget, renderScopedLimits, renderTriggers, renderSettingsView, commandSlashLabel, renderAllocations } from "../src/render.mjs";
 
 test("render.mjs has no path to raw .log content", () => {
   const src = readFileSync(fileURLToPath(new URL("../src/render.mjs", import.meta.url)), "utf8");
@@ -447,24 +447,6 @@ test("renderRuns adds a REPLICA column, and an unreplicated run reads '-' rather
   assert.match(out, /\br2\/2\b/);
   // The third row is the unreplicated one; a "0/..." anywhere would mean the derive leaked a falsy index.
   assert.doesNotMatch(out, /\br0\b/);
-});
-
-test("renderWhatIf shows the estimate through fmtCost, and the seeded band verbatim", () => {
-  const est = renderWhatIf(
-    { class: "estimated", usd: 12.5, perRun: 1.25, coverage: 0.8, excluded: 2, ratesVersion: "1.2.3" },
-    { flow: "fix", target: "anthropic/claude-sonnet-4" },
-  );
-  assert.match(est, /What-if fix @ anthropic\/claude-sonnet-4:/);
-  assert.match(est, /~\$12\.50 est\. total · ~\$1\.25 est\. per run/);
-  assert.match(est, /coverage 80% of observed runs ledgered · excluded 2 \(no ledger\)/);
-  assert.match(est, /rates pi-ai 1\.2\.3/);
-
-  const seeded = renderWhatIf(
-    { class: "seeded", low: 0.5, high: 5, note: "unmeasured (OQ-002)" },
-    { flow: "new-flow", target: "anthropic/claude-sonnet-4" },
-  );
-  assert.match(seeded, /~~\$0\.50 seeded to ~~\$5\.00 seeded/, "both band edges keep their seeded class marker");
-  assert.match(seeded, /unmeasured \(OQ-002\)/, "the fold's own note rides through verbatim");
 });
 
 test("renderTriggers marks a replicating trigger, and an unflagged line is byte-identical", () => {
