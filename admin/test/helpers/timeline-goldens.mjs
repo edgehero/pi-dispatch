@@ -112,6 +112,8 @@ const goals = () => {
   return {
     projects: PROJECTS.map((p) => ({ ...p, ...(rows.find((r) => r.project === p.id).goal && { goal: rows.find((r) => r.project === p.id).goal }) })),
     roadmaps: { rows: rows.map(({ project, roadmap }) => ({ project, read: roadmap })), more: 0 },
+    // What the fleet reader keeps for every page (`parkedCount`): the badge, and each project's open tasks in the sidebar.
+    kept: { count: 3, atLeast: false, side: { projects: [["api", 1, 5], ["web", 2, 5], ["billing", 3, 2], ["docs", 4, 2]].map(([id, slot, open]) => ({ id, slot, open, atLeast: false })), problems: { count: 0, atLeast: false } } },
   };
 };
 
@@ -126,13 +128,13 @@ const many = () => {
   return { projects, roadmaps: { rows, more: 0 } };
 };
 
-async function draw({ role = "operator", readOnly = false, query = "", roadmaps = ROADMAPS(), projects = PROJECTS, lists = LISTS(), snapshot = null }) {
+async function draw({ role = "operator", readOnly = false, query = "", roadmaps = ROADMAPS(), projects = PROJECTS, lists = LISTS(), snapshot = null, kept = null }) {
   const parsed = parsePageQuery("projects-timeline", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   // Which item a resident's question names, and the titles of the items, are read for an operator's load alone, as the loader does.
   const own = role === "operator" ? { residentItems: RESIDENT_ITEMS, roadmapTitles: { titles: TIMELINE_TITLES } } : {};
   const snap = snapshot === null ? { ...SNAPSHOT(), projects: { projects } } : snapshot;
-  const result = await renderPage("projects-timeline", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { now: NOW, snapshot: snap, roadmaps, centralLists: lists, ...own }, readOnly, theme: null, maxStreams: 4 });
+  const result = await renderPage("projects-timeline", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { now: NOW, snapshot: snap, roadmaps, centralLists: lists, ...(kept && { parkedCount: kept }), ...own }, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200);
   return String(result.html);
 }
@@ -149,8 +151,8 @@ export const TIMELINE_DRAW = Object.freeze({
   "projects-timeline-goal.operator": () => draw({ ...goals(), query: "project=billing" }),
   // api#131's request is with its council, on the path to the billing launch and holding up three items; and the councils not read,
   // where it is a person's again.
-  "projects-timeline-council.operator": () => { const g = goals(); return draw({ ...g, snapshot: { ...councilSnapshot(["gh-2f6a"]), projects: { projects: g.projects } } }); },
-  "projects-timeline-council.viewer": () => { const g = goals(); return draw({ ...g, role: "viewer", snapshot: { ...councilSnapshot(["gh-2f6a"]), projects: { projects: g.projects } } }); },
+  "projects-timeline-council.operator": () => { const g = goals(); return draw({ ...g, kept: { ...g.kept, count: 2 }, snapshot: { ...councilSnapshot(["gh-2f6a"]), projects: { projects: g.projects } } }); },
+  "projects-timeline-council.viewer": () => { const g = goals(); return draw({ ...g, kept: { ...g.kept, count: 2 }, role: "viewer", snapshot: { ...councilSnapshot(["gh-2f6a"]), projects: { projects: g.projects } } }); },
   "projects-timeline-council-unread.operator": () => { const g = goals(); return draw({ ...g, snapshot: { ...councilSnapshot(["gh-2f6a"], { unread: true }), projects: { projects: g.projects } } }); },
   // One project alone, and only what is blocked or parked.
   "projects-timeline-project.operator": () => draw({ query: "project=api" }),
