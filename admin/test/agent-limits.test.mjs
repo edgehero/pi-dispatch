@@ -2,7 +2,7 @@
 // agent, tool or token can change it.
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { actionAgentPolicy, authorizeTransition } from "../src/action-policy.mjs";
 import { AGENT_LIMIT_KEYS, makeAgentLimits, paidStartEnvironment } from "../src/agent-starts.mjs";
@@ -26,11 +26,18 @@ test("a person's change counts at the next call, on and off, without a restart",
   assert.match(paidStartEnvironment({}, limits()).refusal, /require explicit/);
 });
 
-test("a console started from that file holds copies, which do not outlive the change; a value a process was given of its own wins", () => {
+test("a console started from that file holds copies, which do not outlive the change; of two that differ the narrower holds", () => {
   const d = deployment("PI_DISPATCH_AGENT_WRITES=1\nPI_DISPATCH_RUN_ROOTS=/srv/work\n");
   const limits = makeAgentLimits({ env: { PI_DISPATCH_AGENT_WRITES: "1", PI_DISPATCH_RUN_ROOTS: "/srv/other" }, dir: () => d.dir });
   d.write("PI_DISPATCH_RUN_ROOTS=/srv/new\n");
-  assert.deepEqual({ ...limits() }, { ...NONE, PI_DISPATCH_RUN_ROOTS: "/srv/other" });
+  assert.deepEqual({ ...limits() }, NONE, "no folder is in both");
+  d.write("PI_DISPATCH_RUN_ROOTS=/srv/new\n");
+  const given = (env) => ({ ...makeAgentLimits({ env, dir: () => d.dir })() });
+  assert.equal(given({ PI_DISPATCH_RUN_ROOTS: `/srv/new/site${delimiter}/srv/old` }).PI_DISPATCH_RUN_ROOTS, "/srv/new/site");
+  d.write("PI_DISPATCH_RUN_PER_HOUR=1\nPI_DISPATCH_AGENT_WRITES=0\n");
+  assert.deepEqual(given({ PI_DISPATCH_RUN_PER_HOUR: "10", PI_DISPATCH_AGENT_WRITES: "1", PI_DISPATCH_RUN_ROOTS: "/srv/own" }), { PI_DISPATCH_RUN_PER_HOUR: "1", PI_DISPATCH_AGENT_WRITES: "0", PI_DISPATCH_RUN_ROOTS: "/srv/own" }, "what the file does not name is the process's own");
+  d.write("PI_DISPATCH_AGENT_WRITES=1\nPI_DISPATCH_RUN_PER_HOUR=9\n");
+  assert.deepEqual(given({ PI_DISPATCH_AGENT_WRITES: "0", PI_DISPATCH_RUN_PER_HOUR: "2" }), { ...NONE, PI_DISPATCH_AGENT_WRITES: "0", PI_DISPATCH_RUN_PER_HOUR: "2" });
 });
 
 test("a file somebody else can write grants nothing, no deployment grants nothing, and the pointer carries none of them", { skip: process.platform === "win32" }, () => {

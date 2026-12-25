@@ -117,13 +117,13 @@ test("each plan is read back through its own closed facts: a path, a text or an 
 		"service-log": { service: "worker", source: "journal", shown: null },
 		"venue-check": { venue: "local", running: false, boundSec: 300, last: null },
 		"metrics-timer": { before: { on: false, everyMin: null }, after: { on: true, everyMin: 5 }, manager: "systemd" },
-		"settings-read": { shown: { env: { PI_CONCURRENCY: "3" }, set: ["GITHUB_TOKEN"], pending: [], overlay: { dailyCap: "20" } } },
+		"settings-read": { shown: { env: { PI_CONCURRENCY: "3" }, set: ["GITHUB_TOKEN"], pending: [], unread: [], overlay: { dailyCap: "20" } } },
 		"bundle-try": { bundle: "web-prod", shown: { state: "ok", names: ["DATABASE_URL"], more: 0 } },
 		"updates-look": { running: false },
 		"global-files": { shown: { persona: { bytes: 1, digest: "a".repeat(64), text: "x", why: null }, models: null, skills: [{ name: "triage", bytes: 9, digest: "b".repeat(64), text: null, why: "secret" }], more: 0 } },
 		"global-write": { file: "skill", name: "triage", before: { bytes: 4 }, after: "written" },
-		"mcp-servers": { added: ["docs"], changed: [], removed: ["old"], before: { old: { type: "http", url: "https://mcp.example.com/old", description: "Old" } } },
-		"forge-connect": { forge: "gitlab", url: { before: null, after: "https://gitlab.example.com" }, token: false, hook: true, receiver: "restart", managed: true, account: "pi-bot" },
+		"mcp-servers": { added: ["docs"], changed: [], removed: ["old"], before: { old: { type: "http", url: "https://mcp.example.com/old", description: "Old" } }, stays: ["mcp.example.com"] },
+		"forge-connect": { forge: "gitlab", keepsHook: false, url: { before: null, after: "https://gitlab.example.com" }, token: false, hook: true, receiver: "restart", managed: true, account: "pi-bot" },
 	};
 	const result = (op, plan) => ({ version: 1, id, op, phase: "plan", state: "planned", reason: "ready", digest: "d".repeat(64), plan });
 	for (const op of MACHINE_OPERATIONS) {

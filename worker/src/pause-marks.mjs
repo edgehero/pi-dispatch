@@ -21,6 +21,11 @@ export function makePauseMarks({ redis, now = Date.now }) {
 			if (typeof jobId !== "string" || !DEFER_ID_RE.test(jobId) || !Number.isSafeInteger(untilMs) || untilMs <= 0) return;
 			await redis.set(pauseMarkKey(jobId), String(untilMs), "PX", Math.max(1, untilMs - now()) + PAUSE_MARK_AFTER_MS);
 		},
+		/** The job goes on now. Where its window ended sooner than its mark says (the file was changed), its clock starts here. */
+		async started(jobId) {
+			const until = await this.heldUntil(jobId);
+			if (until !== null && until > now()) await this.mark(jobId, Math.floor(now()));
+		},
 		/** The end of the last window that held the job, or null. Throws where it cannot be read: the reader looks again. */
 		async heldUntil(jobId) {
 			if (typeof jobId !== "string" || !DEFER_ID_RE.test(jobId)) return null;

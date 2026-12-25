@@ -142,10 +142,11 @@ const logShown = (v) => v === null || (keys(v, ["lines", "size", "cut", "dropped
 const kept = (v, ok) => v === null || (object(v) && Buffer.byteLength(JSON.stringify(v), "utf8") <= MACHINE_LIMITS.logAnswerBytes && ok(v));
 const plainText = (v, max) => typeof v === "string" && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v);
 const settingsOf = (v, name) => object(v) && Object.entries(v).every(([key, value]) => name(key) && plainText(value, MACHINE_LIMITS.settingMax));
-const settingsShown = (v) => keys(v, ["env", "set", "pending", "overlay"]) && settingsOf(v.env, envName) && [v.set, v.pending].every((list) => listOf(list, envName, 400)) && (v.overlay === null || settingsOf(v.overlay, (key) => /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(key)));
+const settingsShown = (v) => keys(v, ["env", "set", "pending", "unread", "overlay"]) && settingsOf(v.env, envName) && [v.set, v.pending, v.unread].every((list) => listOf(list, envName, 400)) && (v.overlay === null || settingsOf(v.overlay, (key) => /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(key)));
 const bundleShown = (v) => keys(v, ["state", "names", "more"]) && BUNDLE_STATES.includes(v.state) && listOf(v.names, envName, MACHINE_LIMITS.bundleNames) && count(v.more);
-/** One of the global files as it is: `why` its text is not there, `large`, `secret` or `unsafe`, or null where it is. */
-const globalFile = (v, more = []) => keys(v, ["bytes", "digest", "text", "why", ...more]) && (v.why === null ? typeof v.text === "string" : v.text === null && ["large", "secret", "unsafe"].includes(v.why)) && (v.why === "unsafe" ? v.bytes === null && v.digest === null : count(v.bytes) && hex64(v.digest));
+/** One of the global files as it is: `why` its text is not there, `large`, `secret`, `unsafe`, or `invalid` for
+ * providers that do not parse, in which no key can be looked for, or null where it is. */
+const globalFile = (v, more = []) => keys(v, ["bytes", "digest", "text", "why", ...more]) && (v.why === null ? typeof v.text === "string" : v.text === null && ["large", "secret", "unsafe", "invalid"].includes(v.why)) && (v.why === "unsafe" ? v.bytes === null && v.digest === null : count(v.bytes) && hex64(v.digest));
 const globalShown = (v) => keys(v, ["persona", "models", "skills", "more"]) && [v.persona, v.models].every((f) => f === null || globalFile(f)) && listOf(v.skills, (s) => globalFile(s, ["name"]) && skillName(s.name), MACHINE_LIMITS.skillsListed) && count(v.more);
 const sized = (v) => v === null || (keys(v, ["bytes"]) && count(v.bytes));
 
@@ -168,7 +169,7 @@ export function machinePlanOk(op, p) {
 	if (op === "updates-look") return keys(p, ["running"]) && bool(p.running);
 	if (op === "global-files") return keys(p, ["shown"]) && kept(p.shown, globalShown);
 	if (op === "global-write") return keys(p, ["file", "name", "before", "after"]) && fileName(p.file, p.name) && sized(p.before) && ["written", "gone"].includes(p.after);
-	if (op === "mcp-servers") return keys(p, ["added", "changed", "removed", "before"]) && [p.added, p.changed, p.removed].every(serverNames) && serverSet(p.before);
-	if (op === "forge-connect") return keys(p, ["forge", "url", "token", "hook", "receiver", "managed", "account"]) && FORGES_CONNECTED.includes(p.forge) && keys(p.url, ["before", "after"]) && (p.url.before === null || plainText(p.url.before, 512)) && forgeUrl(p.url.after) && [p.token, p.hook, p.managed].every(bool) && ["restart", "none", "not-ours"].includes(p.receiver) && (p.account === null || (typeof p.account === "string" && p.account !== "" && plainText(p.account, 128)));
+	if (op === "mcp-servers") return keys(p, ["added", "changed", "removed", "before", "stays"]) && [p.added, p.changed, p.removed].every(serverNames) && serverSet(p.before) && listOf(p.stays, (h) => plainText(h, 253) && h !== "", 16);
+	if (op === "forge-connect") return keys(p, ["forge", "keepsHook", "url", "token", "hook", "receiver", "managed", "account"]) && bool(p.keepsHook) && FORGES_CONNECTED.includes(p.forge) && keys(p.url, ["before", "after"]) && (p.url.before === null || plainText(p.url.before, 512)) && forgeUrl(p.url.after) && [p.token, p.hook, p.managed].every(bool) && ["restart", "none", "not-ours"].includes(p.receiver) && (p.account === null || (typeof p.account === "string" && p.account !== "" && plainText(p.account, 128)));
 	return false;
 }

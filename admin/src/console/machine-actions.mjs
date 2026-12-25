@@ -302,7 +302,7 @@ async function namesHere(ctx, host, op) {
 }
 
 /** What looks like a secret, with this deployment's own values where its `.env` reads; the machine judges with its own. */
-const redactOf = (ctx) => {
+export const redactOf = (ctx) => {
   const shapes = publishRedactor([]);
   return (text) => { try { return ctx.a.redactSecrets ? ctx.a.redactSecrets(shapes(text)) : shapes(text); } catch { return shapes(text); } };
 };

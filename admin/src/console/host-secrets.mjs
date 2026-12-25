@@ -338,20 +338,20 @@ export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = ()
       if (ttlMs <= 0) return problem("The token expired while the machine planned. Enter it again; nothing was changed.");
       keep = true;
       return {
-        target: host, payload: { host, input, privateRef: held.ref }, beforeDigest: sha({ host, forge, url: p.url.before, token: p.token, hook: p.hook }), afterDigest: sha({ host, input, plan: got.digest }),
+        target: host, payload: { host, input, keepsHook: p.keepsHook, privateRef: held.ref }, beforeDigest: sha({ host, forge, url: p.url.before, token: p.token, hook: p.hook }), afterDigest: sha({ host, input, plan: got.digest }),
         summary: [
           `Connect ${name} to ${host}`,
           `When you confirm, ${host} asks ${url} once whose token this is, and writes nothing if ${name} says no.`,
           `Then ${host}'s jobs work with that token${p.url.before === null || p.url.before === url ? "" : `, at ${url} instead of ${p.url.before}`}, and its receiver takes ${name}'s webhooks.`,
           ...(p.token ? [`The token ${host} has for ${name} now is overwritten and is not kept for Undo.`] : []),
-          `The console makes the webhook secret when you confirm and shows it once: paste it into ${name}'s webhook form.${p.hook ? ` ${host} has one now, so until ${name} has the new one, its webhooks are refused.` : ""}`,
+          p.keepsHook ? `Its receiver checks ${name}'s own signature (GITLAB_WEBHOOK_MODE is signature), so the signing token it has stays, and no webhook secret is made.${p.hook ? "" : " It has none yet: store the one GitLab shows you under GITLAB_WEBHOOK_SECRET, or its receiver does not start."}` : `The console makes the webhook secret when you confirm and shows it once: paste it into ${name}'s webhook form.${p.hook ? ` ${host} has one now, so until ${name} has the new one, its webhooks are refused.` : ""}`,
           `Both are sealed to ${host}'s key ${got.sealKeyId}; Valkey holds only the sealed form, and the request is removed once ${host} answers.`,
           { restart: `The receiver on ${host} restarts at once; a webhook that arrives while it starts is answered 503 for a few seconds.`, none: `${host} runs no receiver, so ${name}'s webhooks reach nothing there yet. Start one first, or let pi-dispatch ask ${name} itself (polling).`, "not-ours": `The receiver on ${host} is not this deployment's service, so restart it yourself.` }[p.receiver],
           p.managed ? `Its worker starts again once the jobs it runs are done, and takes no new one until then.` : `No service manager runs its worker, so restart it yourself: until then its jobs do not have the token.`,
           ...(p.managed ? await envPausedCloseOf({ a: { hostRequests } }, host, { mode: "drained", services: ["worker"] }) : []),
           ...(changed ? [changed] : []),
         ],
-        danger: p.token || p.hook || changed !== null, ttlMs, expiresAt: held.expiresAt, onDiscard: () => privateInputs.discard(held.ref),
+        danger: p.token || (p.hook && !p.keepsHook) || changed !== null, ttlMs, expiresAt: held.expiresAt, onDiscard: () => privateInputs.discard(held.ref),
       };
     } finally {
       if (!keep) privateInputs.discard(held.ref);
@@ -359,7 +359,7 @@ export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = ()
   }
 
   async function applyForge(entry, { session } = {}) {
-    const { host, input, privateRef } = entry.payload ?? {};
+    const { host, input, keepsHook, privateRef } = entry.payload ?? {};
     const held = privateInputs.held.get(privateRef)?.owner === OWNER ? privateInputs.take(privateRef) : null;
     if (!held) return invalid("The token expired or was cancelled. Enter it and preview again; nothing was sent.");
     let value = null;
@@ -369,13 +369,13 @@ export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = ()
       value = Buffer.from(JSON.stringify({ token: held.value.toString("utf8"), hook }), "utf8");
       const got = await hostRequests.askHost({ host, op: "forge-connect", phase: "apply", input: { ...input, confirm: { at: Number(now()), name: host } }, expected: held.digest, by: byOf(session), secret: { value, keyId: held.keyId } });
       const forge = FORGE_NAMES[input.forge];
-      const shown = (written) => ({ secretShown: { host, key: FORGE_HOOK_KEYS[input.forge], forge, value: hook, written } });
+      const shown = (written) => (keepsHook ? {} : { secretShown: { host, key: FORGE_HOOK_KEYS[input.forge], forge, value: hook, written } });
       if (got?.state === "applied") {
         const repinned = confirmPin(pins, host, held.keyId, { now });
         return { ok: true, state: "applied", host, op: "forge-connect", effects: got.effects ?? [], ...(typeof got.plan?.account === "string" ? { account: got.plan.account } : {}), ...(repinned ? { auditNote: repinned } : {}), ...shown("yes") };
       }
-      if (got?.state === "partial") return { ...invalid(`${host} wrote ${forge}'s settings, but not all that follows was done (${got.reason}): look at its page, and restart its receiver and its worker there. The webhook secret is below, once: it goes into ${forge}'s webhook form.`, true), ...shown("yes") };
-      if (got?.state === "unknown") return { ...invalid(`Whether ${host} wrote ${forge}'s settings is not known: it did not answer in time, and the request expires two minutes after it was asked. Its page says whether they are set. The webhook secret is below, once, for ${forge}'s webhook form if they are.`, true), ...shown("maybe") };
+      if (got?.state === "partial") return { ...invalid(`${host} wrote ${forge}'s settings, but not all that follows was done (${got.reason}): look at its page, and restart its receiver and its worker there.${keepsHook ? "" : ` The webhook secret is below, once: it goes into ${forge}'s webhook form.`}`, true), ...shown("yes") };
+      if (got?.state === "unknown") return { ...invalid(`Whether ${host} wrote ${forge}'s settings is not known: it did not answer in time, and the request expires two minutes after it was asked. Its page says whether they are set.${keepsHook ? "" : ` The webhook secret is below, once, for ${forge}'s webhook form if they are.`}`, true), ...shown("maybe") };
       return invalid(forgeReasonWords(got?.reason ?? "unavailable", { host, forge: input.forge }));
     } finally {
       held.value?.fill(0);

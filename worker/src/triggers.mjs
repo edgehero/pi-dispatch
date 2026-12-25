@@ -568,10 +568,10 @@ export const TRIGGERS_BLOCK_VALUE_VERSIONS = Object.freeze({
 	// at 16, `starter` at 17, `messages` and `forgeRead` at 18, `proposeNotes` at 24 (`residentsBlockVersion`). A block with none of them keeps
 	// the 14 its row above gives it.
 	residents: (block) => residentsBlockVersion(block),
-	// Issue #1323: a source that takes a vendor's own alerts (`format`), which an older loader refuses as an unknown field, the
-	// whole file with it; stamped 24, that receiver keeps the file it had and waits for an upgrade instead.
 	// Issue #789: a workflow dispatcher, which a loader of #1097 refuses by its mode.
 	dispatchers: (block) => dispatchersBlockVersion(block),
+	// Issue #1323: a source that takes a vendor's own alerts (`format`), which an older loader refuses as an unknown field, the
+	// whole file with it; stamped 24, that receiver keeps the file it had and waits for an upgrade instead.
 	// Issue #1316: a source this deployment measures itself, which a loader before it refuses as a source with no secret, the
 	// whole file with it; stamped 24, that loader keeps what it had and says it waits for an upgrade. A file of signed
 	// sources keeps its version.

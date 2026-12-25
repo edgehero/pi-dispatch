@@ -2404,7 +2404,7 @@ export async function startWorker(
 	// and the subscription store. One list, handed to the job path (`localPlacement`) and to the residents' folder check,
 	// so a resident's read-write `/state` is held off every store a job's folder is. `mcpAuthStore` (issue #1264) is asked per
 	// job: that folder is protected once a sign-in is kept, or mcp.json asks this host for one.
-	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null, mcpAuthStore: () => guardedMcpAuthStore(config) };
+	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null, mcpAuthStore: () => guardedMcpAuthStore(config), scriptRoots: config.scriptRoots ?? [] };
 	// The fleet-visible copy of the run history (issue #57, Gap 3). Armed only on a deployment that declared
 	// a worker name: an unnamed one is a single host, its own files ARE the whole history, and a mirror
 	// would be bytes nothing reads. That is also why a single-host deployment's jobs issue no Valkey command
@@ -4753,6 +4753,7 @@ export async function startWorker(
 			overlay: config.globalPiDir ?? null,
 			authStore: jobPlacementStores.authStoreDir,
 			mcpAuthStore: jobPlacementStores.mcpAuthStore(),
+			scriptRoots: jobPlacementStores.scriptRoots,
 			sandboxes: jobPlacementStores.sandboxDir,
 			envelope: jobPlacementStores.envelopeFile ? dirname(jobPlacementStores.envelopeFile) : null,
 			artifacts: config.artifactsDir ?? null,

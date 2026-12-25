@@ -104,7 +104,13 @@ The address is `https://<your receiver>/watch/<source>`.
 - **Each alert is a finding of its own**, up to 100 a delivery. The answer counts what was taken, held, capped, unmatched and left out.
   A resolved alert does nothing.
 - **Fields to match on**: an Alertmanager alert's labels (`alertname` first), and for Sentry `project`, `environment`, `error.type`, `issue`,
-  `rule` and its tags. Annotations, titles and messages are samples: data for the job to read, never instructions.
+  `rule`, and a tag that one of the source's rules names. Annotations, titles and messages are samples: data for the job to read, never
+  instructions, and without what looks like a secret. (A collector's own samples are left out, below.)
+- **Sent again while it goes on.** An alert that has a job is known by its start, and repeats add nothing to a rule's `minCount`. One that
+  a cooldown or a cap held back is looked at again at each repeat, so it gets its job once there is room.
+- **Keep a group under 100.** The first 100 are read each time, so what stands behind them in a group that never gets smaller is counted as
+  left out and reaches no rule. Group by a label, or set Alertmanager's `max_alerts`.
+- **The day's cap** of a source counts each alert once for every rule that takes it.
 - **Severity** comes from the label `severity`, or the one you name in `severityLabel`, and from Sentry's level. `page` and `fatal` count as
   `critical`, and a word that is not known as `warning`.
 
@@ -315,7 +321,7 @@ setting either: a GitHub auth source it cannot use or a malformed `RECEIVER_IDEN
 though a garbled `GITHUB_INGEST` still does, as the console says of every receiver command. `pi-dispatch
 triggers check` says so before you swap the file in ([triggers.md](triggers.md#check-a-file-before-you-swap-it-in)).
 Doctor warns when a declared signing secret is unset or blank, naming `serve` as the one that refuses to start, or a
-Loki credential is absent, and prints key names only. All samples are replaced with `[redacted]` by default on the
+Loki credential is absent, and prints key names only. All samples of a collector are replaced with `[redacted]` by default on the
 host, for push and pull, before private evidence is persisted.
 
 A file source requires an absolute regular-file path, refuses symlinks, and reads complete lines with an inode/offset

@@ -62,6 +62,11 @@ test("an entry that merges, approves, deploys or deletes is refused, as is one w
 	]) assert.match(but(change) ?? "accepted", why);
 });
 
+test("what no integration offers is told by its words, whatever their case", () => {
+	for (const tool of ["merge_pr", "mergePr", "MERGE_PR", "DELETE_ISSUE", "closeAndMERGE", "PRMerge", "auto-approve", "HTTPDelete"]) assert.equal(neverOffered(tool), true, tool);
+	for (const tool of ["search_issues", "list_merged", "getEmergency", "submerge"]) assert.equal(neverOffered(tool), tool === "list_merged", tool);
+});
+
 test("a server of your own: two names where it writes, one where it reads, and every rule of the overlay's file", () => {
 	const own = { name: "acme-docs", url: "https://mcp.acme.dev/docs", description: "The Acme handbook.", header: "Authorization", readValue: "Bearer ${ACME_DOCS_TOKEN}", readTools: ["search", "read"] };
 	const one = ownServerEntries(own);
@@ -77,6 +82,10 @@ test("a server of your own: two names where it writes, one where it reads, and e
 		[{ url: "https://user:pw@mcp.acme.dev/docs" }, /user name or password/],
 		[{ writeTools: ["save"] }, /token of its own/],
 		[{ writeTools: ["save"], writeValue: own.readValue }, /token of its own/],
+		[{ writeTools: ["save"], writeValue: "bearer ${ACME_DOCS_TOKEN}" }, /token of its own/],
+		[{ header: null }, /goes in a header/],
+		[{ header: null, signInHost: "mini1" }, /takes no token of its own/],
+		[{ writeValue: "${ACME_DOCS_WRITE}" }, /needs the tools that write/],
 		[{ readTools: "all", writeTools: ["save"], writeValue: "${X}" }, /name the reading tools too/],
 		[{ readTools: [] }, /1 to 64/],
 		[{ readTools: ["*"] }, /no tool name/],

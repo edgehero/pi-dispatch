@@ -19,7 +19,7 @@ test("watch atomic digest folds concurrent deliveries once and replay recovers t
 	const results = await Promise.all(Array.from({ length: 20 }, (_, i) => store.ingest({ ...input, delivery: `delivery-${i}` })));
 	assert.equal(new Set(results.map(x => x.id)).size, 1);
 	const held = results[0]; const f = await store.readFinding(held.id, { private: true }); assert.equal(f.count, 20); assert.equal(f.samples.length, 8);
-	assert.deepEqual(await store.ingest({ ...input, delivery: "delivery-0" }), held);
+	assert.deepEqual(await store.ingest({ ...input, delivery: "delivery-0" }), { ...held, replayed: true });
 	assert.equal((await store.readFinding(held.id, { private: true })).count, 20);
 	assert.equal((await store.readFinding(held.id)).samples, undefined); assert.equal((await store.readFinding(held.id)).fields, undefined);
 	assert.equal((await store.listFindings("errors")).length, 1); assert.equal((await store.listRules()).length, 1);
@@ -32,6 +32,19 @@ test("watch cooldown, rule daily cap, source cap, cardinality and expiry use inj
 	assert.equal((await store.ingest({ ...input, finding: finding("other"), delivery: "three" })).status, "capped");
 	setNow(CLOCK + 86400000); assert.equal((await store.ingest({ ...input, delivery: "four" })).status, "held");
 	assert.equal((await store.ingest({ ...input, delivery: "five", sourceMaxPerDay: 1 })).status, "capped");
+});
+test("a sender that repeats what goes on: a held alert is known again, a suppressed or capped one is judged anew (issue #1323)", { skip }, async t => {
+	const { store, setNow } = await fixture(t); const r = { ...rule(), maxPerDay: 1 };
+	const send = (delivery, service = "checkout", repeats = true) => store.ingest({ source: "prod", rule: r, finding: finding(service), delivery, repeats });
+	const first = await send("a"); assert.equal(first.status, "held");
+	assert.deepEqual(await send("a"), { ...first, replayed: true });
+	setNow(first.dueAt + 1); assert.equal((await send("b")).status, "suppressed"); assert.equal((await send("c", "other")).status, "capped");
+	// The next day and past the cooldown it still fires: the same delivery, and now a job.
+	setNow(CLOCK + 86400000); assert.equal((await send("b")).status, "held");
+	// A collector's own finding keeps its first answer: it is sent once, and a second time is a retry.
+	const two = await fixture(t); const once = (delivery) => two.store.ingest({ source: "prod", rule: r, finding: finding(), delivery });
+	const held = await once("a"); two.setNow(held.dueAt + 1); await once("b"); two.setNow(CLOCK + 86400000);
+	assert.deepEqual([(await once("b")).status, (await once("b")).replayed], ["suppressed", true]);
 });
 test("watch trace public projection and board CAS preserve private state and frozen versions", { skip }, async t => {
 	const { store } = await fixture(t);

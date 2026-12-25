@@ -15346,13 +15346,16 @@ session's unattended changes). They were a process's alone, so changing one mean
 - **Where they live**: the machine's own `.env`, class `remote`, by `env-set` from any console, with each widening on its own line.
   `makeAgentLimits` (admin/src/agent-starts.mjs) reads them for every call of a tool, an agent token's action and the fleet chat, so a
   change counts at once. The file is read by the deployment's own resolver: another account's file, or one others can write, gives none.
-- **What wins**: a value the process was started with, as for every setting. A process started FROM the file holds copies, which
-  would outlive a change, so a value equal to the file's at the start is no value of its own.
+- **What wins**: a value the process was started with, where the file names none. A process started FROM the file holds copies, which
+  would outlive a change, so a value equal to the file's at the start is no value of its own. A copy cannot always be told (the file
+  changed, or could not be trusted, in between), so where both name a limit the narrower holds: the lower number, writes only where
+  both allow them, and the folders that lie in both.
 - **Who may change one**: a person. `host-env-set` and `host-env-unset` are `person` actions with no tool; an agent token, an
   interactive tool call and the fleet chat's card are refused. The deployment pointer still carries none of the three.
 - **What bounds the folders now that a browser can add one**: the machine they lie on (`runRootProblem`, worker/src/run-roots.mjs). A
   folder the change adds has to be there, and is refused where it holds, or lies in, the deployment's folder, a path a setting names,
-  a folder the worker resolved for itself or an account's key folders, by device and inode, never by name. Folders already in the
+  a folder the worker resolved for itself, an account's key folders, or what the machine runs by itself (the system's folders, node's and
+  pi-dispatch's own, and in the home folder every hidden folder, `Library` and `bin`), by device and inode, never by name. Folders already in the
   list are not judged, so taking one away never waits for another.
 - **Residual, named**: a pi session's own `bash` runs as the account that owns the `.env`. It could always start another pi with the
   value in its environment; now it could write the file as well. Those tools are outside this policy, as before.
@@ -15369,7 +15372,10 @@ files read and written, and a forge connected.
   Valkey has all day, paths and addresses included.
 - **A secret is named, never read out**, on three grounds, of which each is enough: the registry says so, the value looks like one
   (`publishRedactor` with the deployment's own), or it is an address with a password in it. The same rule leaves a global file with a key
-  in it unread and refuses one that is written: those files are mounted into every job, so a key there is a key every job has.
+  in it unread and refuses one that is written: those files are mounted into every job, so a key there is a key every job has. Model
+  providers that do not parse are unread too (`invalid`), since no key can be looked for in them.
+- **A key that waits for a restart** is one the file holds and the worker does not run with. One the file does not hold may come from
+  the service itself, which no restart changes, and a line its loader may read differently is said as not known (`unread`).
 - **A write is bound to what was seen.** `global-write` carries the digest of the text the person had before them. The plan carries
   digests alone, so nothing that is only previewed lies in Valkey; the text rides the apply, whose job goes when it ends.
 - **What would break every job is refused at the save**: models.json that pi's own schema refuses, a skill without a description or
@@ -15378,6 +15384,7 @@ files read and written, and a forge connected.
   followed, so the token goes to nobody else. A no is one of four closed reasons, never the forge's words. Then every key is judged
   together, as the worker's next start would, and written under the setup lock; the receiver restarts at once and the worker when its
   jobs are done. A key with no default (how the receiver checks a delivery) gets the way every version of that forge has, unless it is set.
+  A receiver that checks GitLab's signature keeps its signing token, which GitLab alone can make: no webhook secret is made then.
 - **The webhook secret is made by the console at the Confirm** and shown once, as Generate secret's is (#1293). Where the machine wrote
   and then something else failed, it is shown as well: nobody else has it.
 - **Who**: a person, each action, with no tool. Residual: `OQ-063`.
@@ -15405,6 +15412,11 @@ machine. A release now carries that work done once and reviewed (`worker/integra
   for a host that is still shut costs nothing, and a host open for a server that is not there serves nobody.
 - **The machine merges.** A console sends entries and names, never the file, so two people adding at once lose nothing, and a machine
   whose file was changed since the preview refuses (`plan-stale`).
+- **A key that is typed reaches no queue.** The console refuses an entry that holds one before it asks a machine, and the machine again:
+  by the known shapes, by the value after a flag named for a secret, and by a run of twenty letters and digits in an address or argument.
+- **Saved again without tools that write**, a server loses its writing name, said in the preview. A host that another server in either
+  list still uses stays open when one is taken out.
+- **With a sign-in, or no token, one account stands behind both names.** Only the list of tools keeps them apart, and the preview says so.
 - **Facts from the vendors' own sources, read 2026-12-25, none tried with an account.** GitHub's and the forges' own server stays
   `forge` (`DES-FORGE-MCP`). Hosted Grafana and HubSpot sign in with OAuth alone: a person adds them as a server of their own with a
   sign-in (`REQ-MCP-HOST-SIGN-IN`).
@@ -15432,6 +15444,9 @@ several machines that kept a browser from finishing the job on any other.
 - **When.** At the save (`planEnvChange`, whoever asks), and again before EACH run (`makeScriptGate`), which is what counts: a file
   can be swapped after it was chosen. Between that look and the spawn stays the moment every path check has; who can use it can
   already write as the worker's account, or as root.
+- **No job works there.** A local job whose folder is, holds or lies in one of the folders is refused before it is mounted
+  (`local-folder-holds-scripts`), and a resident's folder the same way. What a job leaves behind outlives it, and no trigger may name the
+  folder any more when somebody chooses the file.
 - **What a refusal does.** The failure script is not run and its detail is `unresolvable`; a wait check answers as a profile the
   machine does not have, so the job is refused before it spends and is never let through; a health probe answers `probe-unknown`, so its target is not known and
   never met. Each logs `script_refused` with the reason

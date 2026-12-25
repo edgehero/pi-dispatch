@@ -93,7 +93,7 @@ passes, through `run.secrets` ([secrets.md](secrets.md)) or `PI_FORWARD_ENV`. A 
 wants its key:
 
 - **a header:** `"Authorization": "Bearer ${DOCS_TOKEN}"`. A header value is `${NAME}`, or one of these schemes and a
-  space before it: Bearer, Basic, Token, Bot, ApiKey, Key, Splunk, SSWS, Digest;
+  space before it: Bearer, Basic, Token, Bot, ApiKey, Key, Splunk, SSWS, Digest, Sentry-Bearer;
 - **an env value:** exactly `"${FILES_TOKEN}"`;
 - **the url's path or query:** `"https://actions.example.com/mcp/${ZAP_KEY}/sse"`, `"https://h/mcp?api_key=${KEY}"`;
 - **an argument:** `["--token=${TOKEN}"]`, `["--header", "Authorization: Bearer ${TOKEN}"]`.

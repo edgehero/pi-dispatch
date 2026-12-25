@@ -43,6 +43,8 @@ export function makeSettingsRead({ host, dir, running = {}, overlay, redact, fs 
 			try { read = deploymentServiceEnv({ env: {}, dir, keys, fs, uid, platform }); } catch { read = null; }
 			if (!read || read.untrusted || read.unreadable) return refused("env-unsafe");
 			const env = {}, set = [], pending = [];
+			// A line its loader may read differently, and a key read by nobody here: neither set nor not set, so the page says "not known".
+			const unread = [...new Set([...(read.unread ?? []).map((u) => u.key), ...(read.hazardSkipped ?? [])])].filter((key) => keys.includes(key));
 			let left = MACHINE_LIMITS.logAnswerBytes - 32 * 1024;
 			/** A value a page may show: no secret by its key, by its look or by what it holds, on one line, and with room left for it. */
 			const shows = (entry, value) => !entry.secret && entry.class !== "never" && value.length <= MACHINE_LIMITS.settingMax && !/[\u0000-\u001f\u007f]/.test(value) && !/\/\/[^/\s]*@/.test(value) && redact(value) === value && (left -= Buffer.byteLength(JSON.stringify(value), "utf8")) >= 0;
@@ -50,15 +52,16 @@ export function makeSettingsRead({ host, dir, running = {}, overlay, redact, fs 
 				const value = read.env?.[key];
 				const entry = ENV_REGISTRY[key];
 				const has = typeof value === "string" && value !== "";
-				if (entry.component.includes("worker") && (has ? running[key] !== value : typeof running[key] === "string" && running[key] !== "")) pending.push(key);
-				if (!has) continue;
+				if (!has || unread.includes(key)) continue;
+				// Only what the file says is waited for: a key it does not hold may come from the service itself, which no restart changes.
+				if (entry.component.includes("worker") && running[key] !== value) pending.push(key);
 				if (shows(entry, value)) env[key] = value;
 				else set.push(key);
 			}
 			let own = null;
 			try { own = overlay(); } catch { own = null; }
 			const file = own === null || own.invalid ? null : Object.fromEntries(HOST_SET_KEYS.filter((key) => Object.hasOwn(own.overlay ?? {}, key)).map((key) => [key, JSON.stringify(own.overlay[key])]).filter(([, text]) => text.length <= MACHINE_LIMITS.settingMax && redact(text) === text && (left -= Buffer.byteLength(JSON.stringify(text), "utf8")) >= 0));
-			return { state: "applied", reason: "ready", effects: ["read-settings"], plan: plan({ env, set, pending, overlay: file }) };
+			return { state: "applied", reason: "ready", effects: ["read-settings"], plan: plan({ env, set, pending, unread, overlay: file }) };
 		},
 	};
 }
@@ -131,8 +134,24 @@ export function globalTextProblem({ file, name }, text, { redact }) {
 	return null;
 }
 
+/** What a flag or a variable is named for whose value is a secret: its last word, `--api-key` and `--token`, never `--token-env` or `--key-file`. */
+const SECRET_WORDS = new Set(["password", "passwd", "pwd", "token", "secret", "key", "apikey", "credential", "credentials", "pat"]);
+const namesSecret = (name) => SECRET_WORDS.has(name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase().split(/[^a-z]+/).filter(Boolean).at(-1));
+const literal = (value) => value !== "" && !value.includes("${");
+/** Twenty letters and digits in one run, both among them: the shape of a key nobody has a rule for. */
+const opaque = (text) => (text.replace(/\$\{[^}]*\}/g, " ").match(/[A-Za-z0-9_]{20,}/g) ?? []).some((run) => /[0-9]/.test(run) && /[A-Za-z]/.test(run));
+/** Whether a command's arguments or an address's path hold a value where a reference (`${NAME}`) belongs. */
+function typedSecret({ url, args = [] }) {
+	if (url !== undefined) return opaque(new URL(url).pathname);
+	return args.some((arg, i) => {
+		const pair = /^-{0,2}([A-Za-z][\w.-]*)=(.*)$/.exec(arg);
+		if (pair) return (namesSecret(pair[1]) && literal(pair[2])) || opaque(arg);
+		const next = args[i + 1];
+		return opaque(arg) || (/^--?[A-Za-z]/.test(arg) && namesSecret(arg) && next !== undefined && !next.startsWith("-") && literal(next));
+	});
+}
 /** Whether an entry the overlay's rules took holds what looks like a secret. Its headers and its environment are references by those rules, and `Bearer ${NAME}` only looks like a key. */
-const entryHoldsSecret = (entry, redact) => { const said = JSON.stringify({ ...entry, headers: undefined, env: undefined }); return redact(said) !== said; };
+export const entryHoldsSecret = (entry, redact) => { const said = JSON.stringify({ ...entry, headers: undefined, env: undefined }); return redact(said) !== said || typedSecret(entry); };
 const ordered = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, ordered(v[k])])) : Array.isArray(v) ? v.map(ordered) : v);
 const same = (a, b) => JSON.stringify(ordered(a)) === JSON.stringify(ordered(b));
 
@@ -184,12 +203,13 @@ export function makeGlobalFiles({ host, dir, fs = nodeFs, uid = process.geteuid?
 		} catch (error) {
 			return refused(error?.code === "ENOENT" ? "no-overlay-dir" : "global-unsafe");
 		}
-		let there = {}, taken;
+		let there = {}, theirs = {}, taken;
 		try {
 			if (had !== null) { parseAddedMcp(had.text); there = JSON.parse(had.text).mcpServers ?? {}; }
 			// Both lists refuse a name that stands in both, so one that is there is never added here.
-			const theirs = own === null ? { servers: {}, refused: [] } : parseOverlayMcp(own.text);
-			taken = [...Object.keys(theirs.servers), ...theirs.refused.map((r) => r.name)];
+			const read = own === null ? { servers: {}, refused: [] } : parseOverlayMcp(own.text);
+			theirs = read.servers;
+			taken = [...Object.keys(theirs), ...read.refused.map((r) => r.name)];
 		} catch {
 			return refused("mcp-list-unread");
 		}
@@ -204,7 +224,11 @@ export function makeGlobalFiles({ host, dir, fs = nodeFs, uid = process.geteuid?
 		if (Buffer.byteLength(text, "utf8") > MCP_CONFIG_MAX_BYTES) return refused("global-invalid");
 		// An entry a hand wrote with a key in it is refused by every reader, and is not read out here either.
 		const before = Object.fromEntries([...changed, ...removed].map((name) => [name, there[name]]).filter(([name, entry]) => !judgedEntries({ [name]: entry }).problem && !entryHoldsSecret(entry, redact)));
-		return { path, text, plan: { added, changed, removed, before }, digest: hash({ op: "mcp-servers", host, dir, was: had?.digest ?? null, own: own?.digest ?? null, set: ordered(set), removed }) };
+		// Whose host is still used by a server that stays, in either list: closing it would cut that one off.
+		const hostOf = (entry) => { try { return new URL(entry.url).hostname; } catch { return null; } };
+		const stay = new Set([...Object.entries(there).filter(([name]) => !removed.includes(name)).map(([, entry]) => entry), ...Object.values(theirs)].map(hostOf));
+		const stays = [...new Set(removed.map((name) => hostOf(there[name])))].filter((name) => name !== null && stay.has(name)).slice(0, 16);
+		return { path, text, plan: { added, changed, removed, before, stays }, digest: hash({ op: "mcp-servers", host, dir, was: had?.digest ?? null, own: own?.digest ?? null, set: ordered(set), removed }) };
 	}
 
 	function planned(input) {
@@ -240,7 +264,7 @@ export function makeGlobalFiles({ host, dir, fs = nodeFs, uid = process.geteuid?
 					try { got = read(placeOf(dir, place)); } catch { return { bytes: null, digest: null, text: null, why: "unsafe" }; }
 					if (got === null) return null;
 					const size = Buffer.byteLength(JSON.stringify(got.text), "utf8");
-					const why = got.bytes > max || size > left ? "large" : holdsSecret(place.file, got.text, redact) ? "secret" : null;
+					const why = got.bytes > max || size > left ? "large" : holdsSecret(place.file, got.text, redact) ? "secret" : place.file === "models" && parseModelsJson(got.text).error ? "invalid" : null;
 					if (why === null) left -= size;
 					return { bytes: got.bytes, digest: got.digest, text: why === null ? got.text : null, why };
 				};

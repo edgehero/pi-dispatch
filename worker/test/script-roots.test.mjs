@@ -8,6 +8,8 @@ import { loadConfig } from "../src/config.mjs";
 import { envKeyOf, envValueProblem } from "../src/env-registry.mjs";
 import { planEnvChange } from "../src/host-env-ops.mjs";
 import { makeOnFailure } from "../src/on-failure.mjs";
+import { prepareLocalWorkspace } from "../src/prepare-local.mjs";
+import { residentFolderRefusal } from "../src/residents.mjs";
 import { judgeScript, makeScriptGate, SCRIPT_REASONS, scriptDoctorChecks, scriptJobPaths } from "../src/script-roots.mjs";
 import { SETUP_REASONS } from "../src/setup-contract.mjs";
 import { makeWaitChecker } from "../src/wait-check.mjs";
@@ -60,6 +62,19 @@ test("one that another account can change does not run: its own bits, its folder
 	assert.deepEqual(m.judge(m.good, { uid: process.geteuid() + 1 }), { problem: "script-writable" }, "another account's file");
 	linkSync(m.good, join(m.dir, "elsewhere", "twin.sh"));
 	assert.deepEqual(m.judge(m.good), { problem: "script-writable" });
+});
+
+test("no job works in a folder of scripts, in one inside it or in one that holds it: what it leaves would outlive it", async () => {
+	const m = machine();
+	mkdirSync(join(m.folder, "inner"));
+	symlinkSync(m.folder, join(m.dir, "alias"));
+	const run = (folder, scriptRoots = [m.folder]) => prepareLocalWorkspace({ folder, task: "x", jobDir: join(m.dir, "jobs"), git: async () => { throw new Error("past the check"); }, scriptRoots }).catch((error) => ({ error: error.message }));
+	for (const folder of [m.folder, join(m.folder, "inner"), m.dir, join(m.dir, "alias")]) assert.deepEqual(await run(folder), { outcome: "policy", reason: "local-folder-holds-scripts" }, folder);
+	assert.notEqual((await run(join(m.dir, "site"))).reason, "local-folder-holds-scripts");
+	assert.notEqual((await run(m.folder, [])).reason, "local-folder-holds-scripts", "a machine with no such folder is as it was");
+	assert.deepEqual(residentFolderRefusal("bot", { bot: { folder: m.folder } }, { scriptRoots: [m.folder] }), { reason: "folder-overlap", field: "folder", with: "scripts" });
+	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /const jobPlacementStores = \{[^\n]*scriptRoots: config\.scriptRoots/);
+	assert.match(readFileSync(new URL("../src/prepare.mjs", import.meta.url), "utf8"), /scriptRoots: localPlacement\.scriptRoots/);
 });
 
 test("one that lies where a job can write does not run, and neither does any where that cannot be said", () => {

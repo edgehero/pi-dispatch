@@ -914,6 +914,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (heldByEverything(judged)) await Promise.resolve().then(() => deps?.pauseMarks?.mark(job.id, held.until)).catch(() => deps?.log?.("pause_mark_failed", { jobId: job.id }));
 			await deferTo(job, token, held.until, "pause-window", { project, window: held.window });
 		}
+		if (heldByEverything(judged)) await Promise.resolve().then(() => deps?.pauseMarks?.started?.(job.id)).catch(() => deps?.log?.("pause_mark_failed", { jobId: job.id }));
 
 		// The limits snapshot and the size, read here, right after the pause gate and ABOVE the wait gate, so the
 		// never-fits check below can refuse a size before a job waits (issue #596, gate round 1 of phase 2).
@@ -3491,12 +3492,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				}
 				throw error;
 			}
-			// Issue #1604: a pause window over everything held the review, so its deadline is that much later. The look goes back to
-			// the delay it was queued with: it holds nothing and is no job of a person's, so it records no reason to wait.
-			if (Number.isSafeInteger(answer?.lookAgainAt)) {
-				await job.moveToDelayed(answer.lookAgainAt, token);
-				throw new DelayedError();
-			}
+			// Issue #1604: a pause window over everything held the review, so its deadline is that much later, and this look with it.
+			if (Number.isSafeInteger(answer?.lookAgainAt)) await deferTo(job, token, answer.lookAgainAt, "pause-window", {});
 			return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
 		}
 		// Issue #1308: one look at what became of a run's work, as deterministic and as free as the gate's step above. Its last

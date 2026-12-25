@@ -13,7 +13,7 @@ import { checkResidentFolders } from "./resident-folder-guard.mjs";
 import { checkSecretFilesPlacement } from "./secret-files-placement.mjs";
 import { readLocalWorkspaceIdentity } from "./local-workspace.mjs";
 import { FORGE_KINDS, LOCAL_EVENT_ID_RE } from "./triggers.mjs";
-import { LOCAL_FOLDER_HOLDS_MCP_SIGN_INS, LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH, privateStoreExposed } from "./private-store-boundary.mjs";
+import { LOCAL_FOLDER_HOLDS_MCP_SIGN_INS, LOCAL_FOLDER_HOLDS_SCRIPTS, LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH, privateStoreExposed } from "./private-store-boundary.mjs";
 export { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
 
 const exec = promisify(execFile);
@@ -52,7 +52,7 @@ export const LOCAL_FOLDER_HOLDS_ENVELOPE = "local-folder-holds-envelope";
  * default keeps a directly-constructed call (tests, older wiring) honest: a job with no derived
  * context is a manual run.
  */
-export async function prepareLocalWorkspace({ folder: named, task, jobDir, git = defaultGit, event = { source: "manual" }, fs = realFs, jobPaths = null, envelopeFile = null, sandboxDir = null, authStoreDir = null, mcpAuthStore = null, residentDirectories = null, portfolio = null, roadmap = null, watch = null, watchDecisionModel = null, watchSecrets = null, localWorkspace = null, secretFilesJobsDir = null }) {
+export async function prepareLocalWorkspace({ folder: named, task, jobDir, git = defaultGit, event = { source: "manual" }, fs = realFs, jobPaths = null, envelopeFile = null, sandboxDir = null, authStoreDir = null, mcpAuthStore = null, scriptRoots = [], residentDirectories = null, portfolio = null, roadmap = null, watch = null, watchDecisionModel = null, watchSecrets = null, localWorkspace = null, secretFilesJobsDir = null }) {
 	requirePath(fs, named, `local folder does not exist: ${named}`, "the local folder");
 	// Issue #504 part B: the folder is RESOLVED here, once, and the resolved path is the one everything below reads and the
 	// one the container mounts (`workspace`). The raw string was mounted before, so a link below a job path swapped after
@@ -80,6 +80,9 @@ export async function prepareLocalWorkspace({ folder: named, task, jobDir, git =
 		if (privateStoreExposed(named, authStoreDir, { fs, resolvedFolder: folder })) return { outcome: "policy", reason: LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH };
 		// Issue #1264: asked per job, since the folder is made by the first sign-in, which a worker need not restart for.
 		if (privateStoreExposed(named, mcpAuthStore?.() ?? null, { fs, resolvedFolder: folder })) return { outcome: "policy", reason: LOCAL_FOLDER_HOLDS_MCP_SIGN_INS };
+		// Issue #1362: nor a folder this machine runs scripts from, or one in it. What a job leaves there outlives the job, and
+		// could be chosen later as a script the worker itself runs, when no trigger names the folder any more.
+		for (const root of scriptRoots) if (privateStoreExposed(named, root, { fs, resolvedFolder: folder }) || privateStoreExposed(root, folder, { fs })) return { outcome: "policy", reason: LOCAL_FOLDER_HOLDS_SCRIPTS };
 	} catch (error) {
 		if (error?.transient === false) return { outcome: "policy", reason: "auth-store-unavailable" };
 		throw new InfraRetry("the private subscription store boundary could not be read");

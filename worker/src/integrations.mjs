@@ -30,8 +30,9 @@ export const INTEGRATION_LIMITS = Object.freeze({ tools: 64, text: 300, bytes: 1
 /** Where an entry's token goes in a header, filled with each name's own variable. */
 export const TOKEN_MARK = "${TOKEN}";
 /** What no tool offered to a job through an entry of this release may be named for. */
-const NEVER_RE = /(?:^|[^a-z])(?:merge|approve|deploy|delete|remove|destroy|purge|publish)|(?:Merge|Approve|Deploy|Delete|Remove|Destroy|Purge|Publish)/;
-export const neverOffered = (tool) => NEVER_RE.test(tool);
+const NEVER_RE = /^(?:merge|approve|deploy|delete|remove|destroy|purge|publish)/;
+/** By its words, whatever their case: `merge_pr`, `mergePr`, `MERGE_PR` and `closeAndMERGE` are one. */
+export const neverOffered = (tool) => tool.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z])([A-Z][a-z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/).some((word) => NEVER_RE.test(word));
 const TOOL_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/;
 const ENV_RE = /^[A-Z][A-Z0-9_]{0,127}$/;
 
@@ -144,6 +145,8 @@ export function ownServerEntries({ name, url, command, args = [], description, h
 	if (wrong) return { problem: wrong, name };
 	if (readTools === "all" && writeTools.length > 0) return { problem: "with every tool offered for reading there is nothing left to keep apart: name the reading tools too", name };
 	if (header !== null && signInHost !== null) return { problem: "it takes a header or a sign-in, not both", name };
+	if (command === undefined && header === null && (readValue !== null || writeValue !== null)) return { problem: signInHost === null ? "a token goes in a header: name the header it is sent in" : "with a sign-in it takes no token of its own", name };
+	if (writeValue !== null && writeTools.length === 0) return { problem: "a token for writing needs the tools that write: name them", name };
 	if (writeTools.length > 0 && header !== null && (writeValue === null || writeValue === readValue)) return { problem: "writing needs a token of its own: name another variable for it", name };
 	const variable = (value) => /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(value ?? "")?.[1];
 	if (command !== undefined) {
@@ -154,5 +157,11 @@ export function ownServerEntries({ name, url, command, args = [], description, h
 	const how = (value) => (command !== undefined ? { command, args, ...(value === null ? {} : { env: { [variable(value)]: value } }) } : { url, ...(header === null ? {} : { headers: { [header]: value } }), ...(signInHost === null ? {} : { signIn: { host: signInHost } }) });
 	const entries = { [name]: entryOf({ ...how(readValue), description, tools: readTools }) };
 	if (writeTools.length > 0) entries[writeNameOf(name)] = entryOf({ ...how(writeValue), description: `${description} (reading and writing)`, tools: [...readTools, ...writeTools.filter((tool) => !readTools.includes(tool))] });
-	return judgedEntries(entries);
+	const judged = judgedEntries(entries);
+	if (judged.problem || writeTools.length === 0) return judged;
+	// By the variables the two names read, not by how they are written: `Bearer ${A}` and `bearer ${A}` are one token.
+	const [reads, writes] = [judged.refs[name], judged.refs[writeNameOf(name)]];
+	if (writes.length > 0 && writes.every((ref) => reads.includes(ref))) return { problem: "writing needs a token of its own: name another variable for it", name };
+	// With a sign-in, or with no token at all, both names are the same account at the server: only the list of tools keeps them apart.
+	return writes.length === 0 ? { ...judged, oneAccount: true } : judged;
 }

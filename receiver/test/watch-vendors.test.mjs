@@ -31,7 +31,7 @@ const collectorSigned = (raw) => { const ts = String(NOW / 1000); return { "x-wa
 function receiver({ cfg = config(), ingest } = {}) {
 	const seen = new Set(), ingested = [], enqueued = [], logs = [];
 	const store = { ingest: async (value) => { ingested.push(value); if (ingest) return ingest(value); const key = `${value.rule.id}:${value.delivery}`; if (seen.has(key)) return { status: "suppressed" }; seen.add(key); return { status: "held", id: `f${seen.size}`, fingerprint: "abc", dueAt: NOW + 1 }; } };
-	const handler = makeWatchHandler({ cfg, now: () => NOW, env: { WATCH_SECRET: SECRET }, store, enqueue: async (value) => enqueued.push(value), log: (...args) => logs.push(args), redact: (text) => text.replaceAll("hunter2-secret", "[redacted]") });
+	const handler = makeWatchHandler({ cfg, now: () => NOW, env: { WATCH_SECRET: SECRET }, store, enqueue: async (value) => enqueued.push(value), log: (...args) => logs.push(args) });
 	return {
 		ingested, enqueued, logs,
 		async send(source, body, headers) {
@@ -102,7 +102,7 @@ test("one alert a rule cannot tell apart does not sink the others, and a store t
 test("a Sentry alert: its project, environment, error type and rule as fields, its level as severity, and a replay under a new Request-ID is the same delivery", async () => {
 	const r = receiver();
 	assert.equal((await r.send("errors", SENTRY, sentrySigned)).body.status, "held");
-	assert.deepEqual(r.ingested[0].finding.fields, { project: "front-end", environment: "production", "error.type": "TimeoutError", issue: "1117540176", rule: "Checkout errors", browser: "Chrome" });
+	assert.deepEqual(r.ingested[0].finding.fields, { project: "front-end", environment: "production", "error.type": "TimeoutError", issue: "1117540176", rule: "Checkout errors" }, "a tag no rule names is not taken: it can be a person, or an address with a key in it");
 	assert.equal(r.ingested[0].finding.severity, "critical");
 	assert.deepEqual(r.ingested[0].finding.samples, ["TimeoutError: slow", "checkout", "https://sentry.io/organizations/acme/issues/1/"]);
 	const replay = await r.send("errors", SENTRY, (raw) => ({ ...sentrySigned(raw), "request-id": "r2" }));
@@ -110,6 +110,18 @@ test("a Sentry alert: its project, environment, error type and rule as fields, i
 	// Everything else Sentry sends is signed too, is no finding, and must not make Sentry switch the webhook off.
 	for (const body of [{ action: "created", data: { installation: {} } }, { action: "resolved", data: { issue: {} } }]) assert.deepEqual(await r.send("errors", body, sentrySigned), { status: 202, body: { status: "ignored", alerts: { taken: 0 } } });
 	assert.equal(r.enqueued.length, 1);
+});
+
+test("what a job reads is what the alert says, without what looks like a secret; a tag a rule names is a field, and a token in one is taken out", async () => {
+	const token = `ghp_${"a1B2c3D4e5F6".repeat(3)}`;
+	const cfg = { watchSources: SOURCES, watchTriggers: [rule("alerts", ["service"]), rule("errors", ["project", "browser"])] };
+	const r = receiver({ cfg });
+	await r.send("alerts", group([alert(1, { annotations: { summary: "slow on svc-1", key: SECRET, note: `use ${token}` }, labels: { service: "svc-1", path: token } })]), bearer());
+	assert.deepEqual([r.ingested[0].finding.samples, r.ingested[0].finding.fields.service], [["summary: slow on svc-1", "key: [redacted]", "note: use [redacted]"], "svc-1"]);
+	const event = { ...SENTRY.data.event, tags: [["browser", "Chrome"], ["user", "email:jane@example.com"], ["url", `https://x.example/?t=${token}`]] };
+	await r.send("errors", { ...SENTRY, data: { ...SENTRY.data, event } }, sentrySigned);
+	assert.equal(r.ingested[1].finding.fields.browser, "Chrome");
+	assert.doesNotMatch(JSON.stringify(r.ingested), /ghp_|jane@|shared-watch-secret/);
 });
 
 test("a body that is not the vendor's is a 400, and one above a collector's 64 KiB is read for a vendor", async () => {

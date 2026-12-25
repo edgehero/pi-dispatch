@@ -1,16 +1,30 @@
 /** What an agent may start and change on this machine, and the fresh admission of a start a model asks for (#766). No persona or request rationale is authority. */
 import * as nodeFs from "node:fs";
+import { delimiter } from "node:path";
+import { withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { deploymentServiceEnv } from "@edgehero/pi-dispatch/service-env";
 import { ALLOWANCE_UNREAD } from "./read-model.mjs";
 
 /** The three limits a person sets on agents (issue #1362, `DES-AGENT-LIMITS`), each a key of this machine's own `.env`. */
 export const AGENT_LIMIT_KEYS = Object.freeze(["PI_DISPATCH_RUN_ROOTS", "PI_DISPATCH_RUN_PER_HOUR", "PI_DISPATCH_AGENT_WRITES"]);
 
+const foldersOf = (text) => text.split(delimiter).map((p) => p.trim()).filter(Boolean);
+/** The stricter of what the process was given and what the file says, or the one there is. */
+function narrower(key, own, file) {
+  if (own === undefined || file === undefined) return own ?? file;
+  if (key === "PI_DISPATCH_AGENT_WRITES") return own === "1" ? file : own;
+  if (key === "PI_DISPATCH_RUN_PER_HOUR") return /^\d+$/.test(own) && /^\d+$/.test(file) ? String(Math.min(Number(own), Number(file))) : /^\d+$/.test(own) ? file : own;
+  const [a, b] = [foldersOf(own), foldersOf(file)];
+  const both = [...a.filter((p) => withinRoots(p, b)), ...b.filter((p) => withinRoots(p, a))];
+  return both.length === 0 ? undefined : [...new Set(both)].join(delimiter);
+}
+
 /**
  * A reader of the limits, asked again for every call, so that a person's change counts at once. A value this process was started
  * with wins, as it does for every setting; else the one in the deployment's `.env`, where that file is this account's own and nobody
  * else can write it. A process started FROM that file holds copies of its values, which would outlive a change: a copy is told by
- * being the file's value at the start, and never wins.
+ * being the file's value at the start, and never wins. It cannot be told where the file changed or could not be trusted in between,
+ * so where both name a limit the narrower one holds.
  *
  * `dir()` names the deployment, or null where there is none. The pointer names it and can carry none of these keys itself.
  */
@@ -24,7 +38,7 @@ export function makeAgentLimits({ env = process.env, dir = () => null, fs = node
   const own = Object.freeze(Object.fromEntries(AGENT_LIMIT_KEYS.filter((key) => typeof env[key] === "string" && env[key] !== first[key]).map((key) => [key, env[key]])));
   return () => {
     const file = fileNow();
-    return Object.freeze(Object.fromEntries(AGENT_LIMIT_KEYS.map((key) => [key, own[key] ?? file[key]])));
+    return Object.freeze(Object.fromEntries(AGENT_LIMIT_KEYS.map((key) => [key, narrower(key, own[key], file[key])])));
   };
 }
 

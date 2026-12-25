@@ -10128,7 +10128,7 @@ test("an integration goes on every machine and its host on their allow lists, tu
   const { INTEGRATION_ACTION_NAMES } = await import("../src/console/integration-actions.mjs");
   const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
   const planned = (plan) => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan });
-  const servers = (r) => planned({ added: Object.keys(r.input.set), changed: [], removed: r.input.remove, before: {} });
+  const servers = (r) => planned({ added: Object.keys(r.input.set), changed: [], removed: r.input.remove.filter((n) => n !== "acme-write"), before: {}, stays: [] });
   const net = (r) => planned({ list: "allow", change: r.input.change, names: r.input.names, covered: [], folded: [], shut: [], proxies: ["docker"] });
   const applied = { state: "applied", reason: "ready" };
   const world = async (over = {}, fleet = { mini1: HELD, build3: HELD }) => {
@@ -10152,13 +10152,13 @@ test("an integration goes on every machine and its host on their allow lists, tu
   // Taken out again: both names, the host it opened, and which automations stop.
   writeFileSync(paths.triggersPath, JSON.stringify({ version: 24, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage", mcp: ["sentry-write"] } }] }));
   const entries = (await import("@edgehero/pi-dispatch/integrations")).integrationEntries((await import("../src/console/integration-actions.mjs")).integrationCatalogue().find((d) => d.name === "sentry")).entries;
-  const gone = await world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: ["sentry", "sentry-write"], before: entries }) });
+  const gone = await world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: ["sentry", "sentry-write"], before: entries, stays: [] }) });
   const off = await gone.c.both("integration-remove", { name: "sentry", close: "mcp.sentry.dev" });
   assert.equal(off.confirm.status, 200, off.confirm.text);
   assert.match(off.preview.summary.join("\n"), /Named by trigger row 1: their jobs are refused before they start[^]*mcp\.sentry\.dev goes off everyone's allow list on mini1 and build3/);
   assert.deepEqual(gone.asked.find((r) => r.op === "mcp-servers").input, { set: {}, remove: ["sentry", "sentry-write"] });
   assert.deepEqual(off.confirm.json().change.inverse, { action: "integration-add", body: { name: "sentry" } });
-  const kept = await (await world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: ["sentry"], before: { sentry: { ...entries.sentry, description: "By hand" } } }) })).c.both("integration-remove", { name: "sentry" });
+  const kept = await (await world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: ["sentry"], before: { sentry: { ...entries.sentry, description: "By hand" } }, stays: [] }) })).c.both("integration-remove", { name: "sentry" });
   assert.equal(kept.confirm.json().change.inverse, null, "not this release's entry, so the same Add would not make it again");
   assert.match(kept.preview.summary.join("\n"), /The hosts it used stay on the allow list/);
 
@@ -10191,6 +10191,21 @@ test("an integration goes on every machine and its host on their allow lists, tu
     assert.doesNotMatch(no.text, new RegExp(SECRET_CANARY));
   }
   assert.equal(mine.asked.length, before);
+  for (const server of [`/opt/acme/mcp --api-key ${SECRET_CANARY}`, "/opt/acme/mcp --token hunter2", "https://mcp.acme.dev/s/9f8e7d6c5b4a39281706f5e4d3c2b1a0/mcp"]) {
+    const no = await mine.c.act("mcp-server-add", { ...own, server, ...(server.startsWith("/") ? { header: "", readValue: "" } : {}) });
+    assert.deepEqual([no.status, /Name the variable instead/.test(no.json().error)], [400, true], server);
+  }
+  assert.equal(mine.asked.length, before, "a key typed in a command or an address reaches no machine and no queue");
+  // Saved again without the tools that write: its writing name goes, and the preview says so.
+  const slim = await world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: ["acme-write"], before: {}, stays: ["mcp.acme.dev"] }), "egress-lists:plan": { state: "unchanged", reason: "ready" } });
+  const narrowed = await slim.c.both("mcp-server-add", own);
+  assert.deepEqual(slim.asked[0].input.remove, ["acme-write"]);
+  assert.match(narrowed.preview.summary.join("\n"), /acme-write goes: this names no tool that writes/);
+  // A host another server there still uses stays open.
+  const shared = await world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: ["acme"], before: {}, stays: ["mcp.acme.dev"] }) });
+  const stays = await shared.c.act("integration-remove", { name: "acme", close: "mcp.acme.dev" });
+  assert.match(stays.json().summary.join("\n"), /mcp\.acme\.dev stays on the allow list: another server there still uses it/);
+  assert.equal(shared.asked.filter((r) => r.op === "egress-lists").length, 0);
   const local = await mine.c.act("mcp-server-add", { ...own, server: "https://10.0.0.9:8443/mcp" });
   assert.match(local.json().summary.join("\n"), /10\.0\.0\.9 is not opened from here/);
   const command = await mine.c.act("mcp-server-add", { ...own, server: "/opt/acme/mcp --stdio", header: "", readValue: "${ACME_TOKEN}" });

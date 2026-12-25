@@ -18,7 +18,8 @@ import { egressNameProblem } from "@edgehero/pi-dispatch/egress-names";
 import { builtinIntegrations, integrationEntries, integrationNameOk, ownServerEntries, writeNameOf } from "@edgehero/pi-dispatch/integrations";
 import { listed } from "../egress-plans.mjs";
 import { plural } from "./confirm-view.mjs";
-import { machineReasonWords } from "./machine-actions.mjs";
+import { entryHoldsSecret } from "@edgehero/pi-dispatch/machine-manage";
+import { machineReasonWords, redactOf } from "./machine-actions.mjs";
 
 export const INTEGRATION_ACTION_NAMES = Object.freeze(["integration-add", "mcp-server-add", "integration-remove"]);
 const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -58,7 +59,7 @@ function askOf(name, body) {
     header: typed(body.header) ?? null, readValue: typed(body.readValue) ?? null, writeValue: typed(body.writeValue) ?? null, signInHost: typed(body.signInHost) ?? null,
     readTools: body.allTools === "1" ? "all" : toolsOf(body.readTools), writeTools: toolsOf(body.writeTools),
   });
-  return got.problem ? bad(`The server was not added: ${got.problem}.`) : { kind: "add", host, name: body.name, doc: null, set: got.entries, hosts: got.hosts, refs: got.refs, server };
+  return got.problem ? bad(`The server was not added: ${got.problem}.`) : { kind: "add", host, name: body.name, doc: null, set: got.entries, hosts: got.hosts, refs: got.refs, server, oneAccount: got.oneAccount === true };
 }
 
 /** The machines asked: the one named, or every one that runs. Null where they could not be read. */
@@ -104,25 +105,34 @@ async function previewOf(name, body, ctx, snapshotOf) {
   // Exactly the action's fields are read, whatever else a body holds.
   const ask = askOf(name, Object.fromEntries(INTEGRATION_WRITE_RULES[name].fields.map((field) => [field, body[field]])));
   if (ask.refusal) return ask;
+  // Before any machine is asked: what is asked lies in Valkey as a job, for as long as jobs are kept.
+  if (ask.kind === "add" && Object.values(ask.set).some((entry) => entryHoldsSecret(entry, redactOf(ctx)))) return bad("That holds what looks like a key or a token. Name the variable instead, such as ${ACME_TOKEN}, and store the key under Secrets.");
   const read = await machinesOf(ask, ctx, snapshotOf);
   if (read === null) return { refusal: `The machines could not be read just now, so nothing was asked of one. ${NOTHING}`, status: 503 };
   if (read.names.length === 0) return { refusal: `No machine runs now, so there is no list to change. ${NOTHING}`, status: 409 };
   const adds = ask.kind === "add";
-  const input = adds ? { set: ask.set, remove: [] } : { set: {}, remove: ask.names };
+  const input = adds ? { set: ask.set, remove: [writeNameOf(ask.name)].filter((twin) => !Object.hasOwn(ask.set, twin)) } : { set: {}, remove: ask.names };
   // A list holds names on port 443 (and 80). An address on another port, or a machine's own number, is a model endpoint's to open.
   const listable = adds && Object.values(ask.set).every((e) => e.url === undefined || new URL(e.url).port === "") ? ask.hosts.filter((h) => egressNameProblem(h, { list: "allow" }) === null) : [];
   const elsewhere = adds ? ask.hosts.filter((h) => !listable.includes(h)) : [];
   const names = adds ? listable : ask.close;
   const egress = names.length === 0 ? null : { list: "allow", change: adds ? "add" : "remove", names };
   const askHost = (host, op, asked) => ctx.a.hostRequests.askHost({ host, op, phase: "plan", input: asked, by: byOf(ctx) });
+  // A host another server there still uses stays open: closing it would cut that one off.
+  const netOf = async (host, got) => {
+    const open = adds ? names : names.filter((h) => !(got.plan?.stays ?? []).includes(h));
+    if (open.length === 0) return { net: null, asked: null };
+    const asked = { ...egress, names: open };
+    return { net: await askHost(host, "egress-lists", asked), asked };
+  };
   const answers = await Promise.all(read.names.map(async (host) => {
     const got = await askHost(host, "mcp-servers", input);
     if (got?.state !== "planned" && got?.state !== "unchanged") return { host, got };
-    return { host, got, net: egress === null ? null : await askHost(host, "egress-lists", egress) };
+    return { host, got, ...(await netOf(host, got)) };
   }));
   const failed = answers.filter(({ got }) => got?.state !== "planned" && got?.state !== "unchanged");
   const said = failed.map(({ host, got }) => integrationReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null }));
-  const asks = answers.filter((a) => !failed.includes(a)).map(({ host, got, net }) => ({ host, servers: got.state === "planned" ? got.digest : null, egress: net?.state === "planned" ? net.digest : null, plan: got.plan ?? null, net }))
+  const asks = answers.filter((a) => !failed.includes(a)).map(({ host, got, net, asked }) => ({ host, asked, servers: got.state === "planned" ? got.digest : null, egress: net?.state === "planned" ? net.digest : null, plan: got.plan ?? null, net }))
     .filter((a) => a.servers !== null || a.egress !== null);
   const label = ask.doc?.label ?? ask.name;
   if (asks.length === 0) {
@@ -135,7 +145,9 @@ async function previewOf(name, body, ctx, snapshotOf) {
   const blocked = [...new Set(opened.flatMap(({ net }) => net.plan?.shut ?? []))];
   const netFailed = answers.filter(({ net }) => net && !["planned", "unchanged"].includes(net.state) && net.reason !== "egress-off");
   const users = usersOf(ctx, adds ? Object.keys(ask.set) : ask.names);
-  const changed = asks.some(({ plan }) => (plan?.changed ?? []).length > 0);
+  const twinGone = adds && asks.some(({ plan }) => (plan?.removed ?? []).length > 0);
+  const changed = twinGone || asks.some(({ plan }) => (plan?.changed ?? []).length > 0);
+  const staying = [...new Set(asks.flatMap(({ plan }) => plan?.stays ?? []))].filter((h) => ask.close?.includes(h));
   // One step back is offered where it puts every machine back as it was: nothing replaced, and the same hosts opened on each.
   const alike = !changed && asks.length === answers.length && asks.every((a) => a.servers !== null && JSON.stringify(a.net?.state === "planned" ? a.net.plan?.names : []) === JSON.stringify(asks[0].net?.state === "planned" ? asks[0].net.plan?.names : []));
   const body2 = { ...(ask.host === null ? {} : { host: ask.host }) };
@@ -150,7 +162,7 @@ async function previewOf(name, body, ctx, snapshotOf) {
   }
   return {
     target: on.join(", "),
-    payload: { kind: ask.kind, label, name: ask.name, input, egress, asks: asks.map(({ host, servers, egress: net }) => ({ host, servers, egress: net })), undo },
+    payload: { kind: ask.kind, label, name: ask.name, input, named: Array.isArray(users) && users.length > 0, asks: asks.map(({ host, servers, egress: net, asked }) => ({ host, servers, egress: net, asked })), undo },
     plan: { kind: ask.kind, name: ask.name, label },
     beforeDigest: sha(asks.map(({ host, servers, egress: net }) => [host, servers, net])),
     afterDigest: sha({ input, egress }),
@@ -159,7 +171,10 @@ async function previewOf(name, body, ctx, snapshotOf) {
       `${adds ? (changed ? "Change" : "Add") : "Remove"} ${label} on ${listed(on)}`,
       ...(adds ? entryLines(ask) : [`${listed([...new Set(asks.flatMap(({ plan }) => plan?.removed ?? []))]) || ask.name}: no job gets it from its next start`]),
       ...(adds && ask.doc ? [`Make for reading: ${ask.doc.read.token.make} Scopes: ${ask.doc.read.token.scopes}`, ...(ask.doc.write ? [`Make for writing: ${ask.doc.write.token.make} Scopes: ${ask.doc.write.token.scopes}. The token's scopes are the boundary: hiding a tool only keeps pi from reaching for it`] : [])] : []),
-      ...(adds ? [users === null || users.length === 0 ? "No automation uses it yet. Turn it on for one on its page, and give it the token there under Secrets" : `Already named by ${listed(users)}, whose next job gets it`]
+      ...(ask.oneAccount ? [`Both names are the same account at the server: only the list of tools keeps ${ask.name} from writing`] : []),
+      ...(twinGone ? [`${writeNameOf(ask.name)} goes: this names no tool that writes. A job that uses that name is refused before it starts`] : []),
+      ...(staying.length > 0 ? [`${listed(staying)} stays on the allow list: another server there still uses it`] : []),
+      ...(adds ? [users === null ? "Which automations name it could not be read" : users.length === 0 ? "No automation uses it yet. Turn it on for one on its page, and give it the token there under Secrets" : `Already named by ${listed(users)}, whose next job gets it`]
         : [users === null ? "Which automations name it could not be read: one that does is refused before it starts" : users.length === 0 ? "No automation of this console's file names it" : `Named by ${listed(users)}: their jobs are refused before they start, until it is taken off there`]),
       ...(openedNames.length > 0 ? [adds ? `Every job on ${listed(opened.map((a) => a.host))} may then reach ${listed(openedNames)}: what any job holds can be sent there` : `${listed(openedNames)} ${openedNames.length === 1 ? "goes" : "go"} off everyone's allow list on ${listed(opened.map((a) => a.host))}`] : []),
       ...(blocked.length > 0 ? [`${listed(blocked)} stays blocked: everyone's block list has it, and a block wins over every allow`] : []),
@@ -178,10 +193,10 @@ async function applyAll(entry, ctx) {
   const p = entry.payload;
   const ask = (host, op, input, expected) => ctx.a.hostRequests.askHost({ host, op, phase: "apply", input, expected, by: byOf(ctx) }).catch(() => null);
   const well = (got) => got?.state === "applied" || got?.state === "unchanged";
-  const ended = await Promise.all(p.asks.map(async ({ host, servers, egress }) => {
+  const ended = await Promise.all(p.asks.map(async ({ host, servers, egress, asked }) => {
     const list = servers === null ? { state: "unchanged" } : await ask(host, "mcp-servers", { ...p.input, confirm: { at: nowOf(ctx), name: host } }, servers);
     if (!well(list)) return { host, list };
-    return { host, list, net: egress === null ? null : await ask(host, "egress-lists", p.egress, egress) };
+    return { host, list, net: egress === null ? null : await ask(host, "egress-lists", asked, egress) };
   }));
   const words = [];
   for (const { host, list, net } of ended) {
@@ -207,7 +222,7 @@ const add = (fields) => ({
   fields: Object.freeze(fields), danger: false, inverse,
   undo: (out) => (inverse(out) ? `Remove ${label(out)} again${out.payload.undo.body.close ? `, and take ${out.payload.undo.body.close.split(" ").join(" and ")} off the allow list` : ""}` : "No single step back: some machines had part of it already. Remove it machine by machine."),
   confirmLabel: (out) => `Add ${label(out)}`,
-  done: (out) => `Added ${label(out)} on ${out.target}. No automation uses it until you turn it on there`,
+  done: (out) => `Added ${label(out)} on ${out.target}${out.payload?.named ? "" : ". No automation uses it until you turn it on there"}`,
 });
 export const INTEGRATION_WRITE_RULES = Object.freeze({
   "integration-add": add(["name", "url", "host"]),

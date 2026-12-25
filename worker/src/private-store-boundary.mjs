@@ -6,6 +6,7 @@ export const LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH = "local-folder-holds-subscrip
 
 /** A job's folder that holds this host's sign-ins to MCP servers (issue #1264, `mcp-auth.mjs`). */
 export const LOCAL_FOLDER_HOLDS_MCP_SIGN_INS = "local-folder-holds-mcp-sign-ins";
+export const LOCAL_FOLDER_HOLDS_SCRIPTS = "local-folder-holds-scripts";
 
 /**
  * Where those sign-ins are kept: beside the subscription store where that one has a place of its own, else beside the

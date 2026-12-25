@@ -108,7 +108,7 @@ function sentryProject(event) {
 	return named ?? event.project;
 }
 
-function sentry(body, _source, now) {
+function sentry(body, _source, now, named) {
 	const event = plain(body.data) ? body.data.event : undefined;
 	// Sentry signs and sends more than alerts (an installation, a comment, an issue's change). None of them is a finding, and an
 	// error would make Sentry switch the webhook off, so each is taken and does nothing.
@@ -117,13 +117,14 @@ function sentry(body, _source, now) {
 	const meta = plain(event.metadata) ? event.metadata : {};
 	const rule = typeof body.data.triggered_rule === "string" ? body.data.triggered_rule : "";
 	const tags = Array.isArray(event.tags) ? event.tags.filter((tag) => Array.isArray(tag) && tag.length === 2) : [];
+	// Issue #1323 names what a finding holds. A tag beside that can be a person or an address with a key in it, so it is taken where a rule names it.
 	const own = [["project", sentryProject(event)], ["environment", event.environment ?? tags.find(([name]) => name === "environment")?.[1]], ["error.type", meta.type], ["issue", event.issue_id], ["rule", rule]];
 	return {
 		resolved: 0, over: 0, invalid: 0,
 		findings: [{
 			delivery: digest("sentry", event.event_id, rule),
 			finding: {
-				fields: fieldsOf([...tags, ...own.filter(([, value]) => value !== undefined && value !== null)], own.map(([name]) => name)),
+				fields: fieldsOf([...tags.filter(([name]) => named.includes(name)), ...own.filter(([, value]) => value !== undefined && value !== null)], own.map(([name]) => name)),
 				severity: severityOf(event.level),
 				count: 1,
 				firstSeen: seenAt(event.datetime, now),
@@ -138,9 +139,9 @@ const READERS = Object.freeze({ alertmanager, sentry });
 
 /**
  * A vendor's delivery as findings: `{ findings: [{ delivery, finding }], resolved, over, invalid, ignored? }`, or null for a body
- * that is not that vendor's. `delivery` is what the store knows each alert by.
+ * that is not that vendor's. `delivery` is what the store knows each alert by, `named` the fields the source's rules match or tell apart by.
  */
-export function readVendorAlerts(source, body, now = Date.now()) {
+export function readVendorAlerts(source, body, now = Date.now(), named = []) {
 	if (!plain(body) || !Object.hasOwn(READERS, source.format ?? "")) return null;
-	return READERS[source.format](body, source, now);
+	return READERS[source.format](body, source, now, named);
 }

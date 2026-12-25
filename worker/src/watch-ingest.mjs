@@ -1,16 +1,22 @@
 import { createHash } from "node:crypto";
+import { makeRedactor } from "./redact-secrets.mjs";
 import { matchesWatchFinding, parseWatchFinding, watchFingerprint, watchRuleDigest } from "./watch-contract.mjs";
+
+const withoutTokens = makeRedactor({ values: [] });
 
 /**
  * The one admission of a watch finding, whoever made it: a signed push and a host pull (the receiver) and a health target's
  * measurement (the worker, issue #1316), so a rule's window, cooldown and caps hold for all three. Deterministic, no model.
- * Collector text is discarded by default. `signature` says how the finding came: `verified`, `host-pull` or `measured`.
+ * A finding already answered is known by its `delivery` and changes nothing; `repeats` is a sender that says again and again what goes
+ * on, whose suppressed or capped finding is judged anew. Collector text is discarded by default. `signature` says how the finding came: `verified`, `host-pull` or `measured`.
  */
-export async function ingestWatchFinding({ cfg, store, enqueue, source, finding, delivery, log = () => {}, redact = () => "[redacted]", signature = "verified" }) {
+export async function ingestWatchFinding({ cfg, store, enqueue, source, finding, delivery, log = () => {}, redact = () => "[redacted]", signature = "verified", repeats = false }) {
 	const sources = cfg.watchSources ?? cfg.triggers?.watchSources ?? {};
 	if (!Object.hasOwn(sources, source)) throw new Error("watch source not configured");
 	const declared = sources[source];
-	const safeFinding = parseWatchFinding({ ...finding, samples: finding.samples.map(sample => redact(sample)) });
+	// Issue #1323: a label is chosen by whoever set the alert up, so a token in one is taken out by its shape, as anywhere it is kept.
+	const fields = finding.fields && typeof finding.fields === "object" ? Object.fromEntries(Object.entries(finding.fields).map(([key, value]) => [key, typeof value === "string" ? withoutTokens(value) : value])) : finding.fields;
+	const safeFinding = parseWatchFinding({ ...finding, fields, samples: finding.samples.map(sample => redact(sample)) });
 	const rules = cfg.watchTriggers ?? cfg.triggers?.watch ?? [];
 	const results = [];
 	// Validate every matching identity before any rule can enqueue, so one malformed finding
@@ -24,9 +30,9 @@ export async function ingestWatchFinding({ cfg, store, enqueue, source, finding,
 			continue;
 		}
 		const policyDigest = watchRuleDigest(entry);
-		const result = await store.ingest({ source, rule, finding: { ...safeFinding, policyDigest }, delivery, sourceMaxPerDay: declared.maxPerDay });
+		const result = await store.ingest({ source, rule, finding: { ...safeFinding, policyDigest }, delivery, sourceMaxPerDay: declared.maxPerDay, repeats });
 		if (entry.run?.issue && store.noteIssueActivity) await store.noteIssueActivity({ target: entry.run.issue, source, ruleId: rule.id, fingerprint: result.fingerprint ?? watchFingerprint(source, rule, safeFinding) });
-		await store.recordVerdict?.(rule.id, source, result.status);
+		if (!result.replayed) await store.recordVerdict?.(rule.id, source, result.status);
 		if (result.id && store.appendTrace) {
 			const traceId = createHash("sha256").update(JSON.stringify([source, rule.id, delivery])).digest("hex");
 			await store.appendTrace(result.id, { id: `${traceId}-stream`, kind: "stream", source, signature, count: safeFinding.count, fingerprint: result.fingerprint });

@@ -66,7 +66,7 @@ export const ELSEWHERE_LOGS_MAX = 4;
 /** Issue #1362: whose answers are kept to be shown, how many, and what makes a read of a machine's settings old. */
 const MACHINE_ANSWERS = Object.freeze(["settings-read", "global-files", "bundle-try"]);
 const ANSWERS_MAX = 64;
-const SETTINGS_CHANGED_BY = Object.freeze(["env-set", "env-unset", "overlay-set", "overlay-unset", "forge-connect", "image-pull", "rename"]);
+const SETTINGS_CHANGED_BY = Object.freeze(["env-set", "env-unset", "overlay-set", "overlay-unset", "forge-connect", "image-pull", "rename", "worker-restart", "upgrade"]);
 /** What an ask of work on other machines is about, on its page: the schedule, the machine, or the resident's log. */
 export function elsewhereKey(op, host, input) {
   if (op === "cron-fire") return typeof input?.id === "string" ? input.id : null;

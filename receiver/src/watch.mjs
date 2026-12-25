@@ -1,24 +1,32 @@
 import { makeWatchVerifiedHandler } from "./verify-watch.mjs";
 import { isHealthSource, parseWatchFinding, watchFormatOf, watchSecretsMissing } from "@edgehero/pi-dispatch/watch-contract";
 import { readVendorAlerts } from "@edgehero/pi-dispatch/watch-formats";
+import { makeRedactor } from "@edgehero/pi-dispatch/redact-secrets";
 import { ingestWatchFinding } from "@edgehero/pi-dispatch/watch-ingest";
 import { respond } from "@edgehero/pi-dispatch/http-body";
 
 export { ingestWatchFinding };
+
+/** A word that names a secret, and what is written after it. */
+const NAMED_SECRET = /([\w.-]*(?:password|passwd|token|secret|api[-_]?key|credential)[\w.-]*\s*[:=]\s*)\S+/gi;
 
 /**
  * A vendor's delivery (issue #1323): each alert as a finding of its own, through the one admission above. An alert that cannot be
  * one is counted `invalid` and never sinks the others, since the sender would send the whole group again and lose it the same way.
  * A store that fails does refuse the delivery: its sender retries, and an alert already taken is known by its own id.
  */
-async function ingestVendorDelivery({ source, declared, body, now, log, ...rest }) {
-	const read = readVendorAlerts(declared, body, now());
+async function ingestVendorDelivery({ source, declared, body, now, log, secret, ...rest }) {
+	// What the alert says is what a job needs to look into it, so it is kept without what looks like a secret. A collector's own sample is not.
+	const known = makeRedactor({ values: [secret].filter(Boolean) });
+	const redact = (text) => known(text).replace(NAMED_SECRET, "$1[redacted]");
+	const rules = (rest.cfg.watchTriggers ?? rest.cfg.triggers?.watch ?? []).map((entry) => entry.on ?? entry).filter((on) => on.source === source);
+	const read = readVendorAlerts(declared, body, now(), rules.flatMap((on) => [...Object.keys(on.match?.labels ?? {}), ...(on.fingerprint ?? [])]));
 	if (read === null) return null;
 	if (read.ignored) return { status: "ignored", alerts: { taken: 0 } };
 	const counts = { taken: 0, held: 0, suppressed: 0, capped: read.over, unmatched: 0, invalid: read.invalid, resolved: read.resolved };
 	for (const { delivery, finding } of read.findings) {
 		try {
-			const { status } = await ingestWatchFinding({ ...rest, source, finding, delivery, log });
+			const { status } = await ingestWatchFinding({ ...rest, source, finding, delivery, log, redact, repeats: true });
 			counts.taken++;
 			counts[status]++;
 		} catch (error) {
@@ -47,7 +55,7 @@ export function makeWatchHandler({ cfg, store, enqueue, env = process.env, now =
 			if (watchFormatOf(declared) !== "finding") {
 				let body;
 				try { body = JSON.parse(rawBody); } catch { return respond(reply, 400, { error: "invalid watch alerts" }); }
-				const result = await ingestVendorDelivery({ cfg, store, enqueue, source, declared, body, now, log, redact });
+				const result = await ingestVendorDelivery({ cfg, store, enqueue, source, declared, body, now, log, secret: env[declared.secretEnv] });
 				return result === null ? respond(reply, 400, { error: "invalid watch alerts" }) : respond(reply, 202, result);
 			}
 			let finding;

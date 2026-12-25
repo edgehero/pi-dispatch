@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { publishRedactor } from "../src/doctor-results.mjs";
 import { readOverlayMcp } from "../src/mcp-config.mjs";
-import { globalTextProblem, makeBundleTry, makeGlobalFiles, makeSettingsRead, makeUpdatesLook } from "../src/machine-manage.mjs";
+import { entryHoldsSecret, globalTextProblem, makeBundleTry, makeGlobalFiles, makeSettingsRead, makeUpdatesLook } from "../src/machine-manage.mjs";
 import { MACHINE_LIMITS, textDigest, validHostResult } from "../src/setup-contract.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -24,11 +24,25 @@ test("settings-read: every value a page may show, and a secret only as set", asy
 	assert.equal(shown.env.PI_ON_FAILURE, "/opt/x.sh", "an operator's own setting, on an answer that is kept apart");
 	assert.ok(shown.set.includes("GITLAB_TOKEN") && shown.set.includes("VALKEY_URL"), "an address with a password in it is no address to show");
 	assert.deepEqual(shown.pending, ["PI_CONCURRENCY"], "what the file says and this worker does not run with yet");
+	assert.deepEqual(shown.unread, []);
 	assert.equal(shown.overlay.dailyCap, "20");
 	assert.doesNotMatch(JSON.stringify(got), /glpat|hunter2|NOT_OURS|unknown/);
 	assert.equal((await makeSettingsRead({ host: "a", dir, overlay: () => ({ invalid: "x" }), redact: (t) => t }).apply({}, (await op.plan({})).digest)).plan.shown.overlay, null, "one that does not read is not an empty one");
 	chmodSync(join(dir, ".env"), 0o666);
 	assert.equal((await op.apply({}, (await op.plan({})).digest)).reason, "env-unsafe");
+});
+
+test("settings-read: what the file does not hold waits for no restart, and a line nobody can be sure of is not known", async () => {
+	const read = async (text, running, platform = "darwin") => {
+		const dir = realpathSync(tempDir("manage-"));
+		if (text !== null) writeFileSync(join(dir, ".env"), text, { mode: 0o600 });
+		return (await both("settings-read", makeSettingsRead({ host: "a", dir, platform, running, overlay: () => ({ overlay: {} }), redact: (t) => t }))).plan.shown;
+	};
+	const unit = await read(null, { PI_CONCURRENCY: "2", VALKEY_URL: "redis://x:6379" });
+	assert.deepEqual([unit.env, unit.set, unit.pending, unit.unread], [{}, [], [], []], "settings from the service itself");
+	const odd = await read("PI_DAILY_CAP=9\nPI_CONCURRENCY=4 # four\n", { PI_CONCURRENCY: "2" });
+	assert.ok(odd.unread.includes("PI_CONCURRENCY"));
+	assert.ok(!odd.pending.includes("PI_CONCURRENCY") && !Object.hasOwn(odd.env, "PI_CONCURRENCY"));
 });
 
 test("bundle-try: the names a resolver gives and never a value, and each way it can fail in its own word", async () => {
@@ -85,6 +99,12 @@ test("global-files: the persona, the providers and the skills as they are, and o
 	const { shown } = (await both("global-files", ops["global-files"])).plan;
 	assert.equal(shown.persona.text, "Be brief.\n");
 	assert.deepEqual([shown.models.text, shown.models.why], [null, "secret"]);
+	// One that does not parse can hide a key from the look for one, so its text is never read out; one a model sends is a key too.
+	for (const [text, why] of [['{ "providers": { "own": { "apiKey": "plainwordkey" } }', "invalid"], [JSON.stringify({ providers: { own: { apiKey: "plainwordkey", models: "x" } } }), "invalid"], [JSON.stringify({ providers: { own: { baseUrl: "http://10.0.0.9/v1", api: "openai-completions", apiKey: "$OWN", models: [{ id: "q", headers: { "x-api-key": "plainwordkey" } }] } } }), "secret"]]) {
+		writeFileSync(join(dir, "models.json"), text);
+		const got = (await both("global-files", ops["global-files"])).plan.shown.models;
+		assert.deepEqual([got.text, got.why], [null, why]);
+	}
 	assert.deepEqual(shown.skills.map((s) => [s.name, s.text]), [["triage", SKILL]]);
 	assert.equal((await makeGlobalFiles({ host: "a", dir: null, redact: (t) => t })["global-files"].plan({})).reason, "no-overlay-dir");
 });
@@ -135,7 +155,7 @@ test("mcp-servers: put in this machine's own list beside what is there, taken ou
 	const { dir, ops } = overlay();
 	const path = join(dir, "mcp.integrations.json");
 	const ask = async (input) => { const plan = ok("mcp-servers", "plan", await ops["mcp-servers"].plan(input)); return plan.state === "planned" ? ok("mcp-servers", "apply", await ops["mcp-servers"].apply(input, plan.digest)) : plan; };
-	assert.deepEqual((await ask({ set: { docs: DOCS }, remove: [] })).plan, { added: ["docs"], changed: [], removed: [], before: {} });
+	assert.deepEqual((await ask({ set: { docs: DOCS }, remove: [] })).plan, { added: ["docs"], changed: [], removed: [], before: {}, stays: [] });
 	const late = await ops["mcp-servers"].plan({ set: { wiki: DOCS }, remove: [] });
 	await ask({ set: { "docs-write": { ...DOCS, headers: { Authorization: "Bearer ${DOCS_WRITE}" } } }, remove: [] });
 	assert.deepEqual(Object.keys(readOverlayMcp(dir).servers), ["docs", "docs-write"]);
@@ -144,6 +164,10 @@ test("mcp-servers: put in this machine's own list beside what is there, taken ou
 	const changed = (await ask({ set: { docs: { ...DOCS, description: "Other" } }, remove: ["docs-write", "never-there"] })).plan;
 	assert.deepEqual([changed.changed, changed.removed, Object.keys(changed.before)], [["docs"], ["docs-write"], ["docs", "docs-write"]]);
 	assert.equal(changed.before.docs.description, "Docs", "what Undo puts back");
+	assert.deepEqual(changed.stays, [new URL(DOCS.url).hostname], "docs still uses the host docs-write did");
+	assert.deepEqual((await ops["mcp-servers"].plan({ set: {}, remove: ["docs"] })).plan.stays, [], "nobody uses it any more");
+	for (const [entry, bad] of [[{ command: "/opt/acme/mcp", args: ["--token", "hunter2hunter2"] }, true], [{ command: "/opt/acme/mcp", args: ["--api-key=abcdef"] }, true], [{ command: "/opt/acme/mcp", args: ["9f8e7d6c5b4a39281706f5e4d3c2b1a0"] }, true], [{ url: "https://h.example/s/9f8e7d6c5b4a39281706f5e4d3c2b1a0/mcp" }, true],
+		[{ command: "/opt/acme/mcp", args: ["--token", "${ACME_TOKEN}", "--token-env", "ACME", "--key-file", "/run/secrets/k", "--stdio"] }, false], [{ url: "https://h.example/mcp/${ACME_KEY}/sse" }, false]]) assert.equal(entryHoldsSecret(entry, (t) => t), bad, JSON.stringify(entry));
 
 	writeFileSync(join(dir, "mcp.json"), JSON.stringify({ mcpServers: { linear: DOCS } }));
 	const was = readFileSync(path, "utf8");

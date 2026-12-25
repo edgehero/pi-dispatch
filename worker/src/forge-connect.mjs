@@ -84,8 +84,11 @@ export function makeForgeConnect({ host, envFile, seal = null, receiver = null, 
 		const token = plannedOf(keys.token, null, true), hook = plannedOf(keys.hook, null, true);
 		for (const one of [at, token, hook]) if (one.refusal) return refused(one.refusal);
 		if (botId !== null && (keys.botId === undefined || plannedOf(keys.botId, botId, false).refusal)) return refused("invalid-value");
+		// A receiver that checks GitLab's own signature needs the signing token GitLab made (docs/gitlab.md), which nobody here can make:
+		// its check and its secret stay as they are, and the one this console made is not written.
+		const keepsHook = forge === "gitlab" && plannedOf(keys.mode[0], keys.mode[1], false).before === "signature";
 		return {
-			plan: { forge, url: { before: at.before === null || at.before === "" ? null : forgeUrl(at.before) ? at.before : "an address that is not shown", after: url }, token: token.slotSet === true, hook: hook.slotSet === true, receiver: await receiverState(), managed: managed === true, account: null },
+			plan: { forge, keepsHook, url: { before: at.before === null || at.before === "" ? null : forgeUrl(at.before) ? at.before : "an address that is not shown", after: url }, token: token.slotSet === true, hook: hook.slotSet === true, receiver: await receiverState(), managed: managed === true, account: null },
 			digest: hash({ op: "forge-connect", host, forge, url, botId, env: at.read.digest, identity: at.read.identity }),
 		};
 	}
@@ -119,7 +122,7 @@ export function makeForgeConnect({ host, envFile, seal = null, receiver = null, 
 				const keys = FORGE_KEYS[forge];
 				const who = await ask({ forge, url, token: secrets.token, botId });
 				if (who.refusal) return refused(who.refusal);
-				const changes = [[keys.url, url, false], [keys.token, secrets.token, true], [keys.hook, secrets.hook, true], ...(botId === null ? [] : [[keys.botId, botId, false]])];
+				const changes = [[keys.url, url, false], [keys.token, secrets.token, true], ...(got.plan.keepsHook ? [] : [[keys.hook, secrets.hook, true]]), ...(botId === null ? [] : [[keys.botId, botId, false]])];
 				if (keys.mode) { const [name, value] = keys.mode; const set = plannedOf(name, value, false); if (!set.refusal && (set.before === null || set.before === "")) changes.push([name, value, false]); }
 				// All of them together, as the worker's next start would read them, before the first is written.
 				for (const [key, value, secret] of changes) { const one = plannedOf(key, value, secret); if (one.refusal) return refused(one.refusal); }

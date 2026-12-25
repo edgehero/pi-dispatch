@@ -82,9 +82,12 @@ test("the address, both secrets and the way of checking go into the file togethe
 	for (const line of ["PI_CONCURRENCY=2", "GITLAB_URL=https://gitlab.example.com", `GITLAB_TOKEN=${TOKEN}`, `GITLAB_WEBHOOK_SECRET=${HOOK}`, "GITLAB_WEBHOOK_MODE=token"]) assert.ok(w.env().split("\n").includes(line), line);
 	assert.deepEqual(w.calls.map(([what]) => what), ["ask", "receiver", "restart"]);
 	assert.doesNotMatch(JSON.stringify(got), /tok-0|hook-0/);
-	const again = world({ env: "GITLAB_WEBHOOK_MODE=signature\n" });
-	await again.run(GITLAB);
+	const again = world({ env: "GITLAB_WEBHOOK_MODE=signature\nGITLAB_WEBHOOK_SECRET=whsec_made-by-gitlab\n" });
+	const signed = await again.run(GITLAB);
+	assert.deepEqual([signed.state, signed.plan.keepsHook, got.plan.keepsHook], ["applied", true, false]);
 	assert.match(again.env(), /^GITLAB_WEBHOOK_MODE=signature$/m, "the way a person chose is kept");
+	assert.match(again.env(), /^GITLAB_WEBHOOK_SECRET=whsec_made-by-gitlab$/m, "and so is the signing token, which GitLab alone can make");
+	assert.ok(again.env().includes(`GITLAB_TOKEN=${TOKEN}`));
 	const fj = world();
 	await fj.run({ forge: "forgejo", url: "https://codeberg.org", botId: "12" });
 	assert.match(fj.env(), /^FORGEJO_BOT_ID=12$/m);

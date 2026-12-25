@@ -8,7 +8,8 @@
  */
 import * as nodeFs from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join } from "node:path";
+import { delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { ENV_REGISTRY } from "./env-registry.mjs";
 
 /** `folder-missing`: no such folder here. `folder-own-files`: it holds, or lies in, pi-dispatch's own files or an account's keys. */
@@ -16,12 +17,20 @@ export const RUN_ROOT_REASONS = Object.freeze(["folder-missing", "folder-own-fil
 /** Where an account keeps its keys, under its home folder. */
 const HOME_KEYS = Object.freeze([".ssh", ".aws", ".azure", ".config", ".docker", ".gnupg", ".kube", ".netrc", ".npmrc", ".git-credentials", ".pi", ".pi-dispatch"]);
 const PLACE = /_(?:FILE|DIR|PATH|ROOTS)$/;
+/**
+ * Where the machine and its account keep what they run or read by themselves: programs, services that start alone, a shell's own files.
+ * A run that edits one edits what this machine does next. In the home folder that is every hidden folder, `Library` and `bin`.
+ */
+const SYSTEM = Object.freeze(["/bin", "/sbin", "/lib", "/usr", "/etc", "/boot", "/System", "/Library", "/opt/homebrew"]);
+const HOME_OWN = (name) => name.startsWith(".") || name === "Library" || name === "bin";
+const PACKAGE = join(dirname(fileURLToPath(import.meta.url)), "..");
+const NODE = dirname(dirname(process.execPath));
 
 /** The paths this machine keeps for itself, from the environment its worker starts with and the folders `config` resolved. */
 export function ownPaths({ env = {}, dir, config = null, home = homedir() }) {
 	const named = Object.keys(ENV_REGISTRY).filter((key) => PLACE.test(key) && key !== "PI_DISPATCH_RUN_ROOTS").flatMap((key) => (typeof env[key] === "string" ? env[key].split(key.endsWith("_ROOTS") ? delimiter : "\0") : []));
 	const resolved = config === null ? [] : Object.entries(config).filter(([key, value]) => typeof value === "string" && /(?:Dir|File|Path)$/.test(key)).map(([, value]) => value);
-	return [...new Set([dir, ...named, ...resolved, ...HOME_KEYS.map((name) => join(home, name))].map((p) => (typeof p === "string" ? p.trim() : "")).filter(isAbsolute))];
+	return [...new Set([dir, PACKAGE, NODE, ...SYSTEM, ...named, ...resolved, ...HOME_KEYS.map((name) => join(home, name))].map((p) => (typeof p === "string" ? p.trim() : "")).filter(isAbsolute))];
 }
 
 const identity = (st) => `${st.dev}:${st.ino}`;
@@ -46,7 +55,7 @@ function upwards(path, fs) {
 }
 
 /** Null where a run may be started in `folder` and under it, else a reason of `RUN_ROOT_REASONS`. What cannot be read is no all-clear. */
-export function runRootProblem(folder, { own, fs = nodeFs }) {
+export function runRootProblem(folder, { own, home = homedir(), fs = nodeFs }) {
 	let self, above;
 	try {
 		const st = fs.statSync(folder);
@@ -55,6 +64,13 @@ export function runRootProblem(folder, { own, fs = nodeFs }) {
 		above = upwards(folder, fs);
 	} catch {
 		return "folder-missing";
+	}
+	try {
+		const real = fs.realpathSync.native ?? fs.realpathSync;
+		const inHome = relative(real(home), real(folder)).split(sep)[0];
+		if (inHome !== ".." && HOME_OWN(inHome)) return "folder-own-files";
+	} catch {
+		return "folder-own-files";
 	}
 	try {
 		for (const path of own) {

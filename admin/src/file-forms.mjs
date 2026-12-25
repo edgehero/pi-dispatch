@@ -288,10 +288,11 @@ const raised = (before, after) => num(after) !== null && num(before) !== null &&
 function sourceWidenings(id, current, next) {
   if (isHealthSource(next)) return healthWidenings(id, current, next);
   const perDay = (s) => s?.maxPerDay ?? 1000;
+  const unit = watchFormatOf(next) === "finding" ? "deliveries" : "alerts, each counted once for every rule that takes it,";
   const bytes = (s) => s?.maxBodyBytes ?? WATCH_BODY_MAX[watchFormatOf(s)] ?? 65536;
   return [
-    ...(current === undefined ? [`A new source: the receiver takes deliveries at /watch/${id}, ${watchFormatOf(next) === "finding" ? "signed with" : `${checkedWords(next)},`} the secret named ${next.secretEnv ?? "?"}, up to ${perDay(next)} a day.`] : []),
-    ...(current !== undefined && raised(perDay(current), perDay(next)) ? [`A higher cap: source ${id} takes up to ${perDay(next)} deliveries a day, where it took ${perDay(current)}.`] : []),
+    ...(current === undefined ? [`A new source: the receiver takes deliveries at /watch/${id}, ${watchFormatOf(next) === "finding" ? "signed with" : `${checkedWords(next)},`} the secret named ${next.secretEnv ?? "?"}, up to ${perDay(next)} ${unit} a day.`] : []),
+    ...(current !== undefined && raised(perDay(current), perDay(next)) ? [`A higher cap: source ${id} takes up to ${perDay(next)} ${unit} a day, where it took ${perDay(current)}.`] : []),
     // Issue #1323: a shared token covers no byte of an alert, so a source that moves to it is checked less than it was.
     ...(current !== undefined && watchFormatOf(next) === "alertmanager" && watchFormatOf(current) !== "alertmanager" ? [`A weaker check: a delivery to ${id} is ${checkedWords(next)}, where it was ${checkedWords(current)}. The token covers no byte of the alert.`] : []),
     ...(current !== undefined && raised(bytes(current), bytes(next)) ? [`A higher cap: source ${id} takes findings of up to ${bytes(next)} bytes, where it took ${bytes(current)}.`] : []),

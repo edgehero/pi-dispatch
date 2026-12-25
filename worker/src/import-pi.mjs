@@ -76,21 +76,31 @@ function isIndirection(v) {
 
 /**
  * Find a literal secret in a parsed models.json. Returns a human-readable location, or null if clean.
- * A provider `apiKey`, or an auth-ish header, that is a plain string (not `$ENV` / `!cmd`) is a literal.
+ * An `apiKey`, or an auth-ish header, that is a plain string (not `$ENV` / `!cmd`) is a literal: a provider's own, and one a model
+ * or a `modelOverrides` entry of it carries (issue #1362: pi sends those too, and every job can read the file).
  */
 export function findLiteralSecret(models) {
 	const providers = models?.providers;
 	if (!providers || typeof providers !== "object") return null;
-	for (const [name, cfg] of Object.entries(providers)) {
-		if (typeof cfg?.apiKey === "string" && !isIndirection(cfg.apiKey)) return `providers.${name}.apiKey`;
-		const headers = cfg?.headers;
-		if (headers && typeof headers === "object") {
-			for (const [h, val] of Object.entries(headers)) {
-				if (/auth|api[-_]?key|token|secret|bearer/i.test(h) && typeof val === "string" && !isIndirection(val)) {
-					return `providers.${name}.headers.${h}`;
-				}
+	const within = (cfg, at) => {
+		if (typeof cfg?.apiKey === "string" && !isIndirection(cfg.apiKey)) return `${at}.apiKey`;
+		if (cfg?.headers && typeof cfg.headers === "object") {
+			for (const [h, val] of Object.entries(cfg.headers)) {
+				if (/auth|api[-_]?key|token|secret|bearer/i.test(h) && typeof val === "string" && !isIndirection(val)) return `${at}.headers.${h}`;
 			}
 		}
+		for (const under of ["models", "modelOverrides"]) {
+			if (!cfg?.[under] || typeof cfg[under] !== "object") continue;
+			for (const [key, model] of Object.entries(cfg[under])) {
+				const found = within(model, `${at}.${under}.${key}`);
+				if (found !== null) return found;
+			}
+		}
+		return null;
+	};
+	for (const [name, cfg] of Object.entries(providers)) {
+		const found = within(cfg, `providers.${name}`);
+		if (found !== null) return found;
 	}
 	return null;
 }

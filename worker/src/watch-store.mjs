@@ -15,7 +15,7 @@ export const WATCH_INGEST_SCRIPT = `
 local now = tonumber(ARGV[1])
 local ttl = tonumber(ARGV[2])
 local replay = redis.call('GET', KEYS[1])
-if replay then return replay end
+if replay then local r = cjson.decode(replay); r.replayed = true; return cjson.encode(r) end
 local sourceCount = tonumber(redis.call('GET', KEYS[2]) or '0')
 if sourceCount >= tonumber(ARGV[3]) then return cjson.encode({status='capped',reason='watch-cap'}) end
 redis.call('INCR', KEYS[2]); redis.call('PEXPIRE', KEYS[2], 172800000)
@@ -59,7 +59,7 @@ else
  redis.call('HSET', KEYS[7], ARGV[13], ARGV[14]); redis.call('PEXPIRE', KEYS[7], ttl)
  result = cjson.encode({status='held',id=ARGV[10],fingerprint=ARGV[9],dueAt=due})
 end
-redis.call('SET', KEYS[1], result, 'PX', ttl)
+if ARGV[16] ~= '1' or cjson.decode(result).status == 'held' then redis.call('SET', KEYS[1], result, 'PX', ttl) end
 return result
 `;
 /** How many versions of a board the store keeps, the newest last: the Watch page says so of a change it previews (issue #1359). */
@@ -131,7 +131,7 @@ export function makeWatchStore(redis, { now = () => Date.now(), prefix = "watch"
 			return (await Promise.all(ids.map(async id => ({ id, ruleId: await redis.hget(key("pending-action-rules"), id), dueAt: now() })))).filter(row => row.ruleId);
 		},
 		async acknowledgeAction(id) { validId(id); await redis.multi().zrem(key("pending-actions"), id).hdel(key("pending-action-rules"), id).exec(); },
-		async ingest({ source, rule, finding, delivery, sourceMaxPerDay }) {
+		async ingest({ source, rule, finding, delivery, sourceMaxPerDay, repeats = false }) {
 			validId(source); validId(rule.id); validId(delivery);
 			if (!matchesWatchFinding(rule, finding)) return { status: "unmatched", reason: "watch-unmatched" };
 			const fingerprint = watchFingerprint(source, rule, finding);
@@ -140,7 +140,7 @@ export function makeWatchStore(redis, { now = () => Date.now(), prefix = "watch"
 			const ruleKey = `${source}:${rule.id}`;
 			const result = await redis.eval(WATCH_INGEST_SCRIPT, 7,
 				key(`delivery:${source}:${rule.id}:${delivery}`), key(`source-day:${source}:${day}`), key(`active:${ruleKey}:${fingerprint}`), key(`fingerprints:${ruleKey}`), key(`rule-day:${ruleKey}:${day}`), key(`findings:${rule.id}`), key("rules"),
-				clock, TTL_MS, sourceMaxPerDay ?? sourceCaps[source] ?? WATCH_SOURCE_MAX_PER_DAY, rule.maxFingerprints ?? 256, rule.maxPerDay, rule.windowMs ?? watchDurationMs(rule.window), rule.cooldownMs ?? watchDurationMs(rule.cooldown), JSON.stringify(finding), fingerprint, id, source, prefix, rule.id, JSON.stringify({ id: rule.id, source, maxPerDay: rule.maxPerDay }), rule.minCount ?? 1);
+				clock, TTL_MS, sourceMaxPerDay ?? sourceCaps[source] ?? WATCH_SOURCE_MAX_PER_DAY, rule.maxFingerprints ?? 256, rule.maxPerDay, rule.windowMs ?? watchDurationMs(rule.window), rule.cooldownMs ?? watchDurationMs(rule.cooldown), JSON.stringify(finding), fingerprint, id, source, prefix, rule.id, JSON.stringify({ id: rule.id, source, maxPerDay: rule.maxPerDay }), rule.minCount ?? 1, repeats ? "1" : "0");
 			return parse(result);
 		},
 		async takeFinding(id) {

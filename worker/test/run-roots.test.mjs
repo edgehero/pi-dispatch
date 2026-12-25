@@ -2,7 +2,7 @@
 // holds, or lies in, what it keeps for itself.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { envChangeWidens, envKeyOf, envValueProblem } from "../src/env-registry.mjs";
 import { planEnvChange } from "../src/host-env-ops.mjs";
@@ -39,6 +39,9 @@ test("one that holds, or lies in, what the machine keeps for itself is refused, 
 	mkdirSync(m.at("resolvers"));
 	assert.equal(m.judge("resolvers"), "folder-own-files", "where secrets are resolved");
 	assert.equal(runRootProblem("/", { own: m.own }), "folder-own-files");
+	// What the account and the machine run by themselves: a run there would edit what starts next.
+	for (const at of ["home/.local/bin", "home/.nvm", "home/bin", "home/Library/LaunchAgents", "home/.dotfiles"]) { mkdirSync(m.at(at), { recursive: true }); assert.equal(runRootProblem(m.at(at), { own: m.own, home: m.at("home") }), "folder-own-files", at); }
+	for (const at of [new URL("../src", import.meta.url).pathname, dirname(process.execPath), "/usr", "/etc"]) assert.equal(runRootProblem(at, { own: m.own }), "folder-own-files", at);
 	assert.equal(runRootProblem(m.at("home/work/site"), { own: [m.at("home/work/site/later/on/.env")] }), "folder-own-files", "one that will be made in it");
 });
 

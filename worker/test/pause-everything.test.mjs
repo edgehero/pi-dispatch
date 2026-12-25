@@ -73,13 +73,17 @@ test("the mark is the last window's end, and outlives both clocks", async () => 
 	await marks.mark("own-1", END);
 	assert.deepEqual(kept.get(pauseMarkKey("own-1")), { value: String(END), px: "PX", ms: END - NOW + PAUSE_MARK_AFTER_MS });
 	assert.equal(await marks.heldUntil("own-1"), END);
+	// The window was taken away while it waited: it goes on now, so its clock starts now and not at the old end.
+	await marks.started("own-1"); assert.equal(await marks.heldUntil("own-1"), NOW);
+	await marks.started("never-held"); assert.equal(await marks.heldUntil("never-held"), null);
+	await marks.mark("own-1", NOW - 5); await marks.started("own-1"); assert.equal(await marks.heldUntil("own-1"), NOW - 5, "one that ended by itself keeps its end");
 	for (const [id, until] of [["a b", END], ["own-2", Number.NaN], [null, END]]) await marks.mark(id, until);
 	assert.equal(kept.size, 1, "nothing is written for what is no job or no time");
 	kept.set(pauseMarkKey("own-3"), { value: "soon" });
 	assert.equal(await marks.heldUntil("own-3"), null);
 });
 
-test("a merge review's deadline goes back to its delay, and records no reason to wait", async () => {
+test("a merge review's deadline goes back to its delay, by the one path every deferral takes", async () => {
 	const later = NOW + 3_600_000;
 	const moves = [];
 	const evals = [];
@@ -91,7 +95,7 @@ test("a merge review's deadline goes back to its delay, and records no reason to
 	const job = { id: "gate-1", attemptsMade: 0, opts: { attempts: 1 }, name: "merge-gate", data: { kind: "merge-gate", mergeGate: { step: "check-deadline", subject: { runId: "gh-1" } } }, moveToDelayed: async (...a) => moves.push(a) };
 	await assert.rejects(processor(job, "tok", new AbortController().signal), (error) => error.name === "DelayedError");
 	assert.deepEqual(moves, [[later, "tok"]]);
-	assert.equal(evals.length, 0);
+	assert.equal(evals.length, 0, "it counts and holds nothing");
 });
 
 test("a check a person starts inside the window is refused with the window's end; one outside, or with no file, goes on", async () => {
