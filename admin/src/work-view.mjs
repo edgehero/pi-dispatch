@@ -219,6 +219,9 @@ export function workPullRequestText(pr) {
   return `${state}${ours}`;
 }
 
+/** What the credit that comes with a plan paid (issue #1606), of a run or of an item, or no field where it paid nothing. */
+const creditPart = (of) => (Number.isSafeInteger(of?.creditMicros) && of.creditMicros > 0 ? { creditMicros: of.creditMicros } : {});
+
 /** ` across 2 runs`: what follows the amount in `$0.89 across 2 runs`, which the page draws with its exact amount on hover. */
 export function workSpentTail(record) {
   const runs = Array.isArray(record.runs) ? record.runs.length : 0;
@@ -302,12 +305,14 @@ export function agentWorkRecord(r) {
       reason: WORD_RE.test(run?.reason ?? "") ? run.reason : null,
       final: run?.final === true,
       settledMicros: int(run?.settledMicros),
+      ...creditPart(run),
       endedAt: int(run?.endedAt),
       ...(typeof run?.provider === "string" && typeof run?.model === "string" && splitModelEntry(`${run.provider}/${run.model}`) !== null
         ? { provider: run.provider, model: run.model, ...(run.notional === true ? { notional: true } : {}) }
         : {}),
     })),
     spentMicros: int(r.spentMicros),
+    ...creditPart(r),
     spentEarlierMicros: int(r.spentEarlierMicros),
     pr,
     prs: (Array.isArray(r.prs) ? r.prs : []).filter(Number.isSafeInteger).slice(0, 10),

@@ -9363,7 +9363,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   is counted (at most 20), each its attempt number, a recovery job's prefixed with its `rN/` (every recovery's first
   record is attempt 1 again), `final` whether the run ended. `settledMicros` is the record's `dollars.settledMicros`, or its
   metered cost rounded up (`meteredMicros`) where no dollar window settled it. `spentMicros` is every kept run's plus
-  `spentEarlierMicros`, the runs past the newest 50.
+  `spentEarlierMicros`, the runs past the newest 50. AMENDED 2026-12-25 (#1606): `creditMicros`, on a run and on the record, is what the credit that
+  comes with a plan paid (the run record's `planCredit.settledMicros`), counted once an attempt as the spend is and never part of `settledMicros` or
+  `spentMicros`, which are 0 for such a run; on the record it is of every run it had. Absent where no credit paid. `dispatch_work` says both.
 - **No string a stranger chose.** References, run ids, integers, closed words and times; `flow` is the triggers file's
   own name, and a flow or reason out of its shape is stored as null. No title, no text, no branch name.
 - **The title beside it (NEW 2026-12-13, #1357)**: `work:t:<item>` (`workTitleKey`), a STRING, the title of the issue or
