@@ -1,7 +1,7 @@
 {
   "card": "WorkProjects",
   "pr": 1363,
-  "words": "b38c2aef07998da20439ae2f7aa7be5f819d3e905ed1e78dbf8b0e1a1eec81fd",
+  "words": "800989e3e5e22e2dd52c8dbf1cba4804f8f2814332cc0111b961639ffa742604",
   "elements": [
     {
       "el": "p-wps-grid",
@@ -49,7 +49,7 @@
       "reason": "an operator's on a console that takes changes; it posts today's project-add with its preview"
     },
     {
-      "el": "Each project's card: the mark of what waits for a person there; its repositories; its goal, day and slack; its tasks by lane as one bar; what it merged in 30 days and what each merged change cost; what it paid against its share; its health targets, its council's mode, and how its roadmap is kept with how many of its items are blocked",
+      "el": "Each project's card: the mark of what waits for a person there; its repositories; its goal, day and slack; its tasks by lane as one bar, with the requests and the jobs in line that are no task on its board counted under it; what it merged in 30 days and what each merged change cost; what its runs on every machine paid against its share, and what is held apart; its health targets, its council's mode, and how its roadmap is kept with how many of its items are blocked",
       "kind": "readme",
       "status": "new",
       "panel": "p-wps-grid",
@@ -67,7 +67,37 @@
         "$11.40 / $40.00",
         "CI of acme/api is red for 6h",
         "council in shadow",
-        "its roadmap is kept, 1 blocked"
+        "its roadmap is kept, 1 blocked",
+        "more is held for its runs that are going"
+      ]
+    },
+    {
+      "el": "What its council looks at first is counted apart from what waits for a person, on the card and across projects, as on the project's own page",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-grid",
+      "source": "admin/src/console/panels/projects.mjs#projectsGrid",
+      "golden": [
+        "panels/projects-beside.operator"
+      ],
+      "shows": [
+        "1 with a council",
+        "Not on its board: 2 requests for you, 1 job in line"
+      ]
+    },
+    {
+      "el": "An amount that may be short says at least, and one of which nothing is known says not known, never $0.00",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-grid",
+      "source": "admin/src/console/panels/projects.mjs#projectsGrid",
+      "golden": [
+        "panels/projects-beside.operator",
+        "panels/projects-beside.viewer"
+      ],
+      "shows": [
+        "at least $3.00",
+        "not known"
       ]
     },
     {

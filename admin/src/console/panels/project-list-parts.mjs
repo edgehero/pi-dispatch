@@ -8,7 +8,7 @@ import { count, plural } from "./common.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { usd2 } from "../../panel.mjs";
-import { projectSlot } from "./overview.mjs";
+import { needsOf, projectSlot } from "./overview.mjs";
 
 export const operatorOf = (view) => view?.role === "operator";
 /** Who a wait is for, in its reader's words. */
@@ -16,6 +16,16 @@ export const youOf = (view) => (operatorOf(view) ? "you" : "a person");
 export const line = (words) => html`<p class="wf-sys__l">${words}</p>`;
 export const card = ({ title, sub = null, end = null, mark = null, body }) => html`<div class="wf-card"><div class="wf-card__h">${mark}<h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
 export const NEXT_TRY = "The next refresh tries again.";
+
+/**
+ * Whether a roadmap item's state (`itemStatuses`) waits for a person now, by Needs you's own rule (`needsOf`): one of its waits is none of the
+ * requests a council looks at first or a person holds until a day.
+ */
+export function forPersons(view) {
+  const need = needsOf(view?.data?.snapshot ?? null, { now: view?.now });
+  const later = new Set([...need.withCouncil, ...need.onHold].map((p) => p.jobId).filter((id) => typeof id === "string"));
+  return (status) => (status?.parked ?? []).some((p) => !later.has(p.jobId));
+}
 
 /** A project's own tag, in its colour (`projectSlot`); a link where `href` is given. */
 export function projectTag(id, s, href = null) {
@@ -38,11 +48,25 @@ export function membersShort(members, max = 3) {
 const WINDOW_WORDS = Object.freeze({ day: "Today", week: "This week", month: "This month" });
 export const windowWords = (window) => WINDOW_WORDS[window] ?? WINDOW_WORDS.week;
 
-/** What a project paid in the budget's window, against its share where it has one. `row` is `{ used, share }` in micros, null for what is not known. */
-export function spendRow({ label, row, atLeast = false }) {
-  const used = row?.used ?? null;
-  const share = row?.share ?? null;
-  const paid = used === null ? "not known" : `${atLeast ? "at least " : ""}${usd2(used)}`;
+const micros = (v) => (Number.isSafeInteger(v) ? v : null);
+/**
+ * A project's spend (`projectSpendOf`) as every page says it: `paid`, what its runs settled, in words; `held`, a sentence for what is held beside it,
+ * or null for nothing; `heldKnown`. Where what is held could not be read, a budget's count still has it in, and the sentence says that.
+ * Nothing counted in a history that was not read whole is not known, never $0.00.
+ */
+export function spendWords(spend) {
+  const settled = micros(spend?.settledMicros);
+  const used = settled ?? micros(spend?.usedMicros);
+  const held = micros(spend?.heldMicros);
+  const known = used !== null && !(used === 0 && spend.floor === true);
+  return {
+    used: known ? used : null, share: micros(spend?.shareMicros), paid: known ? `${spend.floor === true ? "at least " : ""}${usd2(used)}` : "not known", heldKnown: held !== null,
+    held: used !== null && settled === null ? "What of it is only held for its runs is not known." : held === null || held === 0 ? null : `${usd2(held)} more is held for its runs that are going.`,
+  };
+}
+/** What a project paid in the budget's window, against its share where it has one. */
+export function spendRow({ label, spend }) {
+  const { used, share, paid } = spendWords(spend);
   const bar = used !== null && share !== null && share > 0 ? ui.meter({ value: used, max: share, label: `${label}: ${paid} of ${usd2(share)}` }) : html`<span></span>`;
   return html`<div class="meterrow"><span class="meterrow__l">${label}${share === null ? null : html`<small>of ${usd2(share)}</small>`}</span>${bar}<span class="meterrow__v">${paid}${share === null ? null : html` <span>/ ${usd2(share)}</span>`}</span></div>`;
 }

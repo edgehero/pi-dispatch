@@ -29,7 +29,7 @@ const amount = (n) => Number.isSafeInteger(n) && n >= 0 ? n : null;
 const folder = (s) => String(s).split(/[\\/]/).filter(Boolean).at(-1) ?? "folder";
 const memberLabel = (s) => /^(?:\/|[A-Za-z]:[\\/])/.test(s) ? `.../${folder(s)}` : s;
 const WINDOW_KEYS = Object.freeze({ day: dayKey, week: weekKey, month: monthKey });
-/** What its runs load reads the last 7 days, rolling: `projectLoadsOf` says why not this week. `historySince` always reaches past it. */
+/** What its runs load reads the last 7 days, rolling: `projectLoadsOf` says why not this week. `historySinceOf` always reaches past it. */
 const LOADS_WINDOW_MS = 7 * DAY;
 const WORST = Object.freeze({ failed: 6, "awaiting-approval": 5, "awaiting-input": 4, refused: 3, cancelled: 2, completed: 1 });
 
@@ -43,23 +43,27 @@ export const ALLOCATION_READ_MS = 2_500;
  * Four bounded pages across the fleet; the page says when that cap leaves older records outside its view. `within` is
  * `readProjectView`'s: each page's mirror read takes its bound through it, so on a Valkey that does not answer a page
  * is this host's own records with the mirror said as not reached, the reader's own answer, and the search ends
- * incomplete with the runs it read.
+ * incomplete with the runs it read. One the cap ended says how far back it came (`reachedMs`): every run since then was read; and whether
+ * there is no mirror behind it (`here`), so that this host's files are the whole history.
  */
 export async function readProjectFleetRuns(fleet, { sinceMs, within = null } = {}) {
   if (typeof fleet?.runsPage !== "function") return { runs: [], incomplete: true };
   const runs = [];
   let before = null;
+  let here = false;
   for (let page = 0; page < 4; page++) {
     let got;
     try { got = await fleet.runsPage({ before, limit: 100, ...(typeof within === "function" ? { timeoutMs: within(RUN_MIRROR_READ_MS) } : {}) }); } catch { return { runs, incomplete: true }; }
     if (!Array.isArray(got?.runs)) return { runs, incomplete: true };
     runs.push(...got.runs);
-    if (got.unreachable || got.truncated || mirrorUnread(got.mirror)) return { runs, incomplete: true };
+    if (got.unreachable || mirrorUnread(got.mirror)) return { runs, incomplete: true };
+    if (got.truncated) return { runs, incomplete: true, reachedMs: Number.isFinite(got.next) ? got.next : null, here: got.mirror === "off" };
+    here = got.mirror === "off";
     if (got.next === null || got.next === undefined || got.next <= sinceMs) return { runs, incomplete: false };
     if (!Number.isFinite(got.next) || before !== null && got.next >= before) return { runs, incomplete: true };
     before = got.next;
   }
-  return { runs, incomplete: true };
+  return { runs, incomplete: true, reachedMs: before, here };
 }
 
 /** UTC windows are the enforcement's own buckets, including holds placed before today in a week/month window. */
@@ -90,6 +94,90 @@ export function projectHolds(hosts, { id, window = "week", now, unreadable = fal
   }
   if (!Number.isSafeInteger(knownMicros)) return { micros: null, knownMicros: null, incomplete: true };
   return { micros: incomplete ? null : knownMicros, knownMicros, incomplete };
+}
+
+/** Where the runs a project's page counts begin. A 31-day month may start before the sizing window, and spend must still include its first day. */
+const historySinceOf = (now) => Math.min(now - 30 * DAY, costsSinceMs("mtd", now));
+
+/**
+ * The runs both of a project's pages count (issue #1363), joined over the fleet from the snapshot's newest, the fleet's pages and this host's
+ * files. The local file is authoritative over a mirrored record with the same id, as it is in the fleet reader. `incomplete` says what they were
+ * joined from was not read whole (issue #962): the local scan, the fleet's bounded pages, the mirror behind them, or the snapshot's own newest
+ * runs. `unreadSince` is the same of a window: pages the cap ended may still have reached past its first moment, and a
+ * deployment of one machine has every run in the files that were scanned whole.
+ */
+function historyOf({ snapshot, scanned, fleetHistory, now }) {
+  const records = new Map([...(Array.isArray(snapshot?.runs) ? snapshot.runs : []), ...(Array.isArray(fleetHistory?.runs) ? fleetHistory.runs : [])].map((r) => [r.jobId, r]));
+  for (const r of Array.isArray(scanned) ? scanned : []) records.set(r.jobId, r);
+  const start = historySinceOf(now);
+  const inWindow = (r) => Number.isFinite(instant(r)) && instant(r) <= now && instant(r) >= start;
+  const readable = Array.isArray(scanned);
+  const unread = !readable || !snapshot || mirrorUnread(snapshot.runMirror);
+  return {
+    readable, incomplete: unread || fleetHistory?.incomplete !== false,
+    unreadSince: (since) => unread || (fleetHistory?.incomplete !== false && fleetHistory?.here !== true && !(Number.isFinite(fleetHistory?.reachedMs) && fleetHistory.reachedMs <= since)),
+    // A newer release's record is not read (issue #761): its money, target and trigger are past the stable core. Its
+    // `project` is core, so the ones of a project are counted, and they make its history read as incomplete.
+    newer: [...records.values()].filter((r) => fromNewerRelease(r) && inWindow(r)),
+    records: readableRecords([...records.values()]).records.filter(inWindow).sort((a, b) => instant(b) - instant(a)),
+  };
+}
+
+/**
+ * What one project paid in the budget's window, what is held beside it and its share: the one rule of the Projects list, a project's Overview and
+ * its Settings (issue #1363). Under an envelope it is the allocation's own count, whose amounts hold what runs still hold, so that is taken off and
+ * said apart; without one it is what `recorded`, its runs over the fleet, settled. An amount nobody could read is null, one that may be short a `floor`.
+ */
+function projectSpendOf({ id, history, recorded, newer, snapshot, allocation, subscriptions, pricing, envelopeFile, now }) {
+  const window = ["day", "week", "month"].includes(allocation?.window) ? allocation.window : "week";
+  const since = projectWindowStart(window, now);
+  const selected = recorded.filter((r) => instant(r) >= since);
+  // A failed registry tick retains its last rows. Those rows are useful context, not evidence of current holds or room.
+  // No snapshot at all (issue #962) is the registry unread too: "no holds" would be a zero nobody read.
+  const registryUnreadable = !snapshot || Boolean(snapshot.queue?.fleetDegraded || snapshot.fleetDegraded);
+  // Read in part (issue #1062): the holds of a host whose row did not answer are not known either, said as such.
+  const registryPart = Boolean(snapshot?.queue?.fleetDegraded) && snapshot?.queue?.registryReadInPart === true;
+  const holds = projectHolds(snapshot?.hostBudgets, { id, window, now, unreadable: registryUnreadable });
+  let spent = history.readable ? 0 : null;
+  let floor = history.unreadSince(since) || newer.some((r) => instant(r) >= since);
+  for (const r of selected) {
+    const cost = recordSpendOf(r, { subscriptions, pricing });
+    if (cost.micros === null) floor = true;
+    else if (spent !== null) spent += cost.micros;
+    floor ||= cost.floor;
+  }
+  const envelope = allocation?.unset !== true && Boolean(envelopeFile);
+  const usedMicros = envelope ? amount(allocation?.spend?.projects?.[id]) : spent !== null && holds.micros !== null ? spent + holds.micros : null;
+  const settledMicros = envelope ? usedMicros !== null && holds.micros !== null && usedMicros >= holds.micros ? usedMicros - holds.micros : null : spent;
+  return {
+    selected, registryUnreadable, registryPart,
+    spend: { window, since, envelope, usedMicros, settledMicros, heldMicros: holds.micros, heldKnownMicros: holds.knownMicros, heldIncomplete: holds.incomplete, heldUnread: registryUnreadable, ...(registryPart ? { heldReadInPart: true } : {}), floor: envelope ? false : floor, shareMicros: amount(allocation?.state?.allocations?.[id]), problem: allocation?.problem ? envelopeWords(allocation) : allocation?.unreachable ? "The allocation could not be read from Valkey." : null },
+  };
+}
+
+const guarded = async (fn, fallback) => { try { return await fn(); } catch { return fallback; } };
+/** The four reads a project's money is made of, each asked once however many projects are counted from it. */
+const moneyReads = (io, { paths, env, now, fs, within }) => [
+  guarded(() => io.subscriptions({ subscriptionsPath: paths.subscriptionsPath, fs }), null),
+  guarded(() => io.scan({ logsDir: paths.logsDir, sinceMs: historySinceOf(now), nowMs: now, fs }), null),
+  guarded(() => io.allocation(paths, null, { consoleView: true, role: "viewer", nowMs: now, envFn: () => env, ...(typeof within === "function" ? { timeoutMs: within(ALLOCATION_READ_MS) } : {}) }), { problem: "The allocation could not be read." }),
+  guarded(() => io.fleetRuns({ sinceMs: historySinceOf(now), nowMs: now }), { runs: [], incomplete: true }),
+];
+
+/**
+ * What every project of `ids` paid (issue #1363, the Projects list): `{ state, window, projects: { [id]: spend } }`, each amount
+ * `projectSpendOf`'s, so a card says what its project's Overview does. The reads are made once for all of them, and no run is read per project.
+ * `state` is "no-envelope" for a deployment without a budget, "no-split" for one whose budget nobody split yet, "split", or "unread".
+ */
+export async function readProjectsSpend({ ids = [], paths = {}, env = {}, now = Date.now(), pricing, snapshot = null, fleet = null, reads = {}, fs = nodeFs, within = null } = {}) {
+  const io = { subscriptions: readSubscriptions, scan: scanRunRecords, allocation: assembleAllocationView, fleetRuns: (opts) => readProjectFleetRuns(fleet, { ...opts, within }), ...reads };
+  const [subs, scanned, allocation, fleetHistory] = await Promise.all(moneyReads(io, { paths, env, now, fs, within }));
+  const history = historyOf({ snapshot, scanned, fleetHistory, now });
+  const envelope = allocation?.unset !== true && Boolean(paths.envelopeFile);
+  const state = !envelope ? "no-envelope" : allocation?.problem || allocation?.unreachable || allocation?.stateProblem ? "unread" : allocation?.state ? "split" : "no-split";
+  const of = (id) => projectSpendOf({ id, history, recorded: history.records.filter((r) => recordInProject(r, id)), newer: history.newer.filter((r) => recordInProject(r, id)), snapshot, allocation, subscriptions: Array.isArray(subs?.subscriptions) ? subs.subscriptions : [], pricing, envelopeFile: paths.envelopeFile, now }).spend;
+  const spends = ids.map((id) => [id, of(id)]);
+  return { state, window: spends[0]?.[1].window ?? "week", projects: Object.fromEntries(spends) };
 }
 
 /** Only the two calls the worker emits can become a size preview. No arbitrary call is translated into a write. */
@@ -188,56 +276,25 @@ export async function readProjectView({ id, paths = {}, env = {}, deploymentDir 
       for (const key of ["PI_JOB_MEMORY", "PI_JOB_CPUS"]) if (typeof sizeMetadata?.env?.[key] === "string") env[key] = sizeMetadata.env[key];
     } catch { sizeMetadataUnreadable = true; }
   }
-  const guarded = async (fn, fallback) => { try { return await fn(); } catch { return fallback; } };
-  // A 31-day month may start before the sizing window. Spend must still include its first day.
-  const historySince = Math.min(now - 30 * DAY, costsSinceMs("mtd", now));
   const [sl, triggers, settings, subs, scanned, allocation, fleetHistory] = await Promise.all([
     guarded(() => io.limits({ scopedLimitsPath: paths.scopedLimitsPath, fs }), null),
     guarded(() => io.triggers({ triggersPath: paths.triggersPath, fs }), null),
     guarded(() => io.settings({ settingsFile: paths.settingsFile, fs }), null),
-    guarded(() => io.subscriptions({ subscriptionsPath: paths.subscriptionsPath, fs }), null),
-    guarded(() => io.scan({ logsDir: paths.logsDir, sinceMs: historySince, nowMs: now, fs }), null),
-    guarded(() => io.allocation(paths, null, { consoleView: true, role: "viewer", nowMs: now, envFn: () => env, ...(typeof within === "function" ? { timeoutMs: within(ALLOCATION_READ_MS) } : {}) }), { problem: "The allocation could not be read." }),
-    guarded(() => io.fleetRuns({ sinceMs: historySince, nowMs: now }), { runs: [], incomplete: true }),
+    ...moneyReads(io, { paths, env, now, fs, within }),
   ]);
   const limits = Array.isArray(sl?.limits) ? sl.limits : [];
   const subscriptions = Array.isArray(subs?.subscriptions) ? subs.subscriptions : [];
-  const historyReadable = Array.isArray(scanned);
-  // The local file is authoritative over a mirrored record with the same id, as it is in the fleet reader.
-  const records = new Map([...(Array.isArray(snapshot?.runs) ? snapshot.runs : []), ...(Array.isArray(fleetHistory?.runs) ? fleetHistory.runs : [])].map((r) => [r.jobId, r]));
-  for (const r of Array.isArray(scanned) ? scanned : []) records.set(r.jobId, r);
-  const inWindow = (r) => Number.isFinite(instant(r)) && instant(r) <= now && instant(r) >= historySince;
-  // A newer release's record is not read (issue #761): its money, target and trigger are past the stable core. Its
-  // `project` is core, so the ones of this project are counted, and they make the history read as incomplete.
-  const newerSkipped = [...records.values()].filter((r) => fromNewerRelease(r) && inWindow(r) && recordInProject(r, id)).length;
-  const history = readableRecords([...records.values()]).records.filter(inWindow).sort((a, b) => instant(b) - instant(a));
+  const joined = historyOf({ snapshot, scanned, fleetHistory, now });
+  const newer = joined.newer.filter((r) => recordInProject(r, id));
+  const newerSkipped = newer.length;
+  const history = joined.records;
   const recorded = history.filter((r) => recordInProject(r, id));
   const day = recorded.filter((r) => instant(r) >= now - DAY);
-  const window = ["day", "week", "month"].includes(allocation?.window) ? allocation.window : "week";
-  const since = projectWindowStart(window, now);
-  const selected = recorded.filter((r) => instant(r) >= since);
+  // Each number over a history that was not read whole is a floor, and "no run" is not known.
+  const historyIncomplete = joined.incomplete || newerSkipped > 0;
+  const { spend, selected, registryUnreadable, registryPart } = projectSpendOf({ id, history: joined, recorded, newer, snapshot, allocation, subscriptions, pricing, envelopeFile: paths.envelopeFile, now });
+  const { window } = spend;
   const hostRows = snapshot?.hostBudgets;
-  // A failed registry tick retains its last rows. Those rows are useful context, not evidence of current holds or room.
-  // No snapshot at all (issue #962) is the registry unread too: "no holds" would be a zero nobody read.
-  const registryUnreadable = !snapshot || Boolean(snapshot.queue?.fleetDegraded || snapshot.fleetDegraded);
-  // Read in part (issue #1062): the holds of a host whose row did not answer are not known either, said as such.
-  const registryPart = Boolean(snapshot?.queue?.fleetDegraded) && snapshot?.queue?.registryReadInPart === true;
-  // What the run counts, the recent list and the records' spend were folded from was not read whole (issue #962): the
-  // local scan, the fleet's bounded pages, the mirror behind them, or the snapshot's own newest runs. Each number over
-  // it is then a floor, and "no run" is not known.
-  const historyIncomplete = !historyReadable || fleetHistory?.incomplete !== false || !snapshot || mirrorUnread(snapshot.runMirror) || newerSkipped > 0;
-  const holds = projectHolds(hostRows, { id, window, now, unreadable: registryUnreadable });
-  let historySpent = historyReadable ? 0 : null;
-  let historyFloor = !historyReadable;
-  for (const r of selected) {
-    const cost = recordSpendOf(r, { subscriptions, pricing });
-    if (cost.micros === null) historyFloor = true;
-    else if (historySpent !== null) historySpent += cost.micros;
-    historyFloor ||= cost.floor;
-  }
-  const envelope = allocation?.unset !== true && Boolean(paths.envelopeFile);
-  const usedMicros = envelope ? amount(allocation?.spend?.projects?.[id]) : historySpent !== null && holds.micros !== null ? historySpent + holds.micros : null;
-  const settledMicros = envelope ? usedMicros !== null && holds.micros !== null && usedMicros >= holds.micros ? usedMicros - holds.micros : null : historySpent;
   const limitRows = limits.flatMap((l, index) => l.scope === `project:${id}` ? [{ index, ...l }] : []);
   let size = null;
   try {
@@ -312,8 +369,8 @@ export async function readProjectView({ id, paths = {}, env = {}, deploymentDir 
     ...(newerSkipped > 0 ? { newerSkipped } : {}),
     runs24h: { total: day.length, counts, inLine: snapshot?.waiting && !snapshot.waiting.unreachable ? queued.length : null, inLineIncomplete: waitingMarksFloor(inLineMarks), ...(inLineMarks === null ? {} : { inLineMarks }), worst: worst ? runView(worst, subscriptions, pricing) : null },
     recent: recorded.slice(0, 5).map((r) => runView(r, subscriptions, pricing)), totalRuns: recorded.length,
-    spend: { window, since, envelope, usedMicros, settledMicros, heldMicros: holds.micros, heldKnownMicros: holds.knownMicros, heldIncomplete: holds.incomplete, heldUnread: registryUnreadable, ...(registryPart ? { heldReadInPart: true } : {}), floor: envelope ? false : historyFloor || historyIncomplete, shareMicros: amount(allocation?.state?.allocations?.[id]), problem: allocation?.problem ? envelopeWords(allocation) : allocation?.unreachable ? "The allocation could not be read from Valkey." : null },
-    allocation: { window, shareMicros: amount(allocation?.state?.allocations?.[id]), totalMicros: amount(allocation?.totalMicros), floorMicros: amount(allocation?.floors?.[id]), weight: amount(weights[id]), totalWeight: amount(totalWeight), split: allocation?.state ? { id: allocation.state.planId ?? null, writer: allocation.state.writer ?? null, appliedAt: allocation.state.appliedAt ?? null, validUntil: allocation.state.validUntil ?? null } : null, refused: selected.filter((r) => recordReason(r) === "allocation-cap").length, unset: !envelope, problem: allocation?.problem ? envelopeWords(allocation) : allocation?.unreachable ? "The allocation could not be read." : null },
+    spend,
+    allocation: { window, shareMicros: amount(allocation?.state?.allocations?.[id]), totalMicros: amount(allocation?.totalMicros), floorMicros: amount(allocation?.floors?.[id]), weight: amount(weights[id]), totalWeight: amount(totalWeight), split: allocation?.state ? { id: allocation.state.planId ?? null, writer: allocation.state.writer ?? null, appliedAt: allocation.state.appliedAt ?? null, validUntil: allocation.state.validUntil ?? null } : null, refused: selected.filter((r) => recordReason(r) === "allocation-cap").length, unset: !spend.envelope, problem: allocation?.problem ? envelopeWords(allocation) : allocation?.unreachable ? "The allocation could not be read." : null },
     size, sizing: sizingView, sizingUnreadable: (registryUnreadable && !registryPart) || !sizing || Boolean(sizing.unreachable) || !sl || Boolean(sl.invalid || sl.unreadable), ...(registryPart ? { sizingReadInPart: true } : {}), limits: limitRows, limitsUnreadable: !sl || Boolean(sl.invalid || sl.unreadable), ...(!sl || sl.invalid || sl.unreadable ? { limitsFile: fileWordOf(fileCaseOfView(sl, "limits")) } : {}), bundle, bundleKnown, bundleResolvers,
     // Issue #1201: the window's run ids too, newest first, for an operator's page to read which skills they used.
     loads: (() => {

@@ -35,6 +35,7 @@ import { mirrorUnread } from "../mirror-words.mjs";
 import { fromNewerRelease } from "../newer-release.mjs";
 import { OUTCOME_AFTER_WORDS, OUTCOME_CHANGE_WORDS, OUTCOME_DELIVERY_WORDS, outcomeRowsOf } from "../project-outcomes.mjs";
 import { residentPageView } from "../residents-view.mjs";
+import { namesRepository } from "../skills-view.mjs";
 import { runMatches, runVenueOf, triggerFilterValueOf } from "../run-filter.mjs";
 import { FORGE_LABELS, OUTCOME_KEYS, OUTCOME_KEY_WORDS, outcomeKey, shortRef, wholeRef } from "../words.mjs";
 import { agentWorkLanes } from "../work-view.mjs";
@@ -260,9 +261,7 @@ export async function readProjectViews(deps, { project, specs, named = specs, wh
 function servesMembers(t, members) {
   if (typeof t?.folder === "string") return members.includes(memberScopeOf({ kind: "local", folder: t.folder }));
   if (typeof t?.forge !== "string") return false;
-  const repos = members.filter((m) => m.startsWith(`${t.forge}:`)).map((m) => m.slice(t.forge.length + 1).toLowerCase());
-  const named = typeof t.repository === "string" ? t.repository.toLowerCase() : null;
-  return repos.some((repo) => named === null || repo === named || (t.forge === "azure" && repo.split("/").at(-1) === named));
+  return members.some((m) => m.startsWith(`${t.forge}:`) && (typeof t.repository !== "string" || namesRepository(t.forge, t.repository, m.slice(t.forge.length + 1))));
 }
 
 /**

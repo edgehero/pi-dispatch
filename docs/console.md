@@ -5650,15 +5650,20 @@ from the design; `design/legacy/README.md` names where each went.
 `/projects` answers what each project works toward and how it is going, on one card a project, in the projects file's order.
 The page updates itself. A card's heading opens the project's Overview.
 
-- **Its goal**, with the day and how many days of slack are left or how late it is, and how many decisions it waits for. A
-  viewer reads "the goal" and the day; the name is an operator's.
-- **Its open tasks**, as a bar by lane with the counts under it, how many need a person among them. Where some lanes could not be
-  read a count is "at least", and where none could it is not known.
+- **Its goal**, with the day and how many days of slack are left or how late it is, and how many decisions it waits for, or that this could
+  not be read. A viewer reads "the goal" and the day; the name is an operator's.
+- **Its open tasks**, as a bar by lane with the counts under it, how many need a person among them, and under it
+  the requests and the jobs in line that are no task on its board. Where some lanes could not be read a count is "at least",
+  and where none could it is not known.
 - **What it merged** in 30 days and what each merged change cost, from the same report as its Overview.
 - **Its health** (how many targets are off, not known or fine), **its council** (the mode, and its record where it has one)
   and **its roadmap** (how it is kept, how many of its items another open item blocks, and what is in Now).
 - **The status mark**, in the card's corner, where something of the project needs a person or is wrong.
-- **This week's money** against its share of the budget split, or what it paid where no split is set.
+- **This week's money** against its share of the budget split, or what it paid where no split is set, over the runs of every
+  machine: the figure its Overview gives. What its runs still hold is not in it and is said beside it. Where a machine's runs
+  could not be read, or there were more than are read, it says "at least", and "not known" where none were counted.
+
+A request that a project's council looks at first is not yours yet, so it is counted apart, here as on the project's own page.
 
 **Across projects**, under the cards, says how many requests wait for a person and how many roadmap items they hold up, each
 goal that has a day, the jobs in line, and the work that belongs to no project. **Timeline** and **Lists** are the section's
@@ -5679,7 +5684,8 @@ and none of them shows a zero, an empty list or good health for something that w
 - **The board in short**: the five lanes and Done, each with its count and its first tasks, which open on [Tasks](#tasks).
   A project that chose another view to open with shows that view here.
 - **What starts work here**: each automation with its boxes and the steps its skill declares, then the council and the
-  roadmap. An automation without a repository in its rule starts work in every project of its forge, so it stands on each.
+  roadmap. An automation without a repository in its rule starts work in every project of its forge, so it stands on each, and a line
+  says why. An Azure DevOps rule names a repository by its last part, and stands on the project that has it.
 - **Delivered, last 30 days**: how many pull requests were merged, how many as first pushed, how long that took, what each
   merged change cost and how many were reverted.
   A number that comes from a report read in part says "at least", and one the report cannot tell is "not known". One line says
@@ -5692,7 +5698,8 @@ and none of them shows a zero, an empty list or good health for something that w
 - **What it knows**: how many answers stand, how many have to be looked at again, and the first note pi proposes, which an
   operator adopts or dismisses here. A viewer reads the counts alone.
 - **Council**: its mode, its record, what it may decide and what it came to today.
-- **Recent runs**, council runs and roadmap updates among them, with the way to all of them.
+- **Recent runs**, council runs and roadmap updates among them, one that failed or was refused with why, and the way to all of
+  them.
 - **Spend**: what it paid in the budget's window, what is held, and its floor and weight in the split.
 - **Settings in short**: its members, what its runs load, its secrets and its limits, with the way to change them.
 

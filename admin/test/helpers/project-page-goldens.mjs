@@ -9,6 +9,7 @@ import { active, tasksFleet, tasksSnapshot, TASKS_NOW, TESTS_MISSING } from "./t
 import { pricing, run, spec } from "./project-view-goldens.mjs";
 import { runSpendOf } from "../../src/costs.mjs";
 import { recordSpendOf } from "../../src/insights-assembly.mjs";
+import { readProjectsSpend } from "../../src/project-view.mjs";
 
 // Issue #1363: the Projects list and a project's Overview, each a whole page drawn from what the page's own loader made of a
 // deployment's reads (`loadPageData`), so a golden holds the loader, the roles' rules and the panels at once. Sample data: the
@@ -36,9 +37,10 @@ export const PROJECTS = Object.freeze([
   { id: "ops", members: ["github:acme/ops"] },
 ]);
 const TRIGGERS = Object.freeze([
-  { index: 0, type: "label", name: "Fix api issues", forge: "github", repository: "acme/api", any: ["pi:fix"], flow: "fix", resume: true, review: { flow: "review" } },
-  { index: 1, type: "label", name: "Triage new api issues", forge: "github", repository: "acme/api", any: ["pi:triage"], flow: "triage" },
-  { index: 2, type: "comment", phrase: "@pi", forge: "github", repository: "acme/web", flow: "fix" },
+  // A GitHub label rule names no repository: the file refuses one, and the app says where it is installed.
+  { index: 0, type: "label", name: "Fix api issues", forge: "github", any: ["pi:fix"], flow: "fix", resume: true, review: { flow: "review" } },
+  { index: 1, type: "label", name: "Triage new api issues", forge: "github", any: ["pi:triage"], flow: "triage" },
+  { index: 2, type: "comment", phrase: "@pi", forge: "github", flow: "fix" },
   { index: 3, id: "roadmap-api", type: "cron", pattern: "0 6 * * *", forge: "github", repository: "acme/api", flow: "roadmap", roadmap: "api" },
 ]);
 
@@ -87,9 +89,19 @@ export const OUTCOMES = Object.freeze({
 });
 export const SPLIT = Object.freeze({
   window: "week", totalMicros: 100_000_000, floors: { api: 10_000_000 },
-  spend: { projects: { api: 11_400_000, web: 18_920_000, billing: 22_100_000, docs: 0, ops: 0 } },
+  // The ledger's own count: what a run still holds is in it (`HOLDS`).
+  spend: { projects: { api: 12_400_000, web: 18_920_000, billing: 23_100_000, docs: 0, ops: 0 } },
   state: { allocations: { api: 40_000_000, web: 30_000_000, billing: 25_000_000, docs: 5_000_000 }, weights: { api: 3, web: 2, billing: 2, docs: 1 } },
 });
+/** What the runs that go hold, by run, as each machine says it of its own. */
+const HOLDS = Object.freeze({ "gh-91c3": 1_000_000, "gh-b3d7": 1_000_000 });
+/** A machine's own list of what it runs, each with what it holds. */
+export const withHolds = (hosts, holds = HOLDS) => (hosts ?? []).map((h) => ({ ...h, jobs: JSON.stringify((h.jobs ?? []).map((j) => ({ ...j, h: holds[j.id] ?? 0, ha: j.at }))) }));
+/** A run's record that cost `usd`, as its machine wrote it. */
+export const paidRun = (jobId, project, usd, over = {}) => ({ ...run(1, { jobId, project, target: `acme/${project}#1` }), startedAt: iso(2 * HOUR), endedAt: iso(HOUR), usage: undefined, tokens: { cost: usd, metered: true }, ...over });
+/** The runs a deployment kept: this machine's files, and what the fleet's mirror has of every machine. */
+export const RUNS_READ = Object.freeze({ files: [], fleet: { runs: [], incomplete: false } });
+
 const NOTE = Object.freeze({ id: "n1a2b3c4d5e6f708", project: "api", title: "Export tests run on a fake exporter", text: "Run the export tests against the fake exporter; the real one needs the staging key.", sources: [{ path: "test/exports/README.md" }], runId: "gh-a90d", at: iso(2 * HOUR) });
 export const KNOWLEDGE = Object.freeze({ counts: [{ project: "api", answers: 14, reconfirm: 2, notes: 2 }], proposals: [NOTE, { ...NOTE, id: "n9a2b3c4d5e6f701", title: "Another", text: "Another note." }] });
 
@@ -108,20 +120,23 @@ const recent = (jobId, target_, outcome, back, micros, over = {}) => ({ jobId, t
 export const PROJECT_READ = Object.freeze({
   id: "api", state: "ready", now: PAGES_NOW, file: "projects.json", project: { id: "api", name: null }, historyIncomplete: false,
   members: [{ label: "github:acme/api", local: false, count: 18, last: null }, { label: "github:acme/api-docs", local: false, count: 2, last: null }],
-  spend: { window: "week", settledMicros: 11_400_000, heldMicros: 1_000_000, usedMicros: 12_400_000, shareMicros: 40_000_000, envelope: true, floor: false },
   allocation: { window: "week", shareMicros: 40_000_000, totalMicros: 100_000_000, floorMicros: 10_000_000, weight: 3, totalWeight: 8, refused: 0, unset: false, problem: null, split: { id: "3f9a1c", writer: "portfolio-job", appliedAt: iso(4 * HOUR), validUntil: null } },
   recent: [
     recent("gh-7b21", "acme/api#131", "awaiting-input", HOUR, 310_000), recent("gh-c41e", "acme/api#131", "completed", HOUR + 5 * MIN, 90_000, { what: "council" }), recent("gh-r7a1", "acme/api", "completed", 3 * HOUR, 120_000, { what: "roadmap" }),
-    recent("gh-a90d", "acme/api#158", "completed", 5 * HOUR, 1_240_000), recent("gh-99aa", "acme/api#157", "failed", 26 * HOUR, null),
+    recent("gh-a90d", "acme/api#158", "completed", 5 * HOUR, 1_240_000), recent("gh-99aa", "acme/api#157", "failed", 26 * HOUR, null, { reason: "idle" }),
   ],
   totalRuns: 63, runs24h: { total: 4, counts: {}, inLine: 1, worst: null }, limits: [{ index: 0, scope: "project:api", dailyUsd: "20" }], limitsUnreadable: false,
   bundleKnown: true, bundle: { id: "api", profile: "op", format: "dotenv", optedOut: [], forkReviews: false, last: { jobId: "gh-a90d", at: iso(5 * HOUR), variables: ["DB_URL", "EXPORT_KEY", "SENTRY_DSN"] } }, loads: projectLoadsOf(billingRecords()), triggers: [], triggersKnown: true,
 });
 
 /** A deployment as both pages' loads read it. Each read may be replaced; one that is `null` answers as a read that failed. */
-export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, tasks = {}, over = {}, health = HEALTH, outcomes = OUTCOMES, split = SPLIT, knowledge = KNOWLEDGE, views = API_VIEWS, roadmaps = ROADMAPS, read = PROJECT_READ, tally = { would: 10, agreed: 9 }, day = [["would-settle"], ["split"]], skills = keptOf({ repositories: { "github:acme/api": answer("github:acme/api", listOf(SKILLS)), "github:acme/api-docs": answer("github:acme/api-docs", listOf({})) } }), decisions = { rows: [{ project: "api", open: 6 }] }, titles, now = PAGES_NOW } = {}) {
+export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, tasks = {}, over = {}, health = HEALTH, outcomes = OUTCOMES, split = SPLIT, knowledge = KNOWLEDGE, views = API_VIEWS, roadmaps = ROADMAPS, read = PROJECT_READ, runs = RUNS_READ, tally = { would: 10, agreed: 9 }, day = [["would-settle"], ["split"]], skills = keptOf({ repositories: { "github:acme/api": answer("github:acme/api", listOf(SKILLS)), "github:acme/api-docs": answer("github:acme/api-docs", listOf({})) } }), decisions = { rows: [{ project: "api", open: 6 }] }, titles, now = PAGES_NOW } = {}) {
   const at = await tasksSnapshot(tasks);
   const snapshot = { ...at, recordsWhole: true, projects: { projects }, triggers: { triggers }, goalDecisions: decisions, ...over };
+  if (snapshot.hostBudgets?.some((h) => Array.isArray(h.jobs))) snapshot.hostBudgets = withHolds(snapshot.hostBudgets);
+  // What each project paid is one read for both pages, the console's own over these answers: neither has amounts of its own to agree with.
+  const refused = () => { throw new Error("no answer"); };
+  const spendOf = (ids, seen = snapshot) => readProjectsSpend({ ids, snapshot: seen, paths: { envelopeFile: "/op/envelope.json" }, now, pricing, reads: { subscriptions: () => ({ subscriptions: [] }), scan: () => runs?.files ?? refused(), fleetRuns: () => runs?.fleet ?? refused(), allocation: () => split ?? refused() } });
   const fleet = tasksFleet(snapshot, titles === undefined ? {} : { titles });
   const roadmapRead = (id) => (roadmaps === null ? { unreadable: "timeout" } : roadmaps[id] ?? { current: null, proposal: null, pins: {}, last: null, log: [], facts: null });
   return {
@@ -133,10 +148,10 @@ export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, ta
       councils: { tallyOf: async (entry) => { if (tally === null) throw new Error("no answer"); return entry.id === "api" ? tally : { would: 0, agreed: 0 }; }, standingOf: async () => null, ofProject: async () => { if (day === null) throw new Error("no answer"); return { rows: day.map((outcomes_) => ({ outcomes: outcomes_, endedAt: now - HOUR })) }; }, ofRows: async () => new Map(), ofRoadmap: async () => new Map() },
     },
     knowledge: { read: async () => { if (knowledge === null) throw new Error("no answer"); return knowledge; } },
-    projectOutcomes: async () => outcomes, projectSplit: async () => split,
+    projectOutcomes: async () => outcomes, projectsSpend: async (ids, seen) => spendOf(ids, seen),
     projectSpend: async (id) => ({ parts: [1, 2].map((n) => ({ ...runSpendOf(run(n, { project: id }), { subscriptions: [], pricing }), paid: recordSpendOf(run(n, { project: id }), { subscriptions: [], pricing }) })), newer: 0 }),
     projectViews: { read: async () => (views === null ? { unread: true } : views) },
-    projectOverview: async (id) => (read === null ? { id, state: "unreadable", problem: "The projects file could not be read." } : typeof read === "function" ? read(id) : { ...read, id, project: { id, name: projects.find((p) => p.id === id)?.name ?? null } }),
+    projectOverview: async (id) => (read === null ? { id, state: "unreadable", problem: "The projects file could not be read." } : typeof read === "function" ? read(id) : { spend: (await spendOf([id])).projects[id], ...read, id, project: { id, name: projects.find((p) => p.id === id)?.name ?? null } }),
     roadmap: { read: async (id) => roadmapRead(id), readAll: async (ids) => (roadmaps === null ? { unreadable: "timeout" } : { rows: ids.map((id) => ({ project: id, read: roadmapRead(id) })) }) },
   };
 }
@@ -172,7 +187,12 @@ export const MANY_PROJECTS = Object.freeze(Array.from({ length: 30 }, (_, i) => 
 const NOTHING = Object.freeze({
   projects: [{ id: "api", members: ["github:acme/api"] }], triggers: [], tasks: { list: [], running: [], waiting: [], parked: [] }, health: { sources: [], projects: {}, probes: [] }, outcomes: { ...OUTCOMES, groups: { project: [] } }, split: { unset: true },
   knowledge: { counts: [{ project: "api", answers: 0, reconfirm: 0, notes: 0 }], proposals: [] }, views: { views: [], covered: [], default: null, missingDefault: null, repository: null, files: null, proposals: [] }, roadmaps: {}, decisions: { rows: [] },
-  read: { ...PROJECT_READ, spend: { window: "week", settledMicros: 0, heldMicros: 0, usedMicros: 0, shareMicros: null, envelope: false, floor: false }, allocation: { ...PROJECT_READ.allocation, unset: true, split: null, shareMicros: null }, recent: [], totalRuns: 0, limits: [], bundle: null, loads: null },
+  read: { ...PROJECT_READ, allocation: { ...PROJECT_READ.allocation, unset: true, split: null, shareMicros: null }, recent: [], totalRuns: 0, limits: [], bundle: null, loads: null },
+});
+const asked = (jobId, project, over) => ({ jobId, project, kind: "local", target: "local:site", reason: "awaiting-input", askedAt: ago(HOUR), waitingSince: ago(HOUR), question: { id: jobId, text: "Which one?" }, ...over });
+const BESIDE = Object.freeze({
+  split: { unset: true }, runs: { files: [paidRun("gh-m1", "api", 3)], fleet: { runs: [paidRun("gh-m2", "web", 12, { host: "mini2" })], incomplete: true } }, over: { hostBudgets: [{ name: "mini2" }] },
+  tasks: { running: [], waiting: [{ project: "ops", jobId: "gh-l1", state: "waiting", kind: "local", queuedAt: ago(20 * MIN) }], parked: [asked("gh-q1", "ops"), asked("gh-q2", "ops"), asked("gh-q3", "api", { kind: "github", target: "acme/api#131", council: { id: "c1", state: "queued", at: ago(20_000) } })] },
 });
 const DOWN = Object.freeze({ health: null, outcomes: null, split: null, knowledge: null, views: null, roadmaps: null, read: null, tally: null, day: null, decisions: { unreadable: "timeout" }, over: { work: { read: "unreadable", lanes: null, items: [], cards: null }, waiting: { rows: [], unreachable: "timeout" }, parked: [], parkedUnreachable: "timeout" } });
 const all = (name, over = {}) => Object.fromEntries(Object.keys(SESSIONS).filter((role) => role !== "agent").map((role) => [role, draw(name, { role, ...over })]));
@@ -182,6 +202,9 @@ const API = Object.freeze({ query: "id=api" });
 export const PROJECT_PAGE_DRAW = Object.freeze({
   ...both("projects-cards", "projects"),
   "projects-cards-read-only.operator": draw("projects", { readOnly: true }),
+  // Requests and a job in line of runs that are no task on a board, one a council has for now, no budget, and a second machine whose list was not read.
+  "projects-beside.operator": draw("projects", BESIDE),
+  "projects-beside.viewer": draw("projects", { ...BESIDE, role: "viewer" }),
   "projects-none.operator": draw("projects", { projects: [], tasks: NOTHING.tasks, triggers: [], decisions: { rows: [] } }),
   "projects-none.viewer": draw("projects", { role: "viewer", projects: [], tasks: NOTHING.tasks, triggers: [], decisions: { rows: [] } }),
   "projects-one.operator": draw("projects", NOTHING),
@@ -197,7 +220,7 @@ export const PROJECT_PAGE_DRAW = Object.freeze({
   ...both("project-overview-unread", "project-home", { ...API, ...DOWN }),
   "project-overview-long.operator": draw("project-home", { projects: LONG_PROJECTS, query: `id=${LONG}`, tasks: { list: TESTS_MISSING, running: [active("gh-b2c7", "acme/web#722", LONG, ago(4 * MIN))], waiting: [], parked: [] }, health: { sources: [{ source: "s", project: LONG, intervalMinutes: 5, targets: [target("open", { repo: LONG_MEMBER, label: "a label that a repository spells out in full so that nobody can mistake it for another", max: 10, state: "off", value: 41, offSince: ago(9 * DAY), issues: [{ repo: LONG_MEMBER, number: 12345, state: "open" }] })] }], projects: {}, probes: [] }, read: { ...PROJECT_READ, recent: [recent("repeat:nightly-checkout-exports-in-every-region:1791300000000", "northwind-platform-and-exports/checkout-api-gateway-service-for-every-region#12345", "failed", HOUR, 9_000_000)] } }),
   // Many automations, runs and views, and the view the project chose in the board's place.
-  "project-overview-many.operator": draw("project-home", { ...API, triggers: [...TRIGGERS, ...Array.from({ length: 12 }, (_, i) => ({ index: 4 + i, type: "label", name: `Rule ${i + 1}`, forge: "github", repository: "acme/api", any: [`pi:rule-${i + 1}`], flow: "fix", ...(i === 0 ? { off: true } : {}), ...(i === 1 ? { mergeGrant: { mode: "merge" } } : {}) }))], views: { ...API_VIEWS, default: "exports-migration", views: [...API_VIEWS.views, ...Array.from({ length: 9 }, (_, i) => kept(`view-${i + 1}`, { layout: "counts", source: "work", title: `View ${i + 1}` }))] } }),
+  "project-overview-many.operator": draw("project-home", { ...API, triggers: [...TRIGGERS, ...Array.from({ length: 12 }, (_, i) => ({ index: 4 + i, type: "label", name: `Rule ${i + 1}`, forge: "github", any: [`pi:rule-${i + 1}`], flow: "fix", ...(i === 0 ? { off: true } : {}), ...(i === 1 ? { mergeGrant: { mode: "merge" } } : {}) }))], views: { ...API_VIEWS, default: "exports-migration", views: [...API_VIEWS.views, ...Array.from({ length: 9 }, (_, i) => kept(`view-${i + 1}`, { layout: "counts", source: "work", title: `View ${i + 1}` }))] } }),
   ...both("project-view", "project-home", { query: "id=api&view=exports-migration" }),
   "project-view-board.operator": draw("project-home", { query: "id=api&view=work-board" }),
   "project-view-gone.operator": draw("project-home", { query: "id=api&view=no-such-view" }),

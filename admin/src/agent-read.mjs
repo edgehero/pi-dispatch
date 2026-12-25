@@ -449,7 +449,7 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "healthByProject") return healthFacts(value);
   if (key === "projectKnowledge") return knowledgeFacts(value);
   if (key === "councilTallies") return councilFacts(value);
-  if (key === "projectStarts") return value === null || typeof value !== "object" ? null : { here: (Array.isArray(value.here) ? value.here : []).filter(Number.isSafeInteger), roadmap: Number.isSafeInteger(value.roadmap) ? value.roadmap : null };
+  if (key === "projectStarts") return value === null || typeof value !== "object" ? null : { here: (Array.isArray(value.here) ? value.here : []).filter(Number.isSafeInteger), anywhere: (Array.isArray(value.anywhere) ? value.anywhere : []).filter(Number.isSafeInteger), roadmap: Number.isSafeInteger(value.roadmap) ? value.roadmap : null };
   // Issue #1242: what the council made of each request a roadmap waits with, in their order, each as an agent reads a council.
   if (key === "roadmapCouncils") return value?.unreachable === true ? { unreachable: true } : { rows: (Array.isArray(value?.rows) ? value.rows : []).slice(0, 200).map((record) => agentCouncil(record) ?? null) };
   // Issue #1309: two things go by this name too, told apart by `mode`. A trigger's follow-up settings, rebuilt whole from closed

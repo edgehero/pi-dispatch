@@ -4,8 +4,8 @@
  * leaves its own key unread and the others as they are.
  *
  * NO READ HERE SCANS EVERY RUN FOR ONE PANEL. What was delivered is one report for every project (`makeProjectOutcomes`, kept a minute),
- * what was paid is the budget split's own counters or the one scan every spend view shares (`makeProjectSpendReader`), and a project's
- * recent runs come from a scan the whole console shares (`projectOverview`).
+ * what was paid is one read for every project (`projectsSpend`, the same count its Overview draws), and both take this machine's run files
+ * from the scan the whole console shares (`makeOverviewReads`).
  *
  * WHOSE WORDS. A note that waits to be adopted is a model's text and a view's title its author's: only a load an operator's page draws, or a
  * live one an operator's tab may draw, holds them, and never the fleet chat's (`workTitlesRead` keeps the same rule).
@@ -13,36 +13,18 @@
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { PROJECT_VIEW_DEFAULT_ID } from "@edgehero/pi-dispatch/project-view";
 import { agentProjectViews } from "../agent-read.mjs";
-import { projectWindowStart } from "../project-view.mjs";
-import { councilDayOf, councilFacts, healthFacts, knowledgeFacts, splitFacts, splitOfAllocation } from "../project-facts.mjs";
+import { councilDayOf, councilFacts, healthFacts, knowledgeFacts, splitFacts } from "../project-facts.mjs";
 import { deliveredOf } from "../project-outcomes.mjs";
 import { projectStartsOf, triggerMembers } from "../skills-view.mjs";
 import { loadProjectViews, projectViewEntry } from "./project-view-page.mjs";
 
 /** The project pages whose tab row names the project's own views; its Overview draws them too (`homeReads`). */
 export const PROJECT_TAB_PAGES = Object.freeze(["project", "project-runs", "project-roadmap", "project-roadmap-item", "project-skills"]);
-/** How long the week's amounts wait for Valkey, before what is left of the page's deadline. */
-export const PROJECT_SPLIT_MS = 2_500;
 
 const projectsOf = (snapshot) => (Array.isArray(snapshot?.projects?.projects) ? snapshot.projects.projects.filter((p) => typeof p?.id === "string") : []);
 /** A read that throws is one that was not made: its own key says so, and no other read of the page is lost with it. */
 const quietly = (askedOr) => (fn, fallback) => askedOr(() => Promise.resolve().then(fn).catch(() => fallback), fallback);
 const wordsLoad = (who) => who?.chat !== true && (who?.role === "operator" || (who?.live === true && who?.role === undefined));
-
-/** Without an envelope no project has a share: what each one's runs settled this week, from the scan every spend view shares. */
-async function settledThisWeek(deps, ids, now, askedOr) {
-  if (typeof deps.projectSpend !== "function") return splitFacts(null);
-  const since = projectWindowStart("week", now);
-  const got = await askedOr(() => Promise.all(ids.map(async (id) => [id, await deps.projectSpend(id)])), null);
-  if (got === null || got.some(([, read]) => !Array.isArray(read?.parts))) return splitFacts({ state: "no-envelope", window: "week", atLeast: true, projects: Object.fromEntries(ids.map((id) => [id, {}])) });
-  let atLeast = false;
-  const projects = Object.fromEntries(got.map(([id, read]) => {
-    const mine = read.parts.filter((p) => Date.parse(p.record?.endedAt ?? p.record?.startedAt ?? "") >= since);
-    if (read.newer > 0 || mine.some((p) => !Number.isSafeInteger(p.paid?.micros) || p.paid.floor)) atLeast = true;
-    return [id, { used: mine.reduce((sum, p) => sum + (Number.isSafeInteger(p.paid?.micros) ? p.paid.micros : 0), 0) }];
-  }));
-  return splitFacts({ state: "no-envelope", window: "week", atLeast, projects });
-}
 
 /** The councils of `projects` against their bars, one read each, kept by the reader itself. */
 async function talliesOf(deps, projects, askedOr, more = async () => null) {
@@ -67,8 +49,8 @@ export async function loadProjectsList(deps, { data, now, askedOr: ask, within }
   await Promise.all([
     async () => { data.projectsDelivered = await deliveredOfDeps(deps, askedOr); },
     async () => {
-      const view = typeof deps.projectSplit !== "function" ? null : await askedOr(() => deps.projectSplit({ timeoutMs: within(PROJECT_SPLIT_MS) }), null);
-      data.projectSplit = view?.unset === true ? await settledThisWeek(deps, ids, now, askedOr) : splitOfAllocation(view, ids);
+      // Every project at once, by the count its own Overview draws, over the runs of every machine.
+      data.projectSplit = splitFacts(typeof deps.projectsSpend !== "function" ? null : await askedOr(() => deps.projectsSpend(ids, data.snapshot, { within }), null));
     },
     async () => { data.healthByProject = await healthOfDeps(deps, null, askedOr); },
     async () => { data.councilTallies = await talliesOf(deps, projects, askedOr); },

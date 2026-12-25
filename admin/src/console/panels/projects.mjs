@@ -9,9 +9,8 @@
  *
  * WHO SEES WHAT. A viewer and an agent read ids, references, counts and closed words; a goal's name is a person's words, an operator's.
  */
-import { todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
-import { shortBoardOf } from "../task-board.mjs";
+import { cardItems, shortBoardOf, withCouncilText } from "../task-board.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RESERVED_PROJECT_IDS, hrefOf } from "../addresses.mjs";
@@ -20,12 +19,13 @@ import { datedGoals, goalDays, slackWords } from "../goal-part.mjs";
 import { usd2 } from "../../panel.mjs";
 import { changesOffered, count, plural, snapshotMissingText, waitingFloor } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
-import { decisionsOpenOf } from "./goal-decisions.mjs";
+import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
 import { HOME_LANES } from "./home.mjs";
-import { hrefTo, pageMarks, slotOf } from "./overview.mjs";
+import { hrefTo, needsOf, pageMarks, slotOf } from "./overview.mjs";
 import { timelineModel } from "./projects-timeline.mjs";
-import { card, healthShort, line, membersShort, operatorOf, projectTag, ROADMAP_MODE_WORDS, spendRow, windowWords, youOf } from "./project-list-parts.mjs";
+import { card, forPersons, healthShort, line, membersShort, operatorOf, projectTag, ROADMAP_MODE_WORDS, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
 import { DELIVERED_DAYS } from "../../project-outcomes.mjs";
+import { workItemOfRun } from "../../work-view.mjs";
 
 /** The page's own words, for the ledger, the docs and the tests. */
 export const PROJECTS_WORDS = Object.freeze({
@@ -39,12 +39,15 @@ export const PROJECTS_WORDS = Object.freeze({
   setGoal: "Set one",
   whichUnknown: "Which projects there are is not known.",
   noTasks: "No open task.",
+  offBoard: "Not on its board",
   tasksUnread: "Its tasks could not be read, so how many there are is not known.",
   merged: `Merged, ${DELIVERED_DAYS} days`,
   perMerged: "Per merged change",
   acrossTitle: "Across projects",
   timeline: "Timeline",
   requestsUnread: "The requests that wait could not be read, so how many there are is not known.",
+  heldUnread: "What is held for the runs that are going is not known, so a project may have more set aside than its card says.",
+  decisionsUnread: "whether it waits for a decision is not known",
   roadmapsUnread: "what they hold up is not known: the roadmaps could not be read",
   twoTitle: "One change in two repositories",
   two: "Merged together, in order, as one piece of work. Not built yet: #1319.",
@@ -64,33 +67,38 @@ const PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const projectOfRow = (row) => (typeof row?.project === "string" && PROJECT_RE.test(row.project) ? row.project : null);
 
 /**
- * Each project's counts from the snapshot: `{ parked, waiting }` by id, and the rows of no project (`unassigned` parked, `unassignedWaiting` in line). A To do a person holds until a day
- * (issue #1470) asks nobody, so it is in line and not parked, as on the board.
+ * Each project's counts from the snapshot: `{ parked, waiting, council, off }` by id, and the rows of no project (`unassigned` parked,
+ * `unassignedWaiting` in line). Whose a request is is Needs you's rule (`needsOf`), as on the project's own page: `parked` are a person's now,
+ * `council` the ones its council looks at first, and a To do a person holds until a day (issue #1470) asks nobody, so it is in line. `off` counts
+ * the same of the runs that are no task on the board, which its lanes do not say.
  */
 export function countsOf(s, now) {
   const by = new Map();
-  const bump = (id, key) => {
-    const c = by.get(id) ?? { parked: 0, waiting: 0 };
-    c[key] += 1;
-    by.set(id, c);
-  };
+  const cards = Object.values(s?.work?.cards ?? {}).flatMap((of) => (Array.isArray(of) ? of : []));
+  const tasks = new Set(cards.flatMap(cardItems).map((item) => String(item).toLowerCase()));
+  const jobs = new Set(cards.flatMap((c) => [...(c.asks ?? []), ...(c.holds ?? []), ...(c.waits ?? [])]));
+  const none = { parked: 0, waiting: 0, council: 0 };
   let unassigned = 0;
   let unassignedWaiting = 0;
-  for (const p of Array.isArray(s?.parked) ? s.parked : []) {
-    const id = projectOfRow(p);
-    if (todoHeld(p?.question, now) !== null) {
-      if (id !== null) bump(id, "waiting");
-      else unassignedWaiting += 1;
-    } else if (id === null) unassigned += 1;
-    else bump(id, "parked");
-  }
-  for (const w of Array.isArray(s?.waiting?.rows) ? s.waiting.rows : []) {
-    const id = projectOfRow(w);
-    if (id !== null) bump(id, "waiting");
-    else unassignedWaiting += 1;
-  }
+  const add = (row, key, item) => {
+    const id = projectOfRow(row);
+    if (id === null) {
+      if (key === "waiting") unassignedWaiting += 1;
+      else if (key === "parked") unassigned += 1;
+      return;
+    }
+    const c = by.get(id) ?? { ...none, off: { ...none } };
+    c[key] += 1;
+    if (!jobs.has(row.jobId) && !tasks.has(String(item).toLowerCase())) c.off[key] += 1;
+    by.set(id, c);
+  };
+  const need = needsOf(s, { now });
+  for (const p of need.questions) add(p, "parked", workItemOfRun(p));
+  for (const p of need.withCouncil) add(p, "council", workItemOfRun(p));
+  for (const p of need.onHold) add(p, "waiting", workItemOfRun(p));
+  for (const w of Array.isArray(s?.waiting?.rows) ? s.waiting.rows : []) add(w, "waiting", w?.item);
   // A parked read that failed keeps an empty list beside `parkedUnreachable`; a waiting read may be whole or a floor.
-  return { by, unassigned, unassignedWaiting, parkedRead: Array.isArray(s?.parked) && !s.parkedUnreachable, waitingRead: Array.isArray(s?.waiting?.rows) && !s.waiting.unreachable, waitingFloor: waitingFloor(s?.waiting) !== null };
+  return { by, unassigned, unassignedWaiting, parkedRead: need.questionsKnown, waitingRead: Array.isArray(s?.waiting?.rows) && !s.waiting.unreachable, waitingFloor: waitingFloor(s?.waiting) !== null };
 }
 
 /**
@@ -123,30 +131,42 @@ export function projectsHeadEnd(view) {
 // ---- a project's card -------------------------------------------------------------------------------------------------------
 
 /** The legend's words of each lane; Done is no work in flight. */
-const LANE_KEYS = Object.freeze({ line: "in line", work: "working", you: null, review: "in review", merge: "to merge" });
+const LANE_KEYS = Object.freeze({ line: "in line", work: "working", review: "in review", merge: "to merge" });
 /** The most pieces a project's bar of tasks has: past it a piece stands for more than one, and each lane with a task keeps one. */
 const BAR_PIECES = 24;
+
+/** Its requests and its jobs in line in words, each with what is not known of it: of all of them, or of the ones off the board. */
+function waitsLine(view, c, of, { all }) {
+  const waiting = `${c.waitingFloor ? "at least " : ""}${plural(of.waiting, "job")} in line`;
+  const council = of.council === 0 ? null : `${plural(of.council, "request")} with its council`;
+  if (all) return line(`${[c.parkedRead ? `${plural(of.parked, "request")} ${of.parked === 1 ? "waits" : "wait"} for ${youOf(view)}` : `How many requests wait for ${youOf(view)} is not known`, council, c.waitingRead ? waiting : "how many jobs are in line is not known"].filter((w) => w !== null).join(", ")}.`);
+  const parts = [of.parked === 0 ? null : `${plural(of.parked, "request")} for ${youOf(view)}`, council, of.waiting === 0 ? null : waiting].filter((w) => w !== null);
+  return parts.length === 0 ? null : line(`${W.offBoard}: ${parts.join(", ")}.`);
+}
 
 function lanesHtml(view, id, c) {
   const s = view.data.snapshot;
   const board = shortBoardOf(s, id, view.now);
-  const parked = c.by.get(id)?.parked ?? 0;
-  const waiting = c.by.get(id)?.waiting ?? 0;
+  const mine = c.by.get(id) ?? { parked: 0, waiting: 0, council: 0, off: { parked: 0, waiting: 0, council: 0 } };
   // The lanes were not read: the requests and the jobs in line are read apart, and still stand.
-  if (board === null) return html`${line(W.tasksUnread)}${c.parkedRead || c.waitingRead ? line(`${c.parkedRead ? plural(parked, "request") : "How many requests"} ${c.parkedRead && parked === 1 ? "waits" : "wait"} for ${youOf(view)}${c.parkedRead ? "" : " is not known"}, ${c.waitingRead ? `${c.waitingFloor ? "at least " : ""}${plural(waiting, "job")} in line` : "and how many jobs are in line is not known"}.`) : null}`;
-  const lanes = WORK_LANES.filter((lane) => lane !== "done").map((lane) => ({ lane, n: board.lanes[lane].total, tone: HOME_LANES[lane].tone })).filter((l) => l.n > 0);
+  if (board === null) return html`${line(W.tasksUnread)}${c.parkedRead || c.waitingRead ? waitsLine(view, c, mine, { all: true }) : null}`;
+  const off = waitsLine(view, c, mine.off, { all: false });
   const total = board.flight;
   const least = board.read === "partial" ? "at least " : "";
-  if (total === 0) return html`<p class="pc__goal pc__goal--none">${least === "" ? W.noTasks : "No open task in what was read; more may be open."}</p>`;
+  if (total === 0) return html`<p class="pc__goal pc__goal--none">${least === "" ? W.noTasks : "No open task in what was read; more may be open."}</p>${off}`;
+  const lanes = WORK_LANES.filter((lane) => lane !== "done").map((lane) => ({ lane, n: board.lanes[lane].total, tone: HOME_LANES[lane].tone })).filter((l) => l.n > 0);
+  // The tasks its council has for now are none of a person's, as on the board (#1240): said beside the lane's number.
+  const held = board.lanes.you.council ?? 0;
   const pieces = (n) => (total <= BAR_PIECES ? n : Math.max(1, Math.round((n / total) * BAR_PIECES)));
-  const word = (lane, n) => LANE_KEYS[lane] ?? (operatorOf(view) ? (n === 1 ? "needs you" : "need you") : n === 1 ? "needs a person" : "need a person");
-  return html`<div class="lb"><div class="lb__bar" role="img" aria-label="${`${least}${plural(total, "task")} by lane`}">${lanes.flatMap((l) => Array.from({ length: pieces(l.n) }, () => html`<span class="lb__s tone-${l.tone}"></span>`))}</div><div class="lb__k">${lanes.map((l) => html`<span class="tone-${l.tone}"><i></i>${least}${count(l.n)} ${word(l.lane, l.n)}</span>`)}</div></div>`;
+  const word = (n) => `${least}${count(n)} ${operatorOf(view) ? (n === 1 ? "needs you" : "need you") : n === 1 ? "needs a person" : "need a person"}`;
+  const key = ({ lane, n }) => (lane === "you" ? [n === held ? null : word(n - held), withCouncilText(n - held, held)].filter((w) => w !== null).join(" ") : `${least}${count(n)} ${LANE_KEYS[lane]}`);
+  return html`<div class="lb"><div class="lb__bar" role="img" aria-label="${`${least}${plural(total, "task")} by lane`}">${lanes.flatMap((l) => Array.from({ length: pieces(l.n) }, () => html`<span class="lb__s tone-${l.tone}"></span>`))}</div><div class="lb__k">${lanes.map((l) => html`<span class="tone-${l.tone}"><i></i>${key(l)}</span>`)}</div></div>${off}`;
 }
 
 /** Its goal: name, day and slack, and how many decisions it waits for. */
 function goalHtml(view, p, goals) {
   const waits = decisionsOpenOf(view, p.id);
-  const asks = waits === 0 ? null : html` · waits for ${plural(waits, "decision")}`;
+  const asks = decisionsUnreadOf(view, p.id) ? ` · ${W.decisionsUnread}` : waits === 0 ? null : html` · waits for ${plural(waits, "decision")}`;
   const g = goals.find((x) => x.projects.includes(p.id)) ?? null;
   if (g === null) return html`<p class="pc__goal pc__goal--none">${W.noGoal}${changesOffered(view) ? html` <a class="link" href="${`${hrefOf("project-home", { id: p.id })}#p-wp-goal`}">${W.setGoal}</a>` : null}${asks}</p>`;
   const slack = slackWords(g);
@@ -192,7 +212,8 @@ function nowChip(view, p) {
 function projectCard(view, p, { marks, c, goals, t }) {
   const s = view.data.snapshot;
   const split = view.data.projectSplit ?? null;
-  const own = split?.projects?.[p.id] ?? null;
+  const spend = split?.projects?.[p.id] ?? null;
+  const { held } = spendWords(spend);
   const health = healthShort(view.data.healthByProject, p.id);
   const named = typeof p.name === "string" && p.name !== "" && p.name !== p.id ? html`<b>${p.name}</b> ` : null;
   return html`<article class="pc">
@@ -200,7 +221,7 @@ function projectCard(view, p, { marks, c, goals, t }) {
 ${goalHtml(view, p, goals)}
 ${lanesHtml(view, p.id, c)}
 ${deliveredHtml(view, p.id)}
-${spendRow({ label: windowWords(split?.window), row: own, atLeast: split?.atLeast === true })}
+${spendRow({ label: windowWords(split?.window), spend })}${held === null ? null : line(held)}
 <div class="pc__f"><p class="${health.tone === null ? "pc__h pc__h--none" : `pc__h tone-${health.tone}`}">${health.tone === null ? null : html`<span class="dot"></span>`}${health.words}</p>${councilChip(view, p)}${roadmapChip(view, p, t)}${nowChip(view, p)}</div>
 </article>`;
 }
@@ -214,7 +235,10 @@ export function projectsGrid(view) {
   if (list.length === 0) return card({ title: W.noneTitle, body: html`<p class="wf-say">${W.none} ${changesOffered(view) ? W.noneAct : W.noneViewer}</p>` });
   const at = { marks: pageMarks(view)?.projects ?? {}, c: countsOf(s, view.now), ...goalsOf(view) };
   const more = changesOffered(view) ? html`<a class="pc pc--new" href="${`#${NEW_PROJECT_ID}`}">${ui.icon("plus")}<b>${W.newTitle}</b><small>${W.newHelp}</small></a>` : null;
-  return html`<div class="pcs">${list.map((p) => projectCard(view, p, at))}${more}</div>${reservedNote(list)}`;
+  // Said once for all of them: what is held comes from every machine's own list of what it runs.
+  const spends = Object.values(view.data.projectSplit?.projects ?? {}).map(spendWords);
+  const unheld = spends.some((w) => !w.heldKnown && w.held === null && w.used !== null) ? line(W.heldUnread) : null;
+  return html`<div class="pcs">${list.map((p) => projectCard(view, p, at))}${more}</div>${unheld}${reservedNote(list)}`;
 }
 
 // ---- across projects ----------------------------------------------------------------------------------------------------------
@@ -224,6 +248,9 @@ export const GOALS_ACROSS = 5;
 const nextLi = (icon, title, small) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b>${small === null ? null : html`<small>${small}</small>`}</span></li>`;
 const refsWords = (refs) => (refs.length < 2 ? refs.join("") : refs.length <= 3 ? `${refs.slice(0, -1).join(", ")} and ${refs.at(-1)}` : `${refs.slice(0, 3).join(", ")} and ${refs.length - 3} more`);
 
+/** The roadmap items that wait for a person now: one whose requests are all with a council waits for nobody yet. */
+const parkedFor = (view, t) => { const persons = forPersons(view); return [...new Set(t.rows.filter((r) => r.status === "parked" && persons(r.item?.status)).map((r) => r.ref))]; };
+
 /** How many requests wait for a person, and the roadmap items that wait on them, down every arrow and across projects. */
 function requestsLi(view, c, t) {
   const link = html`<a class="link" href="${hrefOf("parked")}">Needs you</a>`;
@@ -232,7 +259,7 @@ function requestsLi(view, c, t) {
   if (n === 0) return nextLi("done", "No request waits", html`nothing is held up by one. ${link}`);
   const waits = `${plural(n, "request")} ${n === 1 ? "waits" : "wait"} for ${youOf(view)}`;
   if (t === null) return nextLi("parked", waits, html`${W.roadmapsUnread}. ${link}`);
-  const parked = [...new Set(t.rows.filter((r) => r.status === "parked").map((r) => r.ref))];
+  const parked = parkedFor(view, t);
   const held = [...new Set(parked.flatMap((ref) => t.heldUp(ref)))].filter((ref) => !parked.includes(ref));
   const cut = t.unread.length === 0 ? null : ` The roadmap of ${t.unread.join(", ")} could not be read, so it may be more.`;
   if (held.length === 0) return nextLi("parked", waits, html`no other roadmap item waits on them.${cut} ${link}`);
@@ -241,7 +268,7 @@ function requestsLi(view, c, t) {
 
 /** A goal over its projects: its day, its slack, and what on its path waits for a person. */
 function goalLi(view, g, t) {
-  const parked = t === null ? [] : [...new Set(t.rows.filter((r) => r.status === "parked").map((r) => r.ref))];
+  const parked = t === null ? [] : parkedFor(view, t);
   const waits = (g.got?.path ?? []).map((row) => row.ref).filter((ref) => parked.includes(ref));
   const slack = slackWords(g);
   const on = waits.length === 0 ? null : ` ${refsWords(waits.map(t.short))} ${waits.length === 1 ? "waits" : "wait"} for ${youOf(view)} on its path.`;

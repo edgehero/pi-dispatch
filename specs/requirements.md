@@ -3051,14 +3051,21 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `LIVE_DEFAULTS.pageMinMs`; until then neither was live). A panel shall be read on its own: a read that failed says so in its panel,
   costs no other panel, and is never a zero, an empty list or good health; a count of a list read in part is "at least", and one that
   would be "at least 0" is "not known". No panel shall scan every run for itself: what was delivered is one report for every project
-  (`makeProjectOutcomes`, kept a minute), what was paid the split's counters or the one spend scan every view shares.
+  (`makeProjectOutcomes`, kept a minute), what was paid one read for every project (`readProjectsSpend`).
+  - **ONE FIGURE FOR ONE PROJECT.** What a project paid shall be one count (`projectSpendOf`) on the list, its Overview and its Settings:
+    under an envelope the allocation's own, else what its runs settled in the window over EVERY machine, the local files and the fleet's
+    mirror. What is held shall be in no amount and said beside it, or said not to be known. Where the mirror did not answer or was read
+    short of the window's first moment, an amount is "at least", and one of which nothing was counted is not known, never $0.00.
+  - **ONE RULE FOR WHOSE A REQUEST IS.** Every count and word of both pages shall take it from Needs you's (`needsOf`): one a council looks at
+    first, and a To do held until a day, are no person's yet, on a card, across projects, on a goal's path and in Now.
   - **The list** (`p-wps-grid`, `p-wps-across`, `p-wps-new`): a card a project in the file's order: the status slot's mark, its goal with
-    day, slack and the decisions it waits for, its open tasks by lane, what it merged in 30 days and what each cost, the window's money
+    day, slack and the decisions it waits for, its open tasks by lane with the requests and jobs in line that are no task on its board, what it merged in 30 days and what each cost, the window's money
     against its share, its health, its council, how its roadmap is kept with its blocked items, and Now. Across projects: the requests
     that wait and the roadmap items they hold up, each goal with a day, the jobs in line and the work of no project. New project is
     `project-add` as it was, with its preview, Confirm and audit row.
   - **The Overview**: the goal (`p-wp-goal`, its form `project-goal`), the board in short or the view the project opens with
-    (`p-wp-board`), what starts work here (`p-wp-chains`), what it delivered (`p-wp-delivered`), its views (`p-wp-views`); beside them
+    (`p-wp-board`), what starts work here (`p-wp-chains`; an automation that names no repository
+    stands on every project of its forge, and the panel says why; an Azure DevOps rule's repository is a member's last part), what it delivered (`p-wp-delivered`), its views (`p-wp-views`); beside them
     what waits for a person (`p-wp-you`), health (`p-wp-health`), what it knows (`p-wp-knowledge`), its council (`p-wp-council`), recent
     runs (`p-wp-runs`), spend (`p-wp-spend`) and its settings in short (`p-wp-settings`). Each panel of a project with nothing shall say
     what it is and, for an operator, have the one way that starts it.
@@ -16990,4 +16997,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1328, a project's own views beside the Assistant) | **`REQ-FLEET-CHAT` AMENDED**, its #1364 bullet: `dispatch_view_propose` and `dispatch_view_default` each answer with a card, so the Assistant has 77 tools. |
 | 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A limit after the tools ran never repeats the work". **`REQ-RUN-RECOVERY` UNCHANGED, checked**: the exit was one it recovers from already, and what changes is the end where it cannot. |
 | 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A plan's usage that cannot be read costs no attempt". |
-| 2026-12-24 (#1363, the Projects list and a project's Overview) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "the Projects list and a project's Overview from their cards": both pages live, a panel a read, one view a page, what each role reads, what is not built. Its #1259 bullet points there. **`REQ-ROADMAPS` AMENDED**, "the roadmap elsewhere": Next and the goal's day and slack on the Overview. |
+| 2026-12-24 (#1363, the Projects list and a project's Overview) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "the Projects list and a project's Overview from their cards": both pages live, a panel a read, one view a page, one count of what a project paid over every machine, one rule for whose a request is, what each role reads, what is not built. Its #1259 bullet points there. **`REQ-ROADMAPS` AMENDED**, "the roadmap elsewhere": Next and the goal's day and slack on the Overview. |

@@ -1227,7 +1227,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1363: what every project's work delivered, one report kept for them all; the budget's split as its own counters
       // have it; and a project's Overview, over one scan of the runs that every Overview shares.
       ...(m.projectOutcomes ? { projectOutcomes: m.projectOutcomes.makeProjectOutcomes({ now, read: () => m.projectOutcomes.readProjectOutcomes({ url: side.paths.valkeyUrl, env: side.env, now, fs }) }) } : {}),
-      projectSplit: ({ timeoutMs } = {}) => m.insights.assembleAllocationView(side.paths, null, { consoleView: true, role: "viewer", nowMs: now(), envFn: () => side.env, ...(timeoutMs === undefined ? {} : { timeoutMs }) }),
+      projectsSpend: (ids, snapshot, { within } = {}) => m.projectView.readProjectsSpend({ ids, snapshot, paths: side.paths, env: side.env, pricing, fleet, fs, now: now(), within, reads: overviewReads ? { scan: overviewReads.scan } : {} }),
       ...(overviewReads ? { projectOverview: (id, snapshot, { within } = {}) => m.projectView.readProjectView({ id, snapshot, paths: side.paths, env: side.env, deploymentDir: config.dir, pricing, fleet, fs, now: now(), platform: io.platform ?? process.platform, uid, within, reads: overviewReads }) } : {}),
       // Issue #1363: a roadmap item's page reads its project's measured item cost, what the last portfolio snapshot kept
       // (`alloc:snapshot`, the reader Budget split's goes through), over the console's held client.

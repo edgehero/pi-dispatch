@@ -14,7 +14,7 @@
         "projects.viewer"
       ],
       "shows": "Merged, 30 days",
-      "reason": "#1363 drew this page again from the WorkProjects card; the old card goes with the redesign's last part. Its members, parked and in line, spend and goal date are each card's; the first says no number where one was not read."
+      "reason": "#1363 drew this page again from the WorkProjects card; the old card goes with the redesign's last part. Its members, spend and goal date are each card's. Its Parked and In line are in the card's lanes, and the ones that are no task on the board are counted under them; a count that was not read is said so."
     },
     {
       "el": "p-projects-stuck",

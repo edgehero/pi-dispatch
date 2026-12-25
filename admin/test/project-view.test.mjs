@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { readProjectView, projectHolds, projectWindowStart, projectSizeAction, projectViewForAgent, readProjectFleetRuns } from "../src/project-view.mjs";
+import { readProjectView, projectHolds, projectWindowStart, projectSizeAction, projectViewForAgent, readProjectFleetRuns, readProjectsSpend } from "../src/project-view.mjs";
 import { planProjectEdit, planProjectDelete, planLimitEdit } from "../src/write-plans.mjs";
 import { readTriggers, writeProjects, envelopeRefusal } from "../src/read-model.mjs";
 import { projectMembers, projectDelete, projectBundle, projectTriggers } from "../src/console/panels/project.mjs";
@@ -89,6 +89,32 @@ test("spend splits the allocation ledger's held-inclusive amount exactly once", 
   assert.equal(view.spend.heldMicros, 2_000_000);
   assert.deepEqual([view.allocation.weight, view.allocation.totalWeight], [3, 7]);
   assert.equal(view.spend.shareMicros, 25_000_000);
+});
+
+test("every project's spend at once is what its own page reads, over the runs of two machines, a mirror that did not answer and one cut short (#1363)", async () => {
+  const other = { id: "other", members: ["github:acme/other"] };
+  const mine = [record("gh-mine", { host: "mini1" })];
+  const theirs = record("gh-theirs", { host: "mini2", project: "other", tokens: { cost: 12, metered: true } });
+  const pages = (runs, over = {}) => ({ runsPage: async () => ({ runs, next: null, mirror: "ok", ...over }) });
+  // A mirror with more runs than are read: four full pages that end a day back, or before the week began.
+  const long = (days, mirror = "ok") => { let n = 0; return { runsPage: async () => { n += 1; return { runs: n === 1 ? [...mine, theirs] : [], next: NOW - n * days * DAY / 4, mirror }; } }; };
+  const cases = [
+    [() => pages([...mine, theirs]), [12_000_000, false], [250_000, false]],
+    [() => pages(mine, { mirror: "unreachable (timeout)" }), [0, true], [250_000, true]],
+    [() => pages([...mine, theirs], { truncated: true, next: NOW - 60_000 }), [12_000_000, true], [250_000, true]],
+    [() => long(1), [12_000_000, true], [250_000, true]],
+    [() => long(8), [12_000_000, false], [250_000, false]],
+    // One machine has no mirror: its own files, read whole, are every run there is.
+    [() => long(1, "off"), [12_000_000, false], [250_000, false]],
+  ];
+  for (const [fleet, theirsWant, mineWant] of cases) {
+    const at = (id) => input({ id, reads: { projects: () => ({ projects: [project, other] }), scan: () => mine, fleetRuns: undefined }, fleet: fleet() });
+    const { reads: { fleetRuns, projects, limits, triggers, settings, sizing, edit, delete: remove, ...reads }, id, ...rest } = at("billing");
+    const got = await readProjectsSpend({ ids: ["billing", "other"], ...rest, reads });
+    const own = async (id) => { const { reads: { fleetRuns: _, ...own }, ...more } = at(id); return (await readProjectView({ ...more, reads: own })).spend; };
+    assert.deepEqual(got.projects, { billing: await own("billing"), other: await own("other") });
+    assert.deepEqual([[got.projects.other.settledMicros, got.projects.other.floor], [got.projects.billing.settledMicros, got.projects.billing.floor]], [theirsWant, mineWant]);
+  }
 });
 
 test("allocation counters remain known when host holds are partial, settled is then unknown", async () => {

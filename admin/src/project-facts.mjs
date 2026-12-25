@@ -38,19 +38,12 @@ export function deliveredFacts(value) {
 
 export const SPLIT_STATES = Object.freeze(["split", "no-split", "no-envelope", "unread"]);
 /**
- * What each project paid in the budget's window against its share: `{ state, window, floor, projects: { [id]: { used, share, floor, weight } } }`.
- * `state` is one of `SPLIT_STATES`: no envelope is a deployment without shares, whose amounts are what its runs settled.
+ * What each project paid in the budget's window, as `readProjectsSpend` counts it: `{ state, window, projects: { [id]: { settledMicros,
+ * usedMicros, heldMicros, shareMicros, floor } } }`, the fields its own Overview has under the same names. `state` is one of `SPLIT_STATES`:
+ * no envelope is a deployment without shares, whose amounts are what its runs settled.
  */
 export function splitFacts(value) {
-  return { state: one(SPLIT_STATES, value?.state, "unread"), window: one(["day", "week", "month"], value?.window, "week"), atLeast: value?.atLeast === true, projects: perProject(value?.projects, (v) => ({ used: num(v?.used), share: num(v?.share), floor: num(v?.floor), weight: num(v?.weight) })) };
-}
-
-/** `splitFacts` over the allocation's own view (`assembleAllocationView`), for the projects `ids`. */
-export function splitOfAllocation(view, ids) {
-  if (!plain(view) || view.problem) return splitFacts(null);
-  const own = (map, key) => (plain(map) && Object.hasOwn(map, key) ? map[key] : null);
-  const spent = view.unreachable || !plain(view.spend) ? null : view.spend.projects;
-  return splitFacts({ state: view.unreachable || view.stateProblem ? "unread" : view.state ? "split" : "no-split", window: view.window, projects: Object.fromEntries(ids.map((key) => [key, { used: own(spent, key), share: own(view.state?.allocations, key), floor: own(view.floors, key), weight: own(view.state?.weights, key) }])) });
+  return { state: one(SPLIT_STATES, value?.state, "unread"), window: one(["day", "week", "month"], value?.window, "week"), projects: perProject(value?.projects, (v) => ({ settledMicros: int(v?.settledMicros), usedMicros: int(v?.usedMicros), heldMicros: int(v?.heldMicros), shareMicros: int(v?.shareMicros), floor: v?.floor === true })) };
 }
 
 const MEASURES = Object.freeze(["ci-red-hours", "open-items", "oldest-open-days", "probe"]);

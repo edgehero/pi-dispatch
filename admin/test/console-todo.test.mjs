@@ -303,7 +303,8 @@ test("every other reader counts a held one in line and calls a due one a To do: 
   assert.match(String(timelineHtml(timelineModel({ now: TASKS_NOW, zoom: "3h", runs: [ran], parked: [held] }), { label: "x" })), /asked for a To do at [^<"]*, held until 2026-10-20/);
   // The projects: what waits for a person, and what is in line.
   const cells = async (parked) => countsOf({ ...(await snap(parked)), waiting: { rows: [] } }, TASKS_NOW).by.get("ops");
-  assert.deepEqual([await cells([due]), await cells([held])], [{ parked: 1, waiting: 0 }, { parked: 0, waiting: 1 }]);
+  const none = { parked: 0, waiting: 0, council: 0 };
+  assert.deepEqual([await cells([due]), await cells([held])], [{ ...none, parked: 1, off: none }, { ...none, waiting: 1, off: none }]);
   const waits = async (parked) => plain(overviewYou(view(await snap(parked), { query: { id: "ops" } })));
   assert.match(await waits([due]), /What waits for you 1 .*to do.*in gh-ups1/i);
   assert.match(await waits([held]), /Nothing here waits for a person\..*1 To do is held until a day, in line\./);

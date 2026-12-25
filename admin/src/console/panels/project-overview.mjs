@@ -14,14 +14,12 @@
  */
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { PROJECT_VIEW_DEFAULT_ID, PROJECT_VIEW_SOURCES } from "@edgehero/pi-dispatch/project-view";
-import { todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { DELIVERED_DAYS } from "../../project-outcomes.mjs";
 import { usd2 } from "../../panel.mjs";
 import { projectStartsOf } from "../../skills-view.mjs";
 import { OUTCOME_KEY_WORDS, listed, shortRef } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { councilHref, councilModeText } from "../council-part.mjs";
-import { councilHas } from "../../council-view.mjs";
 import { councilKindNamed } from "../../council-words.mjs";
 import { followUpSettingsOf } from "../../follow-up-view.mjs";
 import { goalDays, GOAL_DATE_WORDS, missingWords, slackWords } from "../goal-part.mjs";
@@ -34,10 +32,10 @@ import { projectViewEntry } from "../project-view-page.mjs";
 import { ROADMAP_DONE_DAYS } from "../roadmap-status.mjs";
 import { shortBoardOf } from "../task-board.mjs";
 import { startsHtml } from "./automation.mjs";
-import { changesOffered, clockHtml, count, durText, plural, runLink, snapshotMissingText, timeHtml, triggerNameAt, waitHtml } from "./common.mjs";
-import { decisionsOpenOf } from "./goal-decisions.mjs";
+import { changesOffered, clockHtml, count, durText, outcomeCell, plural, runLink, snapshotMissingText, timeHtml, triggerNameAt, waitHtml } from "./common.mjs";
+import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
 import { askItemOf, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./overview.mjs";
-import { card, healthAmount, healthBound, healthTitle, healthUnknownWords, line, membersShort, NEXT_TRY, operatorOf, projectTag, spendRow, windowWords, youOf } from "./project-list-parts.mjs";
+import { card, forPersons, healthAmount, healthBound, healthTitle, healthUnknownWords, line, membersShort, NEXT_TRY, operatorOf, projectTag, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
 import { goalOf } from "./roadmap-tab.mjs";
 import { roadmapModel } from "./roadmap.mjs";
 import { projectBoard, titleOf } from "./tasks.mjs";
@@ -55,6 +53,7 @@ export const PROJECT_OVERVIEW_WORDS = Object.freeze({
   chainsNone: "Nothing starts work here yet.",
   chainsStart: "New automation",
   chainsUnread: "The triggers file could not be read, so what starts work here is not known.",
+  chainsAny: "An automation that names no repository starts work in any repository its forge sends events from, so it stands here too.",
   chainsFoot: "The boxes are each automation's own fields.",
   deliveredTitle: `Delivered, last ${DELIVERED_DAYS} days`,
   deliveredUnread: `What became of its pull requests could not be read. ${NEXT_TRY}`,
@@ -82,6 +81,7 @@ export const PROJECT_OVERVIEW_WORDS = Object.freeze({
   knowledgeStart: "Keep an answer",
   councilNone: "No council. A few models can look at what pi asks here first, and you still decide.",
   councilStart: "Set up a council",
+  heldUnread: "What is held for its runs is not known.",
   runsFoot: "Council runs and roadmap updates are among them.",
   runsNone: "No run of it is kept.",
   runsPart: "None in what was read, and the run history was not read whole.",
@@ -122,9 +122,9 @@ export function projectHomeHeadline(view) {
   const s = view?.data?.snapshot ?? null;
   const p = declaredOf(view);
   const spend = own(view)?.spend ?? null;
-  const used = spend?.settledMicros ?? spend?.usedMicros ?? null;
+  const { used, share, paid } = spendWords(spend);
   const board = s === null ? null : shortBoardOf(s, idOf(view), view.now);
-  return html`${projectTag(idOf(view), s)} ${joined([p === null ? null : membersShort(p.members), board === null ? null : `${board.read === "partial" ? "at least " : ""}${plural(board.flight, "task")}`, used === null || !Number.isSafeInteger(used) ? null : `${spend.floor ? "at least " : ""}${usd2(used)}${Number.isSafeInteger(spend.shareMicros) ? ` of ${usd2(spend.shareMicros)}` : ""} ${windowWords(spend.window).toLowerCase()}`])}`;
+  return html`${projectTag(idOf(view), s)} ${joined([p === null ? null : membersShort(p.members), board === null ? null : `${board.read === "partial" ? "at least " : ""}${plural(board.flight, "task")}`, used === null ? null : `${paid}${share === null ? "" : ` of ${usd2(share)}`} ${windowWords(spend.window).toLowerCase()}`])}`;
 }
 
 export function projectHomeEnd(view) {
@@ -134,8 +134,8 @@ export function projectHomeEnd(view) {
 // ---- the goal -----------------------------------------------------------------------------------------------------------------
 
 /** What an item of Now has to say beside its reference: whom it waits for, what blocks it, or its open pull request. */
-function itemWords(view, m, item) {
-  const waits = (item.status?.parked ?? []).length > 0 ? `waits for ${youOf(view)}` : null;
+function itemWords(view, m, item, persons) {
+  const waits = persons(item.status) ? `waits for ${youOf(view)}` : null;
   const blocked = item.blockers.length > 0 ? `blocked by ${item.blockers.slice(0, 2).map(m.short).join(", ")}${item.blockers.length > 2 ? " and more" : ""}` : null;
   const said = [waits, blocked, item.pull ? "its pull request is open" : null, item.closed ? "closed on the forge" : null, item.pinned !== null ? `pinned by ${youOf(view)}` : null].filter((w) => w !== null);
   return html`<span class="code" title="${item.ref}">${m.short(item.ref)}</span>${said.length === 0 ? null : ` (${said.join(", ")})`}`;
@@ -143,7 +143,8 @@ function itemWords(view, m, item) {
 const laneLine = (view, m, lane, max) => {
   const items = m.lanes[lane];
   if (items.length === 0) return lane === "now" ? "nothing is being worked" : "nothing planned";
-  return html`${joined(items.slice(0, max).map((i) => itemWords(view, m, i)), ", ")}${items.length > max ? ` and ${items.length - max} more` : null}`;
+  const persons = forPersons(view);
+  return html`${joined(items.slice(0, max).map((i) => itemWords(view, m, i, persons)), ", ")}${items.length > max ? ` and ${items.length - max} more` : null}`;
 };
 
 /** `p-wp-goal`: its goal with the day, the slack and the path, the decisions it waits for, Now and Next, and the form that sets it. */
@@ -175,10 +176,8 @@ export const overviewGoal = onOverview((view) => {
     parts.push(...missingWords(first && g.got !== null ? { ...g, got: { ...g.got, projects: g.got.projects.filter((p) => p.id !== id) } } : g, got.short).map(line));
     if (g.projects.length > 1) parts.push(line(`Shared with ${g.projects.filter((p) => p !== id).join(", ")}: one goal, by its name.`));
   }
-  const decisions = view.data?.snapshot?.goalDecisions ?? null;
-  const mine = (Array.isArray(decisions?.rows) ? decisions.rows : []).find((r) => r?.project === id) ?? null;
   const waits = decisionsOpenOf(view, id);
-  if (decisions?.unreadable || mine?.unread === true) parts.push(line(W.decisionsUnread));
+  if (decisionsUnreadOf(view, id)) parts.push(line(W.decisionsUnread));
   else if (waits > 0) parts.push(goalLine("flag", link(`${roadmap}#p-wrm-decisions`, `Its goal waits for ${plural(waits, "decision")}`)));
   if (!on) parts.push(line(W.roadmapNone), m.act ? start(`${roadmap}#p-wrm-keep`, W.roadmapStart, "flag") : null);
   else if (m.unreadable) parts.push(line(W.roadmapUnread));
@@ -261,7 +260,7 @@ export const overviewChains = onOverview((view) => {
   const unread = starts === null ? line(list === null ? W.chainsUnread : W.unread) : null;
   const more = mine.length > CHAINS_SHOWN ? line(html`And ${mine.length - CHAINS_SHOWN} more, on ${link(hrefOf("automation"), "Automations")}.`) : null;
   if (rows.length === 0) return card({ title, end, body: unread !== null ? unread : html`${line(W.chainsNone)}${changesOffered(view) ? start(hrefOf("trigger-add"), W.chainsStart, "plus") : null}` });
-  return card({ title, end, body: html`${unread}<ul class="cr">${rows}</ul>${more}${line(W.chainsFoot)}` });
+  return card({ title, end, body: html`${unread}<ul class="cr">${rows}</ul>${more}${mine.some((t) => starts.anywhere?.includes(t.index)) ? line(W.chainsAny) : null}${line(W.chainsFoot)}` });
 });
 
 // ---- what was delivered -------------------------------------------------------------------------------------------------------
@@ -367,11 +366,12 @@ export const overviewYou = onOverview((view) => {
   const title = operatorOf(view) ? "What waits for you" : "What waits for a person";
   const end = link(hrefOf("parked"), "Needs you");
   if (s === null) return card({ title, end, body: line(snapshotMissingText(view)) });
-  const unread = !Array.isArray(s.parked) || s.parkedUnreachable;
-  const items = needsItemsOf(needsOf(s, { now: view.now }), view, projectsByJob(s)).filter((it) => it.project === id);
+  const need = needsOf(s, { now: view.now });
+  const unread = !need.questionsKnown;
+  const items = needsItemsOf(need, view, projectsByJob(s)).filter((it) => it.project === id);
   // One the project's council looks at first is not a person's yet, so it is none of the items, and it is said here with its run.
-  const withCouncil = unread ? [] : s.parked.filter((p) => p?.project === id && p.answered !== true && councilHas(p.council, view.now));
-  const held = unread ? 0 : s.parked.filter((p) => p?.project === id && todoHeld(p.question, view.now) !== null).length;
+  const withCouncil = need.withCouncil.filter((p) => p.project === id);
+  const held = need.onHold.filter((p) => p.project === id).length;
   const each = items.slice(0, WAITS_SHOWN).map((it) => {
     // What is asked about, by its task's title to an operator, then the request's own words; a viewer reads what kind of request it is.
     const task = it.request === undefined ? null : askItemOf(view, it.request);
@@ -503,7 +503,8 @@ export const overviewRuns = onOverview((view) => {
   if (p === null || !Array.isArray(p.recent)) return card({ title, end: link(hrefOf("project-runs", { id }), "Its runs"), body: line(agentOf(view) ? "Its runs are on its Runs tab." : W.unread) });
   const marks = pageMarks(view);
   const each = p.recent.map((r) => {
-    const word = r.note ?? OUTCOME_KEY_WORDS[r.outcome]?.word ?? "outcome not known";
+    // One that failed or was refused is told from the rest at a glance, as on every other list of runs, with why.
+    const word = ["failed", "refused"].includes(r.outcome) ? outcomeCell({ outcome: r.outcome === "refused" ? "policy" : r.outcome, reason: r.reason }) : r.note ?? OUTCOME_KEY_WORDS[r.outcome]?.word ?? "outcome not known";
     const cost = Number.isSafeInteger(r.micros) ? `${r.costFloor ? "at least " : ""}${usd2(r.micros, { spent: true })}` : "cost not known";
     return row(slotOf(view, runMark(r, marks)), html`${runLink(r.jobId, { pulse: true })} ${joined([RUN_WHAT[r.what] ?? null, r.target === null ? null : r.target], ", ")}`, joined([word, r.at === null ? null : timeHtml(r.at, view.now), cost], ", "));
   });
@@ -518,13 +519,12 @@ export const overviewSpend = onOverview((view) => {
   const end = link(hrefOf("insights-budget-split"), "Budget split");
   const s = p?.spend ?? null;
   if (s === null) return card({ title: "Spend this week", end, body: line(W.unread) });
-  const paid = Number.isSafeInteger(s.settledMicros) ? s.settledMicros : Number.isSafeInteger(s.usedMicros) ? s.usedMicros : null;
-  const share = Number.isSafeInteger(s.shareMicros) ? s.shareMicros : null;
-  const held = Number.isSafeInteger(s.heldMicros) ? (s.heldMicros === 0 ? null : `${usd2(s.heldMicros)} more is held for its runs that are going.`) : "What is held for its runs is not known.";
+  const words = spendWords(s);
+  const held = words.held ?? (words.heldKnown ? null : W.heldUnread);
   const a = p.allocation ?? null;
   const money = (v) => (Number.isSafeInteger(v) ? usd2(v) : "not known");
   const split = a === null ? null : a.unset ? "No budget is set, so it has no share." : a.problem ? "Its share could not be read." : a.split === null ? `Its floor is ${money(a.floorMicros)}. No split has been published.` : `Its floor is ${money(a.floorMicros)} and its weight is ${a.weight ?? "not known"} in this ${a.window}'s split.`;
-  return card({ title: `Spend ${windowWords(s.window).toLowerCase()}`, end, body: html`${spendRow({ label: id, row: { used: paid, share }, atLeast: s.floor === true })}${[held, split].filter((w) => w !== null).map(line)}` });
+  return card({ title: `Spend ${windowWords(s.window).toLowerCase()}`, end, body: html`${spendRow({ label: id, spend: s })}${[held, split].filter((w) => w !== null).map(line)}` });
 });
 
 /** `p-wp-settings`: its members and what its runs get, in short, and the way to change them. */

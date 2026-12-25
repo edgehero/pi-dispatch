@@ -4,15 +4,17 @@ import { PROJECT_VIEW_DEFAULT_ID } from "@edgehero/pi-dispatch/project-view";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { hrefOf } from "../src/console/addresses.mjs";
 import { loadPageData, parsePageQuery } from "../src/console/pages.mjs";
+import { dataUnread } from "../src/console/panels/common.mjs";
 import { CHAINS_SHOWN, PROJECT_OVERVIEW_WORDS, VIEWS_SHOWN } from "../src/console/panels/project-overview.mjs";
 import { PROJECTS_WORDS } from "../src/console/panels/projects.mjs";
 import { VIEW_TABS_MAX } from "../src/console/panels/section-tabs.mjs";
 import { PROJECT_TABS } from "../src/console/sections.mjs";
-import { councilDayOf, councilFacts, deliveredFacts, healthFacts, knowledgeFacts, splitFacts, splitOfAllocation } from "../src/project-facts.mjs";
+import { councilDayOf, councilFacts, deliveredFacts, healthFacts, knowledgeFacts, splitFacts } from "../src/project-facts.mjs";
 import { DELIVERED_KEEP_MS, DELIVERED_RETRY_MS, deliveredOf, makeProjectOutcomes, outcomeRowsOf } from "../src/project-outcomes.mjs";
-import { makeProjectSpendReader, recordSpendOf } from "../src/insights-assembly.mjs";
+import { triggerMembers } from "../src/skills-view.mjs";
+import { projectWindowStart, readProjectsSpend } from "../src/project-view.mjs";
 import { makeOverviewReads, OVERVIEW_SCAN_KEEP_MS } from "../src/project-overview-reads.mjs";
-import { API_VIEWS, drawProjectPage, HEALTH, KNOWLEDGE, livePanels, MANY_PROJECTS, OUTCOMES, PAGES_NOW, projectDeps, PROJECTS, ROADMAPS, SPLIT } from "./helpers/project-page-goldens.mjs";
+import { API_VIEWS, drawProjectPage, HEALTH, KNOWLEDGE, livePanels, MANY_PROJECTS, OUTCOMES, PAGES_NOW, paidRun, projectDeps, PROJECTS, ROADMAPS, SPLIT } from "./helpers/project-page-goldens.mjs";
 
 // Issue #1363: the Projects list and a project's Overview. The pages are drawn from what their own loader made of a deployment's reads.
 
@@ -31,7 +33,7 @@ test("a project's card says its goal with the slack, its tasks by lane, what it 
   const grid = panel(html, "p-wps-grid");
   const cards = grid.split('<article class="pc">').slice(1).map((c) => textOf(c.replace(/<span class="mk[^>]*>.<\/span>/, "")));
   assert.equal(cards.length, PROJECTS.length);
-  assert.match(cards[0], /^api acme\/api, acme\/api-docs Stable exports, 25 Oct · 13 days of slack · waits for 6 decisions 1 in line 1 working 1 needs you 2 in review Merged, 30 days 23 Per merged change \$1\.40 This week of \$40\.00 \$11\.40 \/ \$40\.00 CI of acme\/api is red for 6h, its target is at most 4h council in shadow, 9 of 10 its roadmap is kept, 1 blocked Now api#131 and api#158/);
+  assert.match(cards[0], /^api acme\/api, acme\/api-docs Stable exports, 25 Oct · 13 days of slack · waits for 6 decisions 1 in line 1 working 1 needs you 2 in review Merged, 30 days 23 Per merged change \$1\.40 This week of \$40\.00 \$11\.40 \/ \$40\.00 \$1\.00 more is held for its runs that are going\. CI of acme\/api is red for 6h, its target is at most 4h council in shadow, 9 of 10 its roadmap is kept, 1 blocked Now api#131 and api#158/);
   // A project with no goal, no council and no roadmap says so, and its zero is a count that was read.
   assert.match(cards[4], /^ops acme\/ops No goal date yet\. Set one 1 in line Merged, 30 days none Per merged change none This week \$0\.00 No health targets no roadmap/);
   // The status slot is the one every list has: what waits for a person, from the page's own snapshot.
@@ -64,21 +66,117 @@ test("each read of the list that fails says so on its own line, and none is a ze
   assert.doesNotMatch(requests, /No request waits/);
 });
 
-test("a deployment with no budget says what each project's runs settled this week, with no share", async () => {
-  const card = textOf((await drawProjectPage("projects", { split: { unset: true } })).html);
-  assert.match(card, /This week \$\d+\.\d\d (?:CI|2 health)/);
-  assert.doesNotMatch(card, /of \$40\.00/);
+/** Two machines' runs, no budget: `mine` this one's files, `theirs` what the mirror has of the other. */
+const twoHosts = ({ mine = [], theirs = [], fleet = {}, over = {} } = {}) => ({ split: { unset: true }, runs: { files: mine, fleet: { runs: [...mine, ...theirs], incomplete: false, ...fleet } }, ...over });
+const spendOn = async (opts, id = "api") => {
+  const card = panel((await drawProjectPage("projects", opts)).html, "p-wps-grid").split('<article class="pc">').find((c) => c.includes(hrefOf("project-home", { id })));
+  return [/This week (?:of \$[\d.]+ )?((?:at least )?\$[\d.]+|not known)/, /(\$[\d.]+ more is held for its runs that are going\.|What of it is only held[^.]*\.)/].map((re) => re.exec(textOf(card))?.[1] ?? null);
+};
+const spendAt = async (opts, id = "api") => {
+  const drawn = await said("p-wp-spend", { ...opts, query: `id=${id}` });
+  return new RegExp(`${id} (?:of \\$[\\d.]+ )?((?:at least )?\\$[\\d.]+|not known)`).exec(drawn)?.[1] ?? null;
+};
+
+test("a project's money on the list is the figure its Overview gives, over the runs of every machine", async () => {
+  const mine = [paidRun("gh-1", "web", 3)];
+  const theirs = [paidRun("gh-2", "api", 12, { host: "mini2" }), paidRun("gh-3", "web", 4, { host: "mini2" })];
+  for (const [opts, api, web] of [
+    [twoHosts({ mine, theirs }), "$12.00", "$7.00"],
+    // The mirror did not answer: this machine's runs alone are a floor, and a project with none here is not known, never $0.00.
+    [twoHosts({ mine, fleet: { incomplete: true } }), "not known", "at least $3.00"],
+    // The pages of it were cut before the week's first day, and after it: the first says so, the second read all of the week.
+    [twoHosts({ mine, theirs, fleet: { incomplete: true, reachedMs: PAGES_NOW - 60_000 } }), "at least $12.00", "at least $7.00"],
+    [twoHosts({ mine, theirs, fleet: { incomplete: true, reachedMs: PAGES_NOW - 20 * 86_400_000 } }), "$12.00", "$7.00"],
+    // This machine's own files could not be read.
+    [{ ...twoHosts({ theirs }), runs: { files: null, fleet: { runs: theirs, incomplete: false } } }, "not known", "not known"],
+  ]) {
+    assert.deepEqual([(await spendOn(opts))[0], (await spendOn(opts, "web"))[0]], [api, web]);
+    assert.deepEqual([await spendAt(opts), await spendAt(opts, "web")], [api, web]);
+  }
+  // One floor is that project's own, and a history read whole says $0.00 for one with no run.
+  const unpriced = paidRun("gh-4", "web", 1, { tokens: undefined });
+  const got = twoHosts({ mine: [paidRun("gh-5", "web", 2), unpriced] });
+  assert.deepEqual([(await spendOn(got))[0], (await spendOn(got, "web"))[0]], ["$0.00", "at least $2.00"]);
+  assert.equal(await spendAt(got), "$0.00");
 });
 
-test("without a budget the list counts a run as its project's own page does, one of no known connection too", async () => {
-  const pricing = { getPricedModel: () => null, isZeroRated: () => false, reprice: () => null, piAiVersion: () => "1.0.0", listPricedModels: () => [] };
-  const record = { v: 1, jobId: "gh-1", kind: "github", target: "acme/api#1", project: "api", flow: "fix", provider: "anthropic", model: "claude-sonnet-5-5", outcome: "completed", startedAt: new Date(PAGES_NOW - 60_000).toISOString(), endedAt: new Date(PAGES_NOW).toISOString(), usage: { models: [{ provider: "anthropic", model: "claude-sonnet-5-5", calls: 3, input: 1200, output: 300, cacheRead: 0, cacheWrite: 0, total: 1500, cost: 1.25 }] } };
-  const read = makeProjectSpendReader({ paths: { logsDir: "/none" }, pricing, now: () => PAGES_NOW, scanFn: async () => [record] });
-  const paid = recordSpendOf(record, { subscriptions: [], pricing });
-  assert.equal(paid.micros, 1_250_000);
-  assert.deepEqual((await read("api")).parts.map((p) => p.paid), [paid]);
-  const { html } = await drawProjectPage("projects", { deps: { ...(await projectDeps()), projectSplit: async () => ({ unset: true }), projectSpend: read } });
-  assert.match(textOf(html), new RegExp(`This week ${paid.floor ? "at least " : ""}\\$1\\.25`));
+test("under a budget both pages say what was paid and what is held apart, and what is not known of it", async () => {
+  const same = async (opts, paid, held) => {
+    assert.deepEqual(await spendOn(opts), [paid, held]);
+    assert.equal(await spendAt(opts), paid);
+    if (held !== null) assert.ok((await said("p-wp-spend", opts)).includes(held));
+  };
+  const split = { ...SPLIT, spend: { projects: { ...SPLIT.spend.projects, api: 12_400_000 } } };
+  const holding = (h) => [{ name: "mini1", jobs: JSON.stringify([{ id: "gh-91c3", p: "api", at: PAGES_NOW - 60_000, h, ha: PAGES_NOW - 60_000 }]), jobsMore: "0" }];
+  await same({ split, over: { hostBudgets: holding(5_000_000) } }, "$7.40", "$5.00 more is held for its runs that are going.");
+  await same({ split, over: { hostBudgets: holding(0) } }, "$12.40", null);
+  // A machine whose list was not read: the count still has what it holds in it, and says so.
+  await same({ split, over: { hostBudgets: [{ name: "old" }] } }, "$12.40", "What of it is only held for its runs is not known.");
+  assert.deepEqual((await spendOn({ split: null }))[0], "not known");
+  // Without a budget what is held is in no amount, so it is said once for the whole list.
+  const list = await said("p-wps-grid", { ...twoHosts({ mine: [paidRun("gh-1", "api", 3)] }), over: { hostBudgets: [{ name: "old" }] } }, "projects");
+  assert.equal(list.split(PROJECTS_WORDS.heldUnread).length, 2);
+});
+
+test("a week begins on Monday: a run that ended the Sunday before is in no project's week, on either page", async () => {
+  const monday = projectWindowStart("week", PAGES_NOW);
+  const at = (ms) => new Date(ms).toISOString();
+  const opts = twoHosts({ mine: [paidRun("gh-1", "api", 5, { startedAt: at(monday - 90_000), endedAt: at(monday - 1_000) }), paidRun("gh-2", "api", 2, { startedAt: at(monday - 90_000), endedAt: at(monday) })] });
+  assert.deepEqual([(await spendOn(opts))[0], await spendAt(opts)], ["$2.00", "$2.00"]);
+});
+
+test("the shared read asks each source once for thirty projects, and hands each one the runs of its own", async () => {
+  const asked = { subscriptions: 0, scan: 0, fleetRuns: 0, allocation: 0 };
+  const once = (key, value) => () => { asked[key] += 1; return value; };
+  const ids = MANY_PROJECTS.map((p) => p.id);
+  const got = await readProjectsSpend({ ids, snapshot: { hostBudgets: [] }, now: PAGES_NOW, reads: { subscriptions: once("subscriptions", null), scan: once("scan", ids.map((id, i) => paidRun(`gh-${i}`, id, i))), fleetRuns: once("fleetRuns", { runs: [], incomplete: false }), allocation: once("allocation", { unset: true }) } });
+  assert.deepEqual(asked, { subscriptions: 1, scan: 1, fleetRuns: 1, allocation: 1 });
+  assert.deepEqual(ids.map((id) => got.projects[id].settledMicros), ids.map((_, i) => i * 1_000_000));
+  assert.deepEqual([got.state, got.window], ["no-envelope", "week"]);
+});
+
+test("a card says the requests and the jobs in line that are no task on its board, beside its lanes", async () => {
+  const loose = (jobId, over = {}) => ({ project: "ops", jobId, kind: "local", target: "local:site", askedAt: PAGES_NOW - 60_000, question: { id: jobId, text: "Which one?" }, ...over });
+  const inLine = { project: "ops", jobId: "gh-l1", state: "waiting", kind: "local", queuedAt: PAGES_NOW - 60_000 };
+  const cards = async (opts, role) => textOf(panel((await drawProjectPage("projects", { role, ...opts })).html, "p-wps-grid").split('<article class="pc">').find((c) => c.includes(hrefOf("project-home", { id: "ops" }))));
+  const none = { tasks: { list: [], running: [], waiting: [inLine], parked: [loose("gh-q1"), loose("gh-q2")] } };
+  assert.match(await cards(none), /No open task\. Not on its board: 2 requests for you, 1 job in line\./);
+  assert.match(await cards(none, "viewer"), /Not on its board: 2 requests for a person, 1 job in line\./);
+  // One that is a task on the board is in its lane, and is not said twice.
+  assert.match(await cards({ tasks: { parked: [loose("gh-q1"), { ...loose("gh-q2"), kind: "github", target: "acme/ops#16" }], waiting: [] } }), /1 needs you Not on its board: 1 request for you\./);
+  assert.doesNotMatch(await cards({}), /Not on its board/);
+});
+
+test("what a council looks at first is no person's on the list, as on its project's page", async () => {
+  const council = { id: "c1", state: "queued", at: PAGES_NOW - 20_000 };
+  const ask = (jobId, n, over) => ({ project: "api", jobId, kind: "github", target: `acme/api#${n}`, askedAt: PAGES_NOW - 60_000, waitingSince: PAGES_NOW - 60_000, reason: "awaiting-input", question: { id: jobId, text: "Which one?" }, ...over });
+  const pages = async (parked) => { const opts = { tasks: { running: [], waiting: [], parked } }; return [(await said("p-wps-grid", opts, "projects")).split("Web app")[0], await said("p-wps-across", opts, "projects"), await said("p-wp-you", opts), await said("p-wp-board", opts), await said("p-wp-goal", opts)]; };
+  const held = await pages([ask("gh-c1", 131, { council })]);
+  assert.match(held[0], /1 with a council/);
+  assert.doesNotMatch(held[0], /1 needs you/);
+  assert.match(held[1], /No request waits/);
+  assert.match(held[2], /Nothing here waits for a person.*1 request is with its council first/);
+  assert.match(held[3], /Needs you 0/);
+  assert.doesNotMatch(held[4], /api#131 \(waits for you/);
+  const both = await pages([ask("gh-c1", 131, { council }), ask("gh-c2", 158)]);
+  assert.match(both[0], /1 needs you and 1 with a council/);
+  assert.match(both[1], /1 request waits for you/);
+  assert.match(both[4], /api#158 \(waits for you/);
+});
+
+test("a list whose decisions could not be read says so on every card with a goal, and never that none waits", async () => {
+  for (const decisions of [{ unreadable: "timeout" }, { rows: [{ project: "api", unread: true }] }]) {
+    const { html, data } = await drawProjectPage("projects", { decisions });
+    assert.match(textOf(panel(html, "p-wps-grid")), new RegExp(`Stable exports, 25 Oct · 13 days of slack · ${PROJECTS_WORDS.decisionsUnread}`));
+    assert.equal(dataUnread(data, "projects", "operator"), true);
+  }
+  assert.doesNotMatch(textOf((await drawProjectPage("projects")).html), new RegExp(PROJECTS_WORDS.decisionsUnread));
+});
+
+test("New project's preview opens under its form, in the form's own column", async () => {
+  const { html } = await drawProjectPage("projects");
+  // The slot goes right after the form's panel, so its parent is the column's own stack and no cell of the row of two.
+  assert.match(html, /<section id="p-wps-across" data-panel>[^]*?<\/section><div class="wf-stack"><section id="p-wps-new" data-panel>/);
 });
 
 test("work that belongs to no project is counted beside what spans projects, and an id the console keeps says where it opens", async () => {
@@ -238,7 +336,7 @@ test("an agent's Overview is drawn from its copy: references, counts and times, 
   // What starts work here is said by the load, since an agent's copy of a trigger names neither its forge nor whose roadmap it keeps.
   assert.match(textOf(panel(html, "p-wp-chains")), /Fix api issues When an issue is labelled fix: 3 steps → checks → review → a person merges fix declares 3 steps Triage/);
   assert.match(textOf(panel(html, "p-wp-chains")), /api roadmap On a schedule updates Now and Next/);
-  assert.match(textOf(panel(html, "p-wp-settings")), /3 can start work here/);
+  assert.match(textOf(panel(html, "p-wp-settings")), /4 can start work here/);
   assert.match(textOf(panel(html, "p-wp-council")), /Decision notes written by a person/);
   assert.match(textOf(panel(html, "p-wp-health")), /CI of acme\/api is red for 6h/);
 });
@@ -267,6 +365,32 @@ test("one report of what was delivered serves every page for a minute, a failed 
   at += 1; give = OUTCOMES; assert.equal(await read(), OUTCOMES); assert.equal(calls, 3);
   const thrown = makeProjectOutcomes({ read: failing, now: () => at });
   assert.equal(await thrown(), null, "a read that throws is one that was not made");
+});
+
+test("an Azure DevOps rule names its repository by the last part, and starts work in the project that has it", async () => {
+  const members = ["azure:Shop/widgets"];
+  const rule = (over) => ({ index: 0, type: "label", name: "Fix widgets", forge: "azure", repository: "widgets", any: ["fix"], flow: "fix", ...over });
+  const page = async (triggers) => { const opts = { projects: [{ id: "api", members }], triggers }; return [await said("p-wp-chains", opts), await said("p-wp-settings", opts)]; };
+  const [chains, settings] = await page([rule()]);
+  assert.match(chains, /Fix widgets/);
+  assert.match(settings, /1 can start work here/);
+  assert.ok(!chains.includes(PROJECT_OVERVIEW_WORDS.chainsAny));
+  assert.deepEqual([["widgets", true], ["Shop/Widgets", true], ["gadgets", false], ["Other/widgets", false]].map(([repository, is]) => triggerMembers(rule({ repository }), members).length === 1 === is), [true, true, true, true]);
+  // No other forge's rule means a repository by its last part.
+  assert.deepEqual(triggerMembers({ type: "label", forge: "gitlab", repository: "widgets" }, ["gitlab:shop/widgets"]), []);
+});
+
+test("an automation that names no repository says why it stands on the project, and one that names one does not", async () => {
+  const [any, named] = [{ index: 0, type: "label", name: "Fix api issues", forge: "github", any: ["pi:fix"], flow: "fix" }, { index: 1, id: "nightly", type: "cron", pattern: "0 6 * * *", forge: "github", repository: "acme/api", flow: "fix" }];
+  assert.ok((await said("p-wp-chains", { triggers: [any, named] })).includes(PROJECT_OVERVIEW_WORDS.chainsAny));
+  assert.ok(!(await said("p-wp-chains", { triggers: [named] })).includes(PROJECT_OVERVIEW_WORDS.chainsAny));
+  assert.ok((await said("p-wp-chains", { role: "agent", live: true, triggers: [any] })).includes(PROJECT_OVERVIEW_WORDS.chainsAny));
+});
+
+test("a run that failed or was refused has its badge and why among the recent runs, and one that completed is quiet", async () => {
+  const html = panel((await drawProjectPage("project-home", { query: "id=api" })).html, "p-wp-runs");
+  assert.match(html, /gh-99aa[^]*?<span class="badge[^"]*"[^>]*>[^]*?[Ff]ailed/);
+  assert.equal((html.match(/class="badge/g) ?? []).length, 1);
 });
 
 test("a triggers file that does not load says so, and never that nothing starts work here", async () => {
@@ -305,8 +429,7 @@ test("a project's delivered numbers are its own group's, null where the report d
 });
 
 test("facts keep null for what is not known, drop what is no project's id, and never pass a word on", () => {
-  assert.deepEqual(splitOfAllocation({ window: "week", unreachable: true, state: null }, ["api"]), { state: "unread", window: "week", atLeast: false, projects: { api: { used: null, share: null, floor: null, weight: null } } });
-  assert.equal(splitOfAllocation(SPLIT, ["api"]).projects.api.used, 11_400_000);
+  assert.deepEqual(splitFacts({ state: "unread", window: "week", projects: { api: { settledMicros: "12", floor: 1 }, "not a project": { usedMicros: 1 } } }), { state: "unread", window: "week", projects: { api: { settledMicros: null, usedMicros: null, heldMicros: null, shareMicros: null, floor: false } } });
   assert.equal(splitFacts({ state: "made up" }).state, "unread");
   assert.deepEqual(Object.keys(healthFacts({ state: "read", projects: { api: {}, "../x": {}, __proto__x: {} } }).projects), ["api"]);
   assert.deepEqual(healthFacts(HEALTH).projects.api.targets.map((t) => t.state), ["off", "met", "met", "unknown"]);
@@ -333,12 +456,12 @@ test("the pages ask for each read once, and one view's own tab for nothing but t
     const deps = await projectDeps();
     const calls = {};
     const wrap = (over, key, label) => { const fn = over[key]; over[key] = (...args) => { calls[label] = (calls[label] ?? 0) + 1; return fn(...args); }; };
-    for (const key of ["projectOutcomes", "projectSplit", "projectOverview"]) wrap(deps, key, key);
+    for (const key of ["projectOutcomes", "projectsSpend", "projectOverview"]) wrap(deps, key, key);
     wrap(deps.fleet, "health", "health"); wrap(deps.knowledge, "read", "knowledge"); wrap(deps.projectViews, "read", "views"); wrap(deps.fleet.councils, "tallyOf", "tally");
     await loadPageData(name, parsePageQuery(name, new URLSearchParams(qs)).query, deps, { role: "operator" });
     return calls;
   };
-  assert.deepEqual(await count("projects", ""), { projectOutcomes: 1, projectSplit: 1, health: 1, tally: 2 });
+  assert.deepEqual(await count("projects", ""), { projectOutcomes: 1, projectsSpend: 1, health: 1, tally: 2 });
   assert.deepEqual(await count("project-home", "id=api"), { projectOutcomes: 1, projectOverview: 1, health: 1, knowledge: 1, views: 1, tally: 1 });
   assert.deepEqual(await count("project-home", "id=api&view=exports-migration"), { views: 1 });
   assert.ok(Object.keys(ROADMAPS).length === 3);

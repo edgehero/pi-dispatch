@@ -102,6 +102,11 @@ export function decisionsNote(view) {
   return line(html`${says}. ${got.open === 1 ? "It stands" : "They stand"} on <a class="link" href="${hrefOf("overview")}#p-wh-goal">Home</a>, not in this count.`);
 }
 
+/** Whether what one project's goal waits for could not be read: the decisions themselves, or that project's. */
+export function decisionsUnreadOf(view, project) {
+  const got = view?.data?.snapshot?.goalDecisions ?? null;
+  return Boolean(got?.unreadable) || (Array.isArray(got?.rows) ? got.rows : []).some((r) => r?.project === project && r.unread === true);
+}
 /** How many decisions one project's goal waits for, for every role; 0 where none is, or where that was not read. */
 export const decisionsOpenOf = (view, project) => howMany((Array.isArray(view?.data?.snapshot?.goalDecisions?.rows) ? view.data.snapshot.goalDecisions.rows : []).find((r) => r?.project === project) ?? null);
 

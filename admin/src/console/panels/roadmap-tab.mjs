@@ -36,6 +36,7 @@ import { NEED_FLAGGED, itemMark } from "../needs-you.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { fromPlanTag, roadmapPlans } from "./goal.mjs";
 import { decisionsOpenOf, goalDecisionsOf } from "./goal-decisions.mjs";
+import { forPersons } from "./project-list-parts.mjs";
 import { roadmapUpdateText } from "./run.mjs";
 import { clockHtml, dayText, exactTimeHtml, moneyHtml, residentQuestionHref, snapshotMissingText, timeHtml } from "./common.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS } from "../roadmap-status.mjs";
@@ -153,7 +154,7 @@ function statesHtml(view, m) {
 
 /**
  * This project's goal with its path worked out over every project that shares it, `{ goal, waits, short }`, or null where it has
- * none: `waits` the items of them all that wait for a person, `short` a reference as the project that holds it draws it.
+ * none: `waits` the items of them all that wait for a person now (`forPersons`), `short` a reference as the project that holds it draws it.
  */
 export function goalOf(view) {
   const m = roadmapModel(view);
@@ -164,7 +165,8 @@ export function goalOf(view) {
   if (goal === null) return null;
   // Each project's own model, whole whatever repository the page is filtered to: whom its items wait for, and their short names.
   const models = goal.projects.filter((id) => reads.has(id)).map((id) => roadmapModel({ query: { id }, role: view?.role, readOnly: true, now: view?.now, data: { snapshot: view?.data?.snapshot ?? null, roadmap: reads.get(id), now: view?.data?.now, residentItems: view?.data?.residentItems ?? null } }));
-  const waits = new Set(models.flatMap((of) => ["now", "next", "later"].flatMap((lane) => of.lanes[lane].filter((i) => (i.status?.parked ?? []).length > 0).map((i) => i.ref))));
+  const persons = forPersons(view);
+  const waits = new Set(models.flatMap((of) => ["now", "next", "later"].flatMap((lane) => of.lanes[lane].filter((i) => persons(i.status)).map((i) => i.ref))));
   const short = (ref) => [m, ...models].map((of) => of.short(ref)).find((s) => s !== ref) ?? ref;
   return { goal, waits, short };
 }

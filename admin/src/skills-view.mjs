@@ -31,25 +31,36 @@ export function skillMembersOf(members) {
   return { repositories: repositories.slice(0, SKILL_ASKS_A_PAGE), moreRepositories: Math.max(0, repositories.length - SKILL_ASKS_A_PAGE), folders: folders.slice(0, SKILL_FOLDERS_MAX), moreFolders: Math.max(0, folders.length - SKILL_FOLDERS_MAX) };
 }
 
+/**
+ * Whether an automation of `forge` that names the repository `named` means `repo`, a member's path. Azure DevOps names it by its last part alone:
+ * a work item belongs to a project there, so the file says which repository, and never whose.
+ */
+export function namesRepository(forge, named, repo) {
+  const [a, b] = [named.toLowerCase(), repo.toLowerCase()];
+  return a === b || (forge === "azure" && !a.includes("/") && b.split("/").at(-1) === a);
+}
+
 /** The members a trigger's jobs run in: a folder's own, the repository it names, or every one of its forge, whose events it takes. */
 export function triggerMembers(trigger, members) {
   if (trigger === null || typeof trigger !== "object" || trigger.type === "watch") return [];
   if (trigger.forge === undefined || trigger.forge === null || trigger.runKind === "local") return typeof trigger.folder === "string" ? members.filter((m) => isFolder(m) && m === trigger.folder.replace(/(?<=.)\/+$/, "")) : [];
   return members.filter((m) => {
     const asked = askedRepository(m);
-    return asked?.kind === trigger.forge && (typeof trigger.repository !== "string" || asked.repo.toLowerCase() === trigger.repository.toLowerCase());
+    return asked?.kind === trigger.forge && (typeof trigger.repository !== "string" || namesRepository(trigger.forge, trigger.repository, asked.repo));
   });
 }
 
 /**
- * Which automations start work in project `id`, by index, and the one that keeps its roadmap: `{ here, roadmap }`, or null where the
- * triggers file or the project was not read. An agent's copy of a trigger holds neither its forge nor whose roadmap it keeps, so the load says it.
+ * Which automations start work in project `id`, by index, the ones of those that name no repository and so take the events of every one their
+ * forge sends (`anywhere`), and the one that keeps its roadmap: `{ here, anywhere, roadmap }`, or null where the triggers file or the project
+ * was not read. An agent's copy of a trigger holds neither its forge nor whose roadmap it keeps, so the load says it.
  */
 export function projectStartsOf(snapshot, id) {
   const list = snapshot?.triggers;
   const project = (Array.isArray(snapshot?.projects?.projects) ? snapshot.projects.projects : []).find((p) => p?.id === id) ?? null;
   if (project === null || !Array.isArray(list?.triggers) || list.invalid || list.unreadable) return null;
-  return { here: list.triggers.filter((t) => triggerMembers(t, project.members ?? []).length > 0).map((t) => t.index), roadmap: list.triggers.find((t) => t.roadmap === id)?.index ?? null };
+  const here = list.triggers.filter((t) => triggerMembers(t, project.members ?? []).length > 0);
+  return { here: here.map((t) => t.index), anywhere: here.filter((t) => typeof t.forge === "string" && t.runKind !== "local" && typeof t.repository !== "string").map((t) => t.index), roadmap: list.triggers.find((t) => t.roadmap === id)?.index ?? null };
 }
 
 /** Where a repository's read stands, for the page: its own answer, or what became of the ask. */

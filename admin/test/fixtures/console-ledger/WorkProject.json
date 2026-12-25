@@ -1,7 +1,7 @@
 {
   "card": "WorkProject",
   "pr": 1363,
-  "words": "ff562025eb29ba71f36349eb700cbaae83b362d19d252bde292ec338f9f7b522",
+  "words": "bb67c154fbc257b31c34ed9d5238237bb62f87b2155c1ded838d55f18d447555",
   "elements": [
     {
       "el": "p-wp-goal",
@@ -276,7 +276,7 @@
       "reason": "a state the card does not draw: no number stands where none was read"
     },
     {
-      "el": "How work runs in api: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md, or that it declares none",
+      "el": "How work runs in api: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md, or that it declares none. One that names no repository stands on every project it may start work in, and a line says so",
       "kind": "readme",
       "status": "new",
       "panel": "p-wp-chains",
@@ -290,7 +290,8 @@
         "Fix api issues",
         "declares 3 steps",
         "declares no steps",
-        "updates Now and Next"
+        "updates Now and Next",
+        "so it stands here too"
       ]
     },
     {
@@ -341,7 +342,7 @@
       "reason": "waits for #1329: the panel draws a tile that names the issue"
     },
     {
-      "el": "Recent runs: the last ones, a council's and a roadmap's update among them; the Runs tab has all of them with the page's own filters",
+      "el": "Recent runs: the last ones, a council's and a roadmap's update among them, one that failed or was refused with its badge and why; the Runs tab has all of them with the page's own filters",
       "kind": "readme",
       "status": "new",
       "panel": "p-wp-runs",
@@ -353,7 +354,8 @@
       "shows": [
         "council, ",
         "roadmap, ",
-        "/projects/api/runs"
+        "/projects/api/runs",
+        "badge tone-failed"
       ]
     },
     {
@@ -422,7 +424,7 @@
       ]
     },
     {
-      "el": "Spend and Settings in short: what it paid against its share, its floor and weight; its members, what its runs load, its secrets, limits and automations",
+      "el": "Spend and Settings in short: what it paid against its share, what is held apart, its floor and weight; its members, what its runs load, its secrets, limits and automations",
       "kind": "readme",
       "status": "new",
       "panel": "p-wp-spend",
@@ -432,7 +434,8 @@
       ],
       "shows": [
         "$11.40 / $40.00",
-        "Its floor is $10.00 and its weight is 3"
+        "Its floor is $10.00 and its weight is 3",
+        "$1.00 more is held"
       ],
       "reason": "its members, loads, secrets, limits and automations stand in p-wp-settings"
     },
