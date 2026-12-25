@@ -22484,7 +22484,7 @@ project's council was asked about.
 for 400 days from its last change (`PLAN_CREDIT_TTL_MS`), and `plan-credit/` in the private store of the login's host, the journal, which has no end.
 
 ```json
-{ "v": 1, "id": "claude-main", "host": "mini1", "epoch": 1, "seq": 14, "at": 1800000000000,
+{ "v": 1, "id": "claude-main", "host": "mini1", "epoch": 1799539300, "seq": 14, "at": 1800000000000,
   "cycles": [{ "start": 1799539200000, "end": 1802217600000, "spent": 4250000, "late": null, "holds": { "<attempt>": 3000000 } }],
   "settled": ["9f86d081884c7d65"],
   "closed": { "why": "provider-closed", "at": 1800000000000, "end": 1802217600000, "counted": 4250000, "mark": null, "step": 0 } }
@@ -22494,15 +22494,16 @@ for 400 days from its last change (`PLAN_CREDIT_TTL_MS`), and `plan-credit/` in 
   its settlement. `closed` is null; `provider-closed` until `end`; `refused-for-now` until `end`, and then kept for its `step`,
   which of `REFUSED_FOR_MS` it was, until a run is accepted; `count-unknown` after a restore, below; or `key-refused` with `mark`, 16 hex of a hash of the login and
   the key, which tells another key from the one that was refused. No name, plan, account or key.
-- **A change**: the journal's lock, both copies read, the later taken (`epoch`, which a person's count raises, then `seq`; of the same step the
+- **A change**: the journal's lock, both copies read, the later taken (`epoch`, then `seq`; of the same step the
   higher of each amount), Valkey by a compare-and-set of the whole document, then the journal, on disk before anything goes on. A reserve
-  that could not be written down in both is taken back and starts nothing.
+  that could not be written down in both is taken back and starts nothing. Every count a person states, the first one too, gets an `epoch` of at least the seconds of that moment (`statedEpoch`), so a copy
+  that was lost then and comes back later never wins from it.
 - **Never less by itself.** One copy lost or restored older: the other counts and is written back. Both gone, a document of a newer
   release (`v`), one that is damaged, or one another host counts in: not known, and the credit is closed (`count-unknown`). Only the
   operations that set a credit up or set its count make a first document. A clock set back stays in the cycle of the last change.
   Both copies restored from one backup would be the count of that day, so `pi-dispatch restore` writes `closed` `count-unknown` into the journal as it goes back
   (`worker/src/plan-credit-restored.mjs`), where Valkey went back too or no readable journal is on this host: of the later of the two copies, with
-  `epoch` at least the seconds of now, which no older copy in Valkey can pass. Such a count is not known to any reader, and only a person's count takes the
+  an `epoch` as a person's count has, which no older copy in Valkey can pass. Such a count is not known to any reader, and only a person's count takes the
   word away: no setting, no refusal of the provider. Without Valkey going back the later of the backup's journal and the one here stays. A login of this
   host with a credit and a journal in neither gets one that says the same. A journal that cannot be written fails the restore. Residual: a backup put back by hand.
 - **Holds** are an attempt's own random id. Settling or releasing one a second time does nothing: `settled` has a mark of the last 256 that

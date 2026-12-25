@@ -41,6 +41,24 @@ function world({ host = "h", dir = join(fs.realpathSync(tempDir("credit-")), "pl
 	};
 }
 
+it("a count that a person states where both copies were lost stands when an older copy of either comes back", async () => {
+	for (const state of [(w) => w.counter.set(w.id, CREDIT, 18 * M), (w) => w.counter.setUp(w.id, CREDIT, { spent: 18 * M })]) {
+		const w = world();
+		await w.counter.setUp(w.id, CREDIT, { spent: 4 * M });
+		for (const hold of ["a", "b", "c"]) { await w.take(hold, 1); await w.counter.release(w.id, hold); }
+		const [valkey, journal] = [await redis.get(w.key), fs.readFileSync(w.file)];
+		await redis.del(w.key); fs.rmSync(w.file);
+		w.clock.at += 60_000;
+		await state(w);
+		await redis.set(w.key, valkey);
+		assert.equal((await w.seen()).spent, 18, "Valkey's comes back");
+		assert.equal((await w.take("d", 3)).ok, false);
+		await w.take("d", 1);
+		fs.writeFileSync(w.file, journal, { mode: 0o600 });
+		assert.deepEqual(await w.again().seen(), { spent: 18, reserved: 1, left: 1, closed: null }, "the journal comes back");
+	}
+});
+
 it("a credit is spent to its amount and not a micro-dollar further, and what a run did not use comes back", async () => {
 	const w = world();
 	assert.equal(await w.seen(), null, "nobody set it up");

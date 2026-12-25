@@ -3,8 +3,8 @@
  * as they were that day, and what was spent since is in neither: they would agree on too little. So the credit of such a login is closed
  * (`count-unknown`) until a person says what was spent (`pi-dispatch auth credit-count`).
  *
- * The word is written into the journal as it goes back, with an `epoch` above any that was counted up to: the seconds of now. A person's count
- * raises an epoch by one, so no older copy in Valkey can win from it. Two cases keep the count open: the journal that is here stays where Valkey did
+ * The word is written into the journal as it goes back, with an `epoch` as a count that a person states has
+ * (`statedEpoch`), so no older copy in Valkey can win from it. Two cases keep the count open: the journal that is here stays where Valkey did
  * not go back (the later of it and the backup's), and a login whose own journal is not touched keeps the higher count it has.
  *
  * Pure but for `creditsWithoutJournal`, which reads; backup.mjs writes.
@@ -12,7 +12,7 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { AUTH_ID_RE } from "./auth-store.mjs";
-import { PLAN_CREDIT_DIR, PLAN_CREDIT_VERSION, creditDocument, laterCopy } from "./plan-credit-counter.mjs";
+import { PLAN_CREDIT_DIR, PLAN_CREDIT_VERSION, creditDocument, laterCopy, statedEpoch } from "./plan-credit-counter.mjs";
 
 /** The login whose journal the backup entry is, or null. */
 export function creditJournalOf(entry) {
@@ -33,7 +33,7 @@ export function restoredJournal({ id, host, backupText, currentText, valkeyBack,
 	const base = laterCopy(currentText === null ? null : countIn(currentText, id), backupText === null ? null : countIn(backupText, id));
 	const at = Math.floor(now);
 	const count = !restoreCloses({ id, currentText, valkeyBack }) ? base : {
-		v: PLAN_CREDIT_VERSION, id, host: base?.host ?? host, epoch: Math.max((base?.epoch ?? 0) + 1, Math.floor(at / 1000)), seq: (base?.seq ?? 0) + 1, at: Math.max(base?.at ?? 0, at),
+		v: PLAN_CREDIT_VERSION, id, host: base?.host ?? host, epoch: statedEpoch(base, at), seq: (base?.seq ?? 0) + 1, at: Math.max(base?.at ?? 0, at),
 		cycles: base?.cycles ?? [], settled: base?.settled ?? [], closed: { why: "count-unknown", at, end: at, counted: 0, mark: null, step: 0 },
 	};
 	return JSON.stringify({ generation: count.seq, count, version: 1, id });

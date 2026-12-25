@@ -10,8 +10,8 @@
  * hold and what was settled since it began, too (`creditView`). `settled` marks the attempts that are over, so a second settlement of one
  * changes nothing.
  *
- * `seq` goes up by one with every change and `epoch` with every count a person sets, so of two copies the later one is known, whichever
- * was lost, restored from a backup or cut off between the two writes. A change goes: the file's lock, both copies read, the later one
+ * `seq` goes up by one with every change and every count a person states has a later `epoch`, the seconds of that moment, so of two copies the later one is
+ * known, whichever was lost, restored from a backup or cut off between the two writes. A change goes: the file's lock, both copies read, the later one
  * taken, Valkey by compare-and-set of the whole document, the journal (on disk before anything goes on). A reserve that could not be
  * journalled is taken back and starts nothing.
  *
@@ -85,6 +85,12 @@ export function laterCopy(a, b) {
 	}
 	return { ...a, at: Math.max(a.at, b.at), cycles, settled: [...new Set([...a.settled, ...b.settled])].slice(-SETTLED_KEPT), closed: a.closed ?? b.closed };
 }
+
+/**
+ * The `epoch` of a count that a person states at `at`: later than the one that is here, and than any copy that is not here now and comes back,
+ * which nobody could compare it with.
+ */
+export const statedEpoch = (doc, at) => Math.max((doc?.epoch ?? 0) + 1, Math.floor(at / 1000));
 
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 const overlaps = (one, two) => one.start < two.end && two.start < one.end;
@@ -209,13 +215,13 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 				if (["key-refused", "refused-for-now"].includes(next.closed?.why)) next.closed = null;
 				return { next, answer: { made: false } };
 			}
-			const next = { host, epoch: 0, closed: null, settled: [], cycles: [] };
+			const next = { host, epoch: statedEpoch(null, at), closed: null, settled: [], cycles: [] };
 			cycleIn(next, credit, at).spent = spent;
 			return { next, answer: { made: true } };
 		}),
 		/** A person says what was spent this cycle. What runs at work set aside stays, and a credit that the provider or a restored backup closed is open again. */
 		set: (id, credit, spent) => change(id, (doc, at) => {
-			const next = doc === null ? { host, epoch: 0, closed: null, settled: [], cycles: [] } : { ...copied(doc), host, epoch: doc.epoch + 1 };
+			const next = { ...(doc === null ? { closed: null, settled: [], cycles: [] } : copied(doc)), host, epoch: statedEpoch(doc, at) };
 			if (next.closed !== null && next.closed.why !== "key-refused") next.closed = null;
 			const cycle = creditCycle(credit, at);
 			for (const one of next.cycles) { one.late = null; if (overlaps(one, cycle)) one.spent = 0; }
