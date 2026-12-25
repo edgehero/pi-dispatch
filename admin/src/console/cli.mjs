@@ -949,8 +949,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     };
     // Whether outcomes are followed here is the worker's line in this `.env`, which Models' own form changes (issue #1361): read again
     // for each page, so the one after a Confirm says what now holds. A value this shell exports stands, as at start.
-    const outcomesEnv = () => {
-      if (shellEnv.PI_OUTCOMES !== undefined) return side.env;
+    const outcomesEnv = (env = shellEnv) => {
+      if (env.PI_OUTCOMES !== undefined) return side.env;
       try { return { ...side.env, PI_OUTCOMES: readHostEnv(["PI_OUTCOMES"]).env.PI_OUTCOMES }; } catch { return side.env; }
     };
     fleet = m.readModel.createFleetReader(side.paths, { dollarEnvFn: () => side.env, nowFn: now, countNeedsFn: m.pages.countNeeds, fs, readOnly: true, activeLimit: CONSOLE_ACTIVE_LIMIT, killSwitchPlanFn, ownQueueNamesFn, ...(m.sandboxData?.SANDBOX_READ_DEPS ?? {}), makeHostRequestsQueueFn: m.hostRequestsClient?.makeHostRequestsQueue ?? null, sandboxRetentionFn: m.sandboxVerdict?.sandboxRetentionOf ?? null, allowedModelsFn: () => m.readModel.workerAllowedModelsOf?.(readHostEnv) });
