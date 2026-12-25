@@ -16,6 +16,7 @@ import { props, tile, wfCard } from "./automation-page.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { RUN_ID_RE, changesOffered, plural } from "./common.mjs";
 import { hostHref, linkHost, list, note, operatorOf, said, tableOf } from "./fleet-parts.mjs";
+import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import { NETWORK_WORDS, ago, automationNamed, code, hostsText, listAt, listEditor, listNoChange, networkHref, networkOf, whyRefused } from "./network-parts.mjs";
 import { projectTag } from "./runs.mjs";
 
@@ -210,6 +211,7 @@ function proxyTile(name, { runtime, word }) {
 export function networkStates(view) {
   const title = "The machines";
   const machines = networkOf(view)?.machines;
+  if (!Array.isArray(machines) && view.role === "agent" && networkOf(view) !== null) return wfCard({ title, body: note(`Which machines record what their proxies refuse is ${LEFT_OUT_TEXT}.`) });
   if (!Array.isArray(machines)) return wfCard({ title, body: note("The machines could not be read, so which of them record what their proxies refuse is not known.") });
   if (machines.length === 0) return wfCard({ title, body: note("No machine runs now, so none refuses anything. What was refused before is kept for 7 days.") });
   const tiles = machines.flatMap((m) => {

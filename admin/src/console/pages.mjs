@@ -1668,7 +1668,8 @@ export const PAGE_READS = Object.freeze({
   "resident-new": ["snapshot"],
   host: ["snapshot", "waiting", "hostCapacity", "workTitles"],
   "host-settings": ["snapshot"],
-  "host-retire": ["snapshot"],
+  // The waiting read too: jobs in line for a machine that is gone are what is left of it (`noRow`, machine-parts.mjs).
+  "host-retire": ["snapshot", "waiting"],
   "host-add": ["snapshot"],
   upgrade: ["snapshot"],
   venues: ["snapshot"],

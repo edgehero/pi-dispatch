@@ -1,7 +1,7 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { SUBSCRIPTION_ADAPTERS, subscriptionAuthView } from "../../subscription-auth-view.mjs";
-import { providerPlanOrKey } from "../../pool-cost-words.mjs";
+import { PLAN_MAY_BE_MISSING, providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
@@ -129,6 +129,7 @@ export const SUBSCRIPTION_UNREAD_TEXT = "The hosts' published subscription statu
 function empty(view) {
   if (view.state === "ready" && !view.partial) return html`<p>${view.silent ? "No machine reports a subscription connection." : "No subscription connection is configured."}</p>`;
   if (view.unread === true) return html`<p>${ui.badge("idle", SUBSCRIPTION_UNREAD_TITLE)}</p><p class="sa-note">${SUBSCRIPTION_UNREAD_TEXT}</p>`;
+  if (view.state === "ready") return html`<p>${ui.badge("idle", "Not read whole")}</p><p class="sa-note">${PLAN_MAY_BE_MISSING}</p>`;
   return html`<p>${ui.badge("idle", "Subscription status not published")}</p><p class="sa-note">No credential or quota inference can be made from missing host observations.</p>`;
 }
 

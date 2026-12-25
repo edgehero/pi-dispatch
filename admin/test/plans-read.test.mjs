@@ -86,9 +86,13 @@ test("a status that was damaged or cut may hide a plan, which is said beside wha
     assert.deepEqual([holds(pages, UNREAD), holds(pages, MISSING), holds(pages, "Partial subscription observations")], [[], ["spend", "models"], ["connections"]], what);
     if (what !== "its owner did not say") assert.deepEqual(holds(pages, "41%"), ["spend", "models"], what);
   }
-  const alone = await pagesOver(await statusOf({ build3: "{" }));
-  assert.deepEqual(holds(alone, MISSING), ["spend", "models"]);
+  const damaged = await statusOf({ build3: "{" });
+  const alone = await pagesOver(damaged);
+  assert.deepEqual(holds(alone, MISSING), ["spend", "models", "connections"]);
   assert.doesNotMatch(alone.spend, /No plan is signed in|No machine says/);
+  const edit = wordsOf(await drawModels("models-edit", { change: (m) => { m.subscriptionAuth = subscriptionAuthView(damaged, { now: NOW }); } }));
+  assert.match(edit, /What a machine says of its plans was not read whole, so one may be missing here/);
+  for (const page of [edit, alone.connections]) assert.doesNotMatch(page, /status not published/);
   assert.match(alone.settings, /Subscriptions it owns none that it reports/, "another machine's damaged status says nothing of this one's");
   assert.match((await pagesOver(await statusOf({ mini1: "{" }))).settings, /Subscriptions it owns not known: what it says of them was not read/);
 });

@@ -9,6 +9,8 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { waitingLine } from "../src/console/actions.mjs";
 import { hrefOf } from "../src/console/addresses.mjs";
 import { systemLine } from "../src/console/panels/system.mjs";
+import { loadPageData } from "../src/console/pages.mjs";
+import { timelineModel } from "../src/console/timeline.mjs";
 import { timelineSeed } from "../src/console/timeline-data.mjs";
 import { explainWait, partsText, waitActionsOf, waitForAgent, waitNeedsPerson } from "../src/console/wait-words.mjs";
 import { goneHostOf, withGoneHosts } from "../src/read-model.mjs";
@@ -85,6 +87,20 @@ test("Home, the board, a run's own page, System, the timeline and what an agent 
   assert.match(wordsOf(await drawTasks({ snapshot: dated })), /For a machine that is gone/, "and never that it starts at its date");
   const [item] = timelineSeed({ now: 1_000, start: 0, runs: [], active: [], hostJobs: [], waiting: [left], parked: [] });
   assert.equal(item.word, "for a machine that is gone");
+  // The pill has room for one word at 24 hours, and that word is no slot.
+  for (const zoom of ["1h", "3h", "24h"]) {
+    const drawn = timelineModel({ now: 1_000, zoom, waiting: [left] }).rows.flatMap((r) => r.lines ?? r.lanes ?? r.items ?? []).flat(3).find((i) => i.jobId === "gh-left");
+    assert.match(drawn.label.sub, /^(?:its machine is gone|gone)$/, zoom);
+  }
   const read = waitingForAgent(agentReadProjection(snap).waiting, { role: "agent" });
   assert.deepEqual([read.jobs[0].says, read.inLine.byBucket], [SAID, [{ bucket: "gone-host", words: "For a machine that is gone", count: 1 }]]);
+});
+
+test("the page that retires such a machine knows it too: it asks for the line, and says it is gone and not that there is none of that name", async () => {
+  const asked = [];
+  await loadPageData("host-retire", { name: "mini4" }, { now: () => 1_000, fleet: { snapshot: async (opts) => { asked.push(opts); return {}; }, parkedCount: async () => 0 } }, { role: "operator" });
+  assert.deepEqual(asked.map((o) => o?.waiting), [true]);
+  const words = wordsOf(await drawFleetPage("host-retire", { name: "mini4", snap: GONE_SNAPSHOT(), changes: { leaving: { live: false, bound: [] } } }));
+  assert.match(words, /It is gone\. No row, so it stopped beating/);
+  assert.doesNotMatch(words, /No machine of that name/);
 });

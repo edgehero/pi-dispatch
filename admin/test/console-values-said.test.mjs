@@ -52,6 +52,10 @@ test("Fleet, Venues and Spend say what an agent's copy lacks", async () => {
   assert.match(full, /Starts no new job: its disk is nearly full\. Jobs start again/);
   assert.match(full, /openshell: engine not in an agent's read/);
   assert.doesNotMatch(full, /its venue has no shell to open/);
+  const network = wordsOf(await drawnAs("agent", NETWORK_DRAW["network-refused.operator"]));
+  assert.match(network, /Which machines record what their proxies refuse is not in an agent's read\./);
+  assert.doesNotMatch(network, /could not be read/);
+  assert.match(wordsOf(await drawnAs("agent", NETWORK_DRAW["network-failed.operator"])), /The machines could not be read/);
   const venues = wordsOf(await drawnAs("agent", FLEET_DRAW["venues-gateway-local.operator"]));
   assert.match(venues, /build3 not in an agent's read/);
   assert.doesNotMatch(venues, /asks? for nothing|none published/);
