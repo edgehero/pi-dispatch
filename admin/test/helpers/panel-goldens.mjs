@@ -2367,6 +2367,7 @@ const DRAW = {
   "overview-week-merged.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend") }),
   "overview-week-merged-part.viewer": async () => overviewLive(overviewSnapshot(), { session: VIEWER, insights: () => fleetPayload("spend", { delivered: missedDelivered() }) }),
   "overview-week-merged-early.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend", { delivered: missedDelivered(5.5) }) }),
+  "overview-week-not-started.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend", { delivered: { state: "not-started" } }) }),
   "overview-week-not-followed.viewer": async () => overviewLive(overviewSnapshot(), { session: VIEWER, insights: () => fleetPayload("spend", { delivered: { state: "off", followedHere: false } }) }),
   "overview-week-unread.operator": async () => overviewLive(overviewSnapshot(), { insights: new Error("ECONNREFUSED") }),
   "overview-week-today.operator": async () => overviewLive(overviewSnapshot(), { query: "week=today" }),

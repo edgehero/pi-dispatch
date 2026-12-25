@@ -511,7 +511,8 @@ export const homeWeek = homePanel(HOME_WORDS.weekTitle, (s, view) => {
     : mergedAll === 0 && mergedFloor ? html`<span><b>-</b> merged, not known</span>`
     : html`<span><b>${least(mergedFloor)}${count(mergedAll)}</b> merged</span>${mergedAll === 0 ? null : passed === 0 && (mergedFloor || seen.some((k) => k.passUnknown > 0)) ? html`<span><b>-</b> on pi's first push, not known</span>` : html`<span><b>${least(mergedFloor || seen.some((k) => k.passUnknown > 0))}${count(passed)}</b> on pi's first push</span>`}`;
   // Why there is no bar at all, or what the bars miss, as Spend says it.
-  const mergedNote = m === null ? null : m.state !== "ready" ? html`<p class="wf-sys__l">${(OUTCOME_STATES[m.state] ?? OUTCOME_STATES.unavailable)[2]}</p>` : deliveredNote({ ...m, followedFromMs: m.followedFromMs ?? null });
+  const [, whyTitle, whyText] = OUTCOME_STATES[m?.state] ?? OUTCOME_STATES.unavailable;
+  const mergedNote = m === null ? null : m.state !== "ready" ? html`<p class="wf-sys__l"><b>${whyTitle}.</b> ${whyText}</p>` : deliveredNote({ ...m, followedFromMs: m.followedFromMs ?? null });
   return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}<p class="wk__tot">${mergedSaid}${known.length === 0 ? html`<span><b>-</b> spent, not known</span>` : html`<span><b>${floor ? "at least " : about ? "about " : ""}${moneyHtml(total, { spent: true })}</b> spent</span>`}</p>${homePlansLine(s, view, weekNotional > 0 ? weekNotional : null)}<svg class="wk-chart" viewBox="0 0 336 ${top + 42}" role="img" aria-label="${label}">${cells}</svg>${read.partial === true ? html`<p class="wf-sys__l">${HOME_WORDS.weekPartial}</p>` : null}${mergedNote}${weekNote(view, drawsBars)}` });
 });
 
