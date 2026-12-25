@@ -302,7 +302,7 @@ test("the words of a failed read and the sentences that are never the pill's are
     "Part of the history or of the groups could not be read, so each count is at least the number shown\\.",
     "\\b[Tt]he worker could not read (?:how much of its subscription's plan is used|its plan's usage)\\b|\\bon a subscription whose usage the worker could not read\\b",
   ]);
-  assert.equal(NOT_THE_PILLS.length, 24);
+  assert.equal(NOT_THE_PILLS.length, 25);
   for (const [sentence, why] of NOT_THE_PILLS) assert.ok(sentence.global && typeof why === "string" && why.length > 20, `${sentence.source}: every entry says why`);
   // Each phrase is seen where a page says it, and a sentence on the second list is not.
   assert.equal(saysUnread("Held jobs 2 cron schedules; held jobs unreadable"), true);
