@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { deliveredIn } from "../src/spend-data.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { loadPageData, pagePanels, parsePageQuery } from "../src/console/pages.mjs";
-import { outcomeMisses, outcomeNumbers } from "../src/console/panels/outcome-parts.mjs";
+import { countText, outcomeMisses, outcomeNumbers } from "../src/console/panels/outcome-parts.mjs";
 import { homeWeek } from "../src/console/panels/home.mjs";
 import { spendTop } from "../src/console/panels/spend.mjs";
 import { fleetDelivered, fleetPayload, fleetRecords } from "./helpers/spend-fleet.mjs";
@@ -211,6 +211,18 @@ test("#1308 Spend's Merged opens Outcomes over its own days and project, and is 
   const merged = (doc) => /href="(\/runs\/outcomes[^"]*)"/.exec(panel(doc, "p-ws-tiles") || String(doc))?.[1].replaceAll("&amp;", "&") ?? null;
   const link = merged(await drawPanelState("spend-populated.operator"));
   assert.ok(parsePageQuery("outcomes", new URLSearchParams(link.split("?")[1])).query.days, link);
+});
+
+test("#1308 an automation's page and one project's Runs say that they may miss a run whose own record is gone", async () => {
+  const world = outcomeWorld(), lost = world.records.find((r) => r.project === "web").jobId;
+  const gone = { ...world, records: world.records.filter((r) => r.jobId !== lost) };
+  for (const [over, merged] of [[world, /^\d+/], [gone, /^≥\d+/]]) {
+    // Another automation's run, as the test knows it; the page cannot.
+    assert.match(rowOf(panel(await drawAutomation({ outcomes: outcomesOver(over) }), "p-wa1-delivered"), "Merged"), merged);
+    const { query } = parsePageQuery("runs", new URLSearchParams({ project: "docs" }));
+    const data = await loadPageData("runs", query, { fleet: { snapshot: async () => null }, now: () => NOW, outcomes: outcomesOver(over) }, { role: "viewer" });
+    assert.match(countText(data.delivered.totals.merged, data.delivered.short), merged);
+  }
 });
 
 test("#1308 a run whose own record is gone is said beside the merges it may be of, on Spend and on Home's week", async () => {
