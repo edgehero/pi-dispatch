@@ -1125,12 +1125,15 @@ For an operator, from a machine's Settings, and from the page of a machine that 
 - **Retire** and **Rename** each have a preview, which the machine's own worker answers. The buttons stay while something is bound, because the page
   is some seconds old and the worker looks again; the preview then refuses and names what holds it. They are gone on the machine that holds
   Valkey, while an upgrade of the fleet is open, and while a rename or a retirement runs there.
-- **How it is now** says whether it is live, late, gone or retired. A machine without a beat for 90 seconds is retired by the console itself, without its worker.
+- **When its workspaces go** names each finished run whose workspace is still kept there with its time, and when the last one goes. No button removes one; how to have them go
+  sooner is [here](multi-host.md#rename-or-retire-a-machine).
+- **How it is now** says whether it is live, late, gone, retired or goes by another name now. While it is renamed or retired it has no beat for a moment, and the page says so. A
+  machine without a beat for 90 seconds is retired by the console itself, without its worker.
 
 #### Add a machine
 
 For an operator, from Fleet's head. The four steps are in [multi-host.md](multi-host.md#add-a-machine). Valkey's address is a button only in a console on
-Valkey's own machine that was started with `--host-setup`; elsewhere the page says where to go. The step to type shows no password. A machine that is here
+Valkey's own machine that was started with `--host-setup`; elsewhere the page says where to go. The step to type has Valkey's address as this console reads it, with its user name where it has one, and shows no password. A machine that is here
 gets its labels on its Settings.
 
 #### Upgrade the fleet

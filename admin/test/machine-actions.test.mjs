@@ -140,7 +140,16 @@ test("a live machine is not retired while this console's own triggers file sends
   w.asked.length = 0;
   assert.match((await act("host-retire").apply({ payload: out.payload }, w.ctx)).invalid, /nightly/);
   assert.deepEqual(w.asked, [], "one that came after the preview: that machine is not asked");
-  assert.equal((await act("host-rename").preview(BODIES["host-rename"], w.ctx)).refusal, undefined, "a rename leaves the automations to a person, and says so");
+  // A rename leaves them to a person, and names those of this console's own file, which that machine cannot see.
+  const renamed = async () => { const got = await act("host-rename").preview(BODIES["host-rename"], w.ctx); assert.ok(got.summary, got.refusal); return got.summary.join("\n"); };
+  assert.match(await renamed(), /\n1 automation in its triggers file names mini1\.[^\n]*\nIn the triggers file of this console's own machine, nightly names mini1\. This does not change that file either: give it the new name afterwards, or its jobs wait for a machine that is not there\./);
+  names = null;
+  assert.match(await renamed(), /The triggers file of this console's own machine could not be read, so whether it names mini1 is not known\./);
+  names = [];
+  assert.doesNotMatch(await renamed(), /this console's own machine/);
+  names = ["nightly"];
+  const own = { ...w.ctx, a: { ...w.ctx.a, hostRequests: { ...w.ctx.a.hostRequests, self: () => "mini1" } } };
+  assert.doesNotMatch((await act("host-rename").preview(BODIES["host-rename"], own)).summary.join("\n"), /this console's own machine/, "on that machine itself it is the file its worker counted");
 });
 
 // ---- The fleet upgrade's buttons ------------------------------------------------------------------------------------------------

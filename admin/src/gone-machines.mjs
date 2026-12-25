@@ -10,7 +10,17 @@ import { makeQuestionStore, openQuestions } from "@edgehero/pi-dispatch/question
 import { consoleQueueConnection, makeQueue } from "@edgehero/pi-dispatch/queue";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 
-export function makeGoneMachines({ redis, url, triggersPath = null, fs = nodeFs, now = Date.now, open = (name) => makeQueue(consoleQueueConnection(url), { name, metaWrite: false }) }) {
+/**
+ * Whether `host` holds the Valkey this console reads, by where that is (`valkeyAtOf`): `"holds"`, `"not"`, or the address where that
+ * cannot be told from here. A gone machine has no row, and no row says it either, so only a console on Valkey's own machine knows.
+ */
+export function valkeyHolder(at, host) {
+  if (at.unread !== true && at.here === true && at.self !== null) return at.self === host ? "holds" : "not";
+  return at.unread === true ? "an address this console could not read" : `${at.host}:${at.port}`;
+}
+
+/** `valkeyAt()` is `valkeyAtOf`'s answer (`console/fleet-changes-read.mjs`). */
+export function makeGoneMachines({ redis, url, triggersPath = null, fs = nodeFs, now = Date.now, valkeyAt = () => ({ unread: true }), open = (name) => makeQueue(consoleQueueConnection(url), { name, metaWrite: false }) }) {
   // As this console's own triggers file has them: the gone machine's copy is on that machine.
   const automations = async (host) => {
     if (triggersPath === null) return [];
@@ -24,13 +34,20 @@ export function makeGoneMachines({ redis, url, triggersPath = null, fs = nodeFs,
     reads: { open: deps.open, questions: deps.questions, tasks: deps.tasks },
     /** The automations of this console's own triggers file that name `host`: a live machine that leaves cannot see that file. Throws where it does not read. */
     automations,
-    /** What is left of it: `{ facts }`, `{ refused, facts }` where it may not be retired as asked, or `{ unknown }` where nothing goes by that name. */
+    /**
+     * What is left of it: `{ facts }`, `{ refused, facts }` where it may not be retired as asked, or `{ unknown }` where nothing goes by that
+     * name. `valkeyMaybe` is Valkey's address where this console cannot tell whether that machine holds it.
+     */
     async facts(host, jobs) {
       if (!(await nameKnown(redis, host, { open }))) return { unknown: true };
       const facts = await goneFacts(redis, host, deps);
-      const refused = goneRefusal(facts, jobs);
-      return refused === null ? { facts } : { refused, facts };
+      const holder = valkeyHolder(valkeyAt(), host);
+      const refused = !facts.live && holder === "holds" ? "holds-valkey" : goneRefusal(facts, jobs);
+      return { ...(refused === null ? {} : { refused }), facts, ...(["holds", "not"].includes(holder) ? {} : { valkeyMaybe: holder }) };
     },
-    retire: ({ host, jobs, by }) => retireGone({ redis, host, jobs, by, ...deps, now }),
+    async retire({ host, jobs, by }) {
+      if (valkeyHolder(valkeyAt(), host) === "holds") return { state: "refused", reason: "holds-valkey" };
+      return retireGone({ redis, host, jobs, by, ...deps, now });
+    },
   };
 }

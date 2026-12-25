@@ -106,6 +106,20 @@ test("leaving: unread is never free, for each part that did not read", async () 
   assert.equal(asked, 2);
 });
 
+test("leaving: how long a machine that is changing is without a row, by this console's looks, and from anew once it reports", async () => {
+  let now = AT, up = false;
+  const redis = mapRedis({ [hostChangingKey("m1")]: "retire" });
+  const reads = makeFleetChangeReads({ redis, now: () => now, gone: { facts: async () => ({ facts: { live: up, bound: [], failed: 0, cut: 0, upgrading: false } }), reads: {}, automations: async () => [] } });
+  const away = async () => (await reads.leaving("m1")).awayMs;
+  assert.equal(await away(), 0);
+  now += 95_000;
+  assert.equal(await away(), 95_000);
+  redis.kept.delete(hostChangingKey("m1"));
+  assert.equal(await away(), undefined);
+  redis.kept.set(hostChangingKey("m1"), "retire");
+  assert.equal(await away(), 0);
+});
+
 test("upgrade: the record with what is left once it is over, a refused run that ran again not among them", async () => {
   const record = { ...newFleetUpgrade({ to: "5.9.0", by: "ann", at: 1_000, pausedBefore: [], machines: [{ name: "m1", from: "5.8.1" }] }) };
   const service = (over = {}) => ({ version: "5.9.0", consoleManaged: () => true, read: async () => ({ record }), skewed: async (...at) => { service.at = at; return { runs: [{ jobId: "a" }, { jobId: "b" }], short: true }; }, reruns: async () => ({ a: "a.r1" }), ...over });
@@ -140,6 +154,34 @@ test("over a real Valkey: a name nobody has is unknown, and a retirement is foun
   assert.deepEqual(await reads.leaving("pd-fc-nobody"), { unknown: true, changing: null });
 });
 
+test("over a real Valkey: Valkey's own machine is not retired as gone where this console knows it, another is, and where it cannot tell it says so", { skip }, async () => {
+  const names = ["pd-fc-holder", "pd-fc-other"];
+  const keys = names.flatMap((n) => [hostChangingKey(n), hostRetiredKey(n)]);
+  const queues = names.map((n) => makeQueue(consoleQueueConnection(live), { name: hostQueueName(n), metaWrite: false }));
+  const clear = async () => { await client.del(...keys); for (const q of queues) await q.obliterate({ force: true }); };
+  const at = (over) => makeGoneMachines({ redis: client, url: live, valkeyAt: () => valkeyAt({ self: names[0], ...over }) });
+  const action = MACHINE_ACTIONS.find((a) => a.name === "host-retire-gone");
+  const ctx = (goneMachines) => ({ session: { name: "ann" }, now: () => Date.now(), a: { goneMachines } });
+  try {
+    await clear();
+    // Cut short while it retired: the mark stands, its queue is paused, and it does not report.
+    for (const [i, n] of names.entries()) { await queues[i].pause(); await client.set(hostChangingKey(n), "retire"); }
+    const here = at({});
+    const refused = await action.preview({ host: names[0] }, ctx(here));
+    assert.equal(refused.refusal, `${names[0]} holds the Valkey every machine reads, so it is not retired from here. Nothing was changed.`);
+    assert.deepEqual(await here.retire({ host: names[0], jobs: "none", by: "ann" }), { state: "refused", reason: "holds-valkey" });
+    for (const [over, address] of [[{ local: false, here: false, host: "10.0.0.5", port: 6380 }, "10.0.0.5:6380"], [{ unread: true }, "an address this console could not read"]]) {
+      const maybe = await action.preview({ host: names[0] }, ctx(at(over)));
+      assert.ok(maybe.summary.includes(`Whether ${names[0]} holds the Valkey every machine reads cannot be told from here. Valkey answers at ${address}: if that is ${names[0]}, do not do this. That machine is on then, and only its worker does not report: start that instead.`), maybe.refusal);
+    }
+    const seen = await action.preview({ host: names[1] }, ctx(here));
+    assert.doesNotMatch(seen.summary.join("\n"), /holds the Valkey/);
+    assert.deepEqual(await action.apply({ payload: seen.payload }, ctx(here)), { ok: true, state: "applied", host: names[1] });
+    assert.equal(await client.get(hostChangingKey(names[1])), null, "what was cut short is over");
+    assert.equal(JSON.parse(await client.get(hostRetiredKey(names[1]))).from, "console");
+  } finally { await clear(); for (const q of queues) await q.close(); }
+});
+
 // ---- the pages ------------------------------------------------------------------------------------------------------------------
 
 const drawn = async (state) => { const page = await FLEET_DRAW[state](); return page.slice(page.indexOf("<main"), page.indexOf("</main>")); };
@@ -170,6 +212,48 @@ const retirePage = async ({ row = {}, leaving = {}, name = "m1", hosts, retiredA
 };
 const flat = (html) => plain(html.replace(/<\/(?:td|th|li|p|h2|h3|div|tr)>/g, " ")).replaceAll("&#39;", "'").replace(/\s+/g, " ");
 const HOUR = 3_600_000;
+
+test("Retire: each finished run's workspace stands with its run and its time, the last one too, and the way to have them go sooner", async () => {
+  const sandboxes = [{ id: "gh-late", v: "local", until: AT + 6 * HOUR, pin: false }, { id: "gh-pin", v: "local", until: AT + 72 * HOUR, pin: true }, { id: "gh-over", v: "local", until: AT - HOUR, pin: false }, { id: "sb-1", v: "local", until: AT + HOUR, pin: false, prepared: true }, { id: "sha256:0123456789abcdef", v: "local", until: null, pin: false }];
+  const html = await retirePage({ row: { sandboxes: sandboxes.slice(0, 4), sandboxesMore: 2 } });
+  const text = flat(html);
+  assert.match(text, new RegExp(`6 finished runs' workspaces are kept on it gh-late, gh-pin, gh-over, sb-1 and 2 more each goes at its own time, which stands below`));
+  assert.ok(text.includes(`Run Kept until gh-over its time was over ${clock(AT - HOUR)} sb-1, prepared by hand ${clock(AT + HOUR)} gh-late ${clock(AT + 6 * HOUR)} gh-pin pinned until ${clock(AT + 72 * HOUR)}`), text);
+  assert.ok(text.includes(`The last of those listed: ${clock(AT + 72 * HOUR)}. Its worker then removes it in its next sweep, once a day as shipped, or when it starts.`), text);
+  assert.match(text, /2 older ones not listed here\. On that machine, pi-dispatch sandbox --list shows them\./);
+  assert.match(html, /href="\/fleet\/host\/settings\?name=m1#p-whs-folders"/);
+  assert.match(text, /The pinned ones stay until their time, and one that is open in a terminal until it is closed\. That restart also closes a sandbox that waits for an answer\./);
+  // Neither the page nor a refusal sends a person to Sandboxes, which ends none.
+  assert.doesNotMatch(html.slice(html.indexOf("p-whr-bound"), html.indexOf("p-whr-gone")), /href="\/sandboxes"/);
+  assert.doesNotMatch(BOUND_WORDS.sandbox.join(" "), /end it|Sandboxes/);
+  const unknown = flat(await retirePage({ row: { sandboxes } }));
+  assert.match(unknown, /a run whose id is not published its time is not published/);
+  assert.doesNotMatch(unknown, /The last of/);
+  assert.doesNotMatch(flat(await retirePage()), /When its workspaces go/);
+});
+
+test("Retire: an automation that names the machine holds its retirement and never its rename", async () => {
+  const cards = (html) => { const text = flat(html); const i = text.indexOf("Rename m1"); return [text.slice(0, i), text.slice(i)]; };
+  const [retire, rename] = cards(await retirePage({ leaving: { automations: ["nightly"] } }));
+  assert.match(retire, /a rename starts without it/);
+  assert.match(retire, /The preview is refused until/);
+  assert.doesNotMatch(rename, /The preview is refused until/);
+  assert.match(cards(await retirePage({ leaving: { automations: ["nightly"], bound: [{ what: "question", count: 1, names: ["q"] }] } }))[1], /The preview is refused until/);
+});
+
+test("Retire: while a machine is renamed or leaves it is changing and never gone, and 90 seconds without it there is a way on", async () => {
+  for (const [changing, live, away] of [["rename", /It is live, and is being renamed\./, /Its worker starts again under its new name\./], ["retire", /It is live, and is leaving the fleet\./, /Its worker has stopped, and what is left of it is taken down\./]]) {
+    assert.match(flat(await retirePage({ leaving: { changing } })), live, changing);
+    const short = await retirePage({ hosts: [], leaving: { live: false, cut: [], changing, awayMs: 89_000 } });
+    assert.match(flat(short), away, changing);
+    assert.doesNotMatch(flat(short), /It is gone|leave it: it comes back|did not come back|did not finish/, changing);
+    assert.deepEqual(actions(short).filter((a) => a.startsWith("host-re")), [], changing);
+    const long = await retirePage({ hosts: [], leaving: { live: false, cut: [], changing, awayMs: 90_000 } });
+    assert.match(flat(long), changing === "rename" ? /It was being renamed and did not come back\./ : /It was leaving the fleet and did not finish\./);
+    assert.doesNotMatch(flat(long), /leave it: it comes back|is being renamed now|is leaving the fleet now/, changing);
+    assert.deepEqual(actions(long).filter((a) => a.startsWith("host-re")), ["host-retire-gone"], changing);
+  }
+});
 
 test("Add: joined is said of a row this read answered, and never of one it did not reach", async () => {
   const at = async (queue, row = {}) => {

@@ -247,7 +247,7 @@ the next time Valkey is started, it listens on 127.0.0.1 alone, and `pi-dispatch
 You find it on Add a machine, and on that machine's [Settings](console.md#a-machines-settings), under Valkey's address.
 
 Whoever reaches that address with the password can read every job, start jobs that cost money and change the fleet, and nothing on the way is
-encrypted. Use a network you trust, or a VPN. Give the machine a fixed address: Valkey does not start on one that is gone. A Valkey that docker
+encrypted: this Valkey speaks no TLS. One of your own at a `rediss://` or `valkeys://` address does. Use a network you trust, or a VPN. Give the machine a fixed address: Valkey does not start on one that is gone. A Valkey that docker
 compose runs is not changed from here: change its `ports` line.
 
 If the change is cut short (a power cut, a killed console), the console's next start on that machine finishes it, or puts the old address back. So does
@@ -257,24 +257,30 @@ If the change is cut short (a power cut, a killed console), the console's next s
 pi-dispatch setup-host --finish
 ```
 
-On the other machine, set `VALKEY_URL=redis://<address>:6379` and the same `VALKEY_PASSWORD` ([Add a machine](#add-a-machine)).
+On the other machine, set `VALKEY_URL=redis://<address>:6379` (the port Valkey listens on, where yours is another) and the same `VALKEY_PASSWORD` ([Add a machine](#add-a-machine)).
 
 ## Rename or retire a machine
 
 Both are asked in the console and done by the machine's own worker (issue #1361). Only a signed-in person can ask. Both are refused on the
 machine that holds Valkey, and while something still belongs to the machine: a job in line or a lost job that waits for it, an
-always-on automation, a kept sandbox, a run that can recover, a signed-in plan, an MCP server whose `signIn` in `mcp.json` names it
+always-on automation, a finished run's workspace that is still kept, a run that can recover, a signed-in plan, an MCP server whose `signIn` in `mcp.json` names it
 (the sign-in belongs to the name, so give the entry another machine and sign in there), or a question or approval that waits there. The
 refusal names each with what settles it. A job in line that only this machine may run (a local event's, one whose venue, labels or secrets no other
 live machine has) is named too: cancel it, or change what it asks for. Neither starts while a fleet upgrade is open.
 Both stand on one page of the machine, **Rename or retire it** on its [Settings](console.md#a-machines-settings). It lists what is still bound to the
 machine and where each is settled ([the page](console.md#retire-or-rename-a-machine)).
 
+**A finished run's workspace holds its machine until it goes**, 24 hours after the run as shipped, so a busy machine always has some. The page names each with its
+time. To have them go sooner, lower `PI_SANDBOX_RETENTION_HOURS` in that machine's [Settings](console.md#a-machines-settings) and restart its worker: as it starts it
+removes all that are past the new hours, runs that ended before included, and with 0 every one. A [pinned one](sandbox.md#keeping-one-longer) stays until its pin is over, and one that is open in a
+terminal until it is closed. The restart closes a sandbox that waits for an answer: its question stays open, and holds the machine until it is answered.
+
 **A rename** writes the new name into the machine's `.env`, restarts its worker, and moves its queue, with its pause, to the new name. The name must be free: where
 another machine turns out to have it when the worker first starts, the old name is put back and the worker goes on under that. After that first start the
 rename only goes forward. If the machine loses its power then, Valkey may hold its old connection for some minutes, and the worker takes no job until that is gone.
 `pi-dispatch doctor` says what it waits for and which command ends it.
-Automations that name the machine in a triggers file are counted in the preview and not changed: give them the new name yourself. Runs it
+Automations that name the machine in its own triggers file, or in that of the console's own machine, are said in the preview and not changed: give them the new name yourself. For
+30 days the page of the old name says which name the machine has now. Runs it
 did before keep the old name, and the files they kept can then only be opened on that machine. A backup made before counts as another
 machine's: restoring it leaves the seal key and the list of images out.
 
@@ -297,7 +303,8 @@ pi-dispatch machine finish
 
 **A machine that is gone** cannot be asked. Once its worker has not reported for 90 seconds, the console retires its name without it, from **Retire it** on its page. The runs
 it had begun are given up and named: look at what they did before you start them again. Do not do this for a machine that is only
-switched off, since it comes back under its old name. If it reports again while you do it, it stops there and keeps its queue.
+switched off, since it comes back under its old name. If it reports again while you do it, it stops there and keeps its queue. A console on Valkey's own machine refuses
+this for that machine. A console elsewhere cannot know which machine holds Valkey, so its preview gives Valkey's address: do not go on if that is the machine.
 
 ## Two bounds that used to multiply
 
