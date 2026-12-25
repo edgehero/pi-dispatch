@@ -115,6 +115,12 @@ test("the last requests: every operation has words, a preview that was answered 
   for (const words of [/Restart the worker ?done now, by ops/, /Run doctor, the preview ?no answer, sent .* Is the worker running\?/, /Rename it ?sent .*, its worker has it/, /Clean up its disk ?sent .*, not taken yet/, /Take it out of the fleet ?refused .*, asked by ops: /, /Pull the job image ?how it ended is not known/]) assert.match(got.text, words);
   assert.doesNotMatch(got.text, /Upgrade/, "a preview that was answered changed nothing");
   assert.doesNotMatch(got.text, /plan-stale/, "a reason is said in words");
+  // What its runs spent is a look: asked by a console, never drawn as a preview, and each no it has reads as words.
+  const spent = async (over) => (await card("p-whs-requests", { machine: { self: "build3", requests: { more: false, rows: [row({ op: "counted-dollars", phase: "plan", by: "console", endedAt: null, ...over })] } } })).text;
+  assert.match(await spent({ state: "no-answer" }), /What its runs spent ?no answer, sent .* by console/);
+  for (const reason of ["logs-unreadable", "unavailable", "unsupported"]) assert.doesNotMatch(await spent({ phase: "apply", state: "refused", reason, endedAt: NOW }), new RegExp(reason));
+  assert.match(await spent({ phase: "apply", state: "refused", reason: "logs-unreadable", endedAt: NOW }), /could not read its run records/);
+  assert.match(await spent({ phase: "apply", state: "refused", reason: "unavailable", endedAt: NOW }), /could not add up what its runs spent just now/);
   assert.match(got.text, /a-later-release ?nothing to change/);
   assert.match((await card("p-whs-requests", { machine: { self: "build3", requests: { rows: [], more: false } } })).text, /No change was asked of it lately\./);
   assert.match((await card("p-whs-requests", { machine: { self: "build3", down: true } })).text, /Not known: the last requests could not be read\./);

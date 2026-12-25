@@ -102,6 +102,8 @@ export function machineReasonWords(reason, { host = "the machine", version = nul
     if (op === "image-pull" && reason === "unsupported") return older;
     return older;
   }
+  if (op === "counted-dollars" && reason === "logs-unreadable") return `${host}'s worker could not read its run records just now. Nothing was changed.`;
+  if (op === "counted-dollars" && reason === "unavailable") return `${host}'s worker could not add up what its runs spent just now. Nothing was changed; try again.`;
   if (op === "image-pull" && reason === "images-unread") return `The image is on ${host}, but it could not be put on the list of images that may be cleaned up later, so jobs still use the old one. Pull it again.`;
   if (op === "image-pull" && reason === "not-newer") return `That release is older than ${host}'s own, so its image is not pulled there: a newer worker settles a capped job on an older image at the floor. Nothing was changed.`;
   if (op === "image-pull" && reason === "not-published") return "pi-dispatch published no such release, so there is no image of it to pull. Nothing was changed.";

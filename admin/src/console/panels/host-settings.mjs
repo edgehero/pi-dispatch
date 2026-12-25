@@ -215,6 +215,7 @@ export const REQUEST_WORDS = Object.freeze({
   backup: "Make a backup", restore: "Restore a backup", "cron-fire": "Start an automation now", "triggers-copy": "Copy the automations", "resident-log": "Read an always-on automation's log", "triggers-restore": "Put back the automations",
   "egress-lists": "The lists of allowed addresses", "disk-clean": "Clean up its disk", "image-adopt": "Which images may go", rename: "Rename it", retire: "Take it out of the fleet", "image-pull": "Pull the job image", "proxy-reload": "Reload the proxy's rules",
   "proxy-rules": "Take the proxy's new rules", "service-log": "Read the worker's log", "venue-check": "Check a venue for real", "metrics-timer": "The metrics file",
+  "counted-dollars": "What its runs spent",
 });
 /** Why a request was refused, in one sentence: what the person asked for did not happen, which the row's own word says already. */
 function refusedWords(view, row) {
@@ -234,7 +235,8 @@ export function settingsRequests(view) {
   // A preview that was answered is no change: what a person looks for here is what was asked for, and what got no answer.
   const rows = list(got.rows).filter((r) => r.phase === "apply" || ["taken", "no-answer"].includes(r.state));
   const one = (r) => {
-    const words = `${REQUEST_WORDS[r.op] ?? r.op}${r.phase === "plan" ? ", the preview" : ""}`;
+    // Adding up what its runs spent is a look and never a change, so there is nothing it would be a preview of.
+    const words = `${REQUEST_WORDS[r.op] ?? r.op}${r.phase === "plan" && r.op !== "counted-dollars" ? ", the preview" : ""}`;
     const at = html`${timeHtml(r.endedAt ?? r.at, view.now)}`;
     if (r.state === "sent") return said(ui.mark(), words, [html`sent ${timeHtml(r.at, view.now)} by ${r.by}, not taken yet`]);
     if (r.state === "taken") return said(ui.mark(), words, [html`sent ${timeHtml(r.at, view.now)} by ${r.by}, its worker has it`]);
