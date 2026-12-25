@@ -38,6 +38,7 @@ import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
 import { askItemOf, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./overview.mjs";
 import { card, forPersons, withItsCouncil, healthAmount, healthBound, healthTitle, healthUnknownWords, line, membersShort, NEXT_TRY, operatorOf, projectTag, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
 import { knowledgeFormHref, originHtml, PROJECT_KNOWLEDGE_WORDS } from "./project-knowledge.mjs";
+import { listedResidentsOf } from "./residents.mjs";
 import { goalOf } from "./roadmap-tab.mjs";
 import { roadmapModel } from "./roadmap.mjs";
 import { projectBoard, titleOf } from "./tasks.mjs";
@@ -322,7 +323,9 @@ export const overviewViews = (view) => {
   const proposals = Array.isArray(state?.proposals) ? state.proposals : [];
   const asked = proposals.slice(0, VIEWS_SHOWN).map((v) => html`<li>${ui.mark("decide", { you: operatorOf(view) })}<span><b>${viewName(v, view)}</b><small>${shapeOf(v.spec)}, ${madeText(v, view)}${Number.isFinite(Date.parse(v.at ?? "")) ? html`, ${timeHtml(Date.parse(v.at), view.now)}` : null}</small></span>${ui.btn({ href: hrefOf("project-views", { id: idOf(view), proposal: v.key }), kind: ["sm"], label: "Look at it" })}</li>`);
   const more = [kept.length > VIEWS_SHOWN ? plural(kept.length - VIEWS_SHOWN, "more view") : null, proposals.length > VIEWS_SHOWN ? plural(proposals.length - VIEWS_SHOWN, "more proposal") : null].filter((w) => w !== null);
-  const ask = act && readable ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("project-views", { id: idOf(view), form: VIEW_FORM_FIRST })}#p-wv-form`, kind: ["sm"], icon: "plus", label: W.viewsNew })}<span class="tk__note">or <a class="link" href="${hrefOf("chat")}" data-chat-say="${`Propose a view of the project ${idOf(view)}: `}">${W.viewsAsk}</a></span></div>` : null;
+  // Where no Assistant is switched on, nothing on this page would take the words with it, as on Automations.
+  const asks = (listedResidentsOf(view)?.fleetChat ?? null) === null ? null : html`<span class="tk__note">or <a class="link" href="${hrefOf("chat")}" data-chat-say="${`Propose a view of the project ${idOf(view)}: `}">${W.viewsAsk}</a></span>`;
+  const ask = act && readable ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("project-views", { id: idOf(view), form: VIEW_FORM_FIRST })}#p-wv-form`, kind: ["sm"], icon: "plus", label: W.viewsNew })}${asks}</div>` : null;
   const tile = html`<div class="stts stts--2"><article class="stt">${ui.mark()}<div><b>${W.sealedTitle}</b><p>${W.sealedTile}</p></div></article></div>`;
   return card({ title: W.viewsTitle, body: html`${projectViewsSaid(state)}<ul class="vw">${built}${each}${asked}</ul>${more.length === 0 ? null : line(`And ${listed(more)}.`)}${readable && kept.length + proposals.length === 0 ? line(W.viewsNote) : null}${ask}${tile}` });
 };

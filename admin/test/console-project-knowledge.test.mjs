@@ -8,7 +8,7 @@ import { PROJECT_KNOWLEDGE_WORDS as W } from "../src/console/panels/project-know
 import { sourceRefs } from "../src/knowledge-plans.mjs";
 import { SOURCE_WHY_WORDS } from "../src/words.mjs";
 import { ANSWERS, drawKnowledge, KEPT, KEPT_LONG, knowledgeSite, LOOKS, MANY, NOTES } from "./helpers/project-knowledge-goldens.mjs";
-import { drawProjectPage, projectDeps } from "./helpers/project-page-goldens.mjs";
+import { WITH_ASSISTANT, drawProjectPage, livePanels, projectDeps } from "./helpers/project-page-goldens.mjs";
 
 // Issue #1317: a project's Knowledge tab, drawn from what the console's own service makes of a triggers file, the looks and the notes.
 const textOf = (markup) => String(markup).replace(/<svg[^]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ").replaceAll("&#39;", "'").replaceAll("&amp;", "&").replace(/\s+/g, " ").trim();
@@ -228,4 +228,12 @@ test("beside New view on the Overview pi is asked to propose one, in the Assista
   assert.match(textOf(operator), /New view or ask pi to propose one/);
   assert.match(operator, /<a class="link" href="\/chat" data-chat-say="Propose a view of the project api: ">ask pi to propose one<\/a>/);
   for (const opts of [{ role: "viewer" }, { role: "operator", readOnly: true }]) assert.ok(!(await views(opts)).includes("data-chat-say"));
+  // With no Assistant switched on there is nothing to take the words, so only New view stands; a live load reads the same.
+  const { rows, ...file } = WITH_ASSISTANT;
+  for (const residents of [undefined, { ...file, rows: [] }, { ...file, rows: rows.map((r) => ({ ...r, name: "triage", entry: { ...r.entry, console: false } })) }]) {
+    const page = await views({ role: "operator", over: { residents } });
+    assert.ok(!/data-chat-say|ask pi/.test(page) && /New view/.test(textOf(page)), JSON.stringify(residents?.rows?.length));
+  }
+  const live = await livePanels("project-home", "id=api", await projectDeps());
+  assert.match(live["p-wp-views"], /data-chat-say/);
 });
