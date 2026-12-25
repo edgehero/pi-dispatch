@@ -8,7 +8,7 @@
  */
 import { dollarSettlement } from "./dollar-budget.mjs";
 import { subscriptionRoutes } from "./model-ref.mjs";
-import { creditRefusalOf } from "./plan-credit.mjs";
+import { creditRefusalOf, refusedTokens } from "./plan-credit.mjs";
 
 export function makeCreditSpend({ credits, hold: attempt, job, login, log = () => {} }) {
 	let standing = null;
@@ -45,11 +45,11 @@ export function makeCreditSpend({ credits, hold: attempt, job, login, log = () =
 		async stands() {
 			try { return await credits.stands({ ...asked, hold: standing.hold, micros: standing.micros, held }); } catch { return { ok: false, why: "count-unknown", until: null }; }
 		},
-		/** What the run cost so far, less what earlier waits settled. A cost nobody can trust, or a settlement that failed, keeps all of what is set aside. */
-		async settle({ tokens, usage, trusted }) {
+		/** What the run cost so far, less what earlier waits settled. A cost nobody can trust, or a settlement that failed, keeps all of what is set aside. `said` is what a verified exit says of a refusal. */
+		async settle({ tokens, usage, trusted, said: refusal = null }) {
 			if (standing === null) return;
 			const { hold, micros, cycle } = standing;
-			const { settledMicros, basis } = dollarSettlement({ tokens, usage: usage ?? null, reservedMicros: paid + micros, trusted });
+			const { settledMicros, basis } = dollarSettlement({ tokens: refusedTokens(tokens, refusal), usage: usage ?? null, reservedMicros: paid + micros, trusted });
 			const part = Math.max(0, settledMicros - paid);
 			let done = false;
 			try { done = (await credits.settle(id, hold, part, cycle)).ok === true; } catch (error) { log("plan_credit_settle_error", { connection: id, code: typeof error?.code === "string" ? error.code : "error" }); }

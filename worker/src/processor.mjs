@@ -4121,10 +4121,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		const neverStarted = neverStartedExit;
 		const ownExit = !aborted && detached !== true && Number.isSafeInteger(exitLineCode) && exitLineCode === code;
 		// Issue #1606: the credit is settled by the same rule, for the same exits.
-		if (!neverStarted) await creditSpend?.settle({ tokens, usage, trusted: ownExit });
 		const authRefused = code === 2 && exitReason === "provider-auth-refused";
-		const closed = creditSpend !== null && ownExit && exitAuthResult === "verified" && !neverStarted
-			? await creditSpend.refused({ failure: code === 1 ? providerFailure : null, refusal: providerRefusal, refused: authRefused, accepted: tokens?.total > 0 }) : null;
+		const creditSaid = ownExit && exitAuthResult === "verified" ? { failure: code === 1 ? providerFailure : null, refusal: providerRefusal, refused: authRefused } : null;
+		if (!neverStarted) await creditSpend?.settle({ tokens, usage, trusted: ownExit, said: creditSaid });
+		const closed = creditSpend !== null && creditSaid !== null && !neverStarted ? await creditSpend.refused({ ...creditSaid, accepted: tokens?.total > 0 }) : null;
 		// The provider refused the credit before it did a thing: nothing was spent, so the job waits for it, at no attempt. A refused key (a 401)
 		// is a person's, and one that cost something or may have used its tools ends as any other.
 		if (closed !== null && closed.why !== "key-refused" && creditSpend.paidMicros === 0 && deps.creditAfterTools?.() !== true) {

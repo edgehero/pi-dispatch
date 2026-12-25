@@ -39,6 +39,8 @@ const VARIABLE = { openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY" };
 /** A job of the marked automation, for the parts that are asked without a processor. */
 const markedJob = (w) => ({ kind: "github", repo: "org/repo", loginsRow: w.loginsRow, ...delivery() });
 /** The provider was too busy before any tool ran: the one end of a run on the credit after which it may be started again on it. */
+/** What the image says of a run whose one call the provider refused, as measured: the cost guard counts that as a call with no answer. */
+const unanswered = (more = {}) => ({ tokens: { input: 0, output: 0, total: 0, cost: 0, metered: true, calls: 1, sessions: 1, unresolved: 0, unpriced: 0, unmeteredChildren: 0, costUnreported: 0, boundExceeded: 0, longContext: 0, costUnjudged: 0, costUnanswered: 1, costRefused: 0, costCapMicros: 3 * M, ...more }, usage: { models: [{ provider: "openai", model: "gpt-6.1-sol", calls: 1, input: 0, output: 0, cost: 0 }] } });
 const overloaded = ranFor(0, 3, { code: 1, exitLineCode: 1, toolsStarted: false, replaySafe: true, providerFailure: { kind: "overloaded" } });
 const CYCLE = { start: Date.parse("2027-01-10"), end: Date.parse("2027-02-10") };
 
@@ -281,8 +283,8 @@ it("with `run.recover` a run on the credit that failed after its tools goes on f
 });
 
 it("a refusal that may pass: the job waits for the credit at no attempt, says when it opens, and goes on by itself; an older image's end reads so too", async () => {
-	const failed = { code: 1, exitLineCode: 1, toolsStarted: false };
-	const refused = { code: 2, exitLineCode: 2, exitReason: "provider-auth-refused", toolsStarted: false };
+	const failed = { ...unanswered(), code: 1, exitLineCode: 1, toolsStarted: false };
+	const refused = { ...unanswered(), code: 2, exitLineCode: 2, exitReason: "provider-auth-refused", toolsStarted: false };
 	for (const [name, refusal] of [
 		["used up, with no code", { ...failed, providerFailure: { kind: "quota-exhausted" } }],
 		["a 403", { ...refused, providerRefusal: "access-refused" }],
@@ -309,16 +311,22 @@ it("a refusal that may pass: the job waits for the credit at no attempt, says wh
 	}
 	// One that cost something fails as any other, and one that used its tools ends.
 	const paid = await credited();
-	const out = await paid.start({ container: ranFor(1, 3, { ...failed, providerFailure: { kind: "quota-exhausted" } }), attempts: 1 });
+	const out = await paid.start({ container: ranFor(1, 3, { code: 1, exitLineCode: 1, toolsStarted: false, providerFailure: { kind: "quota-exhausted" } }), attempts: 1 });
 	assert.notEqual(out.end?.name, "DelayedError");
 	assert.equal((await paid.view()).closed, "refused-for-now");
+	// Only one call that this refusal answered is known to be free. A second one, or an end that is no refusal, takes the whole limit as anywhere.
+	for (const [more, name] of [[{ ...unanswered({ calls: 2, costUnanswered: 2 }), providerFailure: { kind: "quota-exhausted" } }, "two"], [{ ...unanswered(), providerFailure: { kind: "overloaded" } }, "a lost answer"], [{ ...unanswered(), exitAuth: "missing", providerFailure: { kind: "quota-exhausted" } }, "an exit nobody verified"]]) {
+		const w = await credited();
+		await w.start({ container: ranFor(0, 3, { code: 1, exitLineCode: 1, toolsStarted: false, ...more }), attempts: 1 });
+		assert.deepEqual([(await w.view()).spent, (await w.view()).reserved], [3, 0], name);
+	}
 	const tools = await credited();
 	assert.equal((await tools.start({ container: ranFor(0, 3, { ...failed, toolsStarted: true, providerFailure: { kind: "quota-exhausted" } }) })).end?.outcome, "failed");
 });
 
 it("jobs that are refused at no cost take no place of the day, however often, and after each pause one of them tries for all", async () => {
 	const w = await credited();
-	const no = ranFor(0, 3, { code: 1, exitLineCode: 1, toolsStarted: false, providerFailure: { kind: "quota-exhausted" } });
+	const no = ranFor(0, 3, { ...unanswered(), code: 1, exitLineCode: 1, toolsStarted: false, providerFailure: { kind: "quota-exhausted" } });
 	const full = async () => w.quota.record(await w.identity("openai", w.id), normalizeSubscriptionQuotaError({ provider: "openai", code: "subscription_sharing_usage_limit_exceeded", status: 429, resetAt: w.clock.at + 5 * HOUR }, { observedAt: w.clock.at }));
 	const data = {};
 	const from = (id) => delivery({ trigger: { ...delivery().trigger, deliveryId: id } });
@@ -413,7 +421,7 @@ it("a full plan that may go on with its paid extra usage does so, and the credit
 
 it("a key the provider refuses closes the credit until the key is another one", async () => {
 	const w = await credited();
-	const out = await w.start({ container: ranFor(0, 3, { code: 2, exitLineCode: 2, exitReason: "provider-auth-refused", toolsStarted: false, providerRefusal: "key-refused" }) });
+	const out = await w.start({ container: ranFor(0, 3, { ...unanswered(), code: 2, exitLineCode: 2, exitReason: "provider-auth-refused", toolsStarted: false, providerRefusal: "key-refused" }) });
 	assert.deepEqual([out.end?.outcome, out.end?.reason], ["policy", "provider-auth-refused"], JSON.stringify([out.end, out.logs]));
 	assert.equal((await w.view()).closed, "key-refused");
 	const other = await w.start({ data: { trigger: { deliveryId: "d2", receivedAt: new Date(NOW).toISOString(), matched: { index: 0, type: "label", label: "pi" } } }, container: ranFor(1) });

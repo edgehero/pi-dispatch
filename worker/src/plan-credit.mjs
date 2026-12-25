@@ -154,6 +154,13 @@ export function creditRefusalOf({ failure = null, refusal = null, refused = fals
 }
 
 /**
+ * What a run used, for its settlement. A call that failed before an answer counts as `costUnanswered`, as one whose answer was lost may be billed,
+ * and that would take the job's whole limit from the credit at each refusal. Where the run made one call and the provider's own answer to it was
+ * that refusal (`said`, of a verified exit; null else), nothing was lost: it was not billed. With one more call it is not certain, and stays so.
+ */
+export const refusedTokens = (tokens, said) => (said !== null && creditRefusalOf(said) !== null && tokens?.calls === 1 && tokens.costUnanswered === 1 && tokens.total === 0 && tokens.cost === 0 ? { ...tokens, costUnanswered: 0 } : tokens);
+
+/**
  * The fields of work that never spends a credit, whoever it is for. A draft of a task and a dispatcher's decision are bought once and marked as
  * begun before their money is set aside, so one that then found the credit gone could not come back: they wait for the plan from the first.
  */
