@@ -12,7 +12,7 @@ import { fromNewerRelease } from "../../newer-release.mjs";
 import { DECLARATION_TEXT, PROPERTY_LABEL, RUN_RECORD_UNREAD, forgeLinkOf, isProgressSnapshot, progressAbsentText, progressStaleFor, recordRecovery, runPlaces, runPlacesText, sandboxShellRefusal, transcriptAbsentText } from "../../read-model.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { stepLine } from "../../skill-steps-words.mjs";
-import { VENUE_LABEL, capitalised, docsHref, outcomeWord, recordReason, shortRef } from "../../words.mjs";
+import { REASON_HELD_TEXT, VENUE_LABEL, capitalised, docsHref, outcomeWord, recordReason, shortRef } from "../../words.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
@@ -704,7 +704,7 @@ export function runJourney(view) {
   const you = operator ? "you" : "an operator";
   const row = Number.isSafeInteger(r.triggerIndex);
   const step = (icon, title, text, who) => html`<li class="ch">${ui.icon(icon, { size: "sm" })}<b>${title}</b><small>${text}</small><span>${who}</span></li>`;
-  const body = html`<ol class="chs chs--plain chs--4">${step("attention", refusedBeforeStart(r) || word === "refused" ? "It was refused" : "It failed", s !== null ? "Before its container started. Nothing was spent." : took === null ? "When is not recorded." : `After ${took}.`, "pi-dispatch")}${step("doctor", "The cause", token === null ? "Its record names no reason." : html`${family === null ? "A reason this console does not know yet" : family.title}: <span class="code">${bannerCut(token)}</span>.`, token === null ? "nobody knows from here" : "its worker named it")}${step("play", "Put it right", link !== null ? (operator ? html`<a class="link" href="${link.href}">${link.label}</a>, or what the card above says.` : "On the page of its cause.") : token === null ? "The worker's log may say more." : "What to do is said above.", you)}${step("rerun", "Run it again", html`${refusal === null ? "From this page, with a preview first." : html`Not from this page: ${refusal}.`}${row ? " Its automation starts another when it next fires." : ""}`, refusal === null ? you : row ? "its automation" : "nobody from here")}</ol>`;
+  const body = html`<ol class="chs chs--plain chs--4">${step("attention", refusedBeforeStart(r) || word === "refused" ? "It was refused" : "It failed", s !== null ? "Before its container started. Nothing was spent." : took === null ? "When is not recorded." : `After ${took}.`, "pi-dispatch")}${step("doctor", "The cause", token === null ? (r.reasonHeld === true ? REASON_HELD_TEXT : "Its record names no reason.") : html`${family === null ? "A reason this console does not know yet" : family.title}: <span class="code">${bannerCut(token)}</span>.`, token === null ? (r.reasonHeld === true ? "an operator reads it" : "nobody knows from here") : "its worker named it")}${step("play", "Put it right", link !== null ? (operator ? html`<a class="link" href="${link.href}">${link.label}</a>, or what the card above says.` : "On the page of its cause.") : token === null ? "The worker's log may say more." : "What to do is said above.", you)}${step("rerun", "Run it again", html`${refusal === null ? "From this page, with a preview first." : html`Not from this page: ${refusal}.`}${row ? " Its automation starts another when it next fires." : ""}`, refusal === null ? you : row ? "its automation" : "nobody from here")}</ol>`;
   return wfCard({ title: "What happens next", sub: "and who moves each step on", body });
 }
 

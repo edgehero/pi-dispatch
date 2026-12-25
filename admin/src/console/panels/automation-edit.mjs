@@ -47,7 +47,7 @@ import { doesHtml, startsHtml } from "./automation.mjs";
 import { canAct, changesOffered, noChangeText, plural, shownPath } from "./common.mjs";
 import { listedResidentsOf } from "./residents.mjs";
 import { getsOf } from "./trigger-gets.mjs";
-import { TRIGGER_GETS_WORDS as W_GETS } from "../../trigger-gets-view.mjs";
+import { TRIGGER_GETS_WORDS as W_GETS, deploymentCapOf } from "../../trigger-gets-view.mjs";
 import { followUpLine, triggerFollowUpForm } from "./trigger-follow.mjs";
 import { triggerCouncilPart } from "./trigger-council.mjs";
 import { protectedChangeOff } from "@edgehero/pi-dispatch/protected-change-forges";
@@ -228,7 +228,7 @@ const mayEdit = (view) => canAct(view) && changesOffered(view) && Number.isSafeI
 function deploymentLimits(view) {
   const d = view?.data?.triggerEditor?.defaults ?? {};
   const facts = view?.data?.triggerEditor?.limits ?? noLimitFacts({}, {});
-  return { turns: d.maxTurns ?? 30, cap: typeof d.maxCostUsd === "string" ? d.maxCostUsd : null, facts };
+  return { turns: d.maxTurns ?? 30, cap: deploymentCapOf(d.maxCostUsd), facts };
 }
 
 /** Its limits in a line, as the card's: "$5.00 a run, $20.00 at list price on a plan, no limit on turns". */
@@ -691,7 +691,7 @@ export function newParts(view) {
   const editor = view?.data?.triggerEditor ?? {};
   const blessed = (Array.isArray(editor.backends) ? editor.backends : []).map((b) => (typeof b === "string" ? b : b?.name)).filter((n) => typeof n === "string");
   const dflt = editor.defaults ?? {};
-  const turns = dflt.maxTurns ?? 30;
+  const turns = dflt.maxTurns ?? 30, cap = deploymentCapOf(dflt.maxCostUsd);
   const pre = preOf(view);
   const checked = (on) => (on === true ? html` checked` : null);
   const parts = [
@@ -712,8 +712,8 @@ export function newParts(view) {
         ...(kind === "schedule" ? [] : [[EDIT_WORDS.giveBack, newBox({ name: "giveBack", label: EDIT_WORDS.giveBack, type: "list", placeholder: "none", hint: EDIT_WORDS.giveBackHint })]]),
       ])}` }),
       // A turn limit the draft sets is said, and opens the part, so it is read before it is saved.
-      part({ key: "limits", icon: "spend", title: "Limits", says: pre.maxTurns === undefined ? `the deployment's: ${dflt.maxCostUsd ? `$${dflt.maxCostUsd} a run` : "no dollar cap"}, ${turnLimitText(turns)} turns` : `${dflt.maxCostUsd ? `the deployment's $${dflt.maxCostUsd} a run` : "no dollar cap"}; ${isNoLimit(pre.maxTurns) ? "no turn limit" : `${pre.maxTurns} turns`}`, open: pre.maxTurns !== undefined || pre.memory !== undefined || pre.cpus !== undefined, body: html`${props([
-        ["Dollars a run, with an API key", html`<span class="ae-lim">${newBox({ name: "maxCostUsd", label: "Dollars a run", placeholder: dflt.maxCostUsd ? `the deployment's $${dflt.maxCostUsd}` : "none" })}<label class="wf-check"><input type="checkbox" name="maxCostUsdNone"> ${NO_LIMIT_WORDS.label}</label></span>`],
+      part({ key: "limits", icon: "spend", title: "Limits", says: pre.maxTurns === undefined ? `the deployment's: ${cap !== null ? `$${cap} a run` : "no dollar cap"}, ${turnLimitText(turns)} turns` : `${cap !== null ? `the deployment's $${cap} a run` : "no dollar cap"}; ${isNoLimit(pre.maxTurns) ? "no turn limit" : `${pre.maxTurns} turns`}`, open: pre.maxTurns !== undefined || pre.memory !== undefined || pre.cpus !== undefined, body: html`${props([
+        ["Dollars a run, with an API key", html`<span class="ae-lim">${newBox({ name: "maxCostUsd", label: "Dollars a run", placeholder: cap !== null ? `the deployment's $${cap}` : "none" })}<label class="wf-check"><input type="checkbox" name="maxCostUsdNone"> ${NO_LIMIT_WORDS.label}</label></span>`],
         ["List price a run, on a plan", html`<span class="ae-lim">${newBox({ name: "maxSubscriptionUsd", label: "List price a run", placeholder: "none" })}</span>`],
         ["Turns a run", html`<span class="ae-lim">${newBox({ name: "maxTurns", label: "Turns a run", type: "turns", placeholder: `the deployment's ${turnLimitText(turns)}`, value: isNoLimit(pre.maxTurns) ? "" : shown(pre.maxTurns) })}<label class="wf-check"><input type="checkbox" name="maxTurnsNone"${checked(isNoLimit(pre.maxTurns))}> ${NO_LIMIT_WORDS.label}</label></span>`],
       ])}<h3 class="wf-h4">${EDIT_WORDS.sizeTitle}</h3>${props([

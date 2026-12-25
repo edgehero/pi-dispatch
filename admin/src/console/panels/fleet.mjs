@@ -2,7 +2,7 @@
 import { consumerHealthText } from "@edgehero/pi-dispatch/consumer-health";
 import { DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { GATEWAY_TEXT, venuesView } from "../../read-model.mjs";
-import { VENUE_LABEL, queueErrorsLine, queueErrorsOf, reasonWords } from "../../words.mjs";
+import { REASON_HELD_TEXT, VENUE_LABEL, queueErrorsLine, queueErrorsOf, reasonWords } from "../../words.mjs";
 import {
   DOCTOR_CHECKS_SHOWN,
   doctorByText,
@@ -731,6 +731,7 @@ function schedulesApart(s, v) {
 const listedNames = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
 export function failedWhy(r) {
+  if (r?.reasonHeld === true) return html`<span class="note">${REASON_HELD_TEXT}</span>`;
   if (!r?.hasRecord && !r?.reason)
     return html`<span class="note">no record</span>`;
   if (!r.reason)

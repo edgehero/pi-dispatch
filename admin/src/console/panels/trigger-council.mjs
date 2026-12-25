@@ -28,6 +28,9 @@ function settingOf(v) {
   if (projects.length === 0 && t.council !== false) return null;
   return { on: t.council !== false, projects, acts: changesOffered(v) && typeof v.data?.triggerGets?.pageDigest === "string" && Number.isSafeInteger(v.query?.index) };
 }
+/** Whose council looks first, one said as one and several as several: one sentence for the switch and for the closed part's line. */
+const looksFirst = (projects) => (projects.length === 0 || projects.length > 3 ? "its project's council looks first" : `${listed(projects.map((id) => `${id}'s`))} council${projects.length === 1 ? " looks" : "s look"} first`);
+
 export function triggerCouncil(v) {
   const body = councilBody(v);
   return body === null ? null : ui.card({ title: TRIGGER_COUNCIL_WORDS.title, body });
@@ -39,7 +42,7 @@ function councilBody(v) {
   if (s === null) return null;
   const { on, acts, projects } = s;
   const operator = v.role === "operator";
-  const whose = projects.length === 0 || projects.length > 3 ? "Its project's council looks first" : `${listed(projects.map((id) => `${id}'s`))} council${projects.length === 1 ? " looks" : "s look"} first`;
+  const whose = looksFirst(projects).replace(/^its project's/, "Its project's");
   const digest = v.data?.triggerGets?.pageDigest;
   const label = "The council looks first";
   const sw = acts ? ui.switchHtml({ action: "trigger-run-set", hidden: [["index", v.query.index, "int"], ["pageDigest", digest], ["key", "council"], ["value", on ? "false" : "true", "json"]], on, label }) : ui.switchHtml({ on, label });
@@ -55,7 +58,5 @@ export function triggerCouncilPart(v) {
   const s = settingOf(v);
   if (s === null) return null;
   const body = councilBody(v);
-  const { on, projects } = s;
-  const whose = projects.length === 0 || projects.length > 3 ? "its project's council" : `${listed(projects.map((id) => `${id}'s`))} council${projects.length === 1 ? "" : "s"}`;
-  return { line: on ? `${whose} looks first` : "every request comes straight to you", body };
+  return { line: s.on ? looksFirst(s.projects) : "every request comes straight to you", body };
 }

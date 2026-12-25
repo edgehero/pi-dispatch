@@ -11,7 +11,7 @@ import { storedCouncil } from "@edgehero/pi-dispatch/council-settings";
 import { ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { projectCouncil } from "../src/console/panels/council-settings.mjs";
-import { triggerCouncil } from "../src/console/panels/trigger-council.mjs";
+import { triggerCouncil, triggerCouncilPart } from "../src/console/panels/trigger-council.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { councilModelChoices, councilSettingsView, standingAnswersOf } from "../src/council-settings-view.mjs";
 import { COUNCIL_KINDS } from "../src/council-words.mjs";
@@ -311,6 +311,8 @@ test("an automation's page says whether a council looks first, with a person's s
   const two = triggerView({});
   two.data.snapshot.projects.projects[1].council = councilOf();
   assert.match(textOf(String(triggerCouncil(two))), /api's and web's councils look first/);
+  // Issue #1363: the Edit tab's closed line says it in the same words, one council that looks and two that look.
+  assert.deepEqual([triggerView({}), two, triggerView({ council: false })].map((view) => triggerCouncilPart(view).line), ["api's council looks first", "api's and web's councils look first", "every request comes straight to you"]);
   const bare = triggerView({}, {});
   bare.data.snapshot.projects.projects = [{ id: "web", members: [], council: councilOf({ mode: "off" }) }];
   assert.equal(triggerCouncil(bare), null, "no council looks at anything here");

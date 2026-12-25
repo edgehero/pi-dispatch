@@ -566,6 +566,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
     if (["invalid", "unreachable", "unreadable", "refusal", "refused", "countersUnreachable", "recordsUnreachable", "costsUnreachable", "readInPart"].includes(field) && typeof v === "string") { out[field] = true; continue; }
     const projected = agentReadProjection(v, field, depth + 1);
     if (projected !== undefined) out[field] = projected;
+    // Issue #1363: a reason that is none of the catalog's (a newer worker's token, an older one's free text) stays held back, and its copy
+    // says that there is one: with null alone a page told an agent that the record names no reason, which is false.
+    if (field === "reason" && projected === null && typeof v === "string" && v !== "") out.reasonHeld = true;
   }
   return out;
 }

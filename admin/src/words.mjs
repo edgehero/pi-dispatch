@@ -525,6 +525,10 @@ export function capitalised(s) {
   return /^[a-z]+(?![a-z0-9@_/-]|[.:]\S)/.test(t) ? t.charAt(0).toUpperCase() + t.slice(1) : t;
 }
 
+/** Issue #1363: a record whose reason an agent's copy leaves out (agent-read.mjs `reasonHeld`): there is one, and it is not shown. */
+export const REASON_HELD_TEXT = "Its record gives a reason that an agent's token is not shown.";
+export const REASON_HELD_SHORT = "a reason is recorded, and an agent's token is not shown it";
+
 /** A failed record with no reason (an older worker's untagged failure, or one whose reason was free text). */
 export const NO_REASON_FAILED = "Failed: no reason was recorded. The worker that ran it predates the reasons for infrastructure exits.";
 

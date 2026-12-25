@@ -25,7 +25,7 @@ import { resolveWorkerCount, forgeLinkOf, laterTryWorks, progressStaleFor } from
 import { parseRunFilter } from "../../run-filter.mjs";
 import { outcomeNote } from "../../loaded-words.mjs";
 // The one vocabulary the panel reads too (issue #710): outcome words and tones, the venue label, the Spend and Held titles.
-import { KILL_SWITCH_UNREAD_TEXT, NO_EXPLANATION, NO_REASON_FAILED, listed, outcomeKey, outcomeWord, queueErrorsLine, queueErrorsOf, reasonWords, recordReason, shortSentence } from "../../words.mjs";
+import { KILL_SWITCH_UNREAD_TEXT, NO_EXPLANATION, NO_REASON_FAILED, REASON_HELD_SHORT, listed, outcomeKey, outcomeWord, queueErrorsLine, queueErrorsOf, reasonWords, recordReason, shortSentence } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { fileCaseOfView } from "../../file-case.mjs";
@@ -1645,7 +1645,7 @@ export const NO_REASON_SHORT = shortSentence(NO_REASON_FAILED);
  *   - Otherwise the reason's short catalog sentence (`reasonWords`, its `why` variant included), linked to every run
  *     with the same outcome key and reason where the runs filter accepts the pair (`link`), with the token in the
  *     link's title; a token the catalog does not know is shown as itself, in the code face, with `NO_EXPLANATION`; and
- *     a record with no token says `NO_REASON_SHORT`.
+ *     a record with no token says `NO_REASON_SHORT`, or, in an agent's copy that holds one back, `REASON_HELD_SHORT`.
  * ONLY A TOKEN IS EVER PRINTED (words.mjs `recordReason`, the record's own charset), and a job's free-text
  * `failedReason` never comes here (REQ-CONSOLE-SECURITY (l)): an older worker recorded an infrastructure error's
  * message as the reason (an API path, a repository, a library's words), and a record from another host is that host's
@@ -1678,7 +1678,7 @@ export function outcomeParts(record, { link = true } = {}) {
   if (key === "completed") return { word, quiet: true, note: false, why: null };
   if (w.says) return { word, quiet: false, note: false, why: null };
   const token = recordReason(record);
-  if (token === null) return { word, quiet: false, note: false, why: NO_REASON_SHORT };
+  if (token === null) return { word, quiet: false, note: false, why: record.reasonHeld === true ? REASON_HELD_SHORT : NO_REASON_SHORT };
   const said = reasonWords(token, typeof record.why === "string" ? record.why : null);
   const text = said.known ? said.short : html`<span class="code">${token}</span>, ${NO_EXPLANATION}`;
   // An outcome this release does not know has no key: its link names the reason alone, which the filter takes.

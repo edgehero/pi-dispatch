@@ -1,5 +1,5 @@
 /** What more than one page of a project says of it: its title, its line of description, its worst run and why a count in line is a floor. */
-import { OUTCOME_KEY_WORDS, reasonWords, shortSentence } from "../../words.mjs";
+import { OUTCOME_KEY_WORDS, REASON_HELD_SHORT, reasonWords, shortSentence } from "../../words.mjs";
 import { waitingFloor } from "./common.mjs";
 
 /**
@@ -20,5 +20,5 @@ export function worstRunOf(r) {
   // Some catalog entries first explain the setting, then name its failing prerequisite. Keep that cause in a KPI.
   const cause = reason.known ? reason.sentence.match(/, and (.+?), so /)?.[1] : null;
   const brief = cause ? shortSentence(cause) : reason.short;
-  return { worst, word, short: reason.known ? brief.charAt(0).toLowerCase() + brief.slice(1) : "no reason is published" };
+  return { worst, word, short: reason.known ? brief.charAt(0).toLowerCase() + brief.slice(1) : worst?.reasonHeld === true ? REASON_HELD_SHORT : "no reason is published" };
 }
