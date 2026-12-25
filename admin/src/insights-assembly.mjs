@@ -42,7 +42,7 @@ import {
 import { buildGraphModel } from "./graph-model.mjs";
 import { readGraphTriggers } from "./graph-triggers.mjs";
 import { INSIGHTS_SPLIT_REFUSALS } from "./insights-html.mjs";
-import { costsSinceMs, foldCosts, foldTriggerCosts, hasLedger, recordInProject, recordInRepo, matchesGlob, meteredRunMicros, recordNotionalMicros, recordNotionalProviders, repoKeyOf, projectKeyOf, refusedBeforeSpend } from "./costs.mjs";
+import { costsSinceMs, foldCosts, foldTriggerCosts, hasLedger, recordInProject, recordInRepo, matchesGlob, meteredRunMicros, recordCreditMicros, recordNotionalMicros, recordNotionalProviders, repoKeyOf, projectKeyOf, refusedBeforeSpend } from "./costs.mjs";
 import { sizeBits, outsideEdit, expectedOther, historyBehind, splitTotalMicros } from "./render.mjs";
 import { escapeInterpreted } from "./panel.mjs";
 import { deploymentWindowsAt, meteredMicros, reservedInOf, valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
@@ -611,8 +611,13 @@ export function heldMoneyOf(hosts, { nowMs, project = null } = {}) {
  * in the sum below, and it comes back as `notionalMicros`, present only when above 0, so a page can say it apart. A
  * settled amount is already billed only. A `costNotional` above the cost names nothing: billed in full, as the worker's
  * floor settles it.
+ *
+ * Issue #1606: a run the credit of a plan paid for billed nothing and used no plan, whatever its meter saw. What it took of the credit comes
+ * back as `creditMicros`, present only when above 0.
  */
 export function recordSpendOf(record, { subscriptions = [], pricing } = {}) {
+  const credit = recordCreditMicros(record);
+  if (credit !== null) return { micros: 0, ledgerMicros: 0, floor: false, estimated: false, unknown: false, ...(credit > 0 ? { creditMicros: credit } : {}) };
   const dollars = record?.dollars;
   const usage = record?.usage;
   // The fold's ledger rule (`hasLedger`): a damaged row is skipped, and a ledger with none left is the whole-run cost.
@@ -664,6 +669,7 @@ function addRecordSpend(sum, record, opts) {
   sum.records++;
   // Issue #1008: the list price nobody was billed for, beside the amount and never in it; the key only once there is some.
   if (amount.notionalMicros > 0) sum.notionalMicros = (sum.notionalMicros ?? 0) + amount.notionalMicros;
+  if (amount.creditMicros > 0) sum.creditMicros = (sum.creditMicros ?? 0) + amount.creditMicros;
   if (amount.micros === null) sum.unpriced++;
   else { sum.settledMicros += amount.micros; sum.known++; if (amount.unknown) sum.unpriced++; }
   sum.settledFloor ||= amount.floor;

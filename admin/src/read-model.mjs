@@ -182,7 +182,7 @@ import { cronJobId, forgeTriggerMismatch, isCronTriggerOf, isForgeTriggerOf, rec
 // The two pure text scanners live in graph-model.mjs (the pure side of the graph feature); this module
 // supplies them bytes, never the other way around -- the dependency points read-model -> graph-model.
 import { parseSkillMeta, findSiblingMentions, findLoopHints, triggerMatchLabel } from "./graph-model.mjs";
-import { meteredRunMicros, repoOfTarget } from "./costs.mjs";
+import { meteredRunMicros, recordCreditMicros, repoOfTarget } from "./costs.mjs";
 import { readAppliesNow } from "./applies-view.mjs";
 import { deploymentDollarCaps, dollarWindowRows, dollarWindowSpecs, dollarWindowsSinceMs } from "./dollar-windows.mjs";
 // Issue #471: the ONE resolver of a deployment's service keys, shared with `doctor` (the package boundary allows it: the
@@ -9314,7 +9314,8 @@ function spendByHourOf(w, nowMs) {
   for (const r of w.runs) {
     const ended = msOf(r?.endedAt);
     if (ended === null || ended < dayStart || ended > nowMs) continue;
-    const micros = r.dollars !== null && typeof r.dollars === "object" ? r.dollars.settledMicros : undefined;
+    // Issue #1606: the credit of a plan is on no bill.
+    const micros = recordCreditMicros(r) !== null ? 0 : r.dollars !== null && typeof r.dollars === "object" ? r.dollars.settledMicros : undefined;
     if (Number.isSafeInteger(micros) && micros >= 0) hours[Math.floor((ended - dayStart) / HOUR_MS)] += micros;
     else unpriced += 1;
   }
@@ -9407,7 +9408,7 @@ function runsWindowOf(w, nowMs) {
       const v = windowValueOf(field, r);
       if (v !== null) seen[field].set(v, (seen[field].get(v) ?? 0) + 1);
     }
-    const micros = r?.dollars !== null && typeof r?.dollars === "object" ? r.dollars.settledMicros : undefined;
+    const micros = recordCreditMicros(r) !== null ? 0 : r?.dollars !== null && typeof r?.dollars === "object" ? r.dollars.settledMicros : undefined;
     if (Number.isSafeInteger(micros) && micros >= 0) {
       spentMicros += micros;
       p.spentMicros += micros;

@@ -1074,15 +1074,20 @@ export function usd2(micros, { spent = false } = {}) {
  * figure would read as spend). A value of any other class that carries a positive `notional` (a bucket that billed some
  * calls and ran others on a subscription) says it after its own shape, ` + $X notional`, so the billed figure and the
  * list price are never one number. Without `notional` every shape is what it was.
+ *
+ * Issue #1606: plan-credit is ` of plan credit` after its amount, and a value of another class says its `credit` part the same way.
  */
 export function fmtCost(cost) {
   if (!cost || typeof cost !== "object") return "—";
   const notional = Number.isFinite(cost.notional) && cost.notional >= 0 ? cost.notional : null;
-  if (cost.class === "subscription") return `${cost.floor ? "≥" : ""}${fmtUsd(notional ?? 0)} notional`;
+  const creditPart = Number.isFinite(cost.credit) && cost.credit > 0 ? ` + ${fmtUsd(cost.credit)} of plan credit` : "";
+  if (cost.class === "subscription") return `${cost.floor ? "≥" : ""}${fmtUsd(notional ?? 0)} notional${creditPart}`;
+  const credit = Number.isFinite(cost.credit) && cost.credit >= 0 ? cost.credit : null;
+  if (cost.class === "plan-credit") return `${fmtUsd(credit ?? 0)} of plan credit`;
   const own = fmtCostShape(cost);
   // An unknown or malformed class keeps its one shape: a notional part beside it would read as a known figure.
   const shaped = ["metered", "plan", "zero-rated", "estimated", "seeded"].includes(cost.class);
-  return notional !== null && notional > 0 && shaped ? `${own} + ${fmtUsd(notional)} notional` : own;
+  return shaped ? `${own}${notional !== null && notional > 0 ? ` + ${fmtUsd(notional)} notional` : ""}${creditPart}` : own;
 }
 
 /** `fmtCost`'s shape of a value's own class, before any notional part. */

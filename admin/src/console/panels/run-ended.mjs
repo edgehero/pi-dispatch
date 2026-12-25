@@ -481,7 +481,7 @@ export function mainCredentialText(record) {
     const owner = record.purpose === "answer-draft" ? "the answer rule's" : record.purpose === "zero-touch-grouping" ? "the zeroTouch block's" : "the trigger's";
     return `${owner} declared key${c.variable ? ` ${c.variable}` : ""}`;
   }
-  return { "host-env": "the host's key", "pi-login": "the host's pi login", subscription: "a subscription connection", keyless: "no key (keyless)" }[c.source];
+  return { "host-env": "the host's key", "pi-login": "the host's pi login", subscription: "a subscription connection", keyless: "no key (keyless)", "plan-credit": "the credit that comes with its login's plan" }[c.source];
 }
 
 /** What a run's models read from and wrote to the cache, and the calls no price or no model was found for, as pairs. */

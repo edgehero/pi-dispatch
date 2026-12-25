@@ -8,7 +8,7 @@ import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
 import { loginToken, parseCaps } from "./capabilities.mjs";
 import { makeLoginOperations } from "./host-logins.mjs";
 import { makeLoginUses, otherMachines } from "./login-uses.mjs";
-import { makeCreditKeys } from "./plan-credit-runtime.mjs";
+import { makeCreditKeys } from "./plan-credit-keys.mjs";
 import { PACKAGES_SUBDIR, readStageManifest } from "./packages.mjs";
 import { SETUP_LOCK_FILE, acquireSetupLockNamingStale } from "./setup-lock.mjs";
 import { readSubscriptionStatus } from "./subscription-status.mjs";

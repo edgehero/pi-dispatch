@@ -8,7 +8,7 @@
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
-import { recordNotionalProviders } from "./costs.mjs";
+import { recordCreditMicros, recordNotionalProviders } from "./costs.mjs";
 import { notionalBasisText } from "./notional-basis.mjs";
 
 const API_KEY_NAMES = Object.freeze({
@@ -138,6 +138,8 @@ export function drawnReserveText(r) {
 export function runPlanOrKey(record, subscriptions = []) {
   const provider = record?.provider;
   if (typeof provider !== "string" || provider === "") return null;
+  // Issue #1606: neither the plan nor a paid key.
+  if (recordCreditMicros(record) !== null) return "the credit that comes with its plan";
   const notional = recordNotionalProviders(record);
   const declared = Array.isArray(subscriptions) ? subscriptions.find((s) => s?.provider === provider && typeof s?.id === "string") : null;
   return providerPlanOrKey(provider, { notional, planId: declared?.id ?? null });
@@ -173,6 +175,7 @@ export function drawnRunBillingLine(record, cost, capMicros = null, subscription
     const listPart = Number.isFinite(cost.notional) && cost.notional > 0 ? ` ($${cost.notional.toFixed(2)} at ${basis}, not billed)` : " (within plan window, not billed)";
     return `${on}${listPart}`;
   }
+  if (cost.class === "plan-credit") return `${on} ($${(cost.credit ?? 0).toFixed(2)} of it, not billed)`;
   if (cost.class === "plan") {
     return `${on} (billed by plan:${cost.planId ?? "?"})`;
   }

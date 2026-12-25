@@ -15,7 +15,7 @@ import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { replyErrorWords } from "@edgehero/pi-dispatch/reply-error-class";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { classifiedRows, refusedBeforeSpend } from "../../costs.mjs";
+import { classifiedRows, recordCreditMicros, refusedBeforeSpend } from "../../costs.mjs";
 import { beatAgeOf } from "../../doctor-view.mjs";
 import { fmtCost, usd2 } from "../../panel.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
@@ -1450,8 +1450,12 @@ function fromSnapshot(title, render) {
  * is what was billed, never a list price, which rides as `notional`. Subscription rows take no part in the class, so a
  * run that billed a key and ran its root on a subscription stays `metered`, and one that billed nothing is
  * `subscription`. A record without both notional keys is classed as before.
+ *
+ * Issue #1606: a run the credit of a plan paid for is `plan-credit`, billed 0, with what it took of the credit as `credit`.
  */
 export function runCost(record, subscriptions = []) {
+  const credit = recordCreditMicros(record);
+  if (credit !== null) return { usd: 0, class: "plan-credit", floor: false, planId: null, credit: credit / 1e6 };
   const tokens = record?.tokens;
   if (tokens === null || typeof tokens !== "object") return null;
   const rows = classifiedRows(record, subscriptions, null).map((row) => ({ ...row, provider: row.provider ?? "unknown", model: row.model ?? "unknown", cost: typeof row.cost === "number" && Number.isFinite(row.cost) ? row.cost : 0 }));

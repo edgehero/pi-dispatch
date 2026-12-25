@@ -62,11 +62,14 @@ const modelOf = (record) => (typeof record?.provider === "string" && typeof reco
  *
  * Null too for a run retried or picked up after a stall under one id: its record replaced the attempts before it, and both its
  * meter and its settled dollars are the last attempt's alone, so what the run cost is more than any number on it.
+ *
+ * The credit that comes with a plan (issue #1606) is neither: a run it paid for was billed nothing, and called no plan.
  */
 export function outcomeCostOf(record) {
 	const metered = meteredMicros(record?.tokens?.cost);
 	const notional = notionalMicros(record?.tokens ?? null, metered);
 	if (notional === null || record?.stalledRepick === true || (Array.isArray(record?.earlier) && record.earlier.length > 0)) return { billed: null, notional: notional ?? 0 };
+	if (record?.planCredit) return { billed: 0, notional: 0 };
 	const settled = record?.dollars?.settledMicros;
 	if (Number.isSafeInteger(settled) && settled >= 0) return { billed: settled, notional };
 	return { billed: metered === null ? null : metered - notional, notional };

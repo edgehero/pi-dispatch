@@ -98,7 +98,7 @@ import { creditSlotOf } from "./env-registry.mjs";
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
 import { isNoLimit } from "./no-limit.mjs";
-import { makeCreditKeys } from "./plan-credit-runtime.mjs";
+import { makeCreditKeys } from "./plan-credit-keys.mjs";
 import { effectiveSettings } from "./runtime-settings.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");

@@ -242,10 +242,11 @@ export const WORK_REVIEW_ACTION = "review_submitted";
 
 /**
  * What one run record cost, in micro-dollars: what it settled against the dollar windows, else what its meter counted (a
- * deployment that sets no dollar window settles nothing), else null. The one rule for a run's spend on an item: the work
+ * deployment that sets no dollar window settles nothing), else null. A run the credit of a plan paid for (issue #1606) was billed nothing. The one rule for a run's spend on an item: the work
  * record's (`workRunOf`) and the portfolio snapshot's measured item cost (issue #1318) read it here, so the two agree.
  */
 export function runBilledMicros(record) {
+	if (record?.planCredit) return 0;
 	return record?.dollars?.settledMicros ?? meteredMicros(record?.tokens?.cost);
 }
 

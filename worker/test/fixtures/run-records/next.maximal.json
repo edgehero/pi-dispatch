@@ -526,5 +526,13 @@
     "l:gpu",
     "s:prod"
   ],
+  "planCredit": {
+    "login": "claude-a",
+    "start": 1788998400000,
+    "end": 1791590400000,
+    "reservedMicros": 3000000,
+    "settledMicros": 1250000,
+    "basis": "metered"
+  },
   "v": 1
 }
