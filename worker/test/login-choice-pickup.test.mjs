@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LOGIN_PIN_FINISHED_TTL_MS, LOGIN_PIN_TTL_MS, dropLoginPin, finishLoginPin, keepLoginPin, loginPinKey, parseLoginPin, readLoginPin, writeLoginPin } from "../src/login-pins.mjs";
+import { payerOf } from "../src/job-logins.mjs";
 import { LOGIN_MISSING_MS, LOGIN_MISSING_STEP_MS, makeOnlyLoginHere } from "../src/login-place.mjs";
 import { NO_LOGINS, makeLoginDeps, makeSourceOf } from "../src/login-runs.mjs";
 import { InfraRetry } from "../src/processor.mjs";
@@ -156,7 +157,17 @@ test("a run that goes on is on the login of the run it goes on with, whatever wa
 		const said = await goesOn({ ...how, data: { ...how.data, loginsAsked: { openai: "chatgpt-a" } } }, { pin: null });
 		if (how.data.parkedReply) assert.equal(said.got.why.openai, "automation", what); else assert.deepEqual(said.got, { refused: "login-pin-missing" }, `${what}: a login was chosen for it, and the note is gone`);
 	}
-	// New work names nobody to go on with.
+	// Issue #1606: and on what paid for it there, the plan where its note does not say.
+	for (const [what, how] of RUNS) for (const [payers, want] of [[{ openai: "credit" }, "credit"], [{ openai: "plan" }, "plan"], [undefined, "plan"]]) {
+		const { w, got } = await goesOn(how, { pin: null });
+		await w.pin("first", { openai: "chatgpt-b" }, { chosen: {}, payers });
+		assert.equal(payerOf({ payers: got.payers }, "openai"), "plan", `${what}: of a release before this one`);
+		const deps = makeLoginDeps({ redis: w.redis, host: "h", auth: w.auth, triggersPath: w.triggersPath, projects: () => w.projects, now: () => w.clock.at, log: () => {}, approvals: () => how.setup?.approvals, questions: how.setup?.questions ?? null, readParkedInfo: () => how.setup?.parked ?? null });
+		const next = await deps.loginSource({ id: "next", timestamp: NOW, data: delivery({ kind: "github", repo: "org/repo", ...how.data }) }, { project: "shop" });
+		assert.equal(payerOf({ payers: next.payers }, "openai"), want, `${what}: ${JSON.stringify(payers)}`);
+	}
+	// New work names nobody to go on with, and nobody has decided what pays.
+	assert.deepEqual((await goesOn({ data: {} })).got.payers, {});
 	for (const data of [{}, { resume: true }, { fork: { from: "first" } }, { followUp: { round: 1 } }]) assert.equal((await goesOn({ data })).got.pinned, false, JSON.stringify(data));
 	const long = await goesOn({ data: { parkedReply: true }, setup: { parked: { runId: "first", at: NOW - LOGIN_PIN_TTL_MS } } }, { pin: null });
 	assert.deepEqual(long.got, { refused: "login-pin-missing" }, "so old that its note is gone by now");

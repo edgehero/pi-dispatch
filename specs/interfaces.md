@@ -22428,7 +22428,7 @@ project's council was asked about.
   `automation`, `project`, `default`, or `next` for the list of next logins, whose pin is written at the pickup that decides it, before
   the job is placed or its model is drawn. `chosen` is what a person had chosen, which a job it
   chains starts from. `moved`, only from that pickup until the first container is asked for, says for each such provider the login it was
-  taken from and who had chosen that one, `{ "openai": { "from": "chatgpt-main", "why": "default" } }`: while it stands the job is
+  taken from and who had chosen that one, `{ "openai": { "from": "chatgpt-main", "why": "default" } }` (with `credit: true` where it moved for that login's credit, #1606): while it stands the job is
   decided again at each look. Where `logins` has the same id as `from`, it was put back on its own. `host` is the machine that wrote it. Ids and closed words, never a name, a plan or an account.
 - `queuedAt` is BullMQ's `timestamp`, which a move between queues keeps. A pin of the same id with another one is of an earlier job.
 - **Written** by the worker alone, before each container it starts, for 400 days (`LOGIN_PIN_TTL_MS`). A write that fails starts
@@ -22449,8 +22449,8 @@ project's council was asked about.
   adds at most two minutes (`LOGIN_MISSING_STEP_MS`), so the time a whole fleet was off does not count. The worker's own, cleared once
   a machine does, and never copied into a recovery.
 
-- **`payers`** (AMENDED 2026-12-25, #1606, unreleased): `{ "openai": "credit" }`, the providers whose login was paid for by the credit that comes
-  with its plan (`REQ-PLAN-CREDIT`), the one value there is. A provider without it is on its plan. Written with the logins before the
+- **`payers`** (AMENDED 2026-12-25, #1606, unreleased): `{ "openai": "credit" }`, what paid at each login a container was asked for on: `credit`, the credit
+  that comes with its plan (`REQ-PLAN-CREDIT`), or `plan`. A pin without the field is a run on the plan; a provider that is not in it is not decided. Written with the logins before the
   container, taken out again where that container is proven never to have started, and copied by a run that goes on with this one.
 
 ## INT-PLAN-CREDIT-COUNTER

@@ -320,3 +320,23 @@ it("whoever writes the queue does not choose the payer: a job that says it is on
 	const full = await credited({ run: { maxCostUsd: 3 } });
 	waitsFor(await full.start({ data: { payers: { openai: "credit" }, planCredit: true }, container: ranFor(1) }), "not-marked", full.id);
 });
+
+it("a conversation goes on with what paid for it: found out before anything is spent, and the job put back to start on that", async () => {
+	const reply = (w, runId, more = {}) => w.start({ data: { parkedReply: true, resume: true, target: { type: "pull_request", number: 1 } }, container: ranFor(1), deps: { isParked: () => true, sessionsDir: "/s", prepareWorkspace: async () => ({ workspaceDir: "/w", jobDir: "/j", session: { resume: true, ...(runId === null ? {} : { parkedSource: { runId, at: NOW - 60_000 } }) } }) }, ...more });
+	// The plan has room, and the conversation was on the credit.
+	const w = await credited({ full: false });
+	await w.pin("first", { openai: w.id }, { payers: { openai: "credit" } });
+	const back = await reply(w, "first");
+	assert.deepEqual([back.end?.name, back.handed.length, back.job.attemptsMade, (await w.pinned()).payers.openai, (await w.view()).reserved], ["DelayedError", 0, 0, "credit", 0], JSON.stringify([back.end?.message, back.logs]));
+	const on = await reply(w, "first");
+	assert.deepEqual([on.end?.outcome, on.handed[0]?.planCredit, on.logins], ["completed", w.id, [[]]], JSON.stringify([on.end?.message, on.logs]));
+	// The plan is full, and the conversation was on the plan, or nobody can say what it was on: it waits for the plan.
+	for (const runId of ["first", null]) {
+		const plan = await credited();
+		if (runId) await plan.pin(runId, { openai: plan.id }, { payers: { openai: "plan" } });
+		const put = await reply(plan, runId);
+		assert.deepEqual([put.end?.name, put.handed.length, (await plan.pinned()).payers.openai], ["DelayedError", 0, "plan"], JSON.stringify([runId, put.end?.message, put.logs]));
+		waitsFor(await reply(plan, runId), "held-to-plan", plan.id);
+		assert.deepEqual(await plan.view(), { spent: 0, reserved: 0, left: 20, closed: null });
+	}
+});

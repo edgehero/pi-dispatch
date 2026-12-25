@@ -234,7 +234,7 @@ Valkey and in this machine's private store. If both are lost, the credit is clos
 pi-dispatch auth credit-count claude-main --spent <amount from the provider's page>
 ```
 
-Do the same after you used that key for something else, and after you restored a backup of this machine and Valkey together: such a backup
+Do the same after you used that key for something else, after the login moved to a machine of another name, and after you restored a backup of this machine and Valkey together: such a backup
 has the count of the day it was made.
 
 **When it closes by itself.** When the provider says that the credit is used up, sooner than was counted, it stays closed until the next

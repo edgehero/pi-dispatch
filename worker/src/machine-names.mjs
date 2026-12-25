@@ -105,6 +105,8 @@ export const NAME_FILES = Object.freeze({
 	".env PI_WORKER_NAME": "moved", "triggers.json residents.*.worker": "holds", "triggers.json run.worker": "kept", "auth-connections.json ownerHost": "holds", "mcp.json mcpServers.*.signIn.host": "holds", "sandbox manifests": "holds", "run history and audit": "kept",
 	// The first is another machine's to a restore that asks (its seal key and image list stay out), the second is made at the first look under a new name.
 	"backup manifests": "kept", "console-seal-pins.json": "kept",
+	// Issue #1606: whose count of a login's credit it is. A login holds a rename back, and a machine that takes one over by another name starts with no count, so a person sets it.
+	"plan-credit/*.json host": "kept",
 });
 
 const HELD_STATES = Object.freeze(["waiting", "paused", "prioritized", "delayed"]);
