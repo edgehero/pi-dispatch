@@ -5778,9 +5778,9 @@ A link to a panel of the older Overview or Projects list by its anchor lands on 
 
 ## One project
 
-Open a project row's link, `/projects/<id>/settings`. The title gives its name/id, member count and projects
-filename, with **Open in Runs** filtered to that id. An unknown id in a readable projects file has its own
-not-found page; an unreadable file is an unavailable state.
+A project's **Settings** tab is `/projects/<id>/settings`. Its title is the project's name with its members under it, and
+**Open in Runs** beside it opens Runs on that project. An id the projects file does not hold has its own not-found page. Where the
+file cannot be read, the page says so and shows no project.
 
 This page is the **Settings** tab of a project (issue #1363). What the project spent and its newest runs are on its Overview; its goal
 and how its roadmap is kept are on its Roadmap. Every form opens under its own button, and every preview under the panel that asked.

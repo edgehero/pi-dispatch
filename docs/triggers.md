@@ -694,7 +694,8 @@ version 21. `"off": true` on an entry
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
 `run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24, as do `run.memory` and `run.cpus`
-([its own job size](#its-own-job-size)), `run.proposeViews`, `run.egress`,
+([its own job size](#its-own-job-size)), `run.proposeViews`, `run.egress`, `run.healthRepair` and a watch source with `health`
+([health targets](watch.md#health-targets)),
 a lock written as an object ([while a question waits](locks.md#while-a-question-waits)) and the gate `protected-change`
 ([changes to protected files](merge-grant.md#changes-to-protected-files)).
 `knowledge`, `proposeNotes`, and `sources`, `adopted`, `reviewAfterDays` or `folder` on a standing answer ([what a project knows](knowledge.md#in-the-triggers-file)) need version 24.

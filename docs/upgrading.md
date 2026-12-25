@@ -243,6 +243,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker or console, an automation's own review or a review's follow-up | Their jobs are queued at job data version 27, which an older worker holds (`newer-release`) until one of 5.8.0 takes it, spending nothing. An older console draws neither the verdicts nor the findings | Upgrade the workers and the consoles together ([5.8.0](#a-review-after-the-checks-1310)) |
 | An older worker, receiver, poller or console, an automation with 4 or 5 rounds a task | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. A follow-up of more than three rounds, and a task's last round, are job data version 28, which an older worker holds (`newer-release`) | Upgrade every host before an automation allows more than three ([the next release](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)) |
 | An older worker, receiver, poller or console, an answer with files, a review date or a folder, a trigger with `run.knowledge` or `run.proposeNotes`, or a resident with `proposeNotes` | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. Nothing rides the queue | Upgrade every host before anyone adds an answer in the console or turns a switch on, and the job image, a resident's too, before `proposeNotes` ([the next release](#what-a-project-knows-1317)) |
+| An older worker, receiver, poller or console, a health source, `run.healthRepair` or `run.proposeViews` | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. A job of a trigger with `run.proposeViews` is queued at job data version 28, which an older worker holds (`newer-release`), and a newer worker refuses an older image before it spends | Upgrade every host, and the job image before `run.proposeViews`, before anyone writes one ([health targets](#health-targets-1316), [views](#a-projects-own-views-1328)) |
 | An older worker, receiver, poller or console, a project or an automation with hosts of its own (`egress`) | `projects.json` needs version 5 and `triggers.json` version 24 for it, so an older worker holds or refuses rather than run a job without its block: one that runs keeps its last good projects, one that restarts does not start, and it holds every job while it reads such a triggers file | Upgrade every host before a list is written |
 | A newer worker, the new proxy rules beside the old helper (files copied by hand) | The proxy refuses every request. The worker refuses every job before it spends (`egress-helper-outdated`); an older worker starts them, and they fail | `pi-dispatch up` on that host, or copy `deploy/egress-endpoint-grant` over `egress-private/endpoint-grant`, mode 0755 |
 | A newer worker, an egress proxy from before the lists | Refusals are not recorded there. A job with a list of its own, and every job once everyone's blocklist names a host, is refused before it spends (`egress-lists-unenforced`); every other job runs as before | `pi-dispatch up` on that host, which recreates the proxy once |
@@ -485,13 +486,44 @@ over its project's. Nothing changes until you write one.
 
 What it stores is [below](#next-release).
 
+### Projects: a goal, health targets, what a project knows, its views, and their pages (#1363, #1316, #1317, #1328)
+
+The Projects list and every page of a project are drawn anew, and four things are new: a goal with a day, health targets, answers
+that jobs are given, and views of a project's own.
+
+- **Release the job image, every worker, every receiver and every console together**, as [the order](#the-order) has it.
+- **Then write the first of the new fields, not before.** A goal, a switch that lets a flow fill Now, or a project's own hosts makes
+  `projects.json` a version 5 file; a health source, an answer added in the new console, or one of the new switches of an automation
+  makes `triggers.json` a version 24 file. An earlier release refuses such a file: its receiver keeps the rules it had, its worker holds
+  the jobs it takes, and its console does not read the file.
+- **Nothing runs, is asked or is paid for until a person sets one of them.** Every switch is off.
+- **To go back**, take those fields out first ([rolling back](#rolling-back)). The pages need nothing undone.
+
+What it stores is under [a goal](#a-goal-with-a-day-and-two-more-things-a-roadmap-may-do-alone-1363),
+[health targets](#health-targets-1316), [what a project knows](#what-a-project-knows-1317) and
+[a project's own views](#a-projects-own-views-1328).
+
+**The pages.** Every address, and every link to a panel of an old page, still opens, and lands on what took its part. The pages are
+the console's alone: they change nothing in what is stored, and rolling the console back brings the old ones back.
+
+- **Projects** draws a card a project with its goal, its open tasks, what it delivered, its week's money and its health, what needs a
+  person across projects, and **New project** ([the Projects list](console.md#the-projects-list)). Both it and a project's Overview are live now.
+- **What a project paid is one number** on the list, its Overview and its Settings: what its runs settled on every machine. What is held
+  for running jobs stands beside it and is in no amount.
+- **An item a council looks at first says *with its council*** and counts as nobody's to decide yet, on every page.
+- **A project's Settings** has its health targets as forms, the name people read, what its network lists allow and block with what its
+  jobs were refused, and the runs and triggers of the last 24 hours. What it spent and its newest runs are on its Overview.
+- **Knowledge** and **Views** are new pages of a project ([What a project knows](knowledge.md), [A project's views](project-views.md)). An
+  automation's Edit tab has the four settings that belong to them, under *What it knows and proposes*.
+- **A machine's page lists its health probes**, with a change on the console's own machine. A probe changed there is a line in that
+  machine's `.env`: restart its worker to use it.
+
 **A project can have a goal with a day, and a roadmap's flow can be allowed to fill Now** ([roadmaps](roadmaps.md#a-goal-and-its-day),
 #1363). The Roadmap tab and Projects, Timeline draw the goal, its slack and the path of items it still needs. Two new switches,
 [both off](roadmaps.md#what-the-flow-may-do-in-now), let an update move items into or out of Now, and drop items to Not planned,
 without asking.
 
 - **Nothing changes until a person sets a goal or turns a switch on.** Until then an update still asks for each such move.
-- **Upgrade every worker and console first.** Either one makes `projects.json` a version 5 file, which an earlier release refuses.
 - **Drive still starts nothing the flow put in Now.** Once you let the flow fill Now, an item that stood in Now since before
   pi-dispatch recorded who put it there waits too, until you pin it to Now, or take it out and move it in again.
 - **Ordering Now no longer says who put an item there.** Until now, moving an item up or down inside Now made it yours, and drive
@@ -504,6 +536,31 @@ without asking.
 - **A page a job wrote can no longer ask you to change a roadmap's settings**, its switches among them. Change them on the
   Roadmap tab.
 - **If you copied the example flow**, copy its `SKILL.md` again: it reads the goal and the new switches.
+
+**Health targets** ([watch.md](watch.md#health-targets), #1316) measure a project from its triggers file: a red default branch, open
+items with a label, or a number from a script of yours. Nothing is measured until a source says `health`.
+
+- **Set `PI_HEALTH_PROBES`** on the machines that hold your scripts, and restart their workers. The other measures need nothing.
+
+**What a project knows** ([knowledge.md](knowledge.md), #1317): a standing answer can say which files it rests on. Once a day a worker looks whether they still are what
+they were, and holds the answer back when one changed. Jobs can be given such answers, and can propose new ones for a person to adopt.
+
+- **Your standing answers stay as they are**, with one exception. An answer whose title or text holds a character nobody sees (a zero width
+  space, tag characters, a direction mark) is not told to any draft, council or job any more. The file still loads. The worker logs
+  `standing_answer_hidden_character` with the answer's id, and the Answer rules page names it. Write its words clean in `triggers.json`.
+- **Every answer added or adopted in the new console** makes `triggers.json` a version 24 file, also one added after an answer you sent.
+- **Two switches, both off**: `run.knowledge` and `run.proposeNotes`. The second needs the job image of this release.
+- **A resident has a switch of its own, off too**: `proposeNotes` in its entry. Rebuild its image from this release's job image first: a start on an
+  older one is refused (`image-capability`). No starter turns it on. **If a resident of yours already writes `notes.json` in `/pages`**, that file is
+  no longer kept as a page: give it another name.
+- **If an extension of yours has a tool named `note_propose`**, a job with `run.proposeNotes` ends before its agent starts (`note-propose-shadowed`). A trigger that
+  names `note_propose` in `run.excludeExtensionTools` no longer loads, as with the job's other own tools: take the name out first.
+
+**A project's own views** ([project-views.md](project-views.md), #1328): agents, jobs and always-on automations can propose one, and a
+person adopts it. Nothing changes until somebody makes or proposes a view.
+
+- **`run.proposeViews` needs the job image of this release too.** An earlier image is refused as `job-image-view-propose-unsupported`, before
+  it spends.
 
 ### Hosts a job may reach, at three levels, and what was refused (#1416)
 
@@ -556,23 +613,6 @@ What it stores is [below](#next-release).
 Upgrade every worker, and the console with them. Decisions and steps wait in the line all workers share, so while one worker
 still runs an earlier release it can take them during a window and spend, although System of this release says they are held.
 The files do not change.
-
-### A project's Settings in the one layout (#1363)
-
-`/projects/<id>/settings` is drawn from its card. It gains the project's health targets with their forms, its network lists with what
-its jobs were refused, the name people read, and the runs and triggers of the last 24 hours as one panel. What it spent and its newest runs are on the
-project's Overview. Each address and each link to a panel of the old page still opens. It is the console's alone: nothing stored
-changes shape, and rolling the console back brings the old page back.
-
-### A project's Knowledge and Views pages (#1316, #1317, #1328)
-
-Two pages are new: `/projects/<id>/knowledge` (its standing answers, the notes its runs proposed, and what its council works
-with: [What a project knows](knowledge.md)) and `/projects/<id>/views` (its views, a form to make one, and the ones an agent
-proposed: [A project's views](project-views.md)). They were drawn on the project's Overview, and an address of the Overview that
-names a view or a proposal still opens that view, on its own page now. An automation's Edit tab has the four settings that belong to
-them, under *What it knows and proposes*, and a machine's page lists its health probes, with a change on the console's own machine.
-These pages are the console's alone: nothing stored changes shape, and rolling the console back brings the old Overview back.
-A probe changed on the page is a line in that machine's `.env`: restart its worker to use it.
 
 ### System and Zero touch in the one layout
 
@@ -669,36 +709,6 @@ with Ask pi or ⌘K on every page. Nothing you set up is renamed: its entry, `/c
 - **It can bring nine more changes**: start a run in a folder, run a job again, try failed jobs again or clear them, cancel a job
   that waits, change a setting, change what may be spent or how it is split, and put a split back. Each one waits for your Confirm.
 - **A viewer may now open `/chat`** and read its rules. It shows a viewer no conversation, no state and no amount.
-
-**A project's own views** ([project-views.md](project-views.md), #1328): agents, jobs and always-on automations can propose one, and a
-person adopts it. Nothing changes until somebody makes or proposes a view.
-
-- **Set `run.proposeViews` only once every worker, every receiver, every console and the job image run this release.** Such a file has
-  version 24: an earlier receiver keeps the rules it had, an earlier worker holds the jobs it takes, and an earlier console does not read
-  the file. An earlier image is refused as `job-image-view-propose-unsupported`.
-
-**Health targets** ([watch.md](watch.md#health-targets), #1316) measure a project from its triggers file: a red default branch, open
-items with a label, or a number from a script of yours. Nothing is measured until a source says `health`.
-
-- **Add a health source, or `run.healthRepair`, only once every worker, every receiver and every console runs this release.** Such a
-  file has version 24. An earlier receiver keeps the rules it had, an earlier worker holds the jobs it takes, and an earlier
-  console does not read the file.
-- **Then set `PI_HEALTH_PROBES`** on the machines that hold your scripts, and restart their workers.
-
-**What a project knows** ([knowledge.md](knowledge.md), #1317): a standing answer can say which files it rests on. Once a day a worker looks whether they still are what
-they were, and holds the answer back when one changed. Jobs can be given such answers, and can propose new ones for a person to adopt.
-
-- **Your standing answers stay as they are**, with one exception. An answer whose title or text holds a character nobody sees (a zero width
-  space, tag characters, a direction mark) is not told to any draft, council or job any more. The file still loads. The worker logs
-  `standing_answer_hidden_character` with the answer's id, and the Answer rules page names it. Write its words clean in `triggers.json`.
-- **Upgrade every worker, receiver, poller and console first.** Every answer added or adopted in the new console makes `triggers.json` a version 24 file,
-  also one added after an answer you sent.
-- **Two switches, both off**: `run.knowledge` and `run.proposeNotes`. The second needs the job image of this release.
-- **A resident has a switch of its own, off too**: `proposeNotes` in its entry. Rebuild its image from this release's job image first: a start on an
-  older one is refused (`image-capability`). No starter turns it on. **If a resident of yours already writes `notes.json` in `/pages`**, that file is
-  no longer kept as a page: give it another name.
-- **If an extension of yours has a tool named `note_propose`**, a job with `run.proposeNotes` ends before its agent starts (`note-propose-shadowed`). A trigger that
-  names `note_propose` in `run.excludeExtensionTools` no longer loads, as with the job's other own tools: take the name out first.
 
 **A character that is none, U+FFFE among them, is refused as one nobody sees.** An automation's name, or a council's notes or what a member looks for, that holds one
 no longer loads, and its whole file with it: take it out before you upgrade.
@@ -1764,6 +1774,48 @@ Release numbers come from the git tags.
 | Audit log | Setting, changing or clearing a goal is a `project-edit` row. |
 | Rolling back | Clear every goal and turn both switches off in the console first: it then writes the file at the lowest version it needs. By hand, take out `goal` and the three words, and set `version` back to 4 unless a project has `egress` or a council in `decide`. In Valkey nothing is to be undone: an earlier worker ignores the new fields and does not start an item marked `unrecorded` until a person moves it or pins it to Now. |
 
+#### Health targets (#1316)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | NEW `watchSources.<name>.health` and, on a label trigger, `run.healthRepair`. Either makes the file version 24, which an earlier release refuses whole. A file with neither stays byte for byte what it was. |
+| Valkey | NEW keys `health:*` ([backup](backup.md)): each target's last answer, one mark an interval, and the repair record. They end by themselves after 35 days. |
+| `watch:issue:*` | An issue's row gains `health`, the target it is for, only for a health source's rule. While its create has no answer it has `askedAt` and `firstAskedAt`, the times of the last and the first attempt. An earlier release ignores all three. |
+| The host's registry row | `caps` gains the names of that worker's probes (`h:<name>`), never a path. An earlier release skips them. |
+| Environment | NEW `PI_HEALTH_PROBES`, on a worker's own machine. |
+| Audit log | One new kind of `write` row, `health-set`. |
+| Rolling back | Take the health sources, the rules on them and `run.healthRepair` out of the triggers file first. Issues they opened stay open. |
+
+#### What a project knows (#1317)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | `standingAnswers[]` gains `sources`, `adopted`, `reviewAfterDays` and `folder`, and a trigger's `run` gains `knowledge` and `proposeNotes`. A resident's entry gains `proposeNotes`. Any of them makes the file version 24, which an earlier release refuses whole. A file with none stays byte for byte what it was. `adoptedAt` is still read. |
+| Valkey | NEW keys `knowledge:*` ([backup](backup.md)): each host's last look at the files, the notes that wait (30 days) and the daily check's own marks. NEW `answerer:cited:*`, the ids of the files a draft cites, for as long as the draft. NEW `resident:notes:*`, how many notes a resident proposed today and what became of its last file (40 days). |
+| Job input | NEW `/job/knowledge.md` and one sentence that names it, only for a trigger with `run.knowledge`. |
+| Job environment | NEW `PI_PROPOSE_NOTES`, `1`, or `only` for a forge job, only for a trigger with `run.proposeNotes`. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
+| Job tools | NEW `note_propose`, offered with that flag alone. |
+| Residents | NEW `PI_RESIDENT_PROPOSE_NOTES`, `1`, only for an entry with `proposeNotes`. `notes.json` is a reserved name in `/pages`, never kept as a page, and in `/inbox`, where its worker answers. |
+| Run records | `knowledge` and `notes`, counts and closed words, only on a run of such a trigger. An earlier release ignores both. |
+| Audit log | Three new kinds of `write` row, `knowledge-adopt`, `knowledge-dismiss` and `knowledge-reconfirm`. |
+| Job data | UNCHANGED, checked. |
+| Rolling back | Take the switches, a resident's `proposeNotes` among them, and the four fields out of `triggers.json` first, and its `version` with them if nothing else needs 24. Notes that wait are lost after 30 days. |
+
+#### A project's own views (#1328)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey | NEW keys `project-views:*`, `project-views-lock:*`, `project-views-reading:*`, `project-views-projects` and `resident:views:*` ([backup](backup.md)). `project-views:<project>` holds what people adopted and is kept nowhere else, so back it up. |
+| `<PI_LOGS_DIR>/project-views/` | NEW folder: a row before each change to a project's views, with ids, who and when, and none of a view's words. |
+| Triggers file | NEW `run.proposeViews`. It makes the file version 24, which an earlier release refuses whole. A file without it stays byte for byte what it was. |
+| Job data | A job of such a trigger is stamped version 28, so an earlier worker holds it. Every other job is what it was. |
+| Job environment | New `PI_PROPOSE_VIEWS`, `1`, only for such a job. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
+| Run records | NEW `viewProposal`, only where a job proposed a view: closed words and ids. |
+| An always-on automation's `/pages/views.json` | Read as its views where its entry names a project. A page an automation kept under that name is no longer kept as one: rename it. |
+| Audit log | Seven new kinds of `write` row, `project-view-*`. |
+| Two releases side by side | A view or a proposal another release wrote and this one cannot read is said to be unreadable on its page, kept as it is and written back unchanged. |
+| Rolling back | Take `run.proposeViews` out of the triggers file first. The views stay in Valkey, unread by an earlier release, and are there again after the next upgrade. |
+
 #### One audit log, and more on a run's page (#1382, #1603)
 
 | Stored state | What changes and how to move it |
@@ -1907,48 +1959,6 @@ upgrade **every worker**: a delivery that was already forgotten cannot be brough
 | Valkey keys | No new key. `chat:meta:<person>:<conv>` gains `spentMicros`, `planMicros` and `spentFloor`, what the conversation's answers cost. A message in `chat:msgs:*` gains the time it was kept (`metadata.at`) and, on an answer, one `data-console-spent` part; a card's note may hold `left`, for Not now. An earlier console passes over the amounts and the times, and draws a card put away with Not now as *Confirmed in your session.*, though nothing was changed: its note under it says it was left as it is. A conversation an earlier console kept opens as it did, with no amount. |
 | `chat:out:<turn>` | A `done` or `fail` record's `usage` gains `costMicros`, `planMicros` and `floor`, from this release's job image. |
 | Audit log | No new kind. The nine changes above are written as the console's own, with the person's name and the conversation in `asked`. |
-#### Health targets (#1316)
-
-| Stored state | What changes and how to move it |
-|---|---|
-| Triggers file | NEW `watchSources.<name>.health` and, on a label trigger, `run.healthRepair`. Either makes the file version 24, which an earlier release refuses whole. A file with neither stays byte for byte what it was. |
-| Valkey | NEW keys `health:*` ([backup](backup.md)): each target's last answer, one mark an interval, and the repair record. They end by themselves after 35 days. |
-| `watch:issue:*` | An issue's row gains `health`, the target it is for, only for a health source's rule. While its create has no answer it has `askedAt` and `firstAskedAt`, the times of the last and the first attempt. An earlier release ignores all three. |
-| The host's registry row | `caps` gains the names of that worker's probes (`h:<name>`), never a path. An earlier release skips them. |
-| Environment | NEW `PI_HEALTH_PROBES`, on a worker's own machine. |
-| Audit log | One new kind of `write` row, `health-set`. |
-| Rolling back | Take the health sources, the rules on them and `run.healthRepair` out of the triggers file first. Issues they opened stay open. |
-
-#### What a project knows (#1317)
-
-| Stored state | What changes and how to move it |
-|---|---|
-| Triggers file | `standingAnswers[]` gains `sources`, `adopted`, `reviewAfterDays` and `folder`, and a trigger's `run` gains `knowledge` and `proposeNotes`. A resident's entry gains `proposeNotes`. Any of them makes the file version 24, which an earlier release refuses whole. A file with none stays byte for byte what it was. `adoptedAt` is still read. |
-| Valkey | NEW keys `knowledge:*` ([backup](backup.md)): each host's last look at the files, the notes that wait (30 days) and the daily check's own marks. NEW `answerer:cited:*`, the ids of the files a draft cites, for as long as the draft. NEW `resident:notes:*`, how many notes a resident proposed today and what became of its last file (40 days). |
-| Job input | NEW `/job/knowledge.md` and one sentence that names it, only for a trigger with `run.knowledge`. |
-| Job environment | NEW `PI_PROPOSE_NOTES`, `1`, or `only` for a forge job, only for a trigger with `run.proposeNotes`. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
-| Job tools | NEW `note_propose`, offered with that flag alone. |
-| Residents | NEW `PI_RESIDENT_PROPOSE_NOTES`, `1`, only for an entry with `proposeNotes`. `notes.json` is a reserved name in `/pages`, never kept as a page, and in `/inbox`, where its worker answers. |
-| Run records | `knowledge` and `notes`, counts and closed words, only on a run of such a trigger. An earlier release ignores both. |
-| Audit log | Three new kinds of `write` row, `knowledge-adopt`, `knowledge-dismiss` and `knowledge-reconfirm`. |
-| Job data | UNCHANGED, checked. |
-| Rolling back | Take the switches, a resident's `proposeNotes` among them, and the four fields out of `triggers.json` first, and its `version` with them if nothing else needs 24. Notes that wait are lost after 30 days. |
-
-#### A project's own views (#1328)
-
-| Stored state | What changes and how to move it |
-|---|---|
-| Valkey | NEW keys `project-views:*`, `project-views-lock:*`, `project-views-reading:*`, `project-views-projects` and `resident:views:*` ([backup](backup.md)). `project-views:<project>` holds what people adopted and is kept nowhere else, so back it up. |
-| `<PI_LOGS_DIR>/project-views/` | NEW folder: a row before each change to a project's views, with ids, who and when, and none of a view's words. |
-| Triggers file | NEW `run.proposeViews`. It makes the file version 24, which an earlier release refuses whole. A file without it stays byte for byte what it was. |
-| Job data | A job of such a trigger is stamped version 28, so an earlier worker holds it. Every other job is what it was. |
-| Job environment | New `PI_PROPOSE_VIEWS`, `1`, only for such a job. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
-| Run records | NEW `viewProposal`, only where a job proposed a view: closed words and ids. |
-| An always-on automation's `/pages/views.json` | Read as its views where its entry names a project. A page an automation kept under that name is no longer kept as one: rename it. |
-| Audit log | Seven new kinds of `write` row, `project-view-*`. |
-| Two releases side by side | A view or a proposal another release wrote and this one cannot read is said to be unreadable on its page, kept as it is and written back unchanged. |
-| Rolling back | Take `run.proposeViews` out of the triggers file first. The views stay in Valkey, unread by an earlier release, and are there again after the next upgrade. |
-
 #### Projects, problems and one search in the console (#1449)
 
 Nothing stored moves: the console reads what it read, so the order of the upgrade does not change.
@@ -4812,11 +4822,17 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
    - a triggers file of version 23 (a trigger with `run.repositoryLock`) is refused before 5.8.0: drain its jobs, put back
      the file from before the field and check it on every host before the readers go back
      ([5.8.0](#one-lock-chosen-by-repository-1394));
-   - a triggers file of version 24 (4 or 5 rounds a task, a lock with `whilePaused`, or the gate `protected-change`) is refused before the next release: take
-     each of them out ([rounds](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568), [locks](#a-sandbox-that-waits-for-its-answer-1567),
-     [the gate](#a-change-to-a-protected-file-approved-in-the-console-1571));
-   - projects.json of version 5 (a council that decides) is refused before the next release: press **Back to shadow** and set it back to version 4
-     ([the council's notes](#a-council-that-decides-1241));
+   - a triggers file of version 24 is refused before the next release: take each of these out. 4 or 5 rounds a task
+     ([rounds](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)), a lock with `whilePaused` ([locks](#a-sandbox-that-waits-for-its-answer-1567)),
+     the gate `protected-change` ([the gate](#a-change-to-a-protected-file-approved-in-the-console-1571)), `run.requires`
+     ([labels](#machine-labels-and-a-job-placed-by-its-venue-1321)), `run.memory` and `run.cpus` ([its size](#a-triggers-own-job-size-1610)), `run.egress`
+     ([lists](#allow-and-block-lists-and-refused-hosts-1416)), a source with `health` and `run.healthRepair` ([health targets](#health-targets-1316)),
+     `run.knowledge`, `run.proposeNotes`, a resident's `proposeNotes` and an answer's `sources`, `adopted`, `reviewAfterDays` and `folder`
+     ([what a project knows](#what-a-project-knows-1317)), and `run.proposeViews` ([views](#a-projects-own-views-1328));
+   - projects.json of version 5 is refused before the next release: press **Back to shadow** where a council decides
+     ([the council's notes](#a-council-that-decides-1241)), clear every goal and switch `into-now`, `out-of-now` and `drop` off
+     ([a goal](#a-goal-with-a-day-and-two-more-things-a-roadmap-may-do-alone-1363)), and take out each project's `egress`
+     ([lists](#allow-and-block-lists-and-refused-hosts-1416)). Then set it back to version 4;
    - whoever takes such a field out by hand also lowers `version` to what the rest of the file needs. A plain file that still says 24, or 5, is refused all the
      same. The console lowers it itself;
    - a console token of a role the older console does not know is kept and signs in nowhere (5.0.0 and later).

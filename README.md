@@ -413,11 +413,13 @@ updates by itself ([updates](docs/console.md#updates)).
 </picture>
 
 **Projects:** group your repositories into a project, with its own limits, share of the budget and history, and see
-[what its runs loaded](#what-a-job-gets) on each machine ([projects](docs/projects.md), [budget split](docs/allocation.md)).
+[what its runs loaded](#what-a-job-gets) on each machine ([projects](docs/projects.md), [budget split](docs/allocation.md)). Its page says what
+it works toward and by which day, what it merged and what that cost, whether its main branch is green, and what waits for you
+([goals](docs/roadmaps.md#a-goal-and-its-day), [health targets](docs/watch.md#health-targets), [what a project knows](docs/knowledge.md), [views](docs/project-views.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-project-dark.png?v=2026-12-24">
-  <img src="docs/images/console/console-project.png?v=2026-12-24" alt="One project's Settings: whether a council looks at its requests first, how much memory each run used beside the size it is given and the size suggested, what its runs loaded on each machine and where they differ, which web addresses it may reach, and its members">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-project-dark.png?v=2026-12-25">
+  <img src="docs/images/console/console-project.png?v=2026-12-25" alt="One project's Settings: whether a council looks at its requests first, how much memory each run used beside the size it is given and the size suggested, what its runs loaded on each machine and where they differ, which web addresses it may reach, and its members">
 </picture>
 
 **A trigger:** what starts it, what it has cost and [what its jobs get](#what-a-job-gets) on each machine, which you can change right there.
@@ -477,8 +479,8 @@ two jobs of one trigger can start differently.
 can check a job you did not watch before you accept its work.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-loaded-dark.png?v=2026-12-24">
-  <img src="docs/images/console/console-run-loaded.png?v=2026-12-24" alt="What it loaded, on the page of a finished run that had no flow: it says so at the top, with buttons to where it is fixed, then pi, the model, extensions, skills, outside systems and tools, one line each" width="480">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-loaded-dark.png?v=2026-12-25">
+  <img src="docs/images/console/console-run-loaded.png?v=2026-12-25" alt="What it loaded, on the page of a finished run that had no flow: it says so at the top, with buttons to where it is fixed, then pi, the model, extensions, skills, outside systems and tools, one line each" width="480">
 </picture>
 
 **A clean finish can still be missing something:** a job that finishes without its instructions reads **Completed, without
@@ -906,8 +908,8 @@ of every write, and Settings. Each write is a preview and a confirm, and paid an
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-audit-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-audit.png?v=2026-12-12.3" alt="The audit log: every write, who made it and how far its hash chain is verified">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-audit-dark.png?v=2026-12-25">
+  <img src="docs/images/console/console-audit.png?v=2026-12-25" alt="The audit log: every write, who made it and how far its hash chain is verified">
 </picture>
 
 <picture>
