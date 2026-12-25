@@ -33,12 +33,13 @@ import { projectViewEntry } from "../project-view-page.mjs";
 import { ROADMAP_DONE_DAYS, WITH_COUNCIL } from "../roadmap-status.mjs";
 import { shortBoardOf } from "../task-board.mjs";
 import { startsHtml } from "./automation.mjs";
-import { changesOffered, clockHtml, count, durText, outcomeCell, plural, runLink, snapshotMissingText, timeHtml, triggerNameAt, waitHtml } from "./common.mjs";
+import { changesOffered, clockHtml, count, durText, exactTimeHtml, outcomeCell, plural, runLink, snapshotMissingText, timeHtml, triggerNameAt, waitHtml } from "./common.mjs";
 import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
 import { askItemOf, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./overview.mjs";
 import { card, forPersons, withItsCouncil, healthAmount, healthBound, healthTitle, healthUnknownWords, line, membersShort, NEXT_TRY, operatorOf, projectTag, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
 import { knowledgeFormHref, originHtml, PROJECT_KNOWLEDGE_WORDS } from "./project-knowledge.mjs";
 import { listedResidentsOf } from "./residents.mjs";
+import { OUTCOME_STATES } from "./outcome-parts.mjs";
 import { goalOf } from "./roadmap-tab.mjs";
 import { roadmapModel } from "./roadmap.mjs";
 import { projectBoard, titleOf } from "./tasks.mjs";
@@ -60,10 +61,10 @@ export const PROJECT_OVERVIEW_WORDS = Object.freeze({
   chainsFoot: "The boxes are each automation's own fields.",
   deliveredTitle: `Delivered, last ${DELIVERED_DAYS} days`,
   deliveredUnread: `What became of its pull requests could not be read. ${NEXT_TRY}`,
-  deliveredOff: "What becomes of a pull request is not followed on this deployment (PI_OUTCOMES is off), so what was delivered is not known.",
-  deliveredWaits: "No worker has looked at what became of a pull request yet, so what was delivered is not known.",
+  deliveredOff: OUTCOME_STATES.off[2],
+  deliveredWaits: OUTCOME_STATES["not-started"][2],
   deliveredNone: "No pull request of its runs in that time.",
-  deliveredPart: "Not every run or pull request was read, so each number is at least that much.",
+  deliveredPart: "Some of what ran may be missing, so each number is at least that much.",
   forTitle: "What last week was for",
   forTile: "One sentence on what each finished task was for, and what it cost. Not built yet: #1572.",
   viewsTitle: "Views",
@@ -269,23 +270,26 @@ const stat = (label, value, small = null) => html`<div class="wf-stat"><span>${l
 export const overviewDelivered = (view) => {
   const got = view.data?.projectsDelivered ?? null;
   const tile = html`<div class="stts stts--2"><article class="stt">${ui.mark()}<div><b>${W.forTitle}</b><p>${W.forTile}</p></div></article></div>`;
-  const say = (words) => card({ title: W.deliveredTitle, body: html`${line(words)}${tile}` });
+  const end = html`<a class="link" href="${hrefOf("outcomes", { days: String(DELIVERED_DAYS), project: idOf(view) })}">Outcomes</a>`;
+  const say = (words) => card({ title: W.deliveredTitle, end, body: html`${line(words)}${tile}` });
   if (got === null || got.state === "unread") return say(W.deliveredUnread);
   if (got.state === "off") return say(W.deliveredOff);
   if (got.state === "not-started") return say(W.deliveredWaits);
   const d = got.projects[idOf(view)] ?? null;
   const part = got.partial || d?.partial === true;
-  if (d === null || !(d.pullRequests > 0)) return say(part ? `None in what was read. ${W.deliveredPart}` : W.deliveredNone);
+  // Where the records begin inside these days, they are whole from there on: that is no "at least".
+  const cut = Number.isFinite(got.cutFromMs) ? html`These begin at ${exactTimeHtml(got.cutFromMs)}: what ran before is in none of them.` : null;
+  if (d === null || !(d.pullRequests > 0)) return say(html`${part ? "None in what was read. Some of what ran may be missing." : W.deliveredNone}${cut === null ? null : html` ${cut}`}`);
   const least = part ? "at least " : "";
   const not = "not known";
   // "At least 0" says nothing, so a part that counted none is not known.
-  const floored = (n) => (part && n === 0 ? not : `${least}${count(n)}`);
+  const floored = (n, short = part) => (short && n === 0 ? not : `${short ? "at least " : ""}${count(n)}`);
   const stats = [
     stat("Merged", floored(d.merged ?? 0), `of ${least}${plural(d.pullRequests, "pull request")}`),
     stat("First pass", d.firstPassShare === null ? not : `${Math.round(d.firstPassShare * 100)}%`, "merged as pi first pushed it"),
     stat("To merge", d.timeToMergeMs === null ? not : durText(d.timeToMergeMs).replace(/ 0[smh]$/, ""), "median"),
     stat("Per merged change", d.costPerMergedMicros === null ? not : usd2(d.costPerMergedMicros), "all its runs"),
-    stat("Reverted", d.reverted === null ? not : floored(d.reverted)),
+    stat("Reverted", d.reverted === null ? not : floored(d.reverted, part || d.afterUnknown > 0)),
   ];
   const rest = [
     d.open > 0 ? `${count(d.open)} ${d.open === 1 ? "is" : "are"} still open` : null,
@@ -293,11 +297,13 @@ export const overviewDelivered = (view) => {
   ].filter((w) => w !== null);
   const unsaid = [
     d.costUnknown > 0 ? `The cost of ${count(d.costUnknown)} merged ${d.costUnknown === 1 ? "one" : "ones"} is not known.` : null,
+    d.costInDoubt > 0 ? `The cost of ${count(d.costInDoubt)} merged ${d.costInDoubt === 1 ? "one" : "ones"} may be more: a run nobody followed may have worked on ${d.costInDoubt === 1 ? "it" : "them"}.` : null,
+    d.afterUnknown > 0 ? `What followed ${count(d.afterUnknown)} ${d.afterUnknown === 1 ? "merge" : "merges"} is not known.` : null,
     d.firstPassUnknown > 0 ? `Whether ${count(d.firstPassUnknown)} ${d.firstPassUnknown === 1 ? "was" : "were"} merged as first pushed is not known.` : null,
     d.timeToMergeUnknown > 0 ? `How long ${count(d.timeToMergeUnknown)} took is not known.` : null,
   ].filter((w) => w !== null);
   const foot = [rest.length === 0 ? null : `Of ${plural(d.pullRequests, "pull request")}, ${listed(rest)}.`, ...unsaid, part ? W.deliveredPart : null].filter((w) => w !== null).join(" ");
-  return card({ title: W.deliveredTitle, body: html`<div class="wf-stats">${stats}</div>${foot === "" ? null : line(foot)}${tile}` });
+  return card({ title: W.deliveredTitle, end, body: html`<div class="wf-stats">${stats}</div>${foot === "" ? null : line(foot)}${cut === null ? null : line(cut)}${tile}` });
 };
 
 // ---- views --------------------------------------------------------------------------------------------------------------------

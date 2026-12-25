@@ -338,17 +338,21 @@ export function agentViewReads(reads) {
   };
 }
 
-/** Issue #1308: what became of a project's runs, rebuilt from ids, references, closed words and times; who merged is not among them (`outcomeRowsOf`). */
+/**
+ * Issue #1308: what became of a project's runs, rebuilt from ids, closed words and times; who merged is not among them (`outcomeRowsOf`). By
+ * Outcomes' own rule (`outcomesView`) an agent reads no repository, task or pull request of it, and each row says so (`leftOut`).
+ */
 function agentOutcomeRows(value) {
   const id = (v) => (typeof v === "string" && ID.test(v) ? v : null);
   const of = (words, v) => (words.includes(v) ? v : "unknown");
   const at = (v) => (Number.isSafeInteger(v) ? v : null);
   return {
     state: ["read", "partial", "unread", "off", "not-started"].includes(value.state) ? value.state : "unread",
+    cutFromMs: at(value.cutFromMs),
     rows: (Array.isArray(value.rows) ? value.rows : []).slice(0, 5000).map((r) => ({
-      runId: id(r?.runId), target: id(r?.target), repository: id(r?.repository), flow: id(r?.flow), trigger: id(r?.trigger), model: id(r?.model),
+      runId: id(r?.runId), leftOut: true, target: null, repository: null, pull: null, flow: id(r?.flow), trigger: id(r?.trigger), model: id(r?.model),
       change: of(OUTCOME_CHANGES, r?.change), delivery: of(OUTCOME_DELIVERIES, r?.delivery), after: r?.after === null ? null : of(OUTCOME_AFTERS, r?.after), firstPass: typeof r?.firstPass === "boolean" ? r.firstPass : null,
-      pull: id(r?.pull?.repo) !== null && at(r.pull.number) !== null ? { repo: r.pull.repo, number: r.pull.number } : null, endedAt: at(r?.endedAt), mergedAt: at(r?.mergedAt),
+      endedAt: at(r?.endedAt), mergedAt: at(r?.mergedAt),
     })).filter((r) => r.runId !== null),
   };
 }

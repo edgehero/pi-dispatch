@@ -60,8 +60,9 @@ this machine. The tasks' lanes and checks are explained in [the console's guide]
 [roadmaps](roadmaps.md).
 
 `outcomes` has a row for each run that ended in the last 30 days, with what became of its work: whether it changed anything,
-whether its pull request is merged, open or closed, whether it was merged as first pushed, and whether it held afterwards or was
-reverted. It is the report the Overview's Delivered panel counts. Where it was read in part the view says so.
+whether its pull request is merged, open or closed, whether it was merged as first pushed, and whether it stayed or was
+reverted. It is the report of [Outcomes](outcomes.md), which the Overview's Delivered panel counts too. Where a run may be missing the view
+says so. An agent token reads no repository, task or pull request of it, as on Outcomes, and each such cell says that.
 
 A row whose grouping field is not known stands in a group called "not known". A row the filter cannot judge, because the field
 it filters by is not known, is left out and counted under the view. What could not be read is said, and never drawn as an empty

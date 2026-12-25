@@ -11,11 +11,13 @@ import { HEALTH_REASON_WORDS } from "../src/console/panels/project-health.mjs";
 import { PROJECTS_WORDS } from "../src/console/panels/projects.mjs";
 import { VIEW_TABS_MAX } from "../src/console/panels/section-tabs.mjs";
 import { PROJECT_TABS } from "../src/console/sections.mjs";
-import { councilDayOf, councilFacts, deliveredFacts, healthFacts, knowledgeFacts, splitFacts } from "../src/project-facts.mjs";
-import { DELIVERED_KEEP_MS, DELIVERED_RETRY_MS, deliveredOf, makeProjectOutcomes, outcomeRowsOf } from "../src/project-outcomes.mjs";
+import { DELIVERED_NUMBERS, councilDayOf, councilFacts, deliveredFacts, healthFacts, knowledgeFacts, splitFacts } from "../src/project-facts.mjs";
+import { outcomeCount, outcomesApi, outcomesView } from "../src/outcomes-view.mjs";
+import { deliveredOf, outcomeRowsOf } from "../src/project-outcomes.mjs";
 import { triggerMembers } from "../src/skills-view.mjs";
 import { projectWindowStart, readProjectsSpend } from "../src/project-view.mjs";
 import { makeOverviewReads, OVERVIEW_SCAN_KEEP_MS } from "../src/project-overview-reads.mjs";
+import { outcomeReport, outcomeWorld } from "./helpers/outcome-goldens.mjs";
 import { COUNCIL_RECORDS, COUNCIL_TRIGGERS, councilStoreOf, councilWho, countsOf } from "./helpers/council-settings-goldens.mjs";
 import { API_VIEWS, drawProjectPage, HEALTH, KNOWLEDGE, livePanels, MANY_PROJECTS, OUTCOMES, PAGES_NOW, paidRun, PROJECT_READ, projectDeps, PROJECTS, ROADMAPS, SPLIT } from "./helpers/project-page-goldens.mjs";
 
@@ -366,19 +368,6 @@ test("a live page keeps a panel whose words did not change, and a read that fail
 
 // ---- the readers ------------------------------------------------------------------------------------------------------------------
 
-test("one report of what was delivered serves every page for a minute, a failed one is asked again soon, and one read runs at a time", async () => {
-  let at = 1_000_000, calls = 0, give = OUTCOMES;
-  const read = makeProjectOutcomes({ read: async () => { calls += 1; return give; }, now: () => at });
-  assert.deepEqual(await Promise.all([read(), read(), read()]), [OUTCOMES, OUTCOMES, OUTCOMES]);
-  assert.equal(calls, 1);
-  at += DELIVERED_KEEP_MS - 1; await read(); assert.equal(calls, 1);
-  at += 1; give = null; assert.equal(await read(), null); assert.equal(calls, 2);
-  at += DELIVERED_RETRY_MS - 1; await read(); assert.equal(calls, 2);
-  at += 1; give = OUTCOMES; assert.equal(await read(), OUTCOMES); assert.equal(calls, 3);
-  const thrown = makeProjectOutcomes({ read: failing, now: () => at });
-  assert.equal(await thrown(), null, "a read that throws is one that was not made");
-});
-
 test("an Azure DevOps rule names its repository by the last part, and starts work in the project that has it", async () => {
   const members = ["azure:Shop/widgets"];
   const rule = (over) => ({ index: 0, type: "label", name: "Fix widgets", forge: "azure", repository: "widgets", any: ["fix"], flow: "fix", ...over });
@@ -421,23 +410,49 @@ test("a request the project's council looks at first is said apart, and is none 
 });
 
 test("a report read in part says at least, and not known where it counted none", async () => {
-  const groups = { project: [{ ...OUTCOMES.groups.project[0], merged: 12, reverted: 0, partial: true }] };
-  const drawn = await said("p-wp-delivered", { outcomes: { ...OUTCOMES, coverage: { partial: true, reasons: ["window-cut"] }, groups } });
+  const short = { partial: true, reasons: ["runs-not-followed"] };
+  const groups = { project: [{ ...OUTCOMES.groups.project[0], merged: 12, reverted: 0 }] };
+  const drawn = await said("p-wp-delivered", { outcomes: { ...OUTCOMES, coverage: short, groups } });
   assert.match(drawn, /Merged at least 12 of at least 27 pull requests/);
   assert.match(drawn, /Reverted not known/);
-  const nothing = { ...OUTCOMES, coverage: { partial: true, reasons: ["window-cut"] }, groups: { project: [{ ...OUTCOMES.groups.project[0], merged: 0, costPerMergedMicros: null, partial: true }] } };
+  const nothing = { ...OUTCOMES, coverage: short, groups: { project: [{ ...OUTCOMES.groups.project[0], merged: 0, costPerMergedMicros: null }] } };
   const card = await said("p-wps-grid", { projects: [PROJECTS[0]], outcomes: nothing }, "projects");
   assert.match(card, /Merged, 30 days not known Per merged change not known/);
+  // Records that begin inside these days are whole from there on, as Outcomes says it: when they begin, and no "at least".
+  const cut = await said("p-wp-delivered", { outcomes: { ...OUTCOMES, coverage: { partial: true, reasons: ["window-cut"], fromMs: PAGES_NOW - 9 * 86_400_000 } } });
+  assert.match(cut, /Merged 23 of 27 pull requests/);
+  assert.match(cut, /These begin at .*what ran before is in none of them\./);
+  // A merge nobody could follow makes the number of the reverted ones a floor, and nothing else.
+  const after = await said("p-wp-delivered", { outcomes: { ...OUTCOMES, groups: { project: [{ ...OUTCOMES.groups.project[0], reverted: 1, afterUnknown: 2, costInDoubt: 1 }] } } });
+  assert.match(after, /Merged 23 of 27 .*Reverted at least 1 .*What followed 2 merges is not known\./);
+  assert.match(after, /The cost of 1 merged one may be more: a run nobody followed may have worked on it\./);
 });
 
-test("a project's delivered numbers are its own group's, null where the report does not know, and a cut report is partial", () => {
-  assert.deepEqual(deliveredOf(null), { state: "unread", partial: false, projects: {} });
-  assert.deepEqual(deliveredOf({ state: "off" }), { state: "off", partial: false, projects: {} });
-  const got = deliveredOf({ ...OUTCOMES, coverage: { partial: true, reasons: ["window-cut"] } });
-  assert.deepEqual([got.partial, got.projects.api.merged, got.projects.billing.costPerMergedMicros], [true, 23, null]);
+test("a project's delivered numbers are its own group's, null where the report does not know, and short by Outcomes' own rule", () => {
+  assert.deepEqual(deliveredOf(null), { state: "unread", partial: false, cutFromMs: null, projects: {} });
+  assert.deepEqual(deliveredOf({ state: "off" }), { state: "off", partial: false, cutFromMs: null, projects: {} });
+  const got = deliveredOf({ ...OUTCOMES, coverage: { partial: true, reasons: ["window-cut"], fromMs: 5 } });
+  assert.deepEqual([got.partial, got.cutFromMs, got.projects.api.merged, got.projects.billing.costPerMergedMicros], [false, 5, 23, null]);
+  assert.equal(deliveredOf({ ...OUTCOMES, coverage: { partial: true, reasons: ["window-cut", "run-history-partial"], fromMs: 5 } }).partial, true);
   assert.deepEqual(deliveredFacts(deliveredFacts(got)), deliveredFacts(got), "put through it twice is the same");
   const report = { ...OUTCOMES, rows: [{ runId: "a", project: "api", endedAt: 1, pull: "p", delivery: "open" }, { runId: "b", project: "web", endedAt: 2, pull: null }, { runId: "c", project: "api", endedAt: 3, pull: null, delivery: "none" }], pulls: [{ key: "p", delivery: "merged", after: "stable", firstPass: true }] };
   assert.deepEqual(outcomeRowsOf(report, "api").rows.map((r) => [r.runId, r.delivery, r.after]), [["c", "none", null], ["a", "merged", "stable"]]);
+});
+
+test("the same work has the same numbers on the Projects list, a project's Overview, its own view, Outcomes and /api/outcomes", async () => {
+  const world = outcomeWorld(), whole = outcomeReport(world, { days: 30 });
+  const members = ["github:acme/web"];
+  for (const id of ["web", "api", "docs"]) {
+    const page = outcomesView(outcomeReport(world, { days: 30, filters: { project: id } }), { query: { days: 30, project: id }, role: "operator" });
+    const own = deliveredOf(whole).projects[id];
+    for (const key of DELIVERED_NUMBERS) assert.equal(own[key], page.totals[key], `${id}: ${key}`);
+    const row = outcomesApi(outcomesView(whole, { query: { days: 30 }, role: "viewer", dashboard: true }), { nowMs: PAGES_NOW }).byProject.find((r) => r.project === id);
+    assert.deepEqual([row.merged.n, row.pullRequests.n, row.costPerMerged.paidMicros, row.reverted.n], [own.merged, own.pullRequests, own.costPerMergedMicros, outcomeCount(own.reverted, own.afterUnknown > 0).n], id);
+    const rows = outcomeRowsOf(whole, id).rows;
+    assert.deepEqual([rows.length, new Set(rows.filter((r) => r.delivery === "merged").map((r) => r.pull.number)).size], [page.totals.runs, page.totals.merged], id);
+    assert.match(await said("p-wp-delivered", { query: `id=${id}`, projects: [{ id, members }], outcomes: whole }), new RegExp(`Merged ${page.totals.merged} of ${page.totals.pullRequests} pull request.* Reverted ${own.reverted === 0 && own.afterUnknown > 0 ? "not known" : own.reverted}`));
+    assert.match(await said("p-wps-grid", { projects: [{ id, members }], outcomes: whole }, "projects"), new RegExp(`Merged, 30 days ${page.totals.merged} `));
+  }
 });
 
 test("facts keep null for what is not known, drop what is no project's id, and never pass a word on", () => {

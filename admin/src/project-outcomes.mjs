@@ -8,64 +8,36 @@
  * WHAT IS NOT KNOWN IS SAID. `deliveredOf` answers null only for a report that could not be read; a project of which nothing was
  * followed has zeros, and one whose numbers may be short is `partial`.
  */
-import { deploymentFacts } from "@edgehero/pi-dispatch/capacity-cli";
-import { outcomesEnabled } from "@edgehero/pi-dispatch/config";
-import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
-import { readOutcomes } from "@edgehero/pi-dispatch/outcomes";
 import { DELIVERED_NUMBERS } from "./project-facts.mjs";
+import { OUTCOME_AFTER_WORDS as AFTER_WORDS } from "./console/outcome-words.mjs";
+import { outcomesShort } from "./outcomes-view.mjs";
 
-/** The days a project's page counts, and how long one report is kept for every project, page and tab. */
+/** The days a project's page counts: one of Outcomes' own three, so its page for these days has the same numbers. */
 export const DELIVERED_DAYS = 30;
-export const DELIVERED_KEEP_MS = 60_000;
-/** How long a read that failed, or was cut short, stands before the next reader asks again. */
-export const DELIVERED_RETRY_MS = 5_000;
 
-/** The outcomes' closed words as a page says them. */
+/** The outcomes' closed words as a view's cells say them: what followed a merge in the words of a run's page and Outcomes' list. */
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export const OUTCOME_DELIVERY_WORDS = Object.freeze({ open: "Open", merged: "Merged", closed: "Closed unmerged", moved: "Moved on without it", none: "No pull request", unknown: "Not known" });
-export const OUTCOME_AFTER_WORDS = Object.freeze({ watching: "Being watched", stable: "Held", reverted: "Reverted", "checks-failed": "Checks failed after it", unknown: "Not known" });
+export const OUTCOME_AFTER_WORDS = Object.freeze(Object.fromEntries(Object.entries(AFTER_WORDS).map(([key, words]) => [key, cap(words)])));
 export const OUTCOME_CHANGE_WORDS = Object.freeze({ none: "Changed nothing", pushed: "Pushed a change", unknown: "Not known" });
-
-/** The deployment's report, or null where it could not be asked for. */
-export async function readProjectOutcomes({ url, env = process.env, now = Date.now, redisFn = makeRedisClient, timeoutMs = 2_500, fs } = {}) {
-  const facts = await deploymentFacts(env);
-  if (facts.problem) return null;
-  let enabled = true;
-  try { enabled = outcomesEnabled(env); } catch { /* a value the worker refuses to start with: what is kept is still read */ }
-  let redis = null;
-  try {
-    parseConnection(url, { failFast: true });
-    redis = redisFn(url);
-    redis.on?.("error", () => {});
-    return await readOutcomes({ redis, logsDir: facts.logsDir, retentionDays: facts.retentionDays, localHost: facts.localHost, indexMax: facts.runMirrorMaxRuns, now, windowDays: DELIVERED_DAYS, timeoutMs, enabled, ...(fs ? { fs } : {}) });
-  } catch {
-    return null;
-  } finally {
-    try { redis?.disconnect?.(); } catch { /* already closed */ }
-  }
-}
-
-/** `read()` kept for every reader: a good report `DELIVERED_KEEP_MS`, one that failed `DELIVERED_RETRY_MS`, and one read at a time. */
-export function makeProjectOutcomes({ read, now = Date.now }) {
-  let held = null;
-  let running = null;
-  return () => {
-    const at = now();
-    if (held !== null && at >= held.at && at < held.at + (held.report === null || held.report.state === "unavailable" ? DELIVERED_RETRY_MS : DELIVERED_KEEP_MS)) return Promise.resolve(held.report);
-    running ??= Promise.resolve().then(read).catch(() => null).then((report) => { held = { at, report }; return report; }).finally(() => { running = null; });
-    return running;
-  };
-}
 
 /** What of a report a page calls it: `ready`, `off`, `not-started` or `unread`. */
 export const deliveredState = (report) => (["ready", "off", "not-started"].includes(report?.state) ? report.state : "unread");
 
-/** Every project's numbers, as plain data for a page: `{ state, partial, projects: { [id]: numbers } }`. Numbers alone, every role's. */
+/** When the records of a report begin, where that is inside the days asked for; else null. */
+const cutFromOf = (report) => (report.coverage.reasons.includes("window-cut") ? report.coverage.fromMs : null);
+
+/**
+ * Every project's numbers, as plain data for a page: `{ state, partial, cutFromMs, projects: { [id]: numbers } }`. Numbers alone, every
+ * role's. `partial` says that a run may be missing from every count, by Outcomes' own rule (`outcomesShort`); `cutFromMs` is when the
+ * records begin where that is later than the days asked for, from which on they are whole, and null where they reach back that far.
+ */
 export function deliveredOf(report) {
   const state = deliveredState(report);
-  if (state !== "ready") return { state, partial: false, projects: {} };
+  if (state !== "ready") return { state, partial: false, cutFromMs: null, projects: {} };
   const projects = {};
-  for (const g of report.groups.project) if (typeof g.key === "string") projects[g.key] = { ...Object.fromEntries(DELIVERED_NUMBERS.map((k) => [k, g[k]])), partial: g.partial === true };
-  return { state, partial: report.coverage.partial === true, projects };
+  for (const g of report.groups.project) if (typeof g.key === "string") projects[g.key] = { ...Object.fromEntries(DELIVERED_NUMBERS.map((k) => [k, g[k]])), partial: outcomesShort(g.reasons) };
+  return { state, partial: outcomesShort(report.coverage.reasons), cutFromMs: cutFromOf(report), projects };
 }
 
 /** One project's followed runs, newest first, each with what became of its pull request: a view's rows (`project-view-sources.mjs`). */
@@ -78,6 +50,6 @@ export function outcomeRowsOf(report, project) {
     const p = r.pull === null ? null : pulls.get(r.pull) ?? null;
     return { runId: r.runId, endedAt: r.endedAt, target: r.target, repository: r.repository, flow: r.flow, trigger: r.trigger, model: r.model, change: r.change, delivery: p?.delivery ?? r.delivery, after: p?.after ?? null, firstPass: p?.firstPass ?? null, pull: p === null ? null : { repo: p.repo, number: p.number }, mergedAt: p?.mergedAt ?? null };
   }).sort((a, b) => b.endedAt - a.endedAt);
-  const short = report.coverage.partial === true && (report.groups.project.find((g) => g.key === project)?.partial === true || report.coverage.reasons.some((r) => r.startsWith("run") || r === "window-cut"));
-  return { state: short ? "partial" : "read", rows };
+  const short = outcomesShort(report.coverage.reasons) || outcomesShort(report.groups.project.find((g) => g.key === project)?.reasons);
+  return { state: short ? "partial" : "read", cutFromMs: cutFromOf(report), rows };
 }

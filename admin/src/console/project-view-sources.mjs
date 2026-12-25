@@ -4,7 +4,7 @@
  *
  * NO SECOND READER. Each source is what its own page reads: the lanes' cards (`allCards`), a project's runs (`fleet.runsPage` under
  * the Runs filter), its roadmap (`roadmap.read`, drawn from by `roadmapModel`), the Spend page's records and fold
- * (`makeProjectSpendReader`), what became of its runs (`readProjectOutcomes`), an always-on automation's living page (`residentPageView`). What those pages keep from a role is kept
+ * (`makeProjectSpendReader`), what became of its runs (`readDeliveredByName`), an always-on automation's living page (`residentPageView`). What those pages keep from a role is kept
  * here because it is never asked for: a title is read for an operator's own load alone, a living page's words are cut by the page's
  * own projection, and an agent's copy is each source's own (`agentViewReads` in agent-read.mjs).
  *
@@ -44,6 +44,8 @@ import { count, costText, dayText, exactTimeHtml, moneyHtml, outcomeCell, runCos
 import { usd2 } from "../panel.mjs";
 import { HOME_LANES } from "./panels/home.mjs";
 import { hrefTo, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./panels/overview.mjs";
+import { LEFT_OUT_TEXT } from "./panels/machine-parts.mjs";
+import { NO_REPOSITORY, OUTCOME_STATES } from "./panels/outcome-parts.mjs";
 import { ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, roadmapDoneRows, roadmapModel, roadmapTimelineRows } from "./panels/roadmap.mjs";
 import { statusWordOf } from "./roadmap-status.mjs";
 import { allCards } from "./search.mjs";
@@ -61,6 +63,8 @@ const KEPT_PROJECTS = 64;
 const said = (key, words, more = {}) => ({ key, words, ...more });
 /** A field nobody could read, and one that has nothing: never the same. */
 export const NOT_KNOWN = Object.freeze({ key: null, words: "not known" });
+/** One this reader's copy leaves out (`agentOutcomeRows`), which is neither. */
+const LEFT_OUT = Object.freeze({ key: null, words: LEFT_OUT_TEXT });
 /** Nothing there. Its key is no name anyone could give, so a skill called "none" is a skill and a run without one is not it. */
 export const NOTHING = "";
 const none = (words = "none") => ({ key: NOTHING, words });
@@ -475,9 +479,11 @@ const outcomes = {
   read(spec, view) {
     const got = view.data?.viewReads?.outcomes ?? null;
     if (got === null || got.state === "unread") return { state: "unread", items: [], said: "What became of the project's runs could not be read, so this view has nothing to show. The next refresh tries again." };
-    if (got.state === "off") return { state: "read", items: [], said: "This deployment's workers follow no run's work (PI_OUTCOMES), so nothing is known of it." };
-    if (got.state === "not-started") return { state: "read", items: [], said: "No worker has followed a run's work yet." };
-    return { state: got.state, items: got.rows, said: got.state === "partial" ? "Not everything that became of these runs is known, so a number here may be short." : null };
+    if (got.state === "off" || got.state === "not-started") return { state: "read", items: [], said: OUTCOME_STATES[got.state][2] };
+    // Outcomes' own rule for this reader (`outcomesWithheld`): a view of one repository has no rows to count for it, and no zero.
+    if (view.role === "agent" && spec.filter?.repository !== undefined) return { state: "withheld", items: [], said: `${NO_REPOSITORY} on what was delivered, so a view of one repository has nothing to show.` };
+    const said = [got.state === "partial" ? "Some of what ran may be missing, so a number here may be short." : null, Number.isFinite(got.cutFromMs) ? `These begin at ${utcText(got.cutFromMs)}: what ran before is in none of them.` : null].filter((w) => w !== null);
+    return { state: got.state, items: got.rows, said: said.length === 0 ? null : said.join(" ") };
   },
   context: (view) => ({ marks: pageMarks(view) }),
   key: (r) => r.runId,
@@ -487,14 +493,14 @@ const outcomes = {
   more: (view) => ["Its runs, on Runs", hrefTo(view, "runs", { project: view.query?.id })],
   fields: {
     run: (r) => said(String(r.runId), String(r.runId), { code: true }),
-    item: (r) => (typeof r.target === "string" && r.target !== "" ? said(r.target, shortRef(r.target), { title: wholeRef(r.target) }) : NOT_KNOWN),
+    item: (r) => (r.leftOut === true ? LEFT_OUT : typeof r.target === "string" && r.target !== "" ? said(r.target, shortRef(r.target), { title: wholeRef(r.target) }) : NOT_KNOWN),
     change: (r) => (r.change === "unknown" ? { ...NOT_KNOWN, matches: ["unknown"] } : said(r.change, OUTCOME_CHANGE_WORDS[r.change])),
-    pull: (r) => (r.pull === null ? none("none") : said(`${r.pull.repo}#${r.pull.number}`, `${r.pull.repo.slice(r.pull.repo.indexOf(":") + 1)}#${r.pull.number}`)),
+    pull: (r) => (r.leftOut === true ? LEFT_OUT : r.pull === null ? none("none") : said(`${r.pull.repo}#${r.pull.number}`, `${r.pull.repo.slice(r.pull.repo.indexOf(":") + 1)}#${r.pull.number}`)),
     delivery: (r) => (r.delivery === "unknown" ? { ...NOT_KNOWN, matches: ["unknown"] } : said(r.delivery, OUTCOME_DELIVERY_WORDS[r.delivery], { tone: { merged: "ok", open: "running" }[r.delivery] ?? "idle" })),
     // Only a merged pull request has a first pass to speak of, or anything after its merge.
     firstPass: (r) => (r.delivery !== "merged" ? none("not merged") : r.firstPass === null ? NOT_KNOWN : yesNo(r.firstPass, "Merged as first pushed", "Changed before its merge")),
     after: (r) => (r.delivery !== "merged" ? none("not merged") : r.after === null || r.after === "unknown" ? { ...NOT_KNOWN, matches: ["unknown"] } : said(r.after, OUTCOME_AFTER_WORDS[r.after], { tone: { stable: "ok", reverted: "failed", "checks-failed": "failed" }[r.after] ?? "idle" })),
-    repository: (r) => repository(r.repository),
+    repository: (r) => (r.leftOut === true ? LEFT_OUT : repository(r.repository)),
     flow: (r) => (typeof r.flow === "string" && r.flow !== "" ? said(r.flow, r.flow) : NOT_KNOWN),
     trigger: (r, view) => (r.trigger === null ? NOT_KNOWN : r.trigger.startsWith("cron:") ? automation(view, r.trigger.slice(5), null) : automation(view, null, Number(r.trigger.slice(5)))),
     model: (r) => (typeof r.model === "string" ? said(r.model, r.model, { matches: [r.model, r.model.slice(r.model.indexOf("/") + 1)] }) : NOT_KNOWN),

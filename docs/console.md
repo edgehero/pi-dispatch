@@ -6004,8 +6004,9 @@ and none of them shows a zero, an empty list or good health for something that w
   says why. An Azure DevOps rule names a repository by its last part, and stands on the project that has it.
 - **Delivered, last 30 days**: how many pull requests were merged, how many as first pushed, how long that took, what each
   merged change cost and how many were reverted.
-  A number that comes from a report read in part says "at least", and one the report cannot tell is "not known". One line says
-  that what last week was for is not built yet (#1572).
+  These are the numbers of [Outcomes](#outcomes) for the same project and days, which **Outcomes** in its corner opens. A count
+  that may miss a run says "at least", and one nobody can tell is "not known". Where the records begin inside the 30 days, a line says
+  from when. One line says that what last week was for is not built yet (#1572).
 - **Views**: what the project may open with. **Open with it** chooses, and each proposal can be looked at with the project's
   real rows and then adopted or dismissed. An adopted view is a tab of its own ([a project's own views](project-views.md)).
 - **What waits for a person**, in Needs you's order and words, with the way to answer. A request that the council looks at first is counted apart.

@@ -63,6 +63,7 @@ import { makeGatewayBroker } from "./gateway-broker.mjs";
 import { dialogRunnerFor, makeApprovals } from "./approve-dialog.mjs";
 import { LAN_HOSTNAME, announceCommandFor, lanAddressOf, lanBindsFor, lanUrlOf, superviseAnnouncer } from "./lan.mjs";
 import { metricsFileState } from "../metrics-file.mjs";
+import { DELIVERED_DAYS } from "../project-outcomes.mjs";
 import { fleetChatState, makeChatService, readOperateSkill } from "../chat-service.mjs";
 
 export const USAGE = `usage: pi-dispatch-console <command> [--deployment <dir>]
@@ -157,13 +158,13 @@ export async function loadModules() {
   const projectViewPages = await import("./project-view-page.mjs");
   const chatProposedView = await import("./chat-proposed-view.mjs");
   // Issue #1363: what the Projects list and a project's Overview read of every project at once.
-  const [projectOutcomes, projectOverviewReads] = await Promise.all([import("../project-outcomes.mjs"), import("../project-overview-reads.mjs")]);
+  const projectOverviewReads = await import("../project-overview-reads.mjs");
   const fleetChangesRead = await import("./fleet-changes-read.mjs");
   // Issue #1361: a spend counter that was lost, raised from the machines' own runs.
   const counterRestore = await import("../counter-restore.mjs");
   const portfolioManager = await import("../portfolio-manager.mjs");
   const modelChecksFile = await import("../model-checks-file.mjs");
-  return { machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, projectViewPages, chatProposedView, projectOutcomes, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  return { machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, projectViewPages, chatProposedView, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -1083,6 +1084,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       const [windowDays, filters] = JSON.parse(asked);
       return m.readModel.readDeliveredByName({ url: side.paths.valkeyUrl, env, windowDays, filters, triggersPath: side.paths.triggersPath, now, fs, ...(within ? { timeoutMs: within(OUTCOMES_READ_MS) } : {}) });
     }, { now, failed: ({ report }) => report === null || report.state === "unavailable", failedMs });
+    const deliveredIn = (days, filters = {}, within = undefined) => { const env = outcomesEnv(); return outcomesOf(JSON.stringify([days, filters, env.PI_OUTCOMES ?? null, triggersStamp()]), { env, within }); };
     const triggerHistory = cachedFor(() => m.readModel.scanRunRecords({ logsDir: side.paths.logsDir, sinceMs: now() - 30 * 86400_000, nowMs: now(), fs }), { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => !Array.isArray(got), failedMs });
     // The fleet's records and not this host's: a canary runs on whichever host took the job, and Adopt's gate reads its record.
     const updatesHistory = cachedFor(() => m.readModel.scanFleetRunRecords({ redis, logsDir: side.paths.logsDir, sinceMs: now() - 30 * 86400_000, nowMs: now(), fs }), { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => got?.unread === true, failedMs });
@@ -1269,9 +1271,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1328: a project's own views (project-views.mjs), and its spend as the Spend page folds it.
       projectViews: fleet.projectViews,
       projectSpend: m.insights.makeProjectSpendReader?.({ paths: side.paths, pricing, now }),
-      // Issue #1363: what every project's work delivered, one report kept for them all; the budget's split as its own counters
+      // Issue #1363: what every project's work delivered, the one report Outcomes' page of the same days draws; the budget's split as its own counters
       // have it; and a project's Overview, over one scan of the runs that every Overview shares.
-      ...(m.projectOutcomes ? { projectOutcomes: m.projectOutcomes.makeProjectOutcomes({ now, read: () => m.projectOutcomes.readProjectOutcomes({ url: side.paths.valkeyUrl, env: side.env, now, fs }) }) } : {}),
+      projectOutcomes: async () => (await deliveredIn(DELIVERED_DAYS)).report,
       projectsSpend: (ids, snapshot, { within } = {}) => m.projectView.readProjectsSpend({ ids, snapshot, paths: side.paths, env: side.env, pricing, fleet, fs, now: now(), within, reads: overviewReads ? { scan: overviewReads.scan } : {} }),
       ...(overviewReads ? { projectOverview: (id, snapshot, { within } = {}) => m.projectView.readProjectView({ id, snapshot, paths: side.paths, env: side.env, deploymentDir: config.dir, pricing, fleet, fs, now: now(), platform: io.platform ?? process.platform, uid, within, reads: overviewReads }) } : {}),
       // Issue #1363: a roadmap item's page reads its project's measured item cost, what the last portfolio snapshot kept
@@ -1300,8 +1302,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       folderSkills: m.readModel.makeFolderSkills({ now }),
       // Issue #1308: what the runs of some days delivered, and what the triggers file called each automation at that read.
       outcomes: async ({ days, filters = {}, within } = {}) => {
-        const env = outcomesEnv();
-        return outcomesOf(JSON.stringify([days, filters, env.PI_OUTCOMES ?? null, triggersStamp()]), { env, within });
+        return deliveredIn(days, filters, within);
       },
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
       projects: () => m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }),

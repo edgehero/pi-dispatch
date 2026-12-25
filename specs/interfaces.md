@@ -15307,8 +15307,9 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 | `resident` | An always-on automation's page | `table`, `counts` | `resident` | none | none | none |
 <!-- /sources -->
 
-  `outcomes` (AMENDED 2026-12-24, #1363) has a row a run of the project in the report of `readOutcomes` (#1308, 30 days, read once for every
-  project and kept a minute), with closed words, commits and times alone: who merged a pull request is on no row, for any role.
+  `outcomes` (AMENDED 2026-12-24, #1363) has a row a run of the project in the report of `readOutcomes` (#1308, 30 days, the one read that
+  `/runs/outcomes` and `/api/outcomes` draw), with closed words, commits and times alone: who merged a pull request is on no row, for any role. An agent's copy
+  (AMENDED 2026-12-25) has `leftOut` true on each row and null for its `target`, `repository` and `pull`, as Outcomes gives an agent none of them.
 - **What a source reads** is what its own page reads, for the same role: the lanes' cards of the snapshot, the runs list filtered by
   project (30 days, at most the newest 500, else its numbers are "at least"), the roadmap's state, the spend fold of this machine's records, and
   the living page of an automation of this very project. A spec cannot reach a value the source's page keeps from its reader: a viewer and an
@@ -25181,3 +25182,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1312, Outcomes as JSON) | **`INT-CONSOLE-STATE-API` AMENDED**: NEW `GET /api/outcomes`, the Outcomes page's numbers under a `version` that only gains fields, one body for every role and no repository in it. `INT-RUN-OUTCOME` and `INT-METRICS-FILE` UNCHANGED, checked: its report is read as it is, and the file's metrics stay the same. |
 | 2026-12-25 (#1416, the Network page after its review) | **`INT-EGRESS-REFUSALS-KEY` AMENDED**: `automation.mark` in place of `automation.index`, what a row without one becomes, and which project a row is of. The key names and the seven days are UNCHANGED. |
 | 2026-12-25 (#1361, after the review of the whole) | **`INT-CONSOLE-STATE-API` AMENDED**: a waiting row, and a queue of `waiting.byQueue`, carries `goneHost`, a machine's name, where it is in that machine's own queue and a registry read whole does not name it; an agent's copy keeps it. A 400 of `/api/zero-touch` and `/api/outcomes` names `range`. The subscription status reader answers `missing` and `silent` beside `partial`. The stored payloads, keys and lifetimes are UNCHANGED. |
+| 2026-12-25 (#1363, one report of what was delivered) | **`INT-PROJECT-VIEW` AMENDED**: a view of `outcomes` reads the report of the Outcomes page itself, and an agent's copy of its rows has no task, repository or pull request, by `leftOut`. The spec, its fields and the stored views are UNCHANGED. |

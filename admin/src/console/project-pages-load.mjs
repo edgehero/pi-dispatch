@@ -3,7 +3,7 @@
  * tab row: the project's own views. Each read stands alone and is said for itself: one that throws, or that the page's deadline cuts,
  * leaves its own key unread and the others as they are.
  *
- * NO READ HERE SCANS EVERY RUN FOR ONE PANEL. What was delivered is one report for every project (`makeProjectOutcomes`, kept a minute),
+ * NO READ HERE SCANS EVERY RUN FOR ONE PANEL. What was delivered is one report for every project (the read of the Outcomes page),
  * what was paid is one read for every project (`projectsSpend`, the same count its Overview draws), and both take this machine's run files
  * from the scan the whole console shares (`makeOverviewReads`).
  *

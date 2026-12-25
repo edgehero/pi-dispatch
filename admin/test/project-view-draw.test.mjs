@@ -296,3 +296,17 @@ test("a table without its reference reads its first column in words, a time amon
   assert.match(body, /<a [^>]*>\d{4}-\d\d-\d\d \d\d:\d\d UTC<\/a>/);
   assert.doesNotMatch(body.replace(/<[^>]*>/g, " "), /\d{4}-\d\d-\d\dT/);
 });
+
+// Outcomes' own rule for an agent's token: the runs and what became of them, and no repository, task or pull request of theirs.
+test("an agent's view of what was delivered says what its copy leaves out, and one of a single repository has nothing to show", async () => {
+  const bodyOf = async (one, role) => String(projectViewBody(one, await viewOf(role, [one])));
+  const all = { v: 1, id: "o", title: "o", source: "outcomes", layout: "table", columns: ["run", "item", "pull", "repository", "delivery"], sort: "-ended", limit: 50 };
+  const drawn = await bodyOf(all, "agent");
+  assert.ok(drawn.includes("not in an agent&#39;s read"), drawn.slice(0, 900));
+  assert.ok(!/acme\/|>none</.test(drawn), "no repository, and nothing it was not shown is called none");
+  assert.match(drawn, /gh-v1/);
+  assert.match(await bodyOf(all, "viewer"), /acme\/web/);
+  const one = { ...all, filter: { repository: "acme/web" } };
+  assert.match(await bodyOf(one, "agent"), /An agent&#39;s token reads no repository on what was delivered, so a view of one repository has nothing to show\./);
+  assert.match(await bodyOf(one, "viewer"), /gh-v1/);
+});

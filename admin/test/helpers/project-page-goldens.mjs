@@ -79,7 +79,7 @@ export const HEALTH = Object.freeze({
   probes: [],
 });
 
-const group = (key, over) => ({ key, pullRequests: 0, merged: 0, closedUnmerged: 0, open: 0, firstPass: 0, firstPassUnknown: 0, firstPassShare: null, timeToMergeMs: null, timeToMergeUnknown: 0, costPerMergedMicros: null, costUnknown: 0, reverted: 0, partial: false, ...over });
+const group = (key, over) => ({ key, pullRequests: 0, merged: 0, closedUnmerged: 0, open: 0, firstPass: 0, firstPassUnknown: 0, firstPassShare: null, timeToMergeMs: null, timeToMergeUnknown: 0, costPerMergedMicros: null, costUnknown: 0, costInDoubt: 0, reverted: 0, afterUnknown: 0, partial: false, reasons: [], ...over });
 export const OUTCOMES = Object.freeze({
   state: "ready", coverage: { partial: false, reasons: [] }, rows: [], pulls: [],
   groups: { project: [

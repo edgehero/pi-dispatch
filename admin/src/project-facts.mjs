@@ -29,11 +29,11 @@ const time = (v) => (typeof v === "string" ? (Number.isFinite(Date.parse(v)) ? D
 const perProject = (value, of) => Object.fromEntries((plain(value) ? Object.entries(value) : []).filter(([key]) => PROJECT_RE.test(key)).slice(0, PROJECTS_MAX).map(([key, v]) => [key, of(v)]));
 
 /** The numbers of the outcomes report (`readOutcomes`) a page draws of a project. */
-export const DELIVERED_NUMBERS = Object.freeze(["pullRequests", "merged", "closedUnmerged", "open", "firstPass", "firstPassUnknown", "firstPassShare", "timeToMergeMs", "timeToMergeUnknown", "costPerMergedMicros", "costUnknown", "reverted"]);
+export const DELIVERED_NUMBERS = Object.freeze(["pullRequests", "merged", "closedUnmerged", "open", "firstPass", "firstPassUnknown", "firstPassShare", "timeToMergeMs", "timeToMergeUnknown", "costPerMergedMicros", "costUnknown", "costInDoubt", "reverted", "afterUnknown"]);
 /** What was delivered (`deliveredOf`): numbers alone. */
 export function deliveredFacts(value) {
   const state = one(["ready", "off", "not-started"], value?.state, "unread");
-  return { state, partial: value?.partial === true, projects: perProject(value?.projects, (v) => ({ ...Object.fromEntries(DELIVERED_NUMBERS.map((k) => [k, num(v?.[k])])), partial: v?.partial === true })) };
+  return { state, partial: value?.partial === true, cutFromMs: num(value?.cutFromMs), projects: perProject(value?.projects, (v) => ({ ...Object.fromEntries(DELIVERED_NUMBERS.map((k) => [k, num(v?.[k])])), partial: v?.partial === true })) };
 }
 
 export const SPLIT_STATES = Object.freeze(["split", "no-split", "no-envelope", "unread"]);

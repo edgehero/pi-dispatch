@@ -112,8 +112,8 @@ test("every name a filter may hold is an operator's to read unless the project h
         assert.equal(told, e.id.startsWith("k"), who);
         if (e.id.startsWith("w")) assert.match(text(viewShapeHtml(e.spec, v)), /a name an operator reads/, who);
         if (!live || role === "agent") assert.equal(JSON.stringify([e, v.data.viewReads]).includes(value), e.id.startsWith("k"), `${who}: in its data`);
-        // The rows are the ones an operator reads: a name nobody has matches nothing for either.
-        if (own.spec.source !== "resident") { const [x, y] = [projectViewModel(e.spec, v), projectViewModel(own.spec, operator)]; assert.deepEqual([x.state, x.total], [y.state, y.total], who); if (own.spec.source === "spend" && e.id.startsWith("k")) assert.ok(x.total > 0, who); }
+        // The rows are the ones an operator reads: a name nobody has matches nothing for either. An agent reads no repository of what was delivered.
+        if (own.spec.source !== "resident") { const [x, y] = [projectViewModel(e.spec, v), projectViewModel(own.spec, operator)]; const held = role === "agent" && own.spec.source === "outcomes" && field === "repository"; assert.deepEqual([x.state, x.total], held ? ["withheld", 0] : [y.state, y.total], who); if (own.spec.source === "spend" && e.id.startsWith("k")) assert.ok(x.total > 0, who); }
         assert.ok(`${projectViewCard(own, operator)}${viewShapeHtml(own.spec, operator)}`.includes(value), `${who}: an operator reads it`);
       }
     }
