@@ -59,6 +59,11 @@ export function addValkey(view) {
 
 // ---- 2. the step on the machine ------------------------------------------------------------------------------------------------
 
+/**
+ * Three readers take that file: Node, the shell on a Mac and systemd. Between single quotes each takes every sign as it is but the quote
+ * itself; bare, Node ends a value at #; between double quotes the shell changes $, ` and a backslash (`fleet-changes.test.mjs` reads them).
+ */
+const PASSWORD_QUOTES = Object.freeze(["Write it between the quotes: there every sign arrives as it is, but a single quote.", "One that has a single quote in it goes between double quotes instead, and then it may not have $, `, \" or \\ in it."]);
 /** The folder the step makes, and the package's own settings a server needs none of. */
 const FOLDER = "pi-dispatch";
 /** A command typed there with the .env of its folder: a terminal's own never sends that file's password to a Valkey on another machine (docs/secrets.md). */
@@ -77,11 +82,11 @@ export function addInstall(view) {
   const version = view.data?.consoleVersion;
   if (address === null) return wfCard({ title, body: html`${pick}${note("Its step holds Valkey's address, so do step 1 first.")}` });
   if (typeof version !== "string") return wfCard({ title, body: html`${pick}${note("Which release this console runs is not known, so the step cannot name one.")}` });
-  const env = [`PI_WORKER_NAME=${name}`, `VALKEY_URL=${valkeyUrl(v, address)}`, "VALKEY_PASSWORD="];
+  const env = [`PI_WORKER_NAME=${name}`, `VALKEY_URL=${valkeyUrl(v, address)}`, "VALKEY_PASSWORD=''"];
   const where = v.local && v.self !== null ? `on ${v.self}` : "on a machine that is in the fleet";
   return wfCard({
     title,
-    body: html`${pick}${note("It needs Docker or Podman, and Node.js 22.19 or newer. First, in its terminal:")}${ui.cmd(installLines(version))}${note("Then set these three lines in the .env of that folder, in place of what stands there:")}<pre class="as-pre">${env.map((l, i) => (i === 0 ? l : html`\n${l}`))}</pre>${note(v.inUrl ? html`<b>The password is not shown here.</b> It stands in VALKEY_URL, right before the @, in the .env of the deployment folder ${where}.` : html`<b>The password is not shown here.</b> It is the line VALKEY_PASSWORD in the .env of the deployment folder ${where}.`)}${v.inUrl ? note("There a sign may be written as % and two characters. In VALKEY_PASSWORD, write the sign itself.") : null}${note("Last, in the same folder:")}${ui.cmd([...THERE, "up"])}${ui.cmd(["npx", "pi-dispatch", "service", "install"])}${note("Its logs, jobs and sandboxes stay on the machine itself. One worker for each container engine. It needs its own key for a model.")}`,
+    body: html`${pick}${note("It needs Docker or Podman, and Node.js 22.19 or newer. First, in its terminal:")}${ui.cmd(installLines(version))}${note("Then set these three lines in the .env of that folder, in place of what stands there:")}<pre class="as-pre">${env.map((l, i) => (i === 0 ? l : html`\n${l}`))}</pre>${note(v.inUrl ? html`<b>The password is not shown here.</b> It stands in VALKEY_URL, right before the @, in the .env of the deployment folder ${where}.` : html`<b>The password is not shown here.</b> It is the line VALKEY_PASSWORD in the .env of the deployment folder ${where}.`)}${v.inUrl ? note("There a sign may be written as % and two characters. In VALKEY_PASSWORD, write the sign itself.") : null}${PASSWORD_QUOTES.map((line) => note(line))}${note("Last, in the same folder:")}${ui.cmd([...THERE, "up"])}${ui.cmd(["npx", "pi-dispatch", "service", "install"])}${note("Its logs, jobs and sandboxes stay on the machine itself. One worker for each container engine. It needs its own key for a model.")}`,
   });
 }
 

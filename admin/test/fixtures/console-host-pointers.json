@@ -354,6 +354,17 @@
       "pages": [
         "error-421"
       ]
+    },
+    {
+      "kind": "env",
+      "snippet": "VALKEY_PASSWORD=",
+      "until": "D",
+      "reason": "The step on a machine that has no pi-dispatch yet, so no worker there can carry out a request: a person types it there, the password between the quotes (issue #1361, #1293's section D).",
+      "pages": [
+        "host-add",
+        "panels/host-add-elsewhere",
+        "panels/host-add-step"
+      ]
     }
   ]
 }

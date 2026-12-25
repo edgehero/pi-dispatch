@@ -3,8 +3,12 @@
  * words of the pages to add, retire, rename and upgrade where a wrong one would send a person the wrong way.
  */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
+import { systemdReading } from "@edgehero/pi-dispatch/env-file";
 import { hostChangingKey } from "@edgehero/pi-dispatch/machine-names";
 import { consoleQueueConnection, hostQueueName, makeQueue } from "@edgehero/pi-dispatch/queue";
 import { BOUND_WORDS, MACHINE_ACTIONS } from "../src/console/machine-actions.mjs";
@@ -18,6 +22,7 @@ import { dataUnread } from "../src/console/panels/common.mjs";
 import { upgradeLine, upgradeOrder } from "../src/console/panels/fleet-upgrade.mjs";
 import { retired, upgradeRead, upgradeRecord, valkeyAt } from "./helpers/fleet-change-fixture.mjs";
 import { wordsOf } from "./helpers/real-console.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 import { clockHtml } from "../src/console/when.mjs";
 
 const AT = 1_800_000_000_000;
@@ -285,11 +290,37 @@ test("Add: the address goes to the new machine with its scheme, user, port and d
   assert.match(plainly, /Nothing on the way is encrypted/);
   assert.match(plainly, /It is the line VALKEY_PASSWORD in the \.env/);
 });
+test("Add: a password written as the step says arrives whole, whatever signs it has, in each reader of that file", () => {
+  for (const state of ["host-add-elsewhere.operator", "host-add-step.operator"]) assert.ok(FLEET_DRAW[state], state);
+  const dir = tempDir("env-readers-");
+  const file = join(dir, ".env");
+  const print = "process.stdout.write(JSON.stringify(process.env.VALKEY_PASSWORD ?? null))";
+  const env = { PATH: process.env.PATH, HOME: "/h" };
+  /** Node for `up`, the shell for the worker's service on a Mac, and systemd's reading for it on Linux. */
+  const read = (line) => {
+    writeFileSync(file, `VALKEY_PASSWORD=${line}\nZ=1\n`);
+    const run = (bin, args) => { const got = spawnSync(bin, args, { env, encoding: "utf8" }); return got.stdout === "" ? null : JSON.parse(got.stdout); };
+    return [run(process.execPath, [`--env-file=${file}`, "-e", print]), run("/bin/sh", ["-c", `set -a; . "$1"; set +a; exec "$2" -e "$3"`, "sh", file, process.execPath, print]), systemdReading(readFileSync(file, "utf8"), "VALKEY_PASSWORD")?.value ?? null];
+  };
+  for (const password of ["ab#cd", "#ab", "ab #cd", "ab cd", "ab$HOME", "ab\\cd", "ab\\", "ab\"cd", "ab`cd", "%2F"]) assert.deepEqual(read(`'${password}'`), [password, password, password], password);
+  assert.deepEqual(read(`"it's #1"`), ["it's #1", "it's #1", "it's #1"]);
+  // Why the page says no less: bare is cut by Node, double quotes are the shell's to change, and a single quote ends its own.
+  assert.equal(read("ab#cd")[0], "ab");
+  for (const [line, password] of [["\"ab$HOME'\"", "ab$HOME'"], ["\"ab`cd'\"", "ab`cd'"], ["'it's'", "it's"]]) assert.ok(read(line).some((got) => got !== password), password);
+});
+test("Add: the step says how a password is written, on both kinds of address", async () => {
+  for (const state of ["host-add-elsewhere.operator", "host-add-step.operator"]) {
+    const step = await say(state);
+    assert.ok(step.includes("VALKEY_PASSWORD=''"), step);
+    assert.match(step, /Write it between the quotes: there every sign arrives as it is, but a single quote\./);
+    assert.ok(step.includes("goes between double quotes instead, and then it may not have $, `, &quot; or \\ in it."), step);
+  }
+});
 
 test("Add: the step names the address, the release and the name, and no password; it is not drawn before there is an address", async () => {
   const step = await say("host-add-step.operator");
   for (const words of ["@edgehero/pi-dispatch@5.9.0", "PI_WORKER_NAME=build4", "VALKEY_URL=redis://10.0.0.5:6379"]) assert.ok(step.includes(words), words);
-  assert.match(await drawn("host-add-step.operator"), /VALKEY_PASSWORD=<\/pre>/);
+  assert.match(await drawn("host-add-step.operator"), /VALKEY_PASSWORD=&#39;&#39;<\/pre>/);
   // A terminal's command never sends the .env's password to another machine's Valkey: without this, doctor there says that none is set.
   for (const command of ["up", "doctor"]) assert.ok(step.includes(`node --env-file=.env node_modules/.bin/pi-dispatch ${command}`), command);
   assert.doesNotMatch(step, /npx pi-dispatch (?:up|doctor)/);

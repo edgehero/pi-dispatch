@@ -228,7 +228,8 @@ refused the whole worker, taking every unrelated trigger down with it.
 1. **Valkey gets an address the new machine can reach** ([below](#let-another-machine-reach-valkey)).
 2. **You type one step on the new machine**, which has nothing of pi-dispatch yet. The page prints it with the release this console runs. It
    makes a folder, installs the package and writes a `.env`, in which you then set the name, the address and the password. The page never
-   shows the password: it says which file holds it.
+   shows the password: it says which file holds it. Write it between single quotes, `VALKEY_PASSWORD='...'`: bare, one with a `#` is cut short. One that
+   has a single quote in it goes between double quotes, and then it may not have `$`, a backquote, a double quote or a backslash in it.
 3. **It joins with its first beat**, within about 15 seconds of its worker's start. A worker that Valkey refuses, or that cannot reach it, writes
    nothing the console can see, so the page says what to look at on the machine itself. In a terminal there, give the command the folder's `.env`:
    `node --env-file=.env node_modules/.bin/pi-dispatch doctor`. Without it doctor says that no password is set, because a terminal's command never
@@ -280,7 +281,7 @@ another machine turns out to have it when the worker first starts, the old name 
 rename only goes forward. If the machine loses its power then, Valkey may hold its old connection for some minutes, and the worker takes no job until that is gone.
 `pi-dispatch doctor` says what it waits for and which command ends it.
 Automations that name the machine in its own triggers file, or in that of the console's own machine, are said in the preview and not changed: give them the new name yourself. For
-30 days the page of the old name says which name the machine has now. Runs it
+30 days the page of the old name says which name the machine has now, also after another rename, and no longer once another machine takes the name. Runs it
 did before keep the old name, and the files they kept can then only be opened on that machine. A backup made before counts as another
 machine's: restoring it leaves the seal key and the list of images out.
 

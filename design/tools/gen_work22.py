@@ -41,8 +41,9 @@ def hostadd_page():
                     note("It needs Docker or Podman, and Node.js 22.19 or newer. First, in its terminal:") +
                     cmdbox("umask 022 &amp;&amp; mkdir pi-dispatch &amp;&amp; cd pi-dispatch &amp;&amp; npm init -y &amp;&amp; npm install --save-exact @edgehero/pi-dispatch@5.6.1 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund &amp;&amp; npx pi-dispatch init") +
                     note("Then set these three lines in the .env of that folder, in place of what stands there:") +
-                    '<pre class="as-pre">PI_WORKER_NAME=build4\nVALKEY_URL=redis://10.0.0.5:6399\nVALKEY_PASSWORD=</pre>' +
+                    '<pre class="as-pre">PI_WORKER_NAME=build4\nVALKEY_URL=redis://10.0.0.5:6399\nVALKEY_PASSWORD=\'\'</pre>' +
                     note("<b>The password is not shown here.</b> It is the line VALKEY_PASSWORD in the .env of the deployment folder on mini1.") +
+                    note("Write it between the quotes: there every sign arrives as it is, but a single quote.") + note("One that has a single quote in it goes between double quotes instead, and then it may not have $, `, &quot; or \\ in it.") +
                     note("Last, in the same folder:") + cmdbox("node --env-file=.env node_modules/.bin/pi-dispatch up") + cmdbox("npx pi-dispatch service install") +
                     note("Its logs, jobs and sandboxes stay on the machine itself. One worker for each container engine. It needs its own key for a model."), id_="p-wha-install")
     wait = wcard("3. Its first beat", rows_([(sm("clock"), "Not seen yet", "this page looks again every few seconds")]) +
