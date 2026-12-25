@@ -2219,7 +2219,7 @@ input.cst-n { width: 76px; }
 
 /* Fleet, Network (#1416): what the proxies refused, and the lists. Whom an Allow is for opens under its button, never over a scrolling table. */
 .wnet-flag { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.wnet-acts { display: flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; min-width: 210px; }
+.wnet-acts { display: flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; min-width: 200px; }
 .wnet-pick > summary { list-style: none; cursor: pointer; }
 .wnet-pick > summary::-webkit-details-marker { display: none; }
 .wnet-pick[open] { flex: 1 1 100%; }
@@ -2241,7 +2241,14 @@ input.cst-n { width: 76px; }
 .wnet-ago, .wnet-first { white-space: nowrap; }
 td > .wnet-host { display: inline-block; min-width: 184px; }
 .wnet-h { display: none; }
-@media (max-width: 760px) {  /* a row is a block of its own: its buttons are never behind a sideways scroll */
+.wnet-rows .wt :is(td, th) { padding-inline: 6px; }
+.wnet-rows .wt :is(td, th):first-child { padding-left: 0; }
+.wnet-rows .wt :is(td, th):last-child { padding-right: 0; }
+.wnet-rows .wt td:not(.num) { min-width: 76px; overflow-wrap: anywhere; }
+.wnet-rows .wt__t { min-width: 0; }
+.wnet-rows .wf-ptag { max-width: 100%; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; }
+.wnet-rows .wt td .code { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 1279px) {  /* seven columns need 948 px of card: under that each row is a block, its buttons in view */
   .wnet-rows :is(.wt, tbody, tr, td, tbody th) { display: block; width: auto; }
   .wnet-rows thead { display: none; }
   .wnet-rows tr { padding: 12px 0; border-top: 1px solid var(--line); }
