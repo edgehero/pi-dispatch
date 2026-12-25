@@ -308,6 +308,7 @@ import { mcpGrantsFor } from "./mcp-grants.mjs";
 import { jobTakesMcpToken, makeMcpCheck, reservedJobNames } from "./mcp-preflight.mjs";
 import { makeSecretsResolver, realExecutable } from "./secrets.mjs";
 import { makeScriptGate, scriptJobPaths } from "./script-roots.mjs";
+import { ownPaths } from "./run-roots.mjs";
 import { servableSecretProfiles } from "./secret-profiles.mjs";
 import { buildRecord, RUNNER_COMPLETED_REASONS, EXIT_OOM_KILLED, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, newerRecord, recordOfThisJob, recordReadable, RUNNER_POLICY_REASONS, sanitizeJobId, UNREADABLE_RECORD } from "./run-history.mjs";
 import { openRunSpent as makeRunSpent } from "./run-spent.mjs";
@@ -5699,7 +5700,7 @@ export async function startWorker(
 			};
 			const hostRestart = makeWorkerRestart({ supervisor: worker.consumerSupervisor, workers: () => [worker, worker.hostWorker], atRest: () => worker.leftJobsRest?.(), stop: () => worker.stop(), log });
 			const hostReceiver = setupPlatform ? receiverOps({ serviceDeps, planService: async (argv, deps) => (await service()).planServiceSetup(argv, deps), runService: async (argv, deps) => (await service()).runService(argv, deps) }) : null;
-			const hostEnvFile = { dir: deployDir, fs: nodeFs, uid, platform: process.platform, processEnv: env, bootCheck: (next) => loadConfigFn(next), jobPaths: scriptPathsNow };
+			const hostEnvFile = { dir: deployDir, fs: nodeFs, uid, platform: process.platform, processEnv: env, bootCheck: (next) => loadConfigFn(next), jobPaths: scriptPathsNow, ownPathsNow: () => ownPaths({ env, dir: deployDir, config }) };
 			const unitHere = async (which) => (await service()).serviceUnitState({ which, env });
 			// Issue #1361 (DES-MACHINE-LEAVES-NOTHING-UNREAD): what this machine is asked to do about itself, put together in
 			// machine-wiring.mjs from what is held here.

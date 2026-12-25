@@ -649,6 +649,17 @@ automation's page and a run's page.
   `/api/outcomes` answer a signed-in session.
 - **`pi-dispatch backup` takes the portfolio manager's folder**, with the priorities you wrote.
 
+### What agents may do is a person's setting (#1362)
+
+`PI_DISPATCH_RUN_ROOTS`, `PI_DISPATCH_RUN_PER_HOUR` and `PI_DISPATCH_AGENT_WRITES` now count for agents from the machine's `.env` as
+well, where you can set them [from any console](console.md#what-agents-may-do-on-a-machine). Before, a pi session and the console took
+them only from what they were started with.
+
+- **Look at `PI_DISPATCH_RUN_ROOTS` in each `.env`.** If you set it for the tasks of a folder, agents may now start runs in the same
+  folders, held by everything else that holds them: the flow's own `ai-trigger: allow`, a clean repository, the hourly limit and your
+  budgets. An agent token's Fire now and re-run also need `PI_DISPATCH_RUN_PER_HOUR` set there.
+- **A pi session with nobody at it still changes nothing** until you turn `PI_DISPATCH_AGENT_WRITES` on.
+
 ### A machine's scripts, from any console (#1362)
 
 Nothing changes until you set `PI_SCRIPT_ROOTS` in a machine's `.env`. With it, the machine's failure script and wait checks can be

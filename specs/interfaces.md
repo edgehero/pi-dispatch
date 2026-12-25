@@ -15949,7 +15949,7 @@ recorded repair is re-running `/dispatch setup` (or editing the pointer by hand)
 - **What it may never carry, enforced by the read-side allowlist**: credentials of any kind, and
   capability grants — `PI_DISPATCH_RUN_ROOTS` in this file has **no effect**, because a pointer that
   could widen the AI-run allowlist would be a second, unreviewed door to a capability the panel
-  deliberately gates. The pointer resolves paths, full stop.
+  deliberately gates (a person sets it in the deployment's `.env`, `DES-AGENT-LIMITS`). The pointer resolves paths, full stop.
 - **Validation**: unknown top-level fields and unknown/disallowed env keys are silently dropped
   (the operator-file policy); an unparseable file, a non-object, a missing/invalid `version`, or
   `version` **higher** than the build's ⇒ the whole file is **ignored** and a one-line notice is
@@ -19518,7 +19518,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   type, the registry refuses; an `exact` key refuses nothing more. A rule across keys or files (a dollar window needs a
   per-job cap; the merge identity needs its installation and key) is the host's plan's own: it asks `loadConfig` of the
   whole environment the worker would start with (`INT-HOST-REQUESTS`).
-- **The classes** (112 `remote`, 42 `local`, 13 `never`):
+- **The classes** (123 `remote`, 42 `local`, 14 `never`):
   - `remote`: any host, through that host's worker (`env-set`, `env-unset`). Its restart is the worker's, the
     receiver's, or none.
   - `local`: the console's own host only, through its setup child (`setup-env-set`, `setup-env-unset`). A key that
@@ -19528,7 +19528,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `PI_WAIT_PROFILES`, `PI_ON_FAILURE`); the image every job runs with its credentials inside (`PI_JOB_IMAGE`) and the
     container every job's traffic goes through (`PI_EGRESS_PROXY`); the registry an update is offered from
     (`PI_UPDATES_REGISTRY`); the bounds that a bound widened from the surface it bounds would not be
-    (`PI_SECRET_RESOLVER_ROOTS`, `PI_DISPATCH_RUN_ROOTS`, `PI_SCRIPT_ROOTS`); and the keys only the console reads, from its own host's
+    (`PI_SECRET_RESOLVER_ROOTS`, `PI_SCRIPT_ROOTS`; AMENDED 2026-12-25, #1362: `PI_DISPATCH_RUN_ROOTS` is `remote`, each folder it gains
+    judged by its machine, `folder-missing` or `folder-own-files`, `DES-AGENT-LIMITS`); and the keys only the console reads, from its own host's
     `.env` (`PI_ARTIFACTS_RENDER_HTML`, `PI_ARTIFACTS_SCRIPTS`, `PI_CONSOLE_IDLE_MINUTES`, `PI_CONSOLE_MAX_HOURS`,
     `PI_CONSOLE_MAX_STREAMS`). A console key's new value is judged with the console's other settings as its next start
     reads them (`consoleConfig`), so a change that would keep it from starting is refused before the child is asked.
@@ -19542,7 +19543,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     it could lift it); `PI_CONSOLE_LISTEN`, `PI_CONSOLE_BIND_PUBLIC`, `PI_CONSOLE_LAN`, `PI_CONSOLE_LAN_PORT` (where
     the console answers and to whom, decided on the host); `PI_CONSOLE_ALLOWED_HOSTS` (the guard against another site's
     page reaching the console); `PI_CONSOLE_TOKENS_FILE` (who may sign in).
-- **Widening keys** (their own preview line and a danger confirm): `PI_EGRESS` turned off, `PI_GLOBAL_ALLOW_EXTENSIONS`
+- **Widening keys** (their own preview line and a danger confirm): `PI_EGRESS` turned off, `PI_DISPATCH_AGENT_WRITES` turned on, a folder more in `PI_DISPATCH_RUN_ROOTS`, `PI_GLOBAL_ALLOW_EXTENSIONS`
   and `PI_ARTIFACTS_SCRIPTS` turned on, `PI_MERGE_GATE` turned on, `PI_SESSIONS_ALLOW_GH_SOURCE` turned on,
   `GITHUB_AUTH_SOURCE` to the gh login, a raised or lifted cap (`PI_MAX_TURNS`, `PI_DAILY_CAP`, `PI_WEEKLY_CAP`,
   `PI_MONTHLY_CAP`, `PI_MAX_TOKENS`, `PI_DAILY_TOKEN_CAP`, the four dollar keys, `PI_CONCURRENCY`, `PI_JOB_MAX_MINUTES`,
@@ -24579,6 +24580,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-11-15 (#903) | NEW INT-HISTORY-READ-TRANSPORT and extension to INT-CONSOLE-STATE-API for authenticated paged history markup and bounded worker file reads over ephemeral pub/sub. INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: JSON shape and retention stand. INT-CONSOLE-EVENT-STREAM UNCHANGED, checked: the browser holds its historical panel and no archive reads enter the shared live data key. |
 | 2026-12-25 (#1604) | **`INT-MODEL-POOL-CHECK-JOB`, the merge gate's step job and the council's job AMENDED**: each waits in a pause window over everything; NEW key `pause:held:<job id>`, the window's end, kept 24 hours past it; `check-deadline` and `council-late` count from it. |
 | 2026-12-25 | Issue #1362, script folders. **AMENDED `INT-ENV-REGISTRY`** (`PI_SCRIPT_ROOTS`, `scripts` on two keys), **`INT-HOST-REQUESTS`** (the transport of those two, four reasons), **`INT-WAIT-PROFILES-CONTRACT`** and **`INT-ON-FAILURE-HOOK-CONTRACT`** (judged before each run). |
+| 2026-12-25 | Issue #1362, agent limits. **AMENDED `INT-ENV-REGISTRY`**: NEW key `PI_DISPATCH_AGENT_WRITES`, `PI_DISPATCH_RUN_ROOTS` becomes `remote`, two reasons. |
 
 | 2026-11-15 (#907) | INT-HISTORY-READ-TRANSPORT AMENDED: validated structured interval responses, role projection, source failures and idle-cursor eviction under pressure. Worker pub/sub shape, file/page limits, run-record format and retention UNCHANGED, checked. INT-RUN-HISTORY-FILE-CONTRACT and INT-CONSOLE-STATE-API UNCHANGED, checked. |
 | 2026-11-16 (#912) | INT-HISTORY-READ-TRANSPORT, INT-CONSOLE-STATE-API, INT-CONSOLE-EVENT-STREAM and INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: the timeline styling correction consumes the same metadata and live seed, changes no endpoint, record, cursor or retention behavior, and creates no persistent state. |

@@ -1825,7 +1825,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   trigger served by a scheduler in this deployment's queue. It shares the console's planner, reserve and refusals,
   rechecks the trigger and scheduler at confirm, refuses commands and portfolio runs, and applies `dispatch_run`'s
   realpath folder allowlist, clean tree, committed flow opt-in at current HEAD and shared hourly attempt count.
-  These grants come from the process environment only. A duplicate fire in the same minute is refused explicitly.
+  These grants are a person's (AMENDED 2026-12-25, #1362, `DES-AGENT-LIMITS`; they came from the process environment only). A duplicate fire in the same minute is refused explicitly.
   `dispatch_trigger_edit` also accepts `maxTurns` (a whole number, or `"none"` since #1456, which a person always confirms); its nine editable fields match the console. Trigger reads include
   conditional safe display fields and cron stall counts, never task or instruction text. Adds still require a
   person's confirmation and write `run.secretBundle: false`.
@@ -1863,9 +1863,10 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   **This list is the pin**: `admin/test/wiring.test.mjs` compares it with the registrations both ways.
   No count is maintained separately. All model writes use the console action table and its normalized
   transition policy. Every interactive write asks a human to confirm, including pauses, paid starts and
-  priorities. A headless session may write only when its own process supplied `PI_DISPATCH_AGENT_WRITES=1`
-  before registration and the exact action is marked unattended. The deployment file, pointer and model
-  arguments cannot grant it. Confirm actions require the interactive person; person actions have no model
+  priorities. A headless session may write only with `PI_DISPATCH_AGENT_WRITES=1` and where the exact action is marked unattended.
+  AMENDED 2026-12-25 (#1362, the owner's decision of 2026-12-10): a person grants it, as the folders and the hourly number of paid
+  starts, in the machine's own `.env` by hand or in a console, or at the start of the process (`DES-AGENT-LIMITS`). The pointer and
+  model arguments cannot, and no agent token, tool or card of the fleet chat may change one. Confirm actions require the interactive person; person actions have no model
   tool, including answers, draft decisions and standing-answer adoption. Unknown actions default to refusal.
   Narrowing is checked on the validated before and after states, before preview and again at apply; a mixed
   narrowing and widening request is refused as a whole. Undo is judged by the same rule.
@@ -2335,7 +2336,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   plan's private fields. On another host its authority is write access to Valkey (the owner's decision, 2026-12-09),
   which a host refuses with `PI_HOST_REQUESTS=0` in its own `.env`. That key, `PI_CONSOLE_READ_ONLY`, `VALKEY_URL`,
   `VALKEY_PASSWORD` and `PI_WORKER_NAME` are never editable from a browser, and a key that bounds what a host runs or
-  mounts (`PI_SECRET_RESOLVER_ROOTS`, `PI_DISPATCH_RUN_ROOTS`) only on the console's own host, through
+  mounts (`PI_SECRET_RESOLVER_ROOTS`, `PI_SCRIPT_ROOTS`; AMENDED 2026-12-25, #1362: `PI_DISPATCH_RUN_ROOTS` left this list, `DES-AGENT-LIMITS`) only on the console's own host, through
   `INT-CONSOLE-SETUP-HOST`'s child. A secret stays write-only: its value is never shown, logged, audited or put in a
   result, and one bound for another host reaches Valkey only sealed to that host's published X25519 key
   (`INT-HOST-SEAL-KEY`), its job removed when it completes. A request carries no command, executable, argument vector,
@@ -16358,6 +16359,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-25 | Issue #1362, agent limits. **AMENDED `REQ-ADMIN-VIA-PI-EXTENSION`** and the settings clause of 2026-12-09: the folders, the hourly starts and headless writes are a person's settings in the machine's `.env`, from any console, never an agent's. |
 | 2026-12-25 | Issue #1362, script folders. **AMENDED `REQ-OPERATOR-FAILURE-NOTIFICATION`**: the command may be chosen from any console where the machine names the folders its scripts live in. |
 | 2026-12-25 (#1604) | **`REQ-SCOPED-PAUSE-WINDOWS` AMENDED**, the owner's decision: a window over everything also holds councils, merge reviews, question groupings and paid model checks; the six hours after which a review or a council is given up count from its end; a model check started inside it is refused. |
 | 2026-12-25 (#1308, the review of its pages) | **`REQ-RUN-OUTCOMES` AMENDED**: a narrowed number says that a run record is gone, a run without one is "not recorded", and an agent's page narrowed to a repository has no number. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "what became of the work": names with the numbers they stand beside, the rows of a run that asks, and the Timeline's word. **UNCHANGED, checked**: `REQ-MODEL-PROPOSALS-AND-CANARY` and `REQ-ZERO-TOUCH-RATE`. |

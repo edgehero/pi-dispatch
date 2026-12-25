@@ -22,6 +22,7 @@ import { join, resolve } from "node:path";
 import { ENV_VALUE_UNWRITABLE, ENV_WRITER_FS, planEnvEdit, updateEnvFile } from "./env-file.mjs";
 import { delimitedList, workerName } from "./config.mjs";
 import { judgeScript } from "./script-roots.mjs";
+import { ownPaths, runRootProblem } from "./run-roots.mjs";
 import { deploymentServiceEnv } from "./service-env.mjs";
 import { envChangeWidens, envKeyOf, envKeyOrSlotOf, envValueProblem } from "./env-registry.mjs";
 import { privateEnv } from "./setup-host.mjs";
@@ -48,7 +49,7 @@ const FOLDERS = "PI_SCRIPT_ROOTS";
  * an environment the worker refuses to start on; it is asked of the process's environment with the change and without,
  * so only a refusal the change brings counts.
  */
-export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, processEnv = {}, bootCheck = null, jobPaths = null, origin = "queue", secret = false }) {
+export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, processEnv = {}, bootCheck = null, jobPaths = null, ownPathsNow = null, origin = "queue", secret = false }) {
 	// Issue #1293 (PR 5): a sealed value may name a provider's API key slot too; a plain one only the registry's keys.
 	const entry = secret ? envKeyOrSlotOf(key) : envKeyOf(key);
 	if (!entry) return refused("key-unknown");
@@ -95,6 +96,17 @@ export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.
 			}
 		} catch {
 			return refused("env-unsafe");
+		}
+	}
+	// Issue #1362: a folder the change adds for runs is judged by the machine it lies on (`run-roots.mjs`).
+	if (after !== null && key === "PI_DISPATCH_RUN_ROOTS") {
+		const had = delimitedList(before ?? "");
+		const added = delimitedList(after).filter((folder) => !had.includes(folder));
+		try {
+			const own = added.length > 0 ? (ownPathsNow?.() ?? ownPaths({ env: processEnv, dir })) : [];
+			for (const folder of added) { const problem = runRootProblem(folder, { own, fs }); if (problem) return refused(problem); }
+		} catch {
+			return refused("folder-own-files");
 		}
 	}
 	if (naming && (before || processEnv[key])) return refused("key-never");

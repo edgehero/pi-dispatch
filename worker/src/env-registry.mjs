@@ -64,6 +64,8 @@ const oneOf = (...words) => Object.assign((value, key) => (words.includes(value)
 const path = (value, key) => (/^(?:\/|[A-Za-z]:[\\/])/.test(value) ? value : fail(key));
 /** A list of folders, each a path, split as the service splits it. */
 const folders = (value, key) => { const list = delimitedList(value); return list.length > 0 && list.length <= SCRIPT_ROOTS_MAX ? list.map((one) => path(one, key)) : fail(key); };
+/** The folders runs may start in: each a path; what is in each, its own machine judges at the save (`run-roots.mjs`). */
+const runFolders = (value, key) => { const list = delimitedList(value); return list.length > 0 && list.length <= 32 ? list.map((one) => path(one, key)) : fail(key); };
 /** A name list (`PI_FORWARD_ENV`'s, read with egress off: the host's boot check adds the egress rule). */
 const names = (value) => forwardEnvList(value, false);
 /** The console's own switches (`consoleConfig`'s `flag`): 1, or 0 and unset for off. */
@@ -274,8 +276,9 @@ const ENTRIES = {
 	PI_EGRESS_PROXY: key(W, "The proxy container every job's network is built around.", local("names the container every job's traffic goes through")),
 	PI_MODEL_ENDPOINTS_FILE: key(W, "The file of model servers jobs may reach through the proxy.", { parse: path, ...local(PATH_READ) }),
 	PI_PRIVATE_ENDPOINTS_FILE: key(W, "The file of private hosts only the jobs granted them may reach.", { parse: path, ...local(PATH_READ) }),
-	PI_DISPATCH_RUN_ROOTS: key([...W, "cli"], "The folders a run may start in from the console or the model's dispatch_run tool, a folder's tasks among them.", local("the bound on which folders a model may run jobs in; a bound widened from a browser is no bound")),
+	PI_DISPATCH_RUN_ROOTS: key([...W, "cli"], "The folders a run may start in from the console or the model's dispatch_run tool, a folder's tasks among them.", { parse: runFolders, widens: { reason: "an agent may start runs in more folders", when: (before, after) => delimitedList(after ?? "").some((folder) => !delimitedList(before ?? "").includes(folder)) } }),
 	PI_DISPATCH_RUN_PER_HOUR: key([...W, "cli"], "How many runs may start in folders in an hour, from the console or the model's dispatch_run tool; 0 turns them off.", { parse: on((env) => nonNegativeInt(env, "PI_DISPATCH_RUN_PER_HOUR", 3)), exact: true, widens: raised("a model may start more runs", (v, k) => nonNegativeInt({ [k]: v }, k, 3), { fallback: 3 }) }),
+	PI_DISPATCH_AGENT_WRITES: key(CLI, "Whether a pi session with nobody at it may make the changes an agent may make alone.", { parse: switch01, widens: turnedOn("a pi session with nobody at it may change things", oneIsOn) }),
 	PI_DISPATCH_ASCII: key(CLI, "Whether the /dispatch panel draws with plain characters.", { parse: switch01 }),
 	PI_CHAIN_DEPTH_MAX: key(W, "How deep a chain of follow up jobs may go; 0 turns chaining off.", { parse: on((env) => nonNegativeInt(env, "PI_CHAIN_DEPTH_MAX", 1)), exact: true, widens: raised("jobs may start more jobs", (v, k) => nonNegativeInt({ [k]: v }, k, 1), { fallback: 1 }) }),
 	PI_CHAIN_MAX_PER_JOB: key(W, "How many follow up requests one job may leave.", { parse: on((env) => nonNegativeInt(env, "PI_CHAIN_MAX_PER_JOB", 2)), exact: true, widens: raised("jobs may start more jobs", (v, k) => nonNegativeInt({ [k]: v }, k, 2), { fallback: 2 }) }),

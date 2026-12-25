@@ -5743,11 +5743,11 @@ group that says where is not said, and a file that does not load is said in one 
 
 Fire now previews the reserve for a cron trigger with a scheduler in this deployment's queue. The tool
 `dispatch_trigger_fire` takes its zero-based `index` from `dispatch_triggers`. Interactive calls require a
-person's confirm. A headless call may fire unattended with the process's `PI_DISPATCH_AGENT_WRITES=1` grant
-and explicit valid roots and hourly grants.
+person's confirm. A headless call may fire unattended with the `PI_DISPATCH_AGENT_WRITES=1` grant
+and explicit valid roots and hourly limits.
 Both paths refuse commands and portfolio triggers, require a clean repository under `PI_DISPATCH_RUN_ROOTS`,
-and require the flow's committed `SKILL.md` at current HEAD to set `ai-trigger: allow`. Grants come only
-from the console or pi process environment, never the deployment pointer or settings overlay.
+and require the flow's committed `SKILL.md` at current HEAD to set `ai-trigger: allow`. [A person sets
+them](#what-agents-may-do-on-a-machine); the deployment pointer and the settings overlay carry none.
 
 `PI_DISPATCH_RUN_PER_HOUR` bounds attempts with the same counter as `dispatch_run`. Preview does not
 consume an attempt. Execution rechecks the trigger file, scheduler and admission gates, then counts the attempt.
@@ -6167,12 +6167,29 @@ unattended only when the file explicitly sets the old cap. Raising, unsetting or
 Undo is checked again; it cannot raise a cap an agent just lowered. Revocation ends sessions on their next request.
 
 The pi tools use the same planners and policy. With a UI, every model write asks a person. Without a UI, unattended
-writes additionally require `PI_DISPATCH_AGENT_WRITES=1` in that pi process’s own environment. This is a process
-lifetime grant, never read from the deployment `.env` or pointer. Restart pi to remove it. Disable pi’s own bash,
+writes additionally require `PI_DISPATCH_AGENT_WRITES=1`. Disable pi’s own bash,
 write and edit tools for such a session; those tools are outside the dispatch action policy.
 
-Agent Fire now and local/cron re-run require explicit `PI_DISPATCH_RUN_ROOTS` and `PI_DISPATCH_RUN_PER_HOUR` in
-the console/pi process. Current HEAD flow permission, realpath containment, a clean tree and the shared hourly
+#### What agents may do on a machine
+
+Three limits, each a person's to set, for one machine or for all of them, in Settings > Access or in that machine's `.env`:
+
+| Limit | Setting | Unset |
+|---|---|---|
+| The folders an agent may start a run in | `PI_DISPATCH_RUN_ROOTS` | none |
+| Runs an agent may start an hour | `PI_DISPATCH_RUN_PER_HOUR` | 3 for `dispatch_run`; Fire now and a re-run need a number set |
+| Changes by a pi session with nobody at it | `PI_DISPATCH_AGENT_WRITES` | off |
+
+- **A person alone.** Each change has a preview and a Confirm, and a folder more, a higher number or the switch turned on stands on
+  its own line. No agent token, tool or card of the Assistant can change one.
+- **At once for agents.** The console and a pi session read them at each call. The worker, which runs the tasks of a folder, takes the
+  first two after a restart, which the preview offers.
+- **A value a pi process was started with wins**, on and off, until that process ends.
+- **The machine judges a folder you add.** It has to be there, and it may not hold, or lie in, what the machine keeps for itself:
+  the deployment's folder, a file or folder its settings name, or an account's keys (`.ssh`, `.aws`, `.config` and the like).
+- They come from that machine's `.env` only while the file is the account's own and nobody else can write it, never from the pointer.
+
+Agent Fire now and local/cron re-run require explicit `PI_DISPATCH_RUN_ROOTS` and `PI_DISPATCH_RUN_PER_HOUR`. Current HEAD flow permission, realpath containment, a clean tree and the shared hourly
 attempt count are checked again before enqueue. Commands and portfolio starts refuse; a forge re-run stays with
 a person. These starts still use the chosen trigger’s model, secrets, turns and forge token and can spend outside
 its schedule. The worker’s own gates apply when it consumes the job.

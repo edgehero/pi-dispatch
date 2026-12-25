@@ -1,0 +1,70 @@
+/**
+ * What a folder of `PI_DISPATCH_RUN_ROOTS` may be, judged by the machine it lies on before the list is saved (issue #1362,
+ * `DES-AGENT-LIMITS`). A run edits such a folder in place, and an agent may start one, so none may hold, or lie in, what this machine
+ * keeps for itself: the deployment's folder with its `.env`, a folder or file a setting names, or an account's own keys.
+ *
+ * Only a folder the change ADDS is judged: one that is already there was somebody's choice at this machine, and taking another away
+ * must not wait for it.
+ */
+import * as nodeFs from "node:fs";
+import { homedir } from "node:os";
+import { delimiter, dirname, isAbsolute, join } from "node:path";
+import { ENV_REGISTRY } from "./env-registry.mjs";
+
+/** `folder-missing`: no such folder here. `folder-own-files`: it holds, or lies in, pi-dispatch's own files or an account's keys. */
+export const RUN_ROOT_REASONS = Object.freeze(["folder-missing", "folder-own-files"]);
+/** Where an account keeps its keys, under its home folder. */
+const HOME_KEYS = Object.freeze([".ssh", ".aws", ".azure", ".config", ".docker", ".gnupg", ".kube", ".netrc", ".npmrc", ".git-credentials", ".pi", ".pi-dispatch"]);
+const PLACE = /_(?:FILE|DIR|PATH|ROOTS)$/;
+
+/** The paths this machine keeps for itself, from the environment its worker starts with and the folders `config` resolved. */
+export function ownPaths({ env = {}, dir, config = null, home = homedir() }) {
+	const named = Object.keys(ENV_REGISTRY).filter((key) => PLACE.test(key) && key !== "PI_DISPATCH_RUN_ROOTS").flatMap((key) => (typeof env[key] === "string" ? env[key].split(key.endsWith("_ROOTS") ? delimiter : "\0") : []));
+	const resolved = config === null ? [] : Object.entries(config).filter(([key, value]) => typeof value === "string" && /(?:Dir|File|Path)$/.test(key)).map(([, value]) => value);
+	return [...new Set([dir, ...named, ...resolved, ...HOME_KEYS.map((name) => join(home, name))].map((p) => (typeof p === "string" ? p.trim() : "")).filter(isAbsolute))];
+}
+
+const identity = (st) => `${st.dev}:${st.ino}`;
+/** The identities of what `path` names and of every folder above it; of its nearest folder that is there where it is not. */
+function upwards(path, fs) {
+	const out = new Set();
+	let at = path;
+	for (;;) {
+		try { at = (fs.realpathSync.native ?? fs.realpathSync)(at); break; } catch (error) {
+			if (error?.code !== "ENOENT" && error?.code !== "ENOTDIR") throw error;
+			const up = dirname(at);
+			if (up === at) return out;
+			at = up;
+		}
+	}
+	for (;;) {
+		out.add(identity(fs.statSync(at)));
+		const up = dirname(at);
+		if (up === at) return out;
+		at = up;
+	}
+}
+
+/** Null where a run may be started in `folder` and under it, else a reason of `RUN_ROOT_REASONS`. What cannot be read is no all-clear. */
+export function runRootProblem(folder, { own, fs = nodeFs }) {
+	let self, above;
+	try {
+		const st = fs.statSync(folder);
+		if (!st.isDirectory()) return "folder-missing";
+		self = identity(st);
+		above = upwards(folder, fs);
+	} catch {
+		return "folder-missing";
+	}
+	try {
+		for (const path of own) {
+			let there = null;
+			try { there = fs.statSync(path); } catch (error) { if (error?.code !== "ENOENT" && error?.code !== "ENOTDIR") throw error; }
+			if (there?.isDirectory() && above.has(identity(there))) return "folder-own-files";
+			if (upwards(path, fs).has(self)) return "folder-own-files";
+		}
+	} catch {
+		return "folder-own-files";
+	}
+	return null;
+}

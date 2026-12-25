@@ -48,6 +48,8 @@ export function settingReasonWords(reason, { host = "the host", key = "this key"
     "script-not-runnable": `${host} has no executable file there. Nothing was changed.`,
     "script-writable": `Another account on ${host} can change that script, or a folder above it, so it is not run there. Nothing was changed.`,
     "script-job-reach": `A job can write where that script lies on ${host}, so it is not run there. Nothing was changed.`,
+    "folder-missing": `${host} has no such folder. Make it there first. Nothing was changed.`,
+    "folder-own-files": `That folder holds, or lies in, files ${host} keeps for itself: pi-dispatch's own folder, a file or folder its settings name, or an account's keys. A run edits its folder in place, so choose the folder of the work alone. Nothing was changed.`,
     "key-secret": `${key} is a secret: its value is never shown or sent from this page, so nothing was asked.`,
     "invalid-value": `That is not a value ${key} takes${envKeyOf(key) ? `: ${envKeyOf(key).sentence.replace(/\.$/, "")}` : ""}. The value is not shown back, and nothing was asked.`,
     "settings-invalid": `${host}'s settings file does not load as it stands, so it is never written over. Doctor on ${host} names what to fix.`,

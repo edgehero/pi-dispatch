@@ -4643,7 +4643,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   does; whether it applies live or needs a restart, and of which service; whether it widens (its own danger line);
   whether it is a secret (write-only); and where it may be edited: `remote` (any host), `local` (the console's own host
   only, through the setup child: the keys that bound what a host runs or mounts, such as `PI_SECRET_RESOLVER_ROOTS` and
-  `PI_DISPATCH_RUN_ROOTS`) or `never`, with its reason (`PI_CONSOLE_READ_ONLY`, a safety switch a browser must not
+  `PI_SCRIPT_ROOTS`; `PI_DISPATCH_RUN_ROOTS` was one until #1362, `DES-AGENT-LIMITS`) or `never`, with its reason (`PI_CONSOLE_READ_ONLY`, a safety switch a browser must not
   lift; `VALKEY_URL` and `VALKEY_PASSWORD`, the way to the trust boundary itself; `PI_WORKER_NAME`, the name every
   request is addressed by; `PI_HOST_REQUESTS`, the opt-out). A test holds the registry to `.env.example` both ways.
 - **The registry and the settings, as built** (AMENDED 2026-12-10, PR 4): `INT-ENV-REGISTRY` holds the classes, the
@@ -5691,7 +5691,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   write can be **operator-typed** through the panel/commands, or model-initiated through the shared
   tool action adapter. It previews through the same action, shows a human confirm and Undo whenever UI is
   present, then replans and compares authority fingerprints before applying. Headless use requires the
-  process's session-captured `PI_DISPATCH_AGENT_WRITES=1` plus a policy-proven unattended exact transition.
+  `PI_DISPATCH_AGENT_WRITES=1` grant (`DES-AGENT-LIMITS`, #1362; it was the process's own, captured for the session) plus a policy-proven unattended exact transition.
   Person actions are refused by every tool, including one called from an interactive operator session.
   Planner exceptions do not become model text. A source-owned WeakMap marks public policy/request-only
   diagnostics; all other errors become a fixed refusal and the full diagnosis goes only to the gated local
@@ -14940,8 +14940,8 @@ a tunnel.
 - **Rejected**: putting `make()` in the table (kills the leaf property above). Rejected: spreading the
   bundle into the processor's `deps`, which would put a backend's `name` into a namespace the processor is
   free to mean something else by. Rejected: a `backends/` directory, since `worker/src` is flat. Rejected:
-  letting the floor live in the settings overlay beside the other panel-editable knobs, which is the same
-  widen-from-inside move `PI_DISPATCH_RUN_ROOTS` is env-only to prevent.
+  letting the floor live in the settings overlay beside the other panel-editable knobs, which a model's tool can write
+  (`PI_DISPATCH_RUN_ROOTS` stays out of it for the same reason).
 - **Code evidence**: `worker/src/backends.mjs` -> `BACKENDS`, `PROPERTIES`, `shortfall`, `declarationOf`,
   `parseBackendList`, `parseBackendFloor`, `floorShortfall`
   · `worker/src/backends.mjs` -> `backendRefusals`, `unarmedFloor`
@@ -15336,6 +15336,27 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
 - **Acceptance**: one job stops without touching its neighbours; the record says an operator did it; a
   cancel of a job no reachable worker owns says so instead of doing nothing; `dispatch_wait_cancel` is
   no longer the only door to a held job.
+
+## DES-AGENT-LIMITS
+
+**Issue #1362, the owner's decision of 2026-12-10**: what agents may do on a machine is a person's setting. Three keys hold it:
+`PI_DISPATCH_RUN_ROOTS` (the folders a run may start in), `PI_DISPATCH_RUN_PER_HOUR` and `PI_DISPATCH_AGENT_WRITES` (a headless pi
+session's unattended changes). They were a process's alone, so changing one meant a shell on that machine.
+
+- **Where they live**: the machine's own `.env`, class `remote`, by `env-set` from any console, with each widening on its own line.
+  `makeAgentLimits` (admin/src/agent-starts.mjs) reads them for every call of a tool, an agent token's action and the fleet chat, so a
+  change counts at once. The file is read by the deployment's own resolver: another account's file, or one others can write, gives none.
+- **What wins**: a value the process was started with, as for every setting. A process started FROM the file holds copies, which
+  would outlive a change, so a value equal to the file's at the start is no value of its own.
+- **Who may change one**: a person. `host-env-set` and `host-env-unset` are `person` actions with no tool; an agent token, an
+  interactive tool call and the fleet chat's card are refused. The deployment pointer still carries none of the three.
+- **What bounds the folders now that a browser can add one**: the machine they lie on (`runRootProblem`, worker/src/run-roots.mjs). A
+  folder the change adds has to be there, and is refused where it holds, or lies in, the deployment's folder, a path a setting names,
+  a folder the worker resolved for itself or an account's key folders, by device and inode, never by name. Folders already in the
+  list are not judged, so taking one away never waits for another.
+- **Residual, named**: a pi session's own `bash` runs as the account that owns the `.env`. It could always start another pi with the
+  value in its environment; now it could write the file as well. Those tools are outside this policy, as before.
+- **Tests**: `worker/test/run-roots.test.mjs`, `admin/test/agent-limits.test.mjs`, `admin/test/admin-index-grants.test.mjs`.
 
 ## DES-SCRIPT-ROOTS
 
@@ -28962,6 +28983,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-11-15 (#903) | DES-OPERATOR-CONSOLE AMENDED: separate now from the displayed anchor, hold historical panels during live updates, reuse bounded SVG geometry with a complete page list, and localize timestamps in the browser. REJECTED: an unbounded SVG, treating the hot index as the archive, and applying today’s offset to history. DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED UNCHANGED, checked: the new transport retains no state. |
 | 2026-12-25 (#1604) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: the pickup's gate asks the windows over everything for the four purposes of `EVERYTHING_PURPOSES`, after their resolve and before a slot, and keeps the window's end with the job (`pause-marks.mjs`) for the clocks that start there. |
 | 2026-12-25 | Issue #1362, script folders. **NEW `DES-SCRIPT-ROOTS`**: `PI_SCRIPT_ROOTS`, how a machine judges its failure script and wait checks at the save and before each run, and what a refusal does. |
+| 2026-12-25 | Issue #1362, agent limits. **NEW `DES-AGENT-LIMITS`**: where the three limits live, what wins, who may change one and how a machine judges a folder. **AMENDED `DES-BROWSER-MANAGED-DEPLOYMENT`** and `DES-ADMIN-VIA-PI-EXTENSION` to match. |
 
 | 2026-11-15 (#907) | DES-OPERATOR-CONSOLE AMENDED: locally bundled read-only vis timeline, text-only metadata rendering, bounded range cache and visual density drill-down, stable SSE/Back and per-instant offsets. Narrowly supersedes the rejected browser build step and general JSON rendering for this chart alone. DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED UNCHANGED, checked: no new persistent state. |
 | 2026-11-16 (#912) | DES-OPERATOR-CONSOLE AMENDED for the restored Pulse timeline styling, short-label layout and library-managed future background. Reject unchanged tokens as a sufficient visual-preservation claim. Bounded history loading, text-only projection, CSP, dependency pins, DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED are UNCHANGED, checked. |

@@ -154,5 +154,5 @@ test("the reasons travel the wire, the two keys alone carry scripts, and the wor
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	assert.equal([...start.matchAll(/realExecutablePath: scriptGate\(realExecutable\)/g)].length, 2);
 	assert.match(start, /makeScriptGate\(\{ roots: config\.scriptRoots, jobPaths: scriptPathsNow, probe, log \}\)/);
-	assert.match(start, /bootCheck: \(next\) => loadConfigFn\(next\), jobPaths: scriptPathsNow \};/);
+	assert.match(start, /bootCheck: \(next\) => loadConfigFn\(next\), jobPaths: scriptPathsNow,/);
 });

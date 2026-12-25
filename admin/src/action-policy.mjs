@@ -459,7 +459,7 @@ export function authorizeTransition({ actor, action, transition = {}, surface = 
   if (surface === "tool" && PERSON_MODES.includes(policy.mode)) return denied();
   if (actor?.role === "operator" && (surface !== "tool" || interactive)) return { ok: true, policy };
   if (actor?.role !== "agent") return denied("This action requires an operator or a delegated agent.");
-  if (surface === "tool" && !granted) return denied("Headless writes require PI_DISPATCH_AGENT_WRITES=1 in the pi process's own environment.");
+  if (surface === "tool" && !granted) return denied("Headless writes require PI_DISPATCH_AGENT_WRITES=1, which a person sets for this machine or the pi process is started with.");
   return policy.mode === "unattended" ? { ok: true, policy } : denied();
 }
 

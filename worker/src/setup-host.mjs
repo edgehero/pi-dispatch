@@ -14,6 +14,7 @@ import { SETUP_LIMITS, SETUP_VERSION, validSetupRequest } from "./setup-contract
 import { acquireSetupLock } from "./setup-lock.mjs";
 import { envelopeJobPaths } from "./schedules.mjs";
 import { scriptJobPaths } from "./script-roots.mjs";
+import { ownPaths } from "./run-roots.mjs";
 import { loadConfig, providerFrom, settingsFilePath, workerName } from "./config.mjs";
 import { readOverlay } from "./runtime-settings.mjs";
 
@@ -158,7 +159,7 @@ async function makePlan(request, ctx) {
 		// Issue #1361: where Valkey listens is written and applied in one, since a container's port cannot change under it.
 		if (request.input?.key === VALKEY_LISTEN_KEY) return (await import("./valkey-listen.mjs")).planValkeyListen({ value: request.input?.value, unset: request.operation === "setup-env-unset" }, ctx);
 		const { planEnvChange, envDigestInputs } = await import("./host-env-ops.mjs");
-		const planned = planEnvChange({ op: request.operation === "setup-env-set" ? "env-set" : "env-unset", key: request.input?.key, value: request.input?.value, dir: ctx.dir, fs: ctx.fs, uid: ctx.uid, platform: ctx.platform, processEnv: ctx.env, bootCheck: (next) => loadConfig(next), jobPaths: () => { const config = loadConfig(ctx.env); return scriptJobPaths(envelopeJobPaths(config), config); }, origin: "child" });
+		const planned = planEnvChange({ op: request.operation === "setup-env-set" ? "env-set" : "env-unset", key: request.input?.key, value: request.input?.value, dir: ctx.dir, fs: ctx.fs, uid: ctx.uid, platform: ctx.platform, processEnv: ctx.env, bootCheck: (next) => loadConfig(next), jobPaths: () => { const config = loadConfig(ctx.env); return scriptJobPaths(envelopeJobPaths(config), config); }, ownPathsNow: () => ownPaths({ env: ctx.env, dir: ctx.dir, config: loadConfig(ctx.env) }), origin: "child" });
 		if (planned.refusal) return planned;
 		return { component: "env", key: planned.key, before: planned.before, after: planned.after, widens: planned.widens, unchanged: planned.unchanged, effects: ["write-env"], inputs: envDigestInputs(planned), envPlanned: planned };
 	}

@@ -226,6 +226,7 @@ import { panelWrite } from "./audited-write.mjs";
 import { modelToolRefusal, modelToolReadFailure, publicToolRefusal } from "./tool-refusals.mjs";
 import { actionAgentPolicy } from "./action-policy.mjs";
 import { TOOL_ACTIONS, executeToolAction } from "./tool-actions.mjs";
+import { makeAgentLimits } from "./agent-starts.mjs";
 import { operatorLifecycleFeed } from "./console/lifecycle-api.mjs";
 import { readOperationalTool, heldForAgent, runForAgent, readHeldForAgent, readWorkTool } from "./tool-reads.mjs";
 export { setToolReadDepsForTest } from "./tool-reads.mjs";
@@ -581,18 +582,18 @@ function shortListMeaning(paused: boolean): string {
 }
 
 function registerTools(pi: ExtensionAPI): void {
-  // Capture process grants once per pi session; the deployment pointer and .env never grant writes.
-  // env-internal PI_DISPATCH_AGENT_WRITES: host process/session grant, deliberately never a deployment .env setting.
-  const grantsEnv = Object.freeze({ PI_DISPATCH_AGENT_WRITES: process.env.PI_DISPATCH_AGENT_WRITES, PI_DISPATCH_RUN_ROOTS: process.env.PI_DISPATCH_RUN_ROOTS, PI_DISPATCH_RUN_PER_HOUR: process.env.PI_DISPATCH_RUN_PER_HOUR });
-  const granted = grantsEnv.PI_DISPATCH_AGENT_WRITES === "1";
+  // What this process was started with is captured once per pi session; what a person set in the deployment's `.env` is read again
+  // for every call (issue #1362, DES-AGENT-LIMITS). The pointer and a tool's arguments grant nothing.
+  const limits = makeAgentLimits({ env: process.env, dir: () => pointerState().deploymentDir ?? null });
   const registerTool = (definition: any) => pi.registerTool(Object.hasOwn(TOOL_ACTIONS, definition.name) ? {
     ...definition,
-    description: `${definition.description} Action policy default: ${actionAgentPolicy(TOOL_ACTIONS[definition.name]).mode}. ${actionAgentPolicy(TOOL_ACTIONS[definition.name]).reason} Every interactive call confirms. Headless calls require PI_DISPATCH_AGENT_WRITES=1 captured from the pi process and an unattended exact transition; deployment files and tool arguments grant nothing.`,
+    description: `${definition.description} Action policy default: ${actionAgentPolicy(TOOL_ACTIONS[definition.name]).mode}. ${actionAgentPolicy(TOOL_ACTIONS[definition.name]).reason} Every interactive call confirms. Headless calls require PI_DISPATCH_AGENT_WRITES=1, from the pi process's start or set by a person in the deployment's .env, and an unattended exact transition; tool arguments grant nothing.`,
     async execute(_id: any, params: any, _signal: any, _onUpdate: any, ctx: any) {
       try {
+        const grantsEnv = limits();
         const env = deploymentEnv();
         const paths = resolvePaths(env);
-        return toolText(JSON.stringify(await executeToolAction(definition.name, params, ctx, { paths, env, grantsEnv, granted, deploymentDir: pointerState().deploymentDir ?? null, sizingNoteFn: (scope: string) => sizingNote(paths, scope, Date.now()), ownQueueNamesFn: panelOwnQueues })));
+        return toolText(JSON.stringify(await executeToolAction(definition.name, params, ctx, { paths, env, grantsEnv, granted: grantsEnv.PI_DISPATCH_AGENT_WRITES === "1", deploymentDir: pointerState().deploymentDir ?? null, sizingNoteFn: (scope: string) => sizingNote(paths, scope, Date.now()), ownQueueNamesFn: panelOwnQueues })));
       } catch (error) {
         // Planner diagnostics can contain existing private paths or job text. Only the local operator
         // receives them. The model gets a fixed refusal unless the producing path marked its own text safe.
@@ -1407,7 +1408,7 @@ function registerTools(pi: ExtensionAPI): void {
     label: "pi-dispatch set priorities",
     description:
       "Sets a priorities plan: a WEIGHT per project (an integer 0 to 1000), and pi-dispatch splits the envelope's " +
-      "headroom by it. UI confirms; headless requires the process's PI_DISPATCH_AGENT_WRITES=1 grant: it can only move money between projects " +
+      "headroom by it. UI confirms; headless requires the PI_DISPATCH_AGENT_WRITES=1 grant: it can only move money between projects " +
       "inside the operator's envelope, never above the total, below a floor or by more than the envelope's step per " +
       "plan. `projects` must name every project of the envelope (dispatch_allocations lists them); `_other` (the jobs " +
       "in no listed project) keeps its current weight when it is left out. `reason` (at most 200 characters, no " +
