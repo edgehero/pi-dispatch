@@ -37,8 +37,8 @@ def logins_page():
               "<b>Used by</b> everything without a login of its own", default=True, state=("attention", "hourglass", "Full until 17:10"), credit="$61.90 left of $100.00"),
         login("Claude, own", "Claude Ultra", "claude-own", "mini2", meterrow("5 hours", "resets 16:20", .22, "22%", "100%") + meterrow("Week", "resets Thu 00:00", .18, "18%", "100%"),
               "<b>Used by</b> project docs, and Nightly tests in web", btn("Make it the default"), credit="$139.00 left of $200.00"),
-        login("ChatGPT", "ChatGPT Pro", "chatgpt-main", "mini1", '<p class="lgn__n">Reports no use. A limit shows when it is met, and none was today.</p>', "<b>Used by</b> everything on ChatGPT", default=True, credit="$500.00 left of $500.00"),
-        login("Google", "Google AI Ultra", "ultra-main", "mini1", '<p class="lgn__n">Reports no use. A limit shows when it is met, and none was today.</p>', "<b>Used by</b> everything on Google AI Ultra", default=True)])
+        login("ChatGPT", "ChatGPT Pro", "chatgpt-main", "mini1", '<p class="lgn__n">Reports no use. A limit shows when it is met.</p>', "<b>Used by</b> everything on ChatGPT", default=True, credit="$500.00 left of $500.00"),
+        login("Google", "Google AI Ultra", "ultra-main", "mini1", '<p class="lgn__n">Reports no use. A limit shows when it is met.</p>', "<b>Used by</b> everything on Google AI Ultra", default=True)])
     logins = wcard("Subscriptions", f'<div class="lgns">{grid}</div>', id_="p-wlg-logins", sub="4 logins of 3 providers, each with its own limits and credit", end=btn("Add a login", "", "plus"))
     step = lambda n, who, name, why_: f'<li><span class="lgw__n">{n}</span><b>{who}</b><span class="lgw__l">{sm("key")}{name}</span><small>{why_}</small></li>'
     who = wcard("Which work uses which login", '<ol class="lgw">' + step(1, "Everything", "Claude, work", "The default of its provider.") + step(2, "Project docs", "Claude, own", "Set on the project, for each of its runs.") +
