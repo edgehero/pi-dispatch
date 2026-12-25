@@ -12,7 +12,8 @@
  *     queue its job is on (machine-claims.mjs), so a job moved while its claims stand is added a second time and paid for twice.
  *     So two hosts cannot send one back and forth either: each only leaves it, and only the one that keeps the login starts it;
  *   - its host is known and not there (this host's own file names it, or the run's pin does): the same, for as long as it takes. A host
- *     that is there and shows its logins without this one is named for nothing: it keeps it no longer;
+ *     that is there and shows its logins without this one is named for nothing: it keeps it no longer. A host that was renamed since is
+ *     named as it is called now, and one that retired is not named at all: nobody comes back by that name;
  *   - the machines could not be read: `{ wait }`;
  *   - nobody keeps it: `{ refused: "auth-connection-missing" }`. On a fleet after `LOGIN_MISSING_MS`, since the row of a machine that
  *     restarts is gone for a moment; with no other machine, at once.
@@ -48,8 +49,10 @@ export function loginNeedsOf(job, { logins, why, pinned }) {
 /**
  * `keeps(provider, id)` whether this host's own connections file has the login as its own, `ownerOf(provider, id)` the machine that file
  * names for it, null for none: both throw where the file cannot be read, which the pickup tries again. `readFleet` `readLiveHosts`' answer.
+ * `nameNow(name)` what the machine of that name is called now, null where it retired (machine-journal.mjs `nameNowOf`); one that could not
+ * be read is as it was written.
  */
-export function makeLoginPlace({ host = null, keeps, ownerOf, readFleet = async () => null, now = Date.now }) {
+export function makeLoginPlace({ host = null, keeps, ownerOf, readFleet = async () => null, nameNow = async (name) => name, now = Date.now }) {
 	return async function loginPlace(job, source, { missingSince = null, missingLast = null, multiHost = false } = {}) {
 		const { must, any } = loginNeedsOf(job, source);
 		const lacking = [];
@@ -69,7 +72,8 @@ export function makeLoginPlace({ host = null, keeps, ownerOf, readFleet = async 
 		const keeper = live.filter((row) => { const caps = parseCaps(row.caps); return tokens.every((token) => caps.has(token)); }).map((row) => row.name).sort()[0];
 		if (keeper !== undefined) return { wait: true, owner: keeper, connection };
 		// A machine that is off: this host's file or the run's own pin says which.
-		const named = (await ownerOf(lacking[0].provider, connection)) ?? (source.pinned && source.host !== host ? source.host : null);
+		const written = (await ownerOf(lacking[0].provider, connection)) ?? (source.pinned && source.host !== host ? source.host : null);
+		const named = typeof written !== "string" || written === host ? written : await nameNow(written).catch(() => written);
 		if (typeof named === "string" && named !== host && !live.some((row) => row.name === named && saysLogins(row.caps))) return { wait: true, owner: named, connection };
 		if (!read) return { wait: true, owner: null, connection };
 		if (!multiHost && live.length === 0) return { refused: "auth-connection-missing" };

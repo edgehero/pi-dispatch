@@ -593,6 +593,23 @@ it("one machine counts a login: another that has its id spends nothing until a p
 	assert.equal((await w.take("b", 1)).why, "count-unknown");
 });
 
+it("a machine that got another name by hand has no count of its own under it, never a fresh one, and what it spent is kept for the person who sets it", async () => {
+	const w = world({ host: "mini1" });
+	await w.counter.setUp(w.id, CREDIT, { spent: 12 * M });
+	await w.take("run", 2);
+	// Its folder and Valkey are what they were: the copies say whose count it is, and the journal comes back where Valkey lost it.
+	for (const lost of [false, true]) {
+		if (lost) await redis.del(w.key);
+		const renamed = w.again({ host: "attic" });
+		assert.equal(await renamed.seen(), null);
+		assert.deepEqual(await renamed.take("next", 0.01), { ok: false, why: "count-unknown", until: null });
+		assert.deepEqual(await w.again().seen(), { spent: 12, reserved: 2, left: 6, closed: null }, "called back, it goes on where it was");
+	}
+	const renamed = w.again({ host: "attic" });
+	assert.deepEqual(await renamed.counter.setUp(w.id, CREDIT), { made: false });
+	assert.deepEqual(await renamed.seen(), { spent: 12, reserved: 2, left: 6, closed: null }, "set up under the new name, it goes on from the count");
+});
+
 test("of two copies the later one is known, and of the same step the higher of each", () => {
 	const doc = (epoch, seq, spent, holds = {}) => ({ v: 1, id: "a", host: "h", epoch, seq, at: 5, cycles: [{ start: 1, end: 9, spent, late: null, holds }], settled: [], closed: null });
 	assert.equal(laterCopy(null, null), null);

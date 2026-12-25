@@ -2797,6 +2797,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const fleetChangeReads = async () => {
     if (who?.role === "agent" || who?.chat === true || !deps.fleetChanges || !["fleet", "host-retire", "host-add", "upgrade"].includes(name)) return;
     if (name === "host-retire" || name === "host-add") data.valkeyAt = deps.fleetChanges.valkey();
+    // Issue #1605: the logins it keeps by the names a person gave them; an operator's page.
+    if (name === "host-retire" && typeof deps.loginText === "function") data.loginText = await drawn(() => deps.loginText()).catch(() => null) ?? null;
     await Promise.all([
       name === "host-retire" ? askedOr(() => deps.fleetChanges.leaving(q.name), { unread: true }).then((got) => { data.leaving = got; }) : null,
       name === "host-add" ? null : askedOr(() => deps.fleetChanges.upgrade(), { unread: true }).then((got) => { data.fleetUpgrade = got; }),

@@ -21,6 +21,8 @@ import { machineProblems } from "./fleet.mjs";
 import { upgradeIsOpen, upgradeOf } from "./fleet-upgrade.mjs";
 import { act, acts, list, note, operatorOf, runLink, tableOf } from "./fleet-parts.mjs";
 import { RETIRE_STEP_WORDS, ask, blockedNote, machineOf, nameOf, noRow, retiredOf, said, says, settingsHref } from "./machine-parts.mjs";
+import { loginsOf, planOf, usedWords } from "./logins.mjs";
+import { creditLine, spentText } from "./plan-credit-parts.mjs";
 import { residentsOf } from "./residents.mjs";
 
 export const RETIRE_DEADLINE_DEFAULT_MIN = 30;
@@ -79,6 +81,15 @@ export function boundOf(view) {
  */
 const holds = (rows, op) => rows.filter(({ what }) => !(op === "rename" ? ["automation"] : op === "gone" ? ["running", "queued", "recovery"] : ["running", "queued"]).includes(what));
 
+/** The logins the machine keeps, or kept as another one's file says: each with the work that uses it and what its credit has left. */
+function itsLogins(view) {
+  if (!view.data?.snapshot?.subscriptionAuth) return null;
+  const m = loginsOf(view), kept = m.logins.filter((l) => l.host === nameOf(view));
+  if (kept.length === 0) return null;
+  const credit = (l) => (l.creditUnsaid !== null ? "Whether its plan comes with an included credit is not known." : l.credit === null ? null : html`Included credit: ${creditLine(l.credit, view.now)}${l.credit.reserved > 0 ? `, ${spentText(l.credit.reserved)} set aside for runs at work` : null}.`);
+  return html`<h3 class="wf-h3">Its logins</h3><ul class="wf-next">${kept.map((l) => said(null, planOf(m, l), [usedWords(m, l), credit(l)].filter(Boolean)))}</ul>${note(`A login, and the count of its credit, stay with the machine that signed in. Where the credit is set up again, it goes on from what was spent.${isGone(view) ? " Once this machine is retired, a job that needs one of them waits about ten minutes and then ends: give that work another login." : ""}`)}`;
+}
+
 export function retireBound(view) {
   const name = nameOf(view);
   const title = `Still bound to ${name}`;
@@ -104,10 +115,11 @@ export function retireBound(view) {
     const link = html`<a class="link" href="${to[1]()}">${to[0]}</a>`;
     return words.endsWith(` ${to[0]}`) ? html`${words.slice(0, -to[0].length)}${link}` : html`${words}. ${link}`;
   };
+  const logins = itsLogins(view);
   const rows = bound.rows.map(({ what, count, names }) => [html`<b>${count} ${BOUND_WORDS[what][count === 1 ? 0 : 1]}</b>`, cell(what, names, count), settle(what, count === 1)]);
   return wfCard({
     title, sub: rows.length === 0 ? null : "each keeps it here until it is settled",
-    body: html`${rows.length === 0 ? says(null, ui.mark("ready"), html`<b>Nothing that this page can see.</b>`) : tableOf(title, ["What", "Which", "What settles it"], rows)}${Number(got.failed) > 0 ? note(`${plural(got.failed, "failed job")} on its own queue ${got.failed === 1 ? "goes" : "go"} with it when it retires. ${got.failed === 1 ? "Its run record stays" : "Their run records stay"}.`) : null}${bound.unknown.length > 0 ? note(`Not known here: ${listed(bound.unknown)}. The preview asks its worker, and names what it finds.`) : null}${keptWorkspaces(view)}`,
+    body: html`${rows.length === 0 ? says(null, ui.mark("ready"), html`<b>${logins !== null && isGone(view) ? "Nothing that would hold it back." : "Nothing that this page can see."}</b>`) : tableOf(title, ["What", "Which", "What settles it"], rows)}${Number(got.failed) > 0 ? note(`${plural(got.failed, "failed job")} on its own queue ${got.failed === 1 ? "goes" : "go"} with it when it retires. ${got.failed === 1 ? "Its run record stays" : "Their run records stay"}.`) : null}${logins}${bound.unknown.length > 0 ? note(`Not known here: ${listed(bound.unknown)}. The preview asks its worker, and names what it finds.`) : null}${keptWorkspaces(view)}`,
   });
 }
 

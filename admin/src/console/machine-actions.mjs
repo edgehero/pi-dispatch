@@ -22,6 +22,7 @@
 import { createHash } from "node:crypto";
 import { MACHINE_LIMITS, RETIRE_JOBS, UPGRADE_VERSION_RE, machineName } from "@edgehero/pi-dispatch/setup-contract";
 import { hostReasonWords } from "./host-actions.mjs";
+import { goneLoginLines, keptLoginLines, readLeavingLogins } from "./login-leaving.mjs";
 import { ageText } from "./panels/common.mjs";
 import { plural } from "../words.mjs";
 import { pausedCloseOf } from "./paused-close.mjs";
@@ -54,7 +55,7 @@ export const BOUND_WORDS = Object.freeze({
   // Nothing in the console ends one: it goes at its own time, or at the worker's start after the hours were lowered (sandbox-store.mjs).
   sandbox: ["finished run's workspace is kept on it", "finished runs' workspaces are kept on it", "wait until its time is over, or lower the hours a finished run's workspace is kept, in the machine's Settings, and restart its worker; a pinned one stays until its pin is over"],
   recovery: ["run's checkpoint is kept on it", "runs' checkpoints are kept on it", "let it recover, or cancel it"],
-  subscription: ["plan is signed in on it", "plans are signed in on it", "move the connection to another machine first"],
+  subscription: ["plan is signed in on it", "plans are signed in on it", "take it out on Connections first, then add it where its work goes on"],
   "mcp-sign-in": ["MCP server is signed in from it", "MCP servers are signed in from it", "name another machine in the server's signIn in mcp.json and sign in there, or take the entry out"],
   approval: ["run waits for an approval there", "runs wait for an approval there", "answer it on To do"],
   question: ["question waits for an answer there", "questions wait for an answer there", "answer it on To do"],
@@ -269,6 +270,10 @@ const machineAction = (name) => ({
     const op = MACHINE_ACTION_OPS[name];
     const got = await ctx.a.hostRequests.askHost({ host, op, phase: "plan", input, by: askedBy(ctx) });
     if (got?.state === "unchanged") return { unchanged: op === "image-pull" ? (got.reason === "running" ? `A pull is going on ${host} already.` : leftImageWords(got.plan ?? {}) ? `${host} has that image already. ${leftImageWords(got.plan)}` : `${host} has that image and uses it already.`) : op === "metrics-timer" ? `The metrics timer on ${host} is that already.` : op === "proxy-rules" ? `${host}'s proxy has this release's rules already.` : machineReasonWords(got.reason, { host, op }) };
+    if (got?.reason === "machine-bound" && ["rename", "retire"].includes(op) && got.plan?.bound?.some((b) => b.what === "subscription")) {
+      const lines = keptLoginLines(await readLeavingLogins(ctx), host, op), words = machineReasonWords("machine-bound", { host, op, plan: got.plan }), end = " Nothing was changed.";
+      return { refusal: `${words.slice(0, -end.length)}${lines.map((line) => ` ${line}`).join("")}${end}`, status: 409 };
+    }
     if (got?.state !== "planned" || !got.plan || !got.digest) return { refusal: machineReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null, op, plan: got?.plan ?? null }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
     const here = await namedHere(ctx, host, op);
     if (here) return here;
@@ -298,7 +303,7 @@ const machineAction = (name) => ({
 });
 
 /** The preview's words for a machine that is gone: what this console does itself, and what it cannot reach. */
-export function goneLines(host, facts, valkey = null) {
+export function goneLines(host, facts, valkey = null, logins = []) {
   const queued = facts.bound.find((b) => b.what === "queued")?.count ?? 0;
   const kept = facts.bound.find((b) => b.what === "recovery");
   return [
@@ -309,6 +314,7 @@ export function goneLines(host, facts, valkey = null) {
     movedText(queued),
     ...failedText(facts.failed),
     ...(kept ? [`${plural(kept.count, "run")} whose checkpoint is kept on it cannot recover any more: ${kept.names.join(", ")}.`] : []),
+    ...logins,
     `Its services, folder and containers are still on that machine. If it is only switched off, do not do this: when it starts again it comes back as ${host}.`,
     "This cannot be taken back.",
     audited("host-retire-gone"),
@@ -329,7 +335,7 @@ const goneAction = {
     if (got.unknown) return { refusal: `Nothing in this fleet goes by ${host}. Nothing was changed.`, status: 404 };
     if (got.refused) return { refusal: goneWords(host, got.refused, got.facts), status: 409 };
     const digest = sha({ host, jobs, facts: got.facts });
-    return { target: host, payload: { host, jobs, digest }, beforeDigest: digest, afterDigest: sha({ host, retired: true }), summary: withTarget("retire", targetOf(ctx, host), goneLines(host, got.facts, got.valkeyMaybe ?? null)).map((l) => l.replace(" Should the retirement be called off, set that again on its page.", "")), danger: true };
+    return { target: host, payload: { host, jobs, digest }, beforeDigest: digest, afterDigest: sha({ host, retired: true }), summary: withTarget("retire", targetOf(ctx, host), goneLines(host, got.facts, got.valkeyMaybe ?? null, goneLoginLines(await readLeavingLogins(ctx), host))).map((l) => l.replace(" Should the retirement be called off, set that again on its page.", "")), danger: true };
   },
   async apply(entry, ctx) {
     const { host, jobs, digest } = entry.payload;

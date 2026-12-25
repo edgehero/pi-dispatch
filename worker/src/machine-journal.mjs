@@ -135,3 +135,12 @@ export async function readRenamed(redis, host) {
 	}
 	return to === host ? null : { to, at };
 }
+/**
+ * The name the machine that had `host` goes by now: the new one after a rename, null once it retired and nothing goes by the name again
+ * (`inUse(name)`, whether it has a queue of its own), else the same. For a name that is written down where neither can look, as the machine
+ * of a login a run is held to (issue #1605): a job that waited for a name nobody has would wait for ever.
+ */
+export async function nameNowOf(redis, host, { inUse }) {
+	const name = (await readRenamed(redis, host))?.to ?? host;
+	return (await readRetired(redis, name))?.done === true && !(await inUse(name)) ? null : name;
+}

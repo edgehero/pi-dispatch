@@ -6,6 +6,7 @@ import { LOGIN_MISSING_MS, LOGIN_MISSING_STEP_MS, makeOnlyLoginHere } from "../s
 import { NO_LOGINS, makeLoginDeps, makeSourceOf } from "../src/login-runs.mjs";
 import { InfraRetry } from "../src/processor.mjs";
 import { LOGIN_SIGN_IN_EXPIRED } from "../src/comment-tables.mjs";
+import { writeRenamed, writeRetired } from "../src/machine-journal.mjs";
 import { loginsRowDigest } from "../src/merge-policy.mjs";
 import { LOGIN_SIGN_IN_MAX_MS, LOGIN_SIGN_IN_STEP_MS, signInHold } from "../src/subscription-wait.mjs";
 import { makeFindTriggerSize } from "../src/triggers-file.mjs";
@@ -426,6 +427,40 @@ test("nothing starts where the note cannot be written, and an id used again is n
 	const again = await host();
 	await writeLoginPin(again.redis, { runId: "gh-1", queuedAt: NOW - 1, logins: { openai: "chatgpt-b" } });
 	assert.deepEqual((await again.pickup("openai")).logins, [["chatgpt-a"]]);
+});
+
+test("a machine that was renamed is waited for by its new name, and for one that retired no job waits for ever", async () => {
+	const [mini2, mini9] = [at("mini2"), { ...at("mini9", { logins: [{ provider: "openai", id: "chatgpt-far" }] }) }];
+	const queues = new Set();
+	const w = await host({ fleet: [mini2] });
+	w.redis.exists = async (key) => (queues.has(key) ? 1 : 0);
+	await w.pin("gh-1", { openai: "chatgpt-far" }, { host: "mini3" });
+	const job = { id: "gh-1", timestamp: NOW, data: delivery({ kind: "github", repo: "org/repo", provider: "openai", model: "m" }) };
+	/** The row that names the machine is this host's own file (`rows`) or the pin alone. */
+	const look = async (fleet, options = {}, auth = w.auth) => {
+		const deps = makeLoginDeps({ redis: w.redis, host: "h", auth, triggersPath: w.triggersPath, projects: () => [], now: () => NOW, log: () => {}, readFleet: async () => ({ hosts: fleet }) });
+		return deps.loginPlace(job.data, await deps.loginSource(job), { multiHost: true, ...options });
+	};
+	const waits = (owner) => ({ wait: true, owner, connection: "chatgpt-far" });
+	const nobody = { ...waits(null), missingSince: NOW, missingLast: NOW };
+	const long = { missingSince: NOW - LOGIN_MISSING_MS, missingLast: NOW };
+	assert.deepEqual(await look([mini2]), waits("mini3"), "it is only off");
+	await writeRenamed(w.redis, { from: "mini3", to: "mini9", at: NOW - 60_000 });
+	assert.deepEqual(await look([mini2]), waits("mini9"), "renamed, and off");
+	assert.deepEqual(await look([mini2, mini9]), waits("mini9"), "renamed, with the login signed in there again");
+	assert.deepEqual(await look([mini2, at("mini9")]), nobody, "renamed, and it keeps the login no longer");
+	const far = await host({ rows: [...ROWS, { ...CHATGPT, id: "chatgpt-far", ownerHost: "mini3" }] });
+	assert.deepEqual(await look([mini2], {}, far.auth), waits("mini9"), "also where this host's own file still has the old name");
+	const retired = (done) => writeRetired(w.redis, { v: 1, host: "mini9", at: NOW - 30_000, by: "ann", from: "machine", done, steps: [], ...(done ? {} : { off: "deadline" }) });
+	await retired(false);
+	assert.deepEqual(await look([mini2]), waits("mini9"), "its retirement was called off");
+	await retired(true);
+	assert.deepEqual(await look([mini2]), nobody, "retired: it is not waited for by name");
+	assert.deepEqual(await look([mini2], long), { refused: "auth-connection-missing" });
+	queues.add("bull:pi-jobs@mini9:meta");
+	assert.deepEqual(await look([mini2], long), waits("mini9"), "a machine has that name again, and is off");
+	w.redis.exists = async () => { throw new Error("away"); };
+	assert.deepEqual(await look([mini2], long), waits("mini3"), "not read: it goes by the name that is written, and nobody says that it is gone");
 });
 
 test("a job goes to the machine that keeps its login, at no cost, and no two machines send it back and forth", async () => {

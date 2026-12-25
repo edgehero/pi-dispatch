@@ -102,6 +102,11 @@ const list = (parts) => parts.map((part, i) => html`${i === 0 ? null : i === par
 
 /** Everything that uses a login, in one line. A default carries the rest of its provider, on the machines that say so. */
 export function usedBy(m, login) {
+  const said = usedWords(m, login);
+  return said === null ? null : html`<p class="lgn__u">${said}</p>`;
+}
+/** The same without its paragraph, for a line of a list. */
+export function usedWords(m, login) {
   if (m.agent) return null;
   const { defaults, logins } = m.providers.find((p) => p.provider === login.provider) ?? { defaults: [], logins: [login] };
   const chosen = logins.length > 1 || m.choices.some((c) => c.provider === login.provider);
@@ -111,8 +116,8 @@ export function usedBy(m, login) {
   // A list a job may go on with holds it too, and Remove is refused for it.
   parts.push(...m.next.filter((n) => n.provider === login.provider && n.ids.some((id) => loginOn(m, n.host, n.provider, id) === login)).map((n) => `the list of next logins on ${n.host}`));
   const shown = parts.length > USES_SHOWN + 1 ? [...parts.slice(0, USES_SHOWN), html`${parts.length - USES_SHOWN} more`] : parts;
-  if (shown.length === 0 && m.unreadFiles.length > 0) return html`<p class="lgn__u">Whether anything uses it is not known: the ${listed(m.unreadFiles)} could not be read.</p>`;
-  return html`<p class="lgn__u">${shown.length === 0 ? "Nothing uses it yet." : html`<b>Used by</b> ${list(shown)}`}</p>`;
+  if (shown.length === 0 && m.unreadFiles.length > 0) return `Whether anything uses it is not known: the ${listed(m.unreadFiles)} could not be read.`;
+  return shown.length === 0 ? "Nothing uses it yet." : html`<b>Used by</b> ${list(shown)}`;
 }
 
 /** Whether this login's machine says it is another one's account, or cannot tell; the default is not told, since it is the one to keep. */

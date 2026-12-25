@@ -9,15 +9,18 @@
  *   - a reply to a conversation that waits: the run that parked it (`parked`, looked at again once the workspace is there).
  * null for new work: a follow-up, a re-run, a chained job, a fork.
  */
+import { QUEUE_KEY, queueKey } from "./bullmq-internals.mjs";
 import { carriedQuestion } from "./cancel-state.mjs";
 import { ROUTE_FRESH_MS } from "./capabilities.mjs";
 import { writeLoginPin } from "./login-pins.mjs";
 import { makeLoginPlace, makeOnlyLoginHere } from "./login-place.mjs";
+import { nameNowOf } from "./machine-journal.mjs";
 import { makeNextLogins, publishedCheck, servesJob } from "./login-next.mjs";
 import { makeLoginSource, makeSettleLogins, pinOfSource, wholeLogins } from "./login-source.mjs";
 import { builtinModel } from "./model-catalog.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { identityForModelSelection, modelSelectionKey, readModelSelection } from "./model-selection-state.mjs";
+import { hostQueueName } from "./queue.mjs";
 import { readSubscriptionStatus } from "./subscription-status.mjs";
 import { makeFindLogins } from "./triggers-file.mjs";
 
@@ -85,7 +88,7 @@ export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, pro
 	const write = (job, source, more) => writeLoginPin(redis, pinOfSource(job, source, host, more));
 	return {
 		loginSource,
-		loginPlace: makeLoginPlace({ host, now, readFleet, ownerOf: auth.ownerOf, keeps }),
+		loginPlace: makeLoginPlace({ host, now, readFleet, nameNow: (name) => nameNowOf(redis, name, { inUse: async (one) => Number(await redis.exists(queueKey(hostQueueName(one), QUEUE_KEY.meta))) > 0 }), ownerOf: auth.ownerOf, keeps }),
 		onlyLoginHere: makeOnlyLoginHere({ host, loginSource, keeps, readFleet }),
 		writeLoginPin: (job, source) => write(job, source),
 		nextLogins: runtime === null || typeof auth.next !== "function" ? null : makeNextLogins({
