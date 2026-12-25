@@ -70,13 +70,16 @@ counter would fall.
 | `pidispatch_queue_wait_seconds` | `window`, `quantile` | how long first attempts waited for a slot |
 | `pidispatch_settled_usd` | `window` (`day`, `week`, `month`), `project`, `model` | dollars settled since the UTC day, Monday or month began, as the caps count them |
 | `pidispatch_notional_usd` | the same | the list price of what subscriptions carried: billed to nobody, and not in the line above |
+| `pidispatch_login_runs` | `window` (`24h`, `7d`), `payer` (`plan`, `credit`), `login`, `host` | runs that ended on a [subscription login](subscription-auth.md#several-logins-of-one-provider), by its id and its machine, and whether its plan or the credit it includes paid |
+| `pidispatch_credit_settled_usd` | `window` (`day`, `week`, `month`), `login`, `host` | dollars runs took of [the credit a plan includes](subscription-auth.md#the-credit-that-comes-with-a-plan). In no other line: it is on no bill and is no plan's use |
+| `pidispatch_credit_usd` | `login`, `host`, `part` (`amount`, `spent`, `set-aside`, `left`) | each login's credit now, in its own cycle, by our own count; no `left` while that count is not known |
 | `pidispatch_cap_usd` | `window` | the deployment's caps; no line for one that is not set |
 | `pidispatch_parked_runs` | `window` (`7d`, `30d`) | runs waiting for a person now |
 | `pidispatch_waiting_hours` | `window` | hours runs waited for a person |
 | `pidispatch_touch_rate` | `window`, `project` | the share of runs a person had to touch, 0 to 1 |
 | `pidispatch_pull_requests` | `window`, `state` (`merged`, `closed`, `open`) | pull requests the window's runs worked on |
 | `pidispatch_cost_per_merged_pr_usd` | `window`, `state` | dollars billed for every run on a merged one, divided by the merged ones |
-| `pidispatch_evidence_complete` | `source` (`history`, `mirror`, `touch`, `spend`, `capacity`, `outcomes`) | 1 where every number from that source is whole |
+| `pidispatch_evidence_complete` | `source` (`history`, `mirror`, `touch`, `spend`, `capacity`, `outcomes`, `credit`) | 1 where every number from that source is whole. `credit` only where a login has one, or where no one could say |
 
 A run of no project, or with no flow or model on record, has `~` there.
 
@@ -88,7 +91,8 @@ where:
 - the run mirror did not answer, or began after the window did (a young deployment, or a Valkey that lost its keys);
 - another machine is in the deployment and nothing mirrors its runs, because its worker has no `PI_WORKER_NAME`;
 - `PI_LOG_RETENTION_DAYS` is shorter than the window: with the default of 30, the month's dollars are left out on the 31st;
-- a run record is too large to read, or a newer release wrote it.
+- a run record is too large to read, or a newer release wrote it;
+- a login's machine did not say what is left of its credit, or that count was lost: `credit` is then 0.
 
 One number is printed while it may be short: `pidispatch_settled_usd` with a run in it whose cost is not known. It is what
 was settled, and `spend` is 0 beside it. A project with no run that ended in the window has no touch rate, which is not a
@@ -107,5 +111,6 @@ what a viewer reads. None takes a token in a header, so a collector takes the fi
 ## Labels
 
 Every label is a closed word or a name of your own deployment: a project id, a flow, a machine's name, a model. One
-metric names at most 32 flows, 64 projects, 16 models and 20 reasons, the largest first; the rest are added up in
-`other`. No repository, branch, issue number, title or text is ever in the file, and nothing a console viewer cannot see.
+metric names at most 32 flows, 64 projects, 16 models, 20 reasons, 64 machines and 64 logins, the largest first; the rest are added up in
+`other`. No repository, branch, issue number, title or text is ever in the file, a login is
+its id and never the name or the plan you wrote, and nothing a console viewer cannot see.

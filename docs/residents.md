@@ -1107,7 +1107,7 @@ and **Delete**:
 
 Its **Edit** tab (an operator's, on a console that takes changes) holds every field of its entry in eight groups, each a
 line that says what it holds until a person opens it: what it is (what it does, its command and project; its name is fixed),
-models and money (or, for an entry with a forge, its forge token and file secrets), where it runs (its image, machine,
+models and money, with the [login](subscription-auth.md#which-work-uses-which-login) its models run on where a provider has several (or, for an entry with a forge, its forge token and file secrets), where it runs (its image, machine,
 venue and folder), size and restarts, what it may reach (its hosts, its secrets by name, the profile that reads them, its
 private endpoints), what it reads and hears (its repositories, schedules, folders, issue text and messages), its exchange,
 and its page. A group only a person sets carries a shield; the Assistant may propose a change of the others, as a card.

@@ -9591,7 +9591,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   lane facts (`workFactsOf`: `{ v, item, type, project, pr: { number, state, draft, ours, closedAt, movedAt }, checks:
   { state, unit, passed, failed, pending }, review, mergeable, measured, gate: { outcome, reason, mode, at }, itemState,
   closedAt, look, runs, last: { runId, flow, triggerIndex, cause, outcome, reason, final, ran }, lastRunAt, followUp: { word, why, cause, try, of }
-  or null (2026-12-13, part 3; `cause`, `try` and `of` since #1357), spentMicros, since, lookedAt }`; `unit`, `passed` and `last`, the newest run, AMENDED 2026-12-13, #1357: facts of an earlier release lack
+  or null (2026-12-13, part 3; `cause`, `try` and `of` since #1357), spentMicros, creditMicros (what the credit a plan includes paid, #1606, 2026-12-25), since, lookedAt }`; `unit`, `passed` and `last`, the newest run, AMENDED 2026-12-13, #1357: facts of an earlier release lack
   them and read as unknown), in the same script and with the same TTL, and a fold deletes the pull
   request's. The lane of an item is `worker/src/work-lanes.mjs` `laneOf(facts, live, now)`, one of `WORK_LANES` (`line`,
   `work`, `you`, `review`, `merge`, `done`) or none, in this order: `you` (a question or approval waits and no answer is
@@ -19648,7 +19648,11 @@ signed in with an agent token gets the viewer's body, byte for byte (decided 202
 that could not be put together are a 503, never a body of zeros; Zero touch and Outcomes say it in `state`.
 Each has `version` (1, which only gains fields) and `asOf`. Spend's: `money` ("millionths of a US dollar", so every `...Micros` is
 whole), `range`, `project`, `coverage`, `paid`, `today`, `week`, `days`, `delivered`, `byAutomation`, `byRepository`, `byModel`,
-`byPlan`, `bySkill`, `byProject`, `skillDays`, `snapshot` and `lostCounters`. Numbers put
+`byPlan`, `bySkill`, `byProject`, `skillDays`, `snapshot` and `lostCounters`, and (AMENDED 2026-12-25, #1605, #1606) `byLogin`
+(`login`, `machine`, `provider`, `runs`, `planListMicros`, `planListAtLeast`), `byCredit` (`login`, `machine`, `runs`, `creditMicros`,
+`creditAtLeast`), both null where the runs were not read, and `credits`, null where no status was read: `rows` (`amountMicros`,
+`spentMicros`, `setAsideMicros`, `leftMicros`, `renews`, `fromMs`, `renewsAtMs`, `closed`) and `unsaid` (`why`). A login is its id, for every
+role. What a credit paid is in no other sum of the body. Numbers put
 together are kept 30 seconds, and dropped by every change confirmed in this console, so none is from before it. Beside a sum `atLeast` says it may be too low
 and `estimated` that a part of it is; null is a number nobody knows. A day of `days` that began before `delivered.followedFromMs`,
 where the outcomes begin (null where they reach over the whole range), or that ended after `delivered.missedFromMs`, when the first run
@@ -20184,7 +20188,8 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
     `TOKENS_UNUSABLE` while the tokens file cannot be used.
   - **What it never holds**: a record's free text (`why`, a failure reason), a Job's `.data`, transcript text, or a
     session key (it names a directory of unredacted transcript; a host-local fork re-derives it,
-    `sessionKeyOfRecord`). That is why a viewer may read it (`REQ-CONSOLE-SECURITY` (l)). AMENDED 2026-12-03 (#1201):
+    `sessionKeyOfRecord`). That is why a viewer may read it (`REQ-CONSOLE-SECURITY` (l)). AMENDED 2026-12-25 (#1605): `run.logins`,
+    `[{ provider, id, why }]` as `recordedLogins` accepts them, absent for none: no name, plan word or credit. AMENDED 2026-12-03 (#1201):
     an OPERATOR's document alone adds `toolLog`, the run's tool log (`INT-RUN-TOOL-LOG-KEY`): `{ "failed", "calls": [ {
     "tool", "line", "error", "at" } ], "skills": [ { "name", "tier", "count" } ], "skillsReported", "continues" }`, the
     lists empty when the key keeps none, `continues` true (and the lists empty) for an attempt whose run went on as a
@@ -24066,7 +24071,10 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
   `flow`, `quantile`), `parked_runs` and `waiting_hours` (`window` `7d` or `30d`), `touch_rate` (`window`, `project`; 0 to 1),
   `settled_usd` and `notional_usd` (`window` `day`, `week` or `month`, `project`, `model`), `cap_usd` (`window`),
   `pull_requests` (`window`, `state`), `cost_per_merged_pr_usd` (`window`, `state` `merged`) and `evidence_complete`
-  (`source` `history`, `mirror`, `touch`, `spend`, `capacity` or `outcomes`; 1 or 0). A later release may add a metric, a
+  (`source` `history`, `mirror`, `touch`, `spend`, `capacity`, `outcomes` or, only where a login has a credit or nobody could say,
+  `credit`; 1 or 0). AMENDED 2026-12-25 (#1605, #1606): `login_runs` (`window`, `payer` `plan` or `credit`, `login`, `host`),
+  `credit_settled_usd` (`window` `day`, `week` or `month`, `login`, `host`), in neither `settled_usd` nor `notional_usd`, and `credit_usd`
+  (`login`, `host`, `part` `amount`, `spent`, `set-aside` or `left`, no `left` where the count is not known). `login` is an id, never a name or a plan. A later release may add a metric, a
   label value or a source; it never gives one of these another meaning.
 - **The numbers are the pages'**: the settled money by `recordSpendOf` and `todaysRecord` (`DES-COST-FOLD-BY-SCAN`), the waits
   by `computeCapacity` (`INT-CAPACITY-REPORT`), the touch metrics by `readZeroTouch`, the pull requests by `readOutcomes`
@@ -24075,7 +24083,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
   no line, and `evidence_complete` is 0 for its source. Never a 0 that reads as none. One exception, said by `spend` 0: a
   settled sum with a run whose cost is not known is printed, since it is what was settled.
 - **Labels**: closed words, or names of the deployment's own configuration held to their own shapes; `~` for none on record;
-  at most 32 flows, 64 projects, 16 models, 20 reasons and 64 hosts a metric, the heaviest over all its windows, the rest
+  at most 32 flows, 64 projects, 16 models, 20 reasons, 64 hosts and 64 logins a metric, the heaviest over all its windows, the rest
   added into `other` (OQ-052). No repository, branch, target, title or text.
 - **Writing**: by rename beside the file, `0644`, whole or not at all. A registry, a queue discovery or a queue that did not
   answer whole is exit 1 with the old file left as it was. The command makes no folder and writes nothing to Valkey.
@@ -25059,6 +25067,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1312, Outcomes as JSON) | **`INT-CONSOLE-STATE-API` AMENDED**: NEW `GET /api/outcomes`, the Outcomes page's numbers under a `version` that only gains fields, one body for every role and no repository in it. `INT-RUN-OUTCOME` and `INT-METRICS-FILE` UNCHANGED, checked: its report is read as it is, and the file's metrics stay the same. |
 | 2026-12-25 (#1416, the Network page after its review) | **`INT-EGRESS-REFUSALS-KEY` AMENDED**: `automation.mark` in place of `automation.index`, what a row without one becomes, and which project a row is of. The key names and the seven days are UNCHANGED. |
 | 2026-12-25 (#1361, after the review of the whole) | **`INT-CONSOLE-STATE-API` AMENDED**: a waiting row, and a queue of `waiting.byQueue`, carries `goneHost`, a machine's name, where it is in that machine's own queue and a registry read whole does not name it; an agent's copy keeps it. A 400 of `/api/zero-touch` and `/api/outcomes` names `range`. The subscription status reader answers `missing` and `silent` beside `partial`. The stored payloads, keys and lifetimes are UNCHANGED. |
+| 2026-12-25 (#1605, #1606, the logins and the credits on Spend, Models, a run and a job in line) | **`INT-DEFER-REASON-KEY` AMENDED**: `payer`, and `giveUpAt` on `login-signed-out` and on a wait for a credit only a person opens. **`INT-CONSOLE-STATE-API` AMENDED**: `run.logins` of `/api/run`, and `byLogin`, `byCredit` and `credits` of `/api/spend`. **`INT-METRICS-FILE` AMENDED**: `login_runs`, `credit_settled_usd`, `credit_usd` and the source `credit`. **`INT-WORK-RECORD` AMENDED**: a lane's facts carry `creditMicros`. |
 | 2026-12-25 (#1605, #1606, what the review of the pages found) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: a published row says `credit: null` where there is none, unreleased. **`INT-HOST-REQUESTS` AMENDED**: the plan of `auth-next` gains `credits`, the one of `auth-credit` `end`, unreleased. |
 | 2026-12-25 (#1606, a person marks an automation on its page) | `run.planCredit` is written by `plan-credit-use` too. No shape changes. |
 | 2026-12-25 (#1606, the credit that comes with a plan) | **NEW `INT-PLAN-CREDIT-COUNTER`**. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: version 2's `credit`, unreleased, its refusal `auth-policy-credit` and the published row's `credit`. **`INT-JOB-LOGINS-KEY` AMENDED**: `payers`, unreleased. **`INT-MODEL-SELECTION-STATE` AMENDED**: the class `credit`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.planCredit`, no version. **`INT-HOST-REQUESTS` AMENDED**: `auth-credit`, `auth-credit-stop`, `auth-credit-count` and the refusal `key-shared`. **`INT-ENV-REGISTRY` AMENDED**: the slots of the credits' keys. **`INT-DEFER-REASON-KEY` AMENDED**: `credit`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional key `planCredit`, the source `plan-credit` and the reasons `plan-credit-closed` and `plan-credit-after-tools`; additive, `v` stays. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW bullet "What a refusal is for certain", the additive fields `providerRefusal` and `refusedCalls`, and the worst-case line 8,429 characters, 6,979 as written, 7,472 and 8,922 with the supervisor's; codes and signing UNCHANGED. **`INT-JOB-LOGINS-KEY` AMENDED** also: `ran`, unreleased. **`INT-RUN-SPENT-KEY` AMENDED**: `credit`. **`INT-MANAGED-FORK-CONTRACT` AMENDED**: a fork's mark and payer are decided anew. **`INT-WORK-RECORD` AMENDED**: `creditMicros`. **`INT-BACKUP-MANIFEST`** UNCHANGED: a restore's check line gains `planCredits`. |

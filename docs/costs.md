@@ -609,7 +609,8 @@ still stops at its own `run.maxCostUsd`.
 Its record has `planCredit`: the login, the cycle, what was set aside and what was counted. `basis` is `metered`, `floor` where the cost was
 not known and the whole limit was counted, or `refunded` where no container ran. Its `dollars` is empty.
 
-What is left of each credit is on Connections, by our own count, with its next cycle and **Set the count**.
+What is left of each credit is on Connections, by our own count, with its next cycle and **Set the count**. Spend says it too, beside Paid and On
+plans and in neither ([Spend](insights.md#paid-on-plans-and-included-credit)), as do `/api/spend` and [the metrics file](metrics.md).
 
 ### Where to look
 

@@ -25837,6 +25837,10 @@ read the row as invalid).
   other live machine keeps it. Not a refusal: a machine that is away may keep it too.
 - **Members**: moving a repository in or out of a project that chose logins changes who pays, so it is a person's change
   (`loginMoves`), as it is for egress lists.
+- **One read of a login, by its machine (2026-12-25, #1605)**: two machines may keep a login of one id, and before this a wait's words, Needs
+  you and Models took the first with that id. A waiting record needs no field for the machine: each reason but `subscription-owner` is written by
+  the machine that keeps the login, so the record's `host` is it, and `subscription-owner` says `owner`. Names a person gave are a read of
+  their own (`loginText`), asked for an operator's own page alone, so a viewer's, an agent's and the Assistant's never holds one to withhold.
 - **The event preview** reads the same choice: `readModelWorlds` is given the automation's and the project's logins, so "Before a run
   starts" speaks of the login the run would be on. `notionalBoundProviders` no longer says that a provider's calls count under no cap
   while any of its logins may bill extra.
@@ -29357,6 +29361,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why pi asks in a question, why one press writes the list first, and why the list is the resumed job's. |
 | 2026-12-25 (#1416, the Network page after its review) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why a refusal keeps a mark of its automation and not its place, why the press looks twice, and what it takes back. |
 | 2026-12-25 (#1361, after the review of the whole) | **`DES-OPERATOR-CONSOLE` AMENDED**: a job for a machine that is gone says so on every page, by one mark of the read; an agent's page says what its copy leaves out ("not in an agent's read"), and no page draws a value it does not have (`assertValuesSaid`, over the stored pages and every state of Fleet, Spend, Models, Network, Outcomes, Zero touch and Sandboxes drawn for an agent and a viewer). |
+| 2026-12-25 (#1605, #1606, the logins and the credits on Spend, Models, a run and a job in line) | **`DES-WORK-LOGINS` AMENDED**, NEW bullet "One read of a login, by its machine". `DES-COST-FOLD-BY-SCAN` UNCHANGED, checked: the class `plan-credit` is what Spend's third number, the metrics and `/api/spend` fold by. |
 | 2026-12-25 (#1606, the credit that comes with a plan) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH`, `DES-MODEL-FAILOVER`, `DES-DOLLAR-RESERVE-AND-SETTLE` and `DES-COST-FOLD-BY-SCAN` AMENDED**, a part each. `DES-WORK-LOGINS` UNCHANGED, checked: the next login is found by room in a plan, and only where no plan has any does a credit count. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW first bullet "Every step follows the job's own login": the one function that answers which login a job uses, where it is decided, what ends it, and what was rejected. **`DES-MODEL-FAILOVER`, `DES-MODEL-ROLES` UNCHANGED, checked**: a candidate is the job spread, so it carries the logins. |
 | 2026-12-25 (#1605, what its second review found) | **`DES-WORK-LOGINS` AMENDED**: a job a list moved is decided again at each look, by which machine, and what it gives up; why the wait for a sign-in ends; "Finding the automation" by a digest of the row; NEW bullet "A size that fits nowhere". |

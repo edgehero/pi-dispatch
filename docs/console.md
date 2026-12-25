@@ -1155,6 +1155,8 @@ For an operator, from a machine's Settings, and from the page of a machine that 
   Valkey, while an upgrade of the fleet is open, and while a rename or a retirement runs there.
 - **When its workspaces go** names each finished run whose workspace is still kept there with its time, and when the last one goes. No button removes one; how to have them go
   sooner is [here](multi-host.md#rename-or-retire-a-machine).
+- **Its logins** names each subscription login that lives there, what uses it, and what is left and set aside of its included credit. Neither a
+  rename nor a retirement takes a login along ([what happens to it](multi-host.md#a-machine-that-keeps-a-login)).
 - **How it is now** says whether it is live, late, gone, retired or goes by another name now. While it is renamed or retired it has no beat for a moment, and the page says so. A
   machine without a beat for 90 seconds is retired by the console itself, without its worker.
 
@@ -4710,7 +4712,8 @@ do](questions.md#a-to-do) the run asked, which is answered for as long as the To
 the history. A `question` whose answer came back because its run did not start carries `returned`, when and the reason's
 word, for every role. Once a person reported a To do, the `question` of the run that asked carries `answer` (`{outcome, at}`),
 `outcome` `done` or `cannot`, for every role too. `outcome`, beside `run`, is [what became of the run's work](outcomes.md)
-on its forge, for every role: null for a run nobody followed, `{ unread: true }` when it could not be read. This is what
+on its forge, for every role: null for a run nobody followed, `{ unread: true }` when it could not be read. `run.logins` is the
+[subscription logins](subscription-auth.md#which-work-uses-which-login) it ran on, `[{ provider, id, why }]`, by their ids for every role, and is left out of a run on none. This is what
 `pi-dispatch chat` asks. The fields are `INT-CONSOLE-STATE-API`'s. A run id is a `404` only when everywhere a run is
 kept was read and holds none of it, the run page's run-not-found rule; when one of those could not be read, the answer
 is a `503` whose sentence names what the console could not read ("whether a run with that id exists could not be
@@ -4748,6 +4751,12 @@ has `atLeast` true, `coverage` says whether every run was read, and a number nob
 could not be put together are a `503`; Zero touch and Outcomes say it in `state` (`ready`, or `unavailable`, `not-started`,
 Zero touch's `waiting` or Outcomes' `off` with no totals), as their pages do. An automation is its row and its kind, never the name you gave it; a folder is its last
 part. Zero touch's question groups are in an operator's body alone, by id and without their names.
+
+Spend says apart what a plan carried and what [the credit it includes](subscription-auth.md#the-credit-that-comes-with-a-plan) paid: `byLogin` (runs, and
+what they would have cost at list price) and `byCredit` (runs, and `creditMicros`), a row for each login by its id and its `machine`, null
+where the runs were not read. Neither is in `paid`. `credits` is how each credit stands now: `rows` with `amountMicros`, `spentMicros`,
+`setAsideMicros`, `leftMicros` (null while the count is not known), `renewsAtMs` and `closed`, and `unsaid`, the logins whose machine did not
+say; it is null where no machine's word was read.
 
 Outcomes has `totals` and the same numbers `byProject`, `byAutomation`, `bySkill`, `byModel` and `byForge`, in one body for every
 role. A count is `n`, null where a zero is not known, with `atLeast` true where a run may be missing; `of` is how many a share,
@@ -6227,7 +6236,8 @@ Open **Spend → Models**. The page is not live and says when it was drawn; Relo
 | pi's advice | The change the numbers speak for, and the bar an advice must pass. Nothing changes unless a person makes the change. |
 | Who does what | Every role with its model, its fallbacks in order and the automations on it. |
 | Cooling down | Each model a provider refused and until when, with **Clear cooldown**, and each job that waits for a model: every model it tried, what holds each and when the first is free. |
-| Plans and the key | What each plan's windows have used, and the OpenRouter key's budget. Never added up: one is a window, the other is dollars. |
+| Each on its own login | Where automations with the same pool run on [different logins](subscription-auth.md#which-work-uses-which-login): which model can run on which login, which is left out and until when, and which goes on with its plan's included credit. |
+| Plans and the key | What each login's plan has used, what is left of the credit it includes, and the OpenRouter key's budget. Never added up: one is a window, the other is dollars. |
 | Models in use | Every model a role, a pool or an automation names: its provider, its price, its dollar windows and its state. |
 
 What could not be read is said as not known. It is never drawn as nothing or as zero.

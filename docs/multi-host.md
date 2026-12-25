@@ -286,6 +286,13 @@ Automations that name the machine in its own triggers file, or in that of the co
 did before keep the old name, and the files they kept can then only be opened on that machine. A backup made before counts as another
 machine's: restoring it leaves the seal key and the list of images out.
 
+**A machine that keeps a login.**<a id="a-machine-that-keeps-a-login"></a> A [subscription login](subscription-auth.md#several-logins-of-one-provider) lives on one machine: its sign-in, the count of
+its [included credit](subscription-auth.md#the-credit-that-comes-with-a-plan) and that credit's key. Neither a rename nor a retirement takes them along, so both are refused while one is
+there. The preview and the page name each login, what uses it, and what is left and set aside of its credit. Choose another login for that work, then sign the login out and
+[remove it](subscription-auth.md#changing-the-logins-of-a-machine). Afterwards add it, with the same id, under the new name or on another machine, and sign in there. Its credit is closed
+until you set it up again, and then goes on from what was counted before, never from zero. Where a machine that is gone kept a login, the preview says which work still chose it: a job
+that needs it waits about ten minutes and ends with that reason. It goes to no other login and to no key.
+
 **A machine with no name** (`PI_WORKER_NAME` is not set) cannot be renamed. A console on that machine, started with `--host-setup`, can first
 give it the name it already goes by.
 

@@ -15242,6 +15242,14 @@ says so in its own words.
   waits for. A machine that is there and shows its logins without this one is waited for no longer, also where a pin or a file names it.
   Where every machine was read and none keeps the login for ten minutes of looking, the job is refused as `auth-connection-missing`.
   The same id on two hosts is one choice that either may serve. A job nobody chose a login for is placed as before.
+- **What a person reads (2026-12-25, #1605).** A run says the login it ran on beside its model, where its provider has more than one or the run
+  was moved or chose one; a run at work does not, since the record that says it is written at its end. A job in line says which login it waits
+  for, until when, and the day it ends where only a person can help. A login is found by its id and its machine. Models judges a pool by the
+  logins its own automation runs on. An operator reads the name a person gave a login; every other session, `/api/*`, the metrics
+  file, an audit row and a tool read its id alone, and those names are not even loaded for them. With one login and no credit the pages read as before.
+- **A machine that leaves (2026-12-25, #1605).** A rename and a retirement are refused while a login is there, and name each login, its uses and
+  what its credit has left and set aside: neither takes a login along. A job pinned to a login of a machine that is gone waits ten minutes and
+  ends, and never takes another login or a key. A credit set up again under a new name goes on from the old count.
 - **Acceptance**: `worker/test/login-choice-pickup.test.mjs` (each row above over the worker's own processor and files, an edit
   between enqueue, pickup and two attempts, ten hand-backs at no attempt), `worker/test/login-choice.test.mjs` (the field in its three
   places), `worker/test/login-next.test.mjs` (the next login: every case that moves and every one that does not, two machines with one list),
@@ -15296,7 +15304,10 @@ says so in its own words.
   until it was taken or refused, or nothing of it is set aside any more. A run whose every call the provider refused whole spent nothing
   (`refusedTokens`, `refusedCalls`; else a call with no answer counts the whole limit). Such a run, with no tool used, waits for the credit, at no attempt,
   with its place in the job-count windows given back and still held to it, but where its key was refused. A refusal that closes the credit puts no cooldown on the model for it.
-- **Its money is its own.** In no dollar window, neither paid nor a plan's use on any page or tool (`REQ-COST-ANALYTICS`). The job-count
+- **Its money is its own.** In no dollar window, neither paid nor a plan's use on any page or tool (`REQ-COST-ANALYTICS`). Spend draws it
+  as a third number, by login, with what is spent, set aside and left, and which of the plan, the credit and the wait is next (2026-12-25).
+  A run on it says what the credit paid, never "$0.00 of its cap". Why it did not help a job is one sentence for each reason
+  (`DEFER_CREDIT_WHYS`), the same on every page and in every tool. An unknown count is said, never a zero. The job-count
   windows count such a job as any other.
 - **Acceptance**: `worker/test/plan-credit.test.mjs` (the setting, the cycle, the key, the mark, each reason in its order),
   `worker/test/plan-credit-counter.integration.test.mjs` (the count on a real Valkey: two processes at the last of it, each copy lost or older, a
@@ -17358,6 +17369,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1312, Outcomes as JSON) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: For your dashboards names `/api/outcomes` too. `REQ-RUN-OUTCOMES` and `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the numbers are the page's, an agent's session still reads no repository, and the route takes a session alone. |
 | 2026-12-25 (#1416, the Network page after its review) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `egress-answer` looks again at its Confirm, takes the hosts off again where its answer is then refused for certain, and draws as a danger. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a refusal follows its automation, and a host left out as a possible secret is counted. **`REQ-EGRESS-ALLOWLIST` AMENDED**: how long an opened host stays open. |
 | 2026-12-25 (#1361, after the review of the whole) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a job for a machine that is gone is said as that on every page that says why a job waits. A plan is said to be unread only where a machine's word of it was damaged, cut or not read; a machine that published nothing is "No machine says that a plan is signed in". A job that waits for a machine's budget says that it asks again about every 9 seconds and keeps its place, and Change the limit leads to that machine's settings. |
+| 2026-12-25 (#1605, #1606, the logins and the credits on Spend, Models, a run and a job in line) | **`REQ-WORK-LOGINS` AMENDED**, NEW bullets "What a person reads" and "A machine that leaves". **`REQ-PLAN-CREDIT` AMENDED**: its money and its reasons on every page. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: a viewer and an agent token read a login's id, and no name, plan word, key slot or account address. |
 | 2026-12-25 (#1605, #1606, what the review of the pages found) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the Edit tab names the credits an automation's jobs can spend and which of them the switch decides, a login is found by its machine and its id, and a credit whose machine does not say is not known. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the previews of `plan-credit-use`, `login-choose` and `host-auth-next` say which credits pay, and after which plans. A credit no job of the automation can spend, and a next login none of its jobs goes to, are left out, held to the worker by `admin/test/login-reach-worker.test.mjs`. |
 | 2026-12-25 (#1605, #1606, the pages of the logins and a plan's credit) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Connections draws every login, which work uses which, the lists of next logins and each credit; an automation's Edit tab chooses a login and the credit. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW `plan-credit-use`, a danger confirm; the preview of `login-choose` names the jobs in line. Pinned: 247 actions with the setup's. |
 | 2026-12-25 (#1606, the credit that comes with a plan) | **NEW `REQ-PLAN-CREDIT`**. **`REQ-SUBSCRIPTION-AUTHENTICATION`, `REQ-MODEL-POLICY`, `REQ-COST-ANALYTICS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a bullet each. `REQ-BACKUP-RESTORE` AMENDED: a restored count is not believed. `REQ-WORK-LOGINS` UNCHANGED, checked: which login a job has is decided as before, and the credit is that login's. |

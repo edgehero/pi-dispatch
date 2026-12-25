@@ -83,8 +83,7 @@ test("a run on a credit is in no dollar counter: not in today's, not in a day's,
   const day = spendChartsOf({ records, sinceMs: NOW - 86_400_000, nowMs: NOW, jobCapMicros: 5_000_000, pricing: PRICING }).daily.find((d) => d.today);
   assert.deepEqual([day.settledMicros, day.paidMicros, day.creditMicros], [1_000_000, 1_000_000, 4_000_000]);
   const windows = [{ ledger: "deployment", window: "day", capMicros: 25_000_000, counterMicros: 0 }];
-  const at = { valkey: "tag", nowMs: NOW };
-  assert.deepEqual(lostCounters({ records: [{ ...credit, ...today }], windows, ...at }), []);
+  assert.deepEqual(lostCounters({ records: [{ ...credit, ...today }], windows, valkey: "tag", nowMs: NOW }), []);
   const buckets = { day: "day:2026-12-20", week: "week:2026-W51", month: "month:2026-12" };
   assert.deepEqual(dollarWindowFloors([{ ...credit, ...today }], { host: "mini1", valkey: "tag", buckets }), dollarWindowFloors([], { host: "mini1", valkey: "tag", buckets }));
 });

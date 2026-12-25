@@ -112,7 +112,10 @@ sets it: the tools, the Assistant, starters and a repository's own files cannot.
   either may run the job.
 - **On the console.** An automation's Edit tab has a field for each provider under Its login and included credit: Same as everyone, or one
   login. Its preview names the jobs in line that take it and the machine they go to. Connections lists every choice, and says where one
-  names a login no machine has. A resident's choice is written on its entry.
+  names a login no machine has. An always-on automation has the same choice in its one form, and its preview says whether its machine has that login.
+- **Where you read it.** A run's page and Runs say "on Claude, own" beside the model, where there is more than one login to tell apart. Tasks, Needs you, Jobs
+  and a waiting run's page name the login a job waits for and until when. Models judges each pool by the logins its automation runs on. An operator reads
+  the name you gave a login; a viewer and an agent token read its id. The Assistant and the tools say which login a job waits for, by its id, and change nothing.
 - **An API key** pays for a job only where nothing was chosen and there is no default.
 - **Signed out.** A job whose login is signed out waits, at no cost and with no attempt used, and the console names the login. It goes on by
   itself within a minute of the sign-in. That is so for the default login too, and for a renewal that was cut short. After
@@ -238,7 +241,7 @@ This shows what it will write and asks. Then put the key in this machine's `.env
 4. That whole limit still fits in what is left.
 5. Every model it may call is of that one provider, and has a price on this machine.
 
-Otherwise it waits for the plan, as before, and the reason of its wait says which of these failed. Always-on automations, the chat,
+Otherwise it waits for the plan, as before, and the reason of its wait says which of these failed, on Tasks, Jobs and the run's page. Always-on automations, the chat,
 canaries, pool checks, drafts of a task and the decisions of a dispatcher never use the credit. A council, an answer draft, a merge review and a grouping use it only under `every`, and
 with a limit of their own.
 

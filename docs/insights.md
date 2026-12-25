@@ -17,6 +17,16 @@ The sums are over every machine's runs, from this machine's run records and [the
 
 A run record a newer pi-dispatch wrote (issue #761) is left out of every total, chart and count on these pages. Each view says how many it left out ("2 records from a newer pi-dispatch not read: the totals leave them out."), of the selected project alone when one is selected. The runs list and the run's own page still show which run it was, how it ended and when ([console.md](console.md#a-run-a-newer-release-recorded)).
 
+## Paid, on plans and included credit
+
+Spend's first row has up to three numbers for the range, and they are never added up. **Paid** is what is on a bill. **On plans** is the runs a
+subscription carried, for each login by its name ("Claude, work 148 runs"), with what they would have cost at list price. **Included credit** is what
+[the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) paid. It stands there only where a login has one, or
+a run in the range was on one. Below them each credit has its own bar, with what was spent and what is set aside for runs at work, what is left, and when it renews.
+**What goes first** says for each login which one pays now: the plan, its included credit, or nothing yet, so its jobs wait.
+
+Breakdown has a row for each login and one for what its credit paid. A viewer reads a login's id where an operator reads the name you gave it.
+
 ## Merged changes and what one cost
 
 Spend counts the pull requests merged in the range that runs worked on, on the day each was merged, from [what became of the work](outcomes.md). What one cost is everything billed for the runs that worked on it, over the merged ones whose cost is known. One whose outcome could not be read is said apart and counted neither as merged nor as not merged; a merged one whose cost is not known is counted, is not in the average, and is said beside it ("$1.30 each, 1 of 5 with no known cost"). Where some of the days were not read, the count is marked ≥ and the cost says "in part": a mean over a part may be too high as well as too low. A day from before pi-dispatch followed what its runs delivered, or since a run that was not followed (its worker had `PI_OUTCOMES=0`), has no number of merges ("merges not known" in its line), never 0, and one seen merged on it is marked ≥.
