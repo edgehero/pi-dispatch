@@ -34,6 +34,26 @@ and the `/dispatch` panel (its list, its run detail and the REASON column of `/d
 one: they read such a record as having no reason, and the runs list says "No reason was recorded". The console's run
 page still shows the reason as it was recorded.
 
+## Which reasons are faults
+
+A **fault** is an end that says something the run needed was broken, so that the next job that needs it would end the same way. Three
+of them in a row, of two tasks or more, are treated as one fault. A failed test, a limit, a question, a cancel, a refusal by a rule and
+a job that ran out of memory are never one, and neither is a reason that is not in this table. A run whose AI provider refused one
+request as too long (`container-infra-exit` with `context-overflow`) is not one either.
+
+| Cause | What may be broken | Reasons |
+|---|---|---|
+| `runtime` | the container runtime of a machine, or what the image or the automation asks of it | `container-never-started`, `container-exit-unknown`, `container-detached`, `podman-service-restart-hold-expired`, `recovery-cap`, `recovery-checkpoint-absent`, `recovery-unsafe-extensions`, `recovery-failed` |
+| `network` | the network of a machine | `egress-proxy-missing`, `egress-proxy-stopped`, `netns-keeper-not-holding`, `netns-keeper-crash-loop` |
+| `image` | the job image on a machine | `job-image-missing` |
+| `provider` | an AI provider, or the plan or key that pays for it | `container-infra-exit`, `provider-auth-refused`, `provider-unconfigured`, `credential-expired`, `subscription-usage-unread`, `auth-reauth-required`, `auth-refresh-uncertain`, `auth-store-unavailable`, `auth-usage-unavailable`, `auth-snapshot-too-short`, `auth-adapter-unavailable` |
+| `secrets` | the source of a secret, on a machine | `secret-unresolved`, `secret-resolver-unreachable` |
+| `forge` | a forge | none of its own, only where the worker knows it |
+| `setup` | the setup of a machine, for what an automation asks for | `config-refused`, `settings-overlay-invalid`, `backend-unblessed`, `backend-floor-unobserved`, `job-user-unmappable`, `podman-conf-widens-job`, `egress-lists-unenforced`, `egress-helper-outdated`, `private-endpoint-unknown`, `private-endpoint-proxy-outdated`, `openshell-gateway-not-local`, `openshell-global-policy`, `openshell-landlock-missing`, `openshell-gateway-untested`, `openshell-bind-mounts-disabled`, `openshell-ptrace-scope-unprotected`, `openshell-ptrace-scope-too-strict`, `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-bundle-profile-unknown`, `secret-bundle-profile-ambiguous`, `sessions-dir-unset`, `recover-store-unset`, `skills-dir-missing`, `skills-dir-unreadable`, `mcp-config-invalid`, `mcp-server-unknown`, `mcp-sign-in-needed`, `mcp-sign-in-ended`, `mcp-sign-in-changed`, `mcp-sign-in-unconfirmed`, `mcp-unavailable`, `mcp-command-missing`, `job-image-forge-unsupported`, `job-image-replicas-unsupported`, `job-image-commands-unsupported`, `job-image-exclude-tools-unsupported`, `job-image-load-exclusions-unsupported`, `job-image-model-policy-unsupported`, `job-image-model-failover-unsupported`, `job-image-model-roles-unsupported`, `job-image-merge-policy-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported`, `job-image-subscription-allowance-unsupported`, `job-image-cost-cap-unsupported`, `job-image-any-uid-unsupported`, `job-image-mcp-unsupported`, `job-image-mcp-sign-in-unsupported`, `job-image-forge-mcp-unsupported`, `job-image-await-input-unsupported`, `job-image-questions-unsupported`, `job-image-approval-gates-unsupported`, `job-image-approval-auth-unsupported`, `job-image-progress-unsupported`, `job-image-recover-unsupported`, `job-image-secret-files-unsupported`, `job-image-steer-unsupported`, `job-image-run-thinking-level-unsupported`, `job-image-sandbox-layout-unsupported`, `job-image-observable-runner-unsupported` |
+| `unknown` | something the worker has no word for | `worker-error` |
+
+Where the worker knows more, the cause is a more exact one: a `worker-error` of a forge that did not answer is `forge`.
+
 ## Stopped while running
 
 ### worker-abort

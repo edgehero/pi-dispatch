@@ -12220,6 +12220,23 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
 - **Location**: worker/src/reason-catalog.mjs -> REASONS, explainReason, and the nested tables;
   worker/src/comment-tables.mjs -> the comment tables it reads.
 
+## INT-FAULT-REASONS
+
+- **Status**: issue #1580 (2026-12-25).
+- **Contract** (`worker/src/fault-reasons.mjs`, exported as `@edgehero/pi-dispatch/fault-reasons`; it imports nothing): which reasons of
+  `INT-REASON-CATALOG` are a fault. `isFaultReason(reason)` answers for the reason alone. `faultOf({ reason, cause, providerFailure })`
+  answers `{ cause, group }`, or null for an end that is no fault, which `container-infra-exit` with a `context-overflow` is too: that is
+  about the one request.
+- **The causes** (`FAULT_CAUSES`) are closed: `runtime`, `network`, `image`, `provider`, `secrets`, `forge`, `setup`, `unknown`. Each names
+  what it can be about, so that nothing is held for something that cannot be behind it: `machine`, `image` (a tag on one machine),
+  `provider`, `payer` (a plan or a key), `secrets` (a profile on one machine), `forge` and `automation`. A place that ends a run may give a
+  more exact cause than its reason has by itself. A word that is not one of these is read as none.
+- **The group** is what may be one fault: the cause, and for `setup` the reason too. A setup refusal is about what an automation asks for,
+  so it is never blamed on the machine alone: a job that asks for nothing of it is not held for it.
+- **Every reason is decided**: a reason of the catalogue that is neither in `FAULT_REASONS` nor in `worker/test/fixtures/reasons-no-fault.json`
+  fails `worker/test/fault-reasons.test.mjs`, which also holds the table of `docs/reasons.md` to the code.
+- **Traces to**: `INT-REASON-CATALOG`, `CONST-RETRY-INFRA-ONLY`.
+
 ## INT-CAPACITY-REPORT
 
 **AMENDED 2026-10-29 (#749)**: The full report adds `fleet: { busyPerMille, peak, peakAtMs, waits: { n, p50Ms, p95Ms }, promisedMemPerMille, busiestHourMs, incomplete }`. Ratios use integer per mille, unknown amounts null, instants integer ms. Busy weights slot time; peak is simultaneous, waits pool eligible original observations, and memory names the busiest integrated slot-hour. `incomplete` names insufficient coverage/capacity. Single-host projections omit the fleet field. The 24h console view uses one-hour buckets.
@@ -24818,3 +24835,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1416, the Network page after its review) | **`INT-EGRESS-REFUSALS-KEY` AMENDED**: `automation.mark` in place of `automation.index`, what a row without one becomes, and which project a row is of. The key names and the seven days are UNCHANGED. |
 | 2026-12-25 (#1361, after the review of the whole) | **`INT-CONSOLE-STATE-API` AMENDED**: a waiting row, and a queue of `waiting.byQueue`, carries `goneHost`, a machine's name, where it is in that machine's own queue and a registry read whole does not name it; an agent's copy keeps it. A 400 of `/api/zero-touch` and `/api/outcomes` names `range`. The subscription status reader answers `missing` and `silent` beside `partial`. The stored payloads, keys and lifetimes are UNCHANGED. |
 | 2026-12-25 (#1569, a follow-up beside a secret) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp` without `run.resume` where the mode is written, triggers file version 25. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `followUp.fresh`, job data version 29. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `followUp.fresh` on a record. |
+| 2026-12-25 (#1580, which reasons are a fault) | **NEW `INT-FAULT-REASONS`**: the closed table, its causes and what each can be about. **`INT-REASON-CATALOG` UNCHANGED, checked**: no reason is added and none changes its words. |
