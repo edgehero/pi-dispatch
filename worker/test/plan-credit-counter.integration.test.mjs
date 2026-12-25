@@ -161,7 +161,7 @@ it("with Valkey away nothing is set aside, and a journal that cannot be written 
 	const away = w.again({ client: { get: async () => { throw new Error("gone"); }, eval: async () => { throw new Error("gone"); } } });
 	await assert.rejects(away.seen());
 	await assert.rejects(away.take("a", 1));
-	const credits = makePlanCredits({ creditOf: () => CREDIT, counter: away.counter, keys: { read: () => ({ state: "ok", value: "sk" }) } });
+	const credits = makePlanCredits({ priced: () => true, creditOf: () => CREDIT, counter: away.counter, keys: { read: () => ({ state: "ok", value: "sk" }) } });
 	const look = await credits.look({ job: { maxCostUsd: 1, maxCostMicros: M }, provider: "openai", routes: [{ provider: "openai" }], id: w.id });
 	assert.equal(look.why, "count-unknown");
 	// Between the script and the file: the store throws at the write.
@@ -248,7 +248,7 @@ it("closed by the provider until the next cycle, or for the refused key until it
 	w.clock.at = at("2027-02-10T00:00:00Z");
 	assert.equal((await w.seen()).closed, null);
 	const slot = { state: "ok", value: "sk-one" };
-	const credits = makePlanCredits({ creditOf: () => CREDIT, counter: w.counter, keys: { read: () => slot } });
+	const credits = makePlanCredits({ priced: () => true, creditOf: () => CREDIT, counter: w.counter, keys: { read: () => slot } });
 	const asked = { job: { maxCostUsd: 2, maxCostMicros: 2 * M }, provider: "openai", routes: [{ provider: "openai" }], id: w.id };
 	await credits.close(w.id, "key-refused", { key: "sk-one" });
 	assert.equal((await credits.look(asked)).why, "key-refused");

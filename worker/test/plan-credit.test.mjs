@@ -149,6 +149,7 @@ test("each reason a credit stays closed, in the order they are asked, and only w
 		["none", { credit: null }],
 		["not-marked", { credit: creditOf(credit()) }],
 		["no-limit", { job: { maxCostMicros: 2_000_000 } }],
+		["no-price", { priced: false }],
 		["count-unknown", { view: null }],
 		["key-missing", { key: "missing" }],
 		["key-shared", { key: "shared" }],

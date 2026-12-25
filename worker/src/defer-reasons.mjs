@@ -178,6 +178,7 @@ export const DEFER_CREDIT_WHYS = Object.freeze({
 	none: "No included credit is set up for this login",
 	"not-marked": "The included credit is for automations that are marked for it, and this is none",
 	"no-limit": "The run has no dollar limit of its own, which the included credit needs",
+	"no-price": "A model of this job has no price on the login's machine, so what it spends of the included credit could not be counted",
 	"count-unknown": "What was spent of the included credit is not known, so it is closed until a person sets it",
 	"key-missing": "The included credit's key is not stored on the login's machine",
 	"key-shared": "The included credit's key is in another variable of that machine too",

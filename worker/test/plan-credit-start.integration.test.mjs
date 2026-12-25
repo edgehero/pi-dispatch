@@ -16,6 +16,7 @@ import { boom, done, entry, host } from "./helpers/login-host.mjs";
 import { CHATGPT, CLAUDE, HOUR, NOW } from "./helpers/login-world.mjs";
 import { makeRunContainer } from "../src/run-container.mjs";
 import { buildRecord } from "../src/run-history.mjs";
+import { overlayPriced } from "../src/subscription-config.mjs";
 import { normalizeSubscriptionQuotaError } from "../src/subscription-quota.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -36,7 +37,7 @@ const CYCLE = { start: Date.parse("2027-01-10"), end: Date.parse("2027-02-10") }
 const ranFor = (usd, cap = 3, more = {}) => async () => ({ ...(await done()), turns: 2, tokens: { input: 10, output: 5, total: 15, cost: usd, metered: true, calls: 1, sessions: 1, unresolved: 0, unpriced: 0, unmeteredChildren: 0, costUnreported: 0, boundExceeded: 0, longContext: 0, costUnjudged: 0, costUnanswered: 0, costCapMicros: cap * M }, usage: { models: [{ provider: "openai", model: "gpt-6.1-sol", calls: 1, input: 10, output: 5, cost: usd }] }, ...more });
 
 /** A host with one login whose plan is full, a credit on it and its key in the host's `.env`. */
-async function credited({ provider = "openai", usd = 20, spent = 0, usedBy = "marked", run = { planCredit: true, maxCostUsd: 3 }, env = null, full = true, setUp = true, more = [], counter: wrap = (counter) => counter, ...rest } = {}) {
+async function credited({ provider = "openai", usd = 20, spent = 0, usedBy = "marked", run = { planCredit: true, maxCostUsd: 3 }, env = null, full = true, setUp = true, overlay = null, more = [], counter: wrap = (counter) => counter, ...rest } = {}) {
 	const id = `${provider === "openai" ? "chatgpt" : "claude"}-${randomUUID().slice(0, 8)}`;
 	used.push(id);
 	const key = `made-up-key-${randomUUID()}`;
@@ -50,7 +51,7 @@ async function credited({ provider = "openai", usd = 20, spent = 0, usedBy = "ma
 	let counter;
 	const makeCredits = ({ auth, now }) => {
 		counter = wrap(makeCreditCounter({ redis: valkey, store, host: "h", now }));
-		return makePlanCredits({ creditOf: (login) => auth.creditOf(login), counter, keys: makeCreditKeys({ dir }), marked: async (job) => (await marked(job)), log: (event, fields) => logs.push([event, fields]) });
+		return makePlanCredits({ creditOf: (login) => auth.creditOf(login), counter, keys: makeCreditKeys({ dir }), marked: async (job) => (await marked(job)), priced: overlayPriced(() => overlay), log: (event, fields) => logs.push([event, fields]) });
 	};
 	const list = [entry({ provider, ...run })];
 	let marked = async () => list[0].run.planCredit === true;
@@ -84,7 +85,8 @@ const slotsHeld = (w) => [...w.redis.store].filter(([key]) => /^budget:/.test(ke
 
 it("each reason a full plan's job waits for the plan and does not take the credit is said, and takes nothing", async () => {
 	const rows = [
-		["none", { usd: null }], ["not-marked", { run: { maxCostUsd: 3 } }], ["no-limit", { usedBy: "every", run: {} }], ["count-unknown", { setUp: false }], ["key-missing", { env: "OTHER=1\n" }],
+		["none", { usd: null }], ["not-marked", { run: { maxCostUsd: 3 } }], ["no-limit", { usedBy: "every", run: {} }], ["no-price", { overlay: { providers: { openai: { models: [{ id: "gpt-6.1-sol" }] } } } }], ["no-price", { overlay: { providers: { openai: { modelOverrides: { "gpt-6.1-sol": { cost: { output: 0 } } } } } } }],
+		["count-unknown", { setUp: false }], ["key-missing", { env: "OTHER=1\n" }],
 		["key-shared", { env: `${SLOT}=one-key\nOPENAI_API_KEY=one-key\n` }], ["used-up", { spent: 20 }], ["too-little-left", { spent: 17.5 }],
 	];
 	for (const [why, made] of rows) {

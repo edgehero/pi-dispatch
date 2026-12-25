@@ -17,9 +17,9 @@ export const keyMark = (id, value) => createHash("sha256").update(`plan-credit\0
 
 /**
  * This host's credits. `creditOf(id)` the setting of a login this host keeps, or null; `counter` plan-credit-counter.mjs'; `keys` the slots
- * above; `marked(job)` whether the job's automation says so now (triggers-file.mjs `makeFindPlanCredit`).
+ * above; `priced(ref)` whether a model of the job has a price on this machine (`overlayPriced`); `marked(job)` whether the job's automation says so now (triggers-file.mjs `makeFindPlanCredit`).
  */
-export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = async () => false, log = () => {} }) {
+export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = async () => false, priced, log = () => {} }) {
 	// A connections file that cannot be read has its own refusal, on the login itself: here it is no credit.
 	// What a worker before this one had set aside when it went is spent, once for a login, before this one sets anything aside of it.
 	const over = new Map();
@@ -45,7 +45,10 @@ export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = a
 	/** The one answer over what stands. The mark is read only where it decides: for a credit that is for marked work. */
 	async function judged({ job, provider, routes, micros = null }, { credit, view, key }) {
 		const mark = credit !== null && credit.usedBy !== "every" ? await marked(job) === true : false;
-		return creditVerdict({ job, provider, routes, credit, marked: mark, view, key, micros });
+		// A price list nobody can read prices nothing. Asked only where there is a credit to spend.
+		let known = true;
+		if (credit !== null) try { known = routes.every((ref) => priced(ref) === true); } catch { known = false; }
+		return creditVerdict({ job, provider, routes, credit, marked: mark, priced: known, view, key, micros });
 	}
 	return {
 		/** Whether `job` may go on with login `id`'s credit: `creditVerdict`'s answer, whether one is set up, what the job would set aside and what is left. */

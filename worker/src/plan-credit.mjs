@@ -32,6 +32,7 @@ export const creditKeyNameOf = (id) => {
  *   none              the login has no credit set up
  *   not-marked        it is for marked automations, and this is none
  *   no-limit          the job has no dollar limit of its own
+ *   no-price          a model the job may call costs nothing by this machine's price list, or its price is not known, so no count and no limit would hold
  *   count-unknown     what was spent of it cannot be known; a person sets it
  *   key-missing       its slot holds no key on the login's host
  *   key-shared        another login there has the same key
@@ -40,7 +41,7 @@ export const creditKeyNameOf = (id) => {
  *   used-up           nothing of it is left until the next cycle
  *   too-little-left   less is left than this run may spend
  */
-export const CREDIT_WHYS = Object.freeze(["other-provider", "not-for-this-work", "held-to-plan", "none", "not-marked", "no-limit", "count-unknown", "key-missing", "key-shared", "key-refused", "provider-closed", "used-up", "too-little-left"]);
+export const CREDIT_WHYS = Object.freeze(["other-provider", "not-for-this-work", "held-to-plan", "none", "not-marked", "no-limit", "no-price", "count-unknown", "key-missing", "key-shared", "key-refused", "provider-closed", "used-up", "too-little-left"]);
 /** How a login's slot stands on its host. `refused` is the count's to say, and joins these where both are read. */
 export const CREDIT_KEY_STATES = Object.freeze(["ok", "missing", "shared"]);
 /** The ones the next cycle ends by itself; any other needs a person. */
@@ -133,11 +134,12 @@ export const neverOnCredit = (job) => NEVER.some((field) => job?.[field] !== und
 
 /**
  * THE one answer. `credit` the login's own as `creditOf` gives it, or null; `marked` whether the job's automation says
- * `run.planCredit: true` now; `cap` the job's own limit (`ownCapMicros`); `view` the counter's (`creditView`), null where it cannot
+ * `run.planCredit: true` now; `cap` the job's own limit (`ownCapMicros`); `priced` whether every
+ * model of the job has a price here; `view` the counter's (`creditView`), null where it cannot
  * be known; `micros` what would be set aside, the whole limit unless a run that waited has spent some of it; `key` one of `ok`, `missing`, `shared`, `refused`. Answers `{ ok: true }` or `{ ok: false, why, until }`, `until` the end of
  * the cycle where that is what ends it.
  */
-export function creditVerdict({ job, provider, routes, credit, marked = false, view = null, key = "missing", micros = null }) {
+export function creditVerdict({ job, provider, routes, credit, marked = false, priced = true, view = null, key = "missing", micros = null }) {
 	const no = (why, until = null) => ({ ok: false, why, until });
 	if (!routes.every((ref) => ref.provider === provider)) return no("other-provider");
 	if (neverOnCredit(job)) return no("not-for-this-work");
@@ -145,6 +147,7 @@ export function creditVerdict({ job, provider, routes, credit, marked = false, v
 	if (credit.usedBy !== "every" && marked !== true) return no("not-marked");
 	const cap = ownCapMicros(job);
 	if (cap === null) return no("no-limit");
+	if (priced !== true) return no("no-price");
 	if (view === null) return no("count-unknown");
 	if (key !== "ok") return no(`key-${key === "shared" || key === "refused" ? key : "missing"}`);
 	if (view.closed !== null) return no(view.closed, view.closed === "provider-closed" ? view.end : null);

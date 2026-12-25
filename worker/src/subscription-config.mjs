@@ -3,7 +3,8 @@ import { dirname, join, relative, resolve } from "node:path";
 import { createAuthService, parseAuthConnections } from "./auth-connections.mjs";
 import { makeSubscriptionQuotaStore } from "./subscription-quota.mjs";
 import { makeSubscriptionRuntime } from "./subscription-runtime.mjs";
-import { readOverlayModels } from "./model-endpoints.mjs";
+import { composedCost, readOverlayModels } from "./model-endpoints.mjs";
+import { builtinModel } from "./model-catalog.mjs";
 import { failoverModelView } from "./model-status.mjs";
 import { CONTAINER_GLOBAL_PI_DIR } from "./container-spec.mjs";
 import { readStageManifest, containerPackagePaths } from "./packages.mjs";
@@ -36,6 +37,16 @@ const storeDirOf = (config) => config.authStoreDir ?? resolve(dirname(config.set
 export const creditCounterOf = ({ config, redis, now = Date.now, log }) => makeCreditCounter({ redis, host: config.workerName, now, store: createAuthStore({ dir: join(storeDirOf(config), PLAN_CREDIT_DIR), checkRow: checkCreditRow }), ...(log ? { log } : {}) });
 
 /**
+ * Whether a model has a price here, as pi composes it from its catalog and this machine's overlay (issue #1606). The meter counts by that
+ * price and the runner holds a run to its limit by it, so a model an overlay rates at nothing, as one with no `cost` is, would spend a
+ * credit with no count and no limit. Both rates of a call have to be there; a price that is merely wrong is the overlay's own.
+ */
+export const overlayPriced = (models) => (ref) => {
+	const cost = composedCost({ models: models(), provider: ref.provider, modelId: ref.id, builtinModel });
+	return Number.isFinite(cost?.input) && cost.input > 0 && Number.isFinite(cost?.output) && cost.output > 0;
+};
+
+/**
  * `reserveGranted(job)` is the worker's read of a job's `run.quotaReserve` (issue #1008, triggers-file.mjs
  * `makeCheckQuotaReserve`); the reserve itself is `config.quotaReservePercent`. Without the read nothing is granted.
  * `creditMarked(job)` is its read of `run.planCredit` (issue #1606, `makeFindPlanCredit`), and without it only a credit for every
@@ -50,7 +61,7 @@ export function configuredSubscriptions({ config, redis, now = Date.now, adapter
 	const auth = createAuthService({ readPolicy, storeDir, host: config.workerName, now, ...(adapters ? { adapters } : {}), ...(fetch ? { fetch } : {}) });
 	if (!redis) return { auth, quota: null, runtime: null, storeDir, counter: null, credits: null };
 	const counter = creditCounterOf({ config, redis, now, log });
-	const credits = makePlanCredits({ creditOf: (id) => auth.creditOf(id), counter, keys: creditKeys, ...(creditMarked ? { marked: creditMarked } : {}), ...(log ? { log } : {}) });
+	const credits = makePlanCredits({ creditOf: (id) => auth.creditOf(id), counter, keys: creditKeys, priced: overlayPriced(() => readOverlayModels(config.globalPiDir)), ...(creditMarked ? { marked: creditMarked } : {}), ...(log ? { log } : {}) });
 	const quota = makeSubscriptionQuotaStore({ redis, now });
 	const runtime = makeSubscriptionRuntime({ auth, quota, credits, now, defaultBackend: config.defaultBackend, quotaReservePercent: config.quotaReservePercent ?? null, ...(reserveGranted ? { reserveGranted } : {}), isPrivateStoreExposed: (job) => job.kind === "local" && privateStoreExposed(job.folder, storeDir), lookup: (provider, id) => failoverModelView(`${provider}/${id}`, { models: readOverlayModels(config.globalPiDir) }), packageRootFor: (adapter, login) => {
 		// Issue #1605: the job's own login's package, never the first row's with the same adapter.
