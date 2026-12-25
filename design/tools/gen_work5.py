@@ -14,7 +14,7 @@ Cards:
 from gen_work4 import *
 
 # WorkProjectSettings, built by #1363: what waits for another issue, and where the console says a thing another way than the card.
-WPS_BUILT = ("**Built (#1363)**, at `/projects/:id/settings`. A tile stands where a part waits for its own issue: what tasks were for (#1572), four of the defaults (#1311, #1314, #1315, #1329) and changing a project's network lists (#1416). "
+WPS_BUILT = ("**Built (#1363)**, at `/projects/:id/settings`. A tile stands where a part waits for its own issue: what tasks were for (#1572) and four of the defaults (#1311, #1314, #1315, #1329). Its network lists are changed on Fleet > Network (#1416). "
              "Where the console differs: a form opens under its own button and closes with it, and every preview opens under the panel that asked; the states drawn under the page are the same panels in those states, never panels of their own.")
 
 # WorkRequests, built by #1357: what the console does not draw yet, and where it says a thing another way than the card.
