@@ -74,14 +74,17 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    ([what to do first](#580-the-automations-section-and-the-roadmap-pages-in-the-one-layout-a-goal-as-several-tasks-a-review-after-the-checks-and-starters-that-upgrade)).
 18. **Before the next release**, look at each machine's free disk: with less than 5% or 10 GB free, whichever is less, its worker
    starts no job. Run `pi-dispatch triggers check` with that release on your triggers file, which refuses a near miss of
-   `run.requires`, `run.egress`, `run.memory` and `run.cpus`. And plan to pause once, since each egress proxy is recreated
-   ([what to do first](#next-release-fleet-spend-and-network-in-the-one-layout-hosts-per-automation-and-a-runs-questions-in-one-set)).
-19. **Before the next release**, look for three names that are pi-dispatch's own from then on, and rename yours:
+   `run.requires`, `run.egress`, `run.memory`, `run.cpus`, `run.knowledge`, `run.proposeNotes`, `run.proposeViews` and `run.healthRepair`. And plan to pause once, since each egress proxy is recreated
+   ([what to do first](#next-release-fleet-spend-network-and-projects-in-the-one-layout-hosts-per-automation-and-a-runs-questions-in-one-set)).
+19. **Before the next release**, look for five names that are pi-dispatch's own from then on, and rename yours:
    - a gate called `protected-change` in `run.gates`: on GitLab, Forgejo and Azure DevOps, and in a file below version 24, the worker and the receiver do not start on
      it, and on GitHub it turns the new gate on ([the notes](#a-change-to-a-protected-file-approved-in-the-console-1571));
    - a secret called `PI_QUESTION_PAUSE` or `PI_WAKE`, in `run.secrets`, a secret profile or a project's secrets: its jobs are refused
      ([the notes](#a-sandbox-that-waits-for-its-answer-1567));
-   - a secret whose name starts with `PI_DISPATCH_MCP_TOKEN_`, the same ([the notes](#sign-in-to-an-mcp-server-1264)).
+   - a secret whose name starts with `PI_DISPATCH_MCP_TOKEN_`, the same ([the notes](#sign-in-to-an-mcp-server-1264));
+   - a secret called `PI_PROPOSE_NOTES` or `PI_PROPOSE_VIEWS`, the same;
+   - a tool of an extension of yours called `note_propose` or `view_propose`, in `run.excludeExtensionTools`: the worker and the receiver do not start on
+     that trigger ([the notes](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328)).
 
 ## The order
 
@@ -430,7 +433,7 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
-## Next release: Fleet, Spend and Network in the one layout, hosts per automation, and a run's questions in one set
+## Next release: Fleet, Spend, Network and Projects in the one layout, hosts per automation, and a run's questions in one set
 
 This part is one story: what to do and in which order, what each step gives, what changes by itself, and how to go back. Each new
 thing has a part of its own under it.
@@ -438,19 +441,19 @@ thing has a part of its own under it.
 ### What to do, in this order
 
 **First look at three things.** The free disk of each machine: from this release on a nearly full one takes no new job. The names under
-19 in [Before you start](#before-you-start), of which one stops the worker and the receiver from starting. And whether you keep hosts out of
+19 in [Before you start](#before-you-start), of which two stop the worker and the receiver from starting. And whether you keep hosts out of
 everyone's list by a rule of your own, since [the lists](egress.md#allow-and-block-a-host) can do that now. Then back up.
 
 | | Step | What it gives | Until it is done |
 |---|---|---|---|
 | 1 | **Pause everything**, and wait until no job runs | Nothing is cut off: step 5 cuts what running jobs have open | |
-| 2 | **The job image**, on every machine | Questions in one set, a sandbox that waits, pi asking for a host, what a run has spent so far | Runs ask one question at a time, and a job that names an MCP server with a sign-in is refused |
-| 3 | **Every worker**. A machine that was switched off: before its worker starts | Disks kept free, what runs delivered, jobs placed by venue and label, what the proxies refused | A machine of an earlier release does none of it, and while there is one a venue chooses no machine |
+| 2 | **The job image**, on every machine | Questions in one set, a sandbox that waits, pi asking for a host, what a run has spent so far, jobs that propose a note or a view of their project | Runs ask one question at a time, and a job that names an MCP server with a sign-in is refused |
+| 3 | **Every worker**. A machine that was switched off: before its worker starts | Disks kept free, what runs delivered, jobs placed by venue and label, what the proxies refused, health targets measured, answers held back when their file changed | A machine of an earlier release does none of it, and while there is one a venue chooses no machine |
 | 4 | **The receivers and pollers** | They read the new fields of the triggers file | They refuse a file that uses one, and keep the rules they had |
 | 5 | **Each machine's network proxy, made again** (`pi-dispatch up`, and yes to the new rules and the replacement) | Hosts of an automation or a project, everyone's blocklist, and the refused hosts on Fleet > Network | Jobs run as before. One with a list of its own is refused before it spends (`egress-lists-unenforced`), and so is every job there once everyone's blocklist names a host. Network says **Not recorded yet** |
-| 6 | **Every console and `/dispatch`** | The pages: Fleet, Spend, Models, Network and Outcomes | An earlier console shows the earlier pages, and a set of questions as one question in words |
+| 6 | **Every console and `/dispatch`** | The pages: Fleet, Spend, Models, Network, Outcomes, and Projects with every page of a project | An earlier console shows the earlier pages, and a set of questions as one question in words |
 | 7 | **`pi-dispatch doctor` on every machine, then resume** | | |
-| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress` | | An earlier release refuses such a file, triggers file version 24 or `projects.json` version 5, and holds a job with data version 28 |
+| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, and an answer added or adopted in the new console | | An earlier release refuses such a file, triggers file version 24 or `projects.json` version 5, and holds a job with data version 28 |
 
 Then, on a computer from which you open a sandbox with a port, install the opener again.
 
@@ -486,6 +489,10 @@ You set nothing for these, and each can be switched off or needs no switch:
 - **Runs ask everything at once** where they may ask at all.
 - **A trigger with `run.backend` goes to a machine that has that venue.**
 - **Spend opens on 7 days**, not 30.
+- **Projects and a project's Overview are live**, and what a project paid is one number on every page.
+- **Roadmap drive is stricter**: ordering Now no longer says who put an item there, an item is paid for once for one move into Now, and
+  work waiting on any machine counts ([below](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328)). There is no switch.
+- **A standing answer with a character nobody sees is told to no one** until you write its words clean.
 
 ### How to go back to 5.8.1
 
@@ -494,7 +501,9 @@ Do the first two while this release still runs.
 1. **Finish what an earlier release cannot go on with**: an open fleet upgrade, rename or retirement; a council that decides (**Back to shadow**);
    proposed changes to a protected file; the open To dos a review left. Let jobs that carry labels end, or cancel them.
 2. **Take the new fields out of the files, then lower `version`**: from the triggers file `run.requires`, `run.egress`, `run.memory`, `run.cpus`, a lock's
-   `whilePaused`, the gate `protected-change` and a `maxTries` above 3; from `projects.json` each `egress` and each council that decides; from
+   `whilePaused`, the gate `protected-change`, a `maxTries` above 3, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, `run.healthRepair`, a
+   resident's `proposeNotes`, each health source with the rules on it, and from each standing answer `sources`, `adopted`, `reviewAfterDays` and `folder`;
+   from `projects.json` each `egress`, each council that decides, each `goal`, and `into-now`, `out-of-now` and `drop` from what a roadmap may do alone; from
    `mcp.json` each `signIn`. 5.8.1 refuses a triggers file that still says 24 and a `projects.json` that still says 5 ([the
    versions](triggers.md#the-files-version)). The hosts, labels and sizes you take out are gone, so keep a copy.
 3. **Pause, wait until no job runs, and stop every worker with this release.** That closes the sandboxes that wait for an answer; their questions stay open.
