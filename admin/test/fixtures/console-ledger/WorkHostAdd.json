@@ -1,7 +1,7 @@
 {
   "card": "WorkHostAdd",
   "pr": 1361,
-  "words": "0bde5e58172f064091e95a3d8eef74e73c23bad3b932b3648270f8a36a2d15d5",
+  "words": "3b848ea03368fff3bac8a7561ed2e17610f0a21a6b1398a5bfe02d2acdcfc3bf",
   "elements": [
     {
       "el": "p-wha-valkey",
@@ -39,7 +39,7 @@
       ],
       "shows": [
         "Not seen yet",
-        "Valkey answers, and takes no password from it"
+        "Valkey answers, and requires a password, or refuses the one it sends"
       ]
     },
     {
@@ -174,6 +174,7 @@
       ],
       "shows": [
         "build3 joined",
+        "Open it",
         "Its labels and settings"
       ]
     },
@@ -188,7 +189,22 @@
       ],
       "shows": [
         "It is on the network already.",
-        "valkey.lan:6399"
+        "valkey.lan:6399",
+        "What goes over the network to it is encrypted."
+      ]
+    },
+    {
+      "el": "host-add-long.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wha-wait",
+      "source": "admin/src/console/panels/host-add.mjs#addWait",
+      "golden": [
+        "panels/host-add-long.operator"
+      ],
+      "shows": [
+        "a-machine-in-the-third-rack-of-the-old-hall-with-a-long-name-001 joined",
+        "Open it"
       ]
     },
     {

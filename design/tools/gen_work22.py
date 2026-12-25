@@ -47,7 +47,7 @@ def hostadd_page():
                     note("Its logs, jobs and sandboxes stay on the machine itself. One worker for each container engine. It needs its own key for a model."), id_="p-wha-install")
     wait = wcard("3. Its first beat", rows_([(sm("clock"), "Not seen yet", "this page looks again every few seconds")]) +
                  note("A worker that cannot get in leaves no trace here. On the machine itself, this says what is wrong:") + cmdbox("node --env-file=.env node_modules/.bin/pi-dispatch doctor") +
-                 rows_([("", "Valkey answers, and takes no password from it", "the password in its .env is missing or not Valkey&#39;s"), ("", "Valkey reachable, with a cross", "the address is wrong, or a firewall stands between"),
+                 rows_([("", "Valkey answers, and requires a password, or refuses the one it sends", "VALKEY_PASSWORD in its .env is missing, or is not Valkey&#39;s"), ("", "Valkey reachable, with a cross", "the address is wrong, or a firewall stands between"),
                         ("", "Nothing wrong there", "its name in .env may not be build4. The machines here are build3, mini1, mini2")]), id_="p-wha-wait")
     checks = wcard("4. After it joins", wt([("", False), ("What", False), ("build4", False), ("Others", False)], [
         [mark("ready"), "<b>pi-dispatch</b>", "5.6.1", "the same"], [mark("ready"), "<b>Job image</b>", "pi-job:5.6.1 " + code("4b1e77c09a12"), "the same"],
@@ -56,12 +56,12 @@ def hostadd_page():
         note("No schedule is added or changed while the clock or the triggers file differs.") + acts(btn("Copy the triggers file to build4", "primary", "box")) + note(f'Doctor ran on it: {link("what it saw")}.'), id_="p-wha-checks")
     states = tiles("p-wha-states", [
         ("ready", "It listens already", "It listens on 10.0.0.5:6399 besides this machine itself. The address is changed on its Settings.", link("Change the address")),
-        (None, "Valkey runs elsewhere", "It is on the network already. The machines here reach it at valkey.lan:6399. Let the new machine through its firewall, where it has one.", ""),
+        (None, "Valkey runs elsewhere", "It is on the network already. The machines here reach it at valkey.lan:6399. The step has its address as it is, with its user name, and says that the way is encrypted where it is.", ""),
         (None, "No right to set the machine up", "This console was not started to set its machine up, so it does not change the address. It names the command that gives it that right.", ""),
         ("fix", "The address was closed again", "The change did not finish: Valkey did not come back on the address. The other machines cannot reach it until it is chosen again.", ""),
         ("fix", "Not read", "Where Valkey listens could not be read from this deployment&#39;s .env.", ""),
         (None, "No name yet", "Give its name in step 2, and this page waits for it. The step holds Valkey&#39;s address, so step 1 comes first.", ""),
-        ("ready", "build4 joined", "Its last beat came 4s ago. Its own queue is pi-jobs@build4.", btn("Open build4") + link("Its labels and settings")),
+        ("ready", "build4 joined", "Its last beat came 4s ago. Its own queue is pi-jobs@build4.", btn("Open it") + link("Its labels and settings")),
         ("fix", "Whether it is here is not known", "The machines could not be read. The next refresh tries again.", ""),
         (None, "Read-only console", "No button. It says that it changes nothing here.", "")])
     inner = (head("Add a machine", "Four steps. Only the second is typed on the new machine, because pi-dispatch is not on it yet.") + views(FLEET_VIEWS, "Machines", "Fleet views") +
@@ -77,9 +77,13 @@ def hostretire_page():
         ["<b>1 job in line may run on it alone</b>", code("local-9b10"), f'cancel it, or let it run there first. {link("Jobs")}'],
         ["<b>1 always-on automation runs on it</b>", "labeler", f'stop it, or give it another machine. {link("Always on")}'],
         ["<b>1 automation that is on names it</b>", "shop-5xx", f'switch it off, or change its machine (run.worker) on its page. {link("Automations")}'],
-        ["<b>3 kept sandboxes are on it</b>", ", ".join(code(x) for x in ("gh-3c90", "gh-71bb", "gh-8d02")), f'end it on {link("Sandboxes")}'],
+        ["<b>3 finished runs&#39; workspaces are kept on it</b>", ", ".join(code(x) for x in ("gh-3c90", "gh-71bb", "gh-8d02")), "each goes at its own time, which stands below"],
         ["<b>1 run&#39;s checkpoint is kept on it</b>", code("gh-12aa"), "let it recover, or cancel it"]]) +
-        note("3 failed jobs on its own queue go with it when it retires. Their run records stay.") + note("Not known here: its own triggers file. The preview asks its worker, and names what it finds."),
+        note("3 failed jobs on its own queue go with it when it retires. Their run records stay.") + note("Not known here: its own triggers file. The preview asks its worker, and names what it finds.") +
+        '<h3 class="wf-h3">When its workspaces go</h3>' + wt([("Run", False), ("Kept until", False)], [[code("gh-3c90"), "16:39 UTC"], [code("gh-71bb"), "21:39 UTC"], [code("gh-8d02"), "pinned until 18 Jan 08:00 UTC"]]) +
+        note("The last of them: 18 Jan 08:00 UTC. Its worker then removes it in its next sweep, once a day as shipped, or when it starts.") +
+        note(f'Sooner: {link("lower the hours it keeps one")}, then restart its worker. As it starts it removes all that are past the new hours, with 0 every one.') +
+        note("A pinned one stays until its time, and one that is open in a terminal until it is closed. That restart also closes a sandbox that waits for an answer."),
         id_="p-whr-bound", sub="each keeps it here until it is settled")
     gone = wcard("How it is now", say("<b>It is live.</b> Its own worker carries out what you ask on this page.", "", "ready"), id_="p-whr-gone")
     line_ = pick_("Its jobs in line", "refuse while there are any", "A job that only this machine may run stays, and holds it.", more=("move to machines that can run them",))
@@ -94,7 +98,9 @@ def hostretire_page():
         (None, "Nothing is bound", "Nothing that this page can see. What only its own files hold is asked in the preview.", ""),
         ("fix", "It holds Valkey", "mini1 holds the Valkey that every machine reads. It is not renamed or retired from here.", ""),
         (None, "It is leaving now", "It finishes its jobs first. This page says how it ended.", ""),
-        (None, "It is being renamed now", "Fleet shows it under its new name once its worker has started again.", ""),
+        (None, "It is being renamed now", "Fleet shows it under its new name once its worker has started again. Nothing reports under the old one meanwhile.", ""),
+        ("fix", "It did not finish", "Nothing reports under its name for 90 seconds. Starting its worker goes on where it was; if the machine is lost, it can be retired without it.", btn("Retire it", "danger")),
+        ("ready", "It has another name now", "When it was renamed, and a link to the name it goes by.", ""),
         ("fix", "An upgrade of the fleet is open", "It counts on every machine it has, so neither starts.", link("Open the upgrade")),
         ("fix", "It was called off", "A job still ran at the deadline. Nothing was ended, and the machine works on. The form stands below it.", ""),
         ("fix", "It is gone", "No row, so it stopped beating. Its last run and what is left are named, with what was begun there and never ended. The jobs in line move and its keys go; its services stay on the machine.", btn("Retire it", "danger")),
@@ -120,7 +126,7 @@ def upgrade_page():
                       [link("mini1"), "5.6.1 to 5.7.0", "waits", "waits", "waits", "waits"]]) +
                   note("This console runs on the last machine and starts again there. This page comes back by itself."), id_="p-wup-order", sub="step 3 of 4, 1 of 3 machines done")
     after = wcard("After it", note("Jobs that were in line may be refused for want of a field the new release expects. They are listed here once it is over, to run again.") + '<h3 class="wf-h3">What stays yours</h3>' +
-                  rows_([("", "A machine on Podman", "it stops there for pi-dispatch service install --force"), ("", "A console on another machine", "restart it there yourself"),
+                  rows_([("", "A machine on Podman", "it stops there for pi-dispatch service install --force"), ("", "A console on another machine", "restart it there yourself: a console restarts only itself"),
                          ("", "A receiver that is not this deployment&#39;s service", "upgrade it where it runs"), ("", "Windows", "its worker cannot upgrade itself: use the commands there"),
                          ("", "A network proxy that needs more than this release&#39;s rules", "doctor stops the upgrade there, and pi-dispatch up settles it")]), id_="p-wup-after")
     what = wcard("pi-dispatch 5.7.0", props([("Begun", "14m ago, by ops"), ("Paused before it", "pi-jobs@mini1")]) + acts(link("What each release changes")), id_="p-wup-what")
@@ -136,10 +142,12 @@ def upgrade_page():
     states = tiles("p-wup-states", [
         (None, "None is open", "The order alone, and that it stops by itself when a step fails or doctor finds something new.", ""),
         (None, "It goes on", "The fleet goes to 5.7.0. build3 now: its packages, then its receiver and worker start again.", btn("Stop it", "", "pause")),
+        (None, "A machine does not report", "At its step, since when, and when the upgrade stops by itself. Never that it failed.", btn("Stop it", "", "pause")),
         (None, "It waits for jobs", "It waits for the jobs that run on pi-jobs@build3. None is ended.", btn("Stop it", "", "pause")),
         ("fix", "No console goes on with it", "The one that began it is gone, or never confirmed it. The queues it paused stay paused.", btn("Go on", "primary", "play") + btn("Stop it", "", "pause")),
         (None, "One goes back", "build3 goes back to 5.6.1. Now: its job image. The others are not touched.", ""),
         ("ready", "Done", "The upgrade to 5.7.0 is done, 30m ago. What a part left as it was, or left to you, stands in its cell.", ""),
+        (None, "Over, and one was put back", "The upgrade to 5.7.0 is over, 30m ago. Put back: build3 to 5.6.1.", ""),
         (None, "Ended early", "A machine that was not done may still run an older release: its cells say not done.", ""),
         ("fix", "Not read", "Whether an upgrade is open is not known, so none is offered.", ""),
         ("fix", "A newer console keeps it", "This one cannot read it. Use that console.", ""),
@@ -161,14 +169,14 @@ README22 = {
                       "A machine that is refused leaves no trace in Valkey, so the page cannot say who tried: it says how to look on the machine itself.\n\n"
                       "**Changed when it was built.** No password in the step, since a page is kept, copied and photographed. Labels are set on its Settings once it is here. Its folders are its own by default, so nothing is asked.", PCHG),
     "WorkHostRetire": rd("Retire or rename a machine: what is still bound to it with what settles each, how it is now, its retirement, its rename, and a machine that is gone.",
-                         "- **Still bound**: the jobs, always-on automations, automations that name it, sandboxes, checkpoints, sign-ins and questions, each named and with the page that settles it. What was not read is said as not known.\n"
-                         "- **How it is now**: live, late, gone with what it left, or retired and when.\n"
+                         "- **Still bound**: the jobs, always-on automations, automations that name it, finished runs' workspaces with when each goes, checkpoints, sign-ins and questions, each named and with the page that settles it. What was not read is said as not known.\n"
+                         "- **How it is now**: live, late, changing, gone with what it left, retired and when, or renamed and to what.\n"
                          "- **Retire**: its four steps, the jobs in line, the deadline, and the button. It is called off past the deadline; no job is ended for it.\n"
                          "- **Rename**: what moves and what keeps the old name.",
                          ["p-whr-bound", "p-whr-gone", "p-whr-steps", "p-whr-rename", "p-whr-states"],
                          "Valkey and this console's own triggers file, the machine's registry row, residents, sign-ins, the record of the retirement, run records; the machine's own files through its worker, in the preview.",
                          "A machine leaves cleanly only when everything bound to it has somewhere to go, and its own worker judges that again when a person confirms.\n\n"
-                         "**Changed when it was built.** Each thing is settled on its own page, where its own preview is, so the table links there instead of holding a switch a row. Two machines with one name are not on it: they share one row, so the console cannot tell.", PCHG),
+                         "**Changed when it was built.** Each thing is settled on its own page, where its own preview is, so the table links there instead of holding a switch a row. A finished run's workspace has no button at all: it goes at its time, and the page says how to have it go sooner. Two machines with one name are not on it: they share one row, so the console cannot tell.", PCHG),
     "WorkUpgrade": rd("Fleet > Upgrade: the order with each machine's part of it, what is left after it, the release, and roll back.",
                       "- **The order**: pause, wait, one machine at a time, resume; a row a machine with its image, services, console and doctor. Stop it, Go on, End it and resume.\n"
                       "- **After it**: the jobs refused for want of a field, to run again; what this upgrade left to a person; and the five things that always stay a person's.\n"

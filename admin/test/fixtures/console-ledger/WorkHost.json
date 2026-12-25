@@ -1073,6 +1073,20 @@
       ]
     },
     {
+      "el": "host-renamed.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-renamed.operator"
+      ],
+      "shows": [
+        "It has another name now",
+        "goes by attic"
+      ]
+    },
+    {
       "el": "host-long.operator",
       "kind": "state",
       "status": "new",

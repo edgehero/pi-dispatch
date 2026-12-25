@@ -1,7 +1,7 @@
 {
   "card": "WorkHostRetire",
   "pr": 1361,
-  "words": "19192709755c98593a47fe7ebca11b47945c699ddcbffe5c7f36e8a3fa0f04ea",
+  "words": "20b35de599ec883a38efccb7729bf109bb2f7a373b997b8b1cbd79ca085070ba",
   "elements": [
     {
       "el": "p-whr-bound",
@@ -61,7 +61,7 @@
       "reason": "The card's own list of states: the page draws each in place, where it holds; the goldens below show them."
     },
     {
-      "el": "**Still bound**: the jobs, always-on automations, automations that name it, sandboxes, checkpoints, sign-ins and questions, each named and with the page that settles it. What was not read is said as not known.",
+      "el": "**Still bound**: the jobs, always-on automations, automations that name it, finished runs' workspaces with when each goes, checkpoints, sign-ins and questions, each named and with the page that settles it. What was not read is said as not known.",
       "kind": "readme",
       "status": "new",
       "panel": "p-whr-bound",
@@ -70,13 +70,16 @@
         "panels/host-retire.operator"
       ],
       "shows": [
+        "3 finished runs' workspaces are kept on it",
+        "When its workspaces go",
+        "The last of them:",
         "7 runs' checkpoints are kept on it",
         "claude-one",
         "Not known here"
       ]
     },
     {
-      "el": "**How it is now**: live, late, gone with what it left, or retired and when.",
+      "el": "**How it is now**: live, late, changing, gone with what it left, retired and when, or renamed and to what.",
       "kind": "readme",
       "status": "new",
       "panel": "p-whr-gone",
@@ -238,6 +241,47 @@
       "shows": [
         "Begun there and never ended",
         "npx pi-dispatch machine finish"
+      ]
+    },
+    {
+      "el": "host-retire-restarting.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-gone",
+      "source": "admin/src/console/panels/host-retire.mjs#retireGone",
+      "golden": [
+        "panels/host-retire-restarting.operator"
+      ],
+      "shows": [
+        "Its worker starts again under its new name."
+      ]
+    },
+    {
+      "el": "host-retire-half-way.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-gone",
+      "source": "admin/src/console/panels/host-retire.mjs#retireGone",
+      "golden": [
+        "panels/host-retire-half-way.operator"
+      ],
+      "shows": [
+        "did not finish",
+        "start its worker: it goes on where it was"
+      ]
+    },
+    {
+      "el": "host-retire-renamed.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-gone",
+      "source": "admin/src/console/panels/host-retire.mjs#retireGone",
+      "golden": [
+        "panels/host-retire-renamed.operator"
+      ],
+      "shows": [
+        "It has another name now",
+        "attic"
       ]
     },
     {

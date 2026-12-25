@@ -1,7 +1,7 @@
 {
   "card": "WorkUpgrade",
   "pr": 1361,
-  "words": "175747e27442b89ed8b3ac38fd4cf0a7d21ef990bc769384f3fe9f9f844f46ed",
+  "words": "632d56e1e4c798e91fa8bc896f630364e4ffad729744f2aa7dad83ec2e7a82ce",
   "elements": [
     {
       "el": "p-wup-order",
@@ -191,6 +191,34 @@
       "shows": [
         "The fleet goes to 5.9.0.",
         "Stop it"
+      ]
+    },
+    {
+      "el": "upgrade-silent.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-silent.operator"
+      ],
+      "shows": [
+        "does not report since",
+        "this stops by itself at"
+      ]
+    },
+    {
+      "el": "upgrade-put-back.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wup-order",
+      "source": "admin/src/console/panels/fleet-upgrade.mjs#upgradeOrder",
+      "golden": [
+        "panels/upgrade-put-back.operator"
+      ],
+      "shows": [
+        "is over",
+        "Put back: build3 to 4.3.1."
       ]
     },
     {
