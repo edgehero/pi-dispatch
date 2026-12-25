@@ -830,7 +830,7 @@ def knows_body():
     """What its jobs are told of their project, what they may propose for it, and whose health issues it repairs (#1316, #1317, #1328): a person's fields, each its own preview."""
     row = lambda name, small, control: f'<li class="setr"><span><b>{name}</b><small>{small}</small></span>{control}</li>'
     return ('<ul class="setl ae-set">' +
-            row("Told what the project knows", "run.knowledge: its standing answers, as data. A review, a follow-up&#39;s draft, a council and a job in a folder are never told", switch("Told what the project knows", True)) +
+            row("Told what the project knows", "run.knowledge: its standing answers, as data. A review, a follow-up&#39;s draft, a council and a task on a folder are never told", switch("Told what the project knows", True)) +
             row("May propose notes", "run.proposeNotes: up to 3 a run; nothing reads one until a person adopts it. It needs a job image that has the tool", switch("May propose notes", False)) +
             row("May propose a view", "run.proposeViews: one a run, drawn by the console; it shows nothing until a person adopts it", switch("May propose a view", False)) + "</ul>" +
             props([("Repairs health targets of", inp("web", "The project whose health targets&#39; issues it repairs") + '<small class="ae-why">run.healthRepair: recorded, and nothing is started yet. Its own label is what starts it. Only an issue&#39;s label can have one.</small>')]) + acts(btn("Preview", "", "eye")))

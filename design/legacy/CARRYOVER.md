@@ -334,17 +334,17 @@ No report found a gap on WorkNewTask.
 
 ### #1316: health targets
 
-- [ ] **Unknown measurements and probes.** WorkProject, WorkProjectSettings: `unknown` with its reason word (forge-unreadable, probe-timeout, probe-invalid, probe-unknown) and since when; the probe target (such as coverage); viewers see probe names, no paths. Source: #1316. Built: WorkProjectSettings (#1363). Left: WorkProject.
-- [ ] **Repair record and Home line.** WorkProject, WorkHome: the repair shadow record (last 10, how many matched), and a Home line when a target is off. Source: #1316.
-- [ ] **Targets as a form.** WorkProjectSettings, WorkHost: Change targets opens the four measures, max or min, the interval, issue mode with closeAfter, and declaring a probe script on a machine. Source: #1316, #1293. Built: WorkProjectSettings (#1363). Left: declaring a probe's script on a machine, with WorkHost.
-- [ ] **Repair opt-in.** WorkAutomationEdit: mark an automation as a target's repair (run.healthRepair). Source: #1316.
+- [x] **Unknown measurements and probes.** WorkProject, WorkProjectSettings: `unknown` with its reason word (forge-unreadable, probe-timeout, probe-invalid, probe-unknown) and since when; the probe target (such as coverage); viewers see probe names, no paths. Source: #1316. Built: a project's Settings and its Overview's Health (#1363).
+- [x] **Repair record and Home line.** WorkProject, WorkHome: the repair shadow record (last 10, how many matched), and a Home line when a target is off. Source: #1316. Built: a project's Overview, Health, and Home's line of health (#1363).
+- [x] **Targets as a form.** WorkProjectSettings, WorkHost: Change targets opens the four measures, max or min, the interval, issue mode with closeAfter, and declaring a probe script on a machine. Source: #1316, #1293. Built: WorkProjectSettings and a machine's page, Health probes (#1363).
+- [x] **Repair opt-in.** WorkAutomationEdit: mark an automation as a target's repair (run.healthRepair). Source: #1316. Built: an automation's Edit tab, What it knows and proposes (#1363).
 
 ### #1317: project knowledge
 
-- [ ] **Adoption details.** WorkKnowledge: when, by whom and from which run an answer was adopted; up to 4 file sources with sha; Adopt's preview (editable text, sources filled, `adopted.from` set to the run, Confirm) and its audit. Source: #1317.
-- [ ] **Knowledge line on a run.** WorkRun, WorkRunLive: a Knowledge line under What it loaded: answers given, left out as stale, did not fit. Source: #1317.
-- [ ] **Roles, opt-ins and notes.** WorkKnowledge, WorkAutomationEdit: counts only for viewers and agent tokens; `run.knowledge` and `run.proposeNotes` on the automation; the council's decision notes inside Knowledge; proposal expiry (30 days, 100 open). Source: #1317.
-- [ ] **Add an answer.** WorkKnowledge: the form behind Add an answer: the answer, its source files and its review age (reviewAfterDays). Source: #1317, #1293.
+- [x] **Adoption details.** WorkKnowledge: when, by whom and from which run an answer was adopted; up to 4 file sources with sha; Adopt's preview (editable text, sources filled, `adopted.from` set to the run, Confirm) and its audit. Source: #1317. Built: a project's Knowledge (#1317).
+- [x] **Knowledge line on a run.** WorkRun, WorkRunLive: a Knowledge line under What it loaded: answers given, left out as stale, did not fit. Source: #1317. Built: an ended run's What it loaded (#1317).
+- [x] **Roles, opt-ins and notes.** WorkKnowledge, WorkAutomationEdit: counts only for viewers and agent tokens; `run.knowledge` and `run.proposeNotes` on the automation; the council's decision notes inside Knowledge; proposal expiry (30 days, 100 open). Source: #1317. Built: a project's Knowledge and an automation's Edit tab (#1317).
+- [x] **Add an answer.** WorkKnowledge: the form behind Add an answer: the answer, its source files and its review age (reviewAfterDays). Source: #1317, #1293. Built: a project's Knowledge (#1317).
 
 ### #1318: portfolio manager
 
@@ -386,13 +386,13 @@ No report found a gap on WorkNewTask.
 
 - [x] **What applies, complete.** WorkAutomation: add rows for week and month windows, repository and folder caps, job counts per window, model dollar windows, the subscription allowance, `run.waitFor`, gates and questions, venue and egress, and the state with the first holding row marked. Source: #1325. Built: an automation's Overview, What applies (#1359).
 - [ ] **The ? popover.** WorkShell, WorkHome, WorkAutomation: the open popover (definition and docs link) is never drawn. Move paragraphs over 160 characters behind ? (WorkAutomation's chain note, WorkSkills, WorkOutcomes). Source: #1325. Built: the part itself, and WorkHome's, WorkRequests', WorkSkills' and an automation's page's (#1359). Left: WorkOutcomes with its own (#1308).
-- [ ] **Status slot everywhere.** WorkHome, WorkFleet, WorkAutomations, WorkProjects, WorkShell: the slot on Home's "pi is working on" rows, Fleet's In line rows (in place of reason icons), Automations rows, project cards and card heads. Source: #1325. Built: WorkShell's part and WorkHome's rows, and on today's pages Fleet's In line, held and failed jobs, the runs, the projects, a project's recent runs and the triggers lists and a project's What waits for you, and WorkAutomations' rows on the Automations list (#1359). Left, with the pages that draw their cards: WorkFleet's In line rows, whose card still draws the reason's icon where the slot goes (#1361); WorkRuns (#1360) and WorkProjects (#1363).
+- [ ] **Status slot everywhere.** WorkHome, WorkFleet, WorkAutomations, WorkProjects, WorkShell: the slot on Home's "pi is working on" rows, Fleet's In line rows (in place of reason icons), Automations rows, project cards and card heads. Source: #1325. Built: WorkShell's part and WorkHome's rows, and on today's pages Fleet's In line, held and failed jobs, the runs, the projects, a project's recent runs and the triggers lists and a project's What waits for you, and WorkAutomations' rows on the Automations list (#1359). Left, with the pages that draw their cards: WorkFleet's In line rows, whose card still draws the reason's icon where the slot goes (#1361); WorkRuns (#1360). Since #1363 WorkProjects' cards and WorkProject's heads have it, and the rows of a project's Views (#1328).
 
 ### #1328: project views
 
-- [ ] **Timeline and matrix.** WorkViews: a timeline and a matrix view drawn with the kit, and the status slot on view rows. Source: #1328.
-- [ ] **Default and authorship.** WorkViews: an agent-made mark on the author line, choosing another default, and "the default cannot be deleted". Source: #1328.
-- [ ] **Proposed views list.** WorkViews: one proposal is drawn. Draw the list, from `view_propose`, an agent token, a resident or a fleet-chat card. Source: #1328.
+- [x] **Timeline and matrix.** WorkViews: a timeline and a matrix view drawn with the kit, and the status slot on view rows. Source: #1328. Built: a project's Views (#1328).
+- [x] **Default and authorship.** WorkViews: an agent-made mark on the author line, choosing another default, and "the default cannot be deleted". Source: #1328. Built: a project's Views, Shape and All its views (#1328).
+- [x] **Proposed views list.** WorkViews: one proposal is drawn. Draw the list, from `view_propose`, an agent token, a resident or a fleet-chat card. Source: #1328. Built: a project's Views, two drawn and the others alone, and the Assistant's answer (#1328).
 - [ ] **Views from a repository.** WorkViews: views kept in a repository (.pi/views/) with the commit they came from; a resident's blocks drawn inside a frame saying they are its own words. Source: #1328, #1329.
 
 ### #1329: custom views
