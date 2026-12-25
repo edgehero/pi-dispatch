@@ -23504,6 +23504,7 @@ its container for a person's answer. The runner's half is `image/runner/src/ques
   8 hosts a source, a row nothing names dropped after 7 days; `knowledge:asks`, the console's asks, a minute; `knowledge:claim:<lane>`, 10 minutes, renewed
   while its sweep goes on;
   `knowledge:reads:<lane>`, a lane's reads of 24 hours. A lane is a forge's kind or one host's own folders. No path and no repository's name stands in `knowledge:looks`.
+  A machine that takes another name takes its rows along (`moveLooks`, AMENDED 2026-12-25, #1361); a retired machine's stay, so a change it found is not forgotten with it, and end by the rules above.
 - **`why`** (`KNOWLEDGE_UNREAD_WHY`): `no-credential`, `refused`, `not-found`, `redirected`, `no-answer`, `too-large`, `timeout`, `failed`, `no-commit`, `link`.
 - **Bounds**: each source once in 24 hours, 300 a lane, the longest not looked at first; a read that failed again after 6 hours by that host. Only sources of a project
   the answer names. The forge token goes to git on stdin and never on a command line.
@@ -25184,3 +25185,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1361, after the review of the whole) | **`INT-CONSOLE-STATE-API` AMENDED**: a waiting row, and a queue of `waiting.byQueue`, carries `goneHost`, a machine's name, where it is in that machine's own queue and a registry read whole does not name it; an agent's copy keeps it. A 400 of `/api/zero-touch` and `/api/outcomes` names `range`. The subscription status reader answers `missing` and `silent` beside `partial`. The stored payloads, keys and lifetimes are UNCHANGED. |
 | 2026-12-25 (#1363, one report of what was delivered) | **`INT-PROJECT-VIEW` AMENDED**: a view of `outcomes` reads the report of the Outcomes page itself, and an agent's copy of its rows has no task, repository or pull request, by `leftOut`. The spec, its fields and the stored views are UNCHANGED. |
 | 2026-12-25 (#1363, one meaning of paid) | **`INT-PROJECT-VIEW` AMENDED**: the figures of a view of `spend` are Spend's own sums of the same runs, with a run of unknown cost counted and a plan's use beside them. The spec and the stored views are UNCHANGED. Test: `admin/test/project-view-spend.test.mjs`. |
+| 2026-12-25 (#1363, a machine's name in what a project knows) | **`INT-PROJECT-KNOWLEDGE` AMENDED**: `knowledge:looks` follows a rename. The shape of a row, the other keys and their lifetimes are UNCHANGED. |

@@ -76,6 +76,23 @@ const RESERVE_SCRIPT = `local used=tonumber(redis.call("GET",KEYS[1]) or "0"); l
 const KEEP_SCRIPT = `local kept=0; for i=2,#ARGV,2 do if redis.call("HEXISTS",KEYS[1],ARGV[i])==1 or redis.call("HLEN",KEYS[1])<tonumber(ARGV[1]) then redis.call("HSET",KEYS[1],ARGV[i],ARGV[i+1]); kept=kept+1 end end; return kept`;
 const ASK_SCRIPT = `for i=3,#ARGV,2 do if redis.call("HEXISTS",KEYS[1],ARGV[i])==1 or redis.call("HLEN",KEYS[1])<tonumber(ARGV[1]) then redis.call("HSET",KEYS[1],ARGV[i],ARGV[i+1]) end end; redis.call("PEXPIRE",KEYS[1],ARGV[2]); return 1`;
 
+/** A host's rows under its new name, each in one step; one the new name wrote already stays. */
+const MOVE_SCRIPT = `local moved=0; for i=1,#ARGV,3 do if redis.call("HDEL",KEYS[1],ARGV[i])==1 and redis.call("HSETNX",KEYS[1],ARGV[i+1],ARGV[i+2])==1 then moved=moved+1 end end; return moved`;
+/**
+ * The machine `host` is called `to` from now on (issue #1361, machine-names.mjs): its looks are the new name's. Under the old name what its
+ * folder had then would count beside what the same folder has now, and hold an answer back for days after the file was put right.
+ */
+export async function moveLooks(redis, host, to) {
+	const args = Object.entries((await redis.hgetall(KNOWLEDGE_LOOKS_KEY)) ?? {}).flatMap(([field, text]) => {
+		const source = FIELD_RE.exec(field)?.[1];
+		const row = lookOf(text);
+		return source === undefined || row?.host !== host ? [] : [field, lookField(source, to), JSON.stringify({ ...JSON.parse(text), host: to })];
+	});
+	let moved = 0;
+	for (let i = 0; i < args.length; i += 1500) moved += Number(await redis.eval(MOVE_SCRIPT, 1, KNOWLEDGE_LOOKS_KEY, ...args.slice(i, i + 1500)));
+	return moved;
+}
+
 /** The kept looks and the asks, over one Valkey client. Every method throws where Valkey does: the caller says "not known". */
 export function makeKnowledgeLooks({ redis, now = Date.now }) {
 	return {
