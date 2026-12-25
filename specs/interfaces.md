@@ -21563,11 +21563,14 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
                 absent where the job's locks could not be read at all
     place       optional, on `lock-busy`: the job's place in that lock's line, 1 for the first, 1 to 10000
     giveUpAt    optional epoch ms, on `lock-busy`: when the job gives up waiting (`PI_LOCK_WAIT_MAX_MS` after it first
-                met the lock)
+                met the lock); on `login-signed-out`, and on a run held to a credit that only a person opens
+                (issues #1605 and #1606): when it ends at the earliest (`LOGIN_SIGN_IN_MAX_MS` of such waiting), absent for a recovery
     owner       optional, on `subscription-owner` (issue #1605): the machine that keeps the login the job was given, where it is
                 known (`DEFER_HOST_RE`)
     credit      optional, on `subscription-quota` (issue #1606): why the credit that comes with that plan does not pay for the
                 job now, a word of `DEFER_CREDIT_WHYS`; `none` where the login has none
+    payer       optional, on `subscription-quota` (issue #1606): `credit` where the run started on that credit and is held to it,
+                so that its plan having room again is not what ends the wait
     n           the writer's nonce, 16 hex characters; never returned by a reader
 ```
 

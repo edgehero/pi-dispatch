@@ -120,7 +120,7 @@ export const DEFER_WHYS = Object.freeze({
 });
 
 /** The hash's fields, in the order a reader's HMGET asks for them. `n` is the writer's own nonce, never shown. */
-export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "owner", "credit", "n"]);
+export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "owner", "credit", "payer", "n"]);
 
 /** `size-never-fits` on the only machine with the login chosen for the job (issue #1605): the record names it in `connection`. */
 export const DEFER_SIZE_LOGIN_SENTENCE = "Its size fits no slot on {host}, the only machine with the login it runs on";
@@ -141,6 +141,10 @@ export const DEFER_SIZE_LOGIN_SENTENCE = "Its size fits no slot on {host}, the o
  *     login chosen for the job where only this host keeps it (issue #1605): then no other host may take it (`DEFER_SIZE_LOGIN_SENTENCE`).
  *   - `credit`: on a `subscription-quota` wait, why the credit that comes with the plan does not help (`DEFER_CREDIT_WHYS`, issue #1606).
  *   - `owner`: the machine that keeps the login a job was given (issue #1605), for `subscription-owner`, where it is known.
+ *   - `payer`: `credit` where the run started on that credit and is held to it (issue #1606), so its plan having room again is not what
+ *     ends the wait. Absent for every other job.
+ *   - `giveUpAt`: also on `login-signed-out`, and on a run held to a credit that only a person opens, the day the job ends at the
+ *     earliest (`LOGIN_SIGN_IN_MAX_MS` of such waiting). Absent for a recovery, which its own deadline bounds.
  *   - `streak`: how many wait checks in a row answered in a way the worker cannot read, for `wait-unclear`.
  *   - `dispatcher`: the dispatcher's id, for `dispatcher-paused`.
  *   - `strategy`: how the job's model is chosen (`DEFER_MODEL_STRATEGIES`): a fixed model, a role's candidate, a fallback
@@ -165,7 +169,7 @@ export const DEFER_SIZE_LOGIN_SENTENCE = "Its size fits no slot on {host}, the o
  *   - `place`: the job's place in the lock's line, 1 for the first;
  *   - `giveUpAt`: the instant it gives up waiting (`PI_LOCK_WAIT_MAX_MS` after it first met the lock).
  */
-export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "owner", "credit"]);
+export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "owner", "credit", "payer"]);
 
 /**
  * Why a full plan's job does not go on with the credit that comes with the plan (issue #1606), each word with what a page says of it. The
@@ -326,6 +330,7 @@ const FIELD_RULES = Object.freeze({
 	connection: (v) => textOf(v, DEFER_CONNECTION_RE),
 	owner: (v) => textOf(v, DEFER_HOST_RE),
 	credit: (v) => (typeof v === "string" && Object.hasOwn(DEFER_CREDIT_WHYS, v) ? v : null),
+	payer: (v) => (v === "credit" ? v : null),
 	streak: (v) => intIn(v, 1, 1000),
 	dispatcher: (v) => textOf(v, DEFER_DISPATCHER_RE),
 	strategy: (v) => (typeof v === "string" && DEFER_MODEL_STRATEGIES.includes(v) ? v : null),

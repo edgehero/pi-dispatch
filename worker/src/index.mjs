@@ -7,7 +7,7 @@ import { heldLogin, loginsAtPickup, payerOf, pinLogins, withLogins } from "./job
 import { creditNeedsPerson, creditRefusalOf } from "./plan-credit.mjs";
 import { storedBilling } from "./billing-class.mjs";
 import { nextOnes, recordedLoginsOf, wholeLogins } from "./login-source.mjs";
-import { LOGIN_SIGNED_OUT_WAIT, SubscriptionWait, signInHold } from "./subscription-wait.mjs";
+import { LOGIN_SIGNED_OUT_WAIT, LOGIN_SIGN_IN_MAX_MS, SubscriptionWait, signInHold } from "./subscription-wait.mjs";
 import { hasNoTools, limitMayRepeatTools, noToolRan } from "./subscription-limit.mjs";
 import { SUBSCRIPTION_USAGE_RECHECK_MS, SUBSCRIPTION_USAGE_WAIT, passingUsageAnswer, passingUsageError, usageHold, usageRead } from "./subscription-usage-wait.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
@@ -1833,6 +1833,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			const ended = await signInExpired(waiting.connection ?? null);
 			return ended === null ? null : Object.assign(new UnrecoverableError(`the included credit of ${waiting.connection ?? "its login"} stayed closed for seven days, which this run is held to`), { reason: PLAN_CREDIT_CLOSED, provider: ended.provider, model: ended.model, budgetReserved: false });
 		};
+		/** What such a wait's record says of its end, for a page: when it gives up, and that the run is held to its credit. Asked after the two above, which count. */
+		const waitEnds = () => (job.data?.recoveryOf || !Number.isSafeInteger(job.data?.loginSignInHeldMs) ? {} : { giveUpAt: now() + LOGIN_SIGN_IN_MAX_MS - job.data.loginSignInHeldMs });
+		const heldToCredit = (waiting) => (typeof waiting.credit !== "string" || !Object.values(loginSource?.payers ?? {}).includes("credit") ? {} : { payer: "credit", ...(creditNeedsPerson(waiting) ? waitEnds() : {}) });
 		/**
 		 * What the next look will say of the credit of a plan that was found full at the job's start, null where the job is held to what it
 		 * started on: `ok` where it would start on it, else `credit` says why not. The start itself was asked as a job on the plan.
@@ -2118,7 +2121,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			selectionWait = waitForFirst(selectionWait, loginFrees, now(), { own: Boolean(loginSource?.moved) });
 			// Issue #1298: a selection walk names every candidate it looked at; a subscription check on one model names that one.
 			const named = selectionWait.wait === "login-choice" ? {} : selectionWait.models ? { strategy: selectionWait.strategy, models: selectionWait.models } : modelWaitOf(selectedEffective ?? job.data, selectionWait.wait, selectionWait.resetAt ?? selectionWait.status?.until, chosenModel);
-			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt, connection: selectionWait.connection, credit: selectionWait.credit, ...(selectionWait.owner ? { owner: selectionWait.owner } : {}), ...named });
+			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt, connection: selectionWait.connection, credit: selectionWait.credit, ...(selectionWait.owner ? { owner: selectionWait.owner } : {}), ...(selectionWait.wait === LOGIN_SIGNED_OUT_WAIT ? waitEnds() : heldToCredit(selectionWait)), ...named });
 		}
 
 		// THE MODEL ENDPOINT GATE (issue #503, INT-MODEL-ENDPOINTS-FILE-CONTRACT). A declared local model server
@@ -3378,14 +3381,14 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					const free = reconsider || (loginSource !== null && !creditGone && (await deps?.nextLogins?.stands(job, loginSource, error.connection)));
 					const look = free || loginSource === null || creditGone ? null : await nextCreditLook(error);
 					const until = free || look?.ok === true ? now() + 1_000 : Math.min(error.until, look?.credit !== undefined && Number.isSafeInteger(look.until) ? look.until : error.until);
-					await deferTo(job, token, until, "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection, credit: look?.credit ?? error.credit, ...named });
+					await deferTo(job, token, until, "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection, credit: look?.credit ?? error.credit, ...heldToCredit(error), ...named });
 				}
 				if (error.wait === "subscription-owner") await deferTo(job, token, error.until, "subscription-owner", { project, ...named });
 				// Issue #1605: a retest this attempt claimed goes back, since the plan was never asked: kept, it held the job for hours
 				// after the sign-in it waited for.
 				if (error.wait === LOGIN_SIGNED_OUT_WAIT) {
 					await releaseUnstartedTrial();
-					await deferTo(job, token, error.until, "login-signed-out", { project, connection: error.connection, ...named });
+					await deferTo(job, token, error.until, "login-signed-out", { project, connection: error.connection, ...waitEnds(), ...named });
 				}
 				// Issue #1008: a reading prepare took just now put the account at or above the quota reserve. Never a
 				// reselection: the reserve is not exhaustion, and a committed draw waits on it.
@@ -3442,7 +3445,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				await deferTo(job, token, now() + NEVER_FITS_RECHECK_MS, "private-endpoint-host", { project, ...(typeof error.endpoint === "string" ? { endpoint: error.endpoint } : {}) });
 			}
 			// Issue #1605: signed out in the last moment before its container (`LoginSignedOutHold`): the wait its pickup would have found.
-			if (error?.signedOutHold === true) await deferTo(job, token, now() + NEVER_FITS_RECHECK_MS, "login-signed-out", { project, connection: error.connection, ...modelWaitOf(selectedEffective ?? job.data, LOGIN_SIGNED_OUT_WAIT, null, chosenModel) });
+			if (error?.signedOutHold === true) await deferTo(job, token, now() + NEVER_FITS_RECHECK_MS, "login-signed-out", { project, connection: error.connection, ...waitEnds(), ...modelWaitOf(selectedEffective ?? job.data, LOGIN_SIGNED_OUT_WAIT, null, chosenModel) });
 			// Issue #1605: the run it goes on with was on another login (`LoginsMovedHold`): written down, so the next pickup starts on it.
 			if (error?.loginsMovedHold === true) await deferTo(job, token, now() + (error.unread ? NEVER_FITS_RECHECK_MS : 1_000), "login-choice", { project });
 			// Issue #1264: another host is signed in to an MCP server this job names (`McpSignInHold`): handed back for it, like a bundle's.

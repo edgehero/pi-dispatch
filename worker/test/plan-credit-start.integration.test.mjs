@@ -162,8 +162,9 @@ it("a run held to a credit that only a person opens ends after seven days of loo
 		for (let look = 0; look < 1_200; look++) {
 			out = await w.start({ container: ranFor(1), attemptsMade: 1, data });
 			if (out.end?.name !== "DelayedError") break;
-			assert.equal(out.deferred.credit, why, name);
+			assert.deepEqual([out.deferred.credit, out.deferred.payer], [why, "credit"], name);
 			({ data } = out.job);
+			assert.equal(Number(out.deferred.giveUpAt), w.clock.at + DAYS - data.loginSignInHeldMs, `${name}: the day it ends`);
 			// The first few looks as they come, so the count is seen to grow, and then almost to the end.
 			if (look === 2) { assert.equal(data.loginSignInHeldMs, 20 * 60_000, name); data = { ...data, loginSignInHeldMs: DAYS - 35 * 60_000 }; waited = 0; }
 			w.clock.at += 10 * 60_000;

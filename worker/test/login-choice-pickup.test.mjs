@@ -325,10 +325,13 @@ test("nobody signs in for seven days: the job ends at no cost, names the login, 
 	check.runtime.validate = async (snapshots) => { await check.auth.logout("chatgpt-a"); return validate(snapshots); };
 	const anew = await check.pickup("openai", { data: { ...almost, loginSignInHeldMs: 7 * day - 60_000 } });
 	assert.deepEqual([anew.end.name, anew.deferred.why, count(anew)], ["DelayedError", "login-signed-out", [0, NOW]]);
+	// The wait's record says the day it ends, for a page; a recovery's, which has a deadline of its own, says none.
+	assert.equal(Number(anew.deferred.giveUpAt), NOW + 7 * day); assert.equal(anew.deferred.payer, undefined);
 	// A recovery goes on waiting.
 	const recovery = await host();
 	await recovery.auth.logout("chatgpt-a");
-	assert.equal((await recovery.pickup("openai", { data: { ...almost, loginSignInHeldMs: 9 * day, recoveryOf: "gh-0" } })).deferred.why, "login-signed-out");
+	const own = (await recovery.pickup("openai", { data: { ...almost, loginSignInHeldMs: 9 * day, recoveryOf: "gh-0" } })).deferred;
+	assert.deepEqual([own.why, own.giveUpAt], ["login-signed-out", undefined]);
 });
 
 test("a size that never fits the only machine with the job's login says both, and not where another has it or nobody can tell", async () => {
@@ -356,7 +359,7 @@ test("a login that is signed out holds its job at no cost, the default too, and 
 	for (const [provider, first] of TWO) {
 		const w = await host();
 		await w.auth.logout(first);
-		for (let i = 0; i < 3; i++) { const out = await w.pickup(provider); signedOut(out, first); assert.equal(out.moved.at(-1), w.clock.at + 60_000); w.clock.at += 24 * 3_600_000; }
+		for (let i = 0; i < 3; i++) { const out = await w.pickup(provider); signedOut(out, first); assert.equal(out.moved.at(-1), w.clock.at + 60_000); assert.ok(Number(out.deferred.giveUpAt) > w.clock.at, "with the day it ends"); w.clock.at += 24 * 3_600_000; }
 		assert.equal(await w.pinned(), null, "it is held to nothing by waiting");
 		await w.auth.login(first);
 		assert.deepEqual((await w.pickup(provider)).logins, [[first]]);
@@ -364,11 +367,11 @@ test("a login that is signed out holds its job at no cost, the default too, and 
 	// Found just before the start: at the token, and once the token was there, after the reservation.
 	const w = await host();
 	const late = await w.pickup("openai", { deps: { imagePreflight: async () => { await w.auth.logout("chatgpt-a"); return { ok: true, capabilities: ["exitAuth", "modelPolicy", "subscriptionAuth"] }; } } });
-	signedOut(late, "chatgpt-a");
+	signedOut(late, "chatgpt-a"); assert.ok(Number(late.deferred.giveUpAt) > w.clock.at);
 	await w.auth.login("chatgpt-a");
 	const validate = w.runtime.validate;
 	w.runtime.validate = async (snapshots) => { await w.auth.logout("chatgpt-a"); return validate(snapshots); };
-	const last = await w.pickup("openai");
+	const last = await w.pickup("openai"); assert.ok(Number(last.deferred.giveUpAt) > w.clock.at);
 	assert.deepEqual([last.end.name, last.handed.length, last.job.attemptsMade, last.deferred.why, last.deferred.connection], ["DelayedError", 0, 0, "login-signed-out", "chatgpt-a"], JSON.stringify([last.end, last.logs]));
 	assert.deepEqual(last.logs.filter(([event]) => event === "budget_released").length, last.logs.filter(([event]) => event === "budget_reserved").length);
 	w.runtime.validate = validate;
@@ -381,7 +384,8 @@ test("a login that is signed out holds its job at no cost, the default too, and 
 		const real = trial[of][name];
 		let claimed = null;
 		trial[of][name] = async (...args) => { claimed = await trial.trialOf("chatgpt-a"); await trial.auth.logout("chatgpt-a"); return real(...args); };
-		assert.equal((await trial.pickup("openai")).deferred.why, "login-signed-out");
+		const held = (await trial.pickup("openai")).deferred;
+		assert.equal(held.why, "login-signed-out"); assert.ok(Number(held.giveUpAt) > trial.clock.at, `${name}: with the day it ends`);
 		assert.notEqual(claimed?.usedBy ?? null, null, "it was claimed");
 		assert.equal(await trial.trialOf("chatgpt-a"), null, name);
 		trial[of][name] = real;
