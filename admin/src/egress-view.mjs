@@ -46,7 +46,7 @@ export function recordedOf(hosts) {
 export function refusedCountsOf(got, hosts = null) {
   const recorded = recordedOf(hosts);
   if (got === null || typeof got !== "object" || got.unreachable === true || !Array.isArray(got.rows)) return { read: "unreadable", recorded, requests: null, hosts: null, suggested: null };
-  return { read: "whole", recorded, requests: count(got.total) + count(got.untied), hosts: new Set(got.rows.map((row) => row.host)).size, suggested: refusalSuggestions(got.rows).length };
+  return { read: "whole", recorded, requests: count(got.total) + count(got.untied), hosts: new Set(got.rows.map((row) => row.host)).size, suggested: new Set(refusalSuggestions(got.rows).map((row) => row.host)).size };
 }
 
 /** Which of the two counts is only a floor: past a day's 500 hosts requests are counted without their names, and the ones of no single run have none. */

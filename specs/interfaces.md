@@ -19561,7 +19561,7 @@ reason, question text or path is in either. Acceptance: `admin/test/console-serv
 **What the egress proxies refused (AMENDED 2026-12-23, #1416).** The state gains `refusedHosts`,
 `{ read, recorded, requests, hosts, suggested }`: `whole` or `unreadable` (then three nulls); whether the proxies record now, `all`, `some`,
 `none`, `off` or `unknown`, from the machines' `egressLists`; the requests counted in the last seven days (one run once a minute for one host), the different hosts listed,
-and how many are proposed. The same for every role and rebuilt field by field, so no host is ever in it. An agent's
+and how many of them are proposed, each once. The same for every role and rebuilt field by field, so no host is ever in it. An agent's
 copy of a project and an automation carries `egress` as `{ allow, block }` and `{ allow }`, each a count.
 
 **A trigger's follow-ups, for an agent (AMENDED 2026-12-14, #1309).** An agent's copy of a trigger holds its `followUp` whole, rebuilt

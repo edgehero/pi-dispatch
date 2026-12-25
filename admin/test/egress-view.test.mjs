@@ -24,6 +24,8 @@ test("an operator reads hosts with an Allow each; every other role reads four nu
     assert.deepEqual(got, { counts }, String(role));
     assert.doesNotMatch(JSON.stringify(got), /example/);
   }
+  const twice = { ...GOT, rows: [row("pkg.example.com"), row("pkg.example.com", { project: "api" })] };
+  assert.equal(refusedFor("viewer", twice, { entries: ENTRIES }).counts.suggested, 1, "one host two automations were refused at is one host");
   const op = refusedFor("operator", GOT, { entries: ENTRIES });
   assert.deepEqual(op.counts, counts);
   assert.equal(op.rows.length, 3);
