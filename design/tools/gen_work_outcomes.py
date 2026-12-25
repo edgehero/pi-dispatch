@@ -23,7 +23,7 @@ def outcomes_page():
         state_tile("fix", "4 runs were not followed", "Since 5 Dec 09:12. What they did is not known, so each count is at least (&ge;) what it says, and none is said to be zero.", ""),
         state_tile("fix", "Could not be read", "Valkey did not answer. No number is drawn, nor a zero.", ""),
         state_tile(None, "Not followed yet", "A worker of this release starts it by itself, for the runs that end from then on.", ""),
-        state_tile(None, "Switched off here", "This machine follows nothing (PI_OUTCOMES=0), and no other did. An operator turns it on here.", btn("Preview the change", "", "edit")),
+        state_tile(None, "Switched off here", "This machine follows nothing, and no other did. An operator turns it on here.", btn("Preview the change", "", "edit")),
         state_tile(None, "Nothing in these days", "No run on GitHub or Forgejo ended in this window.", "")), id_="p-wo-states")
     cols = [("Project", 0), ("Pull requests", 1), ("Merged", 1), ("Merge share", 1), ("First pass", 1), ("Time to merge", 1), ("Paid, each merged", 1), ("No change", 1)]
     row = lambda name, prs, mg, sh, of, fp, fpo, t, c, no: [name, prs, mg, small(sh, of) if of else "", small(fp, fpo) if fpo else "", t, c, no]
