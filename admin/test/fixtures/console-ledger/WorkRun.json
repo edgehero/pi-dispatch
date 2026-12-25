@@ -1,7 +1,7 @@
 {
   "card": "WorkRun",
   "pr": 1360,
-  "words": "5e07435b2ed00c2d374a401ec955bdf98a0cefc19242332cafd986ad234d36d5",
+  "words": "44d5157837fed07276f741b2512d87c00245c9cd715e69626e41b8abee531fee",
   "elements": [
     {"el":"p-wr-outcome","kind":"panel","status":"new","source":"admin/src/console/panels/run-ended.mjs#runEndedOutcome","golden":["panels/run-ended.operator","panels/run-ended.viewer","panels/run-ended-failed.operator"],"shows":"<h2>Outcome</h2>","reason":"under it the workspace, the merge gate and Actions of the run page stand, which the card does not draw"},
     {"el":"p-wr-review","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runReview","golden":["panels/run-review.operator"],"shows":["The review","by a second agent, after the checks passed","approved, at the head 3f2a1c9","once the 9 checks had passed","$0.09","of its $0.30","What it found · 2","<code>sort-not-stable</code>","One review serves this and the automation&#39;s"],"reason":"built on today's run page between Outcome and This work, as the card orders them, in its frame (`card__head`) with the card's facts, list, states and line inside (`wf-props`, `fnd`, `stts`, `wf-sys__l`); its run is a link to the review's own page and merge grant one to its Merging tab; the card's words that the grant is in shadow are not said, since the grant's mode is on that tab"},
@@ -62,6 +62,6 @@
     {"el":"A run whose automation has No limit: turns with no \"of\", the deployment's cap where it is set, and what can still stop it","kind":"readme","status":"new","panel":"p-wr-nolimit","source":"admin/src/console/panels/run-ended.mjs#runNoLimit","golden":["panels/run-no-limit.operator"],"shows":"What can still stop it"},
     {"el":"A review's verdict and findings (#1310), which the job image has to declare","kind":"provides","status":"new","source":"admin/src/work-view.mjs#workVerdicts","holds":"count","reason":"the verdict's word and how many on the work record for every role; its keys and lines from the item's findings key, an operator's read alone (`makeWorkService` `findingsOf`); the job image's `reviewFindings`"},
     {"el":"Sort exports by date, web#516, attempt gh-4c2e, #523, gh-77d0, the review gh-9c15 and what it found, web#521's findings, sam, the turns, the costs and times","kind":"sample","status":"illustrative","reason":"sample data; the panel golden draws the same task from a sample record"},
-    {"el":"gh-4c2e on Claude Max, drawn from strong (43%); gh-77d0 $0.18 on OpenRouter","kind":"sample","status":"illustrative","reason":"sample data for #1457's lines"}
+    {"el":"gh-4c2e on Claude Max, drawn from its pool (43%); gh-77d0 $0.18 on OpenRouter","kind":"sample","status":"illustrative","reason":"sample data for #1457's lines"}
   ]
 }

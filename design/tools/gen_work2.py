@@ -332,7 +332,7 @@ def run_page():
                  '</ul><ul class="plain wf-sys__l"><li>1 not kept: larger than one file may be</li></ul><p class="wf-sys__l">Kept until 8 Jan 14:20.</p>', sub="3", id_="p-artifacts")
     side = f"""<aside class="wf-card wf-side2" id="p-wr-props" data-panel aria-label="About this attempt">
   {props([("Task", ptag("web") + " web#516"), ("Attempt", "1 of 1 · " + code("gh-4c2e")), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'),
-          ("Took", "18m · 52m ago"), ("Turns", "23 of 60"), ("Model", "claude-sonnet-5-5 on Claude Max, drawn from strong (43%)"), ("Used", "2% of the plan&#39;s 5 hours; $0.71 at list price, of its $20.00 allowance"), ("Follow-ups", "none needed: checks passed")])}
+          ("Took", "18m · 52m ago"), ("Turns", "23 of 60"), ("Model", "claude-sonnet-5-5 on Claude Max, drawn from its pool (43%)"), ("Used", "2% of the plan&#39;s 5 hours; $0.71 at list price, of its $20.00 allowance"), ("Follow-ups", "none needed: checks passed")])}
   {fold("Tokens and dollars", props([("Calls", "31"), ("Tokens", "61,204: 52,110 in, 9,094 out"), ("Cache", "48,300 read, 6,210 written"), ("Credential", "a subscription connection"), ("Token split", "58,900 this run, 2,304 subprocesses"),
                                     ("Job cap", "none; a capped run has its bar here"), ("Settled", "no dollar hold was reserved")]), sub="61,204 tokens, $0.71 at list price")}
   {fold("Limits it ran under", props([("Turns", "23 of 60; warning at 70% not queued"), ("Dollars", "no cap of its own"), ("Time", "idle 15 min, stall 10 min, no ceiling"), ("Kept by", "stopped only when idle, stalled or at the ceiling"), ("Last step", "53m ago"), ("Last activity", "52m ago")]), sub="turns, dollars, time")}

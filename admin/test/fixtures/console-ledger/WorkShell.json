@@ -7,7 +7,7 @@
     {"el":"p-wsh-person","kind":"panel","status":"illustrative","reason":"the card's demo of the person menu, a read-only console and a viewer; the console draws each in its frame, as the elements below say"},
     {"el":"p-wsh-actions","kind":"panel","status":"illustrative","reason":"the card's demo of the kit's actions, which every page already draws (the Actions ledger)"},
     {"el":"p-wsh-filters","kind":"panel","status":"illustrative","reason":"the card's demo of the filter row; the kit has it (bundle.css's `.wf-tools__f`) and the runs page draws it when Runs is redrawn in the one layout"},
-    {"el":"p-wsh-facts","kind":"panel","status":"illustrative","reason":"a task's facts, steps and folds, which the board's side panel draws (the WorkBoard ledger); the card's Model fact (gpt-6.2-sol on ChatGPT Pro, drawn from strong) is #1457's"},
+    {"el":"p-wsh-facts","kind":"panel","status":"illustrative","reason":"a task's facts, steps and folds, which the board's side panel draws (the WorkBoard ledger); the card's Model fact (gpt-6.2-sol on ChatGPT Pro, drawn from its pool) is #1457's"},
     {"el":"p-wsh-marks","kind":"panel","status":"illustrative","reason":"the card's demo of the marks; the kit draws them (`ui.mark`, #1325) and the element below says where"},
     {"el":"p-wsh-help","kind":"panel","status":"illustrative","reason":"the card's demo of the ? open and shut, with its rules; the kit draws it (`ui.tip`, #1325) and the element below says where"},
     {"el":"p-wsh-lanes","kind":"panel","status":"illustrative","reason":"the six lanes, which the board draws (the WorkBoard ledger)"},

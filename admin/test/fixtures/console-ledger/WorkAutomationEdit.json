@@ -1,7 +1,7 @@
 {
   "card": "WorkAutomationEdit",
   "pr": 1359,
-  "words": "346195a4af42347f73c66f45ced50d10282fc17d4106cb2280a0f31afc66acbc",
+  "words": "a0e2cd8be7c9abe956635d412b0d02afd4f51277ce592b6f7ef4e50fbbfd4271",
   "elements": [
     {"el":"p-wae-sentence","kind":"panel","status":"new","source":"admin/src/console/panels/automation-edit.mjs#newSentence","golden":["panels/automation-new.operator"],"shows":["In a sentence","Fill the fields"],"reason":"Fill the fields hands the sentence to the Assistant beside the page (`data-chat-say`), which answers with the fields it read and a card; that card writes nothing and opens this page with them filled in (`?draft=`, panels/automation-new-draft), a draft the person reads, changes, previews and saves here (decision 2). The card's line of what it filled and what it cost is the Assistant's own reply beside the page"},
     {"el":"p-wae-sentence-off","kind":"panel","status":"new","source":"admin/src/console/panels/automation-edit.mjs#newSentenceOff","golden":["panels/automation-new-no-assistant.operator"],"shows":["In a sentence, with no Assistant","Set up the Assistant"]},

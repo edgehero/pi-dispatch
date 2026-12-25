@@ -166,7 +166,7 @@ def hostsettings_page():
     services = wcard("Services", wt([("Service", False), ("State", False), ("", False)], [
         ["Worker", "running 5.6.1", btn("Restart", "", "rerun")], ["Receiver", "running", btn("Restart", "ghost", "rerun")],
         ["Doctor", "2m ago", btn("Run doctor", "ghost", "doctor")], ["Leftover containers", "1, from a job that ended", btn("Remove", "ghost", "cancel")],
-        ["Metrics file", "not there yet", ""]]) +
+        ["Metrics file", "a file for your own monitoring", '<span class="formrow"><span class="wf-box wf-box--sm">every 5 minutes</span>' + btn("Turn it on", "ghost", "clock") + btn("Turn it off", "ghost", "cancel") + "</span>"]]) +
         acts(btn("Read the worker&#39;s log", "ghost", "runs")) + fold("The worker&#39;s log", '<pre class="as-pre">14:02:11 egress proxy: no answer on 127.0.0.1:3128\n14:02:12 billing#260 refused: egress-proxy-down</pre>' + note("Its last 100 lines, asked by ops. This console forgets them after 10 minutes."), open_=True, sub="read 1m ago") +
         fold("Restart another way", '<div class="wf-cols--even wf-cols">' + field("When", "Once its jobs finish") + field("Wait at most, in minutes", "30", "1 to 240. Past it the worker restarts anyway. Not used where it restarts now.") + "</div>" + save("Preview the restart")) +
         fold("Another release of pi-dispatch", field("Release", "5.9.0", "One exact version, such as 5.9.0.") + save("Preview the upgrade"), sub="5.9.0 is newer"), id_="p-whs-services")

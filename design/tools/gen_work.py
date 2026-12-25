@@ -198,7 +198,7 @@ POOL_CAPS = {"strong": ("$2.00", "$20.00"), "light": ("$1.00", "$10.00")}  # max
 def pool_bounds(pool="strong"):
     """What bounds a run that has not drawn its model yet: one line, both kinds."""
     cap, allow = POOL_CAPS[pool]
-    return f"its model is drawn from {pool} when it starts: on OpenRouter up to {cap}; on a plan, no dollars, up to {allow} at list price"
+    return f"its model is drawn from its pool when it starts: on OpenRouter up to {cap}; on a plan, no dollars, up to {allow} at list price"
 
 
 def pool_shares(pool="strong"):
@@ -817,7 +817,7 @@ def task_panel():
   <h2 class="wf-panel__t">Date format for exports</h2>
   <p class="wf-now tone-running">{sm("running")}<span><b>Change the code</b> · step 3 of 5 · 14m</span></p>
   {props([("Status", badge("running", "Working")), ("Project", ptag("web") + " acme/web"), ("Who", pi_avatar("sm") + " pi, flow fix"),
-          ("Started by", '<a class="link" href="#">Fix frontend issues</a>'), ("Model", "gpt-6.2-sol on ChatGPT Pro, drawn from strong"), ("Limit", "no dollars on a plan; up to $20.00 at list price, said when the run ends"), ("On the roadmap", "Now, in web")])}
+          ("Started by", '<a class="link" href="#">Fix frontend issues</a>'), ("Model", "gpt-6.2-sol on ChatGPT Pro, drawn from its pool"), ("Limit", "no dollars on a plan; up to $20.00 at list price, said when the run ends"), ("On the roadmap", "Now, in web")])}
   <h3 class="wf-h3">What pi is doing</h3>
   <p class="wf-hint">The steps web&#39;s frontend-fix skill declares in its SKILL.md, at 9c1e2f4 (#1355). pi says which one it is on. Another repository&#39;s skill declares its own.</p>
   {steps}
@@ -1118,7 +1118,7 @@ SUGGEST = [
      "Zero touch", "Try it on the 6 runs"),
     ("flag", "Let web&#39;s roadmap start its next items", "In shadow it would have started the 2 items you started by hand this week, in the same order.",
      "web roadmap, in shadow", "Turn it on"),
-    ("spend", "Draw OpenRouter less in strong", "Its OpenRouter draws merge 58% at $0.94 paid a change; its plan draws merge 79% and bill nothing. Weight 1 of 7, or only when the plans are full.",
+    ("spend", "Draw OpenRouter less for Fix frontend issues", "Its OpenRouter draws merge 58% at $0.94 paid a change; its plan draws merge 79% and bill nothing. Weight 1 of 7, or only when the plans are full.",
      "Models", "Compare"),
 ]
 
@@ -1287,7 +1287,7 @@ def home_page():
         ("Coming up", "references and their states; a plan as how many of its tasks are done, without its words or its date")]) +
         '<p class="wf-sys__l">The composer, pi suggests and every write are an operator&#39;s.</p>', id_="p-wh-viewer")
     clear = wcard("Needs you", state_tile("ready", "All clear", "No questions, failures or refusals in the last 24 hours."), sub="0, nothing needs you", id_="p-wh-clear")
-    waiting = waiting_panel("pi suggests", "#1314, #1268 and #1313", "Suggestions come from what runs keep asking, what you start by hand and what models cost. They show here once those land.", id_="p-wh-waiting")
+    waiting = waiting_panel("pi suggests", "#1314 and #1268", "Suggestions come from what runs keep asking, what you start by hand and what models cost. They show here once those land.", id_="p-wh-waiting")
     states = wcard("Home in every state", f"""<div class="stts">{"".join([
         state_tile("ready", "All clear", "The headline: All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m. Needs you says so, as drawn beside; every panel keeps its place."),
         state_tile(None, "As a viewer", "References, counts and states, panel by panel, as drawn beside."),
@@ -1309,7 +1309,7 @@ def home_page():
         state_tile("ready", "A council settled something", "Councils settled 2 requests in the last 24 hours, with nobody asked: api#118, api#120. One line under Needs you, which leads to Settled there; it is drawn only where a council decides."),
         state_tile(None, "Waits only a person can clear", "Used up, sign in again and a wait check unread join Needs you by age, each with the jobs that wait and Open (WorkNeedsYou)."),
         state_tile(None, "What should pi do next?", "The composer takes a sentence to New task, where a person writes the rest or lets pi draft it. Hidden to a viewer and on a read-only console."),
-        state_tile(None, "pi suggests", "Waits for #1314, #1268 and #1313, as drawn beside."),
+        state_tile(None, "pi suggests", "Waits for #1314 and #1268, as drawn beside."),
         state_tile("fix", "Last 7 days, in part", "A day since a run nobody followed has no bar and no 0: its merges are not known, and one seen is at least. Not read, not followed yet and switched off draw the spend alone and say why."),
         state_tile(None, "Kept pages", "Waits for #1271: until then Pinned has no Kept pages link."),
         state_tile(None, "Coming up&#39;s plan", "Waits for #1310: of the open plans (WorkGoal) the one with the nearest date: its words, its date, how many of its tasks are done, its slack from the roadmap&#39;s forecasts, and its first task that is not done. No open plan with a date, no line: one that closed before its date is no longer named."),
@@ -1731,11 +1731,11 @@ def newtask_page():
     draft = props([("Title", '<textarea class="wf-box wf-title" rows="1" aria-label="Title">Export button: show it is busy, and ignore a second click</textarea>'), ("Project", ptag("web") + " acme/web"),
                    ("Kept as", "an issue on GitHub, in acme/web"),
                    ("Picked up by", '<a class="link" href="#">Fix frontend issues</a>: label <code class="wf-mono">pi:frontend</code>, flow frontend-fix<p class="wf-hint">pi suggested this automation.</p>'),
-                   ("Model", "drawn from strong when it starts: " + pool_shares("strong")),
+                   ("Model", "drawn from its pool when it starts: " + pool_shares("strong")),
                    ("Limit", "on OpenRouter $5.00 a run, today has $9.96 left; on a plan, no dollars, up to $20.00 at list price")])
     text = field("Text", "src/export/ExportButton.tsx starts a new export on every click, so a double click makes two files. Show that an export runs, and take no click until it ends.", 4)
     done_when = field("Done when", "The button shows a spinner while an export runs.\nA second click does nothing until the export ends.\nA test covers both.", 3)
-    options = (props([("Model", box("strong, a pool") + ' <span class="muted">or one model</span>'), ("Turns at most", box("60") + ' <label class="wf-check"><input type="checkbox"> No limit (#1456)</label>'), ("Skill", box("frontend-fix")), ("Image", box(code("pi-job 5.6.1")))]) +
+    options = (props([("Model", box("its pool") + ' <span class="muted">or one model</span>'), ("Turns at most", box("60") + ' <label class="wf-check"><input type="checkbox"> No limit (#1456)</label>'), ("Skill", box("frontend-fix")), ("Image", box(code("pi-job 5.6.1")))]) +
                '<p class="wf-hint">The automation&#39;s own, unless you change one for this task alone. A model needs a known price, and an image its pinned name.</p>'
                '<p class="wf-hint">No limit lifts this task&#39;s own turn limit and no other: its dollar limit, the idle limit and Stop still stop it.</p>')
     steps = [("issue", "pi-dispatch opens <b>web#530</b> on acme/web, with the label pi:frontend."),
@@ -2396,7 +2396,7 @@ README = {
 
 **What a viewer sees.** References, counts and states, panel by panel (`p-wh-viewer`): each Needs you item's kind, project, reference, priority, wait and how the council decided; each task's reference, step, time and limit; each pin with its frame or image and Open; Always on with each state and count; roadmap references and their states. Titles, a request's or a page's words, a plan's words and date, agent writes, the composer, pi suggests and every write are an operator's.
 
-**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: pi suggests waits for #1314, #1268 and #1313, the Kept pages link for #1271 and a plan's line for #1310 (`p-wh-waiting`, `p-wh-states`).
+**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: pi suggests waits for #1314 and #1268, the Kept pages link for #1271 and a plan's line for #1310 (`p-wh-waiting`, `p-wh-states`).
 
 **All clear.** The headline says what still waits ("All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m."), Needs you says No questions, failures or refusals in the last 24 hours, and every panel keeps its place (`p-wh-clear`).
 

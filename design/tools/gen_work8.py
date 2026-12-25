@@ -132,13 +132,13 @@ def merging_page():
     floor = wcard("The floor", props([("pi-dispatch&#39;s own", "lockfiles, CI workflows, .pi/, package manifests"), ("This deployment&#39;s", code("auth/**") + " " + code("infra/**") + " " + code("migrations/**") + " <small class='muted'>3 of 64</small>")]) +
                 acts(btn("Add to the floor", "", "plus")) + note("Every grant leaves these to a person. The floor only adds: no class takes a path off it, and adding one never resets a record."), id_="p-wmg-floor")
     review = wcard("The reviewer", props([("Skill", "review, from the default branch&#39;s .pi/, so a pull request cannot edit its own judge"), ("Cap", "$0.30 a review"),
-                                         ("Runs on", "the automation&#39;s own model or pool, here strong, with no packages"),
+                                         ("Runs on", "the automation&#39;s own model or pool, with no packages"),
                                          ("It answers", "approve, reject, or person: worth a person&#39;s eye, with a reason")]) +
                  note("A person verdict leaves the pull request as review-person; its reason shows to operators only, escaped. Approve stays one condition among the others."), id_="p-wmg-review")
     dec = wcard("Decisions", wt([("Pull request", False), ("Class", False), ("The gate", False), ("You", False), ("Counts", False)], [
         ['<a class="link" href="#">#523</a>', "normal, src/export/format.ts", "would merge, in shadow", "not merged yet", "once you decide"],
         ['<a class="link" href="#">#510</a>', "normal, src/export/csv.ts", "would merge, in shadow", "merged it: agreed", "yes"],
-        ['<a class="link" href="#">#519</a>', "low, docs/exports.md", "merged", "", "when #1308 lands"],
+        ['<a class="link" href="#">#519</a>', "low, docs/exports.md", "merged", "", "not yet (#1315)"],
         ['<a class="link" href="#">#517</a>', "person, src/billing/refund.ts", "left: class-person, no review bought", "", "no"],
         ['<a class="link" href="#">#515</a>', "normal", "left: review-person, &#34;changes the public CSV header&#34;", "", "no"],
         ['<a class="link" href="#">#508</a>', "normal", "would merge, in shadow", "closed it: disagreed", "yes"]]) +
@@ -158,7 +158,7 @@ def merging_page():
         state_tile(None, "Shadow only on this forge", "On GitLab and Azure DevOps classes run in shadow until their labs pass (#1250, #1253).", ""),
         state_tile("fix", "Stopped", "ops stopped all merging at 14:20. Every grant records, none merges.", btn("Resume merging", "", "play")),
         state_tile(None, "Record started again", "The classes changed on 9 Dec, so each class counts from 0. The floor never resets it.", ""),
-        state_tile("fix", "A merge went wrong", "Later, with #1308: #498, merged as low, was reverted. Back to shadow for low.", btn("Back to shadow", "ghost", "pause"))), id_="p-wmg-states")
+        state_tile("fix", "A merge went wrong", "Later, with #1315: #498, merged as low, was reverted. Back to shadow for low.", btn("Back to shadow", "ghost", "pause"))), id_="p-wmg-states")
     inner = (head("Fix frontend issues", f'When an issue gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request. Has run in {ptag("web")}',
                   end=onoff("Fix frontend issues")) +
              views(AUTO_TABS, "Merging", "Automation views") + classes +
@@ -178,7 +178,7 @@ README8 = {
                      "This release's own table of venues (`worker/src/backends.mjs`; `design/tools/venue_table.json` is it as the console reads it), and what each live machine's worker published when it started: the venues it allows, its default, its floor, and OpenShell's engine, modes and gateway.",
                      "What a venue promises is this release's, so it shows even when no machine can be read. `/fleet/venue?name=` opens the same page with that venue in full. `p-wvn-states` is the card's: the page draws each state in place, where it holds.", P61),
     "WorkMerging": rd("An automation's Merging tab: its risk classes from the changed paths, the floor, the reviewer, each class's record against the bar, the decisions, the grant as written, and who may switch what.",
-                      "- **Classes**: low, normal, person; the files in each, what the gate needs, mode, record against the bar (10 with 9 agreeing); Turn shadow off closed below the bar and saying how far; Back to shadow.\n- **The floor**: pi-dispatch's own and the deployment's mergeFloor; Add to the floor, add-only.\n- **The reviewer**: approve, reject or person with a reason, shown to operators only.\n- **Decisions**: each with its class, what the gate did, what you did, and whether it counts.\n- **The grant** as the form writes it; Change classes.\n- **Who may**: Turn shadow off a person; Back to shadow an agent token too, unless the project opts out; Stop all merging.\n- **Around a grant**: merging from before the bar, shadow-only forges, stopped, record started again, and later a merge that went wrong (#1308).",
+                      "- **Classes**: low, normal, person; the files in each, what the gate needs, mode, record against the bar (10 with 9 agreeing); Turn shadow off closed below the bar and saying how far; Back to shadow.\n- **The floor**: pi-dispatch's own and the deployment's mergeFloor; Add to the floor, add-only.\n- **The reviewer**: approve, reject or person with a reason, shown to operators only.\n- **Decisions**: each with its class, what the gate did, what you did, and whether it counts.\n- **The grant** as the form writes it; Change classes.\n- **Who may**: Turn shadow off a person; Back to shadow an agent token too, unless the project opts out; Stop all merging.\n- **Around a grant**: merging from before the bar, shadow-only forges, stopped, record started again, and later a merge that went wrong (#1315).",
                       ["p-wmg-classes", "p-wmg-decisions", "p-wmg-grant", "p-wmg-floor", "p-wmg-review", "p-wmg-who", "p-wmg-states"],
                       "The grant and `classOfChange` in merge-grant.mjs, each decision's recorded class (`facts.files.class`), the shared shadow bar, `mergeFloor`, the reviewer's verdict, the project's opt-out.",
                       "Everything a merge grant is lives on one tab, so Overview and History only point to it.", P8M),

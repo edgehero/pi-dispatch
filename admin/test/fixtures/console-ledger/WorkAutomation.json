@@ -1,7 +1,7 @@
 {
   "card": "WorkAutomation",
   "pr": 1359,
-  "words": "b89e2e94540eef059f97120f2114730bc59fac3218c4fef24463952e3cb0b439",
+  "words": "66e576346e9ba435ed59957eb85282e3f9c4641cf4d64e83d388dd5fd93b3e8b",
   "elements": [
     {"el":"p-wa1-you","kind":"panel","status":"new","source":"admin/src/console/panels/automation-page.mjs#automationYou","golden":["panels/automation.operator","panels/automation.viewer"],"shows":"Needs you","reason":"Needs you is the same item Home and the board draw (`needItemHtml`), filtered to the requests of this automation's runs and the board's Needs you tasks it started; three shown, the rest on the Tasks tab"},
     {"el":"p-wa1-chain","kind":"panel","status":"new","source":"admin/src/console/panels/automation-page.mjs#automationChain","golden":["panels/automation.operator","panels/automation.viewer","panels/automation-chain-empty.operator","panels/automation-chain-unread.viewer","panels/automation-review.operator"],"shows":["Its chain"],"reason":"the six boxes from its own fields, each with its counts over the last 30 days from the work records (#1310), not known where they were not read; Review from its grant's review or its own (run.review): how many heads it reviewed and rejected, and the same findings twice that came to a person"},

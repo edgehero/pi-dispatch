@@ -604,7 +604,7 @@ MEETS = [
         ("Project billing", "1 of 2 at a time", "billing > Settings")]),
     ("Models", "3 of 4 can be drawn", [
         ("Allowed", "this deployment&#39;s list, 9 models; the 4 of strong are on it", "Settings > General"),
-        ("Its pool", "strong draws one when a run starts. Claude Max is left out until it signs in again", "Settings > Connections")]),
+        ("Its pool", "it draws one when a run starts. Claude Max is left out until it signs in again", "Settings > Connections")]),
     ("Room on a machine", "yes", [
         ("Machines", "build3, the one with podman, has room for 4 GiB and 2 CPUs", "Fleet")]),
     ("Who must agree", "nobody", [

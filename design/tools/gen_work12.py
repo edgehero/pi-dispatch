@@ -190,7 +190,7 @@ APPLIES = [
         ("Project web", "1 of 3 at a time", "web > Settings")]),
     ("Models", [
         ("Allowed", "this deployment's list, 9 models; the 4 of strong are on it", "Settings > General"),
-        ("Its pool", "strong draws one when a run starts. Claude Max is left out until it signs in again", "Settings > Connections")]),
+        ("Its pool", "it draws one when a run starts. Claude Max is left out until it signs in again", "Settings > Connections")]),
     ("Room on a machine", [
         ("Machines", "mini1 or mini2, the first with room for 4 GiB and 2 CPUs. Both have it", "Fleet")]),
     ("Who must agree", [
@@ -263,9 +263,9 @@ def chain_strip(stages):
 
 CHAIN = [
     ("flag", "Plan", "Not set: a goal on New task plans its tasks", '<a class="link" href="#">Plan a goal</a>', False),
-    ("bolt", "Build", "the skill frontend-fix, on a model from strong", '41 started · <a class="link" href="#">2 went to you</a> · $7.10 paid', True),
+    ("bolt", "Build", "the skill frontend-fix, on a model from its pool", '41 started · <a class="link" href="#">2 went to you</a> · $7.10 paid', True),
     ("done", "Checks", "the repository's own CI", "36 passed first time", True),
-    ("eye", "Review", "after the checks: the skill review, on a model from strong, $0.30 at most", '35 reviewed · <a class="link" href="#">1 sent to you</a> · $2.40 paid', True),
+    ("eye", "Review", "after the checks: the skill review, on a model from its pool, $0.30 at most", '35 reviewed · <a class="link" href="#">1 sent to you</a> · $2.40 paid', True),
     ("rerun", "Repair", "follow-ups, back to checks: at most 3 a pull request", "3 sent · 2 turned green · $0.80 paid", True),
     ("pr", "Land", "a person merges; the merge grant is in shadow", "33 merged", True)]
 CHAIN_UNSET = [
@@ -439,7 +439,7 @@ def states_part(states):
 def merging_part():
     grant = wcard("Its merge grant", props([("Mode", badge("held", "In shadow")), ("Covers", "runs its label starts"), ("Paths", code("docs/**") + " " + code("src/export/**")),
                                             ("At most", "10 files and 300 lines"), ("Manifests and lockfiles", "never: on the floor"), ("Merges with", "the repository's default, squash"),
-                                            ("Waits for checks", "up to 120 minutes"), ("A second agent's review", "the skill review, on a model from strong with no packages, up to $0.30")]) +
+                                            ("Waits for checks", "up to 120 minutes"), ("A second agent's review", "the skill review, on a model from its pool with no packages, up to $0.30")]) +
                   acts(btn("Turn shadow off", "danger", ""), btn("Change the grant", "", "edit")) + note("The worker merges, never the job: each condition is checked at the pull request's exact head commit."),
                   id_="p-wa1-grant", help_=("A merge grant", "A person's permission for the worker to merge this automation's pull requests, under conditions it checks itself. In shadow it records what it would do and merges nothing. No tool and no agent token can write or widen one.", "docs/merge-grant.md"))
     dec = wcard("Its decisions", stats([("Would merge", "10", "in shadow"), ("You agreed", "8", "of the 9 you decided", "ok"), ("Left to you", "14", "with the reason named"), ("Waiting", "1", "for its checks")]) +
@@ -747,7 +747,7 @@ def chain_body():
     # Only Review and Repair are this form's to switch; the others say what sets them.
     chain = "".join(f'<li class="ae-st{" ae-st--off" if on is False else ""}">{switch(n, on) if on is not None else ic(g)}<span><b>{n}</b><small>{d}</small></span></li>'
                     for g, n, d, on in [("flag", "Plan", "not set: a goal on New task splits into tasks, and each starts here", None), ("bolt", "Build", "the skill fix, always", None), ("done", "Checks", "the repository's own CI", None),
-                                        ("eye", "Review", "after the checks: the skill review, on a model from strong, $0.30 at most", True), ("rerun", "Repair", "not set: it would go on in its session, and billing's keys rule one out", False), ("pr", "Land", "a person merges; a merge grant is on its Merging tab", None)])
+                                        ("eye", "Review", "after the checks: the skill review, on a model from its pool, $0.30 at most", True), ("rerun", "Repair", "not set: it would go on in its session, and billing's keys rule one out", False), ("pr", "Land", "a person merges; a merge grant is on its Merging tab", None)])
     return f'<ul class="ae-sts">{chain}</ul>' + props([("Reviewed by", inp("review", "The review's skill") + why("a skill of the default branch, never the change's own")), ("A review at most", short("$0.30", "A review at most") + why("it carries this automation's model, venue and time limits; no packages, no keys, no forge token")),
                                                         ("Rounds a task", inp("3", "Rounds a task", "number") + why("1 to 5, for checks, conflicts and findings together. Then you say how the task ends"))])
 
@@ -790,7 +790,7 @@ def new_parts(ids=True, opened=False):
     return [
         ("p-wae-name", "edit", "Called", "Fix refund issues, on as soon as it is saved", name_body, ""),
         ("p-wae-start", "tag", "Starts when", f"an issue gets {code('pi:fix-refund')}, {EVERYWHERE}", start_body, START_HELP),
-        ("p-wae-runs", "bolt", "Runs", "billing's skill fix, on a model from strong, in podman on build3", runs_body, ""),
+        ("p-wae-runs", "bolt", "Runs", "billing's skill fix, on a model from its pool, in podman on build3", runs_body, ""),
         ("p-wae-limits", "spend", "Limits", "$3.00 a run on OpenRouter, $30.00 at list price on a plan, 60 turns", limits_body, NOLIMIT_HELP),
         ("p-wae-chain", "chain", "Its chain", "a review after the checks, $0.30 at most. You merge", chain_body, CHAIN_HELP),
         ("p-wae-council", "fleet", "When it asks", "it waits up to 4 hours for an answer, and billing's council looks first", council_body, ""),
@@ -817,7 +817,7 @@ def edit_parts():
     return [
         p("", "edit", "Called", "Fix frontend issues", props([("Name", inp("Fix frontend issues", "Name"))])),
         p("", "tag", "Starts when", f"an issue gets {code('pi:frontend')}, {EVERYWHERE}", props([("Labels, any of", inp("pi:frontend", "Labels"))])),
-        p("", "bolt", "Runs", "the skill frontend-fix, on a model from strong, on mini1 and mini2", props([("Skill", inp("frontend-fix", "Skill"))]) + weights_table()),
+        p("", "bolt", "Runs", "the skill frontend-fix, on a model from its pool, on mini1 and mini2", props([("Skill", inp("frontend-fix", "Skill"))]) + weights_table()),
         p("p-wae-turns", "spend", "Limits", "$5.00 a run on OpenRouter, $20.00 at list price on a plan, no limit on turns", props([
             ("Dollars a run, on OpenRouter", limit("Dollars a run", "$5.00")), ("List price a run, on a plan", limit("List price a run", "$20.00")), ("Turns a run", limit("Turns a run", "", none=True, small="was 60"))]), open_=True, changed=True),
         p("", "chain", "Its chain", "a review after the checks, $0.30 at most. You merge", props([("Reviewed by", inp("review", "The review's skill"))])),
