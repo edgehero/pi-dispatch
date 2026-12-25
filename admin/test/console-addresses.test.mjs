@@ -459,9 +459,9 @@ test("every link a golden draws opens a page this console answers, at its new ad
   assert.deepEqual([...bad].slice(0, 20), []);
 });
 
-/** What the stored pages draw: each page's panels, each page's ids, and every link with a fragment, `[page's name, its ids, link]`. */
+/** What the stored pages draw: each page's panels, each page's ids, every link with a fragment, `[page's name, its ids, link]`, and which kinds of Network's lists each page leads to. */
 const STORED = (() => {
-  const panels = new Map(), ids = new Map(), links = [];
+  const panels = new Map(), ids = new Map(), links = [], lists = [];
   const add = (map, name, found) => map.set(name, new Set([...(map.get(name) ?? []), ...found]));
   for (const file of goldens(new URL("./fixtures/console", import.meta.url).pathname)) {
     const text = readFileSync(file, "utf8");
@@ -472,8 +472,9 @@ const STORED = (() => {
       add(ids, name, own);
     }
     for (const [, raw] of text.matchAll(/href="([^"]*#[^"]*)"/g)) links.push([file.split("/fixtures/")[1], name, own, raw.replaceAll("&amp;", "&")]);
+    for (const [, kind] of text.matchAll(/href="\/fleet\/network\?(?:by=\w+&amp;)?list=(everyone|project|automation)/g)) lists.push(`${name} ${kind}`);
   }
-  return { panels, ids, links };
+  return { panels, ids, links, lists: new Set(lists) };
 })();
 
 /** A page that draws every panel its stored pages draw, for the script that swaps an old anchor. */
@@ -508,6 +509,23 @@ test("every address and every panel's anchor of release 5.8.1 opens what took it
 
 /** An id made of what is on the page (a question, an audit row, a lock), which no two stored pages need share. */
 const DATED_ID = /^(?:lp-q-[a-f0-9]{12}|seq-(?:\d+|N)|narrow-[\w-]+|lock-[\w.-]+|ask-[\w.-]+|todo-[a-f0-9]{12}(?:-back)?)$/;
+
+// Issue #1416: Network came after that release, so nothing of it is in the list above. Its own addresses: each list by the name a link
+// gives it, each grouping, the long list, and its cards; every page that names a list leads to that list's form.
+test("Network's page opens every list, grouping and card it is asked for, from each page that leads there, and refuses the rest (#1416)", () => {
+  const drawn = STORED.ids.get("network");
+  for (const id of ["p-wnet-refused", "p-wnet-suggest", "p-wnet-lists", "p-wnet-edit", "p-wnet-reach", "p-wnet-inbound"]) assert.ok(drawn.has(id), id);
+  const lists = ["everyone", "project-web", "project-billing", "automation-0", "automation-12"];
+  for (const list of lists) for (const by of [null, "project", "automation"]) for (const rows of [null, "all"]) {
+    const query = { ...(by === null ? {} : { by }), ...(rows === null ? {} : { rows }), list };
+    const address = `/fleet/network?${new URLSearchParams(query)}`;
+    assert.deepEqual(landOf(address), { name: "network", at: address, hops: 0 });
+    assert.deepEqual({ ...parsePageQuery("network", new URL(address, "http://x").searchParams).query }, query);
+    assert.equal(returnPathOf(address), address, `${address}: a sign-in's next returns there`);
+  }
+  for (const bad of ["list=nobody", "list=project-", "list=automation-x", "list=automation--1", "by=machine", "rows=9", "host=evil.example"]) assert.ok(parsePageQuery("network", new URLSearchParams(bad)).refusal, bad);
+  assert.deepEqual([...STORED.lists].sort(), ["network automation", "network everyone", "network project", "project project", "trigger-edit automation"], "Network leads to each kind, a project's settings to its own, an automation's Edit to its own");
+});
 
 test("every fragment a stored page links to is on the page it opens (#1361)", () => {
   assert.ok(STORED.links.length > 100000, "the links are read");
