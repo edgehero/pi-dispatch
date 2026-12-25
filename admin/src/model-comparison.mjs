@@ -201,7 +201,9 @@ export function compareModels({ report = null, records = null, unread = false, w
       if (won) advise({ kind: "role", group: g.group, role: g.role, flow: g.flow, scope: g.scope, randomized: false, by: won.by, to: won.row, from });
     }
   }
-  const short = unread || (wholeFromMs !== null && wholeFromMs > sinceMs) || (ready && report.coverage.reasons.some((r) => ["runs-not-followed", "run-history-partial", "run-history-unavailable", "run-records-missing"].includes(r)));
+  const short = unread || (wholeFromMs !== null && wholeFromMs > sinceMs) || (ready && report.coverage.reasons.some((r) => ["runs-not-followed", "run-history-partial", "run-history-unavailable"].includes(r)))
+    // The report reaches back 90 days: a run whose record is gone is missing from these days only where it ended in them.
+    || (ready && report.rows.some((row) => !row.recorded && row.endedAt >= sinceMs));
   return {
     state, followedHere: report?.followedHere !== false, days, sinceMs, followedFromMs: ready && report.coverage.fromMs > sinceMs ? report.coverage.fromMs : null, historyShort: short, historyFromMs: wholeFromMs !== null && wholeFromMs > sinceMs ? wholeFromMs : null, unreadRuns: false,
     // Whether a model that has enough to be compared has a cost too uncertain to advise on, so the page can say why nothing is advised.

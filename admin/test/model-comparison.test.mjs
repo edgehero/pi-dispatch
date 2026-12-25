@@ -172,6 +172,15 @@ test("the range counts what ended in it, a pull request by its first run", () =>
   assert.equal(rowIn(at({ days: 90 }, more), "pool:2", POOL_A).runs, 39);
 });
 
+test("a run whose record is gone makes the comparison short in the days it ended in, and in no other", () => {
+  const world = comparisonWorld(NOW);
+  const old = followed([[POOL_A, "first", 1]], { now: NOW - 40 * DAY, from: 8000, spreadDays: 1 });
+  const without = (outcomes, records) => ({ ...world, records, report: { ...computeOutcomes({ outcomes, records, nowMs: NOW, windowDays: 90, coverage: { fromMs: NOW - 90 * DAY, touchFromMs: NOW - 90 * DAY } }), state: "ready" } });
+  const before = without([...world.outcomes, ...old.outcomes], world.records), inside = without(world.outcomes, world.records.slice(1));
+  assert.ok(before.report.coverage.reasons.includes("run-records-missing"));
+  assert.deepEqual([at({}, world), at({}, before), at({ days: 90 }, before), at({}, inside)].map((c) => c.historyShort), [false, false, true, true]);
+});
+
 test("with no outcomes read, runs and turns stand, no share is drawn and nothing is advised", () => {
   for (const state of ["unavailable", "off", "not-started"]) {
     const c = at({ report: { state } });

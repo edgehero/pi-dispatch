@@ -3782,7 +3782,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const d = got.delivered;
     if (d?.state !== "ready") return { state: d?.state ?? "unavailable" };
     const days = Object.fromEntries((spendNumbers(got).days ?? []).map((day) => [day.date, { merged: day.merged, atLeast: day.mergedAtLeast === true, passed: d.passByDay?.[day.date]?.yes ?? 0, passUnknown: d.passByDay?.[day.date]?.unknown ?? 0 }]));
-    return { state: "ready", days, partial: d.partial === true, notKnown: d.notKnown, undated: d.undated, missedFromMs: d.missedFromMs, followedFromMs: d.followedFromMs, followedHere: d.followedHere };
+    return { state: "ready", days, partial: d.partial === true, notKnown: d.notKnown, undated: d.undated, missedFromMs: d.missedFromMs, followedFromMs: d.followedFromMs, followedHere: d.followedHere, recordsGone: d.recordsGone === true };
   };
   const weekSpendRead = async () => {
     if (!reads.includes("weekSpend") || q.week === "today" || typeof deps.insights !== "function") return;

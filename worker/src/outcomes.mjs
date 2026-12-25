@@ -26,6 +26,11 @@ const DAY = 86_400_000;
 export const OUTCOME_WINDOWS = Object.freeze([7, 30, 90]);
 /** What the numbers can be split by. */
 export const OUTCOME_DIMENSIONS = Object.freeze(["project", "repository", "trigger", "flow", "model", "forge"]);
+/**
+ * The splits whose value an outcome names itself. Every other one is told by the run's own record alone, so where that is gone nobody
+ * can say whether the run belongs to a value of it: a count narrowed or split by one is then short.
+ */
+const OUTCOMES_OWN_DIMENSIONS = Object.freeze(["repository", "forge"]);
 /** The forges a run works on and nobody follows it on: their runs are counted beside the numbers, and are in none of them. */
 export const OUTCOME_ELSEWHERE = Object.freeze(["gitlab", "azure"]);
 /** Why a report is partial, beside the store's own gaps (`OUTCOME_GAPS`) and the touch index's: each a word a page explains. */
@@ -249,6 +254,9 @@ function numbersOf(rows, pulls) {
  * reads it, `~` for runs of no project). `{ version, windowDays, coverage, totals, groups, pulls, rows }`; `totals.partial` is
  * whether any number in it may be short, for the window or for the reasons it names.
  *
+ * A run whose record is gone (`recorded` false on its row) is in no narrowed number that only a run record can place, which makes that
+ * number short (`run-records-missing`), and in each split by one it is a group of its own, `{ key: null, recorded: false }`.
+ *
  * `triggerOf` names the trigger a run came from, for a reader that has the triggers file: a row's number alone may be another
  * entry's by now. `coverage.elsewhere` is `[{ forge, runs }]`, the window's runs on a forge nobody follows, which no number counts.
  */
@@ -282,11 +290,11 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 	const matches = (row) => wanted.every(([name, value]) => (name === "project" ? row.record !== null && zeroTouchProjectMatches(row.project, value) : row[name] === value));
 	/** What a run record says of every dimension, whichever forge it is on. */
 	const placed = (record) => ({ record, project: record.project ?? null, repository: repositoryOf(record), trigger: triggerOf(record), flow: record.flow ?? null, model: modelOf(record), forge: record.kind });
-	const rows = kept.filter((o) => Date.parse(o.endedAt) >= fromMs).map((o) => {
+	const inWindow = kept.filter((o) => Date.parse(o.endedAt) >= fromMs).map((o) => {
 		const record = runs.get(o.runId) ?? null;
 		const cost = record === null ? { billed: null, notional: 0 } : outcomeCostOf(record);
 		return {
-			runId: o.runId, endedAt: Date.parse(o.endedAt), record, pull: pullKey(o), change: o.change, delivery: o.delivery,
+			runId: o.runId, endedAt: Date.parse(o.endedAt), record, recorded: record !== null, pull: pullKey(o), change: o.change, delivery: o.delivery,
 			// Whether the run's own record says less than it should: its change or what it opened could not be read.
 			unread: o.change === "unknown" || (o.delivery === "unknown" && o.looks.length > 0),
 			// Whether a look is still to come: until then an empty field is not read yet, and after it nobody will read it.
@@ -294,7 +302,10 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 			outcome: record?.outcome ?? null, reason: record?.reason ?? null, project: record?.project ?? null, repository: o.repo, trigger: record === null ? null : triggerOf(record), flow: record?.flow ?? null, model: record === null ? null : modelOf(record), forge: o.kind, target: record?.target ?? null,
 			checks: o.checks, checksEditable: o.checksEditable, review: o.review, after: o.after, billedMicros: cost.billed, notionalMicros: cost.notional,
 		};
-	}).filter(matches);
+	});
+	const rows = inWindow.filter(matches);
+	const byOutcome = wanted.filter(([name]) => OUTCOMES_OWN_DIMENSIONS.includes(name));
+	if (byOutcome.length < wanted.length && inWindow.some((row) => !row.recorded && byOutcome.every(([name, value]) => row[name] === value))) reasons.add("run-records-missing");
 	const shownKeys = new Set(rows.map((r) => r.pull).filter((k) => k !== null));
 	const shown = [...shownKeys].map((k) => pulls.get(k));
 	// A forge run with no outcome record was not followed: its worker had outcomes off, or could not write one. One before the
@@ -318,8 +329,16 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 	const all = [...new Set([...reasons, ...totals.reasons])];
 	const groups = Object.fromEntries(OUTCOME_DIMENSIONS.map((name) => {
 		const by = new Map();
-		for (const row of rows) by.set(row[name], [...(by.get(row[name]) ?? []), row]);
-		return [name, [...by].map(([key, list]) => ({ key, ...numbersOf(list, pulls) })).sort((a, b) => b.runs - a.runs || String(a.key).localeCompare(String(b.key)))];
+		const placeable = (row) => row.recorded || OUTCOMES_OWN_DIMENSIONS.includes(name);
+		const gone = rows.filter((row) => !placeable(row));
+		for (const row of rows) if (placeable(row)) by.set(row[name], [...(by.get(row[name]) ?? []), row]);
+		// A run nobody can place may be any group's, so each may be short of it.
+		const group = (key, recorded, list) => {
+			const n = numbersOf(list, pulls);
+			return { key, recorded, ...n, ...(gone.length > 0 && !n.reasons.includes("run-records-missing") ? { partial: true, reasons: ["run-records-missing", ...n.reasons] } : {}) };
+		};
+		const placed = [...by].map(([key, list]) => group(key, true, list)).sort((a, b) => b.runs - a.runs || String(a.key).localeCompare(String(b.key)));
+		return [name, gone.length > 0 ? [...placed, group(null, false, gone)] : placed];
 	}));
 	return {
 		version: 1, windowDays,

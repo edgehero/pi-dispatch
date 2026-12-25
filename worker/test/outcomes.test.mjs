@@ -112,7 +112,8 @@ test("#1308 split by project, repository, trigger, flow, model and forge, and th
 	const answer = groups.flow.find((g) => g.key === "answer");
 	assert.deepEqual([answer.merged, answer.firstPass, answer.costPerMergedMicros, answer.mergedNoTouch], [1, 0, 500_000, 0], "a pull request is judged by all of its runs, whichever one the split shows");
 	for (const [name, key] of [["project", "shop"], ["repository", "forgejo:acme/api"], ["trigger", "cron:nightly"], ["flow", "triage"], ["model", "anthropic/haiku"], ["forge", "forgejo"]]) {
-		const { key: _key, ...numbers } = groups[name].find((g) => g.key === key);
+		const { key: _key, recorded, ...numbers } = groups[name].find((g) => g.key === key);
+		assert.equal(recorded, true);
 		assert.deepEqual(report({ filters: { [name]: key } }).totals, numbers, `${name} ${key}`);
 	}
 	assert.equal(report({ filters: { project: "~" } }).totals.runs, 0);
@@ -157,6 +158,33 @@ test("#1308 a reader with the triggers file names a run's trigger itself, in the
 	const outcomes = OUTCOMES.filter((o) => !["run-19", "run-3"].includes(o.runId));
 	assert.equal(report({ outcomes, filters: { trigger: "rule:1" }, windowDays: 7 }).coverage.unfollowed, 1);
 	assert.equal(report({ outcomes, filters: { trigger: "rule:1" }, windowDays: 7, triggerOf: () => null }).coverage.unfollowed, 0);
+});
+
+test("#1308 a count narrowed by what only a run record says is short where a record is gone, and by nothing else", () => {
+	// Web #1's one run, by `fix` on `opus` in `shop`, and a run of the other project: both records gone, both outcomes kept.
+	const records = RECORDS.filter((r) => !["run-1", "run-14"].includes(r.jobId));
+	const missing = (over = {}) => report({ records, ...over });
+	const says = (got) => [got.coverage.reasons.includes("run-records-missing"), got.totals.reasons.includes("run-records-missing"), got.totals.partial];
+	for (const filters of [{ project: "shop" }, { project: "back" }, { project: "~" }, { trigger: "rule:1" }, { flow: "fix" }, { flow: "triage" }, { model: "anthropic/opus" }, { flow: "fix", forge: "forgejo" }, { project: "nobody" }]) {
+		assert.deepEqual(says(missing({ filters })), [true, true, true], JSON.stringify(filters));
+		assert.ok(!report({ filters }).coverage.reasons.includes("run-records-missing"), `${JSON.stringify(filters)}: every record is here`);
+	}
+	const shop = missing({ filters: { project: "shop" } }).totals;
+	assert.deepEqual([shop.pullRequests, shop.merged, report({ filters: { project: "shop" } }).totals.merged], [6, 4, 5], "the one nobody can place is in neither number");
+	// The outcome itself names the repository and the forge, so a run on another of them is not missing here.
+	const one = RECORDS.filter((r) => r.jobId !== "run-1");
+	for (const filters of [{ forge: "forgejo" }, { repository: `forgejo:${A}` }, { forge: "forgejo", project: "back" }, { repository: `forgejo:${A}`, flow: "fix" }]) assert.deepEqual(says(report({ records: one, filters })), [false, false, false], JSON.stringify(filters));
+	// Nor is one that ended before the window.
+	assert.deepEqual(says(report({ records: one, windowDays: 7, filters: { project: "shop" } })), [false, false, false]);
+	// Each split by what a run record says has those runs in a row of their own, and every row of it may be short.
+	const { groups, rows } = missing();
+	for (const name of ["project", "trigger", "flow", "model"]) {
+		assert.deepEqual(groups[name].filter((g) => g.recorded === false).map((g) => [g.key, g.runs, g.pullRequests, g.merged]), [[null, 2, 2, 2]], name);
+		assert.ok(groups[name].every((g) => g.partial && g.reasons.includes("run-records-missing")), name);
+	}
+	for (const name of ["repository", "forge"]) assert.ok(groups[name].every((g) => g.recorded && g.key !== null), name);
+	assert.ok(report().groups.trigger.every((g) => g.recorded));
+	assert.deepEqual(rows.filter((r) => !r.recorded).map((r) => r.runId).sort(), ["run-1", "run-14"]);
 });
 
 test("#1308 a shorter window counts the runs that ended in it, and a pull request with every run it had", () => {

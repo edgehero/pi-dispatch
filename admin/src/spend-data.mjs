@@ -98,11 +98,13 @@ const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
  * One whose last look read nothing is `notKnown`, never merged and never not merged. The cost of one is the mean over the merged
  * ones with a known cost, null where there is none; `costUnknown` are the others, and `inDoubt` is true where a run nobody followed
  * may be missing from one that has a cost. `followedFromMs` is the instant the report reaches back to where the window begins before it, else null: of a day before it nobody can say that nothing was merged. `missedFromMs` is when
- * the first run nobody followed ended, else null: what it opened may have been merged on any day since. `followedHere` is false where this
+ * the first run nobody followed ended, else null: what it opened may have been merged on any day since. `recordsGone` is true where a
+ * run's own record is gone and what it opened was, or may have been, merged in the window: its project and its cost are not known.
+ * `unplacedByDay` counts those merges by day where the numbers are one project's, for they may be its own. `followedHere` is false where this
  * machine follows none of its runs. `state` other than `ready` has no number.
  */
 export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
-  if (!report || report.state !== "ready") return { state: report?.state ?? "unavailable", merged: null, priced: null, billedMicros: null, costPerMergedMicros: null, costUnknown: null, inDoubt: null, notKnown: null, undated: null, byDay: null, followedFromMs: null, missedFromMs: null, followedHere: report?.followedHere !== false, partial: true, reasons: report?.coverage?.reasons ?? [] };
+  if (!report || report.state !== "ready") return { state: report?.state ?? "unavailable", merged: null, priced: null, billedMicros: null, costPerMergedMicros: null, costUnknown: null, inDoubt: null, notKnown: null, undated: null, byDay: null, recordsGone: false, unplacedByDay: null, followedFromMs: null, missedFromMs: null, followedHere: report?.followedHere !== false, partial: true, reasons: report?.coverage?.reasons ?? [] };
   const own = project === null ? null : new Set(report.rows.filter((r) => r.project === project).map((r) => r.pull));
   const pulls = report.pulls.filter((p) => own === null || own.has(p.key));
   const all = pulls.filter((p) => p.delivery === "merged");
@@ -116,11 +118,21 @@ export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
   const notKnown = pulls.filter((p) => p.unread).length;
   const undated = all.filter((p) => p.mergedAt === null).length;
   // The report's own reasons but those a number here already says, and its start where the window begins before it.
-  const reasons = report.coverage.reasons.filter((r) => !["window-cut", "costs-unknown", "touches-unknown", "outcomes-unread"].includes(r));
+  const reasons = report.coverage.reasons.filter((r) => !["window-cut", "costs-unknown", "touches-unknown", "outcomes-unread", "run-records-missing"].includes(r));
+  // A run whose record is gone matters here only where what it opened was, or may have been, merged in these days; and to one project
+  // only where no other run on the same pull request says whose it is.
+  const byKey = new Map(report.pulls.map((p) => [p.key, p]));
+  const lost = report.rows.filter((r) => !r.recorded && !(own?.has(r.pull) && r.pull !== null));
+  const lostPulls = [...new Set(lost.map((r) => r.pull))].filter((key) => key !== null).map((key) => byKey.get(key));
+  const lostMerged = lostPulls.filter((p) => p.delivery === "merged" && p.mergedAt !== null && p.mergedAt >= sinceMs && p.mergedAt <= nowMs);
+  const recordsGone = lostMerged.length > 0 || lostPulls.some((p) => (p.delivery === "merged" ? p.mergedAt === null : p.unread)) || lost.some((r) => r.pull === null && r.unread);
+  if (recordsGone) reasons.push("run-records-missing");
+  const unplacedByDay = {};
+  if (own !== null) for (const p of lostMerged) unplacedByDay[utcDay(p.mergedAt)] = (unplacedByDay[utcDay(p.mergedAt)] ?? 0) + 1;
   if (sinceMs < report.coverage.fromMs) reasons.push("window-cut");
   return {
     state: "ready", merged: merged.length, priced: priced.length, billedMicros: priced.length > 0 ? billedMicros : null, costPerMergedMicros: priced.length > 0 ? Math.round(billedMicros / priced.length) : null,
-    costUnknown: merged.length - priced.length, inDoubt: priced.some((p) => p.costInDoubt === true), notKnown, undated, byDay, passByDay, followedFromMs: sinceMs < report.coverage.fromMs ? report.coverage.fromMs : null, missedFromMs: report.coverage.unfollowedFromMs ?? null, followedHere: report.followedHere !== false, partial: reasons.length > 0 || notKnown > 0 || undated > 0, reasons,
+    costUnknown: merged.length - priced.length, inDoubt: priced.some((p) => p.costInDoubt === true), notKnown, undated, byDay, passByDay, recordsGone, unplacedByDay, followedFromMs: sinceMs < report.coverage.fromMs ? report.coverage.fromMs : null, missedFromMs: report.coverage.unfollowedFromMs ?? null, followedHere: report.followedHere !== false, partial: reasons.length > 0 || notKnown > 0 || undated > 0, reasons,
   };
 }
 

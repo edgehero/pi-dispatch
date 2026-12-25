@@ -93,6 +93,19 @@ test("a day since a run nobody followed has no zero: what that run opened may ha
   assert.deepEqual([plain.delivered.missedFromMs, plain.delivered.followedHere], [null, true]);
 });
 
+test("one project's day has no zero where something was merged that nobody can say the project of", async () => {
+  const records = fleetRecords(), day = (ms) => new Date(ms).toISOString().slice(0, 10), report = fleetDelivered(records);
+  const project = records.find((r) => r.project !== null && r.project !== undefined && report.rows.some((row) => row.runId === r.jobId && report.pulls.some((p) => p.key === row.pull && p.mergedAt !== null))).project;
+  // One merged by another project's run alone, whose record is then gone.
+  const lost = report.pulls.find((p) => p.mergedAt !== null && p.runs.length === 1 && records.find((r) => r.jobId === p.runs[0])?.project !== project);
+  const gone = { ...report, rows: report.rows.map((row) => (row.runId === lost.runs[0] ? { ...row, project: null, recorded: false } : row)) };
+  const of = async (delivered, over = {}) => { const n = spendApi(await fleetPayload("spend", { records, delivered, project, ...over })); return [n.delivered.recordsGone, n.days.find((d) => d.date === day(lost.mergedAt))]; };
+  const [whole, was] = await of(report), [short, now] = await of(gone);
+  assert.deepEqual([whole, was.mergedAtLeast ?? false, was.mergedNotFollowed ?? false], [false, false, false]);
+  assert.equal(short, true);
+  assert.deepEqual([now.merged, now.mergedAtLeast ?? false, now.mergedNotFollowed ?? false], was.merged > 0 ? [was.merged, true, false] : [null, false, true]);
+});
+
 test("what one merged change cost is at least so much only where runs are missing, not where another's cost is not known", async () => {
   const whole = spendApi(await fleetPayload("spend"));
   assert.deepEqual([whole.delivered.merged, whole.delivered.priced, whole.delivered.costUnknown, whole.delivered.costInPart], [5, 4, 1, false]);

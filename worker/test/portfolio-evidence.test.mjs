@@ -331,7 +331,8 @@ test("outcomes30d.complete is false for a cut read on every project, and for a c
 	assert.equal(outcomes30dCountsOf(unpriced, "platform").block.complete, true, "another project's missing cost makes no zero of this one's short");
 	// A run whose record is gone is in no project: it may be any project's.
 	const gone = reportOf({ records: SHOP_OUTCOME_RUNS.filter((r) => r.jobId !== "s1") });
-	assert.equal(outcomes30dCountsOf(gone, "platform").block.complete, false);
+	assert.deepEqual(["shop", "platform"].map((id) => outcomes30dCountsOf(gone, id).block.complete), [false, false]);
+	assert.equal(outcomes30dCountsOf(gone, "shop").block.merged, 1, "the one that is left, and it says that more may be its own");
 });
 
 test("a stored copy a worker without the outcome block wrote reads back without one, and a planted value reads as unread (#1318)", () => {

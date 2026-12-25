@@ -101,6 +101,27 @@ test("merged is counted on the day it was merged, and what is not known is neith
   assert.deepEqual([deliveredIn(young, { sinceMs: T(7), nowMs: NOW }).followedFromMs, deliveredIn(young, { sinceMs: T(4), nowMs: NOW }).followedFromMs, deliveredIn({ ...report, state: "off" }, { sinceMs: T(7), nowMs: NOW }).followedFromMs], [T(4), null, null], "since when, only where the window begins before it");
 });
 
+test("a project's merged number is short where the record of a run that may be its own is gone, and only where that could move it", () => {
+  const records = ["r1", "r2", "r3"].map((id, i) => run(id, { daysAgo: 6, project: i === 1 ? "api" : "web", rows: [row("openrouter", "qwen", 1 + i)] }));
+  const outcomes = [outcome("r1", 1), outcome("r2", 2, { mergedDays: 5 }), outcome("r3", 3, { mergedDays: 4 })];
+  const of = (gone, over = {}, list = outcomes) => { const d = deliveredIn(reportOf(list, records.filter((r) => !gone.includes(r.jobId))), { sinceMs: T(7), nowMs: NOW, project: "web", ...over }); return [d.merged, d.partial, d.reasons, d.recordsGone, d.unplacedByDay]; };
+  const day = (days) => iso(T(days)).slice(0, 10);
+  assert.deepEqual(of([]), [2, false, [], false, {}]);
+  assert.deepEqual(of(["r3"]), [1, true, ["run-records-missing"], true, { [day(4)]: 1 }], "the day it was merged on, which says no zero");
+  // Merged before the range: it is in no number of it, whoever's it was.
+  assert.deepEqual(of(["r3"], { sinceMs: T(3) }), [1, false, [], false, {}]);
+  // Another run on the same pull request says whose it is.
+  assert.deepEqual(of(["r3"], {}, [...outcomes.slice(0, 2), outcome("r3", 1)]), [1, false, [], false, {}]);
+  // Closed and read: it was merged on no day. Not read, or merged with no date: it may have been.
+  const ended = (set) => of(["r3"], {}, [...outcomes.slice(0, 2), outcome("r3", 3, { set: { delivery: "closed", mergedAt: null, mergeSeenAt: null, ...set } })]);
+  assert.deepEqual(ended({}), [1, false, [], false, {}]);
+  assert.deepEqual(ended({ delivery: "open", looks: [{ step: "look-1", at: iso(T(1)), read: false }] }), [1, true, ["run-records-missing"], true, {}]);
+  assert.deepEqual(ended({ delivery: "merged" }), [1, true, ["run-records-missing"], true, {}]);
+  assert.deepEqual(ended({ delivery: "unknown", change: "unknown", pullRequest: null }), [1, true, ["run-records-missing"], true, {}], "whether it opened one is not known");
+  // Over every project it is in the number, on its day.
+  assert.deepEqual(of(["r3"], { project: null }).slice(0, 2).concat([of(["r3"], { project: null })[4]]), [3, true, {}]);
+});
+
 /** The assembly over files on disk and an injected fleet. */
 async function view(name, { records = RUNS, wholeFrom = T(400), partial = false, unread = false, live = ["ada"], range = "7d", project = null, subs = subscriptions, throws = false } = {}) {
   const dir = tempDir("spend-data-");

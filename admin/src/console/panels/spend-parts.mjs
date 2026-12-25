@@ -151,6 +151,7 @@ export function deliveredNote(d) {
   const said = [
     d.notKnown > 0 ? `Whether ${d.notKnown} more ${d.notKnown === 1 ? "was" : "were"} merged is not known, so ${d.notKnown === 1 ? "it is" : "they are"} not counted.` : null,
     d.undated > 0 ? `${d.undated} merged with no date ${d.undated === 1 ? "is" : "are"} left out.` : null,
+    d.recordsGone === true ? "Some runs' own records are gone, so their project and what they cost are not known." : null,
   ].filter(Boolean);
   return html`${followedNote(d)}${said.length === 0 ? null : note(said.join(" "))}`;
 }
