@@ -564,6 +564,16 @@ its jobs were refused, the name people read, and the runs and triggers of the la
 project's Overview. Each address and each link to a panel of the old page still opens. It is the console's alone: nothing stored
 changes shape, and rolling the console back brings the old page back.
 
+### A project's Knowledge and Views pages (#1316, #1317, #1328)
+
+Two pages are new: `/projects/<id>/knowledge` (its standing answers, the notes its runs proposed, and what its council works
+with: [What a project knows](knowledge.md)) and `/projects/<id>/views` (its views, a form to make one, and the ones an agent
+proposed: [A project's views](project-views.md)). They were drawn on the project's Overview, and an address of the Overview that
+names a view or a proposal still opens that view, on its own page now. An automation's Edit tab has the four settings that belong to
+them, under *What it knows and proposes*, and a machine's page lists its health probes, with a change on the console's own machine.
+These pages are the console's alone: nothing stored changes shape, and rolling the console back brings the old Overview back.
+A probe changed on the page is a line in that machine's `.env`: restart its worker to use it.
+
 ### System and Zero touch in the one layout
 
 **System** says in one sentence how the factory runs, then lists every problem with its fix, the machines, what is in line and
