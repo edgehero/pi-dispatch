@@ -225,8 +225,10 @@ def changes_page():
                  pline("idle", "Only you", "Keys, sign-ins, lists and machines", "It says what to do, and links to the page.") + "</ul>", id_="p-wac-only")
     audit = wcard("What the audit log keeps", wt([("At", False), ("Change", False), ("Who", False), ("Asked in", False)], [
         ["15:36", "Resume labeler", "ops", "the Assistant, confirmed by ops"], ["15:40", "Pause triage", "the Assistant, for ops", "your message at 15:40"], ["15:46", "Answer api#131", "ops, through the Assistant", "its draft"]]), id_="p-wac-audit")
+    a_view = wcard("A view it proposes", as_card("decide", "Which part lags", [("Project", "web"), ("Shape", "Counts of tasks"), ("Made", "through the Assistant, just now")], act="Adopt", second="Look at it", foot="It waits on the project&#39;s page too. You press Adopt, in your own session: the Assistant cannot. One that changed or went away since is refused.") +
+                   note("The view is drawn here from the project&#39;s own numbers, as its page draws it."), id_="p-wac-view")
     every = wcard("Every change it can bring", tools_table() + note("Read from the console&#39;s own rules, so this list cannot differ from what it does. The Assistant&#39;s page shows it too, folded."), id_="p-wac-all", sub=f"{sum(len(i) for _, i in TOOLS19)} changes")
-    inner = head("What the Assistant can change", "At once, after your Confirm, or only you") + marks + steps_ + kinds + ends + ans + cols2_(qset, wcard("A goal as several tasks", plan, id_="p-wac-plan") + asks_) + only + audit + every
+    inner = head("What the Assistant can change", "At once, after your Confirm, or only you") + marks + steps_ + kinds + ends + ans + cols2_(qset, wcard("A goal as several tasks", plan, id_="p-wac-plan") + a_view + asks_) + only + audit + every
     return wshell("Ask pi", ["Assistant", "What it can change"], inner, tab="Ask pi", ask=False)
 
 
@@ -307,8 +309,9 @@ README19 = {
         "- **Change** puts the card's words in the box, to say what should differ. **Not now** folds it.\n"
         "- **At once** is for what an agent may do alone, while no words from outside are in the conversation. Its line has Undo where there is one.\n"
         "- **An answer** is sent exactly as its card shows it. Several questions are one card with one Confirm.\n"
+        "- **A view it proposes** (#1328) is drawn in the answer, with Adopt under it: the ordinary form, pressed by the person in their own session.\n"
         "- **What stays yours** is named and linked, never drafted.",
-        ["p-wac-marks", "p-wac-steps", "p-wac-kinds", "p-wac-ends", "p-wac-answer", "p-wac-set", "p-wac-plan", "p-wac-asks", "p-wac-only", "p-wac-audit", "p-wac-all"],
+        ["p-wac-marks", "p-wac-steps", "p-wac-kinds", "p-wac-ends", "p-wac-answer", "p-wac-set", "p-wac-plan", "p-wac-view", "p-wac-asks", "p-wac-only", "p-wac-audit", "p-wac-all"],
         "For each proposal its facts from the action's own planner, each action's mark, the preview and its ticket, and the audit rows.",
         "A person has to see what a change does before saying yes, in the same few words for every kind. One card shape does that for all of them.", CHG19),
 }
