@@ -24,7 +24,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkPlanCredit: "Planned by #1606, in the one layout of #1352: the credit a plan includes; a part of WorkSpend and WorkConnectionsEdit, whose ledgers take it.",
   WorkFault: "Planned by #1580, in the one layout of #1352: one request when several runs stop for the same cause; it stands on Needs you, its ledger arrives when it is built.",
   WorkAfterMerge: "Planned by #1581, in the one layout of #1352: main after a merge; a part of WorkProject, WorkTask and WorkAutomationEdit, whose ledgers take it.",
-  WorkNetwork: "Planned by #1416, in the one layout of #1352: what the egress proxy refused and the lists for everyone, a project and an automation; its ledger arrives when it is built.",
   WorkMerging: "Planned by #1315: merge grants by risk class in the one layout; its ledger arrives when it is built.",
   WorkKnowledge: "Planned by #1317: project knowledge in the one layout; its ledger arrives when it is built.",
   WorkViews: "Planned by #1328: a project's own views in the one layout; its ledger arrives when it is built.",
@@ -109,8 +108,8 @@ test("the published design holds no legacy: no old bar, and every old card names
 });
 
 test("a future-card owner cannot drift to a prerequisite or disappear while the card inventory stays the same", () => {
-  // Issue #1359 deleted DispatcherScreen, the first example: WorkNetwork names #1352 beside its owner, #1416.
-  for (const [card, prerequisite] of [["WorkNetwork", "#1352"]]) {
+  // Issue #1416 built WorkNetwork, the example before this one: WorkFault names #1352 beside its owner, #1580.
+  for (const [card, prerequisite] of [["WorkFault", "#1352"]]) {
     const preview = readFileSync(new URL(`${card}/preview.html`, folderOf(card)), "utf8");
     assertDispositionOwner(card, OUTSIDE_LEDGERS[card], preview);
     assert.ok(OUTSIDE_LEDGERS[card].includes(prerequisite), "the prerequisite is a real counterexample to a substring check");

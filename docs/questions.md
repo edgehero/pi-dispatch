@@ -315,6 +315,25 @@ there either. In the list such an answer has `"for": "project"`:
 job image of this release and a worker that writes `PI_REQUEST_SETTLED`, which it does wherever it writes `PI_REQUEST_FIELDS`. On an
 older image the list is still in the event file and the prompt, and nothing stops the question.
 
+## Hosts it asks to reach
+
+A job that the [egress proxy](egress.md) refused a host it cannot go on without may ask for it: a question with
+`options: "free-text"` takes `egressHosts`, one to four host names (or `.example.com` for a domain and all under it). No address, port, path or `*`.
+
+- **Asking opens nothing.** The request lists the names, and nothing else changes.
+- **A person opens them with one press.** **Allow and answer** previews who it reaches, then puts the hosts on the list of the
+  automation whose job goes on and answers the question. The machine takes the list within 30 seconds.
+- **No other answer opens one**: not your own words, not a comment on the forge, not an [answer rule](answer-rules.md). A
+  [council](council.md) does not vote on such a question, and an agent's token cannot press it.
+- **A question on an issue goes on under your comment automation**, so the list is that one's, and the preview says so.
+- **It is refused where it would not hold**: a host on everyone's or the project's blocklist, an automation that changed since it asked, or
+  a question asked again since the page was drawn.
+- **The answer names no host**, since it is quoted on the issue. Only an operator reads the names.
+- **A sandbox that waits** gets the hosts by the same 30 second reload as any running job.
+- **An always-on automation cannot ask**, and neither can an approval.
+
+It needs a job image, a worker and a console of this release ([upgrading](upgrading.md#next-release)).
+
 ## A To do
 
 Some next steps only a person can do, outside pi-dispatch: buy two batteries, let the engineer in, sign a paper. Since issue

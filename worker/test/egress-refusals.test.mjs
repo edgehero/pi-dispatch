@@ -4,7 +4,7 @@ import { readFileSync, statSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { makeHostScrub } from "../src/egress-refusal-scrub.mjs";
-import { BOOK_KEEP_MS, DAY_HOSTS_MAX, JOB_HOSTS_MAX, makeJobEgress, makeRefusalBook, makeRefusalReader, makeRefusalStore, START_MARGIN_MS, parseRefusal, parseRefusalRead, readRefusals, readRefusalsArgs, REFUSAL_READ_BYTES, refusalAutomation, refusalKeyFor, refusalSuggestions, tieRefusals } from "../src/egress-refusals.mjs";
+import { BOOK_KEEP_MS, DAY_HOSTS_MAX, JOB_HOSTS_MAX, makeJobEgress, makeRefusalBook, makeRefusalReader, makeRefusalStore, START_MARGIN_MS, readRunRefusals, refusalRunKeyFor, parseRefusal, parseRefusalRead, readRefusals, readRefusalsArgs, REFUSAL_READ_BYTES, refusalAutomation, refusalKeyFor, refusalSuggestions, tieRefusals } from "../src/egress-refusals.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1416 (REQ-EGRESS-ALLOWLIST, INT-EGRESS-REFUSALS-KEY): what the proxy refused, whose job asked, and what is kept of it.
@@ -435,7 +435,7 @@ test("the counts add up over runs and days, are kept 7 days, and say the first, 
 	const day = 86_400_000;
 	await store.record({ rows: [{ row: rowOf("new.example"), jobId: "a", at: T0 - day, first: true }, { row: rowOf("new.example"), jobId: "a", at: T0 - day + 60_000, first: false }], untied: 0, held: 0 }, T0 - day);
 	await store.record({ rows: [{ row: rowOf("new.example"), jobId: "b/1", at: T0, first: true }, { row: rowOf("new.example", { reason: "port" }), jobId: "b/1", at: T0 + 5, first: true }], untied: 2, held: 7 }, T0);
-	assert.deepEqual([...redis.expires], [[refusalKeyFor(T0 - day), 7 * 86_400], [refusalKeyFor(T0), 7 * 86_400]]);
+	assert.deepEqual([...redis.expires], [refusalKeyFor(T0 - day), refusalRunKeyFor("a"), refusalKeyFor(T0), refusalRunKeyFor("b/1")].map((key) => [key, 7 * 86_400]));
 	const back = await readRefusals(redis, { now: () => T0 });
 	assert.deepEqual(back.rows.map((r) => [r.host, r.reason, r.count, r.runs, r.first, r.last]), [["new.example", "port", 1, 1, T0 + 5, T0 + 5], ["new.example", "unlisted", 3, 2, T0 - day, T0]]);
 	assert.deepEqual([back.more, back.untied, back.total], [7, 2, 11]);
@@ -454,6 +454,23 @@ test("past 500 hosts in a day the rest are counted and not listed, and a listed 
 	assert.deepEqual([back.rows.length, back.more], [DAY_HOSTS_MAX, 21]);
 	assert.equal(back.rows.find((r) => r.host === "h0.example").count, 2);
 	assert.equal(back.rows.some((r) => r.host === "h510.example"), false);
+});
+
+test("a row says which machines refused it, and a run's own page has that run's rows alone, a retried one's among them", async () => {
+	const redis = fakeRedis();
+	const at = (host) => makeRefusalStore({ redis, host });
+	await at("mini1").record({ rows: [{ row: rowOf("new.example"), jobId: "a", at: T0, first: true }, { row: rowOf("other.example"), jobId: "b", at: T0, first: true }], untied: 3, held: 0 }, T0);
+	await at("mini-2.lan").record({ rows: [{ row: rowOf("new.example"), jobId: "a", at: T0 + 60_000, first: false }], untied: 0, held: 0 }, T0);
+	const back = await readRefusals(redis, { now: () => T0 });
+	const row = (host) => back.rows.find((r) => r.host === host);
+	assert.deepEqual([row("new.example").machines, row("other.example").machines], [["mini1", "mini-2.lan"], ["mini1"]]);
+	assert.deepEqual((await readRunRefusals(redis, "a", back)).map((r) => [r.host, r.last]), [["new.example", T0 + 60_000]]);
+	assert.deepEqual(await readRunRefusals(redis, "none", back), []);
+	assert.match(refusalRunKeyFor("b/1:*"), /^egress:refused:run:b_1__$/, "a job id as every key writes it");
+	// A row past the day's 500 is not listed, and leaves nothing under its run.
+	const full = fakeRedis();
+	await makeRefusalStore({ redis: full }).record({ rows: Array.from({ length: DAY_HOSTS_MAX + 1 }, (_, i) => ({ row: rowOf(`h${i}.example`), jobId: i === DAY_HOSTS_MAX ? "late" : "a", at: T0, first: true })), untied: 0, held: 0 }, T0);
+	assert.equal(full.keys.has(refusalRunKeyFor("late")), false);
 });
 
 test("a proposal is a host no list allows that three runs of one automation were refused at, and never one with a part hidden", () => {

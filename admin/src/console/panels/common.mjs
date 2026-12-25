@@ -792,6 +792,8 @@ const PAGE_UNREAD = Object.freeze({
     if (operator && d.councilsUnreachable === true) return true;
     // Issue #1567: whether the sandbox of a run at work waits, which its state's card says it could not read, for every role.
     if (d.questionPauses?.unread === true) return true;
+    // Issue #1416: what the network proxy refused to it, which its card says was not read, for every role.
+    if (d.refusals === null) return true;
     // And what it asked, which that card says to the operator who would answer it.
     if (operator && runPauseOf(d)?.own && unreached(d.question)) return true;
     // Issue #1360: an ended run's task's title, and whether this machine holds its raw log: both an operator's.

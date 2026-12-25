@@ -2200,6 +2200,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   the worker took the job's secrets out of it; `/api/state` and every other role carry `refusedHosts`, numbers and closed words rebuilt
   field by field, and no snapshot holds a host. Which hosts a project or an automation allows or blocks reaches an agent as
   two counts, and no tool call may carry an `egress` key or a near miss of it, at any depth.
+  **AMENDED 2026-12-25**: the hosts a question asks to reach, and those a run was refused, are read on the same terms: an operator's, escaped, never in an
+  address, a log line, an audit row, a forge comment, a push message or an agent's document, which gets a count.
 - **AMENDED 2026-12-20 (#1359 row 11), work on other machines.** Four host requests act on another machine for a person on
   this console: `trigger-fire-elsewhere`, `triggers-copy`, `triggers-put-back` and `resident-log-read`, each a person's alone
   (no agent token, tool, fleet chat card or kept page), and the machine judges each by its own gates, not the console's. A
@@ -3156,6 +3158,25 @@ writes retain their existing interactive confirmation. This adds no unattended p
   holds neither its name, its digest nor how many there are. A link to an old panel by its anchor shall land on what took its part.
   Acceptance: `admin/test/console-runs.test.mjs`, `console-kept-pages.test.mjs`, `console-artifact-page.test.mjs`,
   `console-page-deadline.test.mjs`, `console-addresses.test.mjs`, the goldens and the three cards' ledgers.
+- **AMENDED 2026-12-25 (#1416), Network from its card.** `/fleet/network`, a tab of Fleet drawn as the WorkNetwork card draws it, viewer-readable and
+  not live, shall show:
+  - `p-wnet-refused`: each refused host of the last seven days with why, its automation and project, its machines, how often, in how many runs, and when first and
+    last; grouped by project or automation on `?by=`; with Allow and Block for the levels that can take it, each previewed. What was counted
+    without a host is said with why, and a number that may be too low says "at least".
+  - "Not recorded yet" wherever no proxy records, and each machine that records nothing, does not answer, has no policy or runs on OpenShell in
+    `p-wnet-states` with what to do. A read that failed says so and draws no zero.
+  - `p-wnet-suggest`, `p-wnet-lists`, `p-wnet-edit` (`?list=everyone`, `project-<id>` or `automation-<place in the file, from 0>`), `p-wnet-reach` and `p-wnet-inbound`: that
+    nothing connects to a job from outside.
+  - To a viewer every number and no host; to a read-only console no button. No address of the page holds a host.
+  - An automation's own list on its Edit tab (`p-wae-reach`), a project's on its Settings (`p-wps-network`), a run's refused hosts on its page
+    (`p-wr-hosts`) and the hosts a question asks for above its answer.
+  - Where Valkey does not answer, or the page's deadline cuts the read (`REFUSED_READ_MS`), the refused hosts are said as not read and the lists, which are files,
+    still show. A page that could not read the deployment offers no change to a list and says so, as every page that changes a file. A run's page is Not live
+    while what it was refused could not be read.
+  - From 1280 px both tables fit their cards with any name in them; below it each row is a block, so no button stands behind a sideways scroll. Held in a
+    browser by `.github/scripts/console-network-browser.mjs`.
+  - Acceptance: `admin/test/console-network.test.mjs`, `network-wired.test.mjs` (two real consoles over real records, each drawn form posted as
+    drawn), `egress-view.test.mjs`, the goldens `network-*`, and the WorkNetwork card's ledger.
 - **AMENDED 2026-12-23 (#1360), System from its card.** `/system` shall be drawn as the WorkSystem card draws it, live, in the
   one shell and the card's order: the state in a sentence (`p-ws-state`: running, paused or which part is, a pause window over
   everything with its end and what it holds, the problems counted, the jobs that run and wait, the day's spend; never Running
@@ -6274,6 +6295,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   a moment; a project's and an automation's name each host whose proxy does not hold lists yet. A name that is refused is
   never said back. The change of a member of a project that has lists (`project-edit`, `project-delete`) moves what its jobs
   reach, so it says so and is a person's too, refused to a tool.
+- **AMENDED 2026-12-25 (#1416): `egress-answer`** (fields `questionId` and `generation`), a person's alone, paid as the answer is: it opens the hosts an open
+  question asks to reach and answers it. No body names a host: the names are the record's, bound to the generation the page drew. The preview is
+  the answer's own, then the list's. The Confirm writes the list first and then answers; where the answer is then refused or not known, it says that
+  the hosts are on the list and where to take them off. It is refused where the write would take the question from its automation. Its audit row holds no host.
 - **AMENDED 2026-12-23 (#1567), a sandbox that waits.** Two person-only actions on a question whose run waits (`action-policy.mjs`: no agent token, tool, fleet chat card or kept page): `question-keep`, a day longer up to 7 in all, and
   `question-free`, closed at once. Each is free, previewed with what it does to the machine, audited with the question's id, and refused where the sandbox no longer waits. `trigger-run-set` writes `run.pauseHours` and `locks` with `giveBack`; New automation writes both.
 
@@ -10821,6 +10846,15 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
     does nothing with it.
   - **Not recorded, said**: on `openshell` and `openshell-bind`, whose policy is the venue's own and whose refusals this
     release does not read; where `PI_EGRESS=0`; and beside a proxy from before this release.
+- **AMENDED 2026-12-25 (#1416): a job may ask for a host, and a person alone opens it.** Where its worker writes `PI_REQUEST_EGRESS`, a question may name
+  one to four hosts (`egressHosts`, `INT-REQUEST-FIELDS-CONTRACT`).
+  - Asking opens nothing, and neither does an answer in a person's words, a reply on the forge, an answer rule or a council, which does not
+    vote on such a question. One press does (`egress-answer`): it adds the hosts to the list of the automation whose job goes on, then answers.
+  - That automation is the asker's for a sandbox that waits and for a fresh next run, and the comment automation's for a conversation that is
+    resumed, since that is the list its worker reads. The preview says which.
+  - "Allowed" is said only where it will be true: a host on everyone's or the project's blocklist refuses the press, and so does a file that could not be
+    read. The answer names no host, because it is quoted on the forge.
+  - A job that waits in its sandbox gets the hosts by the 30-second check any running job gets, and no sooner.
 - **AMENDED 2026-11-30 (#1152): a resident whose grant does not hold is taken off through the detach gate, and said.**
   A resident's 30-second check (`DES-RESIDENT-SUPERVISOR`, "Egress") that cannot write its grant again shall remove it
   and take the proxy off the resident's network through the detach gate, as every detach in the worker is, so a rootless
@@ -11428,6 +11462,10 @@ cue `action` with options `todo`, the two always together, and an optional `todo
 mode such a park differs in three things: it sets no forge label, it holds no reply written while it parked, and no
 comment on its issue is ever its answer, so the key's `parked` mark says that a To do waits and `not-parked` refuses a
 phrase-free reply.
+
+**Extension (#1416, AMENDED 2026-12-25):** a run may ask for the hosts it was refused. Where its worker also writes `PI_REQUEST_EGRESS`,
+`await_human_input` takes `egressHosts` with options `free-text` (`INT-REQUEST-FIELDS-CONTRACT`); what opens them is `REQ-EGRESS-ALLOWLIST`'s. An
+older worker never writes the flag, so its runner offers the tool as it was. The park, the marker, the caps and the resume are UNCHANGED, checked.
 
 **Extension (#1566, AMENDED 2026-12-22):** a run asks everything it needs to know in one park (`REQ-QUESTION-LIFECYCLE`, "A set
 of questions"). Where its worker also writes `PI_REQUEST_QUESTIONS`, `await_human_input` takes `questions` with options
@@ -17125,3 +17163,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two bullets: one audit log of every machine with who kept each row, and on a run's page the sender and read time of a message, what it has spent so far and how long a step took last time; CORRECTED where it said that neither is recorded. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: every paid preview says what the tightest dollar limit has left now. **`REQ-STEER-RUNNING-JOB` AMENDED**: the sender and the read time are kept. **`REQ-RESIDENT-FORGE-READ` AMENDED**: a pull request's comments on code on every forge measured. |
 | 2026-12-25 (#1361, the pages that change the fleet, after a second review) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): how the password of Valkey is written on a new machine. **UNCHANGED, checked**: the page of an old name gives the name its machine has, now also after another rename. |
 | 2026-12-25 (#1361, sentences that waited for something that is there) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the slack and the path to a goal wait for #1363 (outcomes are kept since #1308), pi suggests waits for #1314 and #1268 (advice about a model stands on Spend > Models, #1313), and a machine's Services draws the metrics timer in every case where its console has the command. |
+| 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`REQ-EGRESS-ALLOWLIST` AMENDED**: a job may ask, a person alone opens, and whose list it is. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_EGRESS`. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Network from its card, and its parts on four other pages. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `egress-answer`. **`REQ-CONSOLE-SECURITY` AMENDED**: who reads a host a question names. |

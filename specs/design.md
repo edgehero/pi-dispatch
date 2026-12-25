@@ -13889,6 +13889,13 @@ A run that asked a person waits in its own frozen container, and goes on there w
   squid writes late would still be the next job's).
 - **Why a read is confirmed by the next**: killing the client does not stop the command in the container, so a read that timed out had
   emptied what nobody received.
+- **Why pi asks for a host in a question and one press answers it** (2026-12-25): the hosts travel as a field a person reads, under a flag its own
+  worker writes, so no older reader meets a key it does not know. The press takes the names from the record and not from the page, so what is confirmed is
+  what was previewed. It writes the list first and answers second: the other order would tell pi "Allowed" over a list that was not written, and
+  what this order can leave, an open host and an open question, the page says. Rejected: an answer that opens what it names (a comment on a forge
+  would then open the network), and a vote of a council.
+- **Why the list of the job that goes on**: a resumed conversation is the comment automation's job, and the worker reads that automation's list. A
+  host on the asker's list alone would leave pi refused after "Allowed".
 - **Why the refusal log is on a tmpfs, emptied in place**: it holds what jobs typed, so it goes with the container and never to a disk.
   Emptied by `fallocate --punch-hole` it lost no line of 3,750; a truncate lost 88 on Docker and 8 on Podman, and a rename with
   `squid -k rotate` lost none and refused 752 allowed requests on Docker.
@@ -29159,3 +29166,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1617, a job's age in the host budget) | **`DES-HOST-BUDGET` AMENDED**: a waiter is ranked by when its job was due, off the job, and no more by its first refusal in this process. `REQ-HOST-BUDGET` UNCHANGED, checked: which job is the oldest was never defined there. |
 | 2026-12-24 (#1383, #1603, what a limit has left, and comments on code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the bullet on what a person can do to a run says what a limit has left, with the worker's own rules, which reverses the rejection it held; the sender and the read time are no departure from the card any more. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a pull request's comments on code and its reviews' words on GitHub and Forgejo. |
 | 2026-12-25 (#1361, what stays outside the browser) | **`DES-OPERATOR-CONSOLE` AMENDED**: raising a lost dollar counter by hand stays, where an always-on automation has a day hold. |
+| 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why pi asks in a question, why one press writes the list first, and why the list is the resumed job's. |

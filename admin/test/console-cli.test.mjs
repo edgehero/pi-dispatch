@@ -805,7 +805,8 @@ test("serve wires one fleet reader on the deployment, answers /api/state and a l
   await deps.insights("30d");
   assert.deepEqual(modules.insightCalls.map((c) => c.window), ["7d", "30d"], "one assembly per window inside the cache");
   assert.deepEqual(Object.keys(modules.insightCalls[0].opts.pricing).sort(), ["getPricedModel", "isZeroRated", "listPricedModels", "piAiVersion", "reprice"]);
-  assert.equal(modules.insightCalls[0].paths, paths);
+  // Issue #1416: the fleet's reader also takes the folder, where everyone's egress lists are.
+  assert.deepEqual({ ...modules.insightCalls[0].paths, deploymentDir: dep.dir }, paths);
   // Issue #1356: Home's week asks first now, through the same cache, which says false where no one asked for paths.
   assert.notEqual(modules.insightCalls[0].opts.fullPaths, true, "a names-only assembly asks for no host path");
   // An operator's paths=full is its own entry: a full-path assembly is never handed to a names-only request.

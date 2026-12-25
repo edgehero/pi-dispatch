@@ -517,6 +517,10 @@ it reached before.
   together 51 to 63 of 100 were refused with allowed hosts among them. It takes 1,024 now.
 - **The order is the usual one. Write the first `run.egress` or project list when everything that reads those files runs this release**:
   an earlier receiver or poller keeps the rules it had, and an earlier worker or console refuses the file.
+- **pi can ask for a host** ([hosts it asks to reach](questions.md#hosts-it-asks-to-reach)). **The job image changes for it.** Upgrade the
+  console and every worker first and the image last. An older image does not offer it, and a worker of an earlier release never tells the image to.
+  Where such a question is open already, an earlier console or worker takes it as any other: it shows no hosts, and an answer there opens none.
+- **The page is Fleet's Network** (`/fleet/network`). It shows what each proxy refused from the moment that proxy was replaced.
 
 **A sandbox can wait for the answer** (#1567). It is off until a person sets `run.pauseHours` on an automation
 ([a sandbox that waits](questions.md#a-sandbox-that-waits)). Before you do:
@@ -1805,7 +1809,10 @@ A trigger with `run.recover` goes on from its checkpoint instead ([a limit while
 | `egress:refused:*` | New, one hash a day for seven days ([backup](backup.md)). |
 | `hosts:live` rows | New field `egressLists`. An older console ignores it; an older worker writes none, which reads as not known. |
 | Host requests | New operation `egress-lists`. An older worker answers that it does not take it, and the console says so. |
-| Audit log | Three new action names: `egress-allow`, `egress-block`, `egress-remove`. |
+| Audit log | Four new action names: `egress-allow`, `egress-block`, `egress-remove`, `egress-answer`. |
+| `egress:refused:run:*` | New, one hash a run for seven days: which of the day's rows it was refused. Nothing older reads it. |
+| Question records | New `request.egressHosts`, on a question that asks for hosts. The record's version stands. |
+| Job environment | New `PI_REQUEST_EGRESS`, `1`, wherever `PI_REQUEST_FIELDS` is written. An older runner ignores it. |
 | `/api/state` | New `refusedHosts`: whether the counts were read, whether the proxies record refusals now, and three numbers. No host. |
 | Job data | UNCHANGED, checked: version 28 carries nothing of the lists, which are read at pickup. |
 | Rolling back | Take `egress` out of both files first, and put their versions back. An older worker beside the new proxy runs: the proxy goes on enforcing everyone's two lists. |

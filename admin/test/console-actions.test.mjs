@@ -16,6 +16,10 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, ut
 import * as nodeFs from "node:fs";
 import { request } from "node:http";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { answerTrailComment } from "@edgehero/pi-dispatch/console-answer";
+import { askerRunDigest } from "@edgehero/pi-dispatch/pickup-file-gates";
+import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
+import { makeTriggerEgress } from "@edgehero/pi-dispatch/triggers-file";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -425,7 +429,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
     "host-disk-clean": "host-disk-clean", "host-image-list": "host-image-list", "host-image-adopt": "host-image-adopt",
     "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "dollar-counter-restore": "dollar-counter-restore", "plan-save": "plan-save", "plan-remove": "plan-remove", "model-checks-save": "model-checks-save", "portfolio-manager-setup": "portfolio-manager-setup", "split-remove": "split-remove", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
-    "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove",
+    "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove", "egress-answer": "egress-answer",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
@@ -533,7 +537,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "egress-answer", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "fleet-upgrade-rerun", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -554,7 +558,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
     "host-disk-clean": ["host"], "host-image-list": ["host"], "host-image-adopt": ["host", "ids", "was"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
-    "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"],
+    "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
@@ -625,7 +629,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1264: a host's sign-in to an MCP server and its end.
   // Issue #1422: a machine's disk cleaned, its images shown, and the ticks on them.
   // Issue #1361: a spend counter that was lost, and what doctor asks about models.
-  assert.equal(ACTIONS.length, 233 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 234 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -806,6 +810,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-restart", { target: "mini1", danger: false }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart when its jobs finish", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["host-restart", { target: "mini1", danger: true }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart now", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["receiver-restart", { target: "mini1" }, twice("A restart cannot be taken back."), null, "Restart the receiver", "mini1's service manager restarted the receiver. Connections shows its beat once it is back; one that stops again at boot drops off the list."],
+    ["egress-answer", { reserve: r(2_000_000), payload: { hosts: ["pkg.example.com"] } }, twice("Withdraw, until its run starts again: your answer is taken back, and the request waits for you again. The list keeps the host: take it off on Fleet > Network"), null, "Allow and answer for up to $2.00", "Allowed 1 host and answered"],
+    ["egress-answer", { reserve: zero, payload: { hosts: ["a.example.com", "b.example.com"] } }, twice("Withdraw, until its run starts again: your answer is taken back, and the request waits for you again. The list keeps the hosts: take them off on Fleet > Network"), null, "Allow and answer (zero-rated)", "Allowed 2 hosts and answered"],
     ["egress-start", { target: "mini1" }, twice("Stopping the proxy is left to the machine: this page cannot tell that no job still needs it."), null, "Start the proxy", "Started the egress proxy on mini1"],
     // Issue #1293 (PR 6): a removed container cannot be brought back; an import is replaced by the next; a pause reaches both Valkeys.
     ["host-leftover-remove", { target: "mini1", payload: { input: { name: "pi-job-gh-1" } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove it", "Removed pi-job-gh-1 on mini1; the machine budget gives its room back within seconds"],
@@ -1074,7 +1080,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
   }
   // A re-run's way back is the cancel of the job it queued, asked again at the confirm with the apply's answer
   // (`atConfirm`); no other rule is, and no bulk one can be (a bulk confirm asks no rule again).
-  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "parked-answer", "question-answer", "todo-report", "todo-tick", "zero-touch-instruction", "package-canary", "decision-answer", "setup-viewer-add", "trigger-fire-elsewhere"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "parked-answer", "question-answer", "todo-report", "todo-tick", "zero-touch-instruction", "package-canary", "decision-answer", "setup-viewer-add", "trigger-fire-elsewhere", "egress-answer"]);
   assert.ok(ACTIONS.every((a) => typeof a.atConfirm === "boolean" && !(a.atConfirm && a.bulk)), "atConfirm is a single act's, and a boolean on every action");
   const rerun = ACTIONS.find((a) => a.name === "rerun");
   const landed = { ok: true, jobId: "cron:t0:1760000000000", queue: "pi-jobs@build3" };
@@ -4512,7 +4518,7 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
   assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
   assert.deepEqual(seen, [], "a refused write drops nothing");
-  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "change-approve", "change-take-back", "automation-delete", "council-decide-on", "council-decide-off", "starter-undo"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "change-approve", "change-take-back", "automation-delete", "council-decide-on", "council-decide-off", "starter-undo", "egress-answer"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
 });
 
 // Issue #1357 (REQ-ANSWER-WITHDRAW): the words a person reads before and after an answer, and the way back.
@@ -9680,6 +9686,103 @@ test("an egress action refuses what no list may hold, never repeating the name, 
   assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], before);
 });
 
+test("the hosts a question asks for: one press puts them on its automation's list and answers, whichever way it was asked, and nothing else opens one (#1416)", async () => {
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  const qid = "c".repeat(64), matched = { index: 0, type: "label", label: "pi" };
+  const fix = { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage", awaitInput: true } };
+  const asking = (over = {}) => ({ version: 1, id: qid, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, flow: "triage", key: "registry", cue: "input", options: "free-text", generation: 2, askCount: 2, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], text: "May I?", triggerIndex: 0, asker: { flow: "triage", matched, askedRunId: "gh-ask" }, request: { egressHosts: ["pkg.example.com", ".files.example.com"], askedRunId: "gh-ask" }, continueJobJson: JSON.stringify({ kind: "github", repo: "acme/web", flow: "triage", target: { type: "issue", number: 7 }, awaitInput: true, trigger: { deliveryId: "d-1", matched } }), ...over });
+  const world = async ({ record = asking(), triggers = [fix], project = {}, block = "", enqueue = async () => ({ ok: true, jobIds: ["gh-console-0123456789abcdef"], queue: "pi-jobs" }), rm = {} } = {}) => {
+    const { paths, dir } = deployment();
+    writeFileSync(paths.triggersPath, JSON.stringify({ version: 13, triggers }));
+    writeFileSync(paths.projectsFile, JSON.stringify({ version: 5, projects: [{ id: "web", members: ["github:acme/web"], ...project }] }));
+    writeFileSync(join(dir, "egress-allowlist.conf"), "api.anthropic.com\n");
+    if (block !== null) writeFileSync(join(dir, "egress-blocklist.conf"), block);
+    const calls = [];
+    const raw = record === null ? null : JSON.stringify(record);
+    const redisFn = () => ({ on() {}, disconnect() {}, async get(key) { calls.push(["read", String(key)]); return raw; } });
+    const plan = (kind) => async (opts) => (calls.push([kind, opts.id ?? opts.jobId, opts.generation ?? null, opts.text]), { plan: { kind: "question-answer", id: qid, generation: 2, forge: "github", queue: "pi-jobs", cue: "input", options: "free-text", target: "acme/web#7", askedRunId: "gh-ask", job: { questionAnswer: { id: qid, generation: 2 }, trigger: { comment: { body: opts.text } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } } });
+    const c = await start({ paths, dir, a: { redisFn, fleet: egressFleet({ mini1: HELD }), hostRequests: elsewhereFake({}), rm: { ...RM, planQuestionAnswer: plan("answer"), enqueueQuestionAnswer: async () => (calls.push(["queue"]), enqueue()), ...rm(calls) } } });
+    return { c, calls, paths, list: () => JSON.parse(read(paths.triggersPath)).triggers.map((t) => t.run.egress) };
+  };
+  const none = () => ({});
+  const body = { questionId: qid, generation: 2 };
+
+  const w = await world({ rm: none });
+  const preview = await w.c.act("egress-answer", body);
+  assert.equal(preview.status, 200, preview.text);
+  assert.equal(preview.json().agent.mode, "person");
+  assert.ok(preview.json().html.includes("$1.50") && preview.json().summary.some((l) => /pkg\.example\.com/.test(l)), preview.text);
+  assert.deepEqual(preview.text.match(/Audited as [a-z-]+/g).filter((words) => words !== "Audited as egress-answer"), [], "it names the one row it writes");
+  assert.deepEqual(w.list(), [undefined], "a preview opens nothing");
+  assert.deepEqual(w.calls.filter(([k]) => k === "queue"), []);
+  assert.equal((await w.c.confirm("egress-answer", preview.json().ticket)).status, 200);
+  assert.deepEqual(w.list(), [{ allow: ["pkg.example.com", ".files.example.com"] }]);
+  const said = "Allowed. A person opened the 2 hosts this question asks to reach. It can take 30 seconds to reach this job.";
+  assert.doesNotMatch(answerTrailComment("alice", said), /example/, "what the worker quotes on the issue names no host");
+  assert.deepEqual(w.calls.filter(([k]) => k === "answer")[0], ["answer", qid, 2, said]);
+  assert.ok(w.calls.some(([k]) => k === "queue"));
+  assert.equal(lastWrite(w.c).kind, "egress-answer");
+  assert.doesNotMatch(JSON.stringify(w.c.audit.rows), /example\.com/, "no host is on the trail");
+  // Nobody else's, whatever they send.
+  assert.equal((await w.c.act("egress-answer", body, await w.c.cookieFor(AGENT_TOKEN))).status, 403);
+  assert.equal(actionAgentPolicy("egress-answer").mode, "person");
+  assert.ok(!PAGE_ASKABLE_ACTIONS.includes("egress-answer"));
+  // A body that names hosts changes nothing of what is asked: the record's are read.
+  const more = await w.c.act("egress-answer", { ...body, names: "evil.example.com", hosts: ["evil.example.com"], egressHosts: ["evil.example.com"] });
+  assert.doesNotMatch(more.text, /evil/);
+
+  // The list written and the answer not: said as it is, and never as done.
+  const half = await world({ rm: none, enqueue: async () => ({ invalid: "the queue is paused for a test" }) });
+  const pressed = await half.c.act("egress-answer", body);
+  const ended = await half.c.confirm("egress-answer", pressed.json().ticket);
+  assert.notEqual(ended.status, 200);
+  assert.match(ended.text, /on the automation's list now, and the question may still be open: the queue is paused for a test/);
+  assert.deepEqual(half.list(), [{ allow: ["pkg.example.com", ".files.example.com"] }]);
+  // Pressed again, the list has them and the answer alone is sent.
+  assert.match((await half.c.act("egress-answer", body)).text, /are on this automation's list already/);
+
+  // A saved conversation goes on under the automation its reply goes through: that one's list is the one the worker reads for it.
+  const talk = { ...fix, run: { ...fix.run, resume: true } }, reply = { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "triage", awaitInput: true, resume: true } };
+  const saved = asking({ mode: "resume", sessionKey: "a".repeat(64), host: "mini1", continueJobJson: undefined });
+  const job = { repo: "acme/web", flow: "triage", parkedReply: true, console: { by: "alice" }, trigger: { event: "issue_comment", action: "created", matched: { index: 1, type: "comment", phrase: "@pi" } } };
+  const parked = (calls) => ({ planParkedAnswer: async (o) => (calls.push(["parked", o.jobId, o.text]), { plan: answerPlan({ jobId: "gh-ask", target: "acme/web#7", job: { ...job, trigger: { ...job.trigger, comment: { body: o.text } } } }) }), enqueueParkedAnswer: async () => ({ ok: true, jobIds: ["gh-console-1"], queue: "pi-jobs" }) });
+  const on = await world({ record: saved, triggers: [talk, reply], rm: parked });
+  const open = await on.c.act("egress-answer", body);
+  assert.equal(open.status, 200, open.text);
+  assert.ok(open.json().summary.includes("That is the automation the answer goes on under, and not the one that asked: its own list stays as it is"), open.text);
+  const reaches = () => makeTriggerEgress({ triggersPath: on.paths.triggersPath })({ kind: "github", ...job }).allow;
+  assert.deepEqual(reaches(), []);
+  assert.equal((await on.c.confirm("egress-answer", open.json().ticket)).status, 200);
+  assert.deepEqual(on.list(), [undefined, { allow: ["pkg.example.com", ".files.example.com"] }]);
+  assert.deepEqual(reaches(), ["pkg.example.com", ".files.example.com"], "the run that goes on has them, by the worker's own reading");
+  assert.deepEqual(on.calls.find(([k]) => k === "parked"), ["parked", "gh-ask", said]);
+
+  const says = async (over, status, words, sent = body) => {
+    const at = await world({ rm: none, ...over });
+    const got = await at.c.act("egress-answer", sent);
+    assert.equal(got.status, status, `${words}: ${got.text}`);
+    assert.match(got.json().error, words);
+    assert.match(got.json().error, /Nothing was changed\.$/);
+    assert.ok(at.list().every((l) => l === undefined));
+    assert.deepEqual(at.calls.filter(([k]) => k === "queue"), [], "nothing was asked of the queue");
+  };
+  await says({}, 400, /named by its record's id/, { questionId: "x", generation: 2 });
+  await says({}, 409, /asked again since the page was drawn/, { ...body, generation: 1 });
+  await says({ record: null }, 409, /record is gone/);
+  await says({ record: { version: 99, id: qid } }, 503, /could not be read/);
+  await says({ record: asking({ state: "withdrawn" }) }, 409, /no longer open \(withdrawn\)/);
+  await says({ record: asking({ request: undefined }) }, 409, /asks to reach no host/);
+  await says({ record: asking({ request: { egressHosts: ["pkg.example.com"], askedRunId: "gh-earlier" } }) }, 409, /asks to reach no host/);
+  await says({ triggers: [{ ...fix, on: { type: "label", any: ["other"] } }] }, 409, /changed or is gone/);
+  // A block wins, whoever set it, also over a part of a name.
+  await says({ block: ".example.com\n" }, 409, /Everyone's block list has pkg\.example\.com and \.files\.example\.com, and a block wins/);
+  await says({ project: { egress: { block: ["pkg.example.com"] } } }, 409, /web's block list has pkg\.example\.com, and a block wins/);
+  // Two automations that look the same: a list on one would take its question away.
+  const twin = { ...asking().asker, run: askerRunDigest({ run: parseTriggers(JSON.stringify({ version: 13, triggers: [fix] }), "t")[0].run }) };
+  await says({ record: asking({ asker: twin }), triggers: [fix, { ...fix, name: "Its twin" }] }, 409, /Another automation asks the same way/);
+  await says({ record: asking({ asker: twin }), triggers: [{ on: { type: "label", any: ["else"] }, run: { kind: "github", flow: "other" } }, fix] }, 409, /or it stands elsewhere in the file by now/);
+});
+
 test("everyone's egress lists are asked of every machine, one that cannot is named, and a part that failed is said (#1416)", async () => {
   const { paths } = deployment();
   const plan = (over = {}) => ({ list: "block", change: "add", names: ["ads.example.com"], covered: [], folded: [], shut: [], proxies: ["docker"], ...over });
@@ -14795,6 +14898,7 @@ test("a delete's read of the line is whole or refused: a line cut, short of queu
 test("every paid preview that holds dollars asked what the limits have left for a whole job, by its repository or its folder (#1603)", live, () => {
   const places = Object.fromEntries([...seen.leftOfPlace].map(([name, of]) => [name, [...new Set([...of].map((place) => (place.startsWith("/") ? place.split("/").at(-1) : place)))].sort()]));
   assert.deepEqual(places, {
+    "egress-answer": ["acme/web"],
     "folder-task-again": ["site"],
     "folder-task-create": ["site"],
     "package-canary": ["example"],

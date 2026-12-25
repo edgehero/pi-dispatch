@@ -524,15 +524,18 @@ test("issue #1165: a choice question opens with its fixed comment, /choose answe
 // Issue #1165: a resume-mode park whose verified ask is a choice question hands its option to the answer rule's park
 // step, which passes it without a draft; a free-text park hands its own.
 test("issue #1165: a resume-mode park hands the answer rule the option its verified ask named", { skip }, async () => {
-	for (const options of ["choice", "free-text"]) {
+	// Issue #1416: one that asks to reach a host passes as a choice does, so no rule drafts, or sends, an answer to it.
+	for (const [options, hosts] of [["choice"], ["free-text"], ["free-text", [`${Buffer.from("Zx81Qr77LmNo42Vw").toString("hex")}.evil.example`, "registry.example.com"]]]) {
 		const r = await deployment();
-		const ask = { key: "triage", cue: "decision", options, ...(options === "choice" ? { choices: [{ key: "fix", label: "Fix it now" }, { key: "skip", label: "Leave it" }] } : {}), question: "Fix it or leave it?" };
+		const ask = { ...(hosts ? { request: { egressHosts: hosts } } : {}), key: "triage", cue: "decision", options, ...(options === "choice" ? { choices: [{ key: "fix", label: "Fix it now" }, { key: "skip", label: "Leave it" }] } : {}), question: "Fix it or leave it?" };
 		const parks = [];
 		const answerDraftRuntime = { afterPark: async (args) => (parks.push(args), null) };
-		const out = await runJob(review(r.repo, { resume: true }), r.deps({ answerDraftRuntime, prepareWorkspace: async () => { const jobDir = tempDir("processor-question-"); mkdirSync(join(jobDir, "session"), { recursive: true }); return { workspace: join(jobDir, "workspace"), jobDir, session: { key: "sess-1", hostDir: join(jobDir, "session"), resume: false } }; }, runContainer: async ({ prepared }) => { const text = questionFileText({ ask, withdraw: [] }); writeFileSync(join(prepared.session.hostDir, "question.json"), text); return { code: 0, aborted: false, exitAuth: "verified", exitReason: "awaiting-input", askDigest: askDigestOf(text) }; } }));
+		const out = await runJob(review(r.repo, { resume: true }), r.deps({ answerDraftRuntime, prepareWorkspace: async () => { const jobDir = tempDir("processor-question-"); mkdirSync(join(jobDir, "session"), { recursive: true }); return { workspace: join(jobDir, "workspace"), jobDir, requestForge: GITHUB, credentialSecretValues: ["Zx81Qr77LmNo42Vw"], session: { key: "sess-1", hostDir: join(jobDir, "session"), resume: false } }; }, runContainer: async ({ prepared }) => { const text = questionFileText({ ask, withdraw: [] }); writeFileSync(join(prepared.session.hostDir, "question.json"), text); return { code: 0, aborted: false, exitAuth: "verified", exitReason: "awaiting-input", askDigest: askDigestOf(text) }; } }));
 		assert.equal(out.reason, "awaiting-input", options);
 		assert.equal(parks.length, 1, options);
-		assert.equal(parks[0].options, options);
+		assert.equal(parks[0].options, hosts ? "choice" : options);
+		// A host that carries what this job holds, spelled another way, never reaches the record a person reads.
+		if (hosts) assert.deepEqual((await r.store.read(out.question.id)).record.request.egressHosts, ["registry.example.com"]);
 	}
 });
 

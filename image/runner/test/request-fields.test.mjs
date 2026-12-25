@@ -9,7 +9,7 @@ import { EXIT_POLICY } from "../src/outcome.mjs";
 import { askDigestOf, parseQuestionFile } from "../src/question-contract.mjs";
 import { APPROVAL_DESCRIPTION, APPROVAL_REQUEST_DESCRIPTION, APPROVAL_TOOL, approvalTerminal, createRequestApproval, writeApprovalFile } from "../src/request-approval.mjs";
 import { APPROVAL_FILE, parseApprovalFile } from "../src/request-contract.mjs";
-import { REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
+import { REQUEST_EGRESS_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
 import { RESIDENT_REFUSED_ENV } from "../src/resident.mjs";
 import { readSettled, REQUEST_SETTLED_WORDS } from "../src/settled.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -734,4 +734,60 @@ test("a real session: a request's images are refused with every broken bound, th
 	} finally {
 		session.dispose();
 	}
+});
+
+// Issue #1416: hosts to reach. Asking opens nothing, so what is held here is who may ask, for what, and what the agent is told.
+test("PI_REQUEST_EGRESS: absent is off, 1 beside PI_REQUEST_FIELDS is on in both modes, anything else is a config error", () => {
+	const armed = { ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_FIELDS: FLAG };
+	assert.equal(parseRunnerEnv(armed).requestEgress, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_EGRESS: "1" }).requestEgress, true);
+	assert.equal(parseRunnerEnv({ ...armed, PI_AWAIT_INPUT: "fresh", PI_REQUEST_EGRESS: "1" }).requestEgress, true);
+	const refused = (env, pattern) => assert.throws(() => parseRunnerEnv(env), (error) => error.piDispatchExit === EXIT_POLICY && pattern.test(error.message));
+	for (const bad of ["0", "true", " 1"]) refused({ ...armed, PI_REQUEST_EGRESS: bad }, /invalid PI_REQUEST_EGRESS/);
+	refused({ ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_EGRESS: "1" }, /PI_REQUEST_FIELDS is not/);
+	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_REQUEST_EGRESS"), "an always-on automation asks for none");
+});
+
+test("await_human_input takes one to four hosts with one free-text question, judges every one, and says an answer opens nothing by itself", async () => {
+	const dir = tempDir("egress-ask-");
+	const sessionFile = join(dir, "current.jsonl");
+	const make = (egress) => {
+		const tool = createAwaitInput({ sessionFile, mode: "resume", choice: true, request: FORGE, egress });
+		const tools = [];
+		for (const { factory } of tool.factories) factory({ registerTool: (t) => tools.push(t), on: () => {} });
+		return { tool, ask: tools.find((t) => t.name === "await_human_input") };
+	};
+	const off = make(false);
+	assert.equal(off.ask.parameters.properties.egressHosts, undefined);
+	assert.doesNotMatch(off.ask.description, /egressHosts/);
+	const CALL = { key: "registry", cue: "decision", options: "free-text", question: "May I reach the package registry?", egressHosts: ["Registry.Example.com", ".cdn.example.com"] };
+	assert.equal((await off.ask.execute("q0", CALL)).content[0].text, requestRefusalText(["egressHosts is not offered here: leave it out."]), "a worker that does not read it is sent none");
+	assert.equal(off.tool.state.called, false);
+
+	const { tool, ask } = make(true);
+	assert.ok(ask.description.includes(REQUEST_EGRESS_WORDS));
+	assert.match(REQUEST_EGRESS_WORDS, /Asking opens nothing, and neither does a reply to your comment: a person opens a host in the operator console/);
+	const refusedWith = async (over, pattern) => {
+		const got = await ask.execute("q1", { ...CALL, ...over });
+		assert.match(got.content[0].text, pattern, JSON.stringify(over));
+		assert.equal(tool.state.called, false, "nothing waits");
+		return got.content[0].text;
+	};
+	await refusedWith({ egressHosts: [] }, /egressHosts holds 1 to 4 host names/);
+	await refusedWith({ egressHosts: ["a.example.com", "b.example.com", "c.example.com", "d.example.com", "e.example.com"] }, /egressHosts holds 1 to 4/);
+	await refusedWith({ egressHosts: ["a.example.com", "A.example.com"] }, /names a host twice/);
+	await refusedWith({ options: "approve-decline" }, /egressHosts comes with options free-text/);
+	for (const bad of ["https://pkg.example.com", "pkg.example.com:8443", "10.0.0.7", "*.example.com", "intranet", ".com", "pkg.example.com/x", "", "a b.example.com", "0x7f.1"]) {
+		const said = await refusedWith({ egressHosts: [bad] }, /egressHosts\[0\] is a host name alone/);
+		if (bad !== "" && bad !== ".com") assert.ok(!said.includes(bad), "a refusal never repeats a name");
+	}
+	for (const own of ["host.docker.internal", ".docker.internal", "x.localhost"]) await refusedWith({ egressHosts: [own] }, /is this machine/);
+
+	const ok = await ask.execute("q2", CALL);
+	assert.equal(ok.terminate, true, ok.content[0].text);
+	assert.deepEqual(tool.state.ask.request, { egressHosts: ["registry.example.com", ".cdn.example.com"] });
+	const digest = writeQuestionFile({ sessionFile, state: tool.state, parked: true });
+	const text = readFileSync(join(dir, "question.json"), "utf8");
+	assert.equal(digest, askDigestOf(text));
+	assert.deepEqual(parseQuestionFile(text, { forge: FORGE }).ask, tool.state.ask, "the worker's copy of the contract reads it back");
 });

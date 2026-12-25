@@ -10,7 +10,8 @@
  */
 import { missedRun, outcomeWorld, outcomesOver } from "./outcome-goldens.mjs";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { networkReads } from "./network-goldens.mjs";
 // Imported with this module, so its root hook removes the folders when the file ends, and not after the first test that made one.
 import { tempDir } from "./temp-dir.mjs";
 import { dirname, join } from "node:path";
@@ -223,13 +224,14 @@ export const CHAIN_PLANS = Object.freeze({ project: "web", plans: [{ id: "0f1e2d
 const spentOn = (over = {}) => ({ paid: { trigger: [{ key: "rule:1", index: 1, type: "label", label: "Fix frontend issues", runs: 41, paidMicros: 24_800_000, paidFloor: false, paidEstimated: false, paidUnpriced: 0, planRuns: 9, planListMicros: 9_400_000, planListUnknown: 0, ...over }] }, records: { fromMs: NOW - 60 * 24 * HOUR, partial: false, others: true, short: false } });
 const SPENT = Object.freeze(spentOn());
 
-export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false, outcomes = outcomesOver(outcomeWorld({ now: NOW })), spent = SPENT, unchanged = [] } = {}) {
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null, network = {}, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false, outcomes = outcomesOver(outcomeWorld({ now: NOW })), spent = SPENT, unchanged = [] } = {}) {
   const path = newer ? newerDeployment() : await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
   const snapshot = await snapshotOf(path, state);
   const deps = {
-    fleet: { ...tasksFleet(snapshot), ...(skew === null ? {} : { triggerSkew: async (_index, _waiting, { byEntry = false } = {}) => (byEntry ? skew : { rows: [], queued: [], incomplete: true }) }), followUpTotals: async () => followUps, chainTotals: async () => chain, outcome: { unchanged: async (ids) => new Set(ids.filter((id) => unchanged.includes(id))) } },
+    // Issue #1416: the lists as this file holds them, and what the proxies refused.
+    fleet: { ...tasksFleet(snapshot), ...networkReads({ entries: JSON.parse(readFileSync(path, "utf8")).triggers ?? null, ...network }), ...(skew === null ? {} : { triggerSkew: async (_index, _waiting, { byEntry = false } = {}) => (byEntry ? skew : { rows: [], queued: [], incomplete: true }) }), followUpTotals: async () => followUps, chainTotals: async () => chain, outcome: { unchanged: async (ids) => new Set(ids.filter((id) => unchanged.includes(id))) } },
     // Issue #1308: what its runs delivered, and what all of them cost, as Spend's read answers it.
     outcomes,
     insights: async () => { if (spent instanceof Error) throw spent; return spent; },
@@ -300,6 +302,10 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-merging-stopped.operator": () => drawAutomation({ page: "trigger-merging", merging: { stopped: true, branch: "code-owners" } }),
   "automation-no-grant.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: null } }),
   "automation-edit.operator": () => drawAutomation({ page: "trigger-edit" }),
+  // Issue #1416: the hosts of this automation alone, with one, without one, and where the file with the lists was not read.
+  "automation-edit-reach.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { egress: { allow: ["storybook.js.org", ".chromatic.com"] } } } }),
+  "automation-edit-reach-read-only.operator": () => drawAutomation({ page: "trigger-edit", readOnly: true, file: { run: { egress: { allow: ["storybook.js.org"] } } } }),
+  "automation-edit-reach-unread.operator": () => drawAutomation({ page: "trigger-edit", network: { entries: null } }),
   "automation-edit-labels.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { requires: ["gpu"] } }, state: { labels: LABELS_HELD } }),
   // Issue #1610: its jobs' own size, on the line and in the two boxes.
   "automation-edit-size.operator": async () => {

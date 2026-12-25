@@ -19,7 +19,7 @@ import { PUBLICATION_READ_MS, readConnections } from "../src/connections-view.mj
 import { MODELS_LIMITS, readModelsHistory, readModelsView } from "../src/models-view.mjs";
 import { ALLOCATION_READ_MS, readProjectFleetRuns, readProjectView } from "../src/project-view.mjs";
 import { _setAllocationSeamsForTests } from "../src/insights-assembly.mjs";
-import { createFleetReader, HOST_HISTORY_READ_MS, LOCKS_READ_MS, RUN_MIRROR_READ_MS, RUN_MIRROR_UNREAD, TRIGGER_SKEW_READ_MS } from "../src/read-model.mjs";
+import { createFleetReader, HOST_HISTORY_READ_MS, LOCKS_READ_MS, REFUSED_READ_MS, RUN_MIRROR_READ_MS, RUN_MIRROR_UNREAD, TRIGGER_SKEW_READ_MS } from "../src/read-model.mjs";
 import { CAPACITY_OP_TIMEOUT_MS } from "@edgehero/pi-dispatch/capacity-records";
 import { ARTIFACTS_READ_MS } from "@edgehero/pi-dispatch/artifacts-channel";
 import { QUESTION_GROUP_LIMITS } from "@edgehero/pi-dispatch/question-groups";
@@ -62,6 +62,9 @@ const READS = {
   "fleet.parkedCount": ["valkey", () => 2],
   // Issue #1271: what the hosts keep, asked of each over its own channel.
   "fleet.keptFiles": ["bound", () => ({ entries: [], next: null, hosts: [{ name: "build3", self: true, state: "read", cut: false, unread: 0 }], stopped: [], registry: "read" })],
+  // Issue #1416: what the network proxies refused in seven days with every list, and what one run was refused.
+  "fleet.refusedHosts": ["bound", () => ({ counts: { read: "whole", recorded: "all", requests: 0, hosts: 0, suggested: 0 }, rows: [], suggestions: [], more: 0, untied: 0 })],
+  "fleet.runRefusals": ["valkey", () => ({ count: 0, rows: [] })],
   // Issue #1394: the named locks of the Locks tab.
   "fleet.locks": ["bound", () => ({ locks: [], unread: false, unreachable: false })],
   "fleet.transcriptMeta": ["valkey", () => ({ exists: true, ended: true, outcome: "completed", length: 3, lastId: "1730000000000-0" })],
@@ -171,6 +174,7 @@ const BOUNDS = {
   // Issue #1271: the list hands each host's answer the page's `within`.
   "fleet.keptFiles": asks(ARTIFACTS_READ_MS, 0),
   // Issue #1394: the Locks tab's read, bounded like the skew check.
+  "fleet.refusedHosts": [REFUSED_READ_MS, (_role, opts) => opts?.timeoutMs],
   "fleet.locks": [LOCKS_READ_MS, (opts) => opts?.timeoutMs],
   zeroTouch: asks(ZERO_TOUCH_STORE_MS, 0),
   zeroTouchRuns: asks(ZERO_TOUCH_STORE_MS, 0),
@@ -397,7 +401,7 @@ const CASES = [
   // Issue #1358: the same board behind New task, with its form, and with what became of one.
   { page: "task-new" }, { page: "task-new", qs: "ask=0123456789abcdef", label: "what became of one" },
   { page: "insights" }, { page: "insights-budget-split" }, { page: "insights-capacity" }, { page: "insights-breakdown" }, { page: "automation-map" },
-  { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "host-settings", qs: "name=build3" }, { page: "host-retire", qs: "name=build3" }, { page: "host-add", qs: "name=build4" }, { page: "upgrade" }, { page: "jobs" }, { page: "venues", qs: "name=local" }, { page: "locks" },
+  { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "host-settings", qs: "name=build3" }, { page: "host-retire", qs: "name=build3" }, { page: "host-add", qs: "name=build4" }, { page: "upgrade" }, { page: "jobs" }, { page: "venues", qs: "name=local" }, { page: "locks" }, { page: "network" },
   // A resident's run checks follow its living page (and its pages from another host its files, as `STARTS` says).
   { page: "residents" }, { page: "resident", qs: "name=triage", starts: { "fleet.runById": [1] } },
   // Issue #1359: its other views, each reading its own part beside the snapshot and its files.
@@ -697,8 +701,8 @@ test("a run whose record is in this host's files is drawn on a Valkey that answe
   assert.deepEqual([data.children, data.childrenIncomplete], [[], true], "the reader's own answer: this host's runs, the mirror not reached");
   // Everything only Valkey answers was asked for at the start, beside the record or as soon as it was read, and is the
   // read that failed; none of it was asked for after the deadline.
-  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.at), new Array(11).fill(0));
-  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.name).sort(), ["fleet.inbox", "fleet.jobStatus", "fleet.parkedCount", "fleet.progressOfRun", "fleet.rerunCheck", "fleet.transcriptMeta", "fleet.workTitles", "gatewayView", "hostLoads", "outcome.run", "sandboxes.workspace"]);
+  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.at), new Array(12).fill(0));
+  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.name).sort(), ["fleet.inbox", "fleet.jobStatus", "fleet.parkedCount", "fleet.progressOfRun", "fleet.rerunCheck", "fleet.runRefusals", "fleet.transcriptMeta", "fleet.workTitles", "gatewayView", "hostLoads", "outcome.run", "sandboxes.workspace"]);
   assert.deepEqual(data.transcript, { unreachable: true, exists: false });
   for (const field of ["progress", "inbox", "chat", "rerunCheck"]) assert.deepEqual(data[field], { unreachable: true }, field);
   assert.deepEqual(data.sandboxCheck, { elsewhere: true }, "what the files answer is drawn as read");
@@ -762,6 +766,8 @@ const STARTS = {
   "fleet.snapshot": [0], "fleet.parkedCount": [0], "fleet.transcriptMeta": [0], "fleet.inbox": [0], "fleet.runById": [0], "fleet.runsPage": [0], "fleet.runsWindow": [0],
   // Issue #1271: the Kept pages list's own read.
   "fleet.keptFiles": [0],
+  // Issue #1416: Network's, beside the snapshot, and a run's own.
+  "fleet.refusedHosts": [0], "fleet.runRefusals": [0],
   // Issue #1394: the Locks tab's read, beside the snapshot.
   "fleet.locks": [0],
   "machine.overview": [0], "machine.settings": [0],
@@ -801,11 +807,11 @@ test("a page takes its longest chain of reads, not their sum: on every page each
     assert.equal(got.took, chain * T, `${nameOf(c)}: back after its longest chain of ${chain}`);
     assert.ok(!Object.hasOwn(got.data, "deadlineSpent"), `${nameOf(c)}: nothing is cut`);
   }
-  // In numbers: the page of a run that goes on as a recovery asks sixteen reads of half a second each. One after
-  // another that is eight seconds, more than the deadline; its longest chain is three, a second and a half.
+  // In numbers: the page of a run that goes on as a recovery asks seventeen reads of half a second each. One after
+  // another that is eight and a half seconds, more than the deadline; its longest chain is three, a second and a half.
   const c = CASES.find((one) => one.label === "a run that goes on as a recovery");
   const got = await loaded(c.page, queryOf(c), OP, { answers: c.answers, without: c.without, takes: T });
-  assert.deepEqual([got.calls.filter((call) => kindOf(call.name) !== "files").length, got.took], [16, 1_500]);
+  assert.deepEqual([got.calls.filter((call) => kindOf(call.name) !== "files").length, got.took], [17, 1_500]);
 });
 
 test("the Insights assembly is started as soon as the load has read its clock, before anything else of the load: its window and the page's instant stay together", async () => {

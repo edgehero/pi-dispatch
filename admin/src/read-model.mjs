@@ -93,7 +93,8 @@ import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinR
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
 import { readLocalEventStatus } from "@edgehero/pi-dispatch/local-event-store";
-import { makeRefusedRead, refusedCountsOf, refusedFor } from "./egress-view.mjs";
+import { everyoneListsOf, listsOf, makeRefusedRead, refusedCountsOf, refusedFloorOf, refusedFor } from "./egress-view.mjs";
+import { readRunRefusals } from "@edgehero/pi-dispatch/egress-refusals";
 import { automationName, automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { readPollerStatus } from "@edgehero/pi-dispatch/poller-status";
 import { readReceiverStatus } from "@edgehero/pi-dispatch/receiver-status";
@@ -7173,6 +7174,14 @@ export function createFleetReader(
   // Issue #1309: the one count, kept with what it stands on.
   let needsKept = null;
   const refusedRead = makeRefusedRead({ redis, now: nowFn });
+  // Issue #1416: the three levels' lists as the files have them now, read at each ask, so a Confirm shows at once on every console of
+  // this folder. A file that was not read is null, never a list with nothing on it.
+  const egressFiles = () => {
+    const got = readProjects({ projectsPath: paths.projectsFile, fs });
+    let entries = null;
+    try { const raw = JSON.parse(fs.readFileSync(paths.triggersPath, "utf8"))?.triggers; entries = Array.isArray(raw) ? raw : null; } catch { /* not read */ }
+    return { projects: Array.isArray(got?.projects) ? got.projects : got?.missing || got?.unset ? [] : null, entries, everyone: everyoneListsOf({ dir: paths.deploymentDir ?? null, fs }) };
+  };
   // Issue #1449: and the last one that was known, `{ at, got }`, for a page that may not read (`keptCount`).
   let needsLast = null;
   // After any change made on this console: the count, and what the sidebar says of the projects and the machines beside it.
@@ -7266,16 +7275,29 @@ export function createFleetReader(
     watch,
     // Issue #1394: the named locks the triggers file names, who holds each and who waits (`readLocks`).
     locks: ({ timeoutMs = LOCKS_READ_MS } = {}) => readLocks(redis, { triggersPath: paths.triggersPath, fs, timeoutMs }),
-    // Issue #1416: what the egress proxies refused in seven days, as `role` may read it (`refusedFor`): hosts for an operator, numbers
-    // for everyone else. Never on a snapshot, which only counts them.
-    async refusedHosts(role) {
-      const projects = readProjects({ projectsPath: paths.projectsFile });
-      let entries = [];
-      try { entries = JSON.parse(fs.readFileSync(paths.triggersPath, "utf8"))?.triggers ?? []; } catch { /* no automation is named, so none is offered */ }
+    // Issue #1416: what the egress proxies refused in seven days, as `role` may read it (`refusedFor`): hosts and the lists for an
+    // operator, numbers for everyone else. Never on a snapshot, which only counts them. Past `timeoutMs` what was refused is not read,
+    // and the lists, which are files, still are.
+    async refusedHosts(role, { timeoutMs = REFUSED_READ_MS } = {}) {
+      const { projects, entries, everyone } = egressFiles();
       // Which machines record what their proxies refuse, off one registry read that writes nothing.
-      const live = await readLiveHostsFn(redis, { timeoutMs: FLEET_READ_TIMEOUT_MS, prune: false }).catch(() => null);
+      const [live, got] = await Promise.all([
+        withTimeout(readLiveHostsFn(redis, { timeoutMs, prune: false }).catch(() => null), timeoutMs, null),
+        withTimeout(refusedRead(), timeoutMs, { unreachable: true }),
+      ]);
       const machines = Array.isArray(live?.hosts) && !live.unreachable ? [...live.hosts, ...(live.incomplete ? [{}] : [])] : null;
-      return refusedFor(role, await refusedRead(), { machines, entries: Array.isArray(entries) ? entries : [], projects: Array.isArray(projects?.projects) ? projects.projects : [] });
+      const out = refusedFor(role, got, { machines, entries, projects, everyone });
+      if (role !== "operator" && role !== "viewer") return out;
+      // A machine's own word of whether it records is Fleet's, for every person; a list is an operator's.
+      const said = machines === null ? null : machines.map((h) => ({ name: typeof h?.name === "string" ? h.name : null, lists: Array.isArray(h?.egressLists) ? h.egressLists.map(({ runtime, word }) => ({ runtime, word })) : null }));
+      return { ...out, floor: refusedFloorOf(got), machines: said, ...(role === "operator" ? { lists: listsOf({ everyone, projects, entries }) } : {}) };
+    },
+    // Issue #1416: what one run was refused, the hosts for an operator and how many for everyone else; null where it was not read.
+    async runRefusals(jobId, role) {
+      const got = await refusedRead();
+      if (got.unreachable === true) return null;
+      const rows = await readRunRefusals(redis, jobId, got).catch(() => null);
+      return rows === null ? null : role === "operator" ? { count: rows.length, rows } : { count: rows.length };
     },
     // Issue #1325: what no snapshot holds of the bounds a job meets (the canary's lease, its models' cooldowns, its locks, an
     // event's ten-minute window), in one round trip of reads (`readAppliesNow`). Null where Valkey did not answer.
@@ -10157,6 +10179,8 @@ function triggerListOf(triggers) {
 export const LOCK_LINE_SHOWN = 20;
 /** How long the Locks page's read may take, its own bound (a page hands it what is left of its deadline when less). */
 export const LOCKS_READ_MS = FLEET_READ_TIMEOUT_MS;
+/** How long the Network page waits for what was refused and for the machines (`refusedHosts`). */
+export const REFUSED_READ_MS = FLEET_READ_TIMEOUT_MS;
 export async function readLocks(redis, { triggersPath, fs = nodeFs, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
   const declared = declaredLocks({ triggersPath, fs });
   if (declared === null) return { locks: [], unread: true, unreachable: false };

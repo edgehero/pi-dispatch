@@ -208,7 +208,8 @@ function questionBlockOk(b, { forgeHosts = {}, stored = false, version = 1 } = {
 	const choices = b.options === "choice" ? normalizeChoices(b.choices) : null;
 	if ((b.options === "choice") !== (choices !== null) || (b.options !== "choice" && b.choices !== undefined)) return false;
 	if (b.request === undefined) return true;
-	if (!isPlainObject(b.request)) return false;
+	// Issue #1416: a resident asks for no host: what it may reach is its own trigger's, and a person changes that there.
+	if (!isPlainObject(b.request) || b.request.egressHosts !== undefined) return false;
 	// A page its worker judged and stored (`stored`): what depends on the item's forge, a block's ref and a link's host, was judged
 	// against the instance that worker is configured with, which a reader elsewhere (a console) may not know; so here a block and a
 	// link are held to their shape, and every other field to the contract as before. Rejected: refusing a stored page whose forge this

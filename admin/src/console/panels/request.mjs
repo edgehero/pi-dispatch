@@ -71,6 +71,10 @@ export const REQUEST_WORDS = Object.freeze({
   opened: "Opened, the draft fills your answer",
   keep: "Keep it as a standing answer, so the next draft can cite it",
   onlyYou: "Only you send it. Don't draft these proposes a narrower rule, without this category, for you to confirm.",
+  // Issue #1416: hosts pi asks to reach. Nothing but this press opens one, and the page says so beside it.
+  hosts: "Hosts it asks to reach",
+  hostsSend: "Allow and answer",
+  hostsDoes: ["One press, after a preview: they go on the list of the automation that goes on with this, and pi is told so. Nothing is open before that.", "An answer in your own words opens nothing, and neither does a comment, an answer rule or a council."],
   noUndo: "No undo: pi has your answer and goes on with it.",
   noUndoReport: "No undo: pi has your report and goes on with it.",
   withdraw: "Withdraw",
@@ -263,6 +267,18 @@ function freshForm(p, item, view, id, drew) {
   const set = setForm(p, item, view, { ...base, drew });
   if (set !== null) return set;
   return ui.requestForm({ ...base, extra, submit: REQUEST_WORDS.send, words: [{ label: "Your answer", placeholder: "Write your answer", rows: 3, required: true }] });
+}
+
+/**
+ * The hosts a question asks to reach (issue #1416), an operator's to read, and the one press that opens them for its automation and
+ * answers (`egress-answer`); null where it asks for none. The form names the question alone: the server reads the hosts from its record.
+ */
+function hostsHtml(p, item, view) {
+  const hosts = item.asked.text?.request?.egressHosts;
+  if (!Array.isArray(hosts) || hosts.length === 0) return null;
+  const q = p.question;
+  if (!changesOffered(view) || q?.state !== "open" || !ID_RE.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return null;
+  return html`<div class="wnet-add" data-slot-here><h3 class="wf-h4">${REQUEST_WORDS.hosts}</h3><ul class="wnet-list">${hosts.map((host) => html`<li><span class="code wnet-host">${host}</span></li>`)}</ul>${ui.actForm({ action: "egress-answer", hidden: [["questionId", q.id], ["generation", q.generation, "int"]], label: REQUEST_WORDS.hostsSend, kind: ["sm"], icon: "plus" })}${REQUEST_WORDS.hostsDoes.map((words) => html`<p class="wf-sys__l">${words}</p>`)}</div>`;
 }
 
 /** Withdraw a question (#917, `question-withdraw`): a person says its item needs it no more. For any with an open record. */
@@ -532,7 +548,8 @@ export function requestFull(p, view, { id, at, stays = false, facts = {}, top = 
     if (isTodo(p.question)) shown.ways = html`${todoWays(p, view, todoWordsOf(view, p.question.id), { id, address: at, stays, limits })}${withdrawQuestionHtml(p, view)}`;
     else {
       const drew = { set: false };
-      shown.ways = waysOf(p, item, view, { id, at, drew });
+      const [opens, ways] = [hostsHtml(p, item, view), waysOf(p, item, view, { id, at, drew })];
+      shown.ways = opens === null ? ways : html`${opens}${ways}`;
       // Issue #1566: a set's questions stand in its form; where that is not drawn (it is answered elsewhere) they are quoted whole.
       if (canAct(view) && questionSetOf(asked.text?.request) !== null) shown.lead = drew.set ? null : asked.text.text ?? null;
     }

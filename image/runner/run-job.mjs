@@ -710,7 +710,8 @@ async function main() {
 	// Issue #1356: `requestSummary` (PI_REQUEST_SUMMARY) offers a question's summary beside them. Issue #1405: `requestImages`
 	// (PI_REQUEST_IMAGES) offers images in the details of both. Issue #1470: `requestTodo` (PI_REQUEST_TODO) offers a To do.
 	// Issue #1566: `requestQuestions` (PI_REQUEST_QUESTIONS) offers a set of questions. Issue #1568: `requestSettled`
-	// (PI_REQUEST_SETTLED) refuses a question a person settled on this item already.
+	// (PI_REQUEST_SETTLED) refuses a question a person settled on this item already. Issue #1416: `requestEgress` (PI_REQUEST_EGRESS)
+	// offers hosts to ask for.
 	// Issue #1567: on a job whose question may wait paused, the tool's own wait (src/question-wait.mjs). What it holds and
 	// releases exists only once the session does, so the parts are read when a question is asked. `waitedMs` is what every
 	// wait took, by the worker's clock, and comes off the time limit's warning below: this process counts through a freeze.
@@ -745,7 +746,7 @@ async function main() {
 				},
 			})
 		: null;
-	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true, images: cfg.requestImages === true, todo: cfg.requestTodo === true, questions: cfg.requestQuestions === true, settled: settledAnswers, pause: questionWait === null ? null : (call) => questionWait.wait(call) }) : null;
+	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true, images: cfg.requestImages === true, todo: cfg.requestTodo === true, questions: cfg.requestQuestions === true, settled: settledAnswers, egress: cfg.requestEgress === true, pause: questionWait === null ? null : (call) => questionWait.wait(call) }) : null;
 	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates, { request: cfg.requestForge ?? null, images: cfg.requestImages === true }) : null;
 	// The tool a job armed with run.progress reports its phases with (issue #644), on the same terms.
 	// Issue #1355: the steps the job's skill declares, when the worker wrote them: the tool then takes a step's id, and the

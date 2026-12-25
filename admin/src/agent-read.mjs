@@ -358,6 +358,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "roadmap" && value !== null && typeof value === "object" && !Array.isArray(value)) return "mode" in value ? agentRoadmapSettings(value) : agentRoadmap(value);
   // Issue #1416: a project's or an automation's egress lists, as counts: which hosts a person opened or shut is no agent's to read.
   if (key === "egress" && value !== null && typeof value === "object" && !Array.isArray(value)) return Object.fromEntries(["allow", "block"].map((list) => [list, Array.isArray(value[list]) ? value[list].length : Number.isSafeInteger(value[list]) ? value[list] : 0]));
+  // Issue #1416: the Network page's read and a run's refused hosts, no part of which but its counts leaves for an agent.
+  if (key === "network" && value?.counts) return { counts: agentReadProjection(value.counts, "refusedHosts", depth + 1) };
+  if (key === "refusals" && Number.isSafeInteger(value?.count)) return { count: value.count };
   // And what the proxies refused, numbers alone whatever the block carries.
   if (key === "refusedHosts") return value?.read === "whole" ? { read: "whole", recorded: RECORDED_WORDS.includes(value.recorded) ? value.recorded : "unknown", ...Object.fromEntries(["requests", "hosts", "suggested"].map((field) => [field, Number.isSafeInteger(value[field]) ? value[field] : null])) } : { read: "unreadable" };
   // Issue #1240: three things go by this name. A council's record, which a parked row carries (`outcomes`), as its outcome's

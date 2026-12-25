@@ -2273,3 +2273,47 @@ input.cst-n { width: 76px; }
 .wf-rec + .wf-rec, .wf-rec + .wf-fold { margin-top: 14px; }
 .wf-rec .wf-fold, .wf-rec .tk__acts { margin-top: 8px; }
 .sp-form .textarea--sm { min-height: 84px; }
+
+/* Fleet, Network (#1416): what the proxies refused, and the lists. Whom an Allow is for opens under its button, never over a scrolling table. */
+.wnet-flag { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.wnet-acts { display: flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; min-width: 200px; }
+.wnet-pick > summary { list-style: none; cursor: pointer; }
+.wnet-pick > summary::-webkit-details-marker { display: none; }
+.wnet-pick[open] { flex: 1 1 100%; }
+.wnet-menu { display: grid; gap: 2px; width: min(100%, 260px); margin: 6px 0 0; padding: 6px; border-radius: var(--radius-md); background: var(--surface-2); }
+.wnet-menu form { display: grid; }
+.wnet-menu button { display: grid; justify-content: stretch; justify-items: start; gap: 2px; width: 100%; height: auto; padding: 8px 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); text-align: left; white-space: normal; font: inherit; font-size: 14px; line-height: 20px; cursor: pointer; }
+.wnet-menu button:hover, .wnet-menu button:focus-visible { background: var(--surface-3); }
+.wnet-menu small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.wnet-sug, .wnet-steps, .wnet-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wnet-sug li, .wnet-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-2); }
+.wnet-sug li > span:first-child { display: grid; gap: 2px; flex: 1 1 220px; min-width: 0; font-size: 14px; line-height: 20px; }
+.wnet-sug small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.wnet-steps li { display: grid; gap: 2px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 14px; line-height: 20px; }
+.wnet-steps span:not(.code) { color: var(--ink-muted); }
+.wnet-list .code, .wnet-sug .code, .wnet-sug b, .wnet-steps span { overflow-wrap: anywhere; min-width: 0; }
+.wnet-add, .wnet-add > form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; }
+.wnet-add .field { width: 100%; }
+.wnet-host { white-space: normal; overflow-wrap: anywhere; min-width: 170px; }
+.wnet-ago, .wnet-first { white-space: nowrap; }
+td > .wnet-host { display: inline-block; min-width: 184px; }
+.wnet-h { display: none; }
+.wnet-rows .wt :is(td, th) { padding-inline: 6px; }
+.wnet-rows .wt :is(td, th):first-child { padding-left: 0; }
+.wnet-rows .wt :is(td, th):last-child { padding-right: 0; }
+.wnet-rows .wt td:not(.num) { min-width: 76px; overflow-wrap: anywhere; }
+.wnet-rows .wt__t { min-width: 0; }
+.wnet-rows .wf-ptag { max-width: 100%; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; }
+.wnet-rows .wt td .code { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 1279px) {  /* seven columns need 948 px of card: under that each row is a block, its buttons in view */
+  .wnet-rows :is(.wt, tbody, tr, td, tbody th) { display: block; width: auto; }
+  .wnet-rows thead { display: none; }
+  .wnet-rows tr { padding: 12px 0; border-top: 1px solid var(--line); }
+  .wnet-rows tr:first-child { padding-top: 0; border-top: 0; }
+  .wnet-rows .wt :is(td, tbody th) { padding: 2px 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  .wnet-rows .wt td.num { display: inline-block; margin-right: 14px; }
+  .wnet-h { display: inline; color: var(--ink-muted); }
+}
+.wnet-from { min-width: 128px; overflow-wrap: anywhere; }
+.wnet-from > * { max-width: 100%; height: auto; min-height: 20px; white-space: normal; }
+.wnet-from > a, .wnet-from > small { min-height: 0; }

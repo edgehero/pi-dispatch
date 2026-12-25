@@ -54,6 +54,7 @@ const BUILT = {
 	"approvalDueKey()": "work bound to the machine: both are refused while it holds any",
 	"pi-jobs@<name>": "the machine's own queue",
 	"artifacts:request:<name>": "a channel: nothing is kept", "folder-change:request:<name>": "a channel: nothing is kept", "history:request:<name>": "a channel: nothing is kept",
+	"id:<name>": "a field of a day of refused hosts, which goes with its day: what happened, under the name the machine had",
 	"name@<name>": "a word on a page", "p.schedulerId@<name>": "a word on a page",
 };
 

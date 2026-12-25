@@ -973,6 +973,7 @@ opens the page it pointed at.
 | `/fleet/host/retire?name=build3` | Retire or rename a machine ([below](#retire-or-rename-a-machine)): how it is now, what is still bound to it with where each is settled, the steps of its retirement with their button, and its new name. Operator only, live. |
 | `/fleet/add` | Add a machine ([below](#add-a-machine)): Valkey's address, the one step typed on the new machine, its first beat, and how it compares with the others. `?name=` is the new machine's name. Operator only, live. |
 | `/fleet/upgrade` | Upgrade the fleet ([below](#upgrade-the-fleet)): the release and the machines, the order with where each machine is, what is left after it, and the way back. Operator only, live. |
+| `/fleet/network` | Fleet's Network ([Network](#network)): what the egress proxies refused in the last 7 days, by host, automation, project and machine; what is worth allowing; every list of hosts, with one open to change (`?list=everyone`, `?list=project-web`, `?list=automation-3`); what a job reaches; and which machines record. `?by=project` and `?by=automation` group it. A viewer reads the numbers and no host. |
 | `/fleet/locks` | The named locks ([Locks](#locks)): each lock the triggers file names with the triggers naming it, its state and holder, who waits oldest first and when each gives up, how a lock is set, and every state a lock can be in. Read once, no change made here. |
 | `/fleet/venues` | Fleet's Venues: where a job's container may run, the machines that allow each and use it by default, the four compared in all fourteen promises and what each can do, and one venue in full (`?name=podman`; `/fleet/venue?name=podman` opens it too): who makes each promise true, what each machine asks of a venue and whether it meets that, and OpenShell on each machine. Read once, never by asking a machine now. |
 | `/automation` | Automations ([below](#the-automations-list)): everything that makes pi start on its own, each as one sentence, grouped by what starts it (on the forge, a group per forge; on a schedule; always on; watching; learning), with how many need a person and the most urgent one's mark, the week's schedules and pause windows, what can never take effect and three starters. `/automation/triggers`, the Triggers list it replaced, opens it. |
@@ -1188,6 +1189,33 @@ that worker started. A conditional enforced word becomes asserted where its obse
 fail a floor even on a host that does not bless the venue. Capability words describe what the venue can serve and
 are not guarantees compared by floors. Commands and queue error details are operators' alone; viewers see sentence
 fixes, and read-only consoles offer no mutations.
+
+### Network
+
+Fleet's Network tab (`/fleet/network`) shows what jobs may reach and what they were refused ([allow and block a
+host](egress.md#allow-and-block-a-host)).
+
+**Refused in the last 7 days** has one row for each host, reason, project and automation: why, how often, in how many runs, on which
+machines, and when first and last. All, By project and By automation group it. A job that asks the same host again counts once a
+minute. **Allow** asks for whom (this automation, its project or everyone) and **Block** too (its project or everyone); each opens a preview
+that says who it reaches and which machines cannot take it. There is no Allow for a host on a blocklist, for another port than 443
+or 80, or for a name part of which was taken out as a secret. A host a list has by now says so.
+
+**A number says what it leaves out.** A request that was not certainly one run's is counted without its host, and the page says how many
+and why. A machine whose proxy is from before this release records nothing: it is named with the command that replaces it, and the page says
+**Not recorded yet**, never that nothing was refused. A machine that does not answer, one with no egress policy and one whose jobs run on
+OpenShell, whose refusals this release does not read, each have their own sentence.
+
+**Worth a look** proposes a host no list has that three runs of one automation were refused at. It opens nothing by itself.
+
+**The lists** are everyone's, each project's and each automation's. **Change** opens one: take a host off, or add one or more. A project's list is on
+its Settings too (**Network**), and an automation's on its Edit tab (**May reach**). Everyone's is drawn as this console's folder has it.
+
+A run that was refused a host lists them on its page under **Hosts it was refused**, and a question that asks for hosts has
+**Allow and answer** ([hosts it asks to reach](questions.md#hosts-it-asks-to-reach)).
+
+Host names are an operator's to read. A viewer, `/api/state` and an agent's token get counts. The page is read when it opens; Reload reads
+it again. Nothing connects to a job from outside, so there is nothing inbound to allow or block.
 
 ### Locks
 
@@ -2815,7 +2843,7 @@ change, each with its audit row:
 - **Allow, block or remove a host for everyone** (`egress-allow`, `egress-block`, `egress-remove`): each live host writes its own
   lists and its proxy reads them once. The preview names each host that cannot take it and says what stays as it was. A
   project's and an automation's lists are the same three actions, written to projects.json and triggers.json ([allow and
-  block a host](egress.md#allow-and-block-a-host)). A person's alone. The console's page for this is not there yet.
+  block a host](egress.md#allow-and-block-a-host)). A person's alone, on Fleet's [Network](#network).
 - **Reload the rules** and **Take the new rules** (`host-proxy-reload`, `host-proxy-rules`), on the machine's Settings under Network proxy: the
   proxy reads the lists again and keeps its connections, or takes the rules of this release and restarts, which cuts the
   tunnels of the jobs that run. Your own lines stay.
@@ -5277,7 +5305,8 @@ shows the change before it is saved.
   said as a widening on a line of its own, and a venue this deployment does not bless refused. Lines that do not name
   `secretBundle` opt out of the project's keys, as the form's entry does; lines that name it `true` say that widening on its own
   line. What the file's loader refuses stands under the box, with the file's name and never this host's path to it.
-- **Machine labels** lists the labels live machines hold and says where to ask for one, after the save. **May reach** is a tile until #1416.
+- **Machine labels** lists the labels live machines hold and says where to ask for one, after the save. **May reach** says to save it first: hosts for one automation alone
+  are added on its Edit tab or on Fleet's [Network](#network).
 
 A viewer and a read-only console have no New automation.
 

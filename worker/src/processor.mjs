@@ -3773,7 +3773,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			moved: async () => pausePlan.moved(job, await tipThen),
 			placed: pausePlan.placed,
 			async publish(facts) {
-				const handoff = readQuestionHandoff({ dir: requestHandoffDir(prepared), digest: facts.askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined, forge: prepared.requestForge ?? null });
+				const handoff = readQuestionHandoff({ dir: requestHandoffDir(prepared), digest: facts.askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined, secrets: prepared.credentialSecretValues ?? [], forge: prepared.requestForge ?? null });
 				if (handoff.refused) log("question_file_refused", { reason: handoff.refused });
 				if (handoff.refused || !handoff.ask || isTodo(handoff.ask)) return { why: isTodo(handoff.ask) ? "todo" : "failed" };
 				await pausePlan.keepFiles({ facts, prepared });
@@ -4204,7 +4204,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// The run's verified question file (its ask and the questions it withdrew), read now that a copying venue has brought
 				// the session folder back, only off a signed digest. Before the promotion, whose mark says whether the conversation
 				// waits for a reply or, since issue #1470, for a To do's report.
-				const handoff = job.awaitInput === true && deps.questionRuntime && typeof askDigest === "string" ? readQuestionHandoff({ dir: requestHandoffDir(prepared), digest: askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined, forge: prepared.requestForge ?? null }) : null;
+				const handoff = job.awaitInput === true && deps.questionRuntime && typeof askDigest === "string" ? readQuestionHandoff({ dir: requestHandoffDir(prepared), digest: askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined, secrets: prepared.credentialSecretValues ?? [], forge: prepared.requestForge ?? null }) : null;
 				if (handoff?.refused && handoff.refused !== "question-file-missing") log("question_file_refused", { reason: handoff.refused });
 				// Issue #1568: the finish line this completed run wrote down, taken where the task still has none. A run that ends on a question
 				// hands it over too, so whoever answers reads by what the task is done.
@@ -4307,11 +4307,14 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// Issue #1566: whether it asked its questions as a set, which takes no draft as a choice question takes none (each question
 				// is a pick of a person's), and whether they are several, so its fixed comment says how one reply answers them all.
 				let askedQuestions = false;
+				let askedHosts = false;
 				let askedSet = false;
 				if (job.awaitInput === true && deps.questionRuntime) {
 					if (handoff?.ask?.request) handoff.ask.request = settleRequestImages(handoff.ask.request, { kept: prepared.keptFiles ?? null, host: hostName });
 					askedOptions = typeof handoff?.ask?.options === "string" ? handoff.ask.options : null;
 					askedQuestions = Array.isArray(handoff?.ask?.request?.questions);
+					// Issue #1416: a rule drafts no answer to a question that asks to reach a host either: only a person can open one.
+					askedHosts = handoff?.ask?.request?.egressHosts !== undefined;
 					askedSet = askedQuestions && handoff.ask.request.questions.length > 1;
 					handoffRequest = handoff?.ask?.request ? { request: handoff.ask.request, choices: Array.isArray(handoff.ask.choices) ? handoff.ask.choices.length : 0 } : null;
 					const asking = (parked && !approvalParked && promoted?.promoted === true) || freshAsked;
@@ -4363,7 +4366,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				const council = asked && !asksTodo && changeAsked === null && !wasWaiting && !heldBack && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
 				// The council takes the draft job's place: one request is never both voted on and drafted for.
 				if (council === null && parked && !approvalParked && !asksTodo && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
-					await deps.answerDraftRuntime.afterPark({ job, prepared, runId: sourceRunId, project: pickupProject, startedAt: now.getTime(), taken: Boolean(taken?.taken || Number(taken?.resumed) > 0), options: askedQuestions ? "choice" : askedOptions }).catch(() => log("answer_draft_enqueue_unavailable", {}));
+					await deps.answerDraftRuntime.afterPark({ job, prepared, runId: sourceRunId, project: pickupProject, startedAt: now.getTime(), taken: Boolean(taken?.taken || Number(taken?.resumed) > 0), options: askedQuestions || askedHosts ? "choice" : askedOptions }).catch(() => log("answer_draft_enqueue_unavailable", {}));
 				}
 				// `taken` "other": a reply that got in between the release and the take already is the resumed job, so the
 				// comment says the run continues there too, never "Reply here" (review round 2).
