@@ -117,7 +117,7 @@ test("a request leads the page the moment the run asks, and steps back when it i
   const w = await open(LIVE_WORLDS.working());
   const [stream] = w.EventSource.streams;
   stream.emit("open");
-  for (const [id, first] of [["asks", "p-chat"], ["being-answered", "p-wr-outcome"], ["asks", "p-chat"], ["answered", "p-wr-outcome"]]) {
+  for (const [id, first] of [["asks", "p-chat"], ["being-answered", "p-wrl-state"], ["asks", "p-chat"], ["answered", "p-wrl-state"]]) {
     const panels = await livePanels(LIVE_WORLDS[id]());
     assert.equal(panels["p-wrl-state"] === "", first === "p-chat", `${id}: the request says what it waits for, or the state line does, never both`);
     for (const [panel, markup] of Object.entries(panels)) stream.emit("panel", { id: panel, html: markup });

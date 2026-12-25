@@ -13,7 +13,8 @@ import { cardDocument, cardText } from "./helpers/card-structure.mjs";
 import { AUTOMATION_DRAW, HISTORY_DRAW, drawAutomation } from "./helpers/automation-page-goldens.mjs";
 import { outcomeReport, outcomeWorld, outcomesOver } from "./helpers/outcome-goldens.mjs";
 import { drawPanelState } from "./helpers/panel-goldens.mjs";
-import { endedData, endedOutcome, endedPanels, endedRecord, mergedOutcome } from "./helpers/run-ended-goldens.mjs";
+import { drawEnded, endedData, endedOutcome, endedPanels, endedRecord, endedWork, mergedOutcome } from "./helpers/run-ended-goldens.mjs";
+import { LIVE_ID, asked, atWork, liveData, livePanels, refused, stopped } from "./helpers/run-live-goldens.mjs";
 
 const text = (markup) => cardText(String(markup)).replace(/&#39;/g, "'").replace(/ +([.,;:)])/g, "$1");
 const panel = (doc, id) => { const d = cardDocument(String(doc)); return d.byId.has(id) ? String(d.within(d.byId.get(id))) : ""; };
@@ -59,6 +60,45 @@ test("#1308 Completed, no change is its own word on a run's page, only for one t
   assert.doesNotMatch(text(await outcomeOf({})), /no change/);
   assert.doesNotMatch(text(await outcomeOf(UNMADE, { work: { none: true }, record: endedRecord({ outcome: "failed", reason: "runner-error", exitCode: 1 }) })), /Completed/);
   assert.doesNotMatch(text(await outcomeOf(UNMADE, { work: { none: true }, record: endedRecord({ reason: "awaiting-input" }) })), /no change/);
+});
+
+test("#1308 a run that stopped to ask shows what it had changed after its request, and keeps its own state's words", async () => {
+  const record = (over = {}) => stopped({ reason: "awaiting-input", session: { resumed: false, reason: "absent", bytes: 41_200 }, ...over });
+  const of = async (outcome, over = {}) => livePanels(asked({ outcome, ...over }), over.role ?? "operator");
+  for (const role of ["operator", "viewer"]) {
+    const it = await of({ record: endedOutcome({ runId: LIVE_ID }) }, { role }), card = it["p-wr-outcome"];
+    assert.match(text(card), /What it changed before it asked/, role);
+    assert.deepEqual([rowOf(card, "Checks"), rowOf(card, "Delivery")], ["9 of 9 passed at the head", "open, not merged"], role);
+    assert.match(rowOf(card, "Change"), /^pushed, its head is [0-9a-f]{7}$/);
+    assert.match(rowOf(card, "Pull request"), /#\d+/, role);
+    assert.doesNotMatch(text(card), /Completed|finished in|What to do/, "how it ended is its state's to say");
+    assert.equal(it["p-wrl-state"], (await of({ record: null }, { role }))["p-wrl-state"], "its state's words stay as they are");
+  }
+  // One that changed nothing has nothing to add to its request; a read that failed is said, and the page is not live over it.
+  assert.equal((await of({ record: { ...endedOutcome(UNMADE), runId: LIVE_ID } }))["p-wr-outcome"], "");
+  assert.equal(rowOf((await of({ unread: true }))["p-wr-outcome"], "Change"), "could not be read just now");
+  assert.equal((await liveData(asked({ outcome: { unread: true } }))).data.outcomeShort, true);
+  assert.equal(rowOf((await of({ record: null }))["p-wr-outcome"], "Change"), "not known: no record of what it delivered was kept");
+  // Its request leads, then what it left.
+  const doc = await drawEnded(asked({ outcome: { record: endedOutcome({ runId: LIVE_ID }) } })), at = (id) => doc.indexOf(`id="${id}"`);
+  assert.ok(at("p-wrl-state") < at("p-wr-outcome") && at("p-question") < at("p-wr-outcome"));
+  // Nothing of it for a run at work, or for one refused before it started.
+  for (const world of [atWork({ outcome: { record: endedOutcome({ runId: LIVE_ID }) } }), refused({ outcome: { record: null } })]) assert.equal((await livePanels(world))["p-wr-outcome"], "");
+  assert.equal((await of({ record: null }, { record: record({ kind: "local", target: "/srv/notes" }) }))["p-wr-outcome"], "", "a folder's run opens no pull request");
+});
+
+test("#1308 a folder's run is not followed because it opens no pull request, and nothing of it was lost", async () => {
+  const own = (await endedPanels({ outcome: { record: null }, record: endedRecord({ kind: "local", target: "/srv/notes" }) }))["p-wr-outcome"];
+  assert.equal(rowOf(own, "Change"), "not followed: a run on a folder opens no pull request");
+});
+
+test("#1308 with no pull request opened, both rows of a run's page say so, whatever its task's record holds", async () => {
+  for (const work of [{ none: true }, { unread: true }, { record: endedWork({ pr: null, checks: null, review: "none" }) }]) {
+    const card = await outcomeOf({ pullRequest: null, openedAt: null, delivery: "none" }, { work });
+    assert.deepEqual([rowOf(card, "Pull request"), rowOf(card, "Delivery")], ["none", "no pull request was opened"]);
+  }
+  // On somebody else's pull request it opened none either, and the row says which that is.
+  assert.equal(rowOf(await outcomeOf({ branch: "pull-request", pullRequest: null, openedAt: null, delivery: "none" }, { work: { none: true } }), "Pull request"), "not known: its task has no work record");
 });
 
 test("#1308 the lists say it too: the runs, an automation's history and a task's story, for an operator and a viewer", async () => {
@@ -125,6 +165,9 @@ test("#1308 Home's week draws what was merged on each day, no bar for none, and 
   const off = await week("overview-week-not-followed.viewer");
   assert.doesNotMatch(off, /class="b"| merged/, "no bar and no count");
   assert.match(text(off), /does not follow what its runs deliver/);
+  // Where nothing was followed yet, the sentence says what a worker starts: its title goes with it.
+  const later = text(await week("overview-week-not-started.operator"));
+  assert.match(later, /Not followed yet\. A worker of this release starts it by itself/);
   assert.match(text(await week("overview-week-unread.operator")), /The spend by day could not be read/);
 });
 

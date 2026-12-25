@@ -21,8 +21,9 @@ export const CI_FILES_TEXT = "it changed CI or review files, so its checks are n
 /** Why a run's own page has no outcome to show, by what its read answered. */
 export const OUTCOME_UNREAD_TEXT = "could not be read just now";
 export const OUTCOME_NEWER_TEXT = "not known: a newer pi-dispatch than this console wrote it";
-/** A run with no record of what became of its work, by its forge: one nobody follows yet, or a machine that did not follow it. */
-export const notFollowedText = (kind) => (kind === "gitlab" ? "not followed yet on GitLab" : kind === "azure" ? "not followed yet on Azure DevOps" : "not known: no record of what it delivered was kept");
+/** A run with no record of what became of its work, by its kind: a folder's, which has nothing to follow, one on a forge nobody follows yet, or a machine that did not follow it. */
+const NOT_FOLLOWED = Object.freeze({ local: "not followed: a run on a folder opens no pull request", gitlab: "not followed yet on GitLab", azure: "not followed yet on Azure DevOps" });
+export const notFollowedText = (kind) => (Object.hasOwn(NOT_FOLLOWED, kind ?? "") ? NOT_FOLLOWED[kind] : "not known: no record of what it delivered was kept");
 /** What the run did to its own branch. */
 export function outcomeChangeText(o, pending) {
   if (o.change === "none") return "none: it left its branch as it was";

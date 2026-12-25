@@ -18,7 +18,7 @@ import { PORT_TEXT_MAX } from "../sandbox-port.mjs";
 import { SANDBOX_PANELS, SANDBOX_WORDS } from "./panels/sandboxes.mjs";
 import { ZERO_TOUCH_PANELS, zeroTouchTabs } from "./panels/zero-touch.mjs";
 import { zeroTouchView } from "../zero-touch-view.mjs";
-import { outcomeFactOf } from "../outcome-view.mjs";
+import { markUnchanged, outcomeFactOf } from "../outcome-view.mjs";
 import { OUTCOME_UNFOLLOWED_PURPOSES } from "@edgehero/pi-dispatch/outcome-record";
 import { OUTCOME_DAYS, OUTCOME_SHOWS, OUTCOME_SPLITS, outcomesView, outcomesWithheld } from "../outcomes-view.mjs";
 import { OUTCOMES_DESCRIPTION, OUTCOME_PANELS } from "./panels/outcomes.mjs";
@@ -643,7 +643,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1360: the WorkRun card's order for an ended run. While it is not ended the same sections stand in the WorkRunLive card's:
   // what it is doing leads and what becomes of it waits below (run-css.mjs), so a page that is swapped reads as one that is loaded.
   // The transcript's box is in the frame of What pi did, the Live card while the run goes on.
-  run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack run-main", items: ["p-wr-outcome", "p-wrl-state", "p-question", "p-wrl-refused", "p-wrl-journey", "p-wrl-progress", "p-workspace", "p-wr-review", "p-wr-work", { cls: "wf-card run-did", items: ["p-wr-did", "p-transcript"] }, "p-chat", "p-answer-draft", "p-inbox", "p-recovery", "p-wr-could", "p-artifacts", "p-run-merge", "p-actions"] }, { cls: "wf-stack run-side", items: ["p-wr-props", "p-wrl-facts", "p-wr-nolimit"] }] }],
+  run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack run-main", items: ["p-wrl-state", "p-question", "p-wr-outcome", "p-wrl-refused", "p-wrl-journey", "p-wrl-progress", "p-workspace", "p-wr-review", "p-wr-work", { cls: "wf-card run-did", items: ["p-wr-did", "p-transcript"] }, "p-chat", "p-answer-draft", "p-inbox", "p-recovery", "p-wr-could", "p-artifacts", "p-run-merge", "p-actions"] }, { cls: "wf-stack run-side", items: ["p-wr-props", "p-wrl-facts", "p-wr-nolimit"] }] }],
   overview: Object.freeze([
     Object.freeze({ cls: "cols", items: Object.freeze(["p-setup", Object.freeze({ cls: "stack", items: Object.freeze(["p-setup-pi", "p-setup-empty"]) })]) }),
     // Issue #1356: the WorkHome card's layout: the lanes across, then new work, Needs you and what runs on the left, and
@@ -2085,16 +2085,11 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // reader is handed, so past the deadline the reader still answers, with this host's part and the mirror not reached.
   const mirrorBound = () => ({ timeoutMs: within(RUN_MIRROR_READ_MS) });
   const runsPageOf = (opts) => drawn(() => deps.fleet.runsPage({ ...opts, ...mirrorBound() }));
-  // Issue #1308: a list's rows, each that completed and left its branch as it was marked `noChange`, so a list says "Completed, no
-  // change". One read for all of a list; one that failed, and a run nobody followed, leave the word as it was. An agent token's lists
-  // stay as they are: it reads a run's own `outcome`.
-  const idOfRow = (r) => r?.jobId ?? r?.runId;
+  // Issue #1308: a list's rows, marked where a run completed and changed nothing (`markUnchanged`). An agent token's lists stay as they
+  // are: it reads a run's own `outcome`.
   const withUnchanged = async (rows) => {
     if (!Array.isArray(rows) || who?.role === "agent" || typeof deps.fleet?.outcome?.unchanged !== "function") return rows;
-    const ids = rows.filter((r) => r?.outcome === "completed" && typeof idOfRow(r) === "string").map(idOfRow).slice(0, 200);
-    if (ids.length === 0) return rows;
-    const left = await askedOr(() => Promise.resolve().then(() => deps.fleet.outcome.unchanged(ids)).catch(() => null), null);
-    return left instanceof Set && left.size > 0 ? rows.map((r) => (left.has(idOfRow(r)) ? { ...r, noChange: true } : r)) : rows;
+    return markUnchanged(rows, (ids) => askedOr(() => deps.fleet.outcome.unchanged(ids), null));
   };
   const withUnchangedWork = async (got) => (Array.isArray(got?.record?.runs) ? { ...got, record: { ...got.record, runs: await withUnchanged(got.record.runs) } } : got);
   // A run opened with the host that holds it is asked of that host after the mirror: the reader takes each of those
@@ -4095,7 +4090,7 @@ function headlineOf(name, ctx) {
   return Object.hasOwn(PAGE_HEADLINES, name) ? PAGE_HEADLINES[name](viewOf(name, ctx)) : null;
 }
 
-/** A request drawn in full leads the main column, its draft answer after it, with the same panel ids used in every state (`placeRunChat` in script.mjs moves them so on an update). */
+/** A request drawn in full leads the main column, its draft answer after it, with the same panel ids used in every state (`placeRunChat` in script.mjs moves them so on an update). What a run that asks had changed (`p-wr-outcome`) stands after its state and its request, which are empty once it ended. */
 function runLayoutOf(view) {
   const layout = PAGE_LAYOUT.run;
   if (!requestLeads(view)) return layout;
