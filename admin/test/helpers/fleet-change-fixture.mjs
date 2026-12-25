@@ -14,7 +14,7 @@ const done = (notes = {}) => Object.fromEntries(["mini2", "build3", "mini1"].map
 export const overRecord = (over = {}, notes = {}) => upgradeRecord({ state: "done", phase: "resume", resumedAt: NOW - 30 * MIN, endedAt: NOW - 30 * MIN, at: NOW - 2 * HOUR, ...over }, done(notes));
 export const upgradeRead = (record = null, over = {}) => ({ record, stranded: false, unreadable: false, version: "5.9.0", managed: true, self: "mini1", ...over });
 export const retired = (over = {}) => ({ v: 1, host: "mini4", at: NOW - 2 * HOUR, by: "ops", from: "machine", done: true, steps: ["pause", "wait", "jobs", "worker", "proxy", "timer", "queue", "keys"].map((step) => ({ step, state: step === "timer" ? "nothing" : "done" })), ...over });
-export const valkeyAt = (over = {}) => ({ host: "127.0.0.1", port: 6379, local: true, here: true, listen: null, self: "mini1", hostSetup: true, finished: null, ...over });
+export const valkeyAt = (over = {}) => ({ scheme: "redis", user: null, host: "127.0.0.1", port: 6379, db: null, local: true, encrypted: false, inUrl: false, here: true, listen: null, self: "mini1", hostSetup: true, finished: null, ...over });
 const free = Object.freeze({ live: true, bound: [], failed: 0, automations: [], changing: null });
 export const bound = (over = {}) => ({ live: true, failed: 3, changing: null, automations: ["shop-5xx"], bound: [
   { what: "running", count: 1, names: ["gh-e802"] }, { what: "queued", count: 2, names: ["gh-budget", "gh-c12a"] }, { what: "pinned", count: 1, names: ["local-77c1"] },

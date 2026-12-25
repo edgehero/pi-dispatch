@@ -14,7 +14,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { VALKEY_FINISHED_WORDS } from "../valkey-words.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { HOSTS_UNREAD_TEXT, beatAgeOf, changesOffered, deploymentUnread, hostsUnread, registryReadInPart, rowLastSeen, timeHtml } from "./common.mjs";
+import { HOSTS_UNREAD_TEXT, beatAgeOf, changesOffered, deploymentUnread, hostsAsLastRead, hostsUnread, registryReadInPart, rowLastSeen, timeHtml } from "./common.mjs";
 import { copyActs, copyTargetsOf } from "./elsewhere-parts.mjs";
 import { acts, doctorOf, hostHref, list, note, operatorOf, tableOf } from "./fleet-parts.mjs";
 import { said, says, settingsHref } from "./machine-parts.mjs";
@@ -34,13 +34,15 @@ export function valkeyAddress(view) {
 
 // ---- 1. Valkey ------------------------------------------------------------------------------------------------------------------
 
-const TRUST = html`<b>Whoever holds the address with its password can do anything in this fleet.</b> Nothing on the way is encrypted, so use a network you trust.`;
+/** What the new machine's `.env` says: the address with the scheme, the user name and the database this console's own has, and no password. */
+const valkeyUrl = (v, address) => `${v.scheme}://${v.user === null ? "" : `${v.user}@`}${address}${v.db === null ? "" : `/${v.db}`}`;
+const trustOf = (v) => html`<b>Whoever holds the address with its password can do anything in this fleet.</b> ${v.encrypted ? "What goes over the network to it is encrypted." : "Nothing on the way is encrypted, so use a network you trust."}`;
 export function addValkey(view) {
   const v = valkeyOf(view);
   const title = "1. Let the new machine reach Valkey";
   if (v.unread) return wfCard({ title, body: says("attention", ui.mark("fix"), html`<b>Where Valkey listens could not be read</b> from this deployment's .env.`) });
   const address = valkeyAddress(view);
-  const trust = says("attention", ui.mark("fix"), TRUST);
+  const trust = says("attention", ui.mark("fix"), trustOf(v));
   if (!v.local) return wfCard({ title, body: html`${says(null, ui.mark("ready"), html`<b>It is on the network already.</b> The machines here reach it at ${html`<span class="code">${address}</span>`}.`)}${note("Let the new machine through its firewall, where it has one.")}${trust}` });
   const own = v.self === null ? null : v.self;
   const closed = Object.hasOwn(VALKEY_FINISHED_WORDS, v.finished ?? "") ? VALKEY_FINISHED_WORDS[v.finished] : null;
@@ -75,11 +77,11 @@ export function addInstall(view) {
   const version = view.data?.consoleVersion;
   if (address === null) return wfCard({ title, body: html`${pick}${note("Its step holds Valkey's address, so do step 1 first.")}` });
   if (typeof version !== "string") return wfCard({ title, body: html`${pick}${note("Which release this console runs is not known, so the step cannot name one.")}` });
-  const env = [`PI_WORKER_NAME=${name}`, `VALKEY_URL=redis://${address}`, "VALKEY_PASSWORD="];
+  const env = [`PI_WORKER_NAME=${name}`, `VALKEY_URL=${valkeyUrl(v, address)}`, "VALKEY_PASSWORD="];
   const where = v.local && v.self !== null ? `on ${v.self}` : "on a machine that is in the fleet";
   return wfCard({
     title,
-    body: html`${pick}${note("It needs Docker or Podman, and Node.js 22.19 or newer. First, in its terminal:")}${ui.cmd(installLines(version))}${note("Then set these three lines in the .env of that folder, in place of what stands there:")}<pre class="as-pre">${env.map((l, i) => (i === 0 ? l : html`\n${l}`))}</pre>${note(html`<b>The password is not shown here.</b> It is the line VALKEY_PASSWORD in the .env of the deployment folder ${where}.`)}${note("Last, in the same folder:")}${ui.cmd([...THERE, "up"])}${ui.cmd(["npx", "pi-dispatch", "service", "install"])}${note("Its logs, jobs and sandboxes stay on the machine itself. One worker for each container engine. It needs its own key for a model.")}`,
+    body: html`${pick}${note("It needs Docker or Podman, and Node.js 22.19 or newer. First, in its terminal:")}${ui.cmd(installLines(version))}${note("Then set these three lines in the .env of that folder, in place of what stands there:")}<pre class="as-pre">${env.map((l, i) => (i === 0 ? l : html`\n${l}`))}</pre>${note(v.inUrl ? html`<b>The password is not shown here.</b> It stands in VALKEY_URL, right before the @, in the .env of the deployment folder ${where}.` : html`<b>The password is not shown here.</b> It is the line VALKEY_PASSWORD in the .env of the deployment folder ${where}.`)}${v.inUrl ? note("There a sign may be written as % and two characters. In VALKEY_PASSWORD, write the sign itself.") : null}${note("Last, in the same folder:")}${ui.cmd([...THERE, "up"])}${ui.cmd(["npx", "pi-dispatch", "service", "install"])}${note("Its logs, jobs and sandboxes stay on the machine itself. One worker for each container engine. It needs its own key for a model.")}`,
   });
 }
 
@@ -94,12 +96,12 @@ export function addWait(view) {
   if (h !== null && !rowLastSeen(s, h)) {
     const beat = beatAgeOf(h);
     const routes = h.routes !== "false" && h.routes !== false;
-    return wfCard({ title, body: html`<ul class="wf-next">${said(ui.mark("ready"), `${name} joined`, [beat === null ? "it reports" : html`its last beat came ${timeHtml(view.now - beat, view.now)}`, routes ? `its own queue is ${hostQueueName(name)}` : "it has no name of its own in its .env, so no job is sent to it by name or by label"])}</ul>${acts([ui.btn({ kind: ["sm"], label: `Open ${name}`, href: hostHref(name) }), html`<a class="link" href="${settingsHref(name)}">Its labels and settings</a>`])}` });
+    return wfCard({ title, body: html`<ul class="wf-next">${said(ui.mark("ready"), `${name} joined`, [beat === null ? "it reports" : html`its last beat came ${timeHtml(view.now - beat, view.now)}`, routes ? `its own queue is ${hostQueueName(name)}` : "it has no name of its own in its .env, so no job is sent to it by name or by label"])}</ul>${acts([ui.btn({ kind: ["sm"], label: "Open it", href: hostHref(name) }), html`<a class="link" href="${settingsHref(name)}">Its labels and settings</a>`])}` });
   }
-  if (!s || hostsUnread(s) || registryReadInPart(s)) return wfCard({ title, body: says("attention", ui.mark("fix"), html`<b>Whether it is here is not known.</b> ${s && !hostsUnread(s) ? "Not every machine's row could be read." : HOSTS_UNREAD_TEXT}`) });
+  if (!s || hostsUnread(s) || hostsAsLastRead(s) || registryReadInPart(s)) return wfCard({ title, body: says("attention", ui.mark("fix"), html`<b>Whether it is here is not known.</b> ${s && !hostsUnread(s) ? "Not every machine's row could be read just now." : HOSTS_UNREAD_TEXT}`) });
   return wfCard({
     title,
-    body: html`<ul class="wf-next">${said(ui.icon("clock", { size: "sm" }), "Not seen yet", ["this page looks again every few seconds"])}</ul>${note("A worker that cannot get in leaves no trace here. On the machine itself, this says what is wrong:")}${ui.cmd([...THERE, "doctor"])}<ul class="wf-next">${said(null, "Valkey answers, and takes no password from it", ["the password in its .env is missing or not Valkey's"])}${said(null, "Valkey reachable, with a cross", ["the address is wrong, or a firewall stands between"])}${said(null, "Nothing wrong there", [`its name in .env may not be ${name}. The machines here are ${rowsOf(view).map((r) => r.name).join(", ") || "none yet"}`])}</ul>`,
+    body: html`<ul class="wf-next">${said(ui.icon("clock", { size: "sm" }), "Not seen yet", ["this page looks again every few seconds"])}</ul>${note("A worker that cannot get in leaves no trace here. On the machine itself, this says what is wrong:")}${ui.cmd([...THERE, "doctor"])}<ul class="wf-next">${said(null, "Valkey answers, and requires a password, or refuses the one it sends", ["VALKEY_PASSWORD in its .env is missing, or is not Valkey's"])}${said(null, "Valkey reachable, with a cross", ["the address is wrong, or a firewall stands between"])}${said(null, "Nothing wrong there", [`its name in .env may not be ${name}. The machines here are ${rowsOf(view).map((r) => r.name).join(", ") || "none yet"}`])}</ul>`,
   });
 }
 

@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { hostChangingKey } from "@edgehero/pi-dispatch/machine-names";
+import { consoleQueueConnection, hostQueueName, makeQueue } from "@edgehero/pi-dispatch/queue";
+import { BOUND_WORDS, MACHINE_ACTIONS } from "../src/console/machine-actions.mjs";
 import { hostRetiredKey } from "@edgehero/pi-dispatch/machine-journal";
 import { makeGoneMachines } from "../src/gone-machines.mjs";
 import { ENDED_SHOWN_MS, makeFleetChangeReads, valkeyPlace } from "../src/console/fleet-changes-read.mjs";
@@ -33,17 +35,23 @@ function mapRedis(entries = {}) {
   };
 }
 
-test("valkeyPlace: host and port without the password, what is this machine alone, and null for text that is no address", () => {
-  assert.deepEqual(valkeyPlace(null), { host: "127.0.0.1", port: 6379, local: true });
-  assert.deepEqual(valkeyPlace("redis://:s3cret@10.0.0.5:6380/2"), { host: "10.0.0.5", port: 6380, local: false });
-  assert.deepEqual(valkeyPlace("rediss://valkey.lan"), { host: "valkey.lan", port: 6379, local: false });
+test("valkeyPlace: the address whole but for its password, by each of the four schemes, what is this machine alone, and null for text that is no address", () => {
+  const plain = { scheme: "redis", user: null, db: null, encrypted: false, inUrl: false };
+  assert.deepEqual(valkeyPlace(null), { ...plain, host: "127.0.0.1", port: 6379, local: true });
+  assert.deepEqual(valkeyPlace("redis://:s3cret@10.0.0.5:6380/2"), { ...plain, host: "10.0.0.5", port: 6380, db: "2", local: false, inUrl: true });
+  assert.deepEqual(valkeyPlace("rediss://valkey.lan"), { ...plain, scheme: "rediss", host: "valkey.lan", port: 6379, local: false, encrypted: true });
+  for (const [scheme, encrypted] of [["redis", false], ["rediss", true], ["valkey", false], ["valkeys", true]]) {
+    const got = valkeyPlace(`${scheme}://fleet%40ops:s3cret@valkey.lan:6399`);
+    assert.deepEqual(got, { scheme, user: "fleet%40ops", host: "valkey.lan", port: 6399, db: null, local: false, encrypted, inUrl: true });
+    assert.doesNotMatch(JSON.stringify(got), /s3cret/);
+  }
   assert.equal(valkeyPlace("redis://[::1]:6379").local, true);
   for (const bad of ["10.0.0.5:6379", "http://10.0.0.5", "redis://", "nonsense"]) assert.equal(valkeyPlace(bad), null, bad);
 });
 
 test("valkey: a file that was not read is unread, an address of this very machine is here, and only a local one asks how its change ended", () => {
   const of = (env, over = {}) => makeFleetChangeReads({ readEnv: () => ({ env, unread: [] }), self: () => "m1", hostSetup: () => true, finished: () => "closed", interfaces: () => ({ en0: [{ address: "10.0.0.5" }] }), ...over }).valkey();
-  assert.deepEqual(of({ PI_VALKEY_LISTEN: "10.0.0.5" }), { host: "127.0.0.1", port: 6379, local: true, here: true, listen: "10.0.0.5", self: "m1", hostSetup: true, finished: "closed" });
+  assert.deepEqual(of({ PI_VALKEY_LISTEN: "10.0.0.5" }), { scheme: "redis", user: null, host: "127.0.0.1", port: 6379, db: null, local: true, encrypted: false, inUrl: false, here: true, listen: "10.0.0.5", self: "m1", hostSetup: true, finished: "closed" });
   assert.deepEqual([of({ VALKEY_URL: "redis://10.0.0.5:6379" }).here, of({ VALKEY_URL: "redis://10.0.0.5:6379" }).finished], [true, null]);
   assert.equal(of({ VALKEY_URL: "redis://10.0.0.6:6379" }).here, false);
   assert.deepEqual(of({}, { readEnv: () => ({ env: {}, unread: ["VALKEY_URL"] }) }), { unread: true });
@@ -151,6 +159,47 @@ test("Retire: what was not read is not known, never nothing bound", async () => 
   assert.match(unread, /It was not read\./);
   assert.doesNotMatch(unread, /Nothing that this page can see/);
   assert.match(await say("host-retire-free.operator"), /Nothing that this page can see/);
+});
+
+const retirePage = async ({ row = {}, leaving = {}, name = "m1", hosts, retiredAt = null } = {}) => {
+  const hostBudgets = hosts ?? [{ name, staleMs: 1_000, hostRequests: 1, sandboxes: [], sandboxesMore: 0, sandboxRetentionHours: 24, mcpSignIns: [], ...row }];
+  const data = { now: AT, page: "host-retire", hostName: name, snapshot: { hostBudgets, queue: { fleetDegraded: null }, hostsReadAt: AT, doctor: { hosts: [] } }, leaving: { live: true, bound: [], failed: 0, automations: [], changing: null, ...leaving }, valkeyAt: valkeyAt({ self: "mini1" }), fleetUpgrade: { record: null }, machine: { disk: null, retired: retiredAt }, hostHistory: { records: [] } };
+  const got = await renderPage("host-retire", { query: { name }, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, maxStreams: 4 });
+  const page = String(got.html);
+  return page.slice(page.indexOf("<main"), page.indexOf("</main>"));
+};
+const flat = (html) => plain(html.replace(/<\/(?:td|th|li|p|h2|h3|div|tr)>/g, " ")).replaceAll("&#39;", "'").replace(/\s+/g, " ");
+const HOUR = 3_600_000;
+
+test("Add: joined is said of a row this read answered, and never of one it did not reach", async () => {
+  const at = async (queue, row = {}) => {
+    const data = { now: AT, page: "host-add", hostName: "m4", snapshot: { hostBudgets: [{ name: "m4", staleMs: 1_000, ...row }], queue, hostsReadAt: AT, doctor: { hosts: [] } }, valkeyAt: valkeyAt({ listen: "10.0.0.5" }), consoleVersion: "5.9.0" };
+    return flat(String((await renderPage("host-add", { query: { name: "m4" }, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, maxStreams: 4 })).html));
+  };
+  assert.match(await at({ fleetDegraded: null }), /m4 joined/);
+  for (const [queue, row] of [[{ fleetDegraded: "registry" }, {}], [{ fleetDegraded: "registry", registryReadInPart: true }, { notRead: true }]]) {
+    const text = await at(queue, row);
+    assert.doesNotMatch(text, /m4 joined/);
+    assert.match(text, /Whether it is here is not known\./);
+  }
+  assert.match(await at({ fleetDegraded: "registry", registryReadInPart: true }), /m4 joined/, "a read in part that did reach it");
+});
+
+test("Add: the address goes to the new machine with its scheme, user, port and database, no password, and what is encrypted only where it is", async () => {
+  const step = await say("host-add-elsewhere.operator");
+  assert.ok(step.includes("VALKEY_URL=valkeys://valkey.lan:6399/2"), step);
+  // The whole way: this deployment's own .env, read and drawn.
+  const at = makeFleetChangeReads({ readEnv: () => ({ env: { VALKEY_URL: "rediss://fleet:s3cret@valkey.lan:6399/2" }, unread: [] }), self: () => "m1" }).valkey();
+  const data = { now: AT, page: "host-add", hostName: "m4", snapshot: { hostBudgets: [], queue: { fleetDegraded: null }, hostsReadAt: AT, doctor: { hosts: [] } }, valkeyAt: at, consoleVersion: "5.9.0" };
+  const page = String((await renderPage("host-add", { query: { name: "m4" }, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, maxStreams: 4 })).html);
+  assert.match(page, /VALKEY_URL=rediss:\/\/fleet@valkey\.lan:6399\/2\n/);
+  assert.doesNotMatch(page, /s3cret/);
+  assert.match(step, /What goes over the network to it is encrypted\./);
+  assert.doesNotMatch(step, /Nothing on the way is encrypted/);
+  assert.match(step, /It stands in VALKEY_URL, right before the @/);
+  const plainly = await say("host-add-step.operator");
+  assert.match(plainly, /Nothing on the way is encrypted/);
+  assert.match(plainly, /It is the line VALKEY_PASSWORD in the \.env/);
 });
 
 test("Add: the step names the address, the release and the name, and no password; it is not drawn before there is an address", async () => {

@@ -23,14 +23,36 @@ const BOUND_KEPT_MS = 5_000;
 const SKEWED_KEPT_MS = 30_000;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
-/** Where a Valkey address points, `{ host, port, local }`, and never the password in it; null for text that is no address. */
+const place = (scheme, host, port, { user = null, db = null, inUrl = false } = {}) => ({ scheme, user, host, port, db, local: LOOPBACK.has(host), encrypted: ["rediss", "valkeys"].includes(scheme), inUrl });
+/**
+ * Where a Valkey address points, `{ scheme, user, host, port, db, local, encrypted, inUrl }`, by the four schemes every client here takes
+ * (`valkeySchemeOf`). `user` is the name as the address has it and `db` the database, each or null. The password is never in the answer,
+ * only `inUrl`, that it stands in the address. Null for text that is no address.
+ */
 export function valkeyPlace(url) {
-  if (url === null || url === undefined || url === "") return { host: "127.0.0.1", port: 6379, local: true };
+  if (url === null || url === undefined || url === "") return place("redis", "127.0.0.1", 6379);
   try {
     const u = new URL(url);
-    if (!/^rediss?:$/.test(u.protocol) || u.hostname === "") return null;
-    return { host: u.hostname, port: u.port === "" ? 6379 : Number(u.port), local: LOOPBACK.has(u.hostname) };
+    if (!["redis:", "rediss:", "valkey:", "valkeys:"].includes(u.protocol) || u.hostname === "") return null;
+    return place(u.protocol.slice(0, -1), u.hostname, u.port === "" ? 6379 : Number(u.port), { user: u.username === "" ? null : u.username, db: /^\/\d+$/.test(u.pathname) ? u.pathname.slice(1) : null, inUrl: u.password !== "" });
   } catch { return null; }
+}
+
+/**
+ * Where the Valkey this console reads is, off its deployment's `.env`: `{ ...valkeyPlace, here, listen, self }`, `here` where that is this
+ * console's own machine, an address of its own as much as a loopback one, as its worker judges it. `{ unread: true }` where it was not read.
+ */
+export function valkeyAtOf({ readEnv, self = () => null, interfaces = networkInterfaces }) {
+  const isOwn = (host) => { try { return Object.values(interfaces()).flat().some((i) => i?.address === host.replace(/^\[|\]$/g, "")); } catch { return false; } };
+  let read = null;
+  try { read = readEnv(["VALKEY_URL", "PI_VALKEY_LISTEN"]); } catch { return { unread: true }; }
+  if ((read?.unread ?? []).length > 0) return { unread: true };
+  const place = valkeyPlace(read.env?.VALKEY_URL ?? null);
+  if (place === null) return { unread: true };
+  const listen = read.env?.PI_VALKEY_LISTEN;
+  let me = null;
+  try { me = self(); } catch { /* it does not know its own name */ }
+  return { ...place, here: place.local || isOwn(place.host), listen: typeof listen === "string" && listen !== "" ? listen : null, self: me };
 }
 
 /**
@@ -41,6 +63,7 @@ export function makeFleetChangeReads({ redis = null, gone = null, upgrade = () =
   const names = new Set();
   let scannedAt = -Infinity;
   const kept = new Map();
+  const away = new Map();
   /** One read of `key` at a time, its answer kept `ms`: a page that is open reads again every few seconds. */
   const once = (key, ms, read) => {
     const had = kept.get(key);
@@ -63,17 +86,9 @@ export function makeFleetChangeReads({ redis = null, gone = null, upgrade = () =
     }
   }
   const me = () => { try { return self(); } catch { return null; } };
-  /** An address of this very machine, which its worker calls holding Valkey as much as a loopback one. */
-  const isOwn = (host) => { try { return Object.values(interfaces()).flat().some((i) => i?.address === host.replace(/^\[|\]$/g, "")); } catch { return false; } };
-  /** Where the Valkey this console reads is, off its deployment's `.env`: `here` where that is this console's own machine. */
   function valkey() {
-    let read = null;
-    try { read = readEnv(["VALKEY_URL", "PI_VALKEY_LISTEN"]); } catch { return { unread: true }; }
-    if ((read?.unread ?? []).length > 0) return { unread: true };
-    const place = valkeyPlace(read.env?.VALKEY_URL ?? null);
-    if (place === null) return { unread: true };
-    const listen = read.env?.PI_VALKEY_LISTEN;
-    return { ...place, here: place.local || isOwn(place.host), listen: typeof listen === "string" && listen !== "" ? listen : null, self: me(), hostSetup: hostSetup() === true, finished: place.local ? finished() : null };
+    const at = valkeyAtOf({ readEnv, self, interfaces });
+    return at.unread ? at : { ...at, hostSetup: hostSetup() === true, finished: at.local ? finished() : null };
   }
 
   return {
@@ -97,12 +112,13 @@ export function makeFleetChangeReads({ redis = null, gone = null, upgrade = () =
     },
     /**
      * What is bound to `host`, as far as Valkey and this console's own triggers file say: `{ live, bound, failed, cut, upgrading, changing,
-     * unknown, refused }`. Of a machine that runs, what is in its own files is not in here. `{ unread: true }` where any of it was not read.
+     * unknown, refused }`, and `awayMs`, how long one that is changing is without a row. Of a machine that runs, what is in its own files is not
+     * in here. `{ unread: true }` where any of it was not read.
      */
     async leaving(host) {
       if (redis === null || gone === null) return { unread: true };
       const [got, changing] = await Promise.all([
-        once(`leaving:${host}`, BOUND_KEPT_MS, async () => {
+        once(`what holds ${host}`, BOUND_KEPT_MS, async () => {
           const got = await gone.facts(host, "none");
           if (got.unknown) return { unknown: true };
           if (got.facts.live !== true) return { live: false, bound: got.facts.bound, failed: got.facts.failed, cut: got.facts.cut, upgrading: got.facts.upgrading === true };
@@ -111,7 +127,11 @@ export function makeFleetChangeReads({ redis = null, gone = null, upgrade = () =
         }),
         Promise.resolve().then(() => redis.get(hostChangingKey(host))).then((op) => ({ op: ["rename", "retire"].includes(op) ? op : null }), () => ({ unread: true })),
       ]);
-      return got.unread || changing.unread ? { unread: true } : { ...got, changing: changing.op };
+      if (got.unread || changing.unread) return { unread: true };
+      // A worker that starts again has no row for a moment. How long, by this console's own looks: nothing else says when it went.
+      if (changing.op === null || got.live !== false) { away.delete(host); return { ...got, changing: changing.op }; }
+      if (!away.has(host)) { if (away.size >= 64) away.delete(away.keys().next().value); away.set(host, Number(now())); }
+      return { ...got, changing: changing.op, awayMs: Number(now()) - away.get(host) };
     },
     /**
      * The fleet's upgrade: `{ record, stranded, unreadable, version, managed, self }`, and once it is over `left`, the runs an older
