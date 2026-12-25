@@ -316,7 +316,10 @@ function loneLis(view, c) {
   const s = view.data.snapshot;
   const n = [...c.by.values()].reduce((sum, k) => sum + k.waiting, 0) + c.unassignedWaiting;
   const tasks = html`<a class="link" href="${hrefTo(view, "tasks", {})}">Tasks</a>`;
-  const inLine = nextLi("hourglass", !c.waitingRead ? "How many jobs are in line is not known" : n === 0 && !c.waitingFloor ? "No job is in line" : `${c.waitingFloor ? "at least " : ""}${plural(n, "job")} in line`, !c.waitingRead ? html`the waiting jobs could not be read. ${tasks}` : html`over every project. ${tasks}`);
+  // Issue #1361: these start nowhere until someone moves them, and they are no request, so Needs you does not count them either.
+  const gone = c.waitingRead ? s.waiting.rows.filter((row) => typeof row?.goneHost === "string").length : 0;
+  const stuck = gone === 0 ? null : html` ${count(gone)} of them ${gone === 1 ? "is" : "are"} for a machine that is gone. <a class="link" href="${hrefTo(view, "fleet", {})}">Fleet</a> says what to do.`;
+  const inLine = nextLi("hourglass", !c.waitingRead ? "How many jobs are in line is not known" : n === 0 && !c.waitingFloor ? "No job is in line" : `${c.waitingFloor ? "at least " : ""}${plural(n, "job")} in line`, !c.waitingRead ? html`the waiting jobs could not be read. ${tasks}` : html`over every project. ${tasks}${stuck === null ? null : html`.${stuck}`}`);
   // What needs a person and is no project's stands on no card, so it is said here with why: the cards and these add up to the number above.
   const things = c.parkedRead ? needsAcross(view).lone : [];
   const jobs = c.waitingRead ? c.unassignedWaiting : 0;

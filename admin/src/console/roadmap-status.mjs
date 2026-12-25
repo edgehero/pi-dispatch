@@ -131,6 +131,9 @@ export function shortRefOf(ref, members = []) {
  * A run on a task's pull request asks on the pull request's number, while the roadmap holds the issue. So a request is of the task whose
  * card holds its run (`snapshot.work.cards`, the board's own joining of the two), where the page read the cards, and only else of its own
  * number; and of its own where the roadmap holds that and not the card's (`holds`, whether a reference is on it).
+ *
+ * A job whose sandbox waits paused for an answer is active in its queue and no running one (issue #1361, `pausedJob`): its question says
+ * what the item waits for, so it is not in `running`.
  */
 export function itemStatuses(snapshot, members = [], project = null, residentItems = null, now = null, holds = null) {
   const out = new Map();
@@ -139,9 +142,18 @@ export function itemStatuses(snapshot, members = [], project = null, residentIte
     return out.get(ref);
   };
   const labels = (Array.isArray(members) ? members : []).filter((m) => typeof m === "string" && m.includes(":"));
+  const rows = Array.isArray(snapshot?.parked) ? snapshot.parked : [];
+  const named = new Set(rows.map((p) => p?.jobId));
+  const waits = new Set(rows.filter((p) => p?.answered !== true && typeof p?.answering !== "string").map((p) => p?.jobId));
+  // The machine's own word of it, for a job whose question's row is not there.
+  const paused = new Set((Array.isArray(snapshot?.hostBudgets) ? snapshot.hostBudgets : []).flatMap((h) => (Array.isArray(h?.jobs) ? h.jobs : [])).filter((row) => row?.w === true).map((row) => row.id));
   for (const a of Array.isArray(snapshot?.active) ? snapshot.active : []) {
     const ref = refOfTarget(a?.kind, a?.target);
-    if (ref) at(ref).running.push({ jobId: typeof a.jobId === "string" ? a.jobId : null });
+    const jobId = typeof a?.jobId === "string" ? a.jobId : null;
+    const run = jobId?.replace(/\.r[1-9][0-9]{0,5}$/, "") ?? null;
+    if (ref === null || (jobId !== null && (waits.has(jobId) || waits.has(run)))) continue;
+    if (paused.has(jobId) && !named.has(jobId) && !named.has(run)) at(ref).parked.push({ by: "question", jobId: run, since: null });
+    else at(ref).running.push({ jobId });
   }
   const tasks = new Map();
   for (const card of Object.values(snapshot?.work?.cards ?? {}).flatMap((lane) => (Array.isArray(lane) ? lane : []))) {
@@ -155,7 +167,7 @@ export function itemStatuses(snapshot, members = [], project = null, residentIte
     return task === null || (holds !== null && holds(own) && !holds(task)) ? own : task;
   };
   const asked = residentItems !== null && typeof residentItems === "object" ? residentItems : null;
-  for (const p of Array.isArray(snapshot?.parked) ? snapshot.parked : []) {
+  for (const p of rows) {
     if (p?.answered === true) continue;
     if (typeof p?.resident === "string") {
       const id = p.question?.id;

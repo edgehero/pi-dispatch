@@ -3080,7 +3080,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     state of its own, *with its council*, on every page that draws an item's state (`itemStatuses`, by `councilHas`: the Roadmap tab, an
     item's page, every project's timeline, a central list, a project's view, the Overview and Home's Now). It shall be in no count of
     what waits for a person and have no person's mark and no Decide; it is not finished, so what it holds up shall still be said. One
-    whose council did not settle it, or could not be read, is a person's again.
+    whose council did not settle it, or could not be read, is a person's again. A job whose sandbox waits for an answer is active in its
+    queue and shall not make its item *being worked*: the item waits for that answer (AMENDED 2026-12-25, #1361).
     **AMENDED 2026-12-25 (#1363), one task and two numbers**: a request of a run on a task's pull request is the task's, by the board's
     own cards where the page read them, so a person's request there shall never be hidden by a council the task's other request is
     with. A request whose answer a run works on (`answering`) asks nobody on these pages either: the item is being worked.
@@ -3091,7 +3092,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     same data and reader, with what it is made of, how many each project has and of none, and the roadmap items its requests hold up;
     "at least" with the parts not read, not known where the questions were not, and "Nothing needs you" only where every part was. The
     cards' numbers and what belongs to no project shall add up to it, and where a card's count of tasks makes another sum that is
-    said. Then each goal with a day, the jobs in line and what is of no project, with why. New project is
+    said. Then each goal with a day, the jobs in line, how many of them are for a machine that is gone (AMENDED 2026-12-25, #1361: they are
+    no request, on Needs you nor here) and what is of no project, with why. New project is
     `project-add` as it was, with its preview, Confirm and audit row.
   - **The Overview**: the goal (`p-wp-goal`, its form `project-goal`), the board in short or the view the project opens with
     (`p-wp-board`), what starts work here (`p-wp-chains`; an automation that names no repository
@@ -17464,3 +17466,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1361, after the review of the whole) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a job for a machine that is gone is said as that on every page that says why a job waits. A plan is said to be unread only where a machine's word of it was damaged, cut or not read; a machine that published nothing is "No machine says that a plan is signed in". A job that waits for a machine's budget says that it asks again about every 9 seconds and keeps its place, and Change the limit leads to that machine's settings. |
 | 2026-12-25 (#1363, one report of what was delivered) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the Projects list, a project's Overview and its views draw the read of Outcomes, with its rule of when a count is "at least" and from when the records are whole, and lead to it. **`REQ-RUN-OUTCOMES` AMENDED**: what an agent's token is not shown of a project's view. Tests: `admin/test/console-project-pages.test.mjs`, `project-view-draw.test.mjs`. |
 | 2026-12-25 (#1363, one meaning of paid) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: without an envelope a project's amount is what Spend counts as paid, on the list, the Overview, its Settings and its recent runs, and a plan's use at list price is said apart. Test: `admin/test/project-view.test.mjs` (the test that names #1361). |
+| 2026-12-25 (#1363, jobs that wait and jobs for a machine that is gone) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a roadmap item whose run waits paused for an answer is not said to be worked on as well, and the Projects list says how many jobs in line are for a machine that is gone. Whose a request is stays `needsOf`'s one rule. Tests: `admin/test/console-council-first.test.mjs`. |

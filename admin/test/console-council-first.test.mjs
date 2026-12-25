@@ -131,6 +131,41 @@ test("an item's request is its council's only while that council has it: finishe
   assert.equal(word([row({ council: queued(PAGES_NOW) }), row({ jobId: "gh-2" })]), "parked");
 });
 
+test("a job whose sandbox waits for an answer is not running: its item waits for that answer, and nothing says it is worked on", () => {
+  const ref = "github:acme/api#131";
+  const row = (over) => ({ kind: "github", target: "acme/api#131", jobId: "gh-1", answered: false, question: { state: "open", mode: "fresh" }, parkedAt: PAGES_NOW - 60_000, ...over });
+  const active = (jobId) => [{ kind: "github", target: "acme/api#131", jobId }];
+  const of = (snapshot) => { const { running, parked, council, held } = itemStatuses(snapshot, ["github:acme/api"], null, null, PAGES_NOW).get(ref); return [running.map((r) => r.jobId), parked.map((p) => p.jobId), council.map((c) => c.jobId), held.length]; };
+  // The run itself, and one that a recovery goes on with (`.r1`), both still active in their queue.
+  for (const id of ["gh-1", "gh-1.r1"]) assert.deepEqual(of({ parked: [row()], active: active(id) }), [[], ["gh-1"], [], 0], id);
+  assert.deepEqual(of({ parked: [row({ council: queued(PAGES_NOW) })], active: active("gh-1") }), [[], [], ["gh-1"], 0], "with its council it is not worked on either");
+  // Answered, or its answer being worked on: it runs. Another run on the same item runs beside a question.
+  assert.deepEqual(of({ parked: [row({ answered: true })], active: active("gh-1") }), [["gh-1"], [], [], 0]);
+  assert.deepEqual(of({ parked: [row({ answering: "gh-1" })], active: active("gh-1") }), [["gh-1"], [], [], 0]);
+  assert.deepEqual(of({ parked: [row()], active: active("gh-2") }), [["gh-2"], ["gh-1"], [], 0]);
+  // Its machine says it waits and the question's row is not there: it waits all the same.
+  const machine = [{ name: "mini1", jobs: [{ id: "gh-1", w: true }] }];
+  assert.deepEqual(of({ parked: [], active: active("gh-1"), hostBudgets: machine }), [[], ["gh-1"], [], 0]);
+  assert.deepEqual(of({ parked: [row({ answered: true })], active: active("gh-1"), hostBudgets: machine }), [["gh-1"], [], [], 0], "a machine's beat is older than the answer");
+});
+
+test("a job for a machine that is gone is in line and no request, on Needs you, in Across projects and on its project's card alike (#1361)", async () => {
+  const base = await everythingOver();
+  const left = { ...base.waiting.rows[0], jobId: "gh-left", queue: "pi-jobs@mini4", goneHost: "mini4", project: "api", bucket: "check", why: "subscription-used", known: true, connection: "team", dueAt: null, untilAt: null };
+  const over = { ...base, waiting: { ...base.waiting, rows: [...base.waiting.rows, left] } };
+  const need = (s) => needsCountOf(needsOf(s, { now: PAGES_NOW })).count;
+  assert.equal(need(over), need(base), "Needs you's rule");
+  const got = needsAcross({ data: { snapshot: over }, now: PAGES_NOW });
+  assert.equal(got.number.count, need(base));
+  for (const role of ["operator", "viewer"]) {
+    const [before, after] = [await across({ role, over: base }), await across({ role, over })];
+    const n = (words) => Number(/(\d+) jobs? in line over every project/.exec(words)[1]);
+    assert.equal(n(after), n(before) + 1, role);
+    assert.match(after, /1 of them is for a machine that is gone\. Fleet says what to do\./, role);
+    assert.doesNotMatch(before, /machine that is gone/);
+  }
+});
+
 test("the timeline draws an item with its council in a grey bar of its own, counts it nowhere as a person's, and says what it holds up", async () => {
   for (const [role, asks] of [["operator", "with its council: gh-2f6a asks"], ["viewer", "with its council"]]) {
     const page = await TIMELINE_DRAW[`projects-timeline-council.${role}`]();
