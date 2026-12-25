@@ -43,6 +43,16 @@ def from_cell(auto, project, machines):
     return f'<div class="wnet-from">{who} {ptag(project)}<small class="wnet-flag">on {machines}</small></div>'
 
 
+def under(words, value):
+    """A cell's heading, seen where the rows stack (a phone)."""
+    return f'<span class="wnet-h">{words} </span>{value}'
+
+
+def net_rows(headers, rows):
+    names = [name for name, _ in headers]
+    return '<div class="wnet-rows">' + wt(headers, [[c if names[i] in ("Host", "Why", "From", "List", "") else under(names[i], c) for i, c in enumerate(r)] for r in rows]) + "</div>"
+
+
 def net_page():
     rows = []
     for i, (host, why, auto, project, machines, n, runs, last, flag) in enumerate(NET_ROWS):
@@ -57,7 +67,7 @@ def net_page():
             hostcell = code(host)
             act = (allow_for(auto, project, i == 0) if auto else pick("Allow", "plus", [(f"For project {project}", f"every automation and task of {project}"), ("For everyone", "every job of every project")])) + block_for(project) + open_run
         rows.append([hostcell, why, from_cell(auto, project, machines), f"{n}", f"{runs}", last + ('<small class="wnet-flag wnet-first">first 1d ago</small>' if i < 2 else ""), f'<div class="wnet-acts">{act}</div>'])
-    blocked = wcard("Refused in the last 7 days", wt([("Host", False), ("Why", False), ("From", False), ("Refused", True), ("Runs", True), ("Last", False), ("", False)], rows) +
+    blocked = wcard("Refused in the last 7 days", net_rows([("Host", False), ("Why", False), ("From", False), ("Refused", True), ("Runs", True), ("Last", False), ("", False)], rows) +
                     note("A run that asks the same host again and again counts once a minute. Allow and Block ask for whom, and each opens a preview first. Secrets are taken out of a host before it is stored, and only operators read one.") +
                     note("7 more requests could not be tied to one run, so their hosts are not kept: a proxy or a clock that had just started, or a run whose secrets were not at hand."),
                     id_="p-wnet-refused", sub="61 requests to 6 hosts, on 3 machines",
@@ -66,12 +76,12 @@ def net_page():
   <li><span><b>Allow registry.yarnpkg.com for Fix frontend issues</b><small>No list has it, and 6 of its runs were refused there.</small></span>{btn("Preview", "", "eye")}</li>
   <li><span><b>Allow fonts.googleapis.com for Check the pages</b><small>No list has it, and 12 of its runs were refused there.</small></span>{btn("Preview", "", "eye")}</li>
 </ul>""" + note("pi-dispatch counts: 3 runs of one automation refused at one host. Nothing opens before a person confirms it."), id_="p-wnet-suggest")
-    lists = wcard("The lists", wt([("List", False), ("Allows", False), ("Blocks", False), ("Applies to", False), ("", False)], [
+    lists = wcard("The lists", net_rows([("List", False), ("Allows", False), ("Blocks", False), ("Applies to", False), ("", False)], [
         ["Everyone", "12 hosts: api.anthropic.com, .github.com and 10 more", "gist.github.com", "every job", btn("Change", "ghost", "edit")],
         [ptag("web"), "cdn.jsdelivr.net, unpkg.com", "nothing", "web&#39;s automations and tasks", btn("Change", "ghost", "edit")],
         [ptag("billing"), "nothing", "hooks.slack.com", "billing&#39;s automations and tasks", btn("Change", "ghost", "edit")],
-        ["Fix frontend issues", "storybook.js.org", "only allows", "its jobs", btn("Change", "ghost", "edit")],
-        ["billing&#39;s fix", "api.stripe.com", "only allows", "its jobs", btn("Change", "ghost", "edit")]]) +
+        ["Fix frontend issues", "storybook.js.org", "nothing: it only allows", "its jobs", btn("Change", "ghost", "edit")],
+        ["billing&#39;s fix", "api.stripe.com", "nothing: it only allows", "its jobs", btn("Change", "ghost", "edit")]]) +
         fold("Give another its own list", '<div class="tk__acts">' + "".join(btn(t, "ghost") for t in ("api", "docs", "infra", "Check the pages", "Triage new api issues", "Answer @pi in comments")) + "</div>", sub="3 projects, 5 automations") +
         note("Everyone&#39;s is as this console&#39;s folder has it. Each machine has its own copy, and a change is asked of each."),
         id_="p-wnet-lists")
