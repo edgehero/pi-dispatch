@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "646dce0eabe498ec44395e0b1e2eb3b3cfc0b0110f5031b96db214b9deba9a12";
+export const PULSE_CSS_SHA256 = "33f74d29cf5cc1800f056d29300e24542be7b31d336f4d57e491379811e4cd42";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1636,10 +1636,6 @@ input.cst-n { width: 76px; }
 .gt-k--ms { width: 10px; height: 10px; background: var(--ink); transform: rotate(45deg); border-radius: 1px; }
 .gt-k--np { background: var(--surface-2); border: 1.5px dotted var(--ink-faint); }
 .gt-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); align-items: start; margin-top: var(--space-4); }
-.gt-path { display: grid; gap: 6px; margin-bottom: 12px; counter-reset: none; list-style: none; }
-.gt-path li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
-.gt-path li span { color: var(--ink-muted); }
-.gt-only { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
 /* A board dragged (#1294): an item of Now, Next or Later taken by the pointer, the place it will land, several picked together,
    an empty lane to drop into, and the line above the board that says what moved, with its Undo. A timeline's row is dragged
    within its lane by the band under its label (#1363), a line at the edge where it will land. */

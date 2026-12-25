@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { projectSkillsUsedRow } from "../src/console/panels/project-settings.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,7 +18,7 @@ import { FORGE_COMMIT_PATH, forgeBaseLinkOf, forgeRepoLinkOf, modelRunRecord, re
 import { parseRunFilter, runMatches } from "../src/run-filter.mjs";
 import { runForAgent } from "../src/tool-reads.mjs";
 import { outcomeKey } from "../src/words.mjs";
-import { cardPreview, cardReadme, cardText } from "./helpers/card-structure.mjs";
+import { cardText } from "./helpers/card-structure.mjs";
 import { LOADED_DRAW, LOADED_PANEL_STATES, LOADED_STATE_GOLDENS } from "./helpers/loaded-goldens.mjs";
 import { recordThroughPipeline } from "./helpers/loaded-pipeline.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -374,13 +373,6 @@ test("every way a line offers is a button: a flow not found has two, failures in
   assert.ok(!panel(viewer).includes("/settings/updates") && !banner(viewer).includes("/settings/updates"), "a viewer has none");
 });
 
-test("the ProjectLoads card's design status holds at Built: a status is a claim about this repository", () => {
-  assert.match(cardPreview("ProjectLoads"), /aria-label="Design status: Built"/);
-  assert.doesNotMatch(cardPreview("ProjectLoads"), /aria-label="Design status: (?:Planned|Proposed|Needs a decision)"/);
-  const markers = readFileSync(new URL("../../design/tools/fix_markers.py", import.meta.url), "utf8");
-  assert.match(markers, /"ProjectLoads": \(BUILT, /);
-});
-
 test("the requirements name every golden of what a run loaded, and name no other", () => {
   const specs = readFileSync(new URL("../../specs/requirements.md", import.meta.url), "utf8");
   const start = specs.indexOf("## REQ-OPERATOR-CONSOLE-SCREENS");
@@ -432,51 +424,34 @@ test("the fold's Read them there opens the commit too: the words say at its base
   assert.match(page, new RegExp(`href="https://github\\.com/acme/web/commit/${BASE_SHA}"[^>]*>Read them there`));
 });
 
-// A card's Built status is a claim about this repository. The cards said things the record cannot hold ("1 of acme/api's 2
-// extensions", "trigger 3 allows any model") while their goldens said otherwise, and the ledgers could only note it. So what the
-// console draws from a card's own samples is read here against the card, line by line. REJECTED: comparing whole panels, since
-// each sample's run ids and counts are the card's own.
-test("the ProjectLoads card draws what the console says: each line from its own samples, word for word", async () => {
-  const words = (card) => cardText(cardPreview(card)).replace(/\s+/g, " ").replace(/ ([,;:’]|\.(?= |$))/g, "$1");
+// What a project's runs loaded, in each of its states, is drawn line by line from the runs' records: every row the reader made
+// stands on the page, whole and in order. Read row by row, because a line that says more than the reader passes an `includes`:
+// "14 calls; trigger 3 allows any model" holds "14 calls". Until #1363 this held the ProjectLoads card to the reader.
+test("a project's What its runs load draws every line its reader made, whole and in order, in each of its states", async () => {
   const said = (parts) => wordsText(parts).replace(/\s+/g, " ").trim();
-  const holds = (card, text, why) => assert.ok(words(card).includes(text), `${card} no longer says what the console says (${why}): ${text}`);
-
-  // Row by row and whole, because a line that says more than the console passes an `includes`: "14 calls; trigger 3 allows any
-  // model" holds "14 calls".
   const tidy = (markup) => cardText(markup).replace(/\s+/g, " ").replace(/ ([,;:’]|\.(?= |$))/g, "$1").trim();
-  const cardRows = (card, panel) => {
-    const page = cardPreview(card);
-    const at = page.indexOf(`id="${panel}"`);
-    return [...page.slice(at, page.indexOf("</section>", at)).matchAll(/<li class="ld-row"><span class="ld-k">(.*?)<\/span><span class="ld-v">(.*?)<\/span><\/li>/g)].map(([, label, value]) => {
-      const [line, small = ""] = value.split("<small>");
-      return [tidy(label), tidy(line), tidy(small)];
-    });
+  const part = (page) => {
+    const at = page.indexOf('id="p-wps-loads" data-panel');
+    return page.slice(at, page.indexOf("</section>", at));
   };
-  const consoleRows = (rows) => rows.map((row) => [row.label, said(row.value), row.more ? said(row.more) : ""]);
-  // Issue #1201: an operator's card adds the Used line (project-settings.mjs `projectSkillsUsedRow`).
-  const projectUsed = projectSkillsUsedRow({ read: 24, reported: 21, skills: [{ name: "fix", tier: "repository", runs: 15 }, { name: "review", tier: "overlay", runs: 6 }, { name: "db-migrate", tier: "repository", runs: 2 }] }, 24);
-  assert.deepEqual(cardRows("ProjectLoads", "p-proj-loads"), consoleRows([...projectLoadsOf(billingRecords()).rows, projectUsed]));
-  assert.deepEqual(cardRows("ProjectLoads", "p-proj-loads-incomplete"), consoleRows(projectLoadsOf(incompleteRecords()).rows));
-  assert.deepEqual(cardRows("ProjectLoads", "p-proj-loads-same"), consoleRows(projectLoadsOf(webRecords()).rows));
-  for (const [records, what] of [[billingRecords(), "differs"], [incompleteRecords(), "incomplete"], [webRecords(), "same"], [[], "none"]]) {
+  const pageRows = (panel) => [...panel.matchAll(/<tr><th scope="row">(.*?)<\/th><td><span class="wt__t">(.*?)<\/span><\/td><\/tr>/g)].map(([, label, value]) => {
+    const [line, small = ""] = value.split("<small>");
+    return [tidy(label), tidy(line), tidy(small)];
+  });
+  const readerRows = (rows) => rows.map((row) => [row.label, said(row.value), row.more ? said(row.more) : ""]);
+  for (const [golden, records, state] of [["project-loads.operator", billingRecords(), "differs"], ["project-loads-incomplete.operator", incompleteRecords(), "incomplete"], ["project-loads-same.operator", webRecords(), "same"], ["project-loads-none.operator", [], "none"]]) {
     const loads = projectLoadsOf(records);
-    assert.equal(loads.state, what, "the premise: each sample is the state the card draws it as");
-    holds("ProjectLoads", loads.top, what);
-    holds("ProjectLoads", loads.sub, `${what}, its sub`);
-    for (const small of loads.small) holds("ProjectLoads", small, `${what}, its small line`);
-    for (const row of loads.rows) {
-      holds("ProjectLoads", said(row.value), `${what}: ${row.label}`);
-      if (row.more) holds("ProjectLoads", said(row.more), `${what}: ${row.label}, its small line`);
-    }
-    if (loads.foot) holds("ProjectLoads", loads.foot, `${what}, its foot`);
+    assert.equal(loads.state, state, "the premise: each sample is the state its golden is named for");
+    const panel = part(await LOADED_DRAW[golden]());
+    assert.deepEqual(pageRows(panel), readerRows(loads.rows), golden);
+    const words = tidy(panel);
+    for (const text of [loads.top, loads.sub, ...loads.small, ...(loads.foot ? [loads.foot] : [])]) assert.ok(words.includes(text), `${golden}: ${text}`);
   }
-  // What the record cannot hold, each once on a card, in either place a card says anything, and on no page of a run.
-  const retired = ["2 extensions", "threw", "throws", "allows any model", "no trigger of this project", "as this host asks", "by the repository’s skill", "at a41c0d2", "has no fix skill", "ships one", "stop did not take", "no exit line", "runner ended before", "a path and its error", "leaves out the tool names", "Acme/", "Pi-lint’s", "Mini1’s"];
-  for (const text of retired) assert.ok(!words("ProjectLoads").includes(text) && !cardReadme("ProjectLoads").includes(text), text);
+  // What no record can hold, each once on an old card, and on no page.
+  const retired = ["threw", "throws", "allows any model", "no trigger of this project", "as this host asks", "by the repository’s skill", "at a41c0d2", "has no fix skill", "ships one", "stop did not take", "no exit line", "runner ended before", "a path and its error", "leaves out the tool names", "Acme/", "Pi-lint’s", "Mini1’s"];
   for (const golden of LOADED_PANEL_STATES) {
     const page = tidy(await LOADED_DRAW[golden]());
-    // "2 extensions" was the card's "1 of acme/api's 2 extensions"; a run may well say 2 failed.
-    for (const text of retired.filter((each) => each !== "2 extensions")) assert.ok(!page.includes(text), `${golden}: ${text}`);
+    for (const text of retired) assert.ok(!page.includes(text), `${golden}: ${text}`);
   }
 });
 

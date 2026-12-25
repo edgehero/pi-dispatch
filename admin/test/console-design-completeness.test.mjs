@@ -50,9 +50,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkSpend: "Planned by #1361, part of #1352: Spend in the new shell; its ledger arrives when it is built.",
   WorkModels: "Planned by #1361, part of #1352: Models in the new shell; its ledger arrives when it is built.",
   WorkSettings: "Planned by #1362, part of #1352: Settings in the new shell; its ledger arrives when it is built.",
-  // Issue #1363: the cards of a project's old page wait in design/legacy; WorkProjectSettings' ledger accounts for every part of them.
-  ProjectDetail: "Replaced by WorkProjectSettings (#1363), whose ledger accounts for every part of it; its spend and newest runs are the Overview's.",
-  ProjectLoads: "Replaced by WorkProjectSettings (#1363), whose ledger has each of its states in p-wps-loads.",
   // #1193 built the way in as one Setting up panel on Setup (p-setup-way, in SetupScreen's ledger) that walks these
   // four phases, the questions on each starter's page and in the fleet chat; these separate pages stay proposed.
   SetupLogin: "Proposed by #1193: setup's model login as its own page; built instead as the first phase of Setup's Setting up panel.",

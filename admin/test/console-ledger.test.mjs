@@ -51,10 +51,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   SpendScreen: 749, SpendBudgetSplit: 749, SpendCapacity: 749, SpendBreakdown: 749, SpendPhone: 749,
   FleetScreen: 6, FleetPartPaused: 6, HostDetail: 6, VenueDetail: 6,
   ModelPoolChecks: 1108,
-  // Issue #1259: the Projects section and Automation's All.
-  ProjectsScreen: 1259, ProjectHome: 1259,
-  // Issue #1363: the old roadmap cards (#1254's and the central lists', after #1332) went with their pages; the Work cards'
-  // ledgers below account for every part of them.
+  // Issue #1363: the old roadmap cards (#1254's and the central lists', after #1332) and the old project cards (#1259, #751,
+  // #800) went with their pages; the Work cards' ledgers below account for every part of them.
   // Issue #1360: a run's old cards went with their page; WorkRun's ledger accounts for the ended ones and WorkRunLive's for the rest.
   Transcript: 5, FactsAndLevels: 5,
   // Issue #1356: the one shell every page is drawn in, and the map of the redesign.

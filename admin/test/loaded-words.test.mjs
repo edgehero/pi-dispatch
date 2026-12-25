@@ -10,8 +10,8 @@ import { outcomeKey } from "../src/words.mjs";
 import { failedOverlayEntries, heldBackOverlay, recordThroughPipeline } from "./helpers/loaded-pipeline.mjs";
 import { HOST_LOADS, HOSTILE_LOADED, LOADED_SAMPLES as S, SCRIPT, billingRecords, incompleteRecords, loadedField, loadedRecord, source, webRecords } from "./helpers/loaded-samples.mjs";
 
-// Issue #800, the words every surface reads for what a run loaded. The cards drew these lines (RunLoaded and
-// LoadedStates, whose words these tests and the goldens hold since #1360, and ProjectLoads), each checked word for word.
+// Issue #800, the words every surface reads for what a run loaded. The old cards drew these lines (RunLoaded,
+// LoadedStates and ProjectLoads); these tests and the goldens hold their words since #1360 and #1363.
 // What the pages do with them is console-loaded.test.mjs's.
 
 const lineOf = (v) => [v.lead, v.bold, v.rest, ...v.then.flatMap((part) => [part.bold, part.rest])].filter(Boolean).join(" ");

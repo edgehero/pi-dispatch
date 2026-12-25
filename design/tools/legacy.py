@@ -41,7 +41,8 @@ REPLACED_BY = {
     "ParkedRequests": ("WorkRequests", "the whole page"), "RequestStates": ("WorkRequests", "every state"), "ApprovalRequest": ("WorkTask", "yours to decide"),
     "RequestAnatomy": ("WorkTask", "the question in full, and who writes and sees each part"), "RequestTool": ("WorkTask", "the fields a question carries"),
     "ParkedAnswerer": ("WorkTask", "pi's suggestion and the answer rule"), "ParkedDraftViewer": ("WorkTask", "as a viewer"), "JourneyAnswer": ("WorkTask", "answering a question"),
-    # Projects
+    # Projects: built by #1363, which deleted the roadmap cards with their pages and ProjectsScreen, ProjectHome, ProjectDetail and
+    # ProjectLoads at its end; ProjectDetail's spend and newest runs are the Overview's. Where each went stays said here
     "ProjectsScreen": ("WorkProjects", "the whole page"), "ProjectsTimeline": ("WorkTimeline", "the whole page"), "RoadmapLists": ("WorkLists", "the whole page"),
     "ProjectHome": ("WorkProject", "the whole page"), "ProjectDetail": ("WorkProjectSettings", "the whole page"), "ProjectLoads": ("WorkProjectSettings", "What its runs load"),
     "RoadmapPage": ("WorkRoadmap", "the lanes; an item and Not on the roadmap on WorkRoadmapItem"), "RoadmapGantt": ("WorkRoadmap", "the timeline"), "RoadmapSettings": ("WorkRoadmap", "how it is kept"),
