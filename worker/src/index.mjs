@@ -5,7 +5,7 @@ import { effectiveJobOf } from "./effective-job.mjs";
 import { modelsAsked, waitForFirst } from "./login-next.mjs";
 import { heldLogin, loginsAtPickup, pinLogins, withLogins } from "./job-logins.mjs";
 import { nextOnes, recordedLoginsOf, wholeLogins } from "./login-source.mjs";
-import { LOGIN_SIGNED_OUT_WAIT, SubscriptionWait } from "./subscription-wait.mjs";
+import { LOGIN_SIGNED_OUT_WAIT, SubscriptionWait, signInHold } from "./subscription-wait.mjs";
 import { limitMayRepeatTools } from "./subscription-limit.mjs";
 import { SUBSCRIPTION_USAGE_RECHECK_MS, SUBSCRIPTION_USAGE_WAIT, passingUsageAnswer, passingUsageError, usageHold, usageRead } from "./subscription-usage-wait.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
@@ -31,7 +31,7 @@ import { BACKEND_NOT_REGISTERED } from "./backend-registry.mjs";
 import { CANCEL_ACK_TTL_MS, cancelAckKey, cancelReqKey, agentCancelReqKey, agentCancelAckKey } from "./cancel-state.mjs";
 import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, NewerReleaseHold, TERMINAL_COMMENTS, councilSaid, runJob, checkDraftAnswerSource } from "./processor.mjs";
 import { answersOnly } from "./question-runtime.mjs";
-import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, SIZE_REFUSAL_COMMENTS, SUBSCRIPTION_LIMIT_AFTER_TOOLS, SUBSCRIPTION_USAGE_UNREAD, lockWaitExpiredComment } from "./comment-tables.mjs";
+import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, LOGIN_SIGN_IN_EXPIRED, SIZE_REFUSAL_COMMENTS, SUBSCRIPTION_LIMIT_AFTER_TOOLS, SUBSCRIPTION_USAGE_UNREAD, lockWaitExpiredComment } from "./comment-tables.mjs";
 import { attemptComment, refusalNetText } from "./refusal-net.mjs";
 import { NETNS_KEEPER_YOUNG_HOLD_MAX_MS, netnsKeeperCrashLoopSentence, netnsKeeperLoopAgainSentence } from "./netns-keeper.mjs";
 import { PODMAN_RESTART_HOLD_EXPIRED, PODMAN_RESTART_HOLD_MAX_MS, PODMAN_RESTART_HOLD_RECHECK_MS } from "./runtime-observations.mjs";
@@ -974,7 +974,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				deps?.log?.("job_size_never_fits_here_deferred", { jobId: job.id, project, misfit, delayMs: NEVER_FITS_RECHECK_MS, ...sizeFields });
 				// Issue #1338: the record says the job's size and what it does not fit, so a page can say "needs 8 GiB of memory;
 				// this host's job budget is 4 GiB" and point at the size, the share or another host.
-				await deferTo(job, token, nowMs + NEVER_FITS_RECHECK_MS, "size-never-fits", { project, memMiB: size.memMiB, cpuCenti: size.cpuCenti, ...(misfitOf(size, budgetNow, share) ?? {}) });
+				// Issue #1605: and the login a person chose for it, where no other machine keeps that one, so none can take the job.
+				const connection = (await deps?.onlyLoginHere?.(job, effectiveJobOf(job.data, await Promise.resolve().then(getSettings).catch(() => null) ?? {}, deps?.allowedModels ?? null), { project })) ?? null;
+				await deferTo(job, token, nowMs + NEVER_FITS_RECHECK_MS, "size-never-fits", { project, memMiB: size.memMiB, cpuCenti: size.cpuCenti, ...(misfitOf(size, budgetNow, share) ?? {}), ...(connection === null ? {} : { connection }) });
 			}
 		}
 
@@ -1804,8 +1806,22 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// Issue #1593: a usage that was read ends the count of an earlier wait for one. A write that fails leaves the count as it
 		// was, which can only end a later wait sooner, and never fails the pickup.
 		const endUsageHold = async (answer) => {
-			if (!usageRead(answer) || job.data?.subscriptionUsageHeldMs === undefined) return;
-			await job.updateData({ ...job.data, subscriptionUsageHeldMs: undefined, subscriptionUsageLastMs: undefined }).catch(() => {});
+			// Issue #1605: whose plan was read is signed in, which ends the count of a wait for that too.
+			if (!usageRead(answer) || (job.data?.subscriptionUsageHeldMs === undefined && job.data?.loginSignInHeldMs === undefined)) return;
+			await job.updateData({ ...job.data, subscriptionUsageHeldMs: undefined, subscriptionUsageLastMs: undefined, loginSignInHeldMs: undefined, loginSignInLastMs: undefined }).catch(() => {});
+		};
+		/**
+		 * One more look that found the job's login signed out (issue #1605): null while it goes on waiting, its time counted on the job, or
+		 * the error it ends with after seven days, which names the login, as its record does. The count goes with it, so a Retry waits anew.
+		 */
+		const signInExpired = async (connection) => {
+			const hold = signInHold({ held: job.data?.loginSignInHeldMs, last: job.data?.loginSignInLastMs, now: now(), recovery: Boolean(job.data?.recoveryOf) });
+			await job.updateData({ ...job.data, loginSignInHeldMs: hold.expired ? undefined : hold.heldMs, loginSignInLastMs: hold.expired ? undefined : now() });
+			if (!hold.expired) return null;
+			const at = selectedEffective ?? job.data;
+			const provider = Object.keys(loginSource?.logins ?? {}).find((one) => loginSource.logins[one] === connection) ?? at?.provider ?? null;
+			if (typeof connection === "string" && provider !== null) loginsRan = [{ provider, id: connection, why: loginSource?.why?.[provider] ?? "default" }];
+			return Object.assign(new UnrecoverableError(`nobody signed in to ${connection ?? "its login"} for seven days, which this job waited for`), { reason: LOGIN_SIGN_IN_EXPIRED, provider, model: at?.model ?? null, budgetReserved: false });
 		};
 		let failoverSnapshot = null;
 		let chosenModel = null;
@@ -1879,6 +1895,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// judged: elsewhere the job is handed back at no cost, and only the machine that keeps the login starts it.
 				if (loginSource !== null && deps?.loginPlace) {
 					const placed = await deps.loginPlace(effective, loginSource, { missingSince: job.data?.loginMissingSinceMs, missingLast: job.data?.loginMissingLastMs, multiHost });
+					// Moved to a login no machine has any more: back on its own, which is waited for.
+					if (placed.refused && loginSource.moved && deps.nextLogins && (await deps.nextLogins.putBack(job, loginSource)) !== loginSource) throw Object.assign(new Error("the job is back on its own login"), { loginWait: { wait: "login-choice" } });
 					if (placed.refused) { const error = new Error("no machine keeps the job's login"); error.modelSelectionReason = placed.refused; throw error; }
 					if (placed.missingLast !== job.data?.loginMissingLastMs) await job.updateData({ ...job.data, loginMissingSinceMs: placed.missingSince, loginMissingLastMs: placed.missingLast });
 					if (placed.wait) throw Object.assign(new Error("another machine keeps the job's login"), { loginWait: { wait: "subscription-owner", connection: placed.connection, owner: placed.owner } });
@@ -1966,7 +1984,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						// over from the primary on a record this build cannot vouch for. Nor on another job's (issue #811): the
 						// record is this job's previous attempt's or none, so an older job's `container-never-started` under a
 						// reused id cannot start this retry over from the primary after an attempt that may have spent.
-						recoveryModel, retryNeverStarted: recordReadable(priorAttemptRecord) && priorAttemptRecord.reason === "container-never-started" && priorAttemptRecord.budgetReserved === false && priorAttemptRecord.exitCode === null, models, limits, now, log: deps?.log,
+						recoveryModel, retryNeverStarted: (random && Boolean(loginSource?.moved)) || recordReadable(priorAttemptRecord) && priorAttemptRecord.reason === "container-never-started" && priorAttemptRecord.budgetReserved === false && priorAttemptRecord.exitCode === null, models, limits, now, log: deps?.log,
 						// What a candidate's model windows are judged against: 0 for a zero-rated candidate and (issue #1008) for one
 						// on a notional subscription, whose model rows leave the ledgers at the reserve step; its cap otherwise.
 						reservationFor: (candidate, checked = null) => candidateWindowReservation(candidate, checked, { modelEndpoints: failoverSnapshot, builtinModel: deps?.builtinModel }),
@@ -2033,13 +2051,18 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// The selection's two deferrals, through one exit that gives every hold back first: a retry whose previous record a
 		// newer pi-dispatch wrote (issue #761, above; the selection did not run, so it named no wait), or a wait the
 		// selection or the subscription check named.
+		if (!priorRecordNewer && selectionWait?.wait === LOGIN_SIGNED_OUT_WAIT) {
+			// Its end is an ending like any other, reported by the record and release try below.
+			selectionError = await signInExpired(selectionWait.connection ?? null);
+			if (selectionError !== null) selectionWait = null;
+		}
 		if (priorRecordNewer || selectionWait) {
 			await releaseAllHolds();
 			if (priorRecordNewer) {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: newerModelState, delayMs: NEWER_RELEASE_RECHECK_MS });
 				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { project, ...newerOf(newerModelState) });
 			}
-			selectionWait = waitForFirst(selectionWait, loginFrees, now());
+			selectionWait = waitForFirst(selectionWait, loginFrees, now(), { own: Boolean(loginSource?.moved) });
 			// Issue #1298: a selection walk names every candidate it looked at; a subscription check on one model names that one.
 			const named = selectionWait.wait === "login-choice" ? {} : selectionWait.models ? { strategy: selectionWait.strategy, models: selectionWait.models } : modelWaitOf(selectedEffective ?? job.data, selectionWait.wait, selectionWait.resetAt ?? selectionWait.status?.until, chosenModel);
 			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt, connection: selectionWait.connection, ...(selectionWait.owner ? { owner: selectionWait.owner } : {}), ...named });
@@ -3234,6 +3257,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (error instanceof LocalEventWait) {
 				await releaseAllHolds();
 				await deferTo(job, token, error.untilMs, "local-event-debounce", { project });
+			}
+			// Issue #1605: signed out at the pickup (its end comes here), at its token or at the last check: the same wait, and the same end.
+			const signedOut = error?.signedOutHold === true || (error instanceof SubscriptionWait && error.wait === LOGIN_SIGNED_OUT_WAIT);
+			const expired = error?.reason === LOGIN_SIGN_IN_EXPIRED ? error : signedOut ? await signInExpired(error.connection ?? null) : null;
+			if (expired !== null) {
+				await releaseUnstartedTrial();
+				await settleSteer({ error: expired });
+				recordAfterGate({ job, error: expired, startedAt, endedAt: new Date().toISOString() });
+				throw expired;
 			}
 			if (error instanceof SubscriptionWait) {
 				let reconsider = false;

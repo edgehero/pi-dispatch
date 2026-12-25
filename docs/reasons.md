@@ -2877,7 +2877,7 @@ What to do: Name a model the connection offers (`pi-dispatch doctor` lists them 
 
 ### auth-reauth-required
 
-Stopped: the login this run uses was no longer accepted by its provider, or needs a person's sign-in again (auth-reauth-required). No other login and no API key took its place. A job whose login is signed out before it starts does not end: it waits, at no cost, until a person signs in.
+Stopped: the login this run uses was no longer accepted by its provider, or needs a person's sign-in again (auth-reauth-required). No other login and no API key took its place. A job whose login is signed out before it starts waits, at no cost, for a person to sign in, for up to seven days ([login-sign-in-expired](#login-sign-in-expired)).
 
 What to do: Sign in on the machine that has the login (the console's sign-in, or `pi-dispatch auth login <connection>`; `pi-dispatch auth status` lists them), then start the work again.
 
@@ -2966,6 +2966,15 @@ What to do: Use a supported pinned model on the connection's direct provider end
 Stopped before starting: the subscription usage and paid-overage state could not be established. No container was started and nothing was spent.
 
 What to do: Run `pi-dispatch auth usage` for this connection on its owner host; check authentication and the bounded usage endpoint before retrying.
+
+### login-sign-in-expired
+
+The login this job's AI model runs on was signed out, and nobody signed in to it for seven days. The job was not started. No other login and no API
+key took its place, and the wait itself cost nothing. An earlier try of the same job may have run before it: its log and its cost are in the run's
+record, which also names the login.
+
+What to do: sign in to that login on the machine that keeps it, in the console or with `pi-dispatch auth login <connection>`. Then run the job again: Retry
+on its run, or the work anew. It has seven days again. See [which work uses which login](subscription-auth.md#which-work-uses-which-login).
 
 ### subscription-usage-unread
 

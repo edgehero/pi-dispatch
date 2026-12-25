@@ -308,6 +308,13 @@ test("a size that fits no slot says the job's size and the host's limit it does 
 	assert.equal(partsText(share.blocker), "Needs 1.5 CPUs; its project's share of build3 gives at most 1 CPU");
 	assert.equal(share.levers[1].label, "Change its project's size or share");
 	assert.equal(partsText(explainWait(row({ why: "size-never-fits", memMiB: 1536, cpuCenti: 100, fit: "memory", fitBy: "host", fitLimit: 1024 })).blocker), "Needs 1536 MiB of memory; this host's job budget gives at most 1 GiB");
+	// Issue #1605: only this host has the login a person chose for it, so no other can take it. An agent reads that and no name.
+	const alone = { why: "size-never-fits", host: "build3", connection: "far", memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "host", fitLimit: 4096 };
+	const only = explainWait(row(alone), { role: "operator" });
+	assert.equal(partsText(only.why), "Its size fits no slot on build3, the only machine with the login it runs on");
+	assert.equal(partsText(only.blocker), "Needs 8 GiB of memory; build3's job budget gives at most 4 GiB; login far is on this host alone");
+	assert.deepEqual(only.levers.map((l) => l.label), ["Open build3", "Change its project's size", "See the subscription"]);
+	assert.equal(partsText(explainWait(row(alone), { role: "agent" }).blocker), "Needs 8 GiB of memory; build3's job budget gives at most 4 GiB; its login is on this host alone");
 	// An older worker's record names none of the numbers: today's sentence alone, nothing guessed.
 	const older = explainWait(row({ why: "size-never-fits", host: "build3" }));
 	assert.equal(older.blocker, null);

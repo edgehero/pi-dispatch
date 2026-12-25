@@ -21,6 +21,19 @@ export function mergePolicyDigest(entry) {
 	return createHash("sha256").update(JSON.stringify(ordered({ on: entry.on, run: entry.run }))).digest("hex");
 }
 
+/**
+ * Which row of the triggers file queued a forge job, whatever its place is now (issue #1605): the row without its `logins`, as
+ * `loginsRow` on the job beside `loginsAsked`. So a waiting job finds its own row again after one above it was deleted, takes the
+ * logins of now where they alone changed, and never another row's. A reference, and no permission. `entry` as for the digest above.
+ */
+export function loginsRowDigest(entry) {
+	const { logins: _logins, ...run } = entry?.run ?? {};
+	return createHash("sha256").update(JSON.stringify(ordered({ on: entry?.on ?? null, run }))).digest("hex");
+}
+
+/** The digest a job carries, or null for none: a job of a producer before the field, or a value nobody wrote. */
+export const loginsRowOf = (job) => typeof job?.loginsRow === "string" && DIGEST.test(job.loginsRow) ? job.loginsRow : null;
+
 /** Validate both halves together: a missing or truthy non-boolean flag must never be filled from the live file. */
 export function mergePolicyJobProblem(job) {
 	if (job?.mayMerge !== undefined && typeof job.mayMerge !== "boolean") return "merge-policy-invalid";

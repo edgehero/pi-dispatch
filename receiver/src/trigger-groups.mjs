@@ -1,5 +1,5 @@
 /** The receiver's exact rule grouping, shared with read-only hypothetical matching (#750). */
-import { mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
+import { loginsRowDigest, mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
 import { FORGE_KINDS, PR_CLOSE_ACTIONS, asWritten, isOff, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { routableFlows } from "@edgehero/pi-dispatch/trigger-identity";
@@ -72,9 +72,10 @@ export function groupTriggers(parsed, { watchSources = {} } = {}) {
 	}
 
 	// Issue #1605: the logins each automation names, by its place in the file, for the receiver to put on its jobs in one place
-	// (`withAskedLogins`). None at all where none names any, so every other deployment's groups are what they were.
-	const logins = parsed.map(asWritten).flatMap(({ run }, index) => (run?.logins === undefined ? [] : [[index, run.logins]]));
-	return { ...groups, knownFlows, ...(logins.length > 0 && { logins: Object.fromEntries(logins) }), ...(Object.keys(watchSources).length ? { watchSources, watch: parsed.filter(t => t.on.type === "watch") } : {}) };
+	// (`withAskedLogins`), and which row that is. The row for every job, since the login may be chosen after the job was queued.
+	const written = parsed.map(asWritten);
+	const logins = written.flatMap(({ run }, index) => (run?.logins === undefined ? [] : [[index, run.logins]]));
+	return { ...groups, knownFlows, ...(logins.length > 0 && { logins: Object.fromEntries(logins) }), loginRows: written.map(loginsRowDigest), ...(Object.keys(watchSources).length ? { watchSources, watch: parsed.filter(t => t.on.type === "watch") } : {}) };
 }
 
 /** A forge's one comment rule as its filter reads it. */
@@ -90,9 +91,11 @@ function emptyGroup() {
 /**
  * `job` with the logins its automation names (issue #1605, `LOGINS_ASKED`), which place it on a machine that keeps them and make a
  * worker of an earlier release leave it alone. One step for every way in, by the automation's place in the file, so no filter has
- * to carry it. The same object where the automation names none.
+ * to carry it. With them the digest of that row (`loginsRow`), for an automation that names none too: the pickup finds the row by it
+ * after the file moved. The same object where no row of the file matched.
  */
 export function withAskedLogins(triggers, job) {
-	const logins = triggers?.logins?.[job?.trigger?.matched?.index];
-	return logins === undefined ? job : { ...job, ...askedLogins({ logins }) };
+	const index = job?.trigger?.matched?.index;
+	const row = triggers?.loginRows?.[index];
+	return row === undefined ? job : { ...job, ...askedLogins({ logins: triggers.logins?.[index] }), loginsRow: row };
 }

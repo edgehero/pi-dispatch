@@ -65,7 +65,7 @@ test("the trigger groups cover exactly FORGE_KINDS -- a forge with no group is a
 	// `group.label.push` throws, and `reloadTriggers` catches everything and KEEPS the previous triggers --
 	// so the operator edits their file, sees one "invalid" message, and yesterday's rules go on firing.
 	const c = loadReceiverConfig({ WEBHOOK_SECRET: "shh" }, validTriggers);
-	const grouped = Object.keys(c.triggers).filter((k) => k !== "knownFlows");
+	const grouped = Object.keys(c.triggers).filter((k) => k !== "knownFlows" && k !== "loginRows");
 	assert.deepEqual(grouped.sort(), [...FORGE_KINDS].sort(), "every forge the schema accepts must have a group here");
 });
 

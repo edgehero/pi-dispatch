@@ -122,6 +122,9 @@ export const DEFER_WHYS = Object.freeze({
 /** The hash's fields, in the order a reader's HMGET asks for them. `n` is the writer's own nonce, never shown. */
 export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "owner", "n"]);
 
+/** `size-never-fits` on the only machine with the login chosen for the job (issue #1605): the record names it in `connection`. */
+export const DEFER_SIZE_LOGIN_SENTENCE = "Its size fits no slot on {host}, the only machine with the login it runs on";
+
 /**
  * What blocks the job, beside its reason (issue #1298), so a page can name the blocker and what changes it. A reader
  * asks for fields by name in its own list's order, so an older reader's HMGET never asks for these, and a newer reader
@@ -134,7 +137,8 @@ export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "hos
  *     on the processor's own pause gate's `pause-window`.
  *   - `connection`: the subscription connection's id, for `subscription-quota`, `subscription-reserve` and
  *     `subscription-auth`, where one connection's check made the job wait, and for `subscription-usage`, whose reading
- *     failed (absent where the reading named none), and for `login-signed-out`, the login to sign in to.
+ *     failed (absent where the reading named none), and for `login-signed-out`, the login to sign in to. On `size-never-fits` the
+ *     login chosen for the job where only this host keeps it (issue #1605): then no other host may take it (`DEFER_SIZE_LOGIN_SENTENCE`).
  *   - `owner`: the machine that keeps the login a job was given (issue #1605), for `subscription-owner`, where it is known.
  *   - `streak`: how many wait checks in a row answered in a way the worker cannot read, for `wait-unclear`.
  *   - `dispatcher`: the dispatcher's id, for `dispatcher-paused`.

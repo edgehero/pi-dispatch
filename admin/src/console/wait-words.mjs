@@ -16,7 +16,7 @@
  * scope, a window's scope); a viewer the kind of thing; an agent (`role: "agent"`) the kind and the page, never an
  * operator's words.
  */
-import { DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_TIME_MAX_MS, DEFER_WHYS, DEFER_WHY_RE } from "@edgehero/pi-dispatch/defer-reasons";
+import { DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_SIZE_LOGIN_SENTENCE, DEFER_TIME_MAX_MS, DEFER_WHYS, DEFER_WHY_RE } from "@edgehero/pi-dispatch/defer-reasons";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
@@ -111,7 +111,7 @@ export function waitWhy(row) {
 		const line = filled(DEFER_DUE_SENTENCE, row);
 		if (line !== null) return line;
 	} else if (why !== null && row.known === true && Object.hasOwn(DEFER_WHYS, why)) {
-		const line = filled(DEFER_WHYS[why].sentence, row);
+		const line = filled(why === "size-never-fits" && typeof row.connection === "string" ? DEFER_SIZE_LOGIN_SENTENCE : DEFER_WHYS[why].sentence, row);
 		if (line !== null) return why === "subscription-quota" || why === "subscription-reserve" ? [...line, t(`. ${subscriptionResetSentence(row.resetAt)}`)] : line;
 	} else if (why !== null && row.known === false) {
 		return [t("Recorded reason: "), code(why), t(`, ${NO_EXPLANATION}`)];
@@ -329,7 +329,12 @@ function blockerOf(row, ctx) {
 	if (why === "dispatcher-paused" && nameOf(row.dispatcher) !== null) return sees(ctx) ? [t("Dispatcher "), code(row.dispatcher), t(", paused by a person")] : [t("Its dispatcher, paused by a person")];
 	if (why === "host-budget" && Object.hasOwn(BUDGET_WORDS, row.budgetWhy ?? "")) return [t(`Short of ${BUDGET_WORDS[row.budgetWhy]}`)];
 	// Issues #1338 and #1339: the numbers a size needs, and what is newer, where the record names them.
-	if (why === "size-never-fits") return misfitParts(row);
+	if (why === "size-never-fits") {
+		// Issue #1605: and the login it runs on, where only this host has it. An agent reads that and not its name.
+		if (typeof row.connection !== "string") return misfitParts(row);
+		const size = misfitParts(row);
+		return [...(size === null ? [] : [...size, t("; ")]), ...(ctx?.role === "agent" ? [t("its login")] : [t(size === null ? "Login " : "login "), code(row.connection)]), t(" is on this host alone")];
+	}
 	if (why === "newer-release") return newerParts(row) ?? (nameOf(row.host) !== null ? [t("Host "), code(row.host)] : null);
 	if (why === "lock-busy") return lockParts(row, ctx);
 	if (why === "wait-supersede" && nameOf(row.holder) !== null) return [t("Run "), code(row.holder)];
@@ -390,7 +395,7 @@ export const WAIT_REASONS = Object.freeze({
 	"pause-window": { short: "in a pause window", selfClears: true, levers: () => [pauseWindows] },
 	"dispatcher-paused": { short: "on a paused dispatcher", selfClears: false, levers: (row, ctx) => [page("Resume the dispatcher", "dispatchers", nameOf(row.dispatcher) === null || ctx?.role === "agent" ? null : { id: row.dispatcher })] },
 	// Issue #1338: the project's size and its share of the host are both its row in the scoped limits; another host is Fleet. Its trigger may set the size too (issue #1610).
-	"size-never-fits": { short: "too big for this host", selfClears: false, levers: (row) => [...hostPage(row), page(row.fitBy === "share" ? "Change its project's size or share" : "Change its project's size", "config", null, "cf-scoped-limits"), ...editTrigger(row), page("See the other hosts", "fleet")] },
+	"size-never-fits": { short: "too big for this host", selfClears: false, levers: (row) => [...hostPage(row), page(row.fitBy === "share" ? "Change its project's size or share" : "Change its project's size", "config", null, "cf-scoped-limits"), ...editTrigger(row), typeof row.connection === "string" ? subscriptions : page("See the other hosts", "fleet")] },
 	"host-slot": { short: "waiting for a job slot", selfClears: true, levers: (row) => [...hostPage(row), page("Change the slots", "config", null, "cf-settings")] },
 	"scope-folder": { short: "on a busy folder", selfClears: true, levers: (row) => (typeof row.scope === "string" ? [limits] : []) },
 	"schedule-busy": { short: "behind their schedule's previous run", selfClears: true, levers: editTrigger },

@@ -168,10 +168,10 @@ test("one model of a job with room keeps it on its login, and every auxiliary on
 	const stands = (answers, mains, aux = []) => loginStands({ auxiliaryModels: aux }, "openai", "x", { mains: new Map([["openai", mains]]), aux: new Map([["openai", aux]]), check: async (job) => { assert.deepEqual([job.logins, job.models], [{ openai: "x" }, [`openai/${job.model}`]]); return answers[job.model]; } });
 	const [a, b] = ["openai/a", "openai/b"];
 	assert.equal((await stands({ a: full(5), b: room }, [a, b])).state, "room");
-	assert.deepEqual(await stands({ a: full(5), b: full(3) }, [a, b]), { state: "full", until: 3 }, "one of them is enough");
-	assert.deepEqual(await stands({ a: room, b: full(7) }, [a], [b]), { state: "full", until: 7 });
-	assert.deepEqual(await stands({ a: full(5), b: full(7) }, [a], [b]), { state: "full", until: 7 }, "it has both");
-	assert.deepEqual(await stands({ a: full(5), b: full(null) }, [a], [b]), { state: "full", until: null });
+	assert.deepEqual(await stands({ a: full(5), b: full(3) }, [a, b]), { state: "full", waits: true, until: 3 }, "one of them is enough");
+	assert.deepEqual(await stands({ a: room, b: full(7) }, [a], [b]), { state: "full", waits: true, until: 7 });
+	assert.deepEqual(await stands({ a: full(5), b: full(7) }, [a], [b]), { state: "full", waits: true, until: 7 }, "it has both");
+	assert.deepEqual(await stands({ a: full(5), b: full(null) }, [a], [b]), { state: "full", waits: true, until: null });
 	assert.equal((await stands({ a: room, b: { ok: false, reason: "auth-reauth-required" } }, [a], [b])).state, "unknown");
 	assert.equal((await stands({ a: { ok: true, managed: [] } }, [a])).state, "unknown", "an API key is no login");
 	assert.equal((await stands({ a: { ok: true, managed: [{ needsUsage: true }] } }, [a])).state, "unread");
@@ -208,26 +208,106 @@ async function twoMachines({ publish = true, row = {} } = {}) {
 }
 const shared = { queueName: "pi-jobs", options: { multiHost: true } };
 
-test("the next login may be another machine's: written down, handed over once, and never sent back", async () => {
+test("the next login may be another machine's: written down and handed over, and it comes back where that one cannot start it", async () => {
 	const { one, two } = await twoMachines();
 	await one.full("chatgpt-a");
 	const out = await one.pickup("openai", shared);
 	waits(out);
 	assert.deepEqual([out.deferred.why, out.deferred.owner, out.deferred.connection], ["subscription-owner", "h2", "chatgpt-b"]);
 	assert.deepEqual([(await one.pinned()).logins.openai, (await one.pinned()).why.openai], ["chatgpt-b", "next"]);
-	// Again here, also once the first login has room again: still the other machine's.
-	one.clock.at += 6 * HOUR;
-	assert.equal((await one.pickup("openai", shared)).deferred.owner, "h2");
+	assert.equal((await one.pickup("openai", shared)).deferred.owner, "h2", "again here: still the other machine's");
 	const there = await two.pickup("openai", shared);
 	assert.deepEqual(there.logins, [["chatgpt-b"]], JSON.stringify([there.end, there.logs]));
 	assert.deepEqual(recordedLogins(there.records.at(-1).result.logins), [{ provider: "openai", id: "chatgpt-b", why: "next" }]);
-	// Full there by the time it arrives: it waits there and goes nowhere.
-	const late = await twoMachines();
-	await late.one.full("chatgpt-a");
-	await late.one.pickup("openai", shared);
-	await late.two.full("chatgpt-b");
-	const stays = await late.two.pickup("openai", shared);
-	assert.deepEqual([stays.end.name, stays.deferred.connection, (await late.two.pinned()).logins.openai], ["DelayedError", "chatgpt-b", "chatgpt-b"]);
+	// Full or signed out there by the time it arrives: back on its own login, whose machine alone moves it on again. No swing.
+	for (const [what, change] of [["full", (two) => two.full("chatgpt-b", 9)], ["signed out", (two) => two.auth.logout("chatgpt-b")]]) {
+		const late = await twoMachines();
+		await late.one.full("chatgpt-a");
+		await late.one.pickup("openai", shared);
+		await change(late.two);
+		await publishSubscriptionStatus(late.one.redis, "h2", late.two.runtime);
+		const seen = [];
+		for (const machine of [late.two, late.one, late.two, late.one]) {
+			const look = await machine.pickup("openai", shared);
+			waits(look);
+			seen.push([look.deferred.why, look.deferred.connection, (await late.one.pinned()).logins.openai]);
+		}
+		assert.deepEqual(seen, [["subscription-owner", "chatgpt-a", "chatgpt-a"], ["subscription-quota", "chatgpt-a", "chatgpt-a"], ["subscription-owner", "chatgpt-a", "chatgpt-a"], ["subscription-quota", "chatgpt-a", "chatgpt-a"]], what);
+		late.one.clock.at += 6 * HOUR;
+		assert.deepEqual((await late.one.pickup("openai", shared)).logins, [["chatgpt-a"]], what);
+	}
+	// Room on its own login again before the other machine took it: its own machine takes it back.
+	const back = await twoMachines();
+	await back.one.full("chatgpt-a");
+	await back.one.pickup("openai", shared);
+	back.one.clock.at += 6 * HOUR;
+	assert.deepEqual((await back.one.pickup("openai", shared)).logins, [["chatgpt-a"]]);
+});
+
+test("a next login no machine has any more is no end: the job goes back to its own", async () => {
+	const { one } = await twoMachines();
+	await one.full("chatgpt-a");
+	await one.pickup("openai", shared);
+	// Met by a machine that keeps neither, while the one it was sent to no longer shows it.
+	const third = await listed({ openai: { ...LIST, logins: ["chatgpt-a", "chatgpt-b"] } }, { rows: REMOTE, bindings: { openai: "chatgpt-a" }, host: "h3", redis: one.redis });
+	third.fleet = [at("h", { logins: [{ provider: "openai", id: "chatgpt-a" }] }), at("h2", { logins: [{ provider: "openai", id: "chatgpt-z" }] })];
+	let data = {};
+	for (let i = 0; i < 12 && (await one.pinned()).logins.openai === "chatgpt-b"; i++) {
+		const out = await third.pickup("openai", { ...shared, data });
+		waits(out);
+		data = { loginMissingSinceMs: out.job.data.loginMissingSinceMs, loginMissingLastMs: out.job.data.loginMissingLastMs };
+		third.clock.at += 60_000;
+	}
+	assert.deepEqual([(await one.pinned()).logins.openai, (await one.pinned()).why.openai], ["chatgpt-a", "default"]);
+	const next = await third.pickup("openai", { ...shared, data });
+	waits(next);
+	assert.deepEqual([next.deferred.why, next.deferred.owner], ["subscription-owner", "h"]);
+});
+
+test("a moved job with no container yet is decided again at each look: its own login, else the first that stands, else it waits for its own", async () => {
+	const hold = { deps: { imagePreflight: async () => { throw new Error("not now"); } }, attempts: 1 };
+	const moved = async () => { const w = await listed(); await w.full("chatgpt-a", 5); await w.pickup("openai", hold); assert.equal((await w.pinned()).logins.openai, "chatgpt-b"); return w; };
+	for (const [what, change, want, why] of [
+		["its own has room, the next is full", async (w) => { w.clock.at += 6 * HOUR; await w.full("chatgpt-b", 150); }, "chatgpt-a", "default"],
+		["its own has room, the next is signed out", async (w) => { w.clock.at += 6 * HOUR; await w.auth.logout("chatgpt-b"); }, "chatgpt-a", "default"],
+		["its own has room, and so has the next", async (w) => { w.clock.at += 6 * HOUR; }, "chatgpt-a", "default"],
+		["its own is still full, the next too", async (w) => w.full("chatgpt-b"), "chatgpt-c", "next"],
+		["its own is signed out by now, the next full", async (w) => { await w.auth.logout("chatgpt-a"); await w.full("chatgpt-b"); }, "chatgpt-c", "next"],
+	]) {
+		const w = await moved();
+		await change(w);
+		const out = await w.pickup("openai");
+		assert.deepEqual(out.logins, [[want]], `${what}: ${JSON.stringify([out.end, out.logs])}`);
+		assert.deepEqual(recordedLogins(out.records.at(-1).result.logins), [{ provider: "openai", id: want, why }], what);
+	}
+	const none = await moved();
+	await none.full("chatgpt-b", 2);
+	await none.full("chatgpt-c", 9);
+	const out = await none.pickup("openai");
+	waits(out);
+	assert.deepEqual([out.deferred.connection, Number(out.deferred.resetAt), out.moved.at(-1), (await none.pinned()).logins.openai], ["chatgpt-a", NOW + 5 * HOUR, NOW + 2 * HOUR, "chatgpt-a"], "it names its own, and is looked at when the first comes free");
+	none.clock.at += 2 * HOUR + 1;
+	assert.deepEqual((await none.pickup("openai")).logins, [["chatgpt-b"]]);
+	// Put back, and then started on its own: the record says who chose that one, and not that it was the next.
+	const own = await moved();
+	await own.full("chatgpt-b", 9);
+	await own.full("chatgpt-c", 9);
+	waits(await own.pickup("openai"));
+	own.clock.at += 5 * HOUR + 1;
+	assert.deepEqual(recordedLogins((await own.pickup("openai")).records.at(-1).result.logins), [{ provider: "openai", id: "chatgpt-a", why: "default" }]);
+	// A pool drew on the login it leaves: that draw goes with it, and the job is not refused for a login that changed under it.
+	const pool = [refOf("openai"), "openai/gpt-5.6-luna"];
+	const data = { provider: undefined, model: undefined, models: pool, modelSelection: { strategy: "random", candidates: pool }, modelSelectionGeneration: "12345678-1234-4234-8234-123456789abc" };
+	const deps = { randomInt: (n) => n - 1, checkFailoverCandidate: async () => null };
+	for (const attemptsMade of [0, 1]) {
+		const drew = await listed();
+		await drew.full("chatgpt-a");
+		await drew.pickup("openai", { data, ...hold, deps: { ...deps, ...hold.deps } });
+		drew.clock.at += 6 * HOUR;
+		await drew.auth.logout("chatgpt-b");
+		const free = await drew.pickup("openai", { data, deps, attemptsMade });
+		assert.deepEqual(free.logins, [["chatgpt-a"]], `attempt ${attemptsMade + 1}: ${JSON.stringify([free.end, free.logs])}`);
+	}
 });
 
 test("the list is asked again until a container starts: off, without its terms or without the login, the job is back on its own", async () => {

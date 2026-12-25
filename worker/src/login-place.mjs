@@ -79,3 +79,29 @@ export function makeLoginPlace({ host = null, keeps, ownerOf, readFleet = async 
 		return missed >= LOGIN_MISSING_MS ? { refused: "auth-connection-missing" } : { wait: true, owner: null, connection, missingSince: at - missed, missingLast: at };
 	};
 }
+
+/**
+ * The login chosen for a job that this machine keeps and no other live one does, or null: said beside a size that never fits here, which
+ * is then a size that fits nowhere (`size-never-fits`). Only that wait's words, so any doubt is null: the machines or a file could not be
+ * read, or the job has no login anybody chose. A job a list moved on is asked by its own login, whose machine alone moves it.
+ */
+export function makeOnlyLoginHere({ host = null, loginSource, keeps, readFleet = async () => null }) {
+	return async function onlyLoginHere(job, base, { project = null } = {}) {
+		try {
+			const source = await loginSource(job, { project });
+			if (!source?.logins) return null;
+			const own = Object.fromEntries(Object.entries(source.moved ?? {}).map(([provider, { from }]) => [provider, from]));
+			const { must, any } = loginNeedsOf(base, { ...source, logins: { ...source.logins, ...own } });
+			if (must.length === 0 && any.length === 0) return null;
+			const fleet = await readFleet();
+			if (!Array.isArray(fleet?.hosts) || fleet.unreachable || fleet.incomplete) return null;
+			const others = fleet.hosts.filter((row) => row?.name !== host).map((row) => parseCaps(row.caps));
+			const elsewhere = ({ provider, id }) => others.some((caps) => caps.has(loginToken(provider, id)));
+			const here = [];
+			for (const login of [...must, ...any]) if (await keeps(login.provider, login.id)) here.push(login);
+			// Of a pool's candidates one is enough, so each has to be here alone.
+			const only = must.length > 0 ? here.find((login) => !elsewhere(login)) : here.length > 0 && !any.some(elsewhere) ? here[0] : undefined;
+			return only?.id ?? null;
+		} catch { return null; }
+	};
+}

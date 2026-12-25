@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { enqueueLateForgeJob } from "../src/queue.mjs";
 import { runJob } from "../src/processor.mjs";
 import { DRIVE_STOP_KEY, driveRealKey, makeDriveSwitch } from "../src/roadmap-drive.mjs";
+import { loginsRowDigest } from "../src/merge-policy.mjs";
 import { DRIVE_RUN_FIELDS, driveClaimsKey, driveJobFields, driveRunFields, driveScopeOf, makeDriveStarter } from "../src/roadmap-drive-start.mjs";
 import { emptyRoadmap } from "../src/roadmap-plan.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
@@ -73,9 +74,12 @@ test("the label job drive queues is the drive trigger's: its run fields as the r
 	assert.deepEqual(fields.trigger, { event: "issues", action: "roadmap-drive", deliveryId: "roadmap-drive-web-2-1", sender: {}, matched: { index: 0, type: "label" } });
 	assert.deepEqual([fields.startedBy, fields.roadmapDrive], ["roadmap-drive", { project: "web", roadmap: "0123456789abcdef" }]);
 	// The queue's own field list takes it, and stamps the version an older worker defers on.
+	assert.match(fields.loginsRow, /^[a-f0-9]{64}$/);
+	assert.deepEqual(fields.loginsRow, loginsRowDigest(TRIGGER), "which row it was (issue #1605)");
 	const added = [];
 	const { jobId } = await enqueueLateForgeJob({ add: async (name, data, opts) => added.push({ name, data, opts }) }, "github", fields);
 	assert.equal(jobId, "gh-roadmap-drive-web-2-1");
+	assert.equal(added[0].data.loginsRow, fields.loginsRow);
 	assert.deepEqual([added[0].data.startedBy, added[0].data.roadmapDrive, added[0].data.dataVersion], ["roadmap-drive", { project: "web", roadmap: "0123456789abcdef" }, 18]);
 	for (const bad of [{ startedBy: "someone" }, { roadmapDrive: { project: "web", roadmap: "0123456789abcdef", extra: 1 } }, { roadmapDrive: undefined }, { replicas: 2 }]) {
 		await assert.rejects(enqueueLateForgeJob({ add: async () => {} }, "github", { ...fields, ...bad }), /roadmap-drive-invalid/, JSON.stringify(bad));

@@ -63,6 +63,7 @@ import { createHash } from "node:crypto";
 import { automationNameProblem } from "./automation-name.mjs";
 import { ELSEWHERE_LIMITS } from "./setup-contract.mjs";
 import { loginsAskedOf } from "./login-choice.mjs";
+import { loginsRowDigest, loginsRowOf } from "./merge-policy.mjs";
 
 /**
  * A lock older than this is a crashed writer's, not a live one's: every write under it is a read,
@@ -1370,10 +1371,11 @@ function makeLiveEntriesRead({ triggersPath, fs = nodeFs, log = () => {}, event 
 			const entries = Array.isArray(raw) ? raw : [];
 			// Identity still needs the raw one-shots. Only the repository map needs the
 			// loader's case folding, including on an automation switched off since enqueue.
-			entriesAsWritten(parsed.triggers).forEach(({ run }, i) => {
+			const written = entriesAsWritten(parsed.triggers);
+			written.forEach(({ run }, i) => {
 				if (run?.repositoryLock) entries[i].run.repositoryLock = run.repositoryLock;
 			});
-			return good({ entries }, st);
+			return good({ entries, written }, st);
 		} catch (error) {
 			return fail(error?.newer === true ? "newer" : "invalid");
 		}
@@ -1575,11 +1577,28 @@ export const NO_AUTOMATION_FIELDS = Object.freeze(["purpose", "watch", "council"
  * the field runs as it did. Never throws.
  *
  * A FORGE JOB NAMES ITS AUTOMATION BY PLACE, and a place moves when a row above it is added or deleted: the row found there may be
- * another automation of the same label and flow, on another login. So every row that could have queued the job is looked at, and of
- * several the one that says of the logins what the job says (`loginsAsked`, or none). One alone is taken as it is now: a person
- * changed its choice. Several with none that agrees are `changed`: nobody can say which was the job's.
+ * another automation of the same label and flow, on another login. So the job carries a digest of its row without the logins
+ * (`loginsRowDigest`), and:
+ *   - one row has it: that is the job's, with the logins it names now;
+ *   - several have it, alike but for their logins: the one that says of them what the job says (`loginsAsked`, or none);
+ *   - none has it, so the row was edited or deleted: a row that could have queued the job counts where it says of the logins what the
+ *     job says. One that says something else may be another automation that moved into the place, and is not taken;
+ *   - the job has no digest (a producer before it): the same, and the only such row at the job's own place counts too, as it is now.
+ * Anything else is `changed`: nobody can say which was the job's.
  */
 const sameLoginsAs = (asked) => (logins) => asked !== undefined && JSON.stringify(Object.entries(asked ?? {}).sort()) === JSON.stringify(Object.entries(logins ?? {}).sort());
+function rowOfJob(doc, job) {
+	const asked = sameLoginsAs(loginsAskedOf(job));
+	const agrees = (rows) => rows.find((one) => asked(one?.run?.logins)) ?? null;
+	const mark = loginsRowOf(job);
+	if (mark !== null) {
+		doc.loginRows ??= doc.written.map(loginsRowDigest);
+		const own = doc.entries.filter((_, i) => doc.loginRows[i] === mark);
+		if (own.length > 0) return own.length === 1 ? own[0] : agrees(own);
+	}
+	const rows = doc.entries.filter((one) => isForgeTriggerOf(doc.entries, one, job));
+	return agrees(rows) ?? (mark === null && rows.length === 1 && doc.entries[job.trigger.matched.index] === rows[0] ? rows[0] : null);
+}
 export function makeFindLogins({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
 	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "logins_last_good" });
 	return function findLogins(job) {
@@ -1588,9 +1607,7 @@ export function makeFindLogins({ triggersPath, fs = nodeFs, log = () => {} } = {
 		const doc = read();
 		if (doc.unreadable !== undefined) return { unreadable: doc.unreadable };
 		if (doc.missing === true) return said ? { unreadable: "missing" } : {};
-		const rows = triggerIdentityOf(job) === "forge" ? doc.entries.filter((one) => isForgeTriggerOf(doc.entries, one, job)) : [rawEntryOfJob(doc.entries, job)].filter((one) => one !== null);
-		const asked = sameLoginsAs(loginsAskedOf(job));
-		const entry = rows.find((one) => asked(one?.run?.logins)) ?? (rows.length === 1 ? rows[0] : null);
+		const entry = triggerIdentityOf(job) === "forge" ? rowOfJob(doc, job) : rawEntryOfJob(doc.entries, job);
 		if (entry !== null) return { logins: entry.run?.logins };
 		return said || doc.entries.some((one) => one?.run?.logins !== undefined) ? { changed: true } : {};
 	};

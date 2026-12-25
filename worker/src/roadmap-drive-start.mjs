@@ -23,7 +23,7 @@
  */
 import { DRIVE_BLOCKERS_MAX, DRIVE_LINKS_UNREAD, DRIVE_STARTED_BY, DRIVE_STOP_KEY, blockersOf, driveRealKey, servedItem, servedMembersOf } from "./roadmap-drive.mjs";
 import { labelDeferredStart } from "./deferred-start.mjs";
-import { mergePolicyDigest } from "./merge-policy.mjs";
+import { loginsRowDigest, mergePolicyDigest } from "./merge-policy.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { jobLockFields } from "./triggers.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
@@ -54,7 +54,7 @@ export const LABEL_EVENT = Object.freeze({ github: "issues", gitlab: "issue", fo
 export function driveRunFields(run, on = undefined, repo = undefined) {
 	const out = jobLockFields(run, repo);
 	for (const key of DRIVE_RUN_FIELDS) if (run?.[key] !== undefined) out[key] = run[key];
-	Object.assign(out, askedLogins(run));
+	Object.assign(out, askedLogins(run), on === undefined ? {} : { loginsRow: loginsRowDigest({ on, run }) });
 	for (const key of ARMED_ONLY) if (out[key] !== true) delete out[key];
 	if (out.gates === undefined) {
 		delete out.gateTimeout;

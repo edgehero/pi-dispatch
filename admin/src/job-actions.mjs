@@ -1,4 +1,4 @@
-import { mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
+import { loginsRowDigest, mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
 import { makeTouchStore, touchScopeOf } from "@edgehero/pi-dispatch/touch-state";
 import { validLocalEvent } from "@edgehero/pi-dispatch/local-event";
 import { makeLocalEventStore } from "@edgehero/pi-dispatch/local-event-store";
@@ -639,6 +639,7 @@ function runFieldsOf(entry, flow, repo) {
     ...(run.requires !== undefined ? { requires: run.requires } : {}),
     // Issue #1605: and the logins it chose, which place it on the machine that keeps them. The worker reads the choice itself.
     ...askedLogins(run),
+    loginsRow: loginsRowDigest(entry),
     ...(run.provider !== undefined ? { provider: run.provider } : {}),
     ...(run.model !== undefined ? { model: run.model } : {}),
     ...(run.maxTurns !== undefined ? { maxTurns: run.maxTurns } : {}),

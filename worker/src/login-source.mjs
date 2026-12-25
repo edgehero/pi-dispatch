@@ -68,8 +68,9 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 	}
 
 	/**
-	 * What becomes of a move to a next login (login-next.mjs) while its job had no container: it stands where the job, asked again,
-	 * would start on the login it was moved from, and the list of the machine that moved it still holds both. Else the job is what
+	 * What becomes of a move to a next login (login-next.mjs) while its job had no container: it is still there to be judged again
+	 * (`makeNextLogins`) where the job, asked again, would start on the login it was moved from, and the list of the machine that moved it
+	 * still holds both. A job that was put back has its own login in both places. Else the job is what
 	 * it is without it, also where that machine says nothing any more (away, retired, renamed): a job that waited for a name nobody has
 	 * would wait for ever. Another machine's default is its own, so a move away from a default is compared there by that word alone.
 	 */
@@ -81,7 +82,7 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 			&& (why === "default" && pin.host !== host ? (decided.why[provider] ?? "default") === "default" : decided.logins?.[provider] === from));
 		if (!stands) return decided;
 		const over_ = (map, value) => ({ ...map, ...Object.fromEntries(Object.keys(pin.moved).map((provider) => [provider, value(provider)])) });
-		return { ...decided, logins: over_(decided.logins, (provider) => pin.logins[provider]), why: over_(decided.why, () => "next"), pinned: true, own: true, host: pin.host, moved: pin.moved };
+		return { ...decided, logins: over_(decided.logins, (provider) => pin.logins[provider]), why: over_(decided.why, (provider) => pin.why[provider] ?? "default"), pinned: true, own: true, host: pin.host, moved: pin.moved };
 	}
 
 	async function decide(job, { project, goesOnWith }) {

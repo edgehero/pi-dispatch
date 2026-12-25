@@ -12,11 +12,12 @@
 import { carriedQuestion } from "./cancel-state.mjs";
 import { ROUTE_FRESH_MS } from "./capabilities.mjs";
 import { writeLoginPin } from "./login-pins.mjs";
-import { makeLoginPlace } from "./login-place.mjs";
+import { makeLoginPlace, makeOnlyLoginHere } from "./login-place.mjs";
 import { makeNextLogins, publishedCheck, servesJob } from "./login-next.mjs";
 import { makeLoginSource, makeSettleLogins, pinOfSource, wholeLogins } from "./login-source.mjs";
 import { builtinModel } from "./model-catalog.mjs";
-import { identityForModelSelection, readModelSelection } from "./model-selection-state.mjs";
+import { splitModelEntry } from "./model-ref.mjs";
+import { identityForModelSelection, modelSelectionKey, readModelSelection } from "./model-selection-state.mjs";
 import { readSubscriptionStatus } from "./subscription-status.mjs";
 import { makeFindLogins } from "./triggers-file.mjs";
 
@@ -85,12 +86,18 @@ export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, pro
 	return {
 		loginSource,
 		loginPlace: makeLoginPlace({ host, now, readFleet, ownerOf: auth.ownerOf, keeps }),
+		onlyLoginHere: makeOnlyLoginHere({ host, loginSource, keeps, readFleet }),
 		writeLoginPin: (job, source) => write(job, source),
 		nextLogins: runtime === null || typeof auth.next !== "function" ? null : makeNextLogins({
 			keeps, ownerOf: auth.ownerOf, lists: () => auth.next(), check: (job) => runtime.check(job), log,
 			readUsage: async (id) => (await runtime.usage(id, { signal: AbortSignal.timeout(USAGE_READ_MS) }).catch(() => null))?.kind === "observation",
 			elsewhere: makeElsewhere({ redis, readFleet, reserveGranted, now }),
 			drawn: async (job) => job.data?.modelSelection !== undefined && (await readModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName }))) !== null,
+			giveUp: async (job, providers) => {
+				const id = identityForModelSelection(job, { queueName: job.queueName });
+				const drew = job.data?.modelSelection === undefined || id === null ? null : await readModelSelection(redis, id);
+				if (typeof drew?.ref === "string" && providers.includes(splitModelEntry(drew.ref)?.provider)) await redis.del(modelSelectionKey(id));
+			},
 			write: (job, source) => write(job, { ...source, logins: wholeLogins(source.logins) }, { moved: source.moved }),
 		}),
 		settleLogins: makeSettleLogins({ redis, loginsOf: loginSource, host }),

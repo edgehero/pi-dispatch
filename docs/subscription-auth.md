@@ -104,15 +104,17 @@ sets it: the tools, the Assistant, starters and a repository's own files cannot.
 - **It stays.** The logins are written down before the job's first container. Its later attempts, a recovery and the run that goes on
   after an answer or an approval use them, whatever you changed since. A follow-up and a re-run are new work and choose again.
 - **It cannot be known.** Where the automation is gone or changed and may have named a login, the job is refused
-  ([`login-automation-changed`](reasons.md#login-automation-changed)). It never takes the default instead.
+  ([`login-automation-changed`](reasons.md#login-automation-changed)). It never takes the default instead, nor the login of another automation like it. An edit of
+  the logins alone reaches the jobs in line; an edit of the logins and something else at once has them refused.
 - **Where.** The job runs on a machine that has the login. Another machine hands it back, at no cost, and the job says which machine it
   waits for. When no machine has the login for ten minutes, the job is refused
   ([`auth-connection-missing`](reasons.md#auth-connection-missing)). Give a login the same id on two machines, each signed in there, and
   either may run the job.
 - **An API key** pays for a job only where nothing was chosen and there is no default.
 - **Signed out.** A job whose login is signed out waits, at no cost and with no attempt used, and the console names the login. It goes on by
-  itself within a minute of the sign-in. That is so for the default login too, and for a renewal that was cut short. There is no
-  time limit; cancel the job if it should not wait. A sign-in that ends while the job runs ends the job, as before.
+  itself within a minute of the sign-in. That is so for the default login too, and for a renewal that was cut short. After
+  seven days of waiting for a sign-in the job ends ([`login-sign-in-expired`](reasons.md#login-sign-in-expired)); sign in and run it again. Time the job waited for something
+  else does not count, nor does the time a worker was off. A login whose machine is away is waited for without an end. A sign-in that ends while the job runs ends the job, as before.
 
 ### Changing the logins of a machine
 
@@ -157,7 +159,7 @@ When a login is at its plan's limit, its jobs wait. You can let new jobs go on w
 - **Which jobs.** New work, when it is picked up. A later attempt, a recovery and a run that goes on after an answer stay on their login.
   So does a job that resumes any conversation, with `run.resume` too: it waits for its own login.
 - **Until it starts.** The list is asked again at each look until the job's container starts. Take the list or a login off it and the job is
-  back on its own login.
+  back on its own login. It also goes back when its own login has room again; else it takes the first of the list that has room.
 - **When.** The job's own login is on the list, and its plan's limit is reached for every model the job could start on. A login that is
   signed out, kept back by [the quota reserve](#quota-reserve) or whose usage cannot be read keeps its jobs waiting as before.
 - **Which login.** The first of the list with room. Each login's own reserve counts. Where none has room, the job waits for the one that
@@ -165,7 +167,8 @@ When a login is at its plan's limit, its jobs wait. You can let new jobs go on w
 - **No paid extra usage.** The job runs inside the next login's plan. A used-up plan counts as full there, also where
   `extraUsageCreditMicros` lets that login's own work spend past it. A plan that fills up during the run can still bill extra, up to
   the job's own cost cap.
-- **On another machine.** Put the login's row in this file too, with its own `ownerHost`. The job then goes to that machine and stays with it.
+- **On another machine.** Put the login's row in this file too, with its own `ownerHost`. The job then goes to that machine. Where the login
+  is full or signed out by then, the job is put back on its own.
 - The run's record says the login, and that it was the next one.
 
 A random pool's candidates may hold both classes. Each draw is one attempt in its own candidate's class: a bound
@@ -519,7 +522,7 @@ attempt and spends nothing. The console says that the plan's usage could not be 
 - A job that goes on from a [checkpoint](durable-runs.md) does not end this way. It keeps waiting, with its checkpoint,
   until the deadline every such job has.
 - A job that waits can be cancelled as any other.
-- A login that is signed out by then keeps the job waiting for a person's sign-in, with no six hours.
+- A login that is signed out by then keeps the job waiting for a person's sign-in, for up to seven days.
 - A connection that changed, and a refusal of the provider's while the sign-in still stands, do not pass by themselves. For those
   the job is tried again as for any other start that failed, and then ends.
 

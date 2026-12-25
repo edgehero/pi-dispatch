@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LOGIN_PIN_FINISHED_TTL_MS, LOGIN_PIN_TTL_MS, dropLoginPin, finishLoginPin, keepLoginPin, loginPinKey, parseLoginPin, readLoginPin, writeLoginPin } from "../src/login-pins.mjs";
-import { LOGIN_MISSING_MS, LOGIN_MISSING_STEP_MS } from "../src/login-place.mjs";
+import { LOGIN_MISSING_MS, LOGIN_MISSING_STEP_MS, makeOnlyLoginHere } from "../src/login-place.mjs";
 import { NO_LOGINS, makeLoginDeps, makeSourceOf } from "../src/login-runs.mjs";
 import { InfraRetry } from "../src/processor.mjs";
+import { LOGIN_SIGN_IN_EXPIRED } from "../src/comment-tables.mjs";
+import { loginsRowDigest } from "../src/merge-policy.mjs";
+import { LOGIN_SIGN_IN_MAX_MS, LOGIN_SIGN_IN_STEP_MS, signInHold } from "../src/subscription-wait.mjs";
 import { makeFindTriggerSize } from "../src/triggers-file.mjs";
+import { parseTriggers } from "../src/triggers.mjs";
 import { recordedLogins } from "../src/run-history.mjs";
 import { at, boom, delivery, done, entry, host, inProject, older, refusedBy, signedOut, waits } from "./helpers/login-host.mjs";
 import { CHATGPT, DEFAULTS, NOW, ROWS, TWO, refOf } from "./helpers/login-world.mjs";
@@ -207,6 +211,109 @@ test("a row above the job's own that is deleted or added leaves the job on its o
 	// Two rows, neither of which says what the job says: nobody can tell which was its own.
 	refusedBy(await ran([one, none], at_(1, "chatgpt-b")), "login-automation-changed");
 	refusedBy(await ran([two, one], at_(1)), "login-automation-changed");
+});
+
+test("a job finds its row by the row itself: never another row's login after its own was deleted", async () => {
+	const top = entry({ flow: "triage" }, { type: "label", any: ["triage"] });
+	const like = (login, more = {}) => entry({ ...(login && { logins: { openai: login } }), ...more });
+	const row = (one) => loginsRowDigest(parseTriggers(JSON.stringify({ version: 24, triggers: [one] }), "t")[0]);
+	const [b, a] = ["chatgpt-b", "chatgpt-a"];
+	/** A job of `own` at `index`, over a file with `rows` now. */
+	const ran = async (rows, own, index) => (await host({ triggers: rows })).pickup("openai", { data: { trigger: { ...delivery().trigger, matched: { index, type: "label", label: "pi" } }, ...(own.run.logins && { loginsAsked: own.run.logins }), loginsRow: row(own) } });
+	const [small, large] = [{ maxTurns: 5 }, { maxTurns: 50 }];
+	assert.equal(row(like(b, small)), row(like(a, small)), "the logins are no part of it");
+	assert.notEqual(row(like(b, small)), row(like(b, large)));
+	for (const [what, rows, own, index, want] of [
+		["its row moved up, another like it stands behind", [like(b, small), like(a, large)], like(b, small), 1, b],
+		["its logins alone were changed, wherever it stands", [top, top, like(a, small)], like(b, small), 0, a],
+		["its choice was taken out", [like(null, small)], like(b, small), 0, a],
+		["two alike: the one that says what the job says", [like(a, small), like(b, small)], like(b, small), 0, b],
+		["edited, on the same login", [like(b, large)], like(b, small), 0, b],
+		["switched off, and still the job's", [{ ...like(a, small), off: true }], like(b, small), 0, a],
+	]) { const out = await ran(rows, own, index); assert.deepEqual(out.logins, [[want]], `${what}: ${JSON.stringify([out.end, out.logs])}`); }
+	for (const [what, rows, own, index] of [
+		["deleted; another is on another login", [like(a, large)], like(b, small), 1],
+		["deleted; the one behind it stands in its place", [top, like(a, large)], like(b, small), 1],
+		["deleted; the one in its place chooses nothing", [like(null, large)], like(b, small), 0],
+		["it chose nothing and is deleted; another chose", [like(b, large)], like(null, small), 0],
+		["two alike, neither says what the job says", [like(a, small), like(null, small)], like(b, small), 0],
+	]) { const out = await ran(rows, own, index); assert.deepEqual([out.end?.reason, out.logins], ["login-automation-changed", []], `${what}: ${JSON.stringify(out.logs)}`); }
+	// Without it (a job of a producer before it) the one row at its own place is taken as it is now.
+	const older = (rows, index) => host({ triggers: rows }).then((w) => w.pickup("openai", { data: { trigger: { ...delivery().trigger, matched: { index, type: "label", label: "pi" } }, loginsAsked: { openai: b } } }));
+	assert.deepEqual((await older([like(a)], 0)).logins, [[a]]);
+	refusedBy(await older([like(a)], 1), "login-automation-changed");
+});
+
+test("nobody signs in for seven days: the job ends at no cost, names the login, and a retry waits anew", async () => {
+	const day = 24 * 3_600_000;
+	assert.deepEqual([LOGIN_SIGN_IN_MAX_MS, LOGIN_SIGN_IN_STEP_MS], [7 * day, 600_000]);
+	assert.deepEqual(signInHold({ now: NOW }), { expired: false, heldMs: 0 });
+	assert.deepEqual(signInHold({ held: 5_000, last: NOW - 60_000, now: NOW }), { expired: false, heldMs: 65_000 });
+	assert.deepEqual(signInHold({ held: 5_000, last: NOW - 3 * day, now: NOW }), { expired: false, heldMs: 605_000 }, "a worker that was off, or another wait between two looks");
+	assert.deepEqual(signInHold({ held: 7 * day - 60_000, last: NOW - 60_000, now: NOW }), { expired: true, heldMs: 7 * day });
+	assert.equal(signInHold({ held: 7 * day, last: NOW, now: NOW, recovery: true }).expired, false, "a recovery's own deadline bounds it");
+	const almost = { loginSignInHeldMs: 7 * day - 120_000, loginSignInLastMs: NOW - 60_000 };
+	const count = (out) => [out.job.data.loginSignInHeldMs, out.job.data.loginSignInLastMs];
+	const w = await host();
+	await w.auth.logout("chatgpt-a");
+	const before = await w.pickup("openai", { data: almost });
+	signedOut(before, "chatgpt-a");
+	assert.deepEqual(count(before), [7 * day - 60_000, NOW]);
+	const ended = (out) => {
+		assert.deepEqual([out.end.name, out.end.reason, out.handed.length], ["UnrecoverableError", LOGIN_SIGN_IN_EXPIRED, 0], JSON.stringify([out.end.message, out.logs]));
+		assert.match(out.end.message, /signed in to chatgpt-a for seven days/);
+		assert.deepEqual(count(out), [undefined, undefined]);
+		assert.equal(out.records.length, 1);
+		assert.equal(out.records[0].error.budgetReserved, false);
+		assert.deepEqual(recordedLogins(out.records[0].logins ?? out.records[0].result?.logins ?? out.records[0].error.logins), [{ provider: "openai", id: "chatgpt-a", why: "default" }]);
+	};
+	w.clock.at += 60_000;
+	const out = await w.pickup("openai", { data: { loginSignInHeldMs: before.job.data.loginSignInHeldMs, loginSignInLastMs: before.job.data.loginSignInLastMs }, attempts: 1 });
+	ended(out);
+	signedOut(await w.pickup("openai", { data: { loginSignInHeldMs: undefined } }), "chatgpt-a");
+	// A sign-in ends the count, so a second time out has all of the seven days.
+	const seen = await host();
+	const back = await seen.pickup("openai", { data: almost });
+	assert.deepEqual([back.logins, count(back)], [[["chatgpt-a"]], [undefined, undefined]]);
+	// Found only at the token: the same end, a claimed retest given back.
+	const late = await host();
+	await late.blocked("chatgpt-a");
+	const real = late.auth.prepareSnapshot;
+	late.auth.prepareSnapshot = async (...args) => { await late.auth.logout("chatgpt-a"); return real(...args); };
+	const last = await late.pickup("openai", { data: { ...almost, loginSignInHeldMs: 7 * day - 60_000 }, attempts: 1 });
+	ended(last);
+	assert.equal(await late.trialOf("chatgpt-a"), null);
+	// At the last check it was signed in a moment before, so its seven days begin there.
+	const check = await host();
+	const validate = check.runtime.validate;
+	check.runtime.validate = async (snapshots) => { await check.auth.logout("chatgpt-a"); return validate(snapshots); };
+	const anew = await check.pickup("openai", { data: { ...almost, loginSignInHeldMs: 7 * day - 60_000 } });
+	assert.deepEqual([anew.end.name, anew.deferred.why, count(anew)], ["DelayedError", "login-signed-out", [0, NOW]]);
+	// A recovery goes on waiting.
+	const recovery = await host();
+	await recovery.auth.logout("chatgpt-a");
+	assert.equal((await recovery.pickup("openai", { data: { ...almost, loginSignInHeldMs: 9 * day, recoveryOf: "gh-0" } })).deferred.why, "login-signed-out");
+});
+
+test("a size that never fits the only machine with the job's login says both, and not where another has it or nobody can tell", async () => {
+	const rows = [{ ...ROWS[2], ownerHost: "h1" }, { id: "far", ...CHATGPT, ownerHost: "h" }];
+	const peer = (id) => at("h1", { logins: [{ provider: "openai", id }] });
+	const { hostBudgetSettings, makeHostBudget } = await import("../src/host-budget.mjs");
+	const said = async ({ project = { openai: "far" }, fleet = [peer("chatgpt-a")], automation } = {}) => {
+		const small = makeHostBudget({ settings: hostBudgetSettings({ PI_HOST_MEMORY_BUDGET: "4g", PI_HOST_CPU_BUDGET: "4" }, { memMiB: 512, cpuCenti: 50 }), jobDefault: { memMiB: 512, cpuCenti: 50 }, countLimit: () => 3 });
+		const w = await host({ rows, bindings: { openai: "far" }, triggers: [entry({ memory: "8g", ...(automation && { logins: automation }) })], projects: [inProject(project)], fleet });
+		const out = await w.pickup("openai", { queueName: "pi-jobs", options: { multiHost: true, hostBudget: small, findTriggerSize: makeFindTriggerSize({ triggersPath: w.triggersPath }) } });
+		waits(out);
+		return [out.deferred.why, out.deferred.connection ?? null];
+	};
+	assert.deepEqual(await said(), ["size-never-fits", "far"], "its project's");
+	assert.deepEqual(await said({ project: null, automation: { openai: "far" } }), ["size-never-fits", "far"], "its automation's");
+	assert.deepEqual(await said({ project: null }), ["size-never-fits", null], "a default is each machine's own");
+	assert.deepEqual(await said({ project: { openai: "chatgpt-a" } }), ["size-never-fits", null], "another machine keeps that one");
+	assert.deepEqual(await said({ fleet: [peer("far")] }), ["size-never-fits", null]);
+	assert.deepEqual(await said({ fleet: null }), ["size-never-fits", null], "the machines cannot be read");
+	const alone = (fleet) => makeOnlyLoginHere({ host: "h", loginSource: async () => ({ logins: { openai: "far" }, why: { openai: "project" } }), keeps: async () => true, readFleet: async () => fleet })({}, { provider: "openai", model: "m" });
+	assert.deepEqual([await alone({ hosts: [] }), await alone({ hosts: [], unreachable: true }), await alone({ hosts: [], incomplete: true })], ["far", null, null], "nor half of them");
 });
 
 test("a login that is signed out holds its job at no cost, the default too, and it goes on by itself after a sign-in", async () => {
