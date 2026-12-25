@@ -103,6 +103,7 @@ export async function prepareGithubWorkspace(
 		// Issue #1568: the task's finish line, asked as the prompt is written: `{ lines, ask }`, `ask` whether pi writes it down in this run,
 		// since neither a person nor the issue did. Null for a job on no item; never throws.
 		finishFor = null,
+		partsFor = null,
 	} = {},
 ) {
 	if (pin !== null && !validPin(pin)) throw new InfraRetry("prepare-github: the recovery pin is not a commit and a checkpoint store", { reason: "container-never-started" });
@@ -204,6 +205,7 @@ export async function prepareGithubWorkspace(
 		const followUp = Object.keys(followed).length === 0 ? null : followed;
 		const { settled, own } = settledFor === null ? { settled: [], own: null } : await settledFor(session);
 		const { lines: doneMeans, ask: doneMeansAsked } = finishFor === null ? { lines: [], ask: false } : await finishFor();
+		const parts = partsFor === null ? null : await partsFor();
 		writeFile(
 			join(jobDir, "prompt.md"),
 			// `replica`/`replicas` (REQ-REPLICA-RUNS) are host-assigned integers off job.data, so they are safe
@@ -267,6 +269,9 @@ export async function prepareGithubWorkspace(
 			...(settled.length > 0 ? { settled: settledForRun(settled, job.flow) } : {}),
 			// Issue #1568: the lines that are true once the task is done, `["...", ...]`. The fourth.
 			...(doneMeans.length > 0 ? { doneMeans } : {}),
+			// Issue #1319: the other issues of the change this one is a part of, `[{ ref, branch }]`, each with the branch its own run pushes to.
+			// References and branch names alone, the host's own words. The fifth.
+			...(parts !== null && parts.length > 0 ? { parts: parts.map(({ ref, branch }) => ({ ref, branch })) } : {}),
 		};
 		writeFile(join(jobDir, "event.json"), JSON.stringify(subset, null, 2), { mode: 0o444 });
 

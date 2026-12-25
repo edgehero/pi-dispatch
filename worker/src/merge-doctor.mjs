@@ -8,6 +8,7 @@
  * Forgejo grant is judged by Forgejo's identity, `FORGEJO_MERGE_TOKEN` (`forgejoMergeNetworkChecks`): its account, its
  * admin role on each repository a merge-mode grant names, and that default branch.
  */
+import { memberRepo } from "./roadmap-items.mjs";
 import { Octokit } from "@octokit/rest";
 import { loadForgejoMergeIdentity, loadMergeIdentity } from "./config.mjs";
 import { forgejoBranchWord } from "./merge-gate-forges.mjs";
@@ -36,7 +37,7 @@ const BRANCH_LINE = Object.freeze({
 /** The grants doctor judges, from parsed triggers: `{ label, mode, only, repo }`, `mode` `merge` where any class asks for it and `only` those that do where not all. */
 export function mergeGrantsOf(triggers, labelOf) {
 	return triggers.map((t, index) => ({ t, index })).filter(({ t }) => t.run?.mergeGrant !== undefined)
-		.map(({ t, index }) => ({ label: labelOf(t, index), kind: t.run.kind, ...modeSaid(t.run.mergeGrant), paths: t.run.mergeGrant.paths, classes: t.run.mergeGrant.classes ?? null, from: t.run.mergeGrant.from ?? ["cron"], repo: t.run.repository ?? t.on?.repo ?? null }));
+		.map(({ t, index }) => ({ label: labelOf(t, index), kind: t.run.kind, ...modeSaid(t.run.mergeGrant), paths: t.run.mergeGrant.paths, classes: t.run.mergeGrant.classes ?? null, ...(t.run.mergeGrant.together === true && { together: true }), from: t.run.mergeGrant.from ?? ["cron"], repo: t.run.repository ?? t.on?.repo ?? null }));
 }
 
 /** Which classes, where not all of them are. */
@@ -65,6 +66,16 @@ export function mergeClassChecks({ grants, floor = [] }) {
 		}
 	}
 	return checks;
+}
+
+/**
+ * Issue #1319: a grant that merges the parts of a change together, in a deployment with no project such a change could span. A warning: each change
+ * then merges alone, as without it. `projects` as loaded, or null where they could not be read and nothing is said of them.
+ */
+export function mergeTogetherChecks({ grants, projects }) {
+	const holds = grants.filter((g) => g.together);
+	if (holds.length === 0 || projects === null || projects.some((p) => p.members.filter((m) => memberRepo(m) !== null).length > 1)) return [];
+	return holds.map((g) => ({ ok: false, warn: true, label: `${g.label}: its merge grant holds the parts of a change together, but no project has two repositories, so each change merges alone`, fix: "put the repositories that change together in one project (docs/projects.md), or take together off the grant (docs/merge-grant.md)" }));
 }
 
 /**

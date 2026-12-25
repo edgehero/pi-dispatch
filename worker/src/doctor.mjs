@@ -99,7 +99,7 @@ import { readJournal as readMachineJournal } from "./machine-journal.mjs";
 import { mcpSignInChecks } from "./mcp-sign-in-doctor.mjs";
 import { namedLockChecks, readNamedLocks } from "./named-locks-doctor.mjs";
 import { mainCheckChecks, mainCheckNetworkChecks, mainChecksOf } from "./main-check-doctor.mjs";
-import { changeGateChecks, changeGatesOf, forgejoMergeNetworkChecks, mergeClassChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
+import { changeGateChecks, changeGatesOf, forgejoMergeNetworkChecks, mergeClassChecks, mergeTogetherChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
 import { loadPauseWindows, parsePauseWindows, parseScopeString, pauseWindowsVersionFor } from "./pause-windows.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, afterInstantMs, parseWaitProfiles } from "./wait-for.mjs";
 import { MINTED_TOKEN_VARS, isForgeKind } from "./forges.mjs";
@@ -2679,6 +2679,11 @@ export async function collectChecks(shellVars, seams) {
 	checks.push(...mergeGrantChecks({ env, grants: parseError ? [] : mergeGrants, fileExists, modeOf: (path) => { try { return statSync(path).mode; } catch { return null; } } }).map(({ about, ...check }) => (about === "identity" ? { ...check, id: "merge.identity" } : about === "identity-none" ? { ...check, id: "merge.identity-none" } : check)));
 	// Issue #1315: the deployment's own floor, and a class path no change of its grant can meet.
 	checks.push(...mergeClassChecks({ grants: parseError ? [] : mergeGrants, floor: parseError ? [] : mergeFloor }));
+	// Issue #1319: a grant that merges the parts of a change together needs a project such a change can span.
+	if (!parseError && mergeGrants.some((g) => g.together)) {
+		const facts = readProjectFacts(bootEnv, fileExists);
+		checks.push(...mergeTogetherChecks({ grants: mergeGrants, projects: facts.parseError === null ? facts.projects : null }));
+	}
 	// Issue #1228: with a merge identity set up, what GitHub says of each merge-mode grant's repository and of every
 	// repository the file names, bounded (merge-doctor.mjs). `seams.mergeNetwork` replaces it in the tests.
 	checks.push(...(await (seams.mergeNetwork ?? mergeGrantNetworkChecks)({ env, grants: parseError ? [] : mergeGrants, repositories: parseError ? [] : repositories, fileExists })));

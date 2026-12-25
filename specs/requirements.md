@@ -11979,6 +11979,31 @@ The default branch is tested after a merge, and while it fails nothing the test 
 - **Traces to**: `INT-MAIN-CHECK-STATE`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `INT-MERGE-GATE-STATE`, `DES-MAIN-AFTER-MERGE`, `REQ-DELEGATED-MERGE`, `CONST-TRIGGER-AUTHOR-GATE`,
   `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-TOKEN-SCOPED-PER-JOB`
 
+## REQ-WORK-SETS
+
+A change that spans repositories is one set of tasks, and a merge grant can hold its parts back until every one is ready (issue #1319, 2026-12-26).
+
+- **Statement**: Where a grant says `together` (`INT-TRIGGERS-FILE-CONTRACT`), the worker shall merge a change of a set only when every other part of the set is merged or ready, one part after the other in the order they
+  need each other, each by every condition of its own grant at its exact head right before its own merge; and shall stop the set where a part is refused after another one merged.
+- **A set** is the tasks of one confirmed goal (`REQ-NEW-TASK`), or the children the forge links under one parent issue: 2 to 8 parts, in 2 to 5 repositories, all members of one project. A task is in one set, its goal's
+  first. Never from an issue's text (`CONST-ISSUE-TEXT-IS-DATA`). Tasks in one repository are no set.
+- **Ready** is what a part's own gate says at a look of its own, and holds for 30 minutes. A part of an automation that holds no such grant is ready once its pull request is open and no draft, its checks passed, nothing
+  conflicts, and its gate would merge it or, without one, somebody approved it.
+- **Unknown is not ready**: a link that was not read whole, a part the read does not show, a goal's task whose issue nobody knows, a parent only the project's last read knows.
+- **The order** follows the blocked-by links among the parts, else the order they are listed in. The links are read again right before the first merge.
+- **Waiting** is `parts-not-ready`, a look every 10 minutes for at most 7 days. A set over its bounds, with a part outside the project or with parts that block each other in a circle is left at once.
+- **By a person**: with one part left that no gate may merge, nothing of the set is merged. Each part's record is `would-merge` in shadow with the whole order.
+- **Refused half way**: `set-partly-merged`, with the parts that merged, the part that was refused and why. No further part merges by itself, a later run's neither. Nothing is reverted.
+- **The order of the holds in the gate**: the deployment's stop, then main (`REQ-MAIN-AFTER-MERGE`), then the set. A hold asks nothing of the ones after it, and a part held by main is not ready for its set.
+- **Without `together` nothing changes**: no call, no key, and every decision of the gate is what it was.
+- **Not here**: starting anything; a job that changes two repositories (`CONST-TOKEN-SCOPED-PER-JOB`); a set across projects; taking a merge back.
+- **Rationale**: a grant that judges each pull request alone can merge the half that needs the other half first, and leave one repository broken until a person sees it.
+- **Acceptance**: Given two parts, the first to be ready waits, and once both are, they merge in blocked-by order, whichever of two workers looks. Given a second merge that the forge refuses, the third part does not merge and
+  all say what merged. Given a stop pressed after the first merge, the second does not. Given a worker that dies at the forge, the merge is found and the next part goes, once. Given one part in shadow, nothing merges and each
+  record holds the order. Given a hidden link, nothing merges (`worker/test/work-sets.test.mjs`, `worker/test/work-set-start.integration.test.mjs`, `worker/test/merge-gate.test.mjs`).
+- **Traces to**: `INT-WORK-SET-STATE`, `DES-WORK-SETS`, `REQ-DELEGATED-MERGE`, `INT-MERGE-GATE-STATE`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-ROADMAP-ITEMS`, `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-ISSUE-TEXT-IS-DATA`,
+  `CONST-TOKEN-SCOPED-PER-JOB`
+
 ## REQ-FINISH-LINE
 
 A task has one finish line, its runs work to it, and its reviews judge by it alone (issue #1568, 2026-12-23).
@@ -17235,3 +17260,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1569, a follow-up beside a secret) | **`REQ-FOLLOW-UPS` AMENDED**: its scope takes a label trigger without a session where `run.followUp.mode` is written, NEW bullet "Without a session, a new run on the same branch", off when absent. `REQ-RESUMABLE-SESSION` UNCHANGED, checked: such a run stages no transcript and leaves none. |
 | 2026-12-25 (#1315, merge classes, a floor and a bar) | **`REQ-DELEGATED-MERGE` AMENDED**: classes, the deployment's floor, a reviewer who asks for a person, and a bar each class meets before it merges. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: each of these only leaves more to a person. |
 | 2026-12-25 (#1581, main after a merge) | **`REQ-MAIN-AFTER-MERGE` NEW**: what is tested, what counts as proof, what waits, the one task, its rounds and the question. **`REQ-DELEGATED-MERGE` AMENDED by it**: one more thing the gate waits for, last, in merge mode alone. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: this only delays a merge or leaves it to a person, and what takes a merge out is a pull request a person merges. |
+| 2026-12-26 (#1319, a change across repositories) | **`REQ-WORK-SETS` NEW**: what a set is, when a part is ready, the order, what stops it, and the order of the holds in the merge gate. **`REQ-DELEGATED-MERGE` UNCHANGED, checked**: every merge passes its own grant; `together` only delays one. |

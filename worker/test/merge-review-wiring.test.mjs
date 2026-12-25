@@ -42,7 +42,7 @@ test("the review prepares its own folder, skips the folder project, runs read on
 	assert.match(prepare, /if \(job\.purpose === "merge-review"\) return mergeReview \? discardOnPolicy\(await mergeReview\.prepare\(job, \{ jobDir, capabilities \}\), jobDir\) : discardOnPolicy\(/, "a refused prepare leaves no clone behind");
 	const processor = source("processor.mjs");
 	// Issue #1310: the job image's capabilities reach the review alone, so it asks for findings only of a runner that records them.
-	assert.match(processor, /prepareWorkspace\(stagedJob, token, \{ piVersion, \.\.\.\(settledFor !== null \? \{ settledFor \} : \{\}\), \.\.\.\(finishFor !== null \? \{ finishFor \} : \{\}\), \.\.\.\(job\.purpose === "merge-review" \? \{ capabilities: img\.capabilities \?\? \[\] \} : \{\}\),/);
+	assert.match(processor, /prepareWorkspace\(stagedJob, token, \{ piVersion, \.\.\.\(settledFor !== null \? \{ settledFor \} : \{\}\), \.\.\.\(finishFor !== null \? \{ finishFor \} : \{\}\), \.\.\.\(partsFor !== null \? \{ partsFor \} : \{\}\), \.\.\.\(job\.purpose === "merge-review" \? \{ capabilities: img\.capabilities \?\? \[\] \} : \{\}\),/);
 	assert.match(processor, /!job\.dispatcherDecision && job\.purpose !== "merge-review" && !job\.taskDraft && typeof folderProject === "function"/);
 	assert.match(processor, /await deps\.mergeReview\?\.collect\(\{ job, prepared, completed: watchCompleted \}\)/);
 	assert.match(processor, /const chain = job\.answerDraft \|\| job\.council \|\| job\.purpose === "merge-review" \|\| job\.taskDraft \|\| folderTaskOfJob\(job\) !== null \? \{ enqueued: 0, refused: 0 \} : await collectChain/, "a review's outbox queues no child");

@@ -271,3 +271,13 @@ test("issue #1315: doctor prints the deployment's floor, says which class merges
 	assert.match(floor.label, /^merge floor: 6 paths no grant merges \(db\/\*\*, a, b, c, d, and 1 more\)/);
 	assert.deepEqual([dead.warn, /class low lists doc\/\*\*, which none/.test(dead.label)], [true, true]);
 });
+
+test("a grant that merges parts together is named where no project has two repositories (issue #1319)", async () => {
+	const { mergeGrantsOf, mergeTogetherChecks } = await import("../src/merge-doctor.mjs");
+	const of = (together) => mergeGrantsOf([{ on: { type: "label" }, run: { kind: "github", mergeGrant: { paths: ["src/**"], from: ["label"], together } } }], () => "row 0");
+	const one = [{ id: "a", members: ["github:acme/web", "local:/srv/a"] }];
+	const [said, ...rest] = mergeTogetherChecks({ grants: of(true), projects: one });
+	assert.deepEqual([said.warn, /^row 0: .*no project has two repositories/.test(said.label), rest], [true, true, []]);
+	assert.equal(mergeTogetherChecks({ grants: of(true), projects: [] }).length, 1);
+	for (const quiet of [{ grants: of(false), projects: one }, { grants: of(true), projects: null }, { grants: of(true), projects: [...one, { id: "b", members: ["github:acme/web2", "forgejo:acme/api"] }] }]) assert.deepEqual(mergeTogetherChecks(quiet), []);
+});

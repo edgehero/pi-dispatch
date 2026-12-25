@@ -4,13 +4,13 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { changeFloor, floorWord, globProblem, mergeGrantDigest, pathAllowed, validateMergeGrant } from "../src/merge-grant.mjs";
-import { branchWord, cleanRun, gateSubjectOf, grantEntryOf, judgeFiles, makeMergeGate, MERGE_GATE_AGREEMENT_DELAYS_MS, MERGE_GATE_REASONS, MERGE_GATE_RECHECK_MS, MERGE_MAIN_LOOK_MS, MERGE_MAIN_WAIT_MS, MERGE_REVIEW_DEADLINE_MS, mergeGateJobId, reviewStepOf } from "../src/merge-gate.mjs";
+import { changeFloor, floorWord, globProblem, grantRecordDigest, mergeGrantDigest, pathAllowed, validateMergeGrant } from "../src/merge-grant.mjs";
+import { branchWord, cleanRun, gateSubjectOf, grantEntryOf, judgeFiles, makeMergeGate, MERGE_GATE_AGREEMENT_DELAYS_MS, MERGE_GATE_REASONS, MERGE_GATE_RECHECK_MS, MERGE_MAIN_LOOK_MS, MERGE_MAIN_WAIT_MS, MERGE_REVIEW_DEADLINE_MS, MERGE_SET_LOOK_MS, mergeGateJobId, reviewStepOf } from "../src/merge-gate.mjs";
 import { branchRequirementsOf, branchTipOf, checksStateOf, findJobPullRequest, parseNumstat, parseRawDiff, readChangeSet } from "../src/merge-gate-reads.mjs";
 import { agreementWord, countsOf, makeMergeGateStore, readMergeGateDecision, readMergeGateJournal } from "../src/merge-gate-store.mjs";
 import { mergeGateSwitch } from "../src/config.mjs";
 import { jobDataVersionFor } from "../src/job-data-version.mjs";
-import { parseTriggers, parseTriggersDocument } from "../src/triggers.mjs";
+import { parseTriggers, parseTriggersDocument, triggersFileVersionFor } from "../src/triggers.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { defaultHostGit } from "../src/host-clone.mjs";
 import { barStandIn } from "./helpers/merge-bar.mjs";
@@ -21,7 +21,7 @@ import { barStandIn } from "./helpers/merge-bar.mjs";
 const GRANT = { paths: ["docs/**"], maxFiles: 10, maxLines: 300 };
 const CRON = { on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "tidy-docs", task: "Fix broken links in docs/.", mergeGrant: GRANT } };
 const LABEL = { on: { type: "label", any: ["pi:docs"] }, run: { kind: "github", flow: "tidy-docs", mergeGrant: { ...GRANT, from: ["label"] } } };
-const fileOf = (entries) => JSON.stringify({ version: 21, triggers: entries });
+const fileOf = (entries) => JSON.stringify({ version: 25, triggers: entries });
 const isConfigError = (e) => e?.piDispatchConfig === true;
 
 // -- the grant ---------------------------------------------------------------------------------------------------------
@@ -214,7 +214,7 @@ const LOADED = Object.freeze({ runner: "reported", at: "ready", flow: { tier: "r
 const record = (over = {}) => ({ jobId: "repeat:docs:1764900000000", outcome: "completed", endedAt: "2026-12-05T03:10:00.000Z", loaded: LOADED, ...over });
 const cronJob = { id: "repeat:docs:1764900000000", data: { kind: "github", repo: "acme/web", cron: true, flow: "tidy-docs", task: "Fix broken links in docs/.", trigger: { id: "docs", pattern: "0 3 * * *" } } };
 
-function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.parse("2026-12-05T03:12:00Z"), review = null, decision = null, access = null, merged = { merged: true, mergeCommit: "c".repeat(40) }, keepsMerged = false, onDecision = undefined, mainCheck = undefined, seenChanges = undefined, ownCommit = undefined } = {}) {
+function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.parse("2026-12-05T03:12:00Z"), review = null, decision = null, access = null, merged = { merged: true, mergeCommit: "c".repeat(40) }, keepsMerged = false, onDecision = undefined, mainCheck = undefined, workSets = undefined, seenChanges = undefined, ownCommit = undefined } = {}) {
 	const dir = tempDir("pi-merge-gate-");
 	const triggersPath = join(dir, "triggers.json");
 	writeFileSync(triggersPath, fileOf(entries));
@@ -255,6 +255,7 @@ function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.par
 		...(seenChanges !== undefined && { seenChanges }),
 		...(ownCommit !== undefined && { ownCommit }),
 		...(mainCheck !== undefined && { mainCheck }),
+		...(workSets !== undefined && { workSets }),
 		mergeAccess: async (repo) => (accessed.push(repo), access),
 		merge: async (args) => (merges.push({ ...args, stoppedNow: await args.stopped() }), merged),
 	});
@@ -972,4 +973,78 @@ test("a wait for main ends after a week as a person's to merge; another reason i
 test("a test of main is no run a grant covers", () => {
 	assert.equal(gateSubjectOf({ ...cronJob, data: { ...cronJob.data, mainCheck: { head: SHA } } }, record()), null);
 	assert.notEqual(gateSubjectOf(cronJob, record()), null);
+});
+
+// -- the parts of a set (issue #1319; with real gates and a real Valkey in work-set-start.integration.test.mjs) ----------
+
+const TOGETHER = { on: { type: "label", any: ["pi:docs"] }, run: { ...CRON.run, repository: undefined, task: undefined, mergeGrant: { ...GRANT, from: ["label"], mode: "merge", together: true } } };
+const setStub = (...answers) => {
+	const calls = [];
+	const next = (list) => (list.length > 1 ? list.shift() : list[0]);
+	return { calls, look: async (change) => { calls.push(["look", change]); return next(answers); }, still: async () => { calls.push(["still"]); return calls.still ?? true; }, waits: async () => { calls.push(["waits"]); }, ended: async (_c, how) => { calls.push(["ended", how]); return calls.stops ?? null; } };
+};
+const labelled = async (h) => {
+	const job = { id: "guid-1", data: { kind: "github", repo: "acme/web", flow: "tidy-docs", target: { type: "issue", number: 7, title: "t", body: "b" }, trigger: { matched: { index: 0, type: "label", label: "pi:docs" } } } };
+	await h.gate.afterRun({ job, record: { ...record(), jobId: "guid-1", trigger: undefined } });
+	return h.queued.shift().subject;
+};
+const setHarness = (over) => harness({ entries: [JSON.parse(JSON.stringify(TOGETHER))], access: { request: async () => {} }, ...over, reads: { ...MAIN_PATHS, ...over.reads } });
+const named = (sets) => sets.calls.map(([call]) => call);
+
+test("the stop is said before main, main before the rest of the set, and each asks nothing of what comes after it", async () => {
+	const go = { go: true, id: "s", order: ["a", "b"] };
+	const run = async (over, sets = setStub(go), main = mainStub(null)) => {
+		const h = setHarness({ ...over, workSets: sets, mainCheck: main });
+		return [await h.gate.check(await labelled(h), 0), named(sets), main.calls.asked.length, h];
+	};
+	const [stopped, sets1, main1] = await run({ stopped: true });
+	assert.deepEqual([stopped.reason, sets1, main1], ["stop-switch", [], 0]);
+	const [held, sets2] = await run({}, setStub(go), mainStub({ why: "main-fails", id: "works" }));
+	assert.deepEqual([held.main, sets2], ["fails", []]);
+	const [waits, sets3, main3, h3] = await run({}, setStub({ hold: "parts", id: "s", since: 1, waits: [{ ref: "github:acme/api#2", word: "checks" }] }));
+	assert.deepEqual([waits.reason, sets3, main3], ["parts-not-ready", ["look", "ended"], 1], "since long ago, so it is left");
+	assert.deepEqual(h3.recorded.at(-1).decision.facts.set, { word: "parts", waits: [{ ref: "github:acme/api#2", word: "checks" }] });
+	const [merged, sets4] = await run({});
+	assert.deepEqual([merged.outcome, sets4], ["merged", ["look", "still", "ended"]]);
+	const [red, sets5] = await run({ reads: { checksStateOf: async () => ({ state: "failed", names: ["test"] }) } });
+	assert.deepEqual([red.reason, sets5], ["checks-failed", []], "its own reason is said, and nothing is asked of the set");
+});
+
+test("a part that waits for its set waits for main no longer, and one that main holds is not ready for its set", async () => {
+	const main = mainStub(null, { why: "main-fails", id: "works" });
+	const sets = setStub({ hold: "turn", id: "s", next: "github:acme/api#2" });
+	const h = setHarness({ workSets: sets, mainCheck: main });
+	const subject = await labelled(h);
+	assert.deepEqual(await h.gate.check(subject, 0), { outcome: "waiting", step: 0, set: "turn" });
+	assert.deepEqual([main.calls.released, h.recorded.at(-1).decision.reason, sets.calls[0][1].jobId, sets.calls[0][1].merges], [["guid-1"], "parts-not-ready", mergeGateJobId("guid-1", "check-1"), true]);
+	const next = h.queued.shift();
+	assert.deepEqual([next.delayMs, next.subject.inSet], [MERGE_SET_LOOK_MS, true]);
+	assert.equal((await h.gate.check(next.subject, 1)).main, "fails");
+	assert.equal(named(sets).at(-1), "waits");
+	assert.equal(h.recorded.at(-1).decision.facts.set, undefined);
+});
+
+test("a set that changed right before the merge holds it, and a set that can not be read is tried again", async () => {
+	const sets = setStub({ go: true, id: "s", order: ["a"] });
+	sets.calls.still = false;
+	const h = setHarness({ workSets: sets, merged: { merged: false, reason: "stop-switch" } });
+	assert.deepEqual(await h.gate.check(await labelled(h), 0), { outcome: "waiting", step: 0, set: "parts" });
+	assert.equal(h.merges[0].stoppedNow, true);
+	const broken = setHarness({ workSets: { ...setStub(null), look: async () => { throw new Error("no Valkey"); } } });
+	await assert.rejects(broken.gate.check(await labelled(broken), 0), /no Valkey/);
+	assert.deepEqual(broken.merges, []);
+});
+
+test("together is true or false, for issues alone, needs a version that knows it, and leaves the record of the class as it was", () => {
+	const parse = (entry, version) => parseTriggersDocument(JSON.stringify({ ...(version && { version }), triggers: [entry] }), "t");
+	const own = JSON.parse(JSON.stringify(TOGETHER));
+	assert.equal(parse(own, 25).triggers[0].run.mergeGrant.together, true);
+	const without = (together) => { const e = JSON.parse(JSON.stringify(TOGETHER)); if (together === undefined) delete e.run.mergeGrant.together; else e.run.mergeGrant.together = together; return e; };
+	assert.equal(parse(without(false), 25).triggers[0].run.mergeGrant.together, undefined);
+	assert.throws(() => parse(without("yes"), 25), /together must be true or false/);
+	assert.throws(() => parse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, together: true } } }, 25), /together is not accepted on a cron trigger/);
+	assert.equal(triggersFileVersionFor({ triggers: [own] }), 25);
+	const [a, b] = [own, without(undefined)].map((e) => parse(e, 25).triggers[0]);
+	assert.equal(grantRecordDigest(a), grantRecordDigest(b));
+	assert.notEqual(mergeGrantDigest(a), mergeGrantDigest(b));
 });

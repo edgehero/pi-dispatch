@@ -220,12 +220,12 @@ export function decisionOf(raw) {
 	return d;
 }
 
-const PERSONS_REASONS = Object.freeze(["class-person", "review-person"]);
+const PERSONS_REASONS = Object.freeze(["class-person", "review-person", "main-fails", "parts-not-ready", "set-partly-merged"]);
 
 /**
  * How a person's verdict reads against the gate's: `agreed`, `disagreed`, or `pending` while the pull request is open, or
  * when it was merged at another head than the one judged (`moved`), which is no verdict on this decision. `none` where the gate had no
- * opinion a person could share: it left the change to one because the grant, the deployment or the reviewer says a person has to look.
+ * opinion a person could share: it left the change to one because the grant, the deployment or the reviewer says a person has to look, or because of main (issue #1581) or the other parts of its set (#1319).
  */
 export function agreementWord(decision) {
 	const person = decision?.agreement?.person;

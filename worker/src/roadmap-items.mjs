@@ -175,6 +175,8 @@ function itemOf(kind, repo, raw) {
 		closes: linkRefs(kind, path, raw.closes),
 		// Issue #1310: its "blocked by" links not read whole (a links read that failed, or more than the forge's answer held).
 		...(raw.linksUnread === true && { linksUnread: true }),
+		// Issue #1319: its parent or children may be more than this read could see.
+		...(raw.familyUnread === true && { familyUnread: true }),
 	};
 }
 

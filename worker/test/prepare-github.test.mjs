@@ -642,6 +642,10 @@ test("issue #1568: the task's finish line is in event.json and fenced in the pro
 		return [...["event.json", "prompt.md"].map((name) => readFileSync(join(h.jobDir, name), "utf8")), prepared.doneMeansAsked];
 	};
 	const plain = await read({});
+	// Issue #1319: the other parts of its set, their references and branches and nothing else of them.
+	const [withParts, sameWords] = await read({ partsFor: async () => [{ ref: "github:acme/api#2", branch: "pi/issue-2", title: "x" }] });
+	assert.deepEqual([JSON.parse(withParts), sameWords], [{ ...JSON.parse(plain[0]), parts: [{ ref: "github:acme/api#2", branch: "pi/issue-2" }] }, plain[1]]);
+	for (const none of [null, []]) assert.deepEqual(await read({ partsFor: async () => none }), plain);
 	assert.deepEqual(await read({ finishFor: async () => ({ lines: [], ask: false }) }), plain);
 	assert.deepEqual(await read({ finishFor: async () => ({ lines: [], ask: true }) }), [plain[0], plain[1], true], "the tool says what to write, so the prompt does not");
 	const lines = ["A key gets 60 exports a minute", "Runs `npm test` clean"];

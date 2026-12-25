@@ -27,6 +27,7 @@ the worker's own code at the pull request's exact head commit. No model decides 
 | `method` | `merge`, `squash` or `rebase`, in merge mode. The repository's default when absent. |
 | `checksWaitMinutes` | How long the gate waits for the head commit's checks, 5 to 720. 120 when absent. |
 | `classes` | Optional: `{ "low": [...], "person": [...] }`, 1 to 32 paths each, sorts a change by how risky it is ([below](#low-normal-and-person)). None when absent. |
+| `together` | Optional, for a label or issue trigger: `true` merges a change that spans repositories as one ([below](#merging-a-change-in-several-repositories-together)). `false` when absent. |
 | `review` | Optional: `{ "flow": "review", "maxCostUsd": "0.30" }` has a second agent review the change ([below](#a-second-agents-review)). None when absent. |
 
 - **Where it is allowed.** GitHub and Forgejo ([below](#on-forgejo)), GitLab in shadow mode only
@@ -229,7 +230,7 @@ If a step keeps failing (GitHub answering errors, a fetch timing out), its last 
 edit a trigger that holds a grant, whatever field it sends: change it by hand in the file.
 
 The outcome is **would merge** (shadow), **merged** (merge mode), or **left** with a reason word: `job-not-clean`, `run-waits`, `task-options`, `take-back`, `floor`, `file-off-paths`, `class-person`,
-`review-rejected`, `review-person`, `test-open`, `main-fails`, `question-open`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
+`review-rejected`, `review-person`, `test-open`, `main-fails`, `parts-not-ready`, `set-partly-merged`, `question-open`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
 pass.
 
 ## A second agent's review
@@ -343,6 +344,38 @@ looks at before it merges, so a pull request with another problem is left with t
 - **You can end the wait**: choose *Let merges go on* on the question, or set `run.main.hold` to `false`.
 
 In shadow mode nothing waits.
+
+### Merging a change in several repositories together
+
+A change in an API and in the page that uses it is two issues, two runs and two pull requests. A grant judges each one alone, so it could merge the page while the API still fails its checks.
+With `"together": true` it waits until every part is ready, and then the parts merge one after the other.
+
+```json
+"mergeGrant": { "mode": "merge", "from": ["label"], "paths": ["src/**"], "maxFiles": 20, "maxLines": 600, "together": true }
+```
+
+**Which issues belong together.** Either the children of one parent issue, as the forge links them, or the tasks of a goal you confirmed in New task. The repositories have to be in one
+[project](projects.md). Tasks that are all in one repository are no set: each merges as its own grant says.
+
+| Bound | Value |
+|---|---|
+| Parts | 2 to 8 |
+| Repositories | at most 5, all of one project |
+| A part is ready for | 30 minutes without a new look, and the worker looks every 10 |
+
+- **A part is ready** when its own grant would merge it: every condition on this page holds for it. A part that merged already is ready too. A part whose links the worker could not read is never ready.
+- **While another part is not ready** the pull request waits, as `parts-not-ready`. After 7 days it is left to you.
+- **The order** is the one the forge's *blocked by* links give: what another part needs merges first. Without such links it is the order the parent lists them in.
+- **Each part is judged again** right before its own merge, by its own grant.
+- **When a part is refused after another one merged**, nothing more of the set merges. Its parts are left as `set-partly-merged`, with what merged and what stopped it. pi-dispatch takes nothing back: you decide.
+- **When a person has to merge one part**, because its grant is in shadow, its automation has no grant, or its forge has no merge mode, nothing of the set is merged for you. Each run records that the set would merge,
+  and in which order.
+- **A set that can not merge as one** (more than 8 parts, more than 5 repositories, a part outside the project, or parts that block each other in a circle) is left to you at once.
+
+Every part's trigger needs a grant of its own with `together`. It only ever delays a merge. On GitHub the worker reads the links with a token that sees all the project's repositories and can only read. The App has
+to be installed on each of them.
+
+A run on one of the parts finds the others in `/job/event.json`, as `parts`: each issue's reference and the branch its run pushes to. So its tests can use a sibling's branch.
 
 ### Setting up the merge identity
 

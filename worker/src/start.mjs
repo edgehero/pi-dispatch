@@ -113,6 +113,8 @@ import { makeCollectChain } from "./outbox.mjs";
 import { makeCollectPlan } from "./outbox-plan.mjs";
 import { readOutcomes } from "./outcomes.mjs";
 import { makePortfolioSnapshot } from "./portfolio-snapshot.mjs";
+import { makeWorkSetStore } from "./work-set-store.mjs";
+import { makeWorkSets } from "./work-set-start.mjs";
 import { ROADMAP_READ_MS, memberRepo, readersOverOneRequest, readRoadmapItem, readRoadmapItems } from "./roadmap-items.mjs";
 import { githubRoadmapDoneReader, githubRoadmapItemReader, githubRoadmapReader } from "./roadmap-items-github.mjs";
 import { gitlabRoadmapDoneReader, gitlabRoadmapItemReader, gitlabRoadmapReader, makeGitLabRoadmapRequest } from "./roadmap-items-gitlab.mjs";
@@ -255,7 +257,7 @@ import { forgejoRemoteUrl } from "./forgejo-host.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
 import { makeAskTimes } from "./ask-time.mjs";
 import { makeItemClosedCheck } from "./item-closed.mjs";
-import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, reviewedItemOf, workItemOf } from "./work-record.mjs";
+import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, reviewedItemOf, workFactsOf, workItemOf } from "./work-record.mjs";
 import { makePersonTests } from "./person-tests.mjs";
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
 import { makeOutcomeStore } from "./outcome-store.mjs";
@@ -2809,6 +2811,9 @@ export async function startWorker(
 	let askReviewTodo = async () => false;
 	// Issue #1581: whether main works after a merge, built below with what opens its fix. Until then a look of the merge gate is tried again.
 	let mainChecks = null;
+	// Issue #1319: the parts of a change that spans repositories, held together by the merge gate. Built with the reads below.
+	let workSets = null;
+	const setsReady = () => { if (workSets === null) throw new InfraRetry("the sets are not ready"); return workSets; };
 	const mainReady = () => { if (mainChecks === null) throw new InfraRetry("the look at main is not ready"); return mainChecks; };
 	const foundIssues = makeFoundIssues({ store: workStore, makeItem: (member, fields) => makeItemNow(member, fields), now, log });
 	const reviewNote = makeWorkReviewNote({ store: workStore, log });
@@ -3014,6 +3019,7 @@ export async function startWorker(
 		seenChanges: (at) => protectedChanges.seen(at),
 		ownCommit: (at) => protectedChanges.ownCommit(at),
 		mainCheck: { holds: (change) => mainReady().holds(change), hold: (...args) => mainReady().hold(...args), released: async (runId) => mainChecks?.released(runId) },
+		workSets: Object.fromEntries(["look", "still", "waits", "ended"].map((call) => [call, (...args) => setsReady()[call](...args)])),
 		onDecision: makeWorkGateNote({ store: workStore, log }),
 		onReview: reviewNote,
 		now, log,
@@ -3162,11 +3168,11 @@ export async function startWorker(
 	const roadmapLists = makeRoadmapLists({ redis, audit: makeRoadmapAudit({ logsDir: config.logsDir }), host: config.workerName ?? "worker", now, log });
 	const roadmapListStore = makeRoadmapListStore({ redis, audit: makeRoadmapAudit({ logsDir: config.logsDir }), host: config.workerName ?? "worker", log });
 	const projectIdsNow = () => (Array.isArray(projects.current) ? projects.current.map((p) => p.id) : null);
-	const forgeRoadmapRequest = async (kind, repo) => {
+	const forgeRoadmapRequest = async (kind, repo, { repos = undefined } = {}) => {
 		const auth = await ensureAuth(kind);
 		if (!auth) throw new InfraRetry(`${kind} auth is unavailable for the roadmap`);
 		if (kind === "github") {
-			const request = new Octokit({ auth: await auth.mintToken({ kind, repo, permissions: { issues: "read", pull_requests: "read", metadata: "read" } }), ...octokitLogOptions(log) }).request;
+			const request = new Octokit({ auth: await auth.mintToken({ kind, repo, ...(repos !== undefined && { repos }), permissions: { issues: "read", pull_requests: "read", metadata: "read" } }), ...octokitLogOptions(log) }).request;
 			// Each call bounded, as the merge gate's reads are and as the other forges' requests are.
 			return (route, params = {}) => request(route, { ...params, request: { ...params.request, signal: AbortSignal.timeout(ROADMAP_READ_MS) } });
 		}
@@ -3181,7 +3187,13 @@ export async function startWorker(
 	// bars (`ROADMAP_DONE_DAYS`).
 	const ROADMAP_DONE_READERS = { github: githubRoadmapDoneReader, forgejo: forgejoRoadmapDoneReader, gitlab: gitlabRoadmapDoneReader, azure: azureRoadmapDoneReader };
 	// One request (one minted token) a repository a read: the done read takes the one its open read made, never a second.
-	const readRoadmapItemsNow = (members) => readRoadmapItems({ members, ...readersOverOneRequest({ requestFor: forgeRoadmapRequest, readers: ROADMAP_READERS, doneReaders: ROADMAP_DONE_READERS, serves: (kind) => kind === "github" || Boolean(config[kind]) }), now });
+	// Issue #1319: on GitHub with a token for all of them where that can be minted, so a link to another of the repositories is seen.
+	const roadmapRequestOver = (members) => async (kind, repo) => {
+		const repos = members.map(memberRepo).filter((m) => m?.kind === "github").map((m) => m.repo);
+		if (kind === "github" && repos.length > 1) try { return await forgeRoadmapRequest(kind, repo, { repos }); } catch { /* one of them is out of reach: this one alone, as before */ }
+		return forgeRoadmapRequest(kind, repo);
+	};
+	const readRoadmapItemsNow = (members) => readRoadmapItems({ members, ...readersOverOneRequest({ requestFor: roadmapRequestOver(members), readers: ROADMAP_READERS, doneReaders: ROADMAP_DONE_READERS, serves: (kind) => kind === "github" || Boolean(config[kind]) }), now });
 	// Issue #1294: a person's asks of this host, the one that serves the project's roadmap trigger (roadmap-asks.mjs): one
 	// item read alone with the read credentials above, and a new issue made with this host's own forge identity (a GitHub
 	// token minted with Issues write for that one repository, the other forges' job tokens), never from the console.
@@ -3224,6 +3236,25 @@ export async function startWorker(
 	};
 	const goalPlans = makePlans({ redis, now });
 	// Issue #1310: what each issue of a goal's plan needs, for drive, which waits until it has closed.
+	// Issue #1319: GitHub shows a link between two repositories only to a token that sees both, so these reads take one for every repository of the
+	// project; where it cannot be minted the links are not known, and nothing of the set merges.
+	workSets = makeWorkSets({
+		store: makeWorkSetStore({ redis, now }), projects: () => projects.current, now, log,
+		plansOf: async (project) => (await goalPlans.rows(project)).map((r) => r.plan),
+		itemsOf: (project) => roadmapStore.items(project),
+		factsOf: async (ref) => { const record = await workRecordAt(ref, { older: true }); return record === null ? null : workFactsOf(record); },
+		readerFor: (members) => {
+			const repos = members.map(memberRepo).filter((m) => m?.kind === "github").map((m) => m.repo);
+			const requests = new Map();
+			const requestOf = (kind, repo) => {
+				const key = `${kind}:${repo}`;
+				if (!requests.has(key)) requests.set(key, forgeRoadmapRequest(kind, repo, kind === "github" ? { repos } : {}));
+				return requests.get(key);
+			};
+			return (member, ref) => readRoadmapItem({ member, ref, readerFor: (kind) => (kind === "github" || config[kind] ? async (repo, target) => ROADMAP_ITEM_READERS[kind]({ request: await requestOf(kind, repo) })(repo, target) : null) });
+		},
+		wake: async (jobId) => { try { await (await runtimeQueue.getJob(jobId))?.promote(); } catch { /* it looks already */ } },
+	});
 	const planNeedsNow = async (project) => planNeedsOf((await goalPlans.rows(project)).map((r) => r.plan));
 	const planTaker = makePlanTaker({ plans: goalPlans, store: roadmapStore, projects: () => projects.current, makeItem: makeItemNow, linkItem: linkItemNow, work: workStore, host: config.workerName ?? "worker", now, log });
 	const roadmapAskTaker = makeRoadmapAskTaker({ asks: makeRoadmapAsks({ redis, now }), store: roadmapStore, projects: () => projects.current, readItem: readRoadmapItemNow, makeItem: makeItemNow, host: config.workerName ?? "worker", now, log });
@@ -5391,6 +5422,7 @@ export async function startWorker(
 			settled: settledAnswers,
 			// And what its task is done by.
 			finishLines,
+			workSets,
 			parkedLabel,
 			// Issue #1508: the issue's working marker, on as a container starts and off when the run ends (processor.mjs).
 			workingLabel,

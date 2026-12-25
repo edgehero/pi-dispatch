@@ -18,7 +18,9 @@
  *   8. `open`: nothing else of the task is open: no question, request, change, take back or other run (merge-open.mjs), asked last and
  *      once more right before the merge. A person's thing leaves the merge to a person at once; another run is waited for, never past the
  *      grant's wait, so a run and a merge can not wait for each other;
- *   9. `stop`: the deployment's switch (`PI_MERGE_GATE=off`) is not set.
+ *   9. `main` (issue #1581): the default branch does not fail in the files this change touches, and it is this change's turn;
+ *  10. `set` (issue #1319), under a grant that says `together`: every other part of its set is merged or ready, and it is this part's turn;
+ *  11. `stop`: the deployment's switch (`PI_MERGE_GATE=off`) is not set.
  *
  * A REVIEW OF AN AUTOMATION'S OWN (`run.review`, issue #1310, review-stage.mjs) rides the same looks with no grant: a run of
  * such an automation is queued as a subject marked `stage`, and its looks find the pull request, wait for its head's checks and
@@ -39,6 +41,7 @@ import { changeFloor, classOfChange, grantMerges, grantRecordDigest, mergeGrantD
 import { TASK_OPEN_REASONS } from "./merge-open.mjs";
 import { protectedWord } from "./protected-paths.mjs";
 import { REVIEW_CHECKS_WAIT_MINUTES, reviewIdentityOf, reviewMissOf, reviewMissedKey, stageReviewKey } from "./review-stage.mjs";
+import { SET_WHY } from "./work-sets.mjs";
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
 import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 
@@ -47,13 +50,15 @@ export const MERGE_GATE_REASONS = Object.freeze([
 	"grant-changed", "author-not-writer", "job-not-clean", "run-waits", "task-options", "no-pull-request", "not-job-pull-request", "head-moved", "draft",
 	"no-change", "take-back", "floor", "rename", "copy", "symlink", "submodule", "binary", "file-off-paths", "class-person", "too-many-files",
 	"too-many-lines", "merge-identity-missing", "branch-not-ready", "checks-pending", "checks-failed", "checks-none",
-	"review-rejected", "review-person", "review-missing", "test-open", "main-fails", ...TASK_OPEN_REASONS.filter((word) => word !== "take-back"), "stop-switch", "merge-refused", "unknown",
+	"review-rejected", "review-person", "review-missing", "test-open", "main-fails", "parts-not-ready", "set-partly-merged", ...TASK_OPEN_REASONS.filter((word) => word !== "take-back"), "stop-switch", "merge-refused", "unknown",
 ]);
 /** How long after a run the gate looks again for checks still running, at most, between looks. */
 export const MERGE_GATE_RECHECK_MS = 5 * 60_000;
 /** How often a merge that waits for main looks again by itself (issue #1581), and how long it waits at most: the worker's look at main wakes it sooner. */
 export const MERGE_MAIN_LOOK_MS = 15 * 60_000;
 export const MERGE_MAIN_WAIT_MS = 7 * 24 * 3_600_000;
+/** How often a part that waits for the rest of its set looks again (issue #1319), which is also what keeps it ready: well inside `SET_READY_MS`. */
+export const MERGE_SET_LOOK_MS = 10 * 60_000;
 /** The last step a look may be (`enqueueMergeGateJob` takes three digits). */
 const LAST_STEP = 990;
 /** When a person's verdict is read back: a day after the decision, and a week after. */
@@ -187,18 +192,22 @@ export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
 /** The look a review's verdict or deadline starts again from: the one that asked for it. */
 export const reviewStepOf = (subject) => Number.isSafeInteger(subject?.reviewStep) && subject.reviewStep >= 0 && subject.reviewStep <= 999 ? subject.reviewStep : 0;
 
-export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, onReview = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, barOf = makeMergeBar, stopped = () => false, ownOptions = async () => false, reviewAway = async () => false, testOpen = async () => false, taskOpen = async () => null, mainCheck = null, backAsked = async () => false, seenChanges = async () => null, ownCommit = async () => false, now = () => Date.now(), log = () => {} }) {
+export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, onReview = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, barOf = makeMergeBar, stopped = () => false, ownOptions = async () => false, reviewAway = async () => false, testOpen = async () => false, taskOpen = async () => null, mainCheck = null, workSets = null, backAsked = async () => false, seenChanges = async () => null, ownCommit = async () => false, now = () => Date.now(), log = () => {} }) {
 	// As the file has them, on or off (issue #1359): a grant's next look at a run's pull request is not a new start.
 	const fileNow = () => {
 		const { triggers, mergeFloor = [] } = parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath);
 		return { entries: entriesAsWritten(triggers), floor: mergeFloor };
 	};
 	const entriesNow = () => fileNow().entries;
+	const inSet = (subject) => workSets !== null && subject.inSet === true && subject.type !== "cron";
+	const partOfSubject = (subject, { pullRequest = null, head = null } = {}) => ({ kind: subject.kind ?? "github", repo: subject.repo, number: subject.target.number, runId: subject.runId, pr: pullRequest, head });
 	// Issue #1315: whether a class may merge is its record's to say, whatever the file asks for.
 	const bar = barOf({ store, entries: entriesNow });
 	// Issue #1309: every decision the gate records is also handed to `onDecision` (the item's work record takes its word),
 	// after the gate's own store has it. Never awaited past the record, never able to fail the step.
 	const recordDecision = async (subject, decision) => {
+		// Issue #1319: a part that waits for something of its own is not ready, which the rest of its set hears at once.
+		if (inSet(subject) && decision.outcome === "waiting" && decision.facts.set === undefined && decision.facts.merge === undefined) await workSets.waits(partOfSubject(subject, decision));
 		const kept = await store.record({ key: gateTriggerKey(subject), runId: subject.runId, decision });
 		try {
 			void Promise.resolve(onDecision({ subject, decision, kept })).catch(() => {});
@@ -298,6 +307,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		// A merge asked of GitHub on an earlier look whose answer was never recorded (a crash, a store write that failed):
 		// GitHub's own state of that pull request says what happened, and nothing is asked of it again.
 		if (current?.outcome === "waiting" && current?.facts?.merge === "attempted" && Number.isSafeInteger(current.pullRequest)) {
+			if (current.facts.set !== undefined) subject = { ...subject, inSet: true };
 			const state = await f.read.pullRequestStateOf({ request, repo: subject.repo, number: current.pullRequest });
 			const merged = state !== null && state.merged === true && state.head === current.head;
 			return finish(subject, { at, digest, record, mode, head: current.head ?? null, pullRequest: current.pullRequest, facts: { ...current.facts, merge: merged ? "merged" : "unknown" }, reason: merged ? null : "unknown", merged, mergeCommit: merged ? state.mergeCommit : null });
@@ -502,6 +512,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 			return got?.whole === true ? got.paths : null;
 		} });
 		const waitForMain = async (held) => {
+			delete facts.set;
 			const nextStep = step + 1;
 			const since = await mainCheck.hold(held.id, subject.runId, { at, jobId: mergeGateJobId(subject.runId, `check-${nextStep}`) });
 			facts.main = held.why === "main-turn" ? "turn" : "fails";
@@ -513,6 +524,32 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		if (pr !== null && reasons.length === 0 && stop === "clear" && mode === "merge" && mainCheck !== null) {
 			const held = await mainHolds();
 			if (held !== null) return waitForMain(held);
+		}
+		// Issue #1319: a grant that merges the parts of a set together asks after everything else, so a part that is ready says so and one that is
+		// not is never waited on for longer than it takes to hear it. Shadow asks as well: "the set would merge" is what it records.
+		const waitForSet = async (said) => {
+			const since = said.since ?? subject.setSince ?? at;
+			facts.set = { word: said.hold, ...(said.waits !== undefined && { waits: said.waits.map((p) => ({ ref: p.ref, word: p.word })) }), ...(said.next !== undefined && { next: said.next }), ...(said.merged !== undefined && { merged: said.merged, why: said.stopped?.reason ?? null, of: said.stopped?.ref ?? null }) };
+			const left = (reason) => finish(subject, { at, digest, record, mode, head, pullRequest: pr.number, facts, reason });
+			if (said.hold === "partly") return left("set-partly-merged");
+			if (SET_WHY.includes(said.hold) || step + 1 > LAST_STEP || at - since > MERGE_MAIN_WAIT_MS) return left("parts-not-ready");
+			// It waits for its set and no longer for main: whatever waits behind it there goes on.
+			await mainCheck?.released(subject.runId);
+			await recordDecision(subject, { v: 1, runId: subject.runId, at, digest, mode, head, pullRequest: pr.number, outcome: "waiting", reason: "parts-not-ready", facts });
+			await enqueue(`check-${step + 1}`, { ...next, setSince: since }, { delayMs: MERGE_SET_LOOK_MS });
+			return { outcome: "waiting", step, set: said.hold };
+		};
+		if (workSets !== null && grant.together === true && subject.type !== "cron" && pr !== null && reasons.length === 0 && stop === "clear") {
+			const said = await workSets.look({ ...partOfSubject(subject, { pullRequest: pr.number, head }), merges: mode === "merge", jobId: mergeGateJobId(subject.runId, `check-${step + 1}`) });
+			subject = { ...subject, inSet: said !== null };
+			next.inSet = said !== null;
+			if (said?.hold !== undefined) return waitForSet(said);
+			if (said?.person === true) {
+				// Every part is ready and at least one of them only a person may merge: nothing of the set is merged here, whatever this grant says.
+				facts.set = { word: "ready", order: said.order };
+				return finish(subject, { at, digest, record, mode: "shadow", head, pullRequest: pr.number, facts, reason: null });
+			}
+			if (said !== null) facts.set = { word: "merging", order: said.order };
 		}
 		facts.stop = stop;
 		if (stop === "set") reasons.push("stop-switch");
@@ -527,7 +564,9 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 			// or another run opened since, which is then the reason and not the switch.
 			let late = null;
 			let lateMain = null;
-			const holds = async () => (await stoppedOrNull()) !== false || (late = await openOf(subject, pr.number, head)) !== null || (mainCheck !== null && (lateMain = await mainHolds()) !== null);
+			let lateSet = false;
+			const holds = async () => (await stoppedOrNull()) !== false || (late = await openOf(subject, pr.number, head)) !== null || (mainCheck !== null && (lateMain = await mainHolds()) !== null)
+				|| (inSet(subject) && (lateSet = !(await workSets.still(partOfSubject(subject, { pullRequest: pr.number, head })))));
 			const merged = await f.merge({ request: access.request, repo: subject.repo, number: pr.number, head, method: grant.method ?? null, stopped: holds });
 			if (merged?.merged === true) {
 				facts.merge = "merged";
@@ -535,6 +574,8 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 			}
 			// Main broke in between: this one waits as the others do, and nothing of it was approved.
 			if (lateMain !== null && merged?.approval === undefined) return waitForMain(lateMain);
+			// Another part of the set stopped being ready in between, or the set stopped: this one waits, or hears it at its next look.
+			if (lateSet && merged?.approval === undefined) return waitForSet({ hold: "parts", waits: [] });
 			reason = late ?? (MERGE_GATE_REASONS.includes(merged?.reason) ? merged.reason : "unknown");
 			if (late === null) facts.merge = reason;
 			else facts.open = late;
@@ -544,6 +585,15 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 	}
 
 	async function finish(subject, { at, digest = null, record = null, mode = null, head = null, pullRequest = null, facts, reason, merged = false, mergeCommit = null }) {
+		// Issue #1319: said to the set before it is recorded, so a retry after a crash says it again: a merge lets the next part go, and a part
+		// that is left after another one merged stops the set, which is then why it is left.
+		if (inSet(subject)) {
+			const stops = await workSets.ended(partOfSubject(subject, { pullRequest, head }), { merged, reason });
+			if (stops !== null) {
+				facts = { ...facts, set: { word: "partly", merged: stops.merged, why: stops.stopped.reason, of: stops.stopped.ref } };
+				reason = "set-partly-merged";
+			}
+		}
 		const outcome = merged ? "merged" : reason === null ? "would-merge" : "left";
 		const kept = await recordDecision(subject, { v: 1, runId: subject.runId, at, digest, mode, head, pullRequest, outcome, reason, facts, ...(record !== null && { record }), ...(merged && typeof mergeCommit === "string" && { mergeCommit }) });
 		// The store keeps a merged decision over any later one (a second look that raced the merge): this run is merged.

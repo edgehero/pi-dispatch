@@ -6909,6 +6909,8 @@ machine and an older worker would run one it does not have the label for. A file
 **Version 25 (ADDED 2026-12-25, #1569).** `TRIGGER_VALUE_VERSIONS.run` answers 25 for a `run` with `followUp` and without `resume: true`, whatever
 the mode: an older loader refuses the pairing, and with it the whole file. A file whose follow-ups all resume keeps its version.
 
+**`run.mergeGrant.together` (ADDED 2026-12-26, #1319)** needs version 25: `true` or `false`, on a label or issue trigger alone; a cron run has no issue, so there it is refused. Absent and `false` are the same (`REQ-WORK-SETS`).
+
 **The start `after_merge` (ADDED 2026-12-25, #1581)** needs version 25 too: an older loader refuses the type, and with it the whole file. `on` takes `id` (a repository schedule's shape, unique among schedules and these) and `paths`
 (1 to 32, a grant's globs). `run.kind` is `github` or `forgejo`, `run.repository` its repository, and `run.main` `{ proof: "skill"|"checks", hold, fix, status }`, `skill`, `true`, none and `false` when absent. With `skill` the rest of `run` is a repository schedule's;
 with `checks` nothing runs and only `kind`, `repository` and `main` are taken. `run.main` is refused on any other type. The receiver matches nothing against it.
@@ -12253,13 +12255,25 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
     the last look; `tested` `{ sha, at, runId, failed }`; `want` a test that is owed and `run` the one in line or at work. `merges` holds at most 40, newest first, `{ number, title, by, at, sha, files, touches, test }`, `files`
     at most 300 or null where not all could be read, which counts as touching every file; `test` is `waiting`, `passed`, `failed` or `not-needed`. `fix` is null or `{ ask, number, branch, jobId, round, due, heard, asked, more, takeOut }`, or `{ not }` with why no task could be opened. Written by compare
     and set of the whole value. A value of another `v`, or of another repository than the automation's, is read as none.
-  - `main:held:<id>`: a sorted set of the merges that wait, by when they began to wait.
+  - `main:held:<id>`: a hash of the merges that wait, a run id to `{ since, at, jobId }`: since when it waits, its last look and the job of its next one.
   - `main:lock:<id>`: the look's lock, 5 minutes, taken away only by who set it.
 - **The job** (`enqueueMainCheckJob`): id `main-<id>-<sha7>-<time in base 36>`, one attempt, the data of a schedule on a repository plus `mainCheck: { head }`, on `run.worker`'s queue where that is set. Job data version 29. A job the state does not
   name ends as `main-check-not-needed` before a container starts. Its `event.json` is `{ event: "after_merge", repository, main: { id, head } }`.
 - **Writes on the forge**: a commit status with the context `pi-dispatch/main` (`success` or `failure`), comments on the task and its state, and a branch `pi/take-out-<number>-<sha7>` with one commit and its pull request, the last on a person's word alone. On GitHub each is
   asked with only the rights it needs.
 - **Traces to**: `REQ-MAIN-AFTER-MERGE`, `INT-MERGE-GATE-STATE`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`
+
+## INT-WORK-SET-STATE
+
+- **Status**: issue #1319 (2026-12-26), `REQ-WORK-SETS`.
+- **Key** (`worker/src/work-set-store.mjs`): `workset:<project>`, a hash, a field a set. The field is the parent's reference (`github:acme/api#12`) or `plan:<plan id>`. At most 100 sets a project; one that did not change for 35 days is dropped.
+- **Value**: `{ v: 1, id, parent, plan, why, parts, state, since, readAt, at, marks, merged, stopped }`. `parts` `[{ ref, needs }]` in merge order (`ref` null with `n` for a goal's task whose issue is not known). `state` is `open`, `ready`
+  (all ready, for a person), `merging`, `partly` or `merged`. `marks` a part's reference to `{ runId, pr, head, merges, at, since, jobId }`, `at` 0 once it stopped being ready. `merged` a reference to `{ pr, at, by }`, `by` `gate` or `person`. `stopped` null or
+  `{ ref, reason, runId, at }`, `reason` the gate's word, or `shadow` where a part became a person's. Every change is a compare and set of the field. A value of another `v` is read as none. No text of an issue.
+- **On a decision** (`INT-MERGE-GATE-STATE`): `facts.set` `{ word }`: `parts` (with `waits`, `[{ ref, word }]`, `PART_WORDS`), `turn` (with `next`), `unknown`, `merging` or `ready` (with `order`), `partly` (with `merged`, `why`, `of`), or `too-many`, `too-many-repositories`,
+  `outside`, `cycle`. The reasons `parts-not-ready` and `set-partly-merged`. A decision that waits for its set carries `parts-not-ready` as its reason too. Neither reason, nor `main-fails`, counts for or against a class's record.
+- **In a run** (`INT-CONTAINER-JOB-INPUTS`): `parts` in `event.json`, `[{ ref, branch }]`, on a run of an issue in a known set: the other parts and the branch each one's own run pushes to. Read from this key, the project's plans and its last read of items; no forge is asked.
+- **Traces to**: `REQ-WORK-SETS`, `INT-MERGE-GATE-STATE`, `INT-ROADMAP-ITEMS`, `INT-CONTAINER-JOB-INPUTS`
 
 ## INT-FAULT-REASONS
 
@@ -14534,6 +14548,9 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   `status` where it had one), `no-reader` (this host has no credentials for that forge), `not-a-repository` (a folder
   member) or `skipped` (past a bound); `cut` is whether the read stopped short anywhere. An unread repository is never
   read as empty.
+- **Links between repositories (NEW 2026-12-26, #1319)**: GitHub shows a link to another repository only to a token that sees both. The project's read takes an installation token for the project's GitHub repositories of one
+  owner, `read` permissions alone, and one repository's token where that is refused. An issue read alone whose answer holds an error beside its data says `familyUnread`: its parent or children may be more than it lists. It
+  decides only `REQ-WORK-SETS`. Not yet tried with an App's token.
 - **GitHub**: GraphQL, one query a page of 50: `repository.issues(states: OPEN)` with `parent`, `subIssues`,
   `blockedBy`, `blocking`; `repository.pullRequests(states: OPEN)` with `isDraft`, `closingIssuesReferences`. An answer
   with `errors` and no `data` is unread. At most 4 pages of each. Measured (github.com, 2026-12-08): every field answers
@@ -24879,3 +24896,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1580, which reasons are a fault) | **NEW `INT-FAULT-REASONS`**: the closed table, its causes and what each can be about. **`INT-REASON-CATALOG` UNCHANGED, checked**: no reason is added and none changes its words. |
 | 2026-12-25 (#1315, merge classes, a floor and a bar) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.mergeGrant.classes`, `mode` for each class, top-level `mergeFloor`, version 25. **`INT-MERGE-GATE-STATE` AMENDED**: the keys `compared`, `before-bar` and `bar-started`, a decision's `record`, `facts.files.class`, `facts.bar`, `facts.said`, and two reasons. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `merge-review.json` version 5, the verdict `person`, `PI_PROTECTED_FLOOR`. |
 | 2026-12-25 (#1581, main after a merge) | **`INT-MAIN-CHECK-STATE` NEW**. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: the start `after_merge` and `run.main`, version 25. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_MAIN_CHECK`, `mainCheck` on a job (data version 29), `event.json` of a test. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `main_verdict` and `mainVerdictDigest`. **`INT-MERGE-GATE-STATE` AMENDED**: `facts.main` (`fails` or `turn`) on a decision that waits, the reason `main-fails`, and our own status is no check. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: three reasons. |
+| 2026-12-26 (#1319, a change across repositories) | **`INT-WORK-SET-STATE` NEW**. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.mergeGrant.together`, version 25. **`INT-MERGE-GATE-STATE` AMENDED**: `facts.set` and two reasons. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `parts` in `event.json`. **`INT-ROADMAP-ITEMS` AMENDED**: `familyUnread` on an item read alone on GitHub; the list read takes a token for the project's repositories of one owner where it can be minted. |

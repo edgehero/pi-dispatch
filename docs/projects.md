@@ -140,6 +140,11 @@ character is written out as `\u{202E}` instead, so you can see it is there and i
 name last on its line, and the console draws it in its own isolated span, so a right-to-left name cannot
 reorder the id beside it. A name never goes into a run record, a log line or the host registry.
 
+## A change in several repositories
+
+Issues in two or more of a project's repositories that share a parent issue, or that came from one confirmed goal, belong together. A merge grant can
+[merge them as one](merge-grant.md#merging-a-change-in-several-repositories-together): nothing merges until every part is ready, and then they merge in order.
+
 ## Capping a project
 
 Caps live in [`scoped-limits.json`](scoped-limits.md#project-rows), never in this file. A row with the scope

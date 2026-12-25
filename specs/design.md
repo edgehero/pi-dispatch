@@ -12025,6 +12025,21 @@ The worker looks at the default branch itself, keeps one small state an automati
 - **REJECTED**: testing each merge by itself, which pays for commits nobody runs; reverting by itself; holding merges while a test runs, which stops all work after each merge; a task per failure.
 - **Traces to**: `REQ-MAIN-AFTER-MERGE`, `INT-MAIN-CHECK-STATE`, `DES-DELEGATED-MERGE`, `REQ-NEW-TASK`, `INT-RUNNER-EXIT-CODE-PROTOCOL`
 
+## DES-WORK-SETS
+
+Each part of a set is merged by its own look of the merge gate, and the set only says whose turn it is (issue #1319, 2026-12-26, `REQ-WORK-SETS`).
+
+- **No second thing that merges.** A part whose own grant would merge it says so in the set's record at each look. Once every part said so within 30 minutes, the first in order goes on with that very look, and each merge wakes
+  the next part's. REJECTED: one job that merges the whole set. It would judge other parts by what their looks once saw, and would be a second way to merge.
+- **A mark, not a lock.** Two workers may look at two parts at once. The set's record changes by compare and set, only the look of the part whose turn it is may merge, and it asks again inside the merge.
+- **The refusal belongs to the run that has the say.** An older run of a part that ends later finds a newer run's mark and stops nothing.
+- **Said before it is recorded.** A merge or a refusal reaches the set before the gate's own decision is written, and saying it twice changes nothing. So a worker that dies in between says it again.
+- **The parts are fixed at the first merge.** Until then a child linked or unlinked on the forge counts, and the links are read again right before that merge.
+- **A token for reading several repositories.** GitHub shows a link between two repositories only to a token that sees both, and one that does not see it answers "no parent". So these reads take an installation token for
+  the project's repositories of one owner, refused unless every permission in it is `read`, kept by the host and never handed to a job. An answer with an error beside its data, or a parent that only the project's last
+  read knows, is `unknown`. Not yet tried against github.com with an App's token.
+- **Traces to**: `REQ-WORK-SETS`, `INT-WORK-SET-STATE`, `DES-DELEGATED-MERGE`, `DES-MAIN-AFTER-MERGE`, `CONST-TOKEN-SCOPED-PER-JOB`
+
 ## DES-FINISH-LINE
 
 The lines a task is done by are one value beside its work record; the reviewer says what each finding holds back, and the worker decides from that (issue
@@ -29210,3 +29225,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1569, a follow-up beside a secret) | **`DES-FOLLOW-UPS` AMENDED**: why a trigger without a session gets a new run, why the job says so itself, and why it is off until the mode is written. |
 | 2026-12-25 (#1315, merge classes, a floor and a bar) | **`DES-DELEGATED-MERGE` AMENDED**: why the class is judged before the mode, why a record stands under the grant's digest and not its row, what never counts, and why the floor is one list. |
 | 2026-12-25 (#1581, main after a merge) | **`DES-MAIN-AFTER-MERGE` NEW**: why the worker looks itself, why no word is no pass, why the hold is asked last, and why only a person takes a merge out. |
+| 2026-12-26 (#1319, a change across repositories) | **`DES-WORK-SETS` NEW**: why each part merges by its own look, why the refusal is the newest run's, and the read token for several repositories. |

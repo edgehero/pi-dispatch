@@ -40,7 +40,7 @@ export const GRANT_SHADOW_ONLY = Object.freeze({ gitlab: "#1250", azure: "#1253"
 export const GRANT_CRON_ONLY = Object.freeze({ azure: "#1253" });
 export const GRANT_METHODS = Object.freeze(["merge", "squash", "rebase"]);
 export const GRANT_LIMITS = Object.freeze({ paths: 32, pathLength: 200, maxFiles: 200, maxLines: 5000, checksWaitMin: 5, checksWaitMax: 720, checksWaitDefault: 120, classPaths: 32, floorPaths: 64 });
-const GRANT_KEYS = Object.freeze(["mode", "from", "paths", "maxFiles", "maxLines", "allowManifests", "review", "method", "checksWaitMinutes", "classes"]);
+const GRANT_KEYS = Object.freeze(["mode", "from", "paths", "maxFiles", "maxLines", "allowManifests", "review", "method", "checksWaitMinutes", "classes", "together"]);
 
 /** A grant path: `**`, `*`, `?` and literal characters, relative, no `..` segment, no backslash, no control character. */
 const GLOB_CHARS = /^[A-Za-z0-9._\-/*?@+=,~ ]+$/;
@@ -93,6 +93,8 @@ export function validateMergeGrant(run, onType) {
 	// The review is a stage of the granted run, inside its caps: a review cap above the trigger's own is a typo, not a raise.
 	if (review?.maxCostUsd !== undefined && run.maxCostUsd !== undefined && !isNoLimit(run.maxCostUsd) && parseUsdMicros(review.maxCostUsd, "run.mergeGrant.review.maxCostUsd") > parseUsdMicros(run.maxCostUsd, "run.maxCostUsd")) throw new Error("run.mergeGrant.review.maxCostUsd must be at most run.maxCostUsd");
 	if (grant.method !== undefined && !GRANT_METHODS.includes(grant.method)) throw new Error(`run.mergeGrant.method must be ${GRANT_METHODS.join(", ")}`);
+	if (grant.together !== undefined && typeof grant.together !== "boolean") throw new Error("run.mergeGrant.together must be true or false");
+	if (grant.together === true && onType === "cron") throw new Error("run.mergeGrant.together is not accepted on a cron trigger: a set is made of issues, and a scheduled run has none");
 	const wait = grant.checksWaitMinutes ?? GRANT_LIMITS.checksWaitDefault;
 	if (!Number.isSafeInteger(wait) || wait < GRANT_LIMITS.checksWaitMin || wait > GRANT_LIMITS.checksWaitMax) {
 		throw new Error(`run.mergeGrant.checksWaitMinutes must be an integer from ${GRANT_LIMITS.checksWaitMin} to ${GRANT_LIMITS.checksWaitMax}`);
@@ -102,6 +104,7 @@ export function validateMergeGrant(run, onType) {
 		...(review !== undefined && { review }),
 		...(grant.method !== undefined && { method: grant.method }), checksWaitMinutes: wait,
 		...(classes !== undefined && { classes }),
+		...(grant.together === true && { together: true }),
 	};
 }
 
@@ -263,12 +266,12 @@ export function mergeGrantDigest(entry) {
 }
 
 /**
- * What a grant's record stands under (issue #1315): the grant without its mode, and what says whose grant it is. Any change to the grant
- * but its mode starts a new record; moving the entry to another row, renaming it, or adding to the deployment's floor does not. Never a secret.
+ * What a grant's record stands under (issue #1315): the grant without its mode and without "together" (issue #1319: it only delays
+ * a merge), and what says whose grant it is. Any other change to the grant starts a new record; moving the entry to another row, renaming it, or adding to the deployment's floor does not. Never a secret.
  */
 export function grantRecordDigest(entry) {
 	if (entry?.run?.mergeGrant === undefined) throw new TypeError("no merge grant");
-	const { mode: _mode, ...grant } = entry.run.mergeGrant;
+	const { mode: _mode, together: _together, ...grant } = entry.run.mergeGrant;
 	const { kind = null, repository = null, flow = null } = entry.run;
 	const on = entry.on?.type === "cron" ? { type: "cron", id: entry.on.id } : entry.on;
 	return createHash("sha256").update(JSON.stringify(ordered([1, on, kind, repository, flow, grant]))).digest("hex");

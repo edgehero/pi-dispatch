@@ -547,7 +547,7 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
  * `gates` (issue #1571), at 24 when it names `protected-change`: to an older loader that is one more approval in words, so its runs
  * would ask a person for a change nothing then applies. Any other list keeps its version.
  *
- * `mergeGrant` (issue #1315), at 25 when it holds `classes` or a mode for each class: an older loader refuses either as broken, and with it
+ * `mergeGrant` (issue #1315), at 25 when it holds `classes`, `together` (issue #1319) or a mode for each class: an older loader refuses either as broken, and with it
  * the whole file. Stamped, its worker waits and its receiver keeps the file it had. A grant with neither keeps its version.
  */
 export const TRIGGER_RUN_VALUE_VERSIONS = Object.freeze({
@@ -556,7 +556,7 @@ export const TRIGGER_RUN_VALUE_VERSIONS = Object.freeze({
 	maxCostUsd: (usd) => isNoLimit(usd) ? 21 : 1,
 	followUp: (followUp) => followUp !== null && typeof followUp === "object" && followUp.maxTries > 3 ? 24 : 1,
 	gates: (gates) => Array.isArray(gates) && gates.includes(PROTECTED_CHANGE_GATE) ? 24 : 1,
-	mergeGrant: (grant) => grant !== null && typeof grant === "object" && (Object.hasOwn(grant, "classes") || (grant.mode !== null && typeof grant.mode === "object")) ? 25 : 1,
+	mergeGrant: (grant) => grant !== null && typeof grant === "object" && (Object.hasOwn(grant, "classes") || Object.hasOwn(grant, "together") || (grant.mode !== null && typeof grant.mode === "object")) ? 25 : 1,
 	// Issue #1567: a lock written as an object, `{ "name": ..., "whilePaused": ... }`, at 24. An older loader takes names alone and
 	// refuses the whole file as broken; stamped, its worker waits and its receiver keeps the file it had. A list of names keeps its version.
 	locks: (locks) => Array.isArray(locks) && locks.some((lock) => lock !== null && typeof lock === "object") ? 24 : 1,
