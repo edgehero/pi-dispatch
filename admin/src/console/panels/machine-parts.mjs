@@ -8,7 +8,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import {
-  HOSTS_UNREAD_TEXT, REGISTRY_PART_TEXT, canAct, deploymentUnread, hostAskBlocked, hostDescriptionOf, hostHistoryUnread, hostPartCase, hostsUnread, plural, timeHtml, unreadHostText, upgradeOfferOf,
+  HOSTS_UNREAD_TEXT, REGISTRY_PART_TEXT, canAct, deploymentUnread, hostAskBlocked, hostDescriptionOf, hostHistoryUnread, hostPartCase, hostsUnread, plural, timeHtml, unreadHostText, upgradeOfferOf, waitingFloor, waitingOf,
 } from "./common.mjs";
 import { act, doctorOf, fleetUnreadText, list, note, operatorOf, venueHref } from "./fleet-parts.mjs";
 
@@ -118,6 +118,9 @@ export function noRow(view) {
   const line = list(s.waiting?.byQueue).find((q) => q.goneHost === name && Number(q.inLine) > 0) ?? null;
   const known = at !== null || doctorOf(s, name) !== null || r !== null || line !== null;
   if (!known && s.doctorSelf === name) return { kind: "console", title: "No worker runs here", body: "This console does, and it reads the whole fleet from here." };
-  if (!known && !hostHistoryUnread(view.data?.hostHistory)) return { kind: "unknown", title: "No machine of that name", body: `No worker published it, and no run names it.${view.role === "agent" ? ` Whether one retired or was renamed is ${LEFT_OUT_TEXT}.` : ""}` };
+  // Only a line that was read says that none is there: a machine that is gone may be known by nothing else.
+  const own = (queue) => queue === `pi-jobs@${name}`;
+  const read = waitingOf(s) !== null && waitingFloor(s.waiting, own)?.unread !== true;
+  if (!known && !hostHistoryUnread(view.data?.hostHistory)) return { kind: "unknown", title: read ? "No machine of that name" : "Not known here", body: `No worker published it, and no run names it.${read ? "" : " Whether jobs are in line for it alone was not read, so it may be a machine that is gone."}${view.role === "agent" ? ` Whether one retired or was renamed is ${LEFT_OUT_TEXT}.` : ""}` };
   return { kind: "gone", title: "It is gone", body: html`No row, so it stopped beating.${line === null ? null : ` ${plural(line.inLine, "job")} in line ${line.inLine === 1 ? "is" : "are"} for it alone; Retire moves ${line.inLine === 1 ? "it" : "them"}.`}${hostHistoryUnread(view.data?.hostHistory) ? " Its runs could not be read." : null}${seen}${r !== null && r.off === undefined ? " It was leaving the fleet and did not finish." : null}${readOf(view).retired?.unread === true ? " Whether it retired could not be read." : null}` };
 }

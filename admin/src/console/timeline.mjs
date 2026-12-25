@@ -1041,7 +1041,7 @@ function waitLabel(s, now) {
   else if (i.bucket === "pause" && (i.untilAt ?? i.dueAt) !== null) sub = `paused until ${hhmm(i.untilAt ?? i.dueAt)}`;
   else if (i.bucket === "check" && i.dueAt !== null && i.dueAt > now) sub = `checks again in ${durText(i.dueAt - now)}`;
   else sub = w.short;
-  const lines = s.moved ? [dueLine(i, now)] : i.goneHost ? [sub, "gone"] : [sub, w.short, w.word];
+  const lines = i.goneHost ? [sub, "gone"] : s.moved ? [dueLine(i, now)] : [sub, w.short, w.word];
   const whole = waitNameOf(i);
   // The pill's width as `shape` set it, with a rounding's worth of room: a pill placed to hold its label just holds it.
   const width = s.x1 - s.x0 + 1e-9;

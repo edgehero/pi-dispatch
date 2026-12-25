@@ -333,9 +333,10 @@ test("a host row Valkey answers with an error is named with its key and its code
   const read = await page("host", "name=build3", ROW_ERRORED());
   assert.equal(read.data.snapshot.activeUnreachable, true, "the fleet's list is a floor (vacuous otherwise)");
   assert.ok(!read.words.includes(HOST_ACTIVE_UNREAD_TEXT) && !/not listed here/.test(card(read, "p-who-jobs")), card(read, "p-who-jobs"));
-  // A host that read names as none of the rows it missed has gone: said as that, never as not known.
+  // A host that read names as none of the rows it missed: no worker published it, which is said. The queues were not all asked,
+  // so whether jobs are in line for it alone, as they are for a machine that is gone, is not known (issue #1361).
   const gone = await page("host", "name=build9", ROW_ERRORED());
-  assert.match(gone.words, /No machine of that name\. No worker published it, and no run names it\./);
+  assert.match(gone.words, /Not known here\. No worker published it, and no run names it\. Whether jobs are in line for it alone was not read/);
   assert.equal(hostPartCase(gone.data.snapshot, "build9"), null);
   assert.equal(hostPartCase(gone.data.snapshot, "build4"), "unread");
   // A venue's lists of hosts say which host they lack.

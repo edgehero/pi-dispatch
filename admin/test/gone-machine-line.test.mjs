@@ -91,6 +91,11 @@ test("Home, the board, a run's own page, System, the timeline and what an agent 
   for (const zoom of ["1h", "3h", "24h"]) {
     const drawn = timelineModel({ now: 1_000, zoom, waiting: [left] }).rows.flatMap((r) => r.lines ?? r.lanes ?? r.items ?? []).flat(3).find((i) => i.jobId === "gh-left");
     assert.match(drawn.label.sub, /^(?:its machine is gone|gone)$/, zoom);
+    // Nor a time at which it would be looked at again, which stands where a pill is drawn before its time.
+    for (const bucket of ["check", "retry"]) {
+      const dated = timelineModel({ now: 1_000, zoom, waiting: [{ ...left, bucket, dueAt: 1_000 + 50 * 60_000 }] }).rows.flatMap((r) => r.lines ?? r.lanes ?? r.items ?? []).flat(3).find((i) => i.jobId === "gh-left");
+      assert.match(dated.label.sub, /^(?:its machine is gone|gone)$/, `${zoom} ${bucket}`);
+    }
   }
   const read = waitingForAgent(agentReadProjection(snap).waiting, { role: "agent" });
   assert.deepEqual([read.jobs[0].says, read.inLine.byBucket], [SAID, [{ bucket: "gone-host", words: "For a machine that is gone", count: 1 }]]);
@@ -103,4 +108,14 @@ test("the page that retires such a machine knows it too: it asks for the line, a
   const words = wordsOf(await drawFleetPage("host-retire", { name: "mini4", snap: GONE_SNAPSHOT(), changes: { leaving: { live: false, bound: [] } } }));
   assert.match(words, /It is gone\. No row, so it stopped beating/);
   assert.doesNotMatch(words, /No machine of that name/);
+  // Where the line was not read, whole or this queue's, or not asked for, nothing says that no machine has the name.
+  const line = GONE_SNAPSHOT().waiting;
+  const none = { ...line, rows: [], byQueue: [] };
+  for (const waiting of [{ unreachable: true }, undefined, { ...none, listsUnread: [{ queue: "pi-jobs@mini4", error: "ERR" }] }]) for (const page of ["host", "host-retire"]) {
+    const said = wordsOf(await drawFleetPage(page, { name: "mini4", snap: { ...GONE_SNAPSHOT(), waiting }, changes: { leaving: { live: false, bound: [] } } }));
+    assert.match(said, /Not known here/, page);
+    assert.match(said, /Whether jobs are in line for it alone was not read, so it may be a machine that is gone/, page);
+    assert.doesNotMatch(said, /No machine of that name/, page);
+  }
+  assert.match(wordsOf(await drawFleetPage("host-retire", { name: "mini4", snap: { ...GONE_SNAPSHOT(), waiting: none }, changes: { leaving: { live: false, bound: [] } } })), /No machine of that name/);
 });
