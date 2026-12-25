@@ -145,7 +145,7 @@ test("a viewer and an agent's token read counts, and the page's data holds no wo
     assert.doesNotMatch(html, PRESSES);
     for (const id of ["p-wk-form", "p-wk-reconfirm", "p-wk-proposed"]) assert.ok(!drawn(html, id), `${role} ${id}`);
     assert.equal(drawn(html, "p-wk-kept"), role === "viewer");
-    assert.deepEqual(agentReadProjection(data).projectKnowledge, { state: "read", answers: 4, reconfirm: 2, notes: 2 });
+    assert.deepEqual(agentReadProjection(data).projectKnowledge, { state: "read", answers: 4, reconfirm: 2, notes: 2, unreadable: 0 });
   }
   // Unknown is said, never a 0.
   assert.match(await said("p-wk-answers", { role: "viewer", site: { down: ["looks", "notes"] } }), /look at it again is not known\. Whether a note waits is not known/);
@@ -203,4 +203,29 @@ test("the Overview's way to what a project knows is this tab, for a viewer too, 
   for (const html of [operator, await at("viewer")]) assert.match(html, /<a[^>]*href="\/projects\/api\/knowledge"[^>]*>(?:<svg[^]*?<\/svg>)?Knowledge/);
   assert.doesNotMatch(operator, /href="[^"]*answer-rules/);
   assert.ok(LOOKS.length > 0);
+});
+
+test("notes this release does not know are said and never read as none, for an operator, a viewer and an agent, here and on the Overview", async () => {
+  for (const [notes, unreadable] of [[[], 1], [NOTES, 2]]) for (const role of ["operator", "viewer", "agent"]) {
+    const { html } = await drawKnowledge({ role, site: { notes, unreadable } });
+    const page = textOf(html);
+    assert.match(page, unreadable === 1 ? /1 proposed note is in a form this release does not know, as a newer one may write it\. It counts towards the 100/ : /2 proposed notes are in a form this release does not know, as a newer one may write them\. They count towards the 100/, role);
+    assert.ok(!/No note waits|0 a note|No proposed note/.test(page) && !page.includes(W.proposedNone), `${role}: ${notes.length}`);
+    assert.match(page, new RegExp(`${notes.length} proposed, ${unreadable} more this release does not know`), role);
+  }
+  // None lost: the sentence that none waits stands again.
+  assert.match(textOf((await drawKnowledge({ role: "viewer", site: { notes: [] } })).html), /No note waits for a person to adopt/);
+  for (const role of ["operator", "viewer"]) {
+    const service = knowledgeSite({ notes: [], unreadable: 1 });
+    const { html } = await drawProjectPage("project-home", { role, query: "id=api", knowledge: (ask) => service.read(ask) });
+    assert.match(textOf(html), /1 proposed note is in a form this release does not know/, `the Overview, ${role}`);
+  }
+});
+
+test("beside New view on the Overview pi is asked to propose one, in the Assistant with the project named, and a viewer has neither", async () => {
+  const views = async (opts) => panel((await drawProjectPage("project-home", { query: "id=api", ...opts })).html, "p-wp-views");
+  const operator = await views({ role: "operator" });
+  assert.match(textOf(operator), /New view or ask pi to propose one/);
+  assert.match(operator, /<a class="link" href="\/chat" data-chat-say="Propose a view of the project api: ">ask pi to propose one<\/a>/);
+  for (const opts of [{ role: "viewer" }, { role: "operator", readOnly: true }]) assert.ok(!(await views(opts)).includes("data-chat-say"));
 });

@@ -61,7 +61,9 @@ function countsOf(ids, answers, notes) {
       project: id,
       answers: own === null ? null : own.length,
       reconfirm: own === null || own.some((a) => a.stale === null) ? null : own.filter((a) => a.stale).length,
-      notes: notes === null ? null : (notes.get(id) ?? []).length,
+      notes: notes === null ? null : notes.get(id)?.notes.length ?? 0,
+      // Proposed notes in a form this release does not read (a later release's): said, never left out of what waits.
+      unreadable: notes === null ? null : notes.get(id)?.unreadable ?? 0,
     };
   });
 }
@@ -195,7 +197,7 @@ export function makeKnowledgeService({ paths, env = {}, fs = nodeFs, now = Date.
         return {
           ...out,
           ...(shown !== null && { answers: shown.sort((a, b) => waits(a) - waits(b) || (b.adopted?.at ?? 0) - (a.adopted?.at ?? 0)) }),
-          ...(notes !== null && { proposals: [...notes.values()].flat().sort((a, b) => b.at - a.at).map((note) => ({ id: note.id, project: note.project, title: note.title, text: note.text, ...(note.repo !== undefined ? { repo: note.repo } : { folder: note.folder }), sources: note.sources.map((s) => ({ ...s })), runId: note.runId, at: note.at, endsAt: note.at + NOTE_KEEP_MS })), room: NOTES_LIMITS.open }),
+          ...(notes !== null && { proposals: [...notes.values()].flatMap((got) => got.notes).sort((a, b) => b.at - a.at).map((note) => ({ id: note.id, project: note.project, title: note.title, text: note.text, ...(note.repo !== undefined ? { repo: note.repo } : { folder: note.folder }), sources: note.sources.map((s) => ({ ...s })), runId: note.runId, at: note.at, endsAt: note.at + NOTE_KEEP_MS })), room: NOTES_LIMITS.open }),
         };
       });
     },

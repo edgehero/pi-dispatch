@@ -104,7 +104,7 @@ export const paidRun = (jobId, project, usd, over = {}) => ({ ...run(1, { jobId,
 export const RUNS_READ = Object.freeze({ files: [], fleet: { runs: [], incomplete: false } });
 
 const NOTE = Object.freeze({ id: "n1a2b3c4d5e6f708", project: "api", title: "Export tests run on a fake exporter", text: "Run the export tests against the fake exporter; the real one needs the staging key.", sources: [{ path: "test/exports/README.md" }], runId: "gh-a90d", at: iso(2 * HOUR) });
-export const KNOWLEDGE = Object.freeze({ counts: [{ project: "api", answers: 14, reconfirm: 2, notes: 2 }], proposals: [NOTE, { ...NOTE, id: "n9a2b3c4d5e6f701", title: "Another", text: "Another note." }] });
+export const KNOWLEDGE = Object.freeze({ counts: [{ project: "api", answers: 14, reconfirm: 2, notes: 2, unreadable: 0 }], proposals: [NOTE, { ...NOTE, id: "n9a2b3c4d5e6f701", title: "Another", text: "Another note." }] });
 
 const kept = (id, over, more) => { const s = spec(id, over); return { id, spec: s, by: { kind: "person", name: "sam" }, at: iso(3 * DAY), digest: projectViewDigest(s), ...more }; };
 export const API_VIEWS = Object.freeze({

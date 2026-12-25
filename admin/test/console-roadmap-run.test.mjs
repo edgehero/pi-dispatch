@@ -21,8 +21,8 @@ test("a roadmap job's run says what its update became: applied with counts, prop
 });
 
 test("the run page says what became of the view a job proposed, in closed words and ids (#1328)", () => {
-  assert.equal(viewProposalText({ project: "web", outcome: "proposed", reason: null, view: "lag" }), "lag, project web: waits for a person to adopt it");
-  assert.equal(viewProposalText({ project: "web", outcome: "unchanged", reason: null, view: "lag" }), "lag, project web: the project has the same one already");
+  assert.equal(viewProposalText({ project: "web", outcome: "proposed", reason: null, view: "lag" }), "lag, project web: proposed for a person to adopt");
+  assert.equal(viewProposalText({ project: "web", outcome: "unchanged", reason: null, view: "lag" }), "lag, project web: the project had the same one already");
   const refused = viewProposalText({ project: "web", outcome: "refused", reason: "view-invalid", field: "filter" });
   assert.match(refused, /^project web: refused \(view-invalid\): The view the job proposed broke a rule of a view.* The field is filter\.$/);
   const base = { jobId: "gh-1", kind: "github", target: "acme/web#1", outcome: "completed", reason: "completed" };

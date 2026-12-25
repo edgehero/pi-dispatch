@@ -27,8 +27,8 @@ test("Knowledge says what was given, held back and did not fit, or why none", ()
 
 test("Proposed notes says how many were kept and why the first other one was not; nothing for a run that could propose none", () => {
   const say = (facts) => notesText(recordedNotes(facts))?.filter(Boolean).join("; ") ?? null;
-  assert.equal(say({ proposed: 2, kept: 1, why: "known" }), "2 proposed, 1 kept for a person; not kept: the project has the same one already, or a person dismissed it");
-  assert.equal(say({ proposed: 3, kept: 0, why: "full" }), "3 proposed, none kept for a person; the first not kept: the project holds as many notes as it can");
+  assert.equal(say({ proposed: 2, kept: 1, why: "known" }), "2 proposed, 1 kept for a person; not kept: the project had the same one already, or a person had dismissed it");
+  assert.equal(say({ proposed: 3, kept: 0, why: "full" }), "3 proposed, none kept for a person; the first not kept: the project held as many notes as it can");
   assert.equal(say({ proposed: 1, kept: 1 }), "1 proposed, 1 kept for a person");
   assert.equal(say({ proposed: 0, kept: 0 }), "none");
   assert.equal(say({ proposed: 0, kept: 0, why: "too-large" }), "none; the file it left was too large");
@@ -42,7 +42,9 @@ test("the ended run's page draws them for an operator with the way to what waits
   for (const page of [operator, viewer]) {
     assert.match(page, /4 standing answers given/);
     assert.match(page, /2 proposed, 1 kept for a person/);
-    assert.match(page, /lag, project web: waits for a person to adopt it/);
+    assert.match(page, /lag, project web: proposed for a person to adopt/);
+    // The record is of the run's end: a person may have settled any of it since, so nothing here says what waits now.
+    assert.ok(!/waits for a person to adopt|Notes that wait/.test(page));
   }
   assert.match(operator, /href="\/projects\/web\/knowledge#p-wk-proposed"/);
   assert.match(operator, /href="\/projects\/web\/views"/);

@@ -70,6 +70,7 @@
       "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeProposed",
       "golden": [
         "panels/project-knowledge.operator",
+        "panels/project-knowledge-newer.operator",
         "panels/project-knowledge-notes-unread.operator"
       ],
       "shows": "Proposed by pi"

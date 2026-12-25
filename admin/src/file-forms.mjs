@@ -143,6 +143,11 @@ const WIDENS = Object.freeze({
   review: (b, a) => (plain(a) && (!plain(b) || grew(b.maxCostUsd ?? null, a.maxCostUsd ?? null) || (b.maxCostUsd !== undefined && a.maxCostUsd === undefined)) ? `Spend: a second agent reviews each head of its pull requests once the checks passed, with the skill ${a.flow}, up to ${a.maxCostUsd === undefined ? "this automation's own cap" : `$${a.maxCostUsd}`} each, on its model, with nobody asking.` : null),
 });
 
+/** What a change needs that widens nothing, by its key: a job of an image without the tool is refused before it starts (issue #1328). */
+const RUN_NEEDS = Object.freeze({
+  proposeViews: (a) => (a === true ? "Its jobs may each propose one view of the project, which shows nothing until a person adopts it. They need a job image that has the tool; an older image refuses its jobs until it is rebuilt" : null),
+});
+
 /** The sentence of a change of `run.<key>`. */
 function changeLine(key, before, after) {
   if (after === undefined) return `run.${key}: ${said(key, before)} removed.`;
@@ -507,7 +512,7 @@ const PLANNERS = {
       row,
       title: `Change run.${key} of ${row}`,
       edit,
-      lines: [changeLine(key, before, after)],
+      lines: [changeLine(key, before, after), RUN_NEEDS[key]?.(after)].filter(Boolean),
       widenings: [widening, starts].filter((line) => line !== null),
       // What each of those may cost, the action adds, behind a paid Confirm (`file-form-actions.mjs`).
       ...(follows && { follows: has }),

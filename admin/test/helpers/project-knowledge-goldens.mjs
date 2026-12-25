@@ -44,7 +44,7 @@ export const KEPT = Object.freeze([
 ]);
 
 /** The console's own service over these files and stores; `down` is a store that does not answer. */
-export function knowledgeSite({ answers = ANSWERS, looks = LOOKS, notes = NOTES, projects = PROJECTS, text = null, down = [], rows = [] } = {}) {
+export function knowledgeSite({ answers = ANSWERS, looks = LOOKS, notes = NOTES, unreadable = 0, projects = PROJECTS, text = null, down = [], rows = [] } = {}) {
   const dir = join(tempDir("project-knowledge-"), "op");
   mkdirSync(dir);
   const paths = { triggersPath: join(dir, "triggers.json"), projectsFile: join(dir, "projects.json"), valkeyUrl: "redis://127.0.0.1:1" };
@@ -54,7 +54,7 @@ export function knowledgeSite({ answers = ANSWERS, looks = LOOKS, notes = NOTES,
   return makeKnowledgeService({
     paths, now: () => PAGES_NOW, redisFn: () => ({ on() {}, disconnect() {} }), readTimeoutMs: 1000, waitMs: 20, pollMs: 5,
     looksFn: () => ({ read: failing("looks", () => { const kept = new Map(); for (const [ref, row] of looks) kept.set(sourceKey(ref), [...(kept.get(sourceKey(ref)) ?? []), row]); return kept; }), ask: async () => "ask0000000000000" }),
-    notesFn: () => ({ open: failing("notes", (id) => notes.filter((n) => n.project === id)), one: async (id, note) => notes.find((n) => n.project === id && n.id === note) ?? null, settle: async () => true }),
+    notesFn: () => ({ open: failing("notes", (id) => ({ notes: notes.filter((n) => n.project === id), unreadable: id === "api" ? unreadable : 0 })), one: async (id, note) => notes.find((n) => n.project === id && n.id === note) ?? null, settle: async () => true }),
     draftsFn: () => ({ readMeta: async () => null, cited: async () => ({}), publicSnapshot: async () => ({ state: "ok", rows, partial: false }) }),
   });
 }
@@ -95,6 +95,8 @@ export const PROJECT_KNOWLEDGE_DRAW = Object.freeze({
   // Each read by itself: the kept looks, the notes, the triggers file, and nothing at all.
   "project-knowledge-looks-unread.operator": draw({ site: { down: ["looks"] } }),
   "project-knowledge-notes-unread.operator": draw({ site: { down: ["notes"] }, settled: null }),
+  // Notes a newer release wrote: counted and said, with none that this one can draw.
+  ...both("project-knowledge-newer", { site: { notes: [], unreadable: 2 } }),
   "project-knowledge-file-unread.operator": draw({ site: { text: "{" } }),
   ...both("project-knowledge-unread", { knowledge: null, settled: null }),
   "project-knowledge-long.operator": draw({ site: LONG, settled: { settled: [KEPT_LONG] } }),

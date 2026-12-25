@@ -37,7 +37,7 @@ import { changesOffered, clockHtml, count, durText, outcomeCell, plural, runLink
 import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
 import { askItemOf, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./overview.mjs";
 import { card, forPersons, withItsCouncil, healthAmount, healthBound, healthTitle, healthUnknownWords, line, membersShort, NEXT_TRY, operatorOf, projectTag, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
-import { knowledgeFormHref, originHtml } from "./project-knowledge.mjs";
+import { knowledgeFormHref, originHtml, PROJECT_KNOWLEDGE_WORDS } from "./project-knowledge.mjs";
 import { goalOf } from "./roadmap-tab.mjs";
 import { roadmapModel } from "./roadmap.mjs";
 import { projectBoard, titleOf } from "./tasks.mjs";
@@ -69,6 +69,7 @@ export const PROJECT_OVERVIEW_WORDS = Object.freeze({
   sealedTitle: "A view pi draws itself",
   sealedTile: "In a sealed frame, from its numbers; it cannot fetch or act. Not built yet: #1329.",
   viewsNew: "New view",
+  viewsAsk: "ask pi to propose one",
   viewsNote: "A view is a board, a table, a matrix or counts of what this project already has.",
   youNone: "Nothing here waits for a person.",
   youUnread: `What waits for a person could not be read, so nothing here says that nothing does. ${NEXT_TRY}`,
@@ -321,7 +322,7 @@ export const overviewViews = (view) => {
   const proposals = Array.isArray(state?.proposals) ? state.proposals : [];
   const asked = proposals.slice(0, VIEWS_SHOWN).map((v) => html`<li>${ui.mark("decide", { you: operatorOf(view) })}<span><b>${viewName(v, view)}</b><small>${shapeOf(v.spec)}, ${madeText(v, view)}${Number.isFinite(Date.parse(v.at ?? "")) ? html`, ${timeHtml(Date.parse(v.at), view.now)}` : null}</small></span>${ui.btn({ href: hrefOf("project-views", { id: idOf(view), proposal: v.key }), kind: ["sm"], label: "Look at it" })}</li>`);
   const more = [kept.length > VIEWS_SHOWN ? plural(kept.length - VIEWS_SHOWN, "more view") : null, proposals.length > VIEWS_SHOWN ? plural(proposals.length - VIEWS_SHOWN, "more proposal") : null].filter((w) => w !== null);
-  const ask = act && readable ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("project-views", { id: idOf(view), form: VIEW_FORM_FIRST })}#p-wv-form`, kind: ["sm"], icon: "plus", label: W.viewsNew })}</div>` : null;
+  const ask = act && readable ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("project-views", { id: idOf(view), form: VIEW_FORM_FIRST })}#p-wv-form`, kind: ["sm"], icon: "plus", label: W.viewsNew })}<span class="tk__note">or <a class="link" href="${hrefOf("chat")}" data-chat-say="${`Propose a view of the project ${idOf(view)}: `}">${W.viewsAsk}</a></span></div>` : null;
   const tile = html`<div class="stts stts--2"><article class="stt">${ui.mark()}<div><b>${W.sealedTitle}</b><p>${W.sealedTile}</p></div></article></div>`;
   return card({ title: W.viewsTitle, body: html`${projectViewsSaid(state)}<ul class="vw">${built}${each}${asked}</ul>${more.length === 0 ? null : line(`And ${listed(more)}.`)}${readable && kept.length + proposals.length === 0 ? line(W.viewsNote) : null}${ask}${tile}` });
 };
@@ -420,7 +421,7 @@ export const overviewKnowledge = (view) => {
   const act = changesOffered(view);
   const answers = k.answers === null ? "How many answers stand is not known." : k.answers === 0 ? null : html`<b>${plural(k.answers, "standing answer")}</b> that jobs and the council read.`;
   const again = k.reconfirm === null ? " Whether one has to be looked at again is not known." : k.reconfirm === 0 ? null : ` ${count(k.reconfirm)} ${k.reconfirm === 1 ? "is" : "are"} held back until ${op ? "you look" : "a person looks"} at ${k.reconfirm === 1 ? "it" : "them"} again.`;
-  const notes = k.notes === null ? line("Whether a note waits is not known.") : null;
+  const notes = k.notes === null ? line("Whether a note waits is not known.") : k.unreadable > 0 ? line(PROJECT_KNOWLEDGE_WORDS.unreadable(k.unreadable)) : null;
   const proposals = op && Array.isArray(k.proposals) ? k.proposals : [];
   const first = proposals[0] ?? null;
   const waiting = k.notes > 0 && first === null ? line(`${plural(k.notes, "note")} pi proposed ${k.notes === 1 ? "waits" : "wait"} for ${youOf(view)}.`) : k.notes > 1 ? line(html`And ${plural(k.notes - 1, "more note")} ${k.notes === 2 ? "waits" : "wait"}. ${link(rules, "Read them")}`) : null;

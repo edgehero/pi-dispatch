@@ -446,8 +446,8 @@ test("facts keep null for what is not known, drop what is no project's id, and n
   assert.deepEqual(Object.keys(healthFacts({ state: "read", projects: { api: {}, "../x": {}, __proto__x: {} } }).projects), ["api"]);
   assert.deepEqual(healthFacts(HEALTH).projects.api.targets.map((t) => t.state), ["off", "met", "met", "unknown"]);
   assert.deepEqual(healthFacts({ unread: "store-unreadable" }), { state: "unread", projects: {} });
-  assert.deepEqual(knowledgeFacts(KNOWLEDGE, { project: "api" }), { state: "read", answers: 14, reconfirm: 2, notes: 2 });
-  assert.deepEqual(knowledgeFacts(null), { state: "unread", answers: null, reconfirm: null, notes: null });
+  assert.deepEqual(knowledgeFacts(KNOWLEDGE, { project: "api" }), { state: "read", answers: 14, reconfirm: 2, notes: 2, unreadable: 0 });
+  assert.deepEqual(knowledgeFacts(null), { state: "unread", answers: null, reconfirm: null, notes: null, unreadable: null });
   assert.equal(councilFacts({ api: null }).api, null);
   const day = Date.UTC(2026, 9, 8, 15);
   assert.deepEqual(councilDayOf([{ endedAt: day, outcomes: ["would-settle"] }, { endedAt: day - 86_400_000, outcomes: ["split"] }, { startedAt: day, outcomes: ["split"] }], day), { councils: 2, settled: 1, split: 1 });

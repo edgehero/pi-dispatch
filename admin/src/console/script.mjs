@@ -929,6 +929,7 @@ export const CONSOLE_SCRIPT = `"use strict";
     });
   }
   try { openLaneInView(); } catch (e) { /* the board stays at its first lane */ }
+  try { openAtToday(document); } catch (e) { /* the timeline stays at its first week */ }
   // A filter bar's GET (the runs page's, the audit log's) carries only the fields in use: each named field that is
   // empty, a list left at "Any" included, is disabled as the form is sent, and a disabled control is not sent, so the
   // address reads /runs?outcome=failed rather than every field of the bar with no value. A tick later, once the browser
@@ -2473,6 +2474,18 @@ ${FIT_JS}
     }
     lanes.scrollLeft += by;
   }
+  // A view's timeline is wider than its panel (issue #1328), and its first weeks are the ones behind: it opens with today in the
+  // middle of its box, where today is out of sight. Once, as the page opens: from there keepPlaces has the reader's own place.
+  function openAtToday(root) {
+    var boxes = typeof root.querySelectorAll === "function" ? root.querySelectorAll("[data-at-today]") : [];
+    for (var i = 0; i < boxes.length; i++) {
+      var line = boxes[i].querySelector(".gt-today");
+      if (!line || typeof line.getBoundingClientRect !== "function") continue;
+      var box = boxes[i].getBoundingClientRect();
+      var at = line.getBoundingClientRect().left - box.left;
+      if (at < 0 || at > box.width - 40) boxes[i].scrollLeft = (boxes[i].scrollLeft || 0) + Math.round(at - box.width / 2);
+    }
+  }
   // What holds the focus inside el, as new markup can find it again: a form's control by its form (formKey), else a
   // link by its href, else a region that scrolls by its name, else what opens a fold or a ? by its name; null when the focus
   // is elsewhere or on el itself.
@@ -3332,7 +3345,7 @@ ${FIT_JS}
     // Issue #1359: an always-on automation's entry as its form (WorkResidentEdit), each moved field whole, an emptied one unset.
     if (structured === "resident-entry") return entryBody(form, out);
     // Issue #1316: one health probe, joined to the machine's others as the one value of PI_HEALTH_PROBES.
-    if (structured === "probe") return { host: out.host, key: out.key, value: (out.rest ? out.rest + "," : "") + (out.name || "").trim() + ":" + (out.path || "").trim() };
+    if (structured === "probe") return { host: out.host, key: out.key, value: (out.rest ? out.rest + "," : "") + (out.name || "").trim() + ":" + (out.path || "").trim(), seen: out.seen || "" };
     // Issue #1310: an automation's own review, its switch and its two boxes as the one value of run.review, or none.
     if (structured === "review") return { index: out.index, pageDigest: out.pageDigest, key: "review", value: out.on === true ? Object.assign({ flow: out.flow }, typeof out.maxCostUsd === "string" && out.maxCostUsd.trim() !== "" ? { maxCostUsd: out.maxCostUsd.trim().replace(/^\\$/, "") } : {}) : null };
     return out;
@@ -4502,7 +4515,7 @@ ${FIT_JS}
     }).then(function (body) {
       if (!body || typeof body.html !== "string") return;
       place.innerHTML = body.html;
-      try { localTimes(place); } catch (e) { /* the times stay UTC */ }
+      try { localTimes(place); openAtToday(place); } catch (e) { /* the times stay UTC, and a timeline at its first week */ }
     }).catch(function () { /* the link stays */ });
   };
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {

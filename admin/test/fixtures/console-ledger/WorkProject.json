@@ -70,7 +70,7 @@
         "panels/project-overview.viewer"
       ],
       "shows": "Views",
-      "reason": "Ask pi to propose one stands where New view does until its form comes with the Views page"
+      "reason": "New view opens its form on the Views page, and beside it the Assistant is asked to propose one"
     },
     {
       "el": "p-wp-you",

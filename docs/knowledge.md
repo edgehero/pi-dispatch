@@ -165,10 +165,11 @@ The resident is told what became of each note, and why.
 | | An operator | A viewer, an agent token |
 |---|---|---|
 | Titles, texts, files, runs, who agreed and when | yes | no |
-| Notes that wait | yes | no |
+| The notes proposed | yes | no |
 | How many answers, how many to agree to again, how many notes, for each project | yes | yes |
 
-What could not be read is said. A count that is not known is never shown as 0.
+What could not be read is said. A count that is not known is never shown as 0. Notes in a form your release does not know, as a newer
+one may write them, are counted and said beside the others.
 
 ## In the triggers file
 

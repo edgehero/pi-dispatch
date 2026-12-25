@@ -6,6 +6,8 @@ import { hrefOf, projectViewsAddressOf } from "../src/console/addresses.mjs";
 import { parsePageQuery, returnPathOf } from "../src/console/pages.mjs";
 import { PROPOSALS_DRAWN, PROJECT_VIEWS_WORDS as W, viewsWanted } from "../src/console/panels/project-views.mjs";
 import { isViewForm, specFromForm, VIEW_FORM_FIELDS, VIEW_FORM_FIRST, viewFormKey, viewFormOf, viewIdFrom } from "../src/console/project-view-form.mjs";
+import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
+import { parseDocument, runConsoleScript } from "./helpers/script-dom.mjs";
 import { VIEW_SPECS } from "./helpers/project-view-goldens.mjs";
 import { BROKEN, drawViews, MANY_VIEWS, PROPOSAL, VIEWS } from "./helpers/project-views-page-goldens.mjs";
 
@@ -190,4 +192,30 @@ test("a title is text: escaped where it is drawn and where it is edited", async 
   const views = { ...VIEWS, views: [{ ...v, spec: { ...v.spec, title: evil } }] };
   for (const query of ["", "&view=task-table&form=work.table"]) assert.ok(!(await page({ views, query })).html.includes("<img"), query);
   assert.ok(VIEW_SPECS.work.length > 0);
+});
+
+/** `run` with a layout: a timeline's box 716 px wide at 100, today's line `line` px into its drawing, less what the box is scrolled. */
+async function laidOut(line, run) {
+  const proto = Object.getPrototypeOf(parseDocument("<!doctype html><html><body><p></p></body></html>").querySelector("p"));
+  proto.getBoundingClientRect = function () {
+    const box = this.hasAttribute("data-at-today") ? this : this.closest("[data-at-today]");
+    return this === box ? { left: 100, right: 816, width: 716 } : { left: 100 + line - (box?.scrollLeft ?? 0) };
+  };
+  try { return await run(); } finally { delete proto.getBoundingClientRect; }
+}
+
+test("a timeline opens with today in sight, on the page and in the Assistant's answer, and stays where it is when today already is", async () => {
+  const { html } = await page({ query: "&view=task-time" });
+  const drawnAt = Number(/<line class="gt-today" x1="([0-9.]+)"/.exec(html)[1]);
+  assert.match(html, /<div class="gt-wrap" role="region" data-at-today tabindex="0" aria-label="[^"]+"/, "a named region, whose place an update of the page keeps");
+  const box = (w) => w.document.querySelector("[data-at-today]");
+  for (const [line, left] of [[drawnAt, drawnAt > 676 ? Math.round(drawnAt - 358) : 0], [800, 442], [400, 0]]) {
+    await laidOut(line, () => assert.equal(box(runConsoleScript(CONSOLE_SCRIPT, html, { url: "/projects/web/views?view=task-time" })).scrollLeft ?? 0, left, `today at ${line}`));
+  }
+  await laidOut(800, async () => {
+    const w = runConsoleScript(CONSOLE_SCRIPT, '<!doctype html><html><body><main><div class="as-card" data-chat-view="t" data-chat-view-of="web"></div></main></body></html>', { url: "/chat" });
+    w.window.piDispatchProposedView(w.document.querySelector("[data-chat-view]"));
+    await w.fetch.open("/api/chat/view?project=web&view=t").answer(200, { html: panel(html, "p-wv-timeline") });
+    assert.equal(box(w).scrollLeft, 442);
+  });
 });
