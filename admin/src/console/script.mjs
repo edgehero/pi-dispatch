@@ -2213,6 +2213,7 @@ ${FIT_JS}
           slotTicket = ticket;
           if (beside && b.atOnce === true) unsaidBy();
           startCountdown();
+          if (pageCareful) { pageReset(true); pageWait(); }
         }
         return;
       }
@@ -4607,7 +4608,11 @@ ${FIT_JS}
   }
   function pagesAway() {
     var frames = pageFrames(document);
-    for (var i = 0; i < frames.length; i++) if (!slot.contains(frames[i])) pageAway(frames[i], "This page is put away while a Confirm is open.");
+    for (var i = 0; i < frames.length; i++) if (!slot.contains(frames[i])) {
+      pageAway(frames[i], "This page is put away while a Confirm is open.");
+      // Whoever opened this bar: a page may have scrolled the button that did under a press meant for itself.
+      pageCareful = true;
+    }
   }
   function pagesBack() {
     var frames = pageFrames(document);
@@ -4637,6 +4642,8 @@ ${FIT_JS}
     pageWaiting = true;
   }
   var pageWaiting = false;
+  /** Someone still pressing or typing as the page asked them to: the second begins again with each. */
+  function pageAgain(ready) { if (pageCareful && (pageWaiting || ready === true) && pageOpenBar(slotGen)) pageWait(); }
   function pageNote(text) {
     var line = inSlot("[data-page-said]");
     var act = inSlot(".confirm__act");
@@ -4660,7 +4667,7 @@ ${FIT_JS}
       pageNote("The page is put away, so nothing you see here is its own. Press Confirm again to go on.");
       return true;
     }
-    // A key's press has no count: the page cannot have asked for it, since its own keys went with it.
+    // A key's press has no count. It went to Confirm by Tab, which passes a Confirm that is shut, and typing on keeps it shut (below).
     if (!pageCareful || !(e && e.detail > 0)) return false;
     if (pageKind === "touch") {
       if (pageTapped) return false;
@@ -4682,8 +4689,11 @@ ${FIT_JS}
     }, true);
     document.addEventListener("pointerdown", function (e) {
       pageKind = e.pointerType || "";
-      // Someone still pressing as the page asked them to: the second begins again with each press.
-      if (pageCareful && pageWaiting && pageOpenBar(slotGen)) pageWait();
+      pageAgain();
+    }, true);
+    document.addEventListener("keydown", function (e) {
+      // Typing goes on in the bar as it did in the page. Once Confirm is ready only a key that is no way to a button shuts it again.
+      pageAgain(!/^(?:Tab|Shift|Enter| |Escape|Control|Alt|Meta|Arrow.*|Page.*|Home|End)$/.test(String(e.key)));
     }, true);
   }
   function askAction(frame, action, body, again) {
@@ -4709,7 +4719,7 @@ ${FIT_JS}
         if (r.ok && b.unchanged !== true && typeof b.ticket === "string") {
           slotTicket = b.ticket;
           startCountdown();
-          pageReset(!chatCard);
+          pageReset(!chatCard || pageCareful);
           pageWait();
         }
         return;
@@ -4752,9 +4762,11 @@ ${FIT_JS}
       var view = frame.hasAttribute("data-view-frame");
       if (shape === null || (shape.height !== undefined && !view)) return askDrop();
       if (shape.height !== undefined) return viewHeight(frame, shape.height);
+      // One that is put away is not on the screen: nobody pressed anything in it.
+      if (frame.awaySaid) return askDrop();
       if (!frame.getAttribute("data-asked-by")) return askDrop();
-      // A custom view stands on a project's own page, where nobody chose to open it: it goes somewhere, and asks, only just after a press.
-      if (view && typeof navigator !== "undefined" && navigator && navigator.userActivation && navigator.userActivation.isActive !== true) return askDrop();
+      // A custom view stands on a project's own page, where nobody chose to open it: it goes somewhere, and asks, only just after a press in it, which gave it the focus.
+      if (view && (document.activeElement !== frame || (typeof navigator !== "undefined" && navigator && navigator.userActivation && navigator.userActivation.isActive !== true))) return askDrop();
       if (shape.open) return location.assign(shape.open);
       askAction(frame, shape.action, shape.body);
     });

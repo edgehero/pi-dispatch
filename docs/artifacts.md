@@ -100,8 +100,9 @@ checks, its five-minute ticket and its role rules, and a person confirms it; one
 **A page and a Confirm are never on the screen together.** A browser lets a page scroll the console around it and tells
 the console nothing of the pointer above it, so a page could try to bring Confirm under a press it asked for. While any
 preview is open, every page an agent drew is put away; it comes back, as it was, when the preview closes. Confirm is ready
-a second after the preview arrives, and each press before that begins the second again. After a page's own ask a press
-counts once the pointer moved, and a finger taps Confirm twice. The preview of Adopt has to show you the page: there the
+a second after the preview arrives, and each press or key before that begins the second again. A press counts once the
+pointer moved, and a finger taps Confirm twice. This holds for every preview on a screen where such a page stood. What a
+page says while it is put away is dropped, and a custom view's `open` and `action` count only after a press in that page. The preview of Adopt has to show you the page: there the
 first Confirm puts the page away, and the next one adopts it.
 
  A page cannot load another kept file into its own frame: the console refuses a frame load

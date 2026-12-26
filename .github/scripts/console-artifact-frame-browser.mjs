@@ -23,8 +23,8 @@
  * Then its buttons (#1192): the console's real `/runs/kept` page (the operator's, drawn by the page table) and its real
  * script, around a page whose own script posts two messages of no shape the console takes, then an action, then, two
  * seconds later, an open. It fails unless the strip counts the two, the action's preview is asked for with the page's
- * header and drawn in the slot with Confirm disabled, Confirm is ready a second later, and the open moves the top page to
- * the console's own route; so the frame is known by `source` and a page's message is a plain object in a real browser,
+ * header and drawn in the slot with Confirm disabled, Confirm is ready a second later, and the open, once Cancel brought
+ * the page back, moves the top page to the console's own route; so the frame is known by `source` and a page's message is a plain object in a real browser,
  * where the fake DOM of the unit tests can only assume both. And a page that loads another kept file into its own frame
  * is refused: the browser marks that load `cross-site`, the page's origin being opaque.
  * Then a page that wants the second press (#1329): its one button fills it, asks at the first press and from then on scrolls the
@@ -87,7 +87,7 @@ const BUTTONS_PAGE = [
 	'parent.postMessage("queue a fix", "*");',
 	'parent.postMessage({ open: "page", id: "audit" }, "*");',
 	'parent.postMessage({ action: "setting-set", body: { key: "maxTurns", value: "40" } }, "*");',
-	'setTimeout(() => parent.postMessage({ open: "page", id: "runs" }, "*"), 4000);',
+	'setInterval(() => parent.postMessage({ open: "page", id: "runs" }, "*"), 4000);',
 	"</script></body></html>",
 ].join("");
 /** A page that wants a second press where Confirm will stand: one button as big as itself, which asks, then scrolls the console about. */
@@ -270,6 +270,7 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 		const drawnAt = Date.now();
 		await until(async () => (await confirmState()) === "armed", 3000, "Confirm is armed");
 		assert.ok(Date.now() - drawnAt >= 800, `armed about a second after the bar, not at once (${Date.now() - drawnAt} ms)`);
+		await evaluate("document.querySelector('#confirm-slot [data-cancel]').click()");
 		await until(async () => consoleServer.requests.includes("/runs"), 8000, "the open moves the top page to /runs");
 
 		// A page that wants the second press.

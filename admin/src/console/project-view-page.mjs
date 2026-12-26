@@ -57,7 +57,7 @@ export async function drawProjectViewPreview(deps, project, entry, { pages, ms =
       clearTimeout(timer);
     }
   };
-  const snapshot = await ask(() => deps.fleet.snapshot({ waiting: true, work: "cards" }));
+  const snapshot = await ask(() => deps.fleet.snapshot({ waiting: true, work: "cards", workQuick: true }));
   if (snapshot === null) return null;
   const { viewReads } = await loadProjectViews({ ...deps, projectViews: null }, { project, who: { role: "operator" }, now, snapshot, wanted: () => [entry.spec], ask });
   const view = { role: "operator", now, query: { id: project }, pages, readOnly: false, env: {}, data: { snapshot, viewReads, now, artifactSettings: deps.artifactSettings?.() ?? null } };

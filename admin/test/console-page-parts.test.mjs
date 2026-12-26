@@ -422,7 +422,7 @@ test("over every golden: no row of a list shows three chips, no card's line is l
 /**
  * The lists where something can wait for a person, each by its panel: every row starts with the slot, also where it is empty. Not
  * among them, as their cards draw them: what waits in line on Fleet and on Models and a machine's jobs, whose rows hold a mark where a person is
- * needed and otherwise, in that same place, the icon of what the job waits for. The next test holds those.
+ * needed and otherwise, in that same place, the icon of what the job waits for. The next test holds Fleet's.
  */
 const SLOT_LISTS = Object.freeze({
   tr: ["p-wo-list", "p-wk-answers", "p-wrq-needs", "p-wn-next", "p-wj-failed", "p-wsk-list", "p-wha-checks", "p-wb-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-findings", "p-wwl-rules", "p-wwl-sources", "p-wwl-workflows", "p-wah-runs"],

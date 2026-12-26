@@ -179,8 +179,8 @@ addEventListener("message", (event) => {
 - `state` is `read`, or says that the source could not be read in part or at all. `total` is how many rows there are. Past 256 KiB the last
   rows are left out and `cut` is true.
 
-**What the page may do.** It may post `{"height": 640}`, whole pixels from 80 to 2,000, to say how tall its frame is; while a preview is open the frame keeps the height it
-has. It may post the
+**What the page may do.** It may post `{"height": 640}`, whole pixels from 80 to 2,000, to say how tall its frame is; while a preview is open the page is put away, and
+comes back as tall as it was. It may post the
 [messages of a kept page](artifacts.md) to go to a run or to ask for an action, right after you press something in it. The console draws that
 action's own preview above the frame and names the view that asked. Only you confirm it. The page reads nothing else of the console,
 and loads, sends and opens nothing by address.

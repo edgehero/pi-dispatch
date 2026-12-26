@@ -7279,7 +7279,7 @@ export function createFleetReader(
     waitingCache = null;
     lanesQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
   };
-  const waitingOf = async (queues, projects, triggers, fresh = false, view = fleetView()) => {
+  const waitingOf = async (queues, projects, triggers, fresh = false, view = fleetView(), quick = false) => {
     const registry = [...new Set(queues.map((q) => q?.name).filter((n) => typeof n === "string"))];
     const discovery = await existingQueueNames();
     const found = discovery.names;
@@ -7288,7 +7288,7 @@ export function createFleetReader(
     const at = nowFn();
     const key = names.join("\n");
     const withShort = async (read) => { const got = withGoneHosts(await read, view); return short ? { ...got, queuesShort: true } : got; };
-    if (!fresh && waitingCache && waitingCache.key === key && at >= waitingCache.at && at - waitingCache.at < WAITING_TTL_MS) return withShort(waitingCache.got);
+    if (!fresh && waitingCache && waitingCache.key === key && at >= waitingCache.at && at - waitingCache.at < (quick ? QUESTION_READ_AFTER_WRITE_MS : WAITING_TTL_MS)) return withShort(waitingCache.got);
     const entry = { at, key, got: null };
     const list = names.map((name) => pool.get(name) ?? { name });
     entry.got = readWaiting(redis, { queues: list, now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS, projects, triggers }).catch(() => ({ unreachable: true }));
@@ -7706,7 +7706,7 @@ export function createFleetReader(
       const decisionsRead = goalDecisionsOf(projectsView);
       // Issue #737: the waiting jobs, started now beside the queue reads and awaited at the end (cached, so at most one
       // read per WAITING_TTL_MS). Null when this call did not ask for them.
-      const waitingRead = waiting === true ? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, opts?.freshWaiting === true, registry) : null;
+      const waitingRead = waiting === true ? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, opts?.freshWaiting === true, registry, opts?.workQuick === true) : null;
       // A queue whose paused state or counts Valkey answers with an error (its meta key holding a string, say) is that
       // one queue not read, named in `queueErrors` with the reply's code, never a snapshot that fails for the whole
       // fleet. On a switch preview's read since issue #1053, where the one-queue preview had refused every queue for it;
@@ -8026,7 +8026,7 @@ export function createFleetReader(
       // kept WORK_LANES_KEEP_MS so a live page's ticks do not list the queues each time.
       // Issue #1357: each lane's cards only for the board's call (`work: "cards"`), off the same kept read: `/api/state`, Home
       // and the agents' tools get the block they always did.
-      const waitingNow = () => waitingRead ?? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, false, registry);
+      const waitingNow = () => waitingRead ?? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, false, registry, opts?.workQuick === true);
       const lanesRead = opts?.work === true || opts?.work === "cards" ? await workLanesOf(active, fold.parked, queues, nowMs, waitingNow, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable), questions: Array.isArray(fold.residentAsks) ? fold.residentAsks : [] }, opts?.workQuick === true) : null;
       const workBlock = lanesRead === null || opts?.work === "cards" ? lanesRead : (({ cards: _cards, ...block }) => block)(lanesRead);
       const goalDecisions = await decisionsRead;

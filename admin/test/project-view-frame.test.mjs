@@ -29,6 +29,8 @@ function boot(options, { navigator = {} } = {}) {
   const got = [];
   frame.contentWindow = { postMessage: (data, to) => got.push({ data, to }) };
   const strip = w.document.querySelector("[data-artifact-dropped]");
+  // A press in the page gives its frame the focus.
+  frame.focus();
   return {
     w, frame, got, strip,
     load: () => frame.dispatchEvent(new Event("load", { bubbles: false })),
@@ -157,6 +159,45 @@ test("an adoption's preview shows its page, and the first Confirm only puts it a
   press();
   assert.equal(sent(), 0, "the pointer went nowhere since");
   on(w.document, "pointermove", { screenX: 90, screenY: 90 }); on(w.document, "pointermove", { screenX: 90, screenY: 120 });
+  press();
+  assert.equal(sent(), 1);
+});
+
+test("a page's asks and opens count only while a press in it gave it the focus, and never while it is put away", () => {
+  const { w, frame, say, strip } = boot();
+  const button = w.document.createElement("button");
+  frame.after(button);
+  button.focus();
+  say({ open: "page", id: "runs" }); say({ action: "rerun", body: { jobId: "gh-1" } });
+  assert.deepEqual([w.location.assigned, w.fetch.calls.length], [[], 0], "a press on the console is none in the page");
+  frame.focus();
+  say({ action: "rerun", body: { jobId: "gh-1" } });
+  assert.equal(w.fetch.calls.length, 1);
+  frame.focus();
+  say({ open: "page", id: "runs" }); say({ action: "rerun", body: { jobId: "gh-2" } });
+  assert.deepEqual([w.location.assigned, w.fetch.calls.length], [[], 1], "it is put away");
+  assert.match(strip.textContent, /^4 messages/);
+});
+
+test("a preview the person opened beside a page is as careful: a press where the pointer already stood sends nothing", async () => {
+  const { w } = boot();
+  const slot = w.document.getElementById(CONFIRM_SLOT_ID);
+  const form = w.document.createElement("form");
+  form.setAttribute("data-action", "project-view-dismiss");
+  const button = w.document.createElement("button");
+  button.setAttribute("type", "submit");
+  form.append(button);
+  w.document.querySelector("section[data-panel]").append(form);
+  button.click();
+  await w.fetch.open("/api/act/project-view-dismiss/preview").answer(200, { ticket: "tk-1", action: "project-view-dismiss", html: String(previewBarHtml({ title: "Dismiss", expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Dismiss" })) });
+  const confirm = slot.querySelector("[data-confirm]");
+  const sent = () => w.fetch.calls.filter((c) => /confirm$/.test(c.url)).length;
+  const press = () => { if (!confirm.disabled) confirm.dispatchEvent(Object.assign(new Event("click", { bubbles: true }), { detail: 1 })); };
+  assert.equal(confirm.disabled, true);
+  w.tick(1000);
+  press();
+  assert.equal(sent(), 0);
+  for (const screenY of [10, 40]) w.document.dispatchEvent(Object.assign(new Event("pointermove"), { screenX: 5, screenY }));
   press();
   assert.equal(sent(), 1);
 });

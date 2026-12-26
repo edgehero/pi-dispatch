@@ -170,6 +170,20 @@ test("someone who keeps pressing as the page asked them to never comes to a Conf
   assert.equal(confirm.disabled, false);
 });
 
+test("someone who types on after the page put itself aside never comes to a Confirm by Tab and Enter; once it is ready Tab and Enter work (#1329)", async () => {
+  const { w, confirm } = await asked();
+  const key = (k) => w.document.dispatchEvent(Object.assign(new Event("keydown"), { key: k }));
+  for (const k of "Robert Smith") { w.tick(150); key(k); }
+  w.tick(999); key("Tab");
+  assert.equal(confirm.disabled, true, "Tab passes it, and begins the second again");
+  w.tick(1000);
+  assert.equal(confirm.disabled, false);
+  key("Tab"); key("Enter");
+  assert.equal(confirm.disabled, false);
+  key("s");
+  assert.equal(confirm.disabled, true, "typing on, slowly");
+});
+
 test("a finger, which nobody sees travel, taps Confirm twice; a key's press needs neither (#1329)", async () => {
   const finger = await asked();
   finger.w.tick(1000);

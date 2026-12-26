@@ -7196,9 +7196,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   TOGETHER, since a browser lets such a page scroll the console around it and says nothing to the console of a pointer above
   it. While the slot is open, whoever opened it, every such page shall have no box (its room kept), and get it back unloaded
   as the slot closes. Where the slot itself shows one (an adoption's preview), the first Confirm shall send nothing and put
-  it away. After a page's ask, or once one was put away in the slot, a press on Confirm shall count only from a mouse the
-  console saw travel since (8 px on the screen), from a finger's second tap, or from a key, and each press before the second
-  is over shall begin it again. REJECTED: watching the bar for moves and the pointer for `:hover` (2026-12-26): both were beaten in Chromium.
+  it away. In every bar a page was put away for, a press on Confirm shall count only from a mouse the console saw travel since
+  (8 px on the screen), from a finger's second tap, or from a key, and each press and key before the second is over shall begin
+  it again; typing on shall shut a Confirm that is ready. A page that is put away shall be heard no more, and a custom view's `open` and `action`
+  only while its frame has the focus. REJECTED: watching the bar for moves and the pointer for `:hover` (2026-12-26): both were beaten in Chromium.
   Try again and Preview again shall ask as the page did, and one ask shall be open at a time.
   The frame's route shall refuse a load the framed page started itself (`Sec-Fetch-Site: cross-site`), so a page cannot
   put another kept file in its place and have its asks named as the first's. A viewer, or an operator on a read-only console,
