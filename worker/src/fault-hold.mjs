@@ -258,7 +258,8 @@ export function makeFaultHold({
 				continue;
 			}
 			if (ended) {
-				await job.updateData({ ...Object.fromEntries(Object.entries(job.data).filter(([key]) => !WAITED.includes(key))), faultAgain: { id: fault.id, began: one.began === true, at: one.at } });
+				for (const key of WAITED) delete job.data[key];
+				await job.updateData({ ...job.data, faultAgain: { id: fault.id, began: one.began === true, at: one.at } });
 				await beforeRetry(job);
 				// Refused where another pass was first: the next look finds it in line.
 				if (!(await job.retry(state).then(() => true, () => false))) { again = true; continue; }

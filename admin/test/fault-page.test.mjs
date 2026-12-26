@@ -132,7 +132,7 @@ test("what changed just before: the writes that landed between the last good run
 const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("fault-page.test REQUIRES VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS=1");
 test("the console's own reader over a real Valkey: none is no field, one is read, tried now and let go once, and a value it cannot read is unread", { skip: url ? false : "needs VALKEY_TEST_URL", timeout: 60_000 }, async (t) => {
-  const at = Object.assign(new URL(url), { pathname: "/5" }).href;
+  const at = Object.assign(new URL(url), { pathname: "/1" }).href;
   const redis = makeRedisClient(at, {});
   const reader = createFleetReader({ valkeyUrl: at, logsDir: tempDir("pd-1580-") });
   t.after(async () => { await redis.del(FAULTS_KEY); redis.disconnect(); await reader.dispose(); });
