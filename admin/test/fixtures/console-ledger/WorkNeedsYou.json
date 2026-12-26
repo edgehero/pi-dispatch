@@ -1,7 +1,7 @@
 {
   "card": "WorkNeedsYou",
   "pr": 1356,
-  "words": "8c79b0fa8bcae6eb4dc51d91ff0cae56047cf04bc282de731adfa8693afc353d",
+  "words": "2f5cd185672bd5adc8cafcd3ee185985dccda17189d7efe5a1cb2d364ee3d780",
   "elements": [
     {"el":"p-wny-item","kind":"panel","status":"illustrative","reason":"the card's demo of one item part by part; the console draws each item in Home's Needs you (`needs-you.mjs` `needItemHtml`), the parts below"},
     {"el":"p-wny-three","kind":"panel","status":"illustrative","reason":"the card's table of which kind is which of the three; the element below names the console's rule"},
@@ -50,6 +50,8 @@
     {"el":"The report's preview, and the order's","kind":"state","status":"new","panel":"p-wt-ask","source":"admin/src/console/actions.mjs#actionNamed","golden":["panels/task-todo-report-preview.operator"],"shows":["pi-dispatch cannot check it: pi goes on with your word.","Report it for up to $1.00"]},
     {"el":"Report Done, Ordered or Can't do this on the fleet chat's card","kind":"state","status":"new","source":"admin/src/console/chat-parts.mjs#CHAT_TODO_SAYS","golden":["panels/chat-answer.operator"],"shows":["Report docs#93","Ordered, not in yet","Asks again on Sat 10 Oct 2026"],"reason":"the card an answer has (#1292): the fleet chat writes down what the person told it, and they confirm it in their own session"},
     {"el":"docs#93, web#534 and billing#268's To dos","kind":"sample","status":"new","panel":"p-wrq-needs","source":"admin/src/console/todo-part.mjs#todoListText","golden":["panels/needs-todo.operator"],"shows":["docs#93","web#534","billing#268","To do: 0 of 3 steps done, needed by Tue 13 Oct"]},
+    {"el":"On a task on a folder (#1474): the battery on ops-16, posted nowhere, with what pi changed so far","kind":"state","status":"new","panel":"p-wt-ask","source":"admin/src/console/folder-question-part.mjs#FOLDER_ASK_WORDS","golden":["panels/task-folder-todo.operator"],"shows":["ops-15","It is posted nowhere: report it here.","What pi did so far"],"reason":"the goldens' task is ops-15, the one every state of a folder's task is drawn on"},
+    {"el":"A photo in the report (#1475)","kind":"state","status":"new","panel":"p-wt-ask","source":"admin/src/console/todo-part.mjs#todoWays","golden":["panels/task-folder-todo.operator"],"shows":["The label on the new batteries","type=\"file\"","JPEG, PNG or WebP, at most 2 MB.","Take it off"],"reason":"what a refused file says is worker/src/todo-photo.mjs's own sentence, and folder-question.integration.test.mjs's"},
     {"el":"inbox-desk's To do","kind":"sample","status":"illustrative","reason":"#1462: an always-on automation cannot ask for a To do yet, and its worker says so where its page tries"},
     {"el":"api#131, web#415, the December story's titles, times and amounts","kind":"sample","status":"illustrative","reason":"sample data"},
     {"el":"An answer's preview on a plan: the act alone on its button, the plan's window and its list-price allowance in its line","kind":"readme","status":"illustrative","reason":"#1457"}
