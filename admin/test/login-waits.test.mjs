@@ -47,7 +47,7 @@ const STARTS = [
   ["a refused key", { closed: "key-refused" }, {}, "key-refused", /provider refused the included credit's key/],
   ["models of two providers", {}, { routes: [...CLAUDE, { provider: "openai" }] }, "other-provider", /may call a model of another provider/],
   ["a model with no price", {}, { priced: false }, "no-price", /has no price on the login's machine/],
-  ["an always-on session", {}, { job: { ...JOB, resident: true } }, "not-for-this-work", /never spends a plan's included credit/],
+  ["an always-on session", {}, { job: { ...JOB, kind: "resident" } }, "not-for-this-work", /never spends a plan's included credit/],
 ];
 
 test("each reason the worker gives for a credit that did not help is what every page says, from the worker's own verdict on the published count", () => {
