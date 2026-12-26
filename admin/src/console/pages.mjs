@@ -1730,7 +1730,7 @@ export const PAGE_READS = Object.freeze({
   // Issue #1308: the snapshot for the projects' colours and the machines the setting's form may name.
   outcomes: ["snapshot", "outcomes"],
   "zero-touch": ["parkedCount"],
-  overview: ["snapshot", "waiting", "workCards", "workTitles", "activeHolds", "weekSpend", "pins", "roadmapNow", "roadmapWaiting", "goalDecisions", "parkedChecks", "questionChoices", "requestTexts"],
+  overview: ["snapshot", "waiting", "workCards", "workTitles", "activeHolds", "weekSpend", "pins", "roadmapNow", "roadmapWaiting", "goalDecisions", "parkedChecks", "questionChoices", "requestTexts", "questionGroups"],
   system: ["snapshot", "waiting"],
   timeline: ["snapshot", "waiting"],
   runs: ["runsPage", "subscriptions", "runsWindow", "projectColours", "questionGroups", "outcomes", "parkedCount"],
@@ -2420,7 +2420,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const projectColoursRead = () => {
     try { data.projects = typeof deps.projects === "function" ? { projects: (deps.projects()?.projects ?? []).map((p) => ({ id: p?.id })) } : null; } catch { data.projects = null; }
   };
-  // Issue #1360: Zero touch's question groups beside the runs, over 7 days: an operator's own load alone, as that page's are.
+  // Issue #1360: Zero touch's question groups beside the runs, and what Home suggests of them (#1314), over 7 days: an operator's own load alone, as that page's are.
   // It folds two weeks of history, so a live tick keeps the panel the page was opened with (`asksKept`).
   const questionGroupsRead = async () => {
     if (!reads.includes("questionGroups")) return;
@@ -4343,7 +4343,7 @@ function panelFragments(name, ctx) {
   const newer = name === "run" && fromNewerRelease(ctx?.data?.run?.record);
   const ended = name === "run" && runEnded(view);
   const hidden = (id) => name === "run" && ((ended && RUN_ENDED_AWAY.includes(id)) || (id === "p-chat" && chatSaidByState(view)) || (view.role !== "operator" && !RUN_VIEWER_PANELS.includes(id)) || (newer && !RUN_NEWER_PANELS.includes(id)));
-  const kept = (id) => (name === "host" && ctx?.data?.live === true && id === "p-who-week") || (name === "run" && ctx?.data?.artifactsKept === true && id === "p-artifacts") || (name === "resident" && ctx?.data?.residentPagesKept === true && id === "p-wrs2-pages") || (name === "resident-history" && ctx?.data?.residentLogHeld === true && id === "p-wrs2-log") || (name === "runs" && ctx?.data?.asksKept === true && id === "p-wrs-asks") || (name === "runs" && ctx?.data?.deliveredKept === true && id === "p-wrs-delivered");
+  const kept = (id) => (name === "host" && ctx?.data?.live === true && id === "p-who-week") || (name === "run" && ctx?.data?.artifactsKept === true && id === "p-artifacts") || (name === "resident" && ctx?.data?.residentPagesKept === true && id === "p-wrs2-pages") || (name === "resident-history" && ctx?.data?.residentLogHeld === true && id === "p-wrs2-log") || (ctx?.data?.asksKept === true && (id === "p-wrs-asks" || id === "p-wh-suggest")) || (name === "runs" && ctx?.data?.deliveredKept === true && id === "p-wrs-delivered");
   return PAGE_PANELS[name].filter(([id]) => !kept(id)).map(([id, render]) => ({ id, fragment: hidden(id) ? html`` : render(view) }));
 }
 

@@ -71,6 +71,7 @@ import { FIX_STAGE_IN_PART, FIX_STAGE_UNCONFIRMED, SETTLE_IN_PART, SETTLE_NOTHIN
 import { zeroTouchLog } from "../src/console/cli.mjs";
 import { UNDO_ALREADY_WRITTEN } from "../src/zero-touch-actions.mjs";
 import { makeAnswererService } from "../src/answerer-data.mjs";
+import { fixDraftJobId, makeFixDrafts } from "@edgehero/pi-dispatch/fix-draft";
 import { makeQuestionGroupStore } from "@edgehero/pi-dispatch/question-groups";
 import { makeTouchStore } from "@edgehero/pi-dispatch/touch-state";
 import { makeTouchOutbox } from "@edgehero/pi-dispatch/touch-outbox";
@@ -457,7 +458,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
     "trigger-run-set": "trigger-run-set", "trigger-arm": "trigger-arm", "watch-rule-set": "watch-rule-set", "watch-source-set": "watch-source-set", "answer-rule-set": "answer-rule-set", "envelope-rebase": "envelope-rebase", "watch-set": "watch-set", "dispatcher-set": "dispatcher-set", "health-set": "health-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
-    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-goal": "project-edit",
+    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-fix-drafts": "project-edit", "project-goal": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
     "task-end": "task-end", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     // Issue #1568: a person lets pi ask again what stands settled on a task.
@@ -548,11 +549,12 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "priorities-set": "priorities-set",
     "allocation-revert": "allocation-revert",
     "zero-touch-group": "zero-touch-group", "zero-touch-name": "zero-touch-name", "zero-touch-instruction": "zero-touch-instruction", "zero-touch-undo": "zero-touch-undo", "zero-touch-settle": "zero-touch-settle",
+    "zero-touch-draft": "zero-touch-draft", "zero-touch-draft-stop": "zero-touch-draft-stop", "zero-touch-settings": "zero-touch-settings",
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-draft", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "fleet-upgrade-rerun", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -605,7 +607,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-fix-drafts": ["project", "on"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "fault-try": ["fault"], "fault-go-on": ["fault"],
@@ -623,7 +625,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "limit-add": ["limit"], "limit-edit": ["index", "limit"], "limit-delete": ["index"],
     "project-add": ["id", "name", "members"], "project-edit": ["id", "name", "members"], "project-delete": ["id"],
     "envelope-set": ["envelope"], "priorities-set": ["projects", "validDays"], "allocation-revert": ["index"],
-    "zero-touch-group": ["runId"], "zero-touch-name": ["groupId", "name"], "zero-touch-instruction": ["runId", "groupId", "index", "sentence"], "zero-touch-undo": ["fixId"], "zero-touch-settle": [],
+    "zero-touch-group": ["runId"], "zero-touch-name": ["groupId", "name"], "zero-touch-instruction": ["runId", "groupId", "index", "sentence", "draft"], "zero-touch-undo": ["fixId", "days"], "zero-touch-settle": [],
+    "zero-touch-draft": ["groupId", "again"], "zero-touch-draft-stop": ["draft"], "zero-touch-settings": ["capture", "model", "maxCostUsd", "confidence", "secrets", "secretsProfile", "drafts", "draftModel", "draftMaxCostUsd"],
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
@@ -653,7 +656,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1422: a machine's disk cleaned, its images shown, and the ticks on them.
   // Issue #1361: a spend counter that was lost, and what doctor asks about models.
   // Issue #1580: one fault tried now, and its jobs let go on.
-  assert.equal(ACTIONS.length, 259 + SETUP_ACTION_NAMES.length);
+  // Issue #1314: a drafted fix and its stop, what is kept and drafted from, and a project's opt-out, a person's.
+  assert.equal(ACTIONS.length, 263 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -760,6 +764,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["trigger-follow-up", { plan: { row: "trigger row 2", title: "Turn follow-ups on for trigger row 2", undo: "Back to shadow", inverse: { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, done: "Follow-ups are on for trigger row 2", each: { micros: 2_000_000, from: "automation" }, followUp: { raises: true, before: { said: { mode: "shadow" } }, after: { said: { mode: "on" } } } } }, twice("Back to shadow"), { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, "Turn on for up to $2.00 each", "Follow-ups are on for trigger row 2"],
     ["project-goal", { plan: { project: "web", before: null, after: { name: "Launch", date: "2027-01-15" } } }, twice("Clear web's goal again"), { action: "project-goal", body: { project: "web", clear: true } }, "Set the goal", "Set web's goal"],
     ["project-goal", { plan: { project: "web", before: { name: "Launch", date: "2027-01-15" }, after: null } }, twice("Set web's goal back to what it was"), { action: "project-goal", body: { project: "web", name: "Launch", date: "2027-01-15" } }, "Clear the goal", "web has no goal now"],
+    ["project-fix-drafts", { plan: { project: "web", on: false } }, twice("Turn drafted fixes on again for web"), { action: "project-fix-drafts", body: { project: "web", on: true } }, "Turn drafted fixes off", "Drafted fixes are off for web"],
     ["project-follow-ups", { plan: { project: "web", on: false } }, twice("Turn follow-ups on again for web"), { action: "project-follow-ups", body: { project: "web", on: true } }, "Turn follow-ups off", "Follow-ups are off for web"],
     ["task-end", { plan: { ref: "web#538", choice: "last", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following drops it while no look has sent it, and cancelling its run stops it after that."), null, "One last round for up to $2.00", "Its last round was asked for on web#538; the next look at its pull request sends it"],
     ["task-end", { plan: { ref: "web#538", choice: "close" } }, twice("Open both again on the forge. pi goes on with the issue once its label or a comment asks for a run."), null, "Close this task", "web#538 closes at the next look"],
@@ -969,6 +974,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["zero-touch-group", {}, twice("A completed classification cannot be withdrawn; it never answers the question."), null, "Start grouping job", "Queued the capped question grouping job"],
     ["zero-touch-name", {}, twice("Rename the group again from Zero touch."), null, "Save group name", "Saved the group name"],
     ["zero-touch-instruction", {}, twice("Remove this sentence while the trigger still matches the confirmed change."), null, "Add instruction sentence", "Added the instruction sentence and linked its cause"],
+    ["zero-touch-draft", { target: "Test command", reserve: r(200_000) }, twice("What a draft spent is spent. It changes no instruction, and it goes from here after a week."), null, "Draft it for up to $0.20", "Asked pi to draft a fix for Test command"],
+    ["zero-touch-draft-stop", {}, twice("Ask for another draft on Zero touch."), null, "Stop the draft", "Stopped pi's draft"],
+    ["zero-touch-settings", {}, twice("Save the settings as they were again, from Zero touch."), null, "Save", "Saved questions and drafts"],
     ["zero-touch-undo", {}, twice("Add a new reviewed sentence from the same cause."), null, "Remove instruction sentence", "Removed the instruction sentence"],
     ["zero-touch-settle", {}, twice("Settled accounting stays recorded until its retention ends; no action ran again."), null, "Settle pending accounting", "Settled the pending Zero touch accounting"],
     // Issue #1359: a board change's words are its preview's (`plan`), which console-watch.test.mjs holds to the board it read.
@@ -6936,6 +6944,159 @@ test("Zero touch real actions bind private-source references, exact instructions
   } finally { await f.done(); }
 });
 
+test("issue #1314: Draft a fix over the real stores: a paid preview, one job for a press sent twice, its sentence added by a person alone, the fix naming the draft, and Undo saying both rates", live, async () => {
+  const f = await freshValkey();
+  try {
+    const { paths } = deployment(URL13);
+    const file = () => JSON.parse(read(paths.triggersPath));
+    const instructions = () => file().triggers[0].run.instructions;
+    const write = (change) => { const document = file(); change(document); writeFileSync(paths.triggersPath, `${JSON.stringify(document, null, 2)}\n`); };
+    write((d) => { d.version = 24; d.zeroTouch = { capture: true, model: "classifier/small", maxCostUsd: "0.01", names: {}, fixDraft: { model: "anthropic/claude-haiku-4-5", maxCostUsd: "0.10" } }; });
+    let clock = T0;
+    const now = () => clock;
+    const scope = "a".repeat(64);
+    const questions = makeQuestionGroupStore({ redis: f.redis, now });
+    const writer = makeRecordWriter({ logsDir: paths.logsDir });
+    for (const runId of ["gh-question", "gh-second"]) {
+      const captured = await questions.capture({ runId, scopeId: scope, project: null, repo: "acme/web", at: T0 - 1000, text: `PRIVATE-QUESTION-CONTENT ${runId}`, redact: (text) => text, triggerIndex: 0 });
+      assert.equal(captured.ok, true);
+      const record = buildRecord({ job: { id: runId, data: { kind: "github", repo: "acme/web", target: { type: "issue", number: 42 }, trigger: { matched: { index: 0, type: "label" } } } }, result: { outcome: "completed", reason: "awaiting-input" }, startedAt: new Date(T0 - 2000).toISOString(), endedAt: new Date(T0 - 1000).toISOString() });
+      record.touchScopeId = scope;
+      writer(record);
+    }
+    let groupId = null;
+    for (const runId of ["gh-question", "gh-second"]) {
+      const source = await questions.privateInput(runId);
+      const assigned = await questions.assign({ runId, digest: source.meta.digest, revision: source.revision, ...(groupId && { groupId }) });
+      groupId ??= assigned.groupId;
+    }
+    const service = makeZeroTouchService({ paths, now });
+    const c = await start({ paths, a: { zeroTouch: service, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-haiku-4-5" } } });
+    const drafts = makeFixDrafts({ redis: f.redis }); // on Valkey's clock, as the console and the workers are
+    const ask = { groupId };
+    const unproven = await c.act("zero-touch-draft", ask);
+    assert.equal(unproven.status, 400, unproven.text);
+    assert.match(unproven.json().error, /queue no longer holds the source run/, "nothing is bought for a trigger no run proves");
+    const queue = await f.q("pi-jobs");
+    await queue.add("github", { kind: "github", repo: "acme/web", flow: "triage", target: { type: "issue", number: 42 }, trigger: { matched: { index: 0, type: "label", label: "pi" } } }, { jobId: "gh-question" });
+    const p = await c.act("zero-touch-draft", ask);
+    assert.equal(p.status, 200, p.text);
+    assert.deepEqual([p.json().paid, p.json().confirmLabel], [true, "Draft it for up to $0.10"], p.text);
+    assert.match(p.json().summary.join("\n"), /Model: anthropic\/claude-haiku-4-5[^]*Nothing is added to the instructions until you confirm it there[^]*It stops at \$0\.10 at most/);
+    assert.doesNotMatch(p.text, /PRIVATE-QUESTION-CONTENT/);
+    assert.deepEqual(await drafts.all(), [], "a preview keeps nothing");
+    const two = await c.act("zero-touch-draft", ask);
+    const got = await Promise.all([c.confirm("zero-touch-draft", p.json().ticket), c.confirm("zero-touch-draft", p.json().ticket), c.confirm("zero-touch-draft", two.json().ticket)]);
+    assert.ok(got.some((r) => r.status === 200), got.map((r) => r.text).join("\n"));
+    const [draft, ...more] = await drafts.all();
+    assert.deepEqual([more.length, draft.state, draft.by, draft.capMicros, draft.model, draft.index], [0, "pending", "alice", 100_000, "anthropic/claude-haiku-4-5", 0]);
+    const job = await queue.getJob(fixDraftJobId(draft.id));
+    assert.ok(job, "one job, by the draft's own id");
+    assert.doesNotMatch(JSON.stringify(job.data), /PRIVATE-QUESTION-CONTENT/);
+    assert.equal((await queue.getJobs(["waiting", "prioritized", "delayed"])).filter((x) => x.id.startsWith("fix-draft-")).length, 1);
+    assert.equal(instructions(), undefined, "asking for a draft changes no instruction");
+
+    // The worker's half, by its own store: pi wrote one, and the page draws it from there.
+    await drafts.begin(draft.id, "studio");
+    assert.equal(await drafts.end(draft.id, { state: "drafted", sentence: "Use pnpm for all test commands.", because: "Each run asked which package manager to use.", addresses: ["gh-question"], skill: true, costMicros: 40_000 }), true);
+    const shown = (await service.read({ windowDays: 30, role: "operator" })).groups.find((g) => g.id === groupId);
+    assert.deepEqual([shown.draft.state, shown.draft.sentence, shown.draft.unusable, shown.draft.costMicros], ["drafted", "Use pnpm for all test commands.", null, 40_000]);
+    assert.equal(instructions(), undefined, "and a draft that is ready changes none either");
+    await (await queue.getJob("gh-question")).remove();
+    const add = { runId: "gh-question", groupId, index: 0, sentence: shown.draft.sentence, draft: draft.id };
+    for (const [over, why] of [[{ draft: "f".repeat(16) }, "a draft nobody made"], [{ index: 1 }, "another trigger"], [{ groupId: "b".repeat(32) }, "another group"]]) {
+      assert.notEqual((await c.act("zero-touch-instruction", { ...add, ...over })).status, 200, why);
+    }
+    const preview = await c.act("zero-touch-instruction", { ...add, sentence: "Use pnpm for every test command." });
+    assert.equal(preview.status, 200, preview.text);
+    assert.match(preview.json().summary.join("\n"), new RegExp(`Drafted by run ${fixDraftJobId(draft.id)}`));
+    assert.equal(instructions(), undefined, "a preview writes nothing");
+    const added = await c.confirm("zero-touch-instruction", preview.json().ticket);
+    assert.equal(added.status, 200, added.text);
+    assert.equal(instructions(), "Use pnpm for every test command.", "what the person read and changed, byte for byte");
+    const { fixes } = await service.read({ windowDays: 30, role: "operator" });
+    assert.deepEqual([fixes.length, fixes[0].draftRun, fixes[0].groupId], [1, fixDraftJobId(draft.id), groupId]);
+    assert.ok(c.audit.rows.some((r) => r.kind === "zero-touch-instruction" && JSON.stringify(r).includes(fixDraftJobId(draft.id))), "the audit row names the run that drafted it");
+    assert.doesNotMatch(JSON.stringify(c.audit.rows), /PRIVATE-QUESTION-CONTENT|Use pnpm/);
+    assert.notEqual((await c.act("zero-touch-instruction", add)).status, 200, "the trigger is another now, so the draft is not used again");
+
+    const fresh = await c.act("zero-touch-undo", { fixId: added.json().fixId, days: 30 });
+    assert.match(fresh.json().summary.join("\n"), /made just now, so there is nothing to compare yet/);
+    clock += 2 * 86_400_000;
+    const undo = await c.act("zero-touch-undo", { fixId: added.json().fixId, days: 30 });
+    assert.equal(undo.status, 200, undo.text);
+    assert.match(undo.json().summary.join("\n"), /Before the fix, \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d: asked in .*After it, /);
+    assert.equal((await c.confirm("zero-touch-undo", undo.json().ticket)).status, 200);
+    assert.equal(instructions(), undefined);
+
+    // The settings: a preview of the exact change, a key's reference never in it, and drafts off refuses the next press.
+    const REF = "op://vault/PRIVATE-REFERENCE";
+    write((d) => { d.zeroTouch.secrets = { ANTHROPIC_API_KEY: REF }; });
+    const settings = { capture: "on", model: "classifier/small", maxCostUsd: "0.01", confidence: "0.9", drafts: "off", draftModel: "anthropic/claude-haiku-4-5", draftMaxCostUsd: "0.10" };
+    const change = await c.act("zero-touch-settings", settings);
+    assert.equal(change.status, 200, change.text);
+    assert.doesNotMatch(change.text, /PRIVATE-REFERENCE/);
+    const saved = await c.confirm("zero-touch-settings", change.json().ticket);
+    assert.equal(saved.status, 200, saved.text);
+    assert.deepEqual([file().zeroTouch.secrets, file().zeroTouch.fixDraft.maxCostUsd], [{ ANTHROPIC_API_KEY: REF }, "0"], "an empty keys field keeps them");
+    assert.doesNotMatch(JSON.stringify(c.audit.rows), /PRIVATE-REFERENCE/);
+    const off = await c.act("zero-touch-draft", ask);
+    assert.equal(off.status, 400, off.text);
+    assert.equal((await drafts.all()).length, 1);
+  } finally { await f.done(); }
+});
+
+test("issue #1314: a project's drafted fixes off applies at once and is one field of its file; on takes it out; what comes with neither is refused", async () => {
+  const { paths } = deployment();
+  const c = await start({ paths });
+  const held = () => JSON.parse(read(paths.projectsFile)).projects[0];
+  const was = held();
+  const off = await c.both("project-fix-drafts", { project: "web", on: false });
+  assert.deepEqual([off.preview.paid, off.preview.atOnce, off.confirm.status, lastWrite(c).kind], [false, true, 200, "project-edit"]);
+  assert.deepEqual(held(), { ...was, fixDrafts: false });
+  assert.match((await c.act("project-fix-drafts", { project: "web", on: false })).text, /are off for web already/);
+  // The other switch, and an edit of the project, leave it as it is.
+  assert.equal((await c.both("project-follow-ups", { project: "web", on: false })).confirm.status, 200);
+  assert.equal((await c.both("project-edit", { id: "web", name: "Web" })).confirm.status, 200);
+  assert.equal(held().fixDrafts, false);
+  const on = await c.both("project-fix-drafts", { project: "web", on: true });
+  assert.deepEqual([on.preview.atOnce, on.confirm.status, Object.hasOwn(held(), "fixDrafts"), held().followUps], [false, 200, false, false]);
+  for (const body of [{ project: "web" }, { project: "web", on: "yes" }, { on: false }]) assert.equal((await c.act("project-fix-drafts", body)).status, 400);
+  assert.notEqual((await c.act("project-fix-drafts", { project: "nobody", on: false })).status, 200);
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  for (const [name, body] of [["project-fix-drafts", { project: "web", on: false }], ["zero-touch-draft", { groupId: "a".repeat(32) }], ["zero-touch-draft-stop", { draft: "d".repeat(16) }], ["zero-touch-settings", { capture: "off" }], ["zero-touch-instruction", { runId: "gh-1", groupId: "a".repeat(32), index: 0, sentence: "x" }]]) {
+    assert.equal((await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, `${name}: no kept page asks for it`);
+  }
+});
+
+test("issue #1314: stopping a draft: one that waits never begins and costs nothing, one at work is stopped by its machine, one that is over is not", live, async () => {
+  const f = await freshValkey();
+  try {
+    const { paths } = deployment(URL13);
+    const now = () => T0;
+    const drafts = makeFixDrafts({ redis: f.redis });
+    const fields = (n) => ({ groupId: String(n).repeat(32), scopeId: "a".repeat(64), project: "web", member: "github:acme/web", index: 0, triggerDigest: "b".repeat(64), runs: ["gh-1"], model: "role:strong", capMicros: 100_000, by: "alice" });
+    const [waits, works] = [(await drafts.add(fields(1))).draft.id, (await drafts.add(fields(2))).draft.id];
+    await drafts.begin(works, "studio");
+    const cancelled = [];
+    let answer = { ack: {} };
+    const c = await start({ paths, a: { zeroTouch: makeZeroTouchService({ paths, now }), fleet: { cancelActive: async (args) => { cancelled.push(args.jobId); return answer; } } } });
+    const stopped = await c.both("zero-touch-draft-stop", { draft: waits });
+    assert.equal(stopped.confirm.status, 200, stopped.confirm.text);
+    assert.match(stopped.preview.summary.join(" "), /has not begun, so it never will, and nothing is spent/);
+    assert.deepEqual([(await drafts.read(waits)).state, cancelled], ["stopped", []]);
+    assert.equal((await c.act("zero-touch-draft-stop", { draft: waits })).status, 400, "it is over");
+    answer = {};
+    const silent = await c.both("zero-touch-draft-stop", { draft: works });
+    assert.match(silent.preview.summary.join(" "), /what it used until then is spent/);
+    assert.match(silent.confirm.text, /its machine did not answer, so it may still be at it/);
+    answer = { ack: {} };
+    assert.equal((await c.both("zero-touch-draft-stop", { draft: works })).confirm.status, 200);
+    assert.deepEqual(cancelled, [fixDraftJobId(works), fixDraftJobId(works)]);
+    for (const draft of ["x", "f".repeat(16), undefined]) assert.equal((await c.act("zero-touch-draft-stop", { draft })).status, 400);
+  } finally { await f.done(); }
+});
+
 test("a fix's accounting that the store asked for and Valkey did not answer is never said as nothing changed: a stage says may or may not, and an Undo whose file is written says what landed and what did not (#987)", live, async () => {
   const f = await freshValkey();
   try {
@@ -7558,7 +7719,7 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   // Every other configuration action changes a file alone, and takes it.
   // Issue #1359: and an automation's Delete, which writes the file and then cancels what it has in line.
   // Issue #1363: and a project's goal.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 31);
+  assert.equal(CONFIG_FIX_ACTIONS.length, 32);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -15614,6 +15775,7 @@ test("every paid preview that holds dollars asked what the limits have left for 
     "todo-report": ["acme/web"],
     "trigger-fire": ["example"],
     "trigger-fire-elsewhere": ["site"],
+    "zero-touch-draft": ["acme/web"],
   }, "whose limits each action asked for");
   assert.deepEqual([...seen.leftOf].filter((n) => !NO_JOB_OF_ITS_OWN.includes(n) && !seen.leftWhole.has(n)), []);
   assert.ok(["rerun", "run-fork", "parked-answer", "question-answer", "retry-failed", "trigger-fire", "task-create"].every((n) => seen.leftOf.has(n)), [...seen.leftOf].join(", "));

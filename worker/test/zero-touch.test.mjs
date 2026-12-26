@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { computeZeroTouch, readZeroTouch, ZERO_TOUCH_NO_PROJECT } from "../src/zero-touch.mjs";
+import { fixVerdictOf } from "../src/zero-touch-fixes.mjs";
 import { cleanTouch, touchScopeOf, WAIT_END_REASONS } from "../src/touch-state.mjs";
 import { buildRecord } from "../src/run-history.mjs";
 
@@ -229,12 +230,11 @@ test("fix comparisons include untouched refusal recurrences, equal elapsed spans
 	const result = compute({ records: [record("before1", 3, { reason: "secret-unresolved", outcome: "policy" }), record("before2", 3.5, { reason: "secret-unresolved", outcome: "policy" }), record("after", 1, { reason: "secret-unresolved", outcome: "policy" }), record("success", 0.5)], fixes: [{ id: "fix", at, scopeId: SCOPE, reason: "secret-unresolved" }] });
 	assert.equal(result.totals.touched, 0);
 	assert.deepEqual({ before: result.fixes[0].before, after: result.fixes[0].after, spanMs: result.fixes[0].spanMs, afterRuns: result.fixes[0].afterRuns }, { before: 2, after: 1, spanMs: 2 * DAY, afterRuns: 2 });
-	assert.equal(result.fixes[0].worked, true);
-	assert.deepEqual({ beforeCount: result.fixes[0].beforeCount, afterCount: result.fixes[0].afterCount, subsequentRuns: result.fixes[0].subsequentRuns, status: result.fixes[0].status }, { beforeCount: 2, afterCount: 1, subsequentRuns: 2, status: "improved" }, "the public fix vocabulary feeds the actual console projection");
+	assert.deepEqual({ beforeCount: result.fixes[0].beforeCount, beforeRuns: result.fixes[0].beforeRuns, afterCount: result.fixes[0].afterCount, subsequentRuns: result.fixes[0].subsequentRuns, status: result.fixes[0].status, worked: result.fixes[0].worked }, { beforeCount: 2, beforeRuns: 2, afterCount: 1, subsequentRuns: 2, status: "observing", worked: false }, "two runs after it are too few for a word");
 	assert.equal(compute({ fixes: [{ at, reason: "secret-unresolved" }] }).fixes[0].worked, false);
 });
 
-test("the production fix fold ends a reverted observation at Undo and cannot call it improved", () => {
+test("the production fix fold ends a reverted observation at Undo and cannot call it helping", () => {
 	const at = NOW - 4 * DAY, undoneAt = NOW - 3 * DAY;
 	const result = compute({ records: [record("before", 4.5, { reason: "secret-unresolved" }), record("during", 3.5), record("after-undo", 1, { reason: "secret-unresolved" })], fixes: [{ at, undoneAt, scopeId: SCOPE, reason: "secret-unresolved" }] }).fixes[0];
 	assert.equal(result.spanMs, DAY);
@@ -251,23 +251,46 @@ test("group fixes count unanswered questions, independently of primary touch cau
 	assert.equal(result.fixes[0].worked, false);
 });
 
-test("unclassified questions cannot prove a group fix worked, while complete positive workload exposure can", () => {
+test("unclassified questions cannot prove a group fix worked, while complete workload exposure can", () => {
 	const before = record("before", 3, { reason: "awaiting-input" });
 	const after = record("unclassified", 1, { reason: "awaiting-input" });
+	const quiet = Array.from({ length: 10 }, (_, i) => record(`quiet-${i}`, 0.5));
 	const fix = { at: NOW - 2 * DAY, groupId: "g", scopeId: SCOPE };
 	const groups = [{ groupId: "g", runIds: ["before"] }, { id: null, runIds: ["unclassified"] }];
-	const uncertain = compute({ records: [before, after], groups, fixes: [fix] }).fixes[0];
+	const uncertain = compute({ records: [before, after, ...quiet], groups, fixes: [fix] }).fixes[0];
 	assert.equal(uncertain.afterCount, 0, "no assignment has identified the new question as this group");
-	assert.equal(uncertain.subsequentRuns, 1);
+	assert.equal(uncertain.subsequentRuns, 11);
 	assert.equal(uncertain.partial, true, "an unassigned question may be a recurrence");
-	assert.equal(uncertain.status, "observing");
+	assert.equal(uncertain.status, "unknown");
 	assert.equal(uncertain.worked, false);
-	const complete = compute({ records: [before, record("completed", 1)], groups, fixes: [fix] }).fixes[0];
-	assert.equal(complete.partial, false);
-	assert.equal(complete.status, "improved");
-	assert.equal(complete.worked, true);
-	const other = compute({ records: [before, after], groups: [...groups, { id: "other", runIds: ["unclassified"] }], fixes: [fix] }).fixes[0];
-	assert.equal(other.status, "improved", "a known assignment to another group is evidence of a different question");
+	const complete = compute({ records: [before, ...quiet], groups, fixes: [fix] }).fixes[0];
+	assert.deepEqual([complete.partial, complete.status, complete.worked], [false, "helping", true]);
+	const other = compute({ records: [before, after, ...quiet], groups: [...groups, { id: "other", runIds: ["unclassified"] }], fixes: [fix] }).fixes[0];
+	assert.equal(other.status, "helping", "a known assignment to another group is evidence of a different question");
+});
+
+test("a fix's word is by rate over its own automation's runs, not by count (issue #1314)", () => {
+	const word = (before, beforeRuns, after, afterRuns, more = {}) => fixVerdictOf({ before, beforeRuns, after, afterRuns, ...more });
+	assert.deepEqual([word(5, 10, 0, 9), word(5, 10, 9, 9), word(5, 10, 0, 10)], ["observing", "observing", "helping"], "nothing is said before ten runs");
+	assert.deepEqual([word(4, 10, 2, 10), word(4, 10, 3, 10), word(4, 10, 4, 10), word(4, 10, 5, 10)], ["helping", "no-change", "no-change", "worse"], "half the rate is the line, itself on the helping side");
+	assert.deepEqual([word(2, 10, 4, 40), word(4, 40, 2, 10)], ["helping", "worse"], "more questions of many more runs is less often");
+	assert.deepEqual([word(1, 3, 10, 30), word(1, 3, 5, 30)], ["no-change", "helping"], "thirds compare exactly");
+	assert.deepEqual([word(5, 10, 0, 10, { partial: true }), word(0, 0, 0, 10), word(0, 0, 3, 10)], ["unknown", "unknown", "unknown"], "what is not covered, or has nothing before it, has no word");
+	assert.equal(word(0, 10, 0, 10), "observing", "never asked in either span is no proof that it helps");
+	assert.equal(word(0, 10, 1, 10), "worse");
+	assert.equal(word(5, 10, 0, 10, { undone: true }), "observing");
+	assert.equal(word(5, 10, 0, 9, { partial: true }), "observing");
+	const at = NOW - 5 * DAY;
+	const mine = (id, days, more = {}) => record(id, days, { triggerIndex: 3, ...more });
+	const asked = { reason: "awaiting-input" };
+	const others = Array.from({ length: 30 }, (_, i) => record(`other-${i}`, 1, { triggerIndex: 4 }));
+	const runs = [mine("b1", 7, asked), mine("b2", 7), ...Array.from({ length: 9 }, (_, i) => mine(`a${i}`, 1))];
+	const fix = { at, groupId: "g", scopeId: SCOPE, triggerIndex: 3 };
+	const groups = [{ id: "g", runIds: ["b1"] }];
+	const [few] = compute({ records: [...runs, ...others], groups, fixes: [fix] }).fixes;
+	assert.deepEqual([few.beforeRuns, few.subsequentRuns, few.status], [2, 9, "observing"], "another automation's runs never stand in for its own");
+	const [ten] = compute({ records: [...runs, mine("a9", 1), ...others], groups, fixes: [fix] }).fixes;
+	assert.deepEqual([ten.subsequentRuns, ten.status], [10, "helping"]);
 });
 
 test("telemetry rejects unknown causes and strips every text-bearing field", () => {

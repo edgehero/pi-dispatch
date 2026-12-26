@@ -7,16 +7,19 @@ import { makeQueue, closeWithin, enqueueQuestionGroupJob } from "@edgehero/pi-di
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { makeQuestionGroupStore } from "@edgehero/pi-dispatch/question-groups";
 import { fixIdOf, makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
+import { FIX_DRAFTS_DAY, FIX_DRAFTS_IN_HAND, FIX_DRAFT_WAIT_MS, fixDraftJobId, isFixDraftId, makeFixDrafts } from "@edgehero/pi-dispatch/fix-draft";
 import { makeZeroTouchOutcomes, ZERO_TOUCH_OUTCOMES_DIR } from "@edgehero/pi-dispatch/zero-touch-outcomes";
 import { makeTouchStore } from "@edgehero/pi-dispatch/touch-state";
 import { makeTouchOutbox } from "@edgehero/pi-dispatch/touch-outbox";
 import { readZeroTouch, ZERO_TOUCH_NO_PROJECT, zeroTouchProjectMatches } from "@edgehero/pi-dispatch/zero-touch";
 import { LOG_RETENTION_DAYS_DEFAULT, logRetentionDaysOf, runMirrorMaxRunsOf } from "@edgehero/pi-dispatch/retention";
-import { QUEUE_CLOSE_TIMEOUT_MS, readRunById, RUN_MIRROR_UNREAD } from "./read-model.mjs";
+import { QUEUE_CLOSE_TIMEOUT_MS, readProjects, readRunById, RUN_MIRROR_UNREAD } from "./read-model.mjs";
 import { addNeverLeft, boundedClient, dropDeadQueue, checkTriggerFixSource, connectedQueue, CONFIRM_READ_TIMEOUT_MS, refusedByValkey, STORE_TIMEOUTS, TRIGGER_FIX_UNCHECKED, unconfirmedWrite, valkeyRead, within } from "./job-actions.mjs";
 import { runMatches } from "./run-filter.mjs";
-import { planZeroTouchGroup, planZeroTouchName, planZeroTouchInstruction, planZeroTouchInstructionUndo, applyZeroTouchFilePlan } from "./zero-touch-actions.mjs";
+import { planZeroTouchGroup, planZeroTouchName, planZeroTouchInstruction, planZeroTouchInstructionUndo, planZeroTouchSettings, zeroTouchSettings, applyZeroTouchFilePlan } from "./zero-touch-actions.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
+import { FIX_DRAFT_NOT, FIX_DRAFT_RUNS, fixDraftAsk, groupDraft } from "./fix-draft-view.mjs";
+import { enqueueFixDraft } from "./task-draft-data.mjs";
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
 /**
@@ -82,6 +85,26 @@ export const SETTLE_NOTHING = "Nothing is waiting to be settled. Reload the Zero
 export const SETTLE_IN_PART = "The pending accounting may have been settled in part: Valkey did not answer. Preview the settle again once Valkey answers; settling twice records nothing twice.";
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** What a draft's confirm says where Valkey did not answer keeping it: one ask is one draft, so asking again shows it. */
+export const DRAFT_ASK_UNCONFIRMED = "Valkey did not answer keeping this ask, so a draft may or may not be on its way. Reload the page: it shows the draft if there is one. Asking again never buys a second one.";
+const DRAFTS_FULL = Object.freeze({
+  busy: `${FIX_DRAFTS_IN_HAND} drafts wait or run at this moment, the most at once. Try again when one is done, or write the sentence yourself.`,
+  day: `${FIX_DRAFTS_DAY} drafts were asked for today (UTC), the most in a day. Write the sentence yourself, which is free.`,
+  full: "No room is left to keep another draft. Try again in a moment.",
+});
+
+/** The most runs of a group a draft's press looks up in the queue for one that proves the trigger. */
+const DRAFT_SOURCES_ASKED = 3;
+
+/** How often the question was asked before a fix and after it, over which span, as an Undo's preview says it. */
+export function undoRates(fix) {
+  if (fix?.spanMs === 0) return "The fix was made just now, so there is nothing to compare yet.";
+  if (!(fix?.spanMs > 0) || [fix.beforeRuns, fix.beforeCount, fix.subsequentRuns, fix.afterCount].some((n) => !Number.isFinite(n))) return "How often it was asked before and after this fix could not be read.";
+  const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const rate = (count, runs) => (runs === 0 ? "no run of this trigger" : `${count} of ${plural(runs, "run")} (${Math.round(count / runs * 100)}%)`);
+  return `Before the fix, ${day(fix.at - fix.spanMs)} to ${day(fix.at)}: asked in ${rate(fix.beforeCount, fix.beforeRuns)}. After it, ${day(fix.at)} to ${day(fix.at + fix.spanMs)}: ${rate(fix.afterCount, fix.subsequentRuns)}.${fix.partial ? " A part of those days is not covered." : ""}`;
+}
+
 /** What a grouping confirm says of an add that was started and not confirmed, and of a status write that was not answered. */
 export const GROUP_UNCONFIRMED = "The grouping job may or may not have been queued: the queue did not confirm it. Preview it again first: the preview says when a grouping is pending. A second one is paid again.";
 // How long it may read as pending is said too (issue #987): only a grouping's own status write replaces the mark (one
@@ -119,7 +142,11 @@ export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.
   // The mirror's cap (PI_RUN_MIRROR_MAX_RUNS, issue #761), read as the capacity report reads it, so an index the workers
   // were allowed to grow past the built-in cap does not read as a history a trim cut short.
   const indexMax = runMirrorMaxRunsOf(env.PI_RUN_MIRROR_MAX_RUNS).value;
-  const config = () => parseTriggersDocument(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath).zeroTouch;
+  // The triggers file as it is loaded, with its entries as they are written: a trigger is known by the digest of its own bytes.
+  const document = () => { const text = fs.readFileSync(paths.triggersPath, "utf8"); return { ...parseTriggersDocument(text, paths.triggersPath), entries: JSON.parse(text).triggers }; };
+  const config = () => document().zeroTouch;
+  /** The projects of this host's file, [] where it has none, or null where it could not be read. */
+  const projectsNow = () => { const read = readProjects({ projectsPath: paths.projectsFile ?? null, fs }); return Array.isArray(read.projects) ? read.projects : read.unset || read.missing ? [] : null; };
   const repairFiles = new Set(Object.entries(paths).filter(([key, value]) => /(?:File|Path)$/.test(key) && typeof value === "string").map(([, value]) => value));
   // What proves a pending fix landed: the triggers file's entry, and a configuration file only on the console's own
   // allowlist (a path a peer wrote into the row never chooses a read). The page's read and the settle use the same two.
@@ -163,7 +190,8 @@ export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.
     const release = () => {
       try { redis.disconnect(); } catch { /* already closed */ }
     };
-    const work = Promise.resolve().then(() => fn({ redis, groups, fixes, touches, outbox, boundedBy }));
+    const drafts = makeFixDrafts({ redis });
+    const work = Promise.resolve().then(() => fn({ redis, groups, fixes, touches, outbox, drafts, boundedBy }));
     if (timeoutMs === null) {
       try { return await work; }
       finally { release(); }
@@ -218,15 +246,70 @@ export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.
       if (source.unreadable === RUN_MIRROR_UNREAD) return { refusal: TRIGGER_FIX_UNCHECKED };
       if (!source.record && !source.missing) return { refusal: "This host's record of the source run cannot be read as a record, so its trigger cannot be checked. Nothing was changed." };
       const snapshot = await stores.groups.publicSnapshot();
-      const binding = await triggerBindingFn({ url: paths.valkeyUrl, jobId: params.runId, index: params.index, triggersPath: paths.triggersPath, fs, redisFn, queueFn });
+      // A draft (issue #1314) was bought only for a trigger proven to be the one its questions came from, and names it by its bytes: it
+      // proves the same here for as long as it is kept, though the queue may have let the run go by then.
+      const draft = params.draft === undefined ? null : await valkeyRead(stores.drafts.read(params.draft));
+      const binding = draft === null ? await triggerBindingFn({ url: paths.valkeyUrl, jobId: params.runId, index: params.index, triggersPath: paths.triggersPath, fs, redisFn, queueFn }) : { ok: true, runId: params.runId, index: draft.index, triggerDigest: draft.triggerDigest };
       if (!binding.ok) return { refusal: binding.refusal };
       // Nor is a group the store could not list one that is gone.
       if (snapshot.state !== "ok" && typeof params.groupId === "string" && !snapshot.groups.some((g) => g.id === params.groupId)) return { refusal: TRIGGER_FIX_UNCHECKED };
-      return planZeroTouchInstruction({ params, paths, sourceRecord: source.record, group: snapshot.groups.find((g) => g.id === params.groupId), binding, fs, surface: "console" });
+      return planZeroTouchInstruction({ params, paths, sourceRecord: source.record, group: snapshot.groups.find((g) => g.id === params.groupId), binding, draft, fs, surface: "console" });
     }
     if (name === "zero-touch-undo") return planZeroTouchInstructionUndo({ params, paths, fix: await valkeyRead(stores.fixes.read(params.fixId, { includeUndo: true })), fs, surface: "console" });
     if (name === "zero-touch-settle") return planSettle(stores);
+    if (name === "zero-touch-draft") return planDraft(params, stores);
+    if (name === "zero-touch-settings") return planZeroTouchSettings({ params, paths, fs, surface: "console" });
     return { refusal: "This Zero touch action is not available." };
+  }
+  /**
+   * A draft for a group (issue #1314), read only: what it would be asked with, and that it has none yet. `again` is the draft the person
+   * saw end, the one thing that lets a second be bought for the same group on the same trigger.
+   */
+  async function planDraft({ groupId, again = null }, stores) {
+    const snapshot = await stores.groups.publicSnapshot();
+    if (snapshot.state !== "ok") return { refusal: "The question groups could not be read. Nothing was asked.", status: 503, state: "valkey" };
+    const group = snapshot.groups.find((g) => g.id === groupId);
+    if (!group) return { refusal: "This group is no longer retained. Reload the Zero touch page." };
+    let doc;
+    try { doc = document(); } catch { return { refusal: "The triggers file could not be read and validated. Nothing was asked." }; }
+    const ask = fixDraftAsk({ group, config: doc.zeroTouch, entries: doc.entries, projects: projectsNow() });
+    if (ask.not) return { refusal: `${FIX_DRAFT_NOT[ask.not]} Nothing was asked.` };
+    const runs = await valkeyRead(stores.groups.keptRuns({ groupId, scopeId: group.scopeId, runIds: group.runIds, most: FIX_DRAFT_RUNS }));
+    if (runs.length === 0) return { refusal: "None of this group's questions is kept any more, so there is nothing to draft from. Nothing was asked." };
+    const same = await valkeyRead(stores.drafts.sameAs(ask.fields));
+    if (same !== null && same !== again) return { refusal: "This group has a draft for its trigger as it stands. Reload the page to see it. Nothing was asked." };
+    // Before anything is spent: the entry at that index is the one a question came from, by a run the queue still holds. A group names a
+    // place in the file, and an entry moved into it would get a sentence made from another's questions.
+    const unproven = await sourceOf(runs, group.triggerIndex);
+    if (unproven !== null) return { refusal: unproven };
+    return { plan: { fields: { ...ask.fields, runs }, again: same === null ? null : again, terms: ask.terms, modelRoles: doc.modelRoles ?? null, name: doc.zeroTouch.names?.[groupId] ?? null, entry: doc.entries[group.triggerIndex] } };
+  }
+  /** Null where one of a group's newest runs proves its trigger is still the entry at `index`, else what the newest said. */
+  async function sourceOf(runs, index) {
+    let first = null;
+    for (const jobId of runs.slice(0, DRAFT_SOURCES_ASKED)) {
+      const binding = await triggerBindingFn({ url: paths.valkeyUrl, jobId, index, triggersPath: paths.triggersPath, fs, redisFn, queueFn });
+      if (binding.ok) return null;
+      first ??= binding.refusal;
+    }
+    return first;
+  }
+  /** Keep the ask and queue its one job. Whatever is not confirmed is said: the page then shows the one draft there is. */
+  async function askDraft({ fields, again }, by, stores) {
+    let out;
+    try { out = await stores.drafts.add({ ...fields, by }, { again }); }
+    catch (error) {
+      if (refusedByValkey(error) || error?.valkeyNotSent === true) return { unreachable: true };
+      return { invalid: DRAFT_ASK_UNCONFIRMED, partial: true };
+    }
+    if (out.outcome === "same") return { ok: true, draftId: out.id };
+    if (out.outcome !== "added") return { invalid: DRAFTS_FULL[out.outcome] ?? "The ask was not kept, so nothing was queued. Try again." };
+    const { id } = out.draft;
+    const queued = await enqueueFixDraft(id, { url: paths.valkeyUrl, queueFn, parseConnectionFn, connectTimeoutMs: stepTimeoutMs });
+    if (!queued.unreachable) return { ok: true, draftId: id, jobId: fixDraftJobId(id) };
+    try { await stores.drafts.end(id, { state: "failed", why: "stopped", costMicros: 0 }); }
+    catch { return { invalid: `The queue did not take the draft's job, so nothing is spent. The ask stays shown as waiting for up to ${FIX_DRAFT_WAIT_MS / 3_600_000} hour, and then it can be asked again.`, partial: true }; }
+    return { unreachable: true };
   }
   /**
    * What a settle would do (issue #1076), read only: the touch intents this host's outbox holds as applied (actions that
@@ -268,8 +351,8 @@ export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.
     // a page that cut the read there drew "could not be read" where this read was about to say what it could not
     // read: a window that is partial, this host's runs, the mirror not reached. With `within` each step that takes a
     // bound is made with what is left, so the report ends by the deadline in its own words whatever came before it.
-    async read({ days = 30, windowDays = days, project = null, scope = null, scopeId = scope, includeRecords = false, within: deadline = null } = {}) {
-      return using(async ({ redis, groups: ownGroups, fixes, outbox: ownOutbox, boundedBy }) => {
+    async read({ days = 30, windowDays = days, project = null, scope = null, scopeId = scope, role = null, includeRecords = false, within: deadline = null } = {}) {
+      return using(async ({ redis, groups: ownGroups, fixes, outbox: ownOutbox, drafts, boundedBy }) => {
         const left = typeof deadline === "function" ? () => deadline(ZERO_TOUCH_STORE_MS) : null;
         const step = () => (left ? boundedBy(left()) : { groups: ownGroups });
         // What a settle would do, and nothing done (issue #1076): a page view is a read. The outbox is counted from this
@@ -283,13 +366,15 @@ export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.
         catch (err) { inspected = false; log("zero_touch_fix_inspect_failed", { cause: causeOf(err) }); }
         // One word per case (issue #988): a triggers file that does not exist configures no grouping, which is an
         // answer; one nobody could read is unread; one that was read and is refused does not load.
-        let cfg; let configUnavailable = false; let configuration = null;
-        try { cfg = config(); } catch (error) {
+        let cfg; let entries = null; let configUnavailable = false; let configuration = null;
+        try { const doc = document(); cfg = doc.zeroTouch; entries = doc.entries; } catch (error) {
           const fileCase = fileCaseOfError(error);
           if (fileCase !== "absent") { configUnavailable = true; configuration = fileCase === "unreadable" ? "unreadable" : "invalid"; }
         }
         const { groups } = step();
-        const [questions, changes] = await Promise.all([groups.publicSnapshot({ names: cfg?.names ?? {} }), fixes.publicSnapshot()]);
+        // The drafts are an operator's alone (issue #1314), and one read of them: a page that has none to show says so of them only.
+        const draftsRead = role === "operator" ? within(drafts.all(), left ? left() : ZERO_TOUCH_STORE_MS, () => null).catch(() => null) : null;
+        const [questions, changes, drafted] = await Promise.all([groups.publicSnapshot({ names: cfg?.names ?? {} }), fixes.publicSnapshot(), draftsRead]);
         const selectedGroups = questions.groups.filter((g) => zeroTouchProjectMatches(g.project, project) && (!scopeId || g.scopeId === scopeId));
         const selectedSources = questions.rows.filter((r) => zeroTouchProjectMatches(r.project, project) && (!scopeId || r.scopeId === scopeId));
         const report = await readZeroTouch({ redis, logsDir: paths.logsDir, retentionDays, indexMax, localHost: env.PI_WORKER_NAME ?? null, now, windowDays, project, scopeId, groups: selectedGroups, fixes: changes.fixes, fs, includeRecords: true, ...(left ? { timeoutMs: left() } : {}) });
@@ -318,6 +403,12 @@ export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.
           const fix = report.fixes.filter((f) => f.groupId === group.id && !f.undoneAt).sort((a, b) => b.at - a.at)[0];
           return fix ? { ...group, status: "fixed", fixedAt: fix.at } : group;
         });
+        if (role === "operator") {
+          const projects = projectsNow();
+          report.groups = report.groups.map((group) => (group.id && group.status !== "fixed" ? { ...group, ...groupDraft({ group, drafts: drafted, config: cfg, entries, projects }) } : group));
+          report.grouping.draftsUnread = drafted === null;
+          report.grouping.settings = zeroTouchSettings(cfg);
+        }
         return report;
       }, { timeoutMs: readTimeoutMs, reads: true });
     },
@@ -330,7 +421,23 @@ export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.
       while (take < records.length && records[take].endedAt === records[take - 1].endedAt) take++;
       return { runs: records.slice(0, take), next: take < records.length ? Date.parse(records[take - 1].endedAt) : null, mirror: report.recordMirror ?? "off", truncated: report.coverage.partial, examined: report.records.length, touchCoverage: report.coverage, touchTotal: report.state !== "ready" ? null : report.totals.touched };
     },
-    async preview(name, params) { return using((stores) => plan(name, params, stores), { timeoutMs: stepTimeoutMs, reads: true }); },
+    async preview(name, params) {
+      const got = await using((stores) => plan(name, params, stores), { timeoutMs: stepTimeoutMs, reads: true });
+      if (name !== "zero-touch-undo" || !got.plan) return got;
+      // What the fix did, beside what taking it out does (issue #1314): said again here, or that it could not be read. Never a refusal.
+      const report = await this.read({ windowDays: params.days ?? 30 }).catch(() => null);
+      return { plan: { ...got.plan, summary: [...got.plan.summary, undoRates(report?.fixes?.find((f) => f.id === params.fixId))] } };
+    },
+    /** One draft as it stands, or null: for a stop. Its answer is `{ unreadable }` where Valkey gave none. */
+    async readDraft(id) {
+      if (!isFixDraftId(id)) return { draft: null };
+      try { return await using(async ({ drafts }) => ({ draft: await drafts.read(id) }), { timeoutMs: stepTimeoutMs, reads: true }); } catch { return { unreadable: true }; }
+    },
+    /** A person's stop: "stopped", "running" (its run has to be stopped), or null; `{ unsure }` where it may have been written. */
+    async stopDraft(id) {
+      try { return await using(async ({ drafts }) => ({ stopped: await drafts.stop(id) })); }
+      catch (error) { return refusedByValkey(error) || error?.valkeyNotSent === true ? { unreadable: true } : { unsure: true }; }
+    },
     async withWriters(fn) { return using(({ touches, outbox }) => fn({ touchStore: touches, touchOutbox: outbox, now })); },
     async configurationContext(runId) {
       return using(async ({ redis }) => {
@@ -362,7 +469,7 @@ export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.
         return { ...result, ...(pending || !tracked.ok ? { warning: "The configuration was changed; its accounting is waiting to be settled on the Zero touch page. Do not repeat the change." } : {}) };
       });
     },
-    async apply(name, entry) {
+    async apply(name, entry, { by = "console" } = {}) {
       return using(async (stores) => {
         const params = entry.payload.params;
         // A re-plan whose read was not answered sent nothing (issue #961): Valkey is why, not a change, and its error
@@ -374,6 +481,10 @@ export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.
         const p = planned.plan;
         if (p.afterText && hash(p.afterText) !== entry.afterDigest) return { invalid: "The file changed since the preview. Reload and preview it again." };
         if (name === "zero-touch-settle") return settle(stores);
+        if (name === "zero-touch-draft") {
+          if (JSON.stringify(p.fields) !== JSON.stringify(entry.payload.fields)) return { invalid: "The group, its trigger or the draft's settings changed since the preview. Preview it again." };
+          return askDraft(p, by, stores);
+        }
         if (name === "zero-touch-group") {
           if (p.configDigest !== entry.payload.configDigest || p.digest !== entry.payload.digest) return { invalid: "The question or grouping configuration changed since the preview." };
           // A paid enqueue in two phases (issue #961, `connectedQueue`): a connected queue under a bound, past which
@@ -440,7 +551,7 @@ export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.
           try { fixPending = !await marked(staged.fix.id, "applied", () => stores.fixes.commit(staged.fix.id)); }
           catch (err) { fixPending = true; log("zero_touch_fix_pending", { cause: causeOf(err) }); }
           const tracked = await stores.outbox.applied(intent);
-          return { ok: true, fixId: staged.fix.id, ...(tracked.ok && !fixPending ? {} : { warning: "The instruction was saved; its accounting is waiting to be settled on the Zero touch page. Do not repeat the edit." }) };
+          return { ok: true, fixId: staged.fix.id, ...(p.draftRun === undefined ? {} : { auditNote: `the sentence was drafted by run ${p.draftRun}` }), ...(tracked.ok && !fixPending ? {} : { warning: "The instruction was saved; its accounting is waiting to be settled on the Zero touch page. Do not repeat the edit." }) };
         }
         // The Undo's file is written by now. Its mark goes through the fix store, whose read and write each end by the
         // store's own timer: whatever it throws, the instruction is put back in the file, so the answer is a change

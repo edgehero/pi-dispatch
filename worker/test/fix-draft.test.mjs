@@ -13,7 +13,7 @@ import { QUESTION_GROUP_LIMITS, fixDraftTerms, questionDigest, validateZeroTouch
 import { parseTriggersDocument } from "../src/triggers.mjs";
 import { parseProjects, projectsVersionFor } from "../src/projects.mjs";
 import { pickupModelRoles } from "../src/model-roles.mjs";
-import { compareZeroTouchFixes } from "../src/zero-touch-fixes.mjs";
+import { computeZeroTouch } from "../src/zero-touch.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // A drafted fix (issue #1314, DES-FIX-DRAFT, INT-FIX-DRAFTS): what may be asked for, what a model wrote read strictly, and its settings.
@@ -140,10 +140,8 @@ test("a draft's job is judged as one on the repository its questions came from, 
 	assert.deepEqual(draftRepository(data), { kind: "github", repo: "acme/web" });
 	assert.equal(draftRepository({ kind: "local", folder: "/srv/x", fixDraft: data.fixDraft }), null);
 	assert.deepEqual([isFixDraft({ kind: "fix-draft" }), isFixDraft(data), isFixDraft({ kind: "task-draft" }), isDraftJob({ kind: "task-draft" }), isDraftJob({ kind: "local" })], [true, true, false, true, false]);
-	const now = Date.parse("2026-12-20T00:00:00Z"), at = now - 5 * 86_400_000;
-	const fix = { id: HEX(32), kind: "instructions", at, runId: "run-1", scopeId: HEX(64), project: "web", groupId: HEX(32), reason: null, triggerIndex: 1 };
-	const row = (purpose) => ({ jobId: randomUUID(), touchScopeId: HEX(64), endedAt: new Date(at + 1000).toISOString(), ...(purpose && { purpose }) });
-	const [out] = compareZeroTouchFixes({ fixes: [fix], records: [row(), row("fix-draft"), row("task-draft")], coverageFromMs: 0, nowMs: now });
-	assert.equal(out.subsequentRuns, 1);
+	const now = Date.parse("2026-12-20T00:00:00Z");
+	const row = (purpose) => ({ jobId: randomUUID(), kind: "github", target: "acme/web#1", project: "web", touchScopeId: HEX(64), touchTrackingVersion: 1, outcome: "completed", endedAt: new Date(now - 86_400_000).toISOString(), ...(purpose && { purpose }) });
+	assert.equal(computeZeroTouch({ records: [row(), row("fix-draft"), row("task-draft")], nowMs: now, coverage: { fromMs: 0 } }).totals.runs, 1);
 	assert.equal(new Set(FIX_DRAFT_WHY).size, FIX_DRAFT_WHY.length);
 });

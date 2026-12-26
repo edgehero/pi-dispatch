@@ -32,6 +32,7 @@ import { PINS_UNREAD_TEXT, pinnedBy, subjectOf } from "./pins.mjs";
 import { agentWritesLine } from "./agent-writes.mjs";
 import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
 import { parkedResidentIds } from "./parked.mjs";
+import { asksSuggestion } from "./runs.mjs";
 import { planWindowSummary, providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
 
@@ -68,8 +69,13 @@ export const HOME_WORDS = Object.freeze({
   flowBoard: "Open the board",
   spentLater: "spent: shown when the run ends",
   suggestTitle: "pi suggests",
-  suggestWaits: "Waits for #1314 and #1268",
-  suggestText: "Suggestions come from what runs keep asking, what you start yourself and what models cost. They show here once those land.",
+  suggestAsk: "Answer what runs keep asking",
+  suggestFrom: "from Zero touch",
+  suggestRead: "Read the draft",
+  suggestDraft: "Draft a fix",
+  suggestFoot: "From the last 7 days. Nothing changes until you confirm it there.",
+  suggestWaits: "Waits for #1268",
+  suggestText: "Suggestions from what you start yourself and from what models cost show here once it lands.",
   pinsTitle: "Pinned",
   activityTitle: "What pi did",
   activitySub: "newest first",
@@ -317,10 +323,20 @@ export const homeWork = homePanel(HOME_WORDS.workTitle, (s, view) => {
   return wfCard({ title: HOME_WORDS.workTitle, sub, end, body: html`${list}${unread === null ? null : html`<p class="wf-sys__l">${unread}</p>`}` });
 });
 
-/** pi suggests: #1314 and #1268 fill it; until then its tile, to an operator (pi suggests is an operator's). */
+/**
+ * pi suggests, an operator's: the question its runs keep asking that pi drafted a fix for, or can (issue #1314, `asksSuggestion`); what #1268
+ * adds has its tile until then. Its button opens the group on Zero touch, where the draft is read and every write is confirmed.
+ */
 export function homeSuggest(view) {
   if (view?.role !== "operator") return html``;
-  return wfCard({ title: HOME_WORDS.suggestTitle, body: stateTile(HOME_WORDS.suggestWaits, HOME_WORDS.suggestText) });
+  const W = HOME_WORDS, s = asksSuggestion(view);
+  const asks = () => {
+    const { group: g, ready } = s;
+    const said = `${g.name === null ? "A question that has no name yet" : `"${g.name}"`} came up in ${plural(g.asked.runs, "run")}${g.repo === null ? "" : ` of ${g.repo}`} this week. ${ready ? "pi drafted a sentence for the instructions." : "pi can draft a sentence for the instructions, as a paid run you confirm."}`;
+    const label = ready ? W.suggestRead : W.suggestDraft;
+    return html`<ul class="sgs"><li class="sg">${ui.icon("comment", { size: "sm" })}<div class="sg__m"><b>${W.suggestAsk}</b><p>${said}</p><small>${W.suggestFrom}</small><div class="tk__acts"><a class="btn btn--sm" href="${`${hrefOf("zero-touch", { days: "7" })}#p-wzt-asks`}">${label}</a></div></div></li></ul><p class="wf-sys__l">${W.suggestFoot}</p>`;
+  };
+  return wfCard({ title: W.suggestTitle, sub: s === null ? null : "1", body: html`${s === null ? null : asks()}${stateTile(W.suggestWaits, W.suggestText)}` });
 }
 
 /**

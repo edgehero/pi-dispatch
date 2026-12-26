@@ -65,6 +65,7 @@ const contended = () => Object.assign(new Error("a draft that changes at every r
  *   `sameAs(fields)`     the id of the draft this same ask has, or null
  *   `add(fields, { again })`  `{ outcome: "added", draft }`, `{ outcome: "same", id }`, or `{ outcome: "full" | "busy" | "day" }`
  *   `waiting()`          the drafts nobody began, each as it is stored
+ *   `all()`              every draft as it stands now, the newest first; nothing is written
  *   `claim(id, host)`    the one step that lets a host put a folder's draft in line: true for the one host that has it, as often as it asks
  *   `begin(id, host)`    the one step that lets it be bought: the draft, now `running`, or null where it is not `pending` any more
  *   `end(id, next)`      write its end; true where this write is the one that ended it. A late end of one called `lost` counts, and
@@ -131,6 +132,12 @@ export function makeDraftStore({ redis, now = valkeyClock(redis), newId = () => 
 			if (said.startsWith("same:")) return { outcome: "same", id: said.slice(5) };
 			if (["full", "busy", "day"].includes(said)) return { outcome: said };
 			throw Object.assign(new Error("a draft that could not be kept"), { code: "used" });
+		},
+		async all() {
+			const rows = Object.values((await redis.hgetall(key)) ?? {}).map(recordOf).filter((d) => d !== null);
+			if (rows.length === 0) return [];
+			const at = await now();
+			return rows.map((d) => standsAt(d, at)).filter((d) => d !== null).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 		},
 		async waiting() {
 			const rows = Object.values((await redis.hgetall(key)) ?? {}).map(recordOf).filter((d) => d !== null && d.state === "pending");

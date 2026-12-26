@@ -477,13 +477,13 @@ export function runSecrets(view) {
  * Where the run's main model got its credential (issue #998), from the record's `mainCredential` (the worker's closed word
  * and, for a declared key, its variable's name, never a value), or null for a record without one: a run refused before
  * its container, or one an earlier release wrote. A declared key is named by what declared it, the record's purpose
- * telling an answer draft and a question grouping from a trigger's job.
+ * telling an answer draft, a question grouping and a drafted fix from a trigger's job.
  */
 export function mainCredentialText(record) {
   const c = recordedMainCredential(record?.mainCredential);
   if (c === null) return null;
   if (c.source === "run-secret") {
-    const owner = record.purpose === "answer-draft" ? "the answer rule's" : record.purpose === "zero-touch-grouping" ? "the zeroTouch block's" : "the trigger's";
+    const owner = record.purpose === "answer-draft" ? "the answer rule's" : ["zero-touch-grouping", "fix-draft"].includes(record.purpose) ? "the zeroTouch block's" : "the trigger's";
     return `${owner} declared key${c.variable ? ` ${c.variable}` : ""}`;
   }
   return { "host-env": "the host's key", "pi-login": "the host's pi login", subscription: "a subscription connection", keyless: "no key (keyless)" }[c.source];
@@ -733,6 +733,7 @@ const PURPOSE_STARTERS = Object.freeze({
   "model-pool-check": "pi-dispatch: a check of a model pool",
   "dispatcher-decision": "pi-dispatch: a dispatcher that had to decide",
   "task-draft": "pi-dispatch: a draft of a task",
+  "fix-draft": "pi-dispatch: a draft of a fix, for a question runs keep asking",
 });
 /** The same, for the runs whose record names no purpose and whose id does: the ids are the worker's own (`enqueueWorkflowStepJob`, `enqueueWatchJob`, `executeCanary`). */
 const ID_STARTERS = Object.freeze([

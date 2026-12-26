@@ -525,8 +525,8 @@ export const RUNS_ASIDE_WORDS = Object.freeze({
   deliveredUnread: "What the runs delivered could not be read on this load. No number is drawn, nor a zero. Reload to try again.",
   asks: "Questions runs keep asking",
   viewer: "The questions runs keep asking are for operators. Rates, causes, streaks and fixes are under",
-  draftWaits: "Waits for #1314",
-  draftText: "pi drafts the sentence that answers a group, and tries it on kept runs before you add it.",
+  // Where a group's drafted fix stands (issue #1314), in the words Zero touch says it at length in.
+  draft: Object.freeze({ pending: "pi's draft waits for a machine", running: "pi is drafting a fix", drafted: "pi drafted a fix: read it on Zero touch", unusable: "pi's draft is not usable any more" }),
   note: "Groups show a name, counts and run links, never the question text: read that on a run's page. Each question of a set counts on its own.",
   none: "No group of questions was asked by a run of the last 7 days.",
   noneYet: "No question is in a group yet. Zero touch groups them, and you name each group.",
@@ -537,7 +537,6 @@ export const RUNS_ASIDE_WORDS = Object.freeze({
   part: "Not every run and question of the last 7 days is counted, so each count is at least the number shown.",
   partNone: "Not every run and question of the last 7 days is counted. No group was asked by the runs that are.",
 });
-const waits = (title, text) => html`<article class="stt">${ui.mark()}<div><b>${title}</b><p>${text}</p></div></article>`;
 
 /**
  * `p-wrs-delivered`: what the runs of the last 7 days delivered (issue #1308), off the reader Outcomes draws, for the project the list
@@ -570,6 +569,23 @@ export function runsAsksModel(view) {
   return { state: asked.length > 0 ? "groups" : part ? "part" : z.groups.length > 0 ? "none" : z.grouping?.enabled === true ? "none-yet" : "off", groups: asked.slice(0, RUNS_ASKS_MAX), more: Math.max(0, asked.length - RUNS_ASKS_MAX), part };
 }
 
+/** The one line a group's draft has beside the list and on Home, or null: one that is over says so on Zero touch alone. */
+const draftLine = (d) => (d === null || d === undefined ? null : d.state === "drafted" && d.unusable !== null ? RUNS_ASIDE_WORDS.draft.unusable : RUNS_ASIDE_WORDS.draft[d.state] ?? null);
+
+/**
+ * The one group Home suggests answering (issue #1314), `{ group, ready }`: asked by two runs or more in the last 7 days, with no fix in
+ * yet, first one whose draft can be read, then the most asked one pi can draft for now. Null where there is none, or where the groups
+ * were not read, which is no word that nothing repeats. Pure.
+ */
+export function asksSuggestion(view) {
+  const z = view.data?.zeroTouch ?? null;
+  if (view.role !== "operator" || z?.state !== "ready") return null;
+  const asked = z.groups.filter((g) => g.id !== null && g.status !== "fixed" && g.asked !== null && g.asked.runs > 1).sort((a, b) => b.asked.runs - a.asked.runs || b.asked.questions - a.asked.questions || a.id.localeCompare(b.id));
+  const ready = asked.find((g) => g.draft?.state === "drafted" && g.draft.unusable === null);
+  const group = ready ?? asked.find((g) => g.draft === null && g.draftNot === null);
+  return group === undefined ? null : { group, ready: ready !== undefined };
+}
+
 /** `p-wrs-asks` (`runsAsksModel`, drawn); for anyone but an operator, whose it is and nothing of it. */
 export function runsAsks(view) {
   const W = RUNS_ASIDE_WORDS;
@@ -577,8 +593,8 @@ export function runsAsks(view) {
   if (view.role !== "operator") return wfCard({ title: W.asks, sub: "for operators", body: html`<p class="wf-sys__l">${W.viewer} <a class="link" href="${hrefOf("zero-touch")}">Zero touch</a>.</p>` });
   const m = runsAsksModel(view);
   const link = html`<a class="link" href="${`${hrefOf("zero-touch", { days: "7" })}#p-wzt-asks`}">Zero touch</a>`;
-  const rows = m.groups.map((g) => html`<li><div class="wzt-q__h"><span><b>${g.name ?? "Similar questions, not named yet"}</b><small>${g.repo ?? g.project ?? "Repository not known"} · ${plural(g.asked.runs, "run")}, ${plural(g.asked.questions, "question")}${g.status === "fixed" ? " · a fix is in" : ""}</small></span></div><p>${g.asked.runIds.map((id, i) => html`${i > 0 ? " " : null}<a class="link code" href="${`/run?id=${encodeURIComponent(id)}`}">${id}</a>`)}${g.asked.runs > g.asked.runIds.length ? ` and ${count(g.asked.runs - g.asked.runIds.length)} more` : null}</p></li>`);
+  const rows = m.groups.map((g) => html`<li><div class="wzt-q__h"><span><b>${g.name ?? "Similar questions, not named yet"}</b><small>${g.repo ?? g.project ?? "Repository not known"} · ${plural(g.asked.runs, "run")}, ${plural(g.asked.questions, "question")}${g.status === "fixed" ? " · a fix is in" : ""}</small></span></div><p>${g.asked.runIds.map((id, i) => html`${i > 0 ? " " : null}<a class="link code" href="${`/run?id=${encodeURIComponent(id)}`}">${id}</a>`)}${g.asked.runs > g.asked.runIds.length ? ` and ${count(g.asked.runs - g.asked.runIds.length)} more` : null}</p>${draftLine(g.draft) === null ? null : line(`${draftLine(g.draft)}.`)}</li>`);
   const said = { unread: W.unread, waiting: W.waiting, "not-started": W.notStarted, none: W.none, off: W.off, "none-yet": W.noneYet, part: W.partNone }[m.state] ?? null;
-  const body = html`${rows.length > 0 ? html`<ol class="wzt-qs">${rows}</ol>` : line(said)}${m.more > 0 ? line(`${plural(m.more, "more group")} on Zero touch.`) : null}${rows.length > 0 && m.part ? line(W.part) : null}${waits(W.draftWaits, W.draftText)}${line(W.note)}`;
+  const body = html`${rows.length > 0 ? html`<ol class="wzt-qs">${rows}</ol>` : line(said)}${m.more > 0 ? line(`${plural(m.more, "more group")} on Zero touch.`) : null}${rows.length > 0 && m.part ? line(W.part) : null}${line(W.note)}`;
   return wfCard({ title: W.asks, sub: "operators only, last 7 days", end: link, body });
 }

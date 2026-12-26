@@ -183,6 +183,16 @@ export function makeQuestionGroupStore({ redis, now = Date.now, retentionDays = 
 			if (candidates.length > QUESTION_GROUP_LIMITS.candidates) return { status: "group-limit" };
 			return { status: "ready", meta, revision, excerpt: source.excerpt, candidates: candidates.sort((a, b) => a.id.localeCompare(b.id)) };
 		},
+		/** Of those runs, the ones whose question `groupExcerpts` would still find, at most `most`: ids alone, for a preview. */
+		async keptRuns({ groupId, scopeId, runIds, most }) {
+			const found = [];
+			for (const runId of runIds) {
+				if (found.length === most) break;
+				const meta = await readMeta(runId);
+				if (meta?.groupId === groupId && meta.scopeId === scopeId && await command("exists", privateKey(runId))) found.push(runId);
+			}
+			return found;
+		},
 		/**
 		 * The kept questions of one group, for the job that drafts a fix for it (issue #1314): `[{ runId, excerpt }]` in the order
 		 * of `runIds`, without those that expired or stand in another group now. Private, as `privateInput` is: no page reads it.

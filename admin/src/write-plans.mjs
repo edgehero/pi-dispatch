@@ -1447,19 +1447,18 @@ export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
 }
 
 /**
- * Issue #1309 part 3: turn a project's follow-ups off, or on again (`project-follow-ups`, a person's alone). Off is the one
- * thing the file says (`followUps: false`); on takes it out, since absent is on. Which automations it starts, and what they may
- * cost, the action adds (`console/project-follow-ups.mjs`).
+ * Turn one of a project's defaults off, or on again, a person's switch in its Settings. Off is the one thing the file says (`field:
+ * false`); on takes it out, since absent is on. `words` names it in the plan's title and says what each way means.
  */
-export function planProjectFollowUps({ params, paths, env, fs = nodeFs }) {
+function planProjectOptOut({ params, paths, env, fs }, field, words) {
   const at = projectAt(paths, params.id, fs);
   if (at.refusal) return { refusal: at.refusal };
   const cur = at.cur;
-  if ((cur.followUps !== false) === params.on) return { unchanged: `Follow-ups are ${params.on ? "on" : "off"} for ${cur.id} already; nothing was changed` };
+  if ((cur[field] !== false) === params.on) return { unchanged: `${words.name} are ${params.on ? "on" : "off"} for ${cur.id} already; nothing was changed` };
   // The one field, and everything else the project holds as it is: named one by one, what a later release adds to a project
   // (its council did) would go with a press of this switch.
-  const { followUps: _was, ...kept } = cur;
-  const merged = { ...kept, ...(params.on ? {} : { followUps: false }) };
+  const { [field]: _was, ...kept } = cur;
+  const merged = { ...kept, ...(params.on ? {} : { [field]: false }) };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
   if (judged.refusal) return judged;
@@ -1468,13 +1467,32 @@ export function planProjectFollowUps({ params, paths, env, fs = nodeFs }) {
     env,
     mutate,
     planned: judged.planned,
-    title: `Turn follow-ups ${params.on ? "on" : "off"} for ${cur.id}`,
-    message: params.on
-      ? "A pull request its jobs open that goes red or stops merging goes back to its job again, as each automation says"
-      : "No follow-up starts for its repositories, whatever an automation says: a pull request that goes red waits for a person\nOne that runs now goes on; one that waits in line ends when it is picked up, free",
+    title: `Turn ${words.name[0].toLowerCase()}${words.name.slice(1)} ${params.on ? "on" : "off"} for ${cur.id}`,
+    message: params.on ? words.on : words.off,
     extra: { project: cur.id, on: params.on, members: cur.members },
     optOutEnds: judged.planned.optOutEnds,
     fs,
+  });
+}
+
+/**
+ * Issue #1309 part 3: a project's follow-ups (`project-follow-ups`, a person's alone). Which automations on starts, and what they may
+ * cost, the action adds (`console/project-follow-ups.mjs`).
+ */
+export function planProjectFollowUps({ params, paths, env, fs = nodeFs }) {
+  return planProjectOptOut({ params, paths, env, fs }, "followUps", {
+    name: "Follow-ups",
+    on: "A pull request its jobs open that goes red or stops merging goes back to its job again, as each automation says",
+    off: "No follow-up starts for its repositories, whatever an automation says: a pull request that goes red waits for a person\nOne that runs now goes on; one that waits in line ends when it is picked up, free",
+  });
+}
+
+/** Issue #1314: a project's drafted fixes (`project-fix-drafts`, a person's alone). On starts nothing: each draft is a person's paid press. */
+export function planProjectFixDrafts({ params, paths, env, fs = nodeFs }) {
+  return planProjectOptOut({ params, paths, env, fs }, "fixDrafts", {
+    name: "Drafted fixes",
+    on: "Zero touch offers Draft a fix for a question its runs keep asking: a paid run, which a person confirms each time",
+    off: "Zero touch offers no Draft a fix for its questions, so none of them is read for one\nOne that runs now goes on; one that waits in line ends when it is picked up, free",
   });
 }
 

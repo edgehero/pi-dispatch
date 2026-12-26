@@ -21,7 +21,7 @@ import { memberRepo } from "./roadmap-items.mjs";
 import { INSTRUCTIONS_MAX } from "./instructions-max.mjs";
 import { withoutHidden } from "./unseen.mjs";
 
-export { FIX_DRAFT_KIND, fixDraftJobId, isFixDraft, isFixDraftId } from "./fix-draft-ref.mjs";
+export { FIX_DRAFT_KIND, fixDraftJobId, isFixDraft, isFixDraftId, isFixDraftJobId } from "./fix-draft-ref.mjs";
 
 export const FIX_DRAFTS_KEY = "zero-touch:drafts";
 /** The most excerpts one draft reads, the newest first. */
