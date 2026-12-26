@@ -72,6 +72,8 @@ test("a credit's line never says there is more than there is, nor that nothing w
   assert.match(line({ closed: "key-refused" }), /the provider refused its key/);
   assert.match(line({ key: "missing" }), /not used until its key is in/);
   assert.match(line({ left: 0, spent: 100_000_000 }), /^used up until 28 Jul$/);
+  // Nothing left only because the last cycle counts too: that ends when the new one is certain, not when it ends.
+  assert.match(line({ left: 0, spent: 0, before: 100_000_000, sure: NOW + 30 * 3_600_000 }), /^not used yet: the new cycle counts alone from .*19 Jul/);
   assert.equal(creditShut(creditFixture(NOW)), null);
 });
 

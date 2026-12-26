@@ -32,6 +32,7 @@ export function creditLine(credit, now, { whole = true } = {}) {
   if (why === "key-refused") return html`the provider refused its key. ${leftText(credit.left)} left${of} by our count`;
   if (why === "refused-for-now") return credit.opens !== null && credit.opens > now ? html`refused just now, opens at ${clockHtml(credit.opens, now)}. ${leftText(credit.left)} left${of}` : html`refused a while ago, and one job is trying it. ${leftText(credit.left)} left${of}`;
   if (why === "provider-closed") return html`used up, the provider says, at ${spentText(credit.spent)} by our count. Closed until ${day}`;
+  if (why === "renewal-pending") return html`not used yet: the new cycle counts alone from ${clockHtml(credit.sure, now)}`;
   if (why === "used-up") return html`used up until ${day}`;
   return html`${DEFER_CREDIT_WHYS[why] ?? "closed"}`;
 }

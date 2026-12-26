@@ -127,12 +127,16 @@ export function creditSaid(value) {
 	return { ...said, spent, reserved, left, before, sure, start, end, closed: value.closed, opens: value.opens, counted };
 }
 
-/** Why nothing is spent of a published credit now, one word (`DEFER_CREDIT_WHYS` has its sentence), or null while it can be used. */
+/**
+ * Why nothing is spent of a published credit now, one word (`DEFER_CREDIT_WHYS` has its sentence), or null while it can be used. Where the new
+ * cycle has nothing left only because the one before counts too until it is certain (`sure`), that moment ends it, as in `creditRoom`.
+ */
 export function creditShut(said) {
 	if (said.left === null) return "count-unknown";
 	if (said.key !== "ok") return `key-${said.key}`;
 	if (said.closed !== null) return said.closed;
-	return said.left > 0 ? null : "used-up";
+	if (said.left > 0) return null;
+	return said.sure !== null && said.before > 0 && said.left + said.before > 0 ? "renewal-pending" : "used-up";
 }
 
 /** A job's own dollar limit in micro-dollars, or null: the deployment's does not count, since nobody chose it for this work. */
