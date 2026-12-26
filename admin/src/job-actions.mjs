@@ -2600,9 +2600,10 @@ function commentTriggerFor(triggersPath, kind, fs) {
   const loaded = loadTriggerEntries(triggersPath, fs);
   if (loaded.refusal) return loaded;
   // As the file has it, on or off (issue #1359): an answer goes on with a run, and the receiver takes one through it too.
-  for (const [index, { on, run }] of entriesAsWritten(loaded.entries).entries()) {
+  for (const [index, entry] of entriesAsWritten(loaded.entries).entries()) {
+    const { on, run } = entry;
     if (on.type !== "comment" || run.kind !== kind) continue;
-    return { index, phrase: on.phrase, run, entry: { on, run } };
+    return { index, phrase: on.phrase, run, entry };
   }
   return null;
 }

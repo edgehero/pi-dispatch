@@ -749,7 +749,13 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 	// Issue #1097: the dispatchers block, after the triggers, since each input names one of the file's watch rules, and with
 	// the watch rule's own decision model admission. No version row: an older build ignores the block, so after a rollback
 	// it decides nothing and spends nothing, and a queued decision is refused as a job kind that build does not know.
-	for (const [index, entry] of triggers.entries()) for (const one of new Set([entry, asWritten(entry)])) files.set(one, { entries: triggers, index });
+	// Issue #1542: a one-shot counts among the others as it was before it fired, since firing changes no automation.
+	const unspent = triggers.map((entry, index) => {
+		if (entry.on.type !== DISARMED_TYPE) return entry;
+		const { disarmed: _spent, ...on } = entries[index].on;
+		return normalizeTrigger({ ...entries[index], on }, index, path, { seenCronIds: new Set(), seenLocalEventIds: new Set(), seenWatchIds: new Set(), watchSources, commentCounts: {} });
+	});
+	for (const [index, entry] of triggers.entries()) for (const one of new Set([entry, asWritten(entry)])) files.set(one, { entries: unspent, index });
 	const dispatchers = validateDispatchers(parsed.dispatchers, path, { watchRules: new Set(entriesAsWritten(triggers).filter((t) => t.on.type === "watch").map((t) => t.on.id)), resolveModel: admittedDecisionModel });
 	// Issue #761: a block, a `run` key or a value that needs a higher version than the file declares, after every other
 	// check so a broken file names its first broken entry as it always did. Such a file was hand-edited or written by a

@@ -122,8 +122,8 @@ const EDITS = {
 	models: (run) => { run.models = [...POOL]; },
 	// A trigger that stops asking, which the question check reads and the pool and skew checks do not.
 	unasked: (run) => { delete run.awaitInput; },
-	// Issue #1542: the entry deleted, and another automation on its row.
-	deleted: (_run, entry) => { entry.on = { type: "label", any: ["pi:other"] }; entry.run = { kind: "github", flow: "other" }; delete entry.name; },
+	// Issue #1542: the entry deleted, and one of another kind on its row: one of the same kind there would read as an edit.
+	deleted: (_run, entry) => { entry.on = { type: "cron", id: "other", pattern: "0 4 * * *" }; entry.run = { kind: "local", folder: "/p", flow: "other", task: "other" }; delete entry.name; },
 };
 /** The job as today's receivers queue it: with the entry that queued it, on a forge job (issue #1542). */
 const queuedByNow = (job) => job.data.trigger?.matched === undefined ? job : { ...job, data: { ...job.data, queuedBy: queuedByOf(loaded(job.data.trigger.matched.index)) } };

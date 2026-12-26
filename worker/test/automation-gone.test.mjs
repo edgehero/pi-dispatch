@@ -93,6 +93,10 @@ test("a spent one-shot's own job goes on, and a job that says nothing of its ent
 	const job = jobOf([once, A], 0, { action: "closed", once: true });
 	assert.deepEqual(await ask([spent, A], job), OK);
 	assert.deepEqual(await ask([A], job), GONE);
+	// Firing changes no automation: another one that was rewritten whole is known beside it, whenever that was.
+	const rewritten = label("pi:repair", "repair");
+	for (const [then, now] of [[once, spent], [spent, spent], [once, once]]) assert.deepEqual(await ask([now, rewritten], jobOf([then, A], 1)), OK);
+	assert.deepEqual(await ask([{ ...once, run: { ...once.run, maxTurns: 3 } }, rewritten], jobOf([spent, A], 1)), GONE);
 	assert.throws(() => queuedByEntries("{", "/t.json"));
 	const { queuedBy: _said, ...older } = jobOf([A, B], 0);
 	assert.deepEqual(await ask([B], older), OK, "an older worker or receiver queued it");
