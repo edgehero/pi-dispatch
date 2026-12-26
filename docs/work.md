@@ -394,11 +394,14 @@ and **See the change**: every file and its lines, read from the folder's machine
   it showed: a folder someone saved in before your Confirm asks for a new one. Nothing is committed: `git status` shows it, and
   committing is yours.
 - **Run it again** gives pi your words, up to 4 KiB, and starts a paid run: from what the last one changed, or from the folder's last
-  commit, and with the folder's uncommitted work if you tick that. This is also how you answer what pi asks: on a folder it ends and
-  says what it needs, it does not wait. Where a change does not fit because of work you have not committed, tick that and take **Go on
+  commit, and with the folder's uncommitted work if you tick that. Where a change does not fit because of work you have not committed, tick that and take **Go on
   from what the last run changed** off: pi then starts from the folder as it is. A run from the last commit would meet the same file.
 - **Drop it** throws the change away and ends the task. Nothing brings it back. What an Apply copied of your own files is no part of
   that: the preview says what stays, where and until when.
+
+**pi may ask you something first** ([questions on a folder's task](questions.md#on-a-task-on-a-folder)). The question stands on the task, and nothing is posted anywhere. **Hours its sandbox waits for your answer**,
+in New task and in Run it again, says how long pi's sandbox stays as it is: 1 hour unless you change it, 24 at most, and 0 closes it at once. It holds no job slot meanwhile, but it does keep its memory. An answer after
+that starts one more paid run, with what pi changed so far.
 
 A run that stopped halfway leaves what it had changed by then, said as that. Files that git ignores are left out of the change.
 
