@@ -35,6 +35,12 @@ const renamed = copyWith((doc) => {
   doc.parts.find((p) => p.key === "ci-triage").trigger.run.onlyWhenOff.target = "main-ok";
 });
 
+/** One that adds a schedule which waits for a target the starter had before. */
+const more = copyWith((doc) => {
+  const triage = doc.parts.find((p) => p.key === "ci-triage");
+  doc.parts.push({ ...structuredClone(triage), key: "ci-noon", trigger: { on: { type: "cron", pattern: "0 12 * * *" }, run: structuredClone(triage.trigger.run) } });
+});
+
 function deployment({ projects = true, doc = {} } = {}) {
   const dir = tempDir("starter-health-");
   const paths = { triggersPath: join(dir, "triggers.json"), scopedLimitsPath: join(dir, "scoped-limits.json"), ...(projects ? { projectsFile: join(dir, "projects.json") } : {}) };
@@ -138,7 +144,8 @@ test("a person's own limit on a target survives an upgrade, a roll back and the 
   d.ship(wider);
   await d.go("starter-upgrade", { name: NAME });
   assert.deepEqual([max(), d.read().watchSources[SOURCE].health.targets.length], [4, 2]);
-  await d.go("starter-rollback", { name: NAME });
+  const back = await d.go("starter-rollback", { name: NAME });
+  assert.equal(back.plan.view.parts.find((p) => p.key === SOURCE).why, "changed", "the version before measured it too, so nothing is dropped");
   assert.equal(max(), 4);
   await d.go("starter-upgrade", { name: NAME });
   assert.equal(max(), 4);
@@ -182,4 +189,21 @@ test("a person who took the targets out keeps it so: an upgrade adds neither the
   }
   await d.go("starter-rollback", { name: NAME });
   assert.deepEqual([d.read().watchSources, d.rule(), d.triage().run.onlyWhenOff], [undefined, undefined, undefined]);
+  d.ship(more);
+  await d.go("starter-upgrade", { name: NAME });
+  const noon = d.read().triggers.find((t) => t.on.id === "maintenance_ci-noon");
+  assert.deepEqual([noon.on.pattern, noon.run.onlyWhenOff], ["0 12 * * *", undefined], "a new schedule runs every day rather than wait for nothing");
+});
+
+test("a source a person changed stays the starter's through a roll back to a version that measures nothing", async () => {
+  const d = deployment();
+  d.ship(before);
+  await d.go("starter-apply", APPLY);
+  d.ship(now);
+  await d.go("starter-upgrade", { name: NAME });
+  d.write((doc) => { doc.watchSources[SOURCE].health.targets[1].max = 2; });
+  await d.go("starter-rollback", { name: NAME });
+  assert.equal(d.read().watchSources[SOURCE].health.targets[1].max, 2, "kept, as any entry a person changed");
+  await d.go("starter-upgrade", { name: NAME });
+  assert.equal(d.read().watchSources[SOURCE].health.targets[1].max, 2, "and the next upgrade knows it, where a stranger's source of that name refuses");
 });
