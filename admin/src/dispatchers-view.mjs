@@ -412,8 +412,8 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
       if (!read.entries) return { ...read, rows: [] };
       const rows = [];
       for (const declaration of Object.values(read.entries)) {
-        // What a step may start and started (issue #1268), for the ones whose file lets them: Automations says it on the row.
-        const [state, started] = await Promise.all([stateOf(declaration.id, declaration.mode), declaration.mode === "workflow" ? startsOf(declaration, read.doc) : {}]);
+        // What a step may start and started (issue #1268), as its own page has it, so Automations' row never says less.
+        const [state, started] = await Promise.all([stateOf(declaration.id, declaration.mode), declaration.mode === "workflow" ? startsOf(declaration, read.doc, { stored: true }) : {}]);
         rows.push({ ...dispatcherForRole({ declaration, rulesOff: read.rulesOff, state, ...(started ?? {}) }, role), ...(started === null ? { startsUnavailable: true } : {}) });
       }
       return { rows, ...(store ? {} : { stateUnavailable: true }) };

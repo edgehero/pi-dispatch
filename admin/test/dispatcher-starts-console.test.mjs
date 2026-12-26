@@ -242,6 +242,9 @@ test("issue #1268: the learning form offers what the file would take: rules that
   const { path, base, put } = fileOf();
   const read = () => { const forms = readFileFormEntries({ triggersPath: path }); return [forms.mayLook, forms.labelAutomations]; };
   assert.deepEqual(read(), [[{ id: "deploys", perRun: "0.40" }, { id: "deep-look", perRun: "0.40" }], ["upgrade"]]);
+  // A rule that leaves its mode out starts an investigation.
+  put({ ...base, triggers: base.triggers.map((x) => { const { mode: _, ...run } = x.run; return x.on.id === "deep-look" ? { ...x, run } : x; }) });
+  assert.deepEqual(read()[0].map((r) => r.id), ["deploys", "deep-look"]);
   put({ ...base, triggers: base.triggers.map((x) => (x.on.id === "deploys" ? { ...x, run: { ...x.run, mode: "issue", issue: { kind: "gitlab", repo: "acme/web" } } } : x)) });
   assert.deepEqual(read(), [[{ id: "deep-look", perRun: "0.40" }], []]);
 });
@@ -254,4 +257,7 @@ test("issue #1268: Automations says on a learning automation's row what its step
   const down = startsFixture(DAY), read = down.redis.hgetall;
   down.redis.hgetall = async (k) => { if (k.startsWith("dispatcher:start:")) throw new Error("valkey did not answer"); return read(k); };
   assert.match(await words(down), /Jobs it starts not known/);
+  // Its list was emptied since: what it started this week it started.
+  const emptied = { redis: startsFixture(DAY).redis, document: () => JSON.stringify(startsDocument(NO_STARTS)) };
+  assert.match(await words(dispatchersFixture(DAY, emptied)), /Jobs it starts 1 this week, read-only/);
 });
