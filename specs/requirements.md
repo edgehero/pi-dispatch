@@ -15293,6 +15293,24 @@ instead of drifting.
 - **A vendor's own alerts (AMENDED 2026-12-25, #1323):** a source shall be able to take an Alertmanager or Grafana webhook and a Sentry alert as their vendors send them, each alert judged as a finding of its own by the rules, caps and cooldowns above. Which format a source takes, and so which check, is the source's to say: a wrong token, a wrong signature and another check's valid header are each refused before the body is parsed. A delivery sent twice starts nothing twice, a delivery of 150 alerts is read for 100 and says how many it left out, and changing a source to the weaker check is said on a line of its own. Tests: `receiver/test/watch-vendors.test.mjs`, `worker/test/watch-formats.test.mjs`, `admin/test/watch-learn-forms.test.mjs`.
 - **Traces:** `CONST-TRIGGER-AUTHOR-GATE`, `CONST-BUDGET-BEFORE-TOKENS`, `INT-WATCH-EVENT-CONTRACT`, `DES-WATCH-DETERMINISTIC-PRODUCER`.
 
+## REQ-ONLY-WHEN-OFF
+
+- **Statement** (NEW 2026-12-26, #1626): A person shall be able to say that a schedule runs only while one of the file's own health
+  targets is off (`run.onlyWhenOff`), so a day on which its run would only write that all is well calls no model.
+- **Judged at pickup**, from the live file and the target's state then, before anything is reserved or spent. Such a run ends as
+  `policy`, `health-target-met`, takes no slot of a budget and posts no comment. It is not judged when the run is queued, since a
+  schedule's next run is queued as the one before it starts.
+- **Only a met target stops a run.** One that is off, one that is not known for any reason (the forge did not answer, no worker
+  measured it, its last measurement is too old, the store or the file could not be read) and one the file no longer has each let it
+  run. So an unread target never hides a problem, and costs at most what the schedule cost before.
+- **Only the schedule's own start is judged.** A person who presses Run now gets their run.
+- **Where it is seen**: the automation's own sentence, its form, and a row of What applies that says whether it would stop a run
+  now. A viewer and an agent token read that there is one, never the target's name.
+- **Never** on another start than a schedule, or on a target of another file: each is refused at load, since a condition on nothing
+  would read as money saved while the run goes on every day.
+- **Acceptance**: `worker/test/only-when-off.test.mjs`, `worker/test/pickup-bounds.test.mjs`, `admin/test/applies-worker.test.mjs`
+  (the page and the running pickup on one state: met, off, not read, never measured), `admin/test/only-when-off-form.test.mjs`.
+
 ## REQ-HEALTH-TARGETS
 
 - **Statement** (#1316, 2026-12-24): A person shall be able to say what a project's health is as targets in the reviewed triggers
@@ -16151,6 +16169,15 @@ says so in its own words.
   version 2 ledger, while of an outside one each file that differs is kept unless ticked. A file is UTF-8 text, with no name
   that starts with a dot or is a half-written file's (`<name>.<digits>.tmp`), and no two paths that differ only in case. The fleet chat may propose upgrading a built-in starter;
   an outside one's upgrade and every roll back are a person's.
+- **What a starter measures (LANDED 2026-12-26, #1626)**: a starter may hold health targets of the repository it is applied to, with
+  the rule that keeps an issue for each that is off, and a schedule of its own may run only while one of them is off
+  (`REQ-ONLY-WHEN-OFF`). `maintenance` measures whether the default branch was red for more than 24 hours and whether an issue labelled
+  `security` is open. Its CI triage waits for the first. **Its vulnerability check runs every day** (the owner's decision of
+  2026-12-26), since a new vulnerability appears on a day when nothing in the repository changed. Where nothing is measured (a forge
+  health does not read, no projects file, a project that does not hold the repository, or the person's choice), each such schedule
+  runs at every hour of its pattern and the preview says so. An upgrade adds the targets on lines of their own and keeps a person's
+  own limit, hour and removal; it never takes a target from under an automation that stays and asks for it. Undo and Roll back take
+  out what is as it was written. Acceptance: `admin/test/starter-health.test.mjs`, `worker/test/starters.test.mjs`.
 - **An outside starter's digest (LANDED 2026-12-20, #1324)**: its preview names `filesDigest` over the files read, which a
   source may pin (`github:owner/repo@<commit>#sha256:<hex>`, or a folder's): a read of other files is refused, and nothing is
   written.
@@ -17707,3 +17734,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`REQ-STEER-RUNNING-JOB` AMENDED**: a run that waits paused for an answer takes no message. A comment on its issue or pull request is the answer to its question, and the console, the panel and the command line refuse a message to it and name the question. |
 | 2026-12-25 (#1542, a job of a deleted automation) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: an automation's Delete holds each job in line to what the job says queued it. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `REQ-ONE-FAULT-ONE-REQUEST`**. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: "once" is for one lost job. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a follow-up that a fault stopped gives its round back, as one that did not run does. |
+| 2026-12-26 (#1626, the maintenance starter measures) | **NEW `REQ-ONLY-WHEN-OFF`**: a schedule that runs only while a health target is off, judged at pickup, where only a met target stops a run. **`REQ-STARTERS` AMENDED**: NEW bullet "What a starter measures"; the vulnerability check stays daily. **`REQ-HEALTH-TARGETS` UNCHANGED, checked**: what is measured and when. |

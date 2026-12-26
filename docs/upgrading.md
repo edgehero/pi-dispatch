@@ -454,7 +454,7 @@ everyone's list by a rule of your own, since [the lists](egress.md#allow-and-blo
 | 5 | **Each machine's network proxy, made again** (`pi-dispatch up`, and yes to the new rules and the replacement) | Hosts of an automation or a project, everyone's blocklist, and the refused hosts on Fleet > Network | Jobs run as before. One with a list of its own is refused before it spends (`egress-lists-unenforced`), and so is every job there once everyone's blocklist names a host. Network says **Not recorded yet** |
 | 6 | **Every console and `/dispatch`** | The pages: Fleet, Spend, Models, Network, Outcomes, and Projects with every page of a project | An earlier console shows the earlier pages, and a set of questions as one question in words |
 | 7 | **`pi-dispatch doctor` on every machine, then resume** | | |
-| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, an answer added or adopted in the new console, and [merge classes, After a merge, `together` and follow-ups without a session](#merging-by-class-main-after-a-merge-a-change-in-several-repositories-and-follow-ups-beside-a-secret-1315-1581-1319-1569) | | An earlier release refuses such a file, triggers file version 24 or 25 or `projects.json` version 5 or 6, and holds a job with data version 28 or 29 |
+| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.onlyWhenOff`, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, an answer added or adopted in the new console, and [merge classes, After a merge, `together` and follow-ups without a session](#merging-by-class-main-after-a-merge-a-change-in-several-repositories-and-follow-ups-beside-a-secret-1315-1581-1319-1569) | | An earlier release refuses such a file, triggers file version 24, 25 or 26 or `projects.json` version 5 or 6, and holds a job with data version 28 or 29 |
 
 Then, on a computer from which you open a sandbox with a port, install the opener again.
 
@@ -502,11 +502,11 @@ Do the first two while this release still runs.
 1. **Finish what an earlier release cannot go on with**: an open fleet upgrade, rename or retirement; a council that decides (**Back to shadow**);
    proposed changes to a protected file; the open To dos a review left; the questions of tasks on a folder and the To dos that ask for a photo ([both](#a-task-on-a-folder-asks-and-a-photo-in-a-report)). Let jobs that carry labels end, or cancel them.
 2. **Take the new fields out of the files, then lower `version`**: from the triggers file `run.requires`, `run.egress`, `run.memory`, `run.cpus`, a lock's
-   `whilePaused`, the gate `protected-change`, a `maxTries` above 3, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, `run.healthRepair`, a
+   `whilePaused`, the gate `protected-change`, a `maxTries` above 3, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, `run.healthRepair`, `run.onlyWhenOff`, a
    resident's `proposeNotes`, `mergeFloor`, `classes`, `together` and a mode for each class of a merge grant, each `after_merge` automation, `run.followUp` where
    there is no `run.resume`, each health source with the rules on it, and from each standing answer `sources`, `adopted`, `reviewAfterDays` and `folder`;
    from `projects.json` each `egress`, each `optOut`, each council that decides, each `goal`, and `into-now`, `out-of-now` and `drop` from what a roadmap may do alone; from
-   `mcp.json` each `signIn`. 5.8.1 refuses a triggers file that still says 24 or 25 and a `projects.json` that still says 5 or 6 ([the
+   `mcp.json` each `signIn`. 5.8.1 refuses a triggers file that still says 24, 25 or 26 and a `projects.json` that still says 5 or 6 ([the
    versions](triggers.md#the-files-version)). The hosts, labels and sizes you take out are gone, so keep a copy.
 3. **Pause, wait until no job runs, and stop every worker with this release.** That closes the sandboxes that wait for an answer; their questions stay open.
 4. **Install 5.8.1's packages and image**, and start the workers, the receivers and the consoles.
@@ -615,6 +615,17 @@ Off until you set it ([how](notifications.md#pi_on_needs_person-when-something-w
 - **Workers of one queue: upgrade them together.** An earlier one runs no script for what its own runs ask.
 - **An existing `PI_ON_FAILURE` script can serve both**: the arguments stand in the same places, and `priority` comes last when there is one.
 - **Going back**: remove `PI_ON_NEEDS_PERSON` and `PI_ON_NEEDS_PERSON_TIMEOUT_MS` from `.env`. An earlier worker ignores them; its console does not know them.
+
+### A schedule that only runs when something is off, and the maintenance starter (#1626)
+
+A schedule can name a [health target](triggers.md#only-while-a-health-target-is-off) and end free on a day the target is met. The
+`maintenance` starter uses it for its CI triage ([what it measures](starters.md#what-a-starter-measures)).
+
+- **Nothing changes by itself.** A `maintenance` starter you applied earlier shows A newer copy, and its Upgrade shows the two health
+  targets, the rule that keeps their issues and the triage's new condition before you confirm. What you changed yourself stays.
+- **Create the label `security`** in the repository, or that target reads "not known".
+- **Every worker, receiver and console first**, then the upgrade of the starter: a file with `run.onlyWhenOff` says version 26.
+- **Going back**: roll the starter back on its own page, or take `run.onlyWhenOff` out by hand. That schedule then runs every day again.
 
 ### A machine keeps its own disk free
 

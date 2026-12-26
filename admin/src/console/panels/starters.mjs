@@ -267,6 +267,7 @@ function partRows(b) {
   return [
     ...b.parts.map((p) => ({ key: p.key, when: p.when, flow: p.flow, role: p.role, cost: p.maxCostUsd, note: [p.optional ? "optional" : null, p.forges ? `${p.forges.join(", ")} only` : null, p.where === "folder" ? "needs a folder" : null].filter(Boolean).join(", ") })),
     ...b.residents.map((r) => ({ key: r.key, when: "all day", flow: r.skill, role: r.role, cost: r.dayHoldUsd, note: "a page it keeps, for the day" })),
+    ...(b.health ? [{ key: "health", when: `every ${b.health.intervalMinutes} minutes`, flow: null, role: null, cost: null, note: `measures ${listed(b.health.targets)}, without a model; ${b.health.forges.join(", ")} only` }] : []),
   ];
 }
 
@@ -321,7 +322,7 @@ function starterParts(view) {
   return wfCard({
     title: "What it sets up",
     sub: `${plural(automations, "automation")}${b.residents.length > 0 ? `, and ${b.residents.length === 1 ? "a page it keeps" : `${b.residents.length} pages it keeps`}` : ""}`,
-    body: html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Part</th><th scope="col">When</th><th scope="col">Skill</th><th scope="col">Role</th><th scope="col" class="num">At most</th><th scope="col" aria-label="Note"></th></tr></thead><tbody>${rows.map((r) => html`<tr><td><b>${r.key}</b></td><td>${whenHtml(r.when)}</td><td><code>${r.flow}</code></td><td>${r.role}</td><td class="num">${money(r.cost)}</td><td><span class="muted">${r.note}</span></td></tr>`)}</tbody></table></div>${note(`strong ${STARTER_ROLES_WORDS.strong}; cheap ${STARTER_ROLES_WORDS.cheap}; explorer ${STARTER_ROLES_WORDS.explorer}.`)}`,
+    body: html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Part</th><th scope="col">When</th><th scope="col">Skill</th><th scope="col">Role</th><th scope="col" class="num">At most</th><th scope="col" aria-label="Note"></th></tr></thead><tbody>${rows.map((r) => html`<tr><td><b>${r.key}</b></td><td>${whenHtml(r.when)}</td><td>${r.flow === null ? "none" : html`<code>${r.flow}</code>`}</td><td>${r.role ?? "none"}</td><td class="num">${r.cost === null ? "$0" : money(r.cost)}</td><td><span class="muted">${r.note}</span></td></tr>`)}</tbody></table></div>${note(`strong ${STARTER_ROLES_WORDS.strong}; cheap ${STARTER_ROLES_WORDS.cheap}; explorer ${STARTER_ROLES_WORDS.explorer}.`)}`,
   });
 }
 
@@ -329,7 +330,7 @@ function starterApply(view) {
   const b = starterOf(view);
   if (b === null || appliedOf(view) !== null) return null;
   if (!acts(view)) return wfCard({ title: "Apply it", body: say(STARTERS_VIEWER_WORDS) });
-  return wfCard({ title: "Apply it", body: applyForm({ id: `st-${b.name}`, name: b.name, parts: b.parts, residents: b.residents.map((r) => ({ ...r, optional: false })), cap: b.cap.dayUsd }) });
+  return wfCard({ title: "Apply it", body: applyForm({ id: `st-${b.name}`, name: b.name, parts: [...b.parts, ...(b.health ? [{ key: "health", optional: false, when: `every ${b.health.intervalMinutes} minutes` }] : [])], residents: b.residents.map((r) => ({ ...r, optional: false })), cap: b.cap.dayUsd }) });
 }
 
 function starterFiles(view) {
@@ -368,6 +369,14 @@ function partSentence(p, to, viewer = false) {
   const was = Number(p.before?.run?.maxCostUsd);
   const now = Number(p.after?.run?.maxCostUsd);
   const page = p.kind === "desk";
+  // Issue #1626: what it measures, and the rule that keeps an issue for it. Neither runs a model.
+  if (p.kind === "source") {
+    const says = p.after?.health ? `: ${listed(p.after.health.targets.map((x) => x.id))}, every ${p.after.health.intervalMinutes} minutes, without a model` : "";
+    if (p.act === "add") return `added, since ${to} measures it${says}`;
+    if (p.act === "replace") return `replaced${says}`;
+    if (p.act === "keep" && p.why === "used") return "kept as it is: an automation that stays still asks for its target";
+  }
+  if (p.act === "add" && p.after?.run?.mode === "issue") return `added: it keeps an issue${viewer ? "" : ` in ${p.after.run.issue.repo}`} for each target that is off`;
   if (viewer && p.act === "offer") return `offered: optional in ${to}${p.part?.maxCostUsd ? `, up to ${money(p.part.maxCostUsd)} a run` : ""}. An operator may add it`;
   if (viewer && p.act === "keep") return p.why === "changed" ? "kept: changed here" : p.why === "changed-dropped" ? `kept: changed here, and ${to} drops it` : p.why === "removed" ? "kept as it was left: removed here, so it is not added again" : "kept: not one of its parts";
   switch (p.act) {
@@ -387,7 +396,7 @@ function partSentence(p, to, viewer = false) {
 
 /** A part's row: its key and where it is in the triggers file, or that it is new. */
 function partCell(p) {
-  const where = p.index !== null ? `rule ${p.index + 1}` : p.act === "offer" ? "new, optional" : p.act === "add" ? "new" : p.kind === "desk" ? "a page it keeps" : null;
+  const where = p.index !== null ? `rule ${p.index + 1}` : p.act === "offer" ? "new, optional" : p.act === "add" ? "new" : p.kind === "desk" ? "a page it keeps" : p.kind === "source" ? "what it measures" : null;
   return html`<span class="wt__r"><b>${p.key}</b>${where === null ? null : html`<small>${where}</small>`}</span>`;
 }
 

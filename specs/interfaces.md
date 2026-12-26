@@ -6948,6 +6948,11 @@ machine and an older worker would run one it does not have the label for. A file
 one view of their project (`INT-PROJECT-VIEW`). It adds no authority and is judged beside `progress`. Job data carries it at version 28.
 `run.memory` and `run.cpus` (#1610) need 24 too: an older worker drops the keys and would run the trigger's jobs at another size.
 
+**Version 26 (ADDED 2026-12-26, #1626).** `TRIGGER_RUN_FIELD_VERSIONS.onlyWhenOff` requires 26, and `TRIGGERS_FILE_VERSION` is 26. `run.onlyWhenOff`
+is `{ "source": "<health source>", "target": "<its target>" }`, both of this file, on a cron trigger alone (`validateOnlyWhenOff`). An older loader would
+ignore it and run every day, so it refuses the file. The job carries nothing of it: the worker reads the live file at pickup (`REQ-ONLY-WHEN-OFF`).
+A person's key: no agent or chat writes it, and taking it out is said to cost more.
+
 **Version 25 (ADDED 2026-12-25, #1569).** `TRIGGER_VALUE_VERSIONS.run` answers 25 for a `run` with `followUp` and without `resume: true`, whatever
 the mode: an older loader refuses the pairing, and with it the whole file. A file whose follow-ups all resume keeps its version.
 
@@ -8972,7 +8977,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   (`readStarterFolder`, `STARTER_LIMITS`).
 - **`starter.json` version 1**: `name` (2 to 24 of a-z, 0-9 and -), `label`, `summary`, `does`, `typicalDayUsd` (within
   the cap), `cap.dayUsd`, `roles` (strong, cheap, explorer), `where` (repo, folder), `needs`, `inputs`, `egressNeeds`,
-  `parts` (1 to 16) and `residents` (at most 4). An unknown key refuses it.
+  `parts` (1 to 16), `residents` (at most 4) and `health` (below). An unknown key refuses it.
 - **A part**: `key`, `where` (a schedule's is `folder`, a forge event's `repo`), `optional` (applied only when chosen),
   `forges` (required, with one forge, when its trigger names action words) and `trigger`. `run` holds only `kind`
   (`{{forge}}`, or `local` for a schedule), `flow` (one of its skills), `task` (required on a schedule), `skillsDir`
@@ -8986,6 +8991,14 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   the starter format, the residents loader and a fleet chat proposal, held to the runner's `parseDeskArgs` by a test), `models` (roles), `dayHoldUsd` (within the cap), `reads` (only `{{starter}}.<a schedule's key>`,
   `{{forge}}:{{repo}}` and `{{folder}}`), `pages`, `heartbeat`, `restart`, `memory` and `cpus`. Its resident name is
   `<starter>-<desk>`, held to a resident's name.
+- **What it measures (AMENDED 2026-12-26, #1626)**: `health`, `{ where: "repo", forges, intervalMinutes, closeAfter, targets }`, held to a
+  health source's own rules (`INT-HEALTH-TARGETS`) and to these: `forges` among github, gitlab and forgejo, each target's `repo`
+  `{{forge}}:{{repo}}`, its measure never `probe`, which is a command of the host. A schedule's `run` may then hold
+  `onlyWhenOff: { target }`, one of those targets, with no source: its name is the apply's. No part and no desk may be named
+  `health`, the key a person leaves it out by. Resolved, it is `sources`, one entry `<starter>-health` of `watchSources` in the
+  starter's project, and a watch rule `<starter>_health` with the part key `health` that keeps one issue a target. Left out, the
+  schedules lose `onlyWhenOff` and `everyDay` lists them. The format's version stays 1: a release before this one refuses the
+  unknown key.
 - **Placeholders**: `{{forge}}`, `{{repo}}`, `{{folder}}`, `{{skillsDir}}`, `{{starter}}`, `{{project}}`, in strings only.
 - **Resolved** (`resolveStarter`): each entry tagged `starter: <name>`; a part or desk left out says why (left out by the
   person, optional and not chosen, no folder, no forge, another forge, a role not mapped, nothing it reads set up); a
@@ -9033,6 +9046,12 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   an upgrade is refused while `.previous.next/` is there, and Roll back reads it first (moved to `.previous.stopped/` while it
   works), planning from `next`, so what the change wrote goes back and what it had not reached is the same. `limit` may carry `row`, the row as the file held it; a row is still as written when its amount is,
   however the limits writer spells it (`limitRowAsWritten`).
+- **What it measures (AMENDED 2026-12-26, #1626)**: `sources`, the digest of each entry of `watchSources` it added, by name, and
+  `entries.sources`, `{ <name>: { entry } }`, each as it was written. Such an entry takes no `starter` tag, since a source's keys
+  are closed, so it is the starter's by its ledger alone: a source of that name which the ledger does not list is a person's, and
+  refuses an apply and an upgrade. Both are absent where it measures nothing, and in every ledger of an earlier release. Undo
+  removes a source as written which no trigger that stays names, by its rule or by `run.onlyWhenOff`; the project stays while a
+  source that stays speaks for it. A record for a roll back lists what was written, also of a source a person changed.
 - **Read by the worker**: never the ledger; `starters/<name>/skills` through a trigger's `skillsDir`, and
   `starters/<name>/desk` mounted at `/starter` for a desk (`INT-RESIDENTS-BLOCK`).
 
@@ -23053,7 +23072,7 @@ The finding schema is source (optional, must match route), fields (structured st
   looked could run it), `no-label` (nothing found, and the repository, or its group or organization, has no such label), `label-unread` (nothing found, and more labels or items than are read stand between that and an answer), `count-cut` (a cut count under its `max`), `checks-pending` and `no-checks` (neither red nor green),
   `not-in-project`, `not-measured`.
 - **Keys**, each 35 days after its last write unless said: `health:state:<source>`, a hash of a target's id to its last answer, its time,
-  since when it is off or unknown, how long it was measured as met (`metMs`), its reason and its red clock; `health:claim:<digest>`,
+  since when it is off or unknown (read at pickup too, for a schedule that only runs while it is off, `REQ-ONLY-WHEN-OFF`), how long it was measured as met (`metMs`), its reason and its red clock; `health:claim:<digest>`,
   one target's one interval, two intervals long; `health:able:<digest>`, a live worker that can run this target's probe, 3 minutes and
   said again every minute; `health:repair:<project>` and `health:repair:<project>:compared`, the newest 200
   verdicts and 50 comparisons; `health:repair:<project>:pulls`, what the last read of open pull requests said of those issues (5
@@ -25505,3 +25524,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-26 (#1632, what every machine runs with) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the field `plainSettings`, four plain settings from a closed list. |
 | 2026-12-26 (#1326, a push when something waits for a person) | **NEW `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`**: `PI_ON_NEEDS_PERSON`, its closed events, the keys `needs:told:*` and `needs:held`. **`INT-HOOK-RUNS-KEY` AMENDED**: its history under `hook:n:*`. **`INT-ENV-REGISTRY` AMENDED**: `PI_ON_NEEDS_PERSON`, which carries `scripts`, and `PI_ON_NEEDS_PERSON_TIMEOUT_MS`. `INT-ON-FAILURE-HOOK-CONTRACT` UNCHANGED, checked: its runner is shared code now, with the same argv, timers, log line and history. |
 | 2026-12-26 (#1329, a custom view) | **`INT-PROJECT-VIEW` AMENDED**: the layout `custom`, its page, its gates and its numbers. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `custom-views` in `optOut`, version 7. **`REQ-CONSOLE-SECURITY` AMENDED** in requirements.md: the one thing the console posts into a frame. |
+| 2026-12-26 (#1626, the maintenance starter measures) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: version 26, `run.onlyWhenOff`. **`INT-STARTER-FORMAT` AMENDED**: `health`, and a schedule's `onlyWhenOff`. **`INT-STARTER-LEDGER` AMENDED**: `sources` and `entries.sources`. **`INT-HEALTH-TARGETS` AMENDED**: a target's state is read at pickup too. |

@@ -28511,6 +28511,8 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   driving the pickup from the list, which would turn a page's table into the money path and lose each gate's own reasons
   for where it stands; a number or a comment beside each gate, which nothing holds to the code; and a second hand-written
   order in the console, which is what the cards had drawn, and had wrong.
+- **A schedule's health target (AMENDED 2026-12-26, #1626)** is the row `health-target`, right after the off switch and before anything
+  is asked of a queue, a slot or money: a run it leaves out is no work, as one of an automation that is off is none.
 - **What holds it to the worker**: a job with every bound of its case in the way is put through the real processor
   (`makeProcessor` with `runJob`), which must be stopped by the row the list names; that one is opened and the job comes
   back, until it runs. Then every two bounds of a case alone, because a chain hides a pair whose order shows only with
@@ -29585,3 +29587,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`DES-STEER-TARGET-POINTER-IS-LIVENESS-NOT-INDEX` AMENDED**: what a run says of itself from its freeze to its thaw, and why the receiver asks that first. **`DES-QUESTION-PAUSE` UNCHANGED, checked**: who takes an answer, and when, is as it was. |
 | 2026-12-25 (#1542, a job of a deleted automation) | **`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` AMENDED**: a job whose automation was deleted while it waited is refused before it spends. **`DES-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked**: the trigger edit preview asks the same list, one gate longer. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `DES-ONE-FAULT-ONE-REQUEST`**: when stopped runs are one fault, who waits, the one try, and how all of it goes on. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` UNCHANGED, checked**: a job its machine lost keeps its own claim, slot and proof. **`DES-PICKUP-ORDER-AS-DATA` UNCHANGED, checked**: a fault is a wait and no bound a person sets, so it is among the waits that are none. |
+| 2026-12-26 (#1626, the maintenance starter measures) | **`DES-PICKUP-ORDER-AS-DATA` AMENDED**: the row `health-target`. |
