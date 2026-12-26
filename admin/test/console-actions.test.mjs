@@ -6986,6 +6986,13 @@ test("issue #1314: Draft a fix over the real stores: a paid preview, one job for
     assert.match(p.json().summary.join("\n"), /Model: anthropic\/claude-haiku-4-5[^]*Nothing is added to the instructions until you confirm it there[^]*It stops at \$0\.10 at most/);
     assert.doesNotMatch(p.text, /PRIVATE-QUESTION-CONTENT/);
     assert.deepEqual(await drafts.all(), [], "a preview keeps nothing");
+    // What it would cost moved after the preview: the confirm buys nothing on the old words.
+    write((d) => { d.zeroTouch.fixDraft.maxCostUsd = "0.30"; });
+    const dearer = await c.act("zero-touch-draft", ask);
+    write((d) => { d.zeroTouch.fixDraft.maxCostUsd = "0.10"; });
+    const moved = await c.confirm("zero-touch-draft", dearer.json().ticket);
+    assert.match(moved.text, /changed since the preview/);
+    assert.deepEqual(await drafts.all(), []);
     const two = await c.act("zero-touch-draft", ask);
     const got = await Promise.all([c.confirm("zero-touch-draft", p.json().ticket), c.confirm("zero-touch-draft", p.json().ticket), c.confirm("zero-touch-draft", two.json().ticket)]);
     assert.ok(got.some((r) => r.status === 200), got.map((r) => r.text).join("\n"));
@@ -7000,6 +7007,9 @@ test("issue #1314: Draft a fix over the real stores: a paid preview, one job for
     // The worker's half, by its own store: pi wrote one, and the page draws it from there.
     await drafts.begin(draft.id, "studio");
     assert.equal(await drafts.end(draft.id, { state: "drafted", sentence: "Use pnpm for all test commands.", because: "Each run asked which package manager to use.", addresses: ["gh-question"], skill: true, costMicros: 40_000 }), true);
+    assert.match((await c.act("zero-touch-draft", ask)).text, /has a draft for its trigger as it stands/, "one is not bought beside one that is ready");
+    assert.equal((await c.act("zero-touch-draft", { ...ask, again: "f".repeat(16) })).status, 400, "nor by naming another");
+    assert.equal((await c.act("zero-touch-draft", { ...ask, again: draft.id })).status, 200, "only by who saw this one");
     const shown = (await service.read({ windowDays: 30, role: "operator" })).groups.find((g) => g.id === groupId);
     assert.deepEqual([shown.draft.state, shown.draft.sentence, shown.draft.unusable, shown.draft.costMicros], ["drafted", "Use pnpm for all test commands.", null, 40_000]);
     assert.equal(instructions(), undefined, "and a draft that is ready changes none either");
@@ -7055,6 +7065,9 @@ test("issue #1314: Draft a fix over the real stores: a paid preview, one job for
     const off = await c.act("zero-touch-draft", ask);
     assert.equal(off.status, 400, off.text);
     assert.equal((await drafts.all()).length, 1);
+    write((d) => { d.zeroTouch.fixDraft.maxCostUsd = "0.10"; });
+    for (const key of await f.redis.keys("*private:*")) await f.redis.del(key);
+    assert.match((await c.act("zero-touch-draft", ask)).text, /None of this group's questions is kept any more/);
   } finally { await f.done(); }
 });
 

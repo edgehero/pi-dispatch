@@ -61,6 +61,7 @@ async function world(t) {
 		groupId = (await groups.assign({ runId, digest: meta.digest, revision, groupId })).groupId;
 	}
 	w.groupId = groupId;
+	Object.assign(w, { prefix, groups });
 	w.drafts = makeFixDrafts({ redis, now, key: `${prefix}:d` });
 	w.ask = (over = {}, opts) => w.drafts.add({ groupId, scopeId: SCOPE, project: "web", member: "github:acme/web", index: 1, triggerDigest: triggerDigestOf(w.file.triggers[1]), runs: ["run-1", "run-2", "run-3"], model: "role:strong", capMicros: 200_000, by: "ops", ...over }, opts);
 	w.runtime = (host = "mini1") => makeFixDraftRuntime({
@@ -208,4 +209,26 @@ test("a run that ends at its cap or was stopped says so, one nobody took in time
 	assert.equal(await w.drafts.stop(stopped), "stopped");
 	assert.equal((await w.run(stopped)).reason, "fix-draft-not-needed");
 	assert.equal(w.bought(), 1);
+});
+
+test("the page's two reads write nothing: every draft as it stands now, the newest first, and which of a group's questions are still kept", { skip }, async (t) => {
+	const w = await world(t);
+	const first = (await w.ask()).draft;
+	w.at += 1000;
+	const second = (await w.ask({ groupId: "c".repeat(32) })).draft;
+	assert.deepEqual((await w.drafts.all()).map((d) => [d.id, d.state]), [[second.id, "pending"], [first.id, "pending"]]);
+	const before = await w.redis.hgetall(w.drafts.key);
+	w.at += FIX_DRAFT_WAIT_MS + 1000;
+	assert.deepEqual((await w.drafts.all()).map((d) => d.state), ["expired", "expired"], "the clock's end is said");
+	assert.deepEqual(await w.redis.hgetall(w.drafts.key), before, "and not written by a read");
+
+	const kept = (over = {}) => w.groups.keptRuns({ groupId: w.groupId, scopeId: SCOPE, runIds: ["run-3", "run-2", "run-1"], most: 8, ...over });
+	assert.deepEqual(await kept(), ["run-3", "run-2", "run-1"], "in the order it was asked");
+	assert.deepEqual(await kept({ most: 2 }), ["run-3", "run-2"]);
+	assert.deepEqual([await kept({ groupId: "c".repeat(32) }), await kept({ scopeId: "b".repeat(64) }), await kept({ runIds: ["run-9"] })], [[], [], []]);
+	const texts = await w.redis.keys(`${w.prefix}:q:private:*`);
+	const gone = (await Promise.all(texts.map(async (key) => [key, JSON.parse(await w.redis.get(key)).runId]))).find(([, runId]) => runId === "run-2");
+	assert.equal(await w.redis.del(gone[0]), 1);
+	assert.deepEqual(await kept(), ["run-3", "run-1"], "one whose text is gone is not offered to be read");
+	assert.deepEqual((await w.groups.groupExcerpts({ groupId: w.groupId, scopeId: SCOPE, runIds: ["run-3", "run-2", "run-1"] })).map((row) => row.runId), await kept(), "and the job reads the same runs");
 });
