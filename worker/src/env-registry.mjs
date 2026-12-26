@@ -16,17 +16,20 @@
  *   class      where it may be edited from: `remote` (any host, through that host's worker), `local` (the console's own
  *              host only, through its setup child: a key that names a path, a script or an image the host would read,
  *              run or mount, or a key only the console reads), or `never` (no browser path, with its reason).
+ *   scripts    null, or the scripts a value names (issue #1362): such a `local` key is taken from any console too once this
+ *              machine's own `PI_SCRIPT_ROOTS` names folders, each script judged by the machine (`script-roots.mjs`).
  *
  * A value is a string here: what the file says (null for a key it does not set). Each parse takes the value and the key.
  */
 import {
-	allowedModelsFrom, backendFloorOf, backendSet, boundedInt, consolePublicUrlOf, egressEnabled, forwardEnvList,
+	allowedModelsFrom, backendFloorOf, backendSet, boundedInt, consolePublicUrlOf, delimitedList, egressEnabled, forwardEnvList,
 	githubIngestFrom, globalExtensionsEnabled, hostBudgetFrom, jobImageFrom, jobSizeFrom, lifecycleFeedEnabled, outcomesEnabled,
 	liveTranscriptsEnabled, maxTurnsFrom, mergeGateSwitch, modelFrom, nonNegativeInt, optionalBoundedInt, parseOnFailure, positiveInt,
 	providerFrom, receiptMirrorEnabled, residentMaxFrom, runProgressEnabled, usdSetting,
 } from "./config.mjs";
 import { parseRenewableProfiles, parseSecretBundleProfiles, parseSecretProfiles } from "./secret-profiles.mjs";
 import { parseWaitProfiles } from "./wait-for.mjs";
+import { SCRIPT_ROOTS_MAX } from "./script-roots.mjs";
 import { BUILD_CACHE_KEEP_HOURS, BUILD_CACHE_KEEP_MAX_HOURS, DISK_CRITICAL_GB, DISK_CRITICAL_PERCENT, DISK_GB_MAX, DISK_LOW_GB, DISK_LOW_PERCENT, DISK_PERCENT_MAX } from "./disk-marks.mjs";
 import { parseHealthProbes } from "./health-profiles.mjs";
 import { SWEEP_INTERVAL_HOURS, SWEEP_INTERVAL_MAX_HOURS } from "./retention-sweep.mjs";
@@ -61,6 +64,10 @@ const switch01 = (value, key) => (value === "0" || value === "1" ? value === "1"
 const oneOf = (...words) => Object.assign((value, key) => (words.includes(value) ? value : fail(key)), { choices: Object.freeze(words) });
 /** A path: absolute, as every path key's reader wants it written from a browser. */
 const path = (value, key) => (/^(?:\/|[A-Za-z]:[\\/])/.test(value) ? value : fail(key));
+/** A list of folders, each a path, split as the service splits it. */
+const folders = (value, key) => { const list = delimitedList(value); return list.length > 0 && list.length <= SCRIPT_ROOTS_MAX ? list.map((one) => path(one, key)) : fail(key); };
+/** The folders runs may start in: each a path; what is in each, its own machine judges at the save (`run-roots.mjs`). */
+const runFolders = (value, key) => { const list = delimitedList(value); return list.length > 0 && list.length <= 32 ? list.map((one) => path(one, key)) : fail(key); };
 /** A name list (`PI_FORWARD_ENV`'s, read with egress off: the host's boot check adds the egress rule). */
 const names = (value) => forwardEnvList(value, false);
 /** The console's own switches (`consoleConfig`'s `flag`): 1, or 0 and unset for off. */
@@ -128,9 +135,9 @@ function inputOf(parse, name) {
 	return "text";
 }
 
-function key(component, sentence, { parse = text, exact = false, secret = false, cls = "remote", reason = null, widens = null, restart } = {}) {
+function key(component, sentence, { parse = text, exact = false, secret = false, cls = "remote", reason = null, widens = null, scripts = null, restart } = {}) {
 	const services = restart ?? component.filter((c) => ENV_RESTART_SERVICES.includes(c));
-	return Object.freeze({ component: Object.freeze([...component]), parse, exact, sentence, restart: services.length > 0 ? Object.freeze([...services]) : "live", widens: widens ? Object.freeze(widens) : null, secret, class: cls, reason, input: null });
+	return Object.freeze({ component: Object.freeze([...component]), parse, exact, sentence, restart: services.length > 0 ? Object.freeze([...services]) : "live", widens: widens ? Object.freeze(widens) : null, secret, class: cls, reason, scripts, input: null });
 }
 const local = (reason) => ({ cls: "local", reason });
 const never = (reason) => ({ cls: "never", reason });
@@ -249,8 +256,9 @@ const ENTRIES = {
 	PI_SECRET_RESOLVE_TIMEOUT_MS: key(W, "How long one secret reference may take to resolve.", { parse: on((env) => positiveInt(env, "PI_SECRET_RESOLVE_TIMEOUT_MS", 10000)), exact: true }),
 	PI_SECRET_BUNDLES: key(W, "The scripts that print a project's whole environment.", { parse: (value) => parseSecretBundleProfiles(value), ...local(SCRIPT_RUN) }),
 	PI_RENEWABLE_PROFILES: key(W, "The scripts that mint a writer resident's forge token.", { parse: (value) => parseRenewableProfiles(value), ...local(SCRIPT_RUN) }),
-	PI_WAIT_PROFILES: key(W, "The scripts that say whether a held job may go.", { parse: (value) => parseWaitProfiles(value), ...local(SCRIPT_RUN) }),
-	PI_HEALTH_PROBES: key(W, "The scripts that answer a health target's own number.", { parse: (value) => parseHealthProbes(value), ...local(SCRIPT_RUN) }),
+	PI_SCRIPT_ROOTS: key(W, "The folders the failure script, the wait checks and the health probes may live in, which lets a person choose them from any console.", { parse: folders, ...local("the bound on which scripts a person may choose from another console; a bound widened from the surface it bounds is no bound") }),
+	PI_WAIT_PROFILES: key(W, "The scripts that say whether a held job may go.", { parse: (value) => parseWaitProfiles(value), scripts: (value) => Object.values(parseWaitProfiles(value)), ...local(SCRIPT_RUN) }),
+	PI_HEALTH_PROBES: key(W, "The scripts that answer a health target's own number.", { parse: (value) => parseHealthProbes(value), scripts: (value) => Object.values(parseHealthProbes(value)), ...local(SCRIPT_RUN) }),
 	PI_WAIT_CHECK_TIMEOUT_MS: key(W, "How long one wait check may take.", { parse: on((env) => positiveInt(env, "PI_WAIT_CHECK_TIMEOUT_MS", 10000)), exact: true }),
 	PI_WAIT_INTERVAL_MS: key(W, "How often a held job is checked again, at first.", { parse: on((env) => positiveInt(env, "PI_WAIT_INTERVAL_MS", 60_000)), exact: true }),
 	PI_WAIT_CHECK_SLOTS: key(W, "How many wait checks may run at once.", { parse: on((env) => positiveInt(env, "PI_WAIT_CHECK_SLOTS", 1)), exact: true }),
@@ -263,7 +271,7 @@ const ENTRIES = {
 	PI_FAULT_TRY_EVERY_MINUTES: key(W, "How long until the next try of a fault.", { parse: on((env) => positiveInt(env, "PI_FAULT_TRY_EVERY_MINUTES", FAULT_TRY_EVERY_MINUTES_DEFAULT)), exact: true }),
 	PI_WAIT_MAX_CHECKS: key(W, "How many wait checks one job may have.", { parse: on((env) => positiveInt(env, "PI_WAIT_MAX_CHECKS", 96)), exact: true }),
 	PI_WAIT_MAX_FAULTS: key(W, "How many unclear answers in a row end a job's wait.", { parse: on((env) => positiveInt(env, "PI_WAIT_MAX_FAULTS", 5)), exact: true }),
-	PI_ON_FAILURE: key(W, "The command run when a job that spent money ends wrong.", { parse: (value) => parseOnFailure(value), exact: true, ...local("names a program this host runs; from another host it could make it run anything") }),
+	PI_ON_FAILURE: key(W, "The command run when a job that spent money ends wrong.", { parse: (value) => parseOnFailure(value), exact: true, scripts: (value) => [parseOnFailure(value)], ...local("names a program this host runs; from another host it could make it run anything") }),
 	PI_ON_FAILURE_TIMEOUT_MS: key(W, "How long the failure hook may run.", { parse: on((env) => positiveInt(env, "PI_ON_FAILURE_TIMEOUT_MS", 10000)), exact: true }),
 	PI_SCHEDULER_STALL_MAX: key(W, "How many stalls in a row stop a schedule.", { parse: on((env) => positiveInt(env, "PI_SCHEDULER_STALL_MAX", 2)), exact: true }),
 	PI_BACKENDS: key([...W, "cli"], "The venues this host runs jobs on, the first the default.", { parse: on(backendSet), exact: true }),
@@ -274,8 +282,9 @@ const ENTRIES = {
 	PI_EGRESS_PROXY: key(W, "The proxy container every job's network is built around.", local("names the container every job's traffic goes through")),
 	PI_MODEL_ENDPOINTS_FILE: key(W, "The file of model servers jobs may reach through the proxy.", { parse: path, ...local(PATH_READ) }),
 	PI_PRIVATE_ENDPOINTS_FILE: key(W, "The file of private hosts only the jobs granted them may reach.", { parse: path, ...local(PATH_READ) }),
-	PI_DISPATCH_RUN_ROOTS: key([...W, "cli"], "The folders a run may start in from the console or the model's dispatch_run tool, a folder's tasks among them.", local("the bound on which folders a model may run jobs in; a bound widened from a browser is no bound")),
+	PI_DISPATCH_RUN_ROOTS: key([...W, "cli"], "The folders a run may start in from the console or the model's dispatch_run tool, a folder's tasks among them.", { parse: runFolders, widens: { reason: "an agent may start runs in more folders", when: (before, after) => delimitedList(after ?? "").some((folder) => !delimitedList(before ?? "").includes(folder)) } }),
 	PI_DISPATCH_RUN_PER_HOUR: key([...W, "cli"], "How many runs may start in folders in an hour, from the console or the model's dispatch_run tool; 0 turns them off.", { parse: on((env) => nonNegativeInt(env, "PI_DISPATCH_RUN_PER_HOUR", 3)), exact: true, widens: raised("a model may start more runs", (v, k) => nonNegativeInt({ [k]: v }, k, 3), { fallback: 3 }) }),
+	PI_DISPATCH_AGENT_WRITES: key(CLI, "Whether a pi session with nobody at it may make the changes an agent may make alone.", { parse: switch01, widens: turnedOn("a pi session with nobody at it may change things", oneIsOn) }),
 	PI_DISPATCH_ASCII: key(CLI, "Whether the /dispatch panel draws with plain characters.", { parse: switch01 }),
 	PI_CHAIN_DEPTH_MAX: key(W, "How deep a chain of follow up jobs may go; 0 turns chaining off.", { parse: on((env) => nonNegativeInt(env, "PI_CHAIN_DEPTH_MAX", 1)), exact: true, widens: raised("jobs may start more jobs", (v, k) => nonNegativeInt({ [k]: v }, k, 1), { fallback: 1 }) }),
 	PI_CHAIN_MAX_PER_JOB: key(W, "How many follow up requests one job may leave.", { parse: on((env) => nonNegativeInt(env, "PI_CHAIN_MAX_PER_JOB", 2)), exact: true, widens: raised("jobs may start more jobs", (v, k) => nonNegativeInt({ [k]: v }, k, 2), { fallback: 2 }) }),

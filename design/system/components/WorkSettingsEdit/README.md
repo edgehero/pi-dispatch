@@ -1,9 +1,9 @@
 Settings > General as editors: every setting with its source and Change, a change with its diff, pause windows and scoped limits as rows, and Undo.
 
-**Planned (#1352).** Not built. One of the eight largest carry-over items, drawn whole because the owner decided on 9 Dec that they get cards before the builds start. Everything here is a person's, in the browser, with a preview and Confirm; a command is only ever a folded fallback.
+**Built by #1362**, part of #1352: `/settings`, a change opening beside the list as `?change=<key>`, a window as `?window=<n>` and a limit as `?limit=<n>`. As built, the diff is in the preview, before Confirm, and the .env file stands whole below the settings.
 
 **How a person uses it.**
-- **Every setting**: its value and where it comes from; Change or Set. maxTurns takes No limit too, once #1456 lands; always-on automations, reviews and follow-ups then use 30 turns, and the page says so.
+- **Every setting**: its value and where it comes from; Change or Set. maxTurns takes No limit too; always-on automations, reviews and follow-ups then use 30 turns, and the page says so.
 - **A change**: now and new, what it applies to, the diff, Confirm; a key outside the list is refused by name.
 - **Pause windows** and **scoped limits**: Add, Change, Delete.
 - **Not set**, and where settings live.

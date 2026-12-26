@@ -40,7 +40,7 @@ import { makeWatchDrainer } from "./watch-drainer.mjs";
 import { makeWatchClosePolicy, makeWatchIssuePublisher } from "./watch-issue.mjs";
 import { makeHealthIssues } from "./health-issue.mjs";
 import { makeHealthMeasurer } from "./health-measurer.mjs";
-import { makeProbeRunner } from "./health-probe.mjs";
+import { makeProbeRunner, realProbePath } from "./health-probe.mjs";
 import { makeHealthRepair, makeHealthRepairStore } from "./health-repair.mjs";
 import { makeHealthStore } from "./health-state.mjs";
 import { makeProjectDayCap } from "./health-day-cap.mjs";
@@ -230,7 +230,8 @@ import { makeKnowledgeRuntime } from "./knowledge-runtime.mjs";
 import { makeKnowledgeCheck } from "./knowledge-check.mjs";
 import { readRepositoryFiles } from "./knowledge-git.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
-import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseHoldOfEverything, pauseUntilMs } from "./pause-windows.mjs";
+import { makePauseMarks } from "./pause-marks.mjs";
+import { loadPauseWindows, PAUSE_WINDOWS_VERSION, heldByEverything, pauseHoldOf, pauseHoldOfEverything, pauseUntilMs } from "./pause-windows.mjs";
 import { PAUSE_RELEASE_AGAIN_MS, releasePausedJobs } from "./pause-release.mjs";
 import { checkProjectRows, danglingProjectRows, dollarCapsFor, dollarRowsWithoutCap, makeInFlight, loadScopedLimits, modelDollarRows, projectDollarCapsFor, SCOPED_LIMITS_VERSION, scopeClaimRows } from "./scoped-limits.mjs";
 import { escapeControls, followUpsOptedOut, loadProjects, projectOf, projectsFingerprint } from "./projects.mjs";
@@ -325,6 +326,8 @@ import { parseAllowlist } from "./egress-allowlist.mjs";
 import { mcpGrantsFor } from "./mcp-grants.mjs";
 import { jobTakesMcpToken, makeMcpCheck, reservedJobNames } from "./mcp-preflight.mjs";
 import { makeSecretsResolver, realExecutable } from "./secrets.mjs";
+import { makeScriptGate, scriptJobPaths } from "./script-roots.mjs";
+import { ownPaths } from "./run-roots.mjs";
 import { servableSecretProfiles } from "./secret-profiles.mjs";
 import { buildRecord, RUNNER_COMPLETED_REASONS, EXIT_OOM_KILLED, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, newerRecord, recordOfThisJob, recordReadable, RUNNER_POLICY_REASONS, sanitizeJobId, UNREADABLE_RECORD } from "./run-history.mjs";
 import { openRunSpent as makeRunSpent } from "./run-spent.mjs";
@@ -1511,6 +1514,9 @@ export async function startWorker(
 		}
 	};
 	const envelopeJobPathsNow = makeEnvelopeJobPaths(config);
+	// Issue #1362: the failure script and the wait checks are judged before each run where this machine names their folders.
+	const scriptPathsNow = () => scriptJobPaths(envelopeJobPathsNow(), config);
+	const scriptGate = (probe) => makeScriptGate({ roots: config.scriptRoots, jobPaths: scriptPathsNow, probe, log });
 	const envelope = { current: null, digest: null };
 	if (config.envelopeFile !== null && config.envelopeFile !== undefined) {
 		envelope.current = loadEnvelopeChecked(config, { projects: projects.current, limits: scopedLimits.current, maxCostMicros: envelopeCap(), jobPaths: envelopeJobPathsNow() }, { io: recording("envelope", config.envelopeFile) });
@@ -2402,7 +2408,7 @@ export async function startWorker(
 	// and the subscription store. One list, handed to the job path (`localPlacement`) and to the residents' folder check,
 	// so a resident's read-write `/state` is held off every store a job's folder is. `mcpAuthStore` (issue #1264) is asked per
 	// job: that folder is protected once a sign-in is kept, or mcp.json asks this host for one.
-	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null, mcpAuthStore: () => guardedMcpAuthStore(config) };
+	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null, mcpAuthStore: () => guardedMcpAuthStore(config), scriptRoots: config.scriptRoots ?? [] };
 	// The fleet-visible copy of the run history (issue #57, Gap 3). Armed only on a deployment that declared
 	// a worker name: an unnamed one is a single host, its own files ARE the whole history, and a mirror
 	// would be bytes nothing reads. That is also why a single-host deployment's jobs issue no Valkey command
@@ -2969,7 +2975,9 @@ export async function startWorker(
 			}),
 		}),
 	};
-	const reviewStart = makeReviewStart({ store: mergeGateStore, placement: ownPlacement, onShared: async (jobId) => Boolean(await runtimeQueue.getJob(jobId)), enqueue: (queue, reference, opts) => enqueueMergeReviewJob(queueNamed(queue), reference, opts) });
+	// Issue #1604: until when a pause window over everything held a job, for the clocks that start at its end.
+	const pauseMarks = makePauseMarks({ redis, now });
+	const reviewStart = makeReviewStart({ store: mergeGateStore, placement: ownPlacement, onShared: async (jobId) => Boolean(await runtimeQueue.getJob(jobId)), enqueue: (queue, reference, opts) => enqueueMergeReviewJob(queueNamed(queue), reference, opts), pauseMarks });
 	// Issue #1571: a change to a protected file a person approved. The merge identity's token for the push alone, asked for one
 	// repository, with the right to write a workflow file only where the change holds one: an App without it answers no token. It is
 	// handed the reads and the jobs' identity by name, never an adapter that holds `merge`.
@@ -3017,6 +3025,7 @@ export async function startWorker(
 		// Issue #1321: on the queue its venue and labels lead to, kept before the add.
 		enqueueReview: reviewStart.ask,
 		reviewAway: reviewStart.away,
+		reviewHeldUntil: reviewStart.heldUntil,
 		// Issue #1228: the boot switch of this worker, or the stop every worker reads; a read that fails throws, and each reader fails closed.
 		stopped: async () => config.mergeGate === false || (await mergeGateStore.stopOf()) !== null,
 		forges: gateForges,
@@ -3273,7 +3282,7 @@ export async function startWorker(
 			if (!Object.hasOwn(gateForges, kind)) throw new Error("no credential for this forge");
 			return (await gateForges[kind].reads(repo)).request;
 		},
-		probes: config.healthProbes, runProbe: makeProbeRunner({ probes: config.healthProbes }), repair: healthRepair, now, log,
+		probes: config.healthProbes, runProbe: makeProbeRunner({ probes: config.healthProbes, realPath: scriptGate(realProbePath) }), repair: healthRepair, now, log,
 	});
 	// Issue #1254, drive's real starts: every check again before a start, the claim, the audit row first, the drive
 	// trigger's label job queued as the receiver queues one, and the item's note (roadmap-drive-start.mjs).
@@ -4479,7 +4488,7 @@ export async function startWorker(
 	const hookRuns = config.onFailure ? makeHookRunsPublisher({ redis, name: config.workerName, now, log }) : null;
 	if (hookRuns) extraClosers.push(hookRuns);
 	const onFailure = config.onFailure
-		? makeOnFailure({ command: config.onFailure, timeoutMs: config.onFailureTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: hookRuns.publish })
+		? makeOnFailure({ command: config.onFailure, timeoutMs: config.onFailureTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: hookRuns.publish, realExecutablePath: scriptGate(realExecutable) })
 		: null;
 	// Which POLICY reasons page the operator. Paid terminals only: worker-abort, runner-policy and every
 	// named runner reason cost a container and ended wrong. The runner's named reasons are SPREAD from
@@ -4751,6 +4760,7 @@ export async function startWorker(
 			overlay: config.globalPiDir ?? null,
 			authStore: jobPlacementStores.authStoreDir,
 			mcpAuthStore: jobPlacementStores.mcpAuthStore(),
+			scriptRoots: jobPlacementStores.scriptRoots,
 			sandboxes: jobPlacementStores.sandboxDir,
 			envelope: jobPlacementStores.envelopeFile ? dirname(jobPlacementStores.envelopeFile) : null,
 			artifacts: config.artifactsDir ?? null,
@@ -4889,6 +4899,7 @@ export async function startWorker(
 		resolveClassifier,
 		enqueue: (reference, jobId) => enqueueCouncilJob(runtimeQueue, reference, jobId),
 		jobState: async (jobId) => { const job = await runtimeQueue.getJob(jobId); return job ? job.getState() : "missing"; },
+		pauseMarks,
 		env, now, log,
 	});
 	councilOverruled = councilRuntime.overruled;
@@ -5166,7 +5177,8 @@ export async function startWorker(
 		// Reads the live-reloaded ref, so an operator edit takes effect on the next job without a restart.
 		pauseUntil: (job, now) => pauseUntilMs(pauseWindows.current, job, now),
 		// Issue #1298: the same judgement with the window that decides it, which the wait's record names.
-		pauseHold: (job, now) => pauseHoldOf(pauseWindows.current, job, now),
+		// Issue #1604: paid work on no repository and no folder has no scope, and waits under a window over everything.
+		pauseHold: (job, now) => (heldByEverything(job) ? pauseHoldOfEverything(pauseWindows.current, now) : pauseHoldOf(pauseWindows.current, job, now)),
 		// Issue #761: while the file on disk was written by a newer pi-dispatch, `pauseUntil` above reads the last good
 		// windows, which may not pause what the file pauses, so every job waits for this host's upgrade instead.
 		pauseWindowsNewer: () => pauseWindows.newer === true,
@@ -5271,6 +5283,8 @@ export async function startWorker(
 			// Issue #834: a merge gate step, answered before any slot (index.mjs), and a grant's review, resolved at pickup.
 			mergeGate,
 			mergeReview,
+			// Issue #1604: the end of a pause window over everything, kept with the job it held.
+			pauseMarks,
 			// Issue #1308: a look at what became of a run's work, answered before any slot too, and the mark of a run's start.
 			outcomes,
 			// Issue #1571: and a person's step on a proposed change.
@@ -5434,7 +5448,7 @@ export async function startWorker(
 				const entry = (schedules.current ?? []).find((s) => s.schedulerId === triggerId) ?? offScheduleOf(config, triggerId, { fleet: config.workerNameDeclared });
 				return entry && !entry.unserved ? entry.data : null;
 			},
-			checkWait: makeWaitChecker({ profiles: config.waitProfiles, timeoutMs: config.waitCheckTimeoutMs, log }),
+			checkWait: makeWaitChecker({ profiles: config.waitProfiles, timeoutMs: config.waitCheckTimeoutMs, log, realExecutablePath: scriptGate(realExecutable) }),
 			isJobLive: async (id, queueName) => {
 				// The shared queue unless the caller names the queue the holder is on (a dated hold, issue #1126).
 				const held = await queueNamed(queueName).getJob(id);
@@ -5821,7 +5835,7 @@ export async function startWorker(
 			};
 			const hostRestart = makeWorkerRestart({ supervisor: worker.consumerSupervisor, workers: () => [worker, worker.hostWorker], atRest: () => worker.leftJobsRest?.(), stop: () => worker.stop(), log });
 			const hostReceiver = setupPlatform ? receiverOps({ serviceDeps, planService: async (argv, deps) => (await service()).planServiceSetup(argv, deps), runService: async (argv, deps) => (await service()).runService(argv, deps) }) : null;
-			const hostEnvFile = { dir: deployDir, fs: nodeFs, uid, platform: process.platform, processEnv: env, bootCheck: (next) => loadConfigFn(next) };
+			const hostEnvFile = { dir: deployDir, fs: nodeFs, uid, platform: process.platform, processEnv: env, bootCheck: (next) => loadConfigFn(next), jobPaths: scriptPathsNow, ownPathsNow: () => ownPaths({ env, dir: deployDir, config }) };
 			const unitHere = async (which) => (await service()).serviceUnitState({ which, env });
 			// Issue #1361 (DES-MACHINE-LEAVES-NOTHING-UNREAD): what this machine is asked to do about itself, put together in
 			// machine-wiring.mjs from what is held here.
@@ -5838,6 +5852,11 @@ export async function startWorker(
 				questions: questionStore,
 				folderTasks: folderTaskStore,
 				proxyJobs: () => runningJobRows(worker.runningJobs?.list?.() ?? [], Number(now())),
+				// Issue #1362 (DES-MACHINE-MANAGED): this machine's settings, a try of a bundle, the look and a forge's connection.
+				seal: hostSeal,
+				overlay: () => readOverlay(config.settingsFile),
+				lookRuns: () => lookRuns,
+				resolveBundle: (binding) => makeBundleResolver({ envBundles: config.secretBundleProfiles ?? {}, roots: config.secretResolverRoots, timeoutMs: Math.min(config.secretResolveTimeoutMs, HOST_LIMITS.applyWaitMs - 5_000), forwardEnv: config.forwardEnv, hostEnv: env, log }).resolve({ provider: getSettings().provider ?? config.provider }, binding, { overlayBundles: getSettings().secretBundles ?? {} }),
 			});
 			extraClosers.push({ close: () => machine.close() });
 			const operations = makeHostOperations({

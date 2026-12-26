@@ -41,7 +41,6 @@ import { projectSkillsView } from "../src/skills-view.mjs";
 import { readUpdates } from "../src/updates-view.mjs";
 import { triggerWords as skillWords } from "../src/console/panels/skills.mjs";
 import { triggerWords as taskWords } from "../src/console/panels/tasks.mjs";
-import { configTriggers } from "../src/console/panels/config.mjs";
 import { planTriggerSwitch } from "../src/write-plans.mjs";
 import { restoreLines } from "../src/console/backup-words.mjs";
 import { executeToolAction } from "../src/tool-actions.mjs";
@@ -116,7 +115,6 @@ test("the Automations list says off and spent, never on, of one that starts noth
   const undrawn = String(automationsList({ ...view, data: { ...view.data, triggerDigests: null } }));
   assert.doesNotMatch(undrawn, /data-action="trigger-o/);
   assert.ok(!undrawn.includes('class="wf-sw'));
-  assert.match(text(configTriggers({ ...view, role: "viewer", page: "config" })), /Nightly triage: .*switched off/);
 });
 
 test("a trigger's page says nothing starts it only where nothing does, and what a comment still does", () => {
@@ -238,9 +236,6 @@ test("an agent's copy of a page keeps an automation's name whole and nothing els
   const copy = agentReadProjection({ triggers: { triggers: rows }, trigger: rows[0], rows: [{ trigger: { ...rows[0], name: "two\nlines" } }] });
   assert.deepEqual([copy.triggers.triggers[0].name, copy.trigger.name, "name" in copy.triggers.triggers[1], "name" in copy.rows[0].trigger], ["Nightly triage", "Nightly triage", false, false]);
   assert.doesNotMatch(JSON.stringify(copy), /private words/);
-  const view = { role: "agent", page: "config", query: {}, data: { snapshot: { triggers: copy.triggers } } };
-  assert.match(text(configTriggers(view)), /Nightly triage: /);
-  assert.doesNotMatch(text(configTriggers(view)), /null/);
   // The run's own page says which automation started it, to every reader.
   for (const [role, trigger] of [["operator", { name: "Nightly triage", label: "pi:triage" }], ["agent", agentReadProjection({ trigger: { name: "Nightly triage", label: "pi:triage" } }).trigger]]) {
     const run = text(runEndedProps({ role, query: { id: "gh-1" }, data: { trigger, run: { record: { jobId: "gh-1", outcome: "completed", triggerIndex: 0, triggerType: "label" } } } }));

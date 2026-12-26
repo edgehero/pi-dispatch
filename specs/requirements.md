@@ -1192,6 +1192,8 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   never change a job's outcome, all stdio ignored, exit code logged and published for display only (`INT-HOOK-RUNS-KEY`). Unset, the deployment is
   byte-identical to one where the feature does not exist. This project ships NO transport, ever; the
   operator wires ntfy, Slack or mail themselves in one line.
+- **AMENDED 2026-12-25 (#1362)**: a person may choose the command from any console once the machine names the folders its scripts
+  live in (`PI_SCRIPT_ROOTS`, `DES-SCRIPT-ROOTS`). It is then run only while the machine itself finds it safe.
 - **Why**: the cheap failures announce themselves (every pre-spend refusal comments) while the expensive
   ones -- the only ones that already cost a container and tokens -- were the silent ones, visible only in
   a worker log nothing tails. A hook with id-only argv is the entire notification feature; a transport
@@ -1845,7 +1847,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   trigger served by a scheduler in this deployment's queue. It shares the console's planner, reserve and refusals,
   rechecks the trigger and scheduler at confirm, refuses commands and portfolio runs, and applies `dispatch_run`'s
   realpath folder allowlist, clean tree, committed flow opt-in at current HEAD and shared hourly attempt count.
-  These grants come from the process environment only. A duplicate fire in the same minute is refused explicitly.
+  These grants are a person's (AMENDED 2026-12-25, #1362, `DES-AGENT-LIMITS`; they came from the process environment only). A duplicate fire in the same minute is refused explicitly.
   `dispatch_trigger_edit` also accepts `maxTurns` (a whole number, or `"none"` since #1456, which a person always confirms); its nine editable fields match the console. Trigger reads include
   conditional safe display fields and cron stall counts, never task or instruction text. Adds still require a
   person's confirmation and write `run.secretBundle: false`.
@@ -1883,9 +1885,10 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   **This list is the pin**: `admin/test/wiring.test.mjs` compares it with the registrations both ways.
   No count is maintained separately. All model writes use the console action table and its normalized
   transition policy. Every interactive write asks a human to confirm, including pauses, paid starts and
-  priorities. A headless session may write only when its own process supplied `PI_DISPATCH_AGENT_WRITES=1`
-  before registration and the exact action is marked unattended. The deployment file, pointer and model
-  arguments cannot grant it. Confirm actions require the interactive person; person actions have no model
+  priorities. A headless session may write only with `PI_DISPATCH_AGENT_WRITES=1` and where the exact action is marked unattended.
+  AMENDED 2026-12-25 (#1362, the owner's decision of 2026-12-10): a person grants it, as the folders and the hourly number of paid
+  starts, in the machine's own `.env` by hand or in a console, or at the start of the process (`DES-AGENT-LIMITS`). The pointer and
+  model arguments cannot, and no agent token, tool or card of the fleet chat may change one. Confirm actions require the interactive person; person actions have no model
   tool, including answers, draft decisions and standing-answer adoption. Unknown actions default to refusal.
   Narrowing is checked on the validated before and after states, before preview and again at apply; a mixed
   narrowing and widening request is refused as a whole. Undo is judged by the same rule.
@@ -2359,7 +2362,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   plan's private fields. On another host its authority is write access to Valkey (the owner's decision, 2026-12-09),
   which a host refuses with `PI_HOST_REQUESTS=0` in its own `.env`. That key, `PI_CONSOLE_READ_ONLY`, `VALKEY_URL`,
   `VALKEY_PASSWORD` and `PI_WORKER_NAME` are never editable from a browser, and a key that bounds what a host runs or
-  mounts (`PI_SECRET_RESOLVER_ROOTS`, `PI_DISPATCH_RUN_ROOTS`) only on the console's own host, through
+  mounts (`PI_SECRET_RESOLVER_ROOTS`, `PI_SCRIPT_ROOTS`; AMENDED 2026-12-25, #1362: `PI_DISPATCH_RUN_ROOTS` left this list, `DES-AGENT-LIMITS`) only on the console's own host, through
   `INT-CONSOLE-SETUP-HOST`'s child. A secret stays write-only: its value is never shown, logged, audited or put in a
   result, and one bound for another host reaches Valkey only sealed to that host's published X25519 key
   (`INT-HOST-SEAL-KEY`), its job removed when it completes. A request carries no command, executable, argument vector,
@@ -3242,6 +3245,27 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - Home and an ended run's page shall be Not live while what was delivered could not be read, for every role. Runs reads it once, says "on this load", and its pill says nothing of it.
   - Acceptance: `admin/test/console-outcomes.test.mjs`, `console-outcomes-elsewhere.test.mjs`, `outcomes-view.test.mjs`, `outcomes-wired.test.mjs` (a real console over real records), the goldens `outcomes*` and the WorkOutcomes card's ledger.
 
+- **AMENDED 2026-12-26 (#1362, #1293), Settings, signing in and the error pages from their cards.** Settings shall be one page of
+  nine sections with their list beside the one that is open (in a row above it on a phone): General (`/settings`), Notifications
+  (`/settings/notifications`), Integrations (`/settings/integrations`), Connections (`/settings/connections`), Secrets
+  (`/settings/secrets`), Access (`/settings/access`), Updates (`/settings/updates`), Audit log (`/settings/audit`, an operator's) and
+  Backup (`/settings/backup`), viewer readable but for the audit log, and not live. What jobs hold joins with #1311.
+  - **A setting is a control.** General shall say of each setting what it is, its value, where the value comes from (the settings file, the
+    `.env`, the built-in default) and Change; the whole `.env` file by its registry, each key with its sentence, a secret by *set* alone,
+    and a key no browser changes with why; the pause windows and the scoped limits. One form is open at a time, beside the list it
+    belongs to and named by the address (`?change=<key>`, `?window=<n>`, `?limit=<n>`), with what holds now, the machine and what a change applies to.
+  - **Of this machine or another** (`?host=<name>`): another machine's values are what its worker answered when an operator asked, with
+    when, and are never this machine's; until asked they are not known. One change may go to every machine (`setting-everywhere`).
+  - **What could not be read is not known**, never *not set* and never *none*: a settings file, a `.env` key this console could not read, a
+    trigger file, another machine's file, the people who may sign in.
+  - **A viewer** reads the values and no path, and gets no form, whatever the address asks for; an agent's token reads the viewer's; a read-only
+    console draws no Change, and says so.
+  - **Times** (relative or exact) is one browser's choice, in a cookie that holds one of two words, and changes nothing else.
+  - **Signing in.** `/login` shall be one card: the code `pi-dispatch-console link` printed, in one field, this computer's own way in where
+    the host can show a window, and a pasted token folded under them; one notice at a time, of a closed list. How signing in works is
+    unchanged. The error pages (400, 404, 421, 503) say what was asked, what happened and the way back.
+  - **Every address and every anchor of the pages before still opens** what took its part (`OLD_PAGE_ANCHORS`); triggers, projects and what a
+    job loads have pages of their own and left Settings.
 - **AMENDED 2026-12-23 (#1360), Sandboxes from its card.** `/runs/sandboxes` shall be drawn as the WorkSandboxes card draws it;
   what it holds, and the port a person may publish from it, are `REQ-SANDBOX-FROM-THE-CONSOLE`'s. The pill shall also be Not
   live where the terminal targets' own read failed or the browser terminals' did not answer, by a mark of the read and never by its words.
@@ -5414,6 +5438,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     (mode, credential providers, placeholders), its rule hosts and a run's secrets profile name. The names-only rule of
     this item is UNCHANGED, checked. Tests: `admin/test/secret-profiles-view.test.mjs`. The pi panel, console and `/dispatch secrets list` name an opted-out trigger by the same
     1-based row number a person reads; form and tool indexes remain zero-based (#750).
+    **AMENDED 2026-12-26 (#1362)**: General is drawn from the WorkSettings and WorkSettingsEdit cards (above), and holds settings, pause windows
+    and scoped limits alone.
     **AMENDED 2026-10-30 (#750)**: The ConfigScreen kit shows settings, triggers, pause windows, scoped
     limits and projects with section counts, anchors, collapsed empty sections and Edit/Delete row controls.
     Packages, secret profiles, secret bundles and MCP servers retain usable kit panels until #751 moves them.
@@ -5589,7 +5615,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     Loading, invalid input, unreadable configuration, session/network failure and no match have actionable
     states; an old response cannot replace a newer event's answer. No-JavaScript checker controls are disabled
     with an explanation, so comment text cannot fall through into a native URL submission.
-  - (g5) **Secrets** (`/settings/secrets`, page `secrets`, viewer, not live; #751). SecretsScreen draws
+  - (g5) **Secrets** (`/settings/secrets`, page `secrets`, viewer, not live; #751, from the WorkSecurity card since #1362, with `p-wse-try`). It draws
     profiles, bundles, one resolver declaration form and What a run gets (`p-secret-profiles`,
     `p-secret-bundles`, `p-secret-add`, `p-secret-help`, with `p-secret-problems` before them). The subtitle starts "Names and states only."
     and counts the named problems. The leading banner chooses, in order: malformed env declarations; a name in
@@ -5607,7 +5633,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     no reference or value is exposed. Help explains the 16-variable profile and 64-variable/256-KiB-output/64-KiB-value
     bundle bounds, precedence and shadowed names, all five bundle exclusions and local/Podman versus OpenShell custody.
     No declaration date is invented: absent history reads "no run in view". Viewer and read-only pages have no writes.
-  - (g6) **Connections** (`/settings/connections`, page `connections`, viewer, not live; #751). ConnectionsScreen
+  - (g6) **Connections** (`/settings/connections`, page `connections`, viewer, not live; #751, from the WorkConnectionsEdit card since #1362,
+    which moved Notifications to a section of its own and the Deployment environment to General). It
     draws Forges, Egress, Model endpoints, Notifications, MCP servers, Deployment environment and Staged pi packages
     (`p-forges`, `p-egress`, `p-endpoints`, `p-notify`, `p-mcp`, `p-env`, `p-packages`), with
     `p-connection-problems` first. **AMENDED 2026-12-19 (#1397)**: Subscription authentication (`p-subscription-auth`)
@@ -5713,7 +5740,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     absence. Every unset dollar cap uses the actual DOLLAR_ENV_NAMES catalogue and stays unknown.
     Viewers read fixes as sentences, without commands to copy.
     PAGE_READS keeps forge/env/file/lease reads off overview and /api/state; this page changes no configuration.
-  - (g8) **Updates** (`/settings/updates`, page `updates`, viewer, not live; #796). UpdatesScreen draws `p-up-problems`, `p-up-jobs`,
+  - (g8) **Updates** (`/settings/updates`, page `updates`, viewer, not live; #796, from the WorkSecurity card since #1362, its backups on `/settings/backup`). It draws `p-up-problems`, `p-up-jobs`,
     `p-up-hosts`, `p-up-how` and `p-up-recent`, following `REQ-PACKAGE-UPDATES`. A viewer sees versions and results; Run a canary and Adopt are
     operator only. A row never reads "passed": a canary that ended well reads "completed, read the run". A failed read reads "unknown", a look
     that is off reads "not looking", a record past two intervals reads as stale, and none of them is ever drawn as healthy. A row prices a canary only where a
@@ -5733,7 +5760,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     profile, each held to a catalog token and a page's own panel), only for a run refused on
     this console's own host (`data.selfHost`), beside the catalog's What to do, which stays word for word
     (`INT-REASON-CATALOG`). Tests: `admin/test/console-fewer-commands.test.mjs`.
-  - (g9) **Remembered browsers** (`/settings/access`, page `devices`, viewer, not live; #849). DevicesScreen draws `p-dev-this` (whether this browser is
+  - (g9) **Remembered browsers** (`/settings/access`, page `devices`, viewer, not live; #849, from the WorkSignIn card since #1362, under who may sign in, `p-wse-access`, and what agent tokens may do, `p-wse-agents`). It draws `p-dev-this` (whether this browser is
     remembered, and how to change that), `p-dev-list` (every live remembered browser by a 12-character id, its browser label from a closed list, whose it
     is, when it was remembered and last used; a viewer sees their own) and `p-dev-all` (sign everyone out). Removing a browser (`device-remove`) and
     signing everyone out (`sessions-end-all`) are operator actions with a preview and a ticket, both `danger`, both `person` in the agent policy; an
@@ -6421,6 +6448,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - **What a stop of the worker closes (AMENDED 2026-12-24, #1567)**: the preview of a restart, an upgrade (one machine's and the fleet's, its Go on and its Put it back), a rename, a retirement,
     a backup, a restore, and a setting or a secret of its `.env` whose write restarts it shall say how many sandboxes that wait for an answer it closes, and that their questions stay open; where the machine's row
     was not read it shall say so, never that none waits. Tests: `admin/test/disk-actions.test.mjs`.
+  - **AMENDED 2026-12-25 (#1362): what a person manages on one machine**, seven more, a person's alone: `host-settings-read` (`host`), `host-global-read` (`host`), `host-bundle-try`
+    (`host`, `bundle`) and `host-updates-look` (`host`), reads; `host-global-write` (`host`, `file`, `name`, `was`, `text`, `remove`), with an Undo where this console read the text it
+    replaces; `host-endpoint-set` (`host`, `list`, `id`, `address`, `slots`, `keyless`, `remove`), a model server or a private device, a danger confirm where a job may reach more by it,
+    with an Undo; and `host-forge-connect` (`host`, `forge`, `url`, `botId`, `value`), destructive, its token a private input. No preview, answer, log or audit row shall hold a
+    secret's value, but for the webhook secret in that Confirm's own answer, once. A text with a key in it shall be refused before it leaves the console. Tests: `admin/test/machine-actions.test.mjs`.
   - `fleet-upgrade-start` (`version`, `hosts`) and `fleet-upgrade-back` (`host`), destructive; `fleet-upgrade-stop`, `fleet-upgrade-go-on`, and
     `fleet-upgrade-end`, which resumes the queues and so is paid.
   - `fleet-upgrade-rerun` (no fields), paid and in bulk, once the upgrade is over: the runs refused as `trigger-skew` or `wait-skew` since it began, of jobs that were in line before it ended (told by
@@ -6882,12 +6914,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
   for a receiver", "a project's secret bundle bound on its page", "a secret end to end through a real Valkey"),
   `admin/test/console-client-states.test.mjs`, `admin/test/console-host-settings.test.mjs`.
 
-- **AMENDED 2026-12-10 (#1293, PR 4), a host's settings are forms.** Five more person-only actions (no tool, no agent
+- **AMENDED 2026-12-10 (#1293, PR 4), a host's settings are forms.** Six person-only actions (no tool, no agent
   token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed, confirmed and audited under its own name:
   `host-env-set` (fields `host`, `key`, `value`, `restart`, and for `PI_HEALTH_PROBES` alone `seen`) and `host-env-unset` (`host`, `key`, `restart`, `seen` as there) change one key
   of a host's `.env` through that host's worker, for a key `INT-ENV-REGISTRY` classes `remote`, or on this console's
   own host through its setup child for a `local` one; `host-setting-set` (`host`, `key`, `value`) and
-  `host-setting-unset` (`host`, `key`) change one setting of a host's settings.json; `console-restart` (no field)
+  `host-setting-unset` (`host`, `key`) change one setting of a host's settings.json, and `setting-everywhere` (`key`, and `value` or
+  `unset`; 2026-12-26, #1362) that same setting on every machine that runs, each from its own plan; `console-restart` (no field)
   restarts this console where a service manager runs it. `restart` is `drained` (the default: the worker once its jobs
   finish, at most 30 minutes), `now` or `later`. The preview is the host's own plan: the key's sentence, its value now
   and after (a secret is never sent, shown or planned, and its row stays write-only), what restarts and the jobs a
@@ -7663,7 +7696,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `council-decide-on`, `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-delete`, `trigger-delete`, `automation-delete`, `pause-window-delete`, `plan-remove`, `split-remove`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `project-view-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`,
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `project-view-delete`, `receiver-restart`, `host-secret-replace`, `host-forge-connect`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`,
     `host-rename`, `host-retire`, `host-retire-gone`, `host-proxy-rules`, `host-disk-clean`, `valkey-listen`, `fleet-upgrade-start`, `fleet-upgrade-back`), and for `host-restart` where its preview
     is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), for `project-delete` unless it ends an opt-out of follow-ups (paid then, issue #1309), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
@@ -9684,6 +9717,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   AMENDED 2026-12-23 (#1586): work that runs on no repository and no folder has no scope, so no window is over it, but a
   dispatcher's decision and a workflow's step, which a window with `"*"` shall defer to its end before anything is held or
   spent, the wait naming the window. A council, a merge grant's review, a question grouping and a paid model check stay out.
+  AMENDED 2026-12-25 (#1604, the owner's decision): those four wait too. A window with `"*"` shall defer a council, a merge review, a
+  question grouping and a paid model check to its end before a slot or a dollar is held. The hours after which a merge review
+  or a council is given up shall count from that end. A model check a person starts inside such a window shall be refused, the
+  window's end named, in the console and in `doctor --check-pools`. What already runs goes on.
   AMENDED 2026-12-23 (#1587): a window is on while the clock of its `tz` shows a time from `from` up to `to`, also on the night
   that clock changes. A time the clock skips is the moment of the change; an hour shown twice counts both times.
 - **Why**: "Pause runs for this repo/folder between certain times and resume after" is quiet-hours. Deferring
@@ -9703,7 +9740,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   given a bare `acme/web` window, then both are deferred, as before; given `gitub:acme/web`, then the file is
   refused naming the forge kinds. Given a window with `"*"` covering now (#1586), when a dispatcher's decision or a workflow's
   step is picked, then it is delayed to the window's end with its event or workflow as it was; given a window of one repository
-  or folder, then it goes on. Given 00:30 to 01:30 in Amsterdam on 29 March 2026 (#1587), then a job is deferred in every
+  or folder, then it goes on. Given the same window over ten hours (#1604), when it ends, then a merge review and a council
+  asked before it start, and each is given up six hours after the end, not after it was asked; given a review that settled,
+  then its deadline is not moved. Given 00:30 to 01:30 in Amsterdam on 29 March 2026 (#1587), then a job is deferred in every
   minute of it, to 01:30.
 
 ---
@@ -10884,6 +10923,12 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   capability; then the job's session connecting the servers with pi 1.1.0's MCP, codemode and tool_search, before
   the prompt, with transports the runner builds and closes. A server that refuses the connection ends the job before
   its prompt; one that does not answer is retried as infrastructure.
+  **Integrations (AMENDED 2026-12-25, #1323, `DES-INTEGRATIONS`)**: a person shall be able to add one of the release's reviewed integrations,
+  or a server they describe, in one preview and Confirm (`integration-add`, `mcp-server-add`), and take it out again (`integration-remove`).
+  It goes in a list of the console's own on every machine that runs, or on one, and its host on everyone's egress allow list there. Reading
+  and writing are two names with two tokens; each name offers a list of tools and hides every other. Adding one turns it on for no
+  automation. No tool that merges, approves, deploys, publishes or deletes is in a reviewed entry, no literal credential is taken, and
+  no agent, tool or page can ask for any of the three. Tests: `worker/test/integrations.test.mjs`, `admin/test/console-actions.test.mjs`.
   **The one exception to "the operator's file" is the forge's own server** (`DES-FORGE-MCP`): a github or gitlab
   trigger may name `forge` in `run.mcp`, and the WORKER writes that entry (the forge's own MCP server, baked in the
   job image at an exact pin, started with the forge token the job already holds), so it needs no overlay entry and
@@ -15106,6 +15151,7 @@ instead of drifting.
 - **Statement:** Reviewed `watchSources` and `on.type: "watch"` rules admit signed structured findings through `POST /watch/<source>`. Collectors perform matching and aggregation without an LLM. Rules match severity/labels, fingerprint structured fields, hold a digest window, apply a minimum count, cooldown, source/rule daily caps and active-fingerprint limits before paid work. Structured values remain attacker-controlled; hashing alone is not a cardinality bound.
 - **Modes:** `investigate` starts an ordinary budgeted local job with an explicit dollar cap, read-only workspace and trusted read-only tools. `issue` creates or updates one reviewed forge issue per fingerprint; eligible rising-count digests update it, optional closeAfter closes only after quiet activity (including suppressed events), and recurrence reopens the same issue. The durable source issue index is capped before forge calls, quiet-close races reopen explicitly, and uncertain remote results never claim success. Direct `fix` is refused. A person with repository write permission must use the existing forge gate before any code-changing job. Watch jobs cannot request outbox children, resume another transcript, load staged executable packages, invoke commands, spawn role subagents or arm approval/recovery integrations.
 - **Acceptance:** Invalid signatures, stale timestamps, unknown sources, malformed/oversized findings and undeclared authorities never enqueue paid work. Replay, threshold, cooldown and concurrent cardinality/cap tests prove one admitted digest. Golden hostile samples cannot choose model, image, tools, secrets, flow or folder. Samples never reach ordinary logs or run history. Doctor names missing source secrets and invalid safety bounds. Collection transport support and deployment recipes are documented in `docs/watch.md`.
+- **A vendor's own alerts (AMENDED 2026-12-25, #1323):** a source shall be able to take an Alertmanager or Grafana webhook and a Sentry alert as their vendors send them, each alert judged as a finding of its own by the rules, caps and cooldowns above. Which format a source takes, and so which check, is the source's to say: a wrong token, a wrong signature and another check's valid header are each refused before the body is parsed. A delivery sent twice starts nothing twice, a delivery of 150 alerts is read for 100 and says how many it left out, and changing a source to the weaker check is said on a line of its own. Tests: `receiver/test/watch-vendors.test.mjs`, `worker/test/watch-formats.test.mjs`, `admin/test/watch-learn-forms.test.mjs`.
 - **Traces:** `CONST-TRIGGER-AUTHOR-GATE`, `CONST-BUDGET-BEFORE-TOKENS`, `INT-WATCH-EVENT-CONTRACT`, `DES-WATCH-DETERMINISTIC-PRODUCER`.
 
 ## REQ-HEALTH-TARGETS
@@ -16643,6 +16689,12 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |
+| 2026-12-26 (#1362, #1293, the settings pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings in nine sections, signing in and the error pages from their cards; (g5), (g6), (g8), (g9) and the settings page point at it. |
+| 2026-12-25 | Issue #1362, one machine managed from any console. `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED: six actions, a person's alone, and where a secret may stand. |
+| 2026-12-25 | Issue #1362, agent limits. **AMENDED `REQ-ADMIN-VIA-PI-EXTENSION`** and the settings clause of 2026-12-09: the folders, the hourly starts and headless writes are a person's settings in the machine's `.env`, from any console, never an agent's. |
+| 2026-12-25 | Issue #1362, script folders. **AMENDED `REQ-OPERATOR-FAILURE-NOTIFICATION`**: the command may be chosen from any console where the machine names the folders its scripts live in. |
+| 2026-12-25 (#1604) | **`REQ-SCOPED-PAUSE-WINDOWS` AMENDED**, the owner's decision: a window over everything also holds councils, merge reviews, question groupings and paid model checks; the six hours after which a review or a council is given up count from its end; a model check started inside it is refused. |
 | 2026-12-25 (#1308, the review of its pages) | **`REQ-RUN-OUTCOMES` AMENDED**: a narrowed number says that a run record is gone, a run without one is "not recorded", and an agent's page narrowed to a repository has no number. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "what became of the work": names with the numbers they stand beside, the rows of a run that asks, and the Timeline's word. **UNCHANGED, checked**: `REQ-MODEL-PROPOSALS-AND-CANARY` and `REQ-ZERO-TOUCH-RATE`. |
 | 2026-12-24 (#1308, #1361, what became of the work, on the pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "what became of the work": Outcomes under Runs, an ended run's Outcome, and what was delivered on Runs, Home and an automation's page, in place of the tiles that named #1308. **`REQ-RUN-OUTCOMES` AMENDED**: split by forge, a run that stopped to ask is not completed, and who reads what. |
 | 2026-12-24 (#1361, #1313, Models and its editors) | **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**, NEW top bullet: models compared by what they delivered, the advice bar, the checks form and a first canary. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Models and Change models. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `model-checks-save`. **UNCHANGED, checked**: `REQ-MODEL-POLICY`, `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`. |

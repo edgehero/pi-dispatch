@@ -80,15 +80,15 @@ test("project facts and command guidance distinguish viewer, operator and read-o
   assert.doesNotMatch(readonly, /data-action=|data-copy|dispatch_limit_edit/);
 });
 
-test("Configuration links replace detail forms and all destination fragments exist", async () => {
+test("General holds no form of another section, its sections link to them, and all destination fragments exist", async () => {
   const snapshot = snap();
   const config = String((await render("config", { snapshot })).html);
   for (const action of ["secret-profile-add", "secret-profile-remove", "secret-bundle-add", "secret-bundle-remove"]) assert.ok(!config.includes(`data-action="${action}"`));
-  assert.match(config, /href="\/projects\/billing\/settings"/);
+  // Issue #1362: triggers, projects, servers and packages have pages of their own; General links to the pages, not to their parts.
+  for (const href of ["/automation", "/projects", "/settings/secrets", "/settings/connections"]) assert.ok(config.includes(`href="${href}"`), href);
   const secrets = String((await render("secrets", { snapshot, secrets: secretsView({ snapshot }) })).html);
   const connections = String((await render("connections", { snapshot, connections: await readConnections({ now: AT, snapshot, reads: { environment: () => ({ env: {} }), allowlist: () => [], endpoints: () => [] } }) })).html);
   for (const [href, page] of [["/settings/secrets#p-secret-profiles", secrets], ["/settings/secrets#p-secret-bundles", secrets], ["/settings/connections#p-mcp", connections], ["/settings/connections#p-packages", connections]]) {
-    assert.ok(config.includes(`href="${href}"`), href);
     assert.ok(page.includes(`id="${href.split("#")[1]}"`), href);
   }
 });

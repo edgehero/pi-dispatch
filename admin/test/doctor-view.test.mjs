@@ -6,7 +6,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NAMED_CHECK_IDS } from "@edgehero/pi-dispatch/doctor-results";
 import { DOCTOR_FILE_CHECKS, FIRST_RUN_COMMANDS, FIRST_RUN_COMMAND_HINTS, FIRST_RUN_STATES, FIRST_RUN_STEPS, doctorQuote, doctorStale, firstRunCommandHint, firstRunState, stepSentenceText } from "../src/doctor-view.mjs";
-import { BEAT_FRESH_MS, configPauseWindows, configSettings, configTriggers } from "../src/console/panels.mjs";
+import { BEAT_FRESH_MS } from "../src/console/panels.mjs";
+import { fileTrouble } from "../src/console/panels/config.mjs";
+import { everySetting, pauseWindows } from "../src/console/panels/settings.mjs";
+import { html } from "../src/console/html.mjs";
 import { fleetMachines } from "../src/console/panels/fleet.mjs";
 import { hostDoctor } from "../src/console/panels/host.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
@@ -47,6 +50,8 @@ const ROWS = [
 ];
 
 const snapshot = (doctor = { hosts: ROWS, more: 0 }, extra = {}) => ({ queue: { counts: {} }, budget: {}, runs: [], hostBudgets: [{ name: "mini1", staleMs: 2000 }, { name: "quiet", staleMs: 2000 }], doctor, ...extra });
+/** What a page says of a triggers file it cannot draw. */
+const triggersTrouble = (view) => html`<p>${fileTrouble(view.data.snapshot.triggers, "triggers file", view.data.snapshot)}</p>`;
 const render = (panel, snap, role = "viewer") => String(panel({ data: { snapshot: snap }, role, now: AT, query: {}, env: {} }));
 
 test("the sentences' check ids are the worker's named ids, so a renamed check cannot silently stop being quoted", () => {
@@ -132,20 +137,20 @@ test("a machine's Doctor card: an unreadable read, and a list past its cap, each
 
 test("a file that does not load quotes the newest published check about it, naming the host; without one, the old pointer", () => {
   const triggersBroken = snapshot(null, { triggers: { invalid: true } });
-  const quoted = render(configTriggers, { ...triggersBroken, doctor: { hosts: ROWS, more: 0 } });
+  const quoted = render(triggersTrouble, { ...triggersBroken, doctor: { hosts: ROWS, more: 0 } });
   assert.match(quoted, /The triggers file does not load\. pi-dispatch doctor on mini1 \(its own copy of the file, 3h 0m ago\) says: triggers file is refused at load: &lt;path&gt;: &lt;script&gt;/);
   assert.match(quoted, /\. Fix: fix &lt;path&gt; so it loads/);
   const newer = { ...ROWS[0], name: "mini2", ageMs: H, checks: [{ id: "triggers.file", level: "fail", label: "newer words" }] };
-  assert.match(render(configTriggers, { ...triggersBroken, doctor: { hosts: [ROWS[0], newer], more: 0 } }), /doctor on mini2 \(its own copy of the file, 1h 0m ago\) says: newer words<\/p>/, "with no record of this host's, the newest other host's result wins");
+  assert.match(render(triggersTrouble, { ...triggersBroken, doctor: { hosts: [ROWS[0], newer], more: 0 } }), /doctor on mini2 \(its own copy of the file, 1h 0m ago\) says: newer words<\/p>/, "with no record of this host's, the newest other host's result wins");
   const own = { ...triggersBroken, doctorSelf: "mini1", doctor: { hosts: [ROWS[0], newer], more: 0 } };
-  assert.match(render(configTriggers, own), /doctor on this host \(mini1, 3h 0m ago\) says: triggers file is refused/, "this host's own record first, though another's is newer");
+  assert.match(render(triggersTrouble, own), /doctor on this host \(mini1, 3h 0m ago\) says: triggers file is refused/, "this host's own record first, though another's is newer");
   const okHere = { ...own, doctor: { hosts: [{ ...ROWS[0], checks: [{ id: "triggers.file", level: "ok" }] }, newer], more: 0 } };
-  assert.match(render(configTriggers, okHere), /The triggers file does not load; run pi-dispatch doctor for the reason\./, "this host's run saw it load: no other host's failure is quoted");
-  assert.match(render(configTriggers, { ...own, doctorSelf: "elsewhere" }), /doctor on mini2 \(its own copy/, "a host with no record of its own falls back");
-  assert.match(render(configTriggers, triggersBroken), /The triggers file does not load; run pi-dispatch doctor for the reason\./);
-  assert.match(render(configPauseWindows, snapshot(null, { pauseWindows: { invalid: true } })), /The pause-windows file does not load; run pi-dispatch doctor for the reason\./);
+  assert.match(render(triggersTrouble, okHere), /The triggers file does not load; run pi-dispatch doctor for the reason\./, "this host's run saw it load: no other host's failure is quoted");
+  assert.match(render(triggersTrouble, { ...own, doctorSelf: "elsewhere" }), /doctor on mini2 \(its own copy/, "a host with no record of its own falls back");
+  assert.match(render(triggersTrouble, triggersBroken), /The triggers file does not load; run pi-dispatch doctor for the reason\./);
+  assert.match(render(pauseWindows, snapshot(null, { pauseWindows: { invalid: true } })), /The pause-windows file does not load; run pi-dispatch doctor for the reason\./);
   const settingsBroken = snapshot({ hosts: [{ ...ROWS[0], checks: [{ id: "settings.overlay", level: "fail", label: "settings overlay <path> is invalid (duplicate key maxTurns)" }] }], more: 0 }, { settings: { invalid: true } });
-  assert.match(render(configSettings, settingsBroken), /The settings overlay does not load\. pi-dispatch doctor on mini1 \(its own copy of the file, 3h 0m ago\) says: settings overlay &lt;path&gt; is invalid \(duplicate key maxTurns\)/);
+  assert.match(render(everySetting, settingsBroken), /The settings overlay does not load\. pi-dispatch doctor on mini1 \(its own copy of the file, 3h 0m ago\) says: settings overlay &lt;path&gt; is invalid \(duplicate key maxTurns\)/);
   assert.equal(doctorQuote(snapshot(), "settings.overlay"), null, "an id nobody published quotes nothing");
   assert.equal(doctorQuote(snapshot({ hosts: [{ ...ROWS[0], checks: [{ id: "settings.overlay", level: "ok" }] }] }), "settings.overlay"), null, "an ok result is not a reason");
 });

@@ -815,6 +815,19 @@ test("import-pi: --no-mcp, a host with no mcp.json, and an unreadable one each l
 	assert.ok(!existsSync(join(t, "mcp.json")));
 });
 
+test("import-pi leaves the console's own list alone, and says a name that is now in both (#1323)", async () => {
+	const server = { url: "https://mcp.example.com/mcp", description: "Docs search" };
+	const to = tempDir("import-added-");
+	const text = JSON.stringify({ mcpServers: { sentry: server, docs: server } });
+	writeFileSync(join(to, "mcp.integrations.json"), text);
+	const said = capture();
+	assert.equal(await run(hostWithMcp({ mcpServers: { docs: server } }), to, [], said.out), 0);
+	assert.equal(readFileSync(join(to, "mcp.integrations.json"), "utf8"), text);
+	assert.match(said.text(), /mcp\.integrations\.json \(overlay\).*docs stands in both lists/);
+	assert.equal(await run(hostWithMcp({ mcpServers: {} }), to, ["--no-mcp"], capture().out), 0);
+	assert.equal(readFileSync(join(to, "mcp.integrations.json"), "utf8"), text);
+});
+
 test("import-pi: --no-mcp is an accepted flag, and a near miss is refused", async () => {
 	const { out, text } = capture();
 	assert.equal(await run(hostAgent(), overlayDir(), ["--no-mcps"], out), 1);

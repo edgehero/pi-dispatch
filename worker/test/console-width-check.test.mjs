@@ -934,7 +934,7 @@ test("the sweep's widths and the one-row width are the one shell's own breakpoin
 test("the bar's numbers are the bundle's: its phone breakpoint and its focus ring", async () => {
 	const { PULSE_CSS } = await at("admin/src/console/pulse-css.mjs");
 	const { SHELL_LAYOUT } = await at("admin/src/console/page-css.mjs");
-	assert.deepEqual([...new Set(PULSE_CSS.match(/@media \(max-width: \d+px\)/g))].sort(), [`@media (max-width: ${SHELL_LAYOUT.narrowMax}px)`, `@media (max-width: ${SHELL_LAYOUT.rowsMax}px)`, `@media (max-width: ${PHONE_MAX}px)`].sort(), "the phone breakpoint, PHONE_MAX, the one shell's narrow sidebar, and where Network's rows become blocks");
+	assert.deepEqual([...new Set(PULSE_CSS.match(/@media \(max-width: \d+px\)/g))].sort(), [`@media (max-width: ${SHELL_LAYOUT.narrowMax}px)`, `@media (max-width: ${SHELL_LAYOUT.rowsMax}px)`, `@media (max-width: ${PHONE_MAX}px)`, "@media (max-width: 420px)"].sort(), "the phone breakpoint, PHONE_MAX, the one shell's narrow sidebar, where Network's rows become blocks, and where a choice in Settings wraps");
 	const { NETWORK_WIDTHS } = await at(".github/scripts/console-network-browser.mjs");
 	for (const delta of [0, 1]) assert.ok(NETWORK_WIDTHS.includes(SHELL_LAYOUT.rowsMax + delta), `Network is measured on both sides of it: ${SHELL_LAYOUT.rowsMax + delta}`);
 	const ring = /(?:^|\})\s*:focus-visible \{ outline: (\d+)px solid [^;]+; outline-offset: (\d+)px; \}/.exec(PULSE_CSS);
@@ -1935,10 +1935,10 @@ test("what the workflow's comment, the docs and the specs say the check does is 
 	}
 });
 
-test("an Updates button that is cut off or sits on its sentence fails the sweep, and one that fits does not (issue #796)", () => {
+test("a control of a settings table that is cut off or sits on its sentence fails the sweep, and one that fits does not (issue #796)", () => {
 	assert.deepEqual(updateActionProblems([{ text: "Adopt", clipped: false, overlaps: false }]), []);
 	assert.deepEqual(updateActionProblems(undefined), [], "any other page has none");
-	assert.match(updateActionProblems([{ text: "Undo", clipped: true, overlaps: false }])[0], /"Undo" button is cut off/);
+	assert.match(updateActionProblems([{ text: "Undo", clipped: true, overlaps: false }])[0], /"Undo" control is cut off/);
 	assert.match(updateActionProblems([{ text: "Run a canary", clipped: false, overlaps: true }])[0], /sits on its row's sentence/);
 });
 

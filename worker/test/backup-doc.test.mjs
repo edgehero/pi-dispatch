@@ -294,6 +294,7 @@ const KEY_FAMILIES = new Map([
 	["run:tools:*", [["worker/src/run-tool-log.mjs", '"run:tools:"']]],
 	["wait:*", [["worker/src/wait-state.mjs", '"wait:held"'], ["worker/src/fleet-lease.mjs", "`wait:check:"]]],
 	["defer:job:*", [["worker/src/defer-reasons.mjs", '"defer:job:"']]],
+	["pause:held:*", [["worker/src/pause-marks.mjs", '"pause:held:"']]],
 	["cancel:*", [["worker/src/cancel-state.mjs", "`cancel:req:"]]],
 	["slot:*", [["worker/src/fleet-lease.mjs", "`slot:s:"], ["worker/src/fleet-lease.mjs", "`slot:m:"]]],
 	["lock:*", [["worker/src/named-locks.mjs", "`lock:q:"], ["worker/src/named-locks.mjs", "`lock:w:"]]],

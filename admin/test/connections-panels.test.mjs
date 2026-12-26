@@ -119,24 +119,6 @@ test("Model endpoints links to the permanent provider-key card without duplicati
   assert.doesNotMatch(result, /ANTHROPIC_API_KEY|Provider keys, by name|pi login on each host/);
 });
 
-test("Notifications uses two icon rows and short hook configuration, with timing and payload details in the docs", async () => {
-  const facts = await consoleConnectionsFixture(AT);
-  const result = draw("connectionsNotify", facts);
-  const doc = cardDocument(result);
-  const list = doc.nodes.find((node) => node.classes.includes("cn-icon-list"));
-  const items = doc.descendants(list).filter((node) => node.tag === "li");
-  assert.equal(items.length, 2);
-  assert.match(doc.within(items[0]), /href="#i-comment"/);
-  assert.match(cardText(doc.within(items[0])), /Forge comments: on; trigger 3 also keeps a status comment up to date\./);
-  assert.match(doc.within(items[1]), /href="#i-bell"/);
-  assert.equal(cardText(doc.within(items[1])), "Failure hook: PI_ON_FAILURE → .../notify , once per paid failure.");
-  assert.match(cardText(result), /no hook run published/);
-  assert.match(cardText(result), /An exit code describes the hook, not notification delivery/);
-  assert.doesNotMatch(result, /\/srv\/hooks|does not run for completions|Two things reach people|10 s|timeout|job, outcome, reason, host/);
-  const unknown = { ...facts, notify: { ...facts.notify, unknown: true } };
-  marked(draw("connectionsNotify", unknown), "configuration unknown", "info", "attention");
-});
-
 test("compact MCP rows retain each server's transport, address, exposure and non-colour state without definition blocks", async () => {
   const facts = await consoleConnectionsFixture(AT);
   facts.mcp.servers.push({ name: "docs", transport: "stdio", where: "npx docs-mcp", exposure: "deferred", enabled: false, refs: ["DOCS_KEY", "LINEAR_API_KEY"] });
@@ -162,7 +144,7 @@ test("phone stack rows retain all labelled forge, proxy and endpoint facts toget
   for (const [panel, name, labels, content] of [
     ["connectionsForges", "github", ["Forge", "State", "Auth", "Webhook", "Polling", "Who may fire"], /GitHub App.*WEBHOOK_SECRET.*X-GitHub-Delivery.*60 s.*write access/],
     ["connectionsEgress", "build3", ["Host", "Proxy", "Checked"], /build3 running.*2026-10-30/],
-    ["connectionsEndpoints", "ollama-mini2", ["Endpoint", "Host and port", "Key", "Slots in use"], /ollama-mini2 mini2\.lan:\s*11434 keyless Fleet leases: 1 of 2/],
+    ["connectionsEndpoints", "ollama-mini2", ["Endpoint", "Host and port", "Key", "Slots in use", "Change"], /ollama-mini2 mini2\.lan:\s*11434 keyless Fleet leases: 1 of 2/],
   ]) {
     const result = draw(panel, facts);
     const html = row(result, name);
@@ -173,10 +155,8 @@ test("phone stack rows retain all labelled forge, proxy and endpoint facts toget
   }
 });
 
-test("environment disagreement and an unread staged manifest carry glyphs and actionable words", async () => {
+test("an unread staged manifest and unread connection facts carry glyphs and actionable words", async () => {
   const facts = await consoleConnectionsFixture(AT);
-  facts.environment = [{ key: "PI_CONCURRENCY", value: "4", disagrees: true }];
-  marked(draw("connectionsEnvironment", facts), "this shell and the .env differ; the service reads the .env", "attention", "attention");
   facts.packages = null;
   marked(draw("connectionsPackages", facts), "staged-package manifest unavailable", "info", "attention");
   marked(draw("connectionsForges", null), "connection facts unavailable", "info", "attention");

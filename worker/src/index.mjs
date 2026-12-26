@@ -43,7 +43,7 @@ import { splitModelEntry } from "./model-ref.mjs";
 import { dollarWindowCaps, valkeyEndpointTag } from "./dollar-budget.mjs";
 import { concurrencyFor, dollarCapsFor, makeInFlight, modelDollarRows, projectDollarCapsFor, projectRowFor, rowScopeFor, scopedLedgers } from "./scoped-limits.mjs";
 import { memberScopeOf, projectOf } from "./projects.mjs";
-import { pauseHolds } from "./pause-windows.mjs";
+import { heldByEverything, pauseHolds } from "./pause-windows.mjs";
 import { resolveJobSize } from "./job-size.mjs";
 import { BUDGET_RECHECK_MS, HOST_BUDGET_TICK_MS, NEVER_FITS_RECHECK_MS, makeHostBudget, misfitOf } from "./host-budget.mjs";
 import { governedDollars } from "./allocation.mjs";
@@ -591,7 +591,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 	// The job lifecycle feed (issue #1136, `lifecycle-feed.mjs`), when the wiring hands one in: `deferTo` writes every
 	// deferral's line, the pickup below the first-pickup `admitted` and every attempt's `started`. It never throws.
 	const lifecycleFeed = deps?.lifecycleFeed ?? null;
-	const { deferTo, noteRetry } = makeDeferTo({ redis, DelayedError, now, hostName, release, log: (event, fields) => deps?.log?.(event, fields), feed: lifecycleFeed });
+	const { deferTo, putBack, noteRetry } = makeDeferTo({ redis, DelayedError, now, hostName, release, log: (event, fields) => deps?.log?.(event, fields), feed: lifecycleFeed });
 	/**
 	 * Issue #1501: a job that only answers a question (`answersOnly`), through the processor's question step alone, with what
 	 * the pickup hands that step: its queue id, when it was queued, its queue, Valkey, when the answer came and the attempt's
@@ -908,7 +908,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		}
 		const held = pauseHoldNow(judged, nowMs);
 		// Issue #1298: the record names the window, and a change of the file wakes the job (`releasePausedJobs`, start.mjs).
-		if (pauseHolds(held, nowMs)) await deferTo(job, token, held.until, "pause-window", { project, window: held.window });
+		if (pauseHolds(held, nowMs)) {
+			// Issue #1604: a council and a merge review are given up some hours after they were asked. Those hours start when the window
+			// ends, so its end is kept with the job. A mark that was not written leaves the clock as it was, and never stops the wait.
+			if (heldByEverything(judged)) await Promise.resolve().then(() => deps?.pauseMarks?.mark(job.id, held.until)).catch(() => deps?.log?.("pause_mark_failed", { jobId: job.id }));
+			await deferTo(job, token, held.until, "pause-window", { project, window: held.window });
+		}
+		if (heldByEverything(judged)) await Promise.resolve().then(() => deps?.pauseMarks?.started?.(job.id)).catch(() => deps?.log?.("pause_mark_failed", { jobId: job.id }));
 		// Issue #1580 (DES-ONE-FAULT-ONE-REQUEST): a fault stopped several runs, and this job uses all that those had in common. Asked here with what
 		// is known before its model is chosen, and once more after that. Nothing is held, spent or refused yet, so a cancel, a pause window and
 		// every gate below judge it again each time it comes back. An injected `faults` that cannot tell answers null, and the job goes on.
@@ -3534,12 +3540,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		if (job.data?.kind === "merge-gate") {
 			if (!deps.mergeGate) return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false };
 			const { step, subject } = job.data.mergeGate ?? {};
+			let answer;
 			try {
 				// Issue #834: a review's verdict and its deadline look again from the look that asked for the review.
-				const answer = typeof step === "string" && step.startsWith("agreement-") ? await deps.mergeGate.agreement(subject)
+				answer = typeof step === "string" && step.startsWith("agreement-") ? await deps.mergeGate.agreement(subject)
 					: step === "check-deadline" ? await deps.mergeGate.reviewDeadline(subject)
 					: await deps.mergeGate.check(subject, step === "check-review" ? reviewStepOf(subject) : Number(String(step).slice("check-".length)) || 0);
-				return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
 			} catch (error) {
 				if (error?.newer === true) {
 					deps?.log?.("newer_release_hold", { jobId: job.id, what: "the triggers file", delayMs: NEWER_RELEASE_RECHECK_MS });
@@ -3548,11 +3554,14 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// The last attempt records `unknown` rather than leaving a `waiting` nothing will finish; an earlier one retries.
 				const attempts = Number.isSafeInteger(job.opts?.attempts) ? job.opts.attempts : 1;
 				if ((Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0) + 1 >= attempts) {
-					const answer = await deps.mergeGate.giveUp(subject, step).catch(() => null);
-					return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
+					const given = await deps.mergeGate.giveUp(subject, step).catch(() => null);
+					return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: given?.outcome ?? null };
 				}
 				throw error;
 			}
+			// Issue #1604: a pause window over everything held the review, so its deadline is that much later, and this look with it.
+			if (Number.isSafeInteger(answer?.lookAgainAt)) await putBack(job, token, answer.lookAgainAt);
+			return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
 		}
 		// Issue #1308: one look at what became of a run's work, as deterministic and as free as the gate's step above. Its last
 		// attempt keeps a look that read nothing, so the run's next look still comes.

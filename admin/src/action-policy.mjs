@@ -292,6 +292,18 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-proxy-reload": rule("person", "What jobs may reach is a person's to put in force."),
   "host-proxy-rules": rule("person", "New proxy rules cut the connections of the jobs that run; only a person asks for them."),
   "host-log-read": rule("person", "A worker's log may hold issue text and repository names; a person reads it, and no agent or tool asks for it."),
+  // Issue #1362: what a person manages on one machine from any console.
+  "host-settings-read": rule("person", "It reads out how a machine is set up; no agent or tool asks for it."),
+  "host-bundle-try": rule("person", "It asks a secrets manager on a machine for a project's secrets; only a person does."),
+  "host-updates-look": rule("person", "A machine asks a package registry when a person wants to know."),
+  "host-global-read": rule("person", "It reads out what every job of a machine is told; no agent or tool asks for it."),
+  "host-endpoint-set": rule("person", "It decides which servers inside your network a job may reach, so only a person changes it."),
+  "host-global-write": rule("person", "It is an instruction to every job of a machine, so only a person writes it."),
+  // Issue #1323: what outside tools a job can be given at all, and where its token goes.
+  "integration-add": rule("person", "It gives jobs an outside tool and opens its host to every one of them; only a person adds one."),
+  "mcp-server-add": rule("person", "It gives jobs an outside tool and opens its host to every one of them; only a person adds one."),
+  "integration-remove": rule("person", "Jobs that use the tool stop before they start; only a person takes it out."),
+  "host-forge-connect": rule("person", "It gives a machine's jobs a forge's token and opens its receiver to that forge; only a person does it."),
   "host-venue-check": rule("person", "A live check starts a container on a machine; only a person asks for one."),
   "dollar-counter-restore": rule("person", "A spend counter is what holds paid runs back; only a person raises one that was lost, on Spend."),
   "plan-save": rule("person", "A plan decides which runs count as paid, so only a person says what they pay for, on Spend."),
@@ -325,6 +337,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-env-unset": rule("person", "A host's .env is changed by a person, after a preview of what it widens and restarts."),
   "host-setting-set": rule("person", "A host's runtime settings are changed by a person."),
   "host-setting-unset": rule("person", "A host's runtime settings are changed by a person."),
+  "setting-everywhere": rule("person", "It changes a setting of every machine at once; only a person does that."),
   "console-restart": rule("person", "Restarting the console ends every open page's stream; only a person asks for it."),
   // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): a host's secret values and a project's secret bundle, a person's alone (no tool,
   // no agent token, no fleet chat card, no kept page's ask): each hands a credential to a host or to a project's jobs.
@@ -479,7 +492,7 @@ export function authorizeTransition({ actor, action, transition = {}, surface = 
   if (surface === "tool" && PERSON_MODES.includes(policy.mode)) return denied();
   if (actor?.role === "operator" && (surface !== "tool" || interactive)) return { ok: true, policy };
   if (actor?.role !== "agent") return denied("This action requires an operator or a delegated agent.");
-  if (surface === "tool" && !granted) return denied("Headless writes require PI_DISPATCH_AGENT_WRITES=1 in the pi process's own environment.");
+  if (surface === "tool" && !granted) return denied("Headless writes require PI_DISPATCH_AGENT_WRITES=1, which a person sets for this machine or the pi process is started with.");
   return policy.mode === "unattended" ? { ok: true, policy } : denied();
 }
 

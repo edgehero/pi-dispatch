@@ -8,7 +8,7 @@ import { CANNOT_ADOPT_WORDS, HOST_STATES_DRAWN, PI_STATES_DRAWN, updatesProblems
 import { scanFleetRunRecords } from "../src/read-model.mjs";
 import { HOST_ADOPT_STATES, PI_ROW_STATES, UPDATE_ROW_STATES, canaryResultOf, hostStandings, packageRow, piRow, readDeploymentUpdates, readStaged, readTriggersDocument, readUpdates } from "../src/updates-view.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { UPDATES_CANARY_RECORD, UPDATES_CONFIRM_STATES, UPDATES_DRAW, updatesFacts, updatesPage } from "./helpers/updates-goldens.mjs";
+import { UPDATES_CANARY_RECORD, UPDATES_CONFIRM_STATES, UPDATES_DRAW, updatesFacts, backupPage, updatesPage } from "./helpers/updates-goldens.mjs";
 import { USED_API } from "../src/index.ts";
 
 const NOW = 1_800_000_000_000;
@@ -399,8 +399,8 @@ test("the Backup card: each host's record read in the same wave, another host's 
 	// The page: a read-only console and a viewer get the facts and no button; an operator gets Back up now and Restore.
 	const facts = { redis: { backups: { mini1: { dir: true, backups: [{ id: "2026-12-01T080000Z", at: NOW - 86_400_000, scope: "full", release: "5.6.1", from: "mini1", entries: 4, bytes: 2048, withSessions: false, newer: false }], last: null } } } };
 	const fleet = { snapshot: async () => ({ parked: [], doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }] }), parkedCount: async () => 0 };
-	const card = (html) => html.slice(html.indexOf('id="p-up-backup"'), html.indexOf("</section>", html.indexOf('id="p-up-backup"')));
-	const operator = card(await updatesPage({ fleet, facts }));
+	const card = (html) => html.slice(html.indexOf('id="p-wse-backup"'), html.indexOf("</section>", html.indexOf('id="p-wse-backup"')));
+	const operator = card(await backupPage({ fleet, facts }));
 	assert.match(operator, /<form class="act" data-action="host-backup"/);
 	assert.match(operator, /<form class="act" data-action="host-restore"/);
 	assert.match(operator, /name="backup" value="2026-12-01T080000Z"/, "a backup by its id alone");
@@ -409,17 +409,17 @@ test("the Backup card: each host's record read in the same wave, another host's 
 	assert.match(operator, />Restore<span class="sr"> 2026-12-01T080000Z on mini1<\/span><\/button>/);
 	assert.match(operator, /<option value="drain" selected>Wait for them<\/option><option value="interrupt">Interrupt them<\/option>/, "words short enough for the select at every width");
 	assert.match(operator, /<time class="when" datetime="2027-01-14T08:00:00\.000Z"/, "its instant, in the words every page has for one (#1325)");
-	const more = card(await updatesPage({ fleet, facts: { redis: { backups: { mini1: { ...facts.redis.backups.mini1, more: 21 } } } } }));
+	const more = card(await backupPage({ fleet, facts: { redis: { backups: { mini1: { ...facts.redis.backups.mini1, more: 21 } } } } }));
 	assert.match(more, /<th scope="rowgroup" colspan="4">mini1&#39;s backups, the newest 1 of 22<\/th>/, "the heading says the worker listed only some");
-	const viewer = card(await updatesPage({ role: "viewer", fleet, facts }));
+	const viewer = card(await backupPage({ role: "viewer", fleet, facts }));
 	assert.doesNotMatch(viewer, /data-action="host-/, "a viewer sees the facts alone");
 	assert.match(viewer, /2026-12-01T080000Z/);
-	const readOnly = card(await updatesPage({ readOnly: true, fleet, facts }));
+	const readOnly = card(await backupPage({ readOnly: true, fleet, facts }));
 	assert.doesNotMatch(readOnly, /data-action="host-/);
 	assert.match(readOnly, /This console is read-only, so it asks no machine for this\./);
 	assert.match(readOnly, /<details class="fallback">/, "the command stays folded for a person on the host");
 	// The security review of PR 11: a host whose backup folder is not its account's own gets no button and says why.
-	const unsafe = card(await updatesPage({ fleet, facts: { redis: { backups: { mini1: { dir: true, dirUnsafe: true, backups: [], last: null } } } } }));
+	const unsafe = card(await backupPage({ fleet, facts: { redis: { backups: { mini1: { dir: true, dirUnsafe: true, backups: [], last: null } } } } }));
 	assert.match(unsafe, /Its backup folder is not this account&#39;s own|Its backup folder is not this account's own/);
 	assert.doesNotMatch(unsafe, /data-action="host-backup"/);
 	assert.match(unsafe, /<details class="fallback">/);

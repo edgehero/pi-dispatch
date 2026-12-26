@@ -20,7 +20,9 @@ import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { ENV_VALUE_UNWRITABLE, ENV_WRITER_FS, planEnvEdit, updateEnvFile } from "./env-file.mjs";
-import { workerName } from "./config.mjs";
+import { delimitedList, workerName } from "./config.mjs";
+import { judgeScript } from "./script-roots.mjs";
+import { ownPaths, runRootProblem } from "./run-roots.mjs";
 import { deploymentServiceEnv } from "./service-env.mjs";
 import { envChangeWidens, envKeyOf, envKeyOrSlotOf, envValueProblem } from "./env-registry.mjs";
 import { privateEnv } from "./setup-host.mjs";
@@ -38,13 +40,16 @@ const shown = (value) => (value === null ? null : Array.isArray(value) ? value.j
 /** How long a typed value may be: a machine's labels and its description are longer than any other setting (issue #1321). */
 const typedMax = (key) => (HOST_PERSON_KEYS.includes(key) ? HOST_PERSON_TEXT_MAX : 128);
 
+/** The key that names the folders of this machine's own scripts (`DES-SCRIPT-ROOTS`). */
+const FOLDERS = "PI_SCRIPT_ROOTS";
+
 /**
  * The `.env` change a person asked for, planned: `{ refusal }`, or `{ entry, key, before, after, widens, unchanged, read,
  * unset }` where `before` and `after` are the file's value and the new one (null for unset). `bootCheck(env)` throws for
  * an environment the worker refuses to start on; it is asked of the process's environment with the change and without,
  * so only a refusal the change brings counts.
  */
-export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, processEnv = {}, bootCheck = null, origin = "queue", secret = false }) {
+export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, processEnv = {}, bootCheck = null, jobPaths = null, ownPathsNow = null, origin = "queue", secret = false }) {
 	// Issue #1293 (PR 5): a sealed value may name a provider's API key slot too; a plain one only the registry's keys.
 	const entry = secret ? envKeyOrSlotOf(key) : envKeyOf(key);
 	if (!entry) return refused("key-unknown");
@@ -55,7 +60,6 @@ export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.
 	// And where Valkey listens: its own plan (valkey-listen.mjs), in the setup child alone.
 	const listen = origin === "valkey-listen" && key === "PI_VALKEY_LISTEN";
 	if (entry.class === "never" && !rename && !naming && !listen) return refused("key-never");
-	if (entry.class === "local" && origin !== "child") return refused("key-local");
 	if (entry.secret && !secret) return refused("key-secret");
 	if (secret && (!entry.secret || origin !== "queue" || op !== "env-set")) return refused("key-not-secret");
 	const unset = op === "env-unset";
@@ -66,15 +70,45 @@ export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.
 	if (read.refusal) return refused("env-unsafe");
 	let declared;
 	try {
-		declared = deploymentServiceEnv({ env: {}, dir, keys: [key], fs, uid, platform });
+		declared = deploymentServiceEnv({ env: {}, dir, keys: [key, ...(entry.scripts ? [FOLDERS] : [])], fs, uid, platform });
 	} catch {
 		return refused("env-unsafe");
 	}
 	if (!declared || declared.untrusted || declared.unreadable || declared.hazardSkipped?.length || declared.unread?.length) return refused("env-unsafe");
+	// Issue #1362: a script of this machine is chosen from another console only where its own `PI_SCRIPT_ROOTS` names folders, as its
+	// next start reads them. Every other `local` key is this machine's console's alone.
+	const roots = entry.scripts ? delimitedList(declared.env?.[FOLDERS] ?? processEnv[FOLDERS]) : [];
+	if (entry.class === "local" && origin !== "child" && roots.length === 0) return refused("key-local");
 	const before = typeof declared.env?.[key] === "string" ? declared.env[key] : null;
 	// A secret's slot is set where it holds a value (whitespace included), as a provider key's is; nothing of it leaves here.
 	if (slotOnly) return { entry, key, secret: true, slotSet: before !== null && before !== "", before: null, after: null, unset: false, widens: entry.widens !== null, unchanged: false, read };
 	const after = unset ? null : value;
+	// Judged here and again before each run; a folder list that leaves out a script in use would silence it, so that one is moved first.
+	if (after !== null && (roots.length > 0 || key === FOLDERS)) {
+		const inUse = () => ["PI_ON_FAILURE", "PI_WAIT_PROFILES", "PI_HEALTH_PROBES"].flatMap((name) => {
+			const set = deploymentServiceEnv({ env: {}, dir, keys: [name], fs, uid, platform })?.env?.[name];
+			return typeof set === "string" && set !== "" ? envKeyOf(name).scripts(set) : [];
+		});
+		try {
+			for (const script of entry.scripts ? entry.scripts(after) : inUse()) {
+				const { problem } = judgeScript(script, { roots: entry.scripts ? roots : delimitedList(after), jobPaths, fs, uid, platform });
+				if (problem) return refused(problem);
+			}
+		} catch {
+			return refused("env-unsafe");
+		}
+	}
+	// Issue #1362: a folder the change adds for runs is judged by the machine it lies on (`run-roots.mjs`).
+	if (after !== null && key === "PI_DISPATCH_RUN_ROOTS") {
+		const had = delimitedList(before ?? "");
+		const added = delimitedList(after).filter((folder) => !had.includes(folder));
+		try {
+			const own = added.length > 0 ? (ownPathsNow?.() ?? ownPaths({ env: processEnv, dir })) : [];
+			for (const folder of added) { const problem = runRootProblem(folder, { own, fs }); if (problem) return refused(problem); }
+		} catch {
+			return refused("folder-own-files");
+		}
+	}
 	if (naming && (before || processEnv[key])) return refused("key-never");
 	if (naming && value !== workerName({})) return refused("invalid-value");
 	// The worker's own boot judgement of the environment it would start with: one the change makes it refuse is refused

@@ -20,7 +20,7 @@ import { PANEL_STATES } from "./helpers/panel-goldens.mjs";
 // AN ELEMENT: `{ el, kind, status, as?, panel?, source?, holds?, sentence?, roles?, golden?, shows?, reason? }`.
 //   - `el` the card's own words for it; `kind` where the card has it: `readme` (its README or what its preview draws
 //     as design), `panel` (a panel id the card names), `provides` (a "The server provides" item), `state` (a state the
-//     browser script switches to; for the ConfirmStates, LiveStates, SignIn and AccessStates cards each one is a row of
+//     browser script switches to; for the ConfirmStates, LiveStates and WorkSignIn cards each one is a row of
 //     `helpers/client-states.mjs`, held by `console-client-states.test.mjs`) or `sample` (a sample value, a fixture id,
 //     a demo listing).
 //   - `status`, the truth about it: `real` (the console has it and had it before this pull request: `source` cites
@@ -45,8 +45,9 @@ const GOLDEN_DIR = new URL("./fixtures/console/", import.meta.url);
 
 /** The cards whose ledgers are in, each with the pull request of issue #737 that builds it. Each page's pull request adds its own. */
 const IN_SCOPE_CARDS = Object.freeze({
-  SecretsScreen: 751, ConnectionsScreen: 784, UpdatesScreen: 790, DevicesScreen: 849,
-  ConfigScreen: 750,
+  // Issue #1362: Settings, its pages and forms, sign-in and the pages around it, which took the cards of the old Configuration, Secrets,
+  // Connections, Updates, Devices, Audit, SignIn, AccessStates and ErrorPage; and #1323's one Confirm for an integration.
+  WorkSettings: 1362, WorkSettingsEdit: 1362, WorkConnectionsEdit: 1362, WorkSecurity: 1362, WorkSignIn: 1362, WorkIntegrations: 1362,
   WorkFleet: 1361, WorkJobs: 1361, WorkLocks: 1361, WorkVenues: 1361, WorkHostAdd: 1361, WorkHostRetire: 1361, WorkUpgrade: 1361,
   // Issue #1361: a machine's own page and its Settings, which took the HostDetail card, with the disk of #1422 on both.
   WorkHost: 1361, WorkHostSettings: 1361, WorkDisk: 1422,
@@ -133,10 +134,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1360: Runs, its Kept pages list (#1271) and a kept page, which took the Runs and Artifact cards (#737, #1192).
   WorkRuns: 1360, WorkSandboxes: 1360, WorkKeptPages: 1360, WorkKeptPage: 1360,
   Status: 1,
-  SignIn: 2,
-  AccessStates: 2,
-  ErrorPage: 2,
-  AuditScreen: 2,
   ConfirmStates: 2,
   LiveStates: 2,
   Actions: 2,

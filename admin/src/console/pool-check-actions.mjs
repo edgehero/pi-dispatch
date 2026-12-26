@@ -19,7 +19,9 @@ import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
 import { planPoolCheck, POOL_CHECK_CAP_MAX_MICROS, poolRowDigest } from "@edgehero/pi-dispatch/model-pool-checks";
 import { modelSelectionProblem, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
+import { everythingPauseRefusal } from "@edgehero/pi-dispatch/pause-windows";
 import { poolChecksOf } from "../models-view.mjs";
+import { readPauseWindows } from "../read-model.mjs";
 
 /** The states a current free read gives (`poolCheckLine`): a candidate in one needs no paid call. */
 const FREE_READ_STATES = Object.freeze(["can-run", "little-room", "budget-spent", "key-refused"]);
@@ -47,6 +49,13 @@ function capOf(body) {
   return { micros };
 }
 
+/** Issue #1604: a check a person starts is refused inside a pause window over everything, instead of waiting unseen until it ends. */
+function pausedNow(ctx) {
+  const { windows } = readPauseWindows({ pauseWindowsPath: ctx.a.paths.pauseWindowsPath, fs: ctx.fs ?? nodeFs });
+  const why = everythingPauseRefusal(windows ?? null, typeof ctx.now === "function" ? ctx.now() : Date.now());
+  return why === null ? null : { refusal: `${why}. Nothing was queued. Check again when it ends, or change the window first.` };
+}
+
 export const POOL_CHECK_ACTIONS = [
   {
     name: "model-pool-check",
@@ -60,6 +69,8 @@ export const POOL_CHECK_ACTIONS = [
       const r = rowOf(body, ctx);
       if (r.refusal) return r;
       if (cap.refusal) return cap;
+      const paused = pausedNow(ctx);
+      if (paused) return paused;
       let snapshot = null;
       try { snapshot = typeof ctx.a.fleet?.snapshot === "function" ? await ctx.a.fleet.snapshot() : null; } catch { snapshot = null; }
       const lines = poolChecksOf({ entry: r.row, snapshot, forwardEnv: String(ctx.a.env?.PI_FORWARD_ENV ?? "").split(",").map((n) => n.trim()).filter(Boolean) });
@@ -99,6 +110,9 @@ export const POOL_CHECK_ACTIONS = [
       };
     },
     async apply(entry, ctx) {
+      // A window that came on since the preview.
+      const paused = pausedNow(ctx);
+      if (paused) return { invalid: paused.refusal };
       const res = await ctx.a.rm.enqueueModelPoolChecks(entry.payload, { url: ctx.a.paths.valkeyUrl, triggersPath: ctx.a.paths.triggersPath, ticketDigest: entry.ticketDigest, fs: ctx.fs ?? nodeFs });
       if (res?.ok) return { ok: true, jobId: res.jobIds[0] ?? null, queue: res.queue ?? null };
       if (res?.unreachable) return { unreachable: true };

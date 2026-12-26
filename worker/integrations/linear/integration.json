@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "linear",
+  "label": "Linear",
+  "summary": "Issues, projects, cycles and comments.",
+  "docs": "https://linear.app/docs/mcp",
+  "server": {
+    "url": "https://mcp.linear.app/mcp/readonly",
+    "headers": { "Authorization": "Bearer ${TOKEN}" }
+  },
+  "read": {
+    "tools": "all",
+    "why": "Linear answers its reading tools alone at this address.",
+    "token": { "name": "LINEAR_READ_TOKEN", "make": "A Linear API key.", "scopes": "only the Read permission" }
+  }
+}

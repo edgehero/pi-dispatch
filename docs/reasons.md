@@ -1557,6 +1557,13 @@ The local folder contains this host's private sign-ins to MCP servers. Mounting 
 
 What to do: keep the folder that holds them outside every local job's folder. See [backup.md](backup.md).
 
+### local-folder-holds-scripts
+
+The local folder is, holds or lies in a folder `PI_SCRIPT_ROOTS` names. The worker runs scripts from there itself, outside every
+sandbox, so a file a job left behind could be run later.
+
+What to do: keep every folder `PI_SCRIPT_ROOTS` names outside every job's folder. See [multi-host.md](multi-host.md).
+
 ### local-folder-project-changed
 
 The folder now leads, through a link, into another project's folder than the one the job was billed to.

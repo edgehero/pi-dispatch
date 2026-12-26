@@ -118,6 +118,10 @@ export const PAGE_PATHS = Object.freeze({
   devices: "/settings/access",
   audit: "/settings/audit",
   updates: "/settings/updates",
+  // Issue #1362: three sections of Settings that were cards of other pages (the WorkSettings card).
+  "settings-notifications": "/settings/notifications",
+  "settings-integrations": "/settings/integrations",
+  "settings-backup": "/settings/backup",
   chat: "/chat",
 });
 
@@ -477,6 +481,26 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "p-subscription-quota": `${PAGE_PATHS["models-edit"]}#p-wme-quota`,
     "p-proposals": `${PAGE_PATHS["models-edit"]}#p-wme-canary`,
   }),
+  // Issue #1362: Settings in one frame. What General held as sections are cards of their own, and two cards of Connections moved.
+  [PAGE_PATHS.config]: Object.freeze({
+    "cf-settings": "#p-wse2-settings",
+    "cf-pause-windows": "#p-wse2-windows",
+    "cf-scoped-limits": "#p-wse2-limits",
+    "cf-unset": "#p-wse2-unset",
+    "cf-navigation": "#p-wse-general",
+    "cf-files": "#p-wse2-settings",
+    "cf-triggers": `${PAGE_PATHS.automation}#p-wau-list`,
+    "cf-projects": `${PAGE_PATHS.projects}#p-wps-grid`,
+    "cf-mcp-servers": `${PAGE_PATHS.connections}#p-mcp`,
+    "cf-packages": `${PAGE_PATHS.connections}#p-packages`,
+    "cf-secret-profiles": `${PAGE_PATHS.secrets}#p-secret-profiles`,
+    "cf-secret-bundles": `${PAGE_PATHS.secrets}#p-secret-bundles`,
+  }),
+  [PAGE_PATHS.connections]: Object.freeze({
+    "p-env": `${PAGE_PATHS.config}#p-wse2-settings`,
+    "p-notify": `${PAGE_PATHS["settings-notifications"]}#p-wse-notify`,
+  }),
+  [PAGE_PATHS.updates]: Object.freeze({ "p-up-backup": `${PAGE_PATHS["settings-backup"]}#p-wse-backup` }),
   // The Assistant's page before #1364 drew it from its card. A run's page has a `p-chat` of its own, so these stand here.
   [PAGE_PATHS.chat]: Object.freeze({
     "p-chat": "#p-wap-chat",

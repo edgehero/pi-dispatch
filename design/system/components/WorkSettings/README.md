@@ -1,6 +1,6 @@
 System > Settings: every setting as a control, with notifications, integrations, connections and backup.
 
-**Proposed (#1352).** Not built. It draws this page in the Work first shell, with what the open issues named below add to it.
+**Built by #1362**, part of #1352: `/settings`, its sections each at an address of its own. As built, Notifications runs a machine's script for a failed job alone, until #1326 adds when a person is needed, and Backup is a page of its own. What jobs hold joins with #1311.
 
 **How a person uses it.**
 - **Sections** on the left: General, Notifications, Integrations, Connections, Access, Secrets, Updates, Backup, Audit log.

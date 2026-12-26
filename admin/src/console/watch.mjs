@@ -13,7 +13,7 @@
  * person changes a rule, a source or a board; no tool reaches these actions (`action-policy.mjs`).
  */
 import { publicWatchTrace } from "@edgehero/pi-dispatch/watch-trace";
-import { WATCH_ID_RE as WATCH_RULE_ID_RE, WATCH_SOURCE_MAX_PER_DAY } from "@edgehero/pi-dispatch/watch-contract";
+import { WATCH_ID_RE as WATCH_RULE_ID_RE, WATCH_ALERTS_MAX, WATCH_SOURCE_MAX_PER_DAY, watchFormatOf } from "@edgehero/pi-dispatch/watch-contract";
 import { WATCH_ISSUES_PER_SOURCE_MAX } from "@edgehero/pi-dispatch/watch-store";
 export { WATCH_RULE_ID_RE };
 import { html } from "./html.mjs";
@@ -21,6 +21,7 @@ import { hrefOf } from "./addresses.mjs";
 import * as ui from "./kit.mjs";
 import { forgeLinkOf } from "../read-model.mjs";
 import { FORGE_LABELS } from "../words.mjs";
+import { checkedWords } from "../watch-learn-forms.mjs";
 import { providerPlanOrKey } from "../pool-cost-words.mjs";
 import { ageText, canAct, changesOffered, clockHtml, RUN_ID_RE, timeHtml } from "./panels/common.mjs";
 
@@ -233,15 +234,17 @@ const noWatch = (data) => rows(data.rules).length === 0 && rows(data.sources).le
 
 // ---- /automation/watch -------------------------------------------------------------------------------------------------
 
+/** Who sends a vendor's source (issue #1323). */
+const WATCH_SENDERS = Object.freeze({ alertmanager: " by Alertmanager or Grafana", sentry: " by Sentry" });
 /** How a source is read, in the card's words. */
 function sourceHow(source) {
   if (source.health) return `measured here, ${num(source.health.targets)} ${source.health.targets === 1 ? "target" : "targets"} every ${num(source.health.everyMinutes)} minutes`;
   if (source.pull === "file") return "read from a file on the machine that receives";
   if (source.pull === "journald") return "read from journald on the machine that receives";
   if (source.pull === "loki") return "read from Loki";
-  return source.verify ? `sent to us, signed with ${source.verify}` : "not in the triggers file any more";
+  return source.verify ? `sent to us${WATCH_SENDERS[watchFormatOf(source)] ?? ""}, ${checkedWords(source)}` : "not in the triggers file any more";
 }
-const heldBack = (suppressed, capped) => (suppressed === 0 && capped === 0 ? "none" : `${suppressed === 0 ? "none" : num(suppressed)} in a cooldown, ${capped === 0 ? "none" : num(capped)} over a cap`);
+const heldBack = (suppressed, capped, leftOut) => { const said = suppressed === 0 && capped === 0 ? null : `${suppressed === 0 ? "none" : num(suppressed)} in a cooldown, ${capped === 0 ? "none" : num(capped)} over a cap`; return leftOut === 0 ? said ?? "none" : html`${said ?? ""}${said ? html`<br>` : null}${num(leftOut)} left out, past ${WATCH_ALERTS_MAX} alerts in one delivery`; };
 
 /** `p-wwl-sources`: each source, how it is signed or read, its last delivery, what it takes a day and what it held back. */
 export function watchSources(view) {
@@ -255,7 +258,7 @@ export function watchSources(view) {
     const form = forms?.watchSources?.find((x) => x.id === s.id) ?? null;
     const acts = form ? html`<span class="tk__acts">${ui.btn({ label: "Change", href: watchSourceFormHref(s.id), kind: "sm" })}${ui.actForm({ action: "watch-source-set", hidden: [["id", s.id], ["expectedDigest", form.digest], ["source", "null", "json"]], label: "Delete", kind: ["sm", "ghost"] })}</span>` : null;
     const takes = Number.isSafeInteger(s.maxPerDay) ? s.maxPerDay : s.verify || s.health ? WATCH_SOURCE_MAX_PER_DAY : null;
-    return html`<tr><td>${ui.mark()}</td><td><span class="wt__r"><b>${s.id}</b><small>${sourceHow(s)}</small></span></td><td>${s.lastDeliveryAt ? timeHtml(s.lastDeliveryAt, view.now) : "none yet"}</td><td>${takes === null ? "not known" : `at most ${num(takes)} a day`}</td><td>${heldBack(s.suppressed, s.capped)}</td><td>${acts}</td></tr>`;
+    return html`<tr><td>${ui.mark()}</td><td><span class="wt__r"><b>${s.id}</b><small>${sourceHow(s)}</small></span></td><td>${s.lastDeliveryAt ? timeHtml(s.lastDeliveryAt, view.now) : "none yet"}</td><td>${takes === null ? "not known" : `at most ${num(takes)} a day`}</td><td>${heldBack(s.suppressed, s.capped, count(s.leftOut))}</td><td>${acts}</td></tr>`;
   });
   return cardHtml({ title: WATCH_WORDS.sources, sub: num(list.length), end: add, body: html`${tableOf("Sources", [["", "Its state"], ["Source"], ["Last delivery"], ["Takes"], ["Held back so far"], ["", "What you can do"]], body)}${note(WATCH_WORDS.secret)}${note(WATCH_WORDS.refused)}` });
 }

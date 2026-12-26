@@ -58,6 +58,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       }
       await navigate("/login");
       await until("document.querySelector('#login-form')&&!document.querySelector('#login-form').hidden");
+      await evaluate("document.querySelector('#login-form').closest('details').open=true"); // folded under the code's form (issue #1362)
       await type("#token", MODELS_BROWSER_TOKENS[role]); await click("#login-form button");
       await until("location.pathname==='/'");
       const cookies = (await tab.send("Network.getCookies", { urls: [fixture.origin] })).cookies;

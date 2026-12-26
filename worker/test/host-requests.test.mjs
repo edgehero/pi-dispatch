@@ -55,12 +55,12 @@ test("a request is rebuilt field by field from the closed vocabulary; an unknown
 test("the vocabulary is one list, checked both ways: every reason and effect the consumer and its operations name is in the closed lists", () => {
 	const src = (rel) => readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
 	const named = new Set();
-	for (const file of ["host-requests.mjs", "host-operations.mjs", "host-env-ops.mjs", "host-auth.mjs", "host-upgrade.mjs", "host-backup.mjs", "host-elsewhere.mjs", "machine-ops.mjs", "machine-proxy.mjs", "machine-rename.mjs", "machine-retire.mjs"]) {
+	for (const file of ["host-requests.mjs", "host-operations.mjs", "host-env-ops.mjs", "host-auth.mjs", "host-upgrade.mjs", "host-backup.mjs", "host-elsewhere.mjs", "machine-ops.mjs", "machine-proxy.mjs", "machine-rename.mjs", "machine-retire.mjs", "machine-manage.mjs", "machine-endpoints.mjs", "forge-connect.mjs"]) {
 		for (const m of src(file).matchAll(/(?:refused\(|reason: |answer\("[a-z]+", )"([a-z-]+)"/g)) named.add(m[1]);
 		for (const m of src(file).matchAll(/refused: "([a-z-]+)"/g)) named.add(m[1]);
 	}
 	// Issue #1361: a machine operation's effects, each a word of the list, wherever its answer is built.
-	for (const file of ["machine-ops.mjs", "machine-proxy.mjs", "machine-rename.mjs", "machine-retire.mjs"]) for (const list of src(file).matchAll(/effects(?:: | = )\[([^\]]*)\]/g)) for (const m of list[1].matchAll(/"([a-z-]+)"/g)) assert.ok(SETUP_EFFECTS.includes(m[1]), `${m[1]} is a closed effect`);
+	for (const file of ["machine-ops.mjs", "machine-proxy.mjs", "machine-rename.mjs", "machine-retire.mjs", "machine-manage.mjs", "machine-endpoints.mjs", "forge-connect.mjs"]) for (const list of src(file).matchAll(/effects(?:: | = )\[([^\]]*)\]/g)) for (const m of list[1].matchAll(/"([a-z-]+)"/g)) assert.ok(SETUP_EFFECTS.includes(m[1]), `${m[1]} is a closed effect`);
 	assert.ok(named.size >= 10, `the scan finds the names (${[...named].join(", ")})`);
 	for (const reason of named) assert.ok(SETUP_REASONS.includes(reason), `${reason} is a closed reason`);
 	for (const effect of ["start-doctor", "restart-scheduled", "restart-receiver", "start-proxy", "write-env", "write-settings", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade", "start-pi-update", "start-canary"]) assert.ok(SETUP_EFFECTS.includes(effect));
@@ -77,7 +77,7 @@ test("the vocabulary is one list, checked both ways: every reason and effect the
 	// the setup child has no manager's unit to stand in for. Nor issue #1359's three: each is asked of ANOTHER machine's worker
 	// for what only that machine holds (its schedule, its file and its kept file, its log), and the setup child is this console's
 	// own host alone. Nor issue #1264's two: the sign-in's grant stays with the worker that renews it. Nor issue #1422's two: what may go is judged against what the running worker holds.
-	// Nor issue #1361's eight: each is one machine's worker on itself, and a console's own machine is asked as any other.
+	// Nor issue #1361's eight and #1362's six: each is one machine's worker on itself, and a console's own machine is asked as any other.
 	// Nor `counted-dollars`: what a running job holds is only its own worker's to say.
 	assert.deepEqual(Object.keys(HOST_CHILD_OPERATIONS).sort(), HOST_OPERATIONS.filter((op) => !HOST_OVERLAY_OPERATIONS.includes(op) && !MACHINE_OPERATIONS.includes(op) && !["counted-dollars", "egress-lists", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "mcp-login", "mcp-logout", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log", "triggers-restore", "disk-clean", "image-adopt"].includes(op)).sort());
 	for (const op of Object.values(HOST_CHILD_OPERATIONS)) assert.ok(SETUP_OPERATIONS.includes(op));

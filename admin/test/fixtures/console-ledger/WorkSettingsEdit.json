@@ -1,0 +1,27 @@
+{
+  "card": "WorkSettingsEdit",
+  "pr": 1362,
+  "words": "f8da96ca6241496fdf74aced886ff7c9888597fe5459d1b4f7a791e0723e87e6",
+  "elements": [
+    {"el":"p-wse2-settings","kind":"panel","status":"new","source":"admin/src/console/panels/settings.mjs#everySetting","golden":["panels/settings-general.operator","panels/settings-general.viewer","panels/settings-general-other.operator"],"shows":["Every setting","The .env file"]},
+    {"el":"p-wse2-windows","kind":"panel","status":"new","source":"admin/src/console/panels/settings.mjs#pauseWindows","golden":["panels/settings-general.operator","panels/settings-general.viewer"],"shows":["Pause windows"]},
+    {"el":"p-wse2-limits","kind":"panel","status":"new","source":"admin/src/console/panels/settings.mjs#scopedLimits","golden":["panels/settings-general.operator","panels/settings-general.viewer"],"shows":["Scoped limits"]},
+    {"el":"p-wse2-change","kind":"panel","status":"new","source":"admin/src/console/panels/settings.mjs#changeSetting","golden":["panels/settings-general-change.operator","panels/settings-general-env.operator","panels/settings-general-secret.operator","panels/settings-general-window.operator","panels/settings-general-limit.operator"]},
+    {"el":"p-wse2-done","kind":"panel","status":"illustrative","reason":"The card's own box after a change: the console says it in the one confirm slot, with the audit row and Undo (WorkConfirm, #1356)."},
+    {"el":"p-wse2-unset","kind":"panel","status":"new","source":"admin/src/console/panels/settings.mjs#notSet","golden":["panels/settings-general.operator"],"shows":["Not set"]},
+    {"el":"After a write: change, actor, audit row and undo","kind":"readme","status":"new","source":"admin/src/console/shell.mjs#shellHtml","golden":["panels/confirm-done.operator"]},
+    {"el":"Every setting: its value, where it comes from, and Change or Set","kind":"readme","status":"new","panel":"p-wse2-settings","source":"admin/src/console/panels/settings.mjs#everySetting","golden":["panels/settings-general.operator"],"shows":["maxTurns","change=maxTurns","settings"]},
+    {"el":"Settings preview: a diff before the five-minute confirm ticket","kind":"provides","status":"new","source":"admin/src/console/confirm-view.mjs#diffHtmlOf","golden":["panels/confirm-preview.operator"],"shows":["d-add","d-del"]},
+    {"el":"Refusal: named key and valid values, nothing changed","kind":"state","status":"new","source":"admin/src/write-plans.mjs#planSettingSet","golden":["panels/confirm-refused-preview.operator"],"shows":["Nothing"]},
+    {"el":"Pause windows: Add, Change and Delete, a row keeping the path it holds","kind":"readme","status":"new","panel":"p-wse2-windows","source":"admin/src/console/panels/settings.mjs#pauseWindows","golden":["panels/settings-general.operator"],"shows":["window=1","pause-window-delete","window=add"]},
+    {"el":"Scoped limits: Add, Change and Delete","kind":"readme","status":"new","panel":"p-wse2-limits","source":"admin/src/console/panels/settings.mjs#scopedLimits","golden":["panels/settings-general.operator"],"shows":["limit=1","limit-delete","limit=add"]},
+    {"el":"Rows and paths come from one snapshot","kind":"provides","status":"new","source":"admin/src/console/pages.mjs#loadPageData"},
+    {"el":"A change: now and new, what it applies to, and a value every machine or this one takes","kind":"readme","status":"new","panel":"p-wse2-change","source":"admin/src/console/panels/settings.mjs#changeSetting","golden":["panels/settings-general-change.operator"],"shows":["maxTurns","60"],"reason":"The diff is in the preview, in the one confirm slot."},
+    {"el":"Every key of .env with what it does, a secret as set and never its value","kind":"readme","status":"new","panel":"p-wse2-settings","source":"admin/src/console/panels/settings.mjs#envGroups","golden":["panels/settings-general.operator"],"shows":["WEBHOOK_SECRET","PI_JOB_MEMORY","not known"]},
+    {"el":"Another machine's settings, asked for by a button and answered by its worker","kind":"readme","status":"new","panel":"p-wse2-settings","source":"admin/src/console/panels/settings.mjs#everySetting","golden":["panels/settings-general-other.operator"],"shows":["build3 answered","One change waits"]},
+    {"el":"A machine that was not asked yet says so","kind":"readme","status":"new","panel":"p-wse2-settings","source":"admin/src/console/panels/settings.mjs#everySetting","golden":["panels/settings-general-other-unread.operator"],"shows":["data-action=\"host-settings-read\""]},
+    {"el":"A pause window for everything, which also holds councils, merge reviews and model checks","kind":"readme","status":"new","panel":"p-wse2-windows","source":"admin/src/console/panels/settings.mjs#pauseWindows","golden":["panels/settings-general.operator"],"shows":["everything","councils, merge reviews and model checks"]},
+    {"el":"Wait checks declared as a path inside the machine's own script folders","kind":"readme","status":"new","panel":"p-wse2-settings","source":"admin/src/console/panels/settings.mjs#everySetting","golden":["panels/settings-general.operator"],"shows":["PI_WAIT_PROFILES","PI_SCRIPT_ROOTS"]},
+    {"el":"Card sample names, dates, amounts and counts","kind":"sample","status":"illustrative","reason":"the card draws the December story; the console draws its own fixture, whose facts the goldens show"}
+  ]
+}

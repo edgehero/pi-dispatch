@@ -2900,7 +2900,7 @@ test("doctor: a FIFO named by PI_TRIGGERS_FILE does not hang the command either 
 	const cwd = scaffoldedCwd();
 	const fifo = join(cwd, "triggers.json");
 	if (spawnSync("mkfifo", [fifo]).status !== 0) return;
-	const { code, out } = doctorInChild({ PI_JOB_IMAGE: "pi-job:latest", PI_TRIGGERS_FILE: fifo }, cwd);
+	const { code, out } = doctorInChild({ PI_JOB_IMAGE: "pi-job:latest", PI_TRIGGERS_FILE: fifo, PI_SCRIPT_ROOTS: cwd, PI_ON_FAILURE: "/bin/sh" }, cwd);
 	assert.match(out, /triggers file is not a regular file/, "the read is refused rather than attempted");
 	assert.equal(code, 1, "and a triggers path the worker cannot read fails the command");
 });

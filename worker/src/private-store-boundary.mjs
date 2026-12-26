@@ -6,6 +6,7 @@ export const LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH = "local-folder-holds-subscrip
 
 /** A job's folder that holds this host's sign-ins to MCP servers (issue #1264, `mcp-auth.mjs`). */
 export const LOCAL_FOLDER_HOLDS_MCP_SIGN_INS = "local-folder-holds-mcp-sign-ins";
+export const LOCAL_FOLDER_HOLDS_SCRIPTS = "local-folder-holds-scripts";
 
 /**
  * Where those sign-ins are kept: beside the subscription store where that one has a place of its own, else beside the
@@ -74,6 +75,9 @@ function identityAt(path, fs) {
 		throw boundaryError(error);
 	}
 }
+
+/** Whether a job in `folder` could write in one of the folders this machine runs scripts from, or lies in one (issue #1362). */
+export const scriptsExposed = (folder, scriptRoots, { fs = realFs, resolvedFolder = null } = {}) => scriptRoots.some((root) => privateStoreExposed(folder, root, { fs, resolvedFolder }) || privateStoreExposed(root, resolvedFolder ?? canonicalFuturePath(folder, { fs }), { fs }));
 
 /** Host-only mount check, repeated at preparation against the exact resolved /workspace source. */
 export function privateStoreExposed(folder, storeDir, { fs = realFs, resolvedFolder = null } = {}) {

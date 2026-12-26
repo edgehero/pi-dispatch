@@ -16,10 +16,10 @@
  * Nothing here reads or writes a file: a panel imports this module and never reaches the planner.
  */
 import { DISPATCHER_ID_RE, DISPATCHER_LIMITS, WORKFLOW_LIMITS } from "@edgehero/pi-dispatch/dispatcher-contract";
-import { WATCH_ID_RE, WATCH_SEVERITIES, watchDurationMs } from "@edgehero/pi-dispatch/watch-contract";
+import { WATCH_BODY_MAX, WATCH_FORMATS, WATCH_ID_RE, WATCH_SEVERITIES, watchDurationMs, watchFormatOf } from "@edgehero/pi-dispatch/watch-contract";
 
 /** The fields of a source, as its form names them. */
-const SOURCE_FIELDS = Object.freeze(["secretEnv", "maxBodyBytes", "sourcePerDay", "pull", "path", "contains", "unit", "url", "query", "readKey", "every", "says"]);
+const SOURCE_FIELDS = Object.freeze(["format", "secretEnv", "maxBodyBytes", "sourcePerDay", "pull", "path", "contains", "unit", "url", "query", "readKey", "every", "says"]);
 /** The fields of a rule and of what it starts. */
 const RULE_FIELDS = Object.freeze(["match", "fingerprint", "minCount", "window", "cooldown", "perDay", "mode", "forge", "repo", "closeAfter", "flow", "folder", "task", "maxCostUsd"]);
 /** Every field the watch form sends: its source, its rule, and the digests of the values the page drew. */
@@ -126,6 +126,7 @@ export function watchFormValues({ sourceId = null, source = null, rule = null } 
   const issue = plain(run.issue) ? run.issue : {};
   return {
     sourceId: str(sourceId ?? on.source),
+    format: typeof watchFormatOf(source) === "string" ? watchFormatOf(source) : "finding",
     secretEnv: str(source?.secretEnv),
     maxBodyBytes: str(source?.maxBodyBytes),
     sourcePerDay: str(source?.maxPerDay),
@@ -155,6 +156,15 @@ export function watchFormValues({ sourceId = null, source = null, rule = null } 
     maxCostUsd: amountShown(run.maxCostUsd),
   };
 }
+
+/** What a source that sends is, for a choice and a line of its own: its words, and how the receiver checks it. */
+export const FORMAT_WORDS = Object.freeze({
+  finding: Object.freeze({ pick: "A collector of yours", checked: "signed with hmac-sha256", why: "Your collector signs each finding and its time with the secret this variable holds." }),
+  alertmanager: Object.freeze({ pick: "Alertmanager or Grafana", checked: "checked by a shared token", why: "It sends this secret as Authorization: Bearer. That proves the sender knows it and covers no byte of the alert, so use a long secret, https and this source alone." }),
+  sentry: Object.freeze({ pick: "Sentry", checked: "signed by Sentry", why: "The client secret of your Sentry integration, which signs every byte of each alert." }),
+});
+/** How the receiver checks a source's deliveries, in a few words. */
+export const checkedWords = (source) => (FORMAT_WORDS[watchFormatOf(source)] ?? FORMAT_WORDS.finding).checked;
 
 /** The words of the secret boxes' refusal: never the value that was typed. */
 export const SECRET_NAME_WORDS = "Write the name of an environment variable on the receiver, such as WATCH_PROD_SECRET: capital letters, digits and _, starting with a letter. The secret itself is never written here";
@@ -204,7 +214,7 @@ function sourceFrom(form, current, drawnByPage) {
   const sent = SOURCE_FIELDS.filter((k) => form[k] !== undefined);
   const changed = (k) => form[k] !== undefined && form[k] !== drawn[k];
   if (current !== undefined && !drawnByPage) {
-    const typed = sent.filter((k) => k !== "pull" ? form[k].trim() !== "" : form[k] !== "sends");
+    const typed = sent.filter((k) => (k === "pull" ? form[k] !== "sends" : k === "format" ? form[k] !== "finding" : form[k].trim() !== ""));
     if (typed.length === 0) return { source: undefined };
     return refuse("sourceId", `A source named ${form.sourceId.trim()} exists already: leave its boxes empty to put this rule on it as it is, or change it from its own Change on Watch`);
   }
@@ -212,18 +222,28 @@ function sourceFrom(form, current, drawnByPage) {
   // Issue #1316: a health source is measured here, so no box of this form is one of its own.
   if (current?.health !== undefined) return refuse("sourceId", `${form.sourceId.trim()} is measured here and takes no secret, no size and no read: its targets have their own form`);
   const next = plain(current) ? structuredClone(current) : {};
-  next.verify = "hmac-sha256";
+  const format = form.format ?? watchFormatOf(current);
+  if (!Object.hasOwn(WATCH_FORMATS, format)) return refuse("format", `What it sends is one of ${Object.keys(WATCH_FORMATS).join(", ")}`);
+  if (format !== watchFormatOf(current)) {
+    // A body cap kept from the format before could be one the new format refuses, or a cap nobody chose for it.
+    if (!changed("maxBodyBytes")) delete next.maxBodyBytes;
+    if (format !== "alertmanager") delete next.severityLabel;
+  }
+  if (format === "finding") delete next.format;
+  else next.format = format;
+  // The one check that goes with what it sends (`WATCH_FORMATS`): the form never offers a choice of it.
+  next.verify = WATCH_FORMATS[format];
   if (current === undefined || changed("secretEnv")) {
     const v = (form.secretEnv ?? "").trim();
-    if (v === "") return refuse("secretEnv", "A source is signed with a secret: write the name of the environment variable that holds it on the receiver");
+    if (v === "") return refuse("secretEnv", "A source is checked with a secret: write the name of the environment variable that holds it on the receiver");
     if (!ENV_RE.test(v)) return refuse("secretEnv", SECRET_NAME_WORDS);
     next.secretEnv = v;
   }
   if (changed("maxBodyBytes")) {
     const v = form.maxBodyBytes.trim();
     if (v === "") delete next.maxBodyBytes;
-    else if (intOf(v, 1, 65536) === null) return refuse("maxBodyBytes", "A finding is at most 1 to 65,536 bytes; empty is 65,536");
-    else next.maxBodyBytes = intOf(v, 1, 65536);
+    else if (intOf(v, 1, WATCH_BODY_MAX[format]) === null) return refuse("maxBodyBytes", `A delivery is at most 1 to ${WATCH_BODY_MAX[format].toLocaleString("en-US")} bytes; empty is ${WATCH_BODY_MAX[format].toLocaleString("en-US")}`);
+    else next.maxBodyBytes = intOf(v, 1, WATCH_BODY_MAX[format]);
   }
   if (changed("sourcePerDay")) {
     const v = form.sourcePerDay.trim();
@@ -233,6 +253,7 @@ function sourceFrom(form, current, drawnByPage) {
   }
   const kind = form.pull ?? drawn.pull;
   if (!PULL_KINDS.includes(kind)) return refuse("pull", `How it comes in is one of ${PULL_KINDS.join(", ")}`);
+  if (format !== "finding" && kind !== "sends") return refuse("pull", "Alertmanager, Grafana and Sentry send their alerts here: a source that is read from a file, journald or Loki is a collector's own");
   const pullKeys = ["pull", "path", "contains", "unit", "url", "query", "readKey", "every", "says"];
   if (current === undefined || pullKeys.some(changed)) {
     if (kind === "sends") delete next.pull;

@@ -214,7 +214,7 @@ import { RUN_PATH_LINK_RE } from "./run-path.mjs";
 import { ENDED_REASONS, NOTICE_OF_STATUS, PERSON_HEADER, PERSON_PARAM, STREAM_ENDS, STREAM_SHUTDOWN } from "./session-ends.mjs";
 import { SEARCH_ID } from "./kit.mjs";
 import { LIVE_NOTES, LIVE_STATES, LIVE_UNREAD_ATTR, NAV_HEALTH_ID, NAV_PARKED_ID, NAV_PROJECTS_ID, SEARCH_HREF } from "./shell.mjs";
-import { SYSTEM_SCHEME, THEME_COOKIE, THEME_COOKIE_MAX_AGE_SEC, THEME_COOKIE_SAME_SITE, THEME_LABELS, THEMES } from "./theme.mjs";
+import { SYSTEM_SCHEME, THEME_COOKIE, THEME_COOKIE_MAX_AGE_SEC, THEME_COOKIE_SAME_SITE, THEME_LABELS, THEMES, TIMES_COOKIE } from "./theme.mjs";
 import { GATEWAY_CONSOLE_SCRIPT } from "./gateway-console-script.mjs";
 import { DOCK_NARROW_MAX } from "./chat-css.mjs";
 import { PAGE_PHONE_MAX, windowWas } from "./shell-geometry.mjs";
@@ -387,7 +387,7 @@ export const CONSOLE_SCRIPT = `"use strict";
   function errorOf(r) {
     return (r.body && typeof r.body.error === "string") ? r.body.error : "The console refused the request (" + r.status + ").";
   }
-  // ---- the sign-in pages (issue #737: the SignIn and AccessStates cards) ----
+  // ---- the sign-in pages (issue #737: now the WorkSignIn card\) ----
   // One notice at a time in #notice: each [data-notice] is the server's, drawn hidden but its choice, and this shows
   // exactly the one named (none, for a name it does not draw). The "other" notice's sentence is the server's own error,
   // set as text.
@@ -659,6 +659,9 @@ export const CONSOLE_SCRIPT = `"use strict";
   // A whole instant is written in two parts, its date and its clock with the zone, so that where its box is narrow it breaks
   // between them and never inside the date (bundle.css, time > span): a browser breaks a line after a hyphen. A <wbr> in a line
   // that does not wrap would be one element less, and only Chromium breaks there. The text is the same, also to whoever copies it.
+  // Issue #1362: whether this browser asked for whole dates, from what the server drew, as the theme is.
+  var timesRoot = document.documentElement;
+  var timesExact = Boolean(timesRoot && typeof timesRoot.getAttribute === "function" && timesRoot.getAttribute("data-times") === "exact");
   function writeTime(el, text) {
     var whole = /^(\\d{4}-\\d{2}-\\d{2}) (.+)$/.exec(text);
     if (!whole || typeof el.appendChild !== "function" || typeof document.createElement !== "function") {
@@ -681,7 +684,10 @@ export const CONSOLE_SCRIPT = `"use strict";
     var now = nowMs();
     if (!isFinite(ms) || now === null) return;
     now += clockAhead;
-    var text = timeWords(el.getAttribute("data-time") || "ago", ms, now, false);
+    var form = el.getAttribute("data-time") || "ago";
+    // Issue #1362: this browser may ask for exact times everywhere. How long something waits stays a length.
+    if (timesExact && form !== "wait") form = "exact";
+    var text = timeWords(form, ms, now, false);
     // An instant to come is no age: it is written whole.
     if (text === null) text = timeWords("exact", ms, now, false);
     writeTime(el, text);
@@ -846,6 +852,22 @@ export const CONSOLE_SCRIPT = `"use strict";
         document.cookie = THEME_COOKIE + "=" + (next === "system" ? "" : next) + "; Path=/; Max-Age=" + (next === "system" ? 0 : ${THEME_COOKIE_MAX_AGE_SEC}) + "; SameSite=${THEME_COOKIE_SAME_SITE}";
       } catch (e) { /* this page only */ }
       themeSay(next);
+    });
+  }
+  // Settings > General's Times (issue #1362): Relative or Exact, a choice of this browser alone. Without this script the row stays hidden.
+  var timesRow = typeof document.querySelector === "function" ? document.querySelector("[data-times-choice]") : null;
+  if (timesRow && typeof timesRow.querySelectorAll === "function" && "cookie" in document) {
+    var timesBtns = timesRow.querySelectorAll("[data-times]");
+    var timesSay = function () { for (var i = 0; i < timesBtns.length; i++) timesBtns[i].setAttribute("aria-pressed", String((timesBtns[i].getAttribute("data-times") === "exact") === timesExact)); };
+    timesSay();
+    timesRow.hidden = false;
+    timesRow.addEventListener("click", function (ev) {
+      var btn = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-times]") : null;
+      if (!btn) return;
+      timesExact = btn.getAttribute("data-times") === "exact";
+      try { document.cookie = "${TIMES_COOKIE}=" + (timesExact ? "exact" : "") + "; Path=/; Max-Age=" + (timesExact ? ${THEME_COOKIE_MAX_AGE_SEC} : 0) + "; SameSite=${THEME_COOKIE_SAME_SITE}"; } catch (e) { /* this page only */ }
+      timesSay();
+      try { localTimes(document); } catch (e) { /* they change with the next look */ }
     });
   }
   // The person menu (issue #1356, the WorkShell card): a <details> at the sidebar's foot that opens in the page's flow,
@@ -1585,7 +1607,7 @@ ${FIT_JS}
   // Issue #1293 (PR 5): the actions whose form holds a private value (a provider key, a host's secret): never kept for
   // Preview again, the field cleared as it is sent, the preview cancelled with its reply, and the field cleared on pagehide
   // and sign-out. A webhook secret generated on confirm is shown once (showSecretOnce) and forgotten the same way.
-  var PRIVATE_KEY_ACTIONS = ["setup-provider-key", "setup-provider-key-replace", "host-secret-add", "host-secret-replace"];
+  var PRIVATE_KEY_ACTIONS = ["setup-provider-key", "setup-provider-key-replace", "host-secret-add", "host-secret-replace", "host-forge-connect"];
   function isPrivateKey(action) { return PRIVATE_KEY_ACTIONS.indexOf(action) >= 0; }
   function heldPrivately(action) { return typeof action === "string" && (action.indexOf("setup-") === 0 || isPrivateKey(action)); }
   var secretShownBox = null;
@@ -2237,7 +2259,7 @@ ${FIT_JS}
           return;
         }
         // Issue #1293 (PR 5): a generated webhook secret its host could not set at the forge, shown once, never reloaded away.
-        if (slotAction === "host-webhook-secret" && b.secretShown) {
+        if ((slotAction === "host-webhook-secret" || slotAction === "host-forge-connect") && b.secretShown) {
           if (!showSecretOnce(b.secretShown, null)) slotSays("The secret was written on its host, but it could not be shown here safely. Generate another through Replace; it was not kept.");
           return;
         }
@@ -2279,7 +2301,7 @@ ${FIT_JS}
       if (signedOut(c)) return;
       // Issue #1293 (PR 5): a partial or unknown answer to Generate secret, whose value may be on the host: its words of what
       // is known, then the value once, since no one else will ever see it.
-      if (slotAction === "host-webhook-secret" && b.secretShown) {
+      if ((slotAction === "host-webhook-secret" || slotAction === "host-forge-connect") && b.secretShown) {
         if (!showSecretOnce(b.secretShown, typeof b.error === "string" ? b.error : null)) slotSays("The secret may have been written on its host, but it could not be shown here safely. Generate another through Replace; it was not kept.");
         return;
       }
@@ -3353,6 +3375,20 @@ ${FIT_JS}
     if (structured === "resident-entry") return entryBody(form, out);
     // Issue #1316: one health probe, joined to the machine's others as the one value of PI_HEALTH_PROBES.
     if (structured === "probe") return { host: out.host, key: out.key, value: (out.rest ? out.rest + "," : "") + (out.name || "").trim() + ":" + (out.path || "").trim(), seen: out.seen || "" };
+    // Issue #1362: a scoped limit or a pause window as its fields. One emptied in an edit is taken off the row (null); a blank one of a
+    // new row is not sent, and an empty scope keeps the one the row has.
+    if (structured === "limit" || structured === "window") {
+      var row = {}, edits = out.index !== undefined;
+      for (var name in out) {
+        if (name === "index") continue;
+        var box = form.querySelector('[name="' + name + '"]'), typed = box !== null && box.type === "number";
+        if (out[name] === "" || (Array.isArray(out[name]) && out[name].length === 0)) { if (edits && name !== "scope" && name !== "from" && name !== "to") row[name] = null; }
+        else row[name] = typed ? Number(out[name]) : out[name];
+      }
+      if (structured === "limit") return edits ? { index: out.index, limit: row } : { limit: row };
+      if (edits) row.index = out.index;
+      return row;
+    }
     // Issue #1310: an automation's own review, its switch and its two boxes as the one value of run.review, or none.
     if (structured === "review") return { index: out.index, pageDigest: out.pageDigest, key: "review", value: out.on === true ? Object.assign({ flow: out.flow }, typeof out.maxCostUsd === "string" && out.maxCostUsd.trim() !== "" ? { maxCostUsd: out.maxCostUsd.trim().replace(/^\\$/, "") } : {}) : null };
     return out;

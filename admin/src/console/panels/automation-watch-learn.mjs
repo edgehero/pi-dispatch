@@ -15,7 +15,7 @@
  * card fills this form (`?draft=`, the owner's decision 2) and writes nothing, and no tool reaches either action.
  */
 import { WORKFLOW_LIMITS } from "@edgehero/pi-dispatch/dispatcher-contract";
-import { ANSWER_ROWS, PULL_KINDS, WATCH_ISSUE_FORGES, answersText, dispatcherFormValues, watchFormValues } from "../../watch-learn-forms.mjs";
+import { ANSWER_ROWS, FORMAT_WORDS, PULL_KINDS, WATCH_ISSUE_FORGES, answersText, dispatcherFormValues, watchFormValues } from "../../watch-learn-forms.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -128,10 +128,11 @@ function watchCard(view, { forms, source = null, rule = null, mode, at }) {
   // pressing this heading's leaves every From, as the card draws a source that sends with none pressed.
   const sends = html`<section class="ae-form">${pickHead({ id: "wae-pull-sends", key: "pull", value: "sends", on: pull === "sends", icon: "plug", words: WATCH_LEARN_WORDS.sends })}${propsOf([
     row("Its name", html`${field({ name: "sourceId", label: "Source", value: v.sourceId, list: mode === "new" ? "wae-sources" : null, fixed: fixedSource }, mode === "new" ? WATCH_LEARN_WORDS.existing : null)}${existing}`),
-    row("Signed with", field({ name: "secretEnv", label: "Secret's name", value: v.secretEnv }, WATCH_LEARN_WORDS.secretWhy)),
-    row("A finding at most", html`${box({ name: "maxBodyBytes", label: "Bytes", value: v.maxBodyBytes, placeholder: "65536", short: true })} bytes${errSlot("maxBodyBytes")}`),
+    row("It is", html`${seg("format", "It is", Object.entries(FORMAT_WORDS).map(([key, words]) => [key, words.pick]), Object.hasOwn(FORMAT_WORDS, v.format) ? v.format : "finding")}${Object.entries(FORMAT_WORDS).map(([key, words]) => html`<small class="ae-why" data-with="${key}" data-shown-with="${key}"${key === v.format ? null : html` hidden`}>${words.why}</small>`)}`),
+    row("Its secret", field({ name: "secretEnv", label: "Secret's name", value: v.secretEnv }, WATCH_LEARN_WORDS.secretWhy)),
+    row("A delivery at most", html`${box({ name: "maxBodyBytes", label: "Bytes", value: v.maxBodyBytes, placeholder: "its default", short: true })} bytes${errSlot("maxBodyBytes")}`),
     row("A day at most", field({ name: "sourcePerDay", label: "A day", value: v.sourcePerDay, placeholder: "1000", short: true })),
-  ])}${note(html`It posts to ${code(`/watch/${v.sourceId === "" ? "its-name" : v.sourceId}`)}, each delivery signed and dated.`)}${mode === "rule" ? note(WATCH_LEARN_WORDS.sourceShared) : null}</section>`;
+  ])}${note(html`It posts to ${code(`/watch/${v.sourceId === "" ? "its-name" : v.sourceId}`)}, and each delivery is checked before a byte of it is read as an alert.`)}${mode === "rule" ? note(WATCH_LEARN_WORDS.sourceShared) : null}</section>`;
   const every = (kind) => [["Every", html`${box({ name: "every", label: "Seconds", value: pull === kind ? v.every : "", placeholder: "30", short: true })} seconds${errSlot("every")}`], ["Says it is", field({ name: "says", label: "Fields", value: pull === kind ? v.says : "" })]];
   const reads = html`<section class="ae-form"><h3>${ui.icon("eye", { size: "sm" })}${WATCH_LEARN_WORDS.reads}</h3>${propsOf(row("From", seg("pull", "From", [["file", "A log file"], ["journald", "journald"], ["loki", "Loki"]], pull)))}${withRows("file", pull, [["Path", field({ name: "path", label: "Path", value: v.path })], ["Words a line holds", field({ name: "contains", label: "Words a line holds", value: v.contains })], ...every("file")])}${withRows("journald", pull, [["Unit", field({ name: "unit", label: "Unit", value: v.unit })], ...every("journald")])}${withRows("loki", pull, [["Address", field({ name: "url", label: "Address", value: v.url })], ["Query", field({ name: "query", label: "Query", value: v.query })], ["Read key's name", field({ name: "readKey", label: "Key's name", value: v.readKey }, WATCH_LEARN_WORDS.secretWhy)], ...every("loki")])}${note(WATCH_LEARN_WORDS.readNote)}</section>`;
   const fingerprints = rule?.entry?.on?.maxFingerprints ?? 256;

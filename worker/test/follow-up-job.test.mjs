@@ -134,7 +134,7 @@ function pickup(checkFollowUp, over = {}) {
 	const seen = { ops: [], records: [], logs: [], comments: [], asked: [], reserves: 0, delayed: [], defers: [] };
 	const processor = mod.makeProcessor({
 		cancelJob: () => {}, stopContainer: () => {}, now: () => Date.UTC(2026, 11, 13, 12),
-		redis: { incr: async () => (seen.reserves++, 1), decr: async () => 0, expire: async () => {}, pexpire: async () => 1, pttl: async () => -1, get: async () => null, set: async () => "OK", del: async () => 1, hget: async () => null, hset: async () => 1, hsetnx: async () => 1, hgetall: async () => ({}), hdel: async () => 1, sadd: async () => 1, srem: async () => 1, eval: async () => null, multi: () => { const chain = { del: () => chain, hset: (_key, ...args) => (seen.defers.push(args), chain), pexpire: () => chain, exec: async () => [[null, 1], [null, 1], [null, 1]] }; return chain; } },
+		redis: { incr: async () => (seen.reserves++, 1), decr: async () => 0, expire: async () => {}, pexpire: async () => 1, pttl: async () => -1, get: async () => null, set: async () => "OK", del: async () => 1, hget: async () => null, hset: async () => 1, hsetnx: async () => 1, hgetall: async () => ({}), hdel: async () => 1, sadd: async () => 1, srem: async () => 1, eval: async () => null, multi: () => { const chain = { del: () => chain, hset: (_key, fields) => (seen.defers.push({ ...fields }), chain), pexpire: () => chain, exec: async () => [[null, 1], [null, 1], [null, 1]] }; return chain; } },
 		getSettings: () => ({ provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, weeklyCap: null, monthlyCap: null, concurrency: 3, softHoldPct: null }),
 		recordRun: (r) => seen.records.push(r), timeoutMs: 100_000,
 		deps: {
@@ -182,8 +182,7 @@ test("a follow-up held for another job of its item goes back in line: no attempt
 	await assert.rejects(held.pick(job()), (error) => error.name === "DelayedError");
 	assert.deepEqual([held.seen.ops, held.seen.reserves, held.seen.records, held.seen.comments], [[], 0, [], []]);
 	assert.deepEqual(held.seen.delayed, [Date.UTC(2026, 11, 13, 12) + mod.FOLLOW_UP_HOLD_RECHECK_MS]);
-	const at = held.seen.defers[0].indexOf("why");
-	assert.equal(held.seen.defers[0][at + 1], "item-busy", "and its wait says why");
+	assert.equal(held.seen.defers[0].why, "item-busy", "and its wait says why");
 	assert.equal(DEFER_WHYS["item-busy"].bucket, "run");
 });
 

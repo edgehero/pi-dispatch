@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { planPauseWindowEdit, planLimitEdit } from "../src/write-plans.mjs";
-import { configPauseWindows, configScopedLimits } from "../src/console/panels/config.mjs";
+import { pauseWindows, scopedLimits } from "../src/console/panels/settings.mjs";
 const NOW = Date.UTC(2026,9,30,12);
 const snap = () => ({ readAt:NOW,triggers:{triggers:[{type:"comment",forge:"github",phrase:"@pi",flow:"fix",instructions:true,task:true,index:0}]},triggerInstructions:{0:'Private instructions <script>bad()</script>'},triggerTasks:{0:"Private task text"},runs:[],waiting:{rows:[]},settings:{overlay:{}} });
 // Issue #1359: an automation's tabs, its Overview by default; its words and its forms are on its Edit tab, its Fire now and Delete
@@ -37,8 +37,8 @@ test("row editing preserves undisclosed absolute scope when another field change
  writeFileSync(paths.scopedLimitsPath,JSON.stringify({version:1,limits:[{scope,day:3}]}));
  const pause=planPauseWindowEdit({index:0,fields:{from:"23:00"},paths});assert.equal(pause.plan.entry.scope,scope);assert.equal(pause.plan.entry.from,"23:00");
  const limit=planLimitEdit({params:{index:0,day:4},paths,env:{}});assert.equal(limit.plan.entry.scope,scope);assert.equal(limit.plan.entry.day,4);
- const view={role:"operator",data:{snapshot:{pauseWindows:{windows:[{scope,from:"22:00",to:"06:00",tz:"UTC"}]},scopedLimits:{limits:[{scope,day:3}]}}}};
- for(const render of [configPauseWindows,configScopedLimits]){const markup=String(render(view));assert.doesNotMatch(markup,/\/home\/private/);assert.match(markup,/name="index"\s+value="0"/);assert.match(markup,/row 1/);}
+ const view={page:"config",query:{},role:"operator",data:{snapshot:{pauseWindows:{windows:[{scope,from:"22:00",to:"06:00",tz:"UTC"}]},scopedLimits:{limits:[{scope,day:3}]}}}};
+ for(const [render,at] of [[pauseWindows,"window=1"],[scopedLimits,"limit=1"]]){const markup=String(render(view));assert.doesNotMatch(markup,/\/home\/private/);assert.match(markup,/name="index"\s+value="0"/);assert.ok(markup.includes(`/settings?${at}#p-wse2-change`));}
 });
 
 test("configuration page rules are pasted byte for byte from the published design source", async()=>{

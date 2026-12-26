@@ -5,6 +5,8 @@
  *
  *   host-secret-add       write a secret into a host's `.env` where its slot is empty, then restart what reads it
  *   host-secret-replace   overwrite a secret that is set (a danger confirm; nothing of the old value is kept for Undo)
+ *   host-forge-connect    (issue #1362) a forge's address and token written there in one step with a webhook secret made here, once
+ *                         the machine has asked the forge whose token it is
  *   host-webhook-secret   generate a forge's webhook secret for a receiver's host (32 random bytes, hex, made here at
  *                         the confirm); with GitHub's App held on that host, the host sets the App's webhook secret too,
  *                         else the value is shown once in the confirm's answer, to paste into the forge's webhook form
@@ -24,19 +26,23 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { envKeyOf, envKeyOrSlotOf, envValueProblem } from "@edgehero/pi-dispatch/env-registry";
+import { forgeUrl, hostInputOf } from "@edgehero/pi-dispatch/setup-contract";
 import { settingReasonWords } from "./host-settings.mjs";
 import { plural } from "./confirm-view.mjs";
 import { WEBHOOK_SECRET_KEYS, ageText } from "./panels/common.mjs";
 import { envPausedCloseOf } from "./paused-close.mjs";
 import { confirmPin, firstPin, sealPinLine } from "../seal-pins.mjs";
 
-export const HOST_SECRET_ACTION_NAMES = Object.freeze(["host-secret-add", "host-secret-replace", "host-webhook-secret"]);
+export const HOST_SECRET_ACTION_NAMES = Object.freeze(["host-secret-add", "host-secret-replace", "host-webhook-secret", "host-forge-connect"]);
+/** The forges the connect form takes, by the contract's word, as a person reads them. */
+export const FORGE_NAMES = Object.freeze({ gitlab: "GitLab", forgejo: "Forgejo", azure: "Azure DevOps" });
 /** The receivers' webhook secrets and the forge each is pasted into (`panels/common.mjs`, a leaf a page reads too). */
 export { WEBHOOK_SECRET_KEYS };
 const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const RESTARTS = Object.freeze(["drained", "now", "later"]);
 const OWNER = "host-secret";
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
+const FORGE_HOOK_KEYS = Object.freeze({ gitlab: "GITLAB_WEBHOOK_SECRET", forgejo: "FORGEJO_WEBHOOK_SECRET", azure: "AZURE_WEBHOOK_SECRET" });
 const problem = (refusal, status = 409) => ({ refusal, status });
 const invalid = (text, partial = false) => ({ invalid: text, ...(partial ? { partial: true } : {}) });
 const modeOf = (name, body) => (name === "host-secret-add" ? "add" : name === "host-secret-replace" ? "replace" : body.mode);
@@ -55,6 +61,22 @@ export function secretReasonWords(reason, { host = "the host", key = "this key" 
     "invalid-value": `That is not a value ${key} can take: at most 4 KiB, one line, no space at either end and no control character or single quote. The value is not shown back, and nothing was asked.`,
   };
   return own[reason] ?? settingReasonWords(reason, { host, key });
+}
+
+/** The words for why a forge was not connected: this module's own, then a secret's. */
+export function forgeReasonWords(reason, { host = "the machine", forge = "gitlab" } = {}) {
+  const name = FORGE_NAMES[forge] ?? "The forge";
+  const own = {
+    "forge-refused": `${name} does not know that token, so nothing was written on ${host}. Check that it is copied whole and has not ended.`,
+    "forge-scope": `${name} knows the token, but it may not do what pi needs. ${forge === "gitlab" ? "Give it the api scope" : "Give it the scopes the form names"}. Nothing was written on ${host}.`,
+    "forge-bot-id": `${name} does not let that token ask whose it is, as a token for some repositories alone may not. Fill in the number of the account it belongs to. Nothing was written on ${host}.`,
+    "forge-unreachable": `${host} got no answer of ${name} at that address, or not one of ${name}'s own: it may be switched off, not be reachable from that machine, have a certificate that machine does not trust, or have a sign-in page in front. Nothing was written.`,
+    unsupported: `${host}'s worker is from before the console could connect a forge: upgrade it first. Nothing was changed.`,
+    "invalid-request": `${host}'s worker did not take the request as it was sent. Upgrade it if it is older than this console. Nothing was changed.`,
+    "not-confirmed": `${host}'s worker did not get a Confirm of this moment for this machine, so it did nothing. Check that both clocks are right, then try again.`,
+    "invalid-value": `The address, the token or the number is not one ${host} can keep, or its worker would not start with them. Nothing was written.`,
+  };
+  return own[reason] ?? secretReasonWords(reason, { host, key: "the forge's settings" });
 }
 
 function byOf(session) {
@@ -278,7 +300,91 @@ export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = ()
     }
   }
 
-  return { preview, apply, pins, authorized };
+  /**
+   * Issue #1362: a forge connected to a machine in one step. The token is a private input as a secret's value is; the webhook secret is
+   * made here at the confirm and shown once, as Generate secret's is. The two are sealed as one, to the key the preview named.
+   */
+  async function previewForge(body, { session, signal } = {}) {
+    const { host, forge, url } = body;
+    const botId = typeof body.botId === "string" && body.botId !== "" ? body.botId : undefined;
+    let raw = body.value;
+    body.value = undefined;
+    if (!authorized(session)) return problem("Connecting a forge needs an operator's sign-in on a console that is not read-only. Nothing was changed.", 403);
+    if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) return problem("host must be a worker name; nothing was changed", 400);
+    if (!Object.hasOwn(FORGE_NAMES, forge)) return problem("forge must be gitlab, forgejo or azure; nothing was changed", 400);
+    if (!forgeUrl(url)) return problem("The address is the forge's own, such as https://gitlab.example.com, with no user name, question mark or # in it. Nothing was changed.", 400);
+    if (typeof raw !== "string" || raw.length > 2048 || !/^[\x21-\x7e]+$/.test(raw) || raw.includes("'")) return problem("That is not a token: one word, no spaces, at most 2 KB. It is not shown back, and nothing was asked.", 400);
+    const input = { forge, url, ...(botId === undefined ? {} : { botId }) };
+    if (hostInputOf("forge-connect", input) === null) return problem("Only Forgejo asks for its account's number, and that is a whole number. Nothing was changed.", 400);
+    const held = privateInputs.hold({ owner: OWNER, action: "host-forge-connect", session, value: raw, key: true, authorized, controller: new AbortController() });
+    raw = undefined;
+    if (held.refusal) return problem(held.refusal, held.status);
+    const abort = () => privateInputs.discard(held.ref);
+    signal?.addEventListener("abort", abort, { once: true });
+    privateInputs.held.get(held.ref).stopListening = () => signal?.removeEventListener("abort", abort);
+    if (signal?.aborted) abort();
+    let keep = false;
+    try {
+      const got = await hostRequests.askHost({ host, op: "forge-connect", phase: "plan", input, by: byOf(session) });
+      if (!authorized(session)) return problem("The sign-in ended while the machine planned. Nothing was changed.", 403);
+      if (!privateInputs.held.has(held.ref) || held.expiresAt <= now()) return problem("The token expired or was cancelled while the machine planned. Enter it again; nothing was changed.");
+      if (got?.state !== "planned" || !got.plan || !got.digest || typeof got.sealKeyId !== "string") return problem(forgeReasonWords(got?.reason ?? "unavailable", { host, forge }), got?.reason === "host-did-not-answer" ? 504 : 409);
+      const p = got.plan;
+      const name = FORGE_NAMES[forge];
+      const changed = pinLine(host, got.sealKeyId);
+      firstPin(pins, host, got.sealKeyId, { now });
+      Object.assign(privateInputs.held.get(held.ref), { digest: got.digest, keyId: got.sealKeyId, host, input: JSON.stringify(input) });
+      const ttlMs = held.expiresAt - now();
+      if (ttlMs <= 0) return problem("The token expired while the machine planned. Enter it again; nothing was changed.");
+      keep = true;
+      return {
+        target: host, payload: { host, input, keepsHook: p.keepsHook, privateRef: held.ref }, beforeDigest: sha({ host, forge, url: p.url.before, token: p.token, hook: p.hook }), afterDigest: sha({ host, input, plan: got.digest }),
+        summary: [
+          `Connect ${name} to ${host}`,
+          `When you confirm, ${host} asks ${url} once whose token this is, and writes nothing if ${name} says no.`,
+          `Then ${host}'s jobs work with that token${p.url.before === null || p.url.before === url ? "" : `, at ${url} instead of ${p.url.before}`}, and its receiver takes ${name}'s webhooks.`,
+          ...(p.token ? [`The token ${host} has for ${name} now is overwritten and is not kept for Undo.`] : []),
+          p.keepsHook ? `Its receiver checks ${name}'s own signature (GITLAB_WEBHOOK_MODE is signature), so the signing token it has stays, and no webhook secret is made.${p.hook ? "" : " It has none yet: store the one GitLab shows you under GITLAB_WEBHOOK_SECRET, or its receiver does not start."}` : `The console makes the webhook secret when you confirm and shows it once: paste it into ${name}'s webhook form.${p.hook ? ` ${host} has one now, so until ${name} has the new one, its webhooks are refused.` : ""}`,
+          `Both are sealed to ${host}'s key ${got.sealKeyId}; Valkey holds only the sealed form, and the request is removed once ${host} answers.`,
+          { restart: `The receiver on ${host} restarts at once; a webhook that arrives while it starts is answered 503 for a few seconds.`, none: `${host} runs no receiver, so ${name}'s webhooks reach nothing there yet. Start one first, or let pi-dispatch ask ${name} itself (polling).`, "not-ours": `The receiver on ${host} is not this deployment's service, so restart it yourself.` }[p.receiver],
+          p.managed ? `Its worker starts again once the jobs it runs are done, and takes no new one until then.` : `No service manager runs its worker, so restart it yourself: until then its jobs do not have the token.`,
+          ...(p.managed ? await envPausedCloseOf({ a: { hostRequests } }, host, { mode: "drained", services: ["worker"] }) : []),
+          ...(changed ? [changed] : []),
+        ],
+        danger: p.token || (p.hook && !p.keepsHook) || changed !== null, ttlMs, expiresAt: held.expiresAt, onDiscard: () => privateInputs.discard(held.ref),
+      };
+    } finally {
+      if (!keep) privateInputs.discard(held.ref);
+    }
+  }
+
+  async function applyForge(entry, { session } = {}) {
+    const { host, input, keepsHook, privateRef } = entry.payload ?? {};
+    const held = privateInputs.held.get(privateRef)?.owner === OWNER ? privateInputs.take(privateRef) : null;
+    if (!held) return invalid("The token expired or was cancelled. Enter it and preview again; nothing was sent.");
+    let value = null;
+    try {
+      if (held.session.id !== session?.id || held.action !== "host-forge-connect" || held.expiresAt <= now() || !authorized(session) || held.host !== host || held.input !== JSON.stringify(input)) return invalid("The sign-in, the action or the private preview changed. Enter the token and preview again; nothing was sent.");
+      const hook = random(32).toString("hex");
+      value = Buffer.from(JSON.stringify({ token: held.value.toString("utf8"), hook }), "utf8");
+      const got = await hostRequests.askHost({ host, op: "forge-connect", phase: "apply", input: { ...input, confirm: { at: Number(now()), name: host } }, expected: held.digest, by: byOf(session), secret: { value, keyId: held.keyId } });
+      const forge = FORGE_NAMES[input.forge];
+      const shown = (written) => (keepsHook ? {} : { secretShown: { host, key: FORGE_HOOK_KEYS[input.forge], forge, value: hook, written } });
+      if (got?.state === "applied") {
+        const repinned = confirmPin(pins, host, held.keyId, { now });
+        return { ok: true, state: "applied", host, op: "forge-connect", effects: got.effects ?? [], ...(typeof got.plan?.account === "string" ? { account: got.plan.account } : {}), ...(repinned ? { auditNote: repinned } : {}), ...shown("yes") };
+      }
+      if (got?.state === "partial") return { ...invalid(`${host} wrote ${forge}'s settings, but not all that follows was done (${got.reason}): look at its page, and restart its receiver and its worker there.${keepsHook ? "" : ` The webhook secret is below, once: it goes into ${forge}'s webhook form.`}`, true), ...shown("yes") };
+      if (got?.state === "unknown") return { ...invalid(`Whether ${host} wrote ${forge}'s settings is not known: it did not answer in time, and the request expires two minutes after it was asked. Its page says whether they are set.${keepsHook ? "" : ` The webhook secret is below, once, for ${forge}'s webhook form if they are.`}`, true), ...shown("maybe") };
+      return invalid(forgeReasonWords(got?.reason ?? "unavailable", { host, forge: input.forge }));
+    } finally {
+      held.value?.fill(0);
+      held.value = null;
+      value?.fill(0);
+    }
+  }
+
+  return { preview, apply, previewForge, applyForge, pins, authorized };
 }
 
 export const HOST_SECRET_ACTIONS = HOST_SECRET_ACTION_NAMES.map((name) => ({
@@ -287,19 +393,25 @@ export const HOST_SECRET_ACTIONS = HOST_SECRET_ACTION_NAMES.map((name) => ({
   // Generate secret holds none (its value is made at the confirm), so it is an ordinary action.
   private: name !== "host-webhook-secret",
   // Generate secret's value goes back once to the confirm that made it, on a refusal too where the write may have landed.
-  answersOnce: name === "host-webhook-secret",
+  answersOnce: name === "host-webhook-secret" || name === "host-forge-connect",
   preview(body, ctx) {
+    if (name === "host-forge-connect") {
+      const asked = { host: body.host, forge: body.forge, url: body.url, botId: body.botId, value: body.value };
+      body.value = undefined;
+      return ctx.a.hostSecrets.previewForge(asked, { session: ctx.session, signal: ctx.signal });
+    }
     // Every field the action takes is read here, and the body's reference to the value goes at once (as a provider key's).
     const params = name === "host-webhook-secret" ? { host: body.host, key: body.key, mode: body.mode } : { host: body.host, key: body.key, value: body.value, restart: body.restart };
     if (name !== "host-webhook-secret") body.value = undefined;
     return ctx.a.hostSecrets.preview(name, params, { session: ctx.session, signal: ctx.signal });
   },
-  apply(entry, ctx) { return ctx.a.hostSecrets.apply(name, entry, { session: ctx.session }); },
+  apply(entry, ctx) { return name === "host-forge-connect" ? ctx.a.hostSecrets.applyForge(entry, { session: ctx.session }) : ctx.a.hostSecrets.apply(name, entry, { session: ctx.session }); },
 }));
 
 const NO_UNDO = "No previous value is kept, so this is not undone here: set another value through a separately confirmed Replace.";
 export const HOST_SECRET_WRITE_RULES = Object.freeze({
   "host-secret-add": { fields: ["host", "key", "value", "restart"], danger: false, undo: () => NO_UNDO, inverse: () => null, confirmLabel: (out) => (out.danger ? "Confirm adding it" : "Add the secret"), done: (out) => `Added ${out.payload.key} on ${out.payload.host}; ${out.payload.applies}` },
   "host-secret-replace": { fields: ["host", "key", "value", "restart"], danger: true, undo: () => NO_UNDO, inverse: () => null, confirmLabel: () => "Replace the secret", done: (out) => `Replaced ${out.payload.key} on ${out.payload.host}; ${out.payload.applies}` },
+  "host-forge-connect": { fields: ["host", "forge", "url", "botId", "value"], danger: true, undo: () => "The token there before is not kept: connect it again with that one, or take its keys away on the machine's Settings.", inverse: () => null, confirmLabel: () => "Check and save", done: (out) => `Connected ${FORGE_NAMES[out.payload.input.forge]} to ${out.payload.host}; ${out.payload.keepsHook ? "its webhooks go on as they were" : "its receiver takes webhooks with the secret shown once"}` },
   "host-webhook-secret": { fields: ["host", "key", "mode"], danger: false, undo: () => "Generate another through Replace; the forge then needs the new one too.", inverse: () => null, confirmLabel: (out) => (out.payload.mode === "replace" ? "Generate a new one" : "Generate it"), done: (out) => `Generated ${out.payload.key} on ${out.payload.host}; ${out.payload.applies}` },
 });

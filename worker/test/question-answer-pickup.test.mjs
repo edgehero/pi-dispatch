@@ -51,7 +51,7 @@ function harness({ data = ANSWER, before = async () => ({ answered: { record: RE
 	const redis = {
 		// The deferral's reason hash (defer-write.mjs), kept field by field so a test can read what a wait names.
 		multi: () => {
-			const chain = { del: () => chain, hset: (key, ...args) => { const fields = {}; for (let i = 0; i < args.length; i += 2) fields[args[i]] = args[i + 1]; keys.set(key, fields); return chain; }, pexpire: () => chain, exec: async () => [[null, 1], [null, 1], [null, 1]] };
+			const chain = { del: () => chain, hset: (key, fields) => { keys.set(key, { ...fields }); return chain; }, pexpire: () => chain, exec: async () => [[null, 1], [null, 1], [null, 1]] };
 			return chain;
 		},
 		incr: async () => (ops.push("reserve"), 1),

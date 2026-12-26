@@ -35,7 +35,8 @@
     "src",
     ".env.example",
     "deploy",
-    "starters"
+    "starters",
+    "integrations"
   ],
   "main": "src/index.mjs",
   "bin": {
@@ -295,6 +296,7 @@
     "./sandbox-prepare": "./src/sandbox-prepare.mjs",
     "./sandbox-prepare-requests": "./src/sandbox-prepare-requests.mjs",
     "./host-requests": "./src/host-requests.mjs",
+    "./machine-manage": "./src/machine-manage.mjs",
     "./machine-names": "./src/machine-names.mjs",
     "./machine-ops": "./src/machine-ops.mjs",
     "./machine-retire": "./src/machine-retire.mjs",
@@ -331,7 +333,9 @@
     "./retention": "./src/retention.mjs",
     "./record-reason": "./src/record-reason.mjs",
     "./reply-error-class": "./src/reply-error-class.mjs",
+    "./integrations": "./src/integrations.mjs",
     "./watch-contract": "./src/watch-contract.mjs",
+    "./watch-formats": "./src/watch-formats.mjs",
     "./watch-store": "./src/watch-store.mjs",
     "./watch-ingest": "./src/watch-ingest.mjs",
     "./health-state": "./src/health-state.mjs",

@@ -1058,14 +1058,14 @@ export function projectChartTextProblems(charts = [], slack = EDGE_SLACK) {
 
 /** An auto grid track can fit the page while turning a stacked label into one letter per line. */
 /**
- * Whether each button on the Updates page's rows can be pressed where it is drawn (issue #796): not sitting on its row's sentence, and not cut off by the table's scroll box. An action in a
+ * Whether each control in a table of a Settings page can be pressed where it is drawn (issue #796, every page of them since #1362): not sitting on its row's sentence, and not cut off by the table's scroll box. An action in a
  * table is the kind of thing that fits at the widths someone happened to look at, so the sweep measures it at all of them.
  */
 export function updateActionProblems(actions = []) {
 	const problems = [];
 	for (const action of actions) {
-		if (action.clipped) problems.push(`Updates: the ${JSON.stringify(action.text)} button is cut off by its table`);
-		if (action.overlaps) problems.push(`Updates: the ${JSON.stringify(action.text)} button sits on its row's sentence`);
+		if (action.clipped) problems.push(`${action.panel}: the ${JSON.stringify(action.text)} control is cut off by its table`);
+		if (action.overlaps) problems.push(`${action.panel}: the ${JSON.stringify(action.text)} control sits on its row's sentence`);
 	}
 	return problems;
 }
@@ -1680,16 +1680,17 @@ export function measureSource(width, slack) {
 		}
 	}
 	const updateActions = [];
-	for (const row of document.querySelectorAll('[data-page="updates"] #p-up-jobs tbody tr')) {
+	for (const row of document.querySelectorAll('.st .tbl-wrap tbody tr')) {
 		const box = row.closest(".tbl-wrap")?.getBoundingClientRect();
 		const line = row.querySelector(".up-line")?.getBoundingClientRect();
-		for (const button of row.querySelectorAll(".up-act .btn")) {
+		for (const button of row.querySelectorAll(".btn, a, select")) {
 			const at = button.getBoundingClientRect();
 			if (at.width <= 0) continue;
 			updateActions.push({
-				text: button.textContent.trim(),
+				panel: row.closest("[data-panel]")?.id ?? "unknown",
+				text: button.tagName === "SELECT" ? button.name : button.textContent.trim(),
 				clipped: Boolean(box) && (at.right > box.right + 0.5 || at.left < box.left - 0.5),
-				overlaps: Boolean(line) && at.left < line.right - 0.5 && at.right > line.left + 0.5 && at.top < line.bottom - 0.5 && at.bottom > line.top + 0.5,
+				overlaps: Boolean(line) && Boolean(button.closest(".up-act")) && at.left < line.right - 0.5 && at.right > line.left + 0.5 && at.top < line.bottom - 0.5 && at.bottom > line.top + 0.5,
 			});
 		}
 	}

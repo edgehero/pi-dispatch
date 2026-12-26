@@ -1,0 +1,89 @@
+/**
+ * Settings in one frame (issue #1362, the WorkSettings, WorkSettingsEdit, WorkConnectionsEdit, WorkIntegrations and WorkSecurity cards):
+ * General, Notifications, Integrations, Connections, Secrets and Access with what one console reads of its own machine and what another
+ * machine answered, each page loaded and drawn by the console's own code. One frozen clock, no network, no file.
+ */
+import assert from "node:assert/strict";
+import { buildHookRun } from "@edgehero/pi-dispatch/hook-runs";
+import { textDigest } from "@edgehero/pi-dispatch/setup-contract";
+import { NOW } from "../../../launch/fixture-deployment.mjs";
+import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
+import { consoleConnectionsFixture, consoleSecretsFixture } from "./configuration-goldens.mjs";
+import { DEVICES_FIXTURE } from "./devices-fixture.mjs";
+
+const OWN_ENV = Object.freeze({
+  PI_WORKER_NAME: "mini1", PI_PROVIDER: "anthropic", PI_CONCURRENCY: "4", PI_LIVE_TRANSCRIPTS: "0", PI_BACKENDS: "local,podman", PI_ON_FAILURE: "/srv/scripts/notify.sh", PI_SCRIPT_ROOTS: "/srv/scripts",
+  PI_DISPATCH_RUN_ROOTS: "/srv/work:/srv/site", PI_DISPATCH_RUN_PER_HOUR: "6", GITHUB_AUTH_SOURCE: "app", GITLAB_WEBHOOK_MODE: "token",
+});
+/** What `settingsShown` answers of this console's own machine. */
+export const OWN_SETTINGS = Object.freeze({ env: OWN_ENV, set: ["WEBHOOK_SECRET", "GITLAB_TOKEN", "VALKEY_PASSWORD"], unread: ["PI_JOB_MEMORY"], pending: [], overlay: { model: '"claude-sonnet-5-5"' } });
+/** build3's own answer: another failure script, and a change that waits for a restart. */
+export const BUILD3_SETTINGS = Object.freeze({ env: { PI_WORKER_NAME: "build3", PI_CONCURRENCY: "8", PI_ON_FAILURE: "/opt/hooks/page.sh", PI_DISPATCH_RUN_ROOTS: "/srv/bench" }, set: ["OPENAI_API_KEY"], unread: [], pending: ["PI_CONCURRENCY"], overlay: { maxTurns: "80", dailyCostUsd: "25" } });
+const PERSONA = "Be brief. Say what you changed and why.\n", MODELS = '{\n  "providers": {\n    "lab": { "baseUrl": "http://10.0.0.7:11434/v1" }\n  }\n}\n', TRIAGE = "---\nname: triage\ndescription: Sort new issues.\n---\nRead the issue, then set one label.\n";
+const file = (text, why = null) => ({ bytes: Buffer.byteLength(text), digest: textDigest(text), text: why === null ? text : null, why });
+export const GLOBAL_FILES = Object.freeze({ persona: file(PERSONA), models: file(MODELS), skills: [{ name: "release-notes", ...file("---\ndescription: x\n---\nkey\n", "secret") }, { name: "triage", ...file(TRIAGE) }], more: 0 });
+
+export const settingsSnapshot = () => ({
+  parked: [], doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }, { name: "build3", hostRequests: 1, startedAt: NOW - 86_400_000 }],
+  settings: { path: "/srv/deployment/settings.json", overlay: { model: "claude-sonnet-5-5", maxTurns: 60, dailyCostUsd: 40 } },
+  triggers: { triggers: [{ index: 0, type: "label", name: "Fix frontend issues", flow: "frontend-fix", mcp: ["linear"] }], secretBundles: [{ id: "shop", project: "shop", profile: "shop" }] },
+  pauseWindows: { windows: [{ scope: "*", from: "22:00", to: "07:00", tz: "Europe/Amsterdam" }, { scope: "github:acme/web", from: "12:00", to: "13:00", tz: "Europe/Amsterdam", days: ["mon", "tue"] }] },
+  scopedLimits: { limits: [{ scope: "github:acme/web", concurrent: 2 }] },
+});
+
+/** One page of Settings as `role` reads it; `over` replaces what the page reads. */
+export async function drawSettings(name, query = "", { role = "operator", readOnly = false, answers = {}, ownSettings = OWN_SETTINGS, snapshot = settingsSnapshot(), connections = null, change = () => {}, people = undefined, globalFiles = null, selfHost = "mini1" } = {}) {
+  const parsed = parsePageQuery(name, new URLSearchParams(query));
+  assert.ok(parsed.query, `${name}?${query}: ${parsed.refusal}`);
+  const kept = (op, host, bundle) => (op === "settings-read" && answers[host] ? { at: NOW - 120_000, by: "ops", shown: structuredClone(answers[host]) }
+    : op === "global-files" && host === "mini1" && globalFiles ? { at: NOW - 60_000, by: "ops", shown: structuredClone(globalFiles) }
+      : op === "bundle-try" && answers.bundles?.[`${host} ${bundle}`] ? { at: NOW - 60_000, by: "ops", shown: answers.bundles[`${host} ${bundle}`] } : null);
+  const data = await loadPageData(name, parsed.query, {
+    now: () => NOW, env: {}, fleet: { snapshot: async () => structuredClone(snapshot), parkedCount: async () => 0, healthProbes: async () => ({ host: "mini1", state: "read", probes: [] }) },
+    connections: async () => connections ?? consoleConnectionsFixture(NOW, { change }), secretsView: async () => consoleSecretsFixture(NOW), ownSettings: () => structuredClone(ownSettings), machineAnswer: kept, selfHost: () => selfHost,
+    setup: () => ({ enabled: true, actions: ["setup-provider-key", "setup-provider-key-replace"] }), setupGranted: () => true, devices: () => ({ devices: DEVICES_FIXTURE, unreadable: 0, unreadableIds: [] }),
+    people: () => (people === undefined ? { people: [{ name: "ops", role: "operator", createdAt: "2026-10-01T09:00:00Z", known: true }, { name: "le", role: "viewer", createdAt: "2026-11-02T09:00:00Z", known: true }, { name: "ci-agent", role: "agent", createdAt: "2026-11-20T09:00:00Z", known: true }] } : people),
+  }, { role, readOnly });
+  const page = await renderPage(name, { session: { name: role === "viewer" ? "le" : "ops", role }, query: parsed.query, data, readOnly, theme: null });
+  assert.equal(page.status, 200, name);
+  return String(page.html);
+}
+const viewer = { role: "viewer" };
+/** mini1's last failure script took too long, the one before it ended well. */
+const hookTimedOut = (_, reads) => { reads.hookRuns = () => ({ partial: false, more: 0, hosts: [{ name: "mini1", runs: [buildHookRun({ jobId: "gh-f0c2", outcome: "failed", reason: "infra", detail: "timeout", code: null }, NOW - 60_000), buildHookRun({ jobId: "gh-e1b1", outcome: "failed", reason: "infra", detail: "exit", code: 0 }, NOW - 120_000)] }] }); };
+/** An integration the console added here, and a server of one's own beside it. */
+const added = (s) => { s.overlayMcp = { servers: [{ name: "linear", transport: "http", where: "mcp.linear.app", exposure: "codemode", enabled: true, refs: ["LINEAR_READ_TOKEN"], added: true }, { name: "acme-docs", transport: "http", where: "mcp.acme.dev", exposure: "codemode", enabled: true, refs: ["ACME_DOCS_TOKEN"], added: true }], refused: [], problems: [] }; };
+
+export const SETTINGS_DRAW = Object.freeze({
+  "settings-general.operator": () => drawSettings("config"),
+  "settings-general.viewer": () => drawSettings("config", "", viewer),
+  "settings-general-readonly.operator": () => drawSettings("config", "", { readOnly: true }),
+  "settings-general-change.operator": () => drawSettings("config", "change=maxTurns"),
+  "settings-general-env.operator": () => drawSettings("config", "change=PI_DISPATCH_RUN_ROOTS"),
+  "settings-general-secret.operator": () => drawSettings("config", "change=WEBHOOK_SECRET"),
+  "settings-general-window.operator": () => drawSettings("config", "window=1"),
+  "settings-general-window-add.operator": () => drawSettings("config", "window=add"),
+  "settings-general-limit.operator": () => drawSettings("config", "limit=1"),
+  "settings-general-other.operator": () => drawSettings("config", "host=build3", { answers: { build3: BUILD3_SETTINGS } }),
+  "settings-general-other-unread.operator": () => drawSettings("config", "host=build3"),
+  "settings-notifications.operator": () => drawSettings("settings-notifications", "", { answers: { build3: BUILD3_SETTINGS } }),
+  "settings-notifications.viewer": () => drawSettings("settings-notifications", "", viewer),
+  "settings-notifications-change.operator": () => drawSettings("settings-notifications", "host=build3&change=PI_ON_FAILURE", { answers: { build3: BUILD3_SETTINGS } }),
+  "settings-notifications-timeout.operator": () => drawSettings("settings-notifications", "", { change: hookTimedOut }),
+  "settings-notifications-timeout.viewer": () => drawSettings("settings-notifications", "", { ...viewer, change: hookTimedOut }),
+  "settings-notifications-unreadable.viewer": () => drawSettings("settings-notifications", "", { ...viewer, change: (_, reads) => { reads.hookRuns = () => ({ partial: true, more: 3, hosts: [{ name: "build3", runs: [], unreadable: true }] }); } }),
+  "settings-integrations.operator": () => drawSettings("settings-integrations", "", { change: added }),
+  "settings-integrations.viewer": () => drawSettings("settings-integrations", "", { ...viewer, change: added }),
+  "settings-integrations-add.operator": () => drawSettings("settings-integrations", "add=sentry"),
+  "settings-integrations-manage.operator": () => drawSettings("settings-integrations", "add=linear", { change: added }),
+  "settings-connections.operator": () => drawSettings("connections", "", { change: added, answers: { build3: BUILD3_SETTINGS } }),
+  "settings-connections.viewer": () => drawSettings("connections", "", { ...viewer, change: added }),
+  "settings-connections-forgejo.operator": () => drawSettings("connections", "forge=forgejo&host=build3"),
+  "settings-connections-endpoint.operator": () => drawSettings("connections", "endpoint=model.ollama-mini2"),
+  "settings-connections-endpoint-other.operator": () => drawSettings("connections", "endpoint=private.dev-board&host=build3"),
+  "settings-connections-global.operator": () => drawSettings("connections", "file=skill.triage", { globalFiles: GLOBAL_FILES }),
+  "settings-connections-skill-add.operator": () => drawSettings("connections", "file=skill", { globalFiles: { ...GLOBAL_FILES, models: null } }),
+  "settings-secrets-try.operator": () => drawSettings("secrets", "", { answers: { bundles: { "mini1 shop": { state: "ok", names: ["API_TOKEN", "DB_URL"], more: 0 }, "build3 shop": { state: "unreachable", names: [], more: 0 } } } }),
+  "settings-access.operator": () => drawSettings("devices"),
+  "settings-access-unread.operator": () => drawSettings("devices", "", { people: { problem: "The tokens file could not be read. Run pi-dispatch doctor on this console's machine" }, ownSettings: null }),
+});

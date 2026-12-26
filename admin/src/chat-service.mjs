@@ -1164,7 +1164,7 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
       }
       if (deps.readOnly?.()) return { ok: false, error: "this console takes no changes (read-only)" };
       try {
-        const result = await execute(name, params, {}, { paths: deps.paths, env: deps.env, grantsEnv: deps.env, granted: true, actor: { name: "fleet-chat", role: "agent", session: null }, audit: deps.audit, fleet: deps.fleet, residents: deps.residents, ...(deps.pins ? { pins: deps.pins } : {}), ...(deps.lifecycleFeed ? { lifecycleFeed: deps.lifecycleFeed } : {}), asked: `fleet-chat:${conv}`, forPerson: person });
+        const result = await execute(name, params, {}, { paths: deps.paths, env: deps.env, grantsEnv: deps.agentLimits?.() ?? deps.env, granted: true, actor: { name: "fleet-chat", role: "agent", session: null }, audit: deps.audit, fleet: deps.fleet, residents: deps.residents, ...(deps.pins ? { pins: deps.pins } : {}), ...(deps.lifecycleFeed ? { lifecycleFeed: deps.lifecycleFeed } : {}), asked: `fleet-chat:${conv}`, forPerson: person });
         const { told, ...made } = result ?? {};
         if (told?.undo) told.undo = await keptUndo({ person, conv, call, undo: told.undo });
         return { ok: true, value: { kind: "done", action: request.action, result: made, ...(told ?? {}) } };

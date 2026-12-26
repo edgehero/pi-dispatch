@@ -1,5 +1,5 @@
 /**
- * The console's error pages (issue #737, the ErrorPage card): what a browser's own navigation is shown in place of a
+ * The console's error pages (issue #737, the WorkSignIn card): what a browser's own navigation is shown in place of a
  * refusal's JSON, in the Pulse markup, through the kit and the shell's `frameHtml`. `server.mjs` `sendFailure` decides
  * WHEN (a GET or HEAD outside `/api/` and `/static/` that accepts `text/html`); this module decides WHAT, from a closed
  * kind and fixed sentences, so no page can say more than its kind allows.
@@ -10,7 +10,7 @@
  *   - A value from the request, with two exceptions. A 421 names the Host it refused, which the person needs to see to
  *     understand the refusal. It is the hostname `guards.mjs` `hostnameOf` normalized (or none, for a Host that is not a
  *     plain name), escaped by `html` and cut to `HOST_SHOWN_MAX` characters. And the run-id 404 (`no-run`, PR 4 of issue
- *     #737) offers the runs search with the asked id in its field, the ErrorPage card's "search pill already filled
+ *     #737) offers the runs search with the asked id in its field, the WorkSignIn card's "search pill already filled
  *     with that id": the id is the person's own query there, never a sentence of the page, and it is written only when
  *     the runs page's own `q` rule accepts it (`run-filter.mjs`, at most 200 characters of an id's or a target's
  *     letters, so every id the run page takes), so the search it fills is one the runs page answers; any other id
@@ -67,7 +67,7 @@ const SOCKET_TUNNEL_PORT = 4790;
 const entry = (title, sub, heading, sentence, status, icon) => Object.freeze({ title, sub, heading, sentence, status, icon });
 
 /**
- * What each kind says, fixed. `title` is the page's title bar and `sub` the line under it (the ErrorPage card's title
+ * What each kind says, fixed. `title` is the page's title bar and `sub` the line under it (the WorkSignIn card's title
  * bar: "Page not found", then what the console could not do), `heading` the card's, `sentence` what happened and
  * how to get back, a command in it in backticks for the code face (`kit.mjs` `withCode`); `status` (a `STATUS_KINDS`
  * member) and `icon` (a sprite name) draw the card's tile. The bad-query sentence is a lead-in the page completes with
@@ -112,7 +112,7 @@ function toneOf(status) {
   return ui.STATUS[status].tone;
 }
 
-/** The card's large tile: the catalog's icon, large, on its status's tint (the ErrorPage card's 64 px tile). */
+/** The card's large tile: the catalog's icon, large, on its status's tint (the WorkSignIn card's 64 px tile). */
 function bigTile({ status, icon }) {
   return html`<span class="tile tone-${toneOf(status)} er-tile">${ui.icon(icon, { size: "lg" })}</span>`;
 }
@@ -190,7 +190,7 @@ function tunnelHost(address) {
 }
 
 /**
- * The 421 card (the ErrorPage card's second panel): the tile, then the code, the heading, the host sentence, the name the
+ * The 421 card (the WorkSignIn card's second panel): the tile, then the code, the heading, the host sentence, the name the
  * browser asked for, and the tunnel to open instead. For a TCP listener the command forwards the connection's own port
  * to the address the connection reached (`tunnelHost`); for a unix socket it names a placeholder for the socket (its
  * path is not shown) and the default port.
@@ -232,7 +232,7 @@ function searchedId(runId) {
 }
 
 /**
- * The no-run card's search (the ErrorPage card's search pill): a GET form to the runs page holding its search field,
+ * The no-run card's search (the WorkSignIn card's search pill): a GET form to the runs page holding its search field,
  * `#q` as on the runs page, filled with the asked id where `searchedId` shows it. A plain form, so it works without the
  * script; Enter in the field submits it.
  */

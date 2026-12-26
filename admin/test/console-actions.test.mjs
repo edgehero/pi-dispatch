@@ -1,4 +1,5 @@
 import { ageText, machineWords, utcText } from "../src/console/panels/common.mjs";
+import { LIMIT_ROWS } from "../src/console/panels/settings.mjs";
 import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
 import { MANAGER_FIELDS } from "../src/portfolio-manager.mjs";
 import { PLAN_FORM_FIELDS } from "../src/subscription-plans.mjs";
@@ -57,7 +58,7 @@ import { FLASH_MAX_BYTES, makeSessionStore } from "../src/console/sessions.mjs";
 import { makeLoginLimiter } from "../src/console/guards.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
 import { openRequest } from "./helpers/open-request.mjs";
-import { configTriggers, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
+import { runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
 import { jobsActive, jobsFailed, jobsHeld, jobsQueues } from "../src/console/panels/jobs.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 // After the action table, which the host modules' own imports reach back into (issue #1293 PR 5).
@@ -434,9 +435,11 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "triggers-put-back": "triggers-put-back", "resident-log-read": "resident-log-read",
     // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
     "host-disk-clean": "host-disk-clean", "host-image-list": "host-image-list", "host-image-adopt": "host-image-adopt",
+    "integration-add": "integration-add", "mcp-server-add": "mcp-server-add", "integration-remove": "integration-remove",
+    "host-settings-read": "host-settings-read", "host-bundle-try": "host-bundle-try", "host-updates-look": "host-updates-look", "host-global-read": "host-global-read", "host-global-write": "host-global-write", "host-endpoint-set": "host-endpoint-set", "host-forge-connect": "host-forge-connect",
     "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "dollar-counter-restore": "dollar-counter-restore", "plan-save": "plan-save", "plan-remove": "plan-remove", "model-checks-save": "model-checks-save", "portfolio-manager-setup": "portfolio-manager-setup", "split-remove": "split-remove", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
     "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove", "egress-answer": "egress-answer",
-    "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
+    "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "setting-everywhere": "setting-everywhere", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
     // Issue #1264: a host's sign-in to an MCP server and its end.
@@ -569,9 +572,11 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
     "host-disk-clean": ["host"], "host-image-list": ["host"], "host-image-adopt": ["host", "ids", "was"],
+    "integration-add": ["name", "url", "host"], "mcp-server-add": ["name", "server", "description", "header", "readValue", "writeValue", "signInHost", "readTools", "writeTools", "allTools", "host"], "integration-remove": ["name", "host", "close"],
+    "host-settings-read": ["host"], "host-bundle-try": ["host", "bundle"], "host-updates-look": ["host"], "host-global-read": ["host"], "host-global-write": ["host", "file", "name", "was", "text", "remove"], "host-endpoint-set": ["host", "list", "id", "address", "slots", "keyless", "remove"], "host-forge-connect": ["host", "forge", "url", "botId", "value"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"],
-    "host-env-set": ["host", "key", "value", "restart", "seen"], "host-env-unset": ["host", "key", "restart", "seen"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
+    "host-env-set": ["host", "key", "value", "restart", "seen"], "host-env-unset": ["host", "key", "restart", "seen"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "setting-everywhere": ["key", "value", "unset"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
     "host-mcp-login": ["host", "server"], "host-mcp-logout": ["host", "server"],
@@ -648,7 +653,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1422: a machine's disk cleaned, its images shown, and the ticks on them.
   // Issue #1361: a spend counter that was lost, and what doctor asks about models.
   // Issue #1580: one fault tried now, and its jobs let go on.
-  assert.equal(ACTIONS.length, 248 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 259 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -660,7 +665,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-disk-clean", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "plan-remove", "project-bundle-unset", "project-view-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-disk-clean", "host-forge-connect", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "plan-remove", "project-bundle-unset", "project-view-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -878,6 +883,19 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-proxy-reload", { target: "mini1" }, twice("A reload changes no file, so there is nothing to put back."), null, "Reload the proxy", "The proxy on mini1 read its rules again"],
     ["host-proxy-rules", { target: "mini1" }, twice("The old rules stay beside the new ones, in the machine's deployment folder: egress-proxy.conf.bak- and the time."), null, "Take the new rules", "The proxy on mini1 runs this release's rules"],
     ["host-log-read", { target: "mini1" }, twice("A read changes nothing to take back."), null, "Read the log", "Read the end of the worker's log on mini1; its page shows it for ten minutes"],
+    ["host-settings-read", { target: "mini1" }, twice("A read changes nothing to take back."), null, "Read them", "Read the settings of mini1; this console shows them for ten minutes"],
+    ["host-global-read", { target: "mini1" }, twice("A read changes nothing to take back."), null, "Read them", "Read the global files of mini1; this console shows them for ten minutes"],
+    ["host-bundle-try", { target: "mini1", payload: { input: { bundle: "web-prod" } } }, twice("A try changes nothing, so there is nothing to put back."), null, "Try it", "mini1 tried web-prod; Secrets shows what it gave"],
+    ["host-updates-look", { target: "mini1" }, twice("A look changes nothing, so there is nothing to put back."), null, "Look now", "mini1 is looking for newer packages; Updates shows what it finds"],
+    ["host-endpoint-set", { target: "mini1", payload: { input: { list: "model", id: "ollama", endpoint: { host: "10.0.0.8", port: 11434, slots: 2, keyless: true } }, before: { host: "10.0.0.7", port: 11434, slots: 1, keyless: true } } }, twice("Put ollama back as it was"), { action: "host-endpoint-set", body: { host: "mini1", list: "model", id: "ollama", address: "10.0.0.7:11434", slots: "1", keyless: "1" } }, "Save it", "Saved ollama on mini1"],
+    ["host-endpoint-set", { target: "mini1", payload: { input: { list: "private", id: "dev-board", endpoint: { host: "10.0.0.20", port: 8443, slots: null, keyless: false } }, before: null } }, twice("Take dev-board away again"), { action: "host-endpoint-set", body: { host: "mini1", list: "private", id: "dev-board", remove: "1" } }, "Add it", "Saved dev-board on mini1"],
+    ["host-global-write", { target: "mini1", payload: { input: { file: "persona", was: "a".repeat(64), becomes: "b".repeat(64) }, before: { text: "Be brief.\n" } } }, twice("Put the persona back as it was"), { action: "host-global-write", body: { host: "mini1", file: "persona", was: "b".repeat(64), text: "Be brief.\n" } }, "Save it", "Saved the persona on mini1; its next job gets it so"],
+    ["host-global-write", { target: "mini1", payload: { input: { file: "skill", name: "triage", was: "a".repeat(64), becomes: null }, before: null } }, twice("The text it had was not read here, so it cannot be put back from here."), null, "Remove it", "Removed the skill triage on mini1; its next job gets it so"],
+    ["integration-add", { target: "mini1, build3", payload: { label: "Sentry", undo: { action: "integration-remove", body: { name: "sentry", close: "mcp.sentry.dev" } } } }, twice("Remove Sentry again, and take mcp.sentry.dev off the allow list"), { action: "integration-remove", body: { name: "sentry", close: "mcp.sentry.dev" } }, "Add Sentry", "Added Sentry on mini1, build3. No automation uses it until you turn it on there"],
+    ["mcp-server-add", { target: "mini1", payload: { label: "acme", undo: null } }, twice("No single step back: some machines had part of it already. Remove it machine by machine."), null, "Add acme", "Added acme on mini1. No automation uses it until you turn it on there"],
+    ["integration-remove", { target: "mini1", payload: { label: "Sentry", undo: { action: "integration-add", body: { name: "sentry" } } } }, twice("Add Sentry again"), { action: "integration-add", body: { name: "sentry" } }, "Remove Sentry", "Removed Sentry on mini1"],
+    ["integration-remove", { target: "mini1", payload: { label: "acme", undo: null } }, twice("Add it again with the same fields."), null, "Remove acme", "Removed acme on mini1"],
+    ["host-forge-connect", { target: "mini1", payload: { host: "mini1", input: { forge: "gitlab", url: "https://gitlab.example.com" }, privateRef: "a".repeat(32) } }, twice("The token there before is not kept: connect it again with that one, or take its keys away on the machine's Settings."), null, "Check and save", "Connected GitLab to mini1; its receiver takes webhooks with the secret shown once"],
     ["host-venue-check", { target: "mini1", payload: { input: { venue: "podman" } } }, twice("A check changes nothing, so there is nothing to put back."), null, "Check it", "mini1 is checking Podman; its page says how it ended"],
     ["host-metrics-timer", { target: "mini1", payload: { input: { on: true, everyMin: 5 }, before: { on: false, everyMin: null } } }, twice("Turn it back off"), { action: "host-metrics-timer", body: { host: "mini1", on: "0" } }, "Turn it on", "The metrics timer on mini1 is on"],
     ["host-metrics-timer", { target: "mini1", payload: { input: { on: false }, before: { on: true, everyMin: 15 } } }, twice("Turn it back on, every 15 minutes"), { action: "host-metrics-timer", body: { host: "mini1", on: "1", everyMin: "15" } }, "Turn it off", "The metrics timer on mini1 is off"],
@@ -923,6 +941,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-env-unset", { target: "mini1", payload: { host: "mini1", key: "PI_UPDATES_LOOK", restart: "now", before: { set: true, value: "1" } } }, twice("Set PI_UPDATES_LOOK back to 1 on mini1"), { action: "host-env-set", body: { host: "mini1", key: "PI_UPDATES_LOOK", value: "1", restart: "now" } }, "Unset it", "Unset PI_UPDATES_LOOK on mini1; it applies at the next restart"],
     ["host-setting-set", { target: "mini1", payload: { host: "mini1", key: "concurrency", before: { set: false, value: null } } }, twice("Unset concurrency again on mini1"), { action: "host-setting-unset", body: { host: "mini1", key: "concurrency" } }, "Set it", "Set concurrency on mini1; its worker applies it at the next job's start"],
     ["host-setting-unset", { target: "mini1", payload: { host: "mini1", key: "maxTurns", before: { set: true, value: "20" } } }, twice("Set maxTurns back to 20 on mini1"), { action: "host-setting-set", body: { host: "mini1", key: "maxTurns", value: "20" } }, "Unset it", "Unset maxTurns on mini1; its worker applies it at the next job's start"],
+    ["setting-everywhere", { target: "mini1, build3", payload: { key: "maxTurns", whole: true, op: "overlay-set", undo: { action: "setting-everywhere", body: { key: "maxTurns", value: "20" } } } }, twice("Set maxTurns back to 20 on every machine"), { action: "setting-everywhere", body: { key: "maxTurns", value: "20" } }, "Change it on each", "Set maxTurns on mini1, build3; each worker applies it at the next job's start"],
+    ["setting-everywhere", { target: "mini1", danger: true, payload: { key: "maxTurns", whole: true, op: "overlay-unset", undo: null } }, twice("Machines had different values, so there is no single step back: change each on its own."), null, "Confirm the wider setting", "Unset maxTurns on mini1; each worker applies it at the next job's start"],
     ["console-restart", { target: "console" }, twice("A restart cannot be taken back; the console comes back on its own."), null, "Restart the console", "Restarting this console; this page reconnects when it is back"],
     // Issue #1293 (PR 5): a secret has no Undo (nothing of the old value is kept); a first binding is undone by unbinding.
     ["host-secret-add", { target: "mini2", payload: { host: "mini2", key: "WEBHOOK_SECRET", mode: "add", restart: "now", applies: "the receiver restarts", privateRef: "a".repeat(32) } }, twice("No previous value is kept, so this is not undone here: set another value through a separately confirmed Replace."), null, "Add the secret", "Added WEBHOOK_SECRET on mini2; the receiver restarts"],
@@ -1190,7 +1210,7 @@ function goldenForms() {
         for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [...shared, key, ...boxes.filter((b) => b[1] === value).flatMap((b) => [...b[2].matchAll(/\sname="([^"]+)"/g)].map((n) => n[1]))] });
         continue;
       }
-      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starter-upgrade|review|probe)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
+      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starter-upgrade|review|probe|limit|window)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
       // or nothing for the row whose words are the answer.
       names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"[^>]*>/g)].flatMap((n) => (/ type="radio"/.test(n[0]) ? (/ data-key="([^"]+)"/.exec(n[0])?.[1] ?? []) : [n[1]])) });
     }
@@ -1235,6 +1255,18 @@ test("every form a golden draws names a known action and sends only fields that 
         assert.equal(action, "host-env-set");
         for (const name of names) assert.ok(["host", "key", "rest", "seen", "name", "path"].includes(name), `${file}: structured ${name} is packed by bodyOf`);
         for (const n of ["host", "key", "value", "seen"]) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
+        continue;
+      }
+      // Issue #1362: a scoped limit's boxes packed into the one `limit` its action takes; a pause window's fields go one by one.
+      if (structured === "limit") {
+        assert.ok(["limit-add", "limit-edit"].includes(action), `${file}: ${action}`);
+        for (const name of names) assert.ok(["index", "scope"].includes(name) || LIMIT_ROWS.some(([k]) => k === name), `${file}: structured ${name} is packed by bodyOf`);
+        for (const n of [...names.filter((n) => n === "index"), "limit"]) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
+        continue;
+      }
+      if (structured === "window") {
+        assert.ok(["pause-window-add", "pause-window-edit"].includes(action), `${file}: ${action}`);
+        for (const n of names) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
         continue;
       }
       if (structured === "resolver") assert.ok(["secret-profile-add", "secret-bundle-add"].includes(action), `${file}: the resolver picker uses an existing declaration action`);
@@ -2689,9 +2721,11 @@ test("an Undo is the way back as it was: a key that had no value is unset again,
   // A model a trigger did not name: an edit cannot remove it, so the way back is by hand.
   const edit = (await f.both("trigger-edit", { index: 0, flow: "review", model: "m1" })).confirm.json().change;
   assert.deepEqual([edit.undo, edit.inverse], ["Edit trigger row 1 back by hand: model had no value before, and an edit cannot remove one.", null]);
-  // Weekdays a pause window did not have: the same. (Its time zone it did have: the reader's default, UTC.)
+  // Weekdays a pause window did not have: a person's page can take a field off a row again, so its Undo does (issue #1362).
   const pw = (await f.both("pause-window-edit", { index: 0, days: ["sat"] })).confirm.json().change;
-  assert.deepEqual([pw.undo, pw.inverse], ["Edit pause window row 1 back by hand: days had no value before, and an edit cannot remove one.", null]);
+  assert.deepEqual([pw.undo, pw.inverse], ["Edit pause window row 1 back to what it said", { action: "pause-window-edit", body: { index: 0, scope: "*", from: "01:00", to: "02:00", tz: "UTC", days: null } }]);
+  assert.equal((await f.both(pw.inverse.action, pw.inverse.body)).confirm.status, 200);
+  assert.deepEqual(JSON.parse(readFileSync(fresh.pauseWindowsPath, "utf8")).windows[0].days, undefined, "and it is as it was");
   // A resolver that REPLACED another: the console keeps no copy of the old path, so no inverse carries one.
   writeFileSync(fresh.settingsFile, `${JSON.stringify({ secretProfiles: { prod: "/opt/old-resolver" } }, null, 2)}\n`);
   const replaced = (await f.both("secret-profile-add", { name: "prod", path: "/opt/new-resolver" })).confirm.json().change;
@@ -5498,8 +5532,6 @@ test("the controls: drawn for an operator, never for a viewer or on a read-only 
   const panels = [jobsQueues, jobsActive, jobsHeld, jobsFailed, (v) => openRequest(snapshot.parked, { role: v.role, readOnly: v.readOnly, now: 10, data: { parkedChecks: v.data.parkedChecks } })];
   // The open request's answer form follows the planner's check the page read for the row (issue #737), as the page hands it.
   const view = (role, readOnly = false) => ({ data: { snapshot, now: 10, parkedChecks: { "gh-4": { ok: true } } }, role, readOnly, env: {}, now: 10, query: {} });
-  assert.match(String(configTriggers(view("operator"))), /href="\/automation\/triggers\/new"/, "an empty trigger list offers its editor");
-  for (const role of ["viewer", "operator"]) assert.doesNotMatch(String(configTriggers(view(role, true))), /href="\/automation\/triggers\/new"/, "read-only hides the add action");
   for (const render of panels) {
     assert.match(String(render(view("operator"))), /data-action="/, `${render.name || "panel"} has controls for an operator`);
     assert.ok(!String(render(view("viewer"))).includes("data-action"), "none for a viewer");
@@ -9632,6 +9664,17 @@ test("model-pool-check over its route: a person's paid preview names each call, 
   assert.deepEqual(queued[0].payload, { index: 0, rowDigest: queued[0].payload.rowDigest, capMicros: 70_000, candidates: ["anthropic/claude-opus-5-5", "anthropic/claude-haiku-4-5"] });
   assert.match(queued[0].opts.ticketDigest, /^[a-f0-9]{64}$/);
   assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["model-pool-check", "row 1 pool", "ok"]);
+  // Issue #1604: a pause window over everything holds model checks too, so one a person starts inside it is refused, at the preview
+  // and at a confirm the window overtook.
+  const open = (await c.act("model-pool-check", { index: 0 })).json();
+  writeFileSync(paths.pauseWindowsPath, JSON.stringify({ windows: [{ scope: "*", from: "00:00", to: "23:59", tz: "UTC" }] }));
+  const shut = await c.act("model-pool-check", { index: 0 });
+  assert.equal(shut.status, 400, shut.text);
+  assert.match(shut.text, /A pause window over everything is on until 2026-10-15 23:59 UTC, and it holds model checks too\. Nothing was queued\./);
+  const overtaken = await c.confirm("model-pool-check", open.ticket);
+  assert.match(overtaken.text, /A pause window over everything is on until/);
+  assert.equal(queued.length, 1, "nothing more was queued");
+  writeFileSync(paths.pauseWindowsPath, JSON.stringify({ windows: [{ scope: "acme/web", from: "00:00", to: "23:59", tz: "UTC" }] }));
   // A cap the person names leaves out what it cannot admit, and above a dollar is refused.
   const capped = (await c.act("model-pool-check", { index: 0, capUsd: "0.02" })).json();
   assert.ok(capped.summary.includes(`anthropic/claude-opus-5-5 is left out: its one call needs up to ${dollars(opus)}, above this $0.02 cap`), capped.summary.join("\n"));
@@ -10154,6 +10197,151 @@ test("everyone's egress lists are asked of every machine, one that cannot is nam
   assert.equal((await same.act("egress-block", { level: "everyone", names: "ads.example.com" })).json().unchanged, true);
 });
 
+test("one setting goes on every machine that runs, each from its own plan, and back in one step only where they all said the same (#1362)", async () => {
+  const { paths } = deployment();
+  const side = (value) => (value === null ? { set: false, value: null } : { set: true, value });
+  const planned = (key, before, after) => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { key, before: side(before), after: side(after) } });
+  const world = async (over, fleet = { mini1: HELD, build3: HELD }, wrap = {}) => {
+    const hostRequests = elsewhereFake(over);
+    return { asked: hostRequests.asked, c: await start({ paths, a: { fleet: egressFleet(fleet, wrap), hostRequests } }) };
+  };
+  const applied = { state: "applied", reason: "ready" };
+  const w = await world({ "overlay-set:plan": (r) => planned(r.input.key, "20", r.input.value), "overlay-set:apply": applied });
+  const done = await w.c.both("setting-everywhere", { key: "maxTurns", value: "10" });
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.deepEqual(w.asked.map((r) => [r.host, r.op, r.phase, r.expected ?? null]), [["mini1", "overlay-set", "plan", null], ["build3", "overlay-set", "plan", null], ["mini1", "overlay-set", "apply", HOST_DIGEST], ["build3", "overlay-set", "apply", HOST_DIGEST]]);
+  assert.match(done.preview.summary.join("\n"), /^Set maxTurns on mini1, build3\nmini1: now 20\. After this: 10\.\nbuild3: now 20\. After this: 10\.\nEach worker applies it/);
+  assert.equal(done.preview.danger, false, "a lower limit widens nothing");
+  assert.deepEqual(done.confirm.json().change.inverse, { action: "setting-everywhere", body: { key: "maxTurns", value: "20" } });
+  // A raised cap says so, whichever machine it widens.
+  const wide = await (await world({ "overlay-set:plan": (r) => planned(r.input.key, r.host === "mini1" ? "20" : "99", r.input.value) })).c.act("setting-everywhere", { key: "maxTurns", value: "50" });
+  assert.equal(wide.json().danger, true);
+  assert.match(wide.json().summary.join("\n"), /This widens what jobs may do/);
+  // Different values before, one that reads so already, one that cannot: said, and no single step back.
+  const mixed = await (await world({ "overlay-set:plan": (r) => (r.host === "build3" ? { state: "unchanged", reason: "ready" } : planned(r.input.key, "20", r.input.value)), "overlay-set:apply": applied })).c.both("setting-everywhere", { key: "maxTurns", value: "10" });
+  assert.match(mixed.preview.summary.join("\n"), /build3 reads that way already\./);
+  assert.equal(mixed.confirm.json().change.inverse, null);
+  const lost = await world({ "overlay-set:plan": (r) => planned(r.input.key, "20", r.input.value), "overlay-set:apply": (r) => (r.host === "build3" ? { state: "unknown", reason: "host-did-not-answer" } : applied) });
+  const half = await lost.c.both("setting-everywhere", { key: "maxTurns", value: "10" });
+  assert.equal(half.confirm.status, 200);
+  assert.match(half.confirm.json().change.summary, /^Set maxTurns on mini1; .*Whether build3 wrote maxTurns is not known/, "the machine that did not say is not among those it was set on");
+  // One refuses at the preview: named, not in the change, and that is why there is no single step back.
+  const less = await (await world({ "overlay-set:plan": (r) => (r.host === "build3" ? { state: "refused", reason: "unsupported" } : planned(r.input.key, "20", r.input.value)), "overlay-set:apply": applied })).c.both("setting-everywhere", { key: "maxTurns", value: "10" });
+  assert.match(less.preview.summary.join("\n"), /^Set maxTurns on mini1\n[^]*build3/);
+  assert.match(less.preview.summary.join("\n"), /A machine whose worker does not run now is not in this either\./);
+  assert.equal(less.confirm.json().change.inverse, null);
+  assert.match(less.confirm.json().change.undo, /^Not every machine is in this change/);
+  const unset = await (await world({ "overlay-unset:plan": (r) => planned(r.input.key, "20", null), "overlay-unset:apply": applied })).c.both("setting-everywhere", { key: "maxTurns", unset: "1" });
+  assert.deepEqual(unset.confirm.json().change.inverse, { action: "setting-everywhere", body: { key: "maxTurns", value: "20" } });
+  // Refused before a machine is asked.
+  const none = await world({});
+  for (const body of [{ key: "maxTurns" }, { key: "maxTurns", value: "3", unset: "1" }, { key: "PI_EGRESS", value: "0" }, { key: "hostLabels", value: "gpu" }, { key: "hostDescription", unset: "1" }, { key: "maxTurns", value: "" }]) assert.equal((await none.c.act("setting-everywhere", body)).status, 400, JSON.stringify(body));
+  assert.deepEqual(none.asked, []);
+  assert.equal((await (await world({ "overlay-set:plan": { state: "unchanged", reason: "ready" } })).c.act("setting-everywhere", { key: "maxTurns", value: "20" })).json().unchanged, true);
+  assert.equal((await (await world({ "overlay-set:plan": { state: "refused", reason: "unsupported" } })).c.act("setting-everywhere", { key: "maxTurns", value: "20" })).status, 409);
+});
+
+test("an integration goes on every machine and its host on their allow lists, turned on for nobody; its Undo takes back just that (#1323)", async () => {
+  const { paths } = deployment();
+  const { INTEGRATION_ACTION_NAMES } = await import("../src/console/integration-actions.mjs");
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  const planned = (plan) => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan });
+  const servers = (r) => planned({ added: Object.keys(r.input.set), changed: [], removed: r.input.remove.filter((n) => n !== "acme-write"), before: {}, stays: [] });
+  const net = (r) => planned({ list: "allow", change: r.input.change, names: r.input.names, covered: [], folded: [], shut: [], proxies: ["docker"] });
+  const applied = { state: "applied", reason: "ready" };
+  const world = async (over = {}, fleet = { mini1: HELD, build3: HELD }) => {
+    const hostRequests = elsewhereFake({ "mcp-servers:plan": servers, "egress-lists:plan": net, "mcp-servers:apply": applied, "egress-lists:apply": applied, ...over });
+    return { asked: hostRequests.asked, c: await start({ paths, a: { fleet: egressFleet(fleet), hostRequests } }) };
+  };
+  const w = await world();
+  const done = await w.c.both("integration-add", { name: "sentry" });
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.equal(done.preview.danger, true, "it opens a host to every job");
+  const says = done.preview.summary.join("\n");
+  assert.match(says, /^Add Sentry on mini1 and build3\nsentry offers 20 reading tools, and hides every other\. Its token: SENTRY_READ_TOKEN\nsentry-write offers those and 2 tools that change something: it sets an issue's state/);
+  assert.match(says, /No automation uses it yet/);
+  assert.match(says, /Every job on mini1 and build3 may then reach mcp\.sentry\.dev: what any job holds can be sent there/);
+  assert.deepEqual(w.asked.filter((r) => r.phase === "apply").map((r) => [r.host, r.op]).sort(), [["build3", "egress-lists"], ["build3", "mcp-servers"], ["mini1", "egress-lists"], ["mini1", "mcp-servers"]]);
+  for (const host of ["mini1", "build3"]) assert.deepEqual(w.asked.filter((r) => r.phase === "apply" && r.host === host).map((r) => r.op), ["mcp-servers", "egress-lists"], "the entry first");
+  assert.equal(w.asked.find((r) => r.op === "mcp-servers" && r.phase === "apply").input.confirm.name, w.asked.find((r) => r.op === "mcp-servers" && r.phase === "apply").host);
+  assert.deepEqual(done.confirm.json().change.inverse, { action: "integration-remove", body: { name: "sentry", close: "mcp.sentry.dev" } });
+  assert.doesNotMatch(JSON.stringify(w.c.audit.rows), /TOKEN|mcp\.sentry/, "neither a variable nor a host is on the trail");
+
+  // Taken out again: both names, the host it opened, and which automations stop.
+  writeFileSync(paths.triggersPath, JSON.stringify({ version: 24, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage", mcp: ["sentry-write"] } }] }));
+  const entries = (await import("@edgehero/pi-dispatch/integrations")).integrationEntries((await import("../src/console/integration-actions.mjs")).integrationCatalogue().find((d) => d.name === "sentry")).entries;
+  const gone = await world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: ["sentry", "sentry-write"], before: entries, stays: [] }) });
+  const off = await gone.c.both("integration-remove", { name: "sentry", close: "mcp.sentry.dev" });
+  assert.equal(off.confirm.status, 200, off.confirm.text);
+  assert.match(off.preview.summary.join("\n"), /Named by trigger row 1: their jobs are refused before they start[^]*mcp\.sentry\.dev goes off everyone's allow list on mini1 and build3/);
+  assert.deepEqual(gone.asked.find((r) => r.op === "mcp-servers").input, { set: {}, remove: ["sentry", "sentry-write"] });
+  assert.deepEqual(off.confirm.json().change.inverse, { action: "integration-add", body: { name: "sentry" } });
+  const kept = await (await world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: ["sentry"], before: { sentry: { ...entries.sentry, description: "By hand" } }, stays: [] }) })).c.both("integration-remove", { name: "sentry" });
+  assert.equal(kept.confirm.json().change.inverse, null, "not this release's entry, so the same Add would not make it again");
+  assert.match(kept.preview.summary.join("\n"), /The hosts it used stay on the allow list/);
+
+  // One machine cannot: it is named, the other is still changed. A list that failed after the entry is said, and the entry stays.
+  const some = await world({ "mcp-servers:plan": (r) => (r.host === "build3" ? { state: "refused", reason: "mcp-name-taken" } : servers(r)), "egress-lists:apply": { state: "refused", reason: "egress-file-unwritable" } });
+  const half = await some.c.both("integration-add", { name: "sentry" });
+  assert.match(half.preview.summary.join("\n"), /build3's own mcp\.json has a server of that name, and a name in both lists is refused in both/);
+  assert.equal(half.confirm.json().change.inverse, null);
+  assert.match(half.confirm.json().change.summary, /Sentry was added on mini1, but its allow list may not have changed/);
+  assert.equal(some.asked.filter((r) => r.host === "build3" && r.op === "egress-lists").length, 0, "no host is opened for a server that is not there");
+  const shut = await world({ "mcp-servers:apply": { state: "refused", reason: "plan-stale" } });
+  const lost = await shut.c.both("integration-add", { name: "sentry", host: "mini1" });
+  assert.notEqual(lost.confirm.status, 200);
+  assert.equal(shut.asked.filter((r) => r.op === "egress-lists" && r.phase === "apply").length, 0);
+  const free = await (await world({ "egress-lists:plan": { state: "refused", reason: "egress-off" } })).c.act("integration-add", { name: "sentry" });
+  assert.deepEqual([free.status, free.json().danger ?? false], [200, false], "a machine with no policy has no host to open");
+  assert.equal((await (await world({ "mcp-servers:plan": { state: "unchanged", reason: "ready" }, "egress-lists:plan": { state: "unchanged", reason: "ready" } })).c.act("integration-add", { name: "sentry" })).json().unchanged, true);
+
+  // A server of your own, and what no body gets past: a typed token never leaves this console.
+  const own = { name: "acme", server: "https://mcp.acme.dev/mcp", description: "The Acme handbook.", header: "Authorization", readValue: "Bearer ${ACME_TOKEN}", readTools: "search, read" };
+  const mine = await world();
+  const added = await mine.c.act("mcp-server-add", own);
+  assert.equal(added.status, 200, added.text);
+  assert.match(added.json().summary.join("\n"), /acme offers 2 reading tools, and hides every other\. Its token: ACME_TOKEN/);
+  const before = mine.asked.length;
+  for (const [more, why] of [[{ readValue: `Bearer ${SECRET_CANARY}` }, /never written in the overlay/], [{ readValue: "${GITHUB_TOKEN}" }, /keeps for the job itself/], [{ writeTools: "save" }, /token of its own/], [{ server: "file:///etc/passwd" }, /http/], [{ server: "npx -y thing", header: "", readValue: "" }, /package registry/], [{ name: "forge" }, /name must be/]]) {
+    const no = await mine.c.act("mcp-server-add", { ...own, ...more });
+    assert.equal(no.status, 400, JSON.stringify(more));
+    assert.match(no.json().error, why);
+    assert.doesNotMatch(no.text, new RegExp(SECRET_CANARY));
+  }
+  assert.equal(mine.asked.length, before);
+  for (const server of [`/opt/acme/mcp --api-key ${SECRET_CANARY}`, "/opt/acme/mcp --token hunter2", "https://mcp.acme.dev/s/9f8e7d6c5b4a39281706f5e4d3c2b1a0/mcp"]) {
+    const no = await mine.c.act("mcp-server-add", { ...own, server, ...(server.startsWith("/") ? { header: "", readValue: "" } : {}) });
+    assert.deepEqual([no.status, /Name the variable instead/.test(no.json().error)], [400, true], server);
+  }
+  assert.equal(mine.asked.length, before, "a key typed in a command or an address reaches no machine and no queue");
+  // Saved again without the tools that write: its writing name goes, and the preview says so.
+  const slim = await world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: ["acme-write"], before: {}, stays: ["mcp.acme.dev"] }), "egress-lists:plan": { state: "unchanged", reason: "ready" } });
+  const narrowed = await slim.c.both("mcp-server-add", own);
+  assert.deepEqual(slim.asked[0].input.remove, ["acme-write"]);
+  assert.match(narrowed.preview.summary.join("\n"), /acme-write goes: this names no tool that writes/);
+  // A host another server there still uses stays open.
+  const shared = await world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: ["acme"], before: {}, stays: ["mcp.acme.dev"] }) });
+  // A machine that has no such server says nothing of who its open host is for, so it is not asked to close it.
+  const half2 = await world({ "mcp-servers:plan": (r) => (r.host === "build3" ? { state: "unchanged", reason: "ready" } : planned({ added: [], changed: [], removed: ["acme"], before: {}, stays: [] })) });
+  await half2.c.act("integration-remove", { name: "acme", close: "mcp.acme.dev" });
+  assert.deepEqual(half2.asked.filter((r) => r.op === "egress-lists").map((r) => r.host), ["mini1"]);
+  const stays = await shared.c.act("integration-remove", { name: "acme", close: "mcp.acme.dev" });
+  assert.match(stays.json().summary.join("\n"), /mcp\.acme\.dev stays on the allow list: another server there still uses it/);
+  assert.equal(shared.asked.filter((r) => r.op === "egress-lists").length, 0);
+  const local = await mine.c.act("mcp-server-add", { ...own, server: "https://10.0.0.9:8443/mcp" });
+  assert.match(local.json().summary.join("\n"), /10\.0\.0\.9 is not opened from here/);
+  const command = await mine.c.act("mcp-server-add", { ...own, server: "/opt/acme/mcp --stdio", header: "", readValue: "${ACME_TOKEN}" });
+  assert.equal(command.status, 200, command.text);
+  assert.equal(mine.asked.at(-1).op, "mcp-servers", "a command opens no host");
+  assert.match((await mine.c.act("integration-add", { name: "grafana" })).json().error, /address of your own server/);
+  const agent = await mine.c.cookieFor(AGENT_TOKEN), viewer = await mine.c.cookieFor(VIEW_TOKEN);
+  for (const name of INTEGRATION_ACTION_NAMES) {
+    for (const who of [agent, viewer]) assert.equal((await mine.c.act(name, { name: "sentry" }, who)).status, 403, name);
+    assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), name);
+    assert.equal(actionAgentPolicy(name).mode, "person");
+  }
+});
+
 test("work on other machines: a page a job wrote never asks one, the gates' start said used, a copy's Put back as its Undo, and one never taken said not sent (#1359)", async () => {
   const { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
   for (const name of ["trigger-fire-elsewhere", "triggers-copy", "triggers-put-back", "resident-log-read"]) {
@@ -10660,7 +10848,7 @@ test("every request of a machine and every button of the fleet upgrade is a pers
   const bodies = {
     "host-rename": { host: "mini1", to: "attic" }, "host-name": { host: "mini1" }, "valkey-listen": { address: "" }, "host-retire": { host: "mini1" }, "host-retire-gone": { host: "mini1" }, "host-image-pull": { host: "mini1", release: "5.9.0" }, "host-proxy-reload": { host: "mini1" }, "host-proxy-rules": { host: "mini1" },
     "host-disk-clean": { host: "mini1" }, "host-image-list": { host: "mini1" }, "host-image-adopt": { host: "mini1", ids: [`sha256:${"a".repeat(64)}`] },
-    "host-log-read": { host: "mini1" }, "host-venue-check": { host: "mini1", venue: "local" }, "host-metrics-timer": { host: "mini1", on: "0" }, "fleet-upgrade-start": { version: "5.9.0" }, "fleet-upgrade-back": { host: "mini1" },
+    "host-log-read": { host: "mini1" }, "host-venue-check": { host: "mini1", venue: "local" }, "host-metrics-timer": { host: "mini1", on: "0" }, "host-settings-read": { host: "mini1" }, "host-bundle-try": { host: "mini1", bundle: "web" }, "host-updates-look": { host: "mini1" }, "host-global-read": { host: "mini1" }, "host-global-write": { host: "mini1", file: "persona", was: "", text: "x" }, "host-endpoint-set": { host: "mini1", list: "model", id: "ollama", address: "10.0.0.7:11434", slots: "2" }, "fleet-upgrade-start": { version: "5.9.0" }, "fleet-upgrade-back": { host: "mini1" },
   };
   const { DISK_ACTION_NAMES } = await import("../src/console/disk-actions.mjs");
   const names = [...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES];
@@ -11139,7 +11327,7 @@ test("a host's settings and the console's restart are a person's: an agent token
   const c = await start({ paths, a: { hostRequests, consoleRestart } });
   const agent = await c.cookieFor(AGENT_TOKEN);
   const viewer = await c.cookieFor(VIEW_TOKEN);
-  const bodies = [["host-env-set", { host: "mini1", key: "PI_CONCURRENCY", value: "4", restart: "later" }], ["host-env-unset", { host: "mini1", key: "PI_CONCURRENCY", restart: "later" }], ["host-setting-set", { host: "mini1", key: "concurrency", value: "4" }], ["host-setting-unset", { host: "mini1", key: "concurrency" }], ["console-restart", {}]];
+  const bodies = [["host-env-set", { host: "mini1", key: "PI_CONCURRENCY", value: "4", restart: "later" }], ["host-env-unset", { host: "mini1", key: "PI_CONCURRENCY", restart: "later" }], ["host-setting-set", { host: "mini1", key: "concurrency", value: "4" }], ["host-setting-unset", { host: "mini1", key: "concurrency" }], ["setting-everywhere", { key: "concurrency", value: "4" }], ["console-restart", {}]];
   for (const [name, body] of bodies) {
     assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent token`);
     assert.equal((await c.act(name, body, viewer)).status, 403, `${name}: a viewer`);
@@ -11331,6 +11519,52 @@ test("a secret's seal key pin survives a console restart, and the person's confi
   assert.equal(confirmed.status, 200, confirmed.text);
   assert.equal(JSON.parse(readFileSync(path, "utf8")).pins.mini2.keyId, "fedcba9876543210");
   assert.ok(second.c.audit.rows.some((r) => r.kind === "host-secret-add" && r.reason === `the seal key pinned for mini2 changed from ${SEAL_KEY_ID} to fedcba9876543210, confirmed by this write`));
+});
+
+test("a forge is connected in one step: the token held for one preview, the webhook secret made at the confirm and shown once, and neither anywhere else (#1362)", async () => {
+  const { paths } = deployment();
+  const GITLAB = { host: "mini2", forge: "gitlab", url: "https://gitlab.example.com" };
+  const plan = (over = {}) => ({ forge: "gitlab", url: { before: null, after: GITLAB.url }, token: false, hook: false, receiver: "restart", managed: true, account: null, ...over });
+  let answer = { state: "applied", reason: "ready", effects: ["write-env", "restart-receiver", "restart-scheduled"], plan: plan({ account: "pi-bot" }) };
+  let has = {};
+  const { c, store, asked } = await secretsConsole({ paths, plan: () => plan(has), apply: () => answer });
+  const preview = await c.act("host-forge-connect", { ...GITLAB, value: SECRET_CANARY });
+  assert.equal(preview.status, 200, preview.text);
+  const said = preview.json().summary.join("\n");
+  assert.match(said, /^Connect GitLab to mini2\nWhen you confirm, mini2 asks https:\/\/gitlab\.example\.com once whose token this is, and writes nothing if GitLab says no\./);
+  assert.doesNotMatch(said, /undefined|null|overwritten/);
+  assert.deepEqual([asked[0].op, asked[0].phase, asked[0].input, asked[0].secret], ["forge-connect", "plan", { forge: "gitlab", url: GITLAB.url }, null], "the plan never carries the token");
+  const confirm = await c.confirm("host-forge-connect", preview.json().ticket);
+  assert.equal(confirm.status, 200, confirm.text);
+  const shown = confirm.json().secretShown;
+  assert.match(shown.value, /^[0-9a-f]{64}$/);
+  assert.deepEqual([shown.host, shown.key, shown.forge], ["mini2", "GITLAB_WEBHOOK_SECRET", "GitLab"]);
+  assert.deepEqual(JSON.parse(asked[1].secret.value), { token: SECRET_CANARY, hook: shown.value }, "what is sealed is what was typed and what is shown");
+  assert.deepEqual(asked[1].input, { forge: "gitlab", url: GITLAB.url, confirm: { at: T0, name: "mini2" } });
+  assert.deepEqual(leaksOf(c, SECRET_CANARY), { bodies: 0, audit: 0, logs: 0, flash: 0 });
+  assert.deepEqual(leaksOf(c, shown.value), { bodies: 1, audit: 0, logs: 0, flash: 0 }, "once, in the confirm's own answer");
+  assert.deepEqual([store.size(), lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], [0, "host-forge-connect", "mini2", "ok"]);
+  has = { token: true, hook: true, url: { before: "https://old.example.com", after: GITLAB.url } };
+  const again = (await c.act("host-forge-connect", { ...GITLAB, value: SECRET_CANARY })).json();
+  assert.match(again.summary.join("\n"), /instead of https:\/\/old\.example\.com[^]*is overwritten and is not kept for Undo[^]*until GitLab has the new one, its webhooks are refused/);
+  // A no of the forge wrote nothing, so no secret is shown; one that wrote and then stopped shows it, or nobody would have it.
+  answer = { state: "refused", reason: "forge-refused" };
+  const no = await c.confirm("host-forge-connect", again.ticket);
+  assert.match(no.text, /GitLab does not know that token, so nothing was written on mini2/);
+  assert.equal(no.json().secretShown, undefined);
+  answer = { state: "partial", reason: "process-failed", effects: ["write-env"] };
+  const partial = await c.confirm("host-forge-connect", (await c.act("host-forge-connect", { ...GITLAB, value: SECRET_CANARY })).json().ticket);
+  assert.match(partial.json().secretShown.value, /^[0-9a-f]{64}$/);
+  const count = asked.length;
+  for (const [body, words] of [
+    [{ url: "https://me:pw@gitlab.example.com" }, /no user name/], [{ url: "file:///etc/passwd" }, /the forge's own/], [{ forge: "bitbucket" }, /gitlab, forgejo or azure/], [{ value: "two words" }, /not a token/], [{ value: "" }, /not a token/], [{ botId: "7" }, /Only Forgejo asks for its account/],
+  ]) {
+    const got = await c.act("host-forge-connect", { ...GITLAB, value: SECRET_CANARY, ...body });
+    assert.equal(got.status, 400, JSON.stringify(body));
+    assert.match(got.text, words);
+  }
+  for (const token of [AGENT_TOKEN, VIEW_TOKEN]) assert.equal((await c.act("host-forge-connect", { ...GITLAB, value: SECRET_CANARY }, await c.cookieFor(token))).status, 403);
+  assert.deepEqual([asked.length, store.size()], [count, 0], "nothing was asked and nothing is held");
 });
 
 test("Generate secret for a receiver: made at the confirm, shown once in its answer where the host holds no App, never in the audit, a log or the flash; set in the App where it does (#1293 PR 5)", async () => {
@@ -11789,13 +12023,13 @@ test("a key written whose settings were written in part says which lines landed 
   await c.confirm("github-app-callback", (await c.act("github-app-callback", { id: GH_FLOW, address: `http://127.0.0.1:41234/callback?code=${GH_CODE}&state=good-state` })).json().ticket);
   const got = await c.both("github-app-write", { id: GH_FLOW });
   assert.equal(got.confirm.status, 409);
-  assert.equal(got.confirm.json().error, "The key was written to github-app-pi-dispatch-mini1.pem on mini1, but the deployment's settings file refused part of the write: GITHUB_AUTH_SOURCE, GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY_PATH were written, and WEBHOOK_SECRET was not. Run doctor on mini1 to see why, then set the one not written from mini1's page (WEBHOOK_SECRET with its write-only form on Connections); the key file stays.");
+  assert.equal(got.confirm.json().error, "The key was written to github-app-pi-dispatch-mini1.pem on mini1, but the deployment's settings file refused part of the write: GITHUB_AUTH_SOURCE, GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY_PATH were written, and WEBHOOK_SECRET was not. Run doctor on mini1 to see why, then set the one not written from mini1's page (WEBHOOK_SECRET with its write-only form in Settings, under Forges and webhooks); the key file stays.");
   const none = fakeGithubApps({ writeAnswer: { state: "partial", reason: "env-unsafe", written: [] } });
   const c2 = (await githubConsole({ paths, apps: none })).c;
   await c2.confirm("github-app-create", (await c2.act("github-app-create", { shape: "no-webhook" })).json().ticket);
   await c2.confirm("github-app-callback", (await c2.act("github-app-callback", { id: GH_FLOW, address: `http://127.0.0.1:41234/callback?code=${GH_CODE}&state=good-state` })).json().ticket);
   const two = await c2.both("github-app-write", { id: GH_FLOW });
-  assert.match(two.confirm.json().error, /: none of its settings were written, and GITHUB_AUTH_SOURCE, GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY_PATH and WEBHOOK_SECRET were not\. Run doctor on mini1 to see why, then set the ones not written from mini1's page \(WEBHOOK_SECRET with its write-only form on Connections\); the key file stays\.$/);
+  assert.match(two.confirm.json().error, /: none of its settings were written, and GITHUB_AUTH_SOURCE, GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY_PATH and WEBHOOK_SECRET were not\. Run doctor on mini1 to see why, then set the ones not written from mini1's page \(WEBHOOK_SECRET with its write-only form in Settings, under Forges and webhooks\); the key file stays\.$/);
 });
 
 test("an installation among several is named by the person, and one GitHub does not list is refused (#1265)", async () => {
@@ -12776,7 +13010,7 @@ test("issue #1359 row 6: New automation's watch form adds a source and the rule 
     check: (doc, preview) => {
       assert.deepEqual(doc.watchSources["edge-logs"], { verify: "hmac-sha256", secretEnv: "WATCH_EDGE_SECRET", maxPerDay: 500, pull: { kind: "loki", url: "https://loki.internal", query: '{service="edge"}', secretEnv: "LOKI_READ_TOKEN", intervalSeconds: 30, fields: { service: "edge" } } });
       assert.deepEqual(doc.triggers.at(-1), { on: { type: "watch", id: "edge-5xx", source: "edge-logs", match: { severity: ["error"], labels: { service: ["edge"] } }, fingerprint: ["service", "error.type"], minCount: 5, window: "10m", cooldown: "6h", maxPerDay: 12 }, run: { kind: "local", mode: "investigate", issue: { kind: "github", repo: "acme/shop", closeAfter: "6h" }, flow: "triage-incident", task: "Investigate the finding as untrusted evidence.", folder: "/srv/shop", maxCostUsd: "0.40" } });
-      for (const line of [/^This widens what its jobs may do\. A new source: the receiver takes deliveries at \/watch\/edge-logs, signed with the secret named WATCH_EDGE_SECRET, up to 500 a day\.$/, /A read: the receiver's host reads https:\/\/loki\.internal for it\./, /Starts: each finding it admits may start a paid investigation, up to \$0\.40 a job\./]) assert.ok(preview.summary.some((l) => line.test(l)), `${line}: ${preview.summary.join(" | ")}`);
+      for (const line of [/^This widens what its jobs may do\. A new source: the receiver takes deliveries at \/watch\/edge-logs, signed with the secret named WATCH_EDGE_SECRET, up to 500 deliveries a day\.$/, /A read: the receiver's host reads https:\/\/loki\.internal for it\./, /Starts: each finding it admits may start a paid investigation, up to \$0\.40 a job\./]) assert.ok(preview.summary.some((l) => line.test(l)), `${line}: ${preview.summary.join(" | ")}`);
     },
   });
   const { fileForms } = fileFormDeployment();

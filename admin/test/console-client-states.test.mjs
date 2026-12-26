@@ -14,6 +14,7 @@ import { TRANSCRIPT_QUIET_MS, TRANSCRIPT_WORDS, runTranscriptSection } from "../
 import * as configUi from "../src/console/panels/config-ui.mjs";
 import { setupGolden } from "./helpers/setup-goldens.mjs";
 import { CONFIGURATION_DRAW } from "./helpers/configuration-goldens.mjs";
+import { SETTINGS_DRAW } from "./helpers/settings-goldens.mjs";
 import { CLIENT_STATES, LEDGER_CARDS, SCRIPT_STATES_ONLY, T } from "./helpers/client-states.mjs";
 import { GETS_ENTRY, triggerGetsPage } from "./helpers/trigger-gets-goldens.mjs";
 import { Event, fakeTimers, parseDocument, runConsoleScript, shown, trapGlobalFetch } from "./helpers/script-dom.mjs";
@@ -1897,7 +1898,7 @@ stateTest(T.bothClosed, async () => {
   }
 });
 
-// ---- the sign-in pages (SignIn, AccessStates) ----------------------------------------------------------------------
+// ---- the sign-in pages (WorkSignIn) ----------------------------------------------------------------------
 
 stateTest(T.signIn, async () => {
   const w = boot(String(loginPage({ notice: "idle" })), { url: "/login?ended=idle" });
@@ -2466,7 +2467,7 @@ test("the client-state table: every row's test is in this file, each state once"
   assert.ok(Object.values(T).every((name) => CLIENT_STATES.some((r) => r.reached === name)), "and every test reaches a listed state");
 });
 
-test("the client-state table holds every state element of the ConfirmStates, LiveStates, SignIn and AccessStates ledgers", () => {
+test("the client-state table holds every state element of the ConfirmStates, LiveStates and WorkSignIn ledgers", () => {
   const dir = new URL("./fixtures/console-ledger/", import.meta.url);
   for (const card of LEDGER_CARDS) {
     const file = new URL(`${card}.json`, dir);
@@ -2486,7 +2487,7 @@ test("a refusal reads properly under its field and in the bar: one stop, and not
   const real = planTriggerAdd({ params: { kind: "label", flow: "triage", labels: ["pi"], maxCostUsd: "1" }, paths: { triggersPath: "triggers.json" }, env: { PI_BACKENDS: "local" }, tool: "this form", surface: "console" }).refusal;
   assert.ok(real.endsWith("never by a tool."), real);
   const form = configUi.actForm("trigger-add", { fields: configUi.area("trigger", "Add tool fields (JSON)", { type: "json", required: true }), label: "Preview the JSON add" });
-  const w = boot(String(page({ title: "Configuration", name: "config", body: shellHtml("config", { session: OPERATOR, data: { now: NOW }, query: {}, theme: null }, html`<section id="cf-trigger" data-panel>${form}</section>`) })));
+  const w = boot(String(page({ title: "Configuration", name: "config", body: shellHtml("config", { session: OPERATOR, data: { now: NOW }, query: {}, theme: null }, html`<section id="p-trigger-add" data-panel>${form}</section>`) })));
   const drawn = w.document.querySelector('form[data-action="trigger-add"]');
   const box = drawn.querySelector('[name="trigger"]');
   const line = async (refusal) => {
@@ -2524,7 +2525,7 @@ test("a refusal reads properly under its field and in the bar: one stop, and not
 
 stateTest("inline configuration errors keep unique stable associations across two row forms", async () => {
   const forms = [0,1].map(index => configUi.actForm("pause-window-edit", {hidden:[["index",index,"int"]],fields:configUi.field("scope","Scope"),label:`Preview row ${index+1}`}));
-  const markup = String(page({title:"Configuration",name:"config",body:shellHtml("config",{session:OPERATOR,data:{now:NOW},query:{},theme:null},html`<section id="cf-pause-windows" data-panel>${forms}</section>`)}));
+  const markup = String(page({title:"Configuration",name:"config",body:shellHtml("config",{session:OPERATOR,data:{now:NOW},query:{},theme:null},html`<section id="p-wse2-windows" data-panel>${forms}</section>`)}));
   const w=boot(markup);
   const rowForms=w.document.querySelectorAll('form[data-action="pause-window-edit"]');
   const controls=rowForms.map(f=>f.querySelector('[name="scope"]'));
@@ -2844,11 +2845,33 @@ stateTest("Create on GitHub: the form's address becomes a link in the slot that 
   }
 });
 
-// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): a host's secret on Connections, write-only, as a provider key is.
+// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): a host's secret under Settings (issue #1362), write-only, as a provider key is.
+const bootSecret = async () => boot(await SETTINGS_DRAW["settings-general-secret.operator"](), { url: "/settings?change=WEBHOOK_SECRET", timers: fakeTimers(NOW) });
+// Issue #1362: a scoped limit and a pause window as the one row their actions take.
+test("a limit's and a window's boxes are sent as one row: an emptied one takes that limit off, a blank one of a new row is not sent", async () => {
+  const sent = async (state, action, change) => {
+    const w = boot(await SETTINGS_DRAW[state](), { url: "/settings", timers: fakeTimers(NOW) });
+    const form = w.document.querySelector(`form[data-action="${action}"]`);
+    assert.ok(form, state);
+    change((name, value) => w.type(form.querySelector(`[name="${name}"]`), value));
+    w.submit(form);
+    return calls(w, `/api/act/${action}/preview`)[0].body;
+  };
+  const edit = await sent("settings-general-limit.operator", "limit-edit", (type) => { type("day", "7"); type("week", ""); type("dayUsd", "12.50"); });
+  assert.deepEqual([edit.index, edit.limit.day, edit.limit.week, edit.limit.dayUsd], [0, 7, null, "12.50"]);
+  assert.deepEqual(Object.keys(edit).sort(), ["index", "limit"]);
+  const added = await sent("settings-general-window-add.operator", "pause-window-add", (type) => { type("scope", "acme/web"); type("from", "22:00"); type("to", "06:00"); });
+  assert.equal(added.scope, "acme/web");
+  assert.deepEqual([added.from, added.to, "index" in added], ["22:00", "06:00", false]);
+  for (const value of Object.values(added)) assert.ok(value !== "" && value !== null, JSON.stringify(added));
+  const window = await sent("settings-general-window.operator", "pause-window-edit", (type) => type("to", "07:00"));
+  assert.deepEqual([window.index, window.to], [0, "07:00"]);
+});
+
 const secretForm = (w, key = "WEBHOOK_SECRET") => w.document.querySelectorAll("form[data-secret-form]").find((f) => f.querySelector('input[name="key"]')?.getAttribute("value") === key);
 
 stateTest("a host's secret: its field is cleared as it is sent, Preview again cannot send it twice, a mode change drops it, and an expired ticket is cancelled", async () => {
-  const w = await bootProviderKeys();
+  const w = await bootSecret();
   const form = secretForm(w);
   assert.ok(form, "the WEBHOOK_SECRET row has its write-only form");
   const action = form.getAttribute("data-action");
@@ -2877,7 +2900,7 @@ stateTest("a host's secret: its field is cleared as it is sent, Preview again ca
   assert.equal(value.value, "");
   assert.equal(text(form.querySelector("[data-secret-label]")), other === "replace" ? "Preview replacing it" : "Preview adding it");
   // A ticket left to expire is cancelled at the server, so its private input goes at once.
-  const expiry = await bootProviderKeys();
+  const expiry = await bootSecret();
   const f = secretForm(expiry);
   expiry.type(f.querySelector('[name="value"]'), "expiring-secret");
   expiry.submit(f);
@@ -2885,7 +2908,7 @@ stateTest("a host's secret: its field is cleared as it is sent, Preview again ca
   expiry.tick(60000);
   assert.deepEqual(expiry.fetch.open(`/api/act/${f.getAttribute("data-action")}/cancel`).body, { ticket: "expiring-ticket" });
   // Leaving the page clears a value typed and not sent.
-  const away = await bootProviderKeys();
+  const away = await bootSecret();
   const typed = secretForm(away).querySelector('[name="value"]');
   away.type(typed, "never-sent");
   away.windowEvent("pagehide", { persisted: false });
@@ -2895,7 +2918,7 @@ stateTest("a host's secret: its field is cleared as it is sent, Preview again ca
 stateTest("Generate secret: the value the confirm answers is shown once in the slot with Copy, never reloaded away, and gone on expiry, close and leaving the page", async () => {
   const value = "9f".repeat(32);
   for (const ending of ["expiry", "close", "pagehide"]) {
-    const w = await bootProviderKeys();
+    const w = await bootSecret();
     const form = w.document.querySelectorAll('form[data-action="host-webhook-secret"]').find((f) => f.querySelector('input[name="key"]')?.getAttribute("value") === "WEBHOOK_SECRET");
     assert.ok(form);
     w.submit(form);
@@ -2916,7 +2939,7 @@ stateTest("Generate secret: the value the confirm answers is shown once in the s
   // A partial or unknown answer that may have written it: its words of what is known lead, then the value once; a refusal
   // without one draws its bar as any refusal does (#1293 PR 5 review).
   const said = "Whether mini1 wrote WEBHOOK_SECRET is not known: mini1's worker did not answer in time; the request expires two minutes after it was asked.";
-  const partial = await bootProviderKeys();
+  const partial = await bootSecret();
   partial.submit(partial.document.querySelector('form[data-action="host-webhook-secret"]'));
   await partial.fetch.open("/api/act/host-webhook-secret/preview").answer(200, { ok: true, ticket: "gen-ticket", html: bar() });
   slotOf(partial).querySelector("[data-confirm]").click();
@@ -2926,7 +2949,7 @@ stateTest("Generate secret: the value the confirm answers is shown once in the s
   partial.windowEvent("pagehide", { persisted: false });
   assert.equal(partial.document.body.textContent.includes(value), false);
   // A value of another shape is never drawn.
-  const w = await bootProviderKeys();
+  const w = await bootSecret();
   w.submit(w.document.querySelector('form[data-action="host-webhook-secret"]'));
   await w.fetch.open("/api/act/host-webhook-secret/preview").answer(200, { ok: true, ticket: "gen-ticket", html: bar() });
   slotOf(w).querySelector("[data-confirm]").click();
