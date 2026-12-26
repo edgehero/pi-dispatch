@@ -528,7 +528,18 @@ def settings_page():
                  row("Webhooks", "412 of 412 delivered today, from GitHub and GitLab.", btn("Deliveries", "")) +
                  row("Reach per machine", "Hosts jobs may reach, by machine; private endpoints by name.", btn("Manage", "")) +
                  row("MCP servers and pi packages", "2 MCP servers, 3 staged packages, each pinned.", btn("Manage", "")) + "</ul>", id_="p-wse-connections")
-    backup = wcard("Backup", f'<p class="wf-say">Back up now runs the checked backup on mini1. It stops the services while it copies, and the preview says how long. The last one was checked on 7 Dec.</p><div class="tk__acts">{btn("Back up now", "", "box")}{btn("Restore", "ghost", "rerun")}</div>' + fold("Or in a terminal", '<p class="wf-sys__l"><code class="wf-mono">pi-dispatch backup &lt;folder&gt;</code>, planned by #1322</p>', sub=""), id_="p-wse-backup")
+    steps_list = lambda lines: '<ul class="wf-next">' + "".join(f"<li>{mark()}<span>{line}</span></li>" for line in lines) + "</ul>"
+    backup = wcard("Backup", f'<p class="wf-say">Back up now runs the checked backup on mini1, and stops its services while it copies. The last one completed yesterday 02:01; the services were stopped for 38 seconds.</p><p class="wf-sys__l">Restore first runs the check: it says which one-shots fire again, which spend windows under-count and which held jobs come back, and refuses a backup that a newer release wrote or whose checksums do not match.</p><div class="tk__acts">{btn("Back up now", "", "box")}{btn("Restore", "ghost", "rerun")}</div>' +
+                   fold("Before Back up now is confirmed", steps_list(["mini1 runs the deployment's Valkey, so this is the full set. build3 and mini2 each back up their own files.",
+                        "It stops the worker, the receiver and the console on mini1, and starts them again. This page comes back with them.",
+                        "2 jobs run there now: wait for them, or interrupt them. You choose before the preview.",
+                        "Sessions and checkpoints are left out, unless you tick them.",
+                        "Secret, to keep encrypted and never in a repository: the .env, the subscription sign-ins, the forge keys and the console's sign-in tokens."]), sub="its preview") +
+                   fold("Before Restore is confirmed", steps_list(["The backup of yesterday 02:00, 412 entries, with the Valkey volume: the queue and the spend counters return to that time.",
+                        "One-shots that fire again, spent now and not in the backup: 1. Held jobs that come back: 2. The week's spend under-counts by at least $11.20 until it ends.",
+                        "Run records newer than the backup stay. Tokens revoked since stay revoked.",
+                        "A backup that a newer pi-dispatch wrote is refused: upgrade mini1 first. Nothing is changed."]), sub="its preview") +
+                   fold("Or in a terminal", '<p class="wf-sys__l"><code class="wf-mono">pi-dispatch backup &lt;folder&gt;</code> and <code class="wf-mono">pi-dispatch restore &lt;folder&gt; --check</code></p>', sub=""), id_="p-wse-backup")
     inner = (head("Settings", "Everything is set here. No page sends you to a file, a variable or a command.") +
              f'<div class="st"><nav class="st__nav" aria-label="Settings">{sn}</nav><div class="wf-stack">{general}{notif}{integ}{conn}{backup}</div></div>')
     return wshell("Settings", ["System", "Settings"], inner)
@@ -854,7 +865,7 @@ README2 = {
 - **Notifications** (#1326): the hook script each host runs on a failure or when a person is needed, and its last results. pi-dispatch ships no transport.
 - **Integrations** (#1323, #1264): known tools added in one Confirm; OAuth tools through the host's broker.
 - **Connections** (#1265): the GitHub App made in the browser, GitLab through a token, Forgejo and Azure DevOps to connect, and folders with no forge, whose tasks pi-dispatch keeps itself.
-- **Backup** (#1322): Back up now and Restore as buttons that run the checked commands on the host; the preview says the services stop while it copies.
+- **Backup** (#1322): Back up now and Restore as buttons that run the checked commands on the host. The preview of a backup says what stops, the running jobs (wait or interrupt), whether the sessions are in it, which entries are secret, and whether it is the full set or this machine's own files. The preview of a restore says what comes back, what fires again and what under-counts, and refuses a backup of a newer release.
 
 **Panels.** `p-wse-general`, `p-wse-notify`, `p-wse-integrations`, `p-wse-connections`, `p-wse-backup`.
 

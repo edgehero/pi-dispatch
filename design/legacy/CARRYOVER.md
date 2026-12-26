@@ -11,16 +11,16 @@ Since 15 Dec WorkAutomations, WorkEventCheck, WorkFlowsMap and WorkWatchLearn dr
 ## #1356: Shell, Home and the map
 
 - [x] **Shell marks and controls.** WorkShell: draw the viewer shell (no Audit log, no actions), the read-only and remembered marks in the top bar, Sign out and the theme switch. Source: Shell, `shell.mjs`, AccessStates, DevicesScreen.
-- [ ] **Filter row.** WorkShell: the title bar's filter row (project chips with run counts, an outcome select) is not in the kit. Source: Shell.
+- [x] **Filter row.** WorkShell: the title bar's filter row (project chips with run counts, an outcome select) is not in the kit. Source: Shell. Built: Runs has it under its head, the projects with their run counts and the outcome (#1360, `panels/runs.mjs` runsFind), and Tasks its own (#1357).
 - [x] **Always on, on Home.** WorkHome: draw resident chips (state, question count, one line, host), ordered waiting, then problems, then name, at most 6 then +N, hidden when none is declared, Not known when Valkey does not answer. Source: OverviewResidents, OverviewScreen.
-- [ ] **Always-on activity in What pi did.** WorkHome: What pi did shows no always-on activity; it lists today's ended runs until the lifecycle feed is read as sentences. Source: OverviewScreen.
+- [x] **Always-on activity in What pi did.** WorkHome: What pi did shows no always-on activity; it lists today's ended runs until the lifecycle feed is read as sentences. Source: OverviewScreen. Built: each start, each stop (why, for an operator) and each open question of today, among the runs (#1356, `panels/home.mjs` residentActs, `panels/overview-residents.operator`).
 - [x] **Resident problems and questions in Needs you.** WorkHome: a crash loop, exit 2, lost egress, a shared worker name and a resident's question are absent from Needs you, with no Resume or Open. Source: OverviewResidents, ResidentPage.
 - [x] **Retry from Needs you.** WorkHome: a failed job in Needs you offers no Retry with its reserve. Source: `panels/overview.mjs` p-needs.
 - [x] **Agent writes today.** WorkHome: confirmed agent writes per host, a link to the agent audit, partial or unavailable never shown as zero. Source: `panels/agent-writes.mjs`, `panels/overview.mjs` p-agent-writes, OverviewScreen.
 - [x] **Spend per hour and filters.** WorkHome: the spend-per-hour chart and the project, window and host filters. Source: OverviewScreen.
 - [x] **All clear.** WorkHome: no state for when nothing needs you: the headline, the empty Needs you, the panels kept in place. Source: OverviewAllClear.
 - [x] **Pins.** WorkHome: pins are name rows with Open. Draw the 150px sealed live frame for HTML and text, a small image, a download for other kinds, Unpin per pin (operator only) with its preview, and a resident's page following its latest copy. Source: OverviewPins, `panels/pins.mjs`.
-- [ ] **A pin whose file is gone.** WorkHome: "No longer kept" on a pin whose host no longer keeps its file. The pins read holds no file's state, so each pin's manifest must be read first (a live tick asks no other host). Source: OverviewPins.
+- [x] **A pin whose file is gone.** WorkHome: "No longer kept" on a pin whose host no longer keeps its file. The pins read holds no file's state, so each pin's manifest must be read first (a live tick asks no other host). Source: OverviewPins. Built: a page load starts a look at each pin and never waits for it; a live update asks no other machine (#1356, `pin-checks.mjs`, `panels/overview-pins-gone.operator`).
 - [x] **Each project's Now.** WorkHome: Coming up shows next items. Draw each project's Now with status and a roadmap link. Source: RoadmapElsewhere.
 - [x] **Home as a viewer.** WorkHome: Needs you as priority and counts; resident chips without page words; pins without Unpin; roadmap refs and statuses. Source: OverviewResidents, OverviewPins, RequestElsewhere, RoadmapElsewhere, #1239.
 - [x] **The council's outcome in a viewer's Needs you.** WorkHome: a viewer's item says how the council decided once #1240 gives its count. Source: RequestElsewhere, #1240.
@@ -241,13 +241,13 @@ No report found a gap on WorkNewTask.
 
 ## #1365: First run
 
-- [ ] **First automations.** WorkFirstRun: the first-trigger recipes with the planner's diff and Start from scratch, the Connect GitHub terminal path, and In a terminal instead. Source: `panels/setup.mjs` p-setup-way, SetupScreen.
-- [ ] **Setup chat and forms.** WorkFirstRun: "Rather talk it through?" is only an input box. Draw the chat asking use, forge and models one at a time with ask cards; the combined starters preview with Show every file; per-step progress; switching to forms with answers kept; and the forms (multi-select starters, a model for the strong and the cheap role). Source: SetupChat, SetupQuestions, #1267.
-- [ ] **Ready.** WorkFirstRun: the ready list; the one terminal step, why it needs a terminal and what runs until then (`setup github --no-webhook`); What happens next with the starters' next fires and how to start a run now; a message that looks like a key held back as Not sent. Source: `panels/setup.mjs` p-setup-ready, SetupReady, #1267.
-- [ ] **Who sees setup.** WorkFirstRun: the viewer, agent and read-only operator rules. Source: SetupScreen.
-- [ ] **Setup journey.** WorkFirstRun: the journey strip (its steps, and who moves each on) is gone. Source: JourneySetup.
-- [ ] **More services.** WorkSetup: Valkey, the network keeper, the console service, the GitHub poller and the watch collector as rows; Uninstall; the unit preview. Source: worker/src/setup-actions.mjs, `pi-dispatch service uninstall`, `pi-dispatch-receiver poll` and `watch`.
-- [ ] **No host setup, and refusals.** WorkSetup: a console started without --host-setup (service buttons and browser sign-in off, and why the browser cannot turn them on), a stale setup lock, Windows or system units, and the refusals unsafe-entry, foreign-service, manager-unavailable and unsafe-dependencies; root steps such as loginctl enable-linger shown as steps on the host. Source: worker/src/setup-contract.mjs, docs/console.md, #1354.
+- [x] **First automations.** WorkFirstRun: the first-trigger recipes with the planner's diff and Start from scratch, the Connect GitHub terminal path, and In a terminal instead. Source: `panels/setup.mjs` p-setup-way, SetupScreen. Built: `p-wsu-first` with its filled-in forms, preview and Start from scratch; each terminal way folded under its step (#1365).
+- [x] **Setup chat and forms.** WorkFirstRun: "Rather talk it through?" is only an input box. Draw the chat asking use, forge and models one at a time with ask cards; the combined starters preview with Show every file; per-step progress; switching to forms with answers kept; and the forms (multi-select starters, a model for the strong and the cheap role). Source: SetupChat, SetupQuestions, #1267. Built: the Assistant asks with cards (`dispatch_ask_choice`, `dispatch_ask_roles`, #1267); Home's choices apply several starters in one preview with every file, and lead to the strong and the cheap model (#1365, `panels/first-run.mjs`).
+- [x] **Ready.** WorkFirstRun: the ready list; the one terminal step, why it needs a terminal and what runs until then (`setup github --no-webhook`); What happens next with the starters' next fires and how to start a run now; a message that looks like a key held back as Not sent. Source: `panels/setup.mjs` p-setup-ready, SetupReady, #1267. Built: Getting ready, What happens next with Start it now, and the terminal way under each step (#1365, `panels/setup-ready.operator`); a message that holds a key is held back by `chat-service.mjs`.
+- [x] **Who sees setup.** WorkFirstRun: the viewer, agent and read-only operator rules. Source: SetupScreen. Built: a viewer reads the steps with no button, a read-only console says so, an agent reads the safe facts (#1365, `panels/setup-starting.viewer`, `panels/setup-readonly.operator`).
+- [x] **Setup journey.** WorkFirstRun: the journey strip (its steps, and who moves each on) is gone. Source: JourneySetup. Built: the three steps on Home, each judged from the deployment itself and never from a click (#1365).
+- [x] **More services.** WorkSetup: Valkey, the network keeper, the console service, the GitHub poller and the watch collector as rows; Uninstall; the unit preview. Source: worker/src/setup-actions.mjs, `pi-dispatch service uninstall`, `pi-dispatch-receiver poll` and `watch`. Built: a row for each, Uninstall for the worker and the receiver, and the service file in the preview (#1365, `panels/setup-ready.operator`).
+- [x] **No host setup, and refusals.** WorkSetup: a console started without --host-setup (service buttons and browser sign-in off, and why the browser cannot turn them on), a stale setup lock, Windows or system units, and the refusals unsafe-entry, foreign-service, manager-unavailable and unsafe-dependencies; root steps such as loginctl enable-linger shown as steps on the host. Source: worker/src/setup-contract.mjs, docs/console.md, #1354. Built: `panels/setup-not-granted.operator`, `panels/setup-foreign.operator`, and When a step is refused (#1365).
 
 ## Feature issues
 
@@ -262,7 +262,7 @@ No report found a gap on WorkNewTask.
 
 ### #1263: a desk's read-only forge view
 
-- [ ] **Issue text through the worker.** WorkResident: issue text fetched through the worker and marked as text from outside. What it gets lists Forge read, and no forge write for a model side. Source: #1263.
+- [x] **Issue text through the worker.** WorkResident: issue text fetched through the worker and marked as text from outside. What it gets lists Forge read, and no forge write for a model side. Source: #1263. Built: what its worker read for it stands on its page as text from outside, and What it gets lists what it reads (#1359, `panels/resident-reads.operator`).
 
 ### #1264: OAuth-only MCP servers
 
@@ -270,11 +270,11 @@ No report found a gap on WorkNewTask.
 
 ### #1265: the GitHub App from the browser
 
-- [ ] **Create the GitHub App.** WorkFirstRun, WorkSettings: only named. Draw Create the GitHub App, the trip to GitHub and back, "key written on the host", and the merge identity's second App. Source: #1265.
+- [x] **Create the GitHub App.** WorkFirstRun, WorkSettings: only named. Draw Create the GitHub App, the trip to GitHub and back, "key written on the host", and the merge identity's second App. Source: #1265. Built: Setup's GitHub App card, both Apps, the trip to GitHub and the key written on the host (#1265, #1365, `panels/setup-github-written.operator`).
 
 ### #1266: talk to a resident
 
-- [ ] **Talk to a resident.** WorkResident: a message box, its thread and answers on the resident's page, resident-to-resident messages, and the audit trail. Source: #1266.
+- [x] **Talk to a resident.** WorkResident: a message box, its thread and answers on the resident's page, resident-to-resident messages, and the audit trail. Source: #1266. Built: its Messages tab: the box, the thread, the answers, messages between two that name each other, and who is told (#1359, `panels/resident-messages.operator`).
 
 ### #1268: workflow dispatchers' child jobs
 
@@ -366,8 +366,8 @@ No report found a gap on WorkNewTask.
 
 ### #1322: backup and restore
 
-- [ ] **Backup card.** WorkSettings: "checked on 7 Dec" has no source the console reads. Say what `restore --check` does and lists instead. Source: #1322.
-- [ ] **Backup and restore previews.** WorkSettings: Back up now lists running jobs with a wait or drain choice, an include-sessions tick, which entries are secret and stay encrypted, and that each machine backs up its own files (full on the Valkey machine); Restore refuses a backup from a newer release. Source: #1322.
+- [x] **Backup card.** WorkSettings: "checked on 7 Dec" has no source the console reads. Say what `restore --check` does and lists instead. Source: #1322. Built: it says what `restore --check` tells, and when the last one completed (#1322, `panels/updates-backup.operator`).
+- [x] **Backup and restore previews.** WorkSettings: Back up now lists running jobs with a wait or drain choice, an include-sessions tick, which entries are secret and stay encrypted, and that each machine backs up its own files (full on the Valkey machine); Restore refuses a backup from a newer release. Source: #1322. Built: `backup-words.mjs` backupLines and restoreLines (#1322), drawn on WorkSettings.
 
 ### #1323: integrations
 

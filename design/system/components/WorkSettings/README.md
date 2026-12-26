@@ -8,7 +8,7 @@ System > Settings: every setting as a control, with notifications, integrations,
 - **Notifications** (#1326): the hook script each host runs on a failure or when a person is needed, and its last results. pi-dispatch ships no transport.
 - **Integrations** (#1323, #1264): known tools added in one Confirm; OAuth tools through the host's broker.
 - **Connections** (#1265): the GitHub App made in the browser, GitLab through a token, Forgejo and Azure DevOps to connect, and folders with no forge, whose tasks pi-dispatch keeps itself.
-- **Backup** (#1322): Back up now and Restore as buttons that run the checked commands on the host; the preview says the services stop while it copies.
+- **Backup** (#1322): Back up now and Restore as buttons that run the checked commands on the host. The preview of a backup says what stops, the running jobs (wait or interrupt), whether the sessions are in it, which entries are secret, and whether it is the full set or this machine's own files. The preview of a restore says what comes back, what fires again and what under-counts, and refuses a backup of a newer release.
 
 **Panels.** `p-wse-general`, `p-wse-notify`, `p-wse-integrations`, `p-wse-connections`, `p-wse-backup`.
 

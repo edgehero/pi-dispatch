@@ -30,7 +30,7 @@ import { UNREAD, activeUnread, activeUnreadText, healthOf, hostsOf, hrefTo, need
 import { WORK_LANE_REFS, workItemOfRun } from "../../work-view.mjs";
 import { PINS_UNREAD_TEXT, pinnedBy, subjectOf } from "./pins.mjs";
 import { agentWritesLine } from "./agent-writes.mjs";
-import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
+import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, listedResidentsOf, overviewResidentsView } from "./residents.mjs";
 import { parkedResidentIds } from "./parked.mjs";
 import { asksSuggestion } from "./runs.mjs";
 import { planWindowSummary, providerPlanOrKey } from "../../pool-cost-words.mjs";
@@ -356,22 +356,24 @@ export function homePins(view) {
   const files = view?.role !== "agent";
   const items = pins.map((pin) => {
     const subject = subjectOf(pin);
-    const page = files && pin.type === "text/plain";
-    const image = files && typeof pin.type === "string" && pin.type.startsWith("image/");
+    // Issue #1356: its machine said that it no longer has the file: no frame that can only say so, and no link to nothing.
+    const gone = files && pin.gone === true;
+    const page = files && !gone && pin.type === "text/plain";
+    const image = files && !gone && typeof pin.type === "string" && pin.type.startsWith("image/");
     const frameHref = page ? artifactFrameHref(subject, pin.name, pin.host) : null;
-    const file = files && !page && !image;
+    const file = files && !gone && !page && !image;
     // The card's row: a page in its sealed frame, an image small, any other file as Download in the frame's place.
     const frame = page
       ? html`<span class="pin__f"><iframe class="pin__if" data-src="${frameHref}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${pin.name}" loading="lazy" data-artifact-frame data-asked-by="${frameHref.split("?")[1]}"></iframe></span>`
       : image ? html`<span class="pin__f"><img src="${artifactFileHref(subject, pin.name, pin.host)}" alt="${pin.name}" loading="lazy"></span>`
       : file ? html`<a class="link" href="${artifactFileHref(subject, pin.name, pin.host)}" download="${pin.name}">Download ${pin.name}</a>` : null;
-    const follows = pin.kind === "resident" ? "Follows its latest copy." : "That one file, until its machine's retention removes it.";
-    const open = !files ? null : html`<a class="link" href="${page ? artifactPageHref(subject, pin.name, pin.host) : artifactFileHref(subject, pin.name, pin.host)}">Open</a>`;
+    const follows = gone ? (pin.kind === "resident" ? "No longer kept: it shows again when the automation writes this page." : "No longer kept: its machine does not have the file any more.") : pin.kind === "resident" ? "Follows its latest copy." : "That one file, until its machine's retention removes it.";
+    const open = !files || gone ? null : html`<a class="link" href="${page ? artifactPageHref(subject, pin.name, pin.host) : artifactFileHref(subject, pin.name, pin.host)}">Open</a>`;
     const unpin = acts ? ui.actForm({ action: "artifact-unpin", hidden: [["pin", pin.id]], label: "Unpin", kind: ["sm", "ghost"], icon: "minus" }) : null;
-    return html`<li class="pin${page ? " pin--page" : image ? " pin--image" : file ? " pin--file" : ""}">${frame}<span><b>${pin.name}</b><small>${pinnedBy(pin)}, ${pin.host}. ${follows}</small></span><span class="tk__acts">${open}${unpin}</span></li>`;
+    return html`<li class="pin${page ? " pin--page" : image ? " pin--image" : file ? " pin--file" : gone ? " pin--gone" : ""}">${frame}<span><b>${pin.name}</b><small>${pinnedBy(pin)}, ${pin.host}. ${follows}</small></span><span class="tk__acts">${open}${unpin}</span></li>`;
   });
   const more = read.unreadable > 0 ? html`<p class="wf-sys__l">${read.unreadable} stored ${read.unreadable === 1 ? "pin" : "pins"} could not be read, and ${read.unreadable === 1 ? "is" : "are"} not drawn.</p>` : null;
-  return wfCard({ title: HOME_WORDS.pinsTitle, sub: `${pins.length} of ${ARTIFACT_PINS_MAX}, the same on every console`, body: html`${items.length > 0 ? html`<ul class="pins">${items}</ul>` : null}${more}` });
+  return wfCard({ title: HOME_WORDS.pinsTitle, sub: `${pins.length} of ${ARTIFACT_PINS_MAX}, the same on every console`, end: files ? html`<a class="link" href="${hrefOf("kept-pages")}">Kept pages</a>` : null, body: html`${items.length > 0 ? html`<ul class="pins">${items}</ul>` : null}${more}` });
 }
 
 /** The job ids of councils (`councilJobId`, worker/src/council-record.mjs). */
@@ -391,6 +393,38 @@ function activityHtml(r, view) {
   // A council's run is no work on the item (#1240): it looked at what another run asked there, and the question may still wait.
   const sentence = council ? html`${key === "completed" ? "A council looked at" : key === "refused" ? "A council did not run on" : key === "cancelled" ? "A council was stopped on" : "A council failed on"} ${ref}` : key === "completed" ? html`pi finished ${ref}` : key === "awaiting-input" ? html`pi asked about ${ref}` : key === "awaiting-approval" ? html`pi asked for approval on ${ref}` : key === "refused" ? html`Refused: ${ref}${on}` : key === "failed" ? html`${ref} failed${on}` : key === "cancelled" ? html`${ref} was cancelled` : html`${ref} ended`;
   return html`<li>${timeHtml(r.endedAt, view.now, { cls: "wf-act__t" })}${ui.icon(glyph, { size: "sm" })}<span>${sentence}</span></li>`;
+}
+
+/** Why a segment ended, as What pi did says it to an operator; the day's own end at 00:00 UTC is no news and has none. */
+export const RESIDENT_ENDED_WORDS = Object.freeze({
+  "segment-end": null, "hold-spent": "spent its day's money, so it goes on without its keys", restart: "was restarted", "restart-asked": "was restarted", "missed-heartbeat": "gave no sign of life in time, so its worker stopped it",
+  "crash-loop": "kept stopping, so its worker left it stopped", "exit-2": "stopped, and asked to stay stopped", paused: "was paused", "kill-switch": "was stopped by Pause everything", "entry-changed": "was started again with its changed settings", "entry-removed": "was removed",
+  "worker-stop": "stopped with its machine's worker", crashed: "stopped unexpectedly", "credential-expired": "was started again for a new forge token",
+});
+/** A segment that starts this soon after 00:00 UTC follows the day's end, and one this soon after another's end follows it: no news of its own. */
+const RESIDENT_ROLLOVER_MS = 2 * 60_000;
+
+/**
+ * What the always-on automations did since `start`, for What pi did (the WorkHome card's "triage, always on, asked a question on its
+ * page"): each start, each stop with its reason for an operator alone (a viewer reads no reason anywhere), and each open question. From
+ * the residents and the waiting questions the page already reads; the Assistant, which no list draws, is not among them.
+ */
+function residentActs(view, start) {
+  const rows = listedResidentsOf(view)?.rows ?? [];
+  const names = new Set(rows.map((r) => r.name));
+  const acts = [];
+  const add = (at, name, words) => { if (Number.isFinite(at) && at >= start && at <= view.now) acts.push({ at, name, words }); };
+  for (const r of rows) {
+    const closed = (Array.isArray(r.segments) ? r.segments : []).map((s) => ({ from: Date.parse(s.startedAt), to: Date.parse(s.endedAt), host: s.host, reason: s.reason }));
+    const all = [...closed, ...(r.segment ? [{ from: Date.parse(r.segment.startedAt), to: null, host: r.host }] : [])];
+    for (const s of all) {
+      const follows = closed.some((o) => o !== s && s.from >= o.to && s.from - o.to < RESIDENT_ROLLOVER_MS);
+      if (s.from - start >= RESIDENT_ROLLOVER_MS && (!follows || view?.role !== "operator")) add(s.from, r.name, `started${follows ? " again" : ""}${typeof s.host === "string" ? ` on ${s.host}` : ""}`);
+    }
+    if (view?.role === "operator") for (const s of closed) { const words = Object.hasOwn(RESIDENT_ENDED_WORDS, s.reason ?? "") ? RESIDENT_ENDED_WORDS[s.reason] : "stopped"; if (words !== null) add(s.to, r.name, words); }
+  }
+  for (const p of Array.isArray(view?.data?.snapshot?.parked) ? view.data.snapshot.parked : []) if (typeof p?.resident === "string" && names.has(p.resident) && p.answered !== true) add(p.parkedAt, p.resident, "asked a question on its page");
+  return acts;
 }
 
 /**
@@ -425,17 +459,18 @@ function alwaysOnHtml(view) {
 }
 
 /**
- * What pi did: today's runs (UTC), newest first, as sentences of their outcome; under them Always on and, for an
+ * What pi did: today's runs (UTC) and what the always-on automations did, newest first, as sentences; under them Always on and, for an
  * operator, the agent writes today.
  */
 export const homeActivity = homePanel(HOME_WORDS.activityTitle, (s, view) => {
   const day = s.runsDay ?? null;
   const start = Number.isFinite(view.now) ? Math.floor(view.now / DAY_MS) * DAY_MS : null;
-  const runs = (Array.isArray(day?.runs) ? day.runs : []).filter((r) => r && typeof r.jobId === "string" && Number.isSafeInteger(r.endedAt) && start !== null && r.endedAt >= start && r.endedAt <= view.now).sort((a, b) => b.endedAt - a.endedAt).slice(0, HOME_ACTIVITY_MAX);
+  const runs = (Array.isArray(day?.runs) ? day.runs : []).filter((r) => r && typeof r.jobId === "string" && Number.isSafeInteger(r.endedAt) && start !== null && r.endedAt >= start && r.endedAt <= view.now);
+  const acts = [...runs.map((r) => ({ at: r.endedAt, row: () => activityHtml(r, view) })), ...(start === null ? [] : residentActs(view, start)).map((a) => ({ at: a.at, row: () => html`<li>${timeHtml(a.at, view.now, { cls: "wf-act__t" })}${ui.icon("bolt", { size: "sm" })}<span><b>${a.name}</b>, always on, ${a.words}</span></li>` }))].sort((a, b) => b.at - a.at).slice(0, HOME_ACTIVITY_MAX);
   // Over a day read in part, or a history that may not reach back to the start of today, no "No run ended today."
   const partial = day !== null && day.partial === true;
   const floor = day !== null && !partial && Boolean(day.floor);
-  const list = day === null ? html`<p class="wf-sys__l">${HOME_WORDS.activityUnread}</p>` : runs.length > 0 ? html`<ol class="wf-act">${runs.map((r) => activityHtml(r, view))}</ol>` : partial || floor ? null : html`<p class="wf-sys__l">${HOME_WORDS.activityEmpty}</p>`;
+  const list = html`${acts.length > 0 ? html`<ol class="wf-act">${acts.map((a) => a.row())}</ol>` : null}${day === null ? html`<p class="wf-sys__l">${HOME_WORDS.activityUnread}</p>` : acts.length > 0 || partial || floor ? null : html`<p class="wf-sys__l">${HOME_WORDS.activityEmpty}</p>`}`;
   const note = partial ? html`<p class="wf-sys__l">${HOME_WORDS.activityPartial}</p>` : floor ? html`<p class="wf-sys__l">${HOME_WORDS.activityFloor}</p>` : null;
   const all = hrefTo(view, "runs");
   return wfCard({ title: HOME_WORDS.activityTitle, sub: HOME_WORDS.activitySub, body: html`${list}${note}${alwaysOnHtml(view)}${agentWritesLine(view)}${all === null ? null : html`<a class="link" href="${all}">${HOME_WORDS.allActivity}</a>`}` });

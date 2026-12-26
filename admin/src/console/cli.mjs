@@ -60,6 +60,7 @@ import { chainProjectOf, goalPlaces, plansWithin } from "../goal-view.mjs";
 import { TASK_DRAFT_TYPICAL_WORDS } from "@edgehero/pi-dispatch/task-draft-cost";
 import { draftTermsOf, makeDraftNeeds } from "../task-draft-view.mjs";
 import { makePinsService } from "../pins-view.mjs";
+import { makePinChecks } from "./pin-checks.mjs";
 import { makeGatewayBroker } from "./gateway-broker.mjs";
 import { dialogRunnerFor, makeApprovals } from "./approve-dialog.mjs";
 import { LAN_HOSTNAME, announceCommandFor, lanAddressOf, lanBindsFor, lanUrlOf, superviseAnnouncer } from "./lan.mjs";
@@ -1356,6 +1357,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       deployment: deploymentOf(config.dir),
       now,
     };
+    // Issue #1356: whether a pinned file is still kept, by the kept-file page's own read, as a viewer: a file of an operator's is there, and says no more.
+    pageDeps.pinChecks = makePinChecks({ entryOf: async (query) => (await m.pages.loadPageData("artifact", query, pageDeps, { role: "viewer" })).artifactEntry, now });
     hub = m.live.makeLiveHub({
       loadPageData: (page, query, who) => m.pages.loadPageData(page, query, pageDeps, who),
       pagePanels: (page, ctx) => m.pages.pagePanels(page, ctx),

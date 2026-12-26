@@ -4067,7 +4067,11 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   const pinsRead = async () => {
     if (!reads.includes("pins") || typeof deps.pins?.read !== "function") return;
-    try { data.pins = await drawn(() => deps.pins.read()); }
+    try {
+      data.pins = await drawn(() => deps.pins.read());
+      // Issue #1356: Home's say which files their machines no longer keep, as earlier looks learned; a person's own load starts a look.
+      if (name === "overview" && who?.role !== "agent" && typeof deps.pinChecks?.mark === "function") data.pins = deps.pinChecks.mark(data.pins, { ask: who?.live !== true });
+    }
     catch { data.pins = { unread: "error" }; }
   };
   // Issue #1192: the one file the `/runs/kept` page draws, by its manifest entry, never its bytes (the frame asks for those),

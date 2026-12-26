@@ -18526,6 +18526,9 @@ several machines that kept a browser from finishing the job on any other.
   the fleet chat's plain `chat=<conv>` ask. The audit row is the person's (`actor`), the conversation its `asked`, and the
   audit page says "through the fleet chat" under the person's name. A kept page's ask for an answer is as it was.
 
+  AMENDED 2026-12-26 (#1356): whether a pinned file is still kept is learned beside the page (`pin-checks.mjs`): a person's load of Home starts one round of
+  looks, each pin at most once in ten minutes, through the kept-file page's own read, and draws at once with what is known. Rejected: reading each manifest
+  before Home is drawn (a machine that does not answer would hold the first page a person opens), and asking on a live tick.
 - **AMENDED 2026-11-21 (#1000), the triggers that bring their own provider key.** The Provider API keys card's badge
   and source sentence are the deployment's own sources, while since #967 a trigger's `run.secrets` may carry its
   provider's API key, which then replaces this host's credential for that trigger's jobs, so a slot could read Not set
@@ -29541,3 +29544,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-26 (#1314, a fix pi drafts) | **NEW `DES-FIX-DRAFT`**. **`DES-TASK-DRAFT` UNCHANGED, checked**: its store's scripts and bounds moved to `draft-store.mjs` as they were. |
 | 2026-12-26 (#1314, trying a drafted fix) | **`DES-FIX-DRAFT` AMENDED**: a sentence is tried by the canary, its question is compared by the group's own classifier, and a verdict is arithmetic. |
 | 2026-12-26 (#1365, Setup and the first run in the one layout) | **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED**, NEW bullet "Two pages, one judgement". **`DES-OPERATOR-CONSOLE` UNCHANGED, checked**: the bullets of #737 that name the SetupScreen card and `p-setup` record what was built then; the six old Setup cards and the generators that drew only them are deleted. |
+| 2026-12-26 (#1356, a pin whose file is gone) | **`DES-OPERATOR-CONSOLE` AMENDED**, pins: the look at each pinned file beside the page. |

@@ -3925,11 +3925,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
   to New task, an operator's on a console that takes changes), Needs you (`p-wh-you`), pi is working on (`p-wh-work`: each running job's project,
   reference, step, age and limit, the hold its run reserved, and "spent: shown when the run ends"), pi suggests
   (`p-wh-suggest`, an operator's: since 2026-12-26 the question runs asked most this week, with where its drafted fix stands (#1314), over the tile of
-  #1268), Pinned (`p-wh-pins`), What pi did
-  (`p-wh-activity`: today's runs as sentences, then Always on and an operator's agent writes today), Last 7 days
+  #1268), Pinned (`p-wh-pins`; AMENDED 2026-12-26: a pin whose machine said that the file is gone says No longer kept, with no frame and no link; a
+  person's own load starts that look and never waits for it, and a live tick asks no other machine), What pi did
+  (`p-wh-activity`: today's runs as sentences, AMENDED 2026-12-26: and among them each start, each stop, with its reason for an operator alone, and each open question of
+  the always-on automations, then Always on and an operator's agent writes today), Last 7 days
   (`p-wh-week`: each of the last 7 UTC days' settled spend, Spend's own read; Today, `?week=today`, the day's spend by
   UTC hour; AMENDED 2026-12-24: the pull requests merged each day as bars, over the day's spend) and Coming up (`p-wh-next`: the jobs in line, each roadmap's first Next and
-  each project's Now with each item's lane). Home's panels are drawn on a first run too, under the steps. Needs you
+  each project's Now with each item's lane). AMENDED 2026-12-26 (#1365): on a first run Home is its three steps and these
+  panels are empty, but for where the work is, once some is under way. Needs you
   keeps the overview's reads, items, notes and All clear rule, without its two numbers (the line under the heading
   counts both; AMENDED 2026-12-15, #1462: and reads the words of the always-on automations' questions among its rows); Spend today is Last 7 days' Today and the health line; Residents, Pinned, each project's Now and the
   agent's writes are in What pi did, Pinned and Coming up. What the clauses of (a) pin of the overview's panels holds
@@ -17594,3 +17597,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-26 (#1633, the unused drawing code) | **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-TOPOLOGY-GRAPH` UNCHANGED, checked**: what a person sees is the same to the byte. The tests they name moved with the code: `spend-slices`, `capacity-chart`, `graph-slice` and `text-fit` (`admin/test/*.test.mjs`) hold what `insights-html` and `graph-html` held of the pages that are there. |
 | 2026-12-26 (#1314, a fix pi drafts, tries and is judged by) | **`REQ-ZERO-TOUCH-RATE` AMENDED**: a drafted sentence, trying it, a fix's word by rate, and no replay in a rate or at the end of a window. **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**: a canary of an instruction. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Home's pi suggests leads to the most asked question. |
 | 2026-12-26 (#1365, Setup and the first run in the one layout) | **`REQ-BROWSER-FIRST-RUN-SETUP` AMENDED**: Setup and Home before the first task are the WorkSetup and WorkFirstRun cards; several starters in one preview; a step of another machine; a row for every service, and Uninstall. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (a10): three steps in place of the old checklist and its preview. |
+| 2026-12-26 (#1356 and #1322, the boxes their closed issues left open) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, Home: what the always-on automations did stands in What pi did, and a pin whose file is gone says so. **`REQ-BACKUP-RESTORE` UNCHANGED, checked**: the Backup page already says what the check and both previews say; its card now draws them. |

@@ -39,14 +39,15 @@ export function zeroTouchMetrics() {
     spark: spark ? { label: spark.getAttribute("aria-label"), height: box(spark)?.height, stroke: color(getComputedStyle(spark.querySelector(".wzt-spark__l")).stroke), ink: token(spark, "ink"), goalColor: goal ? color(getComputedStyle(goal).stroke) : null, goalExpected: token(spark, "ok"), dashed: goal ? getComputedStyle(goal).strokeDasharray : "none" } : null,
     legends, labels, bars, meters, stacked: cells.length > 1 && cells.every((c, i) => i === 0 || c.top >= cells[i - 1].bottom - 1), head: shown(document.querySelector("#p-wzt-projects .wzt-row--head")),
     draft: draft ? { value: draft.textContent, text: drafted.textContent, font: parseFloat(getComputedStyle(draft).fontSize), color: color(getComputedStyle(draft).color), ...box(draft) } : null,
-    groups: [...document.querySelectorAll(".wzt-qs>li")].filter(shown).length, openForms: [...document.querySelectorAll("#p-wzt-asks form[data-action]")].filter((f) => shown(f) && f.dataset.action !== "zero-touch-draft").length,
+    groups: [...document.querySelectorAll(".wzt-qs>li")].filter(shown).length, openForms: [...document.querySelectorAll("#p-wzt-asks form[data-action]")].filter((f) => shown(f) && f.dataset.action !== "zero-touch-draft" && !f.querySelector("[name=draft]")).length,
+    readyDrafts: [...document.querySelectorAll('#p-wzt-asks form[data-action="zero-touch-instruction"] [name=draft]')].filter((f) => shown(f.closest("form"))).length,
     writeControls: [...document.querySelectorAll("form[data-action]")].length, questionsText: document.querySelector("#p-wzt-asks")?.textContent,
     text: document.body.textContent, actions: [...document.querySelectorAll("#p-wzt-numbers form[data-action]")].map((f) => f.dataset.action),
   };
 }
 
 /** Pure verdicts have counterexample tests and a browser-side negative control. */
-export function zeroTouchProblems(m, { width, role, readOnly = false, draftAnswers = 6 } = {}) {
+export function zeroTouchProblems(m, { width, role, readOnly = false, draftAnswers = 6, readyDrafts = 1 } = {}) {
   // The page's phone rules serve up to PAGE_PHONE_MAX: beside the sidebar an 800 px window leaves the page no more.
   const out = [], stacks = width <= PAGE_PHONE_MAX;
   if (!m.css || m.fonts !== "loaded" || !/system-ui|Segoe UI|Arial/.test(m.font)) out.push("Shared stylesheet or system fonts are missing");
@@ -63,7 +64,7 @@ export function zeroTouchProblems(m, { width, role, readOnly = false, draftAnswe
   const order = [...m.sections].sort((a, b) => a.top - b.top || a.left - b.left).map((r) => r.id);
   if (stacks && order.join() !== "p-wzt-numbers,p-wzt-asks,p-wzt-projects,p-wzt-fixed,p-wzt-rules") out.push("Phone sections are not in numbers, questions, projects, fixes, rules order");
   if (m.sections.length !== 5) out.push("A panel of the page is missing");
-  if (role === "operator" && (m.groups !== 4 || m.openForms)) out.push("The four question groups are not drawn with their forms folded");
+  if (role === "operator" && (m.groups !== 4 || m.openForms || m.readyDrafts !== readyDrafts)) out.push("The four question groups are not drawn with their forms folded, all but the sentence pi drafted");
   if (!m.numbers?.includes("2 runs stopped before they started") || !m.numbers?.includes("gh-2f6a") || !m.numbers?.includes("median 34m")) out.push("Stopped jobs, waiting run or wait median were lost");
   if (role === "viewer") {
     if (m.writeControls || /Test command|Rate limit scope|Package manager/.test(m.questionsText ?? "")) out.push("The viewer received question groups or write controls");

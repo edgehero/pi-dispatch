@@ -1388,7 +1388,8 @@ card). Its heading greets you by the console's clock, which is UTC on every page
 - **pi suggests**: the question your runs asked most this week, where pi [drafted a fix](zero-touch.md#let-pi-draft-the-fix) or can. **Read the draft** or
   **Draft a fix** opens it on Zero touch. The rest waits for #1268, and a tile says so. An operator's alone.
 - **Pinned**: the pins ([Pinned](#pinned)).
-- **What pi did**: today's runs (UTC), newest first, as sentences of how each ended; under them **Always on**, one chip
+- **What pi did**: today's runs (UTC), newest first, as sentences of how each ended, and among them what your always-on
+  automations did: started, stopped (why, for an operator) and asked a question; under them **Always on**, one chip
   per automation that runs all the time (its state, its open questions, one line and its machine), waiting on a person
   first, six at most and then how many more; and for an operator the agent writes today on this console's host.
 - **Last 7 days**: the pull requests merged on each of the last 7 UTC days as bars, the part on pi's first push apart, and
@@ -2473,10 +2474,11 @@ resident its own pages through its `pin_page` tool ([residents](residents.md#its
 is, its host, who pinned it and when. A page or text is drawn in the sealed frame of
 [A kept file inside the console](#a-kept-file-inside-the-console), 150 pixels high, with Open for the whole page; an
 image small; anything else is a download. A resident's page follows its latest copy; a run's file is that one file,
-and once its host's retention removes it, its frame says it is no longer kept, and the pin stays until someone
-unpins it. Pin and Unpin each open a preview first, audited as `artifact-pin` and `artifact-unpin`. A ninth pin is
+and the pin stays until someone unpins it. A pin whose machine no longer has the file says **No longer kept**, with no frame and no
+link. Home learns that on the side: opening it starts a look at each pin, at most once in ten minutes, and never waits for it;
+no live update asks another machine. Pin and Unpin each open a preview first, audited as `artifact-pin` and `artifact-unpin`. A ninth pin is
 refused: unpin one first. When a person unpins a page its resident pinned, that resident cannot pin it again for 7
-days. The pins live in Valkey (`artifact:pins`); the row never reads a file to draw itself. An agent's page names each
+days. The pins live in Valkey (`artifact:pins`); the row never reads a file's bytes to draw itself. An agent's page names each
 pin and where it points, never the file.
 
 ### The Needs you item

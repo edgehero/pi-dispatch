@@ -8,6 +8,7 @@ import { NOW } from "../../launch/fixture-deployment.mjs";
 import { RESIDENTS_FILE, RESIDENTS_READ } from "./helpers/residents-goldens.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
+import { RESIDENT_ENDED_WORDS } from "../src/console/panels/home.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { capacityTop } from "../src/console/panels/capacity-pulse.mjs";
 import { OVERVIEW_RESIDENTS_MAX, OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, RESIDENT_REFUSAL_FIX, RESIDENT_STATE_MEANING, crashLoopText, overviewResidentOrder, overviewResidentsView, residentGroups, residentNeeds, residentsList, residentsNeeds, residentsStates, residentsSummary } from "../src/console/panels/residents.mjs";
@@ -19,7 +20,7 @@ import { RESIDENT_EGRESS_UNREAD_NEED_MS, RESIDENT_NEED_KINDS, RESIDENT_PAGE_STAL
 import { judgeResidentPage } from "../../worker/src/resident-page.mjs";
 import { keepResidentPages } from "../../worker/src/resident-pages.mjs";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
-import { RESIDENT_REFUSAL_REASONS, readResidentPauses, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, readResidentPauses, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
 
 // Residents in the console (issue #1136, INT-CONSOLE-STATE-API "Residents and the lifecycle feed"): the state's
 // `residents` field and its unknown case, what each role and an agent may read of it, the two pages, and the two tools.
@@ -1238,6 +1239,31 @@ test("issue #1168: Overview's residents in order: waiting on a person first, the
   assert.deepEqual(order(asks), ["charlie:2!", "delta:1", "bravo!", "foxtrot!", "hotel!", "echo!", "alpha", "golf", "india"], "a crash loop that also asks is first for its questions; india's proxy unread for 59 s is no problem yet");
   assert.deepEqual(order({ read: false, counts: new Map([["delta", 1]]) }), ["charlie!", "bravo!", "foxtrot!", "hotel!", "echo!", "alpha", "delta", "golf", "india"], "an unread parked list gives no count and moves no one first");
   assert.deepEqual(order(asks, null).filter((n) => n.startsWith("hotel")), ["hotel"], "without a clock an unconfirmed grant is no problem, as in Needs you");
+});
+
+test("Home's What pi did says what the always-on automations did today, beside the runs and newest first; why one stopped is an operator's (#1356)", async () => {
+  const w = pagesDeployment();
+  const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
+  const run = (jobId, ageMin) => ({ jobId, target: "acme/api#1", outcome: "completed", reason: null, endedAt: NOW - ageMin * MIN, host: "build3" });
+  const snapshot = { queue: {}, residents, parked: [askedOf("triage", "e"), askedOf("ghost", "a")], runsDay: { runs: [run("gh-1", 5), run("gh-2", 60)] } };
+  const rowsOf = async (over, role) => {
+    const page = { page: "overview", now: NOW, snapshot: { ...snapshot, ...over } };
+    const html = String((await renderPage("overview", { query: {}, session: { name: "x", role }, data: role === "agent" ? agentReadProjection(page) : page })).html);
+    const panel = /<section id="p-wh-activity" data-panel>([\s\S]*?)<\/section>/.exec(html)[1];
+    return { panel, rows: (/<ol class="wf-act">([\s\S]*?)<\/ol>/.exec(panel)?.[1] ?? "").split("<li>").slice(1).map((r) => r.replace(/<time[^]*?<\/time>|<svg[^]*?<\/svg>/g, "").replace(/<[^>]*>/g, "").trim()) };
+  };
+  const op = await rowsOf({}, "operator");
+  assert.deepEqual(op.rows, ["pi finished api#1", "triage, always on, asked a question on its page", "triage, always on, spent its day's money, so it goes on without its keys", "pi finished api#1", "labeler, always on, started on build3", "triage, always on, gave no sign of life in time, so its worker stopped it"].map((s) => s.replace("'", "&#39;")), "by time, runs among them; the day's own roll-over at 00:00 UTC and a name outside the block are no news");
+  for (const role of ["viewer", "agent"]) {
+    const { rows, panel } = await rowsOf({ runsDay: { runs: [run("gh-1", 5)] } }, role);
+    assert.deepEqual(rows, ["pi finished api#1", "triage, always on, asked a question on its page", "triage, always on, started again on build3", "labeler, always on, started on build3", "triage, always on, started again on build3"], `${role}: each start but the one that follows the day's end`);
+    assert.doesNotMatch(panel, /money|sign of life|stopped/, `${role}: no reason`);
+  }
+  // Its activity stands where the runs were not read, and says so; none of either says that no run ended.
+  const unread = await rowsOf({ runsDay: null }, "operator");
+  assert.ok(unread.rows.length === 4 && unread.panel.includes("Today&#39;s runs could not be read."));
+  assert.match((await rowsOf({ runsDay: { runs: [] }, residents: { state: "none", rows: [] }, parked: [] }, "operator")).panel, /No run ended today\./);
+  assert.deepEqual(Object.keys(RESIDENT_ENDED_WORDS).sort(), [...RESIDENT_SEGMENT_REASONS].sort(), "every reason a segment can end for has its words");
 });
 
 test("issue #1168: Home's Always on (#1356): one chip per resident, a link to its page; an operator reads its page's summary escaped, a viewer and an agent its state's sentence and the count, never the page's words, a reason code or the purpose", async () => {

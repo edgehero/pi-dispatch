@@ -888,6 +888,11 @@ worker's and the receiver's service, and the service file in the preview. `/setu
 one of the old cards by its anchor lands on what took its part. Only the console is needed: nothing is stored differently, and nothing needs doing. Uninstall and the service file need the worker
 package of the same release in the deployment's folder, as every setup action does.
 
+### Home says what your always-on automations did, and which pins are gone
+
+**What pi did** also lists each start, stop and open question of your [always-on automations](residents.md), and a pin whose machine no longer
+has the file says **No longer kept** ([Home](console.md#home)). Only the console is needed, and nothing needs doing.
+
 ### pi drafts a fix for a question your runs keep asking (#1314)
 
 - **What is new.** Zero touch offers [Draft a fix](zero-touch.md#let-pi-draft-the-fix) on a question group: a paid job, at most $0.20 unless you change it, that

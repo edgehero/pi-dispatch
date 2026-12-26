@@ -436,6 +436,8 @@ export const OVERVIEW_PINS = Object.freeze({
   ],
   unreadable: 0,
 });
+/** The same pins where two files are gone, as `pin-checks.mjs` marks them. */
+export const OVERVIEW_PINS_GONE = Object.freeze({ ...OVERVIEW_PINS, pins: OVERVIEW_PINS.pins.map((p, i) => (i < 2 ? { ...p, gone: true } : p)) });
 
 // ── Issue #1292: the fleet chat, which no resident list draws ─────────────────────────────────────────────────────────
 
@@ -521,6 +523,9 @@ export const RESIDENTS_DRAW = Object.freeze({
   // Issue #1192: Overview with its Pinned row, for both roles, and the row where the pins could not be read.
   "overview-pins.operator": () => draw("overview", { pins: OVERVIEW_PINS }),
   "overview-pins.viewer": () => draw("overview", { role: "viewer", pins: OVERVIEW_PINS }),
+  // Issue #1356: two whose machines said that the file is gone: a run's, and a page an automation may write again.
+  "overview-pins-gone.operator": () => draw("overview", { pins: OVERVIEW_PINS_GONE }),
+  "overview-pins-gone.viewer": () => draw("overview", { role: "viewer", pins: OVERVIEW_PINS_GONE }),
   "overview-pins-unread.operator": () => draw("overview", { pins: { unread: "ETIMEDOUT" } }),
   "residents.operator": () => draw("residents"),
   "residents.viewer": () => draw("residents", { role: "viewer" }),
