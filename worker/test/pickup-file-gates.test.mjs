@@ -522,7 +522,7 @@ const FILE_READERS = {
 	makeHealthIssues: { not: "the words and the quiet spell of a health target's issue (issue #1316), long after its run" },
 	makeHealthMeasurer: { not: "the health sources to measure (issue #1316), whose findings are a watch rule's: it holds and refuses no job" },
 	makeHealthRepairStore: { not: "which label triggers record a health target's repair (issue #1316), a record only: nothing it reads starts, holds or changes a job in line" },
-	parseTriggers: { not: "whether to start the approval sweep at boot" },
+	parseTriggers: { count: 2, not: "whether to start the approval sweep at boot, and the automations' names a week of a project sorts its tasks by (issue #1572)" },
 	makeNewTaskTaker: { not: "a person's new task (issue #1358), whose trigger is held to the digest they confirmed before its job is queued; that job is a trigger's in line like any other, and meets every gate above" },
 	makeTaskDraftRuntime: { not: "pi's draft of a task (issue #1358), which is offered the repository's automations by name and starts none; no trigger queues it as its job in line" },
 	makeLabelJob: { not: "the job of a label that joined a given-up new task (issue #1358), built from the file as it is at that pickup; it is a trigger's job in line like any other, and meets every gate above at its own" },
