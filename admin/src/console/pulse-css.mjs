@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "eed70c526321c8a2f16ed8e0857cbf3fb60fa194a5fcfa8160b5842cd61f7d97";
+export const PULSE_CSS_SHA256 = "eaf2d98ae27683ea74b17b7dc242544ea479cf775ef0a738a4d2c8a1f5ec9b3c";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2545,6 +2545,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .lgn .wf-props dd > span, .lgn .wf-props dd > .wf-hint { min-width: 0; overflow-wrap: anywhere; }
 .lgn .wf-props .badge { max-width: 100%; height: auto; min-height: 24px; padding-block: 3px; border-radius: var(--radius-md); line-height: 18px; white-space: normal; }  /* a check's words wrap in their column */
 .lgn-steps { display: grid; gap: 6px; margin: 0; padding-left: 20px; font-size: 13px; line-height: 19px; color: var(--ink-muted); }
+.lgn-steps li { min-width: 0; overflow-wrap: anywhere; }  /* a setting's name of 30 letters wraps on a narrow phone */
 .lgw { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .lgw li { position: relative; display: grid; gap: 4px; align-content: start; padding: 16px; border-radius: var(--radius-lg); background: var(--surface-2); min-width: 0; }
 .lgw li > b { font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
