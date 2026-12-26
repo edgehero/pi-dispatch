@@ -49,7 +49,13 @@ export { EARLIER_MAX, recordedEarlier };
 
 /** Host-authored replay lineage only, never a path or the original task text. */
 export function recordedCanary(value) {
-	if (!value || typeof value !== "object" || typeof value.sourceJobId !== "string" || !/^[A-Za-z0-9._:-]{1,200}$/.test(value.sourceJobId) || typeof value.role !== "string" || !MODEL_ROLE_RE.test(value.role) || value.role === "inherit" || modelListProblem([value.candidate]) !== null) return null;
+	if (!value || typeof value !== "object" || typeof value.sourceJobId !== "string" || !/^[A-Za-z0-9._:-]{1,200}$/.test(value.sourceJobId)) return null;
+	// Issue #1314: a replay with a candidate sentence in the trigger's instructions. The digest names what was tried and never says it.
+	if (value.instructions !== undefined) {
+		if (!/^[a-f0-9]{64}$/.test(value.instructions) || !Number.isSafeInteger(value.triggerIndex) || value.triggerIndex < 0 || (value.group !== undefined && !/^[a-f0-9]{32}$/.test(value.group))) return null;
+		return { sourceJobId: value.sourceJobId, instructions: value.instructions, triggerIndex: value.triggerIndex, ...(value.group !== undefined ? { group: value.group } : {}), ...(["none", "same", "other", "unknown"].includes(value.asked) ? { asked: value.asked } : {}) };
+	}
+	if (typeof value.role !== "string" || !MODEL_ROLE_RE.test(value.role) || value.role === "inherit" || modelListProblem([value.candidate]) !== null) return null;
 	return { sourceJobId: value.sourceJobId, role: value.role, candidate: value.candidate };
 }
 
