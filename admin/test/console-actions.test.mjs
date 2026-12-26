@@ -11966,13 +11966,13 @@ test("a key written whose settings were written in part says which lines landed 
   await c.confirm("github-app-callback", (await c.act("github-app-callback", { id: GH_FLOW, address: `http://127.0.0.1:41234/callback?code=${GH_CODE}&state=good-state` })).json().ticket);
   const got = await c.both("github-app-write", { id: GH_FLOW });
   assert.equal(got.confirm.status, 409);
-  assert.equal(got.confirm.json().error, "The key was written to github-app-pi-dispatch-mini1.pem on mini1, but the deployment's settings file refused part of the write: GITHUB_AUTH_SOURCE, GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY_PATH were written, and WEBHOOK_SECRET was not. Run doctor on mini1 to see why, then set the one not written from mini1's page (WEBHOOK_SECRET with its write-only form on Connections); the key file stays.");
+  assert.equal(got.confirm.json().error, "The key was written to github-app-pi-dispatch-mini1.pem on mini1, but the deployment's settings file refused part of the write: GITHUB_AUTH_SOURCE, GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY_PATH were written, and WEBHOOK_SECRET was not. Run doctor on mini1 to see why, then set the one not written from mini1's page (WEBHOOK_SECRET with its write-only form in Settings, under Forges and webhooks); the key file stays.");
   const none = fakeGithubApps({ writeAnswer: { state: "partial", reason: "env-unsafe", written: [] } });
   const c2 = (await githubConsole({ paths, apps: none })).c;
   await c2.confirm("github-app-create", (await c2.act("github-app-create", { shape: "no-webhook" })).json().ticket);
   await c2.confirm("github-app-callback", (await c2.act("github-app-callback", { id: GH_FLOW, address: `http://127.0.0.1:41234/callback?code=${GH_CODE}&state=good-state` })).json().ticket);
   const two = await c2.both("github-app-write", { id: GH_FLOW });
-  assert.match(two.confirm.json().error, /: none of its settings were written, and GITHUB_AUTH_SOURCE, GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY_PATH and WEBHOOK_SECRET were not\. Run doctor on mini1 to see why, then set the ones not written from mini1's page \(WEBHOOK_SECRET with its write-only form on Connections\); the key file stays\.$/);
+  assert.match(two.confirm.json().error, /: none of its settings were written, and GITHUB_AUTH_SOURCE, GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY_PATH and WEBHOOK_SECRET were not\. Run doctor on mini1 to see why, then set the ones not written from mini1's page \(WEBHOOK_SECRET with its write-only form in Settings, under Forges and webhooks\); the key file stays\.$/);
 });
 
 test("an installation among several is named by the person, and one GitHub does not list is refused (#1265)", async () => {

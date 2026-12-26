@@ -37,7 +37,7 @@ export function connectionsEvidenceProblems(evidence, { slice, width, theme, rec
   require(evidence.css === true && evidence.cardRadius >= 10, "The shared card stylesheet is absent");
   require(evidence.width <= width + 1, "The complete page exceeds its viewport");
   require(evidence.csp.length === 0, "The page violated its CSP");
-  if (["receiver", "hooks", "endpoints", "all"].includes(slice)) {
+  if (["receiver", "endpoints", "all"].includes(slice)) {
     if (absent && ["receiver", "all"].includes(slice)) require(/no live receiver|not reported/i.test(evidence.forges), "Receiver deletion did not become unreported");
     else {
       require(evidence.unauthorized === String(unauthorized), "The actual unauthorized count is wrong");
@@ -47,15 +47,16 @@ export function connectionsEvidenceProblems(evidence, { slice, width, theme, rec
       require(evidence.receiverTimes > 0, "Receiver times were not rendered as times");
     }
   }
-  if (["hooks", "endpoints", "all"].includes(slice)) {
-    if (absent && ["hooks", "all"].includes(slice)) require(/no hook run published/i.test(evidence.notify), "Hook deletion did not become unreported");
+  // What failure scripts did is a page of its own: Settings > Notifications (issue #1362).
+  if (slice === "hooks") {
+    if (absent) require(/none in 7 days/i.test(evidence.notify) && !/took too long/i.test(evidence.notify), "Hook deletion did not become unreported");
     else {
       require(evidence.hookCounts.exit === 1 && evidence.hookCounts.timeout === 1, "Retained hook detail counts are wrong");
       require(evidence.links.includes("/run?id=gh-timeout-775"), "The last hook run link is wrong");
-      require(evidence.hookAttention.includes("timeout"), "The hook timeout lost its text and warning tint");
+      require(evidence.hookAttention.some((said) => /did not end well/.test(said)) && evidence.hookAttention.some((said) => /took too long and was stopped/.test(said)), "The hook timeout lost its text and warning mark");
       require(evidence.hookTimes > 0, "The hook time was not rendered as a time");
       require(evidence.hookWordsOk === true, "Hook host identities or header words are squeezed into fragments");
-      require(evidence.hookScrollOk === true, "An overflowing hook table is not keyboard accessible");
+      require(evidence.hookScrollOk === true, "The table of failure scripts does not fit its card");
     }
   }
   if (slice === "endpoints" || slice === "all") {
@@ -77,13 +78,13 @@ export function connectionsEvidenceProblems(evidence, { slice, width, theme, rec
   return problems;
 }
 
-const EVIDENCE = `(()=>{const text=id=>document.querySelector(id)?.innerText??'',f=document.querySelector('#p-forges'),n=document.querySelector('#p-notify'),ep=document.querySelector('#p-endpoints'),s=getComputedStyle(document.body),tables=[...document.querySelectorAll('table')],outcome=tables.find(t=>t.getAttribute('aria-label')==='mini1 github delivery outcomes'),unauthorized=[...(outcome?.tBodies[0]?.rows??[])].find(r=>r.cells[0].textContent.trim()==='unauthorized'),receiver=document.querySelector('[aria-label="Receiver on mini1"]'),port=receiver?.textContent.match(/(?:port[: ]+)([0-9]+)/i)?.[1]??null,hook=tables.find(t=>t.getAttribute('aria-label')==='Failure hook runs'),hostSlots={};for(const list of document.querySelectorAll('ul[aria-label$=" host slot counts"]')){const id=list.getAttribute('aria-label').replace(/ host slot counts$/,'');for(const li of list.querySelectorAll('li[data-host]'))hostSlots[id+':'+li.dataset.host]=li.querySelector('b')?.textContent.trim();}const fleetSlots={};for(const row of ep.querySelectorAll('table tbody tr')){const id=row.cells[0]?.textContent.trim(),line=row.cells[3]?.querySelector('.cn-cell>span');if(id&&line)fleetSlots[id]=line.textContent.replace(/\\s+/g,' ').trim();}const context=document.createElement('canvas').getContext('2d');const endpointWordsOk=[...ep.querySelectorAll('tbody tr td:nth-child(3)')].every(cell=>{const cs=getComputedStyle(cell);context.font=cs.font;const available=cell.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);return cell.textContent.trim().split(/\\s+/).every(word=>context.measureText(word).width<=available+1);});const portNodes=[...ep.querySelectorAll('.cn-endpoint-port')];const endpointPortsOk=portNodes.length>0&&portNodes.every(node=>{const range=document.createRange();range.selectNodeContents(node);return /^\\d+$/.test(node.textContent)&&range.getClientRects().length===1&&range.getBoundingClientRect().width>0;});const hookWordMetrics=[];const wordsOf=(cell,node,kind)=>{const cs=getComputedStyle(node),box=getComputedStyle(cell),available=cell.clientWidth-parseFloat(box.paddingLeft)-parseFloat(box.paddingRight);context.font=cs.font;for(const word of node.textContent.trim().split(/\\s+/)){const measured=context.measureText(word).width;hookWordMetrics.push({kind,word,measured,available,fits:measured<=available+1});}};if(hook){for(const cell of hook.querySelectorAll('thead th'))if(cell.getClientRects().length)wordsOf(cell,cell,'header');for(const link of hook.querySelectorAll('tbody td:first-child a'))wordsOf(link.closest('td'),link,'host');}const hookWordsOk=hookWordMetrics.every(word=>word.fits);const hookScroll=n?.querySelector('.cn-hook-scroll'),hookScrollOk=!hookScroll||hookScroll.scrollWidth<=hookScroll.clientWidth+1||hookScroll.tabIndex===0&&hookScroll.getAttribute('role')==='region';const counts={};for(const match of (hook?.innerText??'').matchAll(/(exit|timeout):\\s*(\\d+)/g))counts[match[1]]=Number(match[2]);return{canvas:s.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:s.fontFamily,css:[...document.styleSheets].some(t=>t.href?.endsWith('/static/console.css')&&t.cssRules.length>100),cardRadius:parseFloat(getComputedStyle(document.querySelector('.card')).borderRadius),width:document.scrollingElement.scrollWidth,csp:window.__connectionsCsp??[],forges:f?.innerText??'',notify:n?.innerText??'',endpoints:ep?.innerText??'',problems:text('#p-connection-problems'),links:[...document.querySelectorAll('a[href]')].map(a=>a.getAttribute('href')),unauthorized:unauthorized?.cells[1].textContent.trim()??null,receiverPort:port,receiverTimes:f?.querySelectorAll('time[datetime]').length??0,hookCounts:counts,hookAttention:[...(n?.querySelectorAll('.cn-state.tone-attention')??[])].map(e=>e.textContent.trim()),hookTimes:n?.querySelectorAll('time[datetime]').length??0,hookWordsOk,hookWordMetrics,hookScrollOk,hostSlots,fleetSlots,endpointWordsOk,endpointPortsOk,localScope:[...ep.querySelectorAll('ul[aria-label="local-model host slot counts"] li')].every(li=>/no fleet bound/.test(li.innerText))};})()`;
+const EVIDENCE = `(()=>{const text=id=>document.querySelector(id)?.innerText??'',f=document.querySelector('#p-forges'),n=document.querySelector('#p-wse-notify'),ep=document.querySelector('#p-endpoints')??document.createElement('div'),s=getComputedStyle(document.body),tables=[...document.querySelectorAll('table')],outcome=tables.find(t=>t.getAttribute('aria-label')==='mini1 github delivery outcomes'),unauthorized=[...(outcome?.tBodies[0]?.rows??[])].find(r=>r.cells[0].textContent.trim()==='unauthorized'),receiver=document.querySelector('[aria-label="Receiver on mini1"]'),port=receiver?.textContent.match(/(?:port[: ]+)([0-9]+)/i)?.[1]??null,hook=n?.querySelector('[aria-label="Notifications"] table'),hostSlots={};for(const list of document.querySelectorAll('ul[aria-label$=" host slot counts"]')){const id=list.getAttribute('aria-label').replace(/ host slot counts$/,'');for(const li of list.querySelectorAll('li[data-host]'))hostSlots[id+':'+li.dataset.host]=li.querySelector('b')?.textContent.trim();}const fleetSlots={};for(const row of ep.querySelectorAll('table tbody tr')){const id=row.cells[0]?.textContent.trim(),line=row.cells[3]?.querySelector('.cn-cell>span');if(id&&line)fleetSlots[id]=line.textContent.replace(/\\s+/g,' ').trim();}const context=document.createElement('canvas').getContext('2d');const endpointWordsOk=[...ep.querySelectorAll('tbody tr td:nth-child(3)')].every(cell=>{const cs=getComputedStyle(cell);context.font=cs.font;const available=cell.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);return cell.textContent.trim().split(/\\s+/).every(word=>context.measureText(word).width<=available+1);});const portNodes=[...ep.querySelectorAll('.cn-endpoint-port')];const endpointPortsOk=portNodes.length>0&&portNodes.every(node=>{const range=document.createRange();range.selectNodeContents(node);return /^\\d+$/.test(node.textContent)&&range.getClientRects().length===1&&range.getBoundingClientRect().width>0;});const hookWordMetrics=[];const wordsOf=(cell,node,kind)=>{const cs=getComputedStyle(node),box=getComputedStyle(cell),available=cell.clientWidth-parseFloat(box.paddingLeft)-parseFloat(box.paddingRight);context.font=cs.font;for(const word of node.textContent.trim().split(/\\s+/)){const measured=context.measureText(word).width;hookWordMetrics.push({kind,word,measured,available,fits:measured<=available+1});}};if(hook){for(const cell of hook.querySelectorAll('thead th'))if(cell.getClientRects().length)wordsOf(cell,cell,'header');for(const link of hook.querySelectorAll('tbody td:first-child a'))wordsOf(link.closest('td'),link,'host');}const hookWordsOk=hookWordMetrics.every(word=>word.fits);const hookScroll=n?.querySelector('[aria-label="Notifications"]'),hookScrollOk=!hookScroll||hookScroll.scrollWidth<=hookScroll.clientWidth+1;const said=[...(n?.querySelectorAll('details li')??[])].map(li=>li.textContent),counts={exit:said.filter(t=>/, exit [1-9]/.test(t)).length,timeout:said.filter(t=>/took too long and was stopped/.test(t)).length};return{canvas:s.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:s.fontFamily,css:[...document.styleSheets].some(t=>t.href?.endsWith('/static/console.css')&&t.cssRules.length>100),cardRadius:parseFloat(getComputedStyle(document.querySelector('main .wf-card')).borderRadius),width:document.scrollingElement.scrollWidth,csp:window.__connectionsCsp??[],forges:f?.innerText??'',notify:n?.innerText??'',endpoints:ep?.innerText??'',problems:text('#p-connection-problems'),links:[...document.querySelectorAll('a[href]')].map(a=>a.getAttribute('href')),unauthorized:unauthorized?.cells[1].textContent.trim()??null,receiverPort:port,receiverTimes:f?.querySelectorAll('time[datetime]').length??0,hookCounts:counts,hookAttention:[...(n?.querySelectorAll('.mk--fix')??[])].map(e=>e.parentElement.textContent.trim()),hookTimes:n?.querySelectorAll('time[datetime]').length??0,hookWordsOk,hookWordMetrics,hookScrollOk,hostSlots,fleetSlots,endpointWordsOk,endpointPortsOk,localScope:[...ep.querySelectorAll('ul[aria-label="local-model host slot counts"] li')].every(li=>/no fleet bound/.test(li.innerText))};})()`;
 
 export async function checkConnectionsBrowser({ chrome, slice, shots = null, sandbox = process.env.GITHUB_ACTIONS !== "true" } = {}) {
   assert.ok(CONNECTIONS_SLICES.includes(slice), "Choose the explicit implementation slice to verify");
   const work = mkdtempSync(join(tmpdir(), "pd-connections-browser-")), children = new Set();
   let fixture, browser, tab, stage = "startup", unauthorized = 2, scriptsDisabled = false;
-  const paints = [];
+  const paints = [], page = slice === "hooks" ? "/settings/notifications" : "/settings/connections";
   const additional = { agedPaints: 0, maxIdentityPaints: 0, unreadableIdentityPaints: 0, identityNegativeControl: false };
   try {
     mkdirSync(join(work, "chrome")); mkdirSync(join(work, "app"));
@@ -152,12 +153,12 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
         stage = `${slice} ${role} ${theme} ${width}`;
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-        await navigate("/settings/connections");
+        await navigate(page);
         const evidence = await check(width, theme); paints.push({ stage, ...evidence });
         if ([390, 800, 1440].includes(width)) {
           await capture(`${slice}-${role}-${theme}-${width}`);
-          if (width === 390 || width === 1440) await capture(`${slice}-section-${role}-${theme}-${width}`, slice === "receiver" ? "#p-forges" : slice === "hooks" ? "#p-notify" : "#p-endpoints");
-          if (slice === "baseline" && (width === 390 || width === 1440)) for (const [name, selector] of [["receiver", "#p-forges"], ["hooks", "#p-notify"], ["endpoints", "#p-endpoints"]]) await capture(`before-${name}-${role}-${theme}-${width}`, selector);
+          if (width === 390 || width === 1440) await capture(`${slice}-section-${role}-${theme}-${width}`, slice === "receiver" ? "#p-forges" : slice === "hooks" ? "#p-wse-notify" : "#p-endpoints");
+          if (slice === "baseline" && (width === 390 || width === 1440)) for (const [name, selector] of [["receiver", "#p-forges"], ["endpoints", "#p-endpoints"]]) await capture(`before-${name}-${role}-${theme}-${width}`, selector);
           if (slice === "receiver" || slice === "all") {
             const disclosure = '#p-forges .cn-receiver-detail>summary';
             await evaluate(`document.querySelector(${JSON.stringify(disclosure)}).focus()`); await press("Enter", "Enter", 13);
@@ -192,84 +193,74 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
       stage = `${slice} read-only operator ${theme} ${width}`;
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-      await navigate("/settings/connections"); paints.push({ stage, ...await check(width, theme) });
+      await navigate(page); paints.push({ stage, ...await check(width, theme) });
       assert.equal(await evaluate("document.querySelectorAll('form[data-action]').length"), 0);
       await capture(`${slice}-readonly-operator-${theme}-${width}`);
     }
     if (slice === "endpoints" || slice === "all") {
-      stage = "endpoint table keyboard scrolling";
-      // The window whose page has the room an 800 px one had before the sidebar (#1356): the table scrolls in its box
-      // there; narrower, the page takes its phone layout, the table's rows stacked.
+      stage = "endpoint table without scrolling";
+      // Beside the sections the card is narrower than its columns, so each row stacks and nothing waits past an edge (issue #1362).
       await tab.send("Emulation.setDeviceMetricsOverride", { width: ENDPOINT_WIDTH, height: 1000, deviceScaleFactor: 1, mobile: false });
-      await navigate("/settings/connections");
-      assert.equal(await evaluate("(()=>{const e=document.querySelector('.cn-endpoint-scroll');return e.scrollWidth>e.clientWidth;})()"), true);
-      await evaluate("document.querySelector('.cn-endpoint-scroll').focus()");
-      await press("ArrowRight", "ArrowRight", 39);
-      await until("document.querySelector('.cn-endpoint-scroll').scrollLeft>0");
+      await navigate(page);
+      assert.equal(await evaluate("[...document.querySelectorAll('.cn-endpoint-scroll,.cn-endpoint-scroll .tbl-wrap')].every(e=>e.scrollWidth<=e.clientWidth+1)"), true);
       stage = "endpoint port readability negative control";
       await evaluate("document.querySelector('link[href=\"/static/console.css\"]').sheet.insertRule('.cn-endpoint-port{display:inline-block!important;width:4px!important;white-space:normal!important;overflow-wrap:anywhere!important}',0)");
       assert.ok(connectionsEvidenceProblems(await evaluate(EVIDENCE), { slice, width: ENDPOINT_WIDTH, theme: "dark", receiverPort: fixture.receiverPort, unauthorized }).some(problem => problem.includes("ports are split")), "The actual DOM oracle must see a deliberately fragmented port");
       await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
     }
     stage = "native disclosure keyboard";
-    await navigate("/settings/connections");
-    const summary = slice === "receiver" ? '#p-forges details>summary' : '#p-env details>summary';
+    await navigate(page);
+    const summary = slice === "hooks" ? '#p-wse-notify details>summary' : '#p-forges details>summary';
     await evaluate(`document.querySelector(${JSON.stringify(summary)}).focus()`);
     await press("Enter", "Enter", 13);
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(summary)}).parentElement.open`), true);
     await press("Enter", "Enter", 13);
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(summary)}).parentElement.open`), false);
-    if (["hooks", "endpoints", "all"].includes(slice)) {
-      stage = "whole hook identity in a keyboard-scrollable table";
-      const savedHost = await evaluate("document.querySelector('#p-notify tbody td:first-child a').textContent");
-      await evaluate("document.querySelector('#p-notify tbody td:first-child a').textContent='h'.repeat(64)");
-      const hookLayout = await evaluate("({ words: (" + EVIDENCE + ").hookWordsOk, metrics: (" + EVIDENCE + ").hookWordMetrics, focusable: (" + EVIDENCE + ").hookScrollOk, overflow: document.querySelector('.cn-hook-scroll').scrollWidth>document.querySelector('.cn-hook-scroll').clientWidth })");
-      assert.equal(hookLayout.words, true, `A maximum-length identity stays whole within its cell: ${JSON.stringify(hookLayout.metrics)}`);
-      assert.equal(hookLayout.focusable, true);
-      assert.equal(hookLayout.overflow, true, "The long identity exercises real overflow rather than a synthetic flag");
-      await evaluate("document.querySelector('.cn-hook-scroll').focus()"); await press("ArrowRight", "ArrowRight", 39);
-      await until("document.querySelector('.cn-hook-scroll').scrollLeft>0");
-      await evaluate(`document.querySelector('#p-notify tbody td:first-child a').textContent=${JSON.stringify(savedHost)};document.querySelector('.cn-hook-scroll').scrollLeft=0`);
-      await until("document.querySelector('.cn-hook-scroll').scrollLeft===0");
+    if (slice === "hooks") {
+      stage = "whole machine name in the table of failure scripts";
+      await evaluate("document.querySelector('#p-wse-notify tbody td:first-child a').textContent='h'.repeat(64)");
+      const long = await evaluate("(()=>{const w=document.querySelector('#p-wse-notify [aria-label=\"Notifications\"]'),a=w.querySelector('tbody td:first-child a'),r=a.getBoundingClientRect(),b=w.getBoundingClientRect();return{fits:r.right<=b.right+1,text:a.textContent.length,scroll:w.scrollWidth<=w.clientWidth+1};})()");
+      assert.deepEqual(long, { fits: true, text: 64, scroll: true }, "a name of the greatest length stays whole inside its card");
+      await navigate(page);
     }
     stage = "keyboard host navigation";
-    const hostLink = slice === "receiver" ? '#p-forges a[href="/fleet/host?name=mini1"]' : slice === "hooks" ? '#p-notify a[href="/fleet/host?name=build3"]' : '#p-endpoints a[href="/fleet/host?name=mini1"]';
+    const hostLink = slice === "receiver" ? '#p-forges a[href="/fleet/host?name=mini1"]' : slice === "hooks" ? '#p-wse-notify a[href="/fleet/host?name=build3"]' : '#p-endpoints a[href="/fleet/host?name=mini1"]';
     if (slice !== "baseline") {
       await evaluate(`document.querySelector(${JSON.stringify(hostLink)}).focus()`); await press("Enter", "Enter", 13);
-      await until("location.pathname==='/fleet/host'"); await navigate("/settings/connections");
+      await until("location.pathname==='/fleet/host'"); await navigate(page);
     }
-    if (["hooks", "endpoints", "all"].includes(slice)) {
+    if (slice === "hooks") {
       stage = "keyboard run navigation";
-      await evaluate("document.querySelector('#p-notify a[href=\"/run?id=gh-timeout-775\"]').focus()"); await press("Enter", "Enter", 13);
-      await until("location.pathname==='/run'&&location.search==='?id=gh-timeout-775'"); await navigate("/settings/connections");
+      await evaluate("document.querySelector('#p-wse-notify details').open=true;document.querySelector('#p-wse-notify a[href=\"/run?id=gh-timeout-775\"]').focus()"); await press("Enter", "Enter", 13);
+      await until("location.pathname==='/run'&&location.search==='?id=gh-timeout-775'"); await navigate(page);
     }
     stage = "theme keyboard interaction";
     // The theme button is in the person menu (#1356): the keyboard opens the menu, then presses it.
     await evaluate("document.querySelector('details.wf-menu>summary').focus()"); await press("Enter", "Enter", 13);
     await until("document.querySelector('details.wf-menu').open");
     await evaluate("document.querySelector('[data-theme-toggle]').focus()"); await press("Enter", "Enter", 13);
-    await until("document.documentElement.dataset.theme==='light'"); await navigate("/settings/connections");
+    await until("document.documentElement.dataset.theme==='light'"); await navigate(page);
     await check(1440, "light");
     if (slice === "receiver" || slice === "all") {
       stage = "actual delivery and reload";
       await fixture.addRefusal(); unauthorized = 3;
-      await navigate("/settings/connections"); await check(1440, "light");
+      await navigate(page); await check(1440, "light");
     }
     stage = "no JavaScript facts and disclosure";
     scriptsDisabled = true;
     await tab.send("Emulation.setScriptExecutionDisabled", { value: true });
-    await navigate("/settings/connections"); await check(1440, "light");
+    await navigate(page); await check(1440, "light");
     assert.equal(await evaluate("document.querySelector('[data-theme-toggle]').hidden"), true);
     await evaluate(`document.querySelector(${JSON.stringify(summary)}).focus()`); await press("Enter", "Enter", 13);
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(summary)}).parentElement.open`), true);
     await capture(`${slice}-readonly-operator-no-script-light-1440`);
     await tab.send("Emulation.setScriptExecutionDisabled", { value: false });
     scriptsDisabled = false;
-    stage = "CSP negative control"; await navigate("/settings/connections");
+    stage = "CSP negative control"; await navigate(page);
     await evaluate("window.__inlineRan=false;const script=document.createElement('script');script.textContent='window.__inlineRan=true';document.head.appendChild(script)");
     await until("window.__connectionsCsp.some(value=>value.startsWith('script-src')&&value.endsWith(':inline'))");
     assert.equal(await evaluate("window.__inlineRan"), false);
-    stage = "shared styling negative control"; await navigate("/settings/connections");
+    stage = "shared styling negative control"; await navigate(page);
     await evaluate("document.querySelector('link[href=\"/static/console.css\"]').disabled=true");
     assert.ok(connectionsEvidenceProblems(await evaluate(EVIDENCE), { slice, width: 1440, theme: "light", receiverPort: fixture.receiverPort, unauthorized }).length > 0);
     if (!["all", "baseline"].includes(slice)) {
@@ -291,7 +282,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
         await fixture.publishHosts();
         await assertRetainedHosts();
       }
-      await navigate("/settings/connections"); await check(1440, "light", true);
+      await navigate(page); await check(1440, "light", true);
       await capture(`${slice}-not-reported-light-1440`);
     }
     if (slice === "receiver" || slice === "all") {
@@ -305,7 +296,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
       for (const [role, theme, width] of [["viewer", "light", 390], ["operator", "dark", 1440]]) {
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-        await login(role); await navigate("/settings/connections");
+        await login(role); await navigate(page);
         const table = 'table[aria-label="mini1 gitlab delivery outcomes"]';
         await evaluate(`document.querySelector(${JSON.stringify(table)}).closest('details').querySelector('summary').focus()`);
         await press("Enter", "Enter", 13);
@@ -357,7 +348,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
           stage = `maximum receiver ${role} ${theme} ${width}`;
           await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
           await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-          await navigate("/settings/connections");
+          await navigate(page);
           maxPaints.push(await inspectIdentity(role, theme, width));
           if ([320, 390, 800, 1440].includes(width)) await capture(`receiver-max-name-${role}-${theme}-${width}`, "#p-forges");
         }
@@ -365,7 +356,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
       stage = "receiver identity wrapping negative control";
       await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 1000, deviceScaleFactor: 1, mobile: true });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
-      await login("operator"); await navigate("/settings/connections");
+      await login("operator"); await navigate(page);
       const beforeNegative = await inspectIdentity("operator", "light", 390);
       const rule = await evaluate("(()=>{const sheet=document.querySelector('link[href=\"/static/console.css\"]').sheet,index=[...sheet.cssRules].findIndex(rule=>rule.selectorText==='.cn-receivers a');if(index<0)throw Error('receiver identity rule absent');const text=sheet.cssRules[index].cssText;sheet.deleteRule(index);return{index,text};})()");
       await evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
@@ -384,7 +375,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
         stage = `unreadable maximum receiver ${role} ${theme} ${width}`;
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: true });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-        await login(role); await navigate("/settings/connections");
+        await login(role); await navigate(page);
         assert.match(await evaluate("document.querySelector('.cn-receivers').innerText"), /receiver observation unreadable/);
         unreadablePaints.push(await inspectIdentity(role, theme, width));
         await capture(`receiver-max-name-unreadable-${role}-${theme}-${width}`, "#p-forges");

@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "2b5bd838a2d118eaa2e241c0a350fe2a2d1ab0924a0613a1b3f8942d42effe15";
+export const PULSE_CSS_SHA256 = "966501d337402538ab475498358f6571c92c7b92f83e6a4c92f0fcf0cc9ffad4";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2450,6 +2450,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 /* A settings table in a card too narrow for its columns: each row under itself, its button beside it (#1362). */
 .wt-wrap--st { container-type: inline-size; }
 .wt-wrap--st .code { white-space: normal; overflow-wrap: anywhere; }
+.wt-wrap--st td:first-child { min-width: 96px; overflow-wrap: anywhere; }  /* a machine may be named at length */
 @container (max-width: 430px) {
   .wt-wrap--st thead { display: none; }
   .wt-wrap--st :is(.wt, tbody) { display: block; }

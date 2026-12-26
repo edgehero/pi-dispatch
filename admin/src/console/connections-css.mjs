@@ -77,8 +77,6 @@ export const CONNECTIONS_CSS = `
 .cn-slot-free{fill:none;stroke:var(--line-strong);stroke-width:1.2}
 .cn-endpoint-hosts{list-style:none;padding:0;margin:4px 0 0;display:grid;gap:8px}
 .cn-endpoint-hosts small{display:block;color:var(--ink-muted);font-size:11px}
-.cn-hook-scroll{overflow-x:auto}
-.cn-hook-scroll>.tbl-wrap{overflow:visible}
 .cn-list{padding-left:18px;display:grid;gap:12px}
 @media(min-width:761px){[data-page="connections"] #p-forges .cn-forge-config .tbl{min-width:780px}}
 @media(max-width:760px){[data-page="connections"] #p-forges .cn-forge-config .tbl--stack tr{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}

@@ -2434,6 +2434,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 /* A settings table in a card too narrow for its columns: each row under itself, its button beside it (#1362). */
 .wt-wrap--st { container-type: inline-size; }
 .wt-wrap--st .code { white-space: normal; overflow-wrap: anywhere; }
+.wt-wrap--st td:first-child { min-width: 96px; overflow-wrap: anywhere; }  /* a machine may be named at length */
 @container (max-width: 430px) {
   .wt-wrap--st thead { display: none; }
   .wt-wrap--st :is(.wt, tbody) { display: block; }

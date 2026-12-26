@@ -36,7 +36,7 @@ export async function checkTimelineBrowser({ chrome, shots=null, count=10000, pr
       const clip=await evaluate("(()=>{const r=document.querySelector('#p-wrt-chart').getBoundingClientRect();return{x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:1};})()");
       const got=await tab.send("Page.captureScreenshot",{format:"png",captureBeyondViewport:true,clip});writeFileSync(join(shots,name+".png"),Buffer.from(got.data,"base64"));
     };
-    await go("/login");await evaluate(`document.querySelector('#token').value=${JSON.stringify(TIMELINE_BROWSER_TOKENS.viewer)}`);await click("#login-form button");await until("location.pathname==='/'");await go("/timeline");await ready();
+    await go("/login");await evaluate(`document.querySelector('#login-form').closest('details').open=true;document.querySelector('#token').value=${JSON.stringify(TIMELINE_BROWSER_TOKENS.viewer)}`);await click("#login-form button");await until("location.pathname==='/'");await go("/timeline");await ready();
     if(benchmark){
       const initialMs=await evaluate("performance.now()"),samples=[];
       await evaluate("window.frameGaps=[];window.lastFrame=performance.now();window.sampleFrames=true;requestAnimationFrame(function sample(t){if(!sampleFrames)return;frameGaps.push(t-lastFrame);lastFrame=t;requestAnimationFrame(sample)});");
