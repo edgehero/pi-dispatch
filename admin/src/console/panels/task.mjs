@@ -585,7 +585,7 @@ export function taskParts(view) {
  * The six steps of an answer, and who moves each on. A row whose words speak to the person who answers ends with the same
  * three for a viewer, who answers nothing: what it is called, what happens and who moves it on. These are a question's whose
  * run kept its conversation; `JOURNEY_OTHERS` are the rows that go another way for an approval, for a question asked
- * without a conversation, and for a set of questions in either mode (issue #1566).
+ * without a conversation, for a set of questions in either mode (issue #1566), and for a task on a folder (issue #1474).
  */
 export const ANSWER_JOURNEY = Object.freeze([
   ["parked", "pi asks", "Its run ends, and holds no slot while it waits.", "pi-dispatch"],
@@ -619,6 +619,12 @@ export const JOURNEY_OTHERS = Object.freeze({
     1: ["fleet", "Others look first", "A project's council votes on each question with named choices, and settles all of them or none. No rule drafts an answer.", "pi-dispatch"],
     3: ["comment", "You answer", "Each question with a choice or your own words, all in one go, or a question back.", "You preview it", "A person answers", "Each question with a choice or their own words, all in one go, or a question back.", "An operator previews it"],
   }),
+  // Issue #1474: a question of a task on a folder is a person's alone, is posted nowhere, and its next run works on a new copy.
+  folder: Object.freeze({
+    1: ["fleet", "No one looks first", "No council votes on it and no rule drafts an answer: a task on a folder asks a person.", "pi-dispatch"],
+    4: ["done", "It is sent", "Your Confirm writes the answer down. It is posted nowhere: the machine that has the folder takes it.", "You confirm it", "It is sent", "Their Confirm writes the answer down. It is posted nowhere: the machine that has the folder takes it.", "An operator confirms it"],
+    5: ["running", "A new run starts", "On a new copy of the folder, with the question and your answer, from where you said it starts.", "pi-dispatch", "A new run starts", "On a new copy of the folder, with the question and the answer, from where they said it starts.", "pi-dispatch"],
+  }),
 });
 
 /** A change to a protected file goes its own way (issue #1571, the card's `p-wac-how`): nobody looks before a person, and its commit and that one's checks come before pi. */
@@ -643,6 +649,7 @@ export function taskJourney(view) {
   // Issue #1566: a set of questions goes one way in either mode: a council may look at it, and no rule drafts for it.
   const set = p.request?.questions !== undefined ? JOURNEY_OTHERS.set : {};
   const paused = waitsPaused(p, view) ? JOURNEY_OTHERS.paused : {};
-  const rows = isProtectedChange(p) ? CHANGE_JOURNEY : ANSWER_JOURNEY.map((row, i) => paused[i] ?? set[i] ?? others[i] ?? row);
+  const folder = p.kind === "local" ? JOURNEY_OTHERS.folder : {};
+  const rows = isProtectedChange(p) ? CHANGE_JOURNEY : ANSWER_JOURNEY.map((row, i) => paused[i] ?? folder[i] ?? set[i] ?? others[i] ?? row);
   return wfCard(isProtectedChange(p) ? TASK_PAGE_WORDS.changeTitle : TASK_PAGE_WORDS.journeyTitle, TASK_PAGE_WORDS.journeySub, html`<ol class="chs chs--plain">${rows.map(([glyph, ...own]) => [glyph, ...(operatorOf(view) || own.length === 3 ? own : own.slice(3))]).map(([glyph, title, text, who]) => html`<li class="ch">${ui.icon(glyph, { size: "sm" })}<b>${title}</b><small>${text}</small><span>${who}</span></li>`)}</ol>`);
 }
