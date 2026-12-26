@@ -1222,9 +1222,14 @@ function goldenForms() {
       // while it is picked (`data-with`), which are the only ones `bodyOf` reads.
       const rows = [...m[2].matchAll(/<input type="radio"[^>]* value="([^"]+)" data-key="([^"]+)" data-posts="[^"]+" data-action-is="([^"]+)"/g)];
       if (rows.length > 0) {
-        const boxes = [...m[2].matchAll(/<div class="field field-row" data-with="([^"]+)">((?:<div>[^]*?<\/div>)+)<\/div>/g)];
-        const shared = [...m[2].matchAll(/<input type="hidden" name="([^"]+)"/g)].map((n) => n[1]);
-        for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [...shared, key, ...boxes.filter((b) => b[1] === value).flatMap((b) => [...b[2].matchAll(/\sname="([^"]+)"/g)].map((n) => n[1]))] });
+        // Each box with the row its part belongs to, the nearest one round it (`data-with`), or null where it stands in none.
+        const boxes = [], parts = [];
+        for (const [tag, close, kind] of m[2].matchAll(/<(\/?)(div|details|fieldset|input|select|textarea)\b[^>]*>/g)) {
+          if (["div", "details", "fieldset"].includes(kind)) { if (close) parts.pop(); else parts.push(/ data-with="([^"]+)"/.exec(tag)?.[1] ?? parts.at(-1) ?? null); continue; }
+          const name = close || / type="radio"/.test(tag) ? undefined : /\sname="([^"]+)"/.exec(tag)?.[1];
+          if (name !== undefined) boxes.push([name, parts.at(-1) ?? null]);
+        }
+        for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [key, ...boxes.filter(([, of]) => of === null || of === value).map(([name]) => name)] });
         continue;
       }
       forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starter-upgrade|review|probe|limit|window)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,

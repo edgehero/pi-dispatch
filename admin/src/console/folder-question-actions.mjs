@@ -18,7 +18,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const CLASHES = 6;
 
 /** What is said of taking one back. */
-export const FOLDER_ANSWER_UNDO = "No undo: pi goes on with it. Cancelling its run on its task ends the question too: nobody is asked again.";
+export const FOLDER_ANSWER_UNDO = "pi goes on with it. Cancelling its run on its task ends the question too: nobody is asked again.";
 
 /** The folder's fields of an answer, off a posted body. */
 export const folderOf = (body, ctx) => ({ tasks: ctx.a.folderTasks, fromFolder: body.fromFolder === true, uncommitted: body.uncommitted === true });

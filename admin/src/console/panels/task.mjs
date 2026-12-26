@@ -21,7 +21,7 @@ import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { FOUND_MAKING_MS } from "@edgehero/pi-dispatch/finish-line";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
-import { folderAsk, folderWords } from "./folder-task.mjs";
+import { folderAsk, folderSoFar, folderWords } from "./folder-task.mjs";
 import { WORK_NEWER } from "../../work-view.mjs";
 import { html, linesOf } from "../html.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -331,7 +331,9 @@ function askCard(view) {
     if (asked.length > 0) parts.push(...wholeWithin(needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s)).filter((it) => it.kind === "resident-question" && asked.includes(residentQuestionIdOf(it.request)))).map((it) => needItemHtml({ ...onItsTask(it), title: null }, { size: "full", now: view.now, viewer: !operator, solid: false })));
     // Issue #1470: a task whose only open request is a To do held until a day needs nobody: it is in line.
     const held = requests.some((p) => todoHeld(p.question, view.now) !== null);
-    return wfCard(askingNow(view).length > 0 ? TASK_PAGE_WORDS.needs : held ? HOME_LANES.line.name : requests.every((p) => isTodo(p.question)) ? TASK_PAGE_WORDS.reported : TASK_PAGE_WORDS.answered, parts.length === 1 ? null : asked.length ? plural(parts.length, "request") : `${plural(requests.length, "request")}, the oldest first`, parts);
+    const soFar = localShort(item) === null ? null : folderSoFar(view);
+    const ask = wfCard(askingNow(view).length > 0 ? TASK_PAGE_WORDS.needs : held ? HOME_LANES.line.name : requests.every((p) => isTodo(p.question)) ? TASK_PAGE_WORDS.reported : TASK_PAGE_WORDS.answered, parts.length === 1 ? null : asked.length ? plural(parts.length, "request") : `${plural(requests.length, "request")}, the oldest first`, parts);
+    return soFar === null ? ask : html`<div class="wf-stack">${ask}${wfCard(soFar.title, soFar.sub, soFar.body)}</div>`;
   }
   // Issue #1358: a task pi-dispatch keeps itself says where it stands from its own record, and what a person does with its change.
   const own = localShort(item) === null || card === null && view.data?.folderTask?.task == null ? null : folderAsk(view, card);

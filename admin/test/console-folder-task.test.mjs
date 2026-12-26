@@ -75,6 +75,24 @@ test("no page of one is drawn with a form open, so an untouched tab goes on bein
   assert.match(await drawFolderTask(tried, { query: "change=1" }), /id="p-wt-ask"[^]*folder-task-apply[^]*id="p-wt-change"/);
 });
 
+test("a task that asks draws the question first and what pi did so far below it, says where a new run starts, and names the photo a To do asks for; a viewer reads that something is asked", async () => {
+  const page = async (name) => main(await FOLDER_TASK_DRAW[`task-folder-${name}`]());
+  const asks = await page("asks.operator");
+  assert.match(asks, /Needs you \? ops ops-15 Decide[^]*Which battery does the UPS take\?[^]*Where a new run starts from what pi changed so far Start from the folder as it is[^]*What pi did so far 1 file changed\. Your folder is as you left it\. You can apply it once the question is answered or withdrawn\.[^]*See the change Drop it/);
+  assert.doesNotMatch(asks, /Apply to the folder|Run it again|comment/);
+  const lost = await page("asks-lost.operator");
+  assert.match(lost, /Where a new run starts from the folder as it is Copy the folder[^]*on a new copy of the folder\.[^]*What it changed could not be kept on mini1, so no run goes on from it\. Drop it/);
+  assert.doesNotMatch(lost, /from what pi changed so far/);
+  const todo = await FOLDER_TASK_DRAW["task-folder-todo.operator"]();
+  assert.match(main(todo), /the label on the new batteries/i);
+  assert.match(todo, /<input[^>]*type="file"[^>]*accept="image\/\*"/);
+  assert.doesNotMatch(await FOLDER_TASK_DRAW["task-folder-todo-read-only.operator"](), /type="file"/);
+  assert.match(await page("todo-ordered.operator"), /Ordered/);
+  const viewer = await page("asks.viewer");
+  assert.match(viewer, /ops-15 Decide/);
+  assert.doesNotMatch(viewer, /Which battery|12 V|What pi did so far|machines\/mini1|What pi changed/);
+});
+
 test("what a machine was asked for is no green banner over what came of it; a change made here is", () => {
   const tone = (kind) => /banner[^"]*tone-([a-z]+)/.exec(String(doneBannerHtml({ kind, summary: "x", by: "ops", auditSeq: 1, count: 1, done: 1 })))[1];
   assert.deepEqual([tone("folder-task-apply"), tone("folder-task-put-back"), tone("folder-task-drop")], [tone("folder-task-apply"), tone("folder-task-apply"), tone("limit-edit")]);

@@ -394,7 +394,7 @@ export function runQuestion(view) {
   // operator's view only, as the question's copy is. A viewer reads the cue's words above and nothing of the choices.
   const choices = view.role === "operator" && Array.isArray(q?.choices) && q.choices.length > 0 ? html`<p class="wf-hint">The choices it offered</p><ul class="ny__list">${q.choices.map((c) => html`<li><span class="code">${c.key}</span> ${c.label}${q.answer?.choice === c.key ? html`, <b>chosen</b>` : null}</li>`)}</ul>` : null;
   // Issue #1470: what was asked and what a person reported of it, an operator's: the reference and the note are in no other place.
-  const told = view.role === "operator" && todo && q?.todoWords ? todoReportedHtml(q.todoWords, view.now) : null;
+  const told = view.role === "operator" && todo && q?.todoWords ? todoReportedHtml(q.todoWords, view.now, typeof q.id === "string" ? q : null) : null;
   // Answered and not yet claimed: Withdraw stops the new run its answer queued, as a cancel of that run does (issue #1436).
   // One whose new run's job is gone (issue #1357) is withdrawn too: nothing else ends it. Where the planner takes it, alone.
   const stop = inLine === null && state !== "open" && canAct(view) && q !== null && typeof q.id === "string" && Number.isSafeInteger(q.generation) && questionWithdrawRefusalOf(q, asked.generation ?? q.generation, q.lost === true) === null ? html`${note(state === "lost" ? (todo ? TODO_LOST_STOP : QUESTION_LOST_STOP) : todo ? TODO_REPORTED_STOP : QUESTION_ANSWERED_STOP)}${formHtml(ui.questionWithdrawForm({ questionId: q.id, generation: q.generation, ...(todo ? { label: "Withdraw the To do" } : {}) }))}` : null;

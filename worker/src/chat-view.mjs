@@ -701,10 +701,11 @@ export function todoLines(todo) {
 		...(todo.outsideCost ? [`Costs outside: about ${todo.outsideCost.amount} ${todo.outsideCost.currency}${todo.outsideCost.note ? ` ${todo.outsideCost.note}` : ""}, pi's estimate. pi never buys or books; pi-dispatch pays none of it and counts none of it.`] : []),
 		...(typeof todo.for === "string" ? [`For ${todo.for}`] : []),
 		...(wanted.length > 0 ? [`pi wants back: ${wanted.join(", ")}`] : []),
+		...(todo.report?.photo ? ["A photo is added in the console, on the task's page. Here it is reported without one."] : []),
 		...(typeof todo.effects?.done === "string" ? [`Once it is done: ${todo.effects.done}`] : []),
 		...(typeof todo.effects?.cannot === "string" ? [`If it cannot be done: ${todo.effects.cannot}`] : []),
 		...(hold ? [`${hold.kind === "ordered" ? "Ordered" : "Put off"} by ${hold.by} until ${todoDayOf(hold.until)}${hold.moved ? `, a day ${hold.moved.by} moved it to` : ""}${!hold.note ? "" : hold.noteBy ? `. Note by ${hold.noteBy}: ${hold.note}` : `: ${hold.note}`}`] : []),
-		...(back ? ["", `${back.by} reported it ${back.outcome === "done" ? "done" : "as something that cannot be done"}${back.reference ? `, reference ${back.reference}` : ""}${back.date ? `, date ${back.date}` : ""}${back.note ? `: ${back.note}` : ""}`, `Its run did not start (${back.reason}), so it asks again. Once that is settled, /again sends that report once more.`] : []),
+		...(back ? ["", `${back.by} reported it ${back.outcome === "done" ? "done" : "as something that cannot be done"}${back.reference ? `, reference ${back.reference}` : ""}${back.date ? `, date ${back.date}` : ""}${back.photo ? ", with a photo" : ""}${back.note ? `: ${back.note}` : ""}`, `Its run did not start (${back.reason}), so it asks again. Once that is settled, /again sends that report once more.`] : []),
 	].join("\n");
 }
 

@@ -16,9 +16,11 @@ export const FOLDER_ASK_WORDS = Object.freeze({
   uncommitted: "Copy the folder's uncommitted work in too",
   startDoes: "A new run works on a new copy of the folder's last commit. The folder itself is not changed.",
   startWaits: "Only where the sandbox that waits closes first: until then pi goes on in it, as it stands.",
+  startFolder: "from the folder as it is",
   fresh: "Opens a preview first. One more run goes on with your answer, with what pi changed so far.",
-  freshYes: "One more run goes on with your yes, with what pi changed so far.",
-  freshNo: "One more run goes on with your no, with what pi changed so far.",
+  freshFolder: "Opens a preview first. One more run goes on with your answer, on a new copy of the folder.",
+  freshYes: "One more run goes on with your yes.",
+  freshNo: "One more run goes on with your no.",
   own: "Your answer, for pi alone: it is posted nowhere",
   settles: "It is posted nowhere: report it here.",
   goes: "goes to pi and to operators, and is posted nowhere",
@@ -26,8 +28,12 @@ export const FOLDER_ASK_WORDS = Object.freeze({
   againSays: "Your answer is kept. Send it again as it was, or give another below.",
 });
 
+/** Whether this page knows that the run that asked left no change to go on from: its task was read, its run is over and nothing of it is kept. */
+export const nothingSoFar = (view) => { const task = view.data?.folderTask?.task ?? null; return task !== null && task.change === null && task.run.state === "ended"; };
+
 /** The two ticks, folded: `task` where its page read it (`folderTask`), whose own choice about uncommitted work stands. `waits` whether the sandbox that asked still does. */
 export function startFold(view, waits) {
   const uncommitted = view.data?.folderTask?.task?.uncommitted === true;
-  return html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${FOLDER_ASK_WORDS.start}</b><span>${FOLDER_ASK_WORDS.startNow}${uncommitted ? ", with your uncommitted work" : null}</span></summary><div class="wf-fold__b wf-stack"><label class="wf-check"><input type="checkbox" name="fromFolder"> ${FOLDER_ASK_WORDS.fromFolder}</label><label class="wf-check"><input type="checkbox" name="uncommitted"${uncommitted ? html` checked` : null}> ${FOLDER_ASK_WORDS.uncommitted}</label><p class="wf-hint">${waits ? `${FOLDER_ASK_WORDS.startWaits} ` : null}${FOLDER_ASK_WORDS.startDoes}</p></div></details>`;
+  const none = nothingSoFar(view);
+  return html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${FOLDER_ASK_WORDS.start}</b><span>${none ? FOLDER_ASK_WORDS.startFolder : FOLDER_ASK_WORDS.startNow}${uncommitted ? ", with your uncommitted work" : null}</span></summary><div class="wf-fold__b wf-stack">${none ? null : html`<label class="wf-check"><input type="checkbox" name="fromFolder"> ${FOLDER_ASK_WORDS.fromFolder}</label>`}<label class="wf-check"><input type="checkbox" name="uncommitted"${uncommitted ? html` checked` : null}> ${FOLDER_ASK_WORDS.uncommitted}</label><p class="wf-hint">${waits ? `${FOLDER_ASK_WORDS.startWaits} ` : null}${FOLDER_ASK_WORDS.startDoes}</p></div></details>`;
 }

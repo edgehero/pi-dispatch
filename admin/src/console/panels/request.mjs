@@ -33,7 +33,7 @@ import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
 import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
 import { comesFirst, runPauseOf, waitsPaused } from "../pause-part.mjs";
 import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
-import { FOLDER_ASK_WORDS, inFolder, startFold } from "../folder-question-part.mjs";
+import { FOLDER_ASK_WORDS, inFolder, nothingSoFar, startFold } from "../folder-question-part.mjs";
 import { html, linesOf } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEED_WHY, approvalEndForm, askerWord, byAgent, endWords, endsOf, foldHtml, heldHostsText, needItemHtml, requestDetailsOf } from "../needs-you.mjs";
@@ -256,7 +256,7 @@ function freshForm(p, item, view, id, drew) {
   const waits = waitsPaused(p, view);
   const folder = inFolder(p);
   const start = folder ? startFold(view, waits) : null;
-  const base = { action: "question-answer", id, hidden, after: waits ? REQUEST_WORDS.waits : folder ? FOLDER_ASK_WORDS.fresh : REQUEST_WORDS.fresh };
+  const base = { action: "question-answer", id, hidden, after: waits ? REQUEST_WORDS.waits : folder ? (nothingSoFar(view) ? FOLDER_ASK_WORDS.freshFolder : FOLDER_ASK_WORDS.fresh) : REQUEST_WORDS.fresh };
   const extra = start === null ? keepOne(p) : html`${keepOne(p)}${start}`;
   if (q.options === "choice") {
     const rows = optionsOf(p, item, view, null);

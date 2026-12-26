@@ -1548,7 +1548,7 @@ function validateAwaitInputFlag(run, at, path) {
 		throw configError(`${at}: run.awaitInput must be true or false when present: ${path}`);
 	}
 	if (run.awaitInput === true && run.resume !== true) {
-		if (run.kind === "local") throw configError(`${at}: run.awaitInput needs an issue or pull request to ask its question on, and a local run (a cron trigger or a local event) has none: ${path}`);
+		if (run.kind === "local") throw configError(`${at}: run.awaitInput needs a task to ask its question on: an issue, a pull request, or a task a person adds on a folder. A run that a schedule or a local event starts on a folder has none. Take it out here, and where pi should ask, add a task on that folder in the console's New task instead: ${path}`);
 		if (run.command !== undefined) throw configError(`${at}: run.awaitInput without run.resume cannot be combined with run.command: a command job runs an extension handler, not the agent, so there is nothing to ask the question and no flow for the answer to start again: ${path}`);
 		if (run.replicas !== undefined) throw configError(`${at}: run.awaitInput without run.resume cannot be combined with run.replicas: every replica would ask the same question on the same item, and one answer would start one new job of a set meant to run several: ${path}`);
 	}

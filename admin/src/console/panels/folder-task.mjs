@@ -10,7 +10,7 @@
  * WHAT A ROLE SEES. An operator alone sees a title, pi's words, the folder's name and the names of files. A viewer's and an agent's page have
  * the task's number, its project, where it stands and since when, and nothing else of it.
  */
-import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, folderRunEnd } from "@edgehero/pi-dispatch/folder-tasks";
+import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, folderRunEnd, folderTaskAsks } from "@edgehero/pi-dispatch/folder-tasks";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { AS_COMMITTED, BLOCKED_WORDS, MISFIT_WORDS, WORK_LEFT_WORDS, changeUnseen, folderLookRefusal, folderTaskState, keptPlace, keptUntil, leftWhat, misfitWay, sizeSaid, workLeft } from "../../folder-task-view.mjs";
@@ -290,6 +290,27 @@ export function folderAsk(view, card) {
   return {
     title: FOLDER_END_WORDS[end], sub: null,
     body: html`${piSays(t.said)}${why === null ? t.said === undefined ? html`<p class="wf-sys__l">It ended without a change and without a word. Say more, and run it again.</p>` : null : html`<p class="wf-say">${ui.withCode(why)}</p>`}${leftHtml(t)}${copiesHtml(t)}${act ? againForm(t) : null}${drop}`,
+  };
+}
+
+/**
+ * What pi changed so far on a task it asks something on (issue #1474), below the question, for the operator who answers it: whether there is
+ * anything to go on from, a look at it, and Drop, the one thing besides an answer that a person may do. Null where the task does not wait on a
+ * question, or was not read.
+ */
+export function folderSoFar(view) {
+  const t = operatorOf(view) ? view.data?.folderTask?.task ?? null : null;
+  if (t === null || folderTaskAsks(t) === null) return null;
+  const c = t.change;
+  const open = view.query?.change === true;
+  const said = t.run.state !== "ended" ? "Its sandbox waits with what it did. That is shown here once the sandbox closes."
+    : t.run.unkept ? `What it changed could not be kept on ${t.host ?? "its machine"}, so no run goes on from it.${c === null ? "" : " What an earlier run changed is still here."}`
+    : c === null ? "It changed nothing yet." : null;
+  const see = c === null ? null : html`<a class="btn btn--sm" href="${hrefTo(view, "task", { item: t.item, change: open ? null : "1" })}${open ? "" : "#p-wt-change"}">${ui.icon("eye", { size: "sm" })}${open ? FOLDER_TASK_WORDS.hide : FOLDER_TASK_WORDS.see}</a>`;
+  const drop = canAct(view) ? actForm("folder-task-drop", t, FOLDER_TASK_WORDS.drop, { kind: ["sm", "ghost"] }) : null;
+  return {
+    title: "What pi did so far", sub: null,
+    body: html`${said === null ? null : html`<p class="wf-say">${said}</p>`}${c === null ? null : html`<p class="wf-say"><b>${plural(c.files, "file")} changed.</b> ${FOLDER_TASK_WORDS.asLeft} You can apply it once the question is answered or withdrawn.</p>`}${piSays(t.said)}${see === null && drop === null ? null : html`<div class="tk__acts" data-slot-here>${see}${drop}</div>`}`,
   };
 }
 

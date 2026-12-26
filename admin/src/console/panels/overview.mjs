@@ -57,6 +57,7 @@ import { askedAgainAt, waitingSinceOf, workItemOfRun } from "../../work-view.mjs
 import { forgeLinkOf, OPEN_QUESTIONS_MAX, OPEN_RESIDENT_QUESTIONS_MAX } from "../../read-model.mjs";
 import { residentsNeedingAPerson } from "../../residents-view.mjs";
 import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
+import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { FORGE_LABELS, docsHref, outcomeKey, recordReason, shortRef, wholeRef } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -1013,8 +1014,8 @@ export function needsItemsOf(need, view, projects) {
       // Issue #1357: what its own page draws the answer from (`panels/request.mjs`), an operator's who may answer alone.
       asked: full ? { text: said, choices, labelOf, suggested: marked, advised: advised !== null, why: rec?.why ?? null, change: typeof rec?.change === "string" ? rec.change : null } : { text: null, choices: [], labelOf: null, suggested: null, why: null, change: null },
       jobId: typeof p.jobId === "string" ? p.jobId : null,
-      ref: resident ? (asksOn !== null ? shortRef(asksOn.item) : p.resident) : target === null ? String(p.jobId ?? "-") : target.replace(/^[^/#]+\/(?=[^/#]+#)/, ""),
-      refTitle: resident ? (asksOn !== null ? asksOn.item.replace(/^[a-z]+:/, "") : null) : target,
+      ref: resident ? (asksOn !== null ? shortRef(asksOn.item) : p.resident) : target === null ? String(p.jobId ?? "-") : p.kind === "local" ? shortRef(target) : target.replace(/^[^/#]+\/(?=[^/#]+#)/, ""),
+      refTitle: resident ? (asksOn !== null ? asksOn.item.replace(/^[a-z]+:/, "") : null) : p.kind === "local" ? null : target,
       // Its reference leads to its task (issue #1357), whose head opens it on its forge; with no task, to the forge itself.
       refHref: resident ? (asksOn !== null ? hrefTo(view, "task", { item: asksOn.item }) : hrefTo(view, "resident", { name: p.resident }, "fleet")) : target === null ? null : workItemOfRun(p) === null ? forgeLinkOf(p, view?.env ?? {}) : askHref(view, p),
       refOut: !resident && workItemOfRun(p) === null,
@@ -1047,7 +1048,7 @@ export function needsItemsOf(need, view, projects) {
     // A scheduler's run is named by its trigger and its run time, the raw id in its title (`jobIdHtml`'s words, as text).
     const run = ui.schedulerRunOf(id);
     const named = run !== null && run.at !== null ? `${run.scheduler}, ${utcText(run.at)} run` : null;
-    items.push({ kind: "failed", say: `Failed: it stopped${attempts.replace(/^,/, "")}`, rowHref: href, act: retry ? ui.actForm({ action: "retry-failed", hidden: [["jobId", id], ["queue", j.queue]], label: "Retry", kind: ["sm"], icon: "rerun" }) : href === null ? null : ui.btn({ href, kind: ["sm"], icon: "chev-r", label: open }), jobId: id, project: projects.get(id) ?? null, at: Number.isFinite(j.endedAt) && j.endedAt > 0 ? j.endedAt : null, ref: named ?? id, refTitle: named === null ? null : id, title: typeof j.target === "string" ? j.target : "A failed job", lead: `Failed: ${id} stopped${attempts}.`, why: NEED_WHY.failed, todo: html`<b>Retry</b> it, or remove it from its queue on Fleet`, acts, after: retry ? "Retry opens a preview first, which says what it holds until it settles." : null });
+    items.push({ kind: "failed", say: `Failed: it stopped${attempts.replace(/^,/, "")}`, rowHref: href, act: retry ? ui.actForm({ action: "retry-failed", hidden: [["jobId", id], ["queue", j.queue]], label: "Retry", kind: ["sm"], icon: "rerun" }) : href === null ? null : ui.btn({ href, kind: ["sm"], icon: "chev-r", label: open }), jobId: id, project: projects.get(id) ?? null, at: Number.isFinite(j.endedAt) && j.endedAt > 0 ? j.endedAt : null, ref: named ?? id, refTitle: named === null ? null : id, title: typeof j.target === "string" ? (localShort(j.target) ?? j.target) : "A failed job", lead: `Failed: ${id} stopped${attempts}.`, why: NEED_WHY.failed, todo: html`<b>Retry</b> it, or remove it from its queue on Fleet`, acts, after: retry ? "Retry opens a preview first, which says what it holds until it settles." : null });
   }
   for (const h of need.failingHosts) {
     // What its doctor found first, in the doctor's own words, and its fix where the check gives one.

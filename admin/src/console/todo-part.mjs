@@ -202,10 +202,10 @@ export function todoReportFacts(report, asks = {}, question = null) {
 }
 
 /** What a person reported of a settled To do, for an operator: the reference, the date and the note beside the ticks it had. */
-export function todoReportedHtml(todo, now) {
+export function todoReportedHtml(todo, now, question = null) {
   const r = todo.reported ?? null;
   const steps = Array.isArray(todo.steps) && todo.steps.length > 0 ? html`<ul class="plain">${todo.steps.map((step) => html`<li>${step.text}${step.done ? html`, <b>ticked</b> by ${step.by}` : null}</li>`)}</ul>` : null;
-  const said = r === null ? null : html`<p class="card__sub">${r.outcome === "done" ? "Reported done" : "Reported as something that cannot be done"} by ${r.by}, ${timeHtml(r.at, now)}${r.reference ? html`, reference ${r.reference}` : null}${r.date ? html`, date ${dayOf(r.date)}` : null}${r.photo ? ", with a photo" : null} (an operator's view only).</p>${r.note ? html`<blockquote class="qcard__body"><p>${r.note}</p></blockquote>` : null}`;
+  const said = r === null ? null : html`<p class="card__sub">${r.outcome === "done" ? "Reported done" : "Reported as something that cannot be done"} by ${r.by}, ${timeHtml(r.at, now)}${r.reference ? html`, reference ${r.reference}` : null}${r.date ? html`, date ${dayOf(r.date)}` : null}${!r.photo ? null : question === null ? ", with a photo" : html`, <a class="link" href="${photoHref(question, r.photo)}" target="_blank" rel="noopener">with a photo</a>`} (an operator's view only).</p>${r.note ? html`<blockquote class="qcard__body"><p>${r.note}</p></blockquote>` : null}`;
   return html`${steps}${said}`;
 }
 

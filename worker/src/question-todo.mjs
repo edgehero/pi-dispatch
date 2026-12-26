@@ -214,7 +214,7 @@ export function parseTodoInput(text, { id, generation, last = null }) {
 	if (name === "again") {
 		if (words !== "") return { refusal: "/again takes nothing: it sends the last report as it was." };
 		if (last === null || !TODO_OUTCOMES.includes(last.outcome)) return { refusal: "There is no report to send again: /done or /cannot reports it." };
-		return { action: "todo-report", body: { ...at, ...Object.fromEntries(["outcome", "reference", "date", "note"].filter((key) => last[key] !== undefined).map((key) => [key, last[key]])) } };
+		return { action: "todo-report", body: { ...at, ...Object.fromEntries(["outcome", "reference", "date", "note", "photo"].filter((key) => last[key] !== undefined).map((key) => [key, last[key]])) } };
 	}
 	if (name === "now") return words === "" ? { action: "todo-release", body: at } : { refusal: "/now takes nothing: it makes a held To do ask again." };
 	if (name === "cannot") return words === "" ? { refusal: "/cannot takes why it cannot be done: pi plans again from your words." } : { action: "todo-report", body: { ...at, outcome: "cannot", note: words } };

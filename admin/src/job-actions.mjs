@@ -73,6 +73,7 @@ import { keepModelAttempt, modelAttemptIdOf } from "@edgehero/pi-dispatch/model-
 import { jobKey, START_NOW_TTL_MS, startNowKey, startNowValue } from "@edgehero/pi-dispatch/wait-state";
 import { afterMs, waitLabel, waitProfileNames } from "@edgehero/pi-dispatch/wait-for";
 import { planFolderAnswer, writeFolderAnswer } from "./folder-question.mjs";
+import { FOLDER_CHANGE_READ_MS, FOLDER_LOOK_EXACT_MS } from "@edgehero/pi-dispatch/folder-changes";
 import { readTodoPhoto, TODO_PHOTO_REFUSALS } from "@edgehero/pi-dispatch/todo-photo";
 import { HELD_CHANGE_WHYS, HELD_CHECK_KEEP, heldChangeOf, heldChangeRefusal } from "./held-change.mjs";
 import { DEFER_MODEL_REF_RE } from "@edgehero/pi-dispatch/defer-reasons";
@@ -3069,7 +3070,9 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     return { ask: askOf(record), settles: settlesOf(record, { words: bounded.text, choice: chosen, at: now() }), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), ...(record.asker?.main !== undefined ? { aboutMain: record.asker.main } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(pause?.live === true && pause.generation === record.generation ? { waits: true } : {}), ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
-    return await within(work, planTimeoutMs, () => ({ refusal: `could not read the question (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued`, unread: true }));
+    // Issue #1474: a folder's machine is asked how the folder stands, by bounds of its own: one that is away is said in the preview, and refuses no answer.
+    const bound = planTimeoutMs + (folder === null ? 0 : FOLDER_CHANGE_READ_MS + (folder.uncommitted === true ? FOLDER_LOOK_EXACT_MS : 0));
+    return await within(work, bound, () => ({ refusal: `could not read the question (no answer within ${bound / 1000} seconds); nothing was queued`, unread: true }));
   } catch (err) {
     return { refusal: `could not read the question (${boundedText(err?.message ?? String(err))}); nothing was queued`, unread: true };
   } finally {

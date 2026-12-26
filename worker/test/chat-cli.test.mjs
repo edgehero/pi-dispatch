@@ -286,6 +286,9 @@ test("issue #917: a run that asked an open fresh-mode question opens the reply v
 	assert.equal(w.seen.replies, 1, "the reply view, not the fork");
 	assert.equal(w.seen.forks.length, 0);
 	assert.match(w.seen.out.at(-1), /^answered: the worker takes the answer as gh-console-0123456789abcdef and starts a new run of the flow that asked/);
+	const folder = world({ runs: [{ status: 200, json: { run: { jobId: "j1", kind: "local" }, mode: "fork", question } }], reply: { answered: true, result: { jobIds: [] } } });
+	assert.equal(await folder.run(["j1"]), 0);
+	assert.match(folder.seen.out.at(-1), /^answered: the machine that has the folder goes on with it; the task's page in the console says when/);
 	// A question no longer open, one asked again by a later run since (the run API's `asked-again`: that later run is the
 	// one to answer), or one asked in resume mode, leaves the run's own chat to decide.
 	for (const other of [{ ...question, state: "claimed" }, { ...question, state: "asked-again" }, { ...question, mode: "resume" }]) {

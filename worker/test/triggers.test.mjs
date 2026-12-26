@@ -1755,7 +1755,7 @@ test("fresh mode is refused beside run.command, run.replicas and on cron, and a 
 		(e) => isConfigError(e) && /run\.awaitInput must be true or false/.test(e.message),
 	);
 	// Cron has no issue or pull request to ask on, in either mode.
-	assert.throws(() => parseTriggers(JSON.stringify({ version: 13, triggers: [withRun(CRON, { awaitInput: true })] }), PATH), (e) => isConfigError(e) && /a local run \(a cron trigger or a local event\) has none/.test(e.message));
+	assert.throws(() => parseTriggers(JSON.stringify({ version: 13, triggers: [withRun(CRON, { awaitInput: true })] }), PATH), (e) => isConfigError(e) && /A run that a schedule or a local event starts on a folder has none\. [^]*New task instead/.test(e.message));
 	const [cron] = parse([withRun(CRON, { awaitInput: false })]);
 	assert.equal("awaitInput" in cron.run, false, "a cron entry never carries the key");
 });

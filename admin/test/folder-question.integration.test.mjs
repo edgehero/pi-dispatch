@@ -112,6 +112,16 @@ test("while pi asks, neither another run nor an Apply is taken; a drop is, and w
   assert.equal(folderTaskAsks(await w.tasks.read(item)), null);
 });
 
+test("a machine that is away holds up no answer: its look runs out its own time, and the preview says what is not known", { skip }, async (t) => {
+  const w = await world(t);
+  const { id, generation } = await w.asked(SET);
+  const change = async () => { await new Promise((r) => setTimeout(r, 150)); return { error: "host-unavailable" }; };
+  const plan = (folder) => RM.planQuestionAnswer({ url: w.url, id, generation, decision: "choice", choice: "left", by: "kim", folder, planTimeoutMs: 100 });
+  const got = await plan({ tasks: { ...w.ctx.a.folderTasks, change } });
+  assert.equal(got.refusal, undefined, got.refusal);
+  assert.deepEqual([got.folder.seen, got.plan.base], [{ error: "host-unavailable" }, { on: "change", of: 1, uncommitted: false }]);
+});
+
 test("an answer whose run never started comes back and is sent again, from the same change: a question's and a To do's", { skip }, async (t) => {
   for (const [ask, name, body] of [[SET, "question-answer", { choice: "left" }], [TODO, "todo-report", { outcome: "done", reference: "4711" }]]) {
     const w = await world(t);
