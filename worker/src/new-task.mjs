@@ -28,6 +28,7 @@ import { memberRepo } from "./roadmap-items.mjs";
 import { valueNeededVersion } from "./store-version.mjs";
 import { TRIGGER_RUN_VALUE_VERSIONS, asWritten, isOff, parseTriggersDocument } from "./triggers.mjs";
 import { automationNameProblem } from "./automation-name.mjs";
+import { automationDigest } from "./trigger-identity.mjs";
 
 export const NEW_TASKS_KEY = "tasks:new";
 export const newTaskSameKey = (digest, key = NEW_TASKS_KEY) => `${key}:same:${digest}`;
@@ -127,8 +128,7 @@ export function labelsThatStart(on) {
 	return [...new Set([...(any.length > 0 && !any.some((l) => all.includes(l)) ? [any[0]] : []), ...all])];
 }
 
-/** An automation as the triggers file holds it now, in one value: its event and its run, and nothing of where it stands. */
-export const automationDigest = (entry) => sha256(JSON.stringify(ordered(JSON.parse(JSON.stringify({ on: entry.on, run: entry.run })))));
+export { automationDigest };
 
 /**
  * Who may merge the pull request of a run of this automation besides a person: `job`, the run itself (`run.mayMerge`); `gate`,

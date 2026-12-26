@@ -21,6 +21,7 @@
  * and a terminal scrollback or a CI log is no place for words meant for one run.
  */
 
+import { RUN_ASKS_TEXT, runAsks } from "./question-pause-store.mjs";
 import * as inbox from "./steer-inbox.mjs";
 
 /** Same budget the kill switch and cancel give the host registry. */
@@ -173,6 +174,8 @@ export async function runSteer({ positionals = [], later = false, withdraw = fal
 		if (state !== "active") return fail(`job ${jobId} is ${state}: only a running job takes messages. Nothing was sent`);
 		const open = await inbox.isOpen({ redis: probe, runId });
 		if (open !== true) {
+			// Issue #1622: a run that waits paused reads nothing until its question is answered.
+			if (open === false && (await runAsks({ redis: probe, runId }))) return fail(`${RUN_ASKS_TEXT}. Nothing was sent`);
 			if (open === false) return fail("the run is not accepting messages: it is not steer-armed, not running, or its venue cannot deliver");
 			throw Object.assign(new Error(`Valkey said ${open.error}`), { code: open.error });
 		}

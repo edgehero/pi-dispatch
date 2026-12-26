@@ -76,7 +76,7 @@ export const RECOVERY_EXTEND_MS = 3600 * 1000;
  * key index.mjs writes through `updateData` and requires each to be stripped here or kept on purpose
  * (`RECOVERY_KEPT_HOLD_KEYS`), so a new hold field cannot leak in silence.
  */
-export const RECOVERY_STRIPPED_KEYS = Object.freeze(["podmanRestartHoldSinceMs", "podmanRestartHoldLastMs", "netnsKeeperHoldSinceMs", "netnsKeeperHoldLastMs", "netnsKeeperHoldStartedMs", "netnsKeeperLoopSeen", "subscriptionUsageHeldMs", "subscriptionUsageLastMs", "enqueueNonce"]);
+export const RECOVERY_STRIPPED_KEYS = Object.freeze(["faultAgain", "podmanRestartHoldSinceMs", "podmanRestartHoldLastMs", "netnsKeeperHoldSinceMs", "netnsKeeperHoldLastMs", "netnsKeeperHoldStartedMs", "netnsKeeperLoopSeen", "subscriptionUsageHeldMs", "subscriptionUsageLastMs", "enqueueNonce"]);
 
 /** Keys index.mjs writes through `updateData` that a recovery deliberately KEEPS. None today; the test reads this list. */
 export const RECOVERY_KEPT_HOLD_KEYS = Object.freeze([]);

@@ -24,7 +24,7 @@
 import { configError } from "./config.mjs";
 import { commentOf, FORGE_COMMENTS_MAX, forgeTimeOf } from "./forge-comments.mjs";
 import { PARKED_LABEL } from "./parked.mjs";
-import { InfraRetry } from "./processor.mjs";
+import { ForgeRetry } from "./processor.mjs";
 import { commentIdOf, isStatusCommentId } from "./status-comment.mjs";
 import { fetchFailureReason } from "./gitlab-identity.mjs";
 import { isDeterminateFetchFailure } from "./transient.mjs";
@@ -57,17 +57,17 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch, log = () => {} } = {}) 
 			if (isDeterminateFetchFailure(err)) {
 				throw configError(`azure-host: GET ${path} failed (${fetchFailureReason(err)})`);
 			}
-			throw new InfraRetry(`azure-host: GET ${path} failed (${fetchFailureReason(err)})`);
+			throw new ForgeRetry(`azure-host: GET ${path} failed (${fetchFailureReason(err)})`);
 		}
 		if (!res.ok) {
 			// Status only, never the body: an Azure error body can echo the request, and the request carried
 			// the token. The status rides the error too, for a caller that tells a gone item from a blip.
-			throw Object.assign(new InfraRetry(`azure-host: GET ${path} returned ${res.status}`), { status: res.status });
+			throw Object.assign(new ForgeRetry(`azure-host: GET ${path} returned ${res.status}`), { status: res.status });
 		}
 		try {
 			return await res.json();
 		} catch (err) {
-			throw new InfraRetry(`azure-host: GET ${path} returned unparseable JSON (${err?.message ?? "unknown"})`);
+			throw new ForgeRetry(`azure-host: GET ${path} returned unparseable JSON (${err?.message ?? "unknown"})`);
 		}
 	}
 
@@ -99,11 +99,11 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch, log = () => {} } = {}) 
 		const repo = await repoOf(ref, token);
 		const branch = stripRefsHeads(repo?.defaultBranch);
 		if (typeof branch !== "string" || branch === "") {
-			throw new InfraRetry("azure-host: repository reported no defaultBranch");
+			throw new ForgeRetry("azure-host: repository reported no defaultBranch");
 		}
 		const id = repo?.id;
 		if (typeof id !== "string" || id === "") {
-			throw new InfraRetry("azure-host: repository reported no id");
+			throw new ForgeRetry("azure-host: repository reported no id");
 		}
 		const stats = await get(
 			`/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(id)}/stats/branches?name=${encodeURIComponent(branch)}&api-version=${API_VERSION}`,
@@ -111,7 +111,7 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch, log = () => {} } = {}) 
 		);
 		const sha = stats?.commit?.commitId;
 		if (typeof sha !== "string" || sha === "") {
-			throw new InfraRetry(`azure-host: branch ${branch} reported no commit id`);
+			throw new ForgeRetry(`azure-host: branch ${branch} reported no commit id`);
 		}
 		return { branch, sha };
 	}
@@ -132,7 +132,7 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch, log = () => {} } = {}) 
 		);
 		const policies = body?.value;
 		if (!Array.isArray(policies)) {
-			throw new InfraRetry("azure-host: policy configurations returned no array");
+			throw new ForgeRetry("azure-host: policy configurations returned no array");
 		}
 		return policies.some((p) => policyProtects(p, branch, repositoryId));
 	}
@@ -181,10 +181,10 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch, log = () => {} } = {}) 
 			if (isDeterminateFetchFailure(err)) {
 				throw configError(`azure-host: POST ${path} failed (${fetchFailureReason(err)})`);
 			}
-			throw new InfraRetry(`azure-host: POST ${path} failed (${fetchFailureReason(err)})`);
+			throw new ForgeRetry(`azure-host: POST ${path} failed (${fetchFailureReason(err)})`);
 		}
 		if (!res.ok) {
-			throw new InfraRetry(`azure-host: POST ${path} returned ${res.status}`);
+			throw new ForgeRetry(`azure-host: POST ${path} returned ${res.status}`);
 		}
 		// The created comment's id, for the status commenter (issue #644), in the form `editStatusComment` routes on:
 		// `<threadId>:<commentId>` for a pull request thread (the create answers the thread, its comments inside) and
@@ -242,10 +242,10 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch, log = () => {} } = {}) 
 			if (isDeterminateFetchFailure(err)) {
 				throw configError(`azure-host: PATCH ${path} failed (${fetchFailureReason(err)})`);
 			}
-			throw new InfraRetry(`azure-host: PATCH ${path} failed (${fetchFailureReason(err)})`);
+			throw new ForgeRetry(`azure-host: PATCH ${path} failed (${fetchFailureReason(err)})`);
 		}
 		if (!res.ok) {
-			throw Object.assign(new InfraRetry(`azure-host: PATCH ${path} returned ${res.status}`), { status: res.status });
+			throw Object.assign(new ForgeRetry(`azure-host: PATCH ${path} returned ${res.status}`), { status: res.status });
 		}
 	}
 
@@ -303,10 +303,10 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch, log = () => {} } = {}) 
 					redirect: "error",
 				});
 			} catch (err) {
-				throw new InfraRetry(`azure-host: PATCH ${path} failed (${fetchFailureReason(err)})`);
+				throw new ForgeRetry(`azure-host: PATCH ${path} failed (${fetchFailureReason(err)})`);
 			}
 			if (res.status === 412 && attempt === 0) continue;
-			if (!res.ok) throw new InfraRetry(`azure-host: PATCH ${path} returned ${res.status}`);
+			if (!res.ok) throw new ForgeRetry(`azure-host: PATCH ${path} returned ${res.status}`);
 			return;
 		}
 	}
@@ -348,7 +348,7 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch, log = () => {} } = {}) 
 		if (target?.type === "pull_request") {
 			const repo = await repoOf(ref, token);
 			const answer = await get(`/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(repo?.id)}/pullRequests/${encodeURIComponent(target?.number)}/threads?api-version=${API_VERSION}`, token);
-			if (!Array.isArray(answer?.value)) throw new InfraRetry("azure-host: a pull request's threads came back without a list");
+			if (!Array.isArray(answer?.value)) throw new ForgeRetry("azure-host: a pull request's threads came back without a list");
 			const all = answer.value.filter((t) => t?.isDeleted !== true).flatMap((t) => (Array.isArray(t?.comments) ? t.comments : [])).filter((c) => c?.commentType === "text" && c?.isDeleted !== true);
 			const when = (c) => (typeof c?.publishedDate === "string" ? Date.parse(c.publishedDate) : NaN);
 			all.sort((a, b) => (Number.isFinite(when(a)) ? when(a) : 0) - (Number.isFinite(when(b)) ? when(b) : 0));
@@ -356,7 +356,7 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch, log = () => {} } = {}) 
 			return { comments: kept.map((c) => commentOf(c?.author?.displayName, c?.publishedDate, c?.content, { by: c?.author?.id, editedAt: c?.lastContentUpdatedDate ?? c?.lastUpdatedDate })), older: all.length - kept.length };
 		}
 		const answer = await get(`/${encodeURIComponent(project)}/_apis/wit/workItems/${encodeURIComponent(target?.number)}/comments?$top=${FORGE_COMMENTS_MAX}&order=desc&api-version=${COMMENTS_API_VERSION}`, token);
-		if (!Array.isArray(answer?.comments)) throw new InfraRetry("azure-host: a work item's comments came back without a list");
+		if (!Array.isArray(answer?.comments)) throw new ForgeRetry("azure-host: a work item's comments came back without a list");
 		// Sorted here too, newest first, so the answer's own order is never what picks the 20.
 		const when = (c) => (typeof c?.createdDate === "string" && Number.isFinite(Date.parse(c.createdDate)) ? Date.parse(c.createdDate) : 0);
 		const live = answer.comments.filter((c) => c?.isDeleted !== true).sort((a, b) => when(b) - when(a));

@@ -70,6 +70,7 @@ export function durText(ms) {
 // The console's one rule for a time (issue #1325), in its own module since the browser script is served the same function;
 // given on here, where every panel takes its other words from.
 import { clockHtml, exactTimeHtml, utcText } from "../when.mjs";
+import { faultsUnread } from "../../faults-view.mjs";
 export { clockHtml, dayText, exactTimeHtml, timeHtml, utcText, waitHtml } from "../when.mjs";
 
 /** A record's ISO instant as millis, or NaN. */
@@ -681,7 +682,7 @@ function viewReadsUnread(d) {
   return (r.lanes === true && lanesUnread(d.snapshot)) || r.runs?.state === "unread" || r.outcomes?.state === "unread" || Boolean(r.roadmap?.unreadable) || [...(r.spend ?? []), ...(r.residents ?? [])].some((one) => one.state === "unread");
 }
 /** What the number of everything that needs a person stands on in the snapshot (`needsOf`), which Needs you and the Projects list both say where it was not read. */
-const needsPartsUnread = (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || waitingFloorMarked(d.snapshot) || residentsUnread(d.snapshot) || lanesUnread(d.snapshot) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || d.snapshot?.councilsUnreachable === true;
+const needsPartsUnread = (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || waitingFloorMarked(d.snapshot) || residentsUnread(d.snapshot) || lanesUnread(d.snapshot) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || d.snapshot?.councilsUnreachable === true || faultsUnread(d.snapshot);
 /** Issue #1363: what the Projects list and a project's Overview both say was not read: the waiting jobs, the lanes, health and what was delivered. */
 const projectPartsUnread = (d) => partUnread(d.snapshot, ["waiting"]) || Boolean(d.snapshot?.projects?.unreadable) || lanesUnread(d.snapshot) || (d.healthByProject !== undefined && d.healthByProject.state !== "read") || d.projectsDelivered?.state === "unread";
 
@@ -730,6 +731,8 @@ const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "wh
  *
  *   - overview, parked, and to an operator the task and run pages of a request (issue #1240): the councils of the requests that wait,
  *     without which no row says what one made of it; parked also what the councils settled lately.
+ *   - overview, system, fault (issue #1580): the faults that hold jobs; on a fault's own page also the waiting jobs and, to an operator, what changed
+ *     just before it.
  *   - council (issue #1240): the councils, the projects file, and the parked runs where a council's request may still wait for
  *     a person. What a council could not read of its request is the council's, said in other words.
  *
@@ -757,7 +760,7 @@ const PAGE_UNREAD = Object.freeze({
   // Issue #1356: Home also draws the lanes of work in flight (#1309), whose strip says when they were not read whole (a
   // snapshot without them was not asked for them, and says nothing of them), the day's runs (What pi did), the running jobs ("pi
   // is working on"), the week's spend by day, what was merged on each (#1308) and each roadmap's Now, each saying when it was not read.
-  overview: (d) => d.homeSettled === null || (d.healthByProject !== undefined && d.healthByProject.state !== "read") || partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || d.snapshot?.councilsUnreachable === true || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || decisionsUnread(d) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || d.weekSpend?.merged?.state === "unavailable" || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
+  overview: (d) => faultsUnread(d.snapshot) || d.homeSettled === null || (d.healthByProject !== undefined && d.healthByProject.state !== "read") || partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || d.snapshot?.councilsUnreachable === true || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || decisionsUnread(d) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || d.weekSpend?.merged?.state === "unavailable" || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
   // Issue #1357: the board's own: the lanes (what runs, waits and asks among them) where they were not read whole, the
   // titles, which only an operator's page reads and says were not read, and the record of the task open beside it.
   // Issue #1583: and a read behind its Needs you lane's last line ("Not read: the doctor results, so more may wait for you."), which the
@@ -802,6 +805,8 @@ const PAGE_UNREAD = Object.freeze({
     const rows = Array.isArray(d.snapshot?.parked) ? d.snapshot.parked : [];
     return rows.some((row) => row !== null && typeof row === "object" && Object.hasOwn(row, "pendingScan") && parkedVerdictOf(row.pendingScan).says === CHAT_REFUSALS.parkedUnknown);
   },
+  // Issue #1580: the faults, which jobs wait for one (a page with no fault says nothing of them), and to an operator what changed just before.
+  fault: (d, operator) => faultsUnread(d.snapshot) || ((d.snapshot?.faults?.rows ?? []).length > 0 && partUnread(d.snapshot, ["waiting"])) || (operator && d.faultChanges?.unread === true),
   runs: (d) => historyPartUnread(d.runsPage) || windowUnread(d.runsWindow),
   run: (d, operator) => {
     // The jobs in line on its item, read while it waits on a person (#1239): one not read whole says so under its request.
@@ -916,7 +921,7 @@ const residentsUnread = (s) => s?.residents !== null && typeof s?.residents === 
  * behind Needs a look, the pause windows of Scheduled next, the scoped limits and the dollar ledgers of Limits, and, where
  * a soft hold is set, how many starts it refused today.
  */
-const systemUnread = (s) => residentsUnread(s) || Boolean(s?.pauseWindows?.unreadable) || Boolean(s?.scopedLimits?.unreadable) || Boolean(s?.dollars?.unreachable) || (Number.isInteger(s?.settings?.overlay?.softHoldPct) && s.softHoldToday === null);
+const systemUnread = (s) => residentsUnread(s) || faultsUnread(s) || Boolean(s?.pauseWindows?.unreadable) || Boolean(s?.scopedLimits?.unreadable) || Boolean(s?.dollars?.unreachable) || (Number.isInteger(s?.settings?.overlay?.softHoldPct) && s.softHoldToday === null);
 
 /** Upgrade offers a start, the one place it draws the machines' rows: none is open, and its record is one this console reads. */
 const mayStartUpgrade = (d) => d.fleetUpgrade !== undefined && d.fleetUpgrade?.unread !== true && d.fleetUpgrade?.unreadable !== true && !["running", "stopped"].includes(d.fleetUpgrade?.record?.state);
@@ -942,6 +947,7 @@ const PAGE_PARTS = Object.freeze({
   upgrade: ["registry"],
   setup: ["registry"],
   parked: ["parked", "registry"],
+  fault: [],
   run: [],
   runs: [],
   sandboxes: [],

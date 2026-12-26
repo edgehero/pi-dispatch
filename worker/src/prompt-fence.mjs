@@ -95,3 +95,14 @@ export function answerToldText({ question, words, waitedMs, moved = null, moveUn
 		...(own ? ["", "### Choice", "none (the person answered in their own words, above)"] : []),
 	].join("\n");
 }
+
+/**
+ * Issue #1580: `prompt` with a word before it for a run that starts anew after a fault cut an earlier one of its task off (`faultAgain`,
+ * fault-hold.mjs), so that it goes on with what that one left. Fixed words; a job without one gets its prompt byte for byte.
+ */
+export function withCutOff(prompt, again, { folder = false } = {}) {
+	if (again?.began !== true) return prompt;
+	return `${folder
+		? "An earlier run of this task was cut off by a fault of the machine, or of a service it needs, before it could finish. Look at what it left in this folder first, and go on from there."
+		: "An earlier run of this task was cut off by a fault of the machine, or of a service it needs, before it could finish. Look at what it left first: its branch on the remote, and its pull request if there is one. Go on from there, on that branch, and do not open a second pull request."}\n\n${prompt}`;
+}

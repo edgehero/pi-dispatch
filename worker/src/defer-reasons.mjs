@@ -59,6 +59,8 @@ export const DEFER_WHYS = Object.freeze({
 	"workspace-orphan": Object.freeze({ bucket: "run", sentence: "Waiting for a surviving container to release the folder" }),
 	canary: Object.freeze({ bucket: "run", sentence: "Waiting for the operator model canary to finish" }),
 	"pause-window": Object.freeze({ bucket: "pause", sentence: "In a pause window until {until}" }),
+	// Issue #1580: several runs were stopped by one fault, and this job uses what it broke. A run that ends without it, or a person, lets it go on.
+	fault: Object.freeze({ bucket: "check", sentence: "Waits for a fault that stopped other runs; it goes on by itself when that is over" }),
 	// Issue #1298: a workflow dispatcher a person paused (its own pause, not a pause window), named by `dispatcher`.
 	"dispatcher-paused": Object.freeze({ bucket: "pause", sentence: "Its dispatcher is paused; asks again at {until}" }),
 	"size-never-fits": Object.freeze({ bucket: "slot", sentence: "Its size fits no slot on {host}; another host may take it" }),
@@ -115,7 +117,7 @@ export const DEFER_WHYS = Object.freeze({
 });
 
 /** The hash's fields, in the order a reader's HMGET asks for them. `n` is the writer's own nonce, never shown. */
-export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "n"]);
+export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "fault", "faultCause", "n"]);
 
 /**
  * What blocks the job, beside its reason (issue #1298), so a page can name the blocker and what changes it. A reader
@@ -153,8 +155,13 @@ export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "hos
  *   - `lock`: the lock's name (`DEFER_LOCK_RE`), absent where the job's locks could not be read at all;
  *   - `place`: the job's place in the lock's line, 1 for the first;
  *   - `giveUpAt`: the instant it gives up waiting (`PI_LOCK_WAIT_MAX_MS` after it first met the lock).
+ * Issue #1580, on `fault`, the fault it waits for: `fault`, its id, and `faultCause`, what kind it is (`DEFER_FAULT_CAUSES`). `host` is the
+ * machine that held the job, and the fault is that machine's own or not, as its own record says (INT-FAULTS-KEY).
  */
-export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt"]);
+export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "fault", "faultCause"]);
+
+/** What a fault can be about. The keys of `FAULT_CAUSES` (fault-reasons.mjs), pinned equal by a test, since this leaf imports nothing. */
+export const DEFER_FAULT_CAUSES = Object.freeze(["runtime", "network", "image", "provider", "secrets", "forge", "setup", "unknown"]);
 
 /** The dimension of a job's size that does not fit (issue #1338). */
 export const DEFER_FIT_DIMS = Object.freeze(["memory", "cpu"]);
@@ -306,6 +313,8 @@ const FIELD_RULES = Object.freeze({
 	lock: (v) => textOf(v, DEFER_LOCK_RE),
 	place: (v) => intIn(v, 1, 10000),
 	giveUpAt: (v) => intIn(v, 0, DEFER_TIME_MAX_MS),
+	fault: (v) => textOf(v, DEFER_DIGEST_RE),
+	faultCause: (v) => (typeof v === "string" && DEFER_FAULT_CAUSES.includes(v) ? v : null),
 });
 
 /** One model's state, judged: `{ ref, blocker, freeAt }` or null. */

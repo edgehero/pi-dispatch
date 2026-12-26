@@ -95,6 +95,12 @@ test("issue #1309: merging runs counts each attempt's spend once, ends a run on 
 	assert.equal(ended.runs[0].final, true);
 	assert.equal(ended.spentMicros, 150);
 	// A late copy of an earlier attempt never reopens a run that ended.
+	// Issue #1580: refused for good, and then the same job went again and completed.
+	const refused = mergeWorkRun(start, { run: { ...run, outcome: "policy", reason: "egress-proxy-stopped", endedAt: AT + 1 }, attempt: "1", micros: 0, final: true }, AT + 1);
+	const again = { run: { ...run, outcome: "completed", reason: null, endedAt: AT + 9 }, attempt: "2", micros: 50, final: true };
+	assert.deepEqual([mergeWorkRun(refused, again, AT + 9).runs[0]].map((r) => [r.outcome, r.reason, r.endedAt, r.settledMicros]), [["completed", null, AT + 9, 50]]);
+	assert.equal(mergeWorkRun(refused, { ...again, final: false }, AT + 9).runs[0].outcome, "policy", "one that is not over yet says nothing of how it ended");
+	assert.equal(mergeWorkRun(mergeWorkRun(refused, again, AT + 9), { run: { ...run, outcome: "failed", endedAt: AT + 5 }, attempt: "3", micros: 0, final: true }, AT + 10).runs[0].outcome, "completed", "nor does a copy of an earlier end");
 	const late = mergeWorkRun(ended, { run, attempt: "3", micros: 7, final: false }, AT + 4);
 	assert.equal(late.runs[0].outcome, "completed");
 	assert.equal(late.spentMicros, 157, "its spend still counts: it was paid");

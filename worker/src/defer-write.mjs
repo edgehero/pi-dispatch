@@ -118,7 +118,7 @@ function failureOf(outcome) {
  *
  * Returns:
  *   - `writeReason(job, { why, untilMs, atMs, project, holder, endpoint, budgetWhy, attempt, attempts, resetAt, scope,
- *     limit, window, connection, streak, dispatcher, strategy, models, memMiB, cpuCenti, fit, fitBy, fitLimit, newer,
+ *     limit, window, connection, streak, dispatcher, fault, faultCause, strategy, models, memMiB, cpuCenti, fit, fitBy, fitLimit, newer,
  *     declared, reads })`: the record's
  *     write, bounded. `atMs` is the record's `at`, by default the clock when the write is built; a caller that measured
  *     `untilMs` from its own reading passes that reading, so the two are exactly the delay apart. Resolves `{ n }` once
@@ -163,7 +163,7 @@ export function makeDeferTo({ redis, DelayedError, now = () => Date.now(), hostN
 		say("defer_reason_restored", { why: said(why) });
 	};
 
-	const writeReason = async (job, { why, untilMs, atMs, project = null, holder, endpoint, budgetWhy, attempt, attempts, resetAt, scope, limit, window, connection, streak, dispatcher, strategy, models, memMiB, cpuCenti, fit, fitBy, fitLimit, newer, declared, reads, lock, place, giveUpAt } = {}) => {
+	const writeReason = async (job, { why, untilMs, atMs, project = null, holder, endpoint, budgetWhy, attempt, attempts, resetAt, scope, limit, window, connection, streak, dispatcher, fault, faultCause, strategy, models, memMiB, cpuCenti, fit, fitBy, fitLimit, newer, declared, reads, lock, place, giveUpAt } = {}) => {
 		if (typeof redis?.multi !== "function") return null;
 		if (typeof job?.id !== "string" || job.id === "") return null;
 		let sent;
@@ -177,7 +177,7 @@ export function makeDeferTo({ redis, DelayedError, now = () => Date.now(), hostN
 			const until = Number.isFinite(untilMs) ? Math.floor(untilMs) : null;
 			// Issue #1339: a newer-release wait names the release this host runs, so a page can say what is newer than it.
 			const ownRelease = why === "newer-release" ? release : null;
-			const args = deferHsetArgs({ why, at, until, project, host: hostName, holder, endpoint, budgetWhy, trigger: job.data?.trigger?.matched?.index, attempt, attempts, n, resetAt, scope, limit, window, connection, streak, dispatcher, strategy, models, memMiB, cpuCenti, fit, fitBy, fitLimit, newer, declared, reads, release: ownRelease, lock, place, giveUpAt });
+			const args = deferHsetArgs({ why, at, until, project, host: hostName, holder, endpoint, budgetWhy, trigger: job.data?.trigger?.matched?.index, attempt, attempts, n, resetAt, scope, limit, window, connection, streak, dispatcher, fault, faultCause, strategy, models, memMiB, cpuCenti, fit, fitBy, fitLimit, newer, declared, reads, release: ownRelease, lock, place, giveUpAt });
 			const key = deferKey(job.id);
 			const ttl = Math.ceil(deferTtlMs(until ?? at, at));
 			sent = redis.multi().del(key).hset(key, ...args).pexpire(key, ttl).exec();

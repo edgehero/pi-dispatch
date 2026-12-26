@@ -958,6 +958,7 @@ opens the page it pointed at.
 | `/runs/kept?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` for the file of that host and no other; without it, this console's host is looked at first. Text and HTML pages are drawn in a sealed frame under a strip that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
 | `/runs/kept-pages` | Every page and file a run or an always-on automation kept, newest first, whichever host keeps it ([Every kept page and file](#every-kept-page-and-file)). A person's page: an agent token is refused it. `?before=<ms>&name=<file>` with `&id=<job id>` or `&resident=<name>` is the page behind that file, as Older writes it. |
 | `/parked` | Tasks' Needs you: everything that waits for a person, the most urgent first, in one list: questions, approvals, an always-on automation's questions, roadmaps, failed jobs, machines, subscriptions and the board's own Needs you tasks, 20 to a page (`?part=2` is the next). A row's reference opens its task, where every way to answer is ([Needs you](#needs-you)). |
+| `/parked/fault?id=<id>` | One fault behind several stopped runs: what they share, what waits for it, what was tried, and what changed just before ([One fault, one request](#one-fault-one-request)). Without an id, the fault that is open longest. |
 | `/parked/rules` | Operators only: each [answer rule](answer-rules.md) with what it drafts, how its drafts did in 30 days, how much it may do, today's answers sent from a draft and the rule as `triggers.json` holds it; and the standing answers. A person changes, narrows, adds or deletes a rule here, and adds a standing answer, each through a preview. Needs you links it where it says how a request reaches you. |
 | `/spend?range=30d` | Spend's four linked views: Spend, Budget split (`/spend/budget-split`), Capacity (`/spend/capacity`) and Breakdown (`/spend/breakdown`); its Flows map is Automations > Map (`/automation/map`), where `/spend/flows` answers. All are viewer-readable, drawn once per load, with the range (24 hours, 7, 30 or 90 days, or the month to date), the project and the path choices kept where a view has them. Its buttons are an operator's: the budget split, [the portfolio manager](portfolio-manager.md), plans, a dollar counter Valkey lost, and the [metrics file](metrics.md). Plan reasons are operator-only. See [Spend views](insights.md). |
 | `/fleet` | Fleet's Machines ([Machines](#machines)): a card for each machine with what it may run, its slots, memory and labels, its release and doctor's counts, how many jobs wait for it, and the one thing that keeps it from work with its action; four filters (label, venue, state, version); and what is in line with what would start each. Above them, whether anything is paused, with Pause everything and Resume everything in the page's head. |
@@ -1971,10 +1972,32 @@ The three add up to the one count that the sidebar, search, Home, the board, the
 **What is on it.** A question a run asked; an approval; a question of an automation that is always on, in its own words;
 a [roadmap](roadmaps.md) that waits for a person, with the move it asks for or the proposal to apply; a failed job; a
 machine whose doctor fails; an automation that stopped; a subscription to sign in to again, or used up past its retest; a
-wait check nobody can read; and what the board's Needs you lane holds that nobody asked: a run
+wait check nobody can read; [one fault that several runs stopped for](#one-fault-one-request); and what the board's Needs you lane holds that nobody asked: a run
 [the setup](work.md#lanes) refused, a task that asks [how it should end](#how-a-task-ends) or that its last round left to you, [follow-ups that stopped](#a-task-whose-follow-ups-stopped), failed checks, a pull request
 that no longer merges, and a merge left to a person. A failed job whose task the setup refused is one row, with its Retry and
 why, and a task pi asks about is one row too: the question's, which says what went wrong on its pull request meanwhile.
+
+#### One fault, one request
+
+When several runs in a row stop for the same thing, such as a machine's network or a refused key, the worker holds the jobs that would stop
+too and tries by itself ([how](reasons.md#what-happens-when-several-runs-stop-for-one-fault), #1580). The console then shows **one** request, however many
+tasks wait. It is of the kind Do, it is blocking, and Home counts it as one problem.
+
+Its page says what the stopped runs share, the last words of the machine or the provider, which tasks wait and in which order, what was
+tried, what it cost, and **what changed just before**: the changes in this console's [audit log](#the-audit-log) between the last run that got
+through and the first that stopped. A change made by hand in a file is in no log, and the page says so.
+
+| Button | What it does |
+|---|---|
+| Try one job now | The first job in line runs now, for real and under its own limits. The others wait for how it ends |
+| Run the doctor | Runs `pi-dispatch doctor` on that machine. What it finds leads the request, with the button that mends it where there is one |
+| Let jobs go on | Everything that waits for the fault goes on, the oldest first. If the fault is still there, the next stopped runs in a row hold them again |
+
+You need none of them once it is mended: the next try gets through, every task goes on, and the request closes. Home then says for a day that it
+works again.
+
+A viewer reads that tasks wait and for what kind of fault, not which machine or key it is, what was said, or what changed. An agent token
+and the Assistant read the kind, the times and the counts, and have none of the buttons.
 
 **A request stays on it for as long as it waits**, also once the run that asked has left the run history. Its row then has what is
 still known: the item, its project, the run's id, when it asked and what it asked. No answer can be sent from the console, since
@@ -3829,6 +3852,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | Needs you, an open task | Answer, Approve, Decline | Sends your answer to a run that is waiting on an issue, where the console has checked it can build the answer ([below](#answering-a-parked-run)). Costs money. |
 | A task's page | Send answer, Close this task | How a task ends, asked once ([above](#how-a-task-ends)): `task-end`, whose last round costs money and says how much first, and whose merge as it is and close start no run. Close this task is also in Needs you, on Home and on the board once the last round left something. A person's action, which no tool reaches. |
 | A task, the board, Needs you, Home | Stop following, Follow it again | What a person does about follow-ups that stopped ([above](#a-task-whose-follow-ups-stopped)): `follow-up-resume` costs money and says how much first, `follow-up-stop` applies at once. A person's actions, which no tool reaches. |
+| A fault's page, Needs you, Home | Try one job now, Let jobs go on | `fault-try` and `fault-go-on`, for [one fault behind several stopped runs](#one-fault-one-request). Both can cost money, since jobs start. A person's actions, which no tool reaches, and neither has an undo: cancel the run that tries it, or let the next stopped runs hold the jobs again. |
 | Needs you, Home, a task | End this request | Ends an approval request whose automation changed or moved in the triggers file since pi asked ([below](#answering-a-request)), or whose run has left the run history: nothing is approved and nothing starts. Free, a person's alone, and it has no undo. Refused where the request still follows its trigger and its run is there to answer it. It also ends a request whose answer was taken by a job that is gone ([when](approval-gates.md#a-trigger-that-changes)). |
 | A task's page, the run page | Answer, Approve, Decline, Ask a question back | Every way to answer one request ([A task's page](#a-tasks-page)), through `parked-answer` or, for a question asked without a conversation, `question-answer`. Costs money. Its banner offers Withdraw. |
 | A task's page, under a question | Keep a day longer, Free it now | `question-keep`: the sandbox that asked waits 24 hours longer, and never past 48 hours after the run first waited. It is not there once that is reached. `question-free`: it is closed and its lock is free, and the answer then starts a new run. Both free, neither has an undo. A person's actions, which no tool reaches. |
@@ -4494,12 +4518,12 @@ for installation, configuration, revocation/idle behavior and the accepted runti
 
 ## Live updates
 
-The setup, Home, Tasks, task, New task, System, Timeline, Projects, project, runs, Sandboxes, run, Needs you, fleet, jobs, host, Retire, Add a machine, Upgrade, Always on, resident,
+The setup, Home, Tasks, task, New task, System, Timeline, Projects, project, runs, Sandboxes, run, Needs you, one fault, fleet, jobs, host, Retire, Add a machine, Upgrade, Always on, resident,
 resident's Messages, resident's History, skills, views and council pages update
 themselves while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
 some pages read theirs less often: the setup page, the run page, the Tasks page, a task's page, the New task page, a resident's page,
 its Messages, its History, a project's council, the Add a machine page and the Upgrade page about every 2 seconds, a project's Skills about every 3 seconds, and
-Sandboxes, runs, Projects, a project's Overview, a project's Views, Needs you and the Retire page about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
+Sandboxes, runs, Projects, a project's Overview, a project's Views, Needs you, a fault's page and the Retire page about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
 ([Run progress](#run-progress)), and its live transcript shares the page stream
 ([The live transcript](#the-live-transcript)). Insights, configuration and the audit log are drawn once per load:
@@ -5212,16 +5236,17 @@ would get, with Delete at its foot. In order:
   card, an add's Undo opens its preview held to the entry it added, and the pi tool and the Assistant say where it is and
   delete nothing.
   It has no Undo, so its preview holds every line it deletes, with Copy, and names the tasks in line it cancels (each held to
-  the entry that queued it, never only to its row's number; a job another automation alike matches as well is named and
-  kept, and may still run, as is a job no automation in the file matches), what each cancel ends, the runs waiting on a
+  the entry that queued it, never only to its row's number; a job that may be another automation's as well is named and
+  kept, and may still run), what each cancel ends, the runs waiting on a
   person whose question or approval ends with it, the rows it renumbers, that the later rows' questions and approvals end
   too, and its merge grant, audited as `trigger-delete`. A page drawn over another entry, a file changed since the preview, or a line that
   holds another job than the preview listed is refused before anything is written. Its Confirm writes the file, then cancels
-  each task through the queued cancel's own check, and says how many of how many it cancelled: one it could not cancel may
-  still run, since a worker does not refuse a job whose row is gone. Pasting its lines on New automation waits for #1456.
-  One case is left: of two automations alike, one whose rule was edited after its job was queued no longer matches that
-  job, so the other, now its only match, takes it, and that one's Delete cancels it. A job in line carries nothing that
-  tells the two apart; the preview names every job it cancels, so the person reads it there.
+  each task through the queued cancel's own check, and says how many of how many it cancelled. One it could not cancel is
+  refused when a worker takes it (`automation-gone`, [reasons](reasons.md#automation-gone)), unless a worker took it in that
+  moment or an earlier release queued it: that one may still run. Pasting its lines on New automation waits for #1456.
+  A job in line says which entry queued it, so of two automations alike each Delete cancels its own jobs. Two kinds are named
+  and kept instead, since nothing says whose they are: a job an earlier release queued that both match, or that no automation in
+  the file matches, and a job whose own automation has no name and was edited since, while another automation was changed too.
 
 A viewer reads the runs, their outcomes and costs and every row of what its jobs get, with no reason code, title or button.
 An agent token reads ids, outcomes, times and counts, and no row of what its jobs get. A read-only console draws no button.

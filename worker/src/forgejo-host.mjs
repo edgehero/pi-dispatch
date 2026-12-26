@@ -33,7 +33,7 @@
 import { configError } from "./config.mjs";
 import { commentOf, FORGE_COMMENTS_MAX, forgeTimeOf, newestByLinkPaging, newestOfAll } from "./forge-comments.mjs";
 import { MARKER_DESCRIPTIONS, PARKED_LABEL } from "./parked.mjs";
-import { InfraRetry } from "./processor.mjs";
+import { ForgeRetry } from "./processor.mjs";
 import { commentIdOf, isStatusCommentId } from "./status-comment.mjs";
 import { fetchFailureReason } from "./gitlab-identity.mjs";
 import { isDeterminateFetchFailure } from "./transient.mjs";
@@ -73,19 +73,19 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 			if (isDeterminateFetchFailure(err)) {
 				throw configError(`forgejo-host: GET ${path} failed (${fetchFailureReason(err)})`);
 			}
-			throw new InfraRetry(`forgejo-host: GET ${path} failed (${fetchFailureReason(err)})`);
+			throw new ForgeRetry(`forgejo-host: GET ${path} failed (${fetchFailureReason(err)})`);
 		}
 		if (res.status === 404 && notFound !== undefined) return notFound;
 		if (!res.ok) {
 			// Status only, never the body: a Forgejo error body can echo the request, and the request
 			// carried the token. The status rides the error too, for a caller that tells a gone item from a blip.
-			throw Object.assign(new InfraRetry(`forgejo-host: GET ${path} returned ${res.status}`), { status: res.status });
+			throw Object.assign(new ForgeRetry(`forgejo-host: GET ${path} returned ${res.status}`), { status: res.status });
 		}
 		let body;
 		try {
 			body = await res.json();
 		} catch (err) {
-			throw new InfraRetry(`forgejo-host: GET ${path} returned unparseable JSON (${err?.message ?? "unknown"})`);
+			throw new ForgeRetry(`forgejo-host: GET ${path} returned unparseable JSON (${err?.message ?? "unknown"})`);
 		}
 		return withHeaders ? { body, headers: res.headers } : body;
 	}
@@ -99,7 +99,7 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 		const repo = await get(`/repos/${owner}/${name}`, token);
 		const branch = repo?.default_branch;
 		if (typeof branch !== "string" || branch === "") {
-			throw new InfraRetry(`forgejo-host: ${owner}/${name} reported no default_branch`);
+			throw new ForgeRetry(`forgejo-host: ${owner}/${name} reported no default_branch`);
 		}
 		const info = await get(`/repos/${owner}/${name}/branches/${branchPath(branch)}`, token);
 		// Gitea's Branch carries its tip as `commit.id`; some versions and forks also expose `commit.sha`.
@@ -107,7 +107,7 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 		// that cannot name the commit it is standing on must not proceed to clone something else.
 		const sha = info?.commit?.id ?? info?.commit?.sha;
 		if (typeof sha !== "string" || sha === "") {
-			throw new InfraRetry(`forgejo-host: branch ${branch} reported no commit id`);
+			throw new ForgeRetry(`forgejo-host: branch ${branch} reported no commit id`);
 		}
 		return { branch, sha };
 	}
@@ -126,7 +126,7 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 		if (typeof branch !== "string" || branch === "") return false;
 		const info = await get(`/repos/${owner}/${name}/branches/${branchPath(branch)}`, token);
 		if (typeof info?.protected !== "boolean") {
-			throw new InfraRetry(`forgejo-host: ${owner}/${name} branch ${branch} reported no boolean protected`);
+			throw new ForgeRetry(`forgejo-host: ${owner}/${name} branch ${branch} reported no boolean protected`);
 		}
 		return info.protected;
 	}
@@ -159,10 +159,10 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 			if (isDeterminateFetchFailure(err)) {
 				throw configError(`forgejo-host: POST ${path} failed (${fetchFailureReason(err)})`);
 			}
-			throw new InfraRetry(`forgejo-host: POST ${path} failed (${fetchFailureReason(err)})`);
+			throw new ForgeRetry(`forgejo-host: POST ${path} failed (${fetchFailureReason(err)})`);
 		}
 		if (!res.ok) {
-			throw new InfraRetry(`forgejo-host: POST ${path} returned ${res.status}`);
+			throw new ForgeRetry(`forgejo-host: POST ${path} returned ${res.status}`);
 		}
 		// The created comment's id, for the status commenter (issue #644). Read after the 2xx and never thrown on: the
 		// comment exists, and a retry would post a second one.
@@ -195,10 +195,10 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 			if (isDeterminateFetchFailure(err)) {
 				throw configError(`forgejo-host: PATCH ${path} failed (${fetchFailureReason(err)})`);
 			}
-			throw new InfraRetry(`forgejo-host: PATCH ${path} failed (${fetchFailureReason(err)})`);
+			throw new ForgeRetry(`forgejo-host: PATCH ${path} failed (${fetchFailureReason(err)})`);
 		}
 		if (!res.ok) {
-			throw Object.assign(new InfraRetry(`forgejo-host: PATCH ${path} returned ${res.status}`), { status: res.status });
+			throw Object.assign(new ForgeRetry(`forgejo-host: PATCH ${path} returned ${res.status}`), { status: res.status });
 		}
 	}
 
@@ -245,9 +245,9 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 					redirect: "error",
 				});
 			} catch (err) {
-				throw new InfraRetry(`forgejo-host: ${method} ${path} failed (${fetchFailureReason(err)})`);
+				throw new ForgeRetry(`forgejo-host: ${method} ${path} failed (${fetchFailureReason(err)})`);
 			}
-			if (!res.ok && !accept.includes(res.status)) throw new InfraRetry(`forgejo-host: ${method} ${path} returned ${res.status}`);
+			if (!res.ok && !accept.includes(res.status)) throw new ForgeRetry(`forgejo-host: ${method} ${path} returned ${res.status}`);
 			return res;
 		};
 		const issue = `/repos/${owner}/${name}/issues/${encodeURIComponent(target?.number)}/labels`;
@@ -261,7 +261,7 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 				const created = res.ok ? await res.json().catch(() => null) : null;
 				ids = Number.isSafeInteger(created?.id) ? [created.id] : await repoLabelIds(owner, name, token, markers);
 			}
-			if (ids.length === 0) throw new InfraRetry(`forgejo-host: ${owner}/${name} has no ${label} label after creating it`);
+			if (ids.length === 0) throw new ForgeRetry(`forgejo-host: ${owner}/${name} has no ${label} label after creating it`);
 			await send("POST", issue, { labels: [Math.min(...ids)] });
 			return;
 		}
@@ -286,7 +286,7 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 			if (!Array.isArray(labels) || labels.length === 0) return ids.sort((a, b) => a - b);
 			ids.push(...markers(labels));
 		}
-		throw new InfraRetry(`forgejo-host: ${owner}/${name} lists more than ${MAX_LABEL_PAGES} pages of labels`);
+		throw new ForgeRetry(`forgejo-host: ${owner}/${name} lists more than ${MAX_LABEL_PAGES} pages of labels`);
 	}
 
 	/**
@@ -322,7 +322,7 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 		const path = `/repos/${owner}/${name}/issues/${encodeURIComponent(target?.number)}/comments`;
 		const { list, older } = await newestByLinkPaging(async (page) => {
 			const { body, headers } = await get(page === 1 ? path : `${path}?page=${page}`, token, { withHeaders: true });
-			if (!Array.isArray(body)) throw new InfraRetry(`forgejo-host: the comments of ${owner}/${name} came back without a list`);
+			if (!Array.isArray(body)) throw new ForgeRetry(`forgejo-host: the comments of ${owner}/${name} came back without a list`);
 			// Forgejo says its count in `X-Total-Count` where it pages.
 			const total = /^[0-9]{1,9}$/.exec(String(headers?.get?.("x-total-count") ?? ""));
 			return { list: body, link: headers?.get?.("link") ?? null, ...(total ? { total: Number(total[0]) } : {}) };
@@ -334,7 +334,7 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 	/** A pull request's reviews as two of `newestOfAll`'s lists: what they say, and their comments on code. */
 	async function readReviews(path, token) {
 		const { body, headers } = await get(path, token, { withHeaders: true });
-		if (!Array.isArray(body)) throw new InfraRetry("forgejo-host: a pull request's reviews came back without a list");
+		if (!Array.isArray(body)) throw new ForgeRetry("forgejo-host: a pull request's reviews came back without a list");
 		const total = Number(headers?.get?.("x-total-count"));
 		// Oldest first, so the newest are on the last page, and on the one before it where that is a short one.
 		const pages = Number.isSafeInteger(total) && body.length > 0 ? Math.ceil(total / body.length) : 1;
@@ -344,7 +344,7 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 			if (held >= FORGE_COMMENTS_MAX) break;
 		}
 		const more = await Promise.all(ends.reverse().map((page) => get(`${path}?page=${page}&limit=${body.length}`, token)));
-		if (more.some((list) => !Array.isArray(list))) throw new InfraRetry("forgejo-host: a pull request's reviews came back without a list");
+		if (more.some((list) => !Array.isArray(list))) throw new ForgeRetry("forgejo-host: a pull request's reviews came back without a list");
 		const all = [...body, ...more.flat()];
 		const reviews = all.filter((r) => r?.state !== "PENDING");
 		// A review on a page this did not ask for may hold anything.

@@ -466,6 +466,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "finish-set": "finish-set",
     // Issue #1567: and says how long the sandbox that asked waits for an answer.
     "question-keep": "question-keep", "question-free": "question-free",
+    // Issue #1580: one fault behind several stopped runs is tried now, or its jobs go on.
+    "fault-try": "fault-try", "fault-go-on": "fault-go-on",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "council-settings": "council-settings", "council-mandate": "council-mandate", "council-notes": "council-notes", "council-narrow": "council-narrow", "council-undo": "council-undo",
@@ -547,7 +549,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "egress-answer", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "fleet-upgrade-rerun", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -601,6 +603,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
+    "fault-try": ["fault"], "fault-go-on": ["fault"],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places", "back"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
     "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later", "alone-now", "alone-drop"],
     // Issue #1242: the page's form is sent by place and by box; the fleet chat's narrowing has no field that could widen.
@@ -644,7 +647,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1317: a note a run proposed adopted or dismissed, and an answer agreed to again.
   // Issue #1422: a machine's disk cleaned, its images shown, and the ticks on them.
   // Issue #1361: a spend counter that was lost, and what doctor asks about models.
-  assert.equal(ACTIONS.length, 246 + SETUP_ACTION_NAMES.length);
+  // Issue #1580: one fault tried now, and its jobs let go on.
+  assert.equal(ACTIONS.length, 248 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -759,6 +763,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["finish-set", { plan: { ref: "web#538", lines: 2, before: ["Old", "Older"] }, payload: { item: "github:acme/web#538", lines: ["New", "Newer"] } }, twice("Put the lines from before back, as yours"), { action: "finish-set", body: { item: "github:acme/web#538", lines: "Old\nOlder", was: finishDigest({ lines: ["New", "Newer"] }) } }, "Set 2 lines", "web#538 is done by these 2 lines"],
     ["question-keep", { plan: {} }, twice("It closes by itself once the time is over, or when its question is answered or withdrawn."), null, "Keep it longer", "pi keeps its place longer"],
     ["question-free", { plan: {} }, twice("The sandbox cannot be brought back. The question stays open for an answer."), null, "Free it now", "The sandbox closes now, and the question stays open"],
+    ["fault-try", { plan: {} }, twice("Cancel the run that tries it. What it spent by then stays spent."), null, "Try one job", "One job tries it within a minute"],
+    ["fault-go-on", { plan: {} }, twice("Nothing stops them again by hand. If the fault is still there, the next stopped runs in a row do."), null, "Let jobs go on", "Its jobs go on, the oldest first"],
     ["settled-drop", { plan: { ref: "web#538" } }, twice("The next answer to the question settles it again."), null, "Let pi ask again", "pi may ask again on web#538"],
     ["settled-project-drop", { plan: { project: "web" } }, twice("Answer the question again, with the box for the whole project ticked."), null, "Let pi ask again", "pi may ask again in project web"],
     ["decision-answer", { plan: { project: "web", decision: "D1", answer: "Free until March" }, payload: { project: "web", decision: "D1" } }, twice("Take the answer back"), null, "Decide", "D1 is decided: Free until March"],
@@ -9285,6 +9291,57 @@ test("issue #1567: Keep a day longer and Free it now are a person's, through the
   assert.equal(told.length, 2);
 });
 
+test("issue #1580: Try one job now and Let jobs go on are a person's, through the real pipeline: each says what it does, reaches the fault once, and refuses one that is over, one being tried, and a store that does not answer", async () => {
+  const { paths } = deployment();
+  const id = "0123456789abcdef";
+  const row = (over = {}) => ({ id, cause: "network", parts: { host: "mini1", forge: null, provider: null, key: false, image: null, venue: null, secrets: null, automation: null }, closedAt: null, trying: null, runs: [{ goes: true }, { goes: true }, { goes: true, gone: true }, { goes: false }], ...over });
+  let now = { fault: row() }, answer = { ok: true };
+  const told = [];
+  const faults = { read: async (asked) => (now.unread ? now : { fault: asked === id ? now.fault : null }), tryNow: async (...said) => (told.push(["try", ...said]), answer), letGo: async (...said) => (told.push(["go", ...said]), answer) };
+  const a = { fleet: { faults } };
+  const c = await start({ paths, a });
+  const readOnly = await start({ paths, readOnly: true, a });
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
+  const body = { fault: id };
+  for (const name of ["fault-try", "fault-go-on"]) {
+    assert.ok(PAGE_UNASKABLE.includes(name) && !PAGE_ASKABLE_ACTIONS.includes(name), name);
+    for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act(name, body, await c.cookieFor(token))).status, 403, "an operator alone");
+    assert.equal((await readOnly.act(name, body)).status, 403, "not on a read-only console");
+    assert.equal((await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, "no page a job wrote asks for it");
+    for (const [bad, status] of [[{}, 400], [{ fault: "mini1" }, 400], [{ fault: "f".repeat(16) }, 409]]) assert.equal((await c.act(name, bad)).status, status, JSON.stringify(bad));
+    now = { fault: row({ closedAt: T0 }) };
+    assert.match((await c.act(name, body)).json().error, /This fault is over/);
+    now = { unread: true };
+    assert.equal((await c.act(name, body)).status, 503);
+    now = { fault: row() };
+  }
+  assert.deepEqual(told, [], "nothing above reached the fault");
+  const tried = await c.both("fault-try", body);
+  assert.deepEqual([tried.preview.paid, tried.confirm.status, tried.preview.summary[0]], [true, 200, "Try one job on mini1 now"]);
+  const gone = await c.both("fault-go-on", body);
+  assert.deepEqual([gone.preview.paid, gone.confirm.status, gone.preview.summary[0]], [true, 200, "Start jobs on mini1 again: 2 stopped tasks, and every one in line for it"]);
+  assert.deepEqual(told, [["try", id], ["go", id, "alice"]]);
+  const wrote = lastWrite(c);
+  assert.deepEqual([wrote.kind, wrote.target, wrote.outcome], ["fault-go-on", id, "ok"]);
+  // One job is trying it: another is not asked for, and its jobs may still go on.
+  now = { fault: row({ trying: { run: "gh-1-2", at: T0, until: T0 + 1 } }) };
+  assert.match((await c.act("fault-try", body)).json().error, /One job is trying it now/);
+  assert.equal((await c.act("fault-go-on", body)).status, 200);
+  // It ended between the preview and the Confirm, by the read and by the write alone; and a store that does not answer the write.
+  for (const [then, wrote2, says] of [[{ fault: row({ closedAt: T0 }) }, { ok: true }, /This fault is over/], [{ fault: row() }, { gone: true }, /This fault is over|One job is trying it now/], [{ fault: row() }, { error: "error", mayStand: true }, /may or may not have been/], [{ fault: row() }, { error: "error" }, /nothing was changed/]]) {
+    for (const name of ["fault-try", "fault-go-on"]) {
+      now = { fault: row() };
+      const p = await c.act(name, body);
+      now = then; answer = wrote2;
+      const got = await c.confirm(name, p.json().ticket);
+      assert.notEqual(got.status, 200, name);
+      assert.match(got.text, says, name);
+      answer = { ok: true };
+    }
+  }
+});
+
 test("issue #1567: the preview of an answer says whether it goes to the sandbox that waits or starts a new run, and what a question back costs there", async () => {
   const { paths } = deployment();
   const qid = "c".repeat(64);
@@ -15072,6 +15129,15 @@ test("an automation's Delete finds its own jobs by what queued them after a row 
   const tp = (await ct.act("automation-delete", { index: 0, pageDigest: twin.digest(0) })).json();
   assert.equal(tp.summary[1], "No task of it is in line, so nothing is cancelled");
   assert.ok(tp.summary.includes("gh-b3 matches this automation and another one alike, so it may be the other's: it is not cancelled, and may still run"), tp.summary.join(" | "));
+  // Issue #1542: no name, edited, and another entry changed too: no other one is alike, and still nothing says that it is this one's job.
+  const { name: _a, ...plain } = labelRule("a");
+  const { queuedByOf } = await import("@edgehero/pi-dispatch/trigger-identity");
+  const { parseTriggers } = await import("@edgehero/pi-dispatch/triggers");
+  const before = parseTriggers(JSON.stringify({ triggers: [plain, labelRule("b")] }), "/t.json");
+  const e = identityWorld([{ ...plain, run: { ...plain.run, maxTurns: 40 } }, labelRule("c")], { "gh-a": { ...labelJob("a", 0, 1), queuedBy: queuedByOf(before[0]) } });
+  const ce = await start({ paths: e.paths, a: e.a });
+  const ep = (await ce.act("automation-delete", { index: 0, pageDigest: e.digest(0) })).json();
+  assert.ok(ep.summary.includes("gh-a fits this automation, but the file changed since and does not say whether it queued it: it is not cancelled, and may still run"), ep.summary.join(" | "));
 });
 
 test("an automation's Delete never cancels a job another automation alike may own: [A, B, A2], Delete B then A; [A, A2] reordered by hand (#1359)", async () => {
