@@ -991,9 +991,11 @@ opens the page it pointed at.
 | `/automation/dispatchers` | Every dispatcher ([Dispatchers](#dispatchers)): their numbers today against their own limits and the deployment's day, a lane each for today, a card each with Pause (and a paid Resume), how to add one, and where they meet: what each reads and the events several took. |
 | `/automation/dispatchers?id=<id>` | One dispatcher in shadow mode: its journal of decisions with their proof, how it decides, its day against its own limits, and what it is and may do, its proposals a tile naming #1268; for an operator its events' fields, a shortened response id, and Pause or a paid Resume ([Dispatchers](dispatchers.md)). |
 | `/automation/dispatchers?id=<id>&wf=<workflow>` | A workflow dispatcher: its last workflows, how its steps run and what a workflow can be; with `wf`, one workflow's steps as the jobs they were, its waits, totals against its limits and its checkpoint's size (never its words); for an operator the events waiting for its next step, and Pause, a paid Resume and Cancel ([workflow mode](dispatchers.md#workflow-mode)). |
-| `/settings` | Under the section links, where an [Assistant](fleet-chat.md) is declared, one line for it (issue #1292): its name linked to its resident page, its state and today's spend against its day hold, since no resident list draws it. Then the triggers, the settings overlay, the pause windows, the scoped limits, the projects, the envelope and allocation, the MCP servers, the staged packages, the secret profiles (their names only, never where a secret comes from or its value; those `PI_SECRET_PROFILES` declares are listed beside the overlay's, and a name in both is marked ambiguous; a "Secret profiles in use" table gives each profile's source, where its resolver stands against `PI_SECRET_RESOLVER_ROOTS`, the triggers and projects that use it, the last resolve a run recorded and the live hosts that advertise it, still with no path: [`secrets.md`](secrets.md#from-the-panel)), and the secret bundles: each project bundle in `triggers.json` with its project, its profile and whether this deployment declares it, fork reviews, its endpoint names and hosts, the triggers that opt out and the variable names the newest run received, plus the bundle resolvers by name and format ([`secrets.md`](secrets.md#from-the-panel)). Never a bundle's reference or a value. |
-| `/settings/secrets` | Secret profiles and bundles by name, never a value ([Secrets](secrets.md)). |
-| `/settings/connections` | Forges, the receiver, model endpoints, provider keys, MCP servers and the egress rules. |
+| `/settings` | [Settings](#settings), General: this browser's times, three switches, every setting with where its value comes from and Change, the whole `.env` file with what each key does, of this machine or another (`?host=`), and this machine's pause windows and scoped limits. `?change=<key>`, `?window=<n>` and `?limit=<n>` open one form beside the list. Where an [Assistant](fleet-chat.md) is declared, one line for it (issue #1292): its name linked to its page, its state and today's spend against its day hold. Never a secret's value. |
+| `/settings/notifications` | The script each machine runs when a job fails for good, with its last result, and a form that changes it ([Notifications](notifications.md)). A viewer reads which machines have one. |
+| `/settings/integrations` | The outside tools this release knows, each added in one Confirm (`?add=<tool>` opens one), and what is added already ([MCP servers](mcp.md)). |
+| `/settings/secrets` | Secret profiles and bundles by name, never a value, with a try of each bundle on a machine ([Secrets](#secrets)). |
+| `/settings/connections` | The forges and their receivers with a form that connects one, provider keys, model servers and what jobs reach, MCP servers of your own, the subscriptions, packages, a machine's folders and global files, and the import from its own pi ([Connections](#connections)). |
 | `/projects` | Every project as a card, as the WorkProjects card draws it (#1363): its goal with the day and the slack, its open tasks by lane, what it merged in 30 days and what each cost, its health, its council, how its roadmap is kept, how much of it needs a person, and this week's money against its share; then what spans projects, and New project ([The Projects list](#the-projects-list)). |
 | `/projects/timeline` | Every project on one timeline, as the WorkTimeline card draws it (#1254, #1363): a band a project with its items of Now, Next and Later as bars (the flow's forecast, or an estimate in its roadmap's order) and what holds each, what each waits on as an arrow, across projects too (solid from the forge's blocked-by, dashed from a roadmap's flow, amber from an item that is stuck), each [central list](roadmaps.md#central-lists) a band of its own with its items drawn again as their projects' bars, and Done (14 days) at the foot with a check or a cross. Drawn by the server: at most 16 weeks, 12 items a band and 96 in all, the rest in the tables under it, folded, with the one that says which list item has no bar; the line under it says what the drawing leaves out whenever it does (a bar cut at the edge of the weeks drawn, an item outside them, the rows past its bounds), and a range with nothing in it is named. Over it the project filter (`?project=`), Only what is blocked or parked (`?only=stuck`) and the range (`?range=2w` for two weeks, else to the end, or to the goal where one is drawn). Each project's [goal](roadmaps.md#a-goal-and-its-day) is a diamond at its day, with the bars and links of its path outlined. Under it the path to a goal: each goal with a day, the earliest first, its slack or how late it is, the items it still needs, and what keeps the slack unknown; Needs you: each item a person is waited on for and what it holds up down every arrow, across projects, the most first, with Decide for an operator on a console that takes changes; and Blocked: what the forge says is blocked by an open item, by what, and how long the person up its chain has waited. A viewer reads references, bars, arrows and "a person"; an operator also the titles pi-dispatch keeps of the items it worked on. |
 | `/projects/lists` | The [central lists](roadmaps.md#central-lists), as the WorkLists card draws them (#1363), under the head Projects: the list the address names (`?id=`, else the first) as its board, its name, its projects and its Now limit, then Now, Next, Later and Not planned side by side, each item by its project and its short reference, a mark where a run of it waits on a person, its other marks under it (blocked on the forge, pinned, its open pull request, a pull request, not open), and folded under the lanes Not on the list (an operator's) and About this list (its id, Now limit and goals, an operator's to read, and Delete the list); under the board every list in a table (its name and id, its projects, how full its Now is, and a note where a project left it or where its projects' jobs and always-on automations may not move its items) with Add a list; beside them What changed, from the list's own log, and Who may move its items, with Change. An operator adds, changes and deletes lists, and moves and pins their items behind each item's round Move button or by dragging, on a console that takes changes; a viewer sees the same lanes and marks and no control. |
@@ -1007,8 +1009,9 @@ opens the page it pointed at.
 | `/projects/<id>/views` | One project's views, as the WorkViews card draws it (#1328), one drawn a page: the view the project opens with, the one `?view=` names or the proposal `?proposal=` names, its shape with Change, Open the project with it and Delete, the form New view and Change share (`?form=<source>.<shape>`), the proposals that wait, every view of the project and what its repository gives it ([A project's Views](#a-projects-views)). |
 | `/projects/<id>/council` | A project's latest councils, each with what it came to and what a person then chose; with `?run=` one council: the request it judged, each vote and why, the count, what it knew, its job, and Decide now while it waits or votes ([A project's council](#a-projects-council)). |
 | `/projects/<id>/settings` | One project's Settings: its council, health targets, job size, what its runs load, its members, network, limits, secrets and share of a budget split ([One project](#one-project)). |
-| `/settings/updates` | Which pi and which extensions jobs run, what is newer, a canary and Adopt ([Updates](#updates)). |
-| `/settings/access` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
+| `/settings/updates` | Which pi, which extensions and which starters jobs run, what is newer, Look now, a canary and Adopt ([Updates](#updates)). |
+| `/settings/backup` | Each machine's backups with their age and size, its last backup or restore, Back up now, Restore, and the folder they go to ([Backup and restore](backup.md)). |
+| `/settings/access` | Who may sign in and the commands that change it, an invitation for a viewer, what agent tokens may do, this browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
 | `/spend/models` | [Models](#models): every pool, what each model delivered on the same work and pi's advice, who does what, what cools down and what waits for it, the plans and the key, and every model in use. `?days=90` compares over 90 days instead of 30. Not live; Reload reads again. |
 | `/spend/models/edit` | Change models: a role and its fallbacks, a pool's weights, the checks doctor makes, and a canary, each through a preview and a Confirm. An operator's to change; anyone else reads it. |
 | `/settings/audit` | The audit log: what people did, and what the always-on automations of every machine did (#1382), newest first, with Export. Operator only, a tab of Settings. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
@@ -1796,8 +1799,8 @@ WorkSystem card). It took the place of the cards the overview drew before #1356.
   cap; with no day cap it is what was spent today. While a [pause window](pause-windows.md) for everything (`"*"`) is on, it
   opens with that and its end, as Scheduled next below says it: "Paused now: everything until 2026-10-08 17:00 UTC". The window
   holds new jobs on a repository or a folder, also one a person starts or starts again, and a dispatcher's decisions and steps.
-  It stops no running job and no always-on automation, and it does not hold a council, a merge grant's review, the
-  grouping of questions or a paid model check.
+  It also holds councils, a merge grant's reviews, the grouping of questions and paid model checks. It stops no running job and no
+  always-on automation.
   Where a person paused the queues, or no worker is online, the sentence opens with that and says the window after it. A window
   for less than everything is under Scheduled next alone. Pause windows that could not be read, or whose file does not load,
   are said here too, and then it says "No queue is paused", never "Running".
@@ -2893,6 +2896,23 @@ change, each with its audit row:
   and it judges each thing again right before it goes. A danger confirm.
 - **Ask for its images** and the ticks beside them (`host-image-list`, `host-image-adopt`), on the machine's Settings.
 - **Read the worker's log** (`host-log-read`) and **Check a venue for real** (`venue-check`), on the machine's Settings.
+- **Read a machine's settings** (`host-settings-read`): its `.env` and its runtime settings, on the Settings pages. A secret is only
+  named as set. The answer stays on this console for ten minutes, on no disk, and a page asks a machine nothing until you press Read.
+- **Try a secret bundle** (`host-bundle-try`): the machine asks the bundle's resolver, as a job's start does, and names the variables it
+  gives. No value is shown or sent, no job starts, and it costs nothing.
+- **Look for newer packages now** (`host-updates-look`), where `PI_UPDATES_LOOK` is on. It installs nothing.
+- **Read and change the global files** (`host-global-read`, `host-global-write`): the persona (`APPEND_SYSTEM.md`), the skills
+  and the model providers (`models.json`) in the machine's [global pi folder](global-pi-overlay.md). Every job there gets them from its next
+  start. The machine refuses a text with a key in it, one pi would not load, and a change made from an older text than it has now.
+- **Declare a model server or a private device** (`host-endpoint-set`) on a machine: its name, its address with the port, and how many
+  jobs may use it at once. The machine writes its own file, makes its proxy's rules again and has the proxy read them. Every job there may
+  reach a model server; a private device only the automations [granted it](egress.md). Undo puts it back.
+- **Add an integration** (`integration-add`), **a server of your own** (`mcp-server-add`), and take either out (`integration-remove`): on every
+  machine that runs, or on one ([integrations](mcp.md#integrations)). Each machine puts it in its own list and opens its host on the egress allow
+  list. A machine that could not is named, and the others go on. No automation uses it until you turn it on there.
+- **Connect a forge** (`host-forge-connect`): GitLab, Forgejo or Azure DevOps with its address and a token. The machine asks the forge once
+  whose token it is and writes nothing if the forge says no. The console makes the webhook secret and shows it once: paste it
+  into the forge's webhook form. A receiver that had no way of checking set gets `token` for GitLab and `basic` for Azure DevOps.
 - **Rename a machine** (`host-rename`), on the machine's Settings ([rename or retire a machine](multi-host.md#rename-or-retire-a-machine)).
 - **Remove a leftover**, and **Remove all leftovers**, on the machine's page under Jobs: a job
   container that was not seen to stop when its job ended, or one left from before the worker started. The preview is the
@@ -2968,24 +2988,23 @@ read-only console says why and folds the command. A host opts out in its own `.e
 A host's settings are forms, each a preview the host itself plans, a Confirm, an audit row and an Undo that writes the old
 value back. Where they are:
 
-- **Connections, Deployment environment**: every key of the `.env` with what it does and its value on this console's
-  host; Change (a control that takes only what the key takes, and when to restart: once its jobs finish, now, or later)
-  and Unset. "Settings of" picks another host: its values are read there when a change is previewed. A key only this
-  console's own host may change and one never changed from a browser each say why in their row. A secret's row is
+- **Settings, General**: every key of the `.env` with what it does and its value on the machine you picked; Change (a control
+  that takes only what the key takes, and when to restart: once its jobs finish, now, or later) and Unset. A key only this
+  console's own host may change and one never changed from a browser each say why. A secret's form is
   write-only on any host: a password field, Add a value or Replace the value (Replace its own action behind a danger
   confirm), and when to restart; the value is sealed to that host's own key when you confirm, and a receiver's webhook
   secret also has Generate one ([a host's secret values](secrets.md#a-hosts-secret-values)). A host whose worker
   publishes no seal key (from before sealed values, or one that refused its key file) says so in the form's place.
 - **Connections, Provider API keys**: "Keys of" picks the host the same way; another host's key is written by its worker,
   sealed, as a secret row is ([a key on another host](provider-keys.md#a-key-on-another-host)).
-- **Settings, Host switches**: live transcripts and run progress per host, each with what it puts in Valkey; kept files
-  per run; and on this console's own host whether a kept HTML page opens as a page, and whether its own scripts run
-  (a danger confirm).
+- **Settings, General, the switches**: live transcripts, run progress and the daily look for updates, each with what it puts in
+  Valkey. In the `.env` list under them: kept files per run, and on this console's own host whether a kept HTML page opens as a
+  page, and whether its own scripts run (a danger confirm).
 - **Updates, How it keeps up**: which hosts look for updates, and the daily look per host.
 - **A machine's page, Health probes** (issue #1316): the names a [health target](watch.md#a-probe) can use there. On the console's own machine, and
   for an operator only, also which script answers to each, with Change, Remove and Add a probe. Each writes `PI_HEALTH_PROBES`, and the
   preview names the probe it adds, changes or removes. Where the probes changed since the page was drawn, in another tab say, the change
-  is refused and nothing is written: reload and make it again. Setting or unsetting the whole value under Connections is refused the same way. The machine's worker reads it when it next starts, and until then the page says so. A name twice, a path that is not absolute and a name the
+  is refused and nothing is written: reload and make it again. Setting or unsetting the whole value under Settings is refused the same way. The machine's worker reads it when it next starts, and until then the page says so. A name twice, a path that is not absolute and a name the
   worker refuses are said at the preview. Another machine's probes are set on that machine.
 - **A machine's page, Settings** ([above](#a-machines-settings)): its description and labels, how many jobs run at once and the
   budgets, its venues and what it asks of them, what it keeps and for how long, the disk's marks, the egress policy and the
@@ -5039,14 +5058,32 @@ A pause whose stored record does not parse still pauses the dispatcher, as the w
 Resume clears it. Cancel is red, its way out says Keep it, and it has no Undo: its checkpoint is deleted. A workflow is named
 `wf-` and the first six characters of its id. None of them writes the `dispatchers` block, which is edited by hand.
 
-## Configuration and trigger pages
+## Settings
 
-Configuration uses section pills with counts. Settings and triggers file locations appear below the title;
-paths never disclose the account home directory. All row labels count from 1. Edit and Delete on a row
-carry its machine index, so you never type a row number. Empty sections collapse to a single line.
-Packages, MCP servers and secret profiles/bundles each keep a linked summary here. Their full sections live on
-[Secrets](#secrets) and [Connections](#connections), and each project links to [its own page](#one-project).
-Secret values and resolver references never appear.
+Settings is one page with its sections on the left: General, Notifications, Integrations, Connections, Secrets, Access, Updates, Audit
+log and Backup, each at an address of its own. On a phone they stand in a row above it. An address or an anchor of the pages before
+opens the part that took its place.
+
+Every setting is a control. A change opens beside the list it belongs to, says what is there now, which machine it is for and what it
+applies to, then shows a preview with the difference and waits for your Confirm. It writes an audit row, and its answer has Undo where one
+is possible. A viewer reads the values, never a path, and gets no form. A read-only console draws no Change.
+
+- **General.** *Times* (relative or exact) is this browser's own choice. The switches turn live transcripts, run progress and the daily look
+  for updates on or off. *Every setting* lists each with its value and where it comes from: `settings` (the settings file), `.env` or
+  the built-in default. **On every machine** makes one change on each machine that runs, each from its own preview. *The .env file*
+  lists the other keys it can hold, in groups, with a sentence for each. A secret says only that it is set. A key that is never changed from a
+  browser, or only on its own machine, says so.
+- **Another machine** (the buttons above the list): its worker reads its file when you ask, and the page keeps the answer for a while and
+  says when it was read. A change is refused if what it was made from is no longer there.
+- **Pause windows** hold every paid start: jobs, councils, reviews before a merge, the grouping of questions and model checks
+  ([Pause windows](pause-windows.md)). **Scoped limits** cap jobs or dollars of one repository, folder or model.
+- **Not set, and where settings live** names what has no value and which file each kind of setting is in.
+
+Triggers have their own section, [Automations](#the-automations-list), and projects theirs.
+
+## What an automation's page reads
+
+All row labels count from 1. Edit and Delete on a row carry its machine index, so you never type a row number.
 
 Open a trigger to see [its own page](#an-automations-page): its Overview, and the tabs that hold what starts it, who may
 fire it, its last 24 hours and last five runs, jobs in line, [what its jobs get](#what-a-triggers-jobs-get), the other run
@@ -5072,7 +5109,7 @@ read the deployment in time, so it offers no change. ..." where Valkey answered 
 alone: the console's routes answer as before. An operator still reads the instructions and the task, which the
 page takes from the file, and the image, extensions and MCP rows say the hosts could not be read rather than that no host says.
 New automation, Automations (which then has no New automation button), [a project's page](#one-project) and Models follow the same
-rule, as Configuration and Secrets do by showing their files read-only; so do the standing answer form on the answer rules' page and the
+rule, as Settings and Secrets do by showing their files read-only; so do the standing answer form on the answer rules' page and the
 envelope and priorities forms of the budget split. Pause and Resume on Fleet and the System page are the one exception: the kill
 switch is never withheld for this, and the event check under Automations, which only reads, stays too. When only the run history could
 not be read every form is offered, since the page still shows the hosts, what runs and what waits; a trigger's counts are then "at least", and its page says the run history could not be read rather
@@ -5827,11 +5864,11 @@ group that says where is not said, and a file that does not load is said in one 
 
 Fire now previews the reserve for a cron trigger with a scheduler in this deployment's queue. The tool
 `dispatch_trigger_fire` takes its zero-based `index` from `dispatch_triggers`. Interactive calls require a
-person's confirm. A headless call may fire unattended with the process's `PI_DISPATCH_AGENT_WRITES=1` grant
-and explicit valid roots and hourly grants.
+person's confirm. A headless call may fire unattended with the `PI_DISPATCH_AGENT_WRITES=1` grant
+and explicit valid roots and hourly limits.
 Both paths refuse commands and portfolio triggers, require a clean repository under `PI_DISPATCH_RUN_ROOTS`,
-and require the flow's committed `SKILL.md` at current HEAD to set `ai-trigger: allow`. Grants come only
-from the console or pi process environment, never the deployment pointer or settings overlay.
+and require the flow's committed `SKILL.md` at current HEAD to set `ai-trigger: allow`. [A person sets
+them](#what-agents-may-do-on-a-machine); the deployment pointer and the settings overlay carry none.
 
 `PI_DISPATCH_RUN_PER_HOUR` bounds attempts with the same counter as `dispatch_run`. Preview does not
 consume an attempt. Execution rechecks the trigger file, scheduler and admission gates, then counts the attempt.
@@ -5841,7 +5878,7 @@ The result links the new job and offers cancellation while it has not started.
 
 ## Secrets
 
-Open `/settings/secrets` from Configuration. **Names and states only** introduces the profile and bundle tables.
+Open **Secrets** in Settings (`/settings/secrets`). **Names and states only** introduces the profile and bundle tables.
 The worst problem leads: invalid env declarations, a name declared in both sources, empty resolver roots,
 a resolver whose jobs will be refused, then one no live host serves. Refusing rows are tinted and say why.
 Trigger links count rows from 1; a refused cron also names its next fire. A last resolve links its run.
@@ -5879,8 +5916,8 @@ paths, roots, references or values. See [Secrets](secrets.md).
 
 ## Connections
 
-Open `/settings/connections` from Configuration. It reads this deployment's sources on demand and changes
-nothing. A failed source leaves the other sections visible. Home and `/api/state` do not pay for
+Open **Connections** in Settings (`/settings/connections`). It reads this deployment's sources on demand, and each form in it
+changes one thing after a preview. A failed source leaves the other sections visible. Home and `/api/state` do not pay for
 these extra file/lease reads.
 
 - **Forges:** receiver port, configured forges and their triggering rows, auth source and job token, webhook
@@ -5944,15 +5981,13 @@ these extra file/lease reads.
   `pi-dispatch auth login CONNECTION_ID`, `logout`, `usage` (only where the adapter reads usage, never for ChatGPT or
   Google AI Ultra) or an offered `trial` command to the owning host's terminal. Viewers, agents and read-only operators
   see safe subscription facts only. Other deployment metadata is not published in the agent Connections view.
-- **Notifications:** fixed forge comments, triggers with status comments and the failure hook's last folder.
+- **Notifications**, on a page of their own (`/settings/notifications`)**:** fixed forge comments, triggers with status comments and the failure hook's last folder.
   Each host's last hook run shows its time, linked run, outcome/reason and hook detail/code, followed by counts over up to 20 retained entries. Nonzero exits, timeout and unresolvable are tinted; no entry says "no hook run published", and unreadable history stays unknown. The list expires seven days after its last append; a zero exit does not prove delivery. Timing, arguments and exclusions
   are in the linked [hook reference](notifications.md).
 - **MCP servers:** transport, location, exposure, on/off and referenced variable names, with refused names and
-  reasons. The worker's forge server is described separately; its version belongs to the image. Rewritten from
-  the host's own pi setup by Import pi packages, below; no form edits MCP here.
-- **Deployment environment:** safe numbers, switches and closed words only; secret/URL/token keys say set,
-  paths show their last folder, unset worker caps remain unknown. A shell/file disagreement says the service
-  reads the `.env`. Edit that file and restart the service.
+  reasons. The worker's forge server is described separately; its version belongs to the image. **Add a server of your own** takes a name, an
+  address or a command, and the variable that holds its token; it is kept in `mcp.integrations.json`, apart from the list an import from
+  the host's own pi rewrites. A known tool is added on Integrations instead ([MCP servers](mcp.md)).
 - **Staged packages:** exact package versions, receipt time and trigger opt-outs. Stage them with **Import pi
   packages**, which this console's own host's worker runs after a preview naming each extension and package
   ([Host operations](#host-operations)), its command folded below; the receipt does not record who staged them.
@@ -6386,7 +6421,7 @@ writes are for operators, and grouping is a capped job a person confirms, not a 
 incomplete accounting.
 
 The touched-run view uses `touched=1` with `days=7`, `30` or `90` and optional opaque `scope`; these page controls
-persist through pagination and live updates. Configuration pages may carry `becauseRun=<retained refusal id>` to
+persist through pagination and live updates. A page that fixes something may carry `becauseRun=<retained refusal id>` to
 link their confirmed changes to that refusal. That is for a change to a file: the envelope, a priorities plan and an
 allocation revert write Valkey and take no `becauseRun` (the field is refused by name, 2026-11-23, #987). What tracks
 such a fix never answers in the change's place: a change that was refused, or that failed, says so in its own words
@@ -6431,12 +6466,33 @@ unattended only when the file explicitly sets the old cap. Raising, unsetting or
 Undo is checked again; it cannot raise a cap an agent just lowered. Revocation ends sessions on their next request.
 
 The pi tools use the same planners and policy. With a UI, every model write asks a person. Without a UI, unattended
-writes additionally require `PI_DISPATCH_AGENT_WRITES=1` in that pi process’s own environment. This is a process
-lifetime grant, never read from the deployment `.env` or pointer. Restart pi to remove it. Disable pi’s own bash,
+writes additionally require `PI_DISPATCH_AGENT_WRITES=1`. Disable pi’s own bash,
 write and edit tools for such a session; those tools are outside the dispatch action policy.
 
-Agent Fire now and local/cron re-run require explicit `PI_DISPATCH_RUN_ROOTS` and `PI_DISPATCH_RUN_PER_HOUR` in
-the console/pi process. Current HEAD flow permission, realpath containment, a clean tree and the shared hourly
+#### What agents may do on a machine
+
+Three limits, each a person's to set, machine by machine: this console's own in Settings > Access, any machine's in the list of its `.env` file under Settings:
+
+| Limit | Setting | Unset |
+|---|---|---|
+| The folders an agent may start a run in | `PI_DISPATCH_RUN_ROOTS` | none |
+| Runs an agent may start an hour | `PI_DISPATCH_RUN_PER_HOUR` | 3 for `dispatch_run`; Fire now and a re-run need a number set |
+| Changes by a pi session with nobody at it | `PI_DISPATCH_AGENT_WRITES` | off |
+
+- **A person alone.** Each change has a preview and a Confirm, and a folder more, a higher number or the switch turned on stands on
+  its own line. No agent token, tool or card of the Assistant can change one.
+- **At once for agents.** The console and a pi session read them at each call. The worker, which runs the tasks of a folder, takes the
+  first two after a restart, which the preview offers.
+- **The narrower one wins** where a pi process was started with a value of its own and the file has another: fewer folders, fewer runs,
+  no writes. A wider value in the shell counts no longer. A process that could not trust the file
+  when it started takes what the file says as soon as it can be read, and a limit the file does not name holds no longer. A number of runs an
+  hour below 3 stays, since 3 is what holds where nothing is set.
+- **The machine judges a folder you add.** It has to be there, and it may not hold, or lie in, what the machine keeps for itself:
+  the deployment's folder, a file or folder its settings name, the system's folders (`/usr`, `/etc` and the like), a folder it finds
+  programs in, and in the home folder every hidden folder (`.ssh`, `.config`), `Library` and `bin`.
+- They come from that machine's `.env` only while the file is the account's own and nobody else can write it, never from the pointer.
+
+Agent Fire now and local/cron re-run require explicit `PI_DISPATCH_RUN_ROOTS` and `PI_DISPATCH_RUN_PER_HOUR`. Current HEAD flow permission, realpath containment, a clean tree and the shared hourly
 attempt count are checked again before enqueue. Commands and portfolio starts refuse; a forge re-run stays with
 a person. These starts still use the chosen trigger’s model, secrets, turns and forge token and can spend outside
 its schedule. The worker’s own gates apply when it consumes the job.

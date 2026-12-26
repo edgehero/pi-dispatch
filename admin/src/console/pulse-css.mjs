@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "3cae8fb6946595a32730584ea262969e26645e993ef7149282c108408900a404";
+export const PULSE_CSS_SHA256 = "966501d337402538ab475498358f6571c92c7b92f83e6a4c92f0fcf0cc9ffad4";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2443,4 +2443,52 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .wnet-from { min-width: 128px; overflow-wrap: anywhere; }
 .wnet-from > * { max-width: 100%; height: auto; min-height: 20px; white-space: normal; }
 .wnet-from > a, .wnet-from > small { min-height: 0; }
+
+/* ============ Settings (issue #1362): its sections beside the one that is open ============ */
+.st { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: start; }
+.st > * { min-width: 0; }
+/* A settings table in a card too narrow for its columns: each row under itself, its button beside it (#1362). */
+.wt-wrap--st { container-type: inline-size; }
+.wt-wrap--st .code { white-space: normal; overflow-wrap: anywhere; }
+.wt-wrap--st td:first-child { min-width: 96px; overflow-wrap: anywhere; }  /* a machine may be named at length */
+@container (max-width: 430px) {
+  .wt-wrap--st thead { display: none; }
+  .wt-wrap--st :is(.wt, tbody) { display: block; }
+  .wt-wrap--st tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .wt-wrap--st tr:first-child { border-top: 0; }
+  .wt-wrap--st td { display: block; grid-column: 1; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .wt-wrap--st td[data-l]::before { content: attr(data-l) ": "; color: var(--ink-muted); font-size: 12px; }
+  .wt-wrap--st td.wt__go { grid-column: 2; grid-row: 1 / span 4; }
+}
+/* The other tables of these pages stack in a narrow card as they do on a phone, so no button stands past the edge of one. */
+.st .tbl-wrap:has(> .tbl--stack) { container: st-table / inline-size; }
+@container st-table (max-width: 860px) {
+  .st .tbl--stack thead { display: none; }
+  .st .tbl--stack, .st .tbl--stack tbody { display: block; min-width: 0 !important; }  /* past a page that keeps its table wide */
+  .st .tbl--stack tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .st .tbl--stack td { display: block; min-width: 0; padding: 0 !important; border: 0; }
+  .st .tbl--stack td[data-l]::before { content: attr(data-l) " "; color: var(--ink-faint); font-size: 11px; font-weight: 650; }
+  .st .tbl--stack .num { text-align: left; }
+  .st .tbl--stack .wide { grid-column: 1 / -1; }
+  .st .tbl--stack .when { white-space: normal; }
+}
+@media (max-width: 420px) { .st .wf-card .seg { flex-wrap: wrap; border-radius: 18px; } }  /* a choice of three on the narrowest phone, all of it in sight */
+.st .pk-row__title .badge { height: auto; white-space: normal; }  /* its longest words take two lines on the narrowest phone */
+.st__nav { display: grid; gap: 2px; padding: 8px; border-radius: var(--radius-lg); background: var(--surface); }
+.st__nav a { padding: 8px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
+.st__nav a:hover { color: var(--ink); }
+.st__nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
+.st .act > :not([type="hidden"]) + .btn, .st .act > :not([type="hidden"]) + .tk__acts { margin-top: 12px; }  /* a form's button, clear of the field or the row above it */
+.st .act > .field + .field, .st .act > .wf-cols + .field, .st .act > .field + .wf-cols { margin-top: 10px; }
+.st > .wf-stack > .wf-stack:has(> [data-panel]:only-child:empty) { display: none; }  /* a row for problems, with none */
+.st-acts { display: flex; align-items: center; justify-content: flex-end; }  /* a row's Change and Delete, on one line */
+.st .wt td time, .st .wt .st-day { white-space: nowrap; }
+.st .wf-card .tbl th, .st .wf-card .tbl td { padding-left: 8px; padding-right: 8px; }  /* a card has its own padding, so a table's ends meet it */
+.st .wf-card .tbl th:first-child, .st .wf-card .tbl td:first-child { padding-left: 0; }
+.st .wf-card .tbl th:last-child, .st .wf-card .tbl td:last-child { padding-right: 0; }
+@media (max-width: 760px) {
+  .st { grid-template-columns: minmax(0, 1fr); }
+  .st__nav { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .st__nav a { flex: none; }
+}
 `;

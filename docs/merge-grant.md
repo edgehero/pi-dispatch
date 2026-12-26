@@ -294,8 +294,9 @@ A grant may ask a second agent to read the change before the gate decides:
 - **What it costs.** It runs under `maxCostUsd` when given, else the trigger's cap, and under the trigger's subscription
   allowance. A review cap above the trigger's is refused. Where the trigger's is `"none"`, the review must name one, and where
   its turns are `"none"`, the review takes the deployment's, or 30 ([no limit](triggers.md#no-limit)). The worker's day, week and month budgets apply; a repository's
-  own limits and pause windows do not, since the review is a step of a run they already admitted.
-- **When it never comes back.** The gate waits 6 hours. A review that has not settled by then (its worker was lost, for
+  own limits and pause windows do not, since the review is a step of a run they already admitted. A
+  [pause window for everything](pause-windows.md#what-a-window-for-everything-also-holds) does hold it.
+- **When it never comes back.** The gate waits 6 hours, counted from the end of a pause window for everything that held it. A review that has not settled by then (its worker was lost, for
   example) is left as `review-missing`, and a review that starts after that is not run.
 - **What it needs.** A job image that declares `mergeReview` (this release's). An older image refuses the review before
   spending anything, and the gate leaves the pull request as `review-missing`. Findings need `reviewFindings` too; an image

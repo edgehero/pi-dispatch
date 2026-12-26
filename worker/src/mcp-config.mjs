@@ -25,7 +25,7 @@
  * runs its servers in the checkout), and the legacy `sse` type, which pi refuses too. `allowPackageRunner` is
  * pi-dispatch's own: it stays in the overlay's file and is stripped (`piEntry`) before a job hands an entry to pi.
  *
- * Pure apart from the one read (`readOverlayMcp`), which judges the file the way `readOverlayModels` judges the
+ * Pure apart from the one read (`readOverlayMcp`), which judges each file the way `readOverlayModels` judges the
  * overlay's `models.json`.
  *
  * The one server a job may connect that this file does not define is the forge's own (`forgeMcpServer`,
@@ -47,6 +47,12 @@ export function mcpSignInBinding(server) {
 
 /** The file's name, in the overlay and in a host agent dir. */
 export const MCP_CONFIG_FILE_NAME = "mcp.json";
+/**
+ * The second list, the console's own (issue #1323): the integrations and the servers a person added there. A file of its own, since
+ * `import-pi` replaces `mcp.json` whole from the host's pi and would drop them. Every rule for an entry holds in both, and it
+ * holds servers alone: codemode's two switches are `mcp.json`'s.
+ */
+export const MCP_ADDED_FILE_NAME = "mcp.integrations.json";
 /** The largest overlay `mcp.json` read, in bytes. A server list is a few hundred bytes; this is a bound, not a budget. */
 export const MCP_CONFIG_MAX_BYTES = 64 * 1024;
 /**
@@ -104,7 +110,7 @@ export const MCP_PACKAGE_RUNNERS = Object.freeze(["npx", "npm", "pnpm", "pnpx", 
  */
 export const MCP_COMMAND_ROOTS = Object.freeze(["/usr", "/bin", "/sbin", "/opt", "/app"]);
 /** The auth schemes a header value may name before its reference, compared without case. */
-export const MCP_HEADER_SCHEMES = Object.freeze(["Bearer", "Basic", "Token", "Bot", "ApiKey", "Key", "Splunk", "SSWS", "Digest"]);
+export const MCP_HEADER_SCHEMES = Object.freeze(["Bearer", "Basic", "Token", "Bot", "ApiKey", "Key", "Splunk", "SSWS", "Digest", "Sentry-Bearer"]);
 /** Names a plain object would not keep as its own key. */
 const RESERVED_NAMES = ["__proto__", "constructor", "prototype"];
 /** A header name, as HTTP takes it (RFC 9110 token). */
@@ -503,15 +509,9 @@ export function mcpServerWhere(server) {
 
 export const ABSENT_CODES = new Set(["ENOENT", "ELOOP", "ENOTDIR", "ENAMETOOLONG"]);
 
-/**
- * The overlay's `mcp.json` (`<globalPiDir>/mcp.json`), parsed: `null` when there is none, the `parseOverlayMcp` result
- * otherwise. Judged as the overlay readers beside it judge `models.json` (`readOverlayModels`): a link of any kind, a
- * named pipe, socket or device, and a file over `MCP_CONFIG_MAX_BYTES` are refused (marked `mcpConfig`); any other fs
- * error is rethrown with its code.
- */
-export function readOverlayMcp(globalPiDir, { readFileSync = fsReadFileSync, lstatSync = fsLstatSync } = {}) {
-	if (typeof globalPiDir !== "string" || globalPiDir === "") return null;
-	const path = join(globalPiDir, MCP_CONFIG_FILE_NAME);
+/** One list file of the overlay, parsed, or null when there is none. */
+function readListFile(globalPiDir, file, { readFileSync, lstatSync }) {
+	const path = join(globalPiDir, file);
 	const fail = (why) => {
 		const error = new Error(`${path}: ${why}`);
 		error.mcpConfig = true;
@@ -528,5 +528,55 @@ export function readOverlayMcp(globalPiDir, { readFileSync = fsReadFileSync, lst
 		if (ABSENT_CODES.has(error?.code)) return null;
 		throw error;
 	}
-	return parseOverlayMcp(text, path);
+	return file === MCP_ADDED_FILE_NAME ? parseAddedMcp(text, path) : parseOverlayMcp(text, path);
+}
+
+/** The console's list, parsed as `parseOverlayMcp` parses the other: servers and nothing else. */
+export function parseAddedMcp(text, path = MCP_ADDED_FILE_NAME) {
+	const parsed = parseOverlayMcp(text, path);
+	const other = Object.keys(JSON.parse(text)).find((key) => key !== "mcpServers");
+	if (other === undefined) return parsed;
+	const error = new Error(`${path}: ${shown(other)} belongs in ${MCP_CONFIG_FILE_NAME}; this file holds \`mcpServers\` alone`);
+	error.mcpConfig = true;
+	throw error;
+}
+
+/**
+ * The two lists as the one every reader asks for (issue #1323). A name in both is refused in both: neither file may quietly
+ * decide where the other's token is sent. `added` names the servers that stand in the console's list.
+ */
+export function mergeOverlayMcp(own, added) {
+	if (added === null) return own;
+	const first = own ?? { autoEnableCodemode: true, codemodeModels: true, servers: {}, refused: [] };
+	const names = (list) => new Set([...Object.keys(list.servers), ...list.refused.map((r) => r.name)]);
+	const other = names(added);
+	const twice = [...names(first)].filter((name) => other.has(name));
+	const keep = (servers) => Object.entries(servers).filter(([name]) => !twice.includes(name));
+	const left = (refused) => refused.filter((r) => !twice.includes(r.name));
+	return {
+		...first,
+		servers: Object.fromEntries([...keep(first.servers), ...keep(added.servers)]),
+		refused: [...left(first.refused), ...left(added.refused).map((r) => ({ ...r, added: true })), ...twice.map((name) => ({ name, added: true, problem: `it stands in both ${MCP_CONFIG_FILE_NAME} and ${MCP_ADDED_FILE_NAME}; take it out of one` }))],
+		added: Object.keys(added.servers).filter((name) => !twice.includes(name)),
+	};
+}
+
+/**
+ * The overlay's MCP servers (`<globalPiDir>/mcp.json`, then the console's `mcp.integrations.json`), as one list: `null` when there
+ * is neither file, the `parseOverlayMcp` result otherwise. Judged as the overlay readers beside it judge `models.json`
+ * (`readOverlayModels`): a link of any kind, a named pipe, socket or device, and a file over `MCP_CONFIG_MAX_BYTES` are refused
+ * (marked `mcpConfig`); any other fs error is rethrown with its code. Either file broken breaks the read: a job must not start
+ * on half a list whose other half may name the same server.
+ */
+export function readOverlayMcp(globalPiDir, { readFileSync = fsReadFileSync, lstatSync = fsLstatSync } = {}) {
+	if (typeof globalPiDir !== "string" || globalPiDir === "") return null;
+	const read = (file) => readListFile(globalPiDir, file, { readFileSync, lstatSync });
+	return mergeOverlayMcp(read(MCP_CONFIG_FILE_NAME), read(MCP_ADDED_FILE_NAME));
+}
+
+/** The console's list with `set` (raw entries by name) put in and `remove` taken out, as it is written: names in order. */
+export function addedMcpText(text, { set = {}, remove = [] }) {
+	const servers = { ...(text === null ? {} : JSON.parse(text).mcpServers), ...set };
+	for (const name of remove) delete servers[name];
+	return `${JSON.stringify({ mcpServers: Object.fromEntries(Object.entries(servers).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) }, null, 2)}\n`;
 }

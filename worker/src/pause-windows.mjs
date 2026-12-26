@@ -535,6 +535,23 @@ export function pauseHoldOfEverything(windows, nowMs, formatters = null) {
 	return latestHold(windows, (w) => w.scope === "*", nowMs, formatters);
 }
 
+/**
+ * Paid work on no repository and no folder that the pickup's own pause gate holds under a window over everything (issue #1604), by the
+ * purpose its resolve gives it. A dispatcher's decision and a workflow's step are held by their own runtimes, before their resolve.
+ */
+export const EVERYTHING_PURPOSES = Object.freeze(["council", "merge-review", "zero-touch-grouping", "model-pool-check"]);
+export const heldByEverything = (job) => job?.kind === "local" && EVERYTHING_PURPOSES.includes(job?.purpose) && !isNonEmptyString(job?.folder);
+
+/**
+ * Why a paid check a person starts now is refused, or null (issue #1604): a window over everything is on, so the check would wait unseen
+ * until it ends. `windows` null is a file that cannot be read, which says nothing here: the worker's own gate still holds the check.
+ */
+export function everythingPauseRefusal(windows, nowMs) {
+	const held = windows === null ? null : pauseHoldOfEverything(windows, nowMs);
+	if (!pauseHolds(held, nowMs)) return null;
+	return `A pause window over everything is on until ${new Date(held.until).toISOString().slice(0, 16).replace("T", " ")} UTC, and it holds model checks too`;
+}
+
 function latestHold(windows, applies, nowMs, formatters) {
 	if (!Array.isArray(windows) || windows.length === 0) return null;
 	let end = null;

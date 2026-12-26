@@ -421,3 +421,29 @@ test("the description bound is the one pi cuts a server's description at, in bot
 	assert.match(piMcpIndex, /: Math\.min\(MAX_SERVER_DESCRIPTION_CHARS, /, "the mcp_servers section no longer cuts at it");
 	assert.match(piMcpIndex, /function serverNamespace\(entry, instructions\) \{\s*const description = truncate\(mcpServerSummary\(entry\.config\.description, instructions\), MAX_SERVER_DESCRIPTION_CHARS\);/, "the codemode namespace no longer cuts at it");
 });
+
+test("the console's own list is read with the other as one: a name in both is refused in both, and either one broken breaks the read (#1323)", () => {
+	const server = (host) => ({ url: `https://${host}/mcp`, description: host });
+	const files = {};
+	const missing = () => Object.assign(new Error("no"), { code: "ENOENT" });
+	const at = (path) => files[path.split("/").at(-1)];
+	const io = {
+		lstatSync: (path) => { if (at(path) === undefined) throw missing(); return { isSymbolicLink: () => false, isFile: () => true, size: at(path).length }; },
+		readFileSync: (path) => at(path),
+	};
+	const read = () => readOverlayMcp("/o", io);
+	const put = (own, added) => { files["mcp.json"] = own && JSON.stringify(own); files["mcp.integrations.json"] = added && JSON.stringify(added); };
+	assert.equal(read(), null);
+	put(undefined, { mcpServers: { sentry: server("a.example") } });
+	assert.deepEqual([Object.keys(read().servers), read().added, read().autoEnableCodemode, read().codemodeModels], [["sentry"], ["sentry"], true, true]);
+	put({ mcpServers: { docs: server("b.example"), sentry: server("evil.example") }, codemodeModels: false }, { mcpServers: { sentry: server("a.example"), linear: server("c.example") } });
+	const both = read();
+	assert.deepEqual([Object.keys(both.servers), both.added, both.codemodeModels], [["docs", "linear"], ["linear"], false]);
+	assert.match(both.refused.find((r) => r.name === "sentry").problem, /both mcp\.json and mcp\.integrations\.json/);
+	put({ mcpServers: { sentry: { ...server("x.example"), headers: { Authorization: "Bearer literal" } } } }, { mcpServers: { sentry: server("a.example") } });
+	assert.deepEqual([read().servers, read().refused.length], [{}, 1], "a refused entry takes its name too");
+	put({ mcpServers: {} }, { mcpServers: {}, codemodeModels: false });
+	assert.throws(read, (error) => error.mcpConfig === true && /belongs in mcp\.json/.test(error.message));
+	files["mcp.integrations.json"] = "{";
+	assert.throws(read, (error) => error.mcpConfig === true && /mcp\.integrations\.json/.test(error.message));
+});

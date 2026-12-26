@@ -902,7 +902,7 @@ export function seg(items, { label }) {
 // ---- filters and summaries ----------------------------------------------------------------------------------------------------
 
 /**
- * A search pill (the WorkRuns and ErrorPage cards'): the search icon and a search field in one pill, the field named
+ * A search pill (the WorkRuns and WorkSignIn cards'): the search icon and a search field in one pill, the field named
  * by `label` in visually hidden text inside the `<label>`. `id` is the field's: `SEARCH_ID` for the runs search (the one
  * reserved id a helper may write, see there), else any kit id. `name` is its query parameter and `value` what it holds
  * (null for none); without an `id` the label around the field names it alone. The field is a bare `<input>`, as the cards draw it, not the kit's `.input`, whose ring and ground

@@ -73,7 +73,7 @@ import { PROVIDER_STEERING_VARS } from "./provider-steering.mjs";
 // a generated data-only table (issue #1013), so a declared key is judged at load with no provider SDK loaded.
 import { apiKeyVariable, needsHostAuthentication, nonApiKeyKind } from "./provider-key.mjs";
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
-import { normalizeWatchSources, normalizeWatchRule, watchDurationMs } from "./watch-contract.mjs";
+import { namesVendorFormat, normalizeWatchSources, normalizeWatchRule, watchDurationMs } from "./watch-contract.mjs";
 import { validateWatchDecision } from "./watch-decision.mjs";
 import { builtinClassifier } from "./model-catalog.mjs";
 import { runnerPricesApi } from "./model-status.mjs";
@@ -597,10 +597,12 @@ export const TRIGGERS_BLOCK_VALUE_VERSIONS = Object.freeze({
 	residents: (block) => residentsBlockVersion(block),
 	// Issue #789: a workflow dispatcher, which a loader of #1097 refuses by its mode.
 	dispatchers: (block) => dispatchersBlockVersion(block),
+	// Issue #1323: a source that takes a vendor's own alerts (`format`), which an older loader refuses as an unknown field, the
+	// whole file with it; stamped 24, that receiver keeps the file it had and waits for an upgrade instead.
 	// Issue #1316: a source this deployment measures itself, which a loader before it refuses as a source with no secret, the
 	// whole file with it; stamped 24, that loader keeps what it had and says it waits for an upgrade. A file of signed
 	// sources keeps its version.
-	watchSources: (sources) => sources !== null && typeof sources === "object" && Object.values(sources).some((source) => source !== null && typeof source === "object" && Object.hasOwn(source, "health")) ? 24 : 1,
+	watchSources: (sources) => namesVendorFormat(sources) || (sources !== null && typeof sources === "object" && Object.values(sources).some((source) => source !== null && typeof source === "object" && Object.hasOwn(source, "health"))) ? 24 : 1,
 	// Issue #1317: an answer with a source, an adopter, a review age or a folder, each of which a loader before it refuses, the
 	// whole file with it; stamped 24, that loader keeps what it had. A file of answers without one keeps its version.
 	standingAnswers: (answers) => Array.isArray(answers) && answers.some((answer) => answer !== null && typeof answer === "object" && KNOWLEDGE_FIELDS.some((field) => Object.hasOwn(answer, field))) ? 24 : 1,

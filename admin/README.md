@@ -261,16 +261,16 @@ One command puts a live terminal view over the whole deployment:
   ([`docs/wait-for.md`](https://github.com/edgehero/pi-dispatch/blob/main/docs/wait-for.md)).
 - **AI operable, with explicit authority.** Every model write uses the same action policy as the browser.
   Interactive sessions confirm every change, including pause, priorities and paid starts. Headless sessions
-  need `PI_DISPATCH_AGENT_WRITES=1` in the actual pi process before it starts, and can use only unattended
+  need `PI_DISPATCH_AGENT_WRITES=1`, which a person sets, and can use only unattended
   actions. That includes explicit cap decreases, adding ordinary restrictive limit rows and pauses,
   switching one automation off (never on again), turning existing run flags off, cancellation, failed-job removal and bounded priorities. Scope, size,
-  minimums, inherited limits and mixed widening requests stay confirmed. The deployment file and pointer
+  minimums, inherited limits and mixed widening requests stay confirmed. The pointer and a tool's arguments
   cannot grant this authority. Answers, draft decisions, standing-answer adoption and forge reruns remain person actions, and no
   `dispatch_*` tool can set a trigger's job cap, subscription allowance, allowed models, fallbacks, random model pools, MCP servers, tool exclusions, staged packages, extension exclusions or extension tool exclusions, while `dispatch_trigger_edit` can still move its flow, provider and model behind a confirm. A pi process's own `bash`, `write` and
   `edit` tools are outside this policy, so an unattended one must run with them disabled
   ([`SECURITY.md`](https://github.com/edgehero/pi-dispatch/blob/main/SECURITY.md)). Tool writes are audited as agents; human-confirmed intervention is tracked separately.
 - **Paid starts stay bounded.** `dispatch_run`, Fire now and local or cron reruns need explicit valid
-  `PI_DISPATCH_RUN_ROOTS` in the pi process environment. Fire now and reruns also require an explicit valid
+  `PI_DISPATCH_RUN_ROOTS`. Fire now and reruns also require an explicit valid
   `PI_DISPATCH_RUN_PER_HOUR`. `dispatch_run` keeps its default of three starts per hour when that value is
   absent or invalid; a valid zero disables it. They check the
   current committed flow's `ai-trigger: allow`, a clean tree and the shared hourly allowance again before
@@ -365,13 +365,14 @@ from the deployment's own `.env`, by the same rule `pi-dispatch doctor` uses: on
 deployment folder (never a `.env` in the folder pi started in, which any repository could ship), and only
 when that file is yours and nobody else can write it. A key your env sets differently is named once as a
 warning, never with its value. The switches that grant a capability (`PI_BACKENDS`, `PI_EGRESS`,
-`DOCKER_HOST`, `PI_DISPATCH_RUN_ROOTS`) are never read from a file.
+`DOCKER_HOST`) are never read from a file; what agents may do is, by the rule below.
 
-Paid model starts need explicit valid `PI_DISPATCH_RUN_ROOTS` in the actual pi process environment.
+Paid model starts need explicit valid `PI_DISPATCH_RUN_ROOTS`.
 Fire now and local or cron reruns also require explicit valid `PI_DISPATCH_RUN_PER_HOUR`; `dispatch_run`
 defaults to three starts per hour when that value is absent or invalid, and zero disables it.
 Headless mutation additionally requires
-`PI_DISPATCH_AGENT_WRITES=1`. None is loaded from the deployment pointer or its `.env`. A reviewed external
+`PI_DISPATCH_AGENT_WRITES=1`. A person sets the three for a machine in the console, Settings > Access, or in the deployment's
+`.env`, and they count at the next call; a value pi was started with wins. None is ever taken from the pointer. A reviewed external
 skill may use private owner context to propose a permitted operation, but it cannot grant authority or
 send an answer. Upgrade the host runtime and console together before using an agent token.
 

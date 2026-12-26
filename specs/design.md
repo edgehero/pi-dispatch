@@ -4700,7 +4700,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   does; whether it applies live or needs a restart, and of which service; whether it widens (its own danger line);
   whether it is a secret (write-only); and where it may be edited: `remote` (any host), `local` (the console's own host
   only, through the setup child: the keys that bound what a host runs or mounts, such as `PI_SECRET_RESOLVER_ROOTS` and
-  `PI_DISPATCH_RUN_ROOTS`) or `never`, with its reason (`PI_CONSOLE_READ_ONLY`, a safety switch a browser must not
+  `PI_SCRIPT_ROOTS`; `PI_DISPATCH_RUN_ROOTS` was one until #1362, `DES-AGENT-LIMITS`) or `never`, with its reason (`PI_CONSOLE_READ_ONLY`, a safety switch a browser must not
   lift; `VALKEY_URL` and `VALKEY_PASSWORD`, the way to the trust boundary itself; `PI_WORKER_NAME`, the name every
   request is addressed by; `PI_HOST_REQUESTS`, the opt-out). A test holds the registry to `.env.example` both ways.
 - **The registry and the settings, as built** (AMENDED 2026-12-10, PR 4): `INT-ENV-REGISTRY` holds the classes, the
@@ -5748,7 +5748,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   write can be **operator-typed** through the panel/commands, or model-initiated through the shared
   tool action adapter. It previews through the same action, shows a human confirm and Undo whenever UI is
   present, then replans and compares authority fingerprints before applying. Headless use requires the
-  process's session-captured `PI_DISPATCH_AGENT_WRITES=1` plus a policy-proven unattended exact transition.
+  `PI_DISPATCH_AGENT_WRITES=1` grant (`DES-AGENT-LIMITS`, #1362; it was the process's own, captured for the session) plus a policy-proven unattended exact transition.
   Person actions are refused by every tool, including one called from an interactive operator session.
   Planner exceptions do not become model text. A source-owned WeakMap marks public policy/request-only
   diagnostics; all other errors become a fixed refusal and the full diagnosis goes only to the gated local
@@ -11010,6 +11010,14 @@ What became of a run's work is read from the forge in a few looks that a worker 
   ask `pauseHoldOfEverything`, the `"*"` windows alone, since a job with no scope is under no window; REJECTED: letting `"*"`
   match a job with no scope in `pauseWindowApplies`, which would hold a council and a merge grant's review, steps of work
   already let in.
+  AMENDED 2026-12-25 (#1604): the owner decided that those wait as well, with groupings and paid model checks. The pickup's own
+  gate asks `pauseHoldOfEverything` for the four purposes of `EVERYTHING_PURPOSES`, after their resolve and before any slot, so
+  one gate, one reason (`pause-window`) and one wake (`pause-release.mjs`) serve them. `pauseWindowApplies` is as it was: a new kind
+  of work with no scope is held only where it is named. Their clocks: the gate keeps the window's end with the job
+  (`pause:held:<job id>`, `pause-marks.mjs`), the review's deadline step goes back to its delay until six hours after it, and a
+  council's hours count from it. REJECTED: reading the wait's own record (`defer:job:`), which is gone a minute after the wait
+  ends; asking the windows file at the deadline, which may have been edited since; and a longer clock for all, which leaves a
+  review lost at noon unsaid until the night.
 - **Why**:
   - **Defer, not drop.** A `{ outcome: "policy" }` return (the existing refusal shape) would *drop* the job —
     fine for over-budget, wrong for "pause then run after": a github issue job has no re-trigger, so dropping
@@ -15056,8 +15064,8 @@ a tunnel.
 - **Rejected**: putting `make()` in the table (kills the leaf property above). Rejected: spreading the
   bundle into the processor's `deps`, which would put a backend's `name` into a namespace the processor is
   free to mean something else by. Rejected: a `backends/` directory, since `worker/src` is flat. Rejected:
-  letting the floor live in the settings overlay beside the other panel-editable knobs, which is the same
-  widen-from-inside move `PI_DISPATCH_RUN_ROOTS` is env-only to prevent.
+  letting the floor live in the settings overlay beside the other panel-editable knobs, which a model's tool can write
+  (`PI_DISPATCH_RUN_ROOTS` stays out of it for the same reason).
 - **Code evidence**: `worker/src/backends.mjs` -> `BACKENDS`, `PROPERTIES`, `shortfall`, `declarationOf`,
   `parseBackendList`, `parseBackendFloor`, `floorShortfall`
   · `worker/src/backends.mjs` -> `backendRefusals`, `unarmedFloor`
@@ -15452,6 +15460,125 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
 - **Acceptance**: one job stops without touching its neighbours; the record says an operator did it; a
   cancel of a job no reachable worker owns says so instead of doing nothing; `dispatch_wait_cancel` is
   no longer the only door to a held job.
+
+## DES-AGENT-LIMITS
+
+**Issue #1362, the owner's decision of 2026-12-10**: what agents may do on a machine is a person's setting. Three keys hold it:
+`PI_DISPATCH_RUN_ROOTS` (the folders a run may start in), `PI_DISPATCH_RUN_PER_HOUR` and `PI_DISPATCH_AGENT_WRITES` (a headless pi
+session's unattended changes). They were a process's alone, so changing one meant a shell on that machine.
+
+- **Where they live**: the machine's own `.env`, class `remote`, by `env-set` from any console, with each widening on its own line.
+  `makeAgentLimits` (admin/src/agent-starts.mjs) reads them for every call of a tool, an agent token's action and the fleet chat, so a
+  change counts at once. The file is read by the deployment's own resolver: another account's file, or one others can write, gives none.
+- **What wins**: a value the process was started with, where the file names none. A process started FROM the file holds copies, which
+  would outlive a change, so a value equal to the file's at the start is no value of its own. A copy cannot always be told (the file
+  changed, or could not be trusted, in between), so where both name a limit the narrower holds: the lower number, writes only where
+  both allow them, and the folders that lie in both.
+- **Who may change one**: a person. `host-env-set` and `host-env-unset` are `person` actions with no tool; an agent token, an
+  interactive tool call and the fleet chat's card are refused. The deployment pointer still carries none of the three.
+- **What bounds the folders now that a browser can add one**: the machine they lie on (`runRootProblem`, worker/src/run-roots.mjs). A
+  folder the change adds has to be there, and is refused where it holds, or lies in, the deployment's folder, a path a setting names,
+  a folder the worker resolved for itself, an account's key folders, or what the machine runs by itself (the system's folders, node's and
+  pi-dispatch's own, and in the home folder every hidden folder, `Library` and `bin`), by device and inode, never by name. Folders already in the
+  list are not judged, so taking one away never waits for another.
+- **Residual, named**: a pi session's own `bash` runs as the account that owns the `.env`. It could always start another pi with the
+  value in its environment; now it could write the file as well. Those tools are outside this policy, as before.
+- **Tests**: `worker/test/run-roots.test.mjs`, `admin/test/agent-limits.test.mjs`, `admin/test/admin-index-grants.test.mjs`.
+
+## DES-MACHINE-MANAGED
+
+**Issue #1362**: the settings pages show and change every machine, so what a page could do only on the console's own machine became a
+request to the machine it is of (`INT-HOST-REQUESTS`): its settings read, a secret bundle tried, a look for newer packages, the global
+files read and written, and a forge connected.
+
+- **Reading is asked for and forgotten.** Opening a page asks no machine anything. A person's Read does, and the answer stays in that
+  console's memory for ten minutes and on no disk. Rejected: publishing a machine's settings in its registry row, which every reader of
+  Valkey has all day, paths and addresses included.
+- **A secret is named, never read out**, on three grounds, of which each is enough: the registry says so, the value looks like one
+  (`publishRedactor` with the deployment's own), or it is an address with a password in it. The same rule leaves a global file with a key
+  in it unread and refuses one that is written: those files are mounted into every job, so a key there is a key every job has. Model
+  providers that do not parse are unread too (`invalid`), since no key can be looked for in them.
+- **A key that waits for a restart** is one the file holds and the worker does not run with. One the file does not hold may come from
+  the service itself, which no restart changes, and a line its loader may read differently is said as not known (`unread`).
+- **A write is bound to what was seen.** `global-write` carries the digest of the text the person had before them. The plan carries
+  digests alone, so nothing that is only previewed lies in Valkey; the text rides the apply, whose job goes when it ends.
+- **What would break every job is refused at the save**: models.json that pi's own schema refuses, a skill without a description or
+  with another's name. A link, a second name of the file and a folder others can write are refused, since the write would land elsewhere.
+- **A forge is asked before anything is written** (`askForge`): once, at the address given, at most 10 seconds, no redirect
+  followed, so the token goes to nobody else. A no is one of four closed reasons, never the forge's words. Then every key is judged
+  together, as the worker's next start would, and written under the setup lock; the receiver restarts at once and the worker when its
+  jobs are done. A key with no default (how the receiver checks a delivery) gets the way every version of that forge has, unless it is set.
+  A receiver that checks GitLab's signature keeps its signing token, which GitLab alone can make: no webhook secret is made then.
+- **The webhook secret is made by the console at the Confirm** and shown once, as Generate secret's is (#1293). Where the machine wrote
+  and then something else failed, it is shown as well: nobody else has it.
+- **Who**: a person, each action, with no tool. Residual: `OQ-063`.
+- **Tests**: `worker/test/machine-manage.test.mjs`, `worker/test/forge-connect.test.mjs`, `worker/test/machine-requests.test.mjs`,
+  `admin/test/machine-actions.test.mjs`, `admin/test/console-actions.test.mjs`.
+
+## DES-INTEGRATIONS
+
+**Issue #1323**: giving jobs Sentry or Jira took a person an address, a header, a list of tools, an egress line and a file on every
+machine. A release now carries that work done once and reviewed (`worker/integrations/<name>/integration.json`), and one Confirm adds it.
+
+- **A file of its own** (`mcp.integrations.json`), written by the console alone. `import-pi` replaces `mcp.json` from the host's own pi on every
+  run, so an entry put there would be gone with the next. Both files go through one reader, so the pickup, doctor, egress and the
+  runner have no second path. A name in both is refused in both: letting one file win would let it say where the other's token goes.
+- **Two names, two tokens.** `jira` reads, `jira-write` reads and writes. A trigger names one word, a person reads one word, and the
+  writing name is refused before a job spends where its token is not passed. The token's scopes are the boundary. Hiding a tool keeps pi
+  from reaching for it, and stops nobody who holds the token.
+- **A list of what is offered**, never of what is not. The entry's own exposure is `hidden` and each tool stands in `toolExposure`, so a tool
+  the vendor adds, and the server's resources, reach no job until a release lists them. Linear publishes no tool names, and has an
+  address that answers its reading tools alone: that is the one entry with `tools: "all"`, it has to say why, and it has no writing twin.
+- **What is never in the catalogue**: a tool that merges, approves, deploys, publishes or deletes, by its name (`neverOffered`), held by
+  the validator. A person's own server may name any tool: it is their server, and the preview lists what it offers.
+- **The host opens for every job.** An allow list knows no automation when it is everyone's, so the preview says that what any job
+  holds can be sent there, and the Confirm is a danger one. The entry goes in first and the host second: a job refused at its pickup
+  for a host that is still shut costs nothing, and a host open for a server that is not there serves nobody.
+- **The machine merges.** A console sends entries and names, never the file, so two people adding at once lose nothing, and a machine
+  whose file was changed since the preview refuses (`plan-stale`).
+- **A key that is typed reaches no queue.** The console refuses an entry that holds one before it asks a machine, and the machine again:
+  by the known shapes, by the value after a flag named for a secret, and by a run of twenty letters and digits in an address or argument.
+- **Saved again without tools that write**, a server loses its writing name, said in the preview. A host that another server in either
+  list still uses stays open when one is taken out.
+- **With a sign-in, or no token, one account stands behind both names.** Only the list of tools keeps them apart, and the preview says so.
+- **Facts from the vendors' own sources, read 2026-12-25, none tried with an account.** GitHub's and the forges' own server stays
+  `forge` (`DES-FORGE-MCP`). Hosted Grafana and HubSpot sign in with OAuth alone: a person adds them as a server of their own with a
+  sign-in (`REQ-MCP-HOST-SIGN-IN`).
+- **Alerts are watch sources, no part of an integration.** What a vendor sends in starts work and what a job asks of it does not, so
+  each has its own secret and its own switch. `worker/src/watch-formats.mjs` has the shapes.
+- **Tests**: `worker/test/integrations.test.mjs`, `worker/test/mcp-config.test.mjs`, `worker/test/machine-manage.test.mjs`,
+  `admin/test/console-actions.test.mjs`, `receiver/test/watch-vendors.test.mjs`, `worker/test/watch-formats.test.mjs`.
+
+## DES-SCRIPT-ROOTS
+
+**Issue #1362.** A machine's failure script (`PI_ON_FAILURE`), its wait checks (`PI_WAIT_PROFILES`) and its health probes
+(`PI_HEALTH_PROBES`, #1316) run on the host as the worker's own account, outside every sandbox. Who names one runs a program there, so
+each was changed on that machine alone. With
+several machines that kept a browser from finishing the job on any other.
+
+- **The bound.** `PI_SCRIPT_ROOTS`, absolute folders, at most eight, in the machine's own `.env`. It is a `local` key: changed on
+  that machine alone, since a bound widened by what it bounds is none. Unset is as before, in every way: no other console may name a
+  script, and the worker judges nothing it did not judge.
+- **The judgement** (`judgeScript`, worker/src/script-roots.mjs), by the machine that runs it, never by the console that asks: the
+  script's REAL path lies in a named folder (a link out of it is outside); it is a regular file that can be run; the file and every
+  folder above it belong to the worker's account or root, take no write from group or others (a sticky folder above is safe, as
+  `/tmp` is), and the file has no second hard link; and it lies in no folder a job can write (the jobs, sandboxes, residents,
+  artifacts, logs and sessions dirs, every trigger's folder and skills dir, the run roots, the global pi dir). Where those folders
+  cannot be said, no script passes.
+- **When.** At the save (`planEnvChange`, whoever asks), and again before EACH run (`makeScriptGate`), which is what counts: a file
+  can be swapped after it was chosen. Between that look and the spawn stays the moment every path check has; who can use it can
+  already write as the worker's account, or as root.
+- **No job works there.** A local job whose folder is, holds or lies in one of the folders is refused before it is mounted
+  (`local-folder-holds-scripts`), and a resident's folder the same way. What a job leaves behind outlives it, and no trigger may name the
+  folder any more when somebody chooses the file.
+- **What a refusal does.** The failure script is not run and its detail is `unresolvable`; a wait check answers as a profile the
+  machine does not have, so the job is refused before it spends and is never let through; a health probe answers `probe-unknown`, so its target is not known and
+  never met. Each logs `script_refused` with the reason
+  and no path. Doctor fails with the script's name, never its path, and the way out, and says the folders are set (`scripts.folders`).
+- **Folders that leave out a script in use** are refused at the save (`script-outside`): the change would silence it.
+- **Not covered**: secret resolvers and bundles keep `PI_SECRET_RESOLVER_ROOTS` and stay this machine's alone, since they are handed
+  secrets. What a script does once it runs is its author's: the bound says which files may be named, not what they contain.
+- **Tests**: `worker/test/script-roots.test.mjs`, `admin/test/host-requests-client.test.mjs`.
 
 ## DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK
 
@@ -18261,6 +18388,19 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
     taken back is not in the story.
   - RESIDUAL: a browser that is closed over its own question loses a tick that had no ticket yet. The box is empty when the page is next read.
 
+- **AMENDED 2026-12-26 (#1362), Settings is one page with its sections beside it.** Each section is a page of its own, so an address opens one
+  read and one card's facts, and nothing on General waits for Connections' files. `panels/settings.mjs` draws General and Notifications,
+  `panels/integrations.mjs` and `panels/connections-edit.mjs` what is changed there, and the panels of Secrets, Access, Updates, Backup and the audit
+  log kept their data and actions under the new frame. The list of sections is `sections.mjs`'s, which the sidebar and the phone's row read too.
+  - **One form, named by the address.** A list of a hundred settings with a form in each row would send a hundred forms and hide the list.
+    The open one is the query's (`change`, `window`, `limit`, `forge`, `endpoint`, `file`, `add`), so it is a link: another page can open it (a forge's
+    webhook secret from Connections), it works without the script but for the preview, and a reload keeps it. A name or number that is no longer there is said
+    in the form's place, never another row's form.
+  - **Another machine's values are its worker's answer**, kept in this console for a few minutes and gone with it (`DES-MACHINE-MANAGED`). A
+    change is bound to what was seen, so an answer that aged is refused and not guessed.
+  - REJECTED: every section on one long page (every visit would read every file and ask doctor's records); an Apply button for several settings
+    at once (one audit row and one Undo would then stand for changes that can half succeed); a value of another machine read by itself when the page
+    opens (a page view would send requests to every machine).
 - **AMENDED 2026-12-24 (#1361), Fleet's four views.** `/fleet`, `/fleet/jobs`, `/fleet/locks` and `/fleet/venues` are pages of
   their own (`panels/fleet.mjs`, `jobs.mjs`, `locks.mjs`, `venues.mjs`, what they share in `fleet-parts.mjs`). `/fleet/venue` is an old
   address (`OLD_ADDRESSES`) and keeps its query. A fragment never reaches the server, so the page's script moves an old one: a table
@@ -18791,7 +18931,7 @@ allowlist, endpoints and leases never join the shared snapshot or /api/state. Ea
 with unread distinguished from empty. The console states worker rules, and adds no resolver invocation, network
 probe, auth check, notification history collection or admission decision.
 
-The published SecretsScreen, ConnectionsScreen and ProjectDetail retain complete card sections and the shared
+The published SecretsScreen and ConnectionsScreen (WorkSecurity and WorkConnectionsEdit since #1362) and ProjectDetail retained complete card sections and the shared
 Pulse kit: full-width secret tables, two-column Connections and three project KPIs above main/side columns.
 Paths are shortened at the person-facing projection, including every diff context line and refusal, while
 server-held plans retain the real operands. A duplicate resolver removal ends ambiguity instead of claiming to
@@ -29137,6 +29277,12 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-11-05 (#800, what an issue-only rule starts, and a job's tool's name) | **`DES-PER-TRIGGER-LOAD-EXCLUSIONS` CORRECTED** in Rejected: of a tool with the name of one pi-dispatch gives some jobs, a staged package's or an overlay extension's goes with it, and a repository extension's stays. It said another extension's goes with its extension. In Residuals: `extensions/my ext.js`, a file directly in that folder with a space in its name, has no name to take. **`DES-OPERATOR-CONSOLE` CORRECTED**: a rule that only files an issue starts no agent and no container. It said no job, and a queue job does run. UNCHANGED, checked: `LOADED_JOB_TOOLS`. |
 | 2026-11-05 (#800, #695, one release) | **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED** in the release rule: a first row of a version table must not be used until every host runs #761's release, where it said must not ship. `run.excludeExtensions` and `run.excludeExtensionTools` ship in 5.0.0 with #761. REJECTED, the two tags the rule asked for: the release between them reads `version` and less, so it loads a file that lost its stamp and runs wider, which is the residual this removes, and nothing makes a fleet stop at it. What stays is a 4.3.1 host on a half-upgraded fleet: the console refuses and names it, doctor warns, and a hand edit is not stopped. `packageCanary` already shipped on these terms. UNCHANGED, checked: `TRIGGERS_FILE_VERSION` at 2, `JOB_DATA_VERSION` at 3 and `DES-PER-TRIGGER-LOAD-EXCLUSIONS`: the versions and the console's check still guard a build from `main` between #761 and #800, and any later row. **`DES-RUN-PROGRESS` CORRECTED** in Residuals: a recovered run's synthetic results are read by their mark, in `RECOVERY_MARKS`, and were not counted as ordinary results since #645 settled their shape; the release's own issue named the sentence stale. |
 | 2026-11-15 (#903) | DES-OPERATOR-CONSOLE AMENDED: separate now from the displayed anchor, hold historical panels during live updates, reuse bounded SVG geometry with a complete page list, and localize timestamps in the browser. REJECTED: an unbounded SVG, treating the hot index as the archive, and applying today’s offset to history. DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED UNCHANGED, checked: the new transport retains no state. |
+| 2026-12-25 (#1604) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: the pickup's gate asks the windows over everything for the four purposes of `EVERYTHING_PURPOSES`, after their resolve and before a slot, and keeps the window's end with the job (`pause-marks.mjs`) for the clocks that start there. |
+| 2026-12-26 (#1362, the settings pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: Settings as one page with its sections beside it, one form at a time named by the address, and what was rejected. |
+| 2026-12-25 | Issue #1362, script folders. **NEW `DES-SCRIPT-ROOTS`**: `PI_SCRIPT_ROOTS`, how a machine judges its failure script and wait checks at the save and before each run, and what a refusal does. |
+| 2026-12-25 | Issue #1362, agent limits. **NEW `DES-AGENT-LIMITS`**: where the three limits live, what wins, who may change one and how a machine judges a folder. **AMENDED `DES-BROWSER-MANAGED-DEPLOYMENT`** and `DES-ADMIN-VIA-PI-EXTENSION` to match. |
+| 2026-12-25 | Issue #1362, one machine managed from any console. **NEW `DES-MACHINE-MANAGED`**: reads asked for and forgotten, what is never read out, a write bound to what was seen, and a forge asked before anything is written. |
+| 2026-12-25 (#1323, integrations and vendor alerts) | NEW **`DES-INTEGRATIONS`**. |
 
 | 2026-11-15 (#907) | DES-OPERATOR-CONSOLE AMENDED: locally bundled read-only vis timeline, text-only metadata rendering, bounded range cache and visual density drill-down, stable SSE/Back and per-instant offsets. Narrowly supersedes the rejected browser build step and general JSON rendering for this chart alone. DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED UNCHANGED, checked: no new persistent state. |
 | 2026-11-16 (#912) | DES-OPERATOR-CONSOLE AMENDED for the restored Pulse timeline styling, short-label layout and library-managed future background. Reject unchanged tokens as a sufficient visual-preservation claim. Bounded history loading, text-only projection, CSP, dependency pins, DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED are UNCHANGED, checked. |

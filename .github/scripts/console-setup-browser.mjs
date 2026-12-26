@@ -69,6 +69,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     const login = async role => {
       await tab.send("Network.clearBrowserCookies"); await navigate("/login");
       await until("document.querySelector('#login-form')&&!document.querySelector('#login-form').hidden");
+      await evaluate("document.querySelector('#login-form').closest('details').open=true"); // folded under the code's form (issue #1362)
       await type("#token", SETUP_BROWSER_TOKENS[role]); await click("#login-form button"); await until("location.pathname==='/'");
     };
     const capture = async (name, selector = null) => {

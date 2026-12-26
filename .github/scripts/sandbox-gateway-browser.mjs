@@ -243,6 +243,7 @@ try {
     currentOperator = person;
     for (let attempt = 0; attempt < 3; attempt++) {
       await navigate(consoleOrigin + "/login"); await until("document.querySelector('#login-form')?.hidden===false");
+      await evaluate("document.querySelector('#login-form').closest('details').open=true"); // folded under the code's form (issue #1362)
       await type("#token", role === "operator" ? operatorTokens.get(person) : role); await click("#login-form button");
       await until(`location.origin===${JSON.stringify(consoleOrigin)}&&location.pathname==='/'&&document.readyState==='complete'||document.querySelector('[data-notice="rate"]')?.hidden===false`);
       if (await evaluate("location.pathname==='/'")) return;

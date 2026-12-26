@@ -231,7 +231,7 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
     throw publicToolRefusal(refusal);
   }
   if (!interactive && !granted) {
-    const refusal = "Headless writes require PI_DISPATCH_AGENT_WRITES=1 in the pi process's own environment.";
+    const refusal = "Headless writes require PI_DISPATCH_AGENT_WRITES=1, which a person sets for this machine or the pi process is started with.";
     try { audit.append({ actor, action: "write", kind: TOOL_ACTIONS[name] ?? "tool-refused", target: "tool", outcome: "refused", reason: refusal }); }
     catch { throw publicToolRefusal(AUDIT_REFUSAL); }
     throw publicToolRefusal(refusal);

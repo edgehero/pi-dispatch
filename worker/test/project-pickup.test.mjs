@@ -215,7 +215,7 @@ test("BY SHAPE: the pickup project is resolved right above the pause gate, so ev
 	assert.ok(at("const judged = draftRepository(job.data) ?? job.data;") < at(PICKUP_PROJECT));
 	assert.ok(at(PICKUP_PROJECT) < at("const held = pauseHoldNow(judged, nowMs);"));
 	// Issue #1298: the record names the window that holds the job.
-	assert.match(body, /if \(pauseHolds\(held, nowMs\)\) await deferTo\(job, token, held\.until, "pause-window", \{ project, window: held\.window \}\);/);
+	assert.match(body, /if \(pauseHolds\(held, nowMs\)\) \{.{0,900}?await deferTo\(job, token, held\.until, "pause-window", \{ project, window: held\.window \}\);/s);
 	// The limits snapshot and the size stay below the pause gate, where a paused job never reads them.
 	assert.ok(at("const held = pauseHoldNow(judged, nowMs);") < at("const limits = scopedLimits();"));
 	assert.ok(at("const limits = scopedLimits();") < at("const size = resolveJobSize({ project, limits, env: jobSizeEnv, trigger: triggerSize });"));

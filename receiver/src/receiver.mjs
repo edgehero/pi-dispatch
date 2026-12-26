@@ -159,7 +159,7 @@ export function parseSubset(payload) {
  * failure of a forgotten property is a 404 an operator sees, never a paid recursion they get billed for.
  */
 export function makeReceiver({ queue, selfId, cfg, log, gitlab = null, forgejo = null, azure = null, resolveAuthority, router = null, steerRedis, now = Date.now, watchEnv = process.env, watchStore = null, localEventStore, enqueueWatch = enqueueWatchJob, observations = makeReceiverObservations({ now }), lifecycleFeed = null }) {
-	const watch = makeWatchHandler({ cfg, env: watchEnv, now, log: (event, fields) => log?.({ event, ...fields }), store: watchStore ?? Object.fromEntries(["ingest", "appendTrace", "recordVerdict", "noteIssueActivity"].map(method => [method, async (...args) => makeWatchStore(await queue.client, { now })[method](...args)])), enqueue: fields => enqueueWatch(queue, fields, { now }) });
+	const watch = makeWatchHandler({ cfg, env: watchEnv, now, log: (event, fields) => log?.({ event, ...fields }), store: watchStore ?? Object.fromEntries(["ingest", "appendTrace", "recordVerdict", "noteIssueActivity", "recordLeftOut"].map(method => [method, async (...args) => makeWatchStore(await queue.client, { now })[method](...args)])), enqueue: fields => enqueueWatch(queue, fields, { now }) });
 	// The Valkey client comment steering (issue #646) reads the live runs with and pushes into: by default the shared
 	// queue's own connection (`queue.client`, BullMQ's promise of its ioredis client), so steering opens no second
 	// connection and has no lifecycle of its own to close. Asked only for a job that carries `steerMode`, so a

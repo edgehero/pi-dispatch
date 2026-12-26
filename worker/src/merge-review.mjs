@@ -73,7 +73,7 @@ const carriedOf = (run) => Object.fromEntries(REVIEW_CARRIED.filter((key) => run
  * adds where it says. Kept for the shared queue too, so a label set between two asks cannot move the second. `onShared(jobId)` is
  * whether the shared queue holds the job already, put there by a release before this one, which kept nothing.
  */
-export function makeReviewStart({ store, placement, onShared, enqueue }) {
+export function makeReviewStart({ store, placement, onShared, enqueue, pauseMarks = null }) {
 	return {
 		async ask(reference, run) {
 			const jobId = reviewJobIdOf(reference);
@@ -83,6 +83,10 @@ export function makeReviewStart({ store, placement, onShared, enqueue }) {
 				queue = await store.place({ jobId, queue: own !== undefined && !(await onShared(jobId)) ? own : QUEUE });
 			}
 			return enqueue(queue, reference, { jobId });
+		},
+		/** Until when a pause window over everything held the review this subject waits for, or null (issue #1604). */
+		async heldUntil(subject) {
+			return pauseMarks === null ? null : pauseMarks.heldUntil(reviewJobIdOf({ subject, head: subject.head }));
 		},
 		async away(subject) {
 			return placement.away(await store.placedOf(reviewJobIdOf({ subject, head: subject.head })));

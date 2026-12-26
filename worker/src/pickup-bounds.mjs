@@ -207,7 +207,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		"merge-policy-unavailable": "a permission to merge, which acts after a run",
 		"merge-policy-changed": "a permission to merge, which acts after a run",
 		// What the folder itself is, which a person sees there and no file of the deployment says.
-		...Object.fromEntries(["is-sandbox", "changed", "no-commit", "unreadable-repo", "escaped", "holds-envelope", "holds-mcp-sign-ins", "project-changed"].map((what) => [`local-folder-${what}`, "the folder's own state, looked at as its run starts"])),
+		...Object.fromEntries(["is-sandbox", "changed", "no-commit", "unreadable-repo", "escaped", "holds-envelope", "holds-mcp-sign-ins", "holds-scripts", "project-changed"].map((what) => [`local-folder-${what}`, "the folder's own state, looked at as its run starts"])),
 		// A queued job checked against the file as it stands now: a new job is made from that file, so it always agrees.
 		"automation-gone": "a job whose automation was deleted while it waited",
 		"trigger-skew": "a job queued before its trigger gained a field",

@@ -13,7 +13,7 @@ function fixture(wait) {
 		incr: async key => { seen.push("reserve"); const value = Number(values.get(key) ?? 0) + 1; values.set(key, value); return value; },
 		decr: async key => { const value = Number(values.get(key) ?? 0) - 1; values.set(key, value); return value; },
 		expire: async () => 1,
-		multi() { const chain = { del: () => chain, hset: (key, ...args) => { hashes.push({ key, fields: Object.fromEntries(Array.from({ length: args.length / 2 }, (_, i) => [args[i * 2], args[i * 2 + 1]])) }); return chain; }, pexpire: () => chain, exec: async () => [[null, 1], [null, 1], [null, 1]] }; return chain; },
+		multi() { const chain = { del: () => chain, hset: (key, fields) => { hashes.push({ key, fields: { ...fields } }); return chain; }, pexpire: () => chain, exec: async () => [[null, 1], [null, 1], [null, 1]] }; return chain; },
 	};
 	let prepared = { ok: false, wait, until: NOW + 30_000 };
 	let atPrepare = () => {};

@@ -96,8 +96,7 @@ never on. A [test of main](#after-a-merge) that holds merges back is the excepti
 
 ## Editing and firing from the console
 
-The [Configuration page](console.md#configuration-and-trigger-pages) has Edit and Delete on each row,
-a page per trigger and a structured add editor. Delete opens the automation's [History tab](console.md#its-history-tab), the one
+[Automations](console.md#the-automations-list) has a page per trigger and a structured add editor. Delete opens the automation's [History tab](console.md#its-history-tab), the one
 place an automation is deleted: its preview names the tasks in line it cancels, and `dispatch_trigger_delete` says where it is. Human row labels count from 1; tool indexes remain zero-based.
 The add editor and its JSON fallback write the add tool's entry, including `run.secretBundle: false`.
 

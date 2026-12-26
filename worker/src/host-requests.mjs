@@ -30,7 +30,7 @@ import { assertJudgedConnection, onValkeyError } from "./connection.mjs";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
 import { WORKER_NAME_RE, hostRequestsQueueName } from "./worker-name.mjs";
 import { RELEASE_IF_MINE } from "./fleet-lease.mjs";
-import { ELSEWHERE_LIMITS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, HOST_REQUESTS_VERSION, MACHINE_OPERATIONS, hostInputOf, loginAnswerOp, validHostResult } from "./setup-contract.mjs";
+import { ELSEWHERE_LIMITS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, HOST_REQUESTS_VERSION, MACHINE_KEPT_APART, MACHINE_OPERATIONS, hostInputOf, loginAnswerOp, validHostResult } from "./setup-contract.mjs";
 
 export { hostRequestsQueueName } from "./worker-name.mjs";
 
@@ -52,15 +52,15 @@ export const hostRequestSlotKey = (host, slot) => `host:req:pending:${host}:${sl
 /** A sealed request's answer once its job is gone (issue #1293 PR 5), for the request's two minutes: never a value. */
 export const hostRequestResultKey = (host, id) => `host:req:result:${host}:${id}`;
 /** Whether a request carries a sealed value (a secret's set, a sign-in's answer): its job is removed when it ends, and its answer kept apart. */
-export const carriesSealed = (request) => (request?.op === "env-set" || loginAnswerOp(request?.op, request?.input)) && request?.input?.sealed !== undefined;
+export const carriesSealed = (request) => (request?.op === "env-set" || request?.op === "forge-connect" || loginAnswerOp(request?.op, request?.input)) && request?.input?.sealed !== undefined;
 /**
  * Issue #1359 (row 11): whether a request's job is removed when it ends and its answer kept apart for its two minutes, as a
  * sealed one's: one that carries a value, and the apply of a copy of a triggers file (it carries the file's text) and of a
  * log's read (its answer carries the log's lines). Their plans carry neither, so a worker from before them answers a plan
  * `unsupported` on a job that is kept, which the console reads and says; an apply follows a planned answer alone. Issue #1361:
- * so is the worker's own log (`service-log`).
+ * so is the worker's own log (`service-log`), and #1362 what `MACHINE_KEPT_APART` names beside it.
  */
-export const keptApart = (request) => carriesSealed(request) || (request?.phase === "apply" && (request?.op === "triggers-copy" || request?.op === "resident-log" || request?.op === "service-log"));
+export const keptApart = (request) => carriesSealed(request) || (request?.phase === "apply" && (request?.op === "triggers-copy" || request?.op === "resident-log" || MACHINE_KEPT_APART.includes(request?.op)));
 
 /** `metaWrite` is `makeQueue`'s (issue #1036): false for a reader that writes nothing by building its queues. */
 export function makeHostRequestsQueue(connection, { host, metaWrite = true } = {}) {
@@ -86,6 +86,9 @@ export function hostRequestOf(raw) {
 	if (loginAnswerOp(raw.op, input) && (raw.phase === "apply") !== (input.sealed !== undefined)) return { refused: "invalid-request" };
 	// Issue #1361: a person's confirm rides the apply of a machine operation alone; one without it is refused by the operations.
 	if (MACHINE_OPERATIONS.includes(raw.op) && raw.phase === "plan" && input.confirm !== undefined) return { refused: "invalid-request" };
+	// Issue #1362: a forge's token and a global file's text ride their apply alone, as every value does.
+	if (raw.op === "forge-connect" && (raw.phase === "apply") !== (input.sealed !== undefined)) return { refused: "invalid-request" };
+	if (raw.op === "global-write" && (raw.phase === "apply" && input.becomes !== null) !== (input.text !== undefined)) return { refused: "invalid-request" };
 	return { request: { version: HOST_REQUESTS_VERSION, id: raw.id, host: raw.host, by: raw.by, op: raw.op, phase: raw.phase, ...(raw.phase === "apply" ? { expected: raw.expected } : {}), input } };
 }
 

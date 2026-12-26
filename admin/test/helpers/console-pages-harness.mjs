@@ -158,6 +158,10 @@ export const SHOTS = Object.freeze([
   ["config", "config", ""],
   ["secrets", "secrets", ""],
   ["connections", "connections", ""],
+  // Issue #1362: the three pages of Settings that are new in its one frame.
+  ["settings-notifications", "settings-notifications", ""],
+  ["settings-integrations", "settings-integrations", ""],
+  ["settings-backup", "settings-backup", ""],
   ["updates", "updates", ""],
   ["devices", "devices", ""],
   ["project", "project", "id=billing"],
@@ -220,7 +224,7 @@ const STATIC_SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", r
  * `getLogin` reads them: 60 idle minutes, 12 hours, a loopback TCP listener), the one-time link page in its first
  * state, and each error page through `errorPage` with the kind, status and session `sendFailure` gives it. A kind says
  * its own catalog sentence, so only the 400 is handed one: the page parser's refusal of a query it refuses. The 421
- * asks for the ErrorPage card's sample host and port (`myhost.lan`, 7788; the page prints the request's, whatever they
+ * asks for the WorkSignIn card's sample host and port (`myhost.lan`, 7788; the page prints the request's, whatever they
  * are). The project modules are imported here, never at the top of this file, which the child also runs: there they
  * must load after its clock is frozen.
  */
@@ -671,7 +675,7 @@ async function renderInChild() {
     // As serve builds it (`cli.mjs`); the overview's load asks it for the waiting jobs (issue #737, `PAGE_READS`).
     reader = RM.createFleetReader(fleetPaths, { countNeedsFn: P.countNeeds, makeQueueFn: queueFn, dollarEnvFn: () => ({ PI_WORKER_NAME: LOCAL_HOST }), nowFn: () => NOW, readLiveHostsFn: (redis, opts) => W.hostRegistry.readLiveHosts(atBeat(redis), opts) });
     const deps = {
-      // Issue #849: the remembered browsers as `serve` lists them for the page (no hashes), from the DevicesScreen card's fixture.
+      // Issue #849: the remembered browsers as `serve` lists them for the page (no hashes), from the WorkSignIn card's fixture.
       devices: () => ({ devices: DEVICES_FIXTURE, unreadable: 0, unreadableIds: [] }),
       secretsView: (snapshot, files = null) => secretsView({ snapshot, files, env }),
       connections: (snapshot) => readConnections({ snapshot, env, deploymentDir: deployment, paths: fleetPaths, now: NOW, redis: admin }),

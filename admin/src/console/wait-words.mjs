@@ -389,13 +389,13 @@ const cli = (label, command) => ({ kind: "cli", label, command });
 const editTrigger = (row) => (Number.isSafeInteger(row.trigger) ? [page("Edit its trigger", "trigger-edit", { index: row.trigger })] : []);
 const hostPage = (row) => (nameOf(row.host) !== null ? [page(`Open ${row.host}`, "host", { name: row.host })] : [page("Open Fleet", "fleet")]);
 const holderRun = (row) => (nameOf(row.holder) !== null ? [page("Open the run it waits for", "run", { id: row.holder })] : []);
-const limits = page("Change the limit", "config", null, "cf-scoped-limits");
+const limits = page("Change the limit", "config", null, "p-wse2-limits");
 /**
  * Issue #1361: where the limit of a full machine budget is changed. A project's share of a machine is a scoped limit; the machine's own
  * memory, CPUs and number of jobs are its Settings, which only an operator opens; a budget not read yet has no limit to change.
  */
 const budgetLimit = (row, ctx) => (row.budgetWhy === "share" || nameOf(row.host) === null ? [limits] : sees(ctx) && row.budgetWhy !== "running-here" && row.budgetWhy !== "unseeded" ? [page("Change the limit", "host-settings", { name: row.host }, "p-whs-room")] : []);
-const pauseWindows = page("Edit the pause windows", "config", null, "cf-pause-windows");
+const pauseWindows = page("Edit the pause windows", "config", null, "p-wse2-windows");
 const models = page("See the models", "models", null, "p-wm2-pools");
 /** Issue #1337: where a person clears a model's cooldown. */
 const cooldowns = page("Clear a cooldown", "models", null, "p-wm2-cool");
@@ -418,8 +418,8 @@ export const WAIT_REASONS = Object.freeze({
 	fault: { short: "waiting for a fault to be over", selfClears: true, levers: (row) => [page("See the fault", "fault", faultId(row.fault) === null ? null : { id: row.fault })] },
 	"dispatcher-paused": { short: "on a paused dispatcher", selfClears: false, levers: (row, ctx) => [page("Resume the dispatcher", "dispatchers", nameOf(row.dispatcher) === null || ctx?.role === "agent" ? null : { id: row.dispatcher })] },
 	// Issue #1338: the project's size and its share of the host are both its row in the scoped limits; another host is Fleet. Its trigger may set the size too (issue #1610).
-	"size-never-fits": { short: "too big for this machine", selfClears: false, levers: (row) => [...hostPage(row), page(row.fitBy === "share" ? "Change its project's size or share" : "Change its project's size", "config", null, "cf-scoped-limits"), ...editTrigger(row), page("See the other machines", "fleet")] },
-	"host-slot": { short: "waiting for a job slot", selfClears: true, levers: (row) => [...hostPage(row), page("Change the slots", "config", null, "cf-settings")] },
+	"size-never-fits": { short: "too big for this machine", selfClears: false, levers: (row) => [...hostPage(row), page(row.fitBy === "share" ? "Change its project's size or share" : "Change its project's size", "config", null, "p-wse2-limits"), ...editTrigger(row), page("See the other machines", "fleet")] },
+	"host-slot": { short: "waiting for a job slot", selfClears: true, levers: (row) => [...hostPage(row), page("Change the slots", "config", null, "p-wse2-settings")] },
 	"scope-folder": { short: "on a busy folder", selfClears: true, levers: (row) => (typeof row.scope === "string" ? [limits] : []) },
 	"schedule-busy": { short: "behind their schedule's previous run", selfClears: true, levers: editTrigger },
 	"scope-repo": { short: "on a full repository limit", selfClears: true, levers: () => [limits] },

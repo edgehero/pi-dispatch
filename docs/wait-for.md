@@ -44,13 +44,20 @@ PI_WAIT_PROFILES=jira:/opt/pi/wait-jira.sh,ci:/opt/pi/wait-ci.sh
 `C:\...` path parses. Unset means no profile is declared, and a trigger naming one is refused per delivery
 (`wait-profile-unknown`) rather than started without the question ever being asked.
 
-### There is no roots variable, and that is not an oversight
+### Declaring one from the console
 
-`run.secrets` has `PI_SECRET_RESOLVER_ROOTS`, which exists so the **panel** may declare a resolver without
-letting an operator point it at any executable on the box. There is no `PI_WAIT_RESOLVER_ROOTS` because
-there is no panel door: wait profiles are declared in `.env` only, by whoever can already edit `.env` and
-therefore already owns the worker. Adding a roots variable would gate a door that is not open. Declaring a
-profile from the panel is deferred, and it is the change that would need one.
+Without more, wait profiles are changed in this machine's own `.env`, or by the console on this machine. Name
+the folders its scripts live in and a person can choose them from **any** console:
+
+```sh
+# .env, on the machine that runs the check
+PI_SCRIPT_ROOTS=/opt/pi
+```
+
+The machine then runs a check only from those folders. [What it looks at](multi-host.md#a-machines-own-scripts-from-any-console)
+is the same for the failure script. A check it refuses reads as a profile it does not have: the job is refused
+as `wait-profile-unknown` before it spends, the worker's log says why (`script_refused`), and `doctor` names
+the script.
 
 ## The condition schema
 

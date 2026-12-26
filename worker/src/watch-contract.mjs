@@ -28,6 +28,23 @@ export function watchDurationMs(value) {
 }
 /** How many deliveries a day a source takes where it names no `maxPerDay`, which the Watch page says of it too (issue #1359). */
 export const WATCH_SOURCE_MAX_PER_DAY = 1000;
+/**
+ * What a pushed source sends, and the one check its deliveries pass (issue #1323). The source declares its `format`, that names
+ * its check, and a `verify` that is not that check refuses the file: a request can never choose which gate it meets.
+ *
+ *   finding        this contract's own shape, signed over its bytes, its time and its id (`X-Watch-Signature`);
+ *   alertmanager   an Alertmanager or Grafana webhook, with a shared secret in `Authorization: Bearer`, which covers no byte
+ *                  of the body and no time, so it is the weakest of the three and docs/watch.md says so;
+ *   sentry         a Sentry alert, signed over its bytes with the integration's client secret (`Sentry-Hook-Signature`).
+ */
+export const WATCH_FORMATS = Object.freeze({ finding: "hmac-sha256", alertmanager: "bearer", sentry: "sentry" });
+/** The most alerts one delivery is read for. */
+export const WATCH_ALERTS_MAX = 100;
+/** The largest body: a finding is small by its own contract, and one vendor delivery holds a group of alerts or a whole stack. */
+export const WATCH_BODY_MAX = Object.freeze({ finding: 65536, alertmanager: 1048576, sentry: 1048576 });
+export const watchFormatOf = (source) => source?.format ?? "finding";
+/** Whether a file's `watchSources` holds a source an older release refuses, which the file's version says (`triggers.mjs`). */
+export const namesVendorFormat = (sources) => sources !== null && typeof sources === "object" && !Array.isArray(sources) && Object.values(sources).some((source) => source !== null && typeof source === "object" && ["format", "severityLabel"].some((key) => Object.hasOwn(source, key)));
 
 /**
  * Health targets (issue #1316, `INT-HEALTH-TARGETS`): a source this deployment measures itself, beside the sources that sign
@@ -125,11 +142,16 @@ export function normalizeWatchSources(value = {}) {
 	for (const [name, source] of Object.entries(value)) {
 		id(name, "source"); object(source, "source");
 		if (source.health !== undefined) { sources[name] = normalizeHealthSource(name, source); continue; }
-		keys(source, ["verify", "secretEnv", "maxBodyBytes", "project", "maxPerDay", "pull"], "source");
-		if (source.verify !== "hmac-sha256") fail("source requires hmac-sha256");
+		keys(source, ["verify", "secretEnv", "maxBodyBytes", "project", "maxPerDay", "pull", "format", "severityLabel"], "source");
+		const format = watchFormatOf(source);
+		if (typeof format !== "string" || !Object.hasOwn(WATCH_FORMATS, format)) fail(`source format must be ${Object.keys(WATCH_FORMATS).join(", ")}`);
+		if (source.verify !== WATCH_FORMATS[format]) fail(format === "finding" ? "source requires hmac-sha256" : `a source of format ${format} requires verify ${WATCH_FORMATS[format]}`);
+		if (format !== "finding" && source.pull !== undefined) fail(`a source of format ${format} is sent to the receiver, so it takes no pull`);
+		if (source.severityLabel !== undefined && format !== "alertmanager") fail("severityLabel is an alertmanager source's");
+		if (source.severityLabel !== undefined) field(source.severityLabel);
 		if (typeof source.secretEnv !== "string" || !/^[A-Z][A-Z0-9_]{0,127}$/.test(source.secretEnv)) fail("invalid source secretEnv");
 		if (source.project !== undefined && !isProjectId(source.project)) fail("invalid source project id");
-		sources[name] = { verify: source.verify, secretEnv: source.secretEnv, maxBodyBytes: integer(source.maxBodyBytes ?? 65536, 1, 65536, "maxBodyBytes"), maxPerDay: integer(source.maxPerDay ?? WATCH_SOURCE_MAX_PER_DAY, 1, 100000, "source maxPerDay"), ...(source.project !== undefined ? { project: source.project } : {}), ...(source.pull !== undefined ? { pull: normalizeWatchPullConfig(source.pull) } : {}) };
+		sources[name] = { verify: source.verify, secretEnv: source.secretEnv, ...(format !== "finding" && { format }), ...(source.severityLabel !== undefined && { severityLabel: source.severityLabel }), maxBodyBytes: integer(source.maxBodyBytes ?? WATCH_BODY_MAX[format], 1, WATCH_BODY_MAX[format], "maxBodyBytes"), maxPerDay: integer(source.maxPerDay ?? WATCH_SOURCE_MAX_PER_DAY, 1, 100000, "source maxPerDay"), ...(source.project !== undefined ? { project: source.project } : {}), ...(source.pull !== undefined ? { pull: normalizeWatchPullConfig(source.pull) } : {}) };
 	}
 	return sources;
 }

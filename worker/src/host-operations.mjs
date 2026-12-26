@@ -87,12 +87,14 @@
  *   service-log       `not-confirmed`. While a rename or a retirement is under way every other operation but doctor and the
  *   venue-check       two logs is refused `machine-changing`.
  *   metrics-timer
+ *   settings-read, bundle-try, updates-look, global-files, global-write (`machine-manage.mjs`) and forge-connect
+ *                     (`forge-connect.mjs`), issue #1362: what a person manages on one machine from any console. As above.
  *
  * The two that change the host's services take the deployment's setup lock (`setup-lock.mjs`), so they and the console's
  * own setup child never act at once.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { DISK_OPERATIONS, ELSEWHERE_OPERATIONS, HOST_AUTH_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, MACHINE_LIMITS, MACHINE_OPERATIONS, leftoverName } from "./setup-contract.mjs";
+import { DISK_OPERATIONS, ELSEWHERE_OPERATIONS, HOST_AUTH_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, MACHINE_LIMITS, MACHINE_LOOKS, MACHINE_OPERATIONS, leftoverName } from "./setup-contract.mjs";
 import { envDigestInputs, envFacts, planEnvChange, planOverlayChange, writeEnvChange, writeOverlayChange } from "./host-env-ops.mjs";
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
@@ -491,14 +493,14 @@ export function makeHostOperations({
 	}
 
 	// Issue #1361: what goes on whatever else runs here, since it changes nothing.
-	const LOOKS = ["doctor", "resident-log", "service-log", "counted-dollars"];
+	const LOOKS = ["doctor", "resident-log", "counted-dollars", ...MACHINE_LOOKS];
 	/** A person's confirm as an apply carries it: for this machine, and no older than a request may be. */
 	const confirmed = (confirm) => {
 		const at = Number(now());
 		return confirm?.name === host && Number.isSafeInteger(confirm.at) && at - confirm.at <= MACHINE_LIMITS.confirmMs && confirm.at - at <= HOST_LIMITS.aheadMs;
 	};
 	/** Why a machine operation does not go beside what already runs here, or null. An upgrade and an import replace or run the worker's own files. */
-	const besideRefusal = (op) => (op === "service-log" ? null : upgrading() ? "upgrading" : ["rename", "retire"].includes(op) && importRunning() ? "running" : null);
+	const besideRefusal = (op) => (MACHINE_LOOKS.includes(op) ? null : upgrading() ? "upgrading" : ["rename", "retire"].includes(op) && importRunning() ? "running" : null);
 
 	return {
 		/** Whether an upgrade asked of this process is under way (its install, its checks, its restart's scheduling). */

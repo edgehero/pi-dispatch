@@ -56,7 +56,7 @@ test("a limit row and a pause window are named from the page's own copy of the f
 	const paused = row({ why: "pause-window", bucket: "pause", window: pauseWindowDigest(windows[0]) });
 	assert.equal(partsText(explainWait(paused, ctx("operator")).blocker), "The pause window acme/web 22:00 to 06:00 UTC");
 	assert.equal(partsText(explainWait({ ...paused, window: "0000000000000000" }, ctx("operator")).blocker), "A pause window no longer in this console's copy of the file");
-	assert.deepEqual(explainWait(paused, ctx("operator")).levers, [{ kind: "page", label: "Edit the pause windows", page: "config", anchor: "cf-pause-windows" }]);
+	assert.deepEqual(explainWait(paused, ctx("operator")).levers, [{ kind: "page", label: "Edit the pause windows", page: "config", anchor: "p-wse2-windows" }]);
 	assert.equal(explainWait(paused, ctx("operator")).freeAt, NOW + 60_000);
 });
 
@@ -103,9 +103,9 @@ test("issue #1593: a wait for a plan's usage says that the worker could not read
 });
 
 test("levers: pages as links where the reader can open them, a command for an operator only, the row's own button never twice", () => {
-	const levers = [{ kind: "page", label: "Change the limit", page: "config", anchor: "cf-scoped-limits" }, { kind: "page", label: "Gone", page: "no-such-page" }, { kind: "cli", label: "Let one job try it now", command: "pi-dispatch auth trial c" }];
+	const levers = [{ kind: "page", label: "Change the limit", page: "config", anchor: "p-wse2-limits" }, { kind: "page", label: "Gone", page: "no-such-page" }, { kind: "cli", label: "Let one job try it now", command: "pi-dispatch auth trial c" }];
 	const operator = String(leversHtml(levers, { href, operator: true }));
-	assert.match(operator, /<a class="link" href="\/config#cf-scoped-limits">Change the limit<\/a>/);
+	assert.match(operator, /<a class="link" href="\/config#p-wse2-limits">Change the limit<\/a>/);
 	assert.ok(!operator.includes("Gone"), "a page the reader cannot open is left out");
 	assert.match(operator, /Let one job try it now: <span class="code">pi-dispatch auth trial c<\/span> on its machine/);
 	assert.ok(!String(leversHtml(levers, { href })).includes("pi-dispatch auth"), "a viewer is given no command");
@@ -133,7 +133,7 @@ test("a queued job's run page loads the waiting jobs alone (no snapshot) and say
 	assert.equal(snapshots, 0, "no snapshot for the run page");
 	assert.deepEqual(data.waiting, waiting);
 	const html = (role) => String(runState({ role, query: { id: "gh-q1" }, data: { waiting, run: { missing: true } } }));
-	assert.match(html("operator"), /Why it waits: Its repository&#39;s concurrent limit is full\. A limit on its repository or folder, 2 at once\.<\/span><\/p><div class="tk__acts"><a class="btn btn--sm" href="\/settings#cf-scoped-limits">Change the limit<\/a><\/div>/);
+	assert.match(html("operator"), /Why it waits: Its repository&#39;s concurrent limit is full\. A limit on its repository or folder, 2 at once\.<\/span><\/p><div class="tk__acts"><a class="btn btn--sm" href="\/settings#p-wse2-limits">Change the limit<\/a><\/div>/);
 	assert.match(html("viewer"), />Where an operator changes it: /);
 });
 
@@ -292,7 +292,7 @@ test("a queued job's run page reads the subscriptions' state when its wait names
 test("a size that fits no slot says the job's size and the host's limit it does not fit, with the levers that exist (#1338)", () => {
 	const host = explainWait(row({ why: "size-never-fits", host: "build3", memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "host", fitLimit: 4096 }), { role: "operator" });
 	assert.equal(partsText(host.blocker), "Needs 8 GiB of memory; build3's job budget gives at most 4 GiB");
-	assert.deepEqual(host.levers.map((l) => [l.label, l.page, l.anchor ?? null]), [["Open build3", "host", null], ["Change its project's size", "config", "cf-scoped-limits"], ["See the other machines", "fleet", null]]);
+	assert.deepEqual(host.levers.map((l) => [l.label, l.page, l.anchor ?? null]), [["Open build3", "host", null], ["Change its project's size", "config", "p-wse2-limits"], ["See the other machines", "fleet", null]]);
 	const own = explainWait(row({ why: "size-never-fits", host: "build3", trigger: 2, memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "host", fitLimit: 4096 }), { role: "operator" });
 	assert.deepEqual(own.levers.map((l) => [l.label, l.page]).slice(1, 3), [["Change its project's size", "config"], ["Edit its trigger", "trigger-edit"]], "its trigger may set the size too (#1610)");
 	const share = explainWait(row({ why: "size-never-fits", host: "build3", memMiB: 2048, cpuCenti: 150, fit: "cpu", fitBy: "share", fitLimit: 100 }));

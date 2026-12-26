@@ -471,7 +471,7 @@ section[data-panel]>.held{margin:0 0 var(--space-3)}
 `.trim();
 
 /**
- * The sign-in pages (the SignIn and AccessStates cards): one card, centred, 560 px at most, under the sign-in bar, its
+ * The sign-in pages (now the WorkSignIn card\): one card, centred, 560 px at most, under the sign-in bar, its
  * heading the card's (the page's `<h1>` is for a screen reader alone, `shell.mjs` `frameHtml`). The help is an inset
  * with its copy boxes on the card's ground; the code and token fields and their buttons are the card's pills. The notice
  * region is out of the card's flow while it shows nothing (see `SHELL_CSS`: an empty live region must stay rendered).
@@ -481,10 +481,12 @@ section[data-panel]>.held{margin:0 0 var(--space-3)}
 const SIGN_IN_CSS = `
 main{justify-items:center}
 main>section[data-panel]{width:100%;max-width:560px;margin-top:var(--space-6)}
-.signin{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-4);padding:40px;border-radius:var(--radius-xl)}
+.signin{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:28px;border-radius:22px}
 .signin>*{min-width:0}
 .signin__mark{width:52px;height:52px;font-size:18px}
-.signin h2{font-size:32px;line-height:38px;font-weight:800;letter-spacing:-0.02em}
+.signin h2{font-size:22px;line-height:28px;font-weight:800}
+.signin__logo{display:flex;gap:10px;align-items:center;font-size:16px}
+.signin .wf-fold__b{display:grid;gap:var(--space-3)}
 .signin:not(:has(#notice>:not([hidden]))) #notice{position:absolute}
 .signin__notice{display:grid;gap:var(--space-2)}
 .signin__form{display:grid;gap:var(--space-3)}
@@ -503,21 +505,20 @@ main>section[data-panel]{width:100%;max-width:560px;margin-top:var(--space-6)}
 .signin__state>*{min-width:0}
 .signin__top{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3)}
 .signin__state .signin__mark{width:40px;height:40px;font-size:15px}
-.signin__state h2{font-size:24px;line-height:30px}
 .signin__state .muted{font-size:13px;line-height:20px}
 .signin__alt{justify-self:start;font-size:13px}
-@media ${PHONE}{main>section[data-panel]{margin-top:0}.signin{padding:var(--space-5)}.signin h2{font-size:26px;line-height:32px}.signin__state h2{font-size:22px;line-height:28px}}
+@media ${PHONE}{main>section[data-panel]{margin-top:0}.signin{padding:var(--space-5)}}
 `;
 
 /**
- * The error card (the ErrorPage card, `error-pages.mjs`): centred, its tile large, the status code in the code face,
+ * The error card (the WorkSignIn card, `error-pages.mjs`): centred, its tile large, the status code in the code face,
  * the heading, the sentence and the way back; the 421's card is a tile beside its text, the tunnel command under it.
  * The refused Host is in the code face, which the bundle keeps on one line (`.code`'s nowrap); a Host is up to 64
  * characters and an ellipsis with no space to break at, so inside the 421's card it wraps anywhere instead of widening
  * a phone's page.
  * Served on the error pages and on the audit log's, whose refusal for a viewer (`pages.mjs` `renderPage`'s belt) draws
  * the same card in the signed-in frame.
- * The run-id 404's search (`error-pages.mjs`, PR 4) is the ErrorPage card's: 420 px at most and never wider than the
+ * The run-id 404's search (`error-pages.mjs`, PR 4) is the WorkSignIn card's: 420 px at most and never wider than the
  * card, its pill on the inset's ground (bundle.css grounds a search pill on `surface`, the card's own, where it would
  * have no edge), ringed when its bare field has the focus, which bundle.css draws with no outline.
  */
@@ -557,7 +558,7 @@ const ERROR_CSS = `
  * write: a seven-digit row number, a 64-character name, a 40-character kind, a 200-character target and a damaged row's
  * sentence (`console-stylesheet.test.mjs` holds the arithmetic). The fixture's own rows need 936 px.
  *
- * - `sideMin`: from here the log and its side card stand side by side, as the AuditScreen card draws them. The side card
+ * - `sideMin`: from here the log and its side card stand side by side, as the WorkSecurity card draws them. The side card
  *   is `--side-w` (470) and the gap and the page's sides 64 more, so at 1600 the log's card is 1,066 px, which holds
  *   the table's 1,052. At the card's own 1440 it would be 906, which only the card's short sample rows fit; the first
  *   version stood them side by side from there and starved the reason column. Two columns from the desktop's 761 px,
@@ -602,7 +603,7 @@ export function pagePhoneRules(bundle = PULSE_CSS) {
 }
 
 /**
- * The audit log (the AuditScreen card): the chain's banner and the filters across the page, then the log, and the side
+ * The audit log (the WorkSecurity card): the chain's banner and the filters across the page, then the log, and the side
  * card beside it from `AUDIT_LAYOUT.sideMin` (`.cols`'s two columns, which `<main>` takes itself, since each panel is a
  * direct child of it), under it below that; the log's rows stacked up to `AUDIT_LAYOUT.stackMax` (see there, and
  * `stackRules`), their sides padded as the card's head is there (`--space-5`, `--space-4` on a phone). The who cell is

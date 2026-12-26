@@ -111,5 +111,5 @@ test("issue #1495: a two-column page stands in one column beside the open dock u
   }
   // Each layout left be sets its own columns in the served stylesheet; setup's and config's do not at these widths, so they stack.
   for (const c of OWN_COLUMNS) assert.ok(new RegExp(`\\.${c}\\b[^{}]*\\{[^}]*grid-template-columns`).test(CONSOLE_CSS), `${c} sets its own columns`);
-  for (const c of ["setup-layout", "config-layout"]) assert.equal(OWN_COLUMNS.includes(c), false, `${c} stacks beside the dock`);
+  for (const c of ["setup-layout"]) assert.equal(OWN_COLUMNS.includes(c), false, `${c} stacks beside the dock`);
 });

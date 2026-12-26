@@ -1,0 +1,221 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
+import { TIMES_COOKIE, THEME_COOKIE_MAX_AGE_SEC } from "../src/console/theme.mjs";
+import { parsePageQuery } from "../src/console/pages.mjs";
+import { SETTING_ROWS, SETTINGS_WORDS } from "../src/console/panels/settings.mjs";
+import { ENV_REGISTRY } from "@edgehero/pi-dispatch/env-registry";
+import { BUILD3_SETTINGS, drawSettings, GLOBAL_FILES, OWN_SETTINGS, settingsSnapshot } from "./helpers/settings-goldens.mjs";
+import { parseDocument, runConsoleScript } from "./helpers/script-dom.mjs";
+
+// Issue #1362: what Settings says of a machine, what it says where it does not know, and which controls it draws for whom.
+
+/** The words of `el`, a space between two elements' texts. */
+const words = (el) => {
+  const out = [];
+  const walk = (n) => { if (n.nodeType === 3) out.push(n.data); else if (n.nodeType === 1 && n.localName !== "svg") for (const c of n.childNodes) walk(c); };
+  walk(el);
+  return out.join(" ").replace(/\s+/g, " ").trim();
+};
+const panel = (html, id) => { const el = parseDocument(html).getElementById(id); assert.ok(el, `the page draws ${id}`); return el; };
+const rowOf = (el, name) => { const row = el.querySelectorAll("tr").find((tr) => words(tr).startsWith(name)); assert.ok(row, `a row ${name}`); return row; };
+const forms = (el) => el.querySelectorAll("form[data-action]").map((f) => f.getAttribute("data-action"));
+const HIDDEN_PATHS = ["/srv/scripts/notify.sh", "/srv/work", "/opt/hooks/page.sh"];
+
+test("General: each setting names where its value comes from, a key it could not read is not known, and a secret says only that it is set", async () => {
+  const list = panel(await drawSettings("config"), "p-wse2-settings");
+  assert.match(words(rowOf(list, "Model")), /claude-sonnet-5-5 settings/);
+  assert.match(words(rowOf(list, "Jobs at once")), /4 \.env/);
+  assert.match(words(rowOf(list, "Tokens a run at most")), /default|not set|no limit/);
+  assert.match(words(rowOf(list, "PI_JOB_MEMORY")), /not known/, "a key the file held and this console could not read");
+  const secret = words(rowOf(list, "WEBHOOK_SECRET"));
+  assert.match(secret, /\bset\b/);
+  // Every key of .env has its row, whatever groups them; the fourteen a setting of its own names stand above by their own names.
+  const all = words(list), named = new Set(Object.values(SETTING_ROWS).map(([, key]) => key));
+  for (const key of Object.keys(ENV_REGISTRY)) if (!named.has(key)) assert.ok(all.includes(key), key);
+  for (const [name] of Object.values(SETTING_ROWS)) assert.ok(all.includes(name), name);
+});
+
+test("General: a viewer reads no path and gets no form, and a read-only console draws no change either", async () => {
+  for (const [who, over] of [["viewer", { role: "viewer" }], ["read-only", { readOnly: true }]]) {
+    const html = await drawSettings("config", "", over);
+    for (const id of ["p-wse-general", "p-wse2-settings", "p-wse2-windows", "p-wse2-limits"]) {
+      const el = panel(html, id);
+      assert.deepEqual(forms(el), [], `${who}: ${id}`);
+      assert.ok(!el.querySelectorAll("a").some((a) => /[?&](?:change|window|limit)=/.test(a.getAttribute("href") ?? "")), `${who}: no Change in ${id}`);
+    }
+    if (who === "viewer") for (const path of HIDDEN_PATHS) assert.ok(!html.includes(path), `${path} is not a viewer's`);
+  }
+  // Asked for by address, a form is not drawn for them either.
+  for (const query of ["change=maxTurns", "window=1", "limit=add"]) assert.deepEqual(forms(panel(await drawSettings("config", query, { role: "viewer" }), "p-wse2-change")), [], query);
+  assert.match(words(panel(await drawSettings("config", "host=build3", { role: "viewer" }), "p-wse2-settings")), new RegExp(SETTINGS_WORDS.operatorReads.replace(/[.']/g, "\\$&")));
+});
+
+test("another machine's settings are what it answered, or a button that asks it; never this machine's values", async () => {
+  const before = panel(await drawSettings("config", "host=build3"), "p-wse2-settings");
+  assert.deepEqual(forms(before), ["host-settings-read"]);
+  assert.ok(!words(before).includes("claude-sonnet-5-5"), "this console's own values are not drawn for build3");
+  const after = panel(await drawSettings("config", "host=build3", { answers: { build3: BUILD3_SETTINGS } }), "p-wse2-settings");
+  assert.match(words(rowOf(after, "Jobs at once")), /8 \.env/);
+  assert.match(words(after), /One change waits for a restart\. build3's worker still uses the old value/);
+  assert.match(words(after), /build3 answered/);
+});
+
+test("Change opens the form of that one setting on that one machine; a secret's form never holds its value", async () => {
+  const turns = panel(await drawSettings("config", "change=maxTurns"), "p-wse2-change");
+  assert.ok(forms(turns).includes("setting-set"));
+  assert.equal(turns.querySelector('form[data-action="setting-set"] [name="key"]').getAttribute("value"), "maxTurns");
+  const roots = panel(await drawSettings("config", "change=PI_DISPATCH_RUN_ROOTS&host=build3", { answers: { build3: BUILD3_SETTINGS } }), "p-wse2-change");
+  const set = roots.querySelector('form[data-action="host-env-set"]');
+  assert.equal(set.querySelector('[name="host"]').getAttribute("value"), "build3");
+  assert.equal(set.querySelector('[name="value"]').getAttribute("value"), "/srv/bench", "build3's own value, not this machine's");
+  const secret = panel(await drawSettings("config", "change=WEBHOOK_SECRET"), "p-wse2-change");
+  assert.equal(secret.querySelectorAll('input:not([type="hidden"])').filter((i) => (i.getAttribute("value") ?? "") !== "" && i.getAttribute("type") !== "checkbox" && i.getAttribute("type") !== "radio").length, 0, "no value stands in a secret's field");
+  // A key no console may write, and a name that is no setting, draw no form.
+  const never = Object.keys(ENV_REGISTRY).find((key) => ENV_REGISTRY[key].class === "never");
+  for (const key of [never, "NOT_A_SETTING"]) assert.deepEqual(forms(panel(await drawSettings("config", `change=${key}`), "p-wse2-change")), [], key);
+});
+
+test("a file of windows or limits that could not be read says so, and says nothing of being empty; one that is not there is empty", async () => {
+  const draw = async (over) => { const html = await drawSettings("config", "", { snapshot: { ...settingsSnapshot(), ...over } }); return [words(panel(html, "p-wse2-windows")), words(panel(html, "p-wse2-limits"))]; };
+  const [windows, limits] = await draw({ pauseWindows: { invalid: "x" }, scopedLimits: { unreadable: "EACCES" } });
+  assert.match(windows, /The pause-windows file does not load/);
+  assert.match(limits, /cannot be read \(EACCES\)/);
+  assert.ok(!windows.includes("No pause window is set") && !limits.includes("No project"), "no claim of an empty list");
+  const [none] = await draw({ pauseWindows: { missing: true }, scopedLimits: { missing: true } });
+  assert.match(none, /No pause window is set, so work starts at any hour\./);
+});
+
+test("Connections: a machine's folders are said as not read where they were not, and as set where only that is known", async () => {
+  const folders = async (more) => words(rowOf(panel(await drawSettings("connections", "", { answers: { build3: { ...BUILD3_SETTINGS, env: {}, set: [], unread: [], ...more } } }), "p-wce-folders"), "build3"));
+  assert.match(await folders({ unread: ["PI_DISPATCH_RUN_ROOTS"] }), /not read/);
+  assert.match(await folders({ set: ["PI_DISPATCH_RUN_ROOTS"] }), /set, not shown/);
+  assert.match(await folders({}), /none/);
+});
+test("Notifications: another machine that answered shows its own script; one that did not is not read, and a viewer reads no path", async () => {
+  const at = async (over) => panel(await drawSettings("settings-notifications", "", over), "p-wse-notify");
+  const answered = await at({ answers: { build3: BUILD3_SETTINGS } });
+  assert.match(words(rowOf(answered, "build3")), /\/opt\/hooks\/page\.sh/);
+  assert.match(words(rowOf(answered, "mini1")), /\/srv\/scripts\/notify\.sh/);
+  assert.match(words(rowOf(await at({}), "build3")), /not read|set, as its last runs show/);
+  const viewer = words(await at({ role: "viewer", answers: { build3: BUILD3_SETTINGS } }));
+  for (const path of HIDDEN_PATHS) assert.ok(!viewer.includes(path), path);
+  const form = panel(await drawSettings("settings-notifications", "host=build3&change=PI_ON_FAILURE", { answers: { build3: BUILD3_SETTINGS } }), "p-wse-script");
+  assert.match(words(form), /build3 takes a script from here only inside the folders its own PI_SCRIPT_ROOTS names/);
+  assert.equal(form.querySelector('form[data-action="host-env-set"] [name="value"]').getAttribute("value"), "/opt/hooks/page.sh");
+  assert.ok(forms(form).includes("host-env-unset"), "and Run no script");
+});
+
+test("Connections: one form at a time, on the machine that was asked; a global file that holds a secret is not shown", async () => {
+  const forge = panel(await drawSettings("connections", "forge=forgejo&host=build3"), "p-wce-forge");
+  const connect = forge.querySelector("form[data-action]");
+  assert.equal(connect.querySelector('[name="host"]').getAttribute("value") ?? connect.querySelector('[name="host"] option[selected]')?.getAttribute("value"), "build3");
+  assert.equal(connect.querySelectorAll('input[type="password"]').every((i) => (i.getAttribute("value") ?? "") === ""), true);
+  // This console's own machine says its folders as the one that answered does, and one that did neither is not read.
+  const folders = panel(await drawSettings("connections"), "p-wce-folders");
+  assert.match(words(rowOf(folders, "mini1")), /\/srv\/work/);
+  const endpoint = panel(await drawSettings("connections", "endpoint=model.ollama-mini2"), "p-wce-endpoint");
+  assert.ok(forms(endpoint).some((a) => /endpoint-set$/.test(a)), forms(endpoint).join(", "));
+  const global = panel(await drawSettings("connections", "", { globalFiles: GLOBAL_FILES }), "p-wce-global");
+  assert.match(words(global), /release-notes/);
+  const held = panel(await drawSettings("connections", "file=skill.release-notes", { globalFiles: GLOBAL_FILES }), "p-wce-file");
+  assert.equal(held.querySelector("textarea") === null || held.querySelector("textarea").textContent === "", true, "its text stays on the machine");
+  for (const query of ["forge=forgejo", "endpoint=model.ollama-mini2", "file=skill.triage"]) {
+    const html = await drawSettings("connections", query, { role: "viewer", globalFiles: GLOBAL_FILES });
+    for (const id of ["p-wce-forge", "p-wce-endpoint", "p-wce-file"]) { const el = parseDocument(html).getElementById(id); if (el) assert.deepEqual(forms(el), [], `${query}: ${id}`); }
+  }
+});
+
+test("Secrets: trying a bundle names what it gives, never a value, and only an operator may try", async () => {
+  const bundles = { "mini1 shop": { state: "ok", names: ["API_TOKEN", "DB_URL"], more: 0 }, "build3 shop": { state: "unreachable", names: [], more: 0 } };
+  const tried = panel(await drawSettings("secrets", "", { answers: { bundles } }), "p-wse-try");
+  assert.match(words(tried), /API_TOKEN.*DB_URL/);
+  assert.ok(forms(tried).length > 0 && forms(tried).every((a) => a === "host-bundle-try"), forms(tried).join(", "));
+  const viewer = panel(await drawSettings("secrets", "", { role: "viewer", answers: { bundles } }), "p-wse-try");
+  assert.deepEqual(forms(viewer), []);
+});
+
+test("Access: who holds a token and what an agent may do; a file nobody could read is not an empty list", async () => {
+  const html = await drawSettings("devices");
+  const people = panel(html, "p-wse-access");
+  for (const [name, role] of [["ops", "operator"], ["le", "viewer"], ["ci-agent", "agent"]]) assert.match(words(rowOf(people, name)), new RegExp(role, "i"), name);
+  const agents = panel(html, "p-wse-agents");
+  assert.match(words(agents), /\/srv\/work/);
+  assert.match(words(agents), /\b6\b/);
+  const unread = await drawSettings("devices", "", { people: { problem: "The tokens file could not be read." }, ownSettings: null });
+  assert.match(words(panel(unread, "p-wse-access")), /The tokens file could not be read\./);
+  assert.ok(!words(panel(unread, "p-wse-access")).includes("Nobody has a token yet"));
+  assert.match(words(panel(unread, "p-wse-agents")), /not known/);
+  const viewer = await drawSettings("devices", "", { role: "viewer" });
+  for (const path of HIDDEN_PATHS) assert.ok(!viewer.includes(path), `${path} is not a viewer's`);
+});
+
+test("each page of Settings takes only its own parameters, and refuses a value it does not know without repeating it", () => {
+  const ask = (page, query) => parsePageQuery(page, new URLSearchParams(query));
+  assert.deepEqual({ ...ask("config", "host=build3&window=add").query }, { host: "build3", window: "add" });
+  assert.deepEqual({ ...ask("connections", "forge=gitlab&host=build3").query }, { host: "build3", forge: "gitlab" });
+  for (const [page, query] of [["config", "host=../x"], ["config", "change=a-b"], ["config", "window=0"], ["config", "limit=all"], ["settings-notifications", "window=1"], ["settings-integrations", "add=../x"], ["connections", "forge=github.evil"], ["connections", "endpoint=model./etc"], ["connections", "file=skill.../x"], ["settings-backup", "host=mini1"]]) {
+    const { refusal } = ask(page, query);
+    assert.ok(refusal, `${page}?${query}`);
+    assert.ok(!refusal.includes(query.split("=")[1]) || /^(?:1|0|all|mini1)$/.test(query.split("=")[1]), `${page}?${query}: ${refusal}`);
+  }
+});
+
+test("Times: Exact is a choice of this browser alone, written once, never read by the script, and it changes the page at once", async () => {
+  const html = await drawSettings("config");
+  assert.equal(panel(html, "p-wse-general").querySelector("[data-times-choice]").hidden, true, "without the script the row is not there");
+  const w = runConsoleScript(CONSOLE_SCRIPT, html, { url: "/settings" });
+  const row = w.document.querySelector("[data-times-choice]");
+  assert.equal(row.hidden, false);
+  const [ago, exact] = ["ago", "exact"].map((t) => row.querySelector(`[data-times="${t}"]`));
+  assert.deepEqual([ago.getAttribute("aria-pressed"), exact.getAttribute("aria-pressed")], ["true", "false"]);
+  exact.click();
+  assert.deepEqual([ago.getAttribute("aria-pressed"), exact.getAttribute("aria-pressed")], ["false", "true"]);
+  ago.click();
+  assert.deepEqual(w.document.cookies, [`${TIMES_COOKIE}=exact; Path=/; Max-Age=${THEME_COOKIE_MAX_AGE_SEC}; SameSite=Lax`, `${TIMES_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`]);
+});
+
+test("an agent's and a viewer's copy of what was read draws every page of Settings, on this machine and on another, with no form on it", async () => {
+  for (const role of ["agent", "viewer"]) for (const name of ["config", "settings-notifications", "settings-integrations", "connections", "secrets", ...(role === "viewer" ? ["devices"] : []), "updates", "settings-backup"]) for (const query of ["config", "connections"].includes(name) ? ["", "host=build3"] : [""]) {
+    const html = await drawSettings(name, query, { role });
+    const main = parseDocument(html).querySelector("main");
+    assert.deepEqual(forms(main), [], `${role} ${name} ${query}`);
+    assert.doesNotMatch(words(main), /\bundefined\b|\bNaN\b|\[object/, `${role} ${name} ${query}`);
+    if (name === "config" && query === "") assert.match(words(main), role === "agent" ? /not in an agent's read/ : /\d+ set, \d+ not known/, "what this reader has not read is not counted as not set");
+  }
+});
+
+test("another machine's page shows no window and no limit of this one, and has no form that would change them here", async () => {
+  for (const query of ["host=build3", "host=build3&window=add", "host=build3&window=1", "host=build3&limit=1"]) {
+    const html = await drawSettings("config", query, { answers: { build3: BUILD3_SETTINGS } });
+    assert.deepEqual(forms(parseDocument(html)).filter((a) => /pause-window|limit-/.test(a)), [], query);
+    for (const id of ["p-wse2-windows", "p-wse2-limits"]) assert.match(words(panel(html, id)), /build3 reads a file of its own/, `${query} ${id}`);
+  }
+  assert.ok(forms(parseDocument(await drawSettings("config", "window=add"))).includes("pause-window-add"));
+  // A console that does not know its own name still has its own file, on the page that asks for no machine.
+  const html = await drawSettings("config", "window=add", { snapshot: { ...settingsSnapshot(), doctorSelf: null }, selfHost: null });
+  assert.ok(forms(parseDocument(html)).includes("pause-window-add"));
+  assert.match(words(panel(html, "p-wse2-windows")), /the machine this console runs on, whose name it does not know/);
+});
+
+test("a value that stands in the .env has a way out from the setting's own form", async () => {
+  const own = { ownSettings: { ...OWN_SETTINGS, env: { ...OWN_SETTINGS.env, PI_WEEKLY_COST_USD: "25" } } };
+  const change = panel(await drawSettings("config", "change=weeklyCostUsd", own), "p-wse2-change");
+  assert.ok(change.querySelectorAll("a").some((a) => /change=PI_WEEKLY_COST_USD/.test(a.getAttribute("href"))), words(change));
+  assert.ok(forms(panel(await drawSettings("config", "change=PI_WEEKLY_COST_USD", own), "p-wse2-change")).includes("host-env-unset"));
+});
+
+test("a change waits for a restart only until its machine's worker started again", async () => {
+  const at = (startedAt) => ({ answers: { build3: BUILD3_SETTINGS }, snapshot: { ...settingsSnapshot(), hostBudgets: settingsSnapshot().hostBudgets.map((h) => (h.name === "build3" ? { ...h, startedAt } : h)) } });
+  const before = settingsSnapshot().hostBudgets.find((h) => h.name === "build3").startedAt;
+  assert.match(words(panel(await drawSettings("config", "host=build3", at(before)), "p-wse2-settings")), /One change waits for a restart/);
+  assert.doesNotMatch(words(panel(await drawSettings("config", "host=build3", at(before + 86_400_000)), "p-wse2-settings")), /waits for a restart/);
+});
+
+test("a switch whose key is not in the .env shows what the worker then does", async () => {
+  const { PI_LIVE_TRANSCRIPTS: _l, PI_RUN_PROGRESS: _p, PI_UPDATES_LOOK: _u, ...env } = OWN_SETTINGS.env;
+  const rows = panel(await drawSettings("config", "", { ownSettings: { ...OWN_SETTINGS, env } }), "p-wse-general").querySelectorAll("li").map(words);
+  const { loadConfig } = await import("@edgehero/pi-dispatch/config");
+  const unset = loadConfig({});
+  for (const [title, on] of [["Live transcripts", unset.liveTranscripts], ["Run progress", unset.runProgress], ["Look for updates daily", unset.updatesLook]]) assert.match(rows.find((r) => r.startsWith(title)), new RegExp(`^${title} ${on ? "on" : "off"}\\b`), title);
+});

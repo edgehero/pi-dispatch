@@ -23,7 +23,7 @@ export function withDeferRecords(redis = {}, { exec = null } = {}) {
 		const ops = [];
 		const tx = {
 			del: (key) => (ops.push(["del", key]), tx),
-			hset: (key, ...kv) => (ops.push(["hset", key, ...kv]), tx),
+			hset: (key, fields) => (ops.push(["hset", key, ...Object.entries(fields).flat()]), tx),
 			pexpire: (key, ms) => (ops.push(["pexpire", key, ms]), tx),
 			exec: async () => {
 				sent.push(ops);

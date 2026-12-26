@@ -5,7 +5,7 @@
  * name of the test that drives the script into that state and checks what the page shows.
  *
  * Held both ways by the test: each `reached` names a test in that file, and every element of kind "state" in the
- * ConfirmStates, LiveStates, SignIn and AccessStates ledgers has a row here. A row whose state is not a ledger element
+ * ConfirmStates, LiveStates and WorkSignIn ledgers has a row here. A row whose state is not a ledger element
  * (the kept-still note, the stale dimming, the link page's states) is a state the script switches that the ledgers file
  * under another kind; it is listed so the table is the whole of what the script can show.
  *
@@ -16,7 +16,7 @@
  */
 
 /** The ledgers whose "state" elements must each be reached here. */
-export const LEDGER_CARDS = Object.freeze(["ConfirmStates", "LiveStates", "SignIn", "AccessStates", "WorkAutomationEdit", "WorkConfirm", "WorkLive"]);
+export const LEDGER_CARDS = Object.freeze(["ConfirmStates", "LiveStates", "WorkSignIn", "WorkAutomationEdit", "WorkConfirm", "WorkLive"]);
 
 /**
  * The ledgers above whose "state" elements also name states the server draws, each shown by a golden (WorkAutomationEdit's watch
@@ -89,27 +89,27 @@ export const CLIENT_STATES = Object.freeze([
   row("LiveStates", "Not live over data that could not be read", T.unread),
   row("LiveStates", "The console stopping (shutdown)", T.shutdown),
   row("LiveStates", "One token may hold 4 live tabs, a run with its transcript counts as one; past that the tab stays still and says why", T.bothClosed),
-  // SignIn
-  row("SignIn", "\"Console not reachable, retrying\" keeps the page", T.signIn),
-  row("SignIn", "One notice at a time above the field", T.signIn),
-  row("SignIn", "A person signed in who arrives from another site goes straight to the page, and one who is not returns to it after signing in with a token", T.arrival),
+  // WorkSignIn: the sign-in page
+  row("WorkSignIn", "\"Console not reachable, retrying\" keeps the page", T.signIn),
+  row("WorkSignIn", "One notice at a time above the field", T.signIn),
+  row("WorkSignIn", "A person signed in who arrives from another site goes straight to the page, and one who is not returns to it after signing in with a token", T.arrival),
   // The retry's stop: the script's own notice, a copy of the server's unreachable one.
-  row("SignIn", "The retry stops after 30 tries or 60 s, and asks for Sign in again", T.signInStops),
+  row("WorkSignIn", "The retry stops after 30 tries or 60 s, and asks for Sign in again", T.signInStops),
   // Issue #882: the Sign-in code field.
-  row("SignIn", "A typed code signs in and lands where the answer says, the field cleared at once", T.code),
-  row("SignIn", "A code that did not work says so in its own notice", T.codeRefused),
+  row("WorkSignIn", "A typed code signs in and lands where the answer says, the field cleared at once", T.code),
+  row("WorkSignIn", "A code that did not work says so in its own notice", T.codeRefused),
   // WorkAutomationEdit: the Edit tab's bar (the TriggerEnvironment card's until #1359 deleted it with its page)
   row("WorkAutomationEdit", "The bar collects the changes, with Preview the change and Discard", T.getsBar),
   row("WorkAutomationEdit", "Discard is the form's reset, and takes a preview of it away", T.getsDiscard),
   row("WorkAutomationEdit", "Each change is sent, and nothing else", T.getsBody),
   row("WorkAutomationEdit", "Any move of a control closes a preview it no longer matches", T.getsMoveCloses),
   row("WorkAutomationEdit", "Nothing to preview, and a refusal under no field", T.getsNothing),
-  // AccessStates: the link page's states are panels in its ledger (p-link-wait, -used, -expired, -signed-in, -nocode).
-  row("AccessStates", "p-link-expired", T.linkEnds),
-  row("AccessStates", "p-link-signed-in", T.linkEnds),
-  row("AccessStates", "p-link-used", T.link),
-  row("AccessStates", "p-link-nocode", T.link),
-  row("AccessStates", "p-link-wait", T.link),
+  // WorkSignIn: the link page's states are panels in its ledger (p-link-wait, -used, -expired, -signed-in, -nocode).
+  row("WorkSignIn", "p-link-expired", T.linkEnds),
+  row("WorkSignIn", "p-link-signed-in", T.linkEnds),
+  row("WorkSignIn", "p-link-used", T.link),
+  row("WorkSignIn", "p-link-nocode", T.link),
+  row("WorkSignIn", "p-link-wait", T.link),
   // WorkConfirm and WorkLive (issue #1356): the one shell's bar and live states, reached by the same tests.
   row("WorkConfirm", "The bar: what happens, what it holds, Undo and Confirm with its expiry", T.paid),
   row("WorkConfirm", "A bulk preview: one line per job, what is left out, the total held", T.bulk),

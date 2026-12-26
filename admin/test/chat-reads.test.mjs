@@ -488,7 +488,7 @@ test("dispatch_page: what the page shows the person's role, the page a message i
   assert.deepEqual(await pageForChat({ path: "https://example.com/" }, fixture(), { role: "operator" }), { refusal: "a page is an address of this console, starting with one /" });
   assert.deepEqual(await pageForChat({ path: "/parked?zzz=1" }, fixture(), { role: "operator" }), { refusal: "the parked page takes only part, kind" });
   assert.deepEqual(await pageForChat({ path: "/settings/audit" }, fixture(), { role: "viewer" }), { refusal: `Audit log is ${CHAT_OPERATORS_ONLY}` });
-  assert.deepEqual(await pageForChat({ path: "/settings/access" }, fixture(), { role: "agent" }), { refusal: "Remembered browsers is a person's page: an agent's session does not open it" });
+  assert.deepEqual(await pageForChat({ path: "/settings/access" }, fixture(), { role: "agent" }), { refusal: "Access is a person's page: an agent's session does not open it" });
   assert.match((await pageForChat({}, fixture(), { role: "viewer" })).refusal, /this message is about no page/);
   // An operator's audit page reads, and an agent's session reads the agent's page.
   assert.match((await pageForChat({ path: "/settings/audit" }, fixture(), { role: "operator" })).text, /trigger-edit/);

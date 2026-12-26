@@ -192,7 +192,7 @@ export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
 /** The look a review's verdict or deadline starts again from: the one that asked for it. */
 export const reviewStepOf = (subject) => Number.isSafeInteger(subject?.reviewStep) && subject.reviewStep >= 0 && subject.reviewStep <= 999 ? subject.reviewStep : 0;
 
-export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, onReview = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, barOf = makeMergeBar, stopped = () => false, ownOptions = async () => false, reviewAway = async () => false, testOpen = async () => false, taskOpen = async () => null, mainCheck = null, workSets = null, backAsked = async () => false, seenChanges = async () => null, ownCommit = async () => false, now = () => Date.now(), log = () => {} }) {
+export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, onReview = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, barOf = makeMergeBar, stopped = () => false, ownOptions = async () => false, reviewAway = async () => false, reviewHeldUntil = async () => null, testOpen = async () => false, taskOpen = async () => null, mainCheck = null, workSets = null, backAsked = async () => false, seenChanges = async () => null, ownCommit = async () => false, now = () => Date.now(), log = () => {} }) {
 	// As the file has them, on or off (issue #1359): a grant's next look at a run's pull request is not a new start.
 	const fileNow = () => {
 		const { triggers, mergeFloor = [] } = parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath);
@@ -658,11 +658,26 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 	const unsettledWhy = async (subject) => ((await Promise.resolve().then(() => reviewAway(subject)).catch(() => false)) === true ? "machine-away" : "timed-out");
 
 	/**
+	 * Issue #1604: when the deadline is instead, for a review that a pause window over everything held: the hours it has start at that
+	 * window's end. Null for one that no window held, one whose hours are over since, and one that settled. Throws where the mark
+	 * cannot be read, and the look is tried again.
+	 */
+	async function laterDeadline(subject) {
+		const held = await reviewHeldUntil(subject);
+		if (held === null || held + MERGE_REVIEW_DEADLINE_MS <= now() + 1000) return null;
+		const settled = async (key) => typeof key === "string" && (await store.reviewOf(key))?.head === subject.head;
+		if (await settled(subject.reviewKey) || (subject.stage !== true && await settled(subject.runId))) return null;
+		return held + MERGE_REVIEW_DEADLINE_MS;
+	}
+
+	/**
 	 * The review's deadline (issue #834): a review that never settled (its worker lost mid-container, its store write or
 	 * its look's queueing failed) stores no verdict, and the gate's look leaves the pull request `review-missing`. A
 	 * review that did settle is its own look's, unless the run still waits on it, which means that look was never queued.
 	 */
 	async function reviewDeadline(subject) {
+		const later = await laterDeadline(subject);
+		if (later !== null) return { outcome: null, lookAgainAt: later };
 		if (subject?.stage === true) return stageDeadline(subject);
 		// A review of this head that another run asked for (its job is one a head, issue #1310) is this run's verdict too, the
 		// same review alone: the key its look asked under names it.

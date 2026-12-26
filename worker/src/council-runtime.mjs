@@ -99,8 +99,10 @@ const clean = (text, max) => (typeof text === "string" && text.trim() !== "" ? A
  * asks beside them (`makeCouncilSettle`: `projectsNow`, `hosts`, `answerWaits`, `capped`, `seen`, `audit`, `enqueue`, `comment`, and `stop({ runId, request, by })`, which ends
  * the run a settle started and says whether there was one to end): without both, `decide` is shadow.
  */
-export function makeCouncilRuntime({ store, switches = null, settling = null, projects, approvals, questions, approvalPolicy, questionPolicy, councilOff = () => false, taskEnds = async () => false, settledAnswers = null, roadmapRequests = null, standingAnswers = () => [], mint, remoteUrlFor, readItem = null, selfId = () => null, resolveClassifier = () => null, enqueue, jobState = async () => "unknown", git = defaultHostGit, askpass = createAskpassHelper, env = process.env, fs = nodeFs, now = Date.now, every = setInterval, stopEvery = clearInterval, log = () => {} }) {
+export function makeCouncilRuntime({ store, switches = null, settling = null, projects, approvals, questions, approvalPolicy, questionPolicy, councilOff = () => false, taskEnds = async () => false, settledAnswers = null, roadmapRequests = null, standingAnswers = () => [], mint, remoteUrlFor, readItem = null, selfId = () => null, resolveClassifier = () => null, enqueue, jobState = async () => "unknown", pauseMarks = null, git = defaultHostGit, askpass = createAskpassHelper, env = process.env, fs = nodeFs, now = Date.now, every = setInterval, stopEvery = clearInterval, log = () => {} }) {
 	const redact = makeRedactor();
+	/** From when the hours a council has to start count: when it was asked, or the end of the last pause window over everything that held it (issue #1604). */
+	const waitsSince = async (record) => Math.max(record.at, (pauseMarks === null ? null : await pauseMarks.heldUntil(record.jobId)) ?? 0);
 	const projectNow = (project) => (projects() ?? []).find((p) => p?.id === project) ?? null;
 	const settingsOf = (project) => projectNow(project)?.council ?? null;
 	const readRequest = async (kind, id, record = null) => {
@@ -388,7 +390,7 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 			if (record?.newer) return { newer: "a council's record" };
 			// Settled, or started by an attempt that is gone (its hold is the sweep's to settle): a Retry of a council buys nothing.
 			if (record === null || !["pending", "queued"].includes(record.state) || record.jobId !== jobId) return { result: policy("council-not-needed") };
-			if (now() - record.at > COUNCIL_START_MS) { await endUnasked(id, { stop: "refused" }, "council-late"); return { result: policy("council-late") }; }
+			if (now() - await waitsSince(record) > COUNCIL_START_MS) { await endUnasked(id, { stop: "refused" }, "council-late"); return { result: policy("council-late") }; }
 			const live = await standing(record);
 			if (live.newer) return { newer: live.newer };
 			if (live.race !== null) {
@@ -722,7 +724,7 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 			return endUnasked(id, { stop: "refused" }, "council-late");
 		}
 		const state = await jobState(record.jobId);
-		if (["missing", "completed", "failed"].includes(state) || (record.state === "queued" && now() - record.at > COUNCIL_START_MS + COUNCIL_LOOK_MS)) {
+		if (["missing", "completed", "failed"].includes(state) || (record.state === "queued" && now() - await waitsSince(record) > COUNCIL_START_MS + COUNCIL_LOOK_MS)) {
 			if (record.state === "queued") return endUnasked(id, { stop: "refused" }, "council-unavailable");
 			// Its worker died with the hold taken and no word of what it spent, so the day keeps the whole of it.
 			await store.update(id, (stored) => (stored.state === "voting" ? { record: ended(stored, { stop: "lost" }, { why: "council-unavailable", costMicros: null, heldMicros: 0 }), open: null, hold: -(stored.heldMicros ?? 0), spend: stored.heldMicros ?? 0, day: stored.day } : null));

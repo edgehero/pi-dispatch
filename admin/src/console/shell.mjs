@@ -3,8 +3,7 @@
  * sprite, then `div.wf`: the sidebar (the pi-dispatch mark, the Work and System items, Ask pi and the person's menu at
  * its foot), `<main>` with the top line (crumbs, search, the live state, the read-only chip, Ask pi) and the page's head
  * and content, and the phone's tab bar. The sign-in pages, and the error pages that show no navigation, keep the old
- * frame of two things (the SignIn card's): the pi-dispatch pill and the theme button, since nobody is signed in, until
- * #1362 builds WorkSignIn.
+ * frame of two things (the WorkSignIn card's): the pi-dispatch pill and the theme button, since nobody is signed in.
  *
  * WHY HERE AND NOT IN `pages.mjs` OR `html.mjs`. A class the Pulse bundle styles, written in `pages.mjs`, would couple the
  * document and shell modules. And `html.mjs` cannot import this
@@ -263,7 +262,7 @@ function navParts(data, role, live) {
   };
 }
 
-/** The read-only banner's title (the AccessStates card), shown on every page of a console started read-only. */
+/** The read-only banner's title (the WorkSignIn card), shown on every page of a console started read-only. */
 export const READ_ONLY_TITLE = "This console is read-only";
 
 /** The read-only banner's sentence: why, what it means, and what operators keep. */
@@ -275,7 +274,7 @@ function readOnlyBannerHtml() {
 }
 
 /**
- * The restart banner (the AccessStates card, issue #845): what this console cannot pick up without a restart, from the
+ * The restart banner (the WorkSignIn card, issue #845): what this console cannot pick up without a restart, from the
  * restart watch's notice (`restart-notice.mjs`), or nothing for none. Beside the read-only banner and drawn the same way,
  * for every signed-in role: it names settings and a database number, never a value or an address.
  */
@@ -655,8 +654,8 @@ ${aside === null ? null : html`<aside class="wf-panel" aria-label="${aside.label
  * person's menu, the top line with its crumbs, search and read-only chip but no live pill (the page has no stream), and
  * the head with the title. Otherwise (sign-in, and the error pages that show no navigation: 421, 500, 503) it is the
  * sign-in frame: the pi-dispatch pill and the theme button only, until #1362 builds WorkSignIn. `titleShown` false keeps
- * the `<h1>` for a screen reader and draws no head (the SignIn card's page is its card alone, whose own heading leads
- * it). `sub` is the line under the title (the ErrorPage card's "The console could not find what this address points
+ * the `<h1>` for a screen reader and draws no head (the WorkSignIn card's page is its card alone, whose own heading leads
+ * it). `sub` is the line under the title (the WorkSignIn card's "The console could not find what this address points
  * to."), drawn only with a head. `name` is the body's `data-page`, which the script and the page's stylesheet read.
  * `here` marks a section's item current where the page stands for one (the run-id 404 is a run's page, which counts as
  * Runs as the run detail does); by default none is. `data` holds what the sidebar's numbers stand on where they are known without a
@@ -698,7 +697,7 @@ ${notice}${inner}
 }
 
 /**
- * The sign-in page (the SignIn card): `signin.mjs`'s card, in the sign-in frame, posted by the script as JSON (a plain
+ * The sign-in page (the WorkSignIn card): `signin.mjs`'s card, in the sign-in frame, posted by the script as JSON (a plain
  * form POST would be form-encoded and is refused). `theme` is the request's theme choice (`themeOf`), so the page is
  * drawn in the theme the console was left in; `notice` the reason a session ended (`session-ends.mjs`
  * `endedReasonOf`'s, never the query's own bytes); `limits` the console's `{ idleMinutes, maxHours }`; `listen` the
@@ -715,7 +714,7 @@ export function loginPage({ theme = null, notice = null, limits = {}, listen = n
 export const LINK_PAGE_TITLE = "One-time sign-in link";
 
 /**
- * The one-time link's landing page (the AccessStates card): the script reads the code from the fragment, drops it from
+ * The one-time link's landing page (the WorkSignIn card): the script reads the code from the fragment, drops it from
  * history and posts it, switching the card to `used` or `nocode` as the answer says. `state` is the card's first state;
  * `notice` a notice to draw shown, for a panel golden (`signin.mjs` `linkContent`; the server passes neither).
  */

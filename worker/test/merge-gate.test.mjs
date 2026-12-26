@@ -214,7 +214,7 @@ const LOADED = Object.freeze({ runner: "reported", at: "ready", flow: { tier: "r
 const record = (over = {}) => ({ jobId: "repeat:docs:1764900000000", outcome: "completed", endedAt: "2026-12-05T03:10:00.000Z", loaded: LOADED, ...over });
 const cronJob = { id: "repeat:docs:1764900000000", data: { kind: "github", repo: "acme/web", cron: true, flow: "tidy-docs", task: "Fix broken links in docs/.", trigger: { id: "docs", pattern: "0 3 * * *" } } };
 
-function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.parse("2026-12-05T03:12:00Z"), review = null, decision = null, access = null, merged = { merged: true, mergeCommit: "c".repeat(40) }, keepsMerged = false, onDecision = undefined, mainCheck = undefined, workSets = undefined, seenChanges = undefined, ownCommit = undefined } = {}) {
+function harness({ entries = [CRON], reads = {}, heldUntil = undefined, stopped = false, now = Date.parse("2026-12-05T03:12:00Z"), review = null, decision = null, access = null, merged = { merged: true, mergeCommit: "c".repeat(40) }, keepsMerged = false, onDecision = undefined, mainCheck = undefined, workSets = undefined, seenChanges = undefined, ownCommit = undefined } = {}) {
 	const dir = tempDir("pi-merge-gate-");
 	const triggersPath = join(dir, "triggers.json");
 	writeFileSync(triggersPath, fileOf(entries));
@@ -256,6 +256,7 @@ function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.par
 		...(ownCommit !== undefined && { ownCommit }),
 		...(mainCheck !== undefined && { mainCheck }),
 		...(workSets !== undefined && { workSets }),
+		...(heldUntil !== undefined && { reviewHeldUntil: heldUntil }),
 		mergeAccess: async (repo) => (accessed.push(repo), access),
 		merge: async (args) => (merges.push({ ...args, stoppedNow: await args.stopped() }), merged),
 	});
@@ -649,6 +650,25 @@ test("a switched-off gate asks for no review and leaves the run stop-switch", as
 	assert.deepEqual(await h.gate.check({ ...gateSubjectOf(cronJob, record()), checksSeen: "test" }), { outcome: "left", reason: "stop-switch" });
 	assert.equal(h.reviews.length, 0, "nothing is spent while the switch is set");
 	assert.equal(h.queued.filter((q) => q.step === "check-deadline").length, 0);
+});
+
+test("a review a pause window over everything held has its hours from the window's end, and one that settled or was never held has none more (issue #1604)", async () => {
+	const at = Date.parse("2026-12-05T08:00:00Z");
+	const end = Date.parse("2026-12-05T07:00:00Z");
+	const subject = { ...gateSubjectOf(cronJob, record()), head: SHA, reviewStep: 0, checksSeen: "test" };
+	const held = harness({ entries: [REVIEWED], now: at, heldUntil: async () => end });
+	assert.deepEqual(await held.gate.reviewDeadline(subject), { outcome: null, lookAgainAt: end + MERGE_REVIEW_DEADLINE_MS });
+	assert.equal(held.stored.review, null, "no verdict is stored for it");
+	// The window is still on at the look: its end is ahead, and the hours start there.
+	const inside = harness({ entries: [REVIEWED], now: end - 60_000, heldUntil: async () => end });
+	assert.equal((await inside.gate.reviewDeadline({ ...subject, stage: true })).lookAgainAt, end + MERGE_REVIEW_DEADLINE_MS, "an automation's own review too");
+	const over = harness({ entries: [REVIEWED], now: end + MERGE_REVIEW_DEADLINE_MS, heldUntil: async () => end });
+	assert.deepEqual(await over.gate.reviewDeadline(subject), { outcome: "left", reason: "review-missing" });
+	const decided = harness({ entries: [REVIEWED], now: at, heldUntil: async () => end, review: { v: 1, head: SHA, verdict: "approve", reason: null, at: 1 }, decision: { outcome: "would-merge", facts: { review: "approve" } } });
+	assert.deepEqual(await decided.gate.reviewDeadline(subject), { outcome: null });
+	const unread = harness({ entries: [REVIEWED], now: at, heldUntil: async () => { throw new Error("valkey"); } });
+	await assert.rejects(unread.gate.reviewDeadline(subject), /valkey/, "the look is tried again, and nothing is given up on a mark nobody read");
+	assert.equal(unread.stored.review, null);
 });
 
 test("the review's deadline: none settled stores no verdict and leaves the run; one settled is its own look's unless the run still waits", async () => {

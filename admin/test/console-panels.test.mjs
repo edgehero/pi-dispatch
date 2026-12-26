@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { parseDocument } from "./helpers/script-dom.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { PAGES, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
+import { loadPageData, PAGES, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { BEAT_FRESH_MS, COUNT_WINDOWS_UTC_TEXT, NO_WORKER_TEXT, STALE_BEATS_TEXT, ageText, insightsBody, moneyHtml, runCost, shownPath, usdText, utcText, workersOnline } from "../src/console/panels.mjs";
 import { SHELL_PANEL_IDS } from "../src/console/shell.mjs";
 import { CONSOLE_CSS } from "../src/console/style.mjs";
@@ -139,9 +139,8 @@ test("the secret profiles list PI_SECRET_PROFILES' names beside the overlay's, a
 test("the configuration shows names and basenames, never a parser message or a resolver path", async () => {
   const html = (await pagePanels("config", ctxOf("operator", { snapshot: snapshot() }))).map((p) => p.html).join("");
   assert.ok(!html.includes("/srv/"), html);
-  assert.match(html, /flow tidy in \.\.\.\/site/);
   assert.match(html, /The scoped-limits file does not load; run pi-dispatch doctor/);
-  assert.match(html, /href="\/settings\/secrets"/, "configuration now links to the dedicated Secrets facts");
+  assert.match(html, /href="\/automation"/, "a trigger's folder and flow are on Automations (issue #1362)");
   const secrets = secretsView({ snapshot: { ...snapshot(), settings: { overlay: { secretProfiles: { vault: "/opt/secret/resolver" } } } } });
   assert.match(String(secretsProfiles({ data: { secrets }, role: "operator" })), /vault.*declared in the settings overlay/, "the actual profile name and source are on Secrets");
   assert.ok(!html.includes("/opt/secret"));
@@ -239,7 +238,7 @@ test("the stylesheet serves Pulse themes and an explicit body background without
   assert.doesNotMatch(CONSOLE_CSS, /--pd-|\.legacy/);
 });
 
-// ---- the audit screen (issue #737, the AuditScreen card; issue #711) ------------------------------------------------
+// ---- the audit screen (issue #737, the WorkSecurity card; issue #711) ------------------------------------------------
 
 const AT = (i) => new Date(NOW - (100 - i) * 60_000).toISOString();
 const OPS = { name: "ops", role: "operator", session: "a1b2c3d4" };
@@ -739,8 +738,8 @@ test("the audit panels: the chain banner, the filters, the log by state, the sid
   const log = auditLogDir(6, (i) => (i === 3 ? { actor: { name: "anonymous", role: "none", session: null }, action: "login-failed", target: "/login", outcome: "refused", reason: "no token matched" } : i === 4 ? { actor: OPS, action: "write", kind: "run-rerun", target: "gh-1", outcome: "ok", reserve: 2_500_000 } : i === 5 ? { actor: { name: "pi", role: "panel", session: null }, action: "write", kind: "failed-retry-all", target: "gh-2", outcome: "ok", count: 3 } : { actor: OPS, action: "login", outcome: "ok" }));
   const ok = auditPanels(await readAuditView({ read: log.read, verify: async () => ({ ...log.verify(), checkedAt: NOW }), query: parseAuditQuery("").query }));
   assert.ok(ok.chain.startsWith('<div class="banner tone-ok" role="status"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-chain"></use></svg></span><div><p class="banner__t">Chain verified through row 6</p>'), ok.chain);
-  // The log: a flush card, a row per entry with its id, the who cell name over role, the kind under the action.
-  assert.ok(ok.log.startsWith('<div class="card card--flush"><div class="card__head"><h2>Audit log</h2><span class="card__sub">newest first; every write, sign-in and refusal</span><span class="end"><a class="link" href="/api/audit/export" download>Export</a></span></div><div class="tbl-wrap"><table class="tbl tbl--stack"><caption class="sr">Audit log</caption><thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Kept by</th></tr></thead>'), ok.log);
+  // The log: a card, a row per entry with its id, the who cell name over role, the kind under the action.
+  assert.ok(ok.log.startsWith('<div class="wf-card"><div class="wf-card__h"><h2>Audit log</h2><span class="wf-card__sub">newest first; every write, sign-in and refusal</span><span class="wf-card__end"><a class="link" href="/api/audit/export" download>Export</a></span></div><div class="tbl-wrap"><table class="tbl tbl--stack"><caption class="sr">Audit log</caption><thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Kept by</th></tr></thead>'), ok.log);
   assert.ok(ok.log.includes(`<tr id="seq-3"><td class="when" data-l="When"><span class="au-at"><time datetime="${AT(3)}" data-time="exact">`), ok.log);
   // Each cell beside the reason is bounded (a name, a write's kind, a target wrap in their own width: page-css.mjs
   // AUDIT_LAYOUT), and the reason's is never narrower than its minimum.
@@ -1914,10 +1913,12 @@ test("#739 run panels: running without stream, expired parked stream, cancelled 
   }
 });
 
-test("configuration shows the reviewed fallback list in order and escapes its text (#716)", async () => {
-  const s = { ...snapshot(), triggers: { triggers: [{ type: "label", any: ["pi"], flow: "fix", fallbackModels: ["anthropic/first", "openai/second<"] }] } };
-  const out = (await pagePanels("config", ctxOf("viewer", { snapshot: s }))).map((p) => p.html).join("");
-  assert.match(out, /fallbacks anthropic\/first, openai\/second&lt;/);
+test("an automation's Edit tab shows the reviewed fallback list in order and escapes its text (#716)", async () => {
+  // Issue #1362: where Configuration's list of triggers named it, the rule's own tab does.
+  const s = { ...snapshot(), triggers: { triggers: [{ index: 0, type: "label", any: ["pi"], flow: "fix", fallbackModels: ["anthropic/first", "openai/second<"] }] } };
+  const data = await loadPageData("trigger-edit", { index: 0 }, { now: () => NOW, env: {}, paths: {}, fleet: { snapshot: async () => s, parkedCount: async () => 0 }, triggerEditor: () => ({}) }, { role: "viewer" });
+  const out = String((await renderPage("trigger-edit", { query: { index: 0 }, session: { name: "le", role: "viewer" }, data, theme: null })).html);
+  assert.match(out, /run\.fallbackModels(?:<[^>]+>|\s)+anthropic\/first, openai\/second&lt;/);
 });
 
 test("the run summary shows selected model and closed provider failure facts (#716)", async () => {

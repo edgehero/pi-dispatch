@@ -769,7 +769,7 @@ export function automationsAsk(view) {
 
 /** What a note's button says and where it goes: a cap is changed on its rule's page, a pause window under Settings. */
 function neverAct(note) {
-  if (note.reason === "no-open-hour") return ui.btn({ href: `${hrefOf("config")}#cf-pause-windows`, kind: ["sm"], icon: "edit", label: "Change the pause windows" });
+  if (note.reason === "no-open-hour") return ui.btn({ href: `${hrefOf("config")}#p-wse2-windows`, kind: ["sm"], icon: "edit", label: "Change the pause windows" });
   const index = Number.isSafeInteger(note.rows?.[0]) ? note.rows[0] - 1 : null;
   if (index === null) return null;
   // Opening a rule changes nothing, so only Change its cap carries the edit glyph.

@@ -14,7 +14,8 @@ export const FAULT_CHANGE_KINDS = Object.freeze({
     sandbox-prepare sandbox-pin sandbox-host-set egress-allow egress-block egress-remove egress-answer egress-start host-proxy-reload host-proxy-rules setup-egress-start valkey-listen
     host-restart host-leftover-remove host-import-pi host-upgrade host-pi-update host-canary host-restore host-rename host-name host-retire host-image-pull host-image-adopt host-disk-clean
     setup-worker-install setup-worker-start setup-worker-stop setup-worker-restart setup-receiver-install setup-receiver-start setup-receiver-stop setup-receiver-restart receiver-restart
-    fleet-upgrade-start fleet-upgrade-stop fleet-upgrade-go-on fleet-upgrade-end fleet-upgrade-back fleet-upgrade-rerun`)),
+    fleet-upgrade-start fleet-upgrade-stop fleet-upgrade-go-on fleet-upgrade-end fleet-upgrade-back fleet-upgrade-rerun
+    host-global-write host-endpoint-set host-forge-connect integration-add integration-remove mcp-server-add setting-everywhere`)),
   no: Object.freeze(kinds(`
     run-enqueue cancel-active cancel-held held-cancel-all cancel-queued start-now held-change cooldown-clear failed-retry failed-remove failed-retry-all failed-remove-all run-fork trigger-fire roadmap-update-now run-rerun
     parked-answer question-answer todo-report todo-tick todo-hold todo-release question-withdraw approval-end answer-withdraw council-take-over steer steer-withdraw change-approve change-take-back fleet-pause fleet-resume
@@ -28,7 +29,7 @@ export const FAULT_CHANGE_KINDS = Object.freeze({
     follow-up-resume settled-drop settled-project-drop decision-answer decision-undo question-keep question-free fault-try fault-go-on finish-set answer-draft-drop standing-answer-add knowledge-adopt knowledge-dismiss
     knowledge-reconfirm setup-doctor setup-viewer-add setup-viewer-revoke host-doctor host-backup host-log-read host-venue-check host-metrics-timer host-retire-gone host-image-list dollar-counter-restore
     portfolio-manager-setup split-remove plan-save plan-remove model-checks-save trigger-fire-elsewhere resident-log-read host-auth-usage host-auth-trial github-app-create github-app-callback console-restart change-applied
-    change-taken-back`)),
+    change-taken-back host-settings-read host-global-read host-bundle-try host-updates-look`)),
 });
 const NOT = new Set(FAULT_CHANGE_KINDS.no);
 export const FAULT_CHANGES_SHOWN = 6;

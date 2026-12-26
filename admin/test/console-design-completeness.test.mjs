@@ -18,19 +18,13 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SandboxTerminal: "#754 standalone gateway surface, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   SandboxGatewaySignIn: "#754 fresh operator reauthentication surface, checked by gateway/test/design.test.mjs and its element ledger; generic callback outside normal console panels.",
   SandboxGatewayStates: "#754 standalone gateway states, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
-  WorkSignIn: "Planned by #1362, part of #1352: sign in, access and error pages; its ledger arrives when it is built.",
-  WorkSecurity: "Planned by #1362, part of #1352: secrets, access, updates and the audit log; its ledger arrives when it is built.",
   WorkLogins: "Planned by #1605, in the one layout of #1352: several logins of one provider; a part of WorkConnectionsEdit, WorkProjectSettings and WorkAutomationEdit, whose ledgers take it.",
   WorkPlanCredit: "Planned by #1606, in the one layout of #1352: the credit a plan includes; a part of WorkSpend and WorkConnectionsEdit, whose ledgers take it.",
-  WorkIntegrations: "Planned by #1323: an integration in one Confirm; its ledger arrives when it is built.",
   WorkCredentials: "Planned by #1311: what jobs hold; its ledger arrives when it is built.",
   WorkWeek: "Planned by #1572, with #1327: the week's result and what it learned, two panels of Runs > Outcomes that WorkOutcomes keeps a tile for; its ledger arrives when they are built.",
-  WorkSettingsEdit: "Planned by #1362, part of #1352: every setting as a control; its ledger arrives when it is built.",
   WorkSetup: "Planned by #1365, part of #1352: setup as a live checklist with buttons; its ledger arrives when it is built.",
-  WorkConnectionsEdit: "Planned by #1362, part of #1352: Settings > Connections as forms; its ledger arrives when it is built.",
   WorkFirstRun: "Planned by #1365, part of #1352: Home before the first task; its ledger arrives when it is built.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
-  WorkSettings: "Planned by #1362, part of #1352: Settings in the new shell; its ledger arrives when it is built.",
   // #1193 built the way in as one Setting up panel on Setup (p-setup-way, in SetupScreen's ledger) that walks these
   // four phases, the questions on each starter's page and in the fleet chat; these separate pages stay proposed.
   SetupLogin: "Proposed by #1193: setup's model login as its own page; built instead as the first phase of Setup's Setting up panel.",
@@ -63,10 +57,6 @@ const CARDS = Object.freeze({
   WorkRuns: { page: "runs", path: "/runs", live: true },
   WorkKeptPages: { page: "kept-pages", path: "/runs/kept-pages" },
   WorkKeptPage: { page: "artifact", path: "/runs/kept" },
-  SecretsScreen: { page: "secrets", path: "/settings/secrets" },
-  ConnectionsScreen: { page: "connections", path: "/settings/connections" },
-  UpdatesScreen: { page: "updates", path: "/settings/updates" },
-  DevicesScreen: { page: "devices", path: "/settings/access" },
   WorkProjectSettings: { page: "project", path: "/projects/:id/settings" },
 });
 
@@ -115,7 +105,7 @@ test("a future-card owner cannot drift to a prerequisite or disappear while the 
   }
 });
 
-test("the three #751 cards map to real viewer routes and every README/preview panel maps to its page", () => {
+test("the cards that are one page each map to real routes and every README/preview panel maps to its page", () => {
   for (const [card, spec] of Object.entries(CARDS)) {
     assert.equal(PAGES[spec.page]?.path, spec.path, card);
     assert.equal(PAGES[spec.page]?.auth, spec.auth ?? "viewer", card);

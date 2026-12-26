@@ -67,7 +67,7 @@ import { basename, dirname, isAbsolute, join, posix, resolve, win32 } from "node
 import { fileURLToPath } from "node:url";
 import { spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_VALKEY_URL, FORGE_WEBHOOK_NAMES, accountTempRoot, configError, forgeWebhookFaults, forgeWebhookNamed, githubIngestFrom, checkpointStoreCollision, checkpointsDirPath, allowedModelsFrom, boundedInt, maxTurnsFrom, modelFrom, nonNegativeInt, optionalBoundedInt, providerFrom, defaultLogsDir, defaultSandboxDir, defaultSettingsFile, defaultWorkerName, globalExtensionsEnabled, jobsDirOwnerFix, jobsDirPath, sandboxDirOwnerFix, legacyTempStateDir, logsDirPath, modelEndpointsFilePath, normalizeAppPrivateKey, privateEndpointsFilePath, delimitedList, envelopeFilePath, pauseWindowsFilePath, projectsFilePath, safeHomeDir, scopedLimitsFilePath, settingsFilePath, underOsTempDir, workerName as workerNameFrom } from "./config.mjs";
+import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_VALKEY_URL, FORGE_WEBHOOK_NAMES, accountTempRoot, configError, forgeWebhookFaults, forgeWebhookNamed, githubIngestFrom, checkpointStoreCollision, checkpointsDirPath, allowedModelsFrom, boundedInt, maxTurnsFrom, modelFrom, nonNegativeInt, optionalBoundedInt, providerFrom, defaultLogsDir, defaultSandboxDir, defaultSettingsFile, defaultWorkerName, globalExtensionsEnabled, jobsDirOwnerFix, jobsDirPath, sandboxDirOwnerFix, legacyTempStateDir, logsDirPath, modelEndpointsFilePath, normalizeAppPrivateKey, privateEndpointsFilePath, delimitedList, envelopeFilePath, pauseWindowsFilePath, projectsFilePath, safeHomeDir, scopedLimitsFilePath, settingsFilePath, underOsTempDir, workerName as workerNameFrom, artifactsDirPath, residentsDirPath } from "./config.mjs";
 import { SYSTEMD_HAZARD_SHAPES, decodeEnvFile, envFileHazard, envFileValueLines, envValueShown, quotedRegions, readEnvAssignments, renderEnvValue, envFileWrapperInternal, wrapperInternalSentence } from "./env-file.mjs";
 import { canonicalScope, danglingProjectRows, dollarRowsBelowJobCap, dollarRowsWithoutCap, isModelScope, isProjectScope, loadScopedLimits, parseScopedLimits, scopedLimitsVersionFor } from "./scoped-limits.mjs";
 import { EMPTY_PROJECTS_FINGERPRINT, escapeControls, loadProjects, projectOf, projectsFingerprint, RESERVED_PROJECT_IDS } from "./projects.mjs";
@@ -102,9 +102,10 @@ import { mainCheckChecks, mainCheckNetworkChecks, mainChecksOf } from "./main-ch
 import { changeGateChecks, changeGatesOf, forgejoMergeNetworkChecks, mergeClassChecks, mergeTogetherChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
 import { loadPauseWindows, parsePauseWindows, parseScopeString, pauseWindowsVersionFor } from "./pause-windows.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, afterInstantMs, parseWaitProfiles } from "./wait-for.mjs";
+import { scriptDoctorChecks, scriptJobPaths } from "./script-roots.mjs";
 import { MINTED_TOKEN_VARS, isForgeKind } from "./forges.mjs";
 import { findLiteralSecret, ADMIN_RE } from "./import-pi.mjs";
-import { mcpServerWhere, readOverlayMcp } from "./mcp-config.mjs";
+import { MCP_ADDED_FILE_NAME, mcpServerWhere, readOverlayMcp } from "./mcp-config.mjs";
 import { allowlistEntryFor, egressRefusalFor, packageRunnerHosts, parseAllowlist } from "./egress-allowlist.mjs";
 import { agentDirFrom, readHostPi } from "./host-pi.mjs";
 import { PACKAGES_SUBDIR, readStagedSkills, readStageManifest, STAGE_MANIFEST } from "./packages.mjs";
@@ -921,7 +922,7 @@ export const GITHUB_SERVICE_KEYS = Object.freeze(["GITHUB_AUTH_SOURCE", "GITHUB_
  *  `.env`. TEMP is TMPDIR's twin in the worker's temp root; PI_CODING_AGENT_DIR is where the worker reads auth.json.
  *  Issue #761: PI_CONSOLE_AUDIT_RETENTION_DAYS is here and not in `CONSOLE_ENV_KEYS` although it is named for the
  *  console: the worker reads it (it runs the audit reaper), and a console key set alone makes doctor judge a console. */
-export const WORKER_SERVICE_KEYS = Object.freeze(["PI_JOB_IMAGE", "PI_JOB_MEMORY", "PI_JOB_CPUS", "PI_CONCURRENCY", "PI_MAX_TURNS", "PI_MAX_TOKENS", "PI_JOB_IDLE_MINUTES", "PI_JOB_STALL_MINUTES", "PI_JOB_MAX_MINUTES", ...Object.values(HOST_BUDGET_KEYS), "PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_ARTIFACTS_DIR", "PI_LOG_RETENTION_DAYS", "PI_CONSOLE_AUDIT_RETENTION_DAYS", "PI_RUN_MIRROR_MAX_RUNS", "PI_SETTINGS_FILE", "PI_SESSIONS_DIR", "PI_CHECKPOINTS_DIR", "PI_SESSIONS_TTL_DAYS", "PI_SESSION_MAX_AGE_DAYS", "PI_SESSION_MAX_CONTEXT_PCT", "PI_SESSION_MAX_RESUME_CHAIN", "PI_GLOBAL_PI_DIR", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_FORWARD_ENV", "PI_AUTH_FROM_PI", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_QUOTA_RESERVE_PERCENT", "PI_CODING_AGENT_DIR", "PI_BACKEND_FLOOR", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_SECRET_PROFILES", "PI_SECRET_BUNDLES", "PI_SECRET_RESOLVER_ROOTS", "PI_SECRET_RESOLVE_TIMEOUT_MS", "PI_WAIT_PROFILES", "PI_HEALTH_PROBES", "PI_WAIT_AFTER_MAX_MS", "PI_DEFERRED_START_MAX_MS", "PI_LOCK_WAIT_MAX_MS", "PI_FAULT_RUNS", "PI_FAULT_FIRST_TRY_MINUTES", "PI_FAULT_TRY_EVERY_MINUTES", "PI_SANDBOX_RETENTION_HOURS", "PI_DOCTOR_INTERVAL_HOURS", "PI_ALLOWED_MODELS", "PI_DISPATCH_RUN_ROOTS", "GITHUB_PAT_VAR", "FORGEJO_MERGE_TOKEN", "MERGE_APP_ID", "MERGE_APP_INSTALLATION_ID", "MERGE_APP_PRIVATE_KEY_PATH", "MERGE_APP_PRIVATE_KEY", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
+export const WORKER_SERVICE_KEYS = Object.freeze(["PI_JOB_IMAGE", "PI_JOB_MEMORY", "PI_JOB_CPUS", "PI_CONCURRENCY", "PI_MAX_TURNS", "PI_MAX_TOKENS", "PI_JOB_IDLE_MINUTES", "PI_JOB_STALL_MINUTES", "PI_JOB_MAX_MINUTES", ...Object.values(HOST_BUDGET_KEYS), "PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_ARTIFACTS_DIR", "PI_LOG_RETENTION_DAYS", "PI_CONSOLE_AUDIT_RETENTION_DAYS", "PI_RUN_MIRROR_MAX_RUNS", "PI_SETTINGS_FILE", "PI_SESSIONS_DIR", "PI_CHECKPOINTS_DIR", "PI_SESSIONS_TTL_DAYS", "PI_SESSION_MAX_AGE_DAYS", "PI_SESSION_MAX_CONTEXT_PCT", "PI_SESSION_MAX_RESUME_CHAIN", "PI_GLOBAL_PI_DIR", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_FORWARD_ENV", "PI_AUTH_FROM_PI", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_QUOTA_RESERVE_PERCENT", "PI_CODING_AGENT_DIR", "PI_BACKEND_FLOOR", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_SECRET_PROFILES", "PI_SECRET_BUNDLES", "PI_SECRET_RESOLVER_ROOTS", "PI_SECRET_RESOLVE_TIMEOUT_MS", "PI_WAIT_PROFILES", "PI_SCRIPT_ROOTS", "PI_ON_FAILURE", "PI_HEALTH_PROBES", "PI_WAIT_AFTER_MAX_MS", "PI_DEFERRED_START_MAX_MS", "PI_LOCK_WAIT_MAX_MS", "PI_FAULT_RUNS", "PI_FAULT_FIRST_TRY_MINUTES", "PI_FAULT_TRY_EVERY_MINUTES", "PI_SANDBOX_RETENTION_HOURS", "PI_DOCTOR_INTERVAL_HOURS", "PI_ALLOWED_MODELS", "PI_DISPATCH_RUN_ROOTS", "GITHUB_PAT_VAR", "FORGEJO_MERGE_TOKEN", "MERGE_APP_ID", "MERGE_APP_INSTALLATION_ID", "MERGE_APP_PRIVATE_KEY_PATH", "MERGE_APP_PRIVATE_KEY", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
 /** Issue #471: the receiver's keys doctor judges its boot by (the receiver's unit reads the same `.env`). */
 export const RECEIVER_SERVICE_KEYS = Object.freeze(["WEBHOOK_SECRET", "GITHUB_INGEST", "POLL_REPOS", "RECEIVER_PORT", "RECEIVER_IDENTITY_RETRY_SECONDS", "GITLAB_TOKEN", "GITLAB_URL", "GITLAB_WEBHOOK_MODE", "GITLAB_WEBHOOK_SECRET", "FORGEJO_URL", "FORGEJO_TOKEN", "FORGEJO_PERMISSION_TOKEN", "FORGEJO_WEBHOOK_SECRET", "AZURE_ORG_URL", "AZURE_TOKEN", "AZURE_WEBHOOK_MODE", "AZURE_WEBHOOK_SECRET", "AZURE_WEBHOOK_HEADER"]);
 /**
@@ -1193,6 +1194,8 @@ export const EMPTY_READ_AS_UNSET = Object.freeze({
 	PI_SECRET_PROFILES: "blank",
 	PI_SECRET_RESOLVER_ROOTS: "blank",
 	PI_WAIT_PROFILES: "blank",
+	PI_SCRIPT_ROOTS: "blank",
+	PI_ON_FAILURE: "empty",
 	PI_HEALTH_PROBES: "blank",
 	PI_WAIT_AFTER_MAX_MS: "empty",
 	PI_DEFERRED_START_MAX_MS: "empty",
@@ -4436,6 +4439,8 @@ export async function collectChecks(shellVars, seams) {
 	if (waitParseFailure) {
 		checks.push({ ok: false, label: "PI_WAIT_PROFILES does not parse", fix: `${waitParseFailure} -- the worker refuses to BOOT until this is fixed, rather than dropping the entry and leaving you a check you believe is wired` });
 	}
+	// Issue #1362: this machine's scripts against the folders it names for them, as the worker judges them before each run.
+	checks.push(...scriptsAsTheWorker(env, declaredWaits));
 	// Everything below is about triggers, so it is asked only when a trigger holds something: a deployment
 	// that waits on nothing must not carry a line about a feature it does not use, which is the always-on
 	// advisory this file avoids everywhere else.
@@ -6301,6 +6306,26 @@ function parseWaitProfilesSafe(raw) {
 	} catch (err) {
 		return { profiles: Object.create(null), error: err?.message ?? String(err) };
 	}
+}
+
+/** Doctor's lines on `PI_SCRIPT_ROOTS` (`scriptDoctorChecks`), with the folders a job can write as the worker would name them. */
+function scriptsAsTheWorker(env, waitProfiles) {
+	const roots = delimitedList(env.PI_SCRIPT_ROOTS);
+	const onFailure = nonEmpty(env.PI_ON_FAILURE);
+	// One that does not parse is `health.probes`' own line.
+	let healthProbes = {};
+	try { healthProbes = parseHealthProbes(env.PI_HEALTH_PROBES); } catch { /* said there */ }
+	// Read at each script, never kept: a triggers file that does not load is its own line, and leaves no script judged as safe.
+	// A FIFO there would hang the read (#396): what it holds is then not known, which is no script's all-clear.
+	const triggersFile = nonEmpty(env.PI_TRIGGERS_FILE);
+	const ofJobs = () => typeof triggersFile === "string" && !regularOrAbsent(triggersFile) ? null : envelopeJobPaths({ triggersFile, dispatchRunRoots: delimitedList(env.PI_DISPATCH_RUN_ROOTS), globalPiDir: nonEmpty(env.PI_GLOBAL_PI_DIR) });
+	const jobPaths = () => {
+		const paths = ofJobs();
+		return paths === null ? null : scriptJobPaths(paths, { jobsDir: jobsDirPath(env), sandboxDir: env.PI_SANDBOX_DIR || defaultSandboxDir(env), residentsDir: residentsDirPath(env), artifactsDir: artifactsDirPath(env), logsDir: logsDirPath(env), sessionsDir: nonEmpty(env.PI_SESSIONS_DIR) });
+	};
+	let jobFolders = [];
+	try { jobFolders = ofJobs()?.cronFolders ?? []; } catch { /* the triggers file has its own line */ }
+	return scriptDoctorChecks({ roots, jobFolders, onFailure: typeof onFailure === "string" ? onFailure : null, waitProfiles, healthProbes, jobPaths }).map(({ about, ...check }) => (about === "folders" ? { id: "scripts.folders", ...check } : check));
 }
 
 /** Is this path something the worker could actually execute? The resolver's probe, reused verbatim. */
@@ -8995,14 +9020,15 @@ export function overlayMcpChecks({ overlay, env, fileExists, read, allowlist = [
 		parsed = read();
 	} catch (error) {
 		const why = error?.mcpConfig ? error.message : `cannot be read (${error?.code ?? "unreadable"})`;
-		checks.push({ ok: false, label: `Overlay mcp.json: ${why}`, fix: "re-run `pi-dispatch import-pi`, or fix the file: docs/mcp.md. Until it reads, no job can use an MCP server" });
+		const which = String(why).includes(MCP_ADDED_FILE_NAME) ? MCP_ADDED_FILE_NAME : "mcp.json";
+		checks.push({ ok: false, label: `Overlay ${which}: ${why}`, fix: `${which === "mcp.json" ? "re-run `pi-dispatch import-pi`, or fix the file" : "fix the file, or move it away and add its servers again under Settings > Integrations in the console"}: docs/mcp.md. Until it reads, no job can use an MCP server` });
 		return checks;
 	}
 	if (parsed === null) return checks;
 	const names = Object.keys(parsed.servers);
-	checks.push({ ok: true, label: names.length === 0 ? "Overlay mcp.json offers no MCP server" : `Overlay mcp.json offers ${names.length} MCP server${names.length === 1 ? "" : "s"} to triggers that name them (${names.join(", ")})` });
-	for (const { name, problem } of parsed.refused) {
-		checks.push({ ok: false, label: `Overlay mcp.json: server ${quotedShown(name)} is refused: ${problem}`, fix: "fix the entry and re-run `pi-dispatch import-pi`: docs/mcp.md. Until then no job can use it" });
+	checks.push({ ok: true, label: names.length === 0 ? "Overlay mcp.json offers no MCP server" : `Overlay mcp.json offers ${names.length} MCP server${names.length === 1 ? "" : "s"} to triggers that name them (${names.join(", ")})${(parsed.added ?? []).length > 0 ? `; added in the console: ${parsed.added.join(", ")}` : ""}` });
+	for (const { name, problem, added } of parsed.refused) {
+		checks.push({ ok: false, label: `Overlay ${added ? MCP_ADDED_FILE_NAME : "mcp.json"}: server ${quotedShown(name)} is refused: ${problem}`, fix: `${added ? "take it out under Settings > Integrations in the console, or fix the entry" : "fix the entry and re-run `pi-dispatch import-pi`"}: docs/mcp.md. Until then no job can use it` });
 	}
 	let armed = false;
 	try {

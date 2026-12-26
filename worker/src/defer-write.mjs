@@ -39,6 +39,9 @@ import { randomBytes } from "node:crypto";
 import { DEFER_ID_RE, DEFER_N_RE, DEFER_TIME_MAX_MS, DEFER_WHY_RE, deferHsetArgs, deferKey, deferTtlMs } from "./defer-reasons.mjs";
 import { lifecycleFollows, lifecycleJobFields } from "./lifecycle-feed.mjs";
 
+/** The fields as an object: in a chained write, the queue's own client takes them in no other form and stores nonsense for one it is given flat. */
+const pairsOf = (args) => Object.fromEntries(Array.from({ length: args.length / 2 }, (_, i) => [args[2 * i], args[2 * i + 1]]));
+
 /** How long a gate waits for its reason's write, and a failed move for its compare-and-delete, before going on. */
 export const DEFER_WRITE_TIMEOUT_MS = 2_000;
 
@@ -128,6 +131,8 @@ function failureOf(outcome) {
  *   - `deferTo(job, token, untilMs, why, extra)`: the one deferral. Writes the reason, then `job.moveToDelayed(untilMs,
  *     token)`, then throws BullMQ's `DelayedError`, the throw by which BullMQ learns the job was deferred. NEVER
  *     returns. A rejected move removes this write's record and is rethrown unchanged.
+ *   - `putBack(job, token, untilMs)`: a look of the worker's own (a merge review's deadline) back to its delay, with no
+ *     record: nobody's job waits, so no waiting list names a reason. Throws `DelayedError` as `deferTo` does.
  *   - `noteRetry(job, { project })`: before an infrastructure retry's throw, the `retry` record, when BullMQ will
  *     delay the retry by a known amount (`retryDelayOf`). Never throws.
  *
@@ -180,7 +185,7 @@ export function makeDeferTo({ redis, DelayedError, now = () => Date.now(), hostN
 			const args = deferHsetArgs({ why, at, until, project, host: hostName, holder, endpoint, budgetWhy, trigger: job.data?.trigger?.matched?.index, attempt, attempts, n, resetAt, scope, limit, window, connection, streak, dispatcher, fault, faultCause, strategy, models, memMiB, cpuCenti, fit, fitBy, fitLimit, newer, declared, reads, release: ownRelease, lock, place, giveUpAt });
 			const key = deferKey(job.id);
 			const ttl = Math.ceil(deferTtlMs(until ?? at, at));
-			sent = redis.multi().del(key).hset(key, ...args).pexpire(key, ttl).exec();
+			sent = redis.multi().del(key).hset(key, pairsOf(args)).pexpire(key, ttl).exec();
 		} catch (error) {
 			// Nothing was sent: a client whose transaction could not be built, or a reason outside the table (a defect at
 			// the call site, which `defer-write.test.mjs` pins by literal).
@@ -234,5 +239,11 @@ export function makeDeferTo({ redis, DelayedError, now = () => Date.now(), hostN
 		}
 	};
 
-	return { writeReason, deferTo, noteRetry };
+	/** A look of the worker's own that goes back to the delay it was queued with (issue #1604): no job of a person's waits, so no reason is written. */
+	const putBack = async (job, token, untilMs) => {
+		await job.moveToDelayed(untilMs, token);
+		throw new DelayedError();
+	};
+
+	return { writeReason, deferTo, putBack, noteRetry };
 }

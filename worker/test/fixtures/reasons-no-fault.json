@@ -129,6 +129,7 @@
 	"local-folder-escaped",
 	"local-folder-holds-envelope",
 	"local-folder-holds-mcp-sign-ins",
+	"local-folder-holds-scripts",
 	"local-folder-holds-subscription-auth",
 	"local-folder-is-sandbox",
 	"local-folder-no-commit",
