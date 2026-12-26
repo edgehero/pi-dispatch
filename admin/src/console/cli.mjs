@@ -1265,6 +1265,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       dispatchers: fleet.dispatchers,
       // Issue #834: a run's merge gate decision and a trigger's (merge-gate-view.mjs).
       mergeGate: fleet.mergeGate,
+      // Issue #1581: whether main works after a merge (main-check-view.mjs).
+      mainCheck: fleet.mainCheck,
       // Issue #1309: an item's work record, for a run page's This work (work-view.mjs).
       work: fleet.work,
       // Issue #1254: a project\'s Roadmap tab (roadmap-view.mjs).
@@ -1405,6 +1407,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     dispatchers: fleet.dispatchers,
     // Issue #1228: the stop every worker reads (merge-gate-actions.mjs).
     mergeGate: fleet.mergeGate,
+    mainCheck: fleet.mainCheck,
     // Issue #1254: a person\'s changes to a roadmap (roadmap-actions.mjs).
     roadmap: fleet.roadmap,
     // Issue #1328: a project's views changed (project-view-actions.mjs), and one drawn small in the preview that makes it.

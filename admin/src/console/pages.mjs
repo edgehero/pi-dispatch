@@ -52,9 +52,10 @@ import { workItemOfRun } from "../work-view.mjs";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { OUTCOME_KINDS, OUTCOME_REPO_RE } from "@edgehero/pi-dispatch/outcome-record";
 import { automationHistoryForAgent, historyBefore, historyDay, historyDelete, historyElsewhere, historyFireNow, historyGets, historyLine, historyOther, historyRuns, historySchedule, historyStart } from "./panels/automation-history.mjs";
-import { opensNoPullRequest, outcomeKeyOf, automationApplies, automationBranch, automationChain, automationClasses, automationMergingStates, automationReviewer, automationWho, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
+import { opensNoPullRequest, outcomeKeyOf, automationApplies, automationBranch, automationChain, automationClasses, automationMain, automationMergingStates, automationReviewer, automationWho, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
 import { automationSettings, automationTrust } from "./panels/automation-fields.mjs";
 import { DRAFT_FIELDS, draftOf, EDIT_CHANGE_AT, editChange, editParts, editWho, NEW_CHANGE_AT, newChange, newLabels, newParts, newPaste, newReach, newSentence, newSentenceOff, newTitleLine, NEW_KINDS } from "./panels/automation-edit.mjs";
+import { editMain, newMain } from "./panels/automation-main.mjs";
 import { editWatch, newLearn, newWatch } from "./panels/automation-watch-learn.mjs";
 import { DISPATCHER_ID_RE } from "@edgehero/pi-dispatch/dispatcher-contract";
 import { WATCH_ID_RE as WATCH_FORM_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
@@ -145,7 +146,7 @@ import { viewFormOf } from "./project-view-form.mjs";
 import { PROJECT_KNOWLEDGE_LAYOUT, PROJECT_KNOWLEDGE_PANELS, projectKnowledgeEnd, projectKnowledgeHeadline, projectKnowledgeTitle } from "./panels/project-knowledge.mjs";
 import { PROJECT_HOME_LAYOUT, PROJECT_HOME_PANELS, projectHomeEnd, projectHomeHeadline, projectHomeKnown, projectHomeTitle } from "./panels/project-overview.mjs";
 import { PROJECT_VIEW_DEFAULT_ID, isProjectViewId } from "@edgehero/pi-dispatch/project-view";
-import { PROJECT_TAB_PAGES, loadHomeHealth, loadProjectHome, loadProjectKnowledge, loadProjectTabs, loadProjectViewsPage, loadProjectsList } from "./project-pages-load.mjs";
+import { PROJECT_TAB_PAGES, loadHomeHealth, loadMainChecks, loadProjectHome, loadProjectKnowledge, loadProjectTabs, loadProjectViewsPage, loadProjectsList } from "./project-pages-load.mjs";
 import { TIMELINE_WORDS, timelineBlocked, timelineChart, timelineParked, timelinePath } from "./panels/projects-timeline.mjs";
 import { homeDecisions, roadmapDecisions } from "./panels/goal-decisions.mjs";
 import { roadmapChangedTab, roadmapGoal, roadmapHeadEnd, roadmapHeadline, roadmapKeep, roadmapLanesTab, roadmapLayout, roadmapPlanTab, roadmapTimelineTab, roadmapTitle, roadmapWaitingTab } from "./panels/roadmap-tab.mjs";
@@ -521,7 +522,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1359: one automation's page, the WorkAutomation card: its Overview, its Tasks tab and its Merging tab, as the card
   // draws them; its Edit and History tabs hold today's trigger page's parts until their cards are built (WorkAutomationEdit,
   // WorkAutomationHistory), with Every field and Who and what it trusts at the Edit tab's foot.
-  trigger: [["p-wa1-off", automationOff], ["p-wa1-you", automationYou], ["p-wa1-held", automationSchedulesHeld], ["p-wa1-unserved", automationUnserved], ["p-wa1-chain", automationChain], ["p-wa1-applies", automationApplies], ["p-wa1-follow", triggerFollowUps], ["p-wa1-merge", automationMergeShort], ["p-wa1-delivered", automationDelivered], ["p-wa1-hold", automationHold]],
+  trigger: [["p-wa1-off", automationOff], ["p-wa1-you", automationYou], ["p-wam-main", automationMain], ["p-wa1-held", automationSchedulesHeld], ["p-wa1-unserved", automationUnserved], ["p-wa1-chain", automationChain], ["p-wa1-applies", automationApplies], ["p-wa1-follow", triggerFollowUps], ["p-wa1-merge", automationMergeShort], ["p-wa1-delivered", automationDelivered], ["p-wa1-hold", automationHold]],
   "trigger-tasks": [["p-wa1-tasks", automationTasks]],
   "trigger-merging": [["p-wa1-grant", automationGrant], ["p-wa1-decisions", automationDecisions], ["p-wa1-stop", automationStop], ["p-wa1-branch", automationBranch], ["p-wa1-floor", automationFloor], ["p-wmg-classes", automationClasses], ["p-wmg-review", automationReviewer], ["p-wmg-who", automationWho], ["p-wmg-states", automationMergingStates]],
   // Issue #1359: the WorkAutomationHistory card: the day and its runs, what waits, how it starts (a schedule's hours and Fire now),
@@ -531,10 +532,10 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1359 (row 5): the WorkAutomationEdit card. Its Edit tab: every part as a line that opens in place, one form and one
   // Confirm beside them, an agent token's Who may, then Every field and Who and what it trusts; a viewer and a read-only console read
   // the last two alone, as Settings. A row past the file's end is said as the other tabs say it.
-  "trigger-edit": [["p-wae-it", (v) => (automationOf(v) === null || automationRowMissing(v) ? noRowCard(v) : editParts(v))], ["p-wae-watch", (v) => (automationRowMissing(v) ? null : editWatch(v, EDIT_CHANGE_AT))], ["p-wae-change", editChange], ["p-wae-who", editWho], ["p-wae-settings", (v) => (automationRowMissing(v) ? null : automationSettings(v))], ["p-wae-reach", (v) => (automationOf(v) === null || automationRowMissing(v) ? null : automationReach(v, v.query.index))], ["p-wae-trust", (v) => (automationRowMissing(v) ? null : automationTrust(v))]],
+  "trigger-edit": [["p-wae-it", (v) => (automationOf(v) === null || automationRowMissing(v) ? noRowCard(v) : editParts(v))], ["p-wae-watch", (v) => (automationRowMissing(v) ? null : editWatch(v, EDIT_CHANGE_AT))], ["p-wae-main", (v) => (automationRowMissing(v) ? null : editMain(v, EDIT_CHANGE_AT))], ["p-wae-change", editChange], ["p-wae-who", editWho], ["p-wae-settings", (v) => (automationRowMissing(v) ? null : automationSettings(v))], ["p-wae-reach", (v) => (automationOf(v) === null || automationRowMissing(v) ? null : automationReach(v, v.query.index))], ["p-wae-trust", (v) => (automationRowMissing(v) ? null : automationTrust(v))]],
   // New automation: the sentence or its place with no Assistant, the parts of each kind, the change, pasted lines, and the two tiles.
   // Issue #1359: a watch and a learning automation as forms of their own, each at its kind's address.
-  "trigger-add": [["p-wae-sentence", newSentence], ["p-wae-sentence-off", newSentenceOff], ["p-wae-parts", newParts], ["p-wae-watch", (v) => newWatch(v, NEW_CHANGE_AT)], ["p-wae-learn", (v) => newLearn(v, NEW_CHANGE_AT)], ["p-wae-paste", newPaste], ["p-wae-preview", newChange], ["p-wae-reach", newReach], ["p-wae-labels", newLabels]],
+  "trigger-add": [["p-wae-sentence", newSentence], ["p-wae-sentence-off", newSentenceOff], ["p-wae-parts", newParts], ["p-wae-watch", (v) => newWatch(v, NEW_CHANGE_AT)], ["p-wae-learn", (v) => newLearn(v, NEW_CHANGE_AT)], ["p-wae-main", (v) => newMain(v, NEW_CHANGE_AT)], ["p-wae-paste", newPaste], ["p-wae-preview", newChange], ["p-wae-reach", newReach], ["p-wae-labels", newLabels]],
   // Issue #1359: the WorkWatchLearn card's watch half (`watch.mjs`): the sources, the rules and one rule's findings, then the
   // forms the rows' Change and Add open until the automation's own forms come; and a rule's board with one finding opened.
   watch: [["p-wwl-sources", watchSources], ["p-wwl-viewer", watchViewer], ["p-wwl-rules", watchRules], ["p-wwl-findings", watchFindings]],
@@ -598,13 +599,13 @@ const PAGE_LAYOUT = Object.freeze({
   config: [{ cls: "stack", items: ["cf-navigation"] }, { cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["cf-settings", "cf-triggers", "cf-pause-windows", "cf-scoped-limits", "cf-projects", "cf-files"] }, { cls: "stack", items: ["cf-unset", "cf-mcp-servers", "cf-packages", "cf-secret-profiles", "cf-secret-bundles"] }] }],
   // Issue #1359, the WorkAutomation card: what is off and what needs you first, a schedule's machines above its chain, then What
   // applies, beside them its follow-ups and its merging in short, and last the two tiles that wait.
-  trigger: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wa1-off", "p-wa1-you", "p-wa1-held", "p-wa1-unserved", "p-wa1-chain", "p-wa1-applies"] }, { cls: "wf-stack", items: ["p-wa1-follow", "p-wa1-merge"] }] }, { cls: "cards-2", items: ["p-wa1-delivered", "p-wa1-hold"] }],
+  trigger: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wa1-off", "p-wa1-you", "p-wam-main", "p-wa1-held", "p-wa1-unserved", "p-wa1-chain", "p-wa1-applies"] }, { cls: "wf-stack", items: ["p-wa1-follow", "p-wa1-merge"] }] }, { cls: "cards-2", items: ["p-wa1-delivered", "p-wa1-hold"] }],
   "trigger-tasks": ["p-wa1-tasks"],
   "trigger-merging": ["p-wmg-classes", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wa1-grant", "p-wa1-decisions"] }, { cls: "wf-stack", items: ["p-wa1-floor", "p-wmg-review", "p-wmg-who", "p-wa1-stop", "p-wa1-branch"] }] }, "p-wmg-states"],
   // Issue #1359, the WorkAutomationHistory card: the day, then its runs beside what waits and how it starts, then what its jobs get
   // and Delete, each the width of the page.
   "trigger-history": ["p-wah-day", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wah-runs", "p-wah-other"] }, { cls: "wf-stack", items: ["p-wah-line", "p-wah-fire", "p-wah-schedule", "p-wah-fire-now", "p-wah-elsewhere", "p-wah-before"] }] }, "p-wah-gets", "p-wah-delete"],
-  "trigger-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-it", "p-wae-watch", "p-wae-who"] }, { cls: "wf-stack", items: ["p-wae-change"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-reach", "p-wae-trust"] }] }],
+  "trigger-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-main", "p-wae-it", "p-wae-watch", "p-wae-who"] }, { cls: "wf-stack", items: ["p-wae-change"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-reach", "p-wae-trust"] }] }],
   // Issue #1364: the WorkAssistantPage card's three columns (the conversations, the conversation, then about it), and under them its rules.
   chat: [{ cls: "as-full", items: ["p-wap-list", "p-wap-chat", { cls: "wf-stack as-side", items: ["p-wap-about", "p-wap-state"] }] }, "p-wap-on", "p-wac-marks", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wap-never"] }, { cls: "wf-stack", items: ["p-wap-who"] }] }, "p-wac-all", "p-wap-built"],
   // Issue #1359: the WorkAutomations card's starters: what is applied, the nine, then a starter from outside beside the Assistant's.
@@ -613,7 +614,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1359, #1324: a starter's own page in the WorkAutomations card's layout; one that is applied leads with its upgrade
   // and its roll back (`starterLayoutOf`).
   starter: STARTER_LAYOUT,
-  "trigger-add": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-watch", "p-wae-learn", "p-wae-paste"] }, { cls: "wf-stack", items: ["p-wae-preview"] }] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }],
+  "trigger-add": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-watch", "p-wae-learn", "p-wae-main", "p-wae-paste"] }, { cls: "wf-stack", items: ["p-wae-preview"] }] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }],
   // Issue #1363, the WorkProjects card: a card per project, then what spans them beside the form that makes one.
   // The form's own column, a stack: its preview opens under it there, never as the grid's next cell, which is the other column.
   projects: ["p-wps-grid", { cls: "wf-cols wf-cols--even", items: ["p-wps-across", { cls: "wf-stack", items: ["p-wps-new"] }] }],
@@ -3559,7 +3560,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   // Issue #1363: what the Projects list and a project's pages read of their own (`project-pages-load.mjs`).
   const projectPagesRead = async () => {
-    if (name === "overview") await loadHomeHealth(deps, { data, askedOr });
+    if (name === "overview" || name === "task" || name === "trigger") await Promise.all([loadMainChecks(deps, { data, who, now, askedOr }), ...(name === "overview" ? [loadHomeHealth(deps, { data, askedOr })] : [])]);
     else if (name === "projects") await loadProjectsList(deps, { data, now, askedOr, within });
     else if (name === "project-home") { await roadmapRead(); await loadProjectHome(deps, { data, query: q, who, now, askedOr, within, skills: skillsOfMembers }); }
     else if (name === "project-views") await loadProjectViewsPage(deps, { data, query: q, who, now, askedOr });
@@ -4333,13 +4334,13 @@ const dispatchersLayout = (view) => DISPATCHER_LAYOUTS[dispatchersPageKind(view)
  * they preview under them: New automation of those kinds, and a watch rule's Edit tab.
  */
 export const FORM_LAYOUTS = Object.freeze({
-  new: Object.freeze([{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-watch", "p-wae-learn", "p-wae-preview", "p-wae-paste"] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }]),
-  edit: Object.freeze([{ cls: "wf-stack", items: ["p-wae-it", "p-wae-who", "p-wae-watch", "p-wae-change"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-reach", "p-wae-trust"] }] }]),
+  new: Object.freeze([{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-watch", "p-wae-learn", "p-wae-main", "p-wae-preview", "p-wae-paste"] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }]),
+  edit: Object.freeze([{ cls: "wf-stack", items: ["p-wae-main", "p-wae-it", "p-wae-who", "p-wae-watch", "p-wae-change"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-reach", "p-wae-trust"] }] }]),
 });
-const triggerAddLayout = (view) => (["watch", "learning"].includes(view?.query?.starts) || (view?.query?.starts === undefined && ["watch", "learning"].includes(view?.query?.draft?.kind)) ? FORM_LAYOUTS.new : PAGE_LAYOUT["trigger-add"]);
+const triggerAddLayout = (view) => (["watch", "learning", "merge"].includes(view?.query?.starts) || (view?.query?.starts === undefined && ["watch", "learning"].includes(view?.query?.draft?.kind)) ? FORM_LAYOUTS.new : PAGE_LAYOUT["trigger-add"]);
 /** Issue #1359 row 6: New automation's address with a source or a learning automation named changes that one, and says so. */
 const changeTitleOf = (q) => (typeof q?.source === "string" ? `Change ${q.source}` : typeof q?.dispatcher === "string" ? `Change ${q.dispatcher}` : null);
-const triggerEditLayout = (view) => (automationOf(view)?.type === "watch" ? FORM_LAYOUTS.edit : PAGE_LAYOUT["trigger-edit"]);
+const triggerEditLayout = (view) => (["watch", "after_merge"].includes(automationOf(view)?.type) ? FORM_LAYOUTS.edit : PAGE_LAYOUT["trigger-edit"]);
 
 /** Issue #1240: a project's latest councils, one list; one council's panels are empty there, so hidden, and placed after it. */
 const COUNCIL_LIST_LAYOUT = Object.freeze([{ cls: "wf-stack", items: ["p-wco-list", "p-wco-states", "p-wco-request", "p-wco-votes", "p-wco-count", "p-wco-knew", "p-wco-records", "p-wco-run"] }]);

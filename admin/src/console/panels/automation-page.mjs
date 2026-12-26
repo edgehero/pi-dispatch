@@ -25,6 +25,7 @@
 import { outcomeCardBody } from "./outcome-parts.mjs";
 import { NOT_KNOWN, facts, listText, paidText } from "./spend-parts.mjs";
 import { followUpTriesText } from "../../follow-up-words.mjs";
+import { MAIN_ROUNDS_MAX } from "@edgehero/pi-dispatch/main-check";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { chainBuildOf } from "../../chain-view.mjs";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
@@ -44,6 +45,7 @@ import { canAct, changesOffered, count, exactTimeHtml, noChangeText, plural, run
 import { ELSEWHERE_WORDS, copyActs, putBackActs } from "./elsewhere-parts.mjs";
 import { ruleSentence } from "./automation.mjs";
 import { fileTrouble } from "./config.mjs";
+import { mainAutomationCard } from "./main-check.mjs";
 import { needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
 import { triggerStepsParts } from "./skills.mjs";
 import { tasksBoard } from "./tasks.mjs";
@@ -61,6 +63,9 @@ export const AUTOMATION_WORDS = Object.freeze({
   chainSchedule: "not counted for a schedule: its runs work on no issue, so no pull request is tied to it",
   folderNeeds: "needs a repository",
   mergeNotHere: "it opens no pull request: it works in a folder",
+  mergeNotMain: "it opens no pull request: it tests main",
+  mainTitle: "After a merge",
+  mainHelp: Object.freeze({ what: "After a merge", body: "The worker looks at the default branch once a minute, so it sees every merge, whoever made it. A test that gives no answer never says that main works. Nothing here merges, and nothing is taken out without a person.", docs: "docs/triggers.md#after-a-merge" }),
   appliesTitle: "What applies to its jobs",
   appliesHelp: Object.freeze({ what: "What applies", body: "Every bound a job of this automation meets, in the order pi-dispatch checks them. The first that would hold or refuse a job now is marked, and the rows under it are checked again then. It is a read: nothing is reserved. A merge grant acts after a run, so it is under Merging.", docs: "docs/console.md#what-applies" }),
   appliesClear: "Nothing holds a job now",
@@ -73,6 +78,7 @@ export const AUTOMATION_WORDS = Object.freeze({
   mergeTitle: "Merging",
   mergeTab: "Merging tab",
   deliveredTitle: "Delivered, 30 days",
+  deliveredMain: "Its runs test main and change nothing, so they deliver no pull request. What they found is on main's own card.",
   deliveredFolder: "Its runs work in a folder, not on a forge, so what they delivered is on each task and is not counted here.",
   holdTitle: "What its jobs hold",
   holdTile: "Waits for #1311 and #1320",
@@ -217,7 +223,8 @@ function runIsMine(view, t, id, ids = runIdsOf(view, t)) {
   const records = view?.data?.snapshot?.recordDetails;
   const record = records instanceof Map ? records.get(id) ?? null : (view?.data?.snapshot?.runs ?? []).find((r) => r?.jobId === id) ?? null;
   if (record !== null) return recordMatchesTrigger(record, t);
-  return t.type === "cron" && recordMatchesTrigger({ jobId: id, kind: typeof t.repository === "string" && t.forge ? t.forge : "local" }, t);
+  // A test of main (issue #1581) carries its automation's id as a schedule's run does.
+  return ["cron", "after_merge"].includes(t.type) && recordMatchesTrigger({ jobId: id, kind: typeof t.repository === "string" && t.forge ? t.forge : "local" }, t);
 }
 
 /**
@@ -400,12 +407,31 @@ const box = ({ icon, name, small, under = null, off = false }) => html`<li class
  * The steps its skill declares (#1355), folded inside Build: from the read the page made of where its jobs run, with what each
  * place says where it declares none or could not be read (`triggerStepsParts`). Nothing for an agent's page, which reads none.
  */
-function insideBuild(view) {
+function insideBuild(view, box = "Build") {
   const parts = triggerStepsParts(view);
   if (parts === null) return null;
-  const title = parts.steps === null ? `Inside Build: what ${parts.flow} does` : `Inside Build: the ${parts.steps === 1 ? "one step" : `${count(parts.steps)} steps`} ${parts.skill} declares`;
+  const title = parts.steps === null ? `Inside ${box}: what ${parts.flow} does` : `Inside ${box}: the ${parts.steps === 1 ? "one step" : `${count(parts.steps)} steps`} ${parts.skill} declares`;
   // No line beside the title: on a phone it took a word a line, and the fold's own lines say where each part was read.
   return foldHtml(title, parts.body);
+}
+
+/**
+ * The same card for a test of main after a merge (issue #1581): the merge that asks for it, the test, what waits and who fixes it while it fails, and
+ * when a person is asked. It builds nothing, so it has none of a task's boxes.
+ */
+function mainChain(view, t) {
+  const m = t.main ?? {};
+  const checks = m.proof === "checks";
+  const paths = Array.isArray(t.paths) ? t.paths : [];
+  const boxes = [
+    box({ icon: "pr", name: "Merge", small: agentOf(view) && paths.length === 0 ? "one that changes a file it names" : html`one that changes ${paths.slice(0, 3).map((p, i) => html`${i > 0 ? ", " : ""}${code(p)}`)}${paths.length > 3 ? ` and ${count(paths.length - 3)} more` : ""}, whoever merges it` }),
+    box({ icon: "done", name: "Test", small: checks ? "the repository's own checks on the newest commit: no run, and nothing paid" : html`the skill ${t.flow ?? "the deployment's flow"} on the newest commit, on ${modelWords(t)}. Merges that land together are tested together`, under: checks ? null : chainUnder(view, t, "build") }),
+    m.hold === false ? box({ icon: "slot", name: "Hold", small: "Not set: merges go on while main fails", under: span("run.main.hold"), off: true }) : box({ icon: "slot", name: "Hold", small: "while main fails, the merge grants' merges of the same files wait. A person's own merge never does" }),
+    m.fix ? box({ icon: "rerun", name: "Fix", small: html`one task with the label ${code(m.fix)}, first in line, for at most ${count(MAIN_ROUNDS_MAX)} rounds` }) : box({ icon: "rerun", name: "Fix", small: "Not set: a person fixes main", under: span("run.main.fix"), off: true }),
+    m.fix ? box({ icon: "parked", name: operatorOf(view) ? "You" : "A person", small: "asked only after its rounds: take the merge out, one more round, or let merges go on" }) : null,
+  ];
+  const none = canAct(view) && !changesOffered(view) ? html`<p class="wf-sys__l">${noChangeText(view)}</p>` : null;
+  return wfCard({ title: AUTOMATION_WORDS.mainTitle, help: AUTOMATION_WORDS.mainHelp, sub: checks ? null : "last 30 days", body: html`${none}<ol class="chs">${boxes}</ol>${checks ? null : insideBuild(view, "Test")}` });
 }
 
 /**
@@ -417,6 +443,7 @@ function insideBuild(view) {
 export function automationChain(view) {
   const t = automationOf(view);
   if (t === null) return noRowCard(view);
+  if (t.type === "after_merge") return mainChain(view, t);
   const you = operatorOf(view) ? "you" : "a person";
   const folder = t.type === "cron" && typeof t.repository !== "string";
   const grant = t.mergeGrant && typeof t.mergeGrant === "object" ? t.mergeGrant : null;
@@ -579,8 +606,8 @@ export function automationApplies(view) {
   return wfCard({ ...head, sub: a.at && Number.isFinite(a.at) ? html`at ${exactTimeHtml(a.at)}` : null, body: html`${foldHtml(lead, opened, { open: true })}${rest}` });
 }
 
-/** Whether an automation's jobs open no pull request of their own: a schedule in a folder, or a command a forge event starts. */
-export const opensNoPullRequest = (t) => t.runKind === "local" || (t.type === "cron" && typeof t.repository !== "string");
+/** Whether an automation's jobs open no pull request of their own: a schedule in a folder, a command a forge event starts, or a test of main. */
+export const opensNoPullRequest = (t) => t.type === "after_merge" || t.runKind === "local" || (t.type === "cron" && typeof t.repository !== "string");
 
 /** `p-wa1-merge`: its merging in short, with the Merging tab: the grant's mode, and how often a person agreed with the gate. */
 export function automationMergeShort(view) {
@@ -590,7 +617,7 @@ export function automationMergeShort(view) {
   const grant = t.mergeGrant && typeof t.mergeGrant === "object" ? t.mergeGrant : null;
   const person = operatorOf(view) ? "you" : "a person";
   const line = (icon, b, small) => html`<li>${typeof icon === "string" ? ui.icon(icon, { size: "sm" }) : icon}<span><b>${b}</b><small>${small}</small></span></li>`;
-  if (grant === null && opensNoPullRequest(t)) return wfCard({ title: AUTOMATION_WORDS.mergeTitle, end, body: html`<ul class="wf-next">${line("pr", AUTOMATION_WORDS.grantNone, AUTOMATION_WORDS.mergeNotHere)}</ul>` });
+  if (grant === null && opensNoPullRequest(t)) return wfCard({ title: AUTOMATION_WORDS.mergeTitle, end, body: html`<ul class="wf-next">${line("pr", AUTOMATION_WORDS.grantNone, t.type === "after_merge" ? AUTOMATION_WORDS.mergeNotMain : AUTOMATION_WORDS.mergeNotHere)}</ul>` });
   if (grant === null) return wfCard({ title: AUTOMATION_WORDS.mergeTitle, end, body: html`<ul class="wf-next">${line("pr", AUTOMATION_WORDS.grantNone, `${person === "you" ? "you merge" : "a person merges"} each pull request, on the forge`)}</ul>` });
   const stop = view.data?.mergeGateStop;
   const c = view.data?.mergeGateJournal?.counts;
@@ -601,6 +628,12 @@ export function automationMergeShort(view) {
     view.data?.mergeGateJournal?.unread ? line("info", "Its decisions are not known", "Valkey did not answer") : c && decided > 0 ? line("done", `${count(c.agreed)} of the last ${count(decided)} agreed`, `what it would have merged against what ${person === "you" ? "you" : "a person"} did`) : line("info", "No decision yet", "no run of it has been through the gate"),
   ];
   return wfCard({ title: AUTOMATION_WORDS.mergeTitle, end, body: html`<ul class="wf-next">${lines}</ul>` });
+}
+
+/** `p-wam-main` on its own page (issue #1581): how main stands, for an automation that tests it. */
+export function automationMain(view) {
+  const t = automationOf(view);
+  return t?.type === "after_merge" ? mainAutomationCard(view, t.id) : null;
 }
 
 /** The automation's key in the outcome report: a schedule by its id, any other by its row. */
@@ -622,7 +655,7 @@ export function automationDelivered(view) {
   const about = (n, one) => `Of the ${n} pull request${one === 1 ? "" : "s"} its runs worked on. What it paid is every run of these 30 days; what one merged cost is every run on it, of any automation.`;
   const more = deliveredSpend(view);
   // A run in a folder is on no forge, so nothing follows it: its spend alone, and why.
-  if (opensNoPullRequest(t)) return wfCard({ title: AUTOMATION_WORDS.deliveredTitle, body: html`${facts(more)}<p class="wf-sys__l">${AUTOMATION_WORDS.deliveredFolder}</p>` });
+  if (opensNoPullRequest(t)) return wfCard({ title: AUTOMATION_WORDS.deliveredTitle, body: html`${facts(more)}<p class="wf-sys__l">${t.type === "after_merge" ? AUTOMATION_WORDS.deliveredMain : AUTOMATION_WORDS.deliveredFolder}</p>` });
   return wfCard({ title: AUTOMATION_WORDS.deliveredTitle, end, body: outcomeCardBody(o, ["merged", "pass", "touch", "reverted", "none", "paid", "plans"], { about, more }) });
 }
 
@@ -843,7 +876,7 @@ export function automationGrant(view) {
   const g = grantOf(view);
   const head = { title: AUTOMATION_WORDS.grantTitle, help: AUTOMATION_WORDS.grantHelp };
   const change = mayGrant(view) ? ui.btn({ kind: ["sm"], icon: "edit", label: "Change the grant", href: `${automationTabHref(view, "trigger-edit")}#p-wae-it` }) : null;
-  if (g === null && opensNoPullRequest(t)) return wfCard({ ...head, body: tile(AUTOMATION_WORDS.grantNone, `${AUTOMATION_WORDS.mergeNotHere[0].toUpperCase()}${AUTOMATION_WORDS.mergeNotHere.slice(1)}: a merge grant covers the pull requests a job on a repository opens.`) });
+  if (g === null && opensNoPullRequest(t)) return wfCard({ ...head, body: tile(AUTOMATION_WORDS.grantNone, `${t.type === "after_merge" ? "It opens no pull request" : `${AUTOMATION_WORDS.mergeNotHere[0].toUpperCase()}${AUTOMATION_WORDS.mergeNotHere.slice(1)}`}: a merge grant covers the pull requests a job on a repository opens.`) });
   if (g === null) {
     return wfCard({ ...head, body: html`${tile(AUTOMATION_WORDS.grantNone, `${operatorOf(view) ? "You merge" : "A person merges"} each pull request it opens, on the forge. A grant lets the worker merge them under conditions it checks itself; a person writes one in its fields (run.mergeGrant), in shadow first.`)}${change === null ? null : html`<div class="tk__acts">${change}</div>`}` });
   }

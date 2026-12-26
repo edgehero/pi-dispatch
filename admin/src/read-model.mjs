@@ -32,6 +32,8 @@ import { makeWatchStore } from "@edgehero/pi-dispatch/watch-store";
 import { dispatcherDayCap, makeDispatchersService } from "./dispatchers-view.mjs";
 // Issue #834: the merge gate's decisions (merge-gate-view.mjs).
 import { makeMergeGateService } from "./merge-gate-view.mjs";
+// Issue #1581: whether main works, and the merges that wait for it (main-check-view.mjs).
+import { makeMainCheckService } from "./main-check-view.mjs";
 import { makeOutcomeService } from "./outcome-view.mjs";
 import { activeFollowUpOf } from "./follow-up-words.mjs";
 import { makeWorkService, readWorkLanes } from "./work-view.mjs";
@@ -4926,7 +4928,8 @@ function displayByKind(entry) {
         id: typeof on.id === "string" ? on.id : null,
         paths: Array.isArray(on.paths) ? on.paths.filter((p) => typeof p === "string") : [],
         main: { proof: run.main?.proof === "checks" ? "checks" : "skill", hold: run.main?.hold !== false, fix: typeof run.main?.fix === "string" ? run.main.fix : null, status: run.main?.status === true },
-        forge, flow, command, model: typeof run.model === "string" ? run.model : null, ...modelRef, packages, image, backend, excludeTools, skillsDir, instructions, resume, secrets, secretsProfile,
+        // The forge is the repository's own, as a schedule on one has it: no event names it.
+        forge: typeof run.kind === "string" ? run.kind : null, flow, command, model: typeof run.model === "string" ? run.model : null, ...modelRef, packages, image, backend, excludeTools, skillsDir, instructions, resume, secrets, secretsProfile,
       };
     case "label":
       // Issue #1363: the project whose roadmap's drive starts its runs (`run.roadmapDrive`), as its id; absent on every other record,
@@ -7383,6 +7386,7 @@ export function createFleetReader(
     appliesNow: (needs, { timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) => readAppliesNow(redis, needs, { timeoutMs }),
     dispatchers: dispatchersService,
     mergeGate: makeMergeGateService({ redis }),
+    mainCheck: makeMainCheckService({ redis }),
     // Issue #1308: what became of a run's work, for `/api/run`.
     outcome: makeOutcomeService({ redis }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.

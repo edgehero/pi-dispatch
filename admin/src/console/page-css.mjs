@@ -804,8 +804,14 @@ const TIMELINE_PAGE_CSS = `
 #p-wrt-chart.timeline-enhanced>.card>.card__head .end{display:flex}
 `;
 
+/** Issue #1581: a task whose merge is tested on main has a sixth step, which the design's five columns have no room for. */
+const TASK_CSS = `
+.tc--6{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media ${PHONE}{.tc--6{grid-template-columns:minmax(0,1fr)}}
+`;
+
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
-export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS });
+export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS, task: TASK_CSS });
 
 /**
  * Every page's rules, each confined to `body[data-page="<page>"]`, in the table's order. `table` is `PAGE_CSS`; a test

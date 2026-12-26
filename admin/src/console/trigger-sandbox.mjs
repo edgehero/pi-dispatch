@@ -17,7 +17,7 @@ export function triggerSandboxHosts(trigger, snapshot = {}) {
   const needs = jobNeeds({ secretsProfile: trigger.secretsProfile, ...(trigger.secrets > 0 ? { secrets: { declared: true } } : {}), waitFor: trigger.waitFor });
   const labels = jobNeeds({ requires: trigger.requires });
   const rows = Array.isArray(snapshot.hostBudgets) ? snapshot.hostBudgets : [];
-  const placed = trigger.type === "cron" || trigger.runKind === "local" ? [] : hostsPlacedOn({ hosts: placementRows(rows), needs: triggerNeeds(trigger), mcp: trigger.mcp });
+  const placed = trigger.type === "cron" || trigger.type === "after_merge" || trigger.runKind === "local" ? [] : hostsPlacedOn({ hosts: placementRows(rows), needs: triggerNeeds(trigger), mcp: trigger.mcp });
   return rows.filter((host) => (!trigger.worker || host.name === trigger.worker) && (placed.length === 0 || placed.includes(host.name)) && (trigger.type === "cron" || !needs.length || host.capsSeen !== true || needs.every((n) => host.caps?.includes(n)))).map((host) => {
     const backend = trigger.backend ?? host.backends?.default ?? null;
     const lacks = labels.filter((n) => !host.caps?.includes(n)).map((n) => n.slice(2));

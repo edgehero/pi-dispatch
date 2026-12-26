@@ -111,6 +111,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // resuming lets every merge-mode grant merge again, a person's alone.
   "merge-gate-stop": rule("unattended", "A stop prevents every merge and spends nothing.", "dispatch_merge_stop"),
   "merge-gate-resume": rule("person", "Resuming lets every merge-mode grant merge again; only a person resumes."),
+  // Issue #1581: a person's own, both: the hold is what a person set up, and a test beyond the ones its merges ask for is paid.
+  "main-test": rule("person", "A person asks for a test of main beyond the ones merges ask for; each one is paid."),
+  "main-let-go": rule("person", "A person set up that merges wait while main fails, so only a person lets them go on."),
   // Issue #1254: a project's roadmap. The goals are the person's, and what is worked next is a person's to decide: the
   // fleet chat may propose a move, a pin or taking one off, which the person confirms, since an item in Now is what a
   // roadmap's drive may start; settings, applying a flow's proposal and Update now stay at the console.
@@ -189,6 +192,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "watch-rule-set": rule("person", "A watch rule starts jobs from outside events; only a person adds, changes or deletes one, on Watch."),
   "watch-source-set": rule("person", "A watch source admits deliveries from outside; only a person adds, changes or deletes one, on Watch."),
   // Issue #1359: the same file's watch and learning automations as New automation's forms; the Assistant's card only fills them.
+  "main-set": rule("person", "A test of main starts paid runs nobody asks for one by one, and holds merges back; only a person sets one up."),
   "watch-set": rule("person", "A watch source and its rule admit outside events and start jobs; only a person adds or changes them, on New automation or the rule's Edit tab."),
   "health-set": rule("person", "A health target makes a worker read a forge or run a script on a machine, and keeps an issue; only a person adds, changes or removes one."),
   "dispatcher-set": rule("person", "A learning automation pays for a decision or a step of each event; only a person adds or changes one, on New automation."),

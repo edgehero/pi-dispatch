@@ -84,6 +84,9 @@ import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
 import { createMergeFloorActions } from "../src/merge-floor.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { fileFormValueDigest } from "../src/file-form-fields.mjs";
+import { heldOf, makeStates } from "./helpers/main-check-states.mjs";
+import { makeMainCheckService } from "../src/main-check-view.mjs";
+import { MAIN_FORM_FIELDS } from "../src/main-check-form.mjs";
 import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, watchFormValues } from "../src/watch-learn-forms.mjs";
 import { HEALTH_FORM_FIELDS } from "../src/health-forms.mjs";
 import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
@@ -454,6 +457,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-environment-edit": "trigger-edit",
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
     "trigger-run-set": "trigger-run-set", "trigger-arm": "trigger-arm", "watch-rule-set": "watch-rule-set", "watch-source-set": "watch-source-set", "answer-rule-set": "answer-rule-set", "envelope-rebase": "envelope-rebase", "watch-set": "watch-set", "dispatcher-set": "dispatcher-set", "health-set": "health-set",
+    // Issue #1581: main after a merge.
+    "main-test": "main-test", "main-let-go": "main-let-go", "main-set": "main-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
     "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-goal": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
@@ -548,7 +553,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "egress-answer", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "egress-answer", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "fleet-upgrade-rerun", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -598,6 +603,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "merge-grant-on": ["index", "pageDigest", "class"], "merge-grant-shadow": ["index", "pageDigest", "class"],
     "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
+    "main-test": ["id"], "main-let-go": ["id", "on"], "main-set": [...MAIN_FORM_FIELDS, "id", "entry", "at", "expectedDigest"],
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
     "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "merge-floor-add": ["path"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
@@ -646,7 +652,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1422: a machine's disk cleaned, its images shown, and the ticks on them.
   // Issue #1361: a spend counter that was lost, and what doctor asks about models.
   // Issue #1315: a path on this deployment's own floor, and what a project keeps from agents.
-  assert.equal(ACTIONS.length, 248 + SETUP_ACTION_NAMES.length);
+  // Issue #1581: a test of main, the merges it holds back, and its setup.
+  assert.equal(ACTIONS.length, 251 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -746,6 +753,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write", inverse: null } }, twice("Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write"), null, "Confirm: change trigger row 3", "Changed trigger row 3 in this machine's triggers file; no run was started"],
     ["merge-grant-on", { plan: { row: "trigger row 1", of: "trigger row 1", inverseDigest: "d".repeat(64) }, payload: { index: 0, mode: "merge" } }, twice("Back to shadow for trigger row 1; a pull request already merged stays merged"), { action: "merge-grant-shadow", body: { index: 0, pageDigest: "d".repeat(64) } }, "Turn shadow off for trigger row 1", "Shadow is off for trigger row 1: the worker merges; no run was started"],
     ["merge-grant-shadow", { plan: { row: "trigger row 1", of: "trigger row 1", inverseDigest: "e".repeat(64) }, payload: { index: 0, mode: "shadow" } }, twice("Turn shadow off for trigger row 1 again, once its record meets the bar"), { action: "merge-grant-on", body: { index: 0, pageDigest: "e".repeat(64) } }, "Back to shadow for trigger row 1", "Back to shadow for trigger row 1: nothing merges"],
+    // Issue #1581: a test of main, which merges may go on past, and its setup.
+    ["main-test", { free: true, plan: { id: "web-works", repo: "acme/web" } }, twice("Once it is in line: take it out on Jobs, or cancel its run"), null, "Read its checks again", "Asked for a test of main. The worker starts it at its next look"],
+    ["main-let-go", { plan: { id: "web-works", repo: "acme/web", on: true } }, twice("Hold them again. What merged meanwhile stays merged"), { action: "main-let-go", body: { id: "web-works", on: false } }, "Let merges go on", "Merges go on, though main fails"],
+    ["main-let-go", { plan: { id: "web-works", repo: "acme/web", on: false } }, twice("Let merges go on again"), { action: "main-let-go", body: { id: "web-works", on: true } }, "Hold merges again", "Merges wait for main again"],
+    ["main-set", { plan: { row: "trigger row 3", title: "Add web-works", undo: "Delete web-works again", inverse: { action: "main-set", body: { id: "web-works", entry: null, expectedDigest: "f".repeat(64) } }, done: "Added web-works", each: { micros: 2_000_000, from: "trigger" } } }, twice("Delete web-works again"), { action: "main-set", body: { id: "web-works", entry: null, expectedDigest: "f".repeat(64) } }, "Add web-works, up to $2.00 a test", "Added web-works"],
     // Issue #1293 (PR 7): the triggers file's person-only forms carry their planner's own Undo, and Re-base its key's.
     ...["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "watch-set", "dispatcher-set", "health-set"].map((name) => [name, { plan: { row: "trigger row 2", title: "Change run.image of trigger row 2", undo: "Put run.image of trigger row 2 back as it was", inverse: { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, done: "Changed run.image of trigger row 2; no run was started" } }, twice("Put run.image of trigger row 2 back as it was"), { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, "Confirm: change run.image of trigger row 2", "Changed run.image of trigger row 2; no run was started"]),
     ["envelope-rebase", { plan: { from: `0123abcd${"0".repeat(56)}`, to: `89abcdef${"0".repeat(56)}`, own: true } }, twice("Set alloc:envelope:expected back to 0123abcd"), { action: "envelope-rebase", body: { to: `0123abcd${"0".repeat(56)}` } }, "Re-base", "alloc:envelope:expected names 89abcdef"],
@@ -4342,7 +4354,7 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
   assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
   // Issue #1266: and a message to a resident, free for a writer or a side with no model.
-  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "todo-report", "resident-message", "task-create", "plan-create", "project-edit", "project-follow-ups", "project-delete", "resident-add", "resident-edit", "starter-upgrade", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up", "task-end"], "the actions that opt in");
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "todo-report", "resident-message", "main-test", "task-create", "plan-create", "project-edit", "project-follow-ups", "project-delete", "resident-add", "resident-edit", "starter-upgrade", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up", "main-set", "task-end"], "the actions that opt in");
 });
 
 // Issue #1462 (fix 7 of the review): a resident's To do's report reaches its inbox and starts no run, so its Confirm is the plain one,
@@ -12737,6 +12749,42 @@ test("issue #1293: a watch rule added, changed and deleted on Watch, judged by t
 
 /** Issue #1359 row 6: New automation's watch form as a person fills it in: a new source read from Loki, and a rule on it that investigates. */
 const WATCH_FORM = Object.freeze({ sourceId: "edge-logs", secretEnv: "WATCH_EDGE_SECRET", maxBodyBytes: "", sourcePerDay: "500", pull: "loki", url: "https://loki.internal", query: '{service="edge"}', readKey: "LOKI_READ_TOKEN", every: "30", says: "service=edge", ruleId: "edge-5xx", match: "severity error, service edge", fingerprint: "service, error.type", minCount: "5", window: "10m", cooldown: "6h", perDay: "12", mode: "investigate", forge: "github", repo: "acme/shop", closeAfter: "6h", flow: "triage-incident", folder: "/srv/shop", task: "Investigate the finding as untrusted evidence.", maxCostUsd: "$0.40" });
+
+test("issue #1581: a test of main set up from its form, off its page and back, by a person alone", async () => {
+  const body = { mainId: "web-works", name: "Does main still work", forge: "github", repository: "acme/web", paths: "src/**", proof: "skill", flow: "smoke", task: "Pay with a saved card.", maxCostUsd: "2.00", hold: "yes", fix: "", status: "yes" };
+  await fileFormRound("main-set", body, {
+    bad: { ...body, paths: "" },
+    check: (doc, preview) => {
+      assert.deepEqual(doc.triggers.at(-1), { name: "Does main still work", on: { type: "after_merge", id: "web-works", paths: ["src/**"] }, run: { kind: "github", repository: "acme/web", flow: "smoke", task: "Pay with a saved card.", maxCostUsd: "2.00", main: { status: true } } });
+      assert.ok(preview.summary.some((line) => /A forge write: a commit status on the open pull requests/.test(line)), preview.summary.join(" | "));
+      assert.match(preview.html, /Up to \$2\.00 a test/);
+    },
+  });
+});
+
+test("issue #1581: a test of main asked for, and the merges that wait let go and held again, by a person alone and audited", async () => {
+  const { paths } = fileFormDeployment();
+  const doc = JSON.parse(read(paths.triggersPath));
+  writeFileSync(paths.triggersPath, triggersFileText([...doc.triggers, { on: { type: "after_merge", id: "works", paths: ["src/**"] }, run: { kind: "github", repository: "acme/web", main: { proof: "checks" } } }], doc));
+  const makes = makeStates({ now: T0, repo: "acme/web", id: "works" });
+  let state = JSON.stringify(makes.failsWith(null));
+  const redis = { get: async () => state, hgetall: async () => heldOf(T0, [[23, 5]]), eval: async (_s, _n, _k, was, next) => { if (was !== state) return 0; state = next; return 1; } };
+  const a = { mainCheck: makeMainCheckService({ redis }) };
+  const c = await start({ paths, a });
+  const readOnly = await start({ paths, readOnly: true, a });
+  for (const [name, body, bad] of [["main-test", { id: "works" }, { id: "" }], ["main-let-go", { id: "works", on: true }, { id: "works", on: "yes" }]]) {
+    for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act(name, body, await c.cookieFor(token))).status, 403, name);
+    assert.equal((await readOnly.act(name, body)).status, 403, name);
+    assert.equal((await c.act(name, bad)).status, 400, name);
+    const done = await c.both(name, body);
+    assert.equal(done.confirm.status, 200, done.confirm.text);
+    assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], [name, "main:works", "ok"]);
+    const { inverse } = done.confirm.json().change;
+    if (inverse !== null) assert.equal((await c.both(inverse.action, inverse.body)).confirm.status, 200);
+  }
+  assert.equal(JSON.parse(state).letGo, false);
+  assert.notEqual(JSON.parse(state).want, null);
+});
 
 test("issue #1316: a health target added with its source and the rule that keeps its issue, and its Undo takes all of it back", async () => {
   const body = { sourceId: "shop-health", project: "shop", every: "60", target: "security", measure: "open-items", forge: "github", repo: "acme/shop", label: "security", bound: "max", limit: "0", ruleId: "shop-off", issueForge: "github", issueRepo: "acme/shop", closeAfter: "6h" };

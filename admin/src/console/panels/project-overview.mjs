@@ -38,6 +38,7 @@ import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
 import { askItemOf, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./overview.mjs";
 import { card, forPersons, withItsCouncil, healthAmount, healthBound, healthTitle, healthUnknownWords, line, membersShort, NEXT_TRY, operatorOf, projectTag, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
 import { knowledgeFormHref, originHtml, PROJECT_KNOWLEDGE_WORDS } from "./project-knowledge.mjs";
+import { mainCard } from "./main-check.mjs";
 import { listedResidentsOf } from "./residents.mjs";
 import { OUTCOME_STATES } from "./outcome-parts.mjs";
 import { goalOf } from "./roadmap-tab.mjs";
@@ -536,9 +537,12 @@ export const overviewSettings = (view) => {
   ])}${lost}` });
 };
 
+/** `p-wam-main` (issue #1581): whether the default branch of each of its repositories works after a merge, where an automation tests that. */
+export const overviewMain = (view) => mainCard(view, declaredOf(view)?.members ?? []);
+
 /** The page's panels in the card's order, and how they stand: one view alone has the page to itself. */
 export const PROJECT_HOME_PANELS = Object.freeze([
   ["p-wp-goal", overviewGoal], ["p-wp-board", overviewBoard], ["p-wp-chains", overviewChains], ["p-wp-delivered", overviewDelivered], ["p-wp-views", overviewViews],
-  ["p-wp-you", overviewYou], ["p-wp-health", overviewHealth], ["p-wp-knowledge", overviewKnowledge], ["p-wp-council", overviewCouncil], ["p-wp-runs", overviewRuns], ["p-wp-spend", overviewSpend], ["p-wp-settings", overviewSettings],
+  ["p-wp-you", overviewYou], ["p-wam-main", overviewMain], ["p-wp-health", overviewHealth], ["p-wp-knowledge", overviewKnowledge], ["p-wp-council", overviewCouncil], ["p-wp-runs", overviewRuns], ["p-wp-spend", overviewSpend], ["p-wp-settings", overviewSettings],
 ]);
-export const PROJECT_HOME_LAYOUT = Object.freeze([{ cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wp-goal", "p-wp-board", "p-wp-chains", "p-wp-delivered", "p-wp-views"] }, { cls: "wf-stack", items: ["p-wp-you", "p-wp-health", "p-wp-knowledge", "p-wp-council", "p-wp-runs", "p-wp-spend", "p-wp-settings"] }] }]);
+export const PROJECT_HOME_LAYOUT = Object.freeze([{ cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wp-goal", "p-wp-board", "p-wp-chains", "p-wp-delivered", "p-wp-views"] }, { cls: "wf-stack", items: ["p-wp-you", "p-wam-main", "p-wp-health", "p-wp-knowledge", "p-wp-council", "p-wp-runs", "p-wp-spend", "p-wp-settings"] }] }]);

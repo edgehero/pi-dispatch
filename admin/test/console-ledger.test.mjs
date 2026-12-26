@@ -92,6 +92,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkAutomation: 1359,
   // Issue #1315: that page's Merging tab as a grant with classes draws it, the WorkMerging card.
   WorkMerging: 1315,
+  // Issue #1581: main after a merge, on a project's page, a task's and its own setup.
+  WorkAfterMerge: 1581,
   // Issue #1359: an automation's History tab, the WorkAutomationHistory card.
   WorkAutomationHistory: 1359,
   // Issue #1364: the Assistant beside every page, its own page with its rules, and a card for every change; a council's (#1242) came first.

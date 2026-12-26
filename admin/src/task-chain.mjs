@@ -1,5 +1,6 @@
 /**
- * Where a task is, as five steps (issue #1568, the WorkChain card): Build, Test, Review, You, Merge. One pure function over what the work
+ * Where a task is, as five steps (issue #1568, the WorkChain card): Build, Test, Review, You, Merge; and a sixth, On main, where main is tested
+ * after a merge (issue #1581, the WorkAfterMerge card). One pure function over what the work
  * record, the checks, the review, the merge gate and the lane say, so the page has one answer and a test has every case in one table.
  *
  * ONE STEP IS WHERE IT STANDS, by the lane the board has it in (`laneOf`): the chain never says another thing than the board. The others say
@@ -23,10 +24,11 @@
  *   pr, checks, verdict, forgeReview, mergeable, measured, itemState, closedAt, end   the record's or the lane facts' own
  *   gate       the merge gate's word, `{ mode, outcome, reason }`, or null; `grant` whether its automation merges by itself
  *   reviews    whether its automation has a review: true, false, or null for not known
+ *   main       how its merge stands with main, `{ state, text }` (`mainStepOf`), or null where nothing tests main: there is no sixth step then
  *   viewer, forge   who reads it, and where a person merges it
  */
 export const CHAIN_STEPS = Object.freeze(["build", "test", "review", "you", "merge"]);
-export const CHAIN_NAMES = Object.freeze({ build: "Build", test: "Test", review: "Review", you: "You", merge: "Merge" });
+export const CHAIN_NAMES = Object.freeze({ build: "Build", test: "Test", review: "Review", you: "You", merge: "Merge", main: "On main" });
 export const CHAIN_STATES = Object.freeze(["done", "now", "you", "back", "later", "skip"]);
 
 const count = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
@@ -122,14 +124,17 @@ const SETTLED = Object.freeze({
 
 /** The five steps in order, `[{ step, state, text, since?, when? }]`: at most one of them `now` or `you`, the one it stands at. */
 export function taskChain(input) {
-  const t = { ask: null, held: null, need: null, working: null, reviewing: null, round: null, rounds: [], runs: null, pr: null, checks: null, verdict: null, forgeReview: null, mergeable: null, gate: null, grant: false, reviews: null, end: null, since: null, forge: "its forge", viewer: false, ...input };
+  const t = { ask: null, held: null, need: null, working: null, reviewing: null, round: null, rounds: [], runs: null, pr: null, checks: null, verdict: null, forgeReview: null, mergeable: null, gate: null, grant: false, reviews: null, end: null, since: null, main: null, forge: "its forge", viewer: false, ...input };
   const stands = here(t);
   const facts = { ...t, at: stands?.at ?? null, building: stands?.at === "build" };
-  return CHAIN_STEPS.map((name) => {
+  const steps = CHAIN_STEPS.map((name) => {
     if (stands?.at !== name) return { step: name, ...SETTLED[name](facts) };
     const { at: _at, ...own } = stands;
     return { step: name, ...own };
   });
+  if (t.main === null) return steps;
+  // One step alone is where it stands: a task that something else goes on for says of main only that it comes.
+  return [...steps, { step: "main", ...(t.main.state === "now" && stands !== null ? step("later") : step(t.main.state, t.main.text)) }];
 }
 
 /** What a round went back for, as a sentence's start. */

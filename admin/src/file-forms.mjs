@@ -9,6 +9,7 @@
  *   trigger-arm       a spent one-shot armed again: `on.disarmed` removed, the entry kept at its place, so its raw index,
  *                     every run record's identity, stays (`INT-TRIGGERS-FILE-CONTRACT`, the sentinel). With `disarmed`,
  *                     the mark written back: the Undo, a person marking it spent as the contract allows.
+ *   main-set          a test of main after a merge (issue #1581), added or changed by its form's boxes, or as its Undo puts it back.
  *   watch-rule-set    a watch rule added, changed or deleted (`rule` null), by its id, on Watch.
  *   watch-source-set  a watch source added, changed or deleted, by its id, on Watch.
  *   answer-rule-set   an answer rule (`answerRules`) added, changed or deleted, by its id, on the answer rules' page.
@@ -50,6 +51,8 @@ import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, WORKFLOWS_STOP_LINE, dispatc
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { dryRunFs } from "./console/actions.mjs";
 import { locksGivenBack, locksWritten, TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest } from "./file-form-fields.mjs";
+import { MAIN_FORM_FIELDS, mainFormValues, mainFromForm } from "./main-check-form.mjs";
+import { MAIN_ROUNDS_MAX } from "@edgehero/pi-dispatch/main-check";
 import { HEALTH_FORM_FIELDS, healthFromForm } from "./health-forms.mjs";
 import { FOLLOW_UP_GOES_ON_TEXT, FOLLOW_UP_NONE_WORDS, followUpCausesText, followUpEachText, followUpItemText, followUpNoneFitsText, followUpTriesText } from "./follow-up-words.mjs";
 import { followUpSettingsOf, followUpsStart } from "./follow-up-view.mjs";
@@ -60,7 +63,7 @@ import { automationName } from "@edgehero/pi-dispatch/automation-name";
 
 /** The triggers-file actions this module plans. `envelope-rebase` is the other of issue #1293's forms, a Valkey write. */
 export { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest };
-export const FILE_FORM_ACTIONS = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "watch-set", "dispatcher-set", "health-set"]);
+export const FILE_FORM_ACTIONS = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "main-set", "watch-set", "dispatcher-set", "health-set"]);
 
 /** The keys whose values are secret references: said by name, never shown, never carried by an Undo. */
 const SECRET_KEYS = Object.freeze(["secrets", "secretFiles"]);
@@ -681,6 +684,75 @@ const PLANNERS = {
     };
   },
 
+  "main-set"(body, doc) {
+    const triggers = Array.isArray(doc.triggers) ? doc.triggers : [];
+    const rowOf = (list, name) => list.findIndex((t) => t?.on?.type === "after_merge" && t.on.id === name);
+    let { id, entry: next, expectedDigest } = body;
+    if (next === undefined) {
+      const drawn = body.entryDigest;
+      const at = rowOf(triggers, typeof body.mainId === "string" ? body.mainId.trim() : "");
+      if (drawn !== undefined && at < 0) return refuse(`the test ${body.mainId ?? ""} is gone since its page was drawn; reload the page and look again. Nothing was changed`, 409);
+      const got = mainFromForm(boxesOf(body, MAIN_FORM_FIELDS.filter((k) => k !== "entryDigest")), doc, drawn === undefined ? null : triggers[at]);
+      if (got.refusal) return { refusal: got.refusal, field: got.field, status: 400 };
+      ({ id, entry: next } = got);
+      expectedDigest = drawn;
+    }
+    if (typeof id !== "string") return refuse("id must be the name of an After a merge automation");
+    const index = rowOf(triggers, id);
+    const current = index < 0 ? undefined : triggers[index];
+    if (next === null) next = undefined;
+    const guard = guardOf("test of main", id, current, expectedDigest, next);
+    if (guard) return guard;
+    if (next !== undefined && (!plain(next) || next.on?.type !== "after_merge" || next.on.id !== id)) return refuse(`the entry must be an After a merge automation whose on.id is ${id}`);
+    const { at } = body;
+    if (at !== undefined && (!Number.isSafeInteger(at) || at < 0 || at > triggers.length || current !== undefined)) return refuse("at places a new automation at a row of the file, 0 to its length");
+    const place = current !== undefined ? index : at ?? triggers.length;
+    const row = rowName("trigger", place, "console");
+    const before = current === undefined ? null : mainFormValues(current);
+    const after = next === undefined ? null : mainFormValues(next);
+    const called = automationName(next ?? current, place);
+    const repo = (next ?? current).run?.repository ?? "its repository";
+    // What starts a paid run nobody asks for one by one, that did not: a test, a fix, or either again once it is switched on. A lower cap starts none.
+    const isOn = next !== undefined && next.off !== true;
+    const wasOn = current !== undefined && current.off !== true;
+    const cap = { micros: after?.maxCostUsd ? parseUsdMicros(after.maxCostUsd) : null, from: "trigger" };
+    const testsNow = isOn && after.proof === "skill" && (!wasOn || before.proof !== "skill" || (before.maxCostUsd !== "" && (after.maxCostUsd === "" || raised(before.maxCostUsd, after.maxCostUsd))));
+    const fixesNow = isOn && after.fix !== "" && (!wasOn || before.fix !== after.fix);
+    const files = after === null ? "" : `${listed(after.paths.split("\n").slice(0, 4))}${after.paths.split("\n").length > 4 ? " and more" : ""}`;
+    return {
+      row, title: next === undefined ? `Delete ${called}` : current === undefined ? `Add ${called}` : `Change ${called}`,
+      edit: (d) => {
+        const list = Array.isArray(d.triggers) ? [...d.triggers] : [];
+        const where = rowOf(list, id);
+        if (next === undefined) list.splice(where, 1);
+        else if (where >= 0) list[where] = structuredClone(next);
+        else list.splice(place, 0, structuredClone(next));
+        return withTriggers(d, list);
+      },
+      lines: next === undefined ? [`${called} (${row}) is removed: main of ${repo} is tested no more, and no merge waits for it`, "The rows after it move up by one"] : [
+        `${current === undefined ? `It is ${row}. ` : ""}After a merge into the default branch of ${repo} that changes ${files}, ${after.proof === "checks" ? "pi-dispatch reads the checks on main. No run, and nothing paid" : `pi runs ${after.flow} on the newest commit to test it`}`,
+        after.hold === "yes" ? "While main fails, the merges of those files that a merge grant would make wait. Yours on the forge never do" : "While main fails, merges go on as they do now",
+        after.fix === "" ? "Nothing fixes main by itself: a person does" : `While main fails, one task with the label ${after.fix} fixes it first, for at most ${MAIN_ROUNDS_MAX} rounds. Then you are asked. The repository must be in a project: without one no task is made`,
+        ...(after.status === "yes" ? ["Open pull requests say that main fails, as a commit status. On GitHub the App needs the right to write commit statuses"] : []),
+        ...(next.off === true ? ["It is switched off: nothing is tested and nothing waits until it is switched on"] : []),
+      ],
+      widenings: [
+        ...(testsNow ? [`Starts: each group of merges that changes those files starts one paid test, with nobody asking.`] : []),
+        ...(fixesNow ? [`Starts: each time main fails, one task starts with the label ${after.fix}, with nobody asking, at that automation's own cap a round.`] : []),
+        ...(next !== undefined && after.status === "yes" && before?.status !== "yes" ? ["A forge write: a commit status on the open pull requests of that repository."] : []),
+        ...(isOn && wasOn && before.hold === "yes" && after.hold === "no" ? ["Merging: a merge grant merges while main fails."] : []),
+      ],
+      ...(testsNow || fixesNow ? { tests: { ...(testsNow ? { cap } : {}), fixes: fixesNow } } : {}),
+      inverseOf: (afterDoc) => {
+        if (next === undefined) return { id, entry: structuredClone(current), at: index };
+        const digest = fileFormValueDigest(afterDoc.triggers[rowOf(afterDoc.triggers, id)]);
+        return { id, entry: current === undefined ? null : structuredClone(current), expectedDigest: digest };
+      },
+      undoWords: next === undefined ? `Add ${called} back, at its row` : current === undefined ? `Delete ${called} again` : `Put ${called} back as it was`,
+      done: next === undefined ? `Deleted ${called}` : current === undefined ? `Added ${called}` : `Changed ${called}`,
+    };
+  },
+
   "watch-source-set"(body, doc) {
     const { id, source, expectedDigest } = body;
     if (typeof id !== "string" || !WATCH_ID_RE.test(id)) return refuse("id must be a watch source's id: a letter or digit, then up to 63 of letters, digits, _ and -");
@@ -959,7 +1031,7 @@ export function createFileFormActions({ paths, fs = nodeFs, now = Date.now, vers
         expect: plan.expect,
         beforeText: plan.beforeText ?? "",
         afterText,
-        plan: { row: plan.row, title: plan.title, undo, inverse: inverse === null ? null : { action: name, body: inverse }, done: plan.done, widenings: plan.widenings, ...(plan.followUp === undefined ? {} : { followUp: plan.followUp }), ...(plan.follows === undefined ? {} : { follows: plan.follows }), ...(plan.stopsWorkflows ? { stopsWorkflows: true } : {}) },
+        plan: { row: plan.row, title: plan.title, undo, inverse: inverse === null ? null : { action: name, body: inverse }, done: plan.done, widenings: plan.widenings, ...(plan.followUp === undefined ? {} : { followUp: plan.followUp }), ...(plan.follows === undefined ? {} : { follows: plan.follows }), ...(plan.tests === undefined ? {} : { tests: plan.tests }), ...(plan.stopsWorkflows ? { stopsWorkflows: true } : {}) },
         summary,
         // The file's own digests, for the audit row (INT-CONSOLE-AUDIT-LOG), as a trigger edit's are.
         beforeDigest: sha(plan.beforeText ?? ""),

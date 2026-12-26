@@ -1,0 +1,139 @@
+/**
+ * What a person can press about main (issue #1581, `REQ-MAIN-AFTER-MERGE`): two entries of the console's one action table, on the project's
+ * card of main and on the After a merge automation's page.
+ *
+ *   main-test    asks for one test of the newest commit. The worker queues it at its next look, on the automation's own limits, so it is paid as a
+ *                run of that automation is; where the repository's own checks are the proof they are read again, which is free.
+ *   main-let-go  lets the merges that main holds back go on until a test passes, or (`on: false`) holds them again. It spends nothing and merges
+ *                nothing by itself: each merge is still judged by its own grant. A person's alone, as the hold is what a person set up.
+ *
+ * Both name the automation by its `id`, read from the triggers file as it is now, and write the state the worker keeps by compare and set.
+ */
+import { entriesAsWritten, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { reserveText } from "./reserve-words.mjs";
+
+export const MAIN_CHECK_REFUSALS = Object.freeze({
+  unread: "the deployment's Valkey did not answer, so whether main works is not known; nothing was changed; try again",
+  file: "the triggers file could not be read, or does not load, so nothing was changed",
+  gone: "no After a merge automation has that name any more, so nothing was changed",
+  off: "that automation is switched off, so nothing tests main; switch it on first",
+  "not-seen": "the worker has not looked at that repository yet, so it knows no commit to test. It looks once a minute while it runs",
+  asked: "a test of main is asked for already, or in line",
+  works: "main does not fail, so it holds no merge back",
+});
+const NEEDS = Object.freeze(["mainCheck", "paths", "rm"]);
+const refuse = (why, status = 409) => ({ refusal: `${MAIN_CHECK_REFUSALS[why]}.`, status });
+const short = (sha) => (typeof sha === "string" ? sha.slice(0, 7) : "its newest commit");
+
+/** The automation `id` names, as the triggers file loads it: `{ trigger, entry }`, or `{ refuse }`. */
+function automationOf(id, ctx) {
+  if (typeof id !== "string" || id === "" || id.length > 100) return { refuse: { refusal: "id must be the automation's id. Nothing was changed.", status: 400 } };
+  let loaded;
+  try { loaded = parseTriggersDocument(ctx.fs.readFileSync(ctx.a.paths.triggersPath, "utf8"), ctx.a.paths.triggersPath).triggers; } catch { return { refuse: refuse("file", 503) }; }
+  const entries = entriesAsWritten(loaded);
+  const index = entries.findIndex((e) => e.on.type === "after_merge" && e.on.id === id);
+  if (index < 0) return { refuse: refuse("gone") };
+  const entry = entries[index];
+  if (loaded[index].on.type !== "after_merge") return { refuse: refuse("off") };
+  return { entry, trigger: { index, id, forge: entry.run.kind, repo: entry.run.repository, main: entry.run.main } };
+}
+/** Its state now, or `{ refuse }`. */
+async function stateOf(trigger, ctx) {
+  const got = await ctx.a.mainCheck.read([trigger]);
+  const row = got.rows?.[0];
+  return row === undefined || row.state?.unread === true ? { refuse: refuse("unread", 503) } : { state: row.state, held: row.held };
+}
+const answered = (res) => (res.ok ? { ok: true } : res.unread ? { unreachable: true } : { invalid: `${MAIN_CHECK_REFUSALS[res.refused] ?? "it could not be done"}; nothing was changed` });
+
+export const makeMainCheckActions = ({ reserveInputsLive }) => [
+  {
+    name: "main-test", kind: "main-test", paid: true, mayBeFree: true, bulk: false, needs: NEEDS,
+    async preview(body, ctx) {
+      const found = automationOf(body?.id, ctx);
+      if (found.refuse) return found.refuse;
+      const { trigger, entry } = found;
+      const read = await stateOf(trigger, ctx);
+      if (read.refuse) return read.refuse;
+      const s = read.state;
+      if (s === null || s.seen === null) return refuse("not-seen");
+      if (s.want !== null || (s.run !== null && s.run.began !== true)) return { unchanged: `${MAIN_CHECK_REFUSALS.asked}; nothing was changed` };
+      const checks = trigger.main.proof === "checks";
+      const reserve = checks ? null : ctx.a.rm.estimateReserve(entry.run, await reserveInputsLive(ctx));
+      return {
+        target: `main:${trigger.id}`,
+        payload: { id: trigger.id, repo: trigger.repo, forge: trigger.forge },
+        plan: { id: trigger.id, repo: trigger.repo },
+        ...(checks ? { free: true } : { reserve }),
+        summary: [
+          `Test ${s.branch} of ${trigger.repo} now, at ${short(s.seen.sha)} or what is newest when it starts`,
+          checks ? "It reads the repository's own checks again at the next look, which costs nothing" : `One paid run of ${trigger.id}. ${reserveText(reserve) ?? "What it may hold could not be estimated here."}`,
+          ...(s.run !== null ? ["A test runs now; this one follows it"] : []),
+          "The worker starts it at its next look, within a minute. No merge waits for a test that runs",
+          "Audited as main-test",
+        ],
+      };
+    },
+    async apply(entry, ctx) {
+      const { id, repo, forge } = entry.payload ?? {};
+      const found = automationOf(id, ctx);
+      if (found.refuse) return { invalid: found.refuse.refusal };
+      if (found.trigger.repo !== repo || found.trigger.forge !== forge) return { invalid: "that automation tests another repository now; nothing was changed: preview it again" };
+      return answered(await ctx.a.mainCheck.testNow(found.trigger, Date.now()));
+    },
+  },
+  {
+    name: "main-let-go", kind: "main-let-go", paid: false, bulk: false, needs: NEEDS,
+    async preview(body, ctx) {
+      const { id, on } = body ?? {};
+      if (typeof on !== "boolean") return { refusal: "on must be true or false. Nothing was changed.", status: 400 };
+      const found = automationOf(id, ctx);
+      if (found.refuse) return found.refuse;
+      const { trigger } = found;
+      const read = await stateOf(trigger, ctx);
+      if (read.refuse) return read.refuse;
+      const { state: s, held } = read;
+      if (s?.word !== "fails") return { unchanged: `${MAIN_CHECK_REFUSALS.works}; nothing was changed` };
+      if (s.letGo === on) return { unchanged: `${on ? "Merges go on already" : "Merges wait already"}; nothing was changed` };
+      const numbers = held.map((h) => h.number).filter(Number.isSafeInteger);
+      return {
+        target: `main:${trigger.id}`,
+        payload: { id: trigger.id, on, repo: trigger.repo, forge: trigger.forge },
+        plan: { id: trigger.id, repo: trigger.repo, on },
+        summary: on
+          ? [
+              `Let merges into ${s.branch} of ${trigger.repo} go on, though it fails its test`,
+              ...(numbers.length > 0 ? [`${numbers.length === 1 ? "One waits" : `${numbers.length} wait`} now: ${numbers.slice(0, 8).map((n) => `#${n}`).join(", ")}. ${numbers.length === 1 ? "It goes" : "They go"} on in the order they came, each still judged by its own grant`] : []),
+              "The page keeps saying that it fails, and what fixes it goes on",
+              "They wait again after its next good test, at its next failure",
+              "Audited as main-let-go",
+            ]
+          : [`Hold merges into ${s.branch} of ${trigger.repo} back again`, "Merges by a grant that change the files it names wait until it works", "What merged meanwhile stays merged", "Audited as main-let-go"],
+      };
+    },
+    async apply(entry, ctx) {
+      const { id, on, repo, forge } = entry.payload ?? {};
+      const found = automationOf(id, ctx);
+      if (found.refuse) return { invalid: found.refuse.refusal };
+      if (found.trigger.repo !== repo || found.trigger.forge !== forge) return { invalid: "that automation tests another repository now; nothing was changed: preview it again" };
+      return answered(await ctx.a.mainCheck.mergesGo(found.trigger, on === true));
+    },
+  },
+];
+
+/** `paidLabel` the table's own words for what a paid act may hold. */
+export const mainCheckWriteRules = ({ paidLabel }) => ({
+  "main-test": {
+    fields: ["id"], danger: false,
+    undo: () => "Once it is in line: take it out on Jobs, or cancel its run",
+    inverse: () => null,
+    confirmLabel: (out) => (out.free === true ? "Read its checks again" : paidLabel("Test main now", out.reserve)),
+    done: () => "Asked for a test of main. The worker starts it at its next look",
+  },
+  "main-let-go": {
+    fields: ["id", "on"], danger: false,
+    undo: (out) => (out.plan.on === false ? "Let merges go on again" : "Hold them again. What merged meanwhile stays merged"),
+    inverse: (out) => ({ action: "main-let-go", body: { id: out.plan.id, on: out.plan.on !== true } }),
+    confirmLabel: (out) => (out.plan.on === false ? "Hold merges again" : "Let merges go on"),
+    done: (out) => (out.plan.on === false ? "Merges wait for main again" : "Merges go on, though main fails"),
+  },
+});

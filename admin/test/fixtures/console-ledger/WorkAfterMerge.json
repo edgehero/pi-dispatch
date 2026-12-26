@@ -1,0 +1,15 @@
+{
+  "card": "WorkAfterMerge",
+  "pr": 1581,
+  "words": "89daa57176ffeb3beb54cb40707e4c5af2ca3cabd251d168936bb858bb3280d9",
+  "elements": [
+    {"el":"p-wam-main","kind":"panel","status":"new","source":"admin/src/console/panels/main-check.mjs#mainCard","golden":["panels/main-works.operator","panels/main-works.viewer"],"shows":["Works"],"reason":"a merge's words are its test's; where no try gave an answer it says Not known, never that main works"},
+    {"el":"p-wam-fails","kind":"panel","status":"new","as":"p-wam-main","source":"admin/src/console/panels/main-check.mjs#mainCard","golden":["panels/main-fails.operator"],"shows":["main fails since","pi fixes it","round 1 of 3","#23 and #31","Let them go on","Everything else"],"reason":"the same card in its other state, so it keeps one id"},
+    {"el":"p-wam-task","kind":"panel","status":"new","as":"p-wtc-chain","source":"admin/src/task-chain.mjs#taskChain","golden":["panels/task-main.operator","panels/task-main-fails.operator"],"shows":"On main","reason":"the sixth step of the WorkChain card's line, only where an automation tests main of that repository"},
+    {"el":"p-wam-ask","kind":"panel","status":"new","as":"p-wam-main","source":"admin/src/console/panels/main-check.mjs#mainCard","golden":["panels/main-asks.operator"],"reason":"the question is a request in Needs you like any other, with its answers and its preview; the project's page says that it waits for one and links to it"},
+    {"el":"p-wam-set","kind":"panel","status":"new","as":"p-wae-main","source":"admin/src/console/panels/automation-main.mjs#newMain","golden":["panels/automation-new-main.operator","panels/automation-main-edit.operator","panels/automation-main-edit-checks.operator"],"shows":["What proves that main works","Hold merges of those files","Say it on open pull requests","Preview the change"],"reason":"one form for a new one and for its Edit tab"},
+    {"el":"p-wam-ways","kind":"panel","status":"new","as":"p-wae-main","source":"admin/src/console/panels/automation-main.mjs#MAIN_FORM_WORDS","golden":["panels/automation-new-main.operator"],"shows":["For a deploy, a test stack or a device","costs nothing"],"reason":"what each proof is good for, costs and says is under its choice in the form"},
+    {"el":"p-wam-rules","kind":"panel","status":"new","as":"p-wa1-chain","source":"admin/src/console/panels/automation-page.mjs#automationMain","golden":["panels/automation-main.operator"],"reason":"the design's explanation; the automation's own page says what waits and what does not"},
+    {"el":"p-wam-states","kind":"panel","status":"new","as":"p-wam-main","source":"admin/src/console/panels/main-check.mjs#mainCard","golden":["panels/main-untested.operator","panels/main-quiet.operator","panels/main-let-go.operator","panels/main-two.operator","panels/main-unread.operator","panels/main-take-out.operator","panels/main-fails.viewer"],"reason":"each state is the card itself, drawn in its own golden"}
+  ]
+}

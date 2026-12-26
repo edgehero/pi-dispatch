@@ -76,6 +76,7 @@ import { FINISH, FINISH_DRAW, FINISH_ITEM, finishGot } from "./finish-goldens.mj
 import { PAUSE_DRAW, PAUSE_Q, paused } from "./pause-goldens.mjs";
 import { END_DRAW } from "./end-goldens.mjs";
 import { CHAIN_DRAW } from "./chain-goldens.mjs";
+import { MAIN_DRAW } from "./main-check-goldens.mjs";
 import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
 import { PROJECT_SETTINGS_CONFIRM } from "./project-settings-previews.mjs";
 import { PROJECT_SETTINGS_DRAW } from "./project-settings-goldens.mjs";
@@ -2065,6 +2066,8 @@ const DRAW = {
   ...FINISH_DRAW,
   ...END_DRAW,
   ...CHAIN_DRAW,
+  // Issue #1581: whether main works after a merge, on a project's page, on Home and on a task.
+  ...MAIN_DRAW,
   "task-finish-preview.operator": async () => {
     const got = finishGot(FINISH);
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { finishLine: { read: async () => got } }).preview("finish-set", { item: FINISH_ITEM, was: got.digest, lines: [...FINISH.lines.slice(0, 2), "The mail to customers went out before it starts"].join("\n") });

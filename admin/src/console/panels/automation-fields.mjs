@@ -144,7 +144,7 @@ export function automationTrust(view) {
   const checks = main
     ? [
         check("git", "After a merge", "the worker looks at the default branch itself, once a minute, with no event from outside"),
-        check("file", "Of the files it names", "a merge of other files asks for nothing"),
+        check("folder", "Of the files it names", "a merge of other files asks for nothing"),
         ...(t.main?.proof === "checks" ? [check("done", "On the repository's own checks", "nothing runs, and it reads what the forge says of the newest commit")] : [
           check("key", "With a token that only reads", "it opens nothing and pushes nothing, and no grant merges for it"),
           check("chain", "Within the caps", "the rows of What applies, money last"),
@@ -171,6 +171,6 @@ export function automationTrust(view) {
     check("pr", t.mayMerge === true ? "It may merge" : "Nothing merges by itself", t.mayMerge === true ? "its agent may land its own change through the forge's checks and approvals when its flow or instructions ask for it; a job queued before this was set does not gain it" : "a merge grant or a person merges, on the Merging tab"),
     ...(row === null ? [] : [check("runs", `It is row ${row} of the triggers file`, "a row added above it, or one deleted there, gives it another number and another address")]),
   ];
-  const sub = cron ? "its schedule starts it" : "only people the forge lets start it";
+  const sub = cron ? "its schedule starts it" : main ? "the worker starts it, after a merge" : "only people the forge lets start it";
   return html`<div class="wf-card"><div class="wf-card__h"><h2>${W.trustTitle}</h2>${ui.tip(W.trustHelp)}<span class="wf-card__sub">${sub}</span></div>${foldHtml(W.checks, html`<ul class="wf-next">${checks}</ul>`, { sub: `${count(checks.length)} checks` })}${foldHtml(W.session, html`<ul class="wf-next">${session}</ul>`, { sub: row === null ? null : `row ${row}` })}</div>`;
 }

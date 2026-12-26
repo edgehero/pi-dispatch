@@ -15,6 +15,7 @@ import { PROJECT_VIEW_DEFAULT_ID } from "@edgehero/pi-dispatch/project-view";
 import { agentProjectViews } from "../agent-read.mjs";
 import { councilDayOf, councilFacts, healthFacts, knowledgeFacts, splitFacts } from "../project-facts.mjs";
 import { deliveredOf } from "../project-outcomes.mjs";
+import { mainFacts, mainTriggersOf } from "../main-check-view.mjs";
 import { projectStartsOf, triggerMembers } from "../skills-view.mjs";
 import { viewsWanted } from "./panels/project-views.mjs";
 import { loadProjectViews, projectViewEntry } from "./project-view-page.mjs";
@@ -26,6 +27,16 @@ const projectsOf = (snapshot) => (Array.isArray(snapshot?.projects?.projects) ? 
 /** A read that throws is one that was not made: its own key says so, and no other read of the page is lost with it. */
 const quietly = (askedOr) => (fn, fallback) => askedOr(() => Promise.resolve().then(fn).catch(() => fallback), fallback);
 const wordsLoad = (who) => who?.chat !== true && (who?.role === "operator" || (who?.live === true && who?.role === undefined));
+
+/**
+ * Whether main works, for each After a merge automation the snapshot names (issue #1581): `data.mainChecks`, absent where there is none or where this
+ * console reads none. `words` is what an operator's page alone holds: what failed, and a merge's title.
+ */
+export async function loadMainChecks(deps, { data, who, now, askedOr }) {
+  const rows = mainTriggersOf(data.snapshot);
+  if (typeof deps.mainCheck?.read !== "function" || rows === null || rows.length === 0) return;
+  data.mainChecks = mainFacts(await quietly(askedOr)(() => deps.mainCheck.read(rows), { state: "unread" }), { words: wordsLoad(who), now });
+}
 
 /** The councils of `projects` against their bars, one read each, kept by the reader itself. */
 async function talliesOf(deps, projects, askedOr, more = async () => null) {
@@ -84,6 +95,7 @@ export async function loadProjectHome(deps, { data, query, who, now, askedOr: as
   const crons = (Array.isArray(data.snapshot?.triggers?.triggers) ? data.snapshot.triggers.triggers : []).filter((t) => t.type === "cron" && typeof t.id === "string" && (t.roadmap === query.id || triggerMembers(t, project?.members ?? []).length > 0));
   await Promise.all([
     views,
+    async () => loadMainChecks(deps, { data, who, now, askedOr }),
     async () => { data.projectsDelivered = await deliveredOfDeps(deps, askedOr); },
     async () => { data.healthByProject = await healthOfDeps(deps, query.id, askedOr); },
     async () => { data.projectKnowledge = knowledgeFacts(typeof deps.knowledge?.read !== "function" ? null : await askedOr(() => deps.knowledge.read({ role: wordsLoad(who) ? "operator" : "viewer", project: query.id, within }), null), { project: query.id, words: wordsLoad(who) }); },

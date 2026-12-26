@@ -23,7 +23,7 @@ import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/
 import { TASKS_NOW, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
 import { loadedField } from "./loaded-samples.mjs";
 
-const NOW = TASKS_NOW;
+export const NOW = TASKS_NOW;
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const ago = (ms) => NOW - ms;
@@ -56,7 +56,7 @@ export const WATCH_FILE = Object.freeze({ watch: true });
 export const WATCH_DRAFT = Object.freeze({ kind: "watch", sourceId: "edge-logs", secretEnv: "WATCH_EDGE_SECRET", pull: "sends", ruleId: "edge-5xx", match: "severity error, service edge", fingerprint: "service, error.type", minCount: "5", window: "10m", cooldown: "1h", perDay: "6", mode: "issue", forge: "github", repo: "acme/web", closeAfter: "6h" });
 
 /** The automations of the card's story, by row: a schedule in a folder, Fix frontend issues, the comment rule, and a label rule with only its skill. */
-const entries = ({ grant = GRANT, off = false, mayMerge = false, run = {}, once = null, onRepository = false, watch = false } = {}) => [
+const entries = ({ grant = GRANT, off = false, mayMerge = false, run = {}, once = null, onRepository = false, watch = false, main = null } = {}) => [
   { name: "Tidy the site folder", on: { type: "cron", id: "tidy-site", pattern: "0 4 * * *" }, run: { kind: "local", folder: "/srv/site", flow: "tidy", task: "PRIVATE TASK CANARY" } },
   { name: "Fix frontend issues", ...(off ? { off: true } : {}), on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", resume: true, awaitInput: true, maxCostUsd: "5.00", instructions: "This repo uses pnpm. Run pnpm test:ui before you push.\nNever edit generated files under src/gen.", ...(grant === null ? {} : { mergeGrant: grant }), ...(mayMerge ? { mayMerge: true } : {}), ...run } },
   { name: "Answer @pi in comments", on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true } },
@@ -64,6 +64,8 @@ const entries = ({ grant = GRANT, off = false, mayMerge = false, run = {}, once 
   // Issue #1359 row 4: a one-shot of the story, armed or spent, for its History tab.
   // Issue #1310: a schedule on a repository, whose chain counts its runs and no pull request.
   ...(onRepository ? [{ name: "Weekly dependency bumps", on: { type: "cron", id: "deps-web", pattern: "0 6 * * 1" }, run: { kind: "github", repository: "acme/web", flow: "deps", task: "Bump the dependencies that have a patch release." } }] : []),
+  // Issue #1581: the test of main after a merge, and with `main: "checks"` the repository's own checks in its place.
+  ...(main === null ? [] : [main === "checks" ? { name: "Does main still work", on: { type: "after_merge", id: "web-works", paths: ["src/**", "package.json"] }, run: { kind: "github", repository: "acme/web", main: { proof: "checks" } } } : { name: "Does main still work", on: { type: "after_merge", id: "web-works", paths: ["src/**", "package.json"] }, run: { kind: "github", repository: "acme/web", flow: "smoke", task: "Start the app and pay with a saved card.", maxCostUsd: "1.50", main: { fix: "pi:frontend" } } }]),
   ...(once === null ? [] : [{ name: "Write the release notes", on: { type: "issue", action: ["closed"], number: 40, once: true, ...(once === "spent" ? { disarmed: { jobId: "gh-40a1", at: "2026-10-02T09:00:00.000Z" } } : {}) }, run: { kind: "github", flow: "release-notes" } }]),
   ...(watch ? WATCH_RULES : []),
 ];
@@ -242,7 +244,7 @@ export const CHAIN_PLANS = Object.freeze({ project: "web", plans: [{ id: "0f1e2d
 const spentOn = (over = {}) => ({ paid: { trigger: [{ key: "rule:1", index: 1, type: "label", label: "Fix frontend issues", runs: 41, paidMicros: 24_800_000, paidFloor: false, paidEstimated: false, paidUnpriced: 0, planRuns: 9, planListMicros: 9_400_000, planListUnknown: 0, ...over }] }, records: { fromMs: NOW - 60 * 24 * HOUR, partial: false, others: true, short: false } });
 const SPENT = Object.freeze(spentOn());
 
-export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null, network = {}, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false, outcomes = outcomesOver(outcomeWorld({ now: NOW })), spent = SPENT, unchanged = [] } = {}) {
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null, network = {}, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false, outcomes = outcomesOver(outcomeWorld({ now: NOW })), spent = SPENT, unchanged = [], beside = {} } = {}) {
   const path = newer ? newerDeployment() : await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
@@ -267,6 +269,7 @@ export async function drawAutomation({ page = "trigger", index = 1, role = "oper
     // Issue #1359 (row 11): the requests of work on other machines this console sent, as the host request client keeps them.
     ...(asks === null ? {} : { elsewhereAsks: async () => asks }),
     triggerEditor: () => EDITOR,
+    ...beside,
   };
   const data = await loadPageData(page, parsed.query, deps, { role, readOnly });
   // An agent's load is already its copy (`agentReadProjection`), as the console hands it.
@@ -324,7 +327,7 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-classes-wrong.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: CLASSED }, merging: { classed: true, record: { before: false, classes: { low: { compared: 10, same: 9, met: true, wrong: ["gh-519"], counted: ["gh-519"] }, normal: RECORD.classes.normal } } } }),
   "automation-classes-unread.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: CLASSED }, merging: { classed: true, record: { unread: true } } }),
   "automation-grant-before.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: { ...GRANT, mode: "merge" } }, merging: { record: { before: true, classes: { low: { compared: 0, same: 0, met: false, wrong: [], counted: [] }, normal: { compared: 3, same: 3, met: false, wrong: [], counted: [] } } } } }),
-  "automation-grant-gitlab.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: CLASSED, run: { kind: "gitlab" } }, merging: { classed: true } }),
+  "automation-grant-gitlab.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: { ...CLASSED, mode: "shadow" }, run: { kind: "gitlab" } }, merging: { classed: true } }),
   "automation-grant-kept.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: CLASSED, projects: [{ id: "web", members: ["github:acme/web"], optOut: ["merge-shadow"] }] }, merging: { classed: true } }),
   "automation-merging-stopped.operator": () => drawAutomation({ page: "trigger-merging", merging: { stopped: true, branch: "code-owners" } }),
   "automation-no-grant.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: null } }),

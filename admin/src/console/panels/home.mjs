@@ -18,6 +18,8 @@ import { outcomeKey, shortRef } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { decisionsWait } from "./goal-decisions.mjs";
 import { homeHealthLine } from "./home-health.mjs";
+import { mainRowsFor } from "../../main-check-view.mjs";
+import { homeMainLine, mainFactsOf } from "./main-check.mjs";
 import { usd2 } from "../../panel.mjs";
 import { NEED_GROUP_WORDS, NEEDS_YOU_HELP, NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
 import { WITH_COUNCIL, itemStatuses, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
@@ -174,7 +176,9 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
   const block = s.work ?? null;
   const need = needsOf(s, { now: view.now });
   const needItems = needsItemsOf(need, view, projectsByJob(s));
-  const targets = homeHealthLine(view.data?.healthByProject, view.now);
+  const mains = homeMainLine(mainFactsOf(view), { now: view.now, viewer: view.role !== "operator", projectOf: (r) => (Array.isArray(s.projects?.projects) ? s.projects.projects : []).find((p) => mainRowsFor({ rows: [r] }, p?.members).length > 0)?.id ?? null });
+  const unwell = homeHealthLine(view.data?.healthByProject, view.now);
+  const targets = mains === null && unwell === null ? null : html`${mains}${unwell}`;
   const health = html`${healthLine(s, view, need, needItems, targets !== null)}${targets}`;
   // A snapshot not asked for the lanes (no block) says nothing of them; one whose read failed says so (never a 0).
   if (block === null) return wfCard({ title: HOME_WORDS.flowTitle, cls: "fl", label: HOME_WORDS.flowTitle, body: health });

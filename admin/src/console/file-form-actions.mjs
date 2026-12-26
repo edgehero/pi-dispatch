@@ -26,9 +26,11 @@ import { FORGE_LABELS } from "../words.mjs";
 import { diffHtmlOf } from "./confirm-view.mjs";
 import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, WORKFLOWS_STOP_LINE } from "../watch-learn-forms.mjs";
 import { HEALTH_FORM_FIELDS } from "../health-forms.mjs";
+import { MAIN_ROUNDS_MAX } from "@edgehero/pi-dispatch/main-check";
+import { MAIN_FORM_FIELDS } from "../main-check-form.mjs";
 
 /** The actions, by name. */
-export const FILE_FORM_ACTION_NAMES = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "envelope-rebase", "watch-set", "dispatcher-set", "health-set"]);
+export const FILE_FORM_ACTION_NAMES = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "envelope-rebase", "main-set", "watch-set", "dispatcher-set", "health-set"]);
 
 /** Each action's fields, the body keys its form and its Undo send. */
 const FIELDS = Object.freeze({
@@ -38,6 +40,8 @@ const FIELDS = Object.freeze({
   "watch-source-set": ["id", "source", "expectedDigest"],
   "answer-rule-set": ["id", "rule", "at", "expectedDigest"],
   "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"],
+  // Issue #1581: the setup of a test of main after a merge, or the entry its Undo puts back.
+  "main-set": [...MAIN_FORM_FIELDS, "id", "entry", "at", "expectedDigest"],
   // Issue #1359: each form's boxes, or the values its Undo puts back (`source`, `rule`, `at`; `dispatcher`), never both.
   "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"],
   "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"],
@@ -98,7 +102,7 @@ const runSetAction = {
   },
 };
 
-const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", "trigger-run-set", "watch-set", "dispatcher-set", "health-set"].includes(name)).map((name) => ({
+const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", "trigger-run-set", "main-set", "watch-set", "dispatcher-set", "health-set"].includes(name)).map((name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["fileForms"],
   async preview(body, ctx) {
     const out = await ctx.a.fileForms.preview(name, pick(name, body), who(ctx));
@@ -111,6 +115,35 @@ const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", 
     return ctx.a.fileForms.apply(name, entry, who(ctx));
   },
 }));
+
+/** What one test may cost, on its preview and its Confirm, under this deployment's limit as it is now. */
+const testCostText = (each) => (each.unread ? "What one test may cost is not known: the deployment's limit could not be read" : each.micros === null ? "No dollar limit on a test: neither this automation nor the deployment has one" : `Up to $${formatMicros(each.micros)} a test`);
+/** The loader's refusals a box of the test of main answers for. */
+const MAIN_LOADER_FIELDS = Object.freeze([[/on\.paths/, "paths"], [/run\.repository/, "repository"], [/run\.flow/, "flow"], [/run\.task/, "task"], [/run\.locks/, "locks"], [/run\.(?:model|provider)/, "model"], [/maxSubscriptionUsd/, "maxSubscriptionUsd"], [/maxCostUsd/, "maxCostUsd"], [/maxTurns/, "maxTurns"], [/run\.main\.fix/, "fix"], [/\bname\b/, "name"]]);
+/**
+ * Issue #1581: the setup of a test of main after a merge. Paid where it starts runs nobody asks for one by one that did not start before: a test for each
+ * group of merges, or the task that fixes main. Its preview says what one test may cost, which the Confirm holds it to.
+ */
+const mainSetAction = {
+  name: "main-set", kind: "main-set", paid: true, mayBeFree: true, bulk: false, needs: ["fileForms"],
+  async preview(body, ctx) {
+    const sent = pick(this.name, body);
+    const out = await ctx.a.fileForms.preview(this.name, sent, who(ctx));
+    if (out.refusal && out.field === undefined && sent.entry === undefined) {
+      const field = MAIN_LOADER_FIELDS.find(([re]) => re.test(out.refusal))?.[1];
+      if (field !== undefined) return { ...out, field };
+    }
+    if (out.afterText === undefined) return out;
+    const got = { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }), ...(sent.entry === null ? { danger: true } : {}) };
+    const { tests } = out.plan;
+    if (tests === undefined) return { ...got, free: true };
+    const each = tests.cap === undefined ? null : eachNow(tests.cap, ctx);
+    return { ...got, free: false, costNote: [each === null ? null : testCostText(each), tests.fixes ? `Each round to fix main costs up to the fixing automation's own limit, ${MAIN_ROUNDS_MAX} rounds at most` : null].filter(Boolean).join(". "), plan: { ...out.plan, each }, payload: each === null ? out.payload : { ...out.payload, cost: { own: tests.cap, each } } };
+  },
+  apply(entry, ctx) {
+    return followUpCostHolds(entry?.payload?.cost, ctx) ? ctx.a.fileForms.apply(this.name, entry, who(ctx)) : { invalid: "what one test may cost is higher now than the preview said; preview it again. Nothing was changed" };
+  },
+};
 
 /**
  * Issue #1359: the watch and learning forms of WorkAutomationEdit (`p-wae-watch`, `p-wae-learn`). A form sends its boxes, which the
@@ -305,7 +338,7 @@ const rebaseAction = {
   },
 };
 
-export const FILE_FORM_ACTIONS = [runSetAction, ...fileActions, followUpAction, rebaseAction, ...formActions];
+export const FILE_FORM_ACTIONS = [runSetAction, ...fileActions, followUpAction, rebaseAction, mainSetAction, ...formActions];
 
 /** What each may cost, on a Confirm: `for up to $2.00 each`. */
 export const eachCostLabel = (each) => (each === null || each.unread ? "at a cost not known" : each.micros === null ? "with no dollar limit" : `for up to $${formatMicros(each.micros)} each`);
@@ -326,6 +359,10 @@ export const FILE_FORM_WRITE_RULES = {
     confirmLabel: (out) => (out.plan.follows === undefined ? fileRule("trigger-run-set").confirmLabel(out) : `Change it, follow-ups on ${eachCostLabel(out.plan.each)}`),
     // The council's switch applies without its preview, so what it ended is the banner's to say (issue #1242).
     bannerLines: (out) => out.plan.councilEnds ?? [],
+  },
+  "main-set": {
+    ...fileRule("main-set"),
+    confirmLabel: (out) => `${out.plan.title}${out.plan.each === null || out.plan.each === undefined ? "" : `, ${out.plan.each.unread ? "at a cost not known" : out.plan.each.micros === null ? "with no dollar limit" : `up to $${formatMicros(out.plan.each.micros)} a test`}`}`,
   },
   // Issue #1359: Delete's button names what it deletes, "Delete shop-5xx", as the WorkWatchLearn card's preview does.
   ...Object.fromEntries(["watch-rule-set", "watch-source-set"].map((name) => [name, { ...fileRule(name), confirmLabel: (out) => (/^Delete watch (?:rule|source) /.test(out.plan.title) ? out.plan.title.replace(/^Delete watch (?:rule|source) /, "Delete ") : fileRule(name).confirmLabel(out)) }])),
