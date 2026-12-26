@@ -2206,9 +2206,12 @@ MAP_PAGES = [
     ("Settings", "/settings", ["/config"], "System &gt; Settings &gt; General", "WorkSettings, WorkSettingsEdit"),
     ("Secrets", "/settings/secrets", ["/config/secrets"], "System &gt; Settings &gt; Secrets", "WorkSecurity"),
     ("Connections", "/settings/connections", ["/config/connections"], "System &gt; Settings &gt; Connections", "WorkConnectionsEdit"),
-    ("Remembered browsers", "/settings/access", ["/config/devices"], "System &gt; Settings &gt; Access", "WorkSignIn"),
+    ("Notifications", "/settings/notifications", [], "System &gt; Settings &gt; Notifications", "WorkSettings"),
+    ("Integrations", "/settings/integrations", [], "System &gt; Settings &gt; Integrations", "WorkSettings, WorkIntegrations"),
+    ("Access", "/settings/access", ["/config/devices"], "System &gt; Settings &gt; Access", "WorkSecurity, WorkSignIn"),
     ("Audit log", "/settings/audit", ["/audit"], "System &gt; Settings &gt; Audit log", "WorkSecurity"),
     ("Updates", "/settings/updates", ["/config/updates"], "System &gt; Settings &gt; Updates", "WorkSecurity"),
+    ("Backup", "/settings/backup", [], "System &gt; Settings &gt; Backup", "WorkSettings"),
     ("Assistant", "/chat", [], "Ask pi", "WorkAssistantPage"),
 ]
 # `/parked/rules` is drawn on WorkTask (its Answer rule). `/system` has its card, but the page is built from it in #1360,

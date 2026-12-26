@@ -2427,3 +2427,24 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .wnet-from { min-width: 128px; overflow-wrap: anywhere; }
 .wnet-from > * { max-width: 100%; height: auto; min-height: 20px; white-space: normal; }
 .wnet-from > a, .wnet-from > small { min-height: 0; }
+
+/* ============ Settings (issue #1362): its sections beside the one that is open ============ */
+.st { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: start; }
+.st > * { min-width: 0; }
+.st__nav { display: grid; gap: 2px; padding: 8px; border-radius: var(--radius-lg); background: var(--surface); }
+.st__nav a { padding: 8px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
+.st__nav a:hover { color: var(--ink); }
+.st__nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
+.st .act > :not([type="hidden"]) + .btn, .st .act > :not([type="hidden"]) + .tk__acts { margin-top: 12px; }  /* a form's button, clear of the field or the row above it */
+.st .act > .field + .field, .st .act > .wf-cols + .field, .st .act > .field + .wf-cols { margin-top: 10px; }
+.st > .wf-stack > .wf-stack:has(> [data-panel]:only-child:empty) { display: none; }  /* a row for problems, with none */
+.st-acts { display: flex; align-items: center; justify-content: flex-end; }  /* a row's Change and Delete, on one line */
+.st .wt td time, .st .wt .st-day { white-space: nowrap; }
+.st .wf-card .tbl th, .st .wf-card .tbl td { padding-left: 8px; padding-right: 8px; }  /* a card has its own padding, so a table's ends meet it */
+.st .wf-card .tbl th:first-child, .st .wf-card .tbl td:first-child { padding-left: 0; }
+.st .wf-card .tbl th:last-child, .st .wf-card .tbl td:last-child { padding-right: 0; }
+@media (max-width: 760px) {
+  .st { grid-template-columns: minmax(0, 1fr); }
+  .st__nav { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .st__nav a { flex: none; }
+}

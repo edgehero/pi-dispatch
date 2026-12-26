@@ -1,6 +1,6 @@
 Signing in, and the access and error pages: one-time link, viewer, read-only, restart needed, 404 and 503; remembered browsers.
 
-**Planned (#1352).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands.
+**Built by #1362**, part of #1352: `/login`, `/login/code`, the error pages, and Remembered browsers on `/settings/access`. As built, the code is one field of eight characters, as `pi-dispatch-console link` prints it, and the heading says Sign in to the console, since the page before signing in names no deployment.
 
 **How a person uses it.**
 - **Sign in**: on this computer (approve in the terminal), the sign-in code, or a pasted token, folded. Remember this browser.

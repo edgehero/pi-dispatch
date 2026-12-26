@@ -1,6 +1,6 @@
 Settings > Secrets, Access, Updates and Audit log: names and states never values, who has which role, what each machine runs, and every write.
 
-**Planned (#1352).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands.
+**Built by #1362**, part of #1352: `/settings/secrets`, `/settings/access`, `/settings/updates` and `/settings/audit`. As built, a console token is made, renewed and ended on the host: Access lists the people and the commands, and invites a viewer; its tokens file holds no last use.
 
 **How a person uses it.**
 - **Secrets**: problems first, then each bundle or profile by name, who uses it, when it was last read.
