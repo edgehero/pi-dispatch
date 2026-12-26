@@ -921,12 +921,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// nothing that an end does is done. `lastTry` false is an attempt that the queue runs again. The one of a try is its answer all the same:
 		// it is not run again, or a try would be two paid runs.
 		const resultToFaults = async (result, { startedAt, endedAt }) => {
-			const back = faultFacts === null ? null : await deps.faults.ended({ job, result, startedAt, endedAt, facts: faultFacts });
+			const back = faultFacts === null ? null : await deps.faults.ended({ job, result, startedAt, endedAt, facts: faultFacts, providerSaid: providerMessageRan });
 			return back ? { ...result, faultWait: back } : result;
 		};
 		const errorToFaults = async (error, { startedAt, lastTry }) => {
 			if (faultFacts === null || !(lastTry || error.hostWait || deps.faults.isTry(job))) return;
-			const back = await deps.faults.ended({ job, error, startedAt, endedAt: new Date().toISOString(), facts: faultFacts, waits: Boolean(error.hostWait) });
+			const back = await deps.faults.ended({ job, error, startedAt, endedAt: new Date().toISOString(), facts: faultFacts, waits: Boolean(error.hostWait), providerSaid: providerMessageRan });
 			if (!back) return;
 			error.faultWait = back;
 			if (!lastTry) job.discard();

@@ -160,12 +160,12 @@ export function makeFaultHold({
 	 * of what an end does may be done. `facts` is what it used at its pickup. One that `waits` for its machine already (host-outage.mjs) counts,
 	 * and is left to that rule.
 	 */
-	async function ended({ job, result = null, error = null, startedAt, endedAt, facts, waits = false }) {
+	async function ended({ job, result = null, error = null, startedAt, endedAt, facts, waits = false, providerSaid = null }) {
 		const task = faultTaskOf(job);
 		if (!(settings().runs > 0) || task === null) return null;
 		const record = recordOf({ job, result: result ?? undefined, error: error ?? undefined, startedAt, endedAt });
 		const cause = error?.faultCause ?? null;
-		const said = saidOf(result, error);
+		const said = saidOf(error, providerSaid);
 		const run = runIdOf(job);
 		trying.delete(run);
 		const fault = faultOf({ reason: record.reason, cause, providerFailure: record.providerFailure });

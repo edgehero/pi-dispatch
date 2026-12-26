@@ -180,3 +180,16 @@ test("a run that goes on after a fault is told so, one that never began is not, 
 	const error = new ForgeRetry("503", { reason: "container-never-started" });
 	assert.deepEqual([error.name, error instanceof InfraRetry, error.faultCause], ["InfraRetry", true, "forge"]);
 });
+
+test("what the provider said is told to the fault, and never in the error's own words", async () => {
+	const said = "401: this key was revoked", line = { exitAuth: "verified", aborted: false, providerMessage: said, turns: 1 };
+	const refused = fixture({ container: async () => ({ ...line, code: 2, exitLineCode: 2, reason: "provider-auth-refused", exitReason: "provider-auth-refused" }) });
+	await refused.run();
+	assert.equal(refused.ended[0].providerSaid, said);
+	const failed = fixture({ attempts: 1, container: async () => ({ ...line, code: 1, exitLineCode: 1 }) });
+	const error = await failed.run().then(() => null, (thrown) => thrown);
+	assert.deepEqual([failed.ended[0].providerSaid, `${error?.message}`.includes("revoked")], [said, false]);
+	const unsigned = fixture({ container: async () => ({ ...line, exitAuth: "missing", code: 2, exitLineCode: 2 }) });
+	await unsigned.run().catch(() => {});
+	assert.equal(unsigned.ended[0].providerSaid, null, "a line that nobody signed says nothing");
+});

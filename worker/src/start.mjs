@@ -5044,8 +5044,8 @@ export async function startWorker(
 		},
 		recordOf: (end) => buildRecord({ ...end, host: config.workerName, defaultBackend: config.defaultBackend }),
 		// What a machine or a provider said, for the request alone: no issue, no agent and no viewer reads it.
-		saidOf: (result, error) => {
-			const said = [error?.message, error?.cause?.message].filter((text) => typeof text === "string" && text !== "");
+		saidOf: (error, providerSaid) => {
+			const said = (providerSaid ? [providerSaid] : [error?.message, error?.cause?.message]).filter((text) => typeof text === "string" && text !== "");
 			return redactText([...new Set(said)].join(": "), { redact: publicWords, max: FAULT_SAID_MAX }) || null;
 		},
 		queues: () => (cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]), queueOf: queueNamed, allQueues: everyJobQueue,
@@ -6200,7 +6200,7 @@ export async function startWorker(
 		// Issue #1580: a run that a fault stopped does not go again after all, since its work has a later run. What its end left out is done now
 		// (fault-hold.mjs `stays`), but for the operator's command, which ran for the fault.
 		endStopped = async (job, run) => {
-			const own = await previousRecord(job.id, { keep: (record) => recordOfThisJob(record, { jobId: job.id, attempt: job.attemptsMade, since: job.timestamp }) });
+			const own = await previousRecord(job.id, { keep: (record) => recordOfThisJob(record, { jobId: job.id, attempt: job.attemptsMade, since: job.timestamp }) }).catch(() => null);
 			const result = own?.outcome === "failed" || !run.reason || job.returnvalue?.outcome === undefined ? undefined : { ...job.returnvalue, faultWait: undefined };
 			const error = result === undefined ? Object.assign(new Error(FAULT_LATER_RUN_COMMENT), { reason: run.reason, comment: FAULT_LATER_RUN_COMMENT }) : undefined;
 			if (own && recordReadable(own)) afterRecord({ job, record: own, result, error, endedAt: own.endedAt, projectId: own.project ?? null });

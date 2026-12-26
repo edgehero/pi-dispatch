@@ -10151,7 +10151,7 @@ test("issue #1580: a run that a fault stopped sets off nothing that an end does,
 			const job = (id) => ({ id, name: "github", queueName: "pi-jobs", timestamp: LOST_LOCK_CREATED, attemptsMade: 2, opts: { attempts: 2 }, finishedOn: 9, data: { kind: "github", repo, flow: "fix", target: { type: "issue", number: 7 } } });
 			const lines = async (act) => {
 				const from = bootLines.length;
-				act();
+				await act();
 				await settleDurable();
 				return parseLines(bootLines.slice(from)).map((l) => l.event).filter((event) => ["job_failed", "job_completed", "on_failure", "job_stopped_by_fault"].includes(event)).sort();
 			};
@@ -10196,9 +10196,11 @@ test("issue #1580: a run that a fault stopped sets off nothing that an end does,
 			for (let i = 0; i < 50 && posted.length < 2; i++) await new Promise((r) => setTimeout(r, 20));
 			assert.deepEqual([posted[0], /end=(\w+)/.exec(posted[1])?.[1]], [FAULT_LATER_RUN_COMMENT, "refused"]);
 
-			const said = hold.saidOf(null, Object.assign(new Error(`refused ${secret}\n at https://u:pw@example.com/x`), { cause: new Error("y".repeat(900)) }));
+			const said = hold.saidOf(Object.assign(new Error(`refused ${secret}\n at https://u:pw@example.com/x`), { cause: new Error("y".repeat(900)) }));
 			assert.equal(said.length, 500);
 			assert.doesNotMatch(said, /verysecret|pw@|\n/);
+			assert.equal(hold.saidOf(null, `401: key ${secret} was revoked`), hold.saidOf(new Error(`401: key ${secret} was revoked`)), "a provider's own words are cleaned as any");
+			assert.match(hold.saidOf(new Error("the container exited 1"), "401: this key was revoked"), /^401: this key was revoked$/, "and are said in place of what this worker made of them");
 			assert.equal(hold.saidOf({ outcome: "policy" }, null), null);
 		},
 	});

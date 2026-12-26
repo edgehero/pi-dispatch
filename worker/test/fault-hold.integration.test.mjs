@@ -34,7 +34,7 @@ async function bench(hosts = ["m1"], { runs = 3, others = hosts.length > 1 } = {
 		const store = makeFaultStore({ redis, key, now, settings: () => b.settings });
 		const hold = makeFaultHold({
 			store, settings: () => b.settings, host, redis, now, queues: () => [q], queueOf: () => q, otherMachines: async () => { if (b.others === null) throw new Error("timeout"); return b.others; },
-			defaults: { image: "img", venue: "local" }, recordOf: (end) => buildRecord({ ...end, host }), saidOf: (_result, error) => error?.message ?? null,
+			defaults: { image: "img", venue: "local" }, recordOf: (end) => buildRecord({ ...end, host }), saidOf: (error, providerSaid) => providerSaid ?? error?.message ?? null,
 			doctor: async () => { b.doctored += 1; return b.checks; },
 			tellHeld: async (job, run) => { b.told.push([short(job.id), run.reason, job.finishedOn > 0, ...(run.comment ? [run.comment] : [])]); return run.comment ?? `c-${short(job.id)}`; },
 			tellAgain: async (job, run, fault) => { if (b.fails.again-- > 0) return false; b.again.push([short(job.id), run.comment, fault.closedBy.why]); return true; }, beforeRetry: async (job) => void b.reopened.push(short(job.id)), stays: async (job, run) => { if (b.fails.stays-- > 0) throw new Error("gone"); b.stayed.push([short(job.id), run.reason]); }, bundleOf: (job) => b.bundles[short(job.id)] ?? null,
