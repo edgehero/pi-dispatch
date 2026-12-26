@@ -189,6 +189,7 @@
     "./question-contract": "./src/question-contract.mjs",
     "./request-contract": "./src/request-contract.mjs",
     "./question-record": "./src/question-record.mjs",
+    "./todo-photo": "./src/todo-photo.mjs",
     "./question-todo": "./src/question-todo.mjs",
     "./question-set": "./src/question-set.mjs",
     "./settled": "./src/settled.mjs",

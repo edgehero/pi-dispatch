@@ -40,7 +40,7 @@ import { baseHasExtensions as baseHasExtensionsDefault, resetTrustPaths as reset
 import { normalizeHost, removeCheckpointPointer as removePointerDefault } from "./run-checkpoint.mjs";
 import { RUN_BUDGET_MAX_KEYS, RUN_BUDGET_TOO_MANY_WINDOWS } from "./run-budget-ledger.mjs";
 import { DEFAULT_EGRESS_PROXY } from "./egress.mjs";
-import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, MCP_SIGN_IN_CAPABILITY, QUESTION_PAUSE_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY, subscriptionHeaderTokens } from "./image-preflight.mjs";
+import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, MCP_SIGN_IN_CAPABILITY, FOLDER_QUESTIONS_CAPABILITY, QUESTION_PAUSE_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY, subscriptionHeaderTokens } from "./image-preflight.mjs";
 import { approvalActor } from "./approval-policy.mjs";
 import { SENT_BACK_BY, approvalCarried } from "./approval-state.mjs";
 import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
@@ -633,8 +633,10 @@ async function runJobInner(job, deps) {
 		if (asked.continuation) {
 			// The answer, as the comment this run answers, and the question, for event.json and the prompt's data region
 			// (each fenced as data by the four prompt builders, CONST-ISSUE-TEXT-IS-DATA). Then every normal gate.
-			job = { ...job, trigger: { ...job.trigger, comment: { body: asked.continuation.commentBody } }, questionInput: asked.continuation.question };
-			deps = { ...deps, questionFact: fact(asked.continuation.record, "continue").question, questionTaken: { record: asked.continuation.record, jobId: asked.continuation.jobId } };
+			// A folder's task (issue #1474) has no trigger and gets none here: with one it would be read as an automation's run, in its event file and
+			// by its project's secret bundle. Its prompt has the answer from `questionTaken`.
+			job = { ...job, ...(job.kind === "local" ? {} : { trigger: { ...job.trigger, comment: { body: asked.continuation.commentBody } } }), questionInput: asked.continuation.question };
+			deps = { ...deps, questionFact: fact(asked.continuation.record, "continue").question, questionTaken: { record: asked.continuation.record, jobId: asked.continuation.jobId, words: asked.continuation.commentBody, photo: asked.continuation.photo ?? null } };
 			// Issue #1581: the answer about main that needs no run is done here: merges go on, or a pull request takes one out.
 			const { main, mainSince } = asked.continuation.record.asker ?? {};
 			if (main !== undefined && (await deps.mainChecks?.answered({ id: main, choice: asked.continuation.record.answer?.choice ?? null, since: mainSince, jobId: deps.queueJobId ?? null })) === true) return { outcome: "completed", reason: "main-answered", ...fact(asked.continuation.record, "continue"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
@@ -1750,6 +1752,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// current schema no longer accepts -- so the resume has to be refused, not repaired mid-run. Null
 		// when the image declares none, which downstream means "never resume": the safe direction.
 		const piVersion = img.piVersion ?? null;
+		// Issue #1474: a folder's task may ask a person where this worker keeps questions and the image's runner knows such a task. On another image it
+		// runs as it did, and writes down what it needs to know. Decided here and never read off the queue, so a worker that does not know of it arms nothing.
+		if (folderTaskOfJob(job) !== null) {
+			if (img.ok === true && deps.questionRuntime && [FOLDER_QUESTIONS_CAPABILITY, "questions", EXIT_AUTH_CAPABILITY].every((token) => (img.capabilities ?? []).includes(token))) job.awaitInput = true;
+			else delete job.awaitInput;
+		}
 		// Issue #800: from here a refusal can say which image it would have run on. Before this, and on a preflight that found
 		// no usable image, no value is set, so such a record is byte-identical to what it was.
 		if (deps.canaryFacts && img.ok === true) deps.canaryFacts.loaded = loadedWithImage(null, img);
@@ -3090,7 +3098,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Issue #1568: every later run of an issue or a pull request gets what people settled on it, the answer this very run takes
 		// with it. Kept as the run is prepared, and never at the answer: that job may end on another host, and this one reads next.
 		// Under it what a person keeps for the whole project, which a run on no item, a schedule's or a folder's, gets too.
-		const settledItem = job.kind === "local" ? null : workItemOf(job.kind, job.repo, job.target);
+		// A folder's task (issue #1474) is an item of its own.
+		const settledItem = job.kind === "local" ? folderTaskOfJob(job)?.item ?? null : workItemOf(job.kind, job.repo, job.target);
 		const settledFor = !deps.settled || job.answerDraft ? null : async (session) => {
 			const { own, entries } = deps.questionRuntime && settledItem !== null ? await deps.questionRuntime.settles({ job, taken: deps.questionTaken?.record ?? null, session: deps.approvalRequest ? null : session, receivedAt: deps.replyReceivedAt ?? null }) : { own: null, entries: [] };
 			return { settled: await deps.settled.forRun({ item: settledItem, scope: job, answered: entries }), own };
@@ -3120,7 +3129,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				if (deps.canaryFacts) deps.canaryFacts.knowledge = knows.facts;
 			}
 		}
-		prepared = await prepareWorkspace(knows === null ? stagedJob : deps.knowledge.named(stagedJob, knows.text), token, { piVersion, ...(settledFor !== null ? { settledFor } : {}), ...(finishFor !== null ? { finishFor } : {}), ...(partsFor !== null ? { partsFor } : {}), ...(job.purpose === "merge-review" ? { capabilities: img.capabilities ?? [] } : {}), ...((job.questionGrouping || job.answerDraft) && (img.capabilities ?? []).includes(DECISION_RESPONSE_ID_CAPABILITY) ? { responseId: true } : {}), jobUser: { user: jobUser?.user ?? null, home: jobUser?.home ?? null }, ...(typeof jobUser?.store === "string" ? { podmanStore: jobUser.store } : {}), ...(roadmapProject !== null ? { roadmap: roadmapProject } : {}), ...(portfolio ? { portfolio: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(mcpChecked.document ? { mcp: mcpChecked.document } : {}), ...(job.watch ? { watchSecrets: secrets } : {}), ...(isRecovery ? { pin: { sha: manifest.workspace.baseSha, from: workspaceCheckpointer.baseSourceUrl(runId) } } : forkSource ? { pin: { sha: forkSource.manifest.baseSha, from: forkStore.baseSourceUrl(job.fork.fromJob) } } : {}) }); // resolves SHA, clones, materialises .pi/, writes prompt
+		prepared = await prepareWorkspace(knows === null ? stagedJob : deps.knowledge.named(stagedJob, knows.text), token, { piVersion, ...(settledFor !== null ? { settledFor } : {}), ...(finishFor !== null ? { finishFor } : {}), ...(partsFor !== null ? { partsFor } : {}), ...(deps.questionTaken ? { answerWords: deps.questionTaken.words ?? null, photo: deps.questionTaken.photo ?? null } : {}), ...(job.purpose === "merge-review" ? { capabilities: img.capabilities ?? [] } : {}), ...((job.questionGrouping || job.answerDraft) && (img.capabilities ?? []).includes(DECISION_RESPONSE_ID_CAPABILITY) ? { responseId: true } : {}), jobUser: { user: jobUser?.user ?? null, home: jobUser?.home ?? null }, ...(typeof jobUser?.store === "string" ? { podmanStore: jobUser.store } : {}), ...(roadmapProject !== null ? { roadmap: roadmapProject } : {}), ...(portfolio ? { portfolio: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(mcpChecked.document ? { mcp: mcpChecked.document } : {}), ...(job.watch ? { watchSecrets: secrets } : {}), ...(isRecovery ? { pin: { sha: manifest.workspace.baseSha, from: workspaceCheckpointer.baseSourceUrl(runId) } } : forkSource ? { pin: { sha: forkSource.manifest.baseSha, from: forkStore.baseSourceUrl(job.fork.fromJob) } } : {}) }); // resolves SHA, clones, materialises .pi/, writes prompt
 
 		// A determinate prepare refusal -- sha-gone (the default branch advanced past the resolved tip),
 		// or a `pi-*` materialiser cap breach (the repo's .pi/ is too large to place in /job, issue #60)
@@ -3896,7 +3905,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Issue #1622: while it waits, frozen or asleep, a comment on its item is the answer and no message to a run (`askLive`), whether this
 		// run takes messages or another one on the item does. One that takes them has a relay, which says so at its freeze and registers it again
 		// when it goes on; for one that does not, `asks` says both. A Valkey that is away holds neither the freeze nor the run.
-		const asking = pausePlan === null || sourceRunId === null ? null : { redis, runId: sourceRunId, targetKey: steerTargetOf(job).targetKey };
+		const asking = pausePlan === null || sourceRunId === null || job.kind === "local" ? null : { redis, runId: sourceRunId, targetKey: steerTargetOf(job).targetKey };
 		const stillAsks = () => void (asking !== null && askLive(asking));
 		const asks = async (on) => {
 			if (asking === null || job.steer === true) return;
@@ -3951,12 +3960,13 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				const keepsTalk = askModeOf(job) === "resume";
 				const several = (handoff.ask.request?.questions?.length ?? 0) > 1;
 				if (keepsTalk) await parkedLabel(job, true);
-				await Promise.resolve().then(() => releaseParkedWindow(answeredBy)).catch(() => {});
+				if (job.kind !== "local") await Promise.resolve().then(() => releaseParkedWindow(answeredBy)).catch(() => {});
 				const taken = keepsTalk ? await Promise.resolve().then(takeHeldReplies).catch(() => null) : null;
 				if (taken?.taken === "here" || taken?.taken === "other") await comment(job, HELD_TAKEN_COMMENT);
-				else if (facted.opened) await comment(job, questionOpenComment(facted.opened.options, { waits: true, set: several }));
-				tipThen = pausePlan.tip(job).catch(() => null);
-				if (deps.councilRuntime) await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: { kind: "question", id: facted.question.id, generation: facted.question.generation }, taken: Boolean(taken?.taken) });
+				else if (facted.opened && job.kind !== "local") await comment(job, questionOpenComment(facted.opened.options, { waits: true, set: several }));
+				// Issue #1474: a folder's task has no default branch that moves, no window and no comment, and only a person answers it.
+				if (job.kind !== "local") tipThen = pausePlan.tip(job).catch(() => null);
+				if (deps.councilRuntime && job.kind !== "local") await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: { kind: "question", id: facted.question.id, generation: facted.question.generation }, taken: Boolean(taken?.taken) });
 				return { question: facted.question, closing: { question: facted.question, provider: job.provider ?? null, model: job.model ?? null } };
 			},
 			async settle({ tokens, usage }) {
@@ -4519,7 +4529,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 						questionFacts = { ...questionFacts, question: null, failed: null };
 					}
 					if (questionFacts.failed) {
-						await comment(job, QUESTION_COMMENTS["question-state-unavailable"]);
+						if (job.kind !== "local") await comment(job, QUESTION_COMMENTS["question-state-unavailable"]);
 						return { outcome: "policy", reason: "question-state-unavailable", exitCode: code, turns, tokens, budgetReserved: true, session: mergeSession(prepared, session, promoted), ...(questionFacts.withdrawn.length ? { questionsWithdrawn: questionFacts.withdrawn } : {}) };
 					}
 				}
@@ -4529,7 +4539,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// Fresh mode: the window is released (as a park releases it), and the fixed comment saying how to answer is
 				// posted only when the record OPENED, never on a re-ask of an open one. No forge label: the record is the truth.
 				// So is that of the reply a run queued for an answer went on with: kept, it would swallow the next answer for ten minutes (issue #1567).
-				if (freshAsked && !wasWaiting && questionFacts?.question) {
+				if (freshAsked && !wasWaiting && questionFacts?.question && job.kind !== "local") {
 					await Promise.resolve().then(() => releaseParkedWindow(deps.questionTaken?.record.answer?.decisionId ?? null)).catch(() => {});
 					if (questionFacts.opened) await comment(job, questionOpenComment(questionFacts.opened.options, { unsaved, set: askedSet }));
 				}
@@ -4558,7 +4568,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				const asked = approvalFacts ? { kind: "approval", id: approvalFacts.requestId } : questionFacts?.question ? { kind: "question", id: questionFacts.question.id, generation: questionFacts.question.generation } : null;
 				// Issue #1571: nor to one whose answer could not start its run now, since an approval on the item goes first: its votes would be paid for nothing.
 				const heldBack = asked?.kind === "question" && !asksTodo && deps.councilRuntime && deps.approvalFirst ? ((await Promise.resolve(deps.approvalFirst.asked(asked.id)).catch(() => null))?.first ?? null) !== null : false;
-				const council = asked && !asksTodo && changeAsked === null && !wasWaiting && !heldBack && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
+				const council = asked && job.kind !== "local" && !asksTodo && changeAsked === null && !wasWaiting && !heldBack && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
 				// The council takes the draft job's place: one request is never both voted on and drafted for.
 				if (council === null && parked && !approvalParked && !asksTodo && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
 					await deps.answerDraftRuntime.afterPark({ job, prepared, runId: sourceRunId, project: pickupProject, startedAt: now.getTime(), taken: Boolean(taken?.taken || Number(taken?.resumed) > 0), options: askedQuestions || askedHosts ? "choice" : askedOptions }).catch(() => log("answer_draft_enqueue_unavailable", {}));

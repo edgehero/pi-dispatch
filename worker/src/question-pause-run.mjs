@@ -24,7 +24,8 @@ export function makePauseAsk({ job, runId, runtime, publish, settle, reserve, un
 			// Not this ask's record any more, or none that could be read: the sandbox has nothing to wait for that it could name.
 			if (!got.ok || !got.record || got.record.generation !== asked.question.generation || got.record.askedRunId !== runId) return { why: "failed" };
 			// Asked under an automation that was edited while the run worked, so it could never go on under it.
-			if (got.record.asker?.run === undefined) return { why: "changed" };
+			// A folder's task (issue #1474) is asked for by a person and by no automation, so there is none that could have been.
+			if (got.record.asker?.run === undefined && got.record.kind !== "local") return { why: "changed" };
 			return { ok: true, record: got.record, closing: { ...counts, ...asked.closing, ...money } };
 		},
 		async read(id) {
@@ -57,7 +58,7 @@ export function makePauseAsk({ job, runId, runtime, publish, settle, reserve, un
 			const list = settled === null ? null : await settled(entries);
 			const branch = await moved().catch(() => undefined);
 			const commits = await placed().catch(() => null);
-			return { text: answerToldText({ ...runtime.told(record), waitedMs, moved: branch ?? null, moveUnread: branch === undefined, placed: commits }), settled: list === null ? null : settledForRun(list, job.flow), moved: branch?.commits ?? null };
+			return { text: answerToldText({ ...runtime.told(record), waitedMs, moved: branch ?? null, moveUnread: branch === undefined, placed: commits, folder: job.kind === "local" }), settled: list === null ? null : settledForRun(list, job.flow), moved: branch?.commits ?? null };
 		},
 	};
 }

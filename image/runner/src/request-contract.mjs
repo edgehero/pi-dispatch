@@ -35,7 +35,8 @@
  *
  * A TO DO (issue #1470) is a question for what only a person can do outside pi-dispatch. What it adds is one object, `todo`,
  * judged here like every field and sent only under PI_REQUEST_TODO. Its cost is two strings, an amount and a currency, and
- * the word that it is an estimate: never a number anything adds up.
+ * the word that it is an estimate: never a number anything adds up. Its report may ask for a photo (issue #1475), under
+ * PI_REQUEST_PHOTO alone, since a worker of an earlier release refuses a report with a part it does not know.
  *
  * HOSTS TO REACH (issue #1416) are one to four names in `egressHosts`, on one free-text question, sent only under
  * PI_REQUEST_EGRESS. They are asked for and nothing more: no answer opens one, whoever gives it. A person opens them from the request,
@@ -104,8 +105,9 @@ export const REQUEST_SUMMARY_MAX = 16384;
  * back once it is done, and the one person it is for (anyone on the project when left out). Every part is optional: a To do
  * without one is its question's text. A cost is the agent's estimate in its own currency, and `basis` says so wherever it is
  * kept, so no reader can take it for a spend pi-dispatch measured; its `note` is one short line, such as a month, or the shop
- * the amount is from. `report` says which of three things pi needs back: each `true`, or for the reference and the date what
- * it is called ("the order number", "the day they went in"), which a person reads on its field. `effects` says, as a choice's
+ * the amount is from. `report` says which of four things pi needs back: each `true`, or for the reference, the date and the photo
+ * what it is called ("the order number", "the day they went in", "the label on the old battery"), which a person reads on its
+ * field. A photo (issue #1475) is asked for only under PI_REQUEST_PHOTO, and is never required. `effects` says, as a choice's
  * effect does, what pi does once it is reported done and once it cannot be done.
  */
 export const REQUEST_TODO_KEYS = Object.freeze(["steps", "neededBy", "outsideCost", "report", "for", "effects"]);
@@ -115,9 +117,9 @@ export const REQUEST_TODO_AMOUNT_RE = /^(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,2})?$/
 export const REQUEST_TODO_CURRENCY_RE = /^[A-Z]{3}$/;
 export const REQUEST_TODO_BASIS = "estimate";
 export const REQUEST_TODO_COST_NOTE_MAX = 60;
-export const REQUEST_TODO_REPORT = Object.freeze(["reference", "date", "note"]);
+export const REQUEST_TODO_REPORT = Object.freeze(["reference", "date", "photo", "note"]);
 /** The parts of a report the agent may name, and the longest name. A note is a note. */
-export const REQUEST_TODO_REPORT_NAMED = Object.freeze(["reference", "date"]);
+export const REQUEST_TODO_REPORT_NAMED = Object.freeze(["reference", "date", "photo"]);
 export const REQUEST_TODO_REPORT_NAME_MAX = 40;
 /** What a To do's `effects` may say something of: the two things a person can report. */
 export const REQUEST_TODO_EFFECTS = Object.freeze(["done", "cannot"]);
@@ -164,6 +166,12 @@ export function requestHostProblem(text) {
 
 /** The forges a ref is judged for: the worker's `FORGE_KINDS`, restated for the leaf's reason. */
 export const REQUEST_FORGE_KINDS = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
+/**
+ * What stands in place of a forge for a task on a folder (issue #1474): `{ kind: "local", base: null, repo: <project> }`. It has no
+ * address, and a ref names a task of its own project as a page writes one, `ops-15`.
+ */
+export const REQUEST_LOCAL_KIND = "local";
+const LOCAL_PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 // One line: no control character, no line or paragraph separator, no bidirectional override (the question contract's
 // label rule). A body may also hold a line break and a tab.
@@ -202,8 +210,9 @@ export function requestDayValid(text) {
 	return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === text;
 }
 
-/** The problems with a To do's own object (issue #1470), as sentences, in field order. `wire` is the form a runner hands over. */
-function todoProblems(todo, { wire = false } = {}) {
+/** The problems with a To do's own object (issue #1470), as sentences, in field order. `wire` is the form a runner hands over; `photo` false is a worker that reads no photo in a report (issue #1475). */
+function todoProblems(todo, { wire = false, photo = true } = {}) {
+	const parts = photo ? REQUEST_TODO_REPORT : REQUEST_TODO_REPORT.filter((part) => part !== "photo");
 	if (!isObject(todo) || unknownKeys(todo, REQUEST_TODO_KEYS)) return [`todo is ${shape(REQUEST_TODO_KEYS)}.`];
 	const out = [];
 	if (todo.steps !== undefined) {
@@ -237,9 +246,9 @@ function todoProblems(todo, { wire = false } = {}) {
 		}
 	}
 	if (todo.report !== undefined) {
-		if (!isObject(todo.report) || unknownKeys(todo.report, REQUEST_TODO_REPORT)) out.push(`todo.report is ${shape(REQUEST_TODO_REPORT)}.`);
+		if (!isObject(todo.report) || unknownKeys(todo.report, parts)) out.push(`todo.report is ${shape(parts)}.`);
 		else {
-			for (const part of REQUEST_TODO_REPORT) {
+			for (const part of parts) {
 				const wants = todo.report[part];
 				if (wants === undefined || wants === true || (wants === false && !wire)) continue;
 				if (!REQUEST_TODO_REPORT_NAMED.includes(part)) out.push(`todo.report.${part} is true.`);
@@ -327,8 +336,9 @@ function setProblems(questions, detailKeys) {
 	return out;
 }
 
-/** The forge context, normalized: `{ kind, base, repo }` with `base` an http(s) address and no trailing slash, or null. */
+/** The forge context, normalized: `{ kind, base, repo }` with `base` an http(s) address and no trailing slash, or a folder's project with none, or null. */
 export function requestForge(forge) {
+	if (isObject(forge) && forge.kind === REQUEST_LOCAL_KIND) return !unknownKeys(forge, ["kind", "base", "repo"]) && forge.base === null && typeof forge.repo === "string" && LOCAL_PROJECT_RE.test(forge.repo) ? { kind: REQUEST_LOCAL_KIND, base: null, repo: forge.repo } : null;
 	if (!isObject(forge) || unknownKeys(forge, ["kind", "base", "repo"]) || !REQUEST_FORGE_KINDS.includes(forge.kind)) return null;
 	// The repository as the job names it, for the reader: never judged against a ref (a short ref names any repository
 	// path of the same forge), and an Azure project's or repository's name may hold a space, so any one line will do.
@@ -346,7 +356,7 @@ export function requestForge(forge) {
 
 /**
  * What a ref names on the forge, `issue`, `pull`, `run` or `item` (an issue or a pull request, on a forge that numbers
- * both from one sequence), or null when it names nothing there. A short ref is `#N`, or `!N` where the forge numbers
+ * both from one sequence), or null when it names nothing there. For a folder's project, `task`: one of its own tasks. A short ref is `#N`, or `!N` where the forge numbers
  * merge or pull requests apart (GitLab, Azure), optionally after a repository path of the same forge (`owner/repo#N`;
  * Azure's work items are numbered per organization, so `#N` alone). An address must sit on the forge's own base, and its
  * path must be an issue, a pull or merge request, or a CI run.
@@ -354,6 +364,7 @@ export function requestForge(forge) {
 export function forgeRefKind(ref, forge) {
 	const f = requestForge(forge);
 	if (!f || typeof ref !== "string" || ref.length === 0 || ref.length > REQUEST_REF_MAX || ONE_LINE_REFUSED_RE.test(ref) || /\s/.test(ref)) return null;
+	if (f.kind === REQUEST_LOCAL_KIND) return ref.startsWith(`${f.repo}-`) && /^[1-9][0-9]{0,9}$/.test(ref.slice(f.repo.length + 1)) ? "task" : null;
 	const bang = f.kind === "gitlab" || f.kind === "azure";
 	const repoPath = f.kind === "gitlab" ? `${SEGMENT}(?:/${SEGMENT}){1,19}` : `${SEGMENT}/${SEGMENT}`;
 	const short = ref.match(new RegExp(`^(?:(${repoPath}))?([#!])(${NUMBER})$`));
@@ -403,7 +414,7 @@ function linkUrlProblem(path, value, forge) {
 		return `${path}.url is not an address.`;
 	}
 	const f = requestForge(forge);
-	const httpForge = f !== null && new URL(f.base).protocol === "http:" ? new URL(f.base).origin : null;
+	const httpForge = f !== null && f.base !== null && new URL(f.base).protocol === "http:" ? new URL(f.base).origin : null;
 	if (!(url.protocol === "https:" || (url.protocol === "http:" && httpForge !== null && url.origin === httpForge))) return `${path} is not https.`;
 	if (url.username || url.password) return `${path}.url holds a user or password.`;
 	// Issue #1356: the address as it is stored and drawn, its letters outside ASCII written out (up to 9 bytes each), is
@@ -432,8 +443,8 @@ function imageProblems(path, images) {
  * none is broken. `ctx` is `{ kind: "question" | "approval", options, forge }`: a question's `options` decide whether it
  * may name choices, and `forge` is the worker's `{ kind, base, repo }`. Fields this contract does not add are not judged
  * here (the tool's schema and the question contract judge those). `images` false (issue #1405) is a runner whose worker did
- * not say it reads a detail's images: a detail that has any is then refused as one with any unknown key is. A To do's object
- * (issue #1470) comes with `options: "todo"` and only with it; `wire` true judges the form a runner handed over.
+ * not say it reads a detail's images: a detail that has any is then refused as one with any unknown key is, and so is a report
+ * that asks for a photo with `photo` false (issue #1475). A To do's object (issue #1470) comes with `options: "todo"` and only with it; `wire` true judges the form a runner handed over.
  */
 export function requestFieldProblems(args, ctx = {}) {
 	const out = [];
@@ -453,7 +464,7 @@ export function requestFieldProblems(args, ctx = {}) {
 	// Issue #1470: whether the runner offers a To do at all is its tool's to say (PI_REQUEST_TODO); here it is judged.
 	if (args.todo !== undefined) {
 		if (approval || options !== "todo") out.push("todo comes with options todo, and only with it.");
-		else out.push(...todoProblems(args.todo, { wire: ctx.wire === true }));
+		else out.push(...todoProblems(args.todo, { wire: ctx.wire === true, photo: ctx.photo !== false }));
 	}
 
 	// Issue #1568: what changed since a settled answer. In a set it stands with the question that asks again.
@@ -498,7 +509,7 @@ export function requestFieldProblems(args, ctx = {}) {
 				if (block.ref === undefined) out.push(`blocks[${i}].ref is missing.`);
 				else if (typeof block.ref !== "string") out.push(`blocks[${i}].ref is text.`);
 				else if (block.ref.length > REQUEST_REF_MAX) out.push(`blocks[${i}].ref is longer than ${REQUEST_REF_MAX} characters.`);
-				else if (forgeRefKind(block.ref, forge) === null) out.push(`blocks[${i}].ref is not an item on this forge.`);
+				else if (forgeRefKind(block.ref, forge) === null) out.push(forge?.kind === REQUEST_LOCAL_KIND ? `blocks[${i}].ref is no task of this project, such as ${forge.repo}-12.` : `blocks[${i}].ref is not an item on this forge.`);
 				const why = textProblem(`blocks[${i}].why`, block.why, { max: REQUEST_WHY_MAX });
 				if (why) out.push(why);
 			});
@@ -658,6 +669,7 @@ export function pickRequestFields(args, { kind } = {}) {
 // since a worker of an earlier release refuses a wire form with a key it does not know. Issue #1470: and `todo`, on the same
 // terms, only under PI_REQUEST_TODO. Issue #1566: and `questions`, only under PI_REQUEST_QUESTIONS. Issue #1568:
 // and `changed`, there and in a set's question, only under PI_REQUEST_SETTLED. Issue #1416: and `egressHosts`, only under PI_REQUEST_EGRESS.
+// Issue #1475: and a photo in a To do's report, only under PI_REQUEST_PHOTO.
 const WIRE_KEYS = Object.freeze({ question: ["summary", "changed", "todo", "questions", "egressHosts", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
 
 /**

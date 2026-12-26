@@ -595,8 +595,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "held-change": ["jobId", "queue", "after", "shown", "check"], "cooldown-clear": ["model"],
     "task-draft": ["project", "repository", "folder", "words", "again"],
     "task-draft-stop": ["draft"],
-    "folder-task-create": ["project", "folder", "title", "body", "doneWhen", "flow", "model", "maxTurns", "image", "uncommitted"],
-    "folder-task-again": ["item", "n", "on", "note", "uncommitted"], "folder-task-apply": ["item"], "folder-task-put-back": ["item"], "folder-task-drop": ["item"],
+    "folder-task-create": ["project", "folder", "title", "body", "doneWhen", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours"],
+    "folder-task-again": ["item", "n", "on", "note", "uncommitted", "pauseHours"], "folder-task-apply": ["item"], "folder-task-put-back": ["item"], "folder-task-drop": ["item"],
     "task-create": ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "start", "only", "flow", "model", "maxTurns", "image"],
     "plan-create": [...GOAL_FIELDS], "plan-close": ["project", "plan"], "plan-task-again": ["project", "plan", "task"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
@@ -604,9 +604,9 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-fire": ["index", "after", "pageDigest"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
-    "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers", "keep"], "question-withdraw": ["questionId", "generation"],
+    "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers", "keep", "again", "fromFolder", "fromEarlier", "uncommitted"], "question-withdraw": ["questionId", "generation"],
     "change-approve": ["requestId", "digest"], "change-take-back": ["kind", "repo", "branch", "requestId", "commit"],
-    "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note"], "todo-tick": ["questionId", "generation", "steps", "done"], "todo-hold": ["questionId", "generation", "hold", "day", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "council-decide-on": ["project"], "council-decide-off": ["project"], "answer-withdraw": ["jobId", "queue"],
+    "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "fromFolder", "fromEarlier", "uncommitted"], "todo-tick": ["questionId", "generation", "steps", "done"], "todo-hold": ["questionId", "generation", "hold", "day", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "council-decide-on": ["project"], "council-decide-off": ["project"], "answer-withdraw": ["jobId", "queue"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
@@ -1244,9 +1244,14 @@ function goldenForms() {
       // while it is picked (`data-with`), which are the only ones `bodyOf` reads.
       const rows = [...m[2].matchAll(/<input type="radio"[^>]* value="([^"]+)" data-key="([^"]+)" data-posts="[^"]+" data-action-is="([^"]+)"/g)];
       if (rows.length > 0) {
-        const boxes = [...m[2].matchAll(/<div class="field field-row" data-with="([^"]+)">((?:<div>[^]*?<\/div>)+)<\/div>/g)];
-        const shared = [...m[2].matchAll(/<input type="hidden" name="([^"]+)"/g)].map((n) => n[1]);
-        for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [...shared, key, ...boxes.filter((b) => b[1] === value).flatMap((b) => [...b[2].matchAll(/\sname="([^"]+)"/g)].map((n) => n[1]))] });
+        // Each box with the row its part belongs to, the nearest one round it (`data-with`), or null where it stands in none.
+        const boxes = [], parts = [];
+        for (const [tag, close, kind] of m[2].matchAll(/<(\/?)(div|details|fieldset|input|select|textarea)\b[^>]*>/g)) {
+          if (["div", "details", "fieldset"].includes(kind)) { if (close) parts.pop(); else parts.push(/ data-with="([^"]+)"/.exec(tag)?.[1] ?? parts.at(-1) ?? null); continue; }
+          const name = close || / type="radio"/.test(tag) ? undefined : /\sname="([^"]+)"/.exec(tag)?.[1];
+          if (name !== undefined) boxes.push([name, parts.at(-1) ?? null]);
+        }
+        for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [key, ...boxes.filter(([, of]) => of === null || of === value).map(([name]) => name)] });
         continue;
       }
       forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starter-upgrade|review|probe|limit|window)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
@@ -4652,7 +4657,7 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
   assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
   assert.deepEqual(seen, [], "a refused write drops nothing");
-  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "change-approve", "change-take-back", "automation-delete", "council-decide-on", "council-decide-off", "starter-undo", "egress-answer"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "change-approve", "change-take-back", "folder-task-drop", "automation-delete", "council-decide-on", "council-decide-off", "starter-undo", "egress-answer"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
 });
 
 // Issue #1357 (REQ-ANSWER-WITHDRAW): the words a person reads before and after an answer, and the way back.

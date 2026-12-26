@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { folderTaskOf } from "@edgehero/pi-dispatch/folder-tasks";
+import { questionSetText } from "@edgehero/pi-dispatch/request-contract";
 import { TASKS_NOW, tasksSnapshot, waitRow } from "./task-goldens.mjs";
 import { drawTask, recordOf, taskFleet } from "./task-page-goldens.mjs";
+import { ORDERED, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 
 // A task pi-dispatch keeps itself (issue #1358, the WorkNewTask card's `p-wn-applied`), on its own page in every state it draws. Each task is a
 // stored one that reads back, on the board's own sample day.
@@ -42,11 +44,11 @@ export const WORKING = Object.freeze({ jobId: RUN.jobId, kind: "local", target: 
 const LIVE = Object.freeze({ target: ITEM, kind: "local", flow: "tidy", backend: "local", provider: "anthropic", model: "claude-sonnet-5-5", maxTurns: 30, project: "ops", host: "mini1", queue: "pi-jobs@mini1" });
 
 /** The page of one such task, for `role`. `own` null is one Valkey no longer has, and `unread` one it did not answer for. */
-export async function drawFolderTask(own, { role = "operator", query = "", seen = SEEN, records = RECORD, running = [], waiting = [], unread = false, ...more } = {}) {
-  const snapshot = await tasksSnapshot({ list: [], running, waiting, parked: [], folder: own === null ? [] : [{ item: ITEM, task: own }] });
+export async function drawFolderTask(own, { role = "operator", query = "", seen = SEEN, records = RECORD, running = [], waiting = [], parked = [], fleetOver = {}, unread = false, ...more } = {}) {
+  const snapshot = await tasksSnapshot({ list: [], running, waiting, parked, folder: own === null ? [] : [{ item: ITEM, task: own }] });
   return drawTask(ITEM, {
     role, query, records, snapshot, ...more,
-    fleet: (s) => taskFleet(s, { titles: { [ITEM]: own?.title }, openers: { [ITEM]: "ops" }, live: LIVE }),
+    fleet: (s) => taskFleet(s, { titles: { [ITEM]: own?.title }, openers: { [ITEM]: "ops" }, live: LIVE, over: fleetOver }),
     folderTasks: { read: async () => (unread ? { unreadable: "ETIMEDOUT" } : { task: own }), change: async () => seen },
   });
 }
@@ -56,7 +58,30 @@ const LONG = "packages/a-very-long-folder-name-for-generated-assets/with-another
 export const KEPT = Object.freeze({ id: "fedcba9876543210", files: 4, paths: ["index.html", "img/hero.jpg", "img/team.jpg", "run.sh"], bytes: 4_400_000, added: 3, at: iso(MIN), state: "kept" });
 const over = (run, more = {}) => task({ run: { ...RUN, changed: undefined, ...run }, change: null, said: undefined, ...more });
 
+// What pi asks on such a task (issue #1474, the WorkNeedsYou card's battery on ops-16): a To do that asks for a photo (#1475), and a set of questions.
+const ASKED_ID = "16".repeat(32);
+const ASKED = Object.freeze({ id: ASKED_ID, generation: 1 });
+const asking = (over = {}) => task({ v: 3, title: "Find out why the UPS beeps", body: "It is under mini1.", uncommitted: undefined, question: ASKED, said: "The UPS says that its battery is worn out. I wrote that on mini1's page.", change: { ...CHANGE, files: 1, added: 6, removed: 0, bytes: 1_900, was: 1_500, list: [{ path: "machines/mini1.md", how: "changed" }] }, ...over });
+export const BATTERY = todoRecord({
+  version: 5, id: ASKED_ID, kind: "local", repo: "ops", target: { type: "issue", number: 15 }, flow: "tidy", askedRunId: RUN.jobId, runs: [RUN.jobId],
+  todo: { ...todoRecord().todo, report: { reference: "order number", date: "the day they went in", photo: "the label on the new batteries", note: true }, effects: { done: "pi writes the new battery's date and your minutes on mini1's page", cannot: "pi looks for a service that swaps them on site" } },
+});
+const SET = Object.freeze([
+  { key: "which", name: "Which battery", question: "Which battery does the UPS take?", choices: [{ key: "f2", label: "12 V 7 Ah, F2", note: "The label on the old one says so", effect: "Writes that type on mini1's page" }, { key: "f1", label: "12 V 7 Ah, F1", note: "The narrow terminals" }], suggested: "f2" },
+  { key: "minutes", name: "Minutes", question: "How many minutes must it hold?" },
+]);
+const setRow = (over = {}) => ({ ...todoRow(BATTERY), target: ITEM, project: "ops", question: { ...todoRow(BATTERY).question, options: "free-text", cue: "decision", cueWords: "Needs a decision", todo: undefined }, request: { priority: "normal", blocks: 0, choices: 0, details: 0, links: 0, questions: 2 }, ...over });
+const setTexts = { [ASKED_ID]: { text: questionSetText(SET), request: { summary: "Two things about the UPS.", questions: SET } } };
+/** The page of a task that asks: `row` its parked row, `texts` what an operator's load reads of it, `more` as `drawFolderTask`'s. */
+const drawAsking = (own, { row = { ...todoRow(BATTERY), target: ITEM, project: "ops" }, texts = todoTexts(BATTERY, null), over = {}, ...more } = {}) => drawFolderTask(own, { parked: [row], fleetOver: { requestTexts: async () => ({ texts }), todoCheck: async () => ({ ok: true, limitMicros: 1_000_000 }), ...over }, ...more });
+
 export const FOLDER_TASK_DRAW = Object.freeze({
+  "task-folder-asks.operator": () => drawAsking(asking(), { row: setRow(), texts: setTexts }),
+  "task-folder-asks.viewer": () => drawAsking(asking(), { row: setRow(), texts: setTexts, role: "viewer" }),
+  "task-folder-asks-lost.operator": () => drawAsking(asking({ change: null, said: undefined, run: { ...RUN, changed: undefined, unkept: true } }), { row: setRow(), texts: setTexts }),
+  "task-folder-todo.operator": () => drawAsking(asking()),
+  "task-folder-todo-read-only.operator": () => drawAsking(asking(), { readOnly: true }),
+  "task-folder-todo-ordered.operator": () => { const held = { ...BATTERY, hold: ORDERED, expiresAt: ORDERED.until + 30 * 24 * 60 * MIN }; return drawAsking(asking(), { row: { ...todoRow(held), target: ITEM, project: "ops" }, texts: todoTexts(held, null) }); },
   "task-folder-change.operator": () => drawFolderTask(task()),
   "task-folder-change.viewer": () => drawFolderTask(task(), { role: "viewer" }),
   "task-folder-change-read-only.operator": () => drawFolderTask(task(), { readOnly: true }),

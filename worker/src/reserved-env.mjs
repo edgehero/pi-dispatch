@@ -123,6 +123,7 @@ export const CONTAINER_ENV_NAMES = new Set([
 	"PI_REQUEST_IMAGES",
 	// Issue #1470: a trigger binding it through run.secrets would offer its runner a To do the worker did not choose to read.
 	"PI_REQUEST_TODO",
+	"PI_REQUEST_PHOTO",
 	// Issue #1566: a trigger binding it through run.secrets would offer its runner a set of questions the worker did not choose to read.
 	"PI_REQUEST_QUESTIONS",
 	// Issue #1568: a trigger binding it through run.secrets would have its runner send a field the worker did not choose to read.

@@ -50,7 +50,8 @@ import { makeHealthReads, ownProbes } from "./health-view.mjs";
 import { makeNewTaskService } from "./new-task-view.mjs";
 import { makeTaskDraftService } from "./task-draft-view.mjs";
 import { makeFolderTaskService } from "./folder-task-view.mjs";
-import { itemOfFolderJob, parseLocalItem } from "@edgehero/pi-dispatch/local-item";
+import { itemOfFolderJob, localItemOfRecord, parseLocalItem } from "@edgehero/pi-dispatch/local-item";
+import { folderAnswerRefusal } from "./folder-question.mjs";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import * as nodeFs from "node:fs";
 import { declaredLocks, queuedByEntries } from "@edgehero/pi-dispatch/triggers-file";
@@ -77,7 +78,7 @@ import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, effectiveC
 import { DEFAULT_MAX_TURNS, NO_LIMIT, isNoLimit, isTurnLimit, turnLimitOf } from "@edgehero/pi-dispatch/no-limit";
 import { readResidentAuditCopy, readResidentAuditHosts } from "@edgehero/pi-dispatch/resident-view";
 import { makeResidentMessages, residentMessageView, residentMessagesVersionKey } from "@edgehero/pi-dispatch/resident-messages";
-import { askStands, makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
+import { askStands, makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionRequestOf, questionReturnedOf, questionStateForRun, questionTodoOf, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
@@ -1461,7 +1462,7 @@ export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
 export { enqueueTaskDraft } from "./task-draft-data.mjs";
 export { changeHeldJob, clearModelCooldown, planCooldownClear, planHeldChange, planStartNow, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
-export { alreadyQueuedLine, dispatchRunAlready, goesOnUnreadLine, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, changeTodo, enqueueParkedAnswer, enqueueQuestionAnswer, planTodoChange, planTodoReport, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, questionAnswerInLine, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
+export { alreadyQueuedLine, dispatchRunAlready, goesOnUnreadLine, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, changeTodo, enqueueParkedAnswer, enqueueQuestionAnswer, planTodoChange, planTodoReport, keepTodoPhoto, todoPhotoOf, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, questionAnswerInLine, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
 export { planChangeApprove, planChangeTakeBack, sendChangeStep } from "./protected-change-jobs.mjs";
 export { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 
@@ -8743,7 +8744,9 @@ export function createFleetReader(
           for (const id of wantQ) {
             const record = read.get(id) ?? null;
             const request = questionRequestOf(record);
-            const value = record && record.newer !== true ? { ...(typeof record.text === "string" ? { text: record.text } : {}), ...(request ? { request } : {}), ...(questionTodoOf(record) !== null ? { todo: questionTodoOf(record) } : {}) } : null;
+            // Issue #1474: an answer that came back, which its page offers to send again as it was.
+            const returned = record && record.newer !== true ? questionReturnedOf(record) : null;
+            const value = record && record.newer !== true ? { ...(typeof record.text === "string" ? { text: record.text } : {}), ...(request ? { request } : {}), ...(questionTodoOf(record) !== null ? { todo: questionTodoOf(record) } : {}), ...(returned !== null ? { returned } : {}) } : null;
             // One begun before a person's write is handed on and never kept (`forgetQuestions`).
             if (epoch === questionsEpoch) requestTextsKept.set(id, { at: t, value });
             if (value !== null) texts[id] = value;
@@ -8962,6 +8965,13 @@ export function createFleetReader(
         const got = await withTimeout(makeQuestionStore({ redis }).read(id), FLEET_READ_TIMEOUT_MS, { error: "timeout" });
         if (!got?.ok || got.newer) return { unreachable: true };
         if (!isTodo(got.record) || got.record.state !== "open") return null;
+        // Issue #1474: a folder's task has no trigger: its own record says whether its machine makes one more run, and with which options.
+        if (got.record.kind === "local") {
+          const of = await folderTaskService.read(localItemOfRecord(got.record));
+          if (of.unreadable) return { unreachable: true };
+          const no = folderAnswerRefusal(got.record, of.task);
+          return no !== null ? { refusal: no } : { ok: true, ...answerLimitsOf({ ...of.task.options, kind: "local", flow: of.task.flow }, false, { settingsFile: paths.settingsFile, env: dollarEnvFn() ?? {} }) };
+        }
         const next = nextRunOf(got.record, paths.triggersPath ?? null, fs);
         if (next.refusal) return next.unread ? { unreachable: true } : { refusal: next.refusal.replace(/\. Nothing was queued$/, "") };
         const first = await answerFirstOf(redis, got.record, next.job, { now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS, report: true });
@@ -11827,7 +11837,7 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
         jobId: record.askedRunId,
         // Issue #1567: a run whose sandbox waits paused is not over, so it has no record yet: its item says its project, as for a question
         // whose run is on no list, and the question itself says what it asks.
-        project: asking === null ? projectOf({ kind: record.kind, repo: record.repo, target: record.target }, projects ?? []) : typeof asking.project === "string" && PROJECT_ID_RE.test(asking.project) ? asking.project : null,
+        project: record.kind === "local" ? record.repo : asking === null ? projectOf({ kind: record.kind, repo: record.repo, target: record.target }, projects ?? []) : typeof asking.project === "string" && PROJECT_ID_RE.test(asking.project) ? asking.project : null,
         parkedAt: record.askedAt,
         waitingSince: since,
         ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - since) : null,
@@ -11842,7 +11852,7 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
   for (const row of out) if (row.answered !== true) { if (row.question?.id) waits.questions.add(row.question.id); if (row.approval?.requestId) waits.approvals.add(row.approval.requestId); }
   // `parkedAt` is when the run asked, which the lookup of that run reads (`askingRunOf`); a question's age runs from when it opened.
   const gone = (record, askedAt, jobId, over, since = askedAt) => out.push({
-    target: targetFor(record.kind, record), kind: record.kind, jobId, project: projectOf({ kind: record.kind, repo: record.repo, target: record.target }, projects ?? []),
+    target: targetFor(record.kind, record), kind: record.kind, jobId, project: record.kind === "local" ? record.repo : projectOf({ kind: record.kind, repo: record.repo, target: record.target }, projects ?? []),
     parkedAt: askedAt, ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - since) : null, answered: false, unlisted: true, ...over, chainCount: null,
   });
   if (storeRead) for (const record of Array.isArray(questions.open) ? questions.open : []) if (record.mode !== "page" && !waits.questions.has(record.id)) { const since = questionOpenSince(record); gone(record, record.askedAt, record.askedRunId, { waitingSince: since, question: questionViewOf(record) }, since); }

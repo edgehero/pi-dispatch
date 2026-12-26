@@ -140,6 +140,7 @@ const RUNS = [
 	["a recovery", { data: { recoveryOf: "first", recovery: 1 } }],
 	["a run after an approval", { data: { approvalRequestId: "ap1" }, setup: { approvals: { modelSelectionContext: async () => ({ sourceRunId: "first" }) } } }],
 	["a run after an answer, in a new conversation", { data: { questionContinuation: { id: "q1", generation: 1 } }, setup: { questions: { read: async () => ({ ok: true, record: { askedRunId: "first" } }) } } }],
+	["the next run of a folder's task, after an answer", { data: { kind: "local", repo: undefined, folder: "/srv/site", trigger: undefined, folderTask: { item: "local:ops#3", n: 2 }, questionContinuation: { id: "q1", generation: 1 } }, setup: { questions: { read: async () => ({ ok: true, record: { kind: "local", askedRunId: "first" } }) } } }],
 	["a reply to a parked conversation", { data: { parkedReply: true, resume: true }, setup: { parked: { runId: "first", at: NOW - 60_000 } } }],
 ];
 /** What `loginSource` answers for a job that goes on, with everything a person can change changed. */
@@ -155,7 +156,7 @@ test("a run that goes on is on the login of the run it goes on with, whatever wa
 		assert.deepEqual([got.logins, got.pinned, got.from], [{ openai: "chatgpt-b" }, true, "first"], what);
 		assert.deepEqual((await goesOn(how, { raw: "{}" })).got, { refused: "login-pin-missing" }, `${what}: a damaged note`);
 		assert.deepEqual((await goesOn(how, { raw: JSON.stringify({ v: 2 }) })).got, { newer: true }, `${what}: a later release's`);
-		assert.equal((await goesOn(how, { pin: null })).got.why.openai, "automation", `${what}: of a release before this one, as it was`);
+		assert.equal((await goesOn(how, { pin: null })).got.why.openai, how.data.kind === "local" ? "project" : "automation", `${what}: of a release before this one, as it was`);
 		const said = await goesOn({ ...how, data: { ...how.data, loginsAsked: { openai: "chatgpt-a" } } }, { pin: null });
 		if (how.data.parkedReply) assert.equal(said.got.why.openai, "automation", what); else assert.deepEqual(said.got, { refused: "login-pin-missing" }, `${what}: a login was chosen for it, and the note is gone`);
 	}
@@ -198,6 +199,27 @@ test("an answer after its automation's list was changed goes on, on the login an
 		const got = await ran(after);
 		assert.deepEqual([got.refused, got.logins, got.from, payerOf({ payers: got.payers }, "openai")], [undefined, { openai: "chatgpt-b" }, "gh-first", "credit"], what);
 	}
+});
+
+test("a folder's task goes on with its answer on that login alone: it waits by name while it is full or signed out, and starts on it after", async () => {
+	const data = { kind: "local", repo: undefined, target: undefined, trigger: undefined, folder: "/srv/site", folderTask: { item: "local:ops#3", n: 2 }, questionContinuation: { id: "q1", generation: 1 } };
+	const record = { id: "q1", generation: 1, kind: "local", askedRunId: "first" };
+	const questionRuntime = { before: async (_job, { queueJobId } = {}) => ({ continuation: { record, jobId: queueJobId, question: { key: "which" }, commentBody: "The left one" } }), started: async () => ({ ok: true, record }), afterRun: async () => ({ question: null, opened: null, superseded: [], withdrawn: [], failed: null }) };
+	const w = await host({ projects: [{ ...inProject({ anthropic: "claude-a" }), members: ["/srv/site"] }], questions: { read: async () => ({ ok: true, record }) } });
+	await w.pin("first", { openai: "chatgpt-a", anthropic: "claude-b" }, { payers: { anthropic: "plan" } });
+	const pickup = (id) => w.pickup("anthropic", { data, id, deps: { questionRuntime, folderTasks: { stands: async () => true, collect: async () => {} } } });
+	await w.auth.logout("claude-b");
+	signedOut(await pickup("folder-1"), "claude-b");
+	await w.auth.login("claude-b");
+	w.used["claude-b"] = 100;
+	const full = await pickup("folder-2");
+	waits(full);
+	assert.equal(full.deferred.connection, "claude-b", JSON.stringify(full.deferred));
+	w.used["claude-b"] = 20;
+	w.clock.at += 6 * 3_600_000;
+	const out = await pickup("folder-3");
+	assert.deepEqual(out.logins, [["claude-b"]], JSON.stringify([out.end, out.logs]));
+	assert.deepEqual(payerOf({ payers: (await w.pinned("folder-3")).payers }, "anthropic"), "plan");
 });
 
 test("the conversation a run turns out to resume settles its logins before anything is spent", async () => {

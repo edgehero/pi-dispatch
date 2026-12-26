@@ -313,8 +313,8 @@ export const QUESTION_STATE_WORDS = Object.freeze({
 /** The same of a To do (issue #1470), by what a person reported (`done` or `cannot`), where its words differ. */
 const TODO_STATE_WORDS = Object.freeze({
   open: () => "open, for a person to do and report",
-  answered: (outcome) => `reported ${outcome === "cannot" ? "as something that cannot be done" : "done"}; the new run of its flow is queued`,
-  claimed: (outcome) => `reported ${outcome === "cannot" ? "as something that cannot be done" : "done"}, and its flow continued with the report`,
+  answered: (outcome, photo) => `reported ${outcome === "cannot" ? "as something that cannot be done" : "done"}${photo ? ", with a photo" : ""}; the new run of its flow is queued`,
+  claimed: (outcome, photo) => `reported ${outcome === "cannot" ? "as something that cannot be done" : "done"}${photo ? ", with a photo" : ""}, and its flow continued with the report`,
   expired: () => `expired: nobody reported it within ${QUESTION_EXPIRY_DAYS} days`,
 });
 
@@ -365,7 +365,7 @@ export function runQuestion(view) {
   const q = got?.question ?? null;
   if (!asked || typeof asked !== "object" || !/^[a-f0-9]{64}$/.test(asked.id ?? "")) {
     // An agent's copy of a record names no question, and its copy of a To do says where that stands and no more (`agentTodo`).
-    const stood = isTodo(q) ? (q.state === "open" ? todoOpenWords(q, view.now) : Object.hasOwn(TODO_STATE_WORDS, q.state) ? TODO_STATE_WORDS[q.state](q.answer?.outcome) : QUESTION_STATE_WORDS[q.state]) : undefined;
+    const stood = isTodo(q) ? (q.state === "open" ? todoOpenWords(q, view.now) : Object.hasOwn(TODO_STATE_WORDS, q.state) ? TODO_STATE_WORDS[q.state](q.answer?.outcome, q.answer?.photo === true) : QUESTION_STATE_WORDS[q.state]) : undefined;
     if (stood === undefined) return inLine === null ? html`` : part("p-wra-question", line.reason === "awaiting-approval" ? "Its approval" : "Its question", inLine, { end: taskButton(view, workItemOfRun(record)) });
     return part("p-wra-question", "Its question", html`<p><b>${q.cueWords}</b>: ${stood}.</p>${[todoStandsText(q, view.now), returnedHtml(q, view.now)].filter((s) => s !== null).map(note)}`);
   }
@@ -374,7 +374,7 @@ export function runQuestion(view) {
   const state = read === "expired" && q?.closed?.cause === "unclaimed" ? "unclaimed" : read === "claimed" && q?.lost === true ? "lost" : read;
   // Issue #1470: a To do is reported, so its states say that and what came of it, a closed word.
   const todo = isTodo(q);
-  const words = todo && state === "open" ? todoOpenWords(q, view.now) : todo && Object.hasOwn(TODO_STATE_WORDS, state) ? TODO_STATE_WORDS[state](q.answer?.outcome) : Object.hasOwn(QUESTION_STATE_WORDS, state) ? QUESTION_STATE_WORDS[state] : "not known";
+  const words = todo && state === "open" ? todoOpenWords(q, view.now) : todo && Object.hasOwn(TODO_STATE_WORDS, state) ? TODO_STATE_WORDS[state](q.answer?.outcome, q.answer?.photo === true) : Object.hasOwn(QUESTION_STATE_WORDS, state) ? QUESTION_STATE_WORDS[state] : "not known";
   const cue = q?.cueWords ?? null;
   const cause = q?.closed?.agent === true ? QUESTION_AGENT_CANCEL : q?.closed?.cause && Object.hasOwn(QUESTION_CAUSE_WORDS, q.closed.cause) ? QUESTION_CAUSE_WORDS[q.closed.cause] : "";
   const next = typeof q?.answer?.continuation === "string" && RUN_ID_RE.test(q.answer.continuation) ? q.answer.continuation : null;
@@ -394,7 +394,7 @@ export function runQuestion(view) {
   // operator's view only, as the question's copy is. A viewer reads the cue's words above and nothing of the choices.
   const choices = view.role === "operator" && Array.isArray(q?.choices) && q.choices.length > 0 ? html`<p class="wf-hint">The choices it offered</p><ul class="ny__list">${q.choices.map((c) => html`<li><span class="code">${c.key}</span> ${c.label}${q.answer?.choice === c.key ? html`, <b>chosen</b>` : null}</li>`)}</ul>` : null;
   // Issue #1470: what was asked and what a person reported of it, an operator's: the reference and the note are in no other place.
-  const told = view.role === "operator" && todo && q?.todoWords ? todoReportedHtml(q.todoWords, view.now) : null;
+  const told = view.role === "operator" && todo && q?.todoWords ? todoReportedHtml(q.todoWords, view.now, typeof q.id === "string" ? q : null) : null;
   // Answered and not yet claimed: Withdraw stops the new run its answer queued, as a cancel of that run does (issue #1436).
   // One whose new run's job is gone (issue #1357) is withdrawn too: nothing else ends it. Where the planner takes it, alone.
   const stop = inLine === null && state !== "open" && canAct(view) && q !== null && typeof q.id === "string" && Number.isSafeInteger(q.generation) && questionWithdrawRefusalOf(q, asked.generation ?? q.generation, q.lost === true) === null ? html`${note(state === "lost" ? (todo ? TODO_LOST_STOP : QUESTION_LOST_STOP) : todo ? TODO_REPORTED_STOP : QUESTION_ANSWERED_STOP)}${formHtml(ui.questionWithdrawForm({ questionId: q.id, generation: q.generation, ...(todo ? { label: "Withdraw the To do" } : {}) }))}` : null;

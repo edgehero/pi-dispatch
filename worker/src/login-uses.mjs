@@ -11,6 +11,7 @@ import * as nodeFs from "node:fs";
 import { makeApprovalStore } from "./approval-state.mjs";
 import { automationLabel } from "./automation-name.mjs";
 import { loginsAskedOf } from "./login-choice.mjs";
+import { makeFolderTasks } from "./folder-tasks.mjs";
 import { LOGIN_USE_KINDS } from "./login-contract.mjs";
 import { readLoginPin } from "./login-pins.mjs";
 import { jobsOn } from "./machine-names.mjs";
@@ -28,10 +29,10 @@ const within = (promise, ms) => {
  * `(login, file) => { uses, unread }` for `login` `{ provider, id }`, `file` the host's own as parsed. `queues()` every queue a job
  * can be on, or a rejection; `sourceOf(job)` the run a job goes on with (login-runs.mjs), whose logins it keeps; `machines()` the
  * other machines' `{ host, bound, next }`, null in place of one whose file could not be read; `questions()` and `approvals()` the two
- * stores of what waits for a person, over Valkey alone, so a command reads them as a worker does.
+ * stores of what waits for a person, and `folderTasks()` the tasks on a folder, over Valkey alone, so a command reads them as a worker does.
  */
 export function makeLoginUses({ redis, queues, sourceOf = async () => null, projectsFile = null, triggersFile = null, machines, fs = nodeFs, now = Date.now, callMs = 8_000,
-	questions = () => makeQuestionStore({ redis }), approvals = () => makeApprovalStore({ redis }) }) {
+	questions = () => makeQuestionStore({ redis }), approvals = () => makeApprovalStore({ redis }), folderTasks = () => makeFolderTasks({ redis }) }) {
 	async function jobNames(job, { provider, id }) {
 		if (names(loginsAskedOf(job.data), provider, id)) return true;
 		let pin = await readLoginPin(redis, job.id, { queuedAt: job.timestamp ?? null });
@@ -64,6 +65,14 @@ export function makeLoginUses({ redis, queues, sourceOf = async () => null, proj
 		runs: async ({ provider, id }) => {
 			const asked = await openQuestions(questions());
 			if (asked === null) throw new Error("questions");
+			// Issue #1474: a folder's task names its question until a run goes on with the answer. Between the two no question is open and no job in line.
+			const answered = await Promise.all((await folderTasks().rows()).map(async ({ task }) => {
+				if (task === null) throw new Error("task");
+				if (task.closed || task.question === undefined) return null;
+				const got = await questions().read(task.question.id);
+				if (!got.ok || got.newer) throw new Error("question");
+				return got.record;
+			}));
 			const store = approvals();
 			const open = await store.open(1000);
 			if (!open?.ok || open.more > 0) throw new Error("approvals");
@@ -72,7 +81,7 @@ export function makeLoginUses({ redis, queues, sourceOf = async () => null, proj
 				if (!got?.ok) throw new Error("approval");
 				return got.request;
 			}));
-			const ids = [...new Set([...asked.map(goesOnFrom), ...requests.map((request) => request?.runId)].filter((runId) => typeof runId === "string"))];
+			const ids = [...new Set([...[...asked, ...answered].map(goesOnFrom), ...requests.map((request) => request?.runId)].filter((runId) => typeof runId === "string"))];
 			const said = await Promise.all(ids.map(async (runId) => {
 				const pin = await readLoginPin(redis, runId);
 				if (pin?.newer || pin?.invalid) throw new Error("pin");

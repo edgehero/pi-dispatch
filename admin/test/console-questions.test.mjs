@@ -6,6 +6,7 @@ import { homeYou } from "../src/console/panels/home.mjs";
 import { QUESTION_STATE_WORDS, runQuestion } from "../src/console/panels/run.mjs";
 import { collect, TIMELINE_WORDS } from "../src/console/timeline.mjs";
 import { DOLLAR_RECORDS_TTL_MS, OPEN_RESIDENT_QUESTIONS_MAX, QUESTION_READ_AFTER_WRITE_MS, createFleetReader, questionViewOf, readOpenQuestions, readParkedRuns } from "../src/read-model.mjs";
+import { QUESTION_RECORD_VERSION } from "@edgehero/pi-dispatch/question-record";
 import { RESIDENT_PAGE_QUESTIONS_MAX } from "../../worker/src/resident-page.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
 import { needsList } from "../src/console/panels/needs.mjs";
@@ -341,7 +342,7 @@ test("issue #1165: the fleet reader hands a choice question's keys to every view
 test("issue #1165: an older console's read of a version 2 record skips it as newer, never failing the whole read", async () => {
   // A console of this release reads it; a record of a version above what it reads is skipped, and the rest still read.
   const other = "1".repeat(64);
-  const redis = { async get() { return null; }, async zrevrange(k) { return k.endsWith("open:resident") ? [] : [QID, other]; }, async zcard(k) { return k.endsWith("open:resident") ? 0 : 2; }, async mget(...names) { return names.map((key) => (key.endsWith(QID) ? choiceRaw({ id: QID }) : JSON.stringify({ version: 5, id: other }))); } };
+  const redis = { async get() { return null; }, async zrevrange(k) { return k.endsWith("open:resident") ? [] : [QID, other]; }, async zcard(k) { return k.endsWith("open:resident") ? 0 : 2; }, async mget(...names) { return names.map((key) => (key.endsWith(QID) ? choiceRaw({ id: QID }) : JSON.stringify({ version: QUESTION_RECORD_VERSION + 1, id: other }))); } };
   const got = await readOpenQuestions({ redis });
   assert.equal(got.unreachable, null);
   assert.deepEqual(got.open.map((q) => [q.id, q.choiceKeys]), [[QID, ["fix", "review"]]]);

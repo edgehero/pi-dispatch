@@ -50,7 +50,7 @@ const ID_RE = /^[0-9a-f]{16}-[1-9][0-9]{0,8}(?:-[1-5])?$/;
  * alone is its question. A list holds one bound for all of them.
  */
 export const PROJECT_SETTLED_SOURCES = Object.freeze({ answer: ID_RE, goal: /^goal-[A-Za-z0-9._-]{1,80}$/ });
-const ITEM_RE = /^(?:github|gitlab|forgejo|azure):\S{1,280}$/;
+const ITEM_RE = /^(?:github|gitlab|forgejo|azure|local):\S{1,280}$/;
 const FLOW_RE = /^[A-Za-z0-9._-]{1,64}$/;
 /** A run's id, as a standing answer's `adopted.from` holds one (`knowledge.mjs`). */
 const RUN_RE = /^[A-Za-z0-9._:-]{1,200}$/;

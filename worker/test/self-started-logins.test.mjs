@@ -165,7 +165,7 @@ test("a question about main holds no login: the run it names only tested main", 
 	await w.pin("main-works-1", on(B).logins);
 	const uses = async (asker) => {
 		const record = { askedRunId: "main-works-1", asker: { flow: "mend", askedRunId: "main-works-1", ...asker } };
-		const usesOf = makeLoginUses({ redis: w.redis, queues: async () => [], machines: async () => [], questions: () => ({ openIds: async () => ({ ok: true, ids: ["q"], total: 1 }), readMany: async () => ({ ok: true, records: new Map([["q", record]]) }) }), approvals: () => ({ open: async () => ({ ok: true, requestIds: [], more: 0 }) }) });
+		const usesOf = makeLoginUses({ redis: w.redis, queues: async () => [], machines: async () => [], questions: () => ({ openIds: async () => ({ ok: true, ids: ["q"], total: 1 }), readMany: async () => ({ ok: true, records: new Map([["q", record]]) }) }), approvals: () => ({ open: async () => ({ ok: true, requestIds: [], more: 0 }) }), folderTasks: () => ({ rows: async () => [] }) });
 		return usesOf({ provider: "openai", id: B }, { bindings: {} });
 	};
 	assert.deepEqual(await uses({ main: "works", mainSince: NOW }), { uses: [], unread: [] });

@@ -286,13 +286,13 @@ function agentFollowUpSettings(f) {
 /**
  * Issue #1470: of a question's view an agent is handed nothing, but of a To do where it stands: its state, how many steps it has
  * and how many are ticked, the day it is needed by, the day a person holds it until, what came of it once one reported it (`done`
- * or `cannot`), and why the run of a report did not start. Without the hold an agent counted a held one as waiting for a person,
+ * or `cannot`) and whether a photo came with it (issue #1475), and why the run of a report did not start. Without the hold an agent counted a held one as waiting for a person,
  * where every other reader counts it in line. Rebuilt from closed words, counts and days: never who, and never what they wrote.
  */
 function agentTodo(view) {
   const t = view.todo ?? {};
   const hold = TODO_HOLD_KINDS.includes(t.hold?.kind) && count(t.hold.until) !== null ? { kind: t.hold.kind, until: t.hold.until, at: count(t.hold.at) } : null;
-  return { state: word(QUESTION_STATE_WORDS, view.state), options: "todo", cue: "action", cueWords: questionCueWords("action"), todo: { steps: count(t.steps) ?? 0, ticked: count(t.ticked) ?? 0, neededBy: /^\d{4}-\d{2}-\d{2}$/.test(t.neededBy ?? "") ? t.neededBy : null, hold }, ...(TODO_OUTCOMES.includes(view.answer?.outcome) ? { answer: { outcome: view.answer.outcome, at: count(view.answer.at) } } : {}), ...(count(view.returned?.at) !== null ? { returned: { at: view.returned.at, reason: agentReasonToken(view.returned.reason) } } : {}) };
+  return { state: word(QUESTION_STATE_WORDS, view.state), options: "todo", cue: "action", cueWords: questionCueWords("action"), todo: { steps: count(t.steps) ?? 0, ticked: count(t.ticked) ?? 0, neededBy: /^\d{4}-\d{2}-\d{2}$/.test(t.neededBy ?? "") ? t.neededBy : null, hold }, ...(TODO_OUTCOMES.includes(view.answer?.outcome) ? { answer: { outcome: view.answer.outcome, at: count(view.answer.at), ...(view.answer.photo === true ? { photo: true } : {}) } } : {}), ...(count(view.returned?.at) !== null ? { returned: { at: view.returned.at, reason: agentReasonToken(view.returned.reason) } } : {}) };
 }
 
 /**

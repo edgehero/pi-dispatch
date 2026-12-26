@@ -204,7 +204,7 @@ test("nothing is written over a file that changed, that is another writer's now,
 const AT = 1_800_000_000_000;
 const LOGIN = { provider: "openai", id: "gpt-b" };
 /** The readers of what names a login, over real files and one queue. */
-async function usesWorld({ projects = null, triggers = null, waiting = [], active = [], machines = [], pins = {}, asked = [], approvals = [], over = {} } = {}) {
+async function usesWorld({ projects = null, triggers = null, waiting = [], active = [], machines = [], pins = {}, asked = [], approvals = [], tasks = [], over = {} } = {}) {
 	const dir = tempDir("login-uses-");
 	const write = (name, value) => { if (value === null) return null; const path = join(dir, name); fs.writeFileSync(path, typeof value === "string" ? value : JSON.stringify(value)); return path; };
 	const kept = new Map();
@@ -214,6 +214,7 @@ async function usesWorld({ projects = null, triggers = null, waiting = [], activ
 	const queue = { getJobs: async (states) => (states.includes("active") ? active : states.includes("delayed") ? [] : waiting).map(job) };
 	const read = makeLoginUses({ redis, queues: async () => [queue], projectsFile: write("projects.json", projects), triggersFile: write("triggers.json", triggers), machines: async () => machines, now: () => AT, callMs: 200,
 		questions: () => ({ openIds: async () => ({ ok: true, ids: asked.map((_, i) => String(i)), total: asked.length }), readMany: async () => ({ ok: true, records: new Map(asked.map((askedRunId, i) => [String(i), { askedRunId }])) }) }),
+		folderTasks: () => ({ rows: async () => tasks }),
 		approvals: () => ({ open: async () => ({ ok: true, requestIds: approvals, more: 0 }), read: async (id) => ({ ok: true, request: { runId: id } }) }), ...over });
 	return Object.assign(async (login = LOGIN, file = { bindings: {} }) => { const { uses, unread } = await read(login, file); return [...uses.map(({ kind, name }) => `${kind} ${name}`), ...unread.map((word) => `? ${word}`)]; }, { kept });
 }
@@ -259,6 +260,7 @@ test("a run that sleeps on an answer or an approval is use, on no queue as it is
 		["more approvals than one read takes", { approvals: () => ({ open: async () => ({ ok: true, requestIds: [], more: 1 }) }) }],
 		["one approval was not read", { approvals: () => ({ open: async () => ({ ok: true, requestIds: ["r"], more: 0 }), read: async () => ({ refused: "state-invalid" }) }) }],
 	]) assert.deepEqual(await (await usesWorld({ over }))(), ["? runs"], what);
+	assert.deepEqual(await (await usesWorld({ tasks: [{ item: "local:ops#1", task: null }] }))(), ["? runs"], "a folder's task of a later release may wait on an answer");
 	const damaged = await usesWorld({ asked: ["gh-asked"] });
 	damaged.kept.set(loginPinKey("gh-asked"), "{");
 	assert.deepEqual(await damaged(), ["? runs"]);
@@ -287,7 +289,7 @@ test("the wiring reads this machine's real files, and a machine list that is not
 	const w = world({ version: 1, connections: [gpt("gpt-a"), gpt("gpt-b")], bindings: { openai: "gpt-a" } });
 	const row = (name, caps = "") => ({ name, caps, staleMs: 0 });
 	const make = (fleet) => wireLoginOperations({
-		config: { workerName: "h", authConnectionsFile: w.path, globalPiDir: null, projectsFile: null, triggersFile: null }, redis: { get: async () => null, eval: async () => null, zrevrange: async () => [], zcard: async () => 0 }, queues: async () => [], sourceOf: async () => null, lock: () => null, changed: async () => {},
+		config: { workerName: "h", authConnectionsFile: w.path, globalPiDir: null, projectsFile: null, triggersFile: null }, redis: { get: async () => null, eval: async () => null, hgetall: async () => ({}), time: async () => ["0", "0"], zrevrange: async () => [], zcard: async () => 0 }, queues: async () => [], sourceOf: async () => null, lock: () => null, changed: async () => {},
 		auth: { status: async ({ only }) => [{ id: only, state: "disconnected" }] }, fleet: async () => fleet,
 	});
 	assert.equal((await make({ hosts: [row("h")] }).plan("auth-remove", { connection: "gpt-b" })).state, "planned");
@@ -337,7 +339,7 @@ test("the command line: its words, no change without a yes, and the same file af
 		const say = (text) => { out += text; };
 		const code = await runLoginEdit(line.split(" "), {
 			write: say, writeErr: say, configFn: () => ({ authConnectionsFile: w.path, authStoreDir: join(w.dir, "store"), settingsFile: join(w.dir, "s.json"), workerName: "h", projectsFile: null, triggersFile: null, valkeyUrl: "redis://127.0.0.1:1" }),
-			redisFn: () => ({ smembers: async () => [], eval: async () => null, zrevrange: async () => [], zcard: async () => 0, disconnect() {} }), input: { isTTY: answer !== null }, createPrompt: () => ({ question: async () => answer, close() {} }),
+			redisFn: () => ({ smembers: async () => [], eval: async () => null, hgetall: async () => ({}), time: async () => ["0", "0"], zrevrange: async () => [], zcard: async () => 0, disconnect() {} }), input: { isTTY: answer !== null }, createPrompt: () => ({ question: async () => answer, close() {} }),
 		});
 		return [code, out];
 	};

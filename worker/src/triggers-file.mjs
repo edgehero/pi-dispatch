@@ -49,7 +49,7 @@ import { triggerSizeOf } from "./trigger-size.mjs";
 
 import nodeFs from "node:fs";
 import { basename, dirname } from "node:path";
-import { OWN_START_TYPES, declaredRunLocks, lockPauseRules, selectedLocks, asWritten, entriesAsWritten, isOff, isRequiresList, parseTriggers, parseTriggersDocument, triggerAt, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
+import { OWN_START_TYPES, PAUSE_HOURS_MAX, declaredRunLocks, lockPauseRules, selectedLocks, asWritten, entriesAsWritten, isOff, isRequiresList, parseTriggers, parseTriggersDocument, triggerAt, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
 import { automationMark, cronJobId, isCronTriggerOf, isForgeTriggerOf, queuedByRows } from "./trigger-identity.mjs";
 import { scheduledForMillis } from "./bullmq-internals.mjs";
 import { causeOf } from "./work-record.mjs";
@@ -1499,10 +1499,13 @@ export function makeFindLocks({ triggersPath, fs = nodeFs, log = () => {} } = {}
  * job that is no trigger's run or a copy of one (`LOCK_EXEMPT_FIELDS`), a trigger the file no longer holds as it was, and a file that
  * cannot be read: a pause is an offer, and no host makes one on a guess. A lock the job carries and its trigger no longer names is in
  * no rule here, and counts as a shared one (question-pause.mjs `lockKept`). Never throws.
+ *
+ * A folder's task (issue #1474) has no trigger: a person set how long it waits, and its job says it (`pauseHours`).
  */
 export function makeFindQuestionPause({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
 	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "question_pause_last_good" });
 	return function findQuestionPause(job) {
+		if (folderTaskOfJob(job) !== null) return Number.isSafeInteger(job.pauseHours) && job.pauseHours >= 1 && job.pauseHours <= PAUSE_HOURS_MAX ? { hours: job.pauseHours, locks: [] } : null;
 		if (job?.awaitInput !== true || LOCK_EXEMPT_FIELDS.some((key) => job?.[key] !== undefined) || triggerIdentityOf(job) !== "forge") return null;
 		const doc = read();
 		const run = doc.unreadable === undefined ? rawEntryOfJob(doc.entries, job)?.run : undefined;

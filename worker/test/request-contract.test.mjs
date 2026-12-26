@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as runner from "../../image/runner/src/request-contract.mjs";
 import * as worker from "../src/request-contract.mjs";
-import { forgeRefKind, pickRequestFields, questionSetText, requestCounts, requestDetailsOf, requestFieldProblems, requestForge, requestWireProblems } from "../src/request-contract.mjs";
+import { forgeRefKind, pickRequestFields, questionSetText, REQUEST_FORGE_KINDS, requestCounts, requestDetailsOf, requestFieldProblems, requestForge, requestWireProblems } from "../src/request-contract.mjs";
 import { normalizeAsk, parseQuestionFile, QUESTION_TEXT_MAX, questionFileText } from "../src/question-contract.mjs";
 
 /**
@@ -282,7 +282,7 @@ test("issue #1470: a To do's object: every broken bound at once, and only beside
 		"todo.report.reference is longer than 40 characters.", "todo.report.date is true, or what it is called.", "todo.report.note is true.", "todo.for is longer than 60 characters.",
 		"todo.effects.done is longer than 140 characters.", "todo.effects.cannot is empty.", "priority is one of blocking, high, normal, low.",
 	]);
-	for (const [bad, sentence] of [[{ steps: "x" }, "todo.steps is a list."], [{ steps: [""] }, "todo.steps[0] is empty."], [{ steps: ["x".repeat(201)] }, "todo.steps[0] is longer than 200 characters."], [{ neededBy: { date: "2026-12-20" } }, "todo.neededBy.why is missing."], [{ card: "4111" }, "todo is { steps, neededBy, outsideCost, report, for, effects }."], [{ outsideCost: { amount: 12, currency: "EUR" } }, "todo.outsideCost.amount is digits with at most two decimals after a dot, such as 38 or 12.50."], [{ report: ["note"] }, "todo.report is { reference, date, note }."], [{ report: { photo: true } }, "todo.report is { reference, date, note }."], [{ effects: { ordered: "x" } }, "todo.effects is { done, cannot }."], [{ outsideCost: { amount: "1", currency: "EUR", basis: "paid" } }, "todo.outsideCost.basis is estimate."]]) assert.deepEqual(requestFieldProblems({ todo: bad }, ctx), [sentence], JSON.stringify(bad));
+	for (const [bad, sentence] of [[{ steps: "x" }, "todo.steps is a list."], [{ steps: [""] }, "todo.steps[0] is empty."], [{ steps: ["x".repeat(201)] }, "todo.steps[0] is longer than 200 characters."], [{ neededBy: { date: "2026-12-20" } }, "todo.neededBy.why is missing."], [{ card: "4111" }, "todo is { steps, neededBy, outsideCost, report, for, effects }."], [{ outsideCost: { amount: 12, currency: "EUR" } }, "todo.outsideCost.amount is digits with at most two decimals after a dot, such as 38 or 12.50."], [{ report: ["note"] }, "todo.report is { reference, date, photo, note }."], [{ report: { video: true } }, "todo.report is { reference, date, photo, note }."], [{ report: { photo: "p".repeat(41) } }, "todo.report.photo is longer than 40 characters."], [{ effects: { ordered: "x" } }, "todo.effects is { done, cannot }."], [{ outsideCost: { amount: "1", currency: "EUR", basis: "paid" } }, "todo.outsideCost.basis is estimate."]]) assert.deepEqual(requestFieldProblems({ todo: bad }, ctx), [sentence], JSON.stringify(bad));
 	for (const options of ["free-text", "approve-decline"]) assert.deepEqual(requestFieldProblems({ todo }, { ...ctx, options }), ["todo comes with options todo, and only with it."], options);
 	assert.deepEqual(requestFieldProblems({ todo }, { kind: "approval", forge: GITHUB }), ["todo comes with options todo, and only with it."]);
 	assert.deepEqual(requestFieldProblems({ choices: [{ key: "a", label: "A" }, { key: "b", label: "B" }], recommendation: { choice: "a", sure: "sure", why: "x" } }, ctx), ["choices comes with options choice, and only with it.", "recommendation.choice names no choice: a To do has none."]);
@@ -297,6 +297,24 @@ test("issue #1470: a To do's object: every broken bound at once, and only beside
 	assert.deepEqual(requestWireProblems({ todo: { report: { date: false } } }, ctx), ["todo.report.date is true, or what it is called."]);
 	assert.deepEqual(requestWireProblems({ todo: {} }, ctx), ["request.todo is empty."]);
 	assert.deepEqual(requestWireProblems({ todo }, { kind: "approval", forge: GITHUB }), ["request is { priority, blocks, choices, recommendation, details, links }."]);
+	// Issue #1475: a photo is asked for by true or by what it is called, and only where the reader takes one.
+	for (const photo of [true, "the label on the old battery"]) {
+		assert.deepEqual(requestFieldProblems({ todo: { report: { photo } } }, ctx), []);
+		assert.deepEqual(requestWireProblems(pickRequestFields({ todo: { report: { photo } } }, { kind: "question" }), ctx), []);
+		assert.deepEqual(requestFieldProblems({ todo: { report: { photo } } }, { ...ctx, photo: false }), ["todo.report is { reference, date, note }."], "as an earlier release says it");
+	}
+});
+
+test("issue #1474: a folder's project stands in place of a forge: a ref names one of its own tasks, and a link needs https", () => {
+	const local = { kind: "local", base: null, repo: "ops" };
+	assert.deepEqual(requestForge(local), local);
+	for (const bad of [{ ...local, base: "https://github.com" }, { ...local, repo: "acme/web" }, { ...local, repo: "Ops" }, { ...local, extra: 1 }, { kind: "local", repo: "ops" }]) assert.equal(requestForge(bad), null, JSON.stringify(bad));
+	assert.equal(REQUEST_FORGE_KINDS.includes("local"), false, "it is no forge");
+	assert.equal(forgeRefKind("ops-12", local), "task");
+	for (const ref of ["#12", "ops-0", "ops-", "ops-1x", "other-12", "acme/web#1", "https://github.com/acme/web/issues/1", "ops-12345678901"]) assert.equal(forgeRefKind(ref, local), null, ref);
+	const ctx = { kind: "question", options: "free-text", forge: local };
+	assert.deepEqual(requestFieldProblems({ blocks: [{ ref: "ops-12", why: "it waits" }], links: [{ label: "Shop", url: "https://batteries.example/b12" }] }, ctx), []);
+	assert.deepEqual(requestFieldProblems({ blocks: [{ ref: "#12", why: "it waits" }], links: [{ label: "Shop", url: "http://batteries.example" }] }, ctx), ["blocks[0].ref is no task of this project, such as ops-12.", "links[0] is not https."]);
 });
 
 // Issue #1566: a set, several questions asked in one call and answered together.

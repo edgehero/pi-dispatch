@@ -623,6 +623,12 @@ export const MCP_SIGN_IN_CAPABILITY = "mcpSignIn";
  * question on an image without it ends its run as it always did, and the page says why.
  */
 export const QUESTION_PAUSE_CAPABILITY = "questionPause";
+/**
+ * The capability an image declares when its runner takes a project's folder task in place of a forge in PI_REQUEST_FIELDS (issue #1474), and tells the
+ * agent of its page and its next copy. NOT a gate: on an image without it the task is not offered the tool, and pi writes down what it needs to
+ * know, as it did before.
+ */
+export const FOLDER_QUESTIONS_CAPABILITY = "folderQuestions";
 /** The runner accepts renewable subscription leases with a one-minute expiry floor (#895). */
 export const SUBSCRIPTION_LEASE_CAPABILITY = "subscriptionLease";
 

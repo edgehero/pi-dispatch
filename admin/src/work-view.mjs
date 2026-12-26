@@ -355,6 +355,7 @@ export function agentWork(got) {
 /** Where a task pi-dispatch keeps itself stands (issue #1358), in a sentence that names nothing of the person's, of pi's or of the folder. */
 export const STANDS_WORDS = Object.freeze({
   asked: "It waits for the machine that has its folder.", queued: "Its run is in line or at work.", change: "What its run changed waits for a person to apply it to the folder or to drop it.",
+  question: "Its run asked something, and a person answers it or withdraws it before anything goes on.",
   unchanged: "Its run ended and changed nothing. A person says what to do next.", stopped: "Its run did not start or did not finish. A person says what to do next.", closed: "It is done: a person applied its change or dropped it.",
 });
 /** What is said of one whose files a person had put back after its Apply. */

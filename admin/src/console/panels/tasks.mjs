@@ -372,7 +372,7 @@ const reportedOf = (card, view) => (Array.isArray(view.data?.snapshot?.parked) ?
 function heldTail(card, view, { hold, question }) {
   const ordered = hold.kind === "ordered";
   const act = !canAct(view) || question === null || !/^[a-f0-9]{64}$/.test(question.id ?? "") ? null : ordered ? html`${ui.btn({ href: todoHref(view, card.item, question, "done"), kind: ["sm"], icon: "done", label: TODO_WORDS.early })}<span class="tk__note">opens Done</span>` : todoReleaseForm(question, null);
-  return html`<p class="ny__s">${TODO_WORDS.followUps}</p>${act === null ? null : html`<div class="tk__acts">${act}</div>`}`;
+  return html`${card.item?.startsWith("local:") ? null : html`<p class="ny__s">${TODO_WORDS.followUps}</p>`}${act === null ? null : html`<div class="tk__acts">${act}</div>`}`;
 }
 
 /**

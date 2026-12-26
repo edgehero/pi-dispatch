@@ -231,9 +231,9 @@ function questionBlockOk(b, { forgeHosts = {}, stored = false, version = 1 } = {
 			}
 		};
 		const linkOk = (e) => keysOk(e, ["label", "url"]) && lineOk(e.label, REQUEST_LINK_LABEL_MAX) && urlOk(e.url);
-		return shaped(blocks, REQUEST_BLOCKS_MAX, blockOk) && shaped(links, REQUEST_LINKS_MAX, linkOk) && (Object.keys(rest).length === 0 || requestWireProblems(rest, { kind: "question", options: b.options, choices: choices ?? [], forge: null, images: false }).length === 0);
+		return shaped(blocks, REQUEST_BLOCKS_MAX, blockOk) && shaped(links, REQUEST_LINKS_MAX, linkOk) && (Object.keys(rest).length === 0 || requestWireProblems(rest, { kind: "question", options: b.options, choices: choices ?? [], forge: null, images: false, photo: false }).length === 0);
 	}
-	return requestWireProblems(b.request, { kind: "question", options: b.options, choices: choices ?? [], forge: residentRequestForge(b.item, forgeHosts), images: false }).length === 0;
+	return requestWireProblems(b.request, { kind: "question", options: b.options, choices: choices ?? [], forge: residentRequestForge(b.item, forgeHosts), images: false, photo: false }).length === 0;
 }
 
 /** Why `b` is not a block this release takes on a page of `version`: `page-question-unsupported`, `page-invalid`, or null. */

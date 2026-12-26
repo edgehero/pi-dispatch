@@ -306,7 +306,7 @@ import { makeNewTasks } from "./new-task.mjs";
 import { makeLabelJob, makeNewTaskTaker, makeTaskStartCheck } from "./new-task-taker.mjs";
 import { makeOwnPlacement, makeOwnQueuePaused, taskQueueOf } from "./job-placement.mjs";
 import { makeFolderTasks } from "./folder-tasks.mjs";
-import { makeFolderTaskRuntime } from "./folder-task-runtime.mjs";
+import { makeFolderQuestionPolicy, makeFolderTaskRuntime } from "./folder-task-runtime.mjs";
 import { makeFolderTaskTaker } from "./folder-task-taker.mjs";
 import { makeFolderApply, serveFolderChanges } from "./folder-apply-operation.mjs";
 import { makeDraftFolder, makeFolderLook, makeRefusesFolder } from "./folder-look.mjs";
@@ -362,7 +362,7 @@ import { finishModelAttempt, keepModelAttempt, modelAttemptIdOf } from "./model-
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
 import { finishModelSelection, identityForModelSelection, keepModelSelection } from "./model-selection-state.mjs";
 import { finishLoginPin, keepLoginPin } from "./login-pins.mjs";
-import { makeKeptLogins, makeLoginDeps, makeSourceOf } from "./login-runs.mjs";
+import { makeFolderLoginHere, makeKeptLogins, makeLoginDeps, makeSourceOf } from "./login-runs.mjs";
 import { wireLoginOperations } from "./login-wiring.mjs";
 
 
@@ -4283,6 +4283,8 @@ export async function startWorker(
 			return { state: await jobStateNow(queueNamed(queue), job), finishedAt: job.finishedOn ?? null, outcome: result.outcome, reason: result.reason };
 		},
 		settleApply: folderApply.settle, resumeApply: folderApply.resume,
+		questions: () => ({ read: (id) => questionStore.read(id), giveBack: (...args) => questionRuntime.giveBack(...args) }),
+		loginHere: (...args) => folderLoginHere(...args),
 		drafts: makeTaskDrafts({ redis }), enqueueDraft: (queue, id) => enqueueTaskDraftJob(queueNamed(queue), { id }),
 	}).start());
 	extraClosers.push(keepServingFn({ start: () => serveFolderChanges({ redis, host: config.workerName ?? "worker", show: folderApply.show, showKept: folderApply.showKept, look: makeFolderLook({ projects: () => projects.current, roots: config.dispatchRunRoots, perHour: config.dispatchRunPerHour, scratchRoot: folderChangesDir }) }), log, unavailable: "folder_changes_unavailable", recovered: "folder_changes_recovered" }));
@@ -4478,15 +4480,23 @@ export async function startWorker(
 	// once per QUESTION_CHECK_INTERVAL_MS across the fleet (`claimChecks`), so a fleet with N open questions mints at most
 	// N tokens per interval for them, and none while there are none.
 	const questionStore = makeQuestionStore({ redis, now });
+	// Issue #1605: which login a job runs on, whether this machine keeps it, and the note that holds its later attempts to it.
+	// Wired on a host with no connections file too, where a job somebody chose a login for must not run on a key instead.
+	const loginDeps = makeLoginDeps({ redis, host: config.workerName ?? null, auth: subscriptions?.auth, runtime: subscriptions?.runtime ?? null, reserveGranted, creditMarked, triggersPath: onceTriggersFile, projects: () => projects.current, approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo, readFleet: () => readLiveHosts(redis, { now, prune: false }), now: () => Number(now()), log });
+	const readModelRoles = makeReadModelRoles({ triggersPath: onceTriggersFile, log });
+	const folderLoginHere = makeFolderLoginHere({ ...loginDeps, getSettings, allowedModels: config.allowedModels, readModelRoles, projects: () => projects.current });
 	// Issue #1166: a resident's question is judged by the residents block this worker reads, through the supervisor's own
 	// reader once it exists below (null before, which the check answers as unavailable).
 	let residentBlockForQuestions = () => null;
-	const checkQuestionPolicy = makeCheckQuestionPolicy({ triggersPath: onceTriggersFile, parseTriggers });
+	const checkTriggerPolicy = makeCheckQuestionPolicy({ triggersPath: onceTriggersFile, parseTriggers });
+	// Issue #1474: a folder's task asks under no trigger, so its question stands while the task does.
+	const checkFolderPolicy = makeFolderQuestionPolicy({ tasks: folderTaskStore });
+	const checkQuestionPolicy = (record) => (record?.kind === "local" ? checkFolderPolicy(record) : checkTriggerPolicy(record));
 	const enqueueContinuation = makeEnqueueContinuation({ queueNamed, now });
 	// Issue #1241: what the run that goes on by a council's answer is made of, under its trigger as the file has it at this moment, as a person's
 	// answer is. A file that cannot be read now throws, so the council's next look asks again; a trigger that changed is its own pickup's to say.
 	const councilContinuation = (record) => {
-		const policy = checkQuestionPolicy(record);
+		const policy = checkTriggerPolicy(record);
 		if (policy.ok !== true && policy.refused !== "question-policy-changed") throw new Error("the triggers file could not be read");
 		return continuationFields(record, policy.ok ? { entry: policy.entry, index: policy.index } : null);
 	};
@@ -4496,6 +4506,8 @@ export async function startWorker(
 	const questionRuntime = makeQuestionRuntime({
 		store: questionStore,
 		checkPolicy: checkQuestionPolicy,
+		onAsked: (asked) => folderTasks.asked(asked),
+		onRead: (read) => folderTasks.read(read),
 		checkResidentPolicy: makeCheckResidentQuestionPolicy({ entries: () => residentBlockForQuestions(), workerName: config.workerName }),
 		now,
 		host: durableHost,
@@ -4971,7 +4983,7 @@ export async function startWorker(
 		approvals: approvalStore,
 		questions: questionStore,
 		approvalPolicy: approvalPolicyOf(checkApprovalPolicy),
-		questionPolicy: checkQuestionPolicy,
+		questionPolicy: checkTriggerPolicy,
 		councilOff: makeCheckCouncilOff({ triggersPath: onceTriggersFile }),
 		taskEnds: async (source) => {
 			const got = await workStore.read(workItemOf(source.kind, source.repo, source.target));
@@ -5263,7 +5275,7 @@ export async function startWorker(
 		name: config.workerName,
 		concurrency: bootConcurrency,
 		getSettings,
-		readModelRoles: makeReadModelRoles({ triggersPath: onceTriggersFile, log }),
+		readModelRoles,
 		redis,
 		recordRun,
 		settledRecord,
@@ -5437,9 +5449,7 @@ export async function startWorker(
 			// Issue #503: `modelEndpoints` is the pickup's snapshot, the same one runContainer hands buildContainerEnv.
 			subscriptionRuntime: subscriptions?.runtime ?? null,
 			planCredits: subscriptions?.credits ?? null, // issue #1606: what an attempt takes of the credit that comes with a plan
-			// Issue #1605: which login a job runs on, whether this machine keeps it, and the note that holds its later attempts to it.
-			// Wired on a host with no connections file too, where a job somebody chose a login for must not run on a key instead.
-			...makeLoginDeps({ redis, host: config.workerName ?? null, auth: subscriptions?.auth, runtime: subscriptions?.runtime ?? null, reserveGranted, creditMarked, triggersPath: onceTriggersFile, projects: () => projects.current, approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo, readFleet: () => readLiveHosts(redis, { now, prune: false }), now: () => Number(now()), log }),
+			...loginDeps,
 			// Issue #1397: both from one reader of the bindings (`boundSubscriptionProviders`): whether any of the job's routes
 			// is bound, and which, for the image capability a route's token mode needs (a Google AI Ultra plan's).
 			subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, subscriptions.auth.check)).length > 0 : false),
@@ -6269,7 +6279,7 @@ export async function startWorker(
 		// gone), and the failure comment and on_failure are SUPPRESSED, because the run is continuing. Anything short of an
 		// enqueued recovery (no pointer, the cap, an enqueue that failed) answers false, and the caller runs today's path:
 		// the comment and the page, loudly, never a run that silently stops.
-		const endLostPause = makeEndLostPause({ store: pauseStore, questions: questionStore, runtime: questionRuntime, recordRun, now, log });
+		const endLostPause = makeEndLostPause({ store: pauseStore, questions: questionStore, runtime: questionRuntime, recordRun, lost: (job) => folderTasks.lost(job), now, log });
 		const recoverStall = async (job) => {
 			if (!isRecoveryArmed(job?.data)) return false;
 			const runId = runIdOf(job);

@@ -15,6 +15,10 @@
  * and one Apply one change of the folder, across two tabs, two consoles and a host that comes back: the second finds the task
  * moved on. Putting back what an Apply wrote over goes the same way, on a task that is done. The clock is Valkey's.
  *
+ * A QUESTION PI ASKS (issue #1474) is a question record like any other (question-record.mjs); the task names it (`question`) and holds no
+ * word of it. While the task waits on one, nothing else is done with it but its Drop. The answer makes the next run, which names the
+ * question too (`run.question`), so either record says what the other does not know yet (folder-task-taker.mjs).
+ *
  * IT HOLDS PRIVATE TEXT: the person's words, the folder's path, what pi said of its work and the names of the files it changed.
  * An operator's page reads it whole. A viewer, an agent, a log line and `/api/state` get `folderTaskFacts`: closed words, numbers
  * and times.
@@ -49,6 +53,8 @@ export const FOLDER_FILES_LISTED = 100;
 export const FOLDER_BLOCKED_LISTED = 20;
 /** A person's words for another run. */
 export const FOLDER_NOTE_BYTES = 4096;
+/** The longest the sandbox of a run that asked waits for its answer, in whole hours; `run.pauseHours`' own range (triggers.mjs, whose module brings the whole trigger file with it). */
+export const FOLDER_PAUSE_HOURS_MAX = 24;
 
 /** A run of the task: `asked` until a machine that has the folder takes it, `queued` while its job waits or runs, `ended` after. */
 export const FOLDER_RUN_STATES = Object.freeze(["asked", "queued", "ended"]);
@@ -61,9 +67,10 @@ export const FOLDER_RUN_STATES = Object.freeze(["asked", "queued", "ended"]);
  *   no-skill      the folder's last commit has no such skill
  *   not-allowed   the skill does not let itself be started from here (`ai-trigger: allow`)
  *   settings      the run does not read: an option its host refuses
+ *   login         no machine that has the folder keeps the login the run is held to (issue #1605)
  *   gone          its job was taken out of the line, or never came in it
  */
-export const FOLDER_TASK_WHY = Object.freeze(["no-host", "run-roots", "allowance", "no-repo", "no-skill", "not-allowed", "settings", "gone"]);
+export const FOLDER_TASK_WHY = Object.freeze(["no-host", "run-roots", "allowance", "no-repo", "no-skill", "not-allowed", "settings", "login", "gone"]);
 /** The change of a run: `waiting` for a person, `asked` once one said Apply, `applying` while its host writes it, then `applied` or `dropped`. */
 export const FOLDER_CHANGE_STATES = Object.freeze(["waiting", "asked", "applying", "applied", "dropped"]);
 /** How long the host that has the folder is waited for once a person said Apply. After it nothing is written any more. */
@@ -99,6 +106,10 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 const iso = (ms) => new Date(ms).toISOString();
 const timeOf = (v) => typeof v === "string" && Number.isFinite(Date.parse(v));
 const count = (v) => Number.isSafeInteger(v) && v >= 0;
+const hoursOk = (v) => Number.isSafeInteger(v) && v >= 1 && v <= FOLDER_PAUSE_HOURS_MAX;
+/** A question a task or its run names, `{ id, generation }`, rebuilt, or null (issue #1474). On a task also `left`, the run whose change the one that asked left out (`changeSetAside`). */
+const questionRefOf = (q) => (isObject(q) && DIGEST_RE.test(q.id ?? "") && Number.isSafeInteger(q.generation) && q.generation >= 1 ? { id: q.id, generation: q.generation, ...(Number.isSafeInteger(q.left) && q.left >= 1 && { left: q.left }) } : null);
+const sameQuestion = (a, b) => a !== undefined && b !== undefined && a.id === b.id && a.generation === b.generation;
 const bytes = (text) => Buffer.byteLength(text, "utf8");
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -115,15 +126,25 @@ export const folderMember = (member) => (typeof member === "string" && isAbsolut
 
 /**
  * What a person asks for, judged: `{ fields }` or `{ refusal }`. The words are a new task's (`taskWordsOf`), the skill is one the
- * folder has, and each option is the deployment's own unless given.
+ * folder has, and each option is the deployment's own unless given. `pauseHours` (issue #1474) is how long the sandbox waits for an
+ * answer when pi asks something: 1 to 24, or nothing for not at all.
  */
-export function folderTaskFields({ project, folder, title, body, doneWhen, flow, provider, model, maxTurns, image, uncommitted, by }) {
+export function folderTaskFields({ project, folder, title, body, doneWhen, flow, provider, model, maxTurns, image, uncommitted, pauseHours, by }) {
 	const words = taskWordsOf({ title, body, doneWhen, member: null });
 	if (words.refusal) return { refusal: words.refusal };
 	if (!isFlowName(flow)) return { refusal: "pick the skill pi works with: a name of lowercase letters, digits, dash and underscore" };
 	const chosen = taskOptionsOf({ provider, model, maxTurns, image }, { run: {} });
 	if (chosen.refusal) return { refusal: chosen.refusal.replace("this automation names none", "there is no automation here that names one") };
-	return { fields: { project, folder, by, title: words.title, ...(words.body !== null && { body: words.body }), flow, ...(Object.keys(chosen.options).length > 0 && { options: chosen.options }), ...(uncommitted === true && { uncommitted: true }) } };
+	const pause = folderPauseOf(pauseHours);
+	if (pause.refusal) return { refusal: pause.refusal };
+	return { fields: { project, folder, by, title: words.title, ...(words.body !== null && { body: words.body }), flow, ...(Object.keys(chosen.options).length > 0 && { options: chosen.options }), ...(uncommitted === true && { uncommitted: true }), ...(pause.hours !== null && { pauseHours: pause.hours }) } };
+}
+
+/** How many hours a run's sandbox waits for an answer, as a person gave it: `{ hours }`, null for not at all, or `{ refusal }`. */
+export function folderPauseOf(raw) {
+	if (raw === undefined || raw === null || raw === "" || raw === 0 || raw === "0") return { hours: null };
+	const hours = typeof raw === "string" && /^[0-9]{1,2}$/.test(raw) ? Number(raw) : raw;
+	return hoursOk(hours) ? { hours } : { refusal: `the sandbox waits for an answer a whole number of hours, from 1 to ${FOLDER_PAUSE_HOURS_MAX}, or not at all` };
 }
 
 /** A person's words for another run, `{ note }` (null for none) or `{ refusal }`. What nobody sees in them is refused at the press, as in the task's own (issue #1242), and read as it is where it is `stored`. */
@@ -156,6 +177,7 @@ function runOf(r) {
 		...(r.changed === true && { changed: true }),
 		...(r.unkept === true && { unkept: true }),
 		...(QUEUE_RE.test(r.queue ?? "") && { queue: r.queue }),
+		...(questionRefOf(r.question) && { question: questionRefOf(r.question) }),
 	};
 }
 
@@ -204,10 +226,11 @@ const copiesOf = (c) => (isObject(c) && KEPT_ID_RE.test(c.id ?? "") && some(c.fi
  * The version a task is written at: the lowest its content needs (`DES-STORE-VERSION-WHEN-NEEDED`'s rule). 2 where the person
  * asked for no turn limit (issue #1456): a reader of 1 meets the word as an option it cannot read and takes the task for one with
  * NO options, so its run would take the deployment's model, image and turns, and its next write would lose all three. At 2 it
- * reads no task at all and leaves it alone.
+ * reads no task at all and leaves it alone. 3 where it may wait paused for an answer, waits on a question or goes on from one (issue
+ * #1474): a reader of 2 rebuilds the task without either, so its next write would leave a question nobody answers.
  */
-const FOLDER_TASK_READS = Object.freeze([1, 2]);
-const folderTaskVersion = (options) => (isNoLimit(options?.maxTurns) ? 2 : 1);
+const FOLDER_TASK_READS = Object.freeze([1, 2, 3]);
+const folderTaskVersion = ({ options, pauseHours, question, run } = {}) => (pauseHours !== undefined || question !== undefined || run?.question !== undefined ? 3 : isNoLimit(options?.maxTurns) ? 2 : 1);
 
 /** A stored task REBUILT, or null for one this release does not read, which nothing acts on. */
 export function folderTaskOf(text) {
@@ -231,19 +254,39 @@ export function folderTaskOf(text) {
 	if (t.kept && kept === null) return null;
 	const left = rowsOf(t.left, FOLDER_LEFT_MAX, leftOf);
 	const copies = rowsOf(t.copies, FOLDER_LEFT_MAX, copiesOf);
+	const question = questionRefOf(t.question);
+	// A question or a wait that does not read is a record nobody here wrote: never a task that asks nothing.
+	if ((t.question !== undefined && question === null) || (t.pauseHours !== undefined && !hoursOk(t.pauseHours)) || (t.run.question !== undefined && run.question === undefined)) return null;
 	return {
-		v: folderTaskVersion(options), item: t.item, project: t.project, number: at.number, folder: t.folder, by: t.by, at: t.at, title: words.title, ...(words.body !== null && { body: words.body }),
+		v: folderTaskVersion({ options, pauseHours: t.pauseHours, question: t.question, run }), item: t.item, project: t.project, number: at.number, folder: t.folder, by: t.by, at: t.at, title: words.title, ...(words.body !== null && { body: words.body }),
 		flow: t.flow, ...(Object.keys(options).length > 0 && { options }), ...(t.uncommitted === true && { uncommitted: true, ...(DIGEST_RE.test(t.work ?? "") && { work: t.work }) }),
-		...(HOST_RE.test(t.host ?? "") && { host: t.host }),
+		...(HOST_RE.test(t.host ?? "") && { host: t.host }), ...(t.pauseHours !== undefined && { pauseHours: t.pauseHours }), ...(question && { question }),
 		run, change, closed, ...(kept && { kept }), ...(left.length > 0 && { left }), ...(copies.length > 0 && { copies }),
 		...(typeof t.said === "string" && t.said.trim() !== "" && bytes(t.said) <= FOLDER_SAID_BYTES && !/\p{Cc}/u.test(t.said.replace(/[\n\t]/g, "")) && { said: t.said }),
 	};
 }
 
-/** Where a task stands, in one word: `closed`, `asked`, `queued`, `change` (one waits), `unchanged` (pi ended with none) or `stopped`. */
+/**
+ * The question the task waits on (issue #1474), `{ id, generation }`, or null: none, or one whose answer a run already goes on with. A run
+ * that was to go on with it and never started leaves the task waiting on it as before.
+ */
+export const folderTaskAsks = (t) => (t.closed || t.question === undefined || (sameQuestion(t.run.question, t.question) && (t.run.state !== "ended" || t.run.ran === true)) ? null : t.question);
+
+/**
+ * What became of what the run that asked changed, where the task has no word of it as a change: `unkept` (it is lost), `unknown` (its run did not
+ * end well and said nothing of it), or null: it is this task's change, it changed nothing, or the run that asked is not the last one. For
+ * the page and an answer's preview alike.
+ */
+export function folderAskedEnd(t) {
+	if (t.run.state !== "ended" || (t.question !== undefined && sameQuestion(t.run.question, t.question))) return null;
+	return t.run.unkept ? "unkept" : t.run.outcome !== "completed" && t.change?.n !== t.run.n ? "unknown" : null;
+}
+
+/** Where a task stands, in one word: `closed`, `asked`, `queued`, `question` (pi asked, and its run is over), `change` (one waits), `unchanged` (pi ended with none) or `stopped`. */
 export function folderTaskState(t) {
 	if (t.closed) return "closed";
 	if (t.run.state !== "ended") return t.run.state;
+	if (folderTaskAsks(t) !== null) return "question";
 	if (t.change !== null) return "change";
 	// One that changed something its host could not keep did not end as it should have.
 	return t.run.outcome === "completed" && !t.run.unkept ? "unchanged" : "stopped";
@@ -266,6 +309,8 @@ export function folderTaskFacts(t) {
 	return {
 		state, since: Date.parse(since), at: Date.parse(t.at), n: t.run.n, jobId: t.run.jobId ?? null,
 		why: t.run.why ?? null, end: folderRunEnd(t),
+		// Issue #1474: that pi asked something and its answer is waited for, in a paused sandbox too. Which words, its own record says.
+		asks: folderTaskAsks(t) !== null,
 		change: t.change === null ? null : { state: t.change.state, blocked: t.change.blocked.length > 0 || t.change.blockedMore > 0, partial: t.change.partial === true, undone: t.change.undone !== undefined },
 		closed: t.closed === null ? null : { how: t.closed.how, at: Date.parse(t.closed.at) },
 		// Its files went back: the task was applied, and then it was as if it had not been.
@@ -325,18 +370,57 @@ export const changeStep = (t, n, { change, said, unkept }) => {
 	const kept = change ?? (unkept || (t.change?.n !== n && run.on !== "change") ? t.change : null);
 	return { ...rest, run: { ...run, ...(change && { changed: true }), ...(unkept && { unkept: true }) }, change: kept, ...(said && { said }) };
 };
-/** Another run of the task, for a person who saw run `n` end, with the folder's uncommitted work as they were shown it now (`work`, its digest), or without it. */
-export const againStep = (t, n, { by, note, on, uncommitted = false, work, at }) => {
-	if (t.closed || t.run.n !== n || t.run.state !== "ended" || (t.change !== null && t.change.state !== "waiting") || (on === "change" && t.change === null)) return undefined;
+/** Whether the task waits on a question that `over` (`{ id, generation }`, one its reader knows to be over) is not. */
+const waitsBeside = (t, over) => { const asks = folderTaskAsks(t); return asks !== null && !(over !== null && sameQuestion(asks, over)); };
+/** What run `n` changed is lost, and nobody may take an older change for it: its worker died while its sandbox waited (issue #1474). */
+export const lostStep = (t, n) => (t.closed || t.run.n !== n || t.run.state === "ended" || t.run.unkept ? undefined : { ...t, run: { ...t.run, unkept: true } });
+/**
+ * Run `n` asked a question, which the task waits on from here (issue #1474). One that asks again names its newest. `left` where it began from the
+ * folder as it is while an earlier run's change still waited: said here, since a later run that never starts takes this one's place on the task.
+ */
+export const questionStep = (t, n, { id, generation }) => (t.closed || t.run.n !== n || (t.question?.id === id && t.question.generation >= generation) ? undefined : { ...t, question: { id, generation, ...(t.run.on === "folder" && t.change !== null && t.change.n !== n && { left: t.change.n }) } });
+/** A question that is over and started no run: the task waits on nothing. */
+export const questionOverStep = (t, question) => {
+	if (!sameQuestion(t.question, question)) return undefined;
+	const { question: _over, ...rest } = t;
+	return rest;
+};
+/**
+ * The run that goes on with the answer to the task's question (issue #1474), after run `n`, which asked it or could not go on with it:
+ * started as the person who answered said (`base`, normalizedAnswerBase in question-record.mjs). Its job claims the answer by `question`.
+ * `base.of` is the run whose change they were shown: that one or none. An answer given while the run still waited names none, since nobody
+ * knew yet whether it changed anything: then it is that run's own, or, where it ended well and changed nothing, the folder. A change that
+ * was lost is nothing to go on from, and an older one on the task is not what was meant, so then no run starts and the answer goes back.
+ */
+export const answeredStep = (t, n, { question, base, by, at }) => {
+	const asks = folderTaskAsks(t);
+	if (asks === null || !sameQuestion(asks, question) || t.run.n !== n || t.run.state !== "ended" || (t.change !== null && t.change.state !== "waiting")) return undefined;
+	const nothing = base.on === "change" && base.of === undefined && t.change?.n !== n;
+	if (nothing && (t.run.outcome !== "completed" || t.run.unkept)) return undefined;
+	if (base.of !== undefined && t.change?.n !== base.of) return undefined;
 	const { uncommitted: _before, work: _shown, ...rest } = t;
-	return { ...rest, ...(uncommitted && { uncommitted: true, ...(work && { work }) }), run: { n: n + 1, state: "asked", at: iso(at), by, on, ...(note && { note }) } };
+	return { ...rest, ...(base.uncommitted && { uncommitted: true, work: base.work }), run: { n: n + 1, state: "asked", at: iso(at), by, on: nothing ? "folder" : base.on, question } };
+};
+/**
+ * Whether the change a task still has is one a person left out: the run that asked began from the folder as it is and made none of its own, so an
+ * answer goes on from the folder too, unless they pick that change (issue #1474). It stays the task's until a run has something in its place.
+ */
+export const changeSetAside = (t) => t.change !== null && t.question?.left === t.change.n;
+/** Whether an answer goes back since what it was to go on from (`base`, as `answeredStep`'s) is not kept: its worker died, or a later change took its place. */
+export const answerBaseGone = (t, n, base) => t.run.n === n && t.run.state === "ended" && base.on === "change" && t.change?.n !== (base.of ?? n);
+/** Another run of the task, for a person who saw run `n` end, with the folder's uncommitted work as they were shown it now (`work`, its digest), or without it. */
+export const againStep = (t, n, { by, note, on, uncommitted = false, work, pauseHours, over = null, at }) => {
+	if (t.closed || waitsBeside(t, over) || t.run.n !== n || t.run.state !== "ended" || (t.change !== null && t.change.state !== "waiting") || (on === "change" && t.change === null)) return undefined;
+	const { uncommitted: _before, work: _shown, question: _over, pauseHours: hours, ...rest } = t;
+	const pause = pauseHours === undefined ? hours : pauseHours ?? undefined;
+	return { ...rest, ...(pause !== undefined && { pauseHours: pause }), ...(uncommitted && { uncommitted: true, ...(work && { work }) }), run: { n: n + 1, state: "asked", at: iso(at), by, on, ...(note && { note }) } };
 };
 /**
  * A person says Apply: for exactly the change and the folder they were shown (`expected`, folder-apply.mjs `lookAtChange`'s digest),
- * from `waiting`, with no run on its way.
+ * from `waiting`, with no run on its way, and no question open that a run goes on from with this change (`over`, as `againStep`'s).
  */
-export const askApplyStep = (t, { digest, expected, by, at }) => {
-	if (t.closed || t.run.state !== "ended" || t.change === null || t.change.state !== "waiting" || t.change.digest !== digest || t.change.blocked.length > 0 || t.change.blockedMore > 0) return undefined;
+export const askApplyStep = (t, { digest, expected, by, over = null, at }) => {
+	if (t.closed || waitsBeside(t, over) || t.run.state !== "ended" || t.change === null || t.change.state !== "waiting" || t.change.digest !== digest || t.change.blocked.length > 0 || t.change.blockedMore > 0) return undefined;
 	const { undone, ...change } = t.change;
 	return { ...t, change: { ...change, state: "asked", expected, by, stateAt: iso(at) } };
 };
@@ -387,8 +471,11 @@ export const putBackStep = (t, { id, at, by, left, stays, since = at }) => (t.ke
 export function keptStaysStep(t, { id, at, why, path, left, since = at }) {
 	return !["kept", "asked", "putting"].includes(t.kept?.state) || t.kept.id !== id ? undefined : { ...t, kept: keptSettled(t.kept, { state: "kept", at, undone: { at: iso(at), why, ...(path && { path }) } }), ...withLeft(t, left, since) };
 }
-/** A person ends the task: its change, where there is one, is dropped. Not while a run is on its way, or an Apply is. */
-export const dropStep = (t, { by, at }) => (t.closed || t.run.state !== "ended" || (t.change !== null && t.change.state !== "waiting") ? undefined : { ...t, change: t.change === null ? null : { ...t.change, state: "dropped", by, stateAt: iso(at) }, closed: { how: "dropped", at: iso(at), by } });
+/**
+ * A person ends the task: its change, where there is one, is dropped. Not while a run is on its way, or an Apply is; one that waits for an
+ * answer in its paused sandbox (issue #1474) is no such run, and ends with the question.
+ */
+export const dropStep = (t, { n = t.run.n, question, by, at }) => (t.closed || t.run.n !== n || (question !== undefined && waitsBeside(t, question)) || (t.run.state !== "ended" && folderTaskAsks(t) === null) || (t.change !== null && t.change.state !== "waiting") ? undefined : { ...t, change: t.change === null ? null : { ...t.change, state: "dropped", by, stateAt: iso(at) }, closed: { how: "dropped", at: iso(at), by } });
 
 // ---- the store ------------------------------------------------------------------------------------------------------------------
 
@@ -460,6 +547,8 @@ export function makeFolderTasks({ redis, now = valkeyClock(redis), key = FOLDER_
 		now: async () => now(),
 		rows,
 		read: async (item) => (await rowOf(item))?.task ?? null,
+		/** The same with what `read` calls null told apart: `{ task }`, `{ newer: true }` for one this release does not read, `{ task: null }` for none. */
+		look: async (item) => { const row = await rowOf(item); return row !== null && row.task === null ? { newer: true } : { task: row?.task ?? null }; },
 		async sameAs(fields) {
 			const item = await redis.get(sameKey(fields));
 			const task = item === null || item === undefined ? null : (await rowOf(item))?.task ?? null;
@@ -468,7 +557,7 @@ export function makeFolderTasks({ redis, now = valkeyClock(redis), key = FOLDER_
 		async add(fields) {
 			await this.tidy();
 			const at = iso(await now());
-			const v = folderTaskVersion(fields.options);
+			const v = folderTaskVersion(fields);
 			const record = { v, item: "", ...fields, at, run: { n: 1, state: "asked", at, by: fields.by, on: "folder" }, change: null, closed: null };
 			// The reference is written by the script, between these two: the record's own words are never searched for a mark.
 			const head = `{"v":${v},"item":"`;
@@ -482,8 +571,10 @@ export function makeFolderTasks({ redis, now = valkeyClock(redis), key = FOLDER_
 			for (let tries = 0; tries < TRIES; tries += 1) {
 				const row = await rowOf(item);
 				if (row === null || row.task === null) return null;
-				const next = fn(row.task, await now());
-				if (next === undefined) return null;
+				const stepped = fn(row.task, await now());
+				if (stepped === undefined) return null;
+				// By what it holds now, never by what it held when it was read: a question a step puts on it is one an older release would drop.
+				const next = { ...stepped, v: folderTaskVersion(stepped) };
 				// Never a record this release could not read again: the step is wrong, not the task.
 				const text = JSON.stringify(next);
 				const back = folderTaskOf(text);

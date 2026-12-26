@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "eaf2d98ae27683ea74b17b7dc242544ea479cf775ef0a738a4d2c8a1f5ec9b3c";
+export const PULSE_CSS_SHA256 = "3ccbdb2d635c900003877e9a61379f5c82ad7ed7be7dee7605bc0398f4be92e8";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1723,6 +1723,11 @@ input.cst-n { width: 76px; }
 .wq-why dd { margin: 0; }
 .wq-why textarea { width: 100%; height: auto; padding: 12px 14px; line-height: 22px; resize: vertical; }
 .wq-keep { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 14px; font-weight: 600; }
+.td-photo { display: grid; gap: 6px; justify-items: start; }
+.td-photo .input { height: auto; padding: 6px; }
+.td-photo .input::file-selector-button { margin: 0 10px 0 0; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 650; }
+.td-photo__got { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.td-photo__got img { display: block; max-width: min(100%, 240px); max-height: 180px; border-radius: 8px; border: 1px solid var(--line); }
 .wq-keep input { width: 18px; height: 18px; accent-color: var(--parked); }
 .wq-check { margin: 14px 0; }
 .wq-check li { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }

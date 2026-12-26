@@ -245,7 +245,10 @@ test("on Valkey: two workers that settle at once both land, a pull request's ans
 		await redis.set(key, later);
 		assert.deepEqual([await store.settle(issue, [entry(1)]), await store.dropSettled(issue, "x")], [{ error: "newer" }, { error: "newer" }]);
 		assert.equal(await redis.get(key), later);
-		assert.deepEqual(await store.settle("local:ops#1", [entry(1)]), { error: "item-invalid" });
+		assert.deepEqual(await store.settle("local:my site#1", [entry(1)]), { error: "item-invalid" });
+		// Issue #1474: a folder's task is an item of its own, whose later runs are told as an issue's are.
+		await store.settle("local:ops#1", [entry(1)]);
+		assert.equal((await store.settledOn("local:ops#1")).settled[0].answer, "a1");
 	} finally {
 		const found = await redis.keys(`${prefix}*`);
 		if (found.length) await redis.del(...found);

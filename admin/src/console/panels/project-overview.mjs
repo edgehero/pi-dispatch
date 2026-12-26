@@ -19,6 +19,7 @@ import { usd2 } from "../../panel.mjs";
 import { creditOf } from "./spend-parts.mjs";
 import { projectStartsOf } from "../../skills-view.mjs";
 import { OUTCOME_KEY_WORDS, listed, shortRef } from "../../words.mjs";
+import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { hrefOf } from "../addresses.mjs";
 import { councilHref, councilModeText } from "../council-part.mjs";
 import { councilKindNamed } from "../../council-words.mjs";
@@ -499,7 +500,7 @@ export const overviewRuns = (view) => {
     const paid = Number.isSafeInteger(r.micros) ? `${r.costFloor ? "at least " : ""}${usd2(r.micros, { spent: true })}` : "cost not known";
     // Issue #1606: what the credit of a plan paid is on no bill, so the run says that amount and not $0.00.
     const cost = Number.isSafeInteger(r.creditMicros) ? creditOf(r.creditMicros) : plan === null ? paid : r.micros === 0 && !r.costFloor ? plan : `${paid}, ${plan}`;
-    return row(slotOf(view, runMark(r, marks)), html`${runLink(r.jobId, { pulse: true })} ${joined([RUN_WHAT[r.what] ?? null, r.target === null ? null : r.target], ", ")}`, joined([word, r.at === null ? null : timeHtml(r.at, view.now), cost], ", "));
+    return row(slotOf(view, runMark(r, marks)), html`${runLink(r.jobId, { pulse: true })} ${joined([RUN_WHAT[r.what] ?? null, r.target === null ? null : localShort(r.target) ?? r.target], ", ")}`, joined([word, r.at === null ? null : timeHtml(r.at, view.now), cost], ", "));
   });
   const all = Number.isSafeInteger(p.totalRuns) ? `${p.historyIncomplete ? "At least" : "All"} ${count(p.totalRuns)} of its runs` : "Its runs";
   return card({ title, end: link(hrefOf("project-runs", { id }), all), body: each.length === 0 ? line(p.historyIncomplete ? W.runsPart : W.runsNone) : html`<ul class="htl">${each}</ul>${p.historyIncomplete ? line("The run history was not read whole, so a newer one may be missing.") : null}${line(W.runsFoot)}` });

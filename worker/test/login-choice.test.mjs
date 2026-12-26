@@ -112,7 +112,7 @@ test("a job that names a login needs a machine that keeps it, for a provider it 
 
 test("the worker's start wires every part, over the same stores as the pickup", () => {
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	for (const wired of [/\.\.\.makeLoginDeps\(\{ redis, host: config\.workerName \?\? null, auth: subscriptions\?\.auth, /, /logins: keptLogins\.look\(\)/, /finishLoginPin\(redis, job\)/, /keepLoginPin\(redis, job\.id\)/, /projectLogins: \(id\) => /]) assert.match(start, wired);
+	for (const wired of [/const loginDeps = makeLoginDeps\(\{ redis, host: config\.workerName \?\? null, auth: subscriptions\?\.auth, /, /logins: keptLogins\.look\(\)/, /^\t\t\t\.\.\.loginDeps,$/m, /loginHere: \(\.\.\.args\) => folderLoginHere\(\.\.\.args\)/, /makeFolderLoginHere\(\{ \.\.\.loginDeps, getSettings, /, /finishLoginPin\(redis, job\)/, /keepLoginPin\(redis, job\.id\)/, /projectLogins: \(id\) => /]) assert.match(start, wired);
 });
 
 test("nothing that queues or resolves a job reads what it carries as a choice", () => {

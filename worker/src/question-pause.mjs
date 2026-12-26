@@ -369,6 +369,7 @@ export async function runWithPauses({ start, ask, holds, store, board, hours, me
 				await landed(async () => (stood = await store.woke(id, generation, queue, jobId)) !== false);
 				// Its job was found over meanwhile, and its question went back to a person: what is written of that stays.
 				if (stood !== true) return log("question_answer_read_late", { jobId });
+				await claim.read?.();
 				await store.put(id, { generation, state: "woken", runId, since, moved: told.moved });
 			},
 			async after(gone, why) {

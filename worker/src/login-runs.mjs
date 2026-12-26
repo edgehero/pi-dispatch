@@ -16,7 +16,8 @@ import { ROUTE_FRESH_MS } from "./capabilities.mjs";
 import { writeLoginPin } from "./login-pins.mjs";
 import { makeLoginPlace, makeOnlyLoginHere } from "./login-place.mjs";
 import { nameNowOf } from "./machine-journal.mjs";
-import { makeNextLogins, publishedCheck, servesJob } from "./login-next.mjs";
+import { effectiveJobOf } from "./effective-job.mjs";
+import { makeNextLogins, modelsAsked, publishedCheck, servesJob } from "./login-next.mjs";
 import { makeLoginSource, makeSettleLogins, pinOfSource, wholeLogins } from "./login-source.mjs";
 import { builtinModel } from "./model-catalog.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
@@ -24,6 +25,7 @@ import { goesOnFrom } from "./question-record.mjs";
 import { identityForModelSelection, modelSelectionKey, readModelSelection } from "./model-selection-state.mjs";
 import { hostQueueName } from "./queue.mjs";
 import { readSubscriptionStatus } from "./subscription-status.mjs";
+import { projectOf } from "./projects.mjs";
 import { makeFindLogins } from "./triggers-file.mjs";
 
 export function makeSourceOf({ approvals = () => null, questions = null, readParkedInfo = () => null }) {
@@ -109,6 +111,24 @@ export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, pro
 			write: (job, source) => write(job, { ...source, logins: wholeLogins(source.logins) }, { moved: source.moved }),
 		}),
 		settleLogins: makeSettleLogins({ redis, loginsOf: loginSource, host }),
+	};
+}
+
+/**
+ * Whether the run of a task on a folder, that no machine took yet, finds its login on this one (issues #1605, #1474): `(fields, jobId)`, its
+ * job as it would be queued. A run goes on its machine's own queue and stays there, so on a machine that has the folder and not the login it
+ * would wait for ever. The run that goes on with an answer is held to the logins of the run that asked, new work to its project's choice.
+ * Only the placing is judged: what the pickup refuses or waits for by a name of its own is true here, so that it says it.
+ */
+export function makeFolderLoginHere({ loginSource, loginPlace, getSettings = () => ({}), allowedModels = null, readModelRoles = () => ({}), projects = () => [] }) {
+	return async function folderLoginHere(fields, jobId, { queuedAt }) {
+		const project = projectOf(fields, projects());
+		const source = await loginSource({ id: jobId, data: fields, timestamp: queuedAt }, { project });
+		if (!source?.logins) return true;
+		const { mains } = modelsAsked(effectiveJobOf(fields, (await getSettings()) ?? {}, allowedModels), { modelRoles: readModelRoles(), project });
+		const [only, ...others] = [...mains.keys()];
+		const asks = others.length === 0 ? { provider: only } : { modelSelection: { candidates: [...mains.values()].flat() } };
+		return (await loginPlace(asks, source)).wait !== true;
 	};
 }
 

@@ -101,6 +101,9 @@ disks is nearly full ([sizing.md](sizing.md#a-machine-keeps-its-own-disk-free)),
 `restore --drain` do the same. So does a reboot. The questions stay open. `pi-dispatch status` counts such a sandbox as an active job
 and says how many there are: `pausedSandboxes`.
 
+**A task on a folder** has no automation, so the person who adds it picks the hours: 1 in the form, 0 to 24, and again with Run it again
+([on a folder's task](#on-a-task-on-a-folder)).
+
 **It ends the run at its question, as without the field**, and the line says so, where the job image is older than this feature, on the
 `openshell` venue, on Podman with cgroup v1, on a worker with no host memory budget, for a [To do](#a-to-do), and where the agent asked beside another
 tool call or while a model call was still open.
@@ -315,7 +318,7 @@ there either. In the list such an answer has `"for": "project"`:
   you move to another project gets that project's answers. A task in no project has no box.
 - **These get none**: an [always-on automation](residents.md), a council's members, and the draft an [answer rule](answer-rules.md) makes.
 
-**Where it does not reach.** Another task does not get what a person settled on this one alone, and neither does a run on a folder. A
+**Where it does not reach.** Another task does not get what a person settled on this one alone, and neither does a schedule's run on a folder. A task on a folder has a list of its own, as an issue has. A
 [council](council.md) does not vote on a question that says what changed: what a person settled, a person changes. The refusal needs a
 job image of this release and a worker that writes `PI_REQUEST_SETTLED`, which it does wherever it writes `PI_REQUEST_FIELDS`. On an
 older image the list is still in the event file and the prompt, and nothing stops the question.
@@ -342,7 +345,7 @@ A job that the [egress proxy](egress.md) refused a host it cannot go on without 
 - **A host with a part that may be a secret is left out.** The request says how many, never which.
 - **The answer names no host**, since it is quoted on the issue. Only an operator reads the names.
 - **A sandbox that waits** gets the hosts by the same 30 second reload as any running job.
-- **An always-on automation cannot ask**, and neither can an approval.
+- **An always-on automation cannot ask**, and neither can an approval or a task on a folder, which has no automation whose list it could be.
 
 It needs a job image, a worker and a console of this release ([upgrading](upgrading.md#next-release)).
 
@@ -357,7 +360,7 @@ question says what is needed, and that is all a To do must have. The rest goes i
 | `steps` | What to do, in order | 1 to 8 lines, each at most 200 characters |
 | `neededBy` | The day it is needed by, and why | `date` written `YYYY-MM-DD`; `why` one line, at most 140 |
 | `outsideCost` | What it costs outside pi-dispatch, as the agent's estimate | `amount` digits with at most two decimals, such as `38` or `12.50`; `currency` a three letter code; `note` what the amount is, such as `a month, from batteries.example`, at most 60 |
-| `report` | What pi wants back once it is done | any of `reference`, `date` and `note`, each `true`. For `reference` and `date` it may be the name of the thing instead, such as `the order number`, at most 40 |
+| `report` | What pi wants back once it is done | any of `reference`, `date`, `photo` and `note`, each `true`. For `reference`, `date` and `photo` it may be the name of the thing instead, such as `the order number`, at most 40 |
 | `for` | The one person it is for | one line, at most 60; left out when anyone on the project can do it |
 | `effects` | What pi does next | `done`, once it is reported done, and `cannot`, once it is reported as something that cannot be done, each one line, at most 140 |
 
@@ -382,7 +385,7 @@ with the address of its issue or pull request, or the id of the run that asked, 
 |---|---|
 | ticks steps, or takes a tick back | Each step keeps who ticked it and when, and pi reads which were ticked. The To do stays open |
 | says it is ordered, until a day, or asks to be reminded on a day | The To do is held: see below |
-| reports it done | With the reference, the date and a note, as far as they have them. A new run goes on with the report |
+| reports it done | With the reference, the date, [a photo](#a-photo-in-the-report) and a note, as far as they have them. A new run goes on with the report |
 | reports that it cannot be done | With why. A new run goes on with their words and plans again |
 
 What a person writes may hold nothing they cannot see, such as a zero width space: it is refused with the name of the field.
@@ -419,6 +422,21 @@ whether it is held and until when, and whether it was reported as done. The comm
 reported it and whether it was done, without the reference and the note: those go to pi, and stay in the question's record
 for operators.
 
+### A photo in the report
+
+A To do may ask for one photo, by a name such as "The label on the new batteries" (issue #1475). The form for Done then has a file field, which on a phone offers the camera.
+
+- **It is never needed.** Done works without it, and pi is told that there is none.
+- **What it may be**: a JPEG, PNG or WebP photo of at most 2 MB, and 2048 pixels on its longest side. The browser makes a larger one smaller before it sends it. The console goes by the file's bytes, not by its name.
+  Anything else is refused with the reason, and nothing of it is kept. A HEIC photo has to be saved as JPEG first; an iPhone usually does that by itself when a page asks for a photo.
+- **What it says of you is taken out**: the place, the time, the device and every other hidden field. Only which way up it goes stays. What the picture itself shows stays, so look before you send it.
+- **Who sees it**: operators, on the task and the run's page. pi gets it as a file it can open. A viewer and an agent's token read that there was a photo, and no more. The comment on the forge says nothing of it. Where the job's model cannot look at images, pi says so and goes on with the rest of the report.
+- **Where it is kept**: in Valkey, beside the question, so it is in Valkey's backups too. It goes with the question's record, 32 days after that ended, and after an hour if you added it and reported nothing. All photos together take at most 100 MB; past that a new one is refused.
+- **From the terminal and the Assistant** a To do is reported without a photo. Add one in the console.
+- **An [always-on automation](#questions-a-resident-asks) cannot ask for one yet.**
+
+It needs a worker of this release, which writes `PI_REQUEST_PHOTO`, and a job image and a console of this release.
+
 **It becomes urgent by itself.** From one day before the day it is needed by, a To do is High wherever requests are
 ordered, whatever the agent called it, unless it called it Blocking.
 
@@ -427,7 +445,22 @@ same way (issue #1573), also where the automation itself may ask nothing. It nam
 
 A To do needs a worker of this release, which writes `PI_REQUEST_TODO` wherever it writes `PI_REQUEST_FIELDS`, and a job
 image of this release, which offers it only then. An [always-on automation](#questions-a-resident-asks) asks for one on a
-page of version 2 (issue #1462), reported on its page and read from its inbox with no run; a run on a folder asks nothing.
+page of version 2 (issue #1462), reported on its page and read from its inbox with no run.
+
+## On a task on a folder
+
+pi asks on a [task on a folder](work.md#a-task-with-no-forge) as it does on an issue (issue #1474): a question, a set, a choice, a yes or no, or a To do. Its automation arms nothing: every such task may ask.
+
+- **Nothing is posted anywhere.** The question stands on the task (`ops-15`), and you answer it on its page, from Needs you, or with `pi-dispatch chat` and the run's id.
+- **While its sandbox waits**, for the hours picked with the task, pi goes on in it with your answer, as it stood.
+- **After that** your answer starts one more run, on a new copy of the folder, with what pi changed so far on top. The preview says what goes along, and names a file that you changed too. You can pick
+  **Start from the folder as it is** instead, and add the folder's uncommitted work. A change you left out that way is kept until a later run has something in its place, and you can pick it again with a next answer. What git ignores, such as installed packages, and files too large to keep are not in the new copy; pi is told so.
+- **Your answer is not lost.** Where no machine has the folder just then, or its run is refused, the question is open again after 5 minutes, says why, and has **Send it again**, which starts from the same place as before. The run goes on with the login of the run that asked, so its machine needs [that login](subscription-auth.md) as well as the folder.
+- **Meanwhile** the task shows what pi did so far. You can look at it and drop it. Apply comes once the question is answered or withdrawn. Dropping the task closes its question.
+- **A person answers it**: no council, no answer rule and no draft.
+
+It needs a job image with `folderQuestions`. On an older one pi stops and writes what it needs, and you use **Run it again** with your answer. A run that a schedule or a local event starts on a folder has no
+task to ask on: `run.awaitInput` is refused there. Where pi should ask, add a task on the folder instead.
 
 ## Asking again, and the caps
 

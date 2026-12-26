@@ -294,6 +294,8 @@ export const NON_SECRET_ENV_KEYS = new Set([
 	"PI_REQUEST_IMAGES",
 	// Issue #1470: `1`, never a secret; on openshell it rides the exec's --env beside PI_REQUEST_FIELDS.
 	"PI_REQUEST_TODO",
+	// Issue #1475: `1`, never a secret; on openshell it rides the exec's --env beside PI_REQUEST_FIELDS.
+	"PI_REQUEST_PHOTO",
 	// Issue #1566: `1`, never a secret; on openshell it rides the exec's --env beside PI_REQUEST_FIELDS.
 	"PI_REQUEST_QUESTIONS",
 	// Issue #1568: `1`, never a secret; on openshell it rides the exec's --env beside PI_REQUEST_FIELDS.

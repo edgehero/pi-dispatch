@@ -8238,7 +8238,13 @@ decision model is still refused under a cap as `unboundable`.
     o-series id) is 48,169, a Mistral id (pixtral, mistral, ministral, magistral, devstral, codestral) is 15,750.
     A gateway serves one family over another's api (vercel-ai-gateway's gpt-4o-mini on anthropic-messages,
     Bedrock's Pixtral on bedrock-converse-stream), and the family decides how its images are billed. Its limits
-    are named under Residuals;
+    are named under Residuals. AMENDED 2026-12-26 (#1475): an image whose own header (JPEG, PNG or WebP, read from its
+    first 256 KB) says that it fits in the resize box counts that ceiling and no more, since the ceiling is the most
+    its pixels can cost; a phone's photo of 500 KB, read as a token a byte, is more than most caps hold, so a job under
+    one stopped as it opened it. Only where the pinned pi-ai puts what a message or a tool's result holds (`content`,
+    `parts`, `output`, `result`): a tool call's arguments, a tool's declaration and a result's own `details` are text to a
+    provider, whatever they look like. A larger image, a link, and one whose size cannot be read count as before, and what a
+    block holds beside its picture stays counted as text;
   - output is the caller's positive `maxTokens` on an api that sends it, else `model.maxTokens`; raised to
     `model.maxTokens` when reasoning is on (a thinking budget can lift it that far; ONE EXCEPTION, 2026-12-13, #1240: the
     calls of a council's job and of no other, below); at least 16 on
@@ -10119,7 +10125,12 @@ What became of a run's work is read from the forge in a few looks that a worker 
   It is an Apply of its own, the other way round, through the same writer. The record has the names of the first 12 and the bytes of all that was copied, so a page names what it speaks of without asking the machine. REJECTED: the person's files alone, which leaves pi's part in the committed ones, and the `git checkout` that takes that out takes the uncommitted work with it; keeping them in Valkey or in the folder.
 - **What of the uncommitted work goes along is one answer** (`folder-work.mjs`) for the form, the preview and the copy: what git leaves out by the folder's lists, its repository's and the person's own stays, and so does a file that holds secrets by its name, ignored or not (one list with the drafts', `repository-secrets.mjs`), and one the person told git not to look at. A list that cannot be read is no empty list: then none of it goes. A file a sparse checkout leaves out is no deleted one. Whether capitals make two names is asked of the folder, never of the disk the worker keeps its own git on.
 - **What goes along is fixed by the preview.** It reads every file that would go and says one digest of the commit and of their names, run bits and bytes, which the Confirm puts in the task; the copy makes the same digest of what it did copy, and one that differs is thrown away before anything is spent. The bytes are compared and not times, so a file saved again as it was asks for nothing. REJECTED: copying the work at the Confirm, which would need the folder's machine and its disk for a run that may wait behind a window for days; saying only the names, under which a file can become another.
-- **A question ends the run.** A parked run keeps its session to go on in, and here the copy would have to be kept too, on one machine, for as long as a person takes. So pi ends, says what it needs, and Run it again gives it the answer, with its change on top of a new copy if the person wants that.
+- **A question belongs to the task (AMENDED 2026-12-26, #1474; until then a question ended the run).** It is a question record like any other, whose item is the task (`kind` `local`), and the task names it. No words of it are on the task, so the record stays the one truth.
+  - **The copy is not kept.** What the run changed is kept already, as for every run, so a question that waits for weeks costs no more disk than a change that waits. The answer's run gets a new copy with that change on top. REJECTED: keeping the whole copy, a checkout for each open question on one machine; and a commit in the folder's repository, which nothing of ours may write.
+  - **No job carries the answer.** A continuation on a forge is queued by the console, which cannot do that here: only a machine with the folder may start the run. So the answer stands on the record with where the run starts (`base`), and each look of any host (`reconcile`, `folder-task-taker.mjs`) compares record and task and does the one step that is missing. Each step is one compare and set. So a console that stops right after the answer, or a host after any step, loses nothing.
+  - **The person's preview binds.** `base.of` names the run whose change they were shown. One that was dropped, applied or lost since gives the answer back, and is never quietly replaced by an older change or by the folder. While the sandbox still waits nobody can be shown the change, so there the answer goes with what that run left when it ended well. A change a person left out once stays left out: where the run that asked began from the folder and changed nothing, an answer goes on from the folder too (`question.left`, `changeSetAside`), unless the person picks that change. The page and the preview say whose change it is and that it goes once a later run has something in its place.
+  - **The wait is the task's own** (`pauseHours`), since no automation stands behind it. What a trigger's check is to a forge job, the task is here: open, and this its last run.
+  - REJECTED: letting a schedule's run on a folder ask. It has no page of its own to ask on, and a second store of questions without a task would have to be drawn, counted and closed everywhere.
 - **`.folder-changes` in the artifacts store**, as the residents' pages are: one folder a deployment already sets, backs up and bounds, with a leading dot that keeps every reaper and reader of runs out. REJECTED: a setting of its own, which a deployment in containers would have to mount before anything worked.
 
 ## DES-TASK-DRAFT
@@ -11894,6 +11905,8 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   question nobody had answered. A record keyed by item, flow and key gives a question an identity of its own: asking
   again updates it (no pile-up, no comment noise), an unrelated run has no transition, and the run that asked keeps its
   green completed outcome while the question is purple beside it.
+- **An item with no forge (2026-12-26, #1474)**: a task on a folder is an item as an issue is, `local`, its project and its number. Its record is always fresh, since no saved conversation is resumed on a folder, and nothing is posted for it.
+  What merges or closes a forge's item is here the task being applied or dropped, which the folder tasks' own steps say, with no poll.
 - **The handoff**: the question is model text, so it never rides the exit line. At a completed exit the runner writes
   `question.json` beside its session file, in the per-job session folder every venue brings back (a bind on docker,
   podman and openshell-bind; an in-out transfer on openshell, downloaded after the exec), and only its sha256,
@@ -12788,6 +12801,21 @@ What a person answered is kept on the task, handed to its runs as data, and held
 - **Traces to**: `REQ-RUN-RECOVERY`, `CONST-NO-CONTEXT-FILES-MANDATORY`, `DES-CHECKPOINT-WALKER-NOT-GIT-ADD`.
 - **Code evidence**: worker/src/trust-paths.mjs (`resetTrustPaths`, `TRUST_ROOT_NAMES`, `isTrustRootName`);
   worker/src/processor.mjs; worker/test/trust-paths.test.mjs.
+
+## DES-TODO-PHOTO
+
+What a photo in a To do's report is, and where it is kept (issue #1475, 2026-12-26, `REQ-QUESTION-LIFECYCLE`, `REQ-CONSOLE-SECURITY`). `worker/src/todo-photo.mjs`, `admin/src/console/todo-photo-api.mjs`.
+
+- **Decision**: the file is read part by part and built again from the few parts a reader needs to draw it, each held to its form; it is kept in Valkey beside its question's record and moves with it.
+- **Why built again and not cleaned.** A camera writes the place, the device and the time in more spots than anybody lists, and editors add their own. A list of what to take out misses the next one; a list of what to keep cannot. One hidden fact stays, which way up the picture goes, and it is written anew, alone.
+  What stands inside the packed picture data is kept: only a reader that decodes it could tell bytes that draw nothing.
+- **Why its bytes say what it is.** The name and the browser's type are a person's word. Its size in pixels is read from its header before anybody decodes it, so a small file cannot unpack into a huge one. One still picture: no moving one.
+- **Why the browser makes it smaller first.** A phone's photo is 3 to 12 MB, and a label is read at 2048 pixels. The server judges what arrives as if no browser had touched it.
+- **Why Valkey.** The console and the folder may be on two machines, and Valkey is all they share. So photos are in its backups, and 100 MB for all of them, 2 MB each and one per To do, is the bound: a full store refuses the new one and drops none.
+  An older one is never taken for a new one. REJECTED: a file on the console's machine, which the run's host cannot read; the artifacts store, for the same reason.
+- **Why the report names it by its digest.** Added and reported are two steps, and between them another tab may put another photo there. A report whose photo is not the one that is kept is refused, and a run whose photo is gone is told so and never handed another.
+- **How pi gets it**: a read-only file in `/job`, which its report names by its path, opened with its normal read tool. A To do holds no sandbox, so a paused run is never handed one.
+- REJECTED: an image library, a native dependency of every console and worker for three containers; and putting it on the forge, which would post what only operators may see.
 
 ## DES-QUESTION-PAUSE
 
@@ -29460,6 +29488,8 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-11-05 (#800, #695, one release) | **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED** in the release rule: a first row of a version table must not be used until every host runs #761's release, where it said must not ship. `run.excludeExtensions` and `run.excludeExtensionTools` ship in 5.0.0 with #761. REJECTED, the two tags the rule asked for: the release between them reads `version` and less, so it loads a file that lost its stamp and runs wider, which is the residual this removes, and nothing makes a fleet stop at it. What stays is a 4.3.1 host on a half-upgraded fleet: the console refuses and names it, doctor warns, and a hand edit is not stopped. `packageCanary` already shipped on these terms. UNCHANGED, checked: `TRIGGERS_FILE_VERSION` at 2, `JOB_DATA_VERSION` at 3 and `DES-PER-TRIGGER-LOAD-EXCLUSIONS`: the versions and the console's check still guard a build from `main` between #761 and #800, and any later row. **`DES-RUN-PROGRESS` CORRECTED** in Residuals: a recovered run's synthetic results are read by their mark, in `RECOVERY_MARKS`, and were not counted as ordinary results since #645 settled their shape; the release's own issue named the sentence stale. |
 | 2026-11-15 (#903) | DES-OPERATOR-CONSOLE AMENDED: separate now from the displayed anchor, hold historical panels during live updates, reuse bounded SVG geometry with a complete page list, and localize timestamps in the browser. REJECTED: an unbounded SVG, treating the hot index as the archive, and applying today’s offset to history. DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED UNCHANGED, checked: the new transport retains no state. |
 | 2026-12-25 (#1604) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: the pickup's gate asks the windows over everything for the four purposes of `EVERYTHING_PURPOSES`, after their resolve and before a slot, and keeps the window's end with the job (`pause-marks.mjs`) for the clocks that start there. |
+| 2026-12-26 (#1474, a folder's task asks a person) | **`DES-FOLDER-TASK` AMENDED**: a question belongs to the task, the copy is not kept, no job carries the answer. **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: an item with no forge. **`DES-QUESTION-PAUSE` UNCHANGED, checked**: how a sandbox waits, sleeps and goes on is as it was; only where its hours come from is another. |
+| 2026-12-26 (#1475, a photo in a To do's report) | **NEW `DES-TODO-PHOTO`**: built again from the parts it needs, kept in Valkey beside its question. **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: an image whose own header says it fits pi's box counts its pixels' ceiling and not a token a byte, only where a provider reads an image. |
 | 2026-12-26 (#1362, the settings pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: Settings as one page with its sections beside it, one form at a time named by the address, and what was rejected. |
 | 2026-12-25 | Issue #1362, script folders. **NEW `DES-SCRIPT-ROOTS`**: `PI_SCRIPT_ROOTS`, how a machine judges its failure script and wait checks at the save and before each run, and what a refusal does. |
 | 2026-12-25 | Issue #1362, agent limits. **NEW `DES-AGENT-LIMITS`**: where the three limits live, what wins, who may change one and how a machine judges a folder. **AMENDED `DES-BROWSER-MANAGED-DEPLOYMENT`** and `DES-ADMIN-VIA-PI-EXTENSION` to match. |

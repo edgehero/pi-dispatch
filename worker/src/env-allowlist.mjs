@@ -724,6 +724,9 @@ export function buildContainerEnvAndSource({ mainCredential = null, planCredit =
 		// Issue #1470: "1" beside PI_REQUEST_FIELDS says this worker reads a To do (cue `action`, options `todo` and its object),
 		// so the runner offers one on await_human_input. A flag of its own for PI_REQUEST_SUMMARY's reason.
 		PI_REQUEST_TODO: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
+		// Issue #1475: "1" beside PI_REQUEST_TODO says this worker reads a photo in a To do's report, so the runner offers to ask for
+		// one. A flag of its own, for PI_REQUEST_SUMMARY's reason.
+		PI_REQUEST_PHOTO: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
 		// Issue #1566: "1" beside PI_REQUEST_FIELDS says this worker reads a set, several questions asked in one call and answered
 		// together (`questions`), so the runner offers one on await_human_input. A flag of its own for PI_REQUEST_SUMMARY's reason.
 		PI_REQUEST_QUESTIONS: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
@@ -732,7 +735,8 @@ export function buildContainerEnvAndSource({ mainCredential = null, planCredit =
 		PI_REQUEST_SETTLED: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
 		// Issue #1416: "1" beside PI_REQUEST_FIELDS says this worker reads the hosts a question asks to reach (`egressHosts`), so the runner
 		// offers them. Asking opens nothing, so it says nothing of the job's egress. A flag of its own for PI_REQUEST_SUMMARY's reason.
-		PI_REQUEST_EGRESS: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
+		// Not for a task on a folder (issue #1474): a host is opened on the automation that asked, and it has none.
+		PI_REQUEST_EGRESS: (awaitInput === true || awaitInput === "fresh") && requestForge && requestForge.kind !== "local" ? "1" : undefined,
 		PI_APPROVAL_GATES: approvalGates ? JSON.stringify(approvalGates) : undefined,
 		// Issue #1315: the deployment's own protected paths (`mergeFloor`), only for a job that may propose a change to a protected file, so its
 		// tool takes a patch of one. Patterns of the reviewed file, never a secret. An older runner ignores it and takes the ones it knows.
