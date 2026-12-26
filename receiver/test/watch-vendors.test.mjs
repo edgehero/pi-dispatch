@@ -28,12 +28,13 @@ const sentrySigned = (raw, secret = SECRET) => ({ "sentry-hook-resource": "event
 const collectorSigned = (raw) => { const ts = String(NOW / 1000); return { "x-watch-id": "d1", "x-watch-timestamp": ts, "x-watch-signature": `v1=${createHmac("sha256", SECRET).update(watchSigningMessage(ts, "d1", raw)).digest("hex")}` }; };
 
 /** One delivery, over a store that knows a delivery it took before, as the real one does. */
-function receiver({ cfg = config(), ingest } = {}) {
+function receiver({ cfg = config(), ingest, uncounted = false } = {}) {
 	const seen = new Set(), ingested = [], enqueued = [], logs = [];
-	const store = { ingest: async (value) => { ingested.push(value); if (ingest) return ingest(value); const key = `${value.rule.id}:${value.delivery}`; if (seen.has(key)) return { status: "suppressed" }; seen.add(key); return { status: "held", id: `f${seen.size}`, fingerprint: "abc", dueAt: NOW + 1 }; } };
+	const leftOut = [];
+	const store = { recordLeftOut: async (...args) => { if (uncounted) throw new Error("down"); leftOut.push(args); }, ingest: async (value) => { ingested.push(value); if (ingest) return ingest(value); const key = `${value.rule.id}:${value.delivery}`; if (seen.has(key)) return { status: "suppressed" }; seen.add(key); return { status: "held", id: `f${seen.size}`, fingerprint: "abc", dueAt: NOW + 1 }; } };
 	const handler = makeWatchHandler({ cfg, now: () => NOW, env: { WATCH_SECRET: SECRET }, store, enqueue: async (value) => enqueued.push(value), log: (...args) => logs.push(args) });
 	return {
-		ingested, enqueued, logs,
+		ingested, enqueued, logs, leftOut,
 		async send(source, body, headers) {
 			const raw = typeof body === "string" ? body : JSON.stringify(body);
 			const req = Readable.from([Buffer.from(raw)]);
@@ -88,6 +89,11 @@ test("150 alerts at once: 100 are read, and the rest are answered and logged as 
 	const got = await r.send("alerts", group(Array.from({ length: 150 }, (_, i) => alert(i)), { truncatedAlerts: 7 }), bearer());
 	assert.deepEqual([got.status, got.body.alerts.taken, got.body.alerts.capped, r.ingested.length], [202, 100, 57, 100]);
 	assert.deepEqual(r.logs.at(-1), ["watch_alerts_left_out", { source: "alerts", over: 57, invalid: 0 }]);
+	assert.deepEqual(r.leftOut, [["alerts", 57]], "counted for the Watch page");
+	// A count that cannot be kept is a word in the log, never a refused delivery: its alerts were taken.
+	const down = receiver({ uncounted: true });
+	assert.equal((await down.send("alerts", group(Array.from({ length: 101 }, (_, i) => alert(i))), bearer())).status, 202);
+	assert.deepEqual(down.logs.map(([event]) => event).slice(-2), ["watch_left_out_uncounted", "watch_alerts_left_out"]);
 });
 
 test("one alert a rule cannot tell apart does not sink the others, and a store that fails is retried by its sender", async () => {

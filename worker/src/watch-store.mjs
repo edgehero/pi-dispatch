@@ -181,6 +181,13 @@ return cjson.encode({status=f.count>=f.minCount and 'ready' or 'below-threshold'
 			if (!["held", "suppressed", "capped", "unmatched"].includes(status)) throw new Error("invalid watch verdict");
 			await redis.multi().hset(key("rules"), ruleId, JSON.stringify({ id: ruleId, source })).hincrby(key(`summary:${ruleId}`), status, 1).hset(key(`summary:${ruleId}`), "lastDeliveryAt", String(now())).pexpire(key(`summary:${ruleId}`), TTL_MS).pexpire(key("rules"), TTL_MS).exec();
 		},
+		/** Alerts of one delivery past the 100 a delivery may bring (#1323), counted by source for the Watch page. */
+		async recordLeftOut(source, over) {
+			validId(source);
+			if (!Number.isSafeInteger(over) || over < 1) return;
+			await redis.multi().hincrby(key("left-out"), source, over).pexpire(key("left-out"), TTL_MS).exec();
+		},
+		async leftOut() { return Object.fromEntries(Object.entries(await redis.hgetall(key("left-out"))).map(([source, n]) => [source, Number(n)]).filter(([, n]) => Number.isSafeInteger(n) && n > 0)); },
 		async listRules() { return Promise.all(Object.values(await redis.hgetall(key("rules"))).map(parse).map(async rule => ({ ...rule, summary: await redis.hgetall(key(`summary:${rule.id}`)) }))); },
 		async listFindings(ruleId, { limit = 1000 } = {}) {
 			validId(ruleId); if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) throw new Error("invalid watch findings limit");

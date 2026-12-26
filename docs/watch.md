@@ -109,7 +109,8 @@ The address is `https://<your receiver>/watch/<source>`.
 - **Sent again while it goes on.** An alert that has a job is known by its start, and repeats add nothing to a rule's `minCount`. One that
   a cooldown or a cap held back is looked at again at each repeat, so it gets its job once there is room.
 - **Keep a group under 100.** The first 100 are read each time, so what stands behind them in a group that never gets smaller is counted as
-  left out and reaches no rule. Group by a label, or set Alertmanager's `max_alerts`.
+  left out and reaches no rule. **Automations > Watch** says how many beside the source, counted again at each repeat, for the last 7 days.
+  Group by a label, or set Alertmanager's `max_alerts`.
 - **The day's cap** of a source counts each alert once for every rule that takes it.
 - **Severity** comes from the label `severity`, or the one you name in `severityLabel`, and from Sentry's level. `page` and `fatal` count as
   `critical`, and a word that is not known as `warning`.

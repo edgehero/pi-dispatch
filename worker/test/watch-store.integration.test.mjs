@@ -33,6 +33,15 @@ test("watch cooldown, rule daily cap, source cap, cardinality and expiry use inj
 	setNow(CLOCK + 86400000); assert.equal((await store.ingest({ ...input, delivery: "four" })).status, "held");
 	assert.equal((await store.ingest({ ...input, delivery: "five", sourceMaxPerDay: 1 })).status, "capped");
 });
+test("alerts past the 100 of one delivery are counted by source, and forgotten with the rest (issue #1323)", { skip }, async t => {
+	const { redis, prefix, store } = await fixture(t);
+	assert.deepEqual(await store.leftOut(), {});
+	await store.recordLeftOut("alerts", 50); await store.recordLeftOut("alerts", 7); await store.recordLeftOut("errors", 1);
+	for (const none of [0, -3, 1.5, "9"]) await store.recordLeftOut("errors", none);
+	assert.deepEqual(await store.leftOut(), { alerts: 57, errors: 1 });
+	assert.ok(await redis.pttl(`${prefix}:left-out`) > 6 * 86400000);
+	await assert.rejects(store.recordLeftOut("a b", 1));
+});
 test("a sender that repeats what goes on: a held alert is known again, a suppressed or capped one is judged anew (issue #1323)", { skip }, async t => {
 	const { store, setNow } = await fixture(t); const r = { ...rule(), maxPerDay: 1 };
 	const send = (delivery, service = "checkout", repeats = true) => store.ingest({ source: "prod", rule: r, finding: finding(service), delivery, repeats });

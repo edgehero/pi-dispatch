@@ -38,6 +38,8 @@ async function ingestVendorDelivery({ source, declared, body, now, log, secret, 
 			counts.invalid++;
 		}
 	}
+	// For the Watch page alone: a count that could not be kept never refuses a delivery whose alerts were taken.
+	if (read.over > 0) try { await rest.store?.recordLeftOut?.(source, read.over); } catch { log("watch_left_out_uncounted", { source, over: read.over }); }
 	if (read.over > 0 || counts.invalid > 0) log("watch_alerts_left_out", { source, over: read.over, invalid: counts.invalid });
 	return { status: ["held", "capped", "suppressed", "unmatched"].find((status) => counts[status] > 0) ?? (counts.invalid > 0 ? "invalid" : "resolved"), alerts: counts };
 }

@@ -5103,6 +5103,8 @@ export function readOverlayMcpView({ globalPiDir, read = readOverlayMcp } = {}) 
     exposure: typeof server.exposure === "string" ? server.exposure : "codemode",
     enabled: server.enabled !== false,
     refs: Array.isArray(server.refs) ? [...server.refs] : [],
+    // Issue #1323: it stands in the console's own list, where the console can take it out again.
+    ...(Array.isArray(parsed.added) && parsed.added.includes(name) ? { added: true } : {}),
     // Issue #1264: the worker that keeps this server's sign-in, and how many permissions the entry asks for (null: the server's own).
     ...(server.signIn ? { signIn: { host: server.signIn.host, scopes: Array.isArray(server.signIn.scopes) ? server.signIn.scopes.length : null } } : {}),
   }));
@@ -6247,7 +6249,10 @@ export function createFleetReader(
       const sources = config.watchSources ?? {};
       // Issue #1359: how each is read where it is pulled (a file, journald or Loki), by its kind alone: the path, the unit and the
       // address stay in the file, as its secret's name does.
-      return Object.entries(sources).slice(0, 256).map(([id, source]) => (source?.health ? { id, project: source.project, maxPerDay: source.maxPerDay, health: { everyMinutes: source.health.intervalMinutes, targets: Array.isArray(source.health.targets) ? source.health.targets.length : 0 } } : { id, verify: source.verify, ...(["alertmanager", "sentry"].includes(source?.format) && { format: source.format }), maxBodyBytes: source.maxBodyBytes, maxPerDay: source.maxPerDay, ...(["file", "journald", "loki"].includes(source?.pull?.kind) && { pull: source.pull.kind }) })); // A health source (issue #1316) is measured here: no signature, no delivery.
+      const listed = Object.entries(sources).slice(0, 256).map(([id, source]) => (source?.health ? { id, project: source.project, maxPerDay: source.maxPerDay, health: { everyMinutes: source.health.intervalMinutes, targets: Array.isArray(source.health.targets) ? source.health.targets.length : 0 } } : { id, verify: source.verify, ...(["alertmanager", "sentry"].includes(source?.format) && { format: source.format }), maxBodyBytes: source.maxBodyBytes, maxPerDay: source.maxPerDay, ...(["file", "journald", "loki"].includes(source?.pull?.kind) && { pull: source.pull.kind }) })); // A health source (issue #1316) is measured here: no signature, no delivery.
+      // Alerts past the 100 one delivery may bring (#1323), which the receiver counts by source.
+      const leftOut = listed.some((s) => s.format !== undefined) ? await watchStore.leftOut() : {};
+      return listed.map((s) => (Object.hasOwn(leftOut, s.id) ? { ...s, leftOut: leftOut[s.id] } : s));
     },
     async listRules() {
     const configured = readTriggers({ triggersPath: paths.triggersPath, fs });
