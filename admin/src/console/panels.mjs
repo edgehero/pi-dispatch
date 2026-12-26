@@ -5,8 +5,7 @@
  * stream swaps in is byte for byte the panel a reload would draw.
  *
  * PURE AND DETERMINISTIC: no I/O, no clock (`now` comes from the data, so a page is a function of `(data, now)`), no
- * randomness. Every value goes through the `html` template, which scrubs control bytes and escapes; the one exception is
- * the insights section renderers' output, admitted through `trustedRenderer` (see html.mjs).
+ * randomness. Every value goes through the `html` template, which scrubs control bytes and escapes.
  *
  * THE ROLE AND RUN-TEXT RULE (REQ-CONSOLE-SECURITY clause l). The run record holds no free text by construction; the
  * strings in it that a forge payload can shape (`jobId`, `target`, `parentJobId`) are escaped like every value and are
@@ -25,7 +24,7 @@
  * one exception is the spend screen's `?paths=full`, which an OPERATOR may ask for (`insightsFullPaths`).
  *
  * THE MODULES (issue #737). The renderers live in `panels/<screen>.mjs`, one module per screen (`overview`, `runs`,
- * `run`, `parked`, `insights`, `fleet`, `config`, `audit`), and what more than one screen uses in `panels/common.mjs`.
+ * `run`, `parked`, `spend`, `fleet`, `config`, `audit`), and what more than one screen uses in `panels/common.mjs`.
  * This file re-exports exactly what it exported before the split, so no importer changed, except `navHtml`: the
  * navigation is the shell's since the Pulse frame (`shell.mjs`), and the overview's old panels (`overviewState`,
  * `overviewParked`, `overviewFailures`), which its Pulse panels replaced (`panels/overview.mjs`'s header says where each
@@ -55,9 +54,8 @@ export {
   PARKED_CHECK_UNREAD, PARKED_CHECK_SKIPPED, PARKED_CHECKS_MAX, parkedCheckRows, parkedChoiceIds, parkedApprovalIds, parkedResidentIds
 } from "./panels/parked.mjs";
 export {
-  INSIGHTS_RANGES, INSIGHTS_DEFAULT_RANGE, insightsFullPaths, graphNodesHtml, insightsBody,
-  WHATIF_FLOW_RE
-} from "./panels/insights.mjs";
+  INSIGHTS_RANGES, INSIGHTS_DEFAULT_RANGE, insightsFullPaths, WHATIF_FLOW_RE
+} from "./panels/spend-parts.mjs";
 export {
   fleetState, fleetFilter, fleetMachines, fleetLine
 } from "./panels/fleet.mjs";

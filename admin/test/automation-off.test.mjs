@@ -8,7 +8,6 @@ import { forgeConnections } from "../src/connections-view.mjs";
 import { groupTriggers } from "../../receiver/src/trigger-groups.mjs";
 import { evaluateAgentAction } from "../src/action-policy.mjs";
 import { automationForChat } from "../src/chat-reads.mjs";
-import { buildGraphScene } from "../src/graph-html.mjs";
 import { buildGraphModel } from "../src/graph-model.mjs";
 import { parkedAnswerRefusalOf, planRerun } from "../src/job-actions.mjs";
 import { planNewTask, readTaskTriggers, TaskRefused, taskPlaces } from "../src/new-task-view.mjs";
@@ -327,11 +326,9 @@ test("a trigger's page is titled by its name and its row, and the map marks one 
   const rows = rowsOf([{ name: "Nightly triage", ...off(label()) }, label()]);
   const title = (index) => triggerTitle({ role: "viewer", query: { index }, data: { snapshot: { triggers: { triggers: rows } }, triggerDetail: { trigger: rows[index] } } });
   assert.deepEqual([title(0), title(1)], ["Nightly triage · row 1", "label  → triage · github · row 2"]);
-  const scene = buildGraphScene(buildGraphModel({ triggers: { triggers: rows }, schedulers: [], folderSkills: [], injectedSkills: [], runs: [] }), { now: NOW });
-  const drawn = JSON.stringify(scene);
-  assert.equal(drawn.split("[off]").length - 1, 1, "the chip of the one that is off");
-  assert.match(drawn, /switched off/);
-  assert.match(drawn, /Nightly triage/);
+  const graph = buildGraphModel({ triggers: { triggers: rows }, schedulers: [], folderSkills: [], injectedSkills: [], runs: [] });
+  const titles = [...String(mapPanel({ page: "automation-map", role: "operator", now: NOW, query: {}, data: { insights: { graph } } })).matchAll(/<title>([^<]*)<\/title>/g)].map((m) => m[1]);
+  assert.deepEqual(titles.filter((s) => /, off\./.test(s)).map((s) => s.split(",")[0]), ["Nightly triage"], "the chip of the one that is off, by its name");
 });
 
 test("the map draws whatever a person named an automation or chose as its phrase, as the words they are", () => {

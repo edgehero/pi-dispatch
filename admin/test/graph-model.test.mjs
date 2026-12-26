@@ -695,3 +695,23 @@ test("the portfolio flag rides a trigger node as a strict boolean fact, and no v
   const plain = buildGraphModel(CANNED());
   assert.deepEqual(m.edges, plain.edges, "the flag draws no edge");
 });
+
+test("a loop hint cut out of a skill's own text never ends on half a character (#418)", () => {
+  const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+  // A loop hint is cut by the phrase scan's own `{0,60}`, which counts code units, so
+  // a hint of emoji ended on half of one before the page ever saw it.
+  for (let k = 40; k <= 60; k++) {
+    for (const { hint } of findLoopHints("until " + "\u{1f600}".repeat(k))) assert.doesNotMatch(hint, lone, `a hint of ${k} emoji`);
+  }
+  // The half goes before the trim, or a hint cut just after a space keeps the space.
+  assert.deepEqual(findLoopHints("until " + "\u{1f600}".repeat(28) + "x \u{1f600}\u{1f600}"), [{ hint: "until " + "\u{1f600}".repeat(28) + "x" }]);
+  // And one cut inside a family keeps no joiner at its end.
+  const hints = findLoopHints("until " + "\u{1f468}\u200d\u{1f469}\u200d\u{1f467}".repeat(10) + " done");
+  assert.ok(hints.length === 1 && !/\u200d$/u.test(hints[0].hint), JSON.stringify(hints));
+});
+
+test("a frontmatter value is cut between clusters at its cap, never in a family (#418)", () => {
+  const family = "\u{1f468}\u200d\u{1f469}\u200d\u{1f467}";
+  const meta = parseSkillMeta(`---\nname: x\ndescription: d${family.repeat(20)}\n---\nbody`);
+  assert.equal(meta.description, "d" + family.repeat(14) + "\u2026");
+});

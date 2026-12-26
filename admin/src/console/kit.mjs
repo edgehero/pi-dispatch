@@ -29,8 +29,8 @@ import { parseSandboxOpenUrl } from "@edgehero/pi-dispatch/opener-protocol";
  *     is `outLink`'s alone, which stamps the `rel` and `target` that rule asks of one. The kit test holds every link
  *     form the kit writes to that rule, so the two cannot drift apart.
  *   - An id the kit writes is never one the page frame or the browser script owns (`RESERVED_IDS`, the sprite's ids,
- *     the `i-`/`p-` families of icon and panel ids, and the spend topology's minted ordinals, `RESERVED_ID_FAMILIES`):
- *     a second `#main`, `#logout` or `#n3` would take the script's or the skip link's element.
+ *     the `i-`/`p-` families of icon and panel ids):
+ *     a second `#main` or `#logout` would take the script's or the skip link's element.
  *   - A command in a copy box is an argument list, each argument quoted for a POSIX shell (and for zsh) unless it is
  *     plainly safe (`cmd`), so a value holding `;`, `$(...)` or a quote is copied as one argument, never as more shell.
  *   - A card is an `<article class="card">` or a `<div class="card">`, never the `section[data-panel]` the live script
@@ -52,14 +52,13 @@ const ICONS = new Set(ICON_NAMES);
  * live notes `#live-note`, the write flow's one `#confirm-slot` and the `#held-note` template the script clones into a
  * panel it keeps still, and since PR 3 the headline panel `#p-headline` in a page's title bar), the sign-in pages'
  * (`#login-form`, `#token`, `#notice`, which `signin.mjs` draws by hand with the kit's class names, since a kit helper
- * may not write them), and the spend screen's chart hooks the script reads
- * (`#tip`, `#wrap`, `#graph`, `#root`, `#insights-tips`, `#graph-nodes`), and since PR 4 the runs search field `#q`
+ * may not write them), and since PR 4 the runs search field `#q`
  * (`SEARCH_ID`), which the top bar's Search button opens and the script focuses. Hand-listed because the kit cannot
  * import the shell (the shell imports the kit), so the kit test pins it both ways: every id the frame draws outside a
  * page's panels and every id the script names in a `getElementById("...")` is refused (listed here, the sprite's, or
  * one of the families below), and each one listed here is still one of those.
  */
-export const RESERVED_IDS = Object.freeze(["main", "logout", "fc-dock", "live-status", "p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", "live-note", "confirm-slot", "held-note", "login-form", "token", "notice", "code-form", "signin-code", "approve-form", "approve-wait", "tip", "wrap", "graph", "root", "insights-tips", "graph-nodes", "q", "transcript", "wf-dlg-t"]);
+export const RESERVED_IDS = Object.freeze(["main", "logout", "fc-dock", "live-status", "p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", "live-note", "confirm-slot", "held-note", "login-form", "token", "notice", "code-form", "signin-code", "approve-form", "approve-wait", "q", "transcript", "wf-dlg-t"]);
 
 /**
  * The runs search field's id (the WorkRuns card's search pill): the top bar's Search button links to `/runs#q`
@@ -70,20 +69,10 @@ export const RESERVED_IDS = Object.freeze(["main", "logout", "fc-dock", "live-st
 export const SEARCH_ID = "q";
 
 /**
- * The ordinal id families the spend topology mints (`graph-html.mjs`: `n<k>` for a chip, `w<k>` for a wire, `sg<k>`
- * for a skill-group box, `g<k>` for a folder group) and the browser script finds by id (a chip and its neighbours and
- * wires, by the minted ordinals `#graph-nodes` lists, and the chip a breakdown row's `data-node` names). A kit `#n3` on
- * the spend screen would be the element the script highlights or clicks instead of the chip. Hand-listed because the
- * kit loads no renderer; the kit test holds it to every `` id: `<family>${...}` `` mint in graph-html.mjs, both ways.
- */
-export const RESERVED_ID_FAMILIES = Object.freeze(["n", "w", "sg", "g"]);
-
-/**
  * The id families no kit helper may write: `i-` is the sprite's icons (`#i-run`), `p-` a page's panels
- * (`<section id="p-runs" data-panel>`, which `pages.mjs` draws and the live stream swaps by id), and a topology family
- * followed by its ordinal and nothing else (`n12`, never `nav` or `run1`).
+ * (`<section id="p-runs" data-panel>`, which `pages.mjs` draws and the live stream swaps by id), and `cf-`.
  */
-const RESERVED_ID_RE = new RegExp(`^(?:i|p|cf)-|^(?:${RESERVED_ID_FAMILIES.join("|")})\\d+$`);
+const RESERVED_ID_RE = /^(?:i|p|cf)-/;
 
 /** The sprite's own ids (`#hatch`, `#arrow` and every icon), read out of it, so a symbol added there is reserved here. */
 const SPRITE_IDS = new Set(Array.from(String(SPRITE).matchAll(/\sid="([^"]+)"/g), (m) => m[1]));

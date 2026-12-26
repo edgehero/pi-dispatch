@@ -4,7 +4,7 @@
  * price, and never one sum of both.
  */
 import { FILE_WORDS } from "../../file-case.mjs";
-import { normFold } from "../../insights-html.mjs";
+import { normFold } from "../../spend-slices.mjs";
 import { PLAN_WINDOWS_MAX, PLAN_WINDOW_PERS, PLAN_WINDOW_UNITS } from "../../subscription-plans.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";

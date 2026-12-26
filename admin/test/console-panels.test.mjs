@@ -5,7 +5,7 @@ import { parseDocument } from "./helpers/script-dom.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { loadPageData, PAGES, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
-import { BEAT_FRESH_MS, COUNT_WINDOWS_UTC_TEXT, NO_WORKER_TEXT, STALE_BEATS_TEXT, ageText, insightsBody, moneyHtml, runCost, shownPath, usdText, utcText, workersOnline } from "../src/console/panels.mjs";
+import { BEAT_FRESH_MS, COUNT_WINDOWS_UTC_TEXT, NO_WORKER_TEXT, STALE_BEATS_TEXT, ageText, moneyHtml, runCost, shownPath, usdText, utcText, workersOnline } from "../src/console/panels.mjs";
 import { SHELL_PANEL_IDS } from "../src/console/shell.mjs";
 import { CONSOLE_CSS } from "../src/console/style.mjs";
 import { CONSOLE_AUDIT_ACTIONS, CONSOLE_AUDIT_OUTCOMES, CONSOLE_AUDIT_READ_MAX, makeConsoleAudit, readConsoleAudit, verifyConsoleAudit } from "@edgehero/pi-dispatch/console-audit";
@@ -223,12 +223,6 @@ test("a run id outside the run-id charset is shown as escaped text with no link 
   assert.deepEqual(links, ["gh-ok.1:2"]);
   assert.match(out, /<td class="wr-id"><span class="code">gh 1&lt;b&gt;&amp;x<\/span><\/td>/, "the odd id is plain escaped text");
   assert.ok(out.includes(`<span class="code">${"x".repeat(201)}</span>`), "an over-long id too");
-});
-
-test("the insights body renders an empty payload and lists no tips", () => {
-  const html = String(insightsBody(null, NOW));
-  assert.match(html, /no cost data|No cost data/);
-  assert.match(html, /<ol id="insights-tips" class="hidden-tips" hidden><\/ol>$/);
 });
 
 test("the stylesheet serves Pulse themes and an explicit body background without the compatibility palette", () => {
@@ -1227,7 +1221,8 @@ test("the run page reads the inbox end to end (issue #646): loadPageData asks th
 // ---- the spend screen (the insights move to the console) -------------------------------------------------------------
 
 const { buildGraphModel } = await import("../src/graph-model.mjs");
-const { insightsFullPaths, graphNodesHtml, WHATIF_FLOW_RE } = await import("../src/console/panels.mjs");
+const { insightsFullPaths, WHATIF_FLOW_RE } = await import("../src/console/panels.mjs");
+const { breakdownRows, breakdownTop } = await import("../src/console/panels/spend-breakdown.mjs");
 const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
 const { SECURITY_HEADERS } = await import("../src/console/headers.mjs");
 const W = await import("../src/console/whatif.mjs");
@@ -1273,23 +1268,12 @@ test("Spend opens on 7d, draws no map, and Breakdown links an automation by its 
   assert.doesNotMatch(breakdown, /data-node=/);
 });
 
-test("the chips' hidden list carries minted ids only, by the same two rules the script reads it with", () => {
-  const scene = { graphData: { nodes: {
-    n2: { tip: "two\nlines", nb: ["n0", "w1", "constructor", "n1\" onclick=\"x", 7, "n9999999"], w: ["w1", "n0", "w2 w3", "__proto__", "w12"] },
-    n0: { tip: "zero", nb: ["n2"], w: "w1" },
-    w5: { tip: "a wire is no chip", nb: [], w: [] },
-    constructor: { tip: "PROTO", nb: [], w: [] },
-  } } };
-  assert.equal(String(graphNodesHtml(scene)), '<ol id="graph-nodes" class="hidden-tips" hidden><li data-id="n0" data-nb="n2" data-w="">zero</li><li data-id="n2" data-nb="n0" data-w="w1 w12">two\nlines</li></ol>', "a chip id for the item and its neighbours, a wire id for its wires, in id order");
-  // The script's reader applies the same rules, so the two cannot drift apart unnoticed.
-  for (const rule of ["/^n\\d{1,6}$/", "/^w\\d{1,6}$/"]) assert.ok(CONSOLE_SCRIPT.includes(rule), `the script checks ${rule}`);
-  assert.ok(!CONSOLE_SCRIPT.includes("[nw]"), "and no looser rule that takes either for either");
-});
-
 test("full local paths are an operator's opt-in (?paths=full); a viewer always gets folder names", async () => {
   const full = parsePageQuery("insights", "paths=full").query;
   const plain = parsePageQuery("insights", "").query;
-  const draw = (role, q) => String(insightsBody(PAYLOAD(), NOW, { fullPaths: insightsFullPaths({ query: q, role }) }));
+  const row = { key: `local:${SECRET_FOLDER}`, runs: 2, planRuns: 0, paidMicros: 1_500_000, paidUnpriced: 0, planListMicros: 0, planListUnknown: 0 };
+  const insights = { ...PAYLOAD(), paid: { window: row, trigger: [], repository: [row], model: [], flow: [], project: [], plan: [] } };
+  const draw = (role, q) => { const v = { page: "insights-breakdown", role: role ?? "viewer", query: { ...q, view: "breakdown" }, now: NOW, data: { insights } }; return `${breakdownTop(v)}${breakdownRows(v)}`; };
   assert.ok(draw("operator", full).includes(SECRET_FOLDER), "an operator asking sees the full path");
   for (const [role, q] of [["operator", plain], ["viewer", plain], ["viewer", full], [null, full]]) {
     const out = draw(role, q);
@@ -1413,190 +1397,6 @@ test("every id the pinned catalog prices passes the what-if rule, reaches the da
   for (const t of ["a/b~c", "a/@b~", "@a/b", "~a/b", "a/<b>", "a/b c", "a/b\"", "a/'b", "a/b&c", "a/b;c", "a/b?c", "a/b#c", "a/b%2F", "a/b\nc", "a/" + "m".repeat(129), "a/@", "a/~", "a/@.x", "a/~/x"]) {
     assert.equal(W.WHATIF_MODEL_RE.test(t), false, `${JSON.stringify(t)}: a leading @ or ~ only, never anywhere else`);
   }
-});
-
-/**
- * A DOM just large enough for the spend screen's part of console.js: elements by id with attributes, classes and
- * listeners, the topology's svg with a live viewBox, the chips, and the hidden lists the page carries. `items` is the
- * `#graph-nodes` list as `[id, nb, w, tip]`. The viewBox takes 32-bit floats as a browser's does, so a value past that
- * range throws on assignment (`vbThrows` makes every assignment throw); `rect` is the svg's client box, which by
- * default has the viewBox's own ratio.
- */
-function spendDom({ items, tips = [], hash = "", rect = { left: 0, top: 0, width: 600, height: 300 }, vbThrows = false }) {
-  const listeners = new Map();
-  const on = (target) => (type, fn) => {
-    const key = `${target}:${type}`, previous = listeners.get(key);
-    listeners.set(key, previous ? event => { previous(event); fn(event); } : fn);
-  };
-  const classList = () => {
-    const set = new Set();
-    return { add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c), set };
-  };
-  const els = {};
-  const el = (id, extra = {}) => (els[id] = { id, textContent: "", style: {}, classList: classList(), attrs: {}, getAttribute(n) { return this.attrs[n] ?? null; }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 600, height: 300 }), addEventListener: on(id), getElementsByTagName: () => [], ...extra });
-  el("tip");
-  el("wrap");
-  const held = { x: 0, y: 0, width: 600, height: 300 };
-  const vb = {};
-  for (const k of Object.keys(held)) {
-    Object.defineProperty(vb, k, {
-      enumerable: true,
-      get: () => held[k],
-      set: (v) => {
-        if (vbThrows || !Number.isFinite(Math.fround(v))) throw new TypeError("The provided float value is non-finite.");
-        held[k] = v;
-      },
-    });
-  }
-  el("graph", { viewBox: { baseVal: vb }, getBoundingClientRect: () => rect, setPointerCapture() {}, hasPointerCapture: () => false, releasePointerCapture() {} });
-  el("root", { querySelectorAll: (sel) => (sel === ".hi" ? Object.values(els).filter((e) => e.classList.contains("hi")) : []) });
-  const dispatched = [];
-  for (const [id] of items) el(id, { dispatchEvent: (ev) => dispatched.push([id, ev.type]) });
-  for (const [, nb, w] of items) for (const x of `${nb} ${w}`.split(" ").filter(Boolean)) if (!els[x]) el(x);
-  const li = (attrs, text) => ({ textContent: text, getAttribute: (n) => attrs[n] ?? null });
-  el("graph-nodes", { getElementsByTagName: (t) => (t === "li" ? items.map(([id, nb, w, tip]) => li({ "data-id": id, "data-nb": nb, "data-w": w }, tip)) : []) });
-  el("insights-tips", { getElementsByTagName: (t) => (t === "li" ? tips.map((x) => li({}, x)) : []) });
-  const history = [];
-  const timers = [];
-  const document = {
-    body: { getAttribute: (n) => (n === "data-page" ? "insights" : null) },
-    getElementById: (id) => els[id] ?? null,
-    getElementsByTagName: () => [],
-    querySelector: () => null,
-    querySelectorAll: () => [],
-    addEventListener: on("document"),
-  };
-  const location = { hash, pathname: "/spend", search: "?range=30d" };
-  function MouseEvent(type) {
-    this.type = type;
-  }
-  new Function("document", "location", "history", "setTimeout", "MouseEvent", "EventSource", CONSOLE_SCRIPT)(document, location, { replaceState: (_s, _t, url) => history.push(url) }, (fn) => timers.push(fn), MouseEvent, undefined);
-  const flush = () => {
-    while (timers.length) timers.shift()();
-  };
-  const fire = (key, ev) => listeners.get(key)?.(ev);
-  // An event whose target finds `found` for `sel` with closest().
-  const at = (map) => ({ target: { closest: (sel) => map[sel] ?? null }, clientX: 100, clientY: 50, button: 0, pointerId: 1, deltaY: -100, preventDefault() {}, key: "x" });
-  return { els, vb, history, flush, fire, at, dispatched, listeners };
-}
-
-test("the spend screen's script under a DOM stub: chip tooltips, selection with neighbours, Escape, the row replay, zoom and the hash", () => {
-  const items = [["n0", "n1", "w0", "cron nightly\nnext 03:00"], ["n1", "n0", "w0", "skill tidy"], ["constructor", "n0", "w0", "PROTO"]];
-  const d = spendDom({ items, tips: ["2026-10-08 · $1.50 · 2 runs"] });
-  for (const k of ["graph:pointerdown", "graph:pointermove", "graph:pointerup", "graph:wheel", "graph:click", "document:click", "document:keydown", "document:pointermove"]) assert.equal(typeof d.listeners.get(k), "function", `${k} is wired`);
-  // A chip's tooltip, as text, its lines kept.
-  d.fire("graph:pointermove", d.at({ ".gnode": d.els.n0 }));
-  assert.equal(d.els.tip.textContent, "cron nightly\nnext 03:00");
-  assert.equal(d.els.tip.style.display, "block");
-  // A chart bar's tooltip, by its index into #insights-tips; a bad index shows nothing.
-  d.fire("document:pointermove", d.at({ "[data-tip]": { getAttribute: () => "0" } }));
-  assert.equal(d.els.tip.textContent, "2026-10-08 · $1.50 · 2 runs");
-  d.fire("document:pointermove", d.at({ "[data-tip]": { getAttribute: () => "7" } }));
-  assert.equal(d.els.tip.style.display, "none");
-  // Selecting a chip dims the rest and marks it, its neighbours and its wires; a second click clears.
-  d.fire("graph:click", d.at({ ".gnode": d.els.n0 }));
-  assert.ok(d.els.root.classList.contains("dim"));
-  assert.deepEqual(["n0", "n1", "w0"].filter((id) => d.els[id].classList.contains("hi")), ["n0", "n1", "w0"]);
-  d.flush();
-  assert.equal(d.history.at(-1), "/spend?range=30d#vb=0_0_600_300&sel=n0", "the view and the selection ride the fragment, the query kept");
-  d.fire("document:keydown", { key: "Escape" });
-  assert.ok(!d.els.root.classList.contains("dim"), "Escape clears");
-  assert.ok(!d.els.n1.classList.contains("hi"));
-  // A chip whose id is not a minted ordinal is no node: hovering or clicking it does nothing.
-  d.fire("graph:click", d.at({ ".gnode": d.els.constructor }));
-  assert.ok(!d.els.root.classList.contains("dim"), "a prototype-chain id never selects");
-  // A breakdown row replays a click at its chip; a row naming anything but a minted chip is ignored.
-  d.fire("document:click", d.at({ "[data-node]": { getAttribute: () => "n1" } }));
-  d.fire("document:click", d.at({ "[data-node]": { getAttribute: () => "constructor" } }));
-  assert.deepEqual(d.dispatched, [["n1", "click"]]);
-  // The wheel zooms about the pointer, within bounds.
-  d.fire("graph:wheel", d.at({}));
-  assert.ok(d.vb.width < 600 && d.vb.height < 300, "zoomed in");
-  // A drag pans and swallows the click after it, so a pan never clears a selection.
-  d.fire("graph:click", d.at({ ".gnode": d.els.n1 }));
-  d.fire("graph:pointerdown", { ...d.at({}), clientX: 10, clientY: 10 });
-  d.fire("graph:pointermove", { ...d.at({}), clientX: 60, clientY: 10 });
-  d.fire("graph:pointerup", d.at({}));
-  d.fire("graph:click", d.at({}));
-  assert.ok(d.els.root.classList.contains("dim"), "the click after a drag is swallowed");
-});
-
-test("the spend screen's script restores the view from the fragment, and ignores a fragment it cannot read", () => {
-  const items = [["n0", "n1", "w0", "a"], ["n1", "n0", "w0", "b"]];
-  const ok = spendDom({ items, hash: "#vb=10_20_300_150&sel=n1" });
-  assert.deepEqual([ok.vb.x, ok.vb.y, ok.vb.width, ok.vb.height], [10, 20, 300, 150]);
-  assert.ok(ok.els.n1.classList.contains("hi") && ok.els.root.classList.contains("dim"));
-  const bad = spendDom({ items, hash: "#vb=1_2_-3_4&sel=constructor&sel=__proto__" });
-  assert.deepEqual([bad.vb.x, bad.vb.width], [0, 600], "a negative size is not a view");
-  assert.ok(!bad.els.root.classList.contains("dim"), "and no prototype-chain id selects");
-  // A fragment past a 32-bit float is clamped to the zoom bounds and a far origin instead of throwing (vb=1e39 threw in
-  // Chromium and stopped the rest of console.js).
-  const huge = spendDom({ items, hash: "#vb=1e39_-1e39_1_1e30&sel=n0" });
-  assert.deepEqual([huge.vb.x, huge.vb.y, huge.vb.width, huge.vb.height], [60_000, -60_000, 150, 2000], "x and y within 100 drawn widths, the size within the wheel's bounds");
-  assert.ok(huge.els.n0.classList.contains("hi"), "the rest of the fragment still applies");
-  // And a viewBox that refuses every write cannot take the script down: the handlers after the spend screen's are wired.
-  const refusing = spendDom({ items, hash: "#vb=10_20_300_150", vbThrows: true });
-  assert.deepEqual([refusing.vb.x, refusing.vb.width], [0, 600], "the view stays as drawn");
-  assert.equal(typeof refusing.listeners.get("document:submit"), "function", "the action forms' handler still runs");
-});
-
-test("the spend screen's script: a mouse click on a chip selects it although pointer capture retargets the click, and a second clears it", () => {
-  const items = [["n0", "n1", "w0", "a"], ["n1", "n0", "w0", "b"]];
-  const d = spendDom({ items });
-  // Chromium: the press lands on the chip, setPointerCapture sends the click to the svg itself.
-  const press = () => {
-    d.fire("graph:pointerdown", d.at({ ".gnode": d.els.n0 }));
-    d.fire("graph:pointerup", d.at({}));
-    d.fire("graph:click", d.at({}));
-  };
-  press();
-  assert.ok(d.els.root.classList.contains("dim") && d.els.n0.classList.contains("hi"), "the pressed chip is selected");
-  press();
-  assert.ok(!d.els.root.classList.contains("dim") && !d.els.n0.classList.contains("hi"), "a second click on the selected chip clears it");
-  // The press is used once: a later background click with no press of its own does not reselect the chip.
-  press();
-  d.fire("document:keydown", { key: "Escape" });
-  d.fire("graph:click", d.at({}));
-  assert.ok(!d.els.root.classList.contains("dim"), "a background click after the chip's selects nothing");
-  // A drag that starts on a chip pans and selects nothing.
-  d.fire("graph:pointerdown", d.at({ ".gnode": d.els.n1 }));
-  d.fire("graph:pointermove", { ...d.at({}), clientX: 160 });
-  d.fire("graph:pointerup", d.at({}));
-  d.fire("graph:click", d.at({}));
-  assert.ok(!d.els.n1.classList.contains("hi"), "a drag from a chip is a pan");
-  // Only Escape clears from the keyboard.
-  press();
-  d.fire("document:keydown", { key: "Enter" });
-  assert.ok(d.els.root.classList.contains("dim"), "another key keeps the selection");
-});
-
-test("the spend screen's script: pan and zoom use the svg's uniform scale, the zoom stops at its bounds, and the two tooltips do not fight", () => {
-  const items = [["n0", "n1", "w0", "chip zero"], ["n1", "n0", "w0", "b"]];
-  // A client box of 1200x900 over a 600x300 view: ratios 2 and 3, so meet scales by 2 (the smaller) and centres 150px.
-  const d = spendDom({ items, tips: ["bar zero"], rect: { left: 0, top: 0, width: 1200, height: 900 } });
-  d.fire("graph:pointerdown", { ...d.at({}), clientX: 0, clientY: 0 });
-  d.fire("graph:pointermove", { ...d.at({}), clientX: 60, clientY: 40 });
-  d.fire("graph:pointerup", d.at({}));
-  assert.deepEqual([d.vb.x, d.vb.y], [-30, -20], "a 60x40px drag moves the view 30x20 units at scale 2");
-  d.fire("graph:wheel", { ...d.at({}), clientX: 600, clientY: 450 });
-  const k = Math.exp(0.15);
-  // The pointer sits at the centre of the drawn view, (270, 130) in view units, and stays there.
-  assert.ok(Math.abs(d.vb.x - (270 - 300 / k)) < 1e-9 && Math.abs(d.vb.y - (130 - 150 / k)) < 1e-9, `zoomed about the pointer (${d.vb.x}, ${d.vb.y})`);
-  for (let i = 0; i < 60; i++) d.fire("graph:wheel", { ...d.at({}), deltaY: -100 });
-  const most = 600 / d.vb.width;
-  assert.ok(most <= 4 && most > 4 / k, `zoom in stops at 4x (${most})`);
-  for (let i = 0; i < 120; i++) d.fire("graph:wheel", { ...d.at({}), deltaY: 100 });
-  const least = 600 / d.vb.width;
-  assert.ok(least >= 0.15 && least < 0.15 * k, `zoom out stops at 0.15x (${least})`);
-  // A chart bar's tooltip, then a chip's: the same pointer move bubbles to the document, which is over no bar, and must
-  // not blank the chip's text the topology just showed.
-  d.fire("document:pointermove", d.at({ "[data-tip]": { getAttribute: () => "0" } }));
-  assert.equal(d.els.tip.textContent, "bar zero");
-  d.fire("graph:pointermove", d.at({ ".gnode": d.els.n0 }));
-  d.fire("document:pointermove", d.at({ ".gnode": d.els.n0 }));
-  assert.deepEqual([d.els.tip.textContent, d.els.tip.style.display], ["chip zero", "block"], "the chip's tooltip stays");
-  d.fire("document:pointermove", d.at({}));
-  assert.equal(d.els.tip.style.display, "block", "a move off both leaves the chip's box to the topology");
 });
 
 test("the spend screen makes zero external requests: every reference is this console's or the page's own, the CSP allows only self", async () => {

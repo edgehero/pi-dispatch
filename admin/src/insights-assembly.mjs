@@ -1,6 +1,6 @@
 /**
  * The insights payload's assembly (issues #53/#54/#175/#181, moved out of `index.ts` for the operator console, #641):
- * the reads and folds behind the console's spend screen (`console/panels.mjs` `insightsBody`), in the console, a
+ * the reads and folds behind the console's Spend pages and its map (`console/pages.mjs`), in the console, a
  * separate process that never loads pi.
  *
  * Pi-free by contract: nothing this module reaches imports `@earendil-works/pi-coding-agent` or `typebox`
@@ -45,7 +45,7 @@ import {
 } from "./read-model.mjs";
 import { buildGraphModel } from "./graph-model.mjs";
 import { readGraphTriggers } from "./graph-triggers.mjs";
-import { INSIGHTS_SPLIT_REFUSALS } from "./insights-html.mjs";
+import { INSIGHTS_SPLIT_REFUSALS } from "./spend-slices.mjs";
 import { costsSinceMs, foldCosts, foldTriggerCosts, recordInProject, recordInRepo, matchesGlob, repoKeyOf, projectKeyOf } from "./costs.mjs";
 import { sizeBits, outsideEdit, expectedOther, historyBehind, splitTotalMicros } from "./render.mjs";
 import { escapeInterpreted } from "./panel.mjs";
@@ -347,7 +347,7 @@ export async function assembleBudgetView(paths, { redisFn, env, nowMs = Date.now
 
 /**
  * The run-record refusals that belong to the split (issue #507): the page's own list, so the assembler counts exactly
- * the reasons the page draws. `insights-html.test.mjs` holds it to the worker's constants.
+ * the reasons the page draws. `spend-slices.test.mjs` holds it to the worker's constants.
  */
 const SPLIT_REFUSALS = INSIGHTS_SPLIT_REFUSALS;
 

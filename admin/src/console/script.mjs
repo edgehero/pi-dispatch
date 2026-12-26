@@ -124,14 +124,8 @@ import { timeWords } from "./when.mjs";
  *     Nothing else undoes a stale: the hub tells every page stream its state first (`live.mjs`), so a stream that opens again
  *     says whether its page is current before it sends a panel, and opening is no sign either way (issue #737). The
  *     script only takes back what it showed, so a state the server drew (a panel golden's) stays as drawn.
- *   - the SPEND SCREEN (`insights`): what the offline insights page's own script did, under this CSP. The insights
- *     renderers mark each bar with `data-tip="<n>"` and the page lists the texts in `#insights-tips` (escaped by the
- *     server); hovering a bar shows its text in the topology's `#tip` box through `textContent`. The topology pans
- *     (drag), zooms (wheel), shows each chip's tooltip, selects a chip with its neighbours and wires (click; Escape
- *     clears), and keeps the view in the fragment; a breakdown row (`data-node`, a minted `n<k>`) replays a click at its
- *     chip. The chips' data comes from `#graph-nodes`, a hidden list the server escaped, never from an inline script.
- *     `FIT_JS` (graph-html.mjs, the one label fitter) shortens a drawn label that runs past its box and adds a `<title>`
- *     through the DOM. All of it runs on the spend screen only.
+ *   - SPEND'S PAGES (`insights`, `insights-…`) and the MAP (`automation-map`): `FIT_JS` (text-fit.mjs, the one label fitter)
+ *     shortens a drawn label that runs past its box and adds a `<title>` through the DOM.
  *   - the ACTION FORMS (issue #642; `form[data-action]`, drawn for an operator only): one handler, delegated from the
  *     document so a form a live panel swapped in works too. Submit reads the form's named controls into JSON (`data-type`
  *     says how: `int`, `json`, `list`, a checkbox is `true`; a blank control is left out) and posts it to
@@ -206,7 +200,7 @@ import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { RUN_ID_RE } from "../read-model.mjs";
 import { SET_WORDS } from "./question-set-part.mjs";
 import { BECAUSE_RUN_PATH_SOURCE, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, OLD_SPEND_ANCHORS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
-import { FIT_JS } from "../graph-html.mjs";
+import { FIT_JS } from "../text-fit.mjs";
 import { AT_ONCE_WAITS, CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID } from "./confirm-view.mjs";
 import { PAGES } from "./pages.mjs";
 import { APPROVAL_WAIT_MS } from "./approve-dialog.mjs";
@@ -1223,10 +1217,9 @@ export const CONSOLE_SCRIPT = `"use strict";
     }
     if (off.length > 0) later(function () { for (var j = 0; j < off.length; j++) off[j].disabled = false; }, 0);
   });
-  // ---- the spend screen: chart tooltips and the interactive topology ----
+  // ---- Spend's pages: the labels fitted to their charts ----
   if (page === "insights" || (typeof page === "string" && page.indexOf("insights-") === 0)) {
     try { fitInsightsLabels(); } catch (e) { /* the labels stay as drawn */ }
-    insightsPage();
   }
   function fitInsightsLabels() {
 ${FIT_JS}
@@ -1320,240 +1313,6 @@ ${FIT_JS}
       var chosen = svg.querySelector('a.fmap__n[aria-current="true"]');
       if (chosen && chosen.focus) chosen.focus({ preventScroll: true });
     }
-  }
-  function insightsPage() {
-    var tip = document.getElementById("tip");
-    var wrap = document.getElementById("wrap");
-    var svg = document.getElementById("graph");
-    var root = document.getElementById("root");
-    if (!tip || !wrap) return;
-    // The texts the server listed, escaped, in two hidden lists: each chart tooltip (#insights-tips, by its data-tip
-    // index) and each topology chip's tooltip, neighbours and wires (#graph-nodes, by minted id). Read as text and
-    // attributes only; the offline page carried the same data as a JSON literal in an inline script, which the console's
-    // CSP refuses.
-    var tipsList = document.getElementById("insights-tips");
-    var TIPS = [];
-    if (tipsList) {
-      var lis = tipsList.getElementsByTagName("li");
-      for (var a = 0; a < lis.length; a++) TIPS.push(lis[a].textContent);
-    }
-    var NODES = {};
-    var nodeList = document.getElementById("graph-nodes");
-    if (nodeList) {
-      var items = nodeList.getElementsByTagName("li");
-      for (var b = 0; b < items.length; b++) {
-        var nid = items[b].getAttribute("data-id");
-        // Minted ordinals only, by the server's own rules (panels/insights.mjs, NODE_ID_RE and WIRE_ID_RE): a chip id
-        // for the item and its neighbours, a wire id for its wires. A prototype-chain key or a stray attribute never
-        // becomes a node.
-        if (nid === null || !/^n\\d{1,6}$/.test(nid)) continue;
-        var words = function (v, re) { return (v || "").split(" ").filter(function (w) { return re.test(w); }); };
-        NODES[nid] = { trigger: items[b].getAttribute("data-trigger-index"), tip: items[b].textContent, nb: words(items[b].getAttribute("data-nb"), /^n\\d{1,6}$/), w: words(items[b].getAttribute("data-w"), /^w\\d{1,6}$/) };
-      }
-    }
-    // The ONLY indexed read of NODES: an id from the hash or the DOM could be "constructor", which a bare lookup returns.
-    function ownNode(id) {
-      return Object.prototype.hasOwnProperty.call(NODES, id) ? NODES[id] : null;
-    }
-    var mine = false;
-    function place(e) {
-      tip.style.display = "block";
-      var wr = wrap.getBoundingClientRect();
-      tip.style.left = e.clientX - wr.left + 14 + "px";
-      tip.style.top = e.clientY - wr.top + 14 + "px";
-    }
-    function showChartTip(el, e) {
-      var i = parseInt(el.getAttribute("data-tip"), 10);
-      // The index rides a DOM attribute, so it is bounds-checked before it is used; a bad one shows nothing.
-      if (!(i >= 0 && i < TIPS.length)) return false;
-      tip.textContent = TIPS[i];
-      place(e);
-      mine = true;
-      return true;
-    }
-    function hideChartTip() {
-      // Only what the charts showed: the topology drives the same box for its chips, and blanking it on every stray move
-      // would fight that code mid-hover.
-      if (!mine) return;
-      mine = false;
-      tip.textContent = "";
-      tip.style.display = "none";
-    }
-    document.addEventListener("pointermove", function (e) {
-      var el = e.target && e.target.closest ? e.target.closest("[data-tip]") : null;
-      if (!el || !showChartTip(el, e)) hideChartTip();
-    });
-    // pointerleave does not bubble, so delegation needs the capture phase to see a bar's exit.
-    document.addEventListener("pointerleave", function (e) {
-      var el = e.target && e.target.closest ? e.target.closest("[data-tip]") : null;
-      if (el) hideChartTip();
-    }, true);
-    // A breakdown row selects its trigger's chip: the click is replayed at the chip, so the topology's own handler stays
-    // the one owner of the selection.
-    document.addEventListener("click", function (e) {
-      var row = e.target && e.target.closest ? e.target.closest("[data-node]") : null;
-      if (!row) return;
-      var id = row.getAttribute("data-node");
-      if (id === null || !/^n\\d+$/.test(id)) return;
-      var chip = document.getElementById(id);
-      if (!chip) return;
-      chip.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    if (!svg || !root || !svg.viewBox || !svg.viewBox.baseVal) return;
-    var vb = svg.viewBox.baseVal;
-    // How far the view zooms, as the drawn width over the view's: the wheel stops here, and a fragment is held to it.
-    var ZOOM_MIN = 0.15;
-    var ZOOM_MAX = 4;
-    var baseX = vb.x;
-    var baseY = vb.y;
-    var baseW = vb.width;
-    var baseH = vb.height;
-    var selected = null;
-    var hashTimer = null;
-    // The view (the viewBox and the selection) rides the fragment, so a reload or a shared link keeps it. The fragment
-    // never reaches the server.
-    function writeHash() {
-      hashTimer = null;
-      var parts = ["vb=" + [vb.x, vb.y, vb.width, vb.height].map(function (v) { return Math.round(v * 10) / 10; }).join("_")];
-      if (selected) parts.push("sel=" + selected);
-      history.replaceState(null, "", location.pathname + location.search + "#" + parts.join("&"));
-    }
-    function scheduleHash() {
-      if (hashTimer) return;
-      hashTimer = setTimeout(writeHash, 300);
-    }
-    function clamp(x, lo, hi) {
-      return x < lo ? lo : x > hi ? hi : x;
-    }
-    function readHash() {
-      var h = location.hash.replace(/^#/, "");
-      if (!h) return;
-      var kvs = h.split("&");
-      for (var i = 0; i < kvs.length; i++) {
-        var at = kvs[i].indexOf("=");
-        if (at < 0) continue;
-        var k = kvs[i].slice(0, at);
-        var v = kvs[i].slice(at + 1);
-        if (k === "vb") {
-          var n = v.split("_").map(parseFloat);
-          if (n.length === 4 && n.every(isFinite) && n[2] > 0 && n[3] > 0) {
-            // Clamped, because the fragment is anyone's to write: a viewBox attribute is a 32-bit float, and assigning
-            // one past its range (vb=1e39_0_1_1) throws in Chromium. The size takes the wheel's own zoom bounds; the
-            // origin a range far wider than any pan reaches.
-            var far = 100 * Math.max(baseW, baseH, 1);
-            vb.x = clamp(n[0], -far, far); vb.y = clamp(n[1], -far, far);
-            vb.width = clamp(n[2], baseW / ZOOM_MAX, baseW / ZOOM_MIN); vb.height = clamp(n[3], baseH / ZOOM_MAX, baseH / ZOOM_MIN);
-          }
-        } else if (k === "sel" && ownNode(v)) {
-          select(v);
-        }
-      }
-    }
-    // With preserveAspectRatio meet, the browser scales UNIFORMLY (the smaller of the two ratios) and centres the
-    // remainder; mapping each axis by its own ratio pans at the wrong speed and zooms beside the cursor.
-    function view() {
-      var r = svg.getBoundingClientRect();
-      var sc = Math.min(r.width / vb.width, r.height / vb.height);
-      return { r: r, s: sc, ox: (r.width - vb.width * sc) / 2, oy: (r.height - vb.height * sc) / 2 };
-    }
-    var panning = null;
-    var suppressClick = false;
-    // The chip under the last press. setPointerCapture retargets the click that follows to the svg itself (Chromium), so
-    // the click handler alone never sees a chip a mouse clicked; it falls back to this one. A row's replayed click has
-    // no press, and finds its chip as its target.
-    var pressed = null;
-    svg.addEventListener("pointerdown", function (e) {
-      if (e.button !== 0) return;
-      pressed = nodeAt(e);
-      panning = { x: e.clientX, y: e.clientY, moved: 0 };
-      if (svg.setPointerCapture) svg.setPointerCapture(e.pointerId);
-    });
-    function nodeAt(e) {
-      var el = e.target && e.target.closest ? e.target.closest(".gnode") : null;
-      return el && ownNode(el.id) ? el : null;
-    }
-    function moveTip(e) {
-      var el = nodeAt(e);
-      if (!el) { if (!mine) tip.style.display = "none"; return; }
-      tip.textContent = ownNode(el.id).tip;
-      place(e);
-      mine = false;
-    }
-    svg.addEventListener("pointermove", function (e) {
-      if (panning) {
-        var v = view();
-        var dx = e.clientX - panning.x;
-        var dy = e.clientY - panning.y;
-        panning.moved += Math.abs(dx) + Math.abs(dy);
-        vb.x -= dx / v.s;
-        vb.y -= dy / v.s;
-        panning.x = e.clientX;
-        panning.y = e.clientY;
-        scheduleHash();
-      }
-      moveTip(e);
-    });
-    svg.addEventListener("pointerup", function (e) {
-      if (panning && svg.hasPointerCapture && svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId);
-      // Pointer capture makes the click after a pan land on the svg, which would read as a background click and wipe the
-      // selection; a real drag therefore swallows that click.
-      suppressClick = panning !== null && panning.moved > 3;
-      panning = null;
-    });
-    svg.addEventListener("wheel", function (e) {
-      e.preventDefault();
-      var k = Math.exp(-e.deltaY * 0.0015);
-      var scale = baseW / (vb.width / k);
-      if (scale < ZOOM_MIN || scale > ZOOM_MAX) return;
-      var v = view();
-      var px = vb.x + (e.clientX - v.r.left - v.ox) / v.s;
-      var py = vb.y + (e.clientY - v.r.top - v.oy) / v.s;
-      vb.x = px - (px - vb.x) / k;
-      vb.y = py - (py - vb.y) / k;
-      vb.width = vb.width / k;
-      vb.height = vb.height / k;
-      scheduleHash();
-    }, { passive: false });
-    function mark(id) {
-      var el = document.getElementById(id);
-      if (el) el.classList.add("hi");
-    }
-    function clearSel() {
-      selected = null;
-      root.classList.remove("dim");
-      var hi = root.querySelectorAll(".hi");
-      for (var i = 0; i < hi.length; i++) hi[i].classList.remove("hi");
-      scheduleHash();
-    }
-    function select(id) {
-      clearSel();
-      var g = ownNode(id);
-      if (!g) return;
-      selected = id;
-      root.classList.add("dim");
-      mark(id);
-      for (var i = 0; i < g.nb.length; i++) mark(g.nb[i]);
-      for (var j = 0; j < g.w.length; j++) mark(g.w[j]);
-      scheduleHash();
-    }
-    svg.addEventListener("click", function (e) {
-      var el = nodeAt(e) || pressed;
-      pressed = null;
-      if (suppressClick) { suppressClick = false; return; }
-      if (el) { if (selected === el.id) clearSel(); else select(el.id); }
-      else clearSel();
-    });
-    svg.addEventListener("keydown", function (e) {
-      var el = nodeAt(e);
-      if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); select(el.id); }
-    });
-    // An Escape the person menu took (it runs first, and marks it) is not the map's.
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !e.defaultPrevented) clearSel(); });
-    // Last, and guarded: the fragment is anyone's to write, and a throw from it must not escape insightsPage() and take
-    // the rest of this script (the action forms, the live stream) down with it. The view stays as drawn.
-    var initial = typeof svg.querySelector === "function" ? svg.querySelector('.gnode[aria-pressed="true"]') : null;
-    if (initial) select(initial.id);
-    try { readHash(); } catch (e) { /* the view stays as drawn */ }
   }
   // ---- the action forms (issue #642) and the confirm slot (issue #737) ----
   // The one slot a preview opens in, drawn by the server after the content (an operator's page on a console that is

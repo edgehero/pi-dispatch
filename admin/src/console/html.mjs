@@ -3,21 +3,21 @@
  *
  * `html` is a tagged template that ESCAPES EVERY INTERPOLATION: control bytes scrubbed first (`scrubControls`, the
  * panel's class, so a bidi override or an ESC in a token name cannot reorder or hide the page's text), then
- * `escapeHtml` (the graph page's, which also makes the string well-formed). Raw interpolation is impossible by
+ * `escapeHtml` (`text-fit.mjs`, which also makes the string well-formed). Raw interpolation is impossible by
  * construction: the only value that passes through unescaped is a `SafeHtml` that `html` itself built, and `raw()`
  * accepts nothing else. There is deliberately no `raw(string)`: a helper that trusts a string is the helper a later
  * screen passes run text to.
  *
  * No page carries inline script or style (the CSP forbids both). Behaviour lives in `/static/console.js`, which reads
  * the page's `data-page` attribute; values the script needs are never embedded in a script element. The one exception
- * to "only `html` builds a fragment" is `trustedRenderer`, for the insights renderers' already-escaped output (issue
- * #641), and it checks what it admits.
+ * to "only `html` builds a fragment" is `trustedRenderer`, for markup `html` already escaped that Spend's panels write once
+ * more, and it checks what it admits.
  *
  * Since issue #737 the frames inside `<body>` (the signed-in shell, and the sign-in pages built on `page`) are drawn by
  * `shell.mjs`. They cannot live here: the shell draws the icon sprite, and `pulse-icons.mjs` builds it with `html` as
  * it loads, so this module importing the shell would ask for `html` before this module had defined it.
  */
-import { escapeHtml } from "../graph-html.mjs";
+import { escapeHtml } from "../text-fit.mjs";
 import { scrubControls, scrubControlsPerLine } from "../panel.mjs";
 import { SYSTEM_SCHEME, THEMES } from "./theme.mjs";
 
@@ -175,22 +175,19 @@ function refusedMarkup(str) {
 }
 
 /**
- * Admit the output of ONE family of renderers as a fragment: the insights section renderers (`insights-html.mjs`,
- * `graph-html.mjs`), which escape every value they interpolate with their own `escapeHtml` and are pinned by their own
- * tests (issue #641). Nothing else may be passed here: a page's own markup is built with `html`, and run text never
- * reaches this function. The string is still checked (`refusedMarkup`), and a match THROWS rather than being
- * cleaned, so a renderer that starts emitting script or inline style breaks the page instead of shipping it.
+ * Admit a string as a fragment: Spend's panels, each built with `html` and written once more with its trailing spaces
+ * taken off (`panels/spend.mjs`). Nothing else may be passed here: a page's own markup is built with `html`, and run text
+ * never reaches this function. The string is still checked (`refusedMarkup`), and a match THROWS rather than being
+ * cleaned, so a panel that starts emitting script or inline style breaks the page instead of shipping it.
  *
- * Control bytes ARE cleaned, line by line (`scrubControlsPerLine`, the panel's class, newlines kept): the renderers
- * escape markup but not controls, and a run record's target can carry one into the topology's labels (measured with
- * this module's hostile fixture: a repository name with an ESC reached the SVG text). A control byte is inert in HTML,
- * so substituting it changes no structure, and the console's every-value-scrubbed rule then holds here too.
+ * Control bytes ARE cleaned, line by line (`scrubControlsPerLine`, the panel's class, newlines kept): one is inert in
+ * HTML, so substituting it changes no structure, and the console's every-value-scrubbed rule then holds here too.
  */
 export function trustedRenderer(input) {
-  if (typeof input !== "string") throw new TypeError("trustedRenderer() takes an insights renderer's string output");
+  if (typeof input !== "string") throw new TypeError("trustedRenderer() takes a panel's string");
   const str = scrubControlsPerLine(input);
   const refused = refusedMarkup(str);
-  if (refused !== null) throw new Error(`an insights renderer emitted markup the console refuses (${JSON.stringify(refused.slice(0, 60))})`);
+  if (refused !== null) throw new Error(`a panel emitted markup the console refuses (${JSON.stringify(refused.slice(0, 60))})`);
   return new SafeHtml(str);
 }
 
