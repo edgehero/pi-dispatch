@@ -23,7 +23,7 @@
  *   2. a stream whose socket buffer holds more than `maxBufferBytes` (a reader that stopped reading) is cut, so one
  *      stalled browser cannot grow this process's memory; it reconnects to a fresh snapshot;
  *   3. `loadPageData` runs ONCE per distinct page + data key, however many streams show it, and for a page with a
- *      `pageMinMs` (the setup, Sandboxes, runs, run, Tasks, Needs you and resident pages) at most once per that many ms. The
+ *      `pageMinMs` (the setup, Sandboxes, runs, run, Tasks, Needs you, fault and resident pages) at most once per that many ms. The
  *      data key is the part of the query the page's data depends on (`dataQueryOf`, issue #737): the overview's
  *      grouping, zoom and project only regroup one snapshot, so every overview query shares one load; any other
  *      page's is its whole query. The loads of a tick are started together (issue #988), and each key then waits for
