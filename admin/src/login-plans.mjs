@@ -51,7 +51,8 @@ export function planProjectLogin({ params, paths, env, fs = nodeFs }) {
   if (judged.refusal) return judged;
   return projectPlan({
     paths, env, mutate, planned: judged.planned, fs, title: title(cur.id, params),
-    message: [...said(`The jobs of ${cur.id}`, params, "their machine's default login, or an API key where it has none,"), "An automation that chose a login of its own keeps it"].join("\n"),
+    // Which automations change and which keep a login of their own is the preview's to name (`projectChoiceLines`, login-actions.mjs).
+    message: said(`The jobs of ${cur.id}`, params, "their machine's default login, or an API key where it has none,").join("\n"),
     extra: { level: "project", project: cur.id, provider: params.provider, login: params.login, before: edit.before },
   });
 }

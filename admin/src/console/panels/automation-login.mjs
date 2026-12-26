@@ -32,7 +32,7 @@ const connections = (words) => html`<a class="link" href="${hrefOf("connections"
 const note = (words) => html`<p class="wf-sys__l">${words}</p>`;
 
 /** The providers a choice is drawn for: every one with logins once any has two to choose from, and any the file names. */
-function providersOf(m, t) {
+export function providersOf(m, t) {
   const several = m.providers.some((p) => new Set(p.logins.map((l) => l.id)).size > 1);
   return [...new Set([...(several ? m.providers.map((p) => p.provider) : []), ...Object.keys(t.logins ?? {})])];
 }
@@ -115,7 +115,7 @@ function creditRow(view, m, t, form) {
  * The choice of one provider's login, as a select has it: `{ id, options, hint, lost }`, `id` the one the file names or "", `lost` the word that
  * no machine has it. One id is one choice, whichever machines keep a login of it: work that chooses it runs on any of them.
  */
-function choiceOf(m, t, provider) {
+export function choiceOf(m, t, provider) {
   const p = m.providers.find((one) => one.provider === provider), id = t.logins?.[provider] ?? "", known = p?.logins.some((l) => l.id === id) === true;
   const ids = [...new Set((p?.logins ?? []).map((l) => l.id))];
   const optionOf = (one) => { const title = titleNamed(m, provider, one), hosts = loginsNamed(m, provider, one).map((l) => l.host); return { value: one, label: `${title === one ? one : `${title}, ${one}`}${hosts.length > 1 ? `, on ${listed(hosts)}` : ""}` }; };

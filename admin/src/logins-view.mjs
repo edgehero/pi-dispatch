@@ -30,7 +30,7 @@ function choicesOf({ projects, triggers, residents }) {
   const add = (level, logins, more) => { for (const [provider, login] of Object.entries(logins ?? {})) if (typeof login === "string") out.push({ level, provider, login, ...more }); };
   for (const project of projects ?? []) add("project", project?.logins, { id: project.id, name: project.name ?? null });
   for (const row of triggers ?? []) add("automation", row?.logins, { index: row.index, row });
-  for (const row of residents ?? []) add("resident", row?.entry?.logins, { name: row.name });
+  for (const row of residents ?? []) add("resident", row?.entry?.logins, { name: row.name, project: row?.entry?.project ?? null });
   return out;
 }
 

@@ -3175,7 +3175,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   open where its machine takes no request from the console. Which plans are signed in is counted on the page's first card. `p-wlg-who` shall say which work uses which login, each
   choice linked to its page and one that names no login said so; `p-wlg-next` the lists of next logins, off from the start, with the provider's terms and a
   person's word on them; `p-wpc-each` each credit with its amount, what is left, its renewal, its key's state and its forms; `p-wpc-cant` what cannot be
-  seen. An automation's Edit tab shall have both choices, each its own preview, in one part after its one form. A viewer and an agent token shall read a
+  seen. An automation's Edit tab shall have both choices, each its own preview, in one part after its one form. A project's Settings shall have the choice of a login
+  (`p-wlg-set`, AMENDED 2026-12-26) with the same words, its machine, its credit and the automations with a login of their own; none where each provider has one login and nothing is chosen. A viewer and an agent token shall read a
   login's id at most, never its name, its plan, its key's slot or its account, and an agent token no choice and no credit. A value nobody read is said to be unknown, never drawn as zero or as
   room: nor is the credit of a login whose machine is away or does not say, which has no form to add one. A login is found by its machine and its id, since two
   machines may have one id. The Edit tab shall name each credit the automation's jobs can spend, by the worker's own rules (its login, else its project's, else the
@@ -6495,8 +6496,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `terms`), each asked of that machine's worker, and `login-choose` (`level` `project` or `automation`, `project`, `index`,
   `pageDigest`, `provider`, `login`, empty for no choice), one write of projects.json or triggers.json. The default, a list, a removal
   and a choice are danger confirms and say who pays. A choice's preview names the jobs in line it reaches and the machine they go to, and says
-  so where the line could not be read. An automation's names a next login only where the worker moves a job of it there. The audit has the machine and the login's id, never a name or a plan. Their page is Connections, and
-  an automation's Edit tab (`REQ-OPERATOR-CONSOLE-SCREENS`).
+  so where the line could not be read. AMENDED 2026-12-26: a project's names the automations that change (`projectStartsOf`, by the models each may call), which of them take the
+  events of every repository and so change for its jobs alone, its always-on automations, those that keep a login of their own and those that use no model of that plan;
+  where the triggers file was not read it says that, and no number. An automation's names a next login only where the worker moves a job of it there. The audit has the machine and the login's id, never a name or a plan. Their page is Connections, a project's
+  Settings and an automation's Edit tab (`REQ-OPERATOR-CONSOLE-SCREENS`).
 - **AMENDED 2026-12-25 (#1606): the credit that comes with a plan.** Three more actions of the logins, a person's alone as those are and danger
   confirms: `host-auth-credit` (`host`, `connection`, `usd`, `renews`, `nextBilling`, `usedBy`, `spent`, `key`, `confirmed`),
   `host-auth-credit-stop` (`host`, `connection`) and `host-auth-credit-count` (`host`, `connection`, `spent`). The key itself is set as a
@@ -16877,6 +16880,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | Date | Change |
 |---|---|
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |
+| 2026-12-26 (#1605, a project's login) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a project's Settings has `p-wlg-set`, the WorkLogins card's Choose a login. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the preview of a project's `login-choose` names the automations it changes and the ones it does not. UNCHANGED, checked: the write itself, projects.json version 5, an agent's copy, which reads no choice. |
 | 2026-12-26 (#1630, the subscriptions card) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Connections' subscriptions are `p-wce-subs` of the WorkConnectionsEdit card: beside each login's limits and credit, when its sign-in ends, its reserve, paid extra usage, Google's client and terms, usage and the trial, with the guides under them. The old id still lands there, and the old layout's styles are gone. |
 | 2026-12-26 (#1362, #1293, the settings pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings in nine sections, signing in and the error pages from their cards; (g5), (g6), (g8), (g9) and the settings page point at it. |
 | 2026-12-25 | Issue #1362, one machine managed from any console. `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED: six actions, a person's alone, and where a secret may stand. |

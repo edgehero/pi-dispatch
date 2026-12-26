@@ -109,6 +109,9 @@ function modelsOf(run, deployment) {
   return { only, calls: (provider) => only === null || called.includes(provider), pays: (provider) => creditCouldPay(job, provider, asked), held: heldToItsMachine({ mains, aux: asked.aux }), names: called.map(nameOf), unread: open && (deployment ?? null) === null };
 }
 
+/** Whether a job of an automation may call a model of a provider at all, where `deployment` is what it runs on without one of its own; true where that was not read. */
+export const mayCall = (run, deployment, provider) => modelsOf(run, deployment).calls(provider);
+
 /** What one run may cost by its automation's own limit, micro-dollars, `Infinity` for none at all, or null where the deployment's counts. */
 function capOf(run) {
   if (run?.maxCostUsd === undefined || run.maxCostUsd === null) return null;

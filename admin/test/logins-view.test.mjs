@@ -12,6 +12,7 @@ import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { parseDocument } from "./helpers/script-dom.mjs";
 import { creditFixture, loginsFixture, loginsWork } from "./helpers/logins-fixture.mjs";
 import { drawLogins } from "./helpers/logins-goldens.mjs";
+import { PROJECT_SETTINGS_DRAW, projectSettingsPage } from "./helpers/project-settings-goldens.mjs";
 
 const NOW = Date.UTC(2026, 6, 18, 15, 50);
 const text = (value) => String(value).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replaceAll("&#39;", "'").replace(/ ([.,;])/g, "$1");
@@ -292,6 +293,46 @@ test("an automation's Edit tab: a login for each provider, one form a choice, an
   assert.doesNotMatch(part, /data-action="plan-credit-use"/);
   assert.doesNotMatch(text(part), /Claude, work: /, "only the credit of the login it chose");
   assert.match(text(loginPart(await edit("login-gone.operator"))), /No machine has claude-gone: its jobs wait, and are refused after ten minutes/);
+});
+
+const settingsPart = (html) => { const at = html.indexOf('id="p-wlg-set"'); const part = at < 0 ? "" : html.slice(at, html.indexOf("</section>", at)); return part.endsWith("data-panel>") ? "" : part; };
+const project = async (state) => settingsPart(await PROJECT_SETTINGS_DRAW[`project-settings-${state}`]());
+const plain = (html) => text(html).replace(/&#39;/g, "'");
+
+test("a project's Settings: a login for each provider, with what everyone has beside it, the machine it is kept on and its credit", async () => {
+  const part = await project("login.operator");
+  const forms = [...part.matchAll(/<form class="act" data-action="login-choose"[^]*?<\/form>/g)].map(([form]) => form);
+  assert.deepEqual(forms.map((form) => /name="provider" value="([^"]+)"/.exec(form)[1]), ["anthropic", "openai", "google-ai-ultra"]);
+  for (const form of forms) assert.match(form, /name="level" value="project"[^]*name="project" value="billing"/);
+  assert.match(forms[0], /<select[^>]*name="login"[^>]*data-sends-empty/, "Same as everyone is sent, as no choice");
+  assert.match(forms[0], /<option value="claude-own" selected>Claude, own, claude-own<\/option>/);
+  assert.match(plain(forms[0]), /The default is Claude, work.*Claude, own · kept on mini2 · Included credit: \$139\.00 left of \$200\.00/);
+  assert.match(plain(part), /Nightly tests has a choice of its own and keeps it/);
+  assert.match(plain(part), /Who may use an included credit is set on Connections and on an automation, not here/);
+  assert.doesNotMatch(part, /plan-credit-use/);
+  // With no choice the default pays, and what stops it is said.
+  assert.match(plain(await project("login-default.operator")), /Claude, work Full until \d\d:\d\d UTC · kept on mini1/);
+  assert.match(plain(await project("login-gone.operator")), /No machine has claude-gone: its jobs wait, and are refused after ten minutes\. Choose another/);
+});
+
+test("a project's Settings: no card where there is nothing to choose, and a choice nobody can read about is shown without a form", async () => {
+  const one = (s) => { s.connections = s.connections.filter((row) => row.id !== "claude-own"); delete s.hosts.mini2; };
+  assert.equal(settingsPart(await projectSettingsPage({ logins: one })), "", "one login of each provider");
+  assert.equal(settingsPart(await projectSettingsPage({})), "", "none at all");
+  assert.match(plain(settingsPart(await projectSettingsPage({ logins: one, chosen: { anthropic: "claude-team" } }))), /Preview the login of Claude/, "a choice in the file can be taken away");
+  const unread = await project("login-unread.operator");
+  assert.match(plain(unread), /claude-own.*The logins could not be read just now/);
+  assert.doesNotMatch(unread, /<form/);
+  for (const files of [{ triggers: { invalid: true } }, { triggers: { unreadable: "EACCES" }, residents: { unreadable: "EACCES" } }]) assert.match(plain(settingsPart(await projectSettingsPage({ logins: true, snapshotMore: files }))), /automations.*could not be read, so which of them chose a login of their own is not known/);
+});
+
+test("a project's Settings: a viewer and a read-only console read the choice and change nothing, a viewer by its id, and an agent token reads none", async () => {
+  for (const state of ["login.viewer", "login-read-only.operator"]) assert.doesNotMatch(await project(state), /<form|<select/, state);
+  const viewer = plain(await project("login.viewer"));
+  assert.match(viewer, /claude-own · kept on mini2/);
+  assert.doesNotMatch(viewer, /Claude, own|Claude, work|Claude Ultra/);
+  assert.match(plain(await project("login-read-only.operator")), /Claude, own/);
+  assert.equal(await project("login-agent.viewer"), "");
 });
 
 test("the credit's switch is a choice only where it is one: not without dollars a run, and not under every automation", async () => {

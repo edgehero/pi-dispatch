@@ -54,6 +54,7 @@
         "panels/project-knowledge-read-only",
         "panels/project-overview-read-only",
         "panels/project-readonly",
+        "panels/project-settings-login-read-only",
         "panels/project-settings-read-only",
         "panels/project-views-read-only",
         "panels/projects-cards-read-only",

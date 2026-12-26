@@ -86,6 +86,7 @@ import { projectHealth } from "./panels/project-health.mjs";
 import { hostProbes } from "./panels/host-probes.mjs";
 import { projectSizing } from "./panels/project-size.mjs";
 import { projectNetworkOf } from "../project-network.mjs";
+import { projectLogin } from "./panels/project-login.mjs";
 // Issue #1359: Check an event, the WorkEventCheck card.
 import { MAP_LAYOUT, MAP_PANELS, mapHead, mapLayoutOf } from "./panels/automation-map.mjs";
 import { eventCheckDelivery, eventCheckFile, eventCheckForm, eventCheckHead, eventCheckMeet, eventCheckNever, eventCheckOthers, eventCheckResult, eventCheckViewer } from "./panels/event-check.mjs";
@@ -431,7 +432,7 @@ const PAGE_PANELS = Object.freeze({
   devices: [["p-wse-access", accessPeople], ["p-wse-agents", agentLimits], ["p-dev-this", devicesThis], ["p-dev-list", devicesList], ["p-dev-invite", devicesInvite], ["p-dev-all", devicesEndAll]],
   connections: [["p-connection-problems", connectionsProblems], ["p-wse-connections", connectionsOverview], ["p-forges", connectionsForges], ["p-egress", connectionsEgress], ["p-endpoints", connectionsEndpoints], ["p-private-endpoints", connectionsPrivateEndpoints], ["p-mcp", connectionsMcp], ["p-wce-folders", connectionsFolders], ["p-wce-forge", connectionsForgeForm], ["p-provider-keys", connectionsProviderKeys], ["p-wce-subs", connectionsSubscriptionAuth], ["p-wlg-who", whichWorkLogins], ["p-wlg-next", goOnWithNext], ["p-wpc-each", creditForEach], ["p-wpc-cant", creditCantSee], ["p-wce-endpoint", connectionsEndpointForm], ["p-wce-mcp", ownMcpServer], ["p-packages", connectionsPackages], ["p-wce-global", connectionsGlobal], ["p-wce-file", connectionsGlobalFile]],
   // Issue #1363: a project's Settings, the WorkProjectSettings card.
-  project: [["p-wps-state", projectState], ["p-wps-council", projectCouncil], ["p-wps-health", projectHealth], ["p-wps-kinds", projectKinds], ["p-wps-size", projectSizing], ["p-wps-loads", projectLoads], ["p-wps-runs", projectRunsHere], ["p-wps-defaults", projectDefaults], ["p-wps-settled", projectSettled], ["p-wps-network", projectNetwork], ["p-wps-members", projectMembers], ["p-wps-alloc", projectAllocation], ["p-wps-limits", projectLimits], ["p-wps-bundle", projectBundle], ["p-wps-delete", projectDelete]],
+  project: [["p-wps-state", projectState], ["p-wps-council", projectCouncil], ["p-wps-health", projectHealth], ["p-wps-kinds", projectKinds], ["p-wps-size", projectSizing], ["p-wps-loads", projectLoads], ["p-wps-runs", projectRunsHere], ["p-wps-defaults", projectDefaults], ["p-wps-settled", projectSettled], ["p-wps-network", projectNetwork], ["p-wps-members", projectMembers], ["p-wps-alloc", projectAllocation], ["p-wps-limits", projectLimits], ["p-wlg-set", projectLogin], ["p-wps-bundle", projectBundle], ["p-wps-delete", projectDelete]],
   // Issue #1359 (`panels/event-check.mjs`): the event and its answer's three panels, what never takes effect, a whole file, what a
   // real delivery must also pass, and what a viewer has.
   // Issue #1359 (`panels/automation-map.mjs`): the map or its list, the key, the selected rule, what the map finds, what it does
@@ -604,7 +605,7 @@ const PAGE_LAYOUT = Object.freeze({
   devices: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wse-access", "p-wse-agents"] }, { cls: "wf-stack", items: ["p-dev-this", "p-dev-invite", "p-dev-all"] }] }, { cls: "wf-stack", items: ["p-dev-list"] }],
   // The lists first with the form one of them opened beside them, the wide tables the width of the page, and the other forms under them.
   connections: [{ cls: "wf-stack", items: ["p-connection-problems"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wse-connections", "p-wce-folders"] }, { cls: "wf-stack", items: ["p-wce-forge"] }] }, { cls: "wf-stack", items: ["p-forges", "p-endpoints"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-egress", "p-private-endpoints", "p-mcp", "p-packages"] }, { cls: "wf-stack", items: ["p-wce-endpoint", "p-wce-mcp"] }] }, { cls: "wf-stack", items: ["p-wce-subs", "p-wlg-who", "p-wlg-next", "p-wpc-each", "p-wpc-cant"] }, { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-provider-keys"] }, { cls: "wf-stack", items: ["p-wce-global", "p-wce-file"] }] }],
-  project: ["p-wps-state", { cls: "wf-cols project-layout", items: [{ cls: "wf-stack", items: ["p-wps-council", "p-wps-health", "p-wps-kinds", "p-wps-size", "p-wps-loads", "p-wps-runs"] }, { cls: "wf-stack", items: ["p-wps-defaults", "p-wps-settled", "p-wps-network", "p-wps-members", "p-wps-alloc", "p-wps-limits", "p-wps-bundle", "p-wps-delete"] }] }],
+  project: ["p-wps-state", { cls: "wf-cols project-layout", items: [{ cls: "wf-stack", items: ["p-wps-council", "p-wps-health", "p-wps-kinds", "p-wps-size", "p-wps-loads", "p-wps-runs"] }, { cls: "wf-stack", items: ["p-wps-defaults", "p-wps-settled", "p-wps-network", "p-wps-members", "p-wps-alloc", "p-wps-limits", "p-wlg-set", "p-wps-bundle", "p-wps-delete"] }] }],
   ...SPEND_LAYOUTS,
   config: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wse-general", "p-wse2-settings", "p-wse2-windows", "p-wse2-limits"] }, { cls: "wf-stack", items: ["p-wse2-change", "p-wse2-unset"] }] }],
   "settings-notifications": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wse-notify"] }, { cls: "wf-stack", items: ["p-wse-script"] }] }],
@@ -2663,6 +2664,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const projectRefusedRead = async () => {
     if (name === "project" && typeof deps.fleet?.refusedHosts === "function") await (refusedStarted = askedOr(() => deps.fleet.refusedHosts("operator", { timeoutMs: within(REFUSED_READ_MS) }).catch(() => null), null));
   };
+  // Issue #1605: what a person called the logins, for the choice of one. Null is a read that failed, and the ids stand in.
+  const projectLoginRead = async () => {
+    if (name === "project" && who?.role === "operator" && who?.live !== true && typeof readLoginText === "function") data.loginText = await drawn(() => readLoginText()).catch(() => null) ?? null;
+  };
   const projectNetworkRead = async () => {
     if (name !== "project" || data.projectView?.state !== "ready") return;
     const refused = await refusedStarted;
@@ -3816,7 +3821,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1449: which tasks a search leaves stands on their titles, and every read below asks for the tasks it leaves.
     machineAnswersRead();
     if (searching) await workTitlesRead();
-    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await Promise.all([projectCouncilRead(), projectSettledRead(), projectHealthRead(), projectNetworkRead()]); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, homeSettledRead, councilTallyRead, projectPagesRead, async () => { if (name !== "project-home") await roadmapRead(); }, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, async () => { if (!searching) await workTitlesRead(); }, taskProgressRead, taskRead, taskCouncilsRead]);
+    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await Promise.all([projectCouncilRead(), projectSettledRead(), projectHealthRead(), projectNetworkRead(), projectLoginRead()]); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, homeSettledRead, councilTallyRead, projectPagesRead, async () => { if (name !== "project-home") await roadmapRead(); }, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, async () => { if (!searching) await workTitlesRead(); }, taskProgressRead, taskRead, taskCouncilsRead]);
     await Promise.all([taskRequestsRead(), storyTodoRead(), settledRead(), finishRead(), pausesRead(), folderTaskRead()]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since

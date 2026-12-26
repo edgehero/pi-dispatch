@@ -2133,6 +2133,16 @@ A trigger with `run.recover` goes on from its checkpoint instead ([a limit while
 
 Nothing to do. A deployment with one login a provider works as before, and its connections file stays version 1.
 
+To use more than one login, or a plan's included credit, do it in this order. Each step is safe while the next one waits:
+
+1. Upgrade every receiver, worker and console, and the job image. Until the last one is done, change none of the files below.
+2. Add the second login on Connections, and sign in. With a name, a plan, a list or a credit, that machine's connections file becomes version 2, which an older release refuses.
+3. Choose which work uses it, on a project's Settings or an automation's Edit tab. This writes `logins`, and the file's new version with it.
+4. Only if you want it: turn on a list of next logins, or [add an included credit](subscription-auth.md#the-credit-that-comes-with-a-plan)
+   and say which automations may use it.
+
+To go back to an older release, undo these in the opposite order first.
+
 | Stored state | What changes and how to move it |
 |---|---|
 | The connections file (`PI_AUTH_CONNECTIONS_FILE`) | Version 2 allows two optional fields on a login, `name` and `plan` ([several logins](subscription-auth.md#several-logins-of-one-provider)). Nothing writes it for you. Write version 2 only when every worker and console that reads this file has this release. |
@@ -2157,6 +2167,7 @@ Nothing to do. Work that names no login runs on the default, where it did before
 | `auth-connections.json`, `next` | New and off: the logins that stand in for each other ([subscriptions](subscription-auth.md#going-on-with-the-next-login)). Needs version 2, which an older worker refuses whole, with every subscription on that host. |
 | Host requests | New operations `auth-add`, `auth-edit`, `auth-default`, `auth-next` and `auth-remove`. An older worker answers that it does not take them, and the console says so. |
 | Audit log | New action names: `host-auth-add`, `host-auth-edit`, `host-auth-default`, `host-auth-next`, `host-auth-remove` and `login-choose`. |
+| The console's pages | New where a provider has a second login, or work names one: **Choose a login** on a project's Settings and on an automation's Edit tab, and which login on Tasks, Jobs, Runs, Spend and Models. With one login each, and no credit, these pages stay as they were, but for Connections. |
 | Renaming or retiring a machine | Refused while a login is there, as with one login before. The refusal and the page now name each login, what uses it and what its credit has left ([what to do](multi-host.md#a-machine-that-keeps-a-login)). |
 | The console's Connections page | Its Subscription authentication card is now **Subscriptions** (`#p-wce-subs`), one card for each login: its limits, credit, reserve, paid extra usage, when its sign-in ends, and its buttons. The rest of its facts and the commands are in a fold on it. A link to `#p-subscription-auth` still opens it. |
 | Valkey `dispatch:model-cooldown:logins:<hash>` | New: a model's cooldown on a login is kept by that login's id. An API key's keeps its key. An older worker writes and reads the plain key alone, so in a mixed fleet each release can meet a refusal once that the other already met. |
@@ -2184,7 +2195,8 @@ worker and console before you do.
 | Valkey `dispatch:model-selection:v1:<hash>`, checkpoints and parked sessions of a random pool | The class of what pays has a new word, `credit`. An older worker does not know it and refuses that run. It never goes on with an API key or the plan instead. |
 | Valkey `dispatch:subscription-status:<host>`, `defer:job:<id>` | New `credit`: how a login's credit stands (`null` where it has none, no field where its machine does not say), why it did not help a job that waits, and `payer` where a run is held to it, with `giveUpAt` where only a person can open it. An older console shows none of them. |
 | Run records | New `planCredit`, a new word `plan-credit` for where the key came from, and the reasons [`plan-credit-closed`](reasons.md#plan-credit-closed) and [`plan-credit-after-tools`](reasons.md#plan-credit-after-tools). Additive, no version. Worker and console go together: until the console is updated it shows such a run's money as paid, in Spend, in the project's total and in every limit it draws, says nothing of the credit on Models, and names neither reason. |
-| `/api/spend`, the metrics file | New: `byCredit` and `credits`; `pidispatch_credit_settled_usd`, `pidispatch_credit_usd` and the source `credit` of `pidispatch_evidence_complete`, only where a login has a credit. A dashboard that adds up Paid stays right: this money is not in it. |
+| `/api/spend`, the metrics file | New: `byCredit` and `credits`; `pidispatch_credit_settled_usd`, `pidispatch_credit_usd`, `pidispatch_credit_per_merged_pr_usd` and the source `credit` of `pidispatch_evidence_complete`, only where a login has a credit. A dashboard that adds up Paid stays right: this money is not in it, and a run it paid for is in no mean. |
+| `portfolio.json` | New where a credit paid for work: `creditItems` and `creditPerMergedMicros`, beside the costs, which leave such work out. Additive, no version ([the portfolio](portfolio-manager.md)). |
 | Host requests and audit log | New operations `auth-credit`, `auth-credit-stop` and `auth-credit-count`, in the audit log as `host-auth-credit` and so on. An automation's switch is in it as `plan-credit-use`. |
 | The job image | Update it too. The new one says what a provider refused for certain. With an older one, a used-up credit and a wrong key both read as a refusal that may pass: the credit closes for 15 minutes and then longer, up to 6 hours, and the job waits, where the new image closes it until the next cycle or until there is another key. Nothing is spent past the credit with either. An image has to hold a dollar limit (`costCap`), as for every job with `run.maxCostUsd`; one that does not is refused before it starts. |
 | Rolling back | Let runs on the credit end first. Run `pi-dispatch auth credit-stop` for each login, and take the keys out of `.env`. A run on the credit that still waits would be started on the plan by an older worker. |

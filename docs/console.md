@@ -6158,6 +6158,11 @@ The side column:
 - **Members**: each repository or folder with its runs this week and its last run. **Edit** opens the members and the name people read.
 - **Share of the budget**: weight, floor, share, the split in force with who applied it and until when, and what it refused this week.
 - **Limits**, **Secrets** (names only) and **Delete**, which names everything that refuses it before any press.
+- **Choose a login**: the [login](subscription-auth.md#which-work-uses-which-login) its work runs on for each subscription provider, or
+  Same as everyone, with the default beside it, the machine the login is kept on and what is left of its included credit. An automation
+  with a login of its own keeps it, and is named. The preview names the automations that change, the jobs in line, the machine they go to
+  and who pays; Undo puts the last choice back. A viewer reads the choice by the login's id, and an agent token none. There only with a
+  second login of a provider, or a choice. Who may use a credit is set on Connections and on an automation.
 
 A link to a panel of the page before this one (`#p-proj-members`, `#p-proj-sizing` and the rest) lands on the panel that took its
 part. An agent's token reads counts, ids and closed words of the page, never the name of a host a job was refused.

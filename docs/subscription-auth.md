@@ -96,7 +96,8 @@ Name a login by its id on a project, on an automation or on a resident:
 ```
 
 It stands on the project in [projects.json](projects.md), under `run` of an automation in [triggers.json](triggers.md), or on the
-resident's entry beside `models`. The automation's wins over its project's, and that over the default in `bindings`, for each
+resident's entry beside `models`. In the console a person chooses it on the project's Settings, or on the Edit tab of an automation
+or an always-on automation: the preview names what changes, the jobs in line and the machine they go to. The automation's wins over its project's, and that over the default in `bindings`, for each
 provider on its own. A council, a draft, a merge review and other work that is no automation's uses its project's. Only a person
 sets it: the tools, the Assistant, starters and a repository's own files cannot.
 

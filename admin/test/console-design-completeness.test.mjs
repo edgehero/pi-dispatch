@@ -115,9 +115,9 @@ test("the cards that are one page each map to real routes and every README/previ
     assert.ok(readmePanels.length, `${card}: the source card names its panels`);
     assert.deepEqual(cardPreviewPanels(card), readmePanels, `${card}: source preview and README describe the same complete screen`);
     const mapped = ledger.elements.filter((element) => element.kind === "panel").map((element) => element.as ?? element.el);
-    // The logins' and the plan credit's panels are the WorkLogins and WorkPlanCredit cards', on Models and on today's Connections until its
-    // own Work card is built (issues #1605 and #1606).
-    assert.deepEqual([...new Set(mapped)].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", ...(card === "ConnectionsScreen" ? ["p-wlg-who", "p-wlg-next", "p-wpc-each", "p-wpc-cant"] : []), ...(card === "WorkModels" ? ["p-wlg-pool"] : [])].includes(id)).sort(),
+    // The logins' and the plan credit's panels are the WorkLogins and WorkPlanCredit cards', on Models, a project's Settings and Connections, whatever its
+    // own card names (issues #1605 and #1606).
+    assert.deepEqual([...new Set(mapped)].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", ...(card === "ConnectionsScreen" ? ["p-wlg-who", "p-wlg-next", "p-wpc-each", "p-wpc-cant"] : []), ...(card === "WorkModels" ? ["p-wlg-pool"] : []), ...(card === "WorkProjectSettings" ? ["p-wlg-set"] : [])].includes(id)).sort(),
       `${card}: every card panel reaches the implementation and every implementation panel is accounted for`);
   }
 });

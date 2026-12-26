@@ -15,8 +15,11 @@ import { loginInputOf } from "@edgehero/pi-dispatch/login-contract";
 import { loginPlanLines, loginReasonWords } from "@edgehero/pi-dispatch/login-words";
 import { creditMarkRefusal, loginChoiceOf, planName, planProjectLogin, planTriggerCredit, planTriggerLogin } from "../login-plans.mjs";
 import { listed } from "../egress-plans.mjs";
-import { apartWords, creditMarkLines, deploymentModelsOf, loginReach, takesItsPlaceLines } from "../login-reach.mjs";
-import { readProjects, readSettingsView } from "../read-model.mjs";
+import { apartWords, automationOfRow, creditMarkLines, deploymentModelsOf, loginReach, mayCall, takesItsPlaceLines } from "../login-reach.mjs";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { readProjects, readSettingsView, readTriggers } from "../read-model.mjs";
+import { readResidentsBlock } from "../residents-view.mjs";
+import { projectStartsOf } from "../skills-view.mjs";
 import { triggerToMark } from "../write-plans.mjs";
 import { byOf } from "./host-auth.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
@@ -174,6 +177,32 @@ async function whereLines({ provider, login, level, index, pageDigest }, ctx) {
   return [...instead, `No machine that runs now says it has ${login}: until one does, these jobs wait, and are refused after ten minutes where none is known to have it`];
 }
 
+const KEEPS_ITS_OWN = "An automation that chose a login of its own keeps it";
+const cut = (names) => listed(names.length > NAMED_MAX + 1 ? [...names.slice(0, NAMED_MAX), `${names.length - NAMED_MAX} more`] : names);
+/**
+ * Whose work a project's choice changes, by name: the automations that start work in it and may call that provider, those of them that chose a
+ * login of their own and keep it, those that use no model of it now, and the always-on automations of the project. An automation of a whole forge
+ * changes for this project's jobs alone. A file that was not read is said, and then no count is.
+ */
+function projectChoiceLines({ id, provider }, ctx) {
+  const list = readTriggers({ triggersPath: ctx.a.paths.triggersPath, fs: ctx.fs }), rows = list.missing ? [] : list.triggers;
+  const starts = projectStartsOf({ triggers: { ...list, triggers: rows }, projects: readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs }) }, id);
+  const block = readResidentsBlock({ triggersPath: ctx.a.paths.triggersPath, fs: ctx.fs });
+  if (starts === null || block.entries === undefined) return ["Which of its automations change could not be read", KEEPS_ITS_OWN];
+  const deployment = modelsHere(ctx), nameAt = (row) => automationName(row, row.index), plan = planName(provider);
+  const here = rows.filter((row) => starts.here.includes(row.index)), always = Object.entries(block.entries).filter(([, entry]) => entry?.project === id);
+  const keeps = [...here.filter((row) => row.logins?.[provider] !== undefined).map((row) => `${nameAt(row)} (${row.logins[provider]})`), ...always.filter(([, entry]) => entry.logins?.[provider] !== undefined).map(([name, entry]) => `${name} (${entry.logins[provider]})`)];
+  const free = here.filter((row) => row.logins?.[provider] === undefined), changes = free.filter((row) => mayCall(automationOfRow(row).run, deployment, provider)), idle = free.filter((row) => !changes.includes(row));
+  const wide = changes.filter((row) => starts.anywhere.includes(row.index)), residents = always.filter(([, entry]) => entry.logins?.[provider] === undefined).map(([name]) => name);
+  return [
+    changes.length === 0 ? `No automation of it uses a model of ${plan} without a login of its own now` : `${changes.length} ${changes.length === 1 ? "automation changes" : "automations change"}: ${cut(changes.map(nameAt))}`,
+    ...(wide.length === 0 ? [] : [`${wide.length === changes.length ? (wide.length === 1 ? "It" : "They") : cut(wide.map(nameAt))} ${wide.length === 1 ? "takes" : "take"} the events of every repository: only the jobs for ${id} change`]),
+    ...(residents.length === 0 ? [] : [`${residents.length === 1 ? "Its always-on automation" : "Its always-on automations"} ${cut(residents)} ${residents.length === 1 ? "takes" : "take"} it for ${plan} the next time ${residents.length === 1 ? "it starts" : "they start"}`]),
+    ...(keeps.length === 0 ? [] : [`${cut(keeps)} ${keeps.length === 1 ? "keeps the login it" : "keep the logins they"} chose`]),
+    ...(idle.length === 0 ? [] : [`${cut(idle.map(nameAt))} ${idle.length === 1 ? "uses" : "use"} no model of ${plan} now`]),
+  ];
+}
+
 /** Which credits the automation's jobs use with the mark as asked, and which whatever it says (login-reach.mjs): `never` where no job of it can spend one. */
 async function creditLines({ index, pageDigest, on }, ctx) {
   const entry = entryOf({ index, pageDigest }, ctx);
@@ -203,7 +232,7 @@ export function makeLoginActions({ fileAction, writeProjects, writeTriggers, job
       const out = await files[ask.level].preview(ask, ctx);
       if (!out.plan) return out;
       const [where, line] = await Promise.all([whereLines(ask, ctx), lineOfJobs(() => jobsOf(ctx, ask.level === "project" ? { project: ask.id } : { index: ask.index }))]);
-      return { ...out, summary: [...out.summary, ...where, line] };
+      return { ...out, summary: [...out.summary, ...(ask.level === "project" ? projectChoiceLines(ask, ctx) : []), ...where, line] };
     },
   }, {
     ...creditUse,

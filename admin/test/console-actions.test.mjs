@@ -10208,6 +10208,42 @@ test("a person chooses the login of a project and of an automation, one provider
   assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], before);
 });
 
+test("a project's choice of a login names the automations that change, the ones that keep their own and the always-on ones, before anything is written (#1605)", async () => {
+  const { paths } = deployment();
+  const c = await start({ paths, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-b"] }), fleet: { snapshot: async () => ({ waiting: { rows: [{ jobId: "gh-1", target: "acme/web#7", project: "web" }, { jobId: "gh-2", target: "acme/api#8", project: "api" }] } }) } } });
+  const web = JSON.parse(read(paths.projectsFile)).projects.find((p) => p.id === "web"), repo = web.members.find((m) => m.startsWith("github:")).slice(7);
+  const row = (name, run, on = {}) => ({ name, on: { type: "label", any: [name.toLowerCase().replaceAll(" ", "-")], ...on }, run: { kind: "github", flow: "fix", ...run } });
+  const model = { provider: "openai", model: "gpt-5.2" };
+  const nightly = (name, repository) => ({ name, on: { type: "cron", id: name.toLowerCase().replaceAll(" ", "-"), pattern: "0 3 * * *" }, run: { kind: "github", flow: "tests", task: "Run the tests", repository, ...model } });
+  const rows = [row("Wide fix", model), nightly("Web nightly", repo), row("Own login", { ...model, logins: { openai: "gpt-c" } }), row("On Claude", { provider: "anthropic", model: "claude-opus-4-8" }), nightly("Elsewhere", "acme/other-one")];
+  const desk = (over) => ({ purpose: "sorts new issues", image: `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`, command: "/triage", folder: "/srv/desk", worker: "mini1", venue: "local", project: "web", models: ["openai/gpt-5.2"], dayHoldUsd: "1", ...over });
+  const write = (triggers, residents = {}) => writeFileSync(paths.triggersPath, JSON.stringify({ version: 24, triggers, residents }));
+  const ask = (login = "gpt-b") => c.act("login-choose", { level: "project", project: "web", provider: "openai", login });
+  write(rows, { desk: desk({}), night: desk({ logins: { openai: "gpt-c" } }), other: desk({ project: "api" }) });
+  const before = [read(paths.triggersPath), read(paths.projectsFile)];
+  const got = await ask();
+  assert.equal(got.status, 200, got.text);
+  const said = got.json().summary;
+  assert.ok(said.includes("2 automations change: Wide fix and Web nightly"), said.join("\n"));
+  assert.ok(said.includes("Wide fix takes the events of every repository: only the jobs for web change"), said.join("\n"));
+  assert.ok(said.includes("Own login (gpt-c) and night (gpt-c) keep the logins they chose"), said.join("\n"));
+  assert.ok(said.includes("On Claude uses no model of ChatGPT now"), said.join("\n"));
+  assert.ok(said.includes("Its always-on automation desk takes it for ChatGPT the next time it starts"), said.join("\n"));
+  assert.ok(!/Elsewhere|other/.test(said.filter((l) => !l.startsWith("No other login")).join("\n")), said.join("\n"));
+  assert.ok(said.some((l) => /^1 job in line takes it when it starts, unless an attempt already ran: web#7 \(gh-1\)$/.test(l)), said.join("\n"));
+  assert.ok(said.includes("mini1 has this login, so the jobs run there"));
+  assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], before);
+  write([rows[0]]);
+  assert.ok((await ask()).json().summary.includes("It takes the events of every repository: only the jobs for web change"));
+  write([rows[2]]);
+  assert.ok((await ask()).json().summary.includes("No automation of it uses a model of ChatGPT without a login of its own now"));
+  // A file that does not load is said, and no number is given.
+  writeFileSync(paths.triggersPath, "{");
+  const unread = (await ask()).json().summary;
+  assert.ok(unread.includes("Which of its automations change could not be read") && unread.includes("An automation that chose a login of its own keeps it"), unread.join("\n"));
+  assert.ok(!unread.some((l) => /automations? changes?:|No automation/.test(l)));
+});
+
 /** A console whose line holds `rows`, all queued by the automation at row 0 as the skew read says. */
 const lineOf = (rows, more = {}) => ({ snapshot: async () => ({ waiting: { rows, ...more } }), triggerSkew: async () => ({ rows: [], queued: rows.map((row) => ({ jobId: row.jobId })), incomplete: false }) });
 
