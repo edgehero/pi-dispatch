@@ -1912,7 +1912,9 @@ ${FIT_JS}
     askedBy(above ? closestOf(form, "[data-slot-here]") : null);
     slotQuiet = quiet === true;
     slot.hidden = slotQuiet;
+    pageReset(false);
     if (!slotQuiet) {
+      pagesAway();
       slotInView();
       focusTitle();
     }
@@ -1945,6 +1947,7 @@ ${FIT_JS}
     if (!slotQuiet) return;
     slotQuiet = false;
     slot.hidden = false;
+    pagesAway();
     slotInView();
     focusTitle();
   }
@@ -2092,6 +2095,7 @@ ${FIT_JS}
     slotQuiet = false;
     fillSlot(skeleton);
     slot.hidden = true;
+    pagesBack();
     try { viewHeights(); } catch (e) { /* a page keeps the height it had */ }
     askedBy(null);
     slotOwner = null;
@@ -2322,7 +2326,7 @@ ${FIT_JS}
   if (slot && typeof slot.addEventListener === "function") slot.addEventListener("click", function (e) {
     var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-confirm], [data-cancel], [data-close], [data-again], [data-reload], [data-put]") : null;
     if (!t || t.disabled || (typeof slot.contains === "function" && !slot.contains(t))) return;
-    if (t.hasAttribute("data-confirm")) { if (slotAsk && slotTicket !== null && !slotAsk.frame.hasAttribute("data-chat-ask") && askMoved(slotGen)) return; confirmNow(); }
+    if (t.hasAttribute("data-confirm")) { if (!pageHeld(e)) confirmNow(); }
     else if (t.hasAttribute("data-put")) putInForm(t);
     else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotForm.querySelector("input[data-action-is]") ? actionOf(slotForm) : slotAction, slotLabel, slotOpener, true); }
     else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else if (slotMade) reloadDone(); else location.reload(); } }
@@ -4579,56 +4583,108 @@ ${FIT_JS}
     what.textContent = action + (shown === "{}" ? "" : " with " + (shown.length > 300 ? shown.slice(0, 300) + "..." : shown));
     box.hidden = false;
   }
-  // Confirm is armed once the bar stood still for a second, and then only once the pointer is not over the slot, or moved there itself:
-  // the bar is drawn above the frame and pushes the page down, so a pointer that was clicking in the page may now rest on Confirm. A
-  // pointer over it at the second arms it when it leaves or goes on; a keyboard reaches Confirm by Tab once armed. A card of the Assistant's
-  // (issue #1364) waits the second only: a person pressed its button, and the bar opens where their pointer is.
-  // Issue #1329: A PAGE CAN MOVE THE BAR. It asks for a height of its own, and a browser lets a sealed page scroll the page around it (its
-  // scrollIntoView, measured in Chromium and Firefox). So the bar is watched for as long as it is open: whenever it moved, Confirm is shut
-  // and the second begins again, and the press a page waits for never finds it under a pointer that did not go there.
-  function askAt() {
-    var box = typeof slot.getBoundingClientRect === "function" ? slot.getBoundingClientRect() : null;
-    return box === null ? "" : Math.round(box.top) + "," + Math.round(box.left);
+  // ---- A PAGE AN AGENT DREW AND A CONFIRM NEVER STAND ON THE SCREEN TOGETHER (issue #1329) ----
+  // A browser lets a sealed page scroll the console around it, and says nothing to the console of the pointer while it is over the page.
+  // So a page could bring Confirm under a press it asked for itself, or put its own button where Confirm would come. Watching the bar for
+  // moves lost to both (measured in Chromium). Now every such page is put away, with no box of its own to scroll to, for as long as the
+  // slot is open, whoever opened it. An adoption's preview has to show its page: there the first Confirm only puts that page away.
+  // And a press on Confirm counts only from someone who went there after the page was gone (pageHeld): a mouse this document saw
+  // travel, a finger's second tap, a key.
+  function pageFrames(root) { return root && typeof root.querySelectorAll === "function" ? root.querySelectorAll("iframe[data-artifact-frame]") : []; }
+  function pageAway(frame, words) {
+    if (frame.awaySaid) return;
+    var holder = frame.parentNode;
+    var tall = Number(frame.offsetHeight) || 0;
+    var said = document.createElement("p");
+    said.className = "wf-sys__l";
+    said.setAttribute("data-page-away", "");
+    said.textContent = words;
+    frame.awaySaid = said;
+    // The room it took stays, so nothing on the screen moves as it goes or comes.
+    if (holder && holder.style) holder.style.minHeight = tall + "px";
+    frame.style.display = "none";
+    frame.after(said);
   }
-  var askStood = "";
-  var askTry = 0;
-  function askOpenBar(mine) { return mine === slotGen && slotTicket !== null && !slotConfirming; }
-  /** Whether the bar moved since it was looked at last; one that did is shut, and armed again only a second later. */
-  function askMoved(mine) {
-    var at = askAt();
-    if (at === askStood) return false;
-    askStood = at;
+  function pagesAway() {
+    var frames = pageFrames(document);
+    for (var i = 0; i < frames.length; i++) if (!slot.contains(frames[i])) pageAway(frames[i], "This page is put away while a Confirm is open.");
+  }
+  function pagesBack() {
+    var frames = pageFrames(document);
+    for (var i = 0; i < frames.length; i++) {
+      var frame = frames[i];
+      if (!frame.awaySaid) continue;
+      frame.awaySaid.remove();
+      frame.awaySaid = null;
+      frame.style.display = "";
+      if (frame.parentNode && frame.parentNode.style) frame.parentNode.style.minHeight = "";
+    }
+  }
+  // \`pageCareful\`: this bar came after a page, by its ask or as the preview that held it. The rest is of the presses since then.
+  var pageCareful = false;
+  var pageFrom = null;
+  var pageWent = false;
+  var pageTapped = false;
+  var pageKind = "";
+  var pageTurn = 0;
+  function pageReset(careful) { pageCareful = careful; pageFrom = null; pageWent = false; pageTapped = false; pageTurn += 1; }
+  function pageOpenBar(mine) { return mine === slotGen && slotTicket !== null && !slotConfirming; }
+  function pageWait() {
+    var turn = pageTurn += 1;
+    var mine = slotGen;
     slotDisable("[data-confirm]", true);
-    askWait(mine);
+    setTimeout(function () { if (turn === pageTurn && pageOpenBar(mine)) { slotDisable("[data-confirm]", false); pageWaiting = false; } }, 1000);
+    pageWaiting = true;
+  }
+  var pageWaiting = false;
+  function pageNote(text) {
+    var line = inSlot("[data-page-said]");
+    var act = inSlot(".confirm__act");
+    if (!line && act && typeof act.before === "function") {
+      line = document.createElement("p");
+      line.className = "confirm__note";
+      line.setAttribute("data-page-said", "");
+      act.before(line);
+    }
+    if (line) line.textContent = text;
+  }
+  /** Whether this press on Confirm is not to be sent. */
+  function pageHeld(e) {
+    if (slotTicket === null) return false;
+    var frames = pageFrames(slot);
+    var gone = false;
+    for (var i = 0; i < frames.length; i++) if (!frames[i].awaySaid) { pageAway(frames[i], "Put away before you confirm."); gone = true; }
+    if (gone) {
+      pageReset(true);
+      pageWait();
+      pageNote("The page is put away, so nothing you see here is its own. Press Confirm again to go on.");
+      return true;
+    }
+    // A key's press has no count: the page cannot have asked for it, since its own keys went with it.
+    if (!pageCareful || !(e && e.detail > 0)) return false;
+    if (pageKind === "touch") {
+      if (pageTapped) return false;
+      pageTapped = true;
+      pageWait();
+      pageNote("Tap Confirm once more to go on. The first tap is not taken where an agent's page stood.");
+      return true;
+    }
+    if (pageWent) return false;
+    pageNote("Move the pointer, then press Confirm. An agent's page stood here, so a press without a move is not taken.");
     return true;
   }
-  function askWait(mine) {
-    var turn = askTry += 1;
-    setTimeout(function () { if (turn === askTry) askArm(mine, turn); }, 1000);
-  }
-  function askWatch(mine) {
-    if (!askOpenBar(mine)) return;
-    askMoved(mine);
-    setTimeout(function () { askWatch(mine); }, 100);
-  }
-  function askArm(mine, turn) {
-    if (!askOpenBar(mine) || askMoved(mine)) return;
-    var over = false;
-    try { over = !slotAsk.frame.hasAttribute("data-chat-ask") && typeof slot.matches === "function" && slot.matches(":hover"); } catch (e) { over = false; }
-    if (!over) return slotDisable("[data-confirm]", false);
-    var from = null;
-    // A browser says a move for a pointer that stands still too, when the page moves under it: that one is where it was on the screen.
-    var went = function (e) {
-      if (turn === askTry && e && e.type === "pointermove") {
-        if (from === null) { from = [e.screenX, e.screenY]; return; }
-        if (!(Math.abs(e.screenX - from[0]) + Math.abs(e.screenY - from[1]) >= 8)) return;
-      }
-      slot.removeEventListener("pointerleave", went);
-      slot.removeEventListener("pointermove", went);
-      if (turn === askTry && askOpenBar(mine)) slotDisable("[data-confirm]", false);
-    };
-    slot.addEventListener("pointerleave", went);
-    slot.addEventListener("pointermove", went);
+  if (slot && typeof document.addEventListener === "function") {
+    document.addEventListener("pointermove", function (e) {
+      if (!pageCareful || slot.hidden || e.pointerType === "touch") return;
+      // A browser says a move for a pointer that stands still too, when what is under it changes: that one is where it was on the screen.
+      if (pageFrom === null) pageFrom = [e.screenX, e.screenY];
+      else if (Math.abs(e.screenX - pageFrom[0]) + Math.abs(e.screenY - pageFrom[1]) >= 8) pageWent = true;
+    }, true);
+    document.addEventListener("pointerdown", function (e) {
+      pageKind = e.pointerType || "";
+      // Someone still pressing as the page asked them to: the second begins again with each press.
+      if (pageCareful && pageWaiting && pageOpenBar(slotGen)) pageWait();
+    }, true);
   }
   function askAction(frame, action, body, again) {
     if (!slot) return askSays(frame, action, body);
@@ -4653,10 +4709,8 @@ ${FIT_JS}
         if (r.ok && b.unchanged !== true && typeof b.ticket === "string") {
           slotTicket = b.ticket;
           startCountdown();
-          slotDisable("[data-confirm]", true);
-          askStood = askAt();
-          askWait(mine);
-          if (!chatCard) askWatch(mine);
+          pageReset(!chatCard);
+          pageWait();
         }
         return;
       }
@@ -4692,13 +4746,13 @@ ${FIT_JS}
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
     window.addEventListener("message", function (e) {
       var frame = askFrameOf(e && e.source);
-      if (!frame) return;
+      // A page nobody adopted yet, in its preview, is looked at alone: it is named nowhere, so nothing it says is anybody's, or counted.
+      if (!frame || frame.hasAttribute("data-view-fixed")) return;
       var shape = askShape(e.data);
       var view = frame.hasAttribute("data-view-frame");
       if (shape === null || (shape.height !== undefined && !view)) return askDrop();
       if (shape.height !== undefined) return viewHeight(frame, shape.height);
-      // A page nobody adopted yet, in its preview, is looked at alone: it is named nowhere, so nothing it asks is anybody's.
-      if (!frame.getAttribute("data-asked-by")) return frame.hasAttribute("data-view-fixed") ? undefined : askDrop();
+      if (!frame.getAttribute("data-asked-by")) return askDrop();
       // A custom view stands on a project's own page, where nobody chose to open it: it goes somewhere, and asks, only just after a press.
       if (view && typeof navigator !== "undefined" && navigator && navigator.userActivation && navigator.userActivation.isActive !== true) return askDrop();
       if (shape.open) return location.assign(shape.open);
@@ -4751,10 +4805,10 @@ ${FIT_JS}
   }
   // How tall the page asked to be, the last one said: a page that says one with every scroll moves nothing more often.
   function viewHeight(frame, height) {
-    if (frame.hasAttribute("data-view-fixed")) return;
+    // One that is put away has no room to measure itself by: what it says then is not its height.
+    if (frame.awaySaid) return;
     frame.viewTall = height;
-    // While a preview is open nothing of a page moves what stands under the pointer: the last height it said is taken as the bar closes.
-    if (frame.viewSizing || (slot && !slot.hidden)) return;
+    if (frame.viewSizing) return;
     frame.style.height = height + "px";
     frame.viewSizing = true;
     setTimeout(function () { frame.viewSizing = false; if (frame.style.height !== frame.viewTall + "px") viewHeight(frame, frame.viewTall); }, ${VIEW_HEIGHT_EVERY_MS});
@@ -4771,6 +4825,8 @@ ${FIT_JS}
     if (!root || typeof root.querySelectorAll !== "function") return;
     var frames = root.querySelectorAll("iframe[data-artifact-frame][data-src]");
     for (var i = 0; i < frames.length; i++) if (!frames[i].getAttribute("src")) {
+      // A preview's page is loaded in the slot alone, where the first Confirm puts it away: on a page sent without this script it stays empty.
+      if (frames[i].hasAttribute("data-view-fixed") && !(slot && slot.contains(frames[i]))) continue;
       if (frames[i].hasAttribute("data-view-frame")) frames[i].addEventListener("load", function (e) {
         var frame = e.currentTarget;
         frame.viewLoaded = true;
@@ -4779,6 +4835,8 @@ ${FIT_JS}
       });
       frames[i].setAttribute("src", frames[i].getAttribute("data-src"));
     }
+    // A panel the stream drew again while the slot is open: its page waits too.
+    if (slot && !slot.hidden) pagesAway();
   }
   try { loadFrames(document); } catch (e) { /* a frame not loaded shows nothing, and Open and Download still work */ }
   document.addEventListener("click", function (e) {

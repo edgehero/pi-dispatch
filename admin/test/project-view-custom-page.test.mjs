@@ -124,11 +124,11 @@ test("a proposal shows no frame before that, and Adopt says the page's deciding 
   const adopt = (draw) => actionNamed("project-view-adopt").preview({ project: "web", proposal: "e".repeat(16) }, ctx(draw));
   const said = (out) => out.summary.filter((l) => l.startsWith("It says Merge")).length;
   let asked = null;
-  const with_ = await adopt(async (_project, _entry, how) => { asked = how; return html`<p>drawn</p>`; });
-  assert.deepEqual([String(with_.diff), said(with_), asked], ["<p>drawn</p>", 0, { words: ["Merge"], kept: false }]);
+  const with_ = await adopt(async (_project, _entry, how) => { asked = how; return html`<iframe class="vwc__if"></iframe>`; });
+  assert.deepEqual([String(with_.diff), said(with_), asked], ['<iframe class="vwc__if"></iframe>', 0, { words: ["Merge"], kept: false }]);
   assert.equal(said(await adopt(null)), 1, "a tool's answer has no drawing");
   // What a person agrees to is the page: one that could not be drawn for them is not asked about, and a view of the console's own parts is.
-  for (const none of [async () => null, async () => { throw new Error("late"); }]) assert.match((await adopt(none)).refusal, /the page could not be drawn for you to look at.*nothing was changed; try again/);
+  for (const none of [async () => null, async () => html`<p>The machines could not be read, so its page is not shown now.</p>`, async () => { throw new Error("late"); }]) assert.match((await adopt(none)).refusal, /the page could not be drawn for you to look at.*nothing was changed; try again/);
   const own = { ...CUSTOM_VIEWS, proposals: CUSTOM_VIEWS.proposals.map((p) => ({ ...p, spec: { id: p.id, layout: "counts", source: "work" } })) };
   const plain = ctx(async () => null); plain.a.projectViews = { read: async () => own };
   assert.equal((await actionNamed("project-view-adopt").preview({ project: "web", proposal: "e".repeat(16) }, plain)).refusal, undefined);
@@ -186,8 +186,13 @@ test("the form keeps the copy a person adopted while the page it names is the sa
 test("a change to a work record is in the frame's numbers within 2 s, on Views and on Overview alike", async () => {
   for (const [name, query, panel] of [["project-views", { id: "web", view: "deps" }, "p-wv-numbers"], ["project-home", { id: "web" }, "p-wp-numbers"]]) {
     const base = await viewsDeps({ views: { ...CUSTOM_VIEWS, default: "deps" } });
-    let clock = base.now(), done = false;
-    const fleet = { ...base.fleet, snapshot: async (...args) => { const got = await base.fleet.snapshot(...args); return done ? { ...got, work: { ...got.work, cards: {}, items: [] } } : got; } };
+    let clock = base.now(), done = false, kept = null;
+    const fleet = { ...base.fleet, // As the reader keeps the lanes: a second for whoever asks so, else fifteen (console-tasks.test.mjs holds the reader to it).
+      snapshot: async (opts = {}) => {
+        const got = await base.fleet.snapshot(opts);
+        if (kept === null || clock >= kept.at + (opts.workQuick === true ? 1000 : 15_000)) kept = { at: clock, work: done ? { ...got.work, cards: {}, items: [] } : got.work };
+        return { ...got, work: kept.work };
+      } };
     const seen = [];
     const hub = makeLiveHub({
       loadPageData: (page, q, who) => loadPageData(page, q, { ...base, now: () => clock, fleet }, who),

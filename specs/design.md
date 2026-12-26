@@ -9767,7 +9767,8 @@ What became of a run's work is read from the forge in a few looks that a worker 
   of them) on a live page's tick; and one hash with a TTL per field, which the pinned Valkey does not have (`HEXPIRE`
   answers `ERR unknown command`, `DES-HOST-REGISTRY`).
 - **Kept 15 seconds in the reader** (`WORK_LANES_KEEP_MS`): a lane moves when a run starts or ends or a look writes,
-  minutes apart; a page's ticks need not list the queues each second.
+  minutes apart; a page's ticks need not list the queues each second. One second for a while after a change made on this console,
+  and for a page that draws a custom view (AMENDED 2026-12-27, #1329, `workQuick`), whose numbers follow a task within 2 s.
 - **Failed checks and a conflict go back to the job first (AMENDED 2026-12-13, #1309 part 3).** An open pull request whose
   checks failed, or that does not merge cleanly, with nothing running or waiting on it, is in In line while a follow-up
   waits to go back to its job (`followUp.word` `held`, while looks still come to the item), also where a merge-mode gate left it for those failed checks. It is

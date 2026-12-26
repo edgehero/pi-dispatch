@@ -9,7 +9,7 @@ import { decidingWords, readViewPage } from "../src/project-view-page-file.mjs";
 import { ARTIFACT_AGENT_REFUSAL, ARTIFACT_SCRIPTS_CSP, VIEW_PAGE_GONE, getArtifact, getArtifactFrame } from "../src/console/artifact-api.mjs";
 import { CUSTOM_VIEW_OFF, customViewOff } from "../src/console/project-view-custom.mjs";
 import { consoleConfig } from "../src/console/config.mjs";
-import { CONFIRM_SLOT_ID, refusalHtml } from "../src/console/confirm-view.mjs";
+import { CONFIRM_SLOT_ID, previewBarHtml, refusalHtml } from "../src/console/confirm-view.mjs";
 import { ASKED_BY_HEADER, askedByOf, askedLine, PAGE_ASK_MALFORMED } from "../src/console/page-ask.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
@@ -109,20 +109,69 @@ test("a page sets its own frame's height, in whole pixels from 80 to 2,000 and a
   const preview = boot({ frame: "data-view-fixed" });
   preview.say({ height: 640 });
   assert.notEqual(preview.frame.style.height, "640px");
+  for (const said of ["junk", { open: "page", id: "spend" }, { action: "rerun", body: { jobId: "gh-1" } }]) preview.say(said);
+  assert.ok(preview.strip.hidden, "what a preview says is not counted on the page's own strip");
+  assert.deepEqual([preview.w.location.assigned, preview.w.fetch.calls.length], [[], 0]);
 });
 
-test("while a preview is open no page moves what stands under the pointer: the last height it said is taken as the bar closes", async () => {
+test("while a bar is open the page is put away: it has no room to measure itself by, so what it says then is not its height", async () => {
   const { w, frame, say } = boot();
   say({ height: 640 }); w.tick(250);
   say({ action: "rerun", body: { jobId: "gh-1" } });
-  say({ height: 80 }); w.tick(1000); say({ height: 500 }); w.tick(1000);
-  assert.equal(frame.style.height, "640px");
+  assert.equal(frame.style.display, "none");
+  say({ height: 80 }); w.tick(1000);
   await w.fetch.open("/api/act/rerun/preview").answer(400, { error: "no such run", html: String(refusalHtml({ where: "preview", sentence: "no such run", status: 400 })) });
   const slot = w.document.getElementById(CONFIRM_SLOT_ID);
-  say({ height: 300 }); w.tick(1000);
-  assert.equal(frame.style.height, "640px");
+  assert.equal(frame.style.display, "none", "a refusal's bar too");
   slot.querySelector("[data-close], [data-cancel]").click();
-  assert.deepEqual([slot.hidden, frame.style.height], [true, "300px"]);
+  assert.deepEqual([slot.hidden, frame.style.display, frame.style.height], [true, "", "640px"]);
+  say({ height: 300 });
+  assert.equal(frame.style.height, "300px");
+});
+
+test("an adoption's preview shows its page, and the first Confirm only puts it away: the second, from someone who went there, adopts", async () => {
+  const { w } = boot();
+  const slot = w.document.getElementById(CONFIRM_SLOT_ID);
+  const form = w.document.createElement("form");
+  form.setAttribute("data-action", "project-view-adopt");
+  w.document.querySelector("section[data-panel]").append(form);
+  const card = w.document.createElement("div");
+  for (const [k, v] of [["data-chat-ask", ""], ["data-chat-key", "a1:c1"], ["data-asked-by", "project=web&view=deps"]]) card.setAttribute(k, v);
+  form.after(card);
+  w.window.piDispatchAsk(card, "project-view-adopt", { project: "web", view: "deps" });
+  const bar = String(previewBarHtml({ title: "Adopt deps", expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Adopt" }));
+  const page = '<div class="vwc__frame"><iframe data-src="/api/artifact/frame?new" data-artifact-frame data-view-frame="preview:web/deps" data-view-fixed></iframe></div>';
+  await w.fetch.open("/api/act/project-view-adopt/preview").answer(200, { ticket: "tk-1", action: "project-view-adopt", html: bar.replace('<div class="confirm__act">', `${page}<div class="confirm__act">`) });
+  const inBar = slot.querySelector("iframe"), confirm = slot.querySelector("[data-confirm]");
+  const sent = () => w.fetch.calls.filter((c) => /confirm$/.test(c.url)).length;
+  const on = (el, type, more) => el.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), more));
+  const press = (detail = 1) => { if (!confirm.disabled) on(confirm, "click", { detail }); };
+  assert.equal(inBar.getAttribute("src"), "/api/artifact/frame?new");
+  assert.notEqual(inBar.style.display, "none", "a person looks at it");
+  w.tick(1000);
+  on(w.document, "pointermove", { screenX: 1, screenY: 1 }); on(w.document, "pointermove", { screenX: 90, screenY: 90 });
+  press();
+  assert.deepEqual([sent(), inBar.style.display, confirm.disabled], [0, "none", true]);
+  assert.match(slot.textContent, /The page is put away, so nothing you see here is its own\. Press Confirm again to go on\./);
+  w.tick(1500);
+  press();
+  assert.equal(sent(), 0, "the pointer went nowhere since");
+  on(w.document, "pointermove", { screenX: 90, screenY: 90 }); on(w.document, "pointermove", { screenX: 90, screenY: 120 });
+  press();
+  assert.equal(sent(), 1);
+});
+
+test("a preview's page is loaded in the bar alone, never on a page that was sent without this script's bar", () => {
+  assert.equal(boot({ frame: "data-view-fixed" }).frame.getAttribute("src"), null);
+});
+
+test("any bar puts away every page on the screen, and one the stream draws again meanwhile", async () => {
+  const { w, frame } = boot();
+  const card = w.document.createElement("div");
+  for (const [k, v] of [["data-chat-ask", ""], ["data-chat-key", "a1:c1"]]) card.setAttribute(k, v);
+  w.document.querySelector("section[data-panel]").append(card);
+  w.window.piDispatchAsk(card, "rerun", { jobId: "gh-1" });
+  assert.equal(frame.style.display, "none");
 });
 
 test("a kept file's own page sets no height, and one that no view adopted yet opens nothing and asks for nothing", () => {

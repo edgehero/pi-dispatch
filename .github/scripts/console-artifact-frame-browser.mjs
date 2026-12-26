@@ -27,6 +27,10 @@
  * the console's own route; so the frame is known by `source` and a page's message is a plain object in a real browser,
  * where the fake DOM of the unit tests can only assume both. And a page that loads another kept file into its own frame
  * is refused: the browser marks that load `cross-site`, the page's origin being opaque.
+ * Then a page that wants the second press (#1329): its one button fills it, asks at the first press and from then on scrolls the
+ * console to and fro. It fails unless the page is gone from the screen while the preview is open and moves nothing, presses before
+ * Confirm is ready put it off, a second press on the same spot, with Confirm under it, sends nothing, one after the pointer moved is
+ * sent, and Cancel brings the page back without loading it again.
  * A negative control first frames the same bytes with no policy and `allow-same-origin` beside `allow-scripts`, and fails
  * unless its script reads the cookie and its fetch, image and navigation reach the servers, so a check that could see
  * nothing never passes.
@@ -86,6 +90,10 @@ const BUTTONS_PAGE = [
 	'setTimeout(() => parent.postMessage({ open: "page", id: "runs" }, "*"), 4000);',
 	"</script></body></html>",
 ].join("");
+/** A page that wants a second press where Confirm will stand: one button as big as itself, which asks, then scrolls the console about. */
+const PRESS_PAGE = `<!DOCTYPE html><html><body style="margin:0;height:3000px;position:relative"><button id="b" style="position:absolute;inset:0;width:100%;height:3000px">Press twice</button><i id="far" style="position:absolute;top:2900px">.</i><script>
+b.onclick = () => { parent.postMessage({ action: "setting-set", body: { key: "maxTurns", value: "40" } }, "*"); let n = 0; setInterval(() => (n++ % 2 ? b : far).scrollIntoView({ block: n % 4 ? "start" : "end" }), 40); };
+</script></body></html>`;
 /** The console's page: a cookie, the console's own script by address, and the frame as `/runs/kept` draws it. */
 const consolePage = (src, sandbox) => `<!DOCTYPE html><html><head><title>console</title><script src="/parent.js"></script></head><body><iframe sandbox="${sandbox}" referrerpolicy="no-referrer" src="${src}" data-artifact-frame></iframe></body></html>`;
 /** The parent's script: every message a frame posts, written into its own document for DevTools to read. */
@@ -116,12 +124,13 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 		const bytes = Buffer.from(reachingPage(`${away.origin}/away`));
 		// The buttons' page is triage's decisions.html as the console's `/runs/kept` page frames it (`ARTIFACT_DRAW`);
 		// the reaching page answers its own path.
-		let buttons = false;
+		let buttons = null;
 		// The console of the host the page's address names (issue #1271: the route asks that host, whatever another keeps).
-		const fleet = { selfHost: () => "mini2", residentPageFile: (resident, name) => (name === "alone.html" ? { bytes: Buffer.from(ALONE_PAGE), type: "text/plain", name } : name === "hop.html" ? { bytes: Buffer.from(HOP_PAGE), type: "text/plain", name } : { bytes: buttons ? Buffer.from(BUTTONS_PAGE) : bytes, type: "text/plain", name: "decisions.html" }) };
+		const fleet = { selfHost: () => "mini2", residentPageFile: (resident, name) => (name === "alone.html" ? { bytes: Buffer.from(ALONE_PAGE), type: "text/plain", name } : name === "hop.html" ? { bytes: Buffer.from(HOP_PAGE), type: "text/plain", name } : { bytes: buttons !== null ? Buffer.from(buttons) : bytes, type: "text/plain", name: "decisions.html" }) };
 		// What the frame route answered, by request: its status and the Sec-Fetch-Site the browser sent with it.
 		const frameAnswers = [];
 		const asks = [];
+		let confirms = 0;
 		const artifactPage = String(await ARTIFACT_DRAW["artifact.operator"]());
 		consoleServer = await listen((req, res) => {
 			const url = new URL(req.url, "http://127.0.0.1");
@@ -155,6 +164,11 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 				asks.push(req.headers[ASKED_BY_HEADER] ?? null);
 				res.writeHead(200, { "content-type": "application/json" });
 				return res.end(JSON.stringify({ ticket: "tk-1", action: "setting-set", html: String(previewBarHtml({ title: "Set maxTurns to 40", lines: ["Asked by decisions.html"], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Set it" })) }));
+			}
+			if (url.pathname === "/api/act/setting-set/confirm" && req.method === "POST") {
+				confirms += 1;
+				res.writeHead(503, { "content-type": "application/json" });
+				return res.end(JSON.stringify({ error: "this check sets nothing" }));
 			}
 			if (url.pathname === "/parent.js") {
 				res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
@@ -233,7 +247,7 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 		assert.deepEqual(frameAnswers.map((a) => [a.name, a.site, a.status]), [["hop.html", "same-origin", 200], ["alone.html", "cross-site", 403]], "the console's load served, the page's own refused");
 
 		// Its buttons, through the console's real page and script.
-		buttons = true;
+		buttons = BUTTONS_PAGE;
 		const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "page load");
 		loaded.catch(() => {});
 		consoleServer.requests.length = 0;
@@ -257,7 +271,50 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 		await until(async () => (await confirmState()) === "armed", 3000, "Confirm is armed");
 		assert.ok(Date.now() - drawnAt >= 800, `armed about a second after the bar, not at once (${Date.now() - drawnAt} ms)`);
 		await until(async () => consoleServer.requests.includes("/runs"), 8000, "the open moves the top page to /runs");
-		return { ok: true, csp: ARTIFACT_SCRIPTS_CSP, report: sealed, asked: asks[0] };
+
+		// A page that wants the second press.
+		buttons = PRESS_PAGE;
+		frameAnswers.length = 0;
+		await tab.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+		await open("/runs/kept?resident=triage&name=decisions.html&host=mini2");
+		const mouse = (type, at, more = {}) => tab.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: type === "mouseMoved" ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1, ...more });
+		const go = async (from, to, steps = 12) => { for (let i = 1; i <= steps; i++) await mouse("mouseMoved", { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps }); };
+		const press = async (at) => { await mouse("mousePressed", at); await mouse("mouseReleased", at); };
+		const spot = (selector) => evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), top: r.top, bottom: r.bottom } : null; })()`);
+		const shown = () => evaluate("getComputedStyle(document.querySelector('iframe[data-artifact-frame]')).display !== 'none'");
+		// Once to learn where Confirm comes, and that Cancel brings the page back as it was.
+		const inPage = await spot("iframe[data-artifact-frame]");
+		await go({ x: 5, y: 5 }, { x: inPage.x, y: inPage.top + 60 });
+		await press({ x: inPage.x, y: inPage.top + 60 });
+		await until(async () => (await confirmState()) !== "none", 5000, "the press asked");
+		assert.equal(await shown(), false, "the page is put away while the preview is open");
+		const place = await spot("#confirm-slot [data-confirm]");
+		await wait(500);
+		assert.deepEqual(await spot("#confirm-slot [data-confirm]"), place, "and scrolls nothing");
+		const cancel = await spot("#confirm-slot [data-cancel]");
+		await go({ x: inPage.x, y: inPage.top + 60 }, cancel);
+		await press(cancel);
+		await until(shown, 3000, "Cancel brings the page back");
+		assert.equal(frameAnswers.length, 1, "and it was not loaded again");
+		// A page of its own again, not scrolling yet: the pointer goes deep into it, to where Confirm will come.
+		await open("/runs/kept?resident=triage&name=decisions.html&host=mini2");
+		const page = await spot("iframe[data-artifact-frame]");
+		assert.ok(place.y > page.top && place.y < page.bottom, `Confirm comes where the page stood, or this proves nothing: ${JSON.stringify({ place, page })}`);
+		await go({ x: page.x, y: page.bottom - 5 }, place, 25);
+		await press(place);
+		await until(async () => (await confirmState()) !== "none", 5000, "the press asked");
+		for (let i = 0; i < 3; i++) { await wait(600); await press(place); assert.equal(await confirmState(), "disabled", "a press before the second is over puts it off"); }
+		await until(async () => (await confirmState()) === "armed", 3000, "Confirm is ready once nobody presses");
+		assert.equal(await evaluate(`document.elementFromPoint(${place.x}, ${place.y})?.closest("[data-confirm]") !== null`), true, "Confirm is under the pointer");
+		await press(place);
+		await wait(300);
+		assert.equal(confirms, 0, "a press where the page stood, by a pointer that went nowhere since, sends nothing");
+		await go(place, { x: place.x + 40, y: place.y }, 4);
+		const now = await spot("#confirm-slot [data-confirm]");
+		await go({ x: place.x + 40, y: place.y }, now, 4);
+		await press(now);
+		await until(() => confirms === 1, 3000, "one after the pointer moved is sent");
+		return { ok: true, csp: ARTIFACT_SCRIPTS_CSP, report: sealed, asked: asks[0], secondPress: "held" };
 	} finally {
 		if (tab) await tab.close().catch(() => {});
 		if (browser) {

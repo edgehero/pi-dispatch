@@ -71,6 +71,7 @@ async function drawn(ctx, project, entry, { words = [], kept = false } = {}) {
   const html = await ctx.a.drawProjectView(project, entry, { words, kept }).catch(() => null);
   // What a person agrees to is the page itself: one that could not be drawn is not asked about. A view of the console's own parts is said in its lines.
   if (html === null && isCustomView(entry.spec)) throw new Refused("the page could not be drawn for you to look at, because this project's numbers did not come in time; nothing was changed; try again");
+  if (isCustomView(entry.spec) && !kept && !/<iframe /.test(String(html))) throw new Refused("the page could not be drawn for you to look at, because whose it is could not be read now; nothing was changed; try again");
   return html === null ? {} : { diff: html };
 }
 

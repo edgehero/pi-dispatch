@@ -34,7 +34,7 @@
       ],
       "shows": [
         "Custom view: drawn by ",
-        "Sealed: it reads these numbers and can ask for an action.",
+        "Sealed: it reads these numbers",
         "sandbox=\"allow-scripts\"",
         "It gets ids, numbers, fixed words and times, never a title."
       ],

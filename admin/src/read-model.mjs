@@ -7230,10 +7230,11 @@ export function createFleetReader(
   const folderTaskService = makeFolderTaskService({ redis });
   // Issue #1357: `waitingNow` answers the waiting jobs (`waitingOf`, its own five seconds kept), asked only where the lanes
   // are read again, so a call that draws no waiting job pays for one read of them every fifteen seconds.
-  const workLanesOf = async (active, parked, queues, nowMs, waitingNow, unread = {}) => {
+  const workLanesOf = async (active, parked, queues, nowMs, waitingNow, unread = {}, quick = false) => {
     // For a while after a change this console made the lanes are read every second (`lanesQuickUntil`), as the questions are
     // after an answer: the worker takes the answer or the cancel a few seconds later, and the task moves then.
-    const keepMs = nowMs < lanesQuickUntil ? QUESTION_READ_AFTER_WRITE_MS : WORK_LANES_KEEP_MS;
+    // `quick` (issue #1329): a page that draws a custom view, whose numbers follow a change of a task within 2 s, asks for it.
+    const keepMs = quick || nowMs < lanesQuickUntil ? QUESTION_READ_AFTER_WRITE_MS : WORK_LANES_KEEP_MS;
     if (workLanesCache !== null && nowMs >= workLanesCache.at && nowMs < workLanesCache.at + keepMs) return workLanesCache.got;
     // A change made while this read is on its way (`forgetLanes`) makes it what was asked before it: handed to its caller,
     // never kept.
@@ -8026,7 +8027,7 @@ export function createFleetReader(
       // Issue #1357: each lane's cards only for the board's call (`work: "cards"`), off the same kept read: `/api/state`, Home
       // and the agents' tools get the block they always did.
       const waitingNow = () => waitingRead ?? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, false, registry);
-      const lanesRead = opts?.work === true || opts?.work === "cards" ? await workLanesOf(active, fold.parked, queues, nowMs, waitingNow, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable), questions: Array.isArray(fold.residentAsks) ? fold.residentAsks : [] }) : null;
+      const lanesRead = opts?.work === true || opts?.work === "cards" ? await workLanesOf(active, fold.parked, queues, nowMs, waitingNow, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable), questions: Array.isArray(fold.residentAsks) ? fold.residentAsks : [] }, opts?.workQuick === true) : null;
       const workBlock = lanesRead === null || opts?.work === "cards" ? lanesRead : (({ cards: _cards, ...block }) => block)(lanesRead);
       const goalDecisions = await decisionsRead;
       const { councilsUnread: roadmapCouncilsUnread = false, ...roadmapsWaiting } = (await roadmapsRead) ?? { none: true };

@@ -2530,7 +2530,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (reads.includes("snapshot")) {
       try {
         // Issue #1309 part 2: Home asks the same snapshot for the lanes of work in flight.
-        const opts = { ...(reads.includes("waiting") ? { waiting: true } : {}), ...(reads.includes("work") ? { work: true } : reads.includes("workCards") ? { work: "cards" } : {}) };
+        const opts = { ...(reads.includes("waiting") ? { waiting: true } : {}), ...(reads.includes("work") ? { work: true } : reads.includes("workCards") ? { work: "cards", ...(who?.quick === true ? { workQuick: true } : {}) } : {}) };
         const asOf = reads.includes("workCards") ? deps.fleet.needsMark?.() : undefined;
         data.snapshot = await asked(() => (Object.keys(opts).length > 0 ? deps.fleet.snapshot(opts) : deps.fleet.snapshot()));
         // Issue #1308: the bars of the last day, on the two pages that draw them, say it of the same runs as the lists do. A copy: the snapshot is kept.

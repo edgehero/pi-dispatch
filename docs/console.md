@@ -3595,8 +3595,8 @@ Viewers open it as operators do, as they open the files today; an agent token is
 **Its buttons.** Such a page can post a message to the console, which takes two closed shapes from the page's own frame
 and nothing else ([artifacts](artifacts.md#on-the-console)): go to a run, a resident, a trigger, a host or a console
 page, or open an action's own preview above the page, any action's but a setup one's. That preview names the page that
-asked as its first line, Confirm is ready a second after it opens and once the pointer went there itself or is off the bar (a bar that moves shuts it again), one ask is open
-at a time, and the audit row of what
+asked as its first line, Confirm is ready a second after it opens and takes a press once the pointer moved, the page is put away while the preview is open,
+one ask is open at a time, and the audit row of what
 you confirm says which page asked (`asked`, [The audit log](#the-audit-log)). A viewer, or an operator on a read-only
 console, sees what the page asked for and that nothing was sent. A message of any other shape is dropped and counted in
 the strip.

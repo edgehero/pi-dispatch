@@ -25,6 +25,7 @@ export const CUSTOM_VIEW_WORDS = Object.freeze({
   project: "An operator turns them on in the project's Settings.",
   sealed: "Sealed: it reads these numbers and can ask for an action. Only you confirm one.",
   sealedOthers: "Sealed: it reads these numbers and can ask for an action. Only an operator confirms one.",
+  sealedReadOnly: "Sealed: it reads these numbers. This console is read-only, so nothing it asks for can be confirmed here.",
   preview: "This is the page as it would show, with the numbers of now. Its buttons do nothing here.",
   previewUnread: "This is the page as it would show, but its numbers could not be read now, so it has none here. Its buttons do nothing here.",
   previewPartial: "This is the page as it would show, with the numbers that could be read now. Its buttons do nothing here.",
@@ -124,7 +125,7 @@ export function customViewHtml(entry, view, { preview = null } = {}) {
   // out of what it compares, and the browser says a new one with each new numbers.
   const given = !preview ? html`numbers from pi-dispatch at <span data-view-given="${key}"><time datetime="" data-time="clock">${state === "unread" || !Number.isFinite(at) ? "no time yet" : `${new Date(at).toISOString().slice(11, 16)} UTC`}</time></span>`
     : state === "unread" ? "without its numbers" : html`numbers from pi-dispatch at ${exactTimeHtml(at)}`;
-  const line = html`<p class="kp__strip vwc__strip">${ui.icon("shield", { size: "sm" })}<span><b>Custom view: drawn by ${drawnBy(entry.spec.page)}, ${given}.</b> ${preview ? { unread: W.previewUnread, partial: W.previewPartial }[state] ?? W.preview : view.role === "operator" ? W.sealed : W.sealedOthers}${preview ? null : html` <b data-artifact-dropped hidden></b>`}</span></p>`;
+  const line = html`<p class="kp__strip vwc__strip">${ui.icon("shield", { size: "sm" })}<span><b>Custom view: drawn by ${drawnBy(entry.spec.page)}, ${given}.</b> ${preview ? { unread: W.previewUnread, partial: W.previewPartial }[state] ?? W.preview : canAct(view) ? W.sealed : view.role === "operator" ? W.sealedReadOnly : W.sealedOthers}${preview ? null : html` <b data-artifact-dropped hidden></b>`}</span></p>`;
   const asked = preview ? null : html` data-asked-by="${`project=${encodeURIComponent(view.query.id)}&view=${encodeURIComponent(entry.id)}`}"`;
   return html`${line}${preview ? null : askedBox(view)}<div class="vwc__frame"><iframe class="vwc__if" data-src="${from.src}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${`${name}, a page ${drawnBy(entry.spec.page)} drew`}" data-artifact-frame data-view-frame="${key}"${preview ? html` data-view-fixed` : null}${asked}></iframe></div>${preview === null || state === "unread" ? null : boxHtml(entry, view, snapshot, preview)}${preview ? null : note(`${SOURCE_SAID[entry.spec.source]}. ${W.gets}`)}`;
 }

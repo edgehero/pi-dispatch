@@ -175,6 +175,7 @@ addEventListener("message", (event) => {
   no name that the project does not have. A page cannot show you more than its author could have read.
 - Money is in dollars, a time is ISO 8601 in UTC. `null` is not known and `""` is nothing there. `atLeast` and `estimated` mark an amount as the
   console does.
+- They follow a change of a task within 2 seconds while the page is open. Runs and amounts are read again every 15 seconds.
 - `state` is `read`, or says that the source could not be read in part or at all. `total` is how many rows there are. Past 256 KiB the last
   rows are left out and `cut` is true.
 
