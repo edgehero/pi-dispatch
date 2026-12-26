@@ -5351,11 +5351,11 @@ shows the change before it is saved.
   automation never confirms on its own, wherever the conversation is. Where none is set up, the page says the form is filled by
   hand, with **Set up the Assistant**.
 - **Read it back**: Called, Starts when, Runs, Limits, Its chain and Its jobs get, as on the Edit tab. Starts when has a page
-  for each kind (`?starts=forge`, `schedule`, `always`, `watch`, `learning`): on the forge, the forge and its event (a label, a
+  for each kind (`?starts=forge`, `schedule`, `merge`, `always`, `watch`, `learning`): on the forge, the forge and its event (a label, a
   phrase, a pull request in its forge's own words with review states, or a close with its number, once or every time); on a
   schedule, its name in the file, its 5 or 6 field pattern, its folder and its task. Always on leads to New always-on automation,
   and Watch something and Learning draw their own forms, below. A recipe Setup offers (`?recipe=`) fills the fields.
-- **After a merge** (`?starts=forge`, issue #1581) has a form of its own, which reads as a sentence: the repository, the files, what proves
+- **After a merge** (`?starts=merge`, issue #1581) has a form of its own, which reads as a sentence: the repository, the files, what proves
   that main works (a skill's run or the repository's own checks), whether merges of the same files wait, which automation fixes main, and the status on open
   pull requests. **Save** previews it (`main-set`, a person's): what starts by itself, what each test and each round may cost, and what waits. It is
   a paid Confirm where it starts runs that did not start before, and free otherwise. The same form changes one on its Edit tab, with an Undo.
