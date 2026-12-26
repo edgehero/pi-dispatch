@@ -47,10 +47,10 @@ test("anything else is dropped and counted in the strip, never acted on; a messa
     { action: "setup-provider-key", body: {} }, { action: "no-such-action", body: {} }, { action: "rerun", body: { jobId: "x".repeat(5000) } }, { open: "run", id: "gh-1", action: "rerun" },
   ];
   for (const data of junk) post(data);
-  assert.equal(dropped(), `${junk.length} messages from this page dropped, never acted on: no shape the console takes, or an ask while another was open.`);
+  assert.equal(dropped(), `${junk.length} messages from this page dropped, never acted on: no shape the console takes, an ask while another was open, or one that nobody pressed for.`);
   assert.ok(!strip.hidden);
   post({ open: "run", id: "gh-1" }, { someone: "else" });
-  assert.equal(dropped(), `${junk.length} messages from this page dropped, never acted on: no shape the console takes, or an ask while another was open.`, "not counted: not the page's");
+  assert.equal(dropped(), `${junk.length} messages from this page dropped, never acted on: no shape the console takes, an ask while another was open, or one that nobody pressed for.`, "not counted: not the page's");
   assert.deepEqual([w.location.assigned, w.fetch.calls.length], [[], 0]);
 });
 
@@ -75,7 +75,7 @@ test("an action opens that action's own preview above the frame, naming the page
   assert.equal(confirm.disabled, false, "ready a second after the bar");
   post({ action: "fleet-pause", body: {} });
   assert.equal(w.fetch.calls.length, 1, "one ask at a time");
-  assert.equal(dropped(), "1 message from this page dropped, never acted on: no shape the console takes, or an ask while another was open.");
+  assert.equal(dropped(), "1 message from this page dropped, never acted on: no shape the console takes, an ask while another was open, or one that nobody pressed for.");
   confirm.click();
   assert.deepEqual(w.fetch.open("/api/act/rerun/confirm").body, { ticket: "tk-1" });
 });
@@ -128,6 +128,51 @@ test("a pointer resting over the bar when its second is up arms Confirm only onc
   assert.equal(confirm.disabled, true, "the pointer is over it: not armed");
   slot.dispatchEvent(new Event("pointerleave"));
   assert.equal(confirm.disabled, false, "armed once it left");
+});
+
+/** An ask whose bar stands at `at.top`, with the pointer over it while `at.over`. */
+async function movable() {
+  const { w, post } = await boot();
+  const slot = w.document.getElementById(CONFIRM_SLOT_ID);
+  const matches = slot.matches.bind(slot), at = { top: 300, over: false };
+  slot.getBoundingClientRect = () => ({ top: at.top, left: 0, bottom: at.top + 200, right: 700, width: 700, height: 200 });
+  slot.matches = (sel) => (sel === ":hover" ? at.over : matches(sel));
+  post({ action: "rerun", body: { jobId: "gh-03a9" } });
+  await w.fetch.open("/api/act/rerun/preview").answer(200, { ticket: "tk-1", action: "rerun", html: String(previewBarHtml({ title: "Re-run gh-03a9", expiresAt: NOW + 300_000, now: NOW, paid: true, confirmLabel: "Re-run" })) });
+  const move = (screenX, screenY) => slot.dispatchEvent(Object.assign(new Event("pointermove"), { screenX, screenY }));
+  return { w, at, slot, confirm: slot.querySelector("[data-confirm]"), move, sent: () => w.fetch.calls.filter((c) => /confirm$/.test(c.url)).length };
+}
+
+test("a page that moves the bar under the pointer gets no Confirm: it is shut as the bar moves, and armed again only for a pointer that went there (#1329)", async () => {
+  const { w, at, confirm, move, sent } = await movable();
+  w.tick(1000);
+  assert.equal(confirm.disabled, false, "it stood still, and the pointer is elsewhere");
+  // The page shrinks, or scrolls the console: the bar is under the pointer now. The press it waits for comes at once, and seconds later.
+  at.top = 120; at.over = true;
+  confirm.click();
+  assert.deepEqual([confirm.disabled, sent()], [true, 0], "a press in the same moment");
+  w.tick(5000);
+  assert.equal(confirm.disabled, true);
+  // The browser says a move for a pointer that stood still as the page moved under it, and a hand is never quite still.
+  move(400, 500); move(400, 500); move(402, 501);
+  confirm.click();
+  assert.deepEqual([confirm.disabled, sent()], [true, 0]);
+  move(400, 540);
+  assert.equal(confirm.disabled, false, "the pointer went there itself");
+  confirm.click();
+  assert.equal(sent(), 1);
+});
+
+test("a bar that goes away and comes back under the pointer is as shut as one that moved once (#1329)", async () => {
+  const { w, at, confirm, sent } = await movable();
+  at.over = true;
+  w.tick(1000);
+  at.top = 2000; at.over = false;
+  w.tick(900);
+  at.top = 300; at.over = true;
+  w.tick(3000);
+  confirm.click();
+  assert.deepEqual([confirm.disabled, sent()], [true, 0]);
 });
 
 test("issue #1364: a card of the Assistant's arms Confirm at its second, also under the pointer: a person pressed its button", async () => {

@@ -2504,6 +2504,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   WebRTC or DNS prefetch could carry away is then those numbers, which the docs say. The frame's own copy is served at `/api/artifact/frame?project=&view=&page=`, to a person's session alone, only the
   hash that view names now. Such a page has one message more, `{height}` (a whole number, held to 80 to 2,000 pixels, set at most four times a second), which any other frame's page has not; its `{open}` and `{action}`
   are taken only while the browser says that the reader just pressed something, where it can say so; and one in an adoption's preview has neither, and no height.
+  While a preview is open no page's height changes. A page drawn with such a view shall be read at every check, so a change to a record is in its numbers within 2 s. A person shall adopt no page that could not be
+  drawn for them.
   Tests: `admin/test/project-view-frame.test.mjs`, `admin/test/project-view-snapshot.test.mjs`.
 - **AMENDED 2026-11-14 (#882, part 7), the console on the local network, opt-in**: given `PI_CONSOLE_LAN=1` (off by
   default; any other value but unset refuses `serve`, as does a `PI_CONSOLE_LAN_PORT` that is not a whole number from
@@ -7190,8 +7192,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   shall keep the page, and the confirm's `write` rows shall carry it as `asked` (`INT-CONSOLE-AUDIT-LOG`). A request
   naming a page shall be refused when the page is not one kept file's page (`/api/artifact`'s own query), when the
   session is an agent's, and for a setup action, whose preview starts a sign-in. In the browser, Confirm shall be ready
-  a second after the bar arrives and only once the pointer is off the bar (which pushes the page down under a pointer
-  that was clicking in it), Try again and Preview again shall ask as the page did, and one ask shall be open at a time.
+  a second after the bar arrives and only once the pointer is off the bar or moved there itself (the bar pushes the page
+  down under a pointer that was clicking in it; amended 2026-12-26, #1329: since a sealed page may scroll the page around
+  it, a bar that moves shuts Confirm and begins that second again, and a press in the moment it moved confirms nothing),
+  Try again and Preview again shall ask as the page did, and one ask shall be open at a time.
   The frame's route shall refuse a load the framed page started itself (`Sec-Fetch-Site: cross-site`), so a page cannot
   put another kept file in its place and have its asks named as the first's. A viewer, or an operator on a read-only console,
   shall be told what the page asked for and that nothing was sent, and no request shall be made. Tests:

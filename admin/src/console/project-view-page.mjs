@@ -40,7 +40,7 @@ export async function loadProjectViews(deps, { project, who, now, snapshot, road
   const viewReads = await readProjectViews(deps, { project, specs, named: [...specs, ...named], who, now, snapshot, ...(roadmap === undefined ? {} : { roadmap }), ask, bound });
   const words = (who.live === true || who.role === "operator") && who.chat !== true;
   const own = kept.unread ? kept : { ...kept, names: viewReads.names };
-  return words ? { projectViews: own, viewReads } : { projectViews: agentProjectViews(own), viewReads: { ...viewReads, ...(viewReads.spend ? { spend: viewReads.spend.map((s) => ({ ...s, key: s.shownKey, met: undefined })) } : {}) } };
+  return words ? { projectViews: own, viewReads } : { projectViews: agentProjectViews(own, { pageNames: true }), viewReads: { ...viewReads, ...(viewReads.spend ? { spend: viewReads.spend.map((s) => ({ ...s, key: s.shownKey, met: undefined })) } : {}) } };
 }
 
 /** A view drawn small for the preview that makes or adopts it, for the operator who asked; null where it could not be drawn in time. */

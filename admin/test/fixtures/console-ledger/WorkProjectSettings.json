@@ -1,7 +1,7 @@
 {
   "card": "WorkProjectSettings",
   "pr": 1363,
-  "words": "bff4b0072d658da5308edbb85c7f24a95995f3e9fe594f1ca6e6ce4d7d5ce0cb",
+  "words": "ac4372fa55763c129ad6c7222e48a853c8e95afadf618e8bb6ff9d2fa0d5799f",
   "elements": [
     {"el":"p-wps-council","kind":"panel","status":"new","source":"admin/src/console/panels/council-settings.mjs#projectCouncil","golden":["panels/project-council-shadow.operator","panels/project-council-shadow.viewer","panels/project-council-none.operator","panels/project-council-unread.operator","panels/project-council-read-only.operator"]},
     {"el":"p-wps-council-states","kind":"panel","status":"new","as":"p-wps-council","source":"admin/src/council-plans.mjs#planCouncilSettings","golden":["panels/project-council-preview.operator","panels/project-council-none.operator","panels/project-council-shadow.viewer","panels/project-council-deciding.operator","panels/project-council-back.operator"],"reason":"the states are drawn where they happen, in the panel itself: a preview under what asked, and how the council stands under Let the council decide"},

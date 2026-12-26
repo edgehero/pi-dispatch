@@ -3595,7 +3595,7 @@ Viewers open it as operators do, as they open the files today; an agent token is
 **Its buttons.** Such a page can post a message to the console, which takes two closed shapes from the page's own frame
 and nothing else ([artifacts](artifacts.md#on-the-console)): go to a run, a resident, a trigger, a host or a console
 page, or open an action's own preview above the page, any action's but a setup one's. That preview names the page that
-asked as its first line, Confirm is ready a second after it opens and once the pointer is off the bar, one ask is open
+asked as its first line, Confirm is ready a second after it opens and once the pointer went there itself or is off the bar (a bar that moves shuts it again), one ask is open
 at a time, and the audit row of what
 you confirm says which page asked (`asked`, [The audit log](#the-audit-log)). A viewer, or an operator on a read-only
 console, sees what the page asked for and that nothing was sent. A message of any other shape is dropped and counted in
@@ -4562,7 +4562,7 @@ resident's Messages, resident's History, skills, views and council pages update
 themselves while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
 some pages read theirs less often: the setup page, the run page, the Tasks page, a task's page, the New task page, a resident's page,
 its Messages, its History, a project's council, the Add a machine page and the Upgrade page about every 2 seconds, a project's Skills about every 3 seconds, and
-Sandboxes, runs, Projects, a project's Overview, a project's Views, Needs you, a fault's page and the Retire page about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
+Sandboxes, runs, Projects, a project's Overview, a project's Views, Needs you, a fault's page and the Retire page about every 5 seconds (a project's page that draws a custom view at every check; sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
 ([Run progress](#run-progress)), and its live transcript shares the page stream
 ([The live transcript](#the-live-transcript)). Insights, configuration and the audit log are drawn once per load:

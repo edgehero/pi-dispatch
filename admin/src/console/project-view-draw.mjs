@@ -23,7 +23,7 @@ import { canAct, count, exactTimeHtml, timeHtml } from "./panels/common.mjs";
 import { hrefTo } from "./panels/overview.mjs";
 import { fleetGanttSvg, ganttLegend } from "./panels/roadmap-gantt.mjs";
 import { residentBlocksHtml } from "./panels/resident-page.mjs";
-import { customPageText, customViewHtml, isCustomView } from "./project-view-custom-draw.mjs";
+import { customPageText, customProposalSaid, customViewHtml, customViewsOff, isCustomView } from "./project-view-custom-draw.mjs";
 
 const DAY_MS = 86_400_000;
 const operatorOf = (view) => view?.role === "operator";
@@ -194,7 +194,7 @@ function residentFrame(m, view) {
  */
 export function projectViewBody(spec, view, { id = "vw", limit = null } = {}) {
   // A page of its own is shown by the view that stands (`projectViewCard`) and in the preview of Adopt, never beside a proposal.
-  if (isCustomView(spec)) return note(`${customPageText(spec.page)}. Adopt shows it to you with the project's numbers first; nothing is kept until you confirm.`);
+  if (isCustomView(spec)) return customProposalSaid(spec, view);
   const drawn = limit !== null && spec.limit !== undefined && spec.limit > limit ? { ...spec, limit } : spec;
   const m = projectViewModel(drawn, view);
   if (spec.source === "resident") return html`${residentFrame(m, view)}${note(`${SOURCE_SAID.resident}.`)}`;
@@ -241,7 +241,7 @@ export const DEFAULT_VIEW_ENTRY = Object.freeze({ id: PROJECT_VIEW_DEFAULT_ID, s
  */
 export function projectViewCard(entry, view, { id = "vw", back = null, limit = null, preview = null } = {}) {
   const broken = entry.spec === null;
-  const time = Number.isFinite(Date.parse(entry.at ?? "")) ? html`, ${timeHtml(Date.parse(entry.at), view.now)}` : null;
+  const time = Number.isFinite(Date.parse(entry.at ?? "")) ? html`, ${preview ? exactTimeHtml(Date.parse(entry.at)) : timeHtml(Date.parse(entry.at), view.now)}` : null;
   const end = back === null || entry.id === PROJECT_VIEW_DEFAULT_ID ? null : html`<span class="wf-card__end"><a class="link" href="${back}">Back to the default view</a></span>`;
   return html`<div class="wf-card vw-card"><div class="wf-card__h"><h2>${viewName(entry, view)}</h2><span class="wf-card__sub">${madeText(entry, view)}${time}</span>${agentMark(entry)}${end}</div>${broken ? brokenText(entry, view, "A person can delete it, or read it with the release that made it.") : isCustomView(entry.spec) ? customViewHtml(entry, view, { preview }) : projectViewBody(entry.spec, view, { id, limit })}</div>`;
 }
@@ -272,7 +272,9 @@ export function viewShape(spec, view) {
 export const viewShapeHtml = (spec, view) => html`<dl class="wf-props">${viewShape(spec, view).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
 
 /** The two acts on a proposal, for an operator on a console that takes changes; one nobody can read can only be dismissed. */
-const proposalActs = (project, p, view, taken) => (!canAct(view) ? null : html`<div class="tk__acts">${p.spec === null ? null : ui.actForm({ action: "project-view-adopt", hidden: [["project", project], ["proposal", p.key], ["digest", p.digest], ...(taken ? [["replace", "yes"]] : [])], label: taken ? `Replace ${p.id}` : "Adopt", kind: ["sm"] })}${ui.actForm({ action: "project-view-dismiss", hidden: [["project", project], ["proposal", p.key]], label: "Dismiss", kind: ["sm", "ghost"] })}</div>`);
+/** Whether Adopt could be more than refused here: a spec this release reads and, for a page of its own, no switch that keeps those off. */
+export const adoptable = (spec, view) => spec !== null && !(isCustomView(spec) && customViewsOff(view) !== null);
+const proposalActs = (project, p, view, taken) => (!canAct(view) ? null : html`<div class="tk__acts">${!adoptable(p.spec, view) ? null : ui.actForm({ action: "project-view-adopt", hidden: [["project", project], ["proposal", p.key], ["digest", p.digest], ...(taken ? [["replace", "yes"]] : [])], label: taken ? `Replace ${p.id}` : "Adopt", kind: ["sm"] })}${ui.actForm({ action: "project-view-dismiss", hidden: [["project", project], ["proposal", p.key]], label: "Dismiss", kind: ["sm", "ghost"] })}</div>`);
 
 /**
  * The proposals that wait in a project, each drawn small from its spec with who asks and since when. `state` is the page's
@@ -292,7 +294,7 @@ export function projectViewProposals(state, view, { id = "vp", drawn = Infinity,
     if (p.spec === null) return html`<li class="vw-prop">${top(p)}<p class="wf-sys__l">${since(p)}</p>${brokenText(p, view, "A person can dismiss it.")}${proposalActs(project, p, view, false)}</li>`;
     const taken = own.get(p.id) ?? null;
     const stands = taken === null || taken.by?.kind === "repository" ? null : taken;
-    return html`<li class="vw-prop">${top(p)}<p class="wf-sys__l">${since(p)} ${capital(shapeText(p.spec))}.${stands === null ? null : ` The project has a view called ${p.id}: adopting this one replaces it.`}${taken !== null && stands === null ? ` The repository has a view called ${p.id} too: an adopted one stands over it.` : null}</p>${i < drawn ? projectViewBody(p.spec, view, { id: `${id}-${i + 1}`, limit: VIEW_PREVIEW_LIMIT }) : html`<p class="wf-sys__l"><a class="link" href="${lookAt(p.key)}">See it drawn</a></p>`}${proposalActs(project, p, view, stands !== null)}</li>`;
+    return html`<li class="vw-prop">${top(p)}<p class="wf-sys__l">${since(p)} ${capital(shapeText(p.spec))}.${stands === null ? null : ` The project has a view called ${p.id}: adopting this one replaces it.`}${taken !== null && stands === null ? ` The repository has a view called ${p.id} too: an adopted one stands over it.` : null}</p>${i < drawn || isCustomView(p.spec) ? projectViewBody(p.spec, view, { id: `${id}-${i + 1}`, limit: VIEW_PREVIEW_LIMIT }) : html`<p class="wf-sys__l"><a class="link" href="${lookAt(p.key)}">See it drawn</a></p>`}${proposalActs(project, p, view, stands !== null)}</li>`;
   });
   return html`<div class="wf-card">${head(`${count(items.length)} ${items.length === 1 ? "waits" : "wait"}`)}<ul class="vw-props">${items}</ul>${more}${note("A proposal is a spec only, drawn by the console. 20 are kept, for 30 days.")}</div>`;
 }

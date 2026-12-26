@@ -9,7 +9,7 @@ import { decidingWords, readViewPage } from "../src/project-view-page-file.mjs";
 import { ARTIFACT_AGENT_REFUSAL, ARTIFACT_SCRIPTS_CSP, VIEW_PAGE_GONE, getArtifact, getArtifactFrame } from "../src/console/artifact-api.mjs";
 import { CUSTOM_VIEW_OFF, customViewOff } from "../src/console/project-view-custom.mjs";
 import { consoleConfig } from "../src/console/config.mjs";
-import { CONFIRM_SLOT_ID } from "../src/console/confirm-view.mjs";
+import { CONFIRM_SLOT_ID, refusalHtml } from "../src/console/confirm-view.mjs";
 import { ASKED_BY_HEADER, askedByOf, askedLine, PAGE_ASK_MALFORMED } from "../src/console/page-ask.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
@@ -18,7 +18,7 @@ const KEY = "shop/cycle";
 const ASKED = "project=shop&view=cycle";
 const numbers = (n, at = "2026-12-26T10:00:00.000Z", key = KEY) => `<time datetime="">${at}</time><pre>${JSON.stringify({ type: "pi-dispatch.snapshot", v: 1, source: "work", state: "read", total: n, rows: [{ group: "&lt;/pre&gt;" }] })}</pre>`;
 const page = ({ frame = `data-asked-by="${ASKED.replace("&", "&amp;")}"`, first = numbers(1) } = {}) => `<!doctype html><html><head></head><body data-live="1"><main>
-  <section data-panel="p-view" id="p-view"><p><time datetime="" data-view-given="${KEY}"></time></p><p data-artifact-dropped hidden></p><div data-artifact-ask hidden></div><iframe data-artifact-frame data-view-frame="${KEY}" data-src="/api/artifact/frame?x" ${frame}></iframe></section>
+  <section data-panel="p-view" id="p-view"><p><span data-view-given="${KEY}"><time datetime="2026-12-26T09:00:00.000Z" data-time="clock" title="an earlier one">09:00 UTC</time></span></p><p data-artifact-dropped hidden></p><div data-artifact-ask hidden></div><iframe data-artifact-frame data-view-frame="${KEY}" data-src="/api/artifact/frame?x" ${frame}></iframe></section>
   <section data-panel="p-numbers" id="p-numbers"><div hidden data-view-numbers="shop/other">${numbers(99)}</div><div hidden data-view-numbers="${KEY}">${first}</div></section>
   <section id="${CONFIRM_SLOT_ID}" hidden></section></main></body></html>`;
 
@@ -45,7 +45,9 @@ test("the frame gets its own view's numbers once it loaded, to its window alone,
   load();
   assert.equal(got.length, 1);
   assert.deepEqual([got[0].data.total, got[0].data.at, got[0].data.rows, got[0].to], [1, "2026-12-26T10:00:00.000Z", [{ group: "</pre>" }], "*"]);
-  assert.equal(w.document.querySelector("[data-view-given]").getAttribute("datetime"), "2026-12-26T10:00:00.000Z");
+  const given = w.document.querySelector("[data-view-given] time");
+  assert.equal(given.getAttribute("datetime"), "2026-12-26T10:00:00.000Z");
+  assert.match(given.getAttribute("title"), /10:00/, "and not the one before it");
 });
 
 test("changed numbers go at most once a second, the last of them; the same numbers are not sent again, and a page that loads again gets them", () => {
@@ -78,6 +80,12 @@ test("a tab nobody looks at gets nothing, and the newest once it is looked at ag
   assert.deepEqual(got.map((g) => g.data.total), [4]);
 });
 
+test("a preview's numbers, whose time says that its words stay, reach its frame as the page's do", () => {
+  const { got, load } = boot({ first: numbers(7).replace('<time datetime="">', '<time datetime="" data-time="exact">') });
+  load();
+  assert.deepEqual(got.map((g) => [g.data.total, g.data.at]), [[7, "2026-12-26T10:00:00.000Z"]]);
+});
+
 test("numbers that are none give nothing, and never throw", () => {
   for (const first of ["", "<pre>{</pre><time></time>", "<pre></pre>"]) { const b = boot({ first }); b.load(); assert.equal(b.got.length, 0, first); }
 });
@@ -101,6 +109,20 @@ test("a page sets its own frame's height, in whole pixels from 80 to 2,000 and a
   const preview = boot({ frame: "data-view-fixed" });
   preview.say({ height: 640 });
   assert.notEqual(preview.frame.style.height, "640px");
+});
+
+test("while a preview is open no page moves what stands under the pointer: the last height it said is taken as the bar closes", async () => {
+  const { w, frame, say } = boot();
+  say({ height: 640 }); w.tick(250);
+  say({ action: "rerun", body: { jobId: "gh-1" } });
+  say({ height: 80 }); w.tick(1000); say({ height: 500 }); w.tick(1000);
+  assert.equal(frame.style.height, "640px");
+  await w.fetch.open("/api/act/rerun/preview").answer(400, { error: "no such run", html: String(refusalHtml({ where: "preview", sentence: "no such run", status: 400 })) });
+  const slot = w.document.getElementById(CONFIRM_SLOT_ID);
+  say({ height: 300 }); w.tick(1000);
+  assert.equal(frame.style.height, "640px");
+  slot.querySelector("[data-close], [data-cancel]").click();
+  assert.deepEqual([slot.hidden, frame.style.height], [true, "300px"]);
 });
 
 test("a kept file's own page sets no height, and one that no view adopted yet opens nothing and asks for nothing", () => {

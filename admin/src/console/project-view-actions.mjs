@@ -22,6 +22,7 @@ import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { Refused, byOf, guard, roleOf } from "./roadmap-actions.mjs";
 import { decidingWords } from "../project-view-page-file.mjs";
 import { CUSTOM_VIEW_OFF, customViewOff } from "./project-view-custom.mjs";
+import { isCustomView } from "./project-view-custom-draw.mjs";
 import { madeText, viewShape } from "./project-view-draw.mjs";
 import { VIEW_FORM_FIELDS, isViewForm, specFromForm } from "./project-view-form.mjs";
 
@@ -68,6 +69,8 @@ const UNREAD_BEFORE = "No undo: this release cannot read the view it replaces, s
 async function drawn(ctx, project, entry, { words = [], kept = false } = {}) {
   if (typeof ctx.a.drawProjectView !== "function" || ctx.session?.role !== "operator" || ctx.surface === "tool") return {};
   const html = await ctx.a.drawProjectView(project, entry, { words, kept }).catch(() => null);
+  // What a person agrees to is the page itself: one that could not be drawn is not asked about. A view of the console's own parts is said in its lines.
+  if (html === null && isCustomView(entry.spec)) throw new Refused("the page could not be drawn for you to look at, because this project's numbers did not come in time; nothing was changed; try again");
   return html === null ? {} : { diff: html };
 }
 

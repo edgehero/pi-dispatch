@@ -106,11 +106,13 @@ export async function loadProjectViewsPage(deps, { data, query, who, now, askedO
 async function loadCustomViews(deps, { data, query, who, now, entry, all = false, askedOr }) {
   const state = data.projectViews ?? null;
   const custom = (Array.isArray(state?.views) ? state.views : []).filter((v) => isCustomView(v.spec));
-  if (custom.length === 0) return;
+  if (custom.length === 0 && !(Array.isArray(state?.proposals) ? state.proposals : []).some((p) => isCustomView(p.spec))) return;
   data.artifactSettings = typeof deps.artifactSettings === "function" ? deps.artifactSettings() : { renderHtml: false, scripts: false, customViews: false };
   if (all && wordsLoad(who) && typeof deps.projectViews?.opens === "function") data.viewOpens = await askedOr(() => deps.projectViews.opens(query.id, custom.map((v) => v.id)), null);
+  const shown = entry !== null && customViewDrawn(entry, { role: who?.role, now, query, data });
+  if (shown) data.eachCheck = true;
   const person = who?.live !== true && who?.chat !== true && who?.dashboard !== true && who?.readOnly !== true && ["operator", "viewer"].includes(who?.role);
-  if (person && entry !== null && typeof deps.projectViews?.opened === "function" && customViewDrawn(entry, { role: who.role, now, query, data })) await askedOr(() => deps.projectViews.opened(query.id, entry.id), null);
+  if (person && shown && typeof deps.projectViews?.opened === "function") await askedOr(() => deps.projectViews.opened(query.id, entry.id), null);
 }
 
 /** One project's Overview. `skills` reads its skills as its Skills tab does. */
@@ -161,5 +163,5 @@ export async function loadProjectKnowledge(deps, { data, query, who, askedOr: as
 export async function loadProjectTabs(deps, { data, query, who, askedOr }) {
   if (typeof deps.projectViews?.read !== "function") return;
   const kept = await quietly(askedOr)(() => deps.projectViews.read(query.id), { unread: true });
-  data.projectViews = kept.unread || wordsLoad(who) ? kept : agentProjectViews(kept);
+  data.projectViews = kept.unread || wordsLoad(who) ? kept : agentProjectViews(kept, { pageNames: true });
 }

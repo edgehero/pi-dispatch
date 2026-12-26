@@ -133,7 +133,7 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
  * worker looks for an ask every 2 s, so 3 s. A project's council (issue #1240) is a snapshot, its record and, for an
  * operator, its private half; its worker counts the votes that are in every 2 s, so 2 s. The Projects list and a project's
  * Overview (issue #1363) read a snapshot, every roadmap or one, and the kept counts of what was paid, delivered and measured, none of
- * which moves faster than a worker's turn of 30 s, so 5 s. The Retire page (issue #1361) counts what
+ * which moves faster than a worker's turn of 30 s, so 5 s; one that draws a custom view is read at every check (`eachCheck`). The Retire page (issue #1361) counts what
  * is bound to a machine, over its queues, and its reader keeps that 5 s; Add a machine waits for a row a worker writes every 15 s, and
  * Upgrade for a driver that looks every 5 s, so 2 s. Between loads the last data is
  * rendered again (cheap), so a new view of the
@@ -509,7 +509,8 @@ export function makeLiveHub({
       if (refresh) loaded.delete(dk);
       const held = minMs > 0 ? loaded.get(dk) : undefined;
       const viewersOnly = !group.some((sub) => sub.session.role === "operator");
-      const kept = Boolean(held && t - held.at < minMs && (viewersOnly || !held.viewersOnly));
+      // A page that draws a custom view (issue #1329, `eachCheck`) is read at every check: its numbers are in it within 2 s of a change.
+      const kept = Boolean(held && held.data?.eachCheck !== true && t - held.at < minMs && (viewersOnly || !held.viewersOnly));
       // Called inside an async function: a load that throws as it is called is a load that rejected, its key's alone.
       const load = kept ? null : (async () => loadPageData(page, query, group.every((sub) => sub.session.role === "agent") ? { role: "agent", readOnly, live: true } : viewersOnly ? { role: "viewer", readOnly, live: true } : { readOnly, live: true }))();
       // A rejection is its key's to take in its turn below. While an earlier key is drawn it must not be one that

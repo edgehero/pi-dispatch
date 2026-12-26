@@ -154,7 +154,9 @@ takes `source`, `filter`, `sort` and `limit`, and `groupBy` for `spend`.
 - the project does not have **Custom views** off in its Settings, `"optOut": ["custom-views"]` in [the projects file](projects.md).
 
 **Adopting one.** The preview shows the page in its frame with the project's real numbers. It says so when the page has a word that the
-console's own buttons have, such as Approve or Merge. A proposal in a list is never drawn. If the page changed between the preview
+console's own buttons have, such as Approve or Merge, and when the project's numbers could not be read. A page that could not be
+drawn for you cannot be confirmed. A proposal in a list is never drawn, and where a switch keeps the page off it says which one and
+has no Adopt. If the page changed between the preview
 and your Confirm, nothing is adopted. A file that a run's request named is an operator's alone, so it cannot become a view.
 
 **What the page gets.** One message, when it has loaded and again when the numbers change, at most once a second and only while you look at the
@@ -176,7 +178,8 @@ addEventListener("message", (event) => {
 - `state` is `read`, or says that the source could not be read in part or at all. `total` is how many rows there are. Past 256 KiB the last
   rows are left out and `cut` is true.
 
-**What the page may do.** It may post `{"height": 640}`, whole pixels from 80 to 2,000, to say how tall its frame is. It may post the
+**What the page may do.** It may post `{"height": 640}`, whole pixels from 80 to 2,000, to say how tall its frame is; while a preview is open the frame keeps the height it
+has. It may post the
 [messages of a kept page](artifacts.md) to go to a run or to ask for an action, right after you press something in it. The console draws that
 action's own preview above the frame and names the view that asked. Only you confirm it. The page reads nothing else of the console,
 and loads, sends and opens nothing by address.

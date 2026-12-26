@@ -2092,6 +2092,7 @@ ${FIT_JS}
     slotQuiet = false;
     fillSlot(skeleton);
     slot.hidden = true;
+    try { viewHeights(); } catch (e) { /* a page keeps the height it had */ }
     askedBy(null);
     slotOwner = null;
     slotForm = null;
@@ -2321,7 +2322,7 @@ ${FIT_JS}
   if (slot && typeof slot.addEventListener === "function") slot.addEventListener("click", function (e) {
     var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-confirm], [data-cancel], [data-close], [data-again], [data-reload], [data-put]") : null;
     if (!t || t.disabled || (typeof slot.contains === "function" && !slot.contains(t))) return;
-    if (t.hasAttribute("data-confirm")) confirmNow();
+    if (t.hasAttribute("data-confirm")) { if (slotAsk && slotTicket !== null && !slotAsk.frame.hasAttribute("data-chat-ask") && askMoved(slotGen)) return; confirmNow(); }
     else if (t.hasAttribute("data-put")) putInForm(t);
     else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotForm.querySelector("input[data-action-is]") ? actionOf(slotForm) : slotAction, slotLabel, slotOpener, true); }
     else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else if (slotMade) reloadDone(); else location.reload(); } }
@@ -4564,7 +4565,7 @@ ${FIT_JS}
     askDropped += 1;
     var said = typeof document.querySelectorAll === "function" ? document.querySelectorAll("[data-artifact-dropped]") : [];
     for (var i = 0; i < said.length; i++) {
-      said[i].textContent = askDropped + (askDropped === 1 ? " message" : " messages") + " from this page dropped, never acted on: no shape the console takes, or an ask while another was open.";
+      said[i].textContent = askDropped + (askDropped === 1 ? " message" : " messages") + " from this page dropped, never acted on: no shape the console takes, an ask while another was open, or one that nobody pressed for.";
       said[i].hidden = false;
     }
   }
@@ -4578,20 +4579,56 @@ ${FIT_JS}
     what.textContent = action + (shown === "{}" ? "" : " with " + (shown.length > 300 ? shown.slice(0, 300) + "..." : shown));
     box.hidden = false;
   }
-  // Confirm is armed a second after the bar arrives, and then only once the pointer is not over the slot: the bar is drawn
-  // above the frame and pushes the page down, so a pointer that was clicking in the page may now rest on Confirm. A
-  // pointer over it at the second arms it when it leaves; a keyboard reaches Confirm by Tab once armed. A card of the Assistant's
+  // Confirm is armed once the bar stood still for a second, and then only once the pointer is not over the slot, or moved there itself:
+  // the bar is drawn above the frame and pushes the page down, so a pointer that was clicking in the page may now rest on Confirm. A
+  // pointer over it at the second arms it when it leaves or goes on; a keyboard reaches Confirm by Tab once armed. A card of the Assistant's
   // (issue #1364) waits the second only: a person pressed its button, and the bar opens where their pointer is.
-  function askArm(mine) {
-    if (mine !== slotGen || slotTicket === null) return;
+  // Issue #1329: A PAGE CAN MOVE THE BAR. It asks for a height of its own, and a browser lets a sealed page scroll the page around it (its
+  // scrollIntoView, measured in Chromium and Firefox). So the bar is watched for as long as it is open: whenever it moved, Confirm is shut
+  // and the second begins again, and the press a page waits for never finds it under a pointer that did not go there.
+  function askAt() {
+    var box = typeof slot.getBoundingClientRect === "function" ? slot.getBoundingClientRect() : null;
+    return box === null ? "" : Math.round(box.top) + "," + Math.round(box.left);
+  }
+  var askStood = "";
+  var askTry = 0;
+  function askOpenBar(mine) { return mine === slotGen && slotTicket !== null && !slotConfirming; }
+  /** Whether the bar moved since it was looked at last; one that did is shut, and armed again only a second later. */
+  function askMoved(mine) {
+    var at = askAt();
+    if (at === askStood) return false;
+    askStood = at;
+    slotDisable("[data-confirm]", true);
+    askWait(mine);
+    return true;
+  }
+  function askWait(mine) {
+    var turn = askTry += 1;
+    setTimeout(function () { if (turn === askTry) askArm(mine, turn); }, 1000);
+  }
+  function askWatch(mine) {
+    if (!askOpenBar(mine)) return;
+    askMoved(mine);
+    setTimeout(function () { askWatch(mine); }, 100);
+  }
+  function askArm(mine, turn) {
+    if (!askOpenBar(mine) || askMoved(mine)) return;
     var over = false;
     try { over = !slotAsk.frame.hasAttribute("data-chat-ask") && typeof slot.matches === "function" && slot.matches(":hover"); } catch (e) { over = false; }
     if (!over) return slotDisable("[data-confirm]", false);
-    var left = function () {
-      slot.removeEventListener("pointerleave", left);
-      if (mine === slotGen && slotTicket !== null) slotDisable("[data-confirm]", false);
+    var from = null;
+    // A browser says a move for a pointer that stands still too, when the page moves under it: that one is where it was on the screen.
+    var went = function (e) {
+      if (turn === askTry && e && e.type === "pointermove") {
+        if (from === null) { from = [e.screenX, e.screenY]; return; }
+        if (!(Math.abs(e.screenX - from[0]) + Math.abs(e.screenY - from[1]) >= 8)) return;
+      }
+      slot.removeEventListener("pointerleave", went);
+      slot.removeEventListener("pointermove", went);
+      if (turn === askTry && askOpenBar(mine)) slotDisable("[data-confirm]", false);
     };
-    slot.addEventListener("pointerleave", left);
+    slot.addEventListener("pointerleave", went);
+    slot.addEventListener("pointermove", went);
   }
   function askAction(frame, action, body, again) {
     if (!slot) return askSays(frame, action, body);
@@ -4617,7 +4654,9 @@ ${FIT_JS}
           slotTicket = b.ticket;
           startCountdown();
           slotDisable("[data-confirm]", true);
-          setTimeout(function () { askArm(mine); }, 1000);
+          askStood = askAt();
+          askWait(mine);
+          if (!chatCard) askWatch(mine);
         }
         return;
       }
@@ -4659,7 +4698,7 @@ ${FIT_JS}
       if (shape === null || (shape.height !== undefined && !view)) return askDrop();
       if (shape.height !== undefined) return viewHeight(frame, shape.height);
       // A page nobody adopted yet, in its preview, is looked at alone: it is named nowhere, so nothing it asks is anybody's.
-      if (!frame.getAttribute("data-asked-by")) return askDrop();
+      if (!frame.getAttribute("data-asked-by")) return frame.hasAttribute("data-view-fixed") ? undefined : askDrop();
       // A custom view stands on a project's own page, where nobody chose to open it: it goes somewhere, and asks, only just after a press.
       if (view && typeof navigator !== "undefined" && navigator && navigator.userActivation && navigator.userActivation.isActive !== true) return askDrop();
       if (shape.open) return location.assign(shape.open);
@@ -4697,10 +4736,13 @@ ${FIT_JS}
     frame.viewGiven = numbers.text;
     frame.viewGivenAt = Date.now();
     try { frame.contentWindow.postMessage(data, "*"); } catch (e) { return; }
-    var said = document.querySelectorAll("time[data-view-given]");
+    var said = document.querySelectorAll("[data-view-given]");
     for (var i = 0; i < said.length; i++) if (said[i].getAttribute("data-view-given") === frame.getAttribute("data-view-frame")) {
-      said[i].setAttribute("datetime", numbers.at);
-      sayTime(said[i]);
+      var time = said[i].querySelector("time");
+      if (time === null) continue;
+      time.setAttribute("datetime", numbers.at);
+      time.removeAttribute("title");
+      sayTime(time);
     }
   }
   function allViewNumbers() {
@@ -4711,10 +4753,15 @@ ${FIT_JS}
   function viewHeight(frame, height) {
     if (frame.hasAttribute("data-view-fixed")) return;
     frame.viewTall = height;
-    if (frame.viewSizing) return;
+    // While a preview is open nothing of a page moves what stands under the pointer: the last height it said is taken as the bar closes.
+    if (frame.viewSizing || (slot && !slot.hidden)) return;
     frame.style.height = height + "px";
     frame.viewSizing = true;
     setTimeout(function () { frame.viewSizing = false; if (frame.style.height !== frame.viewTall + "px") viewHeight(frame, frame.viewTall); }, ${VIEW_HEIGHT_EVERY_MS});
+  }
+  function viewHeights() {
+    var frames = document.querySelectorAll("iframe[data-view-frame]");
+    for (var i = 0; i < frames.length; i++) if (frames[i].viewTall !== undefined && frames[i].style.height !== frames[i].viewTall + "px") viewHeight(frames[i], frames[i].viewTall);
   }
   document.addEventListener("visibilitychange", function () { try { allViewNumbers(); } catch (e) { /* the next change of them tries again */ } });
   // A kept page's frame is drawn with its address in data-src, and loaded here, once the listener above is attached.

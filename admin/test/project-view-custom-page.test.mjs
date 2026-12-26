@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { judgeProjectView } from "@edgehero/pi-dispatch/project-view";
 import { actionNamed } from "../src/console/actions.mjs";
+import { agentProjectViews } from "../src/agent-read.mjs";
 import { html } from "../src/console/html.mjs";
-import { loadPageData, PAGES } from "../src/console/pages.mjs";
+import { makeLiveHub } from "../src/console/live.mjs";
+import { loadPageData, pagePanels, PAGES } from "../src/console/pages.mjs";
 import { CUSTOM_VIEW_WORDS as W } from "../src/console/project-view-custom-draw.mjs";
+import { CUSTOM_VIEW_OFF } from "../src/console/project-view-custom.mjs";
 import { specFromForm } from "../src/console/project-view-form.mjs";
 import { drawProjectViewPreview } from "../src/console/project-view-page.mjs";
 import { livePanels } from "./helpers/project-page-goldens.mjs";
@@ -14,7 +17,7 @@ import { CUSTOM, CUSTOM_VIEWS, drawViews, PAGES_ON, viewsDeps } from "./helpers/
 const page = async (opts) => { const got = await drawViews({ views: CUSTOM_VIEWS, query: "&view=deps", ...opts }); assert.equal(got.status, 200); return got; };
 const frameOf = (html) => /<iframe[^>]*>/.exec(html)?.[0] ?? null;
 const attr = (tag, name) => new RegExp(` ${name}="([^"]*)"`).exec(tag)?.[1]?.replaceAll("&amp;", "&") ?? null;
-const box = (html) => { const m = /<div hidden data-view-numbers="([^"]*)"><time datetime="">([^<]*)<\/time><pre>([^<]*)<\/pre><\/div>/.exec(html); return m === null ? null : { key: m[1], at: m[2], numbers: JSON.parse(m[3].replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&amp;", "&")) }; };
+const box = (html) => { const m = /<div hidden data-view-numbers="([^"]*)"><time datetime=""(?: data-time="exact")?>([^<]*)<\/time><pre>([^<]*)<\/pre><\/div>/.exec(html); return m === null ? null : { key: m[1], at: m[2], numbers: JSON.parse(m[3].replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&amp;", "&")) }; };
 const run = (over) => ({ projects: { projects: [{ id: "web", members: ["github:acme/web"], ...over }] } });
 
 test("the frame is sealed, points at the page of whoever made the view, and asks as the view it is", async () => {
@@ -33,6 +36,13 @@ test("new numbers are drawn in a panel of their own, so the frame's panel never 
   const after = await deps({ list: [] });
   assert.equal(frameOf(before["p-wv-custom"]) !== null && before["p-wv-custom"] === after["p-wv-custom"], true);
   assert.notEqual(before["p-wv-numbers"], after["p-wv-numbers"]);
+  // Nor with the time of a read, nor with one that failed: a panel drawn again loads its frame again, and the page would start over.
+  const base = await viewsDeps({ views: CUSTOM_VIEWS });
+  const later = await livePanels("project-views", "id=web&view=deps", { ...base, now: () => base.now() + 3_600_000 });
+  assert.equal(later["p-wv-custom"], before["p-wv-custom"]);
+  const unread = await livePanels("project-views", "id=web&view=deps", { ...base, fleet: { ...base.fleet, work: async () => { throw new Error("down"); }, snapshot: async (...args) => ({ ...(await base.fleet.snapshot(...args)), work: null }) } });
+  assert.match(unread["p-wv-numbers"], /could not be read/);
+  assert.equal(unread["p-wv-custom"], before["p-wv-custom"]);
   assert.equal(box(before["p-wv-custom"]), null);
   assert.equal(box(before["p-wv-numbers"]).key, "web/deps");
 });
@@ -41,6 +51,10 @@ test("operator and viewer get the same numbers, with no title in them; an agent'
   const [operator, viewer, agent] = await Promise.all(["operator", "viewer", "agent"].map((role) => page({ role })));
   const numbers = box(operator.html).numbers;
   assert.deepEqual(numbers, box(viewer.html).numbers);
+  // The viewer's copy of the view leaves words out, and still opens the same page.
+  assert.equal(attr(frameOf(viewer.html), "data-src"), attr(frameOf(operator.html), "data-src"));
+  assert.match(attr(frameOf(viewer.html), "data-src"), /name=deps\.html/);
+  assert.doesNotMatch(agent.html, /deps\.html/);
   assert.ok(numbers.rows.length > 0 && numbers.rows.every((r) => !("title" in r)));
   assert.equal(frameOf(agent.html) ?? box(agent.html), null);
   // A viewer's page names the view by its id: its title is a person's or a model's words.
@@ -112,7 +126,50 @@ test("a proposal shows no frame before that, and Adopt says the page's deciding 
   let asked = null;
   const with_ = await adopt(async (_project, _entry, how) => { asked = how; return html`<p>drawn</p>`; });
   assert.deepEqual([String(with_.diff), said(with_), asked], ["<p>drawn</p>", 0, { words: ["Merge"], kept: false }]);
-  for (const none of [null, async () => null, async () => { throw new Error("late"); }]) assert.equal(said(await adopt(none)), 1);
+  assert.equal(said(await adopt(null)), 1, "a tool's answer has no drawing");
+  // What a person agrees to is the page: one that could not be drawn for them is not asked about, and a view of the console's own parts is.
+  for (const none of [async () => null, async () => { throw new Error("late"); }]) assert.match((await adopt(none)).refusal, /the page could not be drawn for you to look at.*nothing was changed; try again/);
+  const own = { ...CUSTOM_VIEWS, proposals: CUSTOM_VIEWS.proposals.map((p) => ({ ...p, spec: { id: p.id, layout: "counts", source: "work" } })) };
+  const plain = ctx(async () => null); plain.a.projectViews = { read: async () => own };
+  assert.equal((await actionNamed("project-view-adopt").preview({ project: "web", proposal: "e".repeat(16) }, plain)).refusal, undefined);
+});
+
+test("a proposal offers Adopt only where the press could do more than be refused, and says which switch is off", async () => {
+  const proposed = async (opts) => { const got = (await page({ query: "", ...opts })).html; return /id="p-wv-proposed"[^]*?<\/section>/.exec(got)[0]; };
+  assert.match(await proposed({}), /data-action="project-view-adopt"/);
+  const cases = { scripts: [{ settings: { ...PAGES_ON, scripts: false } }, CUSTOM_VIEW_OFF.scripts], host: [{ settings: { ...PAGES_ON, customViews: false } }, CUSTOM_VIEW_OFF.host], project: [{ snapshot: run({ optOut: ["custom-views"] }) }, CUSTOM_VIEW_OFF.project] };
+  for (const [what, [opts, words]] of Object.entries(cases)) {
+    const got = (await proposed(opts)).replaceAll("&#39;", "'");
+    assert.doesNotMatch(got, /data-action="project-view-adopt"/, what);
+    assert.match(got, /data-action="project-view-dismiss"/, what);
+    assert.ok(got.includes(words) && got.includes("Until then it cannot be adopted here."), what);
+  }
+  const viewer = await proposed({ role: "viewer" });
+  assert.match(viewer, /An operator is shown it with the project&#39;s numbers before they adopt it\./);
+  assert.doesNotMatch(viewer, /Adopt shows it to you|See it drawn/);
+});
+
+test("a preview's numbers are its own: under another name than the standing view's, and said to be missing or partial where they are", async () => {
+  const deps = await viewsDeps({ views: CUSTOM_VIEWS });
+  const [standing] = CUSTOM_VIEWS.views.filter((v) => v.id === "deps");
+  const preview = async (more = {}) => String(await drawProjectViewPreview({ ...deps, ...more }, "web", standing, { pages: PAGES }));
+  const got = await preview();
+  assert.deepEqual([box(got).key, attr(frameOf(got), "data-view-frame")], ["preview:web/deps", "preview:web/deps"]);
+  assert.equal(attr(frameOf((await page({})).html), "data-view-frame"), "web/deps");
+  assert.match(got, /with the numbers of now/);
+  const snapshot = async (...args) => ({ ...(await deps.fleet.snapshot(...args)), work: null });
+  const none = await preview({ fleet: { ...deps.fleet, snapshot } });
+  assert.notEqual(frameOf(none), null);
+  assert.equal(box(none), null);
+  assert.match(none, /drawn by triage, without its numbers\.<\/b> This is the page as it would show, but its numbers could not be read now, so it has none here\./);
+  assert.doesNotMatch(none, /numbers of now|numbers from pi-dispatch/);
+});
+
+test("an agent reads whose page a view shows and never the name its file was given", () => {
+  const got = agentProjectViews({ views: CUSTOM_VIEWS.views, proposals: CUSTOM_VIEWS.proposals, names: {} });
+  assert.deepEqual(got.proposals[0].spec.page, { resident: "triage" });
+  assert.deepEqual([got.views[0].spec.page, got.views.find((v) => v.id === "release-map").spec.page.name], [{ resident: "triage" }, undefined]);
+  assert.doesNotMatch(JSON.stringify(got), /\.html/);
 });
 
 test("the form keeps the copy a person adopted while the page it names is the same, and none for another file", () => {
@@ -124,4 +181,26 @@ test("the form keeps the copy a person adopted while the page it names is the sa
   assert.deepEqual(specFromForm({ ...body, pageBy: "resident", pageOf: "triage" }, spec).page, { resident: "triage", name: "map.html" });
   assert.equal(judgeProjectView(specFromForm({ ...body, pageOf: "", pageName: "" })).ok, false);
   assert.equal(Object.hasOwn(specFromForm({ ...body, layout: "table" }, spec), "page"), false);
+});
+
+test("a change to a work record is in the frame's numbers within 2 s, on Views and on Overview alike", async () => {
+  for (const [name, query, panel] of [["project-views", { id: "web", view: "deps" }, "p-wv-numbers"], ["project-home", { id: "web" }, "p-wp-numbers"]]) {
+    const base = await viewsDeps({ views: { ...CUSTOM_VIEWS, default: "deps" } });
+    let clock = base.now(), done = false;
+    const fleet = { ...base.fleet, snapshot: async (...args) => { const got = await base.fleet.snapshot(...args); return done ? { ...got, work: { ...got.work, cards: {}, items: [] } } : got; } };
+    const seen = [];
+    const hub = makeLiveHub({
+      loadPageData: (page, q, who) => loadPageData(page, q, { ...base, now: () => clock, fleet }, who),
+      pagePanels: async (page, ctx) => { const panels = await pagePanels(page, ctx); seen.push(box(String(panels.find((p) => p.id === panel).html))?.numbers.rows.length); return panels; },
+      peekSession: (id) => ({ id }), readTokens: () => ({ file: { tokens: [] } }), endedReason: () => null, now: () => clock, log: () => {}, random: () => Buffer.from("cafebabe", "hex"),
+      timers: { setTimeout: () => ({ unref() {} }), clearTimeout() {}, setInterval: () => ({ unref() {} }), clearInterval() {} },
+    });
+    hub.subscribe({ res: { write: () => true, on() {}, once() {}, end() {}, destroy() {}, writableLength: 0 }, sessionId: "s1", session: { name: "ops", role: "operator" }, page: name, query });
+    await hub.tick();
+    assert.ok(seen.at(-1) > 0, `${name}: ${seen}`);
+    done = true;
+    for (let i = 0; i < 2; i++) { clock += 1000; await hub.tick(); }
+    assert.equal(seen.at(-1), 0, `${name}: ${seen}`);
+    hub.close();
+  }
 });

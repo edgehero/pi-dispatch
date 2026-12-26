@@ -107,6 +107,8 @@ const viewRows = (s) => [
   ["View", [s.id, s.title].filter((v) => v !== undefined).map((v) => clip(v, 120)).join(": ")], ["Shows", `${clip(s.source ?? "")} as ${clip(s.layout ?? "")}`],
   ...filterRows(s.filter),
   ["Fields", (Array.isArray(s.columns) ? s.columns : []).map((c) => (isObject(c) ? `${clip(c.field, 40)} as ${clip(c.label ?? c.field, 80)}` : clip(c, 40))).join(", ")],
+  // Issue #1329: the page a custom view shows, and whose it is: which one is what the person agrees to.
+  ...(!isObject(s.page) ? [] : [["Page", [clip(s.page.name ?? s.page.file ?? ""), ...(s.page.resident === undefined ? [] : [`a page ${clip(s.page.resident)} keeps`]), ...(s.page.run === undefined ? [] : [`a file run ${clip(s.page.run)} kept`]), ...(s.page.host === undefined ? [] : [`on ${clip(s.page.host)}`])].join(", ")]]),
   ...[["Grouped by", s.groupBy], ["Rows", s.rows], ["Columns", s.cols], ["Sorted by", s.sort], ["At most", s.limit]].filter(([, v]) => v !== undefined).map(([k, v]) => [k, clip(v)]),
 ];
 
