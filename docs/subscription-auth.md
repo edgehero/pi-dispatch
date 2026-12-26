@@ -104,6 +104,9 @@ sets it: the tools, the Assistant, starters and a repository's own files cannot.
 - **When.** The worker reads the choice when the job starts, so a job in line takes a change.
 - **It stays.** The logins are written down before the job's first container. Its later attempts, a recovery and the run that goes on
   after an answer or an approval use them, whatever you changed since. A follow-up and a re-run are new work and choose again.
+- **Work that starts by itself** follows the same rules. A [test of main](triggers.md#after-a-merge) uses its own automation's login. The task that fixes main,
+  each next round of it and your answer to its question use the login of the automation that fixes it, not of the test. A change in several
+  repositories starts no job of its own. Where a repository's own checks test main nothing runs, so there is no login to choose.
 - **It cannot be known.** Where the automation is gone or changed and may have named a login, the job is refused
   ([`login-automation-changed`](reasons.md#login-automation-changed)). It never takes the default instead, nor the login of another automation like it. An edit of
   the logins alone reaches the jobs in line; an edit of the logins and something else at once has them refused.

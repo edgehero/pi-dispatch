@@ -5,7 +5,8 @@
  * `sourceOf(data)` is the run a job goes on with, whose logins it keeps, asked of the store that says so and never of the job:
  *   - a recovery: the run it recovers;
  *   - a run after an approval: the run that asked;
- *   - a run after an answer, in a new conversation or the old one: the run whose question it was;
+ *   - a run after an answer, in a new conversation or the old one: the run whose question it was. Not one after an answer about main, which nothing asked
+ *     but the worker: a new round;
  *   - a reply to a conversation that waits: the run that parked it (`parked`, looked at again once the workspace is there).
  * null for new work: a follow-up, a re-run, a chained job, a fork.
  */
@@ -19,6 +20,7 @@ import { makeNextLogins, publishedCheck, servesJob } from "./login-next.mjs";
 import { makeLoginSource, makeSettleLogins, pinOfSource, wholeLogins } from "./login-source.mjs";
 import { builtinModel } from "./model-catalog.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
+import { goesOnFrom } from "./question-record.mjs";
 import { identityForModelSelection, modelSelectionKey, readModelSelection } from "./model-selection-state.mjs";
 import { hostQueueName } from "./queue.mjs";
 import { readSubscriptionStatus } from "./subscription-status.mjs";
@@ -36,7 +38,10 @@ export function makeSourceOf({ approvals = () => null, questions = null, readPar
 		if (questions !== null) {
 			const asked = await carriedQuestion(questions, data, job.id, { queuedAt: job.timestamp });
 			if (asked.refused === "question-newer") return { newer: true };
-			if (typeof asked.record?.askedRunId === "string") return { runId: asked.record.askedRunId };
+			const from = goesOnFrom(asked.record);
+			if (from !== null) return { runId: from };
+			// An answer about main (issue #1581): a new round, on what its automation says now.
+			if (asked.record) return null;
 		}
 		if (data.parkedReply !== true && data.resume !== true) return null;
 		const parked = readParkedInfo({ ...data, id: job.id });

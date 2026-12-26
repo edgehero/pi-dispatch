@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { subscriptionAuthView } from "../src/subscription-auth-view.mjs";
 import { loginsView, machineChangesLogins, planProviderName } from "../src/logins-view.mjs";
+import { creditMarkRefusal } from "../src/login-plans.mjs";
 import { creditLine, creditShut, leftText, spentText } from "../src/console/panels/plan-credit-parts.mjs";
 import { readSubscriptionStatusOf } from "../src/read-model.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
@@ -361,6 +362,12 @@ test("nobody but an operator reads a login's name on that tab, and one login wit
   assert.match(automationCreditLine(given("operator"), t), /goes on with the included credit/);
   for (const role of ["viewer", "agent", undefined]) assert.deepEqual([automationLoginPart(given(role), t, at), automationCreditLine(given(role), t)], [null, null], String(role));
   for (const [role, name] of [["operator", "Claude, own"], ["viewer", null], ["agent", null]]) assert.equal(loginsOf(given(role)).logins.find((l) => l.id === "claude-own").name, name, role);
+  // Issue #1581: a test of main that a skill proves runs on a login; the repository's own checks run nothing.
+  const tests = (proof) => automationLoginPart(given("operator"), { ...t, type: "after_merge", id: "works", main: { proof } }, at);
+  assert.match(String(tests("skill").body), /Claude, own/);
+  assert.equal(tests("checks"), null);
+  assert.match(creditMarkRefusal({ type: "after_merge" }, { main: { proof: "checks" }, maxCostUsd: "2" }), /runs no model itself/);
+  assert.equal(creditMarkRefusal({ type: "after_merge" }, { main: {}, maxCostUsd: "2" }), null);
   const unread = automationLoginPart(given("operator", { loginText: null, snapshot: { subscriptionAuth: { state: "unavailable", partial: true, connections: [] } } }), t, at);
   assert.deepEqual([unread.says, String(unread.body).includes(AUTOMATION_LOGIN_WORDS.unread)], ["claude-own", true], "a choice stays said where the logins were not read");
 });

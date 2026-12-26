@@ -15635,6 +15635,10 @@ says so in its own words.
   re-run and a fork are new work and choose again; a job a run chains starts from what was chosen for that run. A pin that is
   damaged, or gone while the run's record or the job's own data says a login was chosen, refuses as `login-pin-missing`. The console does
   not start a folder run again whose login was chosen for the work it came from, since its data chooses none.
+- **Work that starts by itself (AMENDED 2026-12-26, #1581, #1569).** A test of main takes its automation's login, or its project's, and the next test the
+  same. The task that fixes main, each next round, and the run after a person's answer about main take the login of the automation that fixes it. A
+  follow-up without its conversation chooses as any other. Merge reviews keep to their project's login, and use an included credit only where that is for every
+  automation. A test the repository's own checks prove runs nothing, so it has no login and no mark, and no preview counts it.
 - **Signed out is a wait (2026-12-24, #1605).** A job whose login a person must sign in to again, a chosen one or its host's default,
   waits before its container starts (`login-signed-out`), names the login, uses no attempt, no container and no money, and goes on by
   itself after the sign-in. After seven days of this wait it ends `failed` as `login-sign-in-expired`, which names the login and says to
@@ -16983,6 +16987,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | Date | Change |
 |---|---|
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |
+| 2026-12-26 (#1605, #1606, work that starts by itself) | **`REQ-WORK-LOGINS` AMENDED**, NEW bullet of that name: the jobs of an After a merge automation, of the task that fixes main and of a person's answer about main. |
 | 2026-12-26 (#1605, a project's login) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a project's Settings has `p-wlg-set`, the WorkLogins card's Choose a login. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the preview of a project's `login-choose` names the automations it changes and the ones it does not. UNCHANGED, checked: the write itself, projects.json version 5, an agent's copy, which reads no choice. |
 | 2026-12-26 (#1630, the subscriptions card) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Connections' subscriptions are `p-wce-subs` of the WorkConnectionsEdit card: beside each login's limits and credit, when its sign-in ends, its reserve, paid extra usage, Google's client and terms, usage and the trial, with the guides under them. The old id still lands there, and the old layout's styles are gone. |
 | 2026-12-26 (#1362, #1293, the settings pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings in nine sections, signing in and the error pages from their cards; (g5), (g6), (g8), (g9) and the settings page point at it. |

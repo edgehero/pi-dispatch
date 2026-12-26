@@ -10260,7 +10260,7 @@ test("a person chooses the login of a project and of an automation, one provider
 
 test("a project's choice of a login names the automations that change, the ones that keep their own and the always-on ones, before anything is written (#1605)", async () => {
   const { paths } = deployment();
-  const c = await start({ paths, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-b"] }), fleet: { snapshot: async () => ({ waiting: { rows: [{ jobId: "gh-1", target: "acme/web#7", project: "web" }, { jobId: "gh-2", target: "acme/api#8", project: "api" }] } }) } } });
+  const c = await start({ paths, a: { env: { PI_PROVIDER: "openai", PI_MODEL: "gpt-5.2" }, readSubscriptionStatus: loginStatus({ mini1: ["gpt-b"] }), fleet: { snapshot: async () => ({ waiting: { rows: [{ jobId: "gh-1", target: "acme/web#7", project: "web" }, { jobId: "gh-2", target: "acme/api#8", project: "api" }] } }) } } });
   const web = JSON.parse(read(paths.projectsFile)).projects.find((p) => p.id === "web"), repo = web.members.find((m) => m.startsWith("github:")).slice(7);
   const row = (name, run, on = {}) => ({ name, on: { type: "label", any: [name.toLowerCase().replaceAll(" ", "-")], ...on }, run: { kind: "github", flow: "fix", ...run } });
   const model = { provider: "openai", model: "gpt-5.2" };
@@ -10283,6 +10283,12 @@ test("a project's choice of a login names the automations that change, the ones 
   assert.ok(said.some((l) => /^1 job in line takes it when it starts, unless an attempt already ran: web#7 \(gh-1\)$/.test(l)), said.join("\n"));
   assert.ok(said.includes("mini1 has this login, so the jobs run there"));
   assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], before);
+  // Issue #1581: a test of main runs on it too, unless the repository's own checks prove it, and a command calls no model.
+  const mainTest = (name, main) => ({ name, on: { type: "after_merge", id: name.toLowerCase().replaceAll(" ", "-"), paths: ["src/**"] }, run: { kind: "github", repository: repo, main, ...(main.proof === "checks" ? {} : { flow: "smoke", task: "Test it.", ...model }) } });
+  writeFileSync(paths.triggersPath, JSON.stringify({ version: 25, triggers: [mainTest("Main works", {})] }));
+  assert.ok((await ask()).json().summary.includes("1 automation changes: Main works"));
+  writeFileSync(paths.triggersPath, JSON.stringify({ version: 25, triggers: [mainTest("Main checks", { proof: "checks" })] }));
+  assert.ok((await ask()).json().summary.includes("Main checks uses no model of ChatGPT now"), (await ask()).json().summary.join("\n"));
   write([rows[0]]);
   assert.ok((await ask()).json().summary.includes("It takes the events of every repository: only the jobs for web change"));
   write([rows[2]]);

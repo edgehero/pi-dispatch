@@ -26087,7 +26087,9 @@ read the row as invalid).
 
 - **One place decides (2026-12-24, #1605)**: `worker/src/login-source.mjs`, asked once at a pickup. In order: the job's own pin; the
   pin of the run it goes on with (`login-runs.mjs` `makeSourceOf`, from the approval, the question or the parked conversation, never
-  from the job's own word); else the choice, automation over project over default. Each doubt has an answer of its own, listed at the
+  from the job's own word); else the choice, automation over project over default. AMENDED 2026-12-26 (#1581): the question about main is the worker's own and
+  names the run that tested main, so its answer goes on with no run (`goesOnFrom`, question-record.mjs): it is a new round of the automation that fixes main, and
+  the test's login would have paid for it. Each doubt has an answer of its own, listed at the
   top of that module, and none is the default. `makeFindLogins` therefore answers `changed` or `unreadable` where the other live reads of
   a trigger answer null. An automation that is gone from a file where nobody chooses a login chose none, so a deployment without the
   field runs as it did.

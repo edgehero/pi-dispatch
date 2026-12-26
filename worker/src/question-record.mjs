@@ -430,6 +430,12 @@ export function questionAskerOf(record) {
 }
 
 /**
+ * The run that an answer to `record` goes on from, whose logins it keeps (issue #1605), or null. A question the worker asks about main (issue #1581) names the
+ * run that tested main, or none that ran; its answer starts a new round of the automation that fixes main, which is new work on that automation's own login.
+ */
+export const goesOnFrom = (record) => (typeof record?.askedRunId === "string" && questionAskerOf(record)?.main === undefined ? record.askedRunId : null);
+
+/**
  * Whether `generation`, as somebody read it, is still the ask this record holds (issue #1470): the current one, or an earlier one
  * that asked for the same (`same`, kept by the store's publish). A run that asks again for exactly what is asked already moves
  * the generation under a person who is answering, and their answer is to the same words.

@@ -15,7 +15,7 @@ import { LOGIN_USE_KINDS } from "./login-contract.mjs";
 import { readLoginPin } from "./login-pins.mjs";
 import { jobsOn } from "./machine-names.mjs";
 import { loadProjects } from "./projects.mjs";
-import { makeQuestionStore, openQuestions } from "./question-record.mjs";
+import { goesOnFrom, makeQuestionStore, openQuestions } from "./question-record.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
 const names = (logins, provider, id) => logins?.[provider] === id;
@@ -72,7 +72,7 @@ export function makeLoginUses({ redis, queues, sourceOf = async () => null, proj
 				if (!got?.ok) throw new Error("approval");
 				return got.request;
 			}));
-			const ids = [...new Set([...asked.map((record) => record.askedRunId), ...requests.map((request) => request?.runId)].filter((runId) => typeof runId === "string"))];
+			const ids = [...new Set([...asked.map(goesOnFrom), ...requests.map((request) => request?.runId)].filter((runId) => typeof runId === "string"))];
 			const said = await Promise.all(ids.map(async (runId) => {
 				const pin = await readLoginPin(redis, runId);
 				if (pin?.newer || pin?.invalid) throw new Error("pin");
