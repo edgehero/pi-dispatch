@@ -418,3 +418,36 @@ test("over every golden: no row of a list shows three chips, no card's line is l
   assert.deepEqual(LONG_SUBS.filter((_, i) => !used.has(i)).map(([re, why]) => `${re}: ${why}`), [], "an exception no golden needs is taken out");
   assert.deepEqual([...tables].sort(), [...CHIP_TABLES.keys()].sort(), "nor a table");
 });
+
+/** The lists where something can wait for a person, each by its panel: every row starts with the slot, also where it is empty. */
+const SLOT_LISTS = Object.freeze({
+  tr: ["p-wo-list", "p-wk-answers", "p-wrq-needs", "p-wn-next", "p-wj-failed", "p-wsk-list", "p-wha-checks", "p-wb-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-findings", "p-wwl-rules", "p-wwl-sources", "p-wwl-workflows", "p-wah-runs"],
+  li: ["p-wh-work", "p-wec-meet", "p-wec-never", "p-wf-state", "p-wau-never", "p-who-now", "p-who-probes", "p-who-week", "p-whs-requests", "p-wm2-plans", "p-wp-runs", "p-wp-you", "p-wrs2-messages", "p-wse-notify", "p-wup-after", "p-wv-proposed", "p-wa1-branch"],
+});
+const SLOT = /<span class="mk(?: mk--[a-z]+)?"/;
+const panelsIn = (text) => [...text.matchAll(/<section id="(p-[a-z0-9-]+)" data-panel>([^]*?)(?=<section id="p-|<\/main>|$)/g)];
+
+test("every row of a list where something can wait for a person starts with the status slot, over every golden", () => {
+  const seen = new Set();
+  const bare = [];
+  let tables = 0;
+  for (const file of goldens) {
+    for (const [, id, body] of panelsIn(readFileSync(new URL(file, GOLDENS), "utf8"))) {
+      for (const tag of ["tr", "li"]) {
+        if (!SLOT_LISTS[tag].includes(id)) continue;
+        const rows = (tag === "tr" ? [...body.matchAll(/<tbody>([^]*?)<\/tbody>/g)].map((m) => m[1]).join("") : body).matchAll(new RegExp(`<${tag}\\b[^>]*>([^]*?)</${tag}>`, "g"));
+        for (const [, row] of rows) { seen.add(id); if (!SLOT.test(row)) bare.push(`${file} ${id}: ${row.slice(0, 80)}`); }
+      }
+      // Any other table that has the slot has it in each of its rows, or in its place the icon of what a job there does (Fleet, a machine).
+      for (const [, table] of body.matchAll(/<table\b[^>]*>([^]*?)<\/table>/g)) {
+        const rows = [...table.matchAll(/<tr\b[^>]*>(<td[^>]*>[^]*?)<\/tr>/g)].map((m) => m[1]);
+        if (!rows.some((row) => /^<td[^>]*><span class="mk/.test(row))) continue;
+        tables += 1;
+        for (const row of rows) if (!/^<td[^>]*>(?:<span class="mk|<svg class="ic ic--sm)/.test(row) && !/^<td[^>]*colspan/.test(row)) bare.push(`${file} ${id}: ${row.slice(0, 80)}`);
+      }
+    }
+  }
+  assert.deepEqual(bare, []);
+  assert.deepEqual([...SLOT_LISTS.tr, ...SLOT_LISTS.li].filter((id) => !seen.has(id)), [], "each of them is drawn with rows in some golden");
+  assert.ok(tables > 20, String(tables));
+});
