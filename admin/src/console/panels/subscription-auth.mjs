@@ -6,7 +6,7 @@ import { hrefOf } from "../addresses.mjs";
 import { props, wfCard } from "./automation-page.mjs";
 import { connectionRowFields } from "@edgehero/pi-dispatch/auth-policy";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
-import { extraUsageOf, planPaysOf } from "../../login-reach.mjs";
+import { extraUsageOf, pastPlan, planPaysOf } from "../../login-reach.mjs";
 import { GOOGLE_TERMS, PROVIDER_AUTH_GUIDES } from "../../provider-help.mjs";
 import { changesOffered, clockHtml, deploymentUnread, exactTimeHtml, hostRowOf, timeHtml, usdText } from "./common.mjs";
 
@@ -178,11 +178,14 @@ function reserveSaid(view, row) {
   return row.reservePercent === null ? said("None", html`${row.ownerHost ?? "Its machine"} publishes none.${change}`) : said(`From ${row.reservePercent}% used`, html`only work you marked for it starts.${change}`);
 }
 
-/** Whether a job may go on past a full plan on the provider's bill, and where the provider's own switch stops every job (`planPaysOf`). */
+/** Whether a job goes on past a full plan on the provider's bill: only where a person allowed it here and it is on at the provider (`pastPlan`). Also where that switch stops every job (`planPaysOf`). */
 function extraSaid(row, now) {
   const upTo = extraUsageOf(row), { stop } = planPaysOf(row, { now });
   if (stop?.code === "plan-extra-usage") return said("Off", row.quota.extraUsage.enabled === true ? "but it is on at the provider, so no job starts on this plan" : "whether it is on at the provider is not known, so no job starts on this plan");
-  return upTo === null ? said("Off", "nothing goes on the provider's bill") : said(`Up to ${usdText(upTo)} a job`, "on the provider's bill, once the plan is full");
+  if (upTo === null) return said("Off", "nothing goes on the provider's bill");
+  if (pastPlan(row) !== null) return said(`Up to ${usdText(upTo)} a job`, "on the provider's bill, once the plan is full");
+  const off = row.quota?.extraUsage?.enabled === false;
+  return said(`Allowed up to ${usdText(upTo)} a job`, off ? "but it is off at the provider, so a full plan does not go on its bill" : "but not known to be on at the provider, and until it is a full plan does not go on its bill");
 }
 
 const GOOGLE_CLIENTS = Object.freeze({ pi: ["pi's client", "pi says Google approved it for pi only. Use your own client if possible"], own: ["Your own client", "made in your Google Cloud project"] });

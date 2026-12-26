@@ -5,6 +5,7 @@ import { NO_USAGE_READ_TEXT, modelsSubscriptionQuota } from "../src/console/pane
 import { connectionsSubscriptionAuth } from "../src/console/panels/logins.mjs";
 import { consoleSubscriptionFixture } from "./helpers/subscription-auth-fixture.mjs";
 import { subscriptionAuthForAgent } from "../src/subscription-auth-view.mjs";
+import { publishedAdmission } from "@edgehero/pi-dispatch/subscription-quota";
 import { LOGIN_NOTICES } from "@edgehero/pi-dispatch/auth-login-frames";
 import { readConnections, modelConnections } from "../src/connections-view.mjs";
 import { readModelsView, modelsForAgent } from "../src/models-view.mjs";
@@ -281,7 +282,15 @@ test("issue #1630: each login's card says when its sign-in ends, what is kept in
   assert.match(draw("connections", consoleSubscriptionFixture(NOW, (v) => kept(v.connections[0]))), /href="\/settings\?host=mini1&amp;change=PI_QUOTA_RESERVE_PERCENT#p-wse2-change"/);
   for (const options of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.match(said(kept, options), /From 90% used only work you marked for it starts\. Paid extra usage/, JSON.stringify(options));
   // Paid extra usage is what a person allowed. Where the provider's own switch stops every job, that is said beside it.
-  assert.match(said((c) => { c.extraUsageCreditMicros = 250_000; }), /Paid extra usage Up to \$0\.25 a job on the provider's bill, once the plan is full/);
+  // It pays only where it is on at the provider too, as the pickup's own answer over a full plan has it: off or not known there, the included credit pays or the job waits.
+  for (const [enabled, words] of [[true, /Paid extra usage Up to \$0\.25 a job on the provider's bill, once the plan is full/], [false, /Paid extra usage Allowed up to \$0\.25 a job but it is off at the provider, so a full plan does not go on its bill/], [null, /Paid extra usage Allowed up to \$0\.25 a job but not known to be on at the provider, and until it is a full plan does not go on its bill/]]) {
+    let quota;
+    const page = said((c) => { c.extraUsageCreditMicros = 250_000; c.quota.extraUsage = { enabled }; quota = c.quota; });
+    assert.match(page, words, String(enabled));
+    assert.equal(quota.state, "exhausted");
+    const got = publishedAdmission(quota, { provider: "anthropic", at: NOW, allowExtraUsage: true, maxCreditMicros: 250_000, requireExtraUsageKnownDisabled: true });
+    assert.equal(/on the provider's bill, once the plan is full/.test(page), got.ok, `the engine, ${enabled}`);
+  }
   const room = (enabled) => (c) => { c.quota.state = "available"; c.quota.until = null; c.quota.windows = []; c.quota.extraUsage = { enabled }; c.extraUsage = "unknown"; };
   assert.match(said(room(true)), /Paid extra usage Off but it is on at the provider, so no job starts on this plan/);
   assert.match(said(room(null)), /Paid extra usage Off whether it is on at the provider is not known, so no job starts on this plan/);

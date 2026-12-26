@@ -38,8 +38,10 @@ const twelve = (s, { row }) => {
 };
 const details = (s, { row, now }) => {
   Object.assign(row("claude-team"), { reservePercent: 90, extraUsageCreditMicros: 2_000_000 });
+  row("claude-team").quota.extraUsage = { ...row("claude-team").quota.extraUsage, enabled: true };
   const own = row("claude-own");
-  Object.assign(own, { reservePercent: 80 });
+  // Allowed here, and off at the provider: it says so, and that the bill gets nothing.
+  Object.assign(own, { reservePercent: 80, extraUsageCreditMicros: 5_000_000 });
   Object.assign(own.quota, { state: "exhausted", until: null, blockedUnknownReset: true, retestAt: now + 6 * 3_600_000, windows: [...own.quota.windows, { id: "scoped", window: "seven-day", scope: "scoped", usedPercent: 84, resetAt: now + 86_400_000, state: "available" }] });
   Object.assign(row("ultra-main"), { googleClientKind: "own", estimatedGrantEndAt: now - 3_600_000 });
 };
