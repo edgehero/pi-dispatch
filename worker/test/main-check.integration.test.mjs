@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mainAsk, makeMainFixes } from "../src/main-check-fix.mjs";
 import { HELD_LOST_MS, MAIN_CHECKS_WAIT_MS, MAIN_LOOK_MS, MAIN_UNREAD_LOOKS, makeMainChecks } from "../src/main-check-start.mjs";
-import { MAIN_ROUNDS_MAX } from "../src/main-check.mjs";
+import { MAIN_ROUNDS_MAX, suspectsOf } from "../src/main-check.mjs";
+import { tallyChecks } from "../src/merge-gate-reads.mjs";
 import { mainHeldKey, mainLockKey, mainStateKey, makeMainStore } from "../src/main-check-store.mjs";
 import { parseTriggersDocument } from "../src/triggers.mjs";
 
@@ -19,12 +20,12 @@ async function deployment(t, main = { fix: "pi:fix" }) {
 	const redis = makeRedisClient(url, {});
 	const id = `t-${Math.random().toString(36).slice(2, 12)}`;
 	t.after(async () => { await redis.del(mainStateKey(id), mainHeldKey(id), mainLockKey(id)); redis.disconnect(); });
-	const w = { at: 1_000_000, tip: sha(1), files: ["src/a.js"], merged: [], open: [], jobs: new Map(), added: [], woken: [], comments: [], tasks: new Map(), asks: [], opened: [], again: [], statuses: [], pr: null, checks: { state: "none", names: [], failing: [] }, unread: false, logs: [], refuseStatus: false };
+	const w = { at: 1_000_000, tip: sha(1), files: ["src/a.js"], merged: [], open: [], jobs: new Map(), added: [], woken: [], comments: [], tasks: new Map(), asks: [], opened: [], again: [], statuses: [], pr: null, take: null, end: null, checks: { state: "none", names: [], failing: [] }, unread: false, logs: [], refuseStatus: false };
 	w.file = { triggers: [entryOf(id, main), FIXER] };
 	const entriesNow = () => parseTriggersDocument(JSON.stringify({ version: 25, ...w.file }), "t").triggers;
 	const store = makeMainStore({ redis });
 	const read = {
-		defaultBranchOf: async () => "main", branchTipOf: async () => w.tip, findWorkPullRequest: async () => w.pr, checkCountsOf: async () => w.checks,
+		defaultBranchOf: async () => "main", branchTipOf: async () => w.tip, findWorkPullRequest: async ({ branch }) => (branch.startsWith("pi/take-out-") ? w.take : w.pr), checkCountsOf: async () => w.checks,
 		readChangeSet: async () => { if (w.unread) throw new Error("gone"); return { changes: w.files.map((path) => ({ path })) }; },
 		pullRequestPathsOf: async ({ number }) => ({ paths: [...w.merged, ...w.open].find((p) => p.number === number)?.files ?? [], whole: true }),
 	};
@@ -34,14 +35,16 @@ async function deployment(t, main = { fix: "pi:fix" }) {
 		forge: {
 			mergedSince: async ({ since }) => w.merged.filter((m) => m.at >= since).map(({ files: _f, ...m }) => ({ sha: null, title: `c${m.number}`, by: "sam", ...m })),
 			openInto: async () => w.open, setMainStatus: async (s) => { if (w.refuseStatus) throw Object.assign(new Error("no"), { status: 403 }); w.statuses.push([s.sha, s.state, s.description]); },
-			commentOnTask: async ({ number, body }) => w.comments.push([number, body]), setTaskOpen: async ({ number, open }) => { if (w.refuseTask) throw new Error("down"); w.tasks.set(number, open); },
+			commentOnTask: async ({ number, body }) => { if (w.refuseComment) throw Object.assign(new Error("bad gateway"), { status: 502 }); w.comments.push([number, body]); },
+			setTaskOpen: async ({ number, open }) => { if (w.refuseTask) throw typeof w.refuseTask === "number" ? Object.assign(new Error("no"), { status: w.refuseTask }) : new Error("down"); w.tasks.set(number, open); },
 		},
 		write: async () => null,
 		queue: { add: async (data, jobId) => { w.added.push([jobId, data]); w.jobs.set(jobId, "live"); }, stateOf: async (jobId) => w.jobs.get(jobId) ?? "missing", wake: async (jobId) => w.woken.push(jobId) },
-		fixes: { open: async (state, entry) => (w.not ? { not: w.not } : (w.opened.push([state.tested.failed, entry.run.main.fix]), { ask: `ask-${w.opened.length}` })), read: async () => (w.opening ? null : { number: 77, jobId: "job-77" }), again: async (_s, _e, more) => { w.again.push(more.round); return w.later ? { later: true } : { jobId: `again-${more.round}` }; } },
-		askPerson: async (state) => { w.asks.push(mainAsk(state)); return true; },
+		fixes: { open: async (state, entry) => (w.not ? { not: w.not } : (w.opened.push([state.tested.failed, entry.run.main.fix]), { ask: `ask-${w.opened.length}` })), read: async () => (w.opening ? null : { number: 77, jobId: "job-77" }), again: async (_s, _e, more) => { w.again.push(more.round); if (w.later) return { later: true }; w.jobs.set(`again-${more.round}`, "live"); return { jobId: `again-${more.round}` }; }, lastEnd: async () => w.end },
+		askPerson: async (state, _entry, why) => { if (w.refuseAsk) return false; w.asks.push({ why, ...mainAsk(state, why) }); return true; },
 		takeOut: async ({ merge }) => w.takeOut ?? { branch: `pi/take-out-${merge.number}`, pullRequest: 90 },
 	});
+	w.jobs.set("job-77", "live");
 	w.checks0 = make();
 	w.id = id;
 	w.store = store;
@@ -91,7 +94,9 @@ test("a test that ended with no word leaves main not tested, and a job that was 
 	await w.tick();
 	w.push(2);
 	await w.tick();
+	// The worker stopped between the state and the queue: the job was never added.
 	w.jobs.clear();
+	await w.store.update(w.id, ({ run: { added: _a, ...run }, ...rest }) => ({ ...rest, run }));
 	await w.tick();
 	assert.equal(w.added.length, 2);
 	assert.equal(w.added[0][0], w.added[1][0], "under the same id");
@@ -142,7 +147,7 @@ test("a failure holds merges of those files and opens one task; a later one adds
 });
 
 const failRound = async (w, n) => {
-	w.pr = { number: 200 + n, state: "merged", mergedAt: w.at + 1 };
+	w.pr = { number: n, state: "merged", mergedAt: w.at + 1 };
 	w.push(n);
 	await w.tick();
 	await w.test(["Export answers 500"]);
@@ -173,7 +178,9 @@ test("three rounds and then one question; each round opens the task again and qu
 	assert.deepEqual(w.again.filter((r) => r > MAIN_ROUNDS_MAX), []);
 	assert.deepEqual(w.asks[0].choices.map((c) => c.key), ["one-more", "let-go"], "a merge with no commit known cannot be taken out");
 	// One more round, by the person's word: the run goes on, and the next failure asks again.
-	assert.equal(await w.checks0.answered({ id: w.id, choice: "one-more" }), false);
+	assert.equal(await w.checks0.answered({ id: w.id, choice: "one-more", jobId: "answer-1" }), false);
+	w.jobs.set("answer-1", "live");
+	assert.equal((await w.tick(2)).fix.jobId, "answer-1", "its own run is the round");
 	state = await failRound(w, 6);
 	assert.equal(w.asks.length, 2);
 	assert.equal(await w.checks0.answered({ id: w.id, choice: "let-go" }), true);
@@ -184,7 +191,8 @@ test("three rounds and then one question; each round opens the task again and qu
 	w.takeOut = { refused: "changed-since" };
 	assert.equal(await w.checks0.answered({ id: w.id, choice: "take-2" }), true);
 	assert.match(w.comments.at(-1)[1], /could not take #2 out by itself/);
-	assert.equal(await w.checks0.answered({ id: "gone", choice: "let-go" }), false);
+	assert.equal(await w.checks0.answered({ id: "gone", choice: "let-go" }), true, "nothing to let go, and nothing to run");
+	assert.equal(await w.checks0.answered({ id: "gone", choice: "one-more" }), false);
 });
 
 test("the task closes though the forge was away, and though it was still being opened when main worked again", { skip }, async (t) => {
@@ -231,7 +239,7 @@ test("the repository's own checks as the proof: two looks for a pass, never a pa
 	assert.equal((await w.tick()).word, "untested", "once is not enough");
 	assert.equal((await w.tick()).word, "works");
 	w.push(3);
-	w.checks = { state: "failed", names: ["test"], failing: [{ name: "test" }, { name: "test" }] };
+	w.checks = { state: "failed", names: ["test"], failing: [{ name: "test", conclusion: "failure" }, { name: "test", conclusion: "failure" }, { name: "lint", conclusion: "cancelled" }] };
 	const state = await w.tick();
 	assert.deepEqual([state.word, state.tested.failed], ["fails", ["test"]]);
 	w.push(4);
@@ -318,4 +326,251 @@ test("the task goes through New task, first in line, and a round is the automati
 	assert.deepEqual(await make([]).open(state, triggers[0]), { not: "no-project" });
 	assert.deepEqual(await make([{ id: "shop", members: ["github:acme/web"] }], [triggers[0]]).open(state, triggers[0]), { not: "no-automation" });
 	assert.deepEqual(mainAsk(state).choices.map((c) => c.key), ["take-4", "one-more", "let-go"]);
+});
+
+/** A deployment whose main fails since #2, with its task open and its fix at work. */
+async function broken(t, main) {
+	const w = await deployment(t, main);
+	await w.tick();
+	w.push(2);
+	await w.tick();
+	await w.test(["Export answers 500"]);
+	w.state = await w.tick(3);
+	assert.deepEqual([w.state.word, w.state.fix.number, w.state.fix.round], ["fails", 77, 1]);
+	return w;
+}
+const whys = (w) => w.asks.map((a) => a.why);
+
+test("a fix whose run ends with no pull request uses its round, and after the last one a person is asked", { skip }, async (t) => {
+	const w = await broken(t);
+	// It asked a person something, and waits: that is no round.
+	w.jobs.set("job-77", "ended");
+	w.end = "waits";
+	assert.equal((await w.tick(60)).fix.round, 1);
+	w.end = "ended";
+	for (const round of [2, 3]) {
+		const state = await w.tick(2);
+		assert.deepEqual([state.fix.round, state.fix.jobId, state.fix.due], [round, `again-${round}`, undefined]);
+		w.jobs.set(`again-${round}`, "ended");
+	}
+	await w.tick(3);
+	assert.deepEqual([whys(w), w.again], [["rounds"], [2, 3]]);
+	assert.equal((await w.tick(500)).fix.asked, "rounds");
+	assert.equal(w.asks.length, 1, "asked once");
+});
+
+test("a fix a person stopped, or a pull request they closed, is not tried again: a person is asked", { skip }, async (t) => {
+	for (const [name, set] of [
+		["cancelled at work", (w) => { w.jobs.set("job-77", "cancelled"); w.end = "cancelled"; }],
+		["taken out of line, so without a record", (w) => { w.jobs.delete("job-77"); w.at += 40 * 60_000; }],
+		["its pull request closed", (w) => { w.pr = { number: 9, state: "closed", mergedAt: null }; }],
+	]) {
+		const w = await broken(t);
+		set(w);
+		await w.tick(3);
+		assert.deepEqual([whys(w), w.again], [["stopped"], []], name);
+	}
+	// A run that just ended may not have its record yet, and a record nobody can read says nothing.
+	const w = await broken(t);
+	w.jobs.set("job-77", "ended");
+	assert.equal((await w.tick(5)).fix.question, undefined);
+	w.end = "works";
+	await w.tick(500);
+	assert.deepEqual(w.asks, []);
+});
+
+test("a fix that is merged and whose test says nothing three times: a person is asked, and may have it tested again", { skip }, async (t) => {
+	const w = await broken(t);
+	w.pr = { number: 3, state: "merged", mergedAt: w.at + 1 };
+	w.push(3);
+	for (let i = 0; i < 3; i++) { await w.tick(35); await w.test(undefined); }
+	let state = await w.tick(60);
+	assert.deepEqual([state.word, whys(w), state.fix.round], ["fails", ["no-word"], 1]);
+	assert.deepEqual(w.asks[0].choices.map((c) => c.key), ["test-again", "one-more", "let-go"]);
+	const before = w.added.length;
+	assert.equal(await w.checks0.answered({ id: w.id, choice: "test-again" }), true);
+	await w.tick(2);
+	assert.equal(w.added.length, before + 1);
+	await w.test(null);
+	state = await w.tick(2);
+	assert.deepEqual([state.word, state.fix, w.tasks.get(77)], ["works", null, false]);
+});
+
+test("a fix that touched no file the automation names is tested all the same, once", { skip }, async (t) => {
+	const w = await broken(t);
+	const before = w.added.length;
+	w.pr = { number: 3, state: "merged", mergedAt: w.at + 1 };
+	w.push(3, [3], ["config/a.yml"]);
+	await w.tick(8);
+	assert.equal(w.added.length, before + 1);
+	await w.test(["Export answers 500"]);
+	const state = await w.tick(3);
+	assert.deepEqual([state.fix.round, w.added.length], [2, before + 1]);
+});
+
+test("a round is used by a test that had the fix in it, never by one that began before it was merged", { skip }, async (t) => {
+	const w = await broken(t);
+	w.push(3);
+	await w.tick();
+	const [jobId, data] = w.added.at(-1);
+	assert.equal(await w.checks0.begin(data, jobId), sha(3));
+	w.pr = { number: 4, state: "merged", mergedAt: w.at + 1 };
+	w.push(4);
+	await w.tick();
+	await w.checks0.said({ id: w.id, jobId, runId: "r", said: { result: "failed", what: ["Still"] } });
+	w.jobs.set(jobId, "ended");
+	assert.equal((await w.tick(2)).fix.round, 1, "4 is not tested yet");
+	await w.test(["Still"]);
+	assert.equal((await w.tick(2)).fix.round, 2);
+});
+
+test("a call that fails loses neither the question nor the open task", { skip }, async (t) => {
+	const w = await broken(t);
+	w.refuseComment = true;
+	w.refuseTask = true;
+	await failRound(w, 3);
+	let state = await w.tick(5);
+	assert.deepEqual([state.fix.round, state.fix.due, state.fix.open, w.again], [2, 2, true, []], "its job waits until the task is open");
+	w.refuseTask = false;
+	state = await w.tick();
+	assert.deepEqual([state.fix.due, w.again, w.tasks.get(77)], [undefined, [2], true]);
+	await failRound(w, 4);
+	w.refuseAsk = true;
+	await failRound(w, 5);
+	state = await w.tick(5);
+	assert.deepEqual([state.fix.question, w.asks.length], ["rounds", 0]);
+	w.refuseAsk = false;
+	await w.tick(20);
+	assert.deepEqual(whys(w), ["rounds"]);
+});
+
+test("a merge that could not be taken out: the question comes back without it; one that was taken out in vain does too", { skip }, async (t) => {
+	const w = await broken(t);
+	w.merged[0].sha = sha(2);
+	await w.store.update(w.id, (s) => ({ ...s, merges: s.merges.map((m) => ({ ...m, sha: sha(m.number) })) }));
+	w.jobs.set("job-77", "cancelled");
+	w.end = "cancelled";
+	await w.tick(2);
+	assert.deepEqual(w.asks[0].choices.map((c) => c.key), ["take-2", "one-more", "let-go"]);
+	w.takeOut = { refused: "changed-since" };
+	assert.equal(await w.checks0.answered({ id: w.id, choice: "take-2" }), true);
+	await w.tick(3);
+	assert.deepEqual([whys(w), w.asks[1].choices.map((c) => c.key)], [["stopped", "refused"], ["one-more", "let-go"]]);
+	// Another one goes out, its pull request is merged, and main still fails.
+	w.push(3);
+	await w.tick();
+	await w.test(["Export answers 500"]);
+	w.takeOut = null;
+	assert.equal(await w.checks0.answered({ id: w.id, choice: "take-3" }), true);
+	w.take = { number: 90, state: "open", mergedAt: null };
+	await w.tick(100);
+	assert.equal(w.asks.length, 2, "a person has it");
+	w.take = { number: 90, state: "merged", mergedAt: w.at + 1 };
+	w.push(90);
+	await w.tick();
+	await w.test(["Export answers 500"]);
+	await w.tick(3);
+	assert.deepEqual(whys(w), ["stopped", "refused", "taken"]);
+});
+
+test("a pass clears what failed before it, so a later failure names only what came since", { skip }, async (t) => {
+	const w = await broken(t);
+	w.push(3);
+	await w.tick();
+	await w.test(null);
+	await w.tick(2);
+	w.push(4);
+	await w.tick();
+	await w.test(["Login"]);
+	const state = await w.tick(2);
+	assert.deepEqual(suspectsOf(state).map((m) => m.number), [4]);
+});
+
+test("a test that a person takes out of line, or stops, is not started again by itself", { skip }, async (t) => {
+	for (const stands of [undefined, "cancelled"]) {
+		const w = await deployment(t);
+		await w.tick();
+		w.push(2);
+		await w.tick();
+		if (stands === undefined) w.jobs.clear();
+		else w.jobs.set(w.added[0][0], stands);
+		const state = await w.tick(120);
+		assert.deepEqual([w.added.length, state.run, state.word], [1, null, "untested"]);
+		w.push(3);
+		await w.tick();
+		assert.equal(w.added.length, 2, "the next merge asks again");
+	}
+});
+
+test("a test that is refused before it begins is tried like one that said nothing: three times, half an hour apart", { skip }, async (t) => {
+	const w = await deployment(t);
+	await w.tick();
+	w.push(2);
+	await w.tick();
+	w.jobs.set(w.added[0][0], "ended");
+	await w.tick(20);
+	assert.equal(w.added.length, 1);
+	for (let i = 0; i < 200; i++) { await w.tick(); w.jobs.set(w.added.at(-1)[0], "ended"); }
+	assert.equal(w.added.length, 3);
+});
+
+test("checks that judge nothing decide nothing, and a run of them again on the same commit is seen", { skip }, async (t) => {
+	const w = await deployment(t, { proof: "checks", fix: "pi:fix" });
+	await w.tick();
+	w.push(2);
+	const says = (runs) => { w.checks = tallyChecks({ check_runs: runs.map(([name, conclusion]) => ({ name, status: "completed", conclusion })) }, null); };
+	for (const conclusion of ["cancelled", "action_required", "skipped", "neutral", "stale"]) {
+		says([["test", conclusion]]);
+		assert.equal((await w.tick(3)).word, "untested", conclusion);
+	}
+	assert.equal(w.opened.length, 0);
+	says([["test", "failure"], ["lint", "cancelled"]]);
+	let state = await w.tick(3);
+	assert.deepEqual([state.word, state.tested.failed, w.opened.length], ["fails", ["test"], 1]);
+	const heard = state.tested.at;
+	assert.equal((await w.tick(5)).tested.at, heard, "the same failure is one failure");
+	says([["test", "success"], ["lint", "skipped"]]);
+	assert.equal((await w.tick()).word, "fails", "two looks, here too");
+	state = await w.tick(2);
+	assert.deepEqual([state.word, state.fix], ["works", null]);
+});
+
+test("a task that is gone is closed, and one that is gone while main fails is opened anew", { skip }, async (t) => {
+	const w = await broken(t);
+	w.push(3);
+	await w.tick();
+	await w.test(null);
+	w.refuseTask = 410;
+	assert.equal((await w.tick(2)).fix, null);
+	w.refuseTask = false;
+	w.push(4);
+	await w.tick();
+	await w.test(["Login"]);
+	await w.tick(2);
+	assert.equal(w.opened.length, 2);
+	w.jobs.set("job-77", "ended");
+	w.end = "ended";
+	w.refuseTask = 404;
+	await w.tick();
+	w.refuseTask = false;
+	w.jobs.set("job-77", "live");
+	await w.tick(2);
+	assert.equal(w.opened.length, 3);
+});
+
+test("an answer that comes when main works again starts nothing, whatever it says", { skip }, async (t) => {
+	const w = await broken(t);
+	w.push(3);
+	await w.tick();
+	await w.test(null);
+	await w.tick(2);
+	for (const choice of ["let-go", "take-2", "test-again", "one-more", null]) assert.equal(await w.checks0.answered({ id: w.id, choice }), true, String(choice));
+	assert.equal((await w.store.read(w.id)).letGo, false);
+});
+
+test("a repository has one test of main, so no two of them hold each other's fix back", () => {
+	const load = (...triggers) => parseTriggersDocument(JSON.stringify({ version: 25, triggers }), "t").triggers;
+	assert.throws(() => load(entryOf("a", {}), entryOf("b", {}, { repository: "Acme/Web" })), /after_merge trigger "b": "a" tests Acme\/Web already/);
+	assert.equal(load(entryOf("a", {}), entryOf("b", {}, { repository: "acme/api" })).length, 2);
+	assert.equal(load(entryOf("a", {}), { ...entryOf("b", {}), off: true }).length, 2, "one that is off tests nothing");
 });

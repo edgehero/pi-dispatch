@@ -954,6 +954,16 @@ test("main that breaks between the look and the merge holds it, with nothing app
 	assert.notEqual(h.recorded.at(-1).decision.facts.merge, "attempted");
 });
 
+test("a read of main that fails right before the merge holds it, and the look is tried again as one that merged nothing", async () => {
+	let asked = 0;
+	const h = harness({ ...MAIN_MERGING, reads: MAIN_PATHS, merged: { merged: false, reason: "stop-switch" }, mainCheck: { ...mainStub(null), holds: async () => { asked += 1; if (asked === 2) throw new Error("no Valkey"); return null; } } });
+	const subject = await pushedSubject(h);
+	await assert.rejects(h.gate.check(subject, 0), /no Valkey/);
+	assert.equal(h.merges[0].stoppedNow, true);
+	const { decision } = h.recorded.at(-1);
+	assert.deepEqual([decision.outcome, decision.facts.merge], ["waiting", undefined]);
+});
+
 test("a wait for main ends after a week as a person's to merge; another reason is said first; shadow mode never asks", async () => {
 	const main = mainStub({ why: "main-fails", id: "works" });
 	main.calls.since = Date.parse("2026-12-05T03:12:00Z") - MERGE_MAIN_WAIT_MS - 1;

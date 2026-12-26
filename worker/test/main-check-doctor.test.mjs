@@ -27,7 +27,7 @@ test("whether what fixes main can start is said from the two files, and a projec
 test("the App's right to write the word is read, once a repository, and only where an automation asks for it on an App", async () => {
 	const app = { GITHUB_AUTH_SOURCE: "app", GITHUB_APP_ID: "1", GITHUB_APP_INSTALLATION_ID: "2", GITHUB_APP_PRIVATE_KEY_PATH: "/key.pem" };
 	const asked = [];
-	const run = (granted, { env = app, triggers = [MAIN, { ...MAIN, on: { ...MAIN.on, id: "two" } }], ...more } = {}) => mainCheckNetworkChecks({ env, checks: read(triggers).checks, fileExists: () => true, makeAuth: async () => ({ grantOn: async (repo) => { asked.push(repo); return typeof granted === "function" ? granted() : granted; } }), ...more });
+	const run = (granted, { env = app, triggers = [MAIN], ...more } = {}) => mainCheckNetworkChecks({ env, checks: read(triggers).checks, fileExists: () => true, makeAuth: async () => ({ grantOn: async (repo) => { asked.push(repo); return typeof granted === "function" ? granted() : granted; } }), ...more });
 	assert.deepEqual((await run({ statuses: "write" })).map((c) => c.ok), [true]);
 	assert.deepEqual(asked, ["acme/web"]);
 	const [lacks] = await run({ contents: "write" });

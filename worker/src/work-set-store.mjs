@@ -12,6 +12,13 @@ export const WORK_SET_KEPT_MS = 35 * 24 * 3_600_000;
 export const WORK_SETS_MAX = 100;
 const TRIES = 8;
 
+/** A value this release cannot read, a newer one's or a damaged one: it may say that its set stopped, so nobody takes it for no set, and nobody writes over it. */
+const unreadable = (raw) => raw !== null && raw !== undefined && setRecordOf(raw) === null;
+const mentions = (raw, ref) => raw.toLowerCase().includes(JSON.stringify(ref).toLowerCase());
+function timeOf(raw, now) {
+	try { const at = JSON.parse(raw)?.at; return Number.isSafeInteger(at) ? at : now; } catch { return now; }
+}
+
 const SWAP = `-- work-set-swap
 local held = redis.call('HGET', KEYS[1], ARGV[1])
 if (held or '') ~= ARGV[2] then return 0 end
@@ -31,13 +38,18 @@ export async function readWorkSets(redis, project, { now = Date.now() } = {}) {
 export function makeWorkSetStore({ redis, now = Date.now }) {
 	const key = (project) => { if (!isProjectId(project)) throw new TypeError("no project"); return workSetKey(project); };
 	async function tidy(project, keep) {
-		const rows = Object.entries((await redis.hgetall(key(project))) ?? {}).map(([id, raw]) => ({ id, raw, at: setRecordOf(raw)?.at ?? 0 })).sort((a, b) => b.at - a.at);
+		const rows = Object.entries((await redis.hgetall(key(project))) ?? {}).map(([id, raw]) => ({ id, raw, at: timeOf(raw, now()) })).sort((a, b) => b.at - a.at);
 		for (const [i, row] of rows.entries()) if (row.id !== keep && (i >= WORK_SETS_MAX || now() - row.at > WORK_SET_KEPT_MS)) await redis.eval(DROP, 1, key(project), row.id, row.raw);
 	}
 	return {
 		read: async (project, id) => setRecordOf(await redis.hget(key(project), id)),
-		/** The set that holds `ref`, or null. One that is under way before one that is over, then the one that changed last. */
+		/**
+		 * The set that holds `ref`, or null. One that is under way before one that is over, then the one that changed last. `{ unreadable: true, id }`
+		 * where a value that names the part cannot be read.
+		 */
 		async ofPart(project, ref) {
+			const closed = Object.entries((await redis.hgetall(key(project))) ?? {}).find(([, raw]) => unreadable(raw) && now() - timeOf(raw, now()) <= WORK_SET_KEPT_MS && mentions(raw, ref));
+			if (closed !== undefined) return { unreadable: true, id: closed[0] };
 			const held = (await readWorkSets(redis, project, { now: now() })).filter((r) => partOf(r, ref) !== null);
 			return held.find((r) => r.state !== "merged") ?? held[0] ?? null;
 		},
@@ -45,6 +57,7 @@ export function makeWorkSetStore({ redis, now = Date.now }) {
 		async update(project, id, change) {
 			for (let tries = 0; tries < TRIES; tries++) {
 				const raw = await redis.hget(key(project), id);
+				if (unreadable(raw)) throw Object.assign(new Error("the set's record cannot be read by this release"), { code: "set-unreadable" });
 				const before = setRecordOf(raw);
 				const after = change(before);
 				if (after === null || after === undefined || after === before) return before;

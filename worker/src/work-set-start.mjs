@@ -11,7 +11,7 @@
  */
 import { memberRepo, refParts } from "./roadmap-items.mjs";
 import { issueBranch } from "./branch.mjs";
-import { projectOf } from "./projects.mjs";
+import { memberScopeOf, projectOf } from "./projects.mjs";
 import { gateMerged, keyOf, knownSets, partOf, sameRef, setOfParent, setOfPlan, setStands } from "./work-sets.mjs";
 import { planOfRef } from "./goal-plan.mjs";
 
@@ -35,15 +35,25 @@ const omit = (map, ref) => Object.fromEntries(Object.entries(map).filter(([key])
  */
 export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, factsOf, wake, now = Date.now, log = () => {} }) {
 	const homeOf = (job) => {
-		const id = projectOf(job, projects());
-		return id === null ? null : { id, members: (projects() ?? []).find((p) => p.id === id)?.members ?? [] };
+		// A forge reads a repository's path without case, and here a project that was not found would let a part merge alone.
+		const all = projects() ?? [];
+		const scope = memberScopeOf(job);
+		const id = projectOf(job, all) ?? all.find((p) => p.members?.some((m) => sameRef(m, scope)))?.id ?? null;
+		return id === null ? null : { id, members: all.find((p) => p.id === id)?.members ?? [] };
 	};
 
-	/** The set of `ref` as its plan or the forge says now: null for none, `{ unknown: true }` where that could not be read. */
-	async function linksOf(ref, home) {
-		const plan = planOfRef(await plansOf(home.id), ref);
+	/** The set of `ref` as its plan or the forge says now, `kept` the stored one: null for none, `{ unknown: true }` where that could not be read. */
+	async function linksOf(ref, home, kept) {
+		const plans = await plansOf(home.id);
+		const plan = planOfRef(plans, ref);
 		const planned = setOfPlan(plan, home.members);
 		if (planned !== null) return planned;
+		if (plan === null) {
+			// A plan this release cannot read may hold this task: a goal's parts have no link on the forge that would say so.
+			if (plans.some((p) => p === null)) return { unknown: true };
+			// The plan went away while its parts wait: they belong together as they did.
+			if (kept?.plan && !plans.some((p) => p.id === kept.plan)) return { id: kept.id, parent: kept.parent, plan: kept.plan, parts: kept.parts, why: kept.why };
+		}
 		const read = readerFor(home.members);
 		const one = async (item) => {
 			const member = memberOf(item, home.members);
@@ -57,6 +67,8 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 			return (await known(home)).some((set) => set.parent !== null && partOf(set, ref) !== null) ? { unknown: true } : null;
 		}
 		const above = await one(own.item.parent);
+		// A closed parent lists no parts any more, and its open ones may still belong together: a person says what goes.
+		if (above?.closed === true) return { id: own.item.parent, why: "parent-closed" };
 		if (!above?.item || above.item.familyUnread === true) return { unknown: true };
 		const needs = new Map([[ref.toLowerCase(), own.item.blockedBy]]);
 		const children = above.item.children.some((child) => sameRef(child, ref)) ? above.item.children : [...above.item.children, ref];
@@ -102,10 +114,11 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 			const ref = refOf(change);
 			const at = now();
 			const kept = await store.ofPart(home.id, ref);
+			if (kept?.unreadable === true) return { hold: "unknown", id: kept.id };
 			if (kept?.state === "partly") return stopWords(kept);
 			let links = null;
 			const read = async () => {
-				try { links = await linksOf(ref, home); } catch (error) {
+				try { links = await linksOf(ref, home, kept); } catch (error) {
 					log("work_set_unread", { code: error?.code ?? error?.status ?? "error" });
 					links = { unknown: true };
 				}
@@ -125,10 +138,12 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 				const set = links ?? kept;
 				const facts = await factsMap(set);
 				return store.update(home.id, set.id, (before) => {
-					const base = before ?? blank(set, at);
+					// A set that merged holds nothing: a new change of one of its parts starts it afresh.
+					const base = before === null || before.state === "merged" ? blank(set, at) : before;
 					if (base.state === "partly") return base;
 					const parts = links !== null && !fixedParts(base) ? links.parts : base.parts;
-					const merged = { ...base.merged };
+					// This part has an open pull request, or it would not be asked about: what of it merged before is another change.
+					const merged = omit(base.merged, ref);
 					// What a person merged by hand counts as merged, and is no merge of the gate's.
 					for (const p of parts) if (p.ref !== null && keyOf(merged, p.ref) === null && facts(p.ref)?.pr?.state === "merged" && !sameRef(p.ref, ref)) merged[p.ref] = { pr: facts(p.ref).pr.number ?? null, at, by: "person" };
 					const next = { ...base, parts, why: null, ...(links !== null && { readAt: at }), merged, marks: { ...omit(base.marks, ref), [ref]: { ...mark, since: keyOf(base.marks, ref)?.since ?? at } } };
@@ -165,6 +180,13 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 			return { hold: "turn", id: record.id, since, next: stands.next };
 		},
 
+		/** The stop of a set that merged half way, as `look` says it, or null: asked before anything is spent on a part. Throws where Valkey does not answer. */
+		async stopped(change) {
+			const home = homeOf(change);
+			const record = home === null ? null : await store.ofPart(home.id, refOf(change));
+			return record?.state === "partly" ? stopWords(record) : null;
+		},
+
 		/** Asked once more right before the merge itself: whether it is still this part's turn. A part that stopped being ready took the set out of `merging`. */
 		async still(change) {
 			const home = homeOf(change);
@@ -179,7 +201,7 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 			const home = homeOf(change);
 			const ref = refOf(change);
 			const held = home === null ? null : await store.ofPart(home.id, ref);
-			if (held === null) return;
+			if (held === null || held.unreadable === true) return;
 			await store.update(home.id, held.id, (r) => {
 				const mark = r === null ? null : keyOf(r.marks, ref);
 				if (mark === null || mark.runId !== change.runId || mark.at === 0) return r;
@@ -188,21 +210,23 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 		},
 
 		/**
-		 * A part's gate decided: `merged`, or left for `reason` (null where it would merge). A merge lets the next one go. A refusal after another part
+		 * A part's gate decided: `merged`, or left for `reason` (null where it would merge). `byHand`: it is left because a person merged it, which is
+		 * a part that merged and no refusal. A merge lets the next one go. A refusal after another part
 		 * merged stops the set: answers `{ merged }`, the parts that did, else null. Safe to say twice. Throws where Valkey does not answer.
 		 */
-		async ended(change, { merged = false, reason = null }) {
+		async ended(change, { merged = false, reason = null, byHand = false }) {
 			const home = homeOf(change);
 			const ref = refOf(change);
 			const held = home === null ? null : await store.ofPart(home.id, ref);
-			if (held === null || (!merged && reason === null)) return null;
+			if (held === null || held.unreadable === true || (!merged && reason === null)) return null;
 			const at = now();
 			const record = await store.update(home.id, held.id, (r) => {
 				if (r === null) return r;
 				const mark = keyOf(r.marks, ref);
-				if (merged) {
+				if (merged || byHand) {
 					if (keyOf(r.merged, ref)?.by === "gate") return r;
-					const next = { ...r, marks: omit(r.marks, ref), merged: { ...omit(r.merged, ref), [ref]: { pr: change.pr ?? null, at, by: "gate" } } };
+					const next = { ...r, marks: omit(r.marks, ref), merged: { ...omit(r.merged, ref), [ref]: { pr: change.pr ?? null, at, by: merged ? "gate" : "person" } } };
+					if (byHand && gateMerged(next).length === 0 && !next.parts.every((p) => p.ref !== null && keyOf(next.merged, p.ref) !== null)) return { ...next, state: "open" };
 					return { ...next, state: r.state === "partly" ? "partly" : next.parts.every((p) => p.ref !== null && keyOf(next.merged, p.ref) !== null) ? "merged" : "merging" };
 				}
 				// Another run of this task has the say by now: what became of this one stops nothing.
@@ -214,9 +238,9 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 			if (record.state === "partly") {
 				// The rest is a person's now: each one that waits hears it at its next look, which is now.
 				for (const p of record.parts) if (p.ref !== null && !sameRef(p.ref, ref)) await wakeOne(record, p.ref);
-				return !merged && record.stopped?.runId === change.runId ? { merged: gateMerged(record), stopped: record.stopped } : null;
+				return !merged && !byHand && record.stopped?.runId === change.runId ? { merged: gateMerged(record), stopped: record.stopped } : null;
 			}
-			if (merged && record.state === "merging") await wakeOne(record, record.parts.find((p) => p.ref !== null && keyOf(record.merged, p.ref) === null)?.ref ?? null);
+			if ((merged || byHand) && record.state !== "merged") await wakeOne(record, record.parts.find((p) => p.ref !== null && keyOf(record.merged, p.ref) === null)?.ref ?? null);
 			return null;
 		},
 
@@ -227,7 +251,7 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 				if (home === null) return null;
 				const ref = refOf(job);
 				const set = (await store.ofPart(home.id, ref)) ?? (await known(home)).find((s) => partOf(s, ref) !== null) ?? null;
-				if (set === null || set.why !== null) return null;
+				if (set === null || set.unreadable === true || set.why !== null) return null;
 				return set.parts.filter((p) => p.ref !== null && !sameRef(p.ref, ref)).map((p) => ({ ref: p.ref, branch: issueBranch(refParts(p.ref).number) }));
 			} catch (error) {
 				log("work_set_unread", { code: error?.code ?? "error" });

@@ -8,9 +8,10 @@
  */
 import { AFTER_MERGE_TYPE } from "./triggers.mjs";
 import { issueBranch } from "./branch.mjs";
-import { MAIN_ROUNDS_MAX, branchMoved, freshMain, holdsBack, resultOf, suspectsOf, testBegan, testDue, testEnded, testQueued, touchesMain } from "./main-check.mjs";
+import { MAIN_TRIES_MAX, asksPerson, branchMoved, freshMain, holdsBack, inTested, resultOf, roundUsed, suspectsOf, testAsked, testBegan, testDue, testEnded, testQueued, touchesMain } from "./main-check.mjs";
+import { isFixable } from "./follow-up.mjs";
 import { CLOSE_GITHUB_PERMISSIONS } from "./new-task-forges.mjs";
-import { STATUS_GITHUB_PERMISSIONS, TAKE_OUT_GITHUB_PERMISSIONS } from "./main-check-forges.mjs";
+import { STATUS_GITHUB_PERMISSIONS, TAKE_OUT_GITHUB_PERMISSIONS, taskGone } from "./main-check-forges.mjs";
 import { cronForgeRunData } from "./schedules.mjs";
 import { fenceBlock } from "./prompt-fence.mjs";
 
@@ -21,10 +22,16 @@ export const HELD_LOST_MS = 20 * 60_000;
 export const MAIN_CHECKS_WAIT_MS = 2 * 3_600_000;
 /** After this many looks that could not read what changed, the change counts as touching every file. */
 export const MAIN_UNREAD_LOOKS = 10;
+/** How long a merge may be in before a look that does not know it asks for a test of it. */
+export const MAIN_SETTLE_MS = 5 * 60_000;
+/** How long a job of the fix that is gone and left no record is waited for, and how long before a task that was not made is asked for again. */
+export const MAIN_FIX_LOST_MS = 30 * 60_000;
+export const MAIN_REOPEN_MS = 60 * 60_000;
 export const MAIN_BY = "pi-dispatch";
 
 const same = (a, b) => String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase();
 const short = (sha) => sha.slice(0, 7);
+const without = (object, ...keys) => Object.fromEntries(Object.entries(object).filter(([key]) => !keys.includes(key)));
 const cut = (line, max) => { const chars = [...line]; return chars.length <= max ? line : `${chars.slice(0, max - 1).join("").trimEnd()}…`; };
 
 /** The After a merge automations of the file as it is, each with its index; one that is off is none. */
@@ -53,14 +60,14 @@ export const takeOutWords = (state, merge) => ({
 export const worksWords = (state) => `The test after a merge passed: \`${state.branch}\` works again, at ${state.tested.sha}, so pi-dispatch closes this task.`;
 export const takenOutWords = (merge, done) => (done.refused === undefined
 	? `pi-dispatch opened #${done.pullRequest}, which takes #${merge.number} out again. Merge it to undo that change.`
-	: `pi-dispatch could not take #${merge.number} out by itself: ${done.refused === "changed-since" ? "its files changed again since" : "it was merged as more than one commit"}. Undo it by hand, or answer in your own words what to do.`);
+	: `pi-dispatch could not take #${merge.number} out by itself: ${done.refused === "changed-since" ? "its files changed again since" : "it was merged as more than one commit"}. Undo it by hand, or choose something else: it asks once more.`);
 /** What still fails, in the test's own words, so nothing here calls it pi-dispatch's. */
 const stillWords = (state) => [`The test failed again, on \`${state.branch}\` at ${state.tested.sha}. What does not work now:`, "", failedBlock(state.tested.failed)].join("\n");
 
 /**
  * `entriesNow()` the triggers file's entries as loaded; `forges[kind]` `{ reads(repo), read }`, the merge gate's reads; `forge` this feature's
- * own calls (main-check-forges.mjs); `write(kind, repo, permissions)` a request that writes; `queue` `{ add(data, jobId), stateOf(jobId), wake(jobId) }`, `stateOf` answering `live`, `ended` or `missing`;
- * `fixes` and `askPerson(state, entry)` main-check-fix.mjs'; `tokenOf(kind, repo)` and
+ * own calls (main-check-forges.mjs); `write(kind, repo, permissions)` a request that writes; `queue` `{ add(data, jobId), stateOf(jobId), wake(jobId) }`, `stateOf` answering `live`, `ended`, `cancelled` or `missing`;
+ * `fixes` and `askPerson(state, entry, why)` main-check-fix.mjs'; `tokenOf(kind, repo)` and
  * `remoteUrlOf(kind, repo)` for the branch that takes a merge out.
  */
 export function makeMainChecks({ entriesNow, store, forges, forge, write, queue, fixes, askPerson, takeOut = null, now = Date.now, log = () => {} }) {
@@ -72,11 +79,19 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 
 	/** What became of the test in line: started again where its job was never added, and over where the queue says it ended with no word. */
 	async function settleTest(entry, state) {
-		if (state.run === null || state.run.checks === true) return state;
+		if (state.run === null) return state;
 		const stands = await queue.stateOf(state.run.jobId);
-		if (stands === "missing" && state.run.began !== true) { await queue.add(jobOf(entry, state.run.sha), state.run.jobId); return state; }
-		if (stands !== "ended" && stands !== "missing") return state;
-		return change(entry, (s) => testEnded(s, { jobId: state.run.jobId, said: null, at: now() }));
+		if (stands === "missing" && state.run.began !== true && state.run.added !== true) return addTest(entry, state);
+		if (stands === "live") return state;
+		// Taken out of line, or stopped at work, is a person's word: it is not started again by itself.
+		const stopped = stands === "cancelled" || (stands === "missing" && state.run.began !== true);
+		return change(entry, (s) => testEnded(s, { jobId: state.run.jobId, said: null, at: now(), again: !stopped }));
+	}
+	/** The job of the test in line, and the note that it was added: gone after that, it was taken out. */
+	async function addTest(entry, state) {
+		const { jobId, sha } = state.run;
+		await queue.add(jobOf(entry, sha), jobId);
+		return change(entry, (s) => (s.run?.jobId === jobId ? { ...s, run: { ...s.run, added: true } } : s));
 	}
 
 	const jobOf = (entry, head) => ({ ...cronForgeRunData(entry.run), trigger: { id: entry.on.id }, mainCheck: { head } });
@@ -113,44 +128,91 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 	/** Start the next test, or read the checks of the newest commit where they are the proof. */
 	async function test(entry, state, request) {
 		const at = now();
-		const sha = testDue(state, at);
+		// Checks may be run again on the same commit, so while they fail they are read again.
+		const again = entry.run.main.proof === "checks" && state.word === "fails" && state.want === null && state.run === null && state.seen?.sha === state.tested.sha;
+		const sha = again ? state.seen.sha : testDue(state, at);
 		if (sha === null) return state;
 		if (entry.run.main.proof === "checks") {
-			const { state: word, names = [], failing = [] } = await forges[entry.run.kind].read.checkCountsOf({ request, repo: entry.run.repository, sha });
-			const waited = at - state.want.at;
+			const { state: said, names = [], failing = [], unproved = false } = await forges[entry.run.kind].read.checkCountsOf({ request, repo: entry.run.repository, sha });
+			// Checks that were cancelled, or that wait for a person, say nothing of main; and skipped ones prove nothing.
+			const word = said === "failed" ? (isFixable(failing) ? "failed" : null) : said === "passed" && !unproved ? "passed" : null;
+			if (again && word !== "passed") return state;
+			const waited = again ? 0 : at - state.want.at;
 			// A pass counts when a second look sees the same checks passed: a job that waits on another may not have reported yet.
 			const seen = names.join("\n");
 			if (word === "passed" && state.checksSeen !== `${sha}\n${seen}`) return change(entry, (s) => ({ ...s, checksSeen: `${sha}\n${seen}` }));
 			const covers = state.merges.filter((m) => m.test === "waiting").map((m) => m.number);
-			const failed = [...new Set(failing.map((f) => cut(String(f.name).replace(/\s+/gu, " ").trim(), 200)))].filter((n) => n !== "").slice(0, 10);
-			if (word === "passed" || word === "failed") return change(entry, (s) => (s.want === null || s.seen.sha !== sha ? s : resultOf({ ...s, want: null }, { sha, covers, said: { result: word, what: word === "failed" ? (failed.length > 0 ? failed : ["a check failed"]) : [] }, at })));
+			const failed = [...new Set(failing.filter((f) => isFixable([f])).map((f) => cut(String(f.name).replace(/\s+/gu, " ").trim(), 200)))].filter((n) => n !== "").slice(0, 10);
+			if (word === "passed" || word === "failed") return change(entry, (s) => ((!again && s.want === null) || s.seen.sha !== sha ? s : resultOf({ ...s, want: null }, { sha, covers, said: { result: word, what: word === "failed" ? (failed.length > 0 ? failed : ["a check failed"]) : [] }, at })));
 			// No checks, checks nobody may read, or checks that never end: not tested, never works.
-			return waited > MAIN_CHECKS_WAIT_MS ? change(entry, (s) => ({ ...s, want: null })) : state;
+			return waited > MAIN_CHECKS_WAIT_MS ? change(entry, (s) => ({ ...s, want: null, tries: MAIN_TRIES_MAX })) : state;
 		}
 		const jobId = `main-${entry.on.id}-${short(sha)}-${at.toString(36)}`;
 		// Said before the job is added: a worker that stops in between leaves a test the next look adds.
 		const next = await change(entry, (s) => (testDue(s, at) === sha ? testQueued(s, { jobId, sha, at }) : s));
-		if (next.run?.jobId === jobId) await queue.add(jobOf(entry, sha), jobId);
+		return next.run?.jobId === jobId ? addTest(entry, next) : next;
+	}
+
+	const taskOf = async (entry, number) => ({ kind: entry.run.kind, request: await write(entry.run.kind, entry.run.repository, CLOSE_GITHUB_PERMISSIONS), repo: entry.run.repository, number });
+	/** Words on the task, once: what a person reads there is on the page and in the next round's job too, so a comment that failed is not sent again. */
+	async function tellTask(entry, number, body) {
+		try { await forge.commentOnTask({ ...(await taskOf(entry, number)), body }); }
+		catch (error) { log("main_comment_failed", { id: entry.on.id, code: error?.status ?? error?.code ?? "error" }); }
+	}
+
+	/** Main works: its task is closed, then forgotten. */
+	async function close(entry, state) {
+		const { fix } = state;
+		if (fix === null) return state;
+		// A task still being opened is waited for, so that it is closed too and not left behind.
+		const ask = Number.isSafeInteger(fix.number) || fix.ask === undefined || fix.why !== undefined ? null : await fixes.read(fix.ask);
+		const number = fix.number ?? ask?.number;
+		if (!Number.isSafeInteger(number)) return fix.ask !== undefined && fix.why === undefined && ask === null ? state : change(entry, (s) => ({ ...s, fix: null }));
+		// Closed before it is forgotten: a call that failed is made again at the next look, and closing twice is closing once.
+		let gone = false;
+		try { await forge.setTaskOpen({ ...(await taskOf(entry, number)), open: false }); }
+		catch (error) { if (!taskGone(error)) throw error; gone = true; }
+		const next = await change(entry, (s) => ({ ...s, fix: null }));
+		if (!gone) await tellTask(entry, number, worksWords(state));
 		return next;
 	}
+
+	/**
+	 * What the fix, or the pull request that takes a merge out, came to: the next state of the fix, or null while it is at work, waits for
+	 * somebody, or waits for its test. Nothing is read again of a question that stands.
+	 */
+	async function cameTo(entry, state, pr) {
+		const { fix } = state;
+		const at = now();
+		const taking = fix.takeOut?.pullRequest !== undefined;
+		const settled = pr !== null && pr.number === fix.judged && !(pr.mergedAt > fix.at);
+		if (pr !== null && !settled) {
+			if (pr.ambiguous || pr.state === "open") return null;
+			if (pr.state === "merged") {
+				if (inTested(state, pr.number, pr.mergedAt)) return taking ? asksPerson(tookOut(fix), "taken") : roundUsed(fix, { at, number: pr.number });
+				// Its test is in line, at work or owed; or this look has not seen the merge yet.
+				if (state.want !== null || state.run !== null || at - pr.mergedAt < MAIN_SETTLE_MS) return null;
+				if (state.tries >= MAIN_TRIES_MAX || fix.testFor === pr.number) return asksPerson(fix, "no-word");
+				// It touched no file the automation names, so nothing tested it.
+				return { ...fix, testFor: pr.number };
+			}
+			// Closed without a merge: somebody did not want it, so nobody tries again without being told to.
+			return taking ? asksPerson(tookOut(fix), "take-closed") : asksPerson({ ...fix, judged: pr.number }, "stopped");
+		}
+		if (taking) return null;
+		if (fix.why !== undefined) return asksPerson(fix, "not-started");
+		if (fix.jobId !== undefined && (await queue.stateOf(fix.jobId)) === "live") return null;
+		const end = await fixes.lastEnd(state, fix.at);
+		if (end === "works" || end === "waits") return null;
+		if (end === "ended") return roundUsed(fix, { at });
+		return end === "cancelled" || at - fix.at > MAIN_FIX_LOST_MS ? asksPerson(fix, "stopped") : null;
+	}
+	const tookOut = ({ takeOut, ...fix }) => ({ ...fix, taken: [...(fix.taken ?? []), takeOut.number] });
 
 	/** The task that fixes main: opened once, told of every later failure, tried for three rounds, and closed once main works. */
 	async function mend(entry, state, request) {
 		const { kind, repository: repo, main } = entry.run;
-		if (state.word === "works") {
-			if (state.fix === null) return state;
-			const { fix } = state;
-			// A task still being opened is waited for, so that it is closed too and not left behind.
-			const ask = Number.isSafeInteger(fix.number) || fix.ask === undefined || fix.why !== undefined ? null : await fixes.read(fix.ask);
-			const number = fix.number ?? ask?.number;
-			if (!Number.isSafeInteger(number)) return fix.ask !== undefined && fix.why === undefined && ask === null ? state : change(entry, (s) => ({ ...s, fix: null }));
-			const task = { kind, request: await write(kind, repo, CLOSE_GITHUB_PERMISSIONS), repo, number };
-			// Closed before it is forgotten: a call that failed is made again at the next look, and closing twice is closing once.
-			await forge.setTaskOpen({ ...task, open: false });
-			const next = await change(entry, (s) => ({ ...s, fix: null }));
-			await forge.commentOnTask({ ...task, body: worksWords(state) });
-			return next;
-		}
+		if (state.word === "works") return close(entry, state);
 		if (state.word !== "fails" || main.fix === undefined) return state;
 		if (state.fix === null || state.fix.not !== undefined) {
 			const opened = await fixes.open(state, entry);
@@ -158,31 +220,40 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 			return change(entry, (s) => ({ ...s, fix: opened.not !== undefined ? { not: opened.not } : { ask: opened.ask, round: 1, at: now(), heard: s.tested.at } }));
 		}
 		if (!Number.isSafeInteger(state.fix.number)) {
+			// Refused, or nobody knows whether it was made: a person looks, and an hour later it is asked for again. The same words are one ask, so no second task.
+			if (state.fix.why !== undefined && now() - state.fix.at > MAIN_REOPEN_MS) return change(entry, (s) => ({ ...s, fix: null }));
 			const ask = await fixes.read(state.fix.ask);
 			if (Number.isSafeInteger(ask?.number)) return change(entry, (s) => ({ ...s, fix: { ...s.fix, number: ask.number, branch: issueBranch(ask.number), ...(ask.jobId && { jobId: ask.jobId }), ...(ask.over !== undefined && { why: ask.over }) } }));
-			// Refused, or nobody knows whether it was made: a person looks, and nothing is opened a second time for this failure.
-			if (ask?.over !== undefined && state.fix.why !== ask.over) return change(entry, (s) => ({ ...s, fix: { ...s.fix, why: ask.over } }));
+			if (ask?.over !== undefined && state.fix.why !== ask.over) return change(entry, (s) => ({ ...s, fix: { ...s.fix, why: ask.over, at: now() } }));
 			return state;
 		}
-		const pr = await forges[kind].read.findWorkPullRequest({ request, repo, branch: state.fix.branch });
+		const pullOf = (branch) => forges[kind].read.findWorkPullRequest({ request, repo, branch });
+		const pr = await pullOf(state.fix.branch);
 		let next = state;
 		if (pr !== null && !pr.ambiguous && state.fix.pullRequest !== pr.number) next = await change(entry, (s) => ({ ...s, fix: { ...s.fix, pullRequest: pr.number } }));
-		if (next.fix.due !== undefined) {
+		// A later failure, said once on the task. Marked before it is said, so a stop in between costs a comment and never doubles one.
+		if (next.fix.heard !== next.tested.at) {
+			next = await change(entry, (s) => ({ ...s, fix: { ...s.fix, heard: s.tested.at } }));
+			await tellTask(entry, next.fix.number, stillWords(next));
+		}
+		// What has to follow is written down first and stays owed until it is done: a call that fails is made again at the next look.
+		if (next.fix.due === undefined && next.fix.question === undefined && next.fix.asked === undefined) {
+			const { takeOut } = next.fix;
+			const came = await cameTo(entry, next, takeOut?.pullRequest === undefined ? pr : await pullOf(takeOut.branch));
+			if (came !== null) next = await change(entry, (s) => (s.fix === null || s.tested.at !== next.tested.at ? s : { ...(came.testFor !== undefined && came.testFor !== s.fix.testFor ? testAsked(s, { number: came.testFor, at: now() }) : s), fix: came }));
+		}
+		if (next.fix?.open === true) {
+			try { await forge.setTaskOpen({ ...(await taskOf(entry, next.fix.number)), open: true }); }
+			// Somebody deleted it: the next look opens another.
+			catch (error) { if (!taskGone(error)) throw error; return change(entry, (s) => ({ ...s, fix: null })); }
+			next = await change(entry, (s) => (s.fix === null ? s : { ...s, fix: without(s.fix, "open") }));
+		}
+		if (next.fix?.due !== undefined) {
 			const got = await fixes.again(next, entry, { round: next.fix.due, words: stillWords(next) });
 			if (got.later === true || (got.not !== undefined && got.not === next.fix.why)) return next;
-			const settle = ({ due, why: _why, ...fix }) => (got.jobId ? { ...fix, jobId: got.jobId } : { ...fix, due, why: got.not });
-			return change(entry, (s) => (s.fix === null ? s : { ...s, fix: settle(s.fix) }));
+			return change(entry, (s) => (s.fix === null ? s : { ...s, fix: got.jobId ? { ...without(s.fix, "due", "why"), jobId: got.jobId, at: now() } : { ...s.fix, why: got.not } }));
 		}
-		if (next.fix.heard === next.tested.at) return next;
-		// A later failure. Said before it is told, so a stop in between costs a comment and never doubles one.
-		const merged = pr !== null && pr.state === "merged" && Number.isFinite(pr.mergedAt) && pr.mergedAt > next.fix.at && pr.mergedAt < next.tested.at;
-		const round = merged ? next.fix.round + 1 : next.fix.round;
-		const over = merged && round > MAIN_ROUNDS_MAX + (next.fix.more ?? 0);
-		next = await change(entry, (s) => ({ ...s, fix: { ...s.fix, heard: s.tested.at, ...(merged && !over && { round, due: round, at: now() }), ...(over && { asked: s.tested.at }) } }));
-		const task = { kind, request: await write(kind, repo, CLOSE_GITHUB_PERMISSIONS), repo, number: next.fix.number };
-		await forge.commentOnTask({ ...task, body: stillWords(next) });
-		if (merged) await forge.setTaskOpen({ ...task, open: true });
-		if (over) await askPerson(next, entry);
+		if (next.fix?.question !== undefined && (await askPerson(next, entry, next.fix.question))) return change(entry, (s) => (s.fix === null ? s : { ...s, fix: { ...without(s.fix, "question"), asked: s.fix.question ?? next.fix.question } }));
 		return next;
 	}
 
@@ -308,29 +379,38 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 		},
 
 		/**
-		 * The answer to the question after three rounds, as its run is picked up: true where it is done here and nothing runs. `let-go` lets
-		 * merges go on until a test passes, `take-<n>` opens the pull request that takes that merge out, and any other answer is one more round.
+		 * The answer to the question about main, as its run `jobId` is picked up: true where it is done here and nothing runs. `let-go` lets merges
+		 * go on until a test passes, `take-<n>` opens the pull request that takes that merge out, `test-again` tests main once more, and any
+		 * other answer is one more round. One that comes when main works again, or after the automation is gone, starts nothing.
 		 */
-		async answered({ id, choice }) {
+		async answered({ id, choice, jobId = null }) {
 			const found = byId(id);
-			if (found === null) return false;
+			const taking = /^take-\d+$/.test(choice ?? "");
+			const done = taking || choice === "let-go" || choice === "test-again";
+			if (found === null) return done;
 			const { entry } = found;
 			const state = await store.read(id);
-			if (state?.fix === null || state === null) return false;
+			if (state === null || state.word !== "fails") return true;
 			if (choice === "let-go") {
 				await change(entry, (s) => ({ ...s, letGo: s.word === "fails" }));
 				await wakeNext(id);
 				return true;
 			}
-			const merge = /^take-\d+$/.test(choice ?? "") ? state.merges.find((m) => m.number === Number(choice.slice(5))) : undefined;
-			if (merge !== undefined && takeOut !== null) {
-				const { kind, repository: repo } = entry.run;
-				const done = await takeOut({ kind, repo, state, merge, permissions: TAKE_OUT_GITHUB_PERMISSIONS });
-				await change(entry, (s) => ({ ...s, fix: { ...s.fix, takeOut: { number: merge.number, ...done } } }));
-				await forge.commentOnTask({ kind, request: await write(kind, repo, CLOSE_GITHUB_PERMISSIONS), repo, number: state.fix.number, body: takenOutWords(merge, done) });
+			if (!Number.isSafeInteger(state.fix?.number)) return done;
+			if (choice === "test-again") {
+				await change(entry, (s) => ({ ...testAsked(s, { at: now() }), fix: without(s.fix, "asked", "question") }));
 				return true;
 			}
-			await change(entry, (s) => ({ ...s, fix: { ...s.fix, more: (s.fix.more ?? 0) + 1, round: s.fix.round + 1, at: now() } }));
+			const merge = taking ? state.merges.find((m) => m.number === Number(choice.slice(5))) : undefined;
+			if (taking) {
+				const out = merge === undefined || takeOut === null ? { refused: "not-one-commit" } : await takeOut({ kind: entry.run.kind, repo: entry.run.repository, state, merge, permissions: TAKE_OUT_GITHUB_PERMISSIONS });
+				const number = Number(choice.slice(5));
+				// What could not be taken out is said, and the question comes back without it.
+				await change(entry, (s) => (s.fix === null ? s : { ...s, fix: out.refused === undefined ? { ...without(s.fix, "asked", "question"), takeOut: { number, ...out } } : asksPerson({ ...without(s.fix, "asked"), taken: [...(s.fix.taken ?? []), number] }, "refused") }));
+				await tellTask(entry, state.fix.number, takenOutWords({ number }, out));
+				return true;
+			}
+			await change(entry, (s) => (s.fix === null ? s : { ...s, fix: { ...without(s.fix, "asked", "question", "why"), more: (s.fix.more ?? 0) + 1, round: s.fix.round + 1, at: now(), judged: s.fix.pullRequest, ...(jobId !== null && { jobId }) } }));
 			return false;
 		},
 		touches: touchesMain,

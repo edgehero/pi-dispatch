@@ -96,8 +96,12 @@ end
 local row = cjson.decode(ARGV[1])
 local out = {}
 local placed = false
+-- One row a pull request: what the gate merged says more of it than what a person did with an earlier run's.
 for _, r in ipairs(rows) do
-  if type(r) == 'table' and r.run ~= row.run and type(r.at) == 'number' then
+  if type(r) == 'table' and row.change and r.change == row.change and r.merged and not row.merged then return #rows end
+end
+for _, r in ipairs(rows) do
+  if type(r) == 'table' and r.run ~= row.run and not (row.change and r.change == row.change) and type(r.at) == 'number' then
     if not placed and row.at >= r.at then
       table.insert(out, row)
       placed = true
@@ -148,10 +152,10 @@ export function makeMergeGateStore({ redis, prefix = MERGE_GATE_PREFIX }) {
 			if (typeof placed !== "string" || placed === "") throw new Error("the review's queue was not kept");
 			return placed;
 		},
-		/** One comparison on a grant's record for a class (merge-bar.mjs `comparedRowOf`): one row a run, the newest 50. */
+		/** One comparison on a grant's record for a class (merge-bar.mjs `comparedRowOf`): one row a pull request, the newest 50. */
 		async compare({ digest, cls, row }) {
 			if (!DIGEST_RE.test(digest) || !GRANT_MODE_CLASSES.includes(cls) || !RUN_ID_RE.test(row?.run ?? "") || !Number.isFinite(row.at) || typeof row.same !== "boolean") throw new TypeError("merge gate comparison out of range");
-			return redis.eval(COMPARE, 1, comparedKey(digest, cls, prefix), JSON.stringify({ run: row.run, at: row.at, same: row.same, ...(row.merged === true && { merged: true }) }), MERGE_COMPARED_MAX);
+			return redis.eval(COMPARE, 1, comparedKey(digest, cls, prefix), JSON.stringify({ run: row.run, at: row.at, same: row.same, ...(row.merged === true && { merged: true }), ...(typeof row.change === "string" && { change: row.change }) }), MERGE_COMPARED_MAX);
 		},
 		/** That record, newest first. A Valkey error throws. */
 		async comparedOf(digest, cls) {

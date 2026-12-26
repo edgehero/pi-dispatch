@@ -162,6 +162,8 @@ export function strictestRequirements(a, b) {
 }
 
 const PASSED = new Set(["success", "neutral", "skipped"]);
+/** A Forgejo Actions job that was skipped passes as a status, and says so in its note alone. */
+const SKIPPED_NOTE = /^(?:has been )?skipped\.?$/iu;
 
 /**
  * The status an After a merge automation puts on an open pull request (issue #1581), which says whether the default branch works. It is a
@@ -213,23 +215,26 @@ export function tallyChecks(runs, statuses, required = null) {
 	// Issue #1309 part 3: each failed check with its conclusion, link and own note, what a follow-up is judged and told by.
 	// One entry per run that failed, not per name: two failures of one name may have ended in two ways.
 	const failing = [];
-	const note = (name, state, failed) => {
+	// Issue #1581: the names that only ever said they had nothing to judge (skipped, neutral). They pass, and prove nothing.
+	const proved = new Set();
+	const note = (name, state, failed, judged = true) => {
+		if (state === "passed" && judged) proved.add(name);
 		seen.set(name, seen.has(name) ? worse(seen.get(name), state) : state);
 		if (state === "failed") failing.push({ name, ...failed });
 	};
 	for (const run of list) {
 		if (typeof run?.name !== "string") continue;
-		note(run.name, run.status !== "completed" ? "pending" : PASSED.has(run.conclusion) ? "passed" : "failed", { conclusion: typeof run.conclusion === "string" ? run.conclusion : "unknown", url: run.details_url ?? run.html_url ?? null, summary: [run.output?.title, run.output?.summary].filter((t) => typeof t === "string" && t.trim() !== "").join("\n") || null });
+		note(run.name, run.status !== "completed" ? "pending" : PASSED.has(run.conclusion) ? "passed" : "failed", { conclusion: typeof run.conclusion === "string" ? run.conclusion : "unknown", url: run.details_url ?? run.html_url ?? null, summary: [run.output?.title, run.output?.summary].filter((t) => typeof t === "string" && t.trim() !== "").join("\n") || null }, run.conclusion === "success");
 	}
 	for (const status of said) {
 		if (typeof status?.context !== "string" || status.context === MAIN_STATUS_CONTEXT) continue;
-		note(status.context, status.state === "success" ? "passed" : status.state === "pending" ? "pending" : "failed", { conclusion: typeof status.state === "string" ? status.state : "unknown", url: status.target_url ?? null, summary: status.description ?? null });
+		note(status.context, status.state === "success" ? "passed" : status.state === "pending" ? "pending" : "failed", { conclusion: typeof status.state === "string" ? status.state : "unknown", url: status.target_url ?? null, summary: status.description ?? null }, !SKIPPED_NOTE.test(status.description ?? ""));
 	}
 	const names = Array.isArray(required) ? [...required] : [...seen.keys()].sort();
 	const counted = names.map((context) => seen.get(context) ?? "pending");
 	const state = counted.length === 0 ? "none" : counted.includes("failed") ? "failed" : counted.includes("pending") ? "pending" : "passed";
 	const count = (word) => counted.filter((c) => c === word).length;
-	return { state, names, passed: count("passed"), failed: count("failed"), pending: count("pending"), failing };
+	return { state, names, passed: count("passed"), failed: count("failed"), pending: count("pending"), failing, ...(state === "passed" && !names.some((name) => proved.has(name)) && { unproved: true }) };
 }
 
 /** Whether issue `number`'s author may write to the repository (admin, maintain or write), or null when unread. */

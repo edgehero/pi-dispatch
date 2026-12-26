@@ -1863,7 +1863,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   from the overlay (add / edit-flow / delete, writing `triggers.json`, validated by the shared
   `parseTriggers` and atomic, and reloaded **live** by both services and by the receiver's poller (since issue #947), `OQ-008`; one exception, issue #879: a GitHub rule
   added where the receiver started without a GitHub route takes webhooks from its next start, and the receiver says so). The model-callable tools are
-  the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_work` (issue #1309, an item's work record by its reference, or with none the lanes of work in flight), `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_merge_stop` (issue #1228), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_trigger_off`, `dispatch_trigger_on`, `dispatch_trigger_name` (issue #1359), `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
+  the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_work` (issue #1309, an item's work record by its reference, or with none the lanes of work in flight), `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_merge_stop` (issue #1228), `dispatch_merge_shadow` (issue #1315), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_trigger_off`, `dispatch_trigger_on`, `dispatch_trigger_name` (issue #1359), `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
   **This list is the pin**: `admin/test/wiring.test.mjs` compares it with the registrations both ways.
   No count is maintained separately. All model writes use the console action table and its normalized
   transition policy. Every interactive write asks a human to confirm, including pauses, paid starts and
@@ -3445,10 +3445,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   not reached, a bound not read never read as free (#1325); its follow-ups (#1309); and its merging in short. Tasks shall
   draw the board's lanes kept to the tasks this automation's runs worked on. Merging shall draw its merge grant, with doctor's
   merge identity per machine while it is in shadow, the gate's decisions against a person's, Stop all merging and Resume, the
-  branch rules and the floor; an agent token reads the grant's mode and the gate's counts and sets nothing. Edit and History
+  branch rules and the floor; an agent token reads the grant's mode and the gate's counts, and may only put it back in shadow (#1315). Edit and History
   shall hold the trigger page's cards until their own cards are built, Edit with every run field and the trust model at its
   foot. What waits on other issues (the chain's counts, #1310; Copy the triggers file; what a job
-  holds, #1311 and #1320; merge classes, #1315) shall be a tile that names its issue, never a number.
+  holds, #1311 and #1320) shall be a tile that names its issue, never a number.
 
 - **AMENDED 2026-12-20 (#1359, row 4), an automation's History tab.** History shall be drawn from the WorkAutomationHistory
   card: the last 24 hours as the sum of the runs listed under them, and a history not read said as not known, never none; its
@@ -7026,6 +7026,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `run.mergeGrant.mode` of that trigger and nothing else of it, through `writeTriggers` against the bytes the preview
   read, the Confirm showing the file's diff and the audit row its digests; a trigger with no grant is refused, so a
   grant is never created here, and one switched since the preview writes nothing. Each is the other's Undo.
+- **AMENDED 2026-12-26 (#1315), what narrows a grant.** `merge-grant-on` and `merge-grant-shadow` take a `class` (`low` or
+  `normal`) beside `index`, and switch that class alone. `merge-grant-shadow` is unattended, tool `dispatch_merge_shadow`,
+  because it only makes the worker merge less. The policy takes it as that only when the file differs in the mode of that one
+  grant and no class merges that did not; any other difference is a person's. A tool names a row and sends no `pageDigest`.
+  It is refused where a project the grant serves holds `optOut: ["merge-shadow"]`, and where the projects file is there and
+  cannot be read. `project-merge-shadow` (`project`, `on`) writes that switch and `merge-floor-add` (`path`) adds one path to
+  `mergeFloor`: both a person's alone, neither paid nor destructive, neither askable from a kept page. The floor's has no
+  Undo: a path leaves the floor by hand.
 - **Starters (2026-12-05, #1193)**: `starter-apply` and `starter-undo`, marked confirm with their tools for the fleet
   chat's card (`REQ-STARTERS`). One diff per file the Confirm writes; Undo's inverse is the apply again with the same
   answers, for a built-in starter; a kept page asks for neither. **AMENDED 2026-12-20 (#1324)**: two more,
@@ -12098,27 +12106,32 @@ A task goes back to pi a few times at most, then asks a person once how it shoul
 
 The default branch is tested after a merge, and while it fails nothing the test covers is merged on top of it (issue #1581, 2026-12-25).
 
-- **Statement**: For each automation with the start `after_merge` (`INT-TRIGGERS-FILE-CONTRACT`), the worker shall find out whether the default branch of its repository works at the newest
+- **Statement**: For each automation with the start `after_merge` (`INT-TRIGGERS-FILE-CONTRACT`), at most one that is on for a repository, the worker shall find out whether the default branch of its repository works at the newest
   commit after a change to a file the automation names; keep the answer (`INT-MAIN-CHECK-STATE`); hold back every merge a grant would make of those files while it fails; and, where a
   person named the automation for it, have one task fix it.
 - **What it sees**: the branch, looked at once a minute by one worker at a time. So a merge by a person and a push count too, and no webhook is needed. The first look only remembers where the branch stands.
 - **One test at a time**, of the newest commit when the job begins, and at most one more after it however many merges came meanwhile.
 - **The proof** is a run's own word, once, `passed` or `failed` with 1 to 10 lines (`main_verdict`, `INT-CONTAINER-JOB-INPUTS`), or the repository's own checks on that commit. **No word is never a
-  pass**: the branch keeps the word it had, a commit is tried 3 times, 30 minutes apart, and checks that say nothing for 2 hours are none. A pass by checks needs two looks in a row.
+  pass**: the branch keeps the word it had, a commit is tried 3 times, 30 minutes apart, and checks that say nothing for 2 hours are none. A pass by checks needs two looks in a row, and one
+  check that succeeded: checks that were all skipped or neutral say nothing, and nor do ones that were cancelled or wait for a person. While they fail they are read again, so a check that is run again and passes counts.
+  A test that a person takes out of line or stops is not started again by itself; the next merge asks for the next one.
 - **The run** holds a token that reads contents and nothing else where the forge can narrow one, works on no branch, opens nothing, and is covered by no merge grant.
 - **The hold** (`REQ-DELEGATED-MERGE`): in merge mode alone, the last question before the merge and asked again inside it. It names its reason, waits 15 minutes a look and 7 days in all, then is left as
   `main-fails`. It holds a change to a file the automation names, or one whose files could not all be read. It never holds the task's own fix, nor the pull request that takes a merge out. Once the branch works, those that waited go on one at a time, the one that waited longest first. A
   state that cannot be read is an error of the step and never "works".
 - **The fix**: one task for one stretch of failure, opened as New task opens one (`REQ-NEW-TASK`), its job first in its queue, on the label automation `run.main.fix` names, with that automation's limits and grant. A later failure is
-  said on the same task. A failure after its pull request was merged is its next round, at most 3. The task closes when a test passes.
-- **The question** after the last round stands on that task, once, for a person: take one of up to 3 merges out, one more round, or let merges go on until the next pass. No council settles it. **Nothing is taken out without a person**: the choice makes a
+  said on the same task. A round is used by a test that failed with the fix in it, however the fix got there, or by a run that ended with no pull request; not by a run that waits for a person. At most 3. A fix that is merged and touched none of the
+  named files is tested all the same, once. The task closes when a test passes, and one that somebody deleted counts as closed.
+- **What is owed is kept until it is done**: a next round's job, an open task and the question are written down before the forge is asked, so a call that fails is made again at the next look and none is made twice.
+- **The question** stands on that task, once, for a person, wherever the fix goes no further by itself: after the last round, and also where its run or its pull request was stopped by a person, no run started, the test of a merged fix
+  gave no word 3 times, or a merge could not be taken out or was taken out in vain. The choices: take one of up to 3 merges out (never one that was chosen before), one more round, test again where there was no word, or let merges go on until the next pass. An answer that comes once the branch works starts nothing. No council settles it. **Nothing is taken out without a person**: the choice makes a
   branch with one commit that puts the files of that merge back, and a pull request that a person merges. It is refused where a file changed since, or where the merge is not one commit.
 - **The status** `pi-dispatch/main` on open pull requests is written only where `run.main.status` is true, only when it changes, and is never one of the checks a grant or a review waits for. A missing right stops nothing else.
 - **Without such an automation nothing changes**: no call, no key, and every decision of the gate is what it was.
 - **Not here**: GitLab and Azure DevOps; deploying; a person's own merge, which only the status can hold back; a test of a pull request before it merges.
 - **Rationale**: checks judge each pull request against the branch as it was. Two changes that are each fine can break it together, and every merge on top makes the cause harder to find.
 - **Acceptance**: Given three merges during a test, one more test runs, of the newest commit, and a merge of other files starts none. Given a failure, a grant's merge of those files waits and one of other files does not, one task is opened, and a second
-  failure is a comment on it. Given a pass, the task closes and the merges that waited go on in the order they came. Given three merged rounds that did not help, one question is asked, and the branch is changed by nobody but a person. Given a test with no word, nothing is held and
+  failure is a comment on it. Given a pass, the task closes and the merges that waited go on in the order they came. Given three rounds that did not help, or a fix that a person stopped, one question is asked, though the forge refused the first try, and the branch is changed by nobody but a person. Given a test with no word, nothing is held and
   nothing is opened. Given two workers, one test starts (`worker/test/main-check.test.mjs`, `worker/test/main-check.integration.test.mjs`, `worker/test/main-check-forges.test.mjs`, `worker/test/main-question.test.mjs`, `worker/test/main-check-doctor.test.mjs`,
   `worker/test/merge-gate.test.mjs`, `image/runner/test/main-verdict.test.mjs`, `image/runner/test/main-verdict.integration.test.mjs`).
 - **Traces to**: `INT-MAIN-CHECK-STATE`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `INT-MERGE-GATE-STATE`, `DES-MAIN-AFTER-MERGE`, `REQ-DELEGATED-MERGE`, `CONST-TRIGGER-AUTHOR-GATE`,
@@ -12134,11 +12147,14 @@ A change that spans repositories is one set of tasks, and a merge grant can hold
   first. Never from an issue's text (`CONST-ISSUE-TEXT-IS-DATA`). Tasks in one repository are no set.
 - **Ready** is what a part's own gate says at a look of its own, and holds for 30 minutes. A part of an automation that holds no such grant is ready once its pull request is open and no draft, its checks passed, nothing
   conflicts, and its gate would merge it or, without one, somebody approved it.
-- **Unknown is not ready**: a link that was not read whole, a part the read does not show, a goal's task whose issue nobody knows, a parent only the project's last read knows.
+- **Unknown is not ready**: a link that was not read whole, a part the read does not show, a goal's task whose issue nobody knows, a parent only the project's last read knows, a goal's plan or a stored set this release cannot read. A plan that went away leaves its parts
+  together. A repository is found in its project whatever case either is spelled in.
 - **The order** follows the blocked-by links among the parts, else the order they are listed in. The links are read again right before the first merge.
-- **Waiting** is `parts-not-ready`, a look every 10 minutes for at most 7 days. A set over its bounds, with a part outside the project or with parts that block each other in a circle is left at once.
+- **Waiting** is `parts-not-ready`, a look every 10 minutes for at most 7 days. A set over its bounds, with a part outside the project, with parts that block each other in a circle or whose parent is closed is left at once. Whether a part waits is its
+  grant's to say at each look: one that lost `together` goes on by itself.
 - **By a person**: with one part left that no gate may merge, nothing of the set is merged. Each part's record is `would-merge` in shadow with the whole order.
-- **Refused half way**: `set-partly-merged`, with the parts that merged, the part that was refused and why. No further part merges by itself, a later run's neither. Nothing is reverted.
+- **Refused half way**: `set-partly-merged`, with the parts that merged, the part that was refused and why. No further part merges by itself, a later run's neither, and no review is bought for one. Nothing is reverted. A part that a person merged is a part that merged, and stops nothing.
+- **A set that merged** holds nothing: a new change of one of its parts starts it afresh.
 - **The order of the holds in the gate**: the deployment's stop, then main (`REQ-MAIN-AFTER-MERGE`), then the set. A hold asks nothing of the ones after it, and a part held by main is not ready for its set.
 - **Without `together` nothing changes**: no call, no key, and every decision of the gate is what it was.
 - **Not here**: starting anything; a job that changes two repositories (`CONST-TOKEN-SCOPED-PER-JOB`); a set across projects; taking a merge back.

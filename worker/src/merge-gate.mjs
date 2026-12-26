@@ -293,6 +293,8 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		if (found === null) return finish(subject, { at, grant: null, facts: { grant: "changed" }, reason: "grant-changed" });
 		const { entry, grant } = found;
 		facts.grant = "held";
+		// Whether its set has a say is the grant's to say at every look: one that lost "together" waits for nothing it no longer asks for.
+		if (grant.together !== true) subject = { ...subject, inSet: false };
 		const digest = mergeGrantDigest(entry);
 		const record = grantRecordDigest(entry);
 		// What the grant asks for, until the change's class is known and its record says what it may.
@@ -445,6 +447,11 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 			const noChecks = state === "none" && clearBefore && reasons.length === 1;
 			// Issue #1315: a change whose every file is on the grant's own low list is merged on its checks: no review is bought for it.
 			const review = cls === "low" ? undefined : grant.review;
+			// Issue #1319: a set that stopped half way is a person's, whatever a review would say, so none is bought for its parts.
+			if (review !== undefined && workSets !== null && grant.together === true && subject.type !== "cron" && reasons.length === 0 && stop === "clear") {
+				const stands = await workSets.stopped(partOfSubject(subject, { pullRequest: pr.number, head }));
+				if (stands !== null) return finish(subject, { at, digest, record, mode, head, pullRequest: pr.number, facts: { ...facts, set: partlyFacts(stands) }, reason: "set-partly-merged" });
+			}
 			if (review !== undefined && noChecks && stop === "clear" && subject.noneSeen !== head) {
 				next.noneSeen = head;
 				if (at + MERGE_GATE_RECHECK_MS <= (subject.endedAt ?? at) + grant.checksWaitMinutes * 60_000) {
@@ -565,12 +572,20 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 			let late = null;
 			let lateMain = null;
 			let lateSet = false;
-			const holds = async () => (await stoppedOrNull()) !== false || (late = await openOf(subject, pr.number, head)) !== null || (mainCheck !== null && (lateMain = await mainHolds()) !== null)
-				|| (inSet(subject) && (lateSet = !(await workSets.still(partOfSubject(subject, { pullRequest: pr.number, head })))));
+			// A read of main or of the set that failed holds this merge back and is said as what it is: the look fails, and is tried again.
+			let lateFault = null;
+			const read = async (ask) => { try { return await ask(); } catch (error) { lateFault = error; return null; } };
+			const holds = async () => (await stoppedOrNull()) !== false || (late = await openOf(subject, pr.number, head)) !== null || (mainCheck !== null && ((lateMain = await read(mainHolds)) !== null || lateFault !== null))
+				|| (inSet(subject) && (lateSet = (await read(() => workSets.still(partOfSubject(subject, { pullRequest: pr.number, head })))) !== true));
 			const merged = await f.merge({ request: access.request, repo: subject.repo, number: pr.number, head, method: grant.method ?? null, stopped: holds });
 			if (merged?.merged === true) {
 				facts.merge = "merged";
 				return finish(subject, { at, digest, record, mode, head, pullRequest: pr.number, facts, reason: null, merged: true, mergeCommit: merged.mergeCommit });
+			}
+			if (lateFault !== null && merged?.approval === undefined) {
+				// Nothing was asked of the forge, so the next look is one like any other and no read of what came of a merge.
+				await recordDecision(subject, { v: 1, runId: subject.runId, at, digest, mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts });
+				throw lateFault;
 			}
 			// Main broke in between: this one waits as the others do, and nothing of it was approved.
 			if (lateMain !== null && merged?.approval === undefined) return waitForMain(lateMain);
@@ -584,18 +599,31 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		return finish(subject, { at, digest, record, mode, head, pullRequest: pr?.number ?? null, facts, reason });
 	}
 
-	async function finish(subject, { at, digest = null, record = null, mode = null, head = null, pullRequest = null, facts, reason, merged = false, mergeCommit = null }) {
+	const partlyFacts = ({ merged, stopped }) => ({ word: "partly", merged, why: stopped?.reason ?? null, of: stopped?.ref ?? null });
+	/** The pull request of a part that is left, where a person merged it: its number, or null. `last`: no other look comes, so one that cannot be read counts as not merged. */
+	async function mergedByHand(subject, pullRequest, last) {
+		const f = adapterOf(subject);
+		const number = pullRequest ?? (await store.decisionOf(subject.runId))?.pullRequest ?? null;
+		if (f === null || !Number.isSafeInteger(number)) return null;
+		try {
+			const { request } = await f.reads(subject.repo);
+			return (await f.read.pullRequestStateOf({ request, repo: subject.repo, number }))?.merged === true ? number : null;
+		} catch (error) { if (!last) throw error; return null; }
+	}
+
+	async function finish(subject, { at, digest = null, record = null, mode = null, head = null, pullRequest = null, facts, reason, merged = false, mergeCommit = null, last = false }) {
 		// Issue #1319: said to the set before it is recorded, so a retry after a crash says it again: a merge lets the next part go, and a part
 		// that is left after another one merged stops the set, which is then why it is left.
 		if (inSet(subject)) {
-			const stops = await workSets.ended(partOfSubject(subject, { pullRequest, head }), { merged, reason });
+			const byHand = merged || reason === null ? null : await mergedByHand(subject, pullRequest, last);
+			const stops = await workSets.ended(partOfSubject(subject, { pullRequest: byHand ?? pullRequest, head }), { merged, reason, byHand: byHand !== null });
 			if (stops !== null) {
-				facts = { ...facts, set: { word: "partly", merged: stops.merged, why: stops.stopped.reason, of: stops.stopped.ref } };
+				facts = { ...facts, set: partlyFacts(stops) };
 				reason = "set-partly-merged";
 			}
 		}
 		const outcome = merged ? "merged" : reason === null ? "would-merge" : "left";
-		const kept = await recordDecision(subject, { v: 1, runId: subject.runId, at, digest, mode, head, pullRequest, outcome, reason, facts, ...(record !== null && { record }), ...(merged && typeof mergeCommit === "string" && { mergeCommit }) });
+		const kept = await recordDecision(subject, { v: 1, runId: subject.runId, at, digest, mode, head, pullRequest, outcome, reason, facts, ...(record !== null && { record }), ...(record !== null && Number.isSafeInteger(pullRequest) && { change: `${subject.kind ?? "github"}:${subject.repo}#${pullRequest}`.toLowerCase() }), ...(merged && typeof mergeCommit === "string" && { mergeCommit }) });
 		// The store keeps a merged decision over any later one (a second look that raced the merge): this run is merged.
 		if (kept === false) return { outcome: "merged", reason: null };
 		log("merge_gate_decided", { runId: subject.runId, outcome, reason });
@@ -622,7 +650,8 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		// A run already decided keeps its decision: only a first look, or one while the gate waits, is ended as unknown.
 		const current = await store.decisionOf(subject.runId);
 		if (current !== null && current.outcome !== "waiting") return { outcome: null };
-		return finish(subject, { at: now(), head: subject.head ?? null, facts: { grant: "held", stage: "unavailable" }, reason: "unknown" });
+		// Its set is told whether or not this look got as far as asking it: a part nobody looks at any more is not ready.
+		return finish({ ...subject, inSet: true }, { at: now(), head: subject.head ?? null, facts: { grant: "held", stage: "unavailable" }, reason: "unknown", last: true });
 	}
 
 	/** Why a review never settled: the machine it was placed on is gone (issue #1321), or no more than that its time is up. */

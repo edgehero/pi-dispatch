@@ -120,8 +120,13 @@ export async function pushTakeOut({ remoteUrl, token, tip, merge, at, scratch = 
 	});
 }
 
-/** Open the pull request a person merges, its number. */
+/** A forge's answer that the task is not there any more. */
+export const taskGone = (error) => error?.status === 404 || error?.status === 410;
+
+/** Open the pull request a person merges, its number: the one an earlier try opened from that branch, where it is open still. */
 export async function openTakeOut({ kind, request, repo, title, body, head, base }) {
+	const there = (await openInto({ kind, request, repo, branch: base }))?.find((pr) => pr.branch === head);
+	if (there !== undefined) return there.number;
 	const made = await FORGES[kind].openPull(request, repo, { title, body, head, base });
 	if (!Number.isSafeInteger(made?.number)) throw new Error("the forge named no pull request");
 	return made.number;

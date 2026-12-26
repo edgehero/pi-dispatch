@@ -65,7 +65,7 @@ export const testQueued = (state, { jobId, sha, at }) => ({ ...state, run: { job
 /** The test's job began: it takes the newest commit seen by then, and the merges that came while it waited. */
 export function testBegan(state, jobId) {
 	if (state.run?.jobId !== jobId) return null;
-	return { ...state, want: null, run: { ...state.run, sha: state.seen.sha, began: true, covers: state.merges.filter((m) => m.test === "waiting" || state.run.covers.includes(m.number)).map((m) => m.number) } };
+	return { ...state, want: null, run: { ...state.run, sha: state.seen.sha, seenAt: state.seen.at, began: true, covers: state.merges.filter((m) => m.test === "waiting" || state.run.covers.includes(m.number)).map((m) => m.number) } };
 }
 
 /**
@@ -74,25 +74,29 @@ export function testBegan(state, jobId) {
  */
 export function testEnded(state, { jobId, said, runId = null, at, again = true }) {
 	if (state.run?.jobId !== jobId) return state;
-	const { sha, covers } = state.run;
+	const { sha, covers, seenAt } = state.run;
 	if (said === null) {
-		const tries = state.want === null ? state.tries + 1 : 0;
+		// `again` false: a person took the test out of line, so nothing asks for it once more by itself.
+		// A job that ended before it began (refused, or taken out) leaves behind the wish it was made for, which is no newer one.
+		const want = state.run.began !== true && state.want?.sha === sha ? null : state.want;
+		const tries = want === null ? (again ? state.tries + 1 : MAIN_TRIES_MAX) : 0;
 		const more = again && tries < MAIN_TRIES_MAX;
 		// Not tested: main keeps the word it had. After the last try only a new merge, or a person, asks again.
-		return { ...state, run: null, tries, want: state.want ?? (more ? { sha, at } : null), notBefore: state.want === null && more ? at + MAIN_RETRY_MS : state.notBefore };
+		return { ...state, run: null, tries, want: want ?? (more ? { sha, at } : null), notBefore: want === null && more ? at + MAIN_RETRY_MS : state.notBefore };
 	}
-	return resultOf({ ...state, run: null }, { sha, covers, said, runId, at });
+	return resultOf({ ...state, run: null }, { sha, covers, said, runId, at, seenAt });
 }
 
 /** What a proof said of `sha`: the state with its word, and `failedFirst`/`failedAgain`/`worksAgain` told by `mainTurn`. */
-export function resultOf(state, { sha, covers, said, runId = null, at }) {
+export function resultOf(state, { sha, covers, said, runId = null, at, seenAt = state.seen?.at }) {
 	const word = said.result === "passed" ? "works" : "fails";
 	const test = word === "works" ? "passed" : "failed";
 	return {
 		...state, tries: 0, notBefore: null, word,
 		since: state.word === word ? state.since : at,
-		tested: { sha, at, runId, failed: said.what },
-		merges: state.merges.map((m) => (covers.includes(m.number) ? { ...m, test } : m)),
+		tested: { sha, at, runId, failed: said.what, ...(Number.isFinite(seenAt) && { seenAt }) },
+		// A pass clears what failed before it: a later failure comes from what was merged since.
+		merges: state.merges.map((m) => (covers.includes(m.number) ? { ...m, test } : word === "works" && m.test === "failed" ? { ...m, test: "mended" } : m)),
 		// A passing test ends "let the merges go on": the next failure holds again.
 		...(word === "works" ? { letGo: false } : {}),
 	};
@@ -107,6 +111,26 @@ export function mainTurn(before, after) {
 
 /** The merges a failure can come from: what the failed test covered and no earlier one passed, newest first. */
 export const suspectsOf = (state) => state.merges.filter((m) => m.touches && m.test === "failed");
+
+/** Whether the last test that answered had merge `number` in it, by what it covered, else by when the forge merged it. */
+export function inTested(state, number, mergedAt) {
+	const known = state.merges.find((m) => m.number === number);
+	if (known !== undefined) return ["passed", "failed", "mended"].includes(known.test);
+	return Number.isFinite(mergedAt) && Number.isFinite(state.tested?.seenAt) && mergedAt < state.tested.seenAt;
+}
+/** A test of the newest commit is owed, for merge `number` whatever it touched. */
+export const testAsked = (state, { number = null, at }) => ({ ...state, want: { sha: state.seen.sha, at }, tries: 0, notBefore: null, merges: state.merges.map((m) => (m.number === number && m.test === "not-needed" ? { ...m, touches: true, test: "waiting" } : m)) });
+
+/** What a person is asked, by why the fix goes no further by itself (`mainAsk`, main-check-fix.mjs). */
+export const MAIN_ASKS = Object.freeze(["rounds", "no-word", "stopped", "not-started", "refused", "taken", "take-closed"]);
+/** One round of the fix is used up: the next one, whose job is owed, or after the last one the question. `number` its pull request. */
+export function roundUsed(fix, { at, number = null }) {
+	const round = fix.round + 1;
+	const judged = number === null ? {} : { judged: number };
+	return round > MAIN_ROUNDS_MAX + (fix.more ?? 0) ? asksPerson({ ...fix, ...judged }, "rounds") : { ...fix, ...judged, round, due: round, open: true, at };
+}
+/** The fix waits for a person: the task is open and `ask` is owed until it stands there. */
+export const asksPerson = ({ due: _due, ...fix }, ask) => ({ ...fix, question: ask, open: true });
 
 /**
  * Whether main holds a change to `files` back: only while it fails, only where the automation holds, only for files it names, and never its

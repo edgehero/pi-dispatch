@@ -725,6 +725,7 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 	const watchSources = normalizeWatchSources(parsed.watchSources);
 	const state = { seenCronIds: new Set(), seenLocalEventIds: new Set(), seenWatchIds: new Set(), watchSources, commentCounts: {} };
 	const triggers = entries.map((entry, index) => normalizeTrigger(entry, index, path, state));
+	oneMainEach(triggers, path);
 	// AFTER the triggers, so a file broken in both places names the trigger first, the message every operator
 	// of an older file already knows.
 	// A misspelt top-level block (`secret_bundles`, `SecretBundles`, `secretBundle`) would be ignored as an unknown key,
@@ -1221,6 +1222,18 @@ function repositoryRun(on, run, id, path, { mergeGrant, review, word = "cron", w
 /** The `run` keys an after_merge trigger that reads the repository's own checks holds: it starts no run, so nothing of a run is set. */
 const MAIN_CHECKS_KEYS = Object.freeze(["kind", "repository", "main"]);
 const MAIN_KEYS = Object.freeze(["proof", "hold", "fix", "status"]);
+
+/** One After a merge automation that is on for each repository: two would hold each other's fix back and open a task each for one failure. */
+function oneMainEach(triggers, path) {
+	const seen = new Map();
+	for (const { on, run } of triggers) {
+		if (on.type !== AFTER_MERGE_TYPE) continue;
+		const repository = `${run.kind}:${run.repository.toLowerCase()}`;
+		const other = seen.get(repository);
+		if (other !== undefined) throw configError(`${AFTER_MERGE_TYPE} trigger "${on.id}": "${other}" tests ${run.repository} already, and a repository has one test of main: name all paths in one on.paths, or switch one off: ${path}`);
+		seen.set(repository, on.id);
+	}
+}
 
 /**
  * A test of main after a merge (issue #1581, `REQ-MAIN-AFTER-MERGE`): `on.paths` the files whose change asks for one, `run.main` what

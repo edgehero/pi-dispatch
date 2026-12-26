@@ -107,7 +107,7 @@ export const OWN_SHAPES = Object.freeze([
 	"pi-dispatch's roadmap drive started a run on this issue: it is in Now of project {}'s roadmap, and drive's real starts are on for that project. A person put it there; drive starts nothing else.",
 	"The test after a merge passed: `{}` works again, at {}, so pi-dispatch closes this task.",
 	"pi-dispatch opened #{}, which takes #{} out again. Merge it to undo that change.",
-	"pi-dispatch could not take #{} out by itself: {}. Undo it by hand, or answer in your own words what to do.",
+	"pi-dispatch could not take #{} out by itself: {}. Undo it by hand, or choose something else: it asks once more.",
 	"A person ended this task here, so pi-dispatch closes this pull request without merging it, and issue #{} with it. The branch stays as it is.",
 	"pi-dispatch did not start a second job for this dated request. When its date came, job `{}` for the same flow on this item was already queued or running, so the request was joined to it.",
 	"pi-dispatch did not start a job for this request: it asks to start more than {} days from now, further out than this deployment holds a request. Use a nearer date, or ask again closer to it.",

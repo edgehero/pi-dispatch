@@ -62,7 +62,7 @@ test("the question stands on the task, its words are said there, and its answer 
 		mintToken: async () => { ran.push("mint"); throw Object.assign(new Error("a run"), { piDispatchConfig: true }); },
 	});
 	const result = await pickUp(true);
-	assert.deepEqual([result.outcome, result.reason, result.budgetReserved, asked, ran], ["completed", "main-answered", false, [{ id: "works", choice: "take-4" }], []]);
+	assert.deepEqual([result.outcome, result.reason, result.budgetReserved, asked, ran], ["completed", "main-answered", false, [{ id: "works", choice: "take-4", jobId }], []]);
 	await pickUp(false).catch(() => {});
 	assert.equal(asked.length, 2, "one more round is a run like any other, which goes on past here");
 });

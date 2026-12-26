@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAIN_STATUS_CONTEXT, commentOnTask, mergedSince, openInto, openTakeOut, pushTakeOut, setMainStatus, setTaskOpen, takeOutBranch } from "../src/main-check-forges.mjs";
+import { MAIN_STATUS_CONTEXT, commentOnTask, mergedSince, openInto, openTakeOut, pushTakeOut, setMainStatus, setTaskOpen, takeOutBranch, taskGone } from "../src/main-check-forges.mjs";
 import { checkCountsOf as githubCounts, checksStateOf as githubState } from "../src/merge-gate-reads.mjs";
 import { checkCountsOf as forgejoCounts, checksStateOf as forgejoState } from "../src/merge-gate-forgejo-reads.mjs";
 import { protectedSite } from "./helpers/protected-site.mjs";
@@ -35,10 +35,15 @@ test("the writes: a status, a comment, a task closed and opened, a pull request"
 		await setTaskOpen({ ...at, number: 7, open: false });
 		await setTaskOpen({ ...at, number: 7, open: true });
 		assert.equal(await openTakeOut({ ...at, title: "t", body: "b", head: "pi/x", base: "main" }), 9);
-		assert.deepEqual(sent.map(([method]) => method), ["POST", "POST", "PATCH", "PATCH", "POST"], kind);
+		assert.deepEqual(sent.map(([method]) => method), ["POST", "POST", "PATCH", "PATCH", "GET", "POST"], kind);
 		assert.deepEqual([sent[0][2].context, sent[0][2].state, sent[0][2].description.length], [MAIN_STATUS_CONTEXT, "failure", 140]);
 		assert.deepEqual([sent[2][2].state, sent[3][2].state], ["closed", "open"]);
 	}
+	// An earlier try opened it, and stopped before that was kept: it is that one, and none is opened beside it.
+	for (const [kind, request] of [["github", async (route) => { assert.match(route, /^GET /); return { data: [pull(8), pull(9, { head: { sha: SHA, ref: "pi/x" } })] }; }], ["forgejo", async (method) => { assert.equal(method, "GET"); return [pull(9, { head: { sha: SHA, ref: "pi/x" } })]; }]]) {
+		assert.equal(await openTakeOut({ kind, request, repo: "a/b", title: "t", body: "b", head: "pi/x", base: "main" }), 9, kind);
+	}
+	assert.deepEqual([404, 410, 403, 500].map((status) => taskGone({ status })), [true, true, false, false]);
 	await assert.rejects(openTakeOut({ kind: "forgejo", request: async () => ({}), repo: "a/b", title: "t", body: "b", head: "pi/x", base: "main" }), /named no pull request/);
 });
 

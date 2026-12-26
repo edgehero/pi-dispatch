@@ -6,7 +6,7 @@
  */
 import { taskAutomationsOf } from "./new-task.mjs";
 import { driveRunFields, driveScopeOf, LABEL_EVENT } from "./roadmap-drive-start.mjs";
-import { suspectsOf } from "./main-check.mjs";
+import { MAIN_ASKS, suspectsOf } from "./main-check.mjs";
 import { MAIN_BY, fixWords } from "./main-check-start.mjs";
 import { fenceBlock } from "./prompt-fence.mjs";
 
@@ -28,7 +28,12 @@ export function fixerOf({ state, entry, entries, projects }) {
 	return found.not === null ? { project: project.id, member: own, found } : { not: "automation-off" };
 }
 
-export function makeMainFixes({ tasks, entriesNow, projects, readItem, queueFor, enqueue }) {
+/** The ends of a run that wait for a person, and those a person made. */
+const WAITS = new Set(["awaiting-input", "awaiting-approval"]);
+const CANCELLED = new Set(["operator-cancel", "agent-cancel"]);
+
+/** `runsOf(item)` the task's work record's runs, newest first; null where they could not be read. */
+export function makeMainFixes({ tasks, entriesNow, projects, readItem, queueFor, enqueue, runsOf = async () => null }) {
 	return {
 		/** Ask for the task: `{ ask }`, or `{ not }` with why nothing can be asked now. The same words asked twice are one ask. */
 		async open(state, entry) {
@@ -46,6 +51,14 @@ export function makeMainFixes({ tasks, entriesNow, projects, readItem, queueFor,
 			// The number only once the ask is settled: until then New task's own machinery still queues its job.
 			if (["started", "unstarted", "opened"].includes(ask.state) && number !== null) return { number, ...(ask.jobId && { jobId: ask.jobId }), ...(ask.state !== "started" && { over: ask.why ?? ask.state }) };
 			return ["refused", "unknown", "expired"].includes(ask.state) ? { over: ask.why ?? ask.state } : null;
+		},
+		/** How the newest run on the task since `since` ended: `ended`, `waits` for a person, `cancelled` by one, `works` still, or null for none. */
+		async lastEnd(state, since) {
+			const runs = await runsOf(`${state.kind}:${state.repo}#${state.fix.number}`);
+			if (runs === null) return "works";
+			const run = runs.filter((r) => Number.isFinite(r.endedAt) && r.endedAt >= since).sort((a, b) => b.endedAt - a.endedAt)[0];
+			if (run === undefined) return null;
+			return run.final !== true ? "works" : WAITS.has(run.reason) ? "waits" : CANCELLED.has(run.reason) ? "cancelled" : "ended";
 		},
 		/** One more round on the same issue, first in line: `{ jobId }`, `{ later: true }` to ask again, or `{ not }`. */
 		async again(state, entry, { round, words }) {
@@ -80,17 +93,29 @@ export function makeMainFixes({ tasks, entriesNow, projects, readItem, queueFor,
 	};
 }
 
-/** The question after the last round: what still fails, and what a person can choose. */
-export function mainAsk(state) {
-	const suspects = suspectsOf(state).filter((m) => m.sha !== null).slice(0, MAIN_TAKE_MAX);
+const tries = (n) => `${n} ${n === 1 ? "try" : "tries"}`;
+const ASK_LEADS = Object.freeze({
+	rounds: (s) => `\`${s.branch}\` still does not work after ${tries(s.fix.round)} to fix it.`,
+	"no-word": (s) => `\`${s.branch}\` did not work, a change to fix it is merged, and its test gave no answer. So nobody knows whether it works now.`,
+	stopped: (s) => `\`${s.branch}\` does not work, and the work to fix it was stopped.`,
+	"not-started": (s) => `\`${s.branch}\` does not work, and no run started to fix it.`,
+	refused: (s) => `\`${s.branch}\` does not work, and the merge you chose could not be taken out by itself.`,
+	taken: (s) => `\`${s.branch}\` still does not work, though the merge you chose was taken out.`,
+	"take-closed": (s) => `\`${s.branch}\` does not work, and the pull request that takes your merge out was closed without a merge.`,
+});
+/** The question where the fix goes no further by itself, `why` one of `MAIN_ASKS`: what still fails, and what a person can choose. */
+export function mainAsk(state, why = "rounds") {
+	const taken = state.fix.taken ?? [];
+	const suspects = suspectsOf(state).filter((m) => m.sha !== null && !taken.includes(m.number)).slice(0, MAIN_TAKE_MAX);
 	return {
 		key: MAIN_ASK_KEY, cue: "decision", options: "choice",
 		text: [
-			`\`${state.branch}\` still does not work after ${state.fix.round} ${state.fix.round === 1 ? "try" : "tries"} to fix it. What does not work:`, "",
+			`${ASK_LEADS[MAIN_ASKS.includes(why) ? why : "rounds"](state)} What ${why === "no-word" ? "did" : "does"} not work:`, "",
 			fenceBlock(state.tested.failed.map((line) => `- ${line}`).join("\n")), "",
 			"Merges of the same files wait until it works, or until you let them go on. What should happen?",
 		].join("\n"),
 		choices: [
+			...(why === "no-word" ? [{ key: "test-again", label: "Test it again" }] : []),
 			...suspects.map((m) => ({ key: `take-${m.number}`, label: `Take #${m.number} out` })),
 			{ key: "one-more", label: "Try once more" },
 			{ key: "let-go", label: "Let merges go on" },
@@ -98,9 +123,9 @@ export function mainAsk(state) {
 	};
 }
 
-/** `ask(state, entry)`: the question on the task. False where it could not be put. */
-export const makeMainAsk = ({ fixes, publish, log = () => {} }) => async (state, entry) => {
+/** `ask(state, entry, why)`: the question on the task, once however often it is asked for. False where it could not be put. */
+export const makeMainAsk = ({ fixes, publish, log = () => {} }) => async (state, entry, why) => {
 	const job = await fixes.jobOf(state, entry, { action: "main-ask" });
 	if (job.not !== undefined) { log("main_ask_failed", { id: state.id, reason: job.not }); return false; }
-	return publish({ job: { kind: job.kind, ...job.fields }, runId: state.tested.runId ?? state.fix.jobId ?? `main-${state.id}`, entry: job.entry, main: state.id, ask: mainAsk(state) });
+	return publish({ job: { kind: job.kind, ...job.fields }, runId: state.tested.runId ?? state.fix.jobId ?? `main-${state.id}`, entry: job.entry, main: state.id, ask: mainAsk(state, why) });
 };

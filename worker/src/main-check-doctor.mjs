@@ -37,7 +37,7 @@ export function mainCheckChecks({ checks, entries, projects }) {
 
 /** Whether the jobs' App may write commit statuses on each repository whose automation asks for them. Never throws. */
 export async function mainCheckNetworkChecks({ env, checks, fileExists, makeAuth = makeGitHubAuth, limit = MAIN_DOCTOR_LIMIT, deadlineMs = MAIN_DOCTOR_MS }) {
-	const repos = [...new Set(checks.filter((c) => c.kind === "github" && c.status).map((c) => c.repo))];
+	const repos = checks.filter((c) => c.kind === "github" && c.status).map((c) => c.repo);
 	if (repos.length === 0) return [];
 	let identity;
 	try { identity = loadGitHubAuth(env, fileExists); } catch { return []; }

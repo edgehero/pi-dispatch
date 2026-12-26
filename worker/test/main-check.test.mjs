@@ -4,7 +4,7 @@ import { rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-	MAIN_FAILED_LINE_MAX, MAIN_FAILED_MAX, MAIN_MERGES_MAX, MAIN_RETRY_MS, MAIN_TRIES_MAX, MAIN_VERDICT_FILE, branchMoved, buildMainCheckPrompt, freshMain, holdsBack, mainTurn,
+	MAIN_FAILED_LINE_MAX, MAIN_FAILED_MAX, MAIN_MERGES_MAX, MAIN_RETRY_MS, MAIN_TRIES_MAX, MAIN_VERDICT_FILE, branchMoved, buildMainCheckPrompt, freshMain, holdsBack, inTested, mainTurn,
 	readMainVerdict, suspectsOf, testBegan, testDue, testEnded, testQueued, tokenAskOf, touchesMain,
 } from "../src/main-check.mjs";
 import * as runner from "../../image/runner/src/main-verdict.mjs";
@@ -112,6 +112,13 @@ test("what waits: the same files while main fails, never the fix, and nothing wh
 	assert.equal(held(null), false);
 	const running = testBegan(testQueued(moved(start(), B, 5, [merge(1)]), { jobId: "main-1", sha: B, at: 6 }), "main-1");
 	assert.equal(held(running), false);
+});
+
+test("whether a merge was in the last test: by what it covered, else by when the forge merged it", () => {
+	const state = { merges: ["waiting", "not-needed", "passed", "failed", "mended"].map((word, i) => ({ number: i + 1, test: word })), tested: { seenAt: 100 } };
+	assert.deepEqual([1, 2, 3, 4, 5].map((n) => inTested(state, n, 1)), [false, false, true, true, true]);
+	assert.deepEqual([99, 100, 101, null].map((at) => inTested(state, 9, at)), [true, false, false, false]);
+	assert.equal(inTested({ merges: [], tested: null }, 9, 1), false);
 });
 
 test("the state stays small", () => {

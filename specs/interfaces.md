@@ -6949,7 +6949,7 @@ the mode: an older loader refuses the pairing, and with it the whole file. A fil
 
 **The start `after_merge` (ADDED 2026-12-25, #1581)** needs version 25 too: an older loader refuses the type, and with it the whole file. `on` takes `id` (a repository schedule's shape, unique among schedules and these) and `paths`
 (1 to 32, a grant's globs). `run.kind` is `github` or `forgejo`, `run.repository` its repository, and `run.main` `{ proof: "skill"|"checks", hold, fix, status }`, `skill`, `true`, none and `false` when absent. With `skill` the rest of `run` is a repository schedule's;
-with `checks` nothing runs and only `kind`, `repository` and `main` are taken. `run.main` is refused on any other type. The receiver matches nothing against it.
+with `checks` nothing runs and only `kind`, `repository` and `main` are taken. `run.main` is refused on any other type, and so are two of these that are on for one repository. The receiver matches nothing against it.
 
 **Version 23 (ADDED 2026-12-19).** `TRIGGER_RUN_FIELD_VERSIONS.repositoryLock` requires 23.
 Readers supporting only 22 or earlier must reject the document before matching. Version 22 is reserved
@@ -9328,11 +9328,11 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     every asker, so one id is on one queue whatever the fleet is. A host's own is chosen only where the shared queue does not
     hold the id already. A review found missed whose next ask (the id of one miss more) has this key ends
     `merge-review-not-needed` at its pickup.
-  - `merge-gate:compared:<digest>:<class>` (NEW 2026-12-25, #1315): the class's record, a list of JSON rows, newest first, the newest 50, no expiry: `{ run, at, same, merged? }`, one row a run. `<digest>` is `grantRecordDigest`: the
+  - `merge-gate:compared:<digest>:<class>` (NEW 2026-12-25, #1315): the class's record, a list of JSON rows, newest first, the newest 50, no expiry: `{ run, at, same, merged?, change? }`, one row a pull request (`change`, `github:acme/web#12`; a row without one counts by its run), and what became of a merge by the gate stands over what was agreed on for an earlier run of it. `<digest>` is `grantRecordDigest`: the
     sha256 of the grant without its `mode`, its entry's `on` (a cron entry's id alone), `kind`, `repository` and `flow`. It is not the trigger's row, as the issue had it: rows move, and a record would go over to another grant.
-  - `merge-gate:bar-started` and `merge-gate:before-bar:<digest>` (NEW 2026-12-25, #1315), no expiry: the first is set once for a deployment, with the second for every grant whose newest decision was made in merge mode and whose
-    entry still asks for it. Such a grant needs no bar; the second is deleted at the first look that finds the grant in shadow. A read that fails throws, so the step retries and nothing merges on a guess.
-  - A decision (AMENDED 2026-12-25, #1315) holds `record`, that digest; `mode` is the one its class was judged in; `facts.files.class` where the grant has classes or the deployment a floor, `facts.files.person` (`deployment` or `grant`),
+  - `merge-gate:bar-started` and `merge-gate:before-bar:<digest>` (NEW 2026-12-25, #1315), no expiry: the first is set once for a deployment, with the second for every grant whose newest decision under this very grant (`digest`), wherever its row is, was made in merge mode and whose
+    entry still asks for it. A grant that changed since, and another on its row, is none. Such a grant needs no bar; the second is deleted at the first look that finds the grant in shadow. A read that fails throws, so the step retries and nothing merges on a guess.
+  - A decision (AMENDED 2026-12-25, #1315) holds `record`, that digest, and `change`, the pull request it was about; `mode` is the one its class was judged in; `facts.files.class` where the grant has classes or the deployment a floor, `facts.files.person` (`deployment` or `grant`),
     `facts.bar` (`not-met`), `facts.review` also `skipped-low` or `person`, and `facts.said`, the run or head key of the review whose reason a person reads. Reasons `class-person`, after `file-off-paths`, and `review-person`, after `review-rejected`.
     A stored review may hold `person: true` and `note` beside `verdict: "reject"`: a gate that does not know them leaves the pull request.
 - **The review job**: `{ kind: "merge-review", mergeReview: { subject, head, base, pullRequest }, dataVersion: 17 }`,
@@ -12300,8 +12300,9 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
 - **Status**: issue #1581 (2026-12-25), `REQ-MAIN-AFTER-MERGE`.
 - **Keys** (`worker/src/main-check-store.mjs`), one set for each `after_merge` automation by its `on.id`, with no expiry but the lock's:
   - `main:check:<id>`: `{ v: 1, id, kind, repo, branch, seen, word, since, tested, want, run, tries, notBefore, merges, fix, letGo }`. `word` is `untested`, `works` or `fails`; `seen` `{ sha, at }` the branch at
-    the last look; `tested` `{ sha, at, runId, failed }`; `want` a test that is owed and `run` the one in line or at work. `merges` holds at most 40, newest first, `{ number, title, by, at, sha, files, touches, test }`, `files`
-    at most 300 or null where not all could be read, which counts as touching every file; `test` is `waiting`, `passed`, `failed` or `not-needed`. `fix` is null or `{ ask, number, branch, jobId, round, due, heard, asked, more, takeOut }`, or `{ not }` with why no task could be opened. Written by compare
+    the last look; `tested` `{ sha, at, runId, failed, seenAt }`, `seenAt` when the branch was last looked at before that test; `want` a test that is owed and `run` the one in line or at work, with `added` once its job is in the queue. `merges` holds at most 40, newest first, `{ number, title, by, at, sha, files, touches, test }`, `files`
+    at most 300 or null where not all could be read, which counts as touching every file; `test` is `waiting`, `passed`, `failed`, `mended` (failed, and a later test passed) or `not-needed`. `fix` is null or `{ ask, number, branch, pullRequest, jobId, round, at, heard, more, judged, testFor, takeOut, taken }`, or `{ not }` with why no task could be opened.
+    What it still owes is `due` (a round whose job is not queued), `open` (its task is to be opened again) and `question`, why a person is asked: `rounds`, `no-word`, `stopped`, `not-started`, `refused`, `taken` or `take-closed`. `asked` holds that word once the question stands. Written by compare
     and set of the whole value. A value of another `v`, or of another repository than the automation's, is read as none.
   - `main:held:<id>`: a hash of the merges that wait, a run id to `{ since, at, jobId }`: since when it waits, its last look and the job of its next one.
   - `main:lock:<id>`: the look's lock, 5 minutes, taken away only by who set it.
@@ -12317,9 +12318,9 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
 - **Key** (`worker/src/work-set-store.mjs`): `workset:<project>`, a hash, a field a set. The field is the parent's reference (`github:acme/api#12`) or `plan:<plan id>`. At most 100 sets a project; one that did not change for 35 days is dropped.
 - **Value**: `{ v: 1, id, parent, plan, why, parts, state, since, readAt, at, marks, merged, stopped }`. `parts` `[{ ref, needs }]` in merge order (`ref` null with `n` for a goal's task whose issue is not known). `state` is `open`, `ready`
   (all ready, for a person), `merging`, `partly` or `merged`. `marks` a part's reference to `{ runId, pr, head, merges, at, since, jobId }`, `at` 0 once it stopped being ready. `merged` a reference to `{ pr, at, by }`, `by` `gate` or `person`. `stopped` null or
-  `{ ref, reason, runId, at }`, `reason` the gate's word, or `shadow` where a part became a person's. Every change is a compare and set of the field. A value of another `v` is read as none. No text of an issue.
+  `{ ref, reason, runId, at }`, `reason` the gate's word, or `shadow` where a part became a person's. Every change is a compare and set of the field. A value of another `v`, or a damaged one, holds the parts it names as `unknown`, is never written over, and goes with its age as any other does. No text of an issue.
 - **On a decision** (`INT-MERGE-GATE-STATE`): `facts.set` `{ word }`: `parts` (with `waits`, `[{ ref, word }]`, `PART_WORDS`), `turn` (with `next`), `unknown`, `merging` or `ready` (with `order`), `partly` (with `merged`, `why`, `of`), or `too-many`, `too-many-repositories`,
-  `outside`, `cycle`. The reasons `parts-not-ready` and `set-partly-merged`. A decision that waits for its set carries `parts-not-ready` as its reason too. Neither reason, nor `main-fails`, counts for or against a class's record.
+  `outside`, `cycle`, `parent-closed`. The reasons `parts-not-ready` and `set-partly-merged`. A decision that waits for its set carries `parts-not-ready` as its reason too. Neither reason, nor `main-fails`, counts for or against a class's record.
 - **In a run** (`INT-CONTAINER-JOB-INPUTS`): `parts` in `event.json`, `[{ ref, branch }]`, on a run of an issue in a known set: the other parts and the branch each one's own run pushes to. Read from this key, the project's plans and its last read of items; no forge is asked.
 - **Traces to**: `REQ-WORK-SETS`, `INT-MERGE-GATE-STATE`, `INT-ROADMAP-ITEMS`, `INT-CONTAINER-JOB-INPUTS`
 

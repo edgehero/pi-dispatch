@@ -253,6 +253,7 @@ import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-stor
 import { makeWorkflowRuntime } from "./dispatcher-workflow-runtime.mjs";
 import { Octokit } from "@octokit/rest";
 import { octokitLogOptions } from "./octokit-log.mjs";
+import { heldAfter } from "./merge-bar.mjs";
 import { makeMergeGate, mergeGateJobId } from "./merge-gate.mjs";
 import * as mainForge from "./main-check-forges.mjs";
 import { makeMainAsk, makeMainFixes } from "./main-check-fix.mjs";
@@ -3038,7 +3039,7 @@ export async function startWorker(
 		seenChanges: (at) => protectedChanges.seen(at),
 		ownCommit: (at) => protectedChanges.ownCommit(at),
 		mainCheck: { holds: (change) => mainReady().holds(change), hold: (...args) => mainReady().hold(...args), released: async (runId) => mainChecks?.released(runId) },
-		workSets: Object.fromEntries(["look", "still", "waits", "ended"].map((call) => [call, (...args) => setsReady()[call](...args)])),
+		workSets: Object.fromEntries(["look", "stopped", "still", "waits", "ended"].map((call) => [call, (...args) => setsReady()[call](...args)])),
 		onDecision: makeWorkGateNote({ store: workStore, log }),
 		onReview: reviewNote,
 		now, log,
@@ -3109,7 +3110,7 @@ export async function startWorker(
 	// merges; a step is one job of the shared queue, put there when it is due.
 	outcomes = makeOutcomeFollower({
 		store: makeOutcomeStore({ redis, now, retentionDays: config.logRetentionDays }), forges: workForges, gates: mergeGateStore, work: workStore,
-		onAfter: ({ runId, after }) => mergeGate.mergeHeld({ runId, held: after === "stable" }),
+		onAfter: ({ runId, after }) => mergeGate.mergeHeld({ runId, held: heldAfter(after) }),
 		enqueue: (step, subject) => enqueueOutcomeJob(runtimeQueue, step, subject), paused: () => runtimeQueue.isPaused(), enabled: config.outcomes, now, log,
 	});
 	const outcomeTicker = setInterval(() => void outcomes.sweep(), OUTCOME_SWEEP_MS);
@@ -4215,6 +4216,7 @@ export async function startWorker(
 	// Issue #1581: the look at the default branch after a merge, once a minute, one worker at a time for each automation.
 	const mainFixes = makeMainFixes({
 		tasks: makeNewTasks({ redis }), projects: () => projects.current, readItem: (job) => readItemNow(job), ...newTaskQueue,
+		runsOf: async (item) => { const got = await workStore.read(item); return got.error !== undefined || got.newer === true ? null : got.record?.runs ?? []; },
 		// As loaded, never as written: only there does an automation say that it is off.
 		entriesNow: () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers,
 	});
@@ -4227,7 +4229,7 @@ export async function startWorker(
 			stateOf: async (jobId) => {
 				for (const queue of await everyJobQueue()) {
 					const job = await queue.getJob(jobId);
-					if (job) return ["completed", "failed"].includes(await job.getState()) ? "ended" : "live";
+					if (job) return ["completed", "failed"].includes(await job.getState()) ? (["operator-cancel", "agent-cancel"].includes(job.returnvalue?.reason) ? "cancelled" : "ended") : "live";
 				}
 				return "missing";
 			},

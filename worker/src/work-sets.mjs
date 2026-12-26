@@ -19,7 +19,7 @@ export const SET_READY_MS = 30 * 60_000;
 /** How a set stands: parts still to come, all ready for a person, merging, stopped half way, or merged. */
 export const SET_STATES = Object.freeze(["open", "ready", "merging", "partly", "merged"]);
 /** Why a set can never merge as it is, whatever its parts do: a person merges them, or changes the links. */
-export const SET_WHY = Object.freeze(["too-many", "too-many-repositories", "outside", "cycle"]);
+export const SET_WHY = Object.freeze(["too-many", "too-many-repositories", "outside", "cycle", "parent-closed"]);
 /** How one part stands: merged, ready (`person`: only a person can merge it), or why it is not. */
 export const PART_WORDS = Object.freeze(["merged", "ready", "person", "unknown", "not-made", "no-pull-request", "draft", "conflict", "checks", "not-approved", "closed"]);
 
@@ -177,7 +177,7 @@ export function keyOf(map, ref) {
 
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-/** A stored set, or null for none and for one this release does not read. */
+/** A stored set, or null for none and for one this release does not read (work-set-store.mjs tells the two apart: the second holds its parts). */
 export function setRecordOf(raw) {
 	let r;
 	try { r = JSON.parse(raw); } catch { return null; }

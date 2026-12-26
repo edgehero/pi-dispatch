@@ -302,7 +302,7 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		}
 		if (same !== null) {
 			const judged = lines === 0 || same.findings === undefined ? null : { digest: finish.digest, holds: same.holds ?? {}, outside: [] };
-			await settle(ref, same.verdict, null, same.findings, judged, by, { missing: same.missing ?? [], yours: same.yours ?? [], was: same.head });
+			await settle(ref, same.verdict, null, same.findings, judged, by, { missing: same.missing ?? [], yours: same.yours ?? [], was: same.head, note: same.note ?? null });
 			return policy("merge-review-same-change");
 		}
 		const pi = await materialize({ gitDir: workspace, sha: ref.base, destDir: jobDir });
@@ -371,12 +371,14 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 			const review = await store.reviewOf(`${key.slice(0, -ref.head.length)}${was.head}`);
 			if (review === null || review.verdict === null || review.verdict !== was.verdict || review.by !== by || !SHA.test(review.base ?? "")) continue;
 			// A rejection is its findings: one whose words are gone, or that an older image never had, is asked for again.
-			if (was.verdict === "reject" && !(Array.isArray(was.findings) && was.findings.length + (was.yours?.length ?? 0) > 0)) continue;
+			// One that wanted a person to see it names none: its reason is with the verdict, and goes on with it.
+			const person = review.person === true && typeof review.note === "string";
+			if (was.verdict === "reject" && !person && !(Array.isArray(was.findings) && was.findings.length + (was.yours?.length ?? 0) > 0)) continue;
 			try {
 				await run(["fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", "origin", review.base, was.head], true);
 				const tree = (await run(["rev-parse", "--verify", `${ref.head}^{tree}`])).trim();
 				const merged = (await run(["merge-tree", "--write-tree", "--no-messages", `--merge-base=${review.base}`, was.head, ref.base])).trim();
-				if (SHA.test(tree) && merged === tree) return was;
+				if (SHA.test(tree) && merged === tree) return { ...was, ...(person && { note: review.note }) };
 			} catch {}
 		}
 		return null;

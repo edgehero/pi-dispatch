@@ -3,8 +3,8 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { comparedRowOf, countedClassOf, makeMergeBar, mergedRowOf } from "../src/merge-bar.mjs";
-import { classMode, classOfChange, grantMerges, grantRecordDigest, modeClassesOf } from "../src/merge-grant.mjs";
+import { comparedRowOf, countedClassOf, heldAfter, makeMergeBar, mergedRowOf } from "../src/merge-bar.mjs";
+import { classMode, classOfChange, grantMerges, grantRecordDigest, mergeGrantDigest, modeClassesOf } from "../src/merge-grant.mjs";
 import { gateSubjectOf, judgeFiles, makeMergeGate } from "../src/merge-gate.mjs";
 import { countsOf, makeMergeGateStore, readMergeCompared } from "../src/merge-gate-store.mjs";
 import { makeMergeReview } from "../src/merge-review.mjs";
@@ -298,11 +298,46 @@ test("a class's record keeps one row a run, newest decision first, fifty of them
 	await assert.rejects(store.compare({ digest: "../x", cls: "low", row: { run: "r", at: 1, same: true } }), TypeError);
 });
 
+test("ten runs on one pull request are one row, and what the gate merged says more of it than an earlier run's", { skip }, async (t) => {
+	const { store } = await kept(t);
+	const digest = "b".repeat(64);
+	const one = (run, at, more) => store.compare({ digest, cls: "normal", row: { run, at, same: true, change: "github:acme/web#7", ...more } });
+	for (let i = 1; i <= 10; i++) await one(`r${i}`, i);
+	assert.deepEqual((await store.comparedOf(digest, "normal")).map((r) => r.run), ["r10"]);
+	await one("r11", 11, { merged: true });
+	await one("r11", 11, { merged: true, same: false });
+	await one("r3", 3);
+	assert.deepEqual((await store.comparedOf(digest, "normal")).map((r) => [r.run, r.same]), [["r11", false]], "taken back, whatever was agreed on before");
+	await one("other", 12, { change: "github:acme/api#7" });
+	assert.equal((await store.comparedOf(digest, "normal")).length, 2);
+	const decision = { runId: "r", at: 1, outcome: "would-merge", record: digest, change: "github:acme/web#7", facts: {} };
+	assert.equal(comparedRowOf(decision, "merged").row.change, "github:acme/web#7");
+	assert.equal(mergedRowOf({ ...decision, outcome: "merged" }, false).row.change, "github:acme/web#7");
+	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /onAfter: \(\{ runId, after \}\) => mergeGate\.mergeHeld\(\{ runId, held: heldAfter\(after\) \}\)/, "and the worker tells the gate so");
+	assert.deepEqual(["stable", "reverted", "red", "unknown"].map(heldAfter), [true, false, false, false]);
+});
+
+test("only the very grant that merged is one from before the bar: another on its row, or the same one changed, has to meet it", { skip }, async (t) => {
+	const label = (any, grant) => ({ on: { type: "label", any: [any] }, run: { kind: "github", flow: "tidy", mergeGrant: { ...GRANT, from: ["label"], mode: "merge", ...grant } } });
+	const at = (...rows) => parseTriggers(text(rows), "t");
+	const [was] = at(label("a", {}));
+	for (const [name, rows, index, mode] of [
+		["changed", [label("a", { paths: ["**"] })], 0, "shadow"],
+		["another on its row", [label("b", {}), label("a", {})], 0, "shadow"],
+		["the same one, moved", [label("b", {}), label("a", {})], 1, "merge"],
+	]) {
+		const { store } = await kept(t);
+		for (const row of [0, 1]) await store.record({ key: `rule:${row}`, runId: `run-${row}`, decision: { v: 1, runId: `run-${row}`, at: 5, mode: row === 0 ? "merge" : "shadow", digest: row === 0 ? mergeGrantDigest(was) : "c".repeat(64), outcome: "left", reason: "checks-failed", facts: {} } });
+		const file = at(...rows);
+		assert.equal((await makeMergeBar({ store, entries: () => file }).modeOf(file[index], "normal")).mode, mode, name);
+	}
+});
+
 test("a grant that merged before the bar goes on until it changes or is put back, and one written later has to meet it", { skip }, async (t) => {
 	const { store } = await kept(t);
 	const entry = (id, grant) => parseTriggers(text([{ ...entryOf(grant), on: { type: "cron", id, pattern: "0 3 * * *" } }]), "t")[0];
 	const [old, never, shadow] = [entry("old", { mode: "merge" }), entry("never", { mode: "merge" }), entry("shadow", { mode: "merge" })];
-	const decided = (id, mode, at) => store.record({ key: `cron:${id}`, runId: `repeat:${id}:${at}`, decision: { v: 1, runId: `repeat:${id}:${at}`, at, mode, outcome: "left", reason: "checks-failed", facts: {} } });
+	const decided = (id, mode, at, grant = { mode: "merge" }) => store.record({ key: `cron:${id}`, runId: `repeat:${id}:${at}`, decision: { v: 1, runId: `repeat:${id}:${at}`, at, mode, digest: mergeGrantDigest(entry(id, grant)), outcome: "left", reason: "checks-failed", facts: {} } });
 	await decided("old", "shadow", 1);
 	await decided("old", "merge", 2);
 	await decided("shadow", "merge", 1);

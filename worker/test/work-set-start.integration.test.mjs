@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { MERGE_SET_LOOK_MS, makeMergeGate, mergeGateJobId } from "../src/merge-gate.mjs";
@@ -20,18 +20,17 @@ const sha = (ref) => Buffer.from(ref).toString("hex").padEnd(40, "0").slice(-40)
 const GRANT = { mode: "merge", from: ["label"], paths: ["docs/**"], maxFiles: 3, maxLines: 20, together: true };
 const at0 = Date.parse("2026-12-05T03:00:00Z");
 
-async function world(t, { parts = [[`${API}#2`], [`${WEB}#3`, `${API}#2`]], grants = {}, plans = [], parent = PARENT } = {}) {
+async function world(t, { parts = [[`${API}#2`], [`${WEB}#3`, `${API}#2`]], grants = {}, plans = [], parent = PARENT, members = [API, WEB, OPS] } = {}) {
 	const { makeRedisClient } = await import("../src/connection.mjs");
 	const redis = makeRedisClient(url, {});
 	const project = `t${Math.random().toString(36).slice(2, 12)}`;
 	t.after(async () => { await redis.del(workSetKey(project)); redis.disconnect(); });
-	const w = { redis, project, at: at0, queue: [], decided: new Map(), merges: [], logs: [], reads: 0, facts: new Map(), items: null, plans, before: null, checks: new Map(), open: new Map(), stop: false, crash: null };
+	const w = { redis, project, at: at0, queue: [], decided: new Map(), merges: [], logs: [], reads: 0, facts: new Map(), items: null, plans, before: null, checks: new Map(), open: new Map(), stop: false, crash: null, byHand: null, reviews: 0 };
 	w.issues = new Map(parts.map(([ref, ...blockedBy]) => [ref, { ref, blockedBy, children: [], parent }]));
 	if (parent !== null) w.issues.set(parent, { ref: parent, blockedBy: [], children: parts.map(([ref]) => ref), parent: null });
-	const members = [API, WEB, OPS];
 	const repoOf = (ref) => ref.slice("github:".length, ref.indexOf("#"));
 	const refOf = (repo) => parts.map(([ref]) => ref).find((ref) => repoOf(ref) === repo);
-	const triggersPath = join(tempDir("pi-sets-"), "triggers.json");
+	const triggersPath = w.triggersPath = join(tempDir("pi-sets-"), "triggers.json");
 	// One row matches every repository's label; a repository with a grant of its own has a label of its own.
 	const label = (ref) => (grants[ref] === undefined ? "pi:go" : `pi:${repoOf(ref).split("/")[1]}`);
 	const row = (any, grant) => ({ on: { type: "label", any: [any] }, run: { kind: "github", flow: "fix", provider: "p", model: "m", ...(grant && { mergeGrant: grant }) } });
@@ -50,16 +49,17 @@ async function world(t, { parts = [[`${API}#2`], [`${WEB}#3`, `${API}#2`]], gran
 		});
 		const read = {
 			issueAuthorCanWrite: async () => true, defaultBranchOf: async () => "main", branchTipOf: async ({ repo }) => sha(refOf(repo)),
-			findJobPullRequest: async ({ repo }) => ({ number: 50, head: sha(refOf(repo)), base: "main", authorId: 42, draft: false }),
+			findJobPullRequest: async ({ repo }) => (w.byHand === refOf(repo) ? null : { number: 50, head: sha(refOf(repo)), base: "main", authorId: 42, draft: false }),
 			branchRequirementsOf: async () => ({ approvals: 1, dismissStale: true, lastPush: false, checks: ["test"] }), classicProtectionOf: async () => null,
 			mergeBaseOf: async () => "b".repeat(40), readChangeSet: async () => ({ changes: [{ status: "M", srcMode: "100644", dstMode: "100644", path: "docs/a.md" }], lines: 4 }),
 			checksStateOf: async ({ repo }) => ({ state: w.checks.get(refOf(repo)) ?? "passed", names: ["test"] }),
-			pullRequestStateOf: async ({ repo }) => ({ merged: w.merges.includes(refOf(repo)), closed: true, head: sha(refOf(repo)), mergeCommit: "c".repeat(40) }),
+			pullRequestStateOf: async ({ repo }) => ({ merged: w.merges.includes(refOf(repo)) || w.byHand === refOf(repo), closed: true, head: sha(refOf(repo)), mergeCommit: "c".repeat(40) }),
 		};
 		const gate = makeMergeGate({
 			triggersPath, read, now: () => w.at, selfId: () => 42, store, workSets: sets, stopped: async () => w.stop, log: (...e) => w.logs.push(e),
 			reads: async () => ({ request: null, token: "t" }), taskOpen: async (subject) => w.open.get(`github:${subject.repo}#${subject.target.number}`) ?? null,
 			enqueue: async (step, subject, { delayMs }) => { if (step.startsWith("check-")) w.queue.push({ jobId: mergeGateJobId(subject.runId, step), step, subject, due: w.at + delayMs }); },
+			enqueueReview: async () => { w.reviews += 1; },
 			mergeAccess: async () => ({ request: null }),
 			merge: async ({ repo, stopped }) => {
 				await w.before?.(refOf(repo));
@@ -337,6 +337,124 @@ test("a grant without together never asks, and neither does a change something e
 	w.end(`${WEB}#3`);
 	await w.run(1);
 	assert.deepEqual([w.merges, w.said(`${WEB}#3`), w.reads, await w.stored()], [[`${API}#2`], ["left", "checks-failed"], 0, null]);
+});
+
+test("taking together off lets a part that waits go on by itself", { skip }, async (t) => {
+	const w = await world(t);
+	w.end(`${WEB}#3`);
+	await w.run(5);
+	assert.equal(w.said(`${WEB}#3`)[0], "waiting");
+	writeFileSync(w.triggersPath, readFileSync(w.triggersPath, "utf8").replace('"together":true', '"together":false'));
+	await w.run(15);
+	assert.deepEqual([w.merges, w.said(`${WEB}#3`)], [[`${WEB}#3`], ["merged", null]]);
+});
+
+test("a set that merged holds nothing: a new change of one part merges, and stops no set", { skip }, async (t) => {
+	const w = await world(t);
+	w.end(`${API}#2`); w.end(`${WEB}#3`);
+	await w.run(15);
+	assert.equal(w.merges.length, 2);
+	for (const ref of w.merges) w.facts.set(ref, { itemState: "closed", pr: { number: 50, state: "merged" } });
+	w.end(`${API}#2`, "run-again");
+	await w.run(15);
+	assert.deepEqual([w.decided.get("run-again").outcome, w.merges.length, (await w.stored()).state], ["merged", 3, "merged"]);
+	w.merges.length = 0;
+	w.refuse = `${API}#2`;
+	w.end(`${API}#2`, "run-refused");
+	await w.run(15);
+	assert.deepEqual([w.decided.get("run-refused").reason, (await w.stored()).state], ["merge-refused", "open"], "what merged before is no half of this change");
+});
+
+test("a part that merged and changes again while the rest still waits goes first again", { skip }, async (t) => {
+	const w = await world(t);
+	w.before = async (ref) => { if (ref === `${API}#2`) w.open.set(`${WEB}#3`, "unanswered"); };
+	w.end(`${API}#2`); w.end(`${WEB}#3`);
+	await w.run(1);
+	assert.deepEqual([w.merges, (await w.stored()).state], [[`${API}#2`], "partly"]);
+	// The same between the two: it waits for another run there, so nothing stopped.
+	const s = await world(t);
+	await makeWorkSetStore({ redis: s.redis, now: () => s.at }).update(s.project, PARENT, () => ({ parent: PARENT, plan: null, why: null, parts: [{ ref: `${API}#2`, needs: [] }, { ref: `${WEB}#3`, needs: [`${API}#2`] }], state: "merging", since: 1, readAt: s.at, marks: { [`${WEB}#3`]: { runId: "r", pr: 50, head: "h", merges: true, at: s.at, since: s.at, jobId: null } }, merged: { [`${API}#2`]: { pr: 40, at: 1, by: "gate" } }, stopped: null }));
+	s.end(`${API}#2`, "run-again");
+	await s.run(1);
+	assert.deepEqual([s.merges, s.decided.get("run-again").outcome], [[`${API}#2`], "merged"]);
+});
+
+test("a part whose looks give up is not ready, so the first one does not go ahead of it", { skip }, async (t) => {
+	const w = await world(t);
+	const id = w.end(`${WEB}#3`);
+	const { subject } = w.queue.at(-1);
+	await w.run(1);
+	w.queue.length = 0;
+	// The look's own subject: it was queued before anybody knew of a set.
+	await w.workers[0].gate.giveUp(subject, "check-0");
+	assert.equal(w.decided.get(id).reason, "unknown");
+	w.end(`${API}#2`);
+	await w.run(30);
+	assert.deepEqual([w.merges, w.set(`${API}#2`).waits.map((p) => p.ref)], [[], [`${WEB}#3`]]);
+});
+
+test("a part a person merges by hand while the set merges is a part that merged, and the rest goes on", { skip }, async (t) => {
+	const w = await world(t, { parts: [[`${API}#2`], [`${WEB}#3`, `${API}#2`], [`${OPS}#4`, `${WEB}#3`]] });
+	w.before = async (ref) => { if (ref === `${API}#2`) w.byHand = `${WEB}#3`; };
+	for (const ref of [`${API}#2`, `${WEB}#3`, `${OPS}#4`]) w.end(ref);
+	await w.run(30);
+	assert.deepEqual([w.merges, w.said(`${WEB}#3`)], [[`${API}#2`, `${OPS}#4`], ["left", "no-pull-request"]]);
+	const { state, merged } = await w.stored();
+	assert.deepEqual([state, merged[`${WEB}#3`].by], ["merged", "person"]);
+});
+
+test("a stored set this release cannot read holds its parts and is never written over", { skip }, async (t) => {
+	const w = await world(t);
+	const raw = JSON.stringify({ v: 2, id: PARENT, at: w.at, parts: [{ ref: `${API}#2` }, { ref: `${WEB}#3` }], state: "partly" });
+	await w.redis.hset(workSetKey(w.project), PARENT, raw);
+	w.end(`${API}#2`); w.end(`${WEB}#3`);
+	await w.run(30);
+	assert.deepEqual([w.merges, w.set(`${API}#2`).word, await w.redis.hget(workSetKey(w.project), PARENT)], [[], "unknown", raw]);
+	// Beside it, a set of other tasks is kept as ever, and this one stays when old ones are cleared away.
+	const store = makeWorkSetStore({ redis: w.redis, now: () => w.at });
+	await store.update(w.project, `${API}#70`, () => ({ parent: null, plan: null, why: null, parts: [{ ref: `${API}#71`, needs: [] }], state: "open", since: 1, readAt: 1, marks: {}, merged: {}, stopped: null }));
+	assert.deepEqual([(await store.ofPart(w.project, `${API}#71`)).id, await w.redis.hget(workSetKey(w.project), PARENT)], [`${API}#70`, raw]);
+	await assert.rejects(store.update(w.project, PARENT, (r) => ({ ...r })), /cannot be read/);
+});
+
+test("a goal's plan that cannot be read holds its parts, and one that went away leaves them together", { skip }, async (t) => {
+	const plan = { id: "0123456789abcdef", state: "open", tasks: [{ n: 1, member: API, needs: [], state: "made", ref: `${API}#2` }, { n: 2, member: WEB, needs: [1], state: "made", ref: `${WEB}#3` }] };
+	const unread = await world(t, { parent: null, plans: [null] });
+	unread.end(`${WEB}#3`);
+	await unread.run(30);
+	assert.deepEqual([unread.merges, unread.set(`${WEB}#3`).word], [[], "unknown"]);
+	const gone = await world(t, { parent: null, plans: [plan] });
+	gone.end(`${WEB}#3`);
+	await gone.run(5);
+	gone.plans = [];
+	await gone.run(60);
+	assert.deepEqual([gone.merges, gone.set(`${WEB}#3`).word], [[], "parts"]);
+	gone.end(`${API}#2`);
+	await gone.run(15);
+	assert.deepEqual(gone.merges, [`${API}#2`, `${WEB}#3`]);
+});
+
+test("a project that spells a member in another case holds its parts all the same", { skip }, async (t) => {
+	const w = await world(t, { members: ["github:Acme/API", "github:Acme/web", OPS] });
+	w.end(`${WEB}#3`);
+	await w.run(15);
+	assert.deepEqual([w.merges, w.set(`${WEB}#3`).word], [[], "parts"]);
+});
+
+test("a closed parent leaves its open parts to a person at once", { skip }, async (t) => {
+	const w = await world(t);
+	w.issues.set(PARENT, "closed");
+	w.end(`${API}#2`);
+	await w.run(1);
+	assert.deepEqual([w.said(`${API}#2`), w.set(`${API}#2`), w.queue], [["left", "parts-not-ready"], { word: "parent-closed" }, []]);
+});
+
+test("a set that stopped half way buys no review for a new run of its parts", { skip }, async (t) => {
+	const w = await world(t, { grants: { [`${WEB}#3`]: { review: { flow: "review" } } } });
+	await makeWorkSetStore({ redis: w.redis, now: () => w.at }).update(w.project, PARENT, () => ({ parent: PARENT, plan: null, why: null, parts: [{ ref: `${API}#2`, needs: [] }, { ref: `${WEB}#3`, needs: [] }], state: "partly", since: 1, readAt: w.at, marks: {}, merged: { [`${API}#2`]: { pr: 50, at: 1, by: "gate" } }, stopped: { ref: `${WEB}#3`, reason: "checks-failed", runId: "x", at: 1 } }));
+	w.end(`${WEB}#3`);
+	await w.run(15);
+	assert.deepEqual([w.said(`${WEB}#3`), w.set(`${WEB}#3`).of, w.reviews], [["left", "set-partly-merged"], `${WEB}#3`, 0]);
 });
 
 test("a run is told the other parts and the branches theirs push to", { skip }, async (t) => {
