@@ -24,22 +24,8 @@ def bullets(*items):
 
 
 # ---------------------------------------------------------------- WorkLogins
-def login(name, plan, cid, host, meters, used, act="", default=False, state=("ok", "done", "Signed in"), credit=""):
-    tone, glyph, word = state
-    return (f'<article class="lgn"><div class="lgn__h"><b>{name}</b>{"<span class=" + chr(34) + "chip" + chr(34) + ">Default</span>" if default else ""}'
-            f'<span class="badge tone-{tone}">{ic(glyph, "ic ic--sm")}{word}</span></div><p class="lgn__p">{plan} · {code(cid)} · kept on {host}</p>'
-            f'<div class="lgn__m">{meters}</div>{f"<p class={chr(34)}lgn__u{chr(34)}><b>Included credit</b> {credit}</p>" if credit else ""}<p class="lgn__u">{used}</p>{acts(act) if act else ""}</article>')
-
-
 def logins_page():
-    grid = "".join([
-        login("Claude, work", "Claude Max", "claude-team", "mini1", meterrow("5 hours", "resets 17:10", 1, "100%", "100%") + meterrow("Week", "resets Mon 00:00", .61, "61%", "100%"),
-              "<b>Used by</b> everything without a login of its own", default=True, state=("attention", "hourglass", "Full until 17:10"), credit="$61.90 left of $100.00"),
-        login("Claude, own", "Claude Ultra", "claude-own", "mini2", meterrow("5 hours", "resets 16:20", .22, "22%", "100%") + meterrow("Week", "resets Thu 00:00", .18, "18%", "100%"),
-              "<b>Used by</b> project docs, and Nightly tests in web", btn("Make it the default"), credit="$139.00 left of $200.00"),
-        login("ChatGPT", "ChatGPT Pro", "chatgpt-main", "mini1", '<p class="lgn__n">Reports no use. A limit shows when it is met.</p>', "<b>Used by</b> everything on ChatGPT", default=True, credit="$500.00 left of $500.00"),
-        login("Google", "Google AI Ultra", "ultra-main", "mini1", '<p class="lgn__n">Reports no use. A limit shows when it is met.</p>', "<b>Used by</b> everything on Google AI Ultra", default=True)])
-    logins = wcard("Subscriptions", f'<div class="lgns">{grid}</div>', id_="p-wlg-logins", sub="4 logins of 3 providers, each with its own limits and credit", end=btn("Add a login", "", "plus"))
+    logins = subs_card("p-wlg-logins")
     step = lambda n, who, name, why_: f'<li><span class="lgw__n">{n}</span><b>{who}</b><span class="lgw__l">{sm("key")}{name}</span><small>{why_}</small></li>'
     who = wcard("Which work uses which login", '<ol class="lgw">' + step(1, "Everything", "Claude, work", "The default of its provider.") + step(2, "Project docs", "Claude, own", "Set on the project, for each of its runs.") +
                 step(3, "Nightly tests, in web", "Claude, own", "Set on the automation. The other automations of web keep the default.") + "</ol>" +
@@ -176,7 +162,7 @@ CSS20 = """
 
 README20 = {
     "WorkLogins": rd("Several logins of one subscription provider: which work uses which one, and what happens when one is full.",
-                     "- **Subscriptions** shows each login under the name a person gave it, with its plan, its own limits, the credit that plan includes (#1606), the machine that keeps it and the work that uses it. One is the default of its provider.\n"
+                     "- **Subscriptions** shows each login under the name a person gave it, with its plan, its own limits, the credit that plan includes (#1606), the machine that keeps it and the work that uses it. One is the default of its provider. It is `p-wce-subs` of WorkConnectionsEdit, which has the rest of its words.\n"
                      "- **Which work uses which login** goes from everything, to a project, to an automation. The last one that is set wins, so two automations of one project can use two logins.\n"
                      "- **In a pool** the model is drawn first, and the login follows from the automation and the model's provider. A full login leaves the draw only for the automations that use it.\n"
                      "- **Choose a login** is a field on a project's Settings and on an automation's Edit tab. Its preview names what changes, and the machine the jobs then go to.\n"

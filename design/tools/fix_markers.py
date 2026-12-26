@@ -40,7 +40,7 @@ STATUS = {
     **{n: (PLANNED, f"#{i}. Its build issue, part of #1352: the one layout the owner decided on 9 Dec. Built from this card, light and dark.") for i, ns in BUILD_1352.items() for n in ns},
     "WorkSettings": (BUILT, "Built by #1362, part of #1352: one Settings page with its nine sections, General, Notifications for failures on each machine (#1326 adds when a person is needed), Integrations (#1323), Connections and Backup. What jobs hold waits for #1311."),
     "WorkSettingsEdit": (BUILT, "Built by #1362, part of #1352: every setting with where its value comes from and its Change, on one machine or on all of them, the whole .env file, pause windows (#1604), scoped limits and Undo."),
-    "WorkConnectionsEdit": (BUILT, "Built by #1362, part of #1352: a forge connected from one form, provider keys, model servers changed in place, an MCP server of your own, packages, the global files, folders on a machine and the import."),
+    "WorkConnectionsEdit": (BUILT, "Built by #1362, part of #1352: a forge connected from one form, provider keys, model servers changed in place, an MCP server of your own, packages, the global files, folders on a machine and the import. Its subscriptions by #1630."),
     "WorkSecurity": (BUILT, "Built by #1362, part of #1352: Secrets with Try on a machine, Access with what agent tokens may do, Updates with Look now, and the audit log. A token is made, renewed and ended on the host."),
     "WorkSignIn": (BUILT, "Built by #1362, part of #1352: the sign-in page and every reason it can give, one-time links, the error pages and remembered browsers."),
     "WorkIntegrations": (BUILT, "Built by #1323 with #1362: a known outside tool in one Confirm, its reading and its writing under two names."),

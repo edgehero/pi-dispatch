@@ -3,7 +3,7 @@ Several logins of one subscription provider: which work uses which one, and what
 **Planned (#1605).** Not built. Today one login of each provider is active, and every job on that provider shares its limits.
 
 **How a person uses it.**
-- **Subscriptions** shows each login under the name a person gave it, with its plan, its own limits, the credit that plan includes (#1606), the machine that keeps it and the work that uses it. One is the default of its provider.
+- **Subscriptions** shows each login under the name a person gave it, with its plan, its own limits, the credit that plan includes (#1606), the machine that keeps it and the work that uses it. One is the default of its provider. It is `p-wce-subs` of WorkConnectionsEdit, which has the rest of its words.
 - **Which work uses which login** goes from everything, to a project, to an automation. The last one that is set wins, so two automations of one project can use two logins.
 - **In a pool** the model is drawn first, and the login follows from the automation and the model's provider. A full login leaves the draw only for the automations that use it.
 - **Choose a login** is a field on a project's Settings and on an automation's Edit tab. Its preview names what changes, and the machine the jobs then go to.
