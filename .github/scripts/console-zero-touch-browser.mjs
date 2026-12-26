@@ -41,7 +41,7 @@ export function zeroTouchMetrics() {
     draft: draft ? { value: draft.textContent, text: drafted.textContent, font: parseFloat(getComputedStyle(draft).fontSize), color: color(getComputedStyle(draft).color), ...box(draft) } : null,
     groups: [...document.querySelectorAll(".wzt-qs>li")].filter(shown).length, openForms: [...document.querySelectorAll("#p-wzt-asks form[data-action]")].filter(shown).length,
     writeControls: [...document.querySelectorAll("form[data-action]")].length, questionsText: document.querySelector("#p-wzt-asks")?.textContent,
-    text: document.body.textContent, actions: [...document.querySelectorAll("form[data-action]")].map((f) => f.dataset.action),
+    text: document.body.textContent, actions: [...document.querySelectorAll("#p-wzt-numbers form[data-action]")].map((f) => f.dataset.action),
   };
 }
 
@@ -131,17 +131,17 @@ export async function checkZeroTouchBrowser({ browser, docs, origin, openPage, c
     await t.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r", unmodifiedText: "\r" });
     await t.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     ensure(await evaluate("(()=>{const d=document.querySelector('#p-wzt-rules details.wf-fold'),style=getComputedStyle(d.querySelector('summary'));return d.open&&d.querySelectorAll('.wzt-cb').length===5&&d.querySelector('.wzt-cb').getBoundingClientRect().height>0&&style.outlineStyle!=='none'&&parseFloat(style.outlineWidth)>=2;})()"), "The causes by project do not open without JavaScript, or keyboard focus is invisible");
-    ensure(await evaluate("document.querySelectorAll('#p-wzt-fixed .wzt-fx>li').length===2&&document.querySelector('#p-wzt-fixed .wzt-ba').getBoundingClientRect().height>0"), "The fixes' before and after are not drawn on a phone");
+    ensure(await evaluate("document.querySelectorAll('#p-wzt-fixed .wzt-fx>li').length===3&&document.querySelector('#p-wzt-fixed .wzt-ba').getBoundingClientRect().height>0"), "The fixes' before and after are not drawn on a phone");
   }, { width: 390, noScript: true });
   await run("instruction-and-paid-group-preview-schemas", populated("operator"), async ({ evaluate }) => {
-    await evaluate(`(()=>{window.__ztPosts=[];const old=window.fetch;window.fetch=(url,init)=>{if(String(url).startsWith('/api/act/')){window.__ztPosts.push({url:String(url),headers:init.headers,body:JSON.parse(init.body)});return Promise.resolve({ok:false,status:409,json:async()=>({error:'The source changed. Reload and preview it again.'})});}return old(url,init);};const f=document.querySelector('form[data-action="zero-touch-instruction"]');f.closest('details').open=true;f.querySelector('[name=sentence]').value='Use the reviewed test command.';f.requestSubmit();})()`);
+    await evaluate(`(()=>{window.__ztPosts=[];const old=window.fetch;window.fetch=(url,init)=>{if(String(url).startsWith('/api/act/')){window.__ztPosts.push({url:String(url),headers:init.headers,body:JSON.parse(init.body)});return Promise.resolve({ok:false,status:409,json:async()=>({error:'The source changed. Reload and preview it again.'})});}return old(url,init);};const f=[...document.querySelectorAll('form[data-action="zero-touch-instruction"]')].find(e=>e.querySelector('textarea[name=sentence]')&&!e.querySelector('[name=draft]'));window.__ztSentence=f.querySelector('[name=sentence]');f.closest('details').open=true;f.querySelector('[name=sentence]').value='Use the reviewed test command.';f.requestSubmit();})()`);
     await evaluate("new Promise(r=>setTimeout(r,30))", true);
     await evaluate("document.querySelector('form[data-action=\"zero-touch-group\"]').requestSubmit()");
     await evaluate("new Promise(r=>setTimeout(r,30))", true);
     const posts = await evaluate("window.__ztPosts");
     ensure(posts.length === 2 && posts[0].url === "/api/act/zero-touch-instruction/preview" && Object.keys(posts[0].body).sort().join() === "groupId,index,runId,sentence" && posts[0].body.index === 2 && posts[0].body.sentence === "Use the reviewed test command.", "Instruction preview dropped source identity, integer trigger index or exact sentence");
     ensure(posts[1].url === "/api/act/zero-touch-group/preview" && Object.keys(posts[1].body).join() === "runId" && posts[1].body.runId === "gh-ungrouped" && posts.every((p) => Object.keys(p.headers).some((key) => key.toLowerCase() === "x-console-as")), "Paid grouping did not use its reference-only, person-bound preview schema");
-    ensure(await evaluate("!location.href.includes('reviewed')&&document.querySelector('[name=sentence]').value==='Use the reviewed test command.'"), "Refused instruction preview lost input or placed it in URL history");
+    ensure(await evaluate("!location.href.includes('reviewed')&&window.__ztSentence.value==='Use the reviewed test command.'"), "Refused instruction preview lost input or placed it in URL history");
   });
   await run("exceptional-grouping-controls", docs.find((d) => d.file === "panels/zero-touch-grouping-errors.operator.html"), async ({ evaluate }) => {
     const states = await evaluate("[...document.querySelectorAll('[data-group-status]')].map(e=>({status:e.dataset.groupStatus,button:!!e.querySelector('form[data-action]'),text:e.textContent}))");
