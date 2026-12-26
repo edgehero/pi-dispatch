@@ -81,6 +81,8 @@ export function triggerOn(t) {
       return `watch ${cell(t.id)} from ${cell(t.source)}`;
     case "cron":
       return [`cron ${cell(t.id)}`, t.pattern].filter(Boolean).join(" ");
+    case "after_merge":
+      return `after a merge ${cell(t.id)}`;
     case "label":
       return [
         "label",

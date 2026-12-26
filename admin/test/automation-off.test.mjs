@@ -273,7 +273,8 @@ test("the trigger check says one is off, and that a reply to a run that waits st
 
 test("the switch has words of its own for every kind of automation the file may hold", () => {
   const watch = { on: { type: "watch", id: "disk", source: "prod", fingerprint: ["service"], minCount: 1, window: "1s", cooldown: "1m", maxPerDay: 1 }, run: { kind: "local", folder: "/srv/ops", flow: "triage", task: "Look", maxCostUsd: "0.40" } };
-  const kinds = { cron: cron(), label: label(), watch, comment: { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }, pull_request: { on: { type: "pull_request", action: ["opened"] }, run: { kind: "github", flow: "review" } }, issue: { on: { type: "issue", action: ["closed"] }, run: { kind: "github", flow: "after" } } };
+  const afterMerge = { on: { type: "after_merge", id: "e2e", paths: ["**"] }, run: { kind: "github", repository: "acme/web", main: { proof: "checks" } } };
+  const kinds = { after_merge: afterMerge, cron: cron(), label: label(), watch, comment: { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }, pull_request: { on: { type: "pull_request", action: ["opened"] }, run: { kind: "github", flow: "review" } }, issue: { on: { type: "issue", action: ["closed"] }, run: { kind: "github", flow: "after" } } };
   assert.deepEqual(Object.keys(kinds).sort(), [...ON_TYPES].sort());
   for (const off of [true, false]) {
     const first = Object.values(kinds).map((entry) => planTriggerSwitch({ index: 0, off, paths: { triggersPath: fileOf([off ? entry : { ...entry, off: true }]) }, surface: "console" }).plan.summary[0]);

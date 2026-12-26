@@ -9,6 +9,7 @@
  * read does not hold says so, never "not set" (`agentReadProjection`). Who and what it trusts: the checks on every delivery
  * before anything is spent, its session and its number.
  */
+import { OWN_START_TYPES } from "@edgehero/pi-dispatch/triggers";
 import { FORGE_JOB_RETENTION_DAYS } from "@edgehero/pi-dispatch/retention";
 import { CARD_FIELDS } from "../../trigger-edit-core.mjs";
 import { triggerWhoMayFire } from "../../trigger-policy.mjs";
@@ -96,9 +97,9 @@ function quoted(view, which) {
 }
 
 /** The fields the form's parts change, in the card's order; a schedule and a command take no status comment and no recovery. */
-const partsOf = (t) => [...CARD_FIELDS, ...EDIT_FIELDS.filter((k) => (t.type !== "cron" && t.runKind !== "local") || !["statusComment", "recover"].includes(k))];
+const partsOf = (t) => [...CARD_FIELDS, ...EDIT_FIELDS.filter((k) => (!OWN_START_TYPES.includes(t.type) && t.runKind !== "local") || !["statusComment", "recover"].includes(k))];
 /** What only a person sets: its name and its switch, then every hand field this automation has a place for. */
-const personOf = (t) => ["name", "off", ...HAND_FIELDS.filter((k) => (k !== "secretFiles" || t.secretFiles > 0) && (k !== "worker" || t.worker) && (k !== "task" || t.type === "cron" || Boolean(t.task)) && (k !== "folder" || t.type === "cron" || t.runKind === "local"))];
+const personOf = (t) => ["name", "off", ...HAND_FIELDS.filter((k) => (k !== "secretFiles" || t.secretFiles > 0) && (k !== "worker" || t.worker) && (k !== "task" || OWN_START_TYPES.includes(t.type) || Boolean(t.task)) && (k !== "folder" || t.type === "cron" || t.runKind === "local"))];
 
 /** `p-wae-settings`: Every field, folded, as the WorkAutomationEdit card draws it at the Edit tab's foot. */
 export function automationSettings(view) {
@@ -136,10 +137,20 @@ export function automationTrust(view) {
   if (t === null) return null;
   const W = AUTOMATION_FIELDS_WORDS;
   const row = Number.isSafeInteger(view?.query?.index) ? view.query.index + 1 : null;
-  const who = view.role === "agent" && t.type !== "cron" ? null : triggerWhoMayFire(t);
+  const who = view.role === "agent" && !OWN_START_TYPES.includes(t.type) ? null : triggerWhoMayFire(t);
   const cron = t.type === "cron";
+  const main = t.type === "after_merge";
   const local = t.runKind === "local";
-  const checks = cron
+  const checks = main
+    ? [
+        check("git", "After a merge", "the worker looks at the default branch itself, once a minute, with no event from outside"),
+        check("file", "Of the files it names", "a merge of other files asks for nothing"),
+        ...(t.main?.proof === "checks" ? [check("done", "On the repository's own checks", "nothing runs, and it reads what the forge says of the newest commit")] : [
+          check("key", "With a token that only reads", "it opens nothing and pushes nothing, and no grant merges for it"),
+          check("chain", "Within the caps", "the rows of What applies, money last"),
+        ]),
+      ]
+    : cron
     ? [
         check("clock", "On its schedule", "the deployment's own clock starts it, with no event from outside"),
         check("clock", "In its hours", "a quiet window holds it, and drops nothing"),

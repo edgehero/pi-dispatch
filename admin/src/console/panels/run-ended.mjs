@@ -19,6 +19,7 @@ import { recordedProgress } from "@edgehero/pi-dispatch/run-history";
 import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { cronRunOf } from "@edgehero/pi-dispatch/bullmq-internals";
+import { mainRunOf } from "@edgehero/pi-dispatch/trigger-identity";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
@@ -798,6 +799,8 @@ export function starterText(r, view) {
     if (cron.kind === "roadmap-due") return html`its roadmap, which was due, from the schedule ${code(cron.id)}`;
     return html`the schedule ${code(cron.id)}${at === null ? null : html`, for ${clockHtml(at, view.now)}`}`;
   }
+  const main = mainRunOf(r.jobId);
+  if (main !== null) return html`a merge into the default branch, for the test ${code(main.id)}`;
   const folderRun = FOLDER_TASK_ID.exec(r.jobId ?? "")?.[1];
   if (folderRun !== undefined) return folderRun === "1" ? "a person, who made the task here" : "a person, who had the task run again";
   if (CONSOLE_ID.test(r.jobId ?? "")) return under("the console, to run it again or to answer it");

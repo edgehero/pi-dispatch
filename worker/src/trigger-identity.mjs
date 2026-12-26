@@ -103,6 +103,12 @@ export function recordEventType(record) {
 	return sep !== "#" && at > 0 && /^[0-9]+$/.test(record.target.slice(at + sep.length)) ? "pull_request" : type;
 }
 
+/** The After a merge automation (issue #1581) whose test of main has this job id (`main-<id>-<sha7>-<time in base 36>`), `{ id, sha }`, or null for any other job. */
+export function mainRunOf(jobId) {
+	const m = /^main-([A-Za-z0-9](?:[A-Za-z0-9_-]{0,62}[A-Za-z0-9])?)-([0-9a-f]{7})-[0-9a-z]+$/.exec(typeof jobId === "string" ? jobId : "");
+	return m === null ? null : { id: m[1], sha: m[2] };
+}
+
 /** `entryTypeMatches` for a run record and a trigger's `type`: every join of a run to its trigger asks it (issue #1144). */
 export function recordTypeMatches(record, type) {
 	return type === record?.triggerType || type === recordEventType(record);

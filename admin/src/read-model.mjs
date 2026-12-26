@@ -91,7 +91,7 @@ import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, 
 // The projects parser, for the same anti-drift reason: a `project:<id>` row is written only when the id is a project the
 // worker would load (issue #499 part B).
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
-import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedGoal, storedEgress, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, mergeShadowFreed, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedGoal, storedEgress, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
@@ -101,7 +101,7 @@ import { readRunRefusals } from "@edgehero/pi-dispatch/egress-refusals";
 import { automationName, automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { readPollerStatus } from "@edgehero/pi-dispatch/poller-status";
 import { readReceiverStatus } from "@edgehero/pi-dispatch/receiver-status";
-import { lockNames, repositoryLockDisplay, asWritten, parseTriggers, parseTriggersDocument, sourceForgeOf, LOCAL_EVENT_DEBOUNCE_DEFAULT, TRIGGERS_FILE_VERSION, triggersFileNewer, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
+import { OWN_START_TYPES, lockNames, repositoryLockDisplay, asWritten, parseTriggers, parseTriggersDocument, sourceForgeOf, LOCAL_EVENT_DEBOUNCE_DEFAULT, TRIGGERS_FILE_VERSION, triggersFileNewer, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
 // The allocation envelope, the plan module and the applied split (issue #504 part C), the worker's own: the admin judges an
 // envelope with the parser the worker boots with, and applies or reverts a plan through the worker's `applyPlan` and
 // `revert`, so the ladder, the step and the compare-and-set are one implementation.
@@ -183,7 +183,7 @@ import { FORGES, RUN_KINDS, isForgeKind, parseSemanticItem, semanticItemOfId } f
 import { hasControls, scrubControls } from "./panel.mjs";
 import { RUN_MODEL_RE, RUN_PROVIDER_RE, parseRunFilter, runMatches, runVenueOf, triggerFilterValueOf, triggerValueOf } from "./run-filter.mjs";
 import { recordMatchesTrigger } from "./trigger-match.mjs";
-import { cronJobId, forgeTriggerMismatch, isCronTriggerOf, isForgeTriggerOf, recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
+import { cronJobId, forgeTriggerMismatch, isCronTriggerOf, isForgeTriggerOf, mainRunOf, recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 // The two pure text scanners live in graph-model.mjs (the pure side of the graph feature); this module
 // supplies them bytes, never the other way around -- the dependency points read-model -> graph-model.
 import { parseSkillMeta, findSiblingMentions, findLoopHints, triggerMatchLabel } from "./graph-model.mjs";
@@ -1979,6 +1979,7 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   const broken = envelope ? envelopeRefusal({ envelopeFile: envelope.file, projectsPath, scopedLimitsPath, maxCostMicros: envelope.maxCostMicros, next: { projects: written }, fs, onRefusal: (facts) => { envelopeBlocker = facts; } }) : null;
   if (broken) return { invalid: broken, ...(envelopeBlocker ? { blocker: envelopeBlocker } : {}) };
   const optOutEnds = followUpsBackOn(current, written);
+  const shadowFreed = mergeShadowFreed(current, written);
   const dangling = danglingProjectRows(limits, written);
   const blocking = dangling.filter((d) => removed.includes(d.id));
   if (blocking.length > 0) {
@@ -1987,9 +1988,9 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   }
   if (dangling.length > 0) {
     const ids = [...new Set(dangling.map((d) => d.id))].join(", ");
-    return { text: finalText, projects: written, inputs, optOutEnds, pending: `${dangling.map((d) => `project:${d.id}`).join(", ")} in ${scopedLimitsPath} names a project that is not in this file; the worker applies this once its live scoped limits no longer name ${ids}; if they do, it keeps its last good projects. Run pi-dispatch doctor` };
+    return { text: finalText, projects: written, inputs, optOutEnds, shadowFreed, pending: `${dangling.map((d) => `project:${d.id}`).join(", ")} in ${scopedLimitsPath} names a project that is not in this file; the worker applies this once its live scoped limits no longer name ${ids}; if they do, it keeps its last good projects. Run pi-dispatch doctor` };
   }
-  return { text: finalText, projects: written, inputs, optOutEnds };
+  return { text: finalText, projects: written, inputs, optOutEnds, shadowFreed };
 }
 
 /**
@@ -4285,7 +4286,7 @@ export function readTriggerEditor({ paths, env = {}, folder = null, deploymentDi
   // an unread file cannot say whether the deployment has a GitHub rule.
   let githubRestart = false;
   if (githubTransports.includes("webhook") && Array.isArray(triggersRead.triggers)) {
-    const githubRules = configured.some((t) => t.forge === "github" && t.type !== "cron" && t.type !== "watch" && !t.disarmed);
+    const githubRules = configured.some((t) => t.forge === "github" && !OWN_START_TYPES.includes(t.type) && t.type !== "watch" && !t.disarmed);
     try { githubRestart = !githubServedByServe(hints, githubRules); } catch { /* A refused GITHUB_INGEST offers no GitHub at all. */ }
   }
   const folders = [...new Set([folder, ...configured.filter((t) => t.type === "cron" || t.runKind === "local").map((t) => t.folder)].filter((f) => typeof f === "string" && f !== ""))];
@@ -4360,7 +4361,7 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
   } catch { return { rows: [], incomplete: true }; }
   // A schedule's jobs carry its id and no matched index (`localRunData` beside `trigger: { id }` in the worker's
   // schedules), which is how the pool check finds their entry; the skew check answers `ok` for every one of them.
-  const cronId = entries[index]?.on?.type === "cron" && typeof entries[index].on.id === "string" ? entries[index].on.id : null;
+  const cronId = OWN_START_TYPES.includes(entries[index]?.on?.type) && typeof entries[index].on.id === "string" ? entries[index].on.id : null;
   const judge = makePickupFileGates({ triggersPath, fs, allowedModels, parseTriggers, questionStore, approvalStore });
   // One end for the whole read, a job's lookup and its judging alike (a question job's are Valkey reads), so the read ends
   // inside the caller's time and says for itself that it was incomplete.
@@ -4526,7 +4527,8 @@ export async function readLocalEventStatuses(redis, triggers, { timeoutMs = 2500
 export function triggerDetailOf(snapshot, index, { now = snapshot?.readAt, subscriptions = [], pricing } = {}) {
   const trigger = snapshot?.triggers?.triggers?.find((t) => t.index === index);
   if (!trigger) return null;
-  const value = trigger.type === "cron" ? trigger.id : String(index);
+  const own = OWN_START_TYPES.includes(trigger.type);
+  const value = own ? trigger.id : String(index);
   // The wide window (issue #988), which the snapshot now carries: its newest 50 runs stand in only where the window's
   // fold failed, which `parkedUnreachable` says. One rule says which records are this trigger's (`recordMatchesTrigger`),
   // as on `/automation/triggers` and a project's page; a newer release's record is left out, as there.
@@ -4556,7 +4558,7 @@ export function triggerDetailOf(snapshot, index, { now = snapshot?.readAt, subsc
     // are not known, where the page said no runs were found. A window that ended inside the day was read whole: a
     // floor, and not this.
     historyUnread: mirrorDidNotAnswer(snapshot.runMirror),
-    lastRuns: runs.slice(0, 5), history: runs, queued: trigger.runKind === "local" ? null : trigger.type === "cron" ? queued : snapshot.triggerSkew?.[index]?.queued ?? queued,
+    lastRuns: runs.slice(0, 5), history: runs, queued: trigger.runKind === "local" ? null : own ? queued : snapshot.triggerSkew?.[index]?.queued ?? queued,
     queuedIncomplete,
     skewed: snapshot.triggerSkew?.[index]?.rows ?? null,
     skewIncomplete: snapshot.triggerSkew?.[index]?.incomplete ?? true,
@@ -4913,6 +4915,16 @@ function displayByKind(entry) {
         // Issue #1254: the project whose roadmap this schedule keeps, as its id; absent on every other record.
         ...(typeof run.roadmap?.project === "string" && { roadmap: run.roadmap.project }),
       };
+    case "after_merge":
+      // Issue #1581: which files' change asks for a test of the default branch, what proves that it works, and what follows where it does not.
+      // With the repository's own checks as the proof nothing runs, so nothing of a run is there to say.
+      return {
+        type: "after_merge",
+        id: typeof on.id === "string" ? on.id : null,
+        paths: Array.isArray(on.paths) ? on.paths.filter((p) => typeof p === "string") : [],
+        main: { proof: run.main?.proof === "checks" ? "checks" : "skill", hold: run.main?.hold !== false, fix: typeof run.main?.fix === "string" ? run.main.fix : null, status: run.main?.status === true },
+        forge, flow, command, model: typeof run.model === "string" ? run.model : null, ...modelRef, packages, image, backend, excludeTools, skillsDir, instructions, resume, secrets, secretsProfile,
+      };
     case "label":
       // Issue #1363: the project whose roadmap's drive starts its runs (`run.roadmapDrive`), as its id; absent on every other record,
       // so a label trigger with none keeps exactly its keys.
@@ -5256,6 +5268,7 @@ export function attributeRunsToTriggers({ records, triggers } = {}) {
   records = readableRecords(records).records; // issue #761: its trigger fields are past the stable core
   // `manual:<id>:<millis>` too: a hand-fired run of the trigger (issue #505) is its run, so its cost is the trigger's.
   const crons = triggers.filter((t) => t?.type === "cron" && typeof t.id === "string" && t.id !== "" && Number.isInteger(t.index));
+  const mains = triggers.filter((t) => t?.type === "after_merge" && typeof t.id === "string" && Number.isInteger(t.index));
   const byIndex = new Map(triggers.filter((t) => Number.isInteger(t?.index)).map((t) => [t.index, t]));
   for (const record of records) {
     const jobId = typeof record?.jobId === "string" && record.jobId !== "" ? record.jobId : null;
@@ -5273,6 +5286,12 @@ export function attributeRunsToTriggers({ records, triggers } = {}) {
       continue;
     }
     if (!isForgeKind(record?.kind)) continue;
+    const test = mainRunOf(jobId);
+    if (test !== null) {
+      const main = mains.find((t) => t.id === test.id && t.forge === record.kind);
+      byJobId[jobId] = main ? { key: `trigger:${main.index}`, index: main.index, type: "after_merge", label: triggerMatchLabel(main) } : { key: "unattributed", index: null, type: null, label: null };
+      continue;
+    }
     const idx = record?.triggerIndex;
     // A forge record with no persisted index (pre-#54) or a disagreeing index+type pair is
     // UNATTRIBUTED, never silent: it was forge-triggered, so letting the fold default it to
@@ -9455,6 +9474,8 @@ function retryOff(job, entries, projects) {
     const entry = entries?.find((e) => e?.on?.type === "cron" && e.on.id === cron.id);
     return entry?.off === true && (!data || isCronTriggerOf(entry, data)) ? { retryAside: "off" } : null;
   }
+  const main = mainRunOf(job?.id);
+  if (main !== null) return entries?.find((e) => e?.on?.type === "after_merge" && e.on.id === main.id)?.off === true ? { retryAside: "off" } : null;
   if (!isForgeKind(data?.kind)) return null;
   const followUp = activeFollowUpOf(data.followUp) !== null;
   if (followUp && followUpsOptedOut(data, projects)) return { retryAside: "follow-up-off" };
@@ -10127,7 +10148,8 @@ export function waitingSizeOf(row, { entries, projects, limits = [], env = {} })
   const list = Array.isArray(entries) ? entries : [];
   const cron = triggerRunOf(row.jobId);
   const at = Number.isSafeInteger(row.trigger) && list[row.trigger]?.run?.kind === row.kind && list[row.trigger]?.on?.type !== "watch" ? list[row.trigger] : undefined;
-  const entry = cron ? list.find((e) => e?.on?.type === "cron" && e.on.id === cron.id) : at;
+  const main = cron ? null : mainRunOf(row.jobId);
+  const entry = cron ? list.find((e) => e?.on?.type === "cron" && e.on.id === cron.id) : main ? list.find((e) => e?.on?.type === "after_merge" && e.on.id === main.id) : at;
   const size = resolveJobSize({ project: row.project, limits, env, trigger: entry === undefined ? null : triggerSizeShown(entry.run) });
   const mayBeAnother = !cron && entry === undefined && sizedTriggers(list, Array.isArray(projects) ? projects : []).some((t) => t.entry.run?.kind === row.kind && (row.project === null || t.projects.length === 0 || t.projects.includes(row.project)));
   return mayBeAnother ? { size, sizeUnsure: true } : { size };
@@ -11890,7 +11912,7 @@ export function secretProfilesView({ triggers = null, settings = null, env = {},
       triggersMore: Math.max(0, users.length - PROFILE_USES_MAX),
       projects: projectIds.slice(0, PROFILE_USES_MAX),
       projectsMore: Math.max(0, projectIds.length - PROFILE_USES_MAX),
-      anyRepo: users.some((t) => t.type !== "cron"),
+      anyRepo: users.some((t) => !OWN_START_TYPES.includes(t.type)),
       last: hit ? { jobId: typeof hit.jobId === "string" ? hit.jobId : null, at: Number.isFinite(runAt(hit)) ? new Date(runAt(hit)).toISOString() : null, outcome: reason !== null && SECRET_RESOLVE_REASONS.includes(reason) ? "refused" : ran ? "resolved" : "not-reached", reason, bundled: BUNDLE_SHARED_REASONS.includes(reason) && (Object.hasOwn(hit, "bundle") || (typeof hit.project === "string" && bundledProjects.has(hit.project))) } : null,
       hosts: hostRows.filter((h) => Array.isArray(h?.caps) && h.caps.includes(token) && typeof h.name === "string").map((h) => h.name).sort(),
       hostsUnknown: hostRows.filter((h) => h?.capsSeen === false || !Array.isArray(h?.caps)).length,
@@ -12049,12 +12071,12 @@ export function secretBundlesView({ triggers, settings = null, env = {}, project
     if (!Number.isInteger(t?.index)) continue;
     // Issue #834: a cron run on a repository lands in the project its repository is in, as the worker finds it.
     const project = projectList === null ? null
-      : t.type === "cron" && t.forge && typeof t.repository === "string" ? projectOf({ kind: t.forge, repo: t.repository }, projectList)
+      : OWN_START_TYPES.includes(t.type) && t.forge && typeof t.repository === "string" ? projectOf({ kind: t.forge, repo: t.repository }, projectList)
       : (t.type === "cron" || t.runKind === "local") && typeof t.folder === "string" ? projectOf({ kind: "local", folder: t.folder }, projectList) : null;
     const id = project !== null ? (byProject.get(project) ?? null) : null;
     // An opt-out is said only where it decides something (review L5): a cron trigger in a bundled project, or a webhook
     // trigger, whose jobs may land in any bundled project; a cron trigger outside every bundled project opts out of nothing.
-    byIndex[t.index] = { id, optedOut: t.secretBundle === false && ((t.type !== "cron" && t.runKind !== "local") || id !== null), cron: t.type === "cron" || t.runKind === "local" };
+    byIndex[t.index] = { id, optedOut: t.secretBundle === false && ((!OWN_START_TYPES.includes(t.type) && t.runKind !== "local") || id !== null), cron: OWN_START_TYPES.includes(t.type) || t.runKind === "local" };
   }
   const recorded = (Array.isArray(runs) ? runs : [])
     .map((r) => ({ r, b: r && typeof r === "object" ? recordedBundle(r.bundle) : null }))
@@ -12071,7 +12093,7 @@ export function secretBundlesView({ triggers, settings = null, env = {}, project
     const outside = inOverlay && ["outside", "empty"].includes(rootsStatus);
     const declared = fromEnv.malformed ? "env-malformed" : ambiguous ? "ambiguous" : inEnv ? "env" : outside ? "overlay-outside-roots" : inOverlay ? "overlay" : envSeen ? "missing" : "unseen";
     const format = declared === "env" ? fromEnv.profiles[b.profile].format : inOverlay && (declared === "overlay" || declared === "overlay-outside-roots") ? fromOverlay[b.profile].format : null;
-    const optedOut = entries.filter((t) => t?.secretBundle === false && Number.isInteger(t.index) && (t.type !== "cron" || byIndex[t.index]?.id === b.id));
+    const optedOut = entries.filter((t) => t?.secretBundle === false && Number.isInteger(t.index) && (!OWN_START_TYPES.includes(t.type) || byIndex[t.index]?.id === b.id));
     const hit = recorded.find((x) => x.b.id === b.id);
     return {
       ...b,

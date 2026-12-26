@@ -522,7 +522,7 @@ export async function readSetupExposure(ctx) {
     if (jobs.length < counted || jobs.some(row => typeof row.jobId !== "string" || typeof row.queue !== "string")) return { complete: false, at };
     const text = ctx.fs.readFileSync(ctx.a.paths.triggersPath, "utf8");
     const document = parseTriggersDocument(text, ctx.a.paths.triggersPath);
-    const cron = document.triggers.filter(row => row.on.type === "cron" && row.disarmed !== true);
+    const cron = document.triggers.filter(row => (row.on.type === "cron" || (row.on.type === "after_merge" && row.run.main.proof === "skill")) && row.disarmed !== true);
     if (cron.length > 100) return { complete: false, at };
     const reserves = await retryReserves(ctx, jobs);
     if ([...reserves.values()].some(r => !r || r.unknown || r.invalid)) return { complete: false, at };

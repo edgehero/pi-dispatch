@@ -1,4 +1,5 @@
 /** Read-only, value-free provider credential inventory. No provider SDK or host login is loaded. */
+import { OWN_START_TYPES } from "@edgehero/pi-dispatch/triggers";
 import * as nodeFs from "node:fs";
 import { resolve, dirname } from "node:path";
 import { deploymentServiceEnv } from "@edgehero/pi-dispatch/service-env";
@@ -218,7 +219,7 @@ export function declaredKeyTriggers(triggers, { defaultProvider = null, defaultM
       // Providers sharing a slot (OPENCODE_API_KEY serves two) name a trigger once, as its main model's where either is.
       const held = slots.get(key).find(t => t.index === run.sourceIndex);
       if (held) { if (via === null) delete held.via; continue; }
-      slots.get(key).push({ index: run.sourceIndex, cron: trigger.on?.type === "cron" && cronId(trigger.on.id) ? trigger.on.id : null, ...(via ? { via } : {}) });
+      slots.get(key).push({ index: run.sourceIndex, cron: OWN_START_TYPES.includes(trigger.on?.type) && cronId(trigger.on.id) ? trigger.on.id : null, ...(via ? { via } : {}) });
     }
   }
   for (const rows of slots.values()) rows.sort((a, b) => a.index - b.index);

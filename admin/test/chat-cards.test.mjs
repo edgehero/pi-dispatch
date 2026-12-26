@@ -38,7 +38,7 @@ test("issue #1364: the nine writes the operator extension had are the chat's too
   for (const name of CHAT_ALWAYS_ASKS) assert.ok(writeTools.includes(name), name);
   // Where a mark would let an agent make it alone, the list is what keeps it a proposal.
   assert.deepEqual(CHAT_ALWAYS_ASKS.filter((name) => reached(name).some((a) => ACTION_AGENT_POLICIES[a].mode === "unattended")).sort(), ["dispatch_priorities_set", "dispatch_remove_failed", "dispatch_run", "dispatch_wait_cancel"]);
-  assert.equal(CHAT_TOOLS.length, 77);
+  assert.equal(CHAT_TOOLS.length, 78);
 });
 
 /** A body with a value for every field an action takes, so that a card that reads one shows it. */

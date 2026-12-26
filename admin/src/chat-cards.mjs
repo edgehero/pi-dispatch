@@ -63,6 +63,7 @@ const automationCalled = (t, index) => (typeof t?.name === "string" && t.name !=
 function startsWhen(on) {
   if (!isObject(on)) return "as its entry says";
   if (on.type === "cron") return `its schedule ${clip(on.pattern ?? "", 100)}`;
+  if (on.type === "after_merge") return `a merge into the default branch that changes ${listed(on.paths ?? [])}`;
   const parts = [on.phrase ? `the comment ${clip(on.phrase, 100)}` : null, on.any?.length ? `the label ${listed(on.any)}` : null, on.action ? listed(on.action) : null].filter(Boolean);
   return `${{ label: "a label", comment: "a comment", pull_request: "a pull request", issue: "an issue" }[on.type] ?? clip(on.type ?? "its event", 40)}${parts.length ? `: ${parts.join(", ")}` : ""}`;
 }
@@ -153,6 +154,7 @@ const CARDS = {
   "queue-pause": (b) => ({ title: `Pause the queue ${clip(b.queue, 100)}`, rows: [["Stops", "no new run of it starts"], ["Goes on", "the runs that work now"], ["Until", "a person resumes it"]] }),
   "fleet-resume": () => ({ title: "Resume everything", rows: [["Starts", "the jobs in line, and every always-on automation"], ["Spends", "each run holds its own limit again"]] }),
   "queue-resume": (b) => ({ title: `Resume the queue ${clip(b.queue, 100)}`, rows: [["Starts", "the jobs in its line"], ["Spends", "each run holds its own limit again"]] }),
+  "merge-grant-shadow": (b, out, action) => ({ title: "Put merging back to shadow", rows: [["Automation", automationCalled(null, b.index)], ["For", b.class === undefined ? "every class it merges" : `its ${clip(b.class, 40)} class alone`], ["Then", "pi writes down what it would merge there, and merges none of it"], ["Until", "a person turns merging on again"], writes("the triggers file", action)] }),
   "merge-gate-stop": (_b, _out, action) => ({ title: "Stop all merging", danger: true, rows: [["Stops", "pi merges nothing, on every machine"], ["Keeps", "what is merged, and each automation's permission"], ["Until", "a person resumes it"], writes("the merge stop", action)] }),
   "pause-window-add": (b, _out, action) => ({ title: "New quiet hours", rows: [...setRows(PAUSE_FIELDS, b), ["Drops", "nothing: runs wait and start afterwards"], writes("the quiet hours", action)] }),
   "pause-window-edit": (b, out, action) => {

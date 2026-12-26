@@ -178,6 +178,13 @@ function labelsHtml(t) {
   return html`${any !== null ? html`labelled ${list(any, "or")}` : all !== null ? html`labelled ${list(all, "and")}` : "labelled"}${any !== null && all !== null ? html`, and with ${list(all, "and")}` : null}${none !== null ? html`, and not ${list(none, "or")}` : null}`;
 }
 
+/** The files whose change asks for a test: every one, or two by name and how many more. */
+function pathsHtml(paths) {
+  const list = Array.isArray(paths) ? paths : [];
+  if (list.length === 0 || list.includes("**")) return "any file";
+  return list.length <= 2 ? either(list.map(code)) : html`${code(list[0])}, ${code(list[1])} or ${list.length - 2} more`;
+}
+
 /** What starts a rule, as the first half of its sentence. */
 export function startsHtml(t, zone) {
   if (t.type === "cron") {
@@ -188,6 +195,8 @@ export function startsHtml(t, zone) {
   }
   // Issue #1359 row 6: a watch rule starts on a finding its source delivers; it fell to a pull request's words before.
   if (t.type === "watch") return html`When <b>${t.id ?? "its rule"}</b> admits a finding from ${t.source ?? "its source"}`;
+  // Issue #1581: at most two of its paths, since the page of the automation names them all.
+  if (t.type === "after_merge") return html`After a merge into the default branch of ${t.repository ?? "its repository"} that changes ${pathsHtml(t.paths)}`;
   if (t.type === "comment") return html`When someone writes <b>${t.phrase ?? "its phrase"}</b> in a comment`;
   if (t.type === "label") return html`When an issue is ${labelsHtml(t) ?? "labelled"}`;
   const item = t.forge === "gitlab" ? "merge request" : "pull request";
@@ -205,6 +214,7 @@ export function doesHtml(t) {
   if (t.type === "watch" && t.mode === "issue") return html`pi keeps an issue${typeof t.issue?.repo === "string" ? html` in ${t.issue.repo}` : null}`;
   // An agent token's copy says that a rule runs a command (`hasCommand`) and never which: a command, never the deployment's flow.
   const what = typeof t.command === "string" ? html`runs the command ${code(t.command)}` : t.hasCommand === true ? "runs a command" : html`runs <b>${t.flow ?? "the deployment's flow"}</b>`;
+  if (t.type === "after_merge") return t.main?.proof === "checks" ? "pi-dispatch reads the checks on it" : html`pi ${what} to test it`;
   if (t.type === "cron" && typeof t.repository === "string") return html`pi ${what} on ${t.repository}`;
   if (t.type === "cron" || t.runKind === "local") return html`pi ${what}${typeof t.folder === "string" ? html` in the folder ${shownPath(t.folder)}` : null}`;
   return html`pi ${what}`;
