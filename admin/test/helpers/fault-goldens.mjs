@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { faultRows } from "../../src/faults-view.mjs";
 import { doctorRow, fleetSnapshot, machineRow } from "./fleet-goldens.mjs";
-import { NOW } from "./overview-snapshot.mjs";
+import { NOW, snapshot as homeSnapshot } from "./overview-snapshot.mjs";
 
 const MIN = 60_000, HOUR = 60 * MIN;
 export const FAULT_ID = "0123456789abcdef";
@@ -62,6 +62,10 @@ const LONG_IMAGE = `mini1|registry.example.com/${"a-long-team-name/".repeat(4)}t
 const TWO = "fedcba9876543210";
 const KEY = faultOf({ id: TWO, group: "provider", cause: "provider", shared: { provider: "openrouter", payer: "mini1|openrouter" }, said: { text: "401: this key was revoked", at: at(6, 0) }, runs: [run("gh-9", "github:acme/docs#9", at(5, 10), { reason: "provider-auth" }), run("gh-10", "github:acme/docs#10", at(5, 30)), run("gh-11", "github:acme/docs#11", at(6, 0))], since: at(5, 10), openedAt: at(6, 0), goodAt: null, tries: [], doctor: null });
 
+/** What Home reads of the day besides, which Fleet's snapshot does not hold. */
+const { spendByHour, softHoldToday, failures24h, refusals24h, failures24hFloor, runsDay } = homeSnapshot();
+const DAY = { spendByHour, softHoldToday, failures24h, refusals24h, failures24hFloor, runsDay };
+
 export const FAULT_DRAW = Object.freeze({
   "fault-night.operator": () => drawFault(),
   "fault-night.viewer": () => drawFault({ role: "viewer" }),
@@ -83,8 +87,8 @@ export const FAULT_DRAW = Object.freeze({
   // Two at once are two requests, on Needs you as on Home.
   "parked-faults.operator": () => drawFault({ page: "parked", q: {}, snapshot: faultSnapshot({ faults: [faultOf(), KEY] }) }),
   "parked-faults.viewer": () => drawFault({ page: "parked", q: {}, role: "viewer", snapshot: faultSnapshot({ faults: [faultOf(), KEY] }) }),
-  "overview-fault.operator": () => drawFault({ page: "overview", q: {} }),
-  "overview-fault-over.viewer": () => drawFault({ page: "overview", q: {}, role: "viewer", snapshot: faultSnapshot({ faults: [faultOf({ closedAt: NOW - 12 * MIN, closedBy: { why: "run", run: "gh-544-7" } })], waiting: [] }) }),
+  "overview-fault.operator": () => drawFault({ page: "overview", q: {}, snapshot: faultSnapshot(DAY) }),
+  "overview-fault-over.viewer": () => drawFault({ page: "overview", q: {}, role: "viewer", snapshot: faultSnapshot({ faults: [faultOf({ closedAt: NOW - 12 * MIN, closedBy: { why: "run", run: "gh-544-7" } })], waiting: [], ...DAY }) }),
   "fault-gone.operator": () => drawFault({ snapshot: faultSnapshot({ faults: [faultOf({ closedAt: NOW - 12 * MIN, closedBy: { why: "gone", by: null } })], waiting: [] }) }),
   "jobs-fault.operator": () => drawFault({ page: "jobs", q: {} }),
 });

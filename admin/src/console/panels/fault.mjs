@@ -38,7 +38,7 @@ export function faultTitle(view) {
 /** Under the title, for its page's head. */
 export function faultLead(view) {
   const fault = faultShown(view);
-  if (fault === null) return faultsUnread(view.data?.snapshot) ? UNREAD : view.query?.id ? GONE : NONE;
+  if (fault === null) return view.data?.readFailed === true || faultsUnread(view.data?.snapshot) ? UNREAD : view.query?.id ? GONE : NONE;
   const { count } = waitsOf(view, fault);
   return fault.closedAt !== null ? "Its tasks go on, and nothing is left to do" : `${tasks(count)}, and nothing more is spent`;
 }
@@ -125,7 +125,7 @@ export function faultAsk(view) {
     title: "One fault, one request", sub: over ? "it is over" : "on Needs you",
     body: html`<div class="ny__top">${over ? null : itemMark({ kind: "fault" }, { viewer: !you })}<span class="ny__ref">${faultPlace(fault, { viewer: !you })}</span><span class="ny__kind">Do</span>${over ? null : html`<span class="ny__prio" title="Priority: blocking">${ui.icon("flag", { size: "sm" })}Blocking</span>`}<span class="ny__when">since ${clockHtml(fault.since, view.now)}</span></div>
 <h3 class="wq-q">Every job ${jobsWords(view, fault)} ${over ? "stopped" : "stops"} for the same fault</h3>
-${finding === null ? null : ui.banner({ status: "attention", sm: true, title: `The doctor found it: ${finding.label}`, body: html`${linkHost(finding.host)}, ${clockHtml(finding.at, view.now)}`, actions: canAct(view) ? fixOf(view, finding) : null })}${quote}
+${finding === null ? null : ui.banner({ status: "attention", sm: true, title: `The doctor found it: ${finding.label}`, body: html`${linkHost(finding.host)}, ${exactTimeHtml(finding.at)}`, actions: canAct(view) ? fixOf(view, finding) : null })}${quote}
 <dl class="wac-facts">${fact("What they share", sharedWords(view, fault), fault.elsewhere > 0 ? `${plural(fault.elsewhere, "run")} without it completed since` : null)}${over ? null : fact("What waits", plural(count, "task"), `${stopped.length} stopped, ${held.length} never started. No round used`)}${fact("What it cost", `${usdText(fault.costMicros)} paid`, `${plural(fault.attempts, "run")}, ${tried === 0 ? "none of them a try" : `${tried} of them ${tried === 1 ? "a try" : "tries"}`}`)}</dl>
 ${fault.again > 0 ? note(`It came back: this request opened again ${fault.again === 1 ? "once" : `${fault.again} times`} within a day of being over.`) : null}
 <h3 class="wf-h3">What changed just before</h3>
@@ -178,7 +178,7 @@ export function faultWell(view) {
   const over = fault !== null && fault.closedAt !== null;
   return wfCard({
     title: "When it works again",
-    body: html`${over ? ui.banner({ status: closedWhy(fault) === "run" ? "ok" : "idle", icon: closedWhy(fault) === "run" ? "done" : "play", title: CLOSED[closedWhy(fault)].title(cap(faultPlace(fault, { viewer: !operatorOf(view) }))), body: html`${clockHtml(fault.closedAt, view.now)}. ${CLOSED[closedWhy(fault)].said}, and ${plural(fault.runs.filter((run) => run.backAt !== null && run.gone !== true).length, "stopped task goes", "stopped tasks go")} on.` }) : null}${note("One run that gets through closes the request by itself, and all its tasks go on. Nobody adds a label, presses Retry or answers for a single task.")}<h3 class="wf-h3">Let jobs go on</h3><ul class="confirm__list"><li>They start in their old order, each under its own limits</li><li>Stopped runs in a row with the same fault stop it again</li></ul>`,
+    body: html`${over ? ui.banner({ status: closedWhy(fault) === "run" ? "ok" : "idle", icon: closedWhy(fault) === "run" ? "done" : "play", title: CLOSED[closedWhy(fault)].title(cap(faultPlace(fault, { viewer: !operatorOf(view) }))), body: html`${exactTimeHtml(fault.closedAt)}. ${CLOSED[closedWhy(fault)].said}, and ${plural(fault.runs.filter((run) => run.backAt !== null && run.gone !== true).length, "stopped task goes", "stopped tasks go")} on.` }) : null}${note("One run that gets through closes the request by itself, and all its tasks go on. Nobody adds a label, presses Retry or answers for a single task.")}<h3 class="wf-h3">Let jobs go on</h3><ul class="confirm__list"><li>They start in their old order, each under its own limits</li><li>Stopped runs in a row with the same fault stop it again</li></ul>`,
   });
 }
 
@@ -199,7 +199,7 @@ export function faultTasks(view) {
   const SHOWN = rows.length > 5 ? 4 : 5;
   return wfCard({
     title: "What waits", sub: `${plural(count, "task")}, one request`,
-    body: html`${rowsOf(view) === null ? note("Which jobs wait could not be read, so only the stopped ones are here.") : null}${rows.length === 0 ? note("No task waits for it.") : tableOf("The tasks that wait for this fault", heads, rows.slice(0, SHOWN))}${rows.length > SHOWN ? foldHtml(`${rows.length - SHOWN} more`, tableOf("The other tasks that wait for this fault", heads, rows.slice(SHOWN))) : null}${note("They go on in this order. A task that stopped uses no round, and its issue has one comment that says it waits and goes on by itself. A run that went on from a question, an approval or a crash does not go again by itself: it asks you about its own task.")}`,
+    body: html`${rowsOf(view) === null ? note("Which jobs wait could not be read, so only the stopped ones are here.") : null}${rows.length === 0 ? note("No task waits for it.") : tableOf("The tasks that wait for this fault", heads, rows.slice(0, SHOWN))}${rows.length > SHOWN ? foldHtml(`${rows.length - SHOWN} more`, tableOf("The other tasks that wait for this fault", heads, rows.slice(SHOWN))) : null}${note("They go on in this order. A task that stopped uses no round, and its issue has one comment that says it waits and goes on by itself.")}${note("A run that went on from a question, an approval or a crash does not go again by itself: it asks you about its own task.")}`,
   });
 }
 
