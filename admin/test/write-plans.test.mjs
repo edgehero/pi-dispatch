@@ -663,6 +663,7 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
       ["no such project", plans.projectAt(alloc, "nope").refusal, "no project with id \"nope\" (dispatch_projects lists them)"],
       ["no such project, thrown", thrown(() => plans.currentProject(alloc, "nope")), "no project with id \"nope\" (dispatch_projects lists them)"],
       ["project merge shadow unchanged", plans.planProjectMergeShadow({ params: { id: "shop", on: true }, paths: alloc, env }).unchanged, "An agent may already put merging back in shadow for shop; nothing was changed"],
+      ["project custom views unchanged", plans.planProjectCustomViews({ params: { id: "shop", on: true }, paths: alloc, env }).unchanged, "Custom views are on for shop already; nothing was changed"],
       ["project follow-ups unchanged", plans.planProjectFollowUps({ params: { id: "shop", on: true }, paths: alloc, env }).unchanged, "Follow-ups are on for shop already; nothing was changed"],
       ["project add refused", plans.planProjectAdd({ params: { id: "BAD", members: ["github:acme/web"] }, paths, env }).refusal, { prefix: "rejected: " }],
       ["project id timeline", plans.planProjectAdd({ params: { id: "timeline", members: ["github:acme/web"] }, paths, env }).refusal, "timeline is the address of the Projects section's Timeline tab (/projects/timeline); give the project another id"],
@@ -795,6 +796,8 @@ test("every write of the projects file keeps a project's council whole, its note
     for (const [step, version, optOut] of [
       [() => plans.planProjectMergeShadow({ params: { id: "shop", on: false }, paths, env: {} }), 6, ["merge-shadow"]],
       [() => plans.planProjectEdit({ params: { id: "shop", name: "The shop" }, paths, env: {} }), 6, ["merge-shadow"]],
+      [() => plans.planProjectCustomViews({ params: { id: "shop", on: false }, paths, env: {} }), 7, ["merge-shadow", "custom-views"]],
+      [() => plans.planProjectCustomViews({ params: { id: "shop", on: true }, paths, env: {} }), 6, ["merge-shadow"]],
       [() => plans.planProjectMergeShadow({ params: { id: "shop", on: true }, paths, env: {} }), 4, undefined],
     ]) {
       const made = step();
@@ -958,6 +961,7 @@ test("no confirm a planner builds says a change or a mapping with an arrow, on t
       planProjectDelete: () => [plans.planProjectDelete({ id: "spare", paths, env })],
       planRoadmapSettings: () => [plans.planRoadmapSettings({ params: { id: "shop", mode: "keep", goals: "Ship the checkout", alone: ["reorder"] }, paths, env })],
       planProjectMergeShadow: () => [false].map((on) => plans.planProjectMergeShadow({ params: { id: "shop", on }, paths, env })),
+      planProjectCustomViews: () => [false].map((on) => plans.planProjectCustomViews({ params: { id: "shop", on }, paths, env })),
       planProjectFollowUps: () => [plans.planProjectFollowUps({ params: { id: "shop", on: false }, paths, env })],
       planEnvelope: () => [plans.planEnvelope({ params: { minIntervalHours: 0, totalUsd: "120" }, paths, env })],
       // A priorities plan has no confirm: the worker applies it with no keypress (REQ-DELEGATED-ALLOCATION).

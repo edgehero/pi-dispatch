@@ -70,6 +70,9 @@ import { createHash } from "node:crypto";
 import { ARTIFACTS_CHUNK_BYTES } from "@edgehero/pi-dispatch/artifacts-channel";
 import { htmlDocument } from "@edgehero/pi-dispatch/artifacts-record";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
+import { isProjectViewId, PAGE_SHA_RE } from "@edgehero/pi-dispatch/project-view";
+import { isProjectId } from "@edgehero/pi-dispatch/projects";
+import { CUSTOM_VIEW_OFF, customViewOff } from "./project-view-custom.mjs";
 
 export { htmlDocument };
 
@@ -211,6 +214,7 @@ async function serveArtifact(ctx, frame) {
   const site = ctx.req?.headers?.["sec-fetch-site"];
   if (frame && typeof site === "string" && site !== "same-origin" && site !== "none") return refuse(403, ARTIFACT_FRAME_ELSEWHERE);
   const params = ctx.searchParams;
+  if (frame && params.has("project")) return serveViewPage(ctx, params, refuse);
   const host = params.get("host");
   // Exactly one subject: a run (`id`) or, since issue #1162, a resident (`resident`).
   const resident = params.getAll("resident").length === 1 && params.getAll("id").length === 0;
@@ -241,6 +245,30 @@ async function serveArtifact(ctx, frame) {
   if (ctx.res.headersSent) return;
   ctx.res.writeHead(200, headers);
   ctx.res.end(got.bytes);
+}
+
+/** What a custom view's frame says of a page its view does not name. */
+export const VIEW_PAGE_GONE = "this view names no such page now; reload the page it stands on";
+
+/**
+ * A custom view's own page (issue #1329): `?project=<id>&view=<id>&page=<sha256>`, the text that was adopted or that the repository's file held at
+ * the commit read, never a file of a run or a resident, which have their address above. Only what that view names now is served, by its hash, under
+ * the policy of a page whose scripts run and no other: a custom view that cannot run is not shown as text.
+ */
+async function serveViewPage(ctx, params, refuse) {
+  const [project, view, page] = ["project", "view", "page"].map((k) => params.get(k));
+  if ([...params.keys()].sort().join() !== "page,project,view" || !isProjectId(project) || !isProjectViewId(view) || !PAGE_SHA_RE.test(page)) return refuse(400, "name exactly one project, one of its views and that view's page");
+  const off = customViewOff(ctx.deps.config, null);
+  if (off !== null) return refuse(403, CUSTOM_VIEW_OFF[off]);
+  const got = typeof ctx.deps.pageDeps?.fleet?.projectViews?.page !== "function" ? { unreadable: true } : await ctx.deps.pageDeps.fleet.projectViews.page(project, view, page);
+  if (got?.unreadable) return refuse(503, "the page could not be read here");
+  if (got?.off) return refuse(403, CUSTOM_VIEW_OFF.project);
+  if (typeof got?.text !== "string") return refuse(404, VIEW_PAGE_GONE);
+  const bytes = Buffer.from(got.text, "utf8");
+  if (!htmlDocument(bytes)) return refuse(415, ARTIFACT_FRAME_NOT_TEXT);
+  if (ctx.res.headersSent) return;
+  ctx.res.writeHead(200, artifactFrameHeaders({ type: "text/plain", name: `${view}.html`, length: bytes.length, html: true, scripts: true }));
+  ctx.res.end(bytes);
 }
 
 /** The refusal for an answer that is not a chunk: the reader's `unavailable` word or the channel's, else unreadable. */

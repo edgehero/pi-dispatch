@@ -53,6 +53,7 @@ test("a change widens in its own direction: egress off, extensions and scripts o
 	assert.equal(envChangeWidens("PI_GLOBAL_ALLOW_EXTENSIONS", null, "0"), false);
 	assert.equal(envChangeWidens("PI_ARTIFACTS_SCRIPTS", null, "1"), true);
 	assert.equal(envChangeWidens("PI_ARTIFACTS_SCRIPTS", "1", "0"), false);
+	assert.deepEqual([["0", null], ["0", "1"], [null, "0"], [null, "1"]].map(([a, b]) => envChangeWidens("PI_CUSTOM_VIEWS", a, b)), [true, true, false, false], "on unless a machine says 0");
 	assert.equal(envChangeWidens("PI_CONCURRENCY", "3", "5"), true);
 	assert.equal(envChangeWidens("PI_CONCURRENCY", null, "2"), false, "below the default of 3");
 	assert.equal(envChangeWidens("PI_CONCURRENCY", null, "4"), true, "above the default of 3");

@@ -1,6 +1,7 @@
 import { TODO_PHOTO_MAX_BYTES, TODO_PHOTO_MAX_SIDE, TODO_PHOTO_REFUSALS } from "@edgehero/pi-dispatch/todo-photo";
 import { TIMELINE_ZOOMS } from "./timeline.mjs";
 import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
+import { VIEW_HEIGHT_EVERY_MS, VIEW_HEIGHT_MAX, VIEW_HEIGHT_MIN, VIEW_NUMBERS_EVERY_MS } from "./project-view-snapshot.mjs";
 import { timeWords } from "./when.mjs";
 /**
  * The console's one browser script, served from `/static/console.js` (issue #640). A string module rather than a file
@@ -1824,6 +1825,8 @@ ${FIT_JS}
   function answerBar(b) {
     slotEnded = own(b, "ended") && isReason(b.ended) ? b.ended : null;
     refill(b.html);
+    // Issue #1329: an adoption's preview holds the page it adopts, in its frame.
+    try { loadFrames(slot); } catch (e) { /* the preview's frame stays empty */ }
     showSlot();
   }
   // A write answered 401 was not refused by its action: the session behind the page ended. It is asked about as a closed
@@ -2419,7 +2422,7 @@ ${FIT_JS}
       try { localTimes(el); } catch (e) { /* the swapped panel's times stay UTC */ }
       try { copyButtons(el); } catch (e) { /* the swapped panel's Copy buttons stay hidden */ }
       try { fillRunSlots(); } catch (e) { /* transcript entries remain in their static box */ }
-      try { loadFrames(el); } catch (e) { /* the swapped panel's frames stay empty */ }
+      try { loadFrames(el); allViewNumbers(); } catch (e) { /* the swapped panel's frames stay empty */ }
       if (el.id === "p-wn-next") { newTaskEnded(); newTaskReadings(); }
       if (el.id === "p-wn-pi") newTaskDrafted(true);
       if (el.id === "p-wh-new") homeHint();
@@ -4508,8 +4511,9 @@ ${FIT_JS}
   // ---- a kept page's buttons (issue #1192, the WorkKeptPage card) ----
   // A page in the console's sealed frame can only post a message: it has no origin of its own ("null"), so the frame
   // that sent it is known by \`source\` alone, and a message from any other window is not the page's and is ignored. A
-  // message of one of two closed shapes is acted on, anything else is dropped and counted for the strip, and nothing
-  // is ever posted back:
+  // message of one of these closed shapes is acted on, anything else is dropped and counted for the strip, and nothing
+  // is ever posted back but a custom view's numbers (below):
+  //   - {height} (issue #1329): how tall a custom view's page wants its frame, held to VIEW_HEIGHT_MIN and _MAX;
   //   - {open, id}: go to a run, a resident, a trigger (by its index), a host, or one of the console's pages;
   //   - {action, body}: open that action's own preview, as a form would, naming the page in the request
   //     (ASKED_BY_HEADER). Confirm is ready a second after the bar arrives, so a click meant for the page cannot land
@@ -4552,6 +4556,7 @@ ${FIT_JS}
       var to = askOpenOf(d);
       return to === null ? null : { open: to };
     }
+    if (keys === "height") return typeof d.height === "number" && isFinite(d.height) && Math.floor(d.height) === d.height ? { height: Math.min(Math.max(d.height, ${VIEW_HEIGHT_MIN}), ${VIEW_HEIGHT_MAX}) } : null;
     if (keys === "action,body" && typeof d.action === "string" && ASKABLE.indexOf(d.action) >= 0 && askPlain(d.body)) return { action: d.action, body: d.body };
     return null;
   }
@@ -4650,18 +4655,83 @@ ${FIT_JS}
       var frame = askFrameOf(e && e.source);
       if (!frame) return;
       var shape = askShape(e.data);
-      if (shape === null) return askDrop();
+      var view = frame.hasAttribute("data-view-frame");
+      if (shape === null || (shape.height !== undefined && !view)) return askDrop();
+      if (shape.height !== undefined) return viewHeight(frame, shape.height);
+      // A page nobody adopted yet, in its preview, is looked at alone: it is named nowhere, so nothing it asks is anybody's.
+      if (!frame.getAttribute("data-asked-by")) return askDrop();
+      // A custom view stands on a project's own page, where nobody chose to open it: it goes somewhere, and asks, only just after a press.
+      if (view && typeof navigator !== "undefined" && navigator && navigator.userActivation && navigator.userActivation.isActive !== true) return askDrop();
       if (shape.open) return location.assign(shape.open);
       askAction(frame, shape.action, shape.body);
     });
   }
+  // ---- a custom view's page (issue #1329, project-view-custom.mjs) ----
+  // The page asks for nothing and is given one thing: the numbers its view shows, as the server drew them into this page
+  // (\`[data-view-numbers]\`, an agent's copy for every reader). They go to that frame's own window alone, which has no origin
+  // to name, when it loaded, when they changed and when the tab is looked at again: at most once in VIEW_NUMBERS_EVERY_MS, and
+  // never to a tab nobody sees.
+  function viewNumbersOf(frame) {
+    var boxes = document.querySelectorAll("[data-view-numbers]");
+    for (var i = 0; i < boxes.length; i++) {
+      if (boxes[i].getAttribute("data-view-numbers") !== frame.getAttribute("data-view-frame")) continue;
+      var said = boxes[i].querySelector("pre");
+      var at = boxes[i].querySelector("time");
+      return said && at ? { text: said.textContent, at: at.textContent } : null;
+    }
+    return null;
+  }
+  function viewNumbers(frame) {
+    if (!frame.viewLoaded || frame.viewWaits || frame.isConnected === false || document.visibilityState === "hidden") return;
+    var numbers = viewNumbersOf(frame);
+    if (numbers === null || numbers.text === frame.viewGiven) return;
+    var wait = frame.viewGivenAt === undefined ? 0 : Math.min(frame.viewGivenAt + ${VIEW_NUMBERS_EVERY_MS} - Date.now(), ${VIEW_NUMBERS_EVERY_MS});
+    if (wait > 0) {
+      frame.viewWaits = true;
+      setTimeout(function () { frame.viewWaits = false; viewNumbers(frame); }, wait);
+      return;
+    }
+    var data = null;
+    try { data = JSON.parse(numbers.text); } catch (e) { return; }
+    data.at = numbers.at;
+    frame.viewGiven = numbers.text;
+    frame.viewGivenAt = Date.now();
+    try { frame.contentWindow.postMessage(data, "*"); } catch (e) { return; }
+    var said = document.querySelectorAll("time[data-view-given]");
+    for (var i = 0; i < said.length; i++) if (said[i].getAttribute("data-view-given") === frame.getAttribute("data-view-frame")) {
+      said[i].setAttribute("datetime", numbers.at);
+      sayTime(said[i]);
+    }
+  }
+  function allViewNumbers() {
+    var frames = document.querySelectorAll("iframe[data-view-frame]");
+    for (var i = 0; i < frames.length; i++) viewNumbers(frames[i]);
+  }
+  // How tall the page asked to be, the last one said: a page that says one with every scroll moves nothing more often.
+  function viewHeight(frame, height) {
+    if (frame.hasAttribute("data-view-fixed")) return;
+    frame.viewTall = height;
+    if (frame.viewSizing) return;
+    frame.style.height = height + "px";
+    frame.viewSizing = true;
+    setTimeout(function () { frame.viewSizing = false; if (frame.style.height !== frame.viewTall + "px") viewHeight(frame, frame.viewTall); }, ${VIEW_HEIGHT_EVERY_MS});
+  }
+  document.addEventListener("visibilitychange", function () { try { allViewNumbers(); } catch (e) { /* the next change of them tries again */ } });
   // A kept page's frame is drawn with its address in data-src, and loaded here, once the listener above is attached.
   // console.js is deferred, so a frame drawn with its address could load and post before the listener exists: its
   // first messages were then lost, never counted, while a later one was acted on. A panel swapped in loads its own.
   function loadFrames(root) {
     if (!root || typeof root.querySelectorAll !== "function") return;
     var frames = root.querySelectorAll("iframe[data-artifact-frame][data-src]");
-    for (var i = 0; i < frames.length; i++) if (!frames[i].getAttribute("src")) frames[i].setAttribute("src", frames[i].getAttribute("data-src"));
+    for (var i = 0; i < frames.length; i++) if (!frames[i].getAttribute("src")) {
+      if (frames[i].hasAttribute("data-view-frame")) frames[i].addEventListener("load", function (e) {
+        var frame = e.currentTarget;
+        frame.viewLoaded = true;
+        frame.viewGiven = undefined;
+        viewNumbers(frame);
+      });
+      frames[i].setAttribute("src", frames[i].getAttribute("data-src"));
+    }
   }
   try { loadFrames(document); } catch (e) { /* a frame not loaded shows nothing, and Open and Download still work */ }
   document.addEventListener("click", function (e) {

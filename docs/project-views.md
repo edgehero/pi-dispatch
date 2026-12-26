@@ -6,7 +6,8 @@ roadmap on a timeline, the runs of one skill by outcome.
 
 A view is a small file of names. It picks one of five drawings, one of the places pi-dispatch already reads from, and
 fields that place has. The console draws it. There is no query in it, no formula and no markup, so a view can never show
-more than the page it reads from shows you.
+more than the page it reads from shows you. A sixth kind names [a page of your own](#a-page-of-your-own), which draws itself in a
+sealed frame from numbers pi-dispatch gives it.
 
 A project's [Views](console.md#a-projects-views) page is where you make, open, adopt and choose views: each one the project has is a tab of
 that page, the first six. **New view** makes one yourself: you choose what it shows and its shape, then its fields, and the preview draws it with
@@ -30,13 +31,14 @@ the project's real rows before you confirm.
 |---|---|
 | `id` | The view's name in its address: 1 to 32 of `a-z`, `0-9` and `-` |
 | `title` | What a person calls it, one line of at most 80 characters. Without it the `id` is shown |
-| `layout` | `board`, `table`, `timeline`, `matrix` or `counts` |
+| `layout` | `board`, `table`, `timeline`, `matrix` or `counts`, or `custom` for a page of your own |
 | `source` | Where its rows come from, one of the table below |
 | `filter` | Fields of that source, each with one value or a list of up to 20: any one of them matches |
 | `groupBy` | The field a board's lanes, a table's or timeline's bands, or the counts are of |
 | `columns` | A table's columns: a name, or `{"field": "item", "label": "Which task"}` with a label of at most 80 characters |
 | `sort` | One field, with `-` before it to turn it round |
 | `rows`, `cols` | A matrix's two fields |
+| `page` | The page a `custom` view draws |
 | `limit` | How many rows are drawn, 1 to 200 (50 when it is left out). How many more match is said, with a link to all of them |
 
 A field the source does not have is refused by its name when the view is saved, so a label or a milestone, which
@@ -46,11 +48,11 @@ project keeps at most 12.
 <!-- sources: rebuilt by worker/test/project-view-doc.test.mjs -->
 | Source | What it reads | Drawn as | Filter | Columns | Sort | Group by |
 |---|---|---|---|---|---|---|
-| `work` | Tasks | `board`, `table`, `timeline`, `matrix`, `counts` | `lane`, `repository`, `trigger`, `flow`, `review`, `checks`, `followUp`, `ask` | `item`, `title`, `lane`, `repository`, `checks`, `review`, `followUp`, `ask`, `flow`, `trigger`, `pull`, `runs`, `spent`, `since` | `since`, `spent`, `runs`, `item`, `lane`, `repository` | `lane`, `repository`, `flow`, `trigger`, `review`, `checks`, `followUp`, `ask` |
-| `runs` | Runs | `board`, `table`, `timeline`, `matrix`, `counts` | `repo`, `kind`, `flow`, `trigger`, `host`, `backend`, `outcome`, `reason`, `model`, `problems` | `run`, `item`, `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `spent`, `started`, `ended` | `ended`, `started`, `spent`, `outcome`, `flow`, `repository` | `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `day` |
-| `roadmap` | Roadmap | `board`, `table`, `timeline`, `matrix`, `counts` | `lane`, `pinned`, `blocked`, `repository` | `item`, `title`, `lane`, `repository`, `state`, `pinned`, `blocked`, `dependsOn`, `start`, `end` | `lane`, `start`, `end`, `item`, `repository` | `lane`, `repository`, `state`, `pinned`, `blocked` |
-| `spend` | Spend | `table`, `matrix`, `counts` | `repository`, `trigger`, `flow`, `model` | `group`, `runs`, `spent` | `spent`, `runs`, `group` | `day`, `repository`, `trigger`, `flow`, `model` |
-| `outcomes` | Outcomes | `board`, `table`, `matrix`, `counts` | `delivery`, `after`, `firstPass`, `change`, `repository`, `trigger`, `flow`, `model` | `run`, `item`, `change`, `pull`, `delivery`, `firstPass`, `after`, `repository`, `flow`, `trigger`, `model`, `ended`, `merged` | `ended`, `merged`, `delivery`, `flow`, `repository` | `delivery`, `after`, `firstPass`, `change`, `repository`, `flow`, `trigger`, `model`, `day` |
+| `work` | Tasks | `board`, `table`, `timeline`, `matrix`, `counts`, `custom` | `lane`, `repository`, `trigger`, `flow`, `review`, `checks`, `followUp`, `ask` | `item`, `title`, `lane`, `repository`, `checks`, `review`, `followUp`, `ask`, `flow`, `trigger`, `pull`, `runs`, `spent`, `since` | `since`, `spent`, `runs`, `item`, `lane`, `repository` | `lane`, `repository`, `flow`, `trigger`, `review`, `checks`, `followUp`, `ask` |
+| `runs` | Runs | `board`, `table`, `timeline`, `matrix`, `counts`, `custom` | `repo`, `kind`, `flow`, `trigger`, `host`, `backend`, `outcome`, `reason`, `model`, `problems` | `run`, `item`, `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `spent`, `started`, `ended` | `ended`, `started`, `spent`, `outcome`, `flow`, `repository` | `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `day` |
+| `roadmap` | Roadmap | `board`, `table`, `timeline`, `matrix`, `counts`, `custom` | `lane`, `pinned`, `blocked`, `repository` | `item`, `title`, `lane`, `repository`, `state`, `pinned`, `blocked`, `dependsOn`, `start`, `end` | `lane`, `start`, `end`, `item`, `repository` | `lane`, `repository`, `state`, `pinned`, `blocked` |
+| `spend` | Spend | `table`, `matrix`, `counts`, `custom` | `repository`, `trigger`, `flow`, `model` | `group`, `runs`, `spent` | `spent`, `runs`, `group` | `day`, `repository`, `trigger`, `flow`, `model` |
+| `outcomes` | Outcomes | `board`, `table`, `matrix`, `counts`, `custom` | `delivery`, `after`, `firstPass`, `change`, `repository`, `trigger`, `flow`, `model` | `run`, `item`, `change`, `pull`, `delivery`, `firstPass`, `after`, `repository`, `flow`, `trigger`, `model`, `ended`, `merged` | `ended`, `merged`, `delivery`, `flow`, `repository` | `delivery`, `after`, `firstPass`, `change`, `repository`, `flow`, `trigger`, `model`, `day` |
 | `resident` | An always-on automation's page | `table`, `counts` | `resident` | none | none | none |
 <!-- /sources -->
 
@@ -120,6 +122,70 @@ there may add a view.
 
 The source `resident` draws what an automation of the project wrote on its own page, inside a frame that says these are its
 own words and numbers and that pi-dispatch did not check them.
+
+## A page of your own
+
+With `"layout": "custom"` a view is an HTML page that somebody else made: an always-on automation, a job or your repository. It draws
+whatever it likes, in a frame it cannot leave, and pi-dispatch gives it the numbers.
+
+```json
+{
+  "id": "cycle",
+  "title": "How long work takes",
+  "layout": "custom",
+  "source": "work",
+  "page": { "resident": "shop-scout", "name": "cycle.html" }
+}
+```
+
+| `page` | Which page | When it changes |
+|---|---|---|
+| `{"resident", "name"}` | One that an always-on automation of this project keeps | With each later version the automation keeps, without asking you again |
+| `{"run", "name"}`, and `"host"` for a run on another machine | A file a run kept | Never: the exact page you saw is copied when you adopt it, and stays when the run's file goes |
+| `{"file": "<id>.html"}` | `.pi/views/<id>.html`, beside the view's own file. Only a repository's view may name one | With the file on the default branch |
+
+A page is one HTML file of at most 256 KiB that starts with `<!doctype html>`, with its scripts and styles in it. Beside `page` a custom view
+takes `source`, `filter`, `sort` and `limit`, and `groupBy` for `spend`.
+
+**Switches.** A custom view is drawn only where all of these let it, and a view that is not drawn says which one stops it:
+
+- the console's machine sets `PI_ARTIFACTS_RENDER_HTML=1` and `PI_ARTIFACTS_SCRIPTS=1` ([kept files](artifacts.md)); both are off unless you set them;
+- that machine does not set `PI_CUSTOM_VIEWS=0`;
+- the project does not have **Custom views** off in its Settings, `"optOut": ["custom-views"]` in [the projects file](projects.md).
+
+**Adopting one.** The preview shows the page in its frame with the project's real numbers. It says so when the page has a word that the
+console's own buttons have, such as Approve or Merge. A proposal in a list is never drawn. If the page changed between the preview
+and your Confirm, nothing is adopted. A file that a run's request named is an operator's alone, so it cannot become a view.
+
+**What the page gets.** One message, when it has loaded and again when the numbers change, at most once a second and only while you look at the
+tab:
+
+```js
+addEventListener("message", (event) => {
+  const data = event.data;
+  if (data?.type !== "pi-dispatch.snapshot" || data.v !== 1) return;
+  // data.source, data.at, data.state, data.total, data.cut, data.rows
+});
+```
+
+- `rows` has the fields of the source's columns, as in the table above. A view of `spend` or one with `groupBy` has a row for each group.
+- **They are what an agent may read already, whoever looks**: ids, numbers, fixed words and times. There is no title, no question, no link and
+  no name that the project does not have. A page cannot show you more than its author could have read.
+- Money is in dollars, a time is ISO 8601 in UTC. `null` is not known and `""` is nothing there. `atLeast` and `estimated` mark an amount as the
+  console does.
+- `state` is `read`, or says that the source could not be read in part or at all. `total` is how many rows there are. Past 256 KiB the last
+  rows are left out and `cut` is true.
+
+**What the page may do.** It may post `{"height": 640}`, whole pixels from 80 to 2,000, to say how tall its frame is. It may post the
+[messages of a kept page](artifacts.md) to go to a run or to ask for an action, right after you press something in it. The console draws that
+action's own preview above the frame and names the view that asked. Only you confirm it. The page reads nothing else of the console,
+and loads, sends and opens nothing by address.
+
+**What stays possible.** Browsers leave a few channels outside every policy (WebRTC, DNS prefetch). So a page that means harm could send the
+numbers it was given to a server. That is why it gets only what an agent may read, and why a person adopts it first. If that is too much
+for a project, turn custom views off for it.
+
+An operator sees under the view how often people opened it. It is a count, without names.
 
 ## Who sees what
 

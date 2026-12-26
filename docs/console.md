@@ -4867,6 +4867,7 @@ through the same code, so the two never disagree about what is waiting.
 | `PI_CONSOLE_LAN_PORT` | 80 on macOS when free, else the console's port | The port of that listener, 1 to 65535. |
 | `PI_ARTIFACTS_RENDER_HTML` | off | `1` draws a kept HTML page as a page, in the frame of [A kept file inside the console](#a-kept-file-inside-the-console), rather than as its text. |
 | `PI_ARTIFACTS_SCRIPTS` | off | `1` runs such a page's own inline scripts there, sealed; it needs `PI_ARTIFACTS_RENDER_HTML=1`, and `serve` refuses it alone. |
+| `PI_CUSTOM_VIEWS` | on | `0` draws no [custom view](project-views.md#a-page-of-your-own) here. One is drawn only where the two settings above are on and the project did not turn custom views off. |
 | `PI_CONSOLE_IDLE_MINUTES` | 60 | Idle limit of a session, 5 to 1440. |
 | `PI_CONSOLE_MAX_HOURS` | 12 | Absolute limit of a session, 1 to 168. |
 | `PI_CONSOLE_MAX_STREAMS` | 4 | Live pages one token may hold open across its sign-ins, 1 to 32. The whole console holds at most 32, 8 of them kept for operators. |

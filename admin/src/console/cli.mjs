@@ -159,6 +159,7 @@ export async function loadModules() {
   const goneMachines = await import("../gone-machines.mjs");
   // Issue #1328: a project's own view drawn small, beside the lines of the preview that makes or adopts it.
   const projectViewPages = await import("./project-view-page.mjs");
+  const viewPageFile = await import("../project-view-page-file.mjs");
   const chatProposedView = await import("./chat-proposed-view.mjs");
   // Issue #1363: what the Projects list and a project's Overview read of every project at once.
   const projectOverviewReads = await import("../project-overview-reads.mjs");
@@ -168,7 +169,7 @@ export async function loadModules() {
   const portfolioManager = await import("../portfolio-manager.mjs");
   const modelChecksFile = await import("../model-checks-file.mjs");
   const machineManage = await import("@edgehero/pi-dispatch/machine-manage");
-  return { machineManage, agentStarts, machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, projectViewPages, chatProposedView, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  return { machineManage, agentStarts, machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, projectViewPages, viewPageFile, chatProposedView, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -1180,7 +1181,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1192: the pins, for Overview's Pinned row and a file's Pin or Pinned, over the console's held client.
       pins: makePinsService({ redis, now }),
       // Issue #1192: how this console opens a kept HTML page, for the `/runs/kept` page's strip (the routes read the config).
-      artifactSettings: () => ({ renderHtml: config.renderHtml === true, scripts: config.scripts === true }),
+      artifactSettings: () => ({ renderHtml: config.renderHtml === true, scripts: config.scripts === true, customViews: config.customViews === true }),
       // This console's own host, by the worker's name rule over the deployment's env, as the fleet reader names it (`doctorSelf`): a run page's fix button only for a run refused here.
       selfHost: () => m.readModel.doctorSelfName?.(side.env) ?? null,
       // Issue #1360: a run's captured raw log on this machine: whether there is one, for its page, and its last lines, for the
@@ -1432,6 +1433,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     roadmap: fleet.roadmap,
     // Issue #1328: a project's views changed (project-view-actions.mjs), and one drawn small in the preview that makes it.
     projectViews: fleet.projectViews,
+    // Issue #1329: the page a custom view names, read as anyone may open it, and what this console draws of one.
+    readViewPage: (page, of) => m.viewPageFile.readViewPage(fleet, page, of),
+    artifactSettings: pageDeps.artifactSettings,
     drawProjectView: (project, entry) => m.projectViewPages.drawProjectViewPreview(pageDeps, project, entry, { pages: m.pages.PAGES }),
     // The same for a view the Assistant proposed, in its answer (chat-proposed-view.mjs), with the project's own proposals read.
     drawProposedView: (ask, { readOnly }) => m.chatProposedView.drawProposedView(pageDeps, ask, { pages: m.pages.PAGES, readOnly, projects: m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })?.projects?.map((p) => p.id) ?? null }),

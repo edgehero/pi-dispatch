@@ -22,6 +22,11 @@ import { NOTHING, projectViewModel } from "./project-view-sources.mjs";
 
 export const VIEW_SNAPSHOT_TYPE = "pi-dispatch.snapshot";
 export const VIEW_SNAPSHOT_VERSION = 1;
+/** What the browser holds a custom view's page to: numbers at most this often, and a height within these, said at most this often. */
+export const VIEW_NUMBERS_EVERY_MS = 1000;
+export const VIEW_HEIGHT_MIN = 80;
+export const VIEW_HEIGHT_MAX = 2000;
+export const VIEW_HEIGHT_EVERY_MS = 250;
 export const VIEW_SNAPSHOT_MAX_BYTES = 256 * 1024;
 
 const TIMES = new Set(["since", "started", "ended", "merged"]);

@@ -14368,6 +14368,9 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   agent and no tool puts a merge grant that serves this project back in shadow (`REQ-DELEGATED-MERGE`). Absent, one may. An unknown word, one
   written twice and a near miss of the key refuse the file; an empty list is the same as none. `PROJECTS_VERSION` is 6 and `PROJECTS_FIELD_VERSIONS.optOut` is 6, since an older admin would
   drop the list on its next write; a file without it keeps the version it has. Its writer is `project-merge-shadow`, a person's alone, audited as such.
+- **AMENDED 2026-12-26 (#1329)**: `optOut` takes a second word, `custom-views` (`INT-PROJECT-VIEW`, "A custom view"), and `PROJECTS_VERSION` is 7. An older build
+  refuses a whole file over a word it does not know, so a file with this word says 7 (`PROJECT_OPT_OUT_VERSIONS`), and one with `merge-shadow` alone stays 6.
+  Its writer is `project-custom-views`, a person's alone.
 - **AMENDED 2026-12-24 (#1363, a goal and two switches)**: a project may hold `goal`: `{ name, date }` (`parseProjectGoal`,
   `worker/src/project-goal.mjs`), both required and nothing else: `name` one line of 1 to 120 characters with something a
   reader sees in it and no control character, `date` a real calendar day from 2000 to 2099, `YYYY-MM-DD`. A near miss of the key (`Goal`, or
@@ -15457,11 +15460,11 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 <!-- sources: rebuilt by worker/test/project-view-doc.test.mjs -->
 | Source | What it reads | Drawn as | Filter | Columns | Sort | Group by |
 |---|---|---|---|---|---|---|
-| `work` | Tasks | `board`, `table`, `timeline`, `matrix`, `counts` | `lane`, `repository`, `trigger`, `flow`, `review`, `checks`, `followUp`, `ask` | `item`, `title`, `lane`, `repository`, `checks`, `review`, `followUp`, `ask`, `flow`, `trigger`, `pull`, `runs`, `spent`, `since` | `since`, `spent`, `runs`, `item`, `lane`, `repository` | `lane`, `repository`, `flow`, `trigger`, `review`, `checks`, `followUp`, `ask` |
-| `runs` | Runs | `board`, `table`, `timeline`, `matrix`, `counts` | `repo`, `kind`, `flow`, `trigger`, `host`, `backend`, `outcome`, `reason`, `model`, `problems` | `run`, `item`, `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `spent`, `started`, `ended` | `ended`, `started`, `spent`, `outcome`, `flow`, `repository` | `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `day` |
-| `roadmap` | Roadmap | `board`, `table`, `timeline`, `matrix`, `counts` | `lane`, `pinned`, `blocked`, `repository` | `item`, `title`, `lane`, `repository`, `state`, `pinned`, `blocked`, `dependsOn`, `start`, `end` | `lane`, `start`, `end`, `item`, `repository` | `lane`, `repository`, `state`, `pinned`, `blocked` |
-| `spend` | Spend | `table`, `matrix`, `counts` | `repository`, `trigger`, `flow`, `model` | `group`, `runs`, `spent` | `spent`, `runs`, `group` | `day`, `repository`, `trigger`, `flow`, `model` |
-| `outcomes` | Outcomes | `board`, `table`, `matrix`, `counts` | `delivery`, `after`, `firstPass`, `change`, `repository`, `trigger`, `flow`, `model` | `run`, `item`, `change`, `pull`, `delivery`, `firstPass`, `after`, `repository`, `flow`, `trigger`, `model`, `ended`, `merged` | `ended`, `merged`, `delivery`, `flow`, `repository` | `delivery`, `after`, `firstPass`, `change`, `repository`, `flow`, `trigger`, `model`, `day` |
+| `work` | Tasks | `board`, `table`, `timeline`, `matrix`, `counts`, `custom` | `lane`, `repository`, `trigger`, `flow`, `review`, `checks`, `followUp`, `ask` | `item`, `title`, `lane`, `repository`, `checks`, `review`, `followUp`, `ask`, `flow`, `trigger`, `pull`, `runs`, `spent`, `since` | `since`, `spent`, `runs`, `item`, `lane`, `repository` | `lane`, `repository`, `flow`, `trigger`, `review`, `checks`, `followUp`, `ask` |
+| `runs` | Runs | `board`, `table`, `timeline`, `matrix`, `counts`, `custom` | `repo`, `kind`, `flow`, `trigger`, `host`, `backend`, `outcome`, `reason`, `model`, `problems` | `run`, `item`, `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `spent`, `started`, `ended` | `ended`, `started`, `spent`, `outcome`, `flow`, `repository` | `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `day` |
+| `roadmap` | Roadmap | `board`, `table`, `timeline`, `matrix`, `counts`, `custom` | `lane`, `pinned`, `blocked`, `repository` | `item`, `title`, `lane`, `repository`, `state`, `pinned`, `blocked`, `dependsOn`, `start`, `end` | `lane`, `start`, `end`, `item`, `repository` | `lane`, `repository`, `state`, `pinned`, `blocked` |
+| `spend` | Spend | `table`, `matrix`, `counts`, `custom` | `repository`, `trigger`, `flow`, `model` | `group`, `runs`, `spent` | `spent`, `runs`, `group` | `day`, `repository`, `trigger`, `flow`, `model` |
+| `outcomes` | Outcomes | `board`, `table`, `matrix`, `counts`, `custom` | `delivery`, `after`, `firstPass`, `change`, `repository`, `trigger`, `flow`, `model` | `run`, `item`, `change`, `pull`, `delivery`, `firstPass`, `after`, `repository`, `flow`, `trigger`, `model`, `ended`, `merged` | `ended`, `merged`, `delivery`, `flow`, `repository` | `delivery`, `after`, `firstPass`, `change`, `repository`, `flow`, `trigger`, `model`, `day` |
 | `resident` | An always-on automation's page | `table`, `counts` | `resident` | none | none | none |
 <!-- /sources -->
 
@@ -15512,6 +15515,19 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   checkout, at most 12 files. A link, a folder, another name, a file over 8 KiB or not UTF-8, and one the validator refuses is named with why. A merged
   file counts as adopted. **Where its id is an adopted view's, that view stands and the file is named as covered**: whoever may only merge changes nothing a
   person made. It never becomes the default by itself. A failed read keeps the last one and says when it was tried.
+- **A custom view** (ADDED 2026-12-26, #1329): `layout: "custom"` with `page`, one of three closed forms: `{ resident, name }`; `{ run, name, host?, sha256? }`; and
+  `{ file: "<id>.html" }`, which a repository's own spec alone may name. No spec and no proposal carries markup. It takes `filter`, `sort`, `limit`, and for spend `groupBy`.
+  - **Its page** is HTML of at most 256 KiB that opens with an HTML doctype. A run's file is copied at the adoption, by a person, into `project-views:<project>:pages`, a hash of
+    sha256 to text, and the spec names it by that sha256; a repository's is copied by the read of its files into `project-views:<project>:file-pages`; an always-on automation's is
+    not copied and must be one of an automation of this very project, at the adoption. The file is read as a viewer reads it, so one a request named is
+    refused. The Confirm reads it again and refuses one whose sha256 is not the preview's.
+  - **Gates**, each closed by itself: `PI_ARTIFACTS_RENDER_HTML` and `PI_ARTIFACTS_SCRIPTS` both 1, `PI_CUSTOM_VIEWS` not 0, the project without `custom-views` in `optOut`. The page's address,
+    the drawing and the adoption hold all three (`customViewOff`).
+  - **Its numbers** (`projectViewSnapshot`): `{ type: "pi-dispatch.snapshot", v: 1, source, at, state, total, cut?, rows }`, built from `agentReadProjection` of the page's reads for EVERY role,
+    so a page never holds what an agent's token could not read; no title, no label, no address; at most 256 KiB, the last rows left out and `cut` true.
+  - **How it gets them**: the console's script posts them to that frame's own window after its load, after a change and when the tab is looked at again, at most once a second and never while the
+    tab is hidden (`REQ-CONSOLE-SECURITY`).
+  - **How often it was opened** is a count by view (`project-views:<project>:opens`), of a person's own page loads, an operator's to read, with no name.
 - **Traces to**: `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-RETRY-INFRA-ONLY`,
   `INT-OUTBOX-CONTRACT`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-RESIDENT-RUNTIME-CONTRACT`, `INT-TRIGGERS-FILE-CONTRACT`.
 - **Verified by**: `worker/test/project-view.test.mjs`, `project-view-store.integration.test.mjs`, `project-view-files.test.mjs`,
@@ -25488,3 +25504,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason `fault`, and the fields `fault` and `faultCause`. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: the word `held` and its sentence. **`INT-FAULTS-KEY` AMENDED**: the venue, the doctor's look and what a run was told. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: a stopped run's record says how that attempt ended, and its job's state says that it waits. |
 | 2026-12-26 (#1632, what every machine runs with) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the field `plainSettings`, four plain settings from a closed list. |
 | 2026-12-26 (#1326, a push when something waits for a person) | **NEW `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`**: `PI_ON_NEEDS_PERSON`, its closed events, the keys `needs:told:*` and `needs:held`. **`INT-HOOK-RUNS-KEY` AMENDED**: its history under `hook:n:*`. **`INT-ENV-REGISTRY` AMENDED**: `PI_ON_NEEDS_PERSON`, which carries `scripts`, and `PI_ON_NEEDS_PERSON_TIMEOUT_MS`. `INT-ON-FAILURE-HOOK-CONTRACT` UNCHANGED, checked: its runner is shared code now, with the same argv, timers, log line and history. |
+| 2026-12-26 (#1329, a custom view) | **`INT-PROJECT-VIEW` AMENDED**: the layout `custom`, its page, its gates and its numbers. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `custom-views` in `optOut`, version 7. **`REQ-CONSOLE-SECURITY` AMENDED** in requirements.md: the one thing the console posts into a frame. |

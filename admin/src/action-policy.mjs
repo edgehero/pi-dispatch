@@ -185,6 +185,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "merge-grant-shadow": rule("unattended", "Back to shadow only makes the worker merge less.", "dispatch_merge_shadow"),
   "merge-floor-add": rule("person", "What no grant merges and no job changes by itself is a person's to say, on an automation's Merging tab."),
   "project-merge-shadow": rule("person", "Whether an agent may put a project's merging back in shadow is a person's to say, in its Settings."),
+  "project-custom-views": rule("person", "Whether a page somebody drew is given a project's numbers is a person's to say, in its Settings."),
   // Issue #1293 (PR 7, the owner's decision of 2026-12-09): every triggers-file field a page sent a person to the file for
   // is a person's form, after a preview, a Confirm and an audit row; no agent tool gets any of it.
   "trigger-run-set": rule("person", "A trigger's image, skills folder, secrets, waits, limits and grants are set by a person, on its page; no tool can."),

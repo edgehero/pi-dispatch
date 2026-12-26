@@ -1511,6 +1511,33 @@ export function planProjectMergeShadow({ params, paths, env, fs = nodeFs }) {
 }
 
 /**
+ * Issue #1329: whether a page somebody drew may show as a view of this project, with its numbers (`project-custom-views`, a person's alone). Off is
+ * one word of the project's `optOut`; on takes it out, since absent is on.
+ */
+export function planProjectCustomViews({ params, paths, env, fs = nodeFs }) {
+  const at = projectAt(paths, params.id, fs);
+  if (at.refusal) return { refusal: at.refusal };
+  const cur = at.cur;
+  const has = cur.optOut ?? [];
+  if (!has.includes("custom-views") === params.on) return { unchanged: `Custom views are ${params.on ? "on" : "off"} for ${cur.id} already; nothing was changed` };
+  const { optOut: _was, ...kept } = cur;
+  const rest = has.filter((word) => word !== "custom-views");
+  const optOut = params.on ? rest : [...rest, "custom-views"];
+  const mutate = (list) => list.map((p) => (p.id === cur.id ? { ...kept, ...(optOut.length > 0 && { optOut }) } : p));
+  const judged = projectsPlanned(paths, env, mutate, fs);
+  if (judged.refusal) return judged;
+  return projectPlan({
+    paths, env, mutate, planned: judged.planned,
+    title: `Turn custom views ${params.on ? "on" : "off"} for ${cur.id}`,
+    message: params.on
+      ? "A page that an always-on automation, a run or the repository keeps may show as a view, once a person adopted it. It gets ids, numbers, fixed words and times, never a title"
+      : "A view that is a page draws nothing on any console, and no page gets this project's numbers. The views stay kept",
+    extra: { project: cur.id, on: params.on },
+    fs,
+  });
+}
+
+/**
  * Plan a project delete (`dispatch_project_delete`). Judged BEFORE the confirm: a scoped-limits row naming the project
  * refuses here, so the operator is never asked to approve it. `{ plan: { deleted, ... } }` or `{ refusal }`.
  */

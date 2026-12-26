@@ -7537,7 +7537,7 @@ export function createFleetReader(
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: roadmapService,
     // Issue #1328: a project's own views and a person's changes to them (project-views.mjs).
-    projectViews: makeProjectViewsService({ redis, logsDir: paths.logsDir, fs, now: nowFn }),
+    projectViews: makeProjectViewsService({ redis, logsDir: paths.logsDir, fs, now: nowFn, projects: () => readProjects({ projectsPath: paths.projectsFile ?? null, fs }).projects ?? [] }),
     // Issue #1316: the health targets, their states, issues and repair record (health-view.mjs). Never throws.
     health: (ask = {}) => withTimeout(healthReads.read(ask), FLEET_READ_TIMEOUT_MS, { unread: "store-unreadable" }),
     // Issue #1316: this machine's own probes with their paths, for its page and an operator alone. No other machine's paths are read.

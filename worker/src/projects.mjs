@@ -32,7 +32,7 @@ import { neededVersion } from "./store-version.mjs";
 import { hiddenCharacter, outOfSight, SHAPING, withoutHidden } from "./unseen.mjs";
 
 /** The highest schema version this build reads. A file declaring a higher one is refused loudly. */
-export const PROJECTS_VERSION = 6;
+export const PROJECTS_VERSION = 7;
 
 /**
  * Each project field whose ABSENCE an older build would misread, with the version that introduced it (issue #761,
@@ -53,10 +53,14 @@ export const PROJECTS_VERSION = 6;
 export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, goal: 5, egress: 5, optOut: 6 });
 
 /**
- * What a project may keep for a person that is on for every other one, each a word of `optOut` (issue #1315): `merge-shadow`, an agent putting a
- * merge grant that serves the project back in shadow. A later default adds its word here, with the version that knows it.
+ * What a project may turn off that is on for every other one, each a word of `optOut` (issue #1315): `merge-shadow`, an agent putting a
+ * merge grant that serves the project back in shadow, and `custom-views` (issue #1329), a page somebody drew shown as a view of the project
+ * with its numbers. A later default adds its word here, with the version that knows it (`PROJECT_OPT_OUT_VERSIONS`).
  */
-export const PROJECT_OPT_OUTS = Object.freeze(["merge-shadow"]);
+export const PROJECT_OPT_OUTS = Object.freeze(["merge-shadow", "custom-views"]);
+/** The words of `optOut` that came after the field, with the version that introduced each: an older build refuses the whole file over one, so the file says it first. */
+export const PROJECT_OPT_OUT_VERSIONS = Object.freeze({ "custom-views": 7 });
+export const optOutVersionFor = (optOut) => Math.max(PROJECTS_FIELD_VERSIONS.optOut, ...(Array.isArray(optOut) ? optOut : []).map((word) => (Object.hasOwn(PROJECT_OPT_OUT_VERSIONS, word) ? PROJECT_OPT_OUT_VERSIONS[word] : 1)));
 
 /**
  * A project's roadmap settings (issue #1254): the modes, what the flow may be allowed to change alone, and what of that it may
@@ -95,7 +99,9 @@ export function projectsVersionFor(rows, { table = PROJECTS_FIELD_VERSIONS, supp
 	const councils = (Array.isArray(rows) ? rows : []).map((row) => (row?.council ? councilVersionFor(row.council) : 1));
 	// Issue #1363: and so have the words of a roadmap's `alone`.
 	const roadmaps = (Array.isArray(rows) ? rows : []).map((row) => (row?.roadmap ? roadmapVersionFor(row.roadmap) : 1));
-	return Math.min(Math.max(neededVersion(fields, table), ...councils, ...roadmaps), supported);
+	// Issue #1329: and those of `optOut`.
+	const optOuts = (Array.isArray(rows) ? rows : []).map((row) => (row?.optOut ? optOutVersionFor(row.optOut) : 1));
+	return Math.min(Math.max(neededVersion(fields, table), ...councils, ...roadmaps, ...optOuts), supported);
 }
 
 // Issue #1240: the stored form of a council, for the admin's writers, which rebuild an entry whole.
@@ -219,8 +225,8 @@ function parseProjectsText(text, path, write) {
 	// Issue #1416: the same for a project's egress lists: a block an older build does not know is a host that opens again.
 	const listed = projects.findIndex((project) => project.egress !== undefined);
 	if (listed !== -1 && version < PROJECTS_FIELD_VERSIONS.egress) throw configError(`project at index ${listed} ("${projects[listed].id}"): egress needs "version": ${PROJECTS_FIELD_VERSIONS.egress} in this file, so that an older release refuses the file rather than run its jobs without the lists: ${path}`);
-	const kept = projects.findIndex((project) => project.optOut !== undefined);
-	if (kept !== -1 && version < PROJECTS_FIELD_VERSIONS.optOut) throw configError(`project at index ${kept} ("${projects[kept].id}"): optOut needs "version": ${PROJECTS_FIELD_VERSIONS.optOut} in this file, so that an older console refuses the file rather than drop the field: ${path}`);
+	const kept = projects.findIndex((project) => project.optOut !== undefined && version < optOutVersionFor(project.optOut));
+	if (kept !== -1) throw configError(`project at index ${kept} ("${projects[kept].id}"): optOut needs "version": ${optOutVersionFor(projects[kept].optOut)} in this file, so that an older console refuses the file rather than drop the field: ${path}`);
 	const ids = new Map();
 	const owners = new Map();
 	projects.forEach((project, index) => {
@@ -310,10 +316,10 @@ function parseCouncil(entry, at, path) {
 	return entry.council === undefined ? null : parseCouncilSettings(entry.council, `${at} council`, path);
 }
 
-/** What a project keeps for a person (issue #1315), `optOut`: words of `PROJECT_OPT_OUTS`, each once. An empty list is stored as none, and any other word refuses the file. */
+/** What a project turns off (issue #1315), `optOut`: words of `PROJECT_OPT_OUTS`, each once. An empty list is stored as none, and any other word refuses the file. */
 function parseOptOut(entry, at, path) {
 	for (const key of Object.keys(entry)) {
-		if (key !== "optOut" && ["optout", "optouts", "optsout", "optedout"].includes(key.replace(/[^a-z0-9]/gi, "").toLowerCase())) throw configError(`${at}: ${key} is not a field: did you mean "optOut"? Without that field an agent may do what it keeps for a person, so a near miss is refused rather than ignored: ${path}`);
+		if (key !== "optOut" && ["optout", "optouts", "optsout", "optedout"].includes(key.replace(/[^a-z0-9]/gi, "").toLowerCase())) throw configError(`${at}: ${key} is not a field: did you mean "optOut"? Without that field what it turns off is on, so a near miss is refused rather than ignored: ${path}`);
 	}
 	if (entry.optOut === undefined) return [];
 	if (!Array.isArray(entry.optOut) || entry.optOut.some((word) => !PROJECT_OPT_OUTS.includes(word)) || new Set(entry.optOut).size !== entry.optOut.length) throw configError(`${at}: optOut must be a list of ${PROJECT_OPT_OUTS.join(", ")}, each once: ${path}`);

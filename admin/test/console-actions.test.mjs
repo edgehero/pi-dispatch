@@ -463,7 +463,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1581: main after a merge.
     "main-test": "main-test", "main-let-go": "main-let-go", "main-set": "main-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
-    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-goal": "project-edit",
+    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-custom-views": "project-edit", "project-goal": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
     "task-end": "task-end", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     // Issue #1568: a person lets pi ask again what stands settled on a task.
@@ -612,7 +612,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "main-test": ["id"], "main-let-go": ["id", "on"], "main-set": [...MAIN_FORM_FIELDS, "id", "entry", "at", "expectedDigest"],
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "merge-floor-add": ["path"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "merge-floor-add": ["path"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "fault-try": ["fault"], "fault-go-on": ["fault"],
@@ -662,7 +662,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1315: a path on this deployment's own floor, and what a project keeps from agents.
   // Issue #1581: a test of main, the merges it holds back, and its setup.
   // Issue #1580: one fault tried now, and its jobs let go on.
-  assert.equal(ACTIONS.length, 264 + SETUP_ACTION_NAMES.length);
+  // Issue #1329: whether a project shows custom views.
+  assert.equal(ACTIONS.length, 265 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -789,6 +790,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["decision-answer", { plan: { project: "web", decision: "D1", answer: "Free until March" }, payload: { project: "web", decision: "D1" } }, twice("Take the answer back"), null, "Decide", "D1 is decided: Free until March"],
     ["decision-undo", { plan: { project: "web", decision: "D1" } }, twice("Decide it again: it waits on Home and on the project's Roadmap."), null, "Take it back", "D1 of web's goal is taken back"],
     ["merge-floor-add", { plan: { path: "infra/**" } }, twice("take it off by hand in the triggers file: the floor only adds here"), null, "Add to the floor", "infra/** is on this deployment's floor: a person merges every change to it"],
+    ["project-custom-views", { plan: { project: "web", on: false } }, twice("Turn custom views on again for web"), { action: "project-custom-views", body: { project: "web", on: true } }, "Turn custom views off", "Custom views are off for web"],
+    ["project-custom-views", { plan: { project: "web", on: true } }, twice("Turn them off again"), { action: "project-custom-views", body: { project: "web", on: false } }, "Turn custom views on", "Custom views are on for web"],
     ["project-merge-shadow", { plan: { project: "web", on: false } }, twice("Let agents put merging back in shadow again for web"), { action: "project-merge-shadow", body: { project: "web", on: true } }, "Keep it for a person", "Only a person puts merging back in shadow for web"],
     ["project-merge-shadow", { plan: { project: "web", on: true } }, twice("Keep Back to shadow for a person again for web"), { action: "project-merge-shadow", body: { project: "web", on: false } }, "Let agents do it", "Agents may put merging back in shadow for web"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
@@ -7581,7 +7584,8 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   // Issue #1359: and an automation's Delete, which writes the file and then cancels what it has in line.
   // Issue #1363: and a project's goal.
   // Issue #1315: and what a project keeps from agents.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 32);
+  // Issue #1329: and whether it shows custom views.
+  assert.equal(CONFIG_FIX_ACTIONS.length, 33);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -8348,12 +8352,12 @@ test("issue #1363: a person sets, changes and clears a project's goal through th
   assert.doesNotMatch(changed.confirm.text, /picks none/, "the same day: nothing to say");
   assert.match((await c.act("project-goal", { ...set, date: "2027-02-01" })).text, /says this already/);
   // Every other writer keeps it: the project's own fields, its roadmap, its follow-ups.
-  for (const [name, body] of [["project-edit", { id: "web", name: "Web" }], ["roadmap-settings", { project: "web", nowLimit: 3 }], ["project-follow-ups", { project: "web", on: false }], ["project-merge-shadow", { project: "web", on: false }], ["project-add", { id: "ops", members: ["github:acme/ops"] }], ["project-delete", { id: "ops" }]]) {
+  for (const [name, body] of [["project-edit", { id: "web", name: "Web" }], ["roadmap-settings", { project: "web", nowLimit: 3 }], ["project-follow-ups", { project: "web", on: false }], ["project-merge-shadow", { project: "web", on: false }], ["project-custom-views", { project: "web", on: false }], ["project-add", { id: "ops", members: ["github:acme/ops"] }], ["project-delete", { id: "ops" }]]) {
     const got = await c.both(name, body);
     assert.equal(got.confirm.status, 200, `${name}: ${got.confirm.text}`);
     assert.deepEqual([held().goal, held("docs").goal.date], [{ ...GOAL, date: "2027-02-01" }, "2027-02-01"], name);
   }
-  assert.equal(JSON.parse(read(paths.projectsFile)).version, 6, "what it keeps for a person needs 6 (issue #1315)");
+  assert.equal(JSON.parse(read(paths.projectsFile)).version, 7, "a project that shows no custom views needs 7 (issue #1329)");
   const cleared = await c.both("project-goal", { project: "web", clear: true });
   assert.deepEqual([cleared.preview.confirmLabel, Object.hasOwn(held(), "goal"), held().followUps, held().roadmap.nowLimit], ["Clear the goal", false, false, 3]);
   assert.equal((await c.both("project-goal", cleared.confirm.json().change.inverse.body)).confirm.status, 200);
@@ -15581,6 +15585,56 @@ test("a delete's read of the line is whole or refused: a line cut, short of queu
   const p = await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) });
   assert.equal(p.status, 503, p.text);
   assert.equal(w.file().length, 1);
+});
+
+test("a custom view is made and adopted with the page a person saw: read again at the Confirm, kept by its hash, and refused where this console would not draw it (#1329)", live, async (t) => {
+  const { paths } = deployment();
+  const projects = (row = {}) => writeFileSync(paths.projectsFile, JSON.stringify({ version: 7, projects: [{ id: "web", members: ["github:acme/web"], ...row }] }));
+  projects();
+  const redis = makeRedisClient(URL13);
+  t.after(() => redis.disconnect());
+  await redis.flushdb();
+  const service = makeProjectViewsService({ redis, logsDir: paths.logsDir });
+  const settings = { renderHtml: true, scripts: true, customViews: true };
+  let text = "<!doctype html><button>Approve</button>";
+  const shaOf = (of) => createHash("sha256").update(of).digest("hex");
+  const c = await start({ paths, a: { projectViews: service, artifactSettings: () => settings, readViewPage: async (page, of) => (assert.deepEqual([page.name, of], ["cycle.html", { project: "web" }]), { text, sha256: shaOf(text), host: null }) } });
+  const spec = { id: "cycle", layout: "custom", source: "work", page: { run: "gh-1", name: "cycle.html" } };
+  await service.propose("web", spec, { by: { kind: "job", name: "gh-1" } });
+  const [proposal] = (await service.read("web")).proposals;
+  const adopt = { project: "web", proposal: proposal.key, digest: proposal.digest };
+  for (const [off, why] of [["scripts", /PI_ARTIFACTS_SCRIPTS are not both 1/], ["customViews", /PI_CUSTOM_VIEWS is 0/]]) {
+    settings[off] = false;
+    assert.match((await c.act("project-view-adopt", adopt)).json().error, why);
+    settings[off] = true;
+  }
+  projects({ optOut: ["custom-views"] });
+  assert.match((await c.act("project-view-adopt", adopt)).json().error, /off for this project/);
+  projects();
+  const first = await c.act("project-view-adopt", adopt);
+  const said = first.json().summary.join("\n");
+  for (const line of [/This exact page is kept with the view/, /never a title/, /It says Approve, as the console's own buttons do/]) assert.match(said, line);
+  text = "<!doctype html><p>another</p>";
+  assert.match((await c.confirm("project-view-adopt", first.json().ticket)).text, /the page changed since this preview/);
+  assert.equal((await service.read("web")).views.length, 0);
+  const done = await c.both("project-view-adopt", adopt);
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  const [held] = (await service.read("web")).views;
+  assert.deepEqual(held.spec.page, { run: "gh-1", name: "cycle.html", sha256: shaOf(text) });
+  assert.deepEqual(await service.page("web", "cycle", shaOf(text)), { text });
+  // The run's file goes; what was adopted stays, and a change of the view's words asks for no file.
+  const kept = text;
+  text = "<!doctype html><p>gone</p>";
+  const renamed = await c.both("project-view-set", { project: "web", spec: { ...held.spec, title: "The cycle" }, digest: held.digest });
+  assert.equal(renamed.confirm.status, 200, renamed.confirm.text);
+  assert.deepEqual(await service.page("web", "cycle", shaOf(kept)), { text: kept });
+  // An always-on automation keeps its own page: nothing is copied, and the preview says that it may change.
+  text = "<!doctype html><p>mine</p>";
+  const own = { id: "scout", layout: "custom", source: "work", page: { resident: "scout", name: "cycle.html" } };
+  const resident = await c.both("project-view-set", { project: "web", spec: own, digest: "" });
+  assert.equal(resident.confirm.status, 200, resident.confirm.text);
+  assert.ok(resident.preview.summary.some((l) => /stays scout's: the view shows each later version/.test(l)));
+  assert.deepEqual((await service.read("web")).views.find((v) => v.id === "scout").spec.page, own.page);
 });
 
 test("a project's own views: a person makes, changes, deletes and adopts one, an agent's token proposes and chooses among those adopted, and no page a job wrote asks a person's act", live, async (t) => {

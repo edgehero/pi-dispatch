@@ -7,11 +7,13 @@
  *
  * The page never confirms: what it can do is open a preview a person reads. So the preview names the page in the
  * attention colour, the ticket keeps it, and the confirm's audit row says it (`asked`). Two refusals on top of the
- * action's own: an agent session (an agent token opens no kept page, so no page of its can ask), and a setup action,
+ * action's own (a project's custom view, issue #1329, is such a page: `project=<id>&view=<id>`): an agent session (an agent token opens no kept page, so no page of its can ask), and a setup action,
  * whose preview is not inert (it starts a provider's sign-in, and one carries a key).
  */
 import { ARTIFACT_NAME_RE } from "@edgehero/pi-dispatch/artifacts-record";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
+import { isProjectViewId } from "@edgehero/pi-dispatch/project-view";
+import { isProjectId } from "@edgehero/pi-dispatch/projects";
 import { RUN_ID_RE } from "../read-model.mjs";
 import { CHAT_CARD_CALL_RE } from "../chat-card.mjs";
 import { residentNameRefusal } from "../residents-view.mjs";
@@ -26,7 +28,7 @@ export const ASKED_BY_MAX = 512;
 const CHAT_CONV_RE = /^[a-z0-9][a-z0-9-]{7,63}$/;
 
 
-export const PAGE_ASK_MALFORMED = "the page that asked is not named as a kept file's page (one run id or one resident, one file name, at most one host); nothing was previewed";
+export const PAGE_ASK_MALFORMED = "the page that asked is not named as a kept file's page (one run id or one resident, one file name, at most one host) or a project's custom view; nothing was previewed";
 export const PAGE_ASK_AGENT_REFUSAL = "a page's ask is a person's: an agent token opens no kept page";
 export const PAGE_ASK_SETUP_REFUSAL = "a kept page may not ask for a setup action: its preview starts a sign-in";
 /** A kept page's ask for an action that no page a job wrote may open (`PAGE_ASKABLE_ACTIONS`). */
@@ -77,6 +79,12 @@ export function askedByOf(raw) {
     const card = params.get("card");
     if (!CHAT_CONV_RE.test(conv) || !CHAT_CARD_CALL_RE.test(card)) return { refusal: PAGE_ASK_CHAT_MALFORMED };
     return { chat: conv, card, name: "the Assistant", host: null, text: `fleet-chat:${conv}` };
+  }
+  // Issue #1329: a custom view's own page, `project=<id>&view=<id>`, each once.
+  if (keys.length === 2 && keys.includes("project") && keys.includes("view")) {
+    const [project, viewId] = [params.get("project"), params.get("view")];
+    if (!isProjectId(project) || !isProjectViewId(viewId)) return { refusal: PAGE_ASK_MALFORMED };
+    return { project, view: viewId, name: viewId, host: null, text: `${viewId}, a custom view of ${project}` };
   }
   const resident = params.getAll("resident").length === 1 && params.getAll("id").length === 0;
   const subject = resident ? "resident" : "id";

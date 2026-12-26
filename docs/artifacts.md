@@ -75,7 +75,8 @@ chart can be hovered, a table sorted and a tab switched. They are sealed twice: 
 connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`, so even its address opened by itself
 runs that way. Such a page reads no cookie or storage of the console's, calls nothing of the console's in your name, and
 loads, fetches, posts, opens or navigates to nothing by address. Browsers leave a few channels outside every policy
-(WebRTC, DNS prefetch), so a page could tell a server it was opened; it holds nothing of the console's to send.
+(WebRTC, DNS prefetch), so a page could tell a server it was opened; it holds nothing of the console's to send. A page that a person adopted
+as [a project's custom view](project-views.md#a-page-of-your-own) does hold that project's numbers, the ones an agent may read, so those could go the same way.
 Scripts and styles must be inline, and images `data:` URLs: a page that loads anything by address shows without it.
 `PI_ARTIFACTS_SCRIPTS=1` alone stops the console at start, since a page shown as text has no scripts to run.
 

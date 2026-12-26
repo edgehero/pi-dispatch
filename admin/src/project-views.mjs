@@ -25,7 +25,7 @@ export function projectViewsPage(stored, doc) {
   return { ...projectViewsInForce(adopted, files), proposals: Array.isArray(stored.proposals?.list) ? stored.proposals.list : null, moreViews: adopted.more ?? 0, moreProposals: stored.proposals?.more ?? 0, repository, files, ...(wrong === null ? {} : { wrong }) };
 }
 
-export function makeProjectViewsService({ redis, logsDir, fs, host = "console", now = () => Date.now() }) {
+export function makeProjectViewsService({ redis, logsDir, fs, host = "console", now = () => Date.now(), projects = () => [] }) {
   const audit = typeof logsDir === "string" && logsDir !== "" ? makeProjectViewAudit({ logsDir, ...(fs ? { fs } : {}) }) : { append() { throw Object.assign(new Error("no logs directory"), { code: "no-logs-dir" }); } };
   const store = makeProjectViewStore({ redis, audit, host, now });
   const guarded = (fn) => async (...args) => {
@@ -45,6 +45,21 @@ export function makeProjectViewsService({ redis, logsDir, fs, host = "console", 
         return { unread: true };
       }
     },
+    /** The page the custom view `id` names now, by its hash: `{ text }`, `{ missing: true }`, or `{ unreadable }`. */
+    page: guarded(async (project, id, sha256) => {
+      // A project that turned custom views off gives no page of one, whatever address a page left open still has.
+      if ((projects().find((p) => p?.id === project)?.optOut ?? []).includes("custom-views")) return { off: true };
+      const [stored, doc] = await Promise.all([store.read(project), store.files(project)]);
+      const held = projectViewsPage(stored, doc).views.find((v) => v.id === id) ?? null;
+      if (held?.spec?.page === undefined) return { missing: true };
+      const from = held.by?.kind === "repository" ? "files" : "adopted";
+      if ((from === "files" ? held.page : held.spec.page.sha256) !== sha256) return { missing: true };
+      const text = await store.page(project, sha256, { from });
+      return text === null ? { missing: true } : { text };
+    }),
+    /** A person opened a custom view, and how often each was opened: a count that is not written, or not read, is no reason to draw nothing. */
+    async opened(project, id) { try { await store.opened(project, id); } catch { /* one count less */ } },
+    async opens(project, ids) { try { return await store.opens(project, ids); } catch { return null; } },
     set: guarded((project, spec, opts) => store.set(project, spec, opts)),
     remove: guarded((project, id, opts) => store.remove(project, id, opts)),
     setDefault: guarded((project, id, opts) => store.setDefault(project, id, opts)),

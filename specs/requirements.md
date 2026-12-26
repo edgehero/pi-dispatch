@@ -2499,6 +2499,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
   fetch, image, form, window, top move and leave for another origin reach no server, and its address opened by itself
   stays sealed, beside a control with `allow-same-origin` and no policy that reaches them all.
   Tests: `admin/test/console-artifacts.test.mjs`.
+- **AMENDED 2026-12-26 (#1329), a custom view**: a page a person adopted as a view of a project (`INT-PROJECT-VIEW`) shall stand in the same frame, under the same two policies, on that project's own pages.
+  "It shall post nothing back to a frame" gets ONE exception: the closed snapshot of that view's numbers, drawn from an agent's copy whoever watches, to that frame's own window. What
+  WebRTC or DNS prefetch could carry away is then those numbers, which the docs say. The frame's own copy is served at `/api/artifact/frame?project=&view=&page=`, to a person's session alone, only the
+  hash that view names now. Such a page has one message more, `{height}` (a whole number, held to 80 to 2,000 pixels, set at most four times a second), which any other frame's page has not; its `{open}` and `{action}`
+  are taken only while the browser says that the reader just pressed something, where it can say so; and one in an adoption's preview has neither, and no height.
+  Tests: `admin/test/project-view-frame.test.mjs`, `admin/test/project-view-snapshot.test.mjs`.
 - **AMENDED 2026-11-14 (#882, part 7), the console on the local network, opt-in**: given `PI_CONSOLE_LAN=1` (off by
   default; any other value but unset refuses `serve`, as does a `PI_CONSOLE_LAN_PORT` that is not a whole number from
   1 to 65535), `serve` keeps its loopback listener as (a) says and adds a SECOND listener on the host's first
