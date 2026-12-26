@@ -364,17 +364,9 @@ def hosts_card(clear=False):
               + hostrow("mini2", "ok", "local, openshell", "22s", "", "rf", '<span class="faint">No doctor result yet</span><span><span class="code">@mini2</span> 0 waiting, 1 running</span>')
     return card("Machines", f'<ul class="hosts">{rows}</ul>', end=btn("Pause everything", "danger", "pause"), sub="3 beating", id_="p-hosts")
 
-def overview(clear=False):
-    kpis = f'<div class="cards-4">{needs_card(clear, resident=not clear)}{inline_card(clear)}{running_card(clear)}{spend_card(clear)}</div>'
-    body = tl_card(ROWS_CLEAR if clear else ROWS_PROBLEM) + f'<div class="cols"><div class="stack">{caps_card()}</div><div class="stack">{waitlists(clear)}{hosts_card(clear)}</div></div>'
-    title = "Overview"
-    sub = "All clear. 4 jobs running, nothing needs you." if clear else ""
-    agent_writes = card("Agent writes today", '<p class="kpi"><b>3</b><span>confirmed applied writes</span></p><p class="card__sub">mini1, UTC today; local audit only</p><a class="link" href="#">Open this host’s agent audit history</a><p class="card__sub">The history includes earlier days. Incomplete evidence is labelled partial; unavailable is never zero.</p>', id_="p-agent-writes")
-    return shell("Overview", kpis + residents_row(clear) + agent_writes + body, title, sub=sub, end=FILTERS, parked=0 if clear else 1)
-
 OVERVIEW_LOCAL_CSS += RESIDENTS_CSS
 
 if __name__ == "__main__":
     # Issue #1356: Home (WorkHome) replaced the overview's three cards, which this module drew. Its parts stay for the
-    # old cards that still draw with them, and its HISTORY_CSS for the console's timeline.
+    # Components cards and the Timeline that draw with them, and its HISTORY_CSS for the console's timeline.
     print("overview parts: no card of their own")

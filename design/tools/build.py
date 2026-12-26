@@ -3,12 +3,10 @@
     python3 design/tools/build.py            # every card, then fix_markers, check_fixture and check
     python3 design/tools/build.py --no-check # build only
 
-Each gen_*.py writes its cards' preview.html and README.md. gen_journeys.py runs last among them, because it cuts its
-thumbnails from the other cards. fix_markers.py then sets every card's group, design status ribbon and measured
+Each gen_*.py writes its cards' preview.html and README.md. fix_markers.py then sets every card's group, design status ribbon and measured
 height. Edit a generator, never a card: the next build overwrites the card.
 
-Cover/preview.html, tokens.json, components/bundle.css, README.md and design-system.json are written by hand. The old
-layout's cards are frozen in design/legacy (legacy.py says why) and deleted from design/system after the generators run."""
+Cover/preview.html, tokens.json, components/bundle.css, README.md and design-system.json are written by hand."""
 import os, subprocess, sys, pathlib
 
 TOOLS = pathlib.Path(__file__).resolve().parent
@@ -17,8 +15,7 @@ sys.path.insert(0, str(TOOLS))
 # Order matters only where one generator imports another's helpers or reads its cards.
 GENERATORS = [
     "gen_components", "gen_overview", "gen_access",
-    "gen_gateway", "gen_gateway_workbench", "gen_workspace", "gen_residents", "gen_starters", "gen_roadmaps", "gen_work", "gen_work2", "gen_work3", "gen_work4", "gen_work5", "gen_work6", "gen_work7", "gen_work8", "gen_work9", "gen_work10", "gen_work11", "gen_work12", "gen_work13", "gen_work14", "gen_work15", "gen_work16", "gen_work17", "gen_work18", "gen_work_spend", "gen_work_models", "gen_work_outcomes", "gen_work19", "gen_work20", "gen_work21", "gen_work22", "gen_guide",
-    "gen_journeys",   # last: it screenshots panels of the cards above
+    "gen_gateway", "gen_gateway_workbench", "gen_workspace", "gen_residents", "gen_roadmaps", "gen_work", "gen_work2", "gen_work3", "gen_work4", "gen_work5", "gen_work6", "gen_work7", "gen_work8", "gen_work9", "gen_work10", "gen_work11", "gen_work12", "gen_work13", "gen_work14", "gen_work15", "gen_work16", "gen_work17", "gen_work18", "gen_work_spend", "gen_work_models", "gen_work_outcomes", "gen_work19", "gen_work20", "gen_work21", "gen_work22", "gen_guide",
 ]
 
 # The cards hold text beyond ASCII (glyphs like the arrow and the check mark), and the tools open files without naming
@@ -34,20 +31,9 @@ def run(name):
         raise SystemExit(f"{name} failed")
     print(f"built {name}")
 
-def drop_legacy():
-    """The old layout's cards live in design/legacy, frozen, and are never published (#1352: one layout, no legacy).
-    A generator that still writes one into design/system/components has its copy deleted here."""
-    import shutil
-    from paths import COMPONENTS
-    from legacy import LEGACY_COMPONENTS
-    for d in LEGACY_COMPONENTS.iterdir():
-        if (COMPONENTS / d.name).is_dir():
-            shutil.rmtree(COMPONENTS / d.name)
-
 def main():
     for g in GENERATORS:
         run(g)
-    drop_legacy()
     run("fix_markers")
     if "--no-check" in sys.argv:
         return 0

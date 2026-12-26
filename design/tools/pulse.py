@@ -1,4 +1,4 @@
-"""Pulse page kit: the shell every console page shares, and helpers for the shared components.
+"""Pulse page kit: how a card is written, a page's title, and helpers for the shared components. The one shell is gen_work.py's.
 Screens import this and compose; page-specific CSS stays small and lives in the screen's own <style>."""
 import os, math, re
 from common2 import E, m, NOW, ICONS, sprite as _sprite, ic, ring, pbar, PARKED_Q
@@ -8,31 +8,8 @@ ROOT = str(COMPONENTS)
 ARROW = ('<svg class="sprite" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" '
          'markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0 0 10 5 0 10z"/></marker></defs></svg>')
 
-_SECTION_OF = None
-
-def section_of(name):
-    """The section a card belongs to: its group in fix_markers.py when that group is one of the bar's sections."""
-    global _SECTION_OF
-    if _SECTION_OF is None:
-        import ast
-        src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fix_markers.py")).read()
-        groups = ast.literal_eval(re.search(r"GROUPS = (\{.*?\n\})", src, re.S).group(1))
-        names = {n for _, n in NAV}
-        _SECTION_OF = {c: g for g, cs in groups.items() if g in names for c in cs}
-    return _SECTION_OF.get(name)
-
-def light_section(body, section):
-    def fix(m):
-        nav = re.sub(r' aria-current="page"', "", m.group(0))
-        return re.sub(r'(<a href="#")(><svg class="ic" aria-hidden="true"><use href="#i-[a-z-]+"/></svg>' + re.escape(section) + r'\b)',
-                      r'\1 aria-current="page"\2', nav, count=1)
-    return re.sub(r'<nav class="pillnav".*?</nav>', fix, body, count=1, flags=re.S)
-
 def write(name, marker, title, body, style=""):
     os.makedirs(f"{ROOT}/{name}", exist_ok=True)
-    sec = section_of(name)
-    if sec and '<nav class="pillnav"' in body:
-        body = light_section(body, sec)
     html = f"""{marker}
 <!doctype html>
 <html lang="en">
@@ -55,36 +32,7 @@ def write(name, marker, title, body, style=""):
 def card_marker(group, height, width, subtitle):
     return f'<!-- @dsCard group="{group}" height={height} width={width} subtitle="{E(subtitle)}" -->'
 
-# ---------------- shell ----------------
-# The bar #1257 decided on 6 Dec: eight sections, each answering one question, and no More menu. Every card draws it;
-# the console draws it since #1259.
-NAV = [("home", "Home"), ("parked", "Parked"), ("runs", "Runs"), ("folder", "Projects"), ("bolt", "Automation"),
-       ("fleet", "Fleet"), ("spend", "Spend"), ("config", "Settings")]
-# A card written before #1257 names its section the old way; the bar lights the section that holds it now.
-LEGACY_SECTION = {"Overview": "Home", "Triggers": "Automation", "Configuration": "Settings", "Audit": "Settings", "Models": "Spend"}
-
-def topbar(active="Home", parked=1, role="operator", live="live"):
-    active = LEGACY_SECTION.get(active, active)
-    items = []
-    for icon, name in NAV:
-        cur = ' aria-current="page"' if name == active else ""
-        badge = f' <span class="count tone-parked" aria-label="{parked} waiting">{parked}</span>' if name == "Parked" and parked else ""
-        items.append(f'<a href="#"{cur}>{ic(icon)}{name}{badge}</a>')
-    livepill = {"live": '<span class="live" role="status"><span class="dot"></span>Live</span>',
-                "retry": '<span class="live live--retry" role="status"><span class="dot"></span>Reconnecting</span>',
-                "off": '<span class="live live--off" role="status"><span class="dot"></span>Not live</span>'}[live]
-    who = ("ops", "Operator") if role == "operator" else ("watcher", "Viewer")
-    return f"""<header class="top">
-  <a class="brandpill" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
-  <nav class="pillnav" aria-label="Console">{''.join(items)}</nav>
-  <div class="top__end">
-    <button class="roundbtn hide-phone" type="button" aria-label="Search runs">{ic('search')}</button>
-    {livepill}
-    <button class="roundbtn" type="button" aria-label="Theme: follows the system">{ic('theme')}</button>
-    <span class="who"><span><b>{who[0]}</b><small>{who[1]}</small></span><span class="avatar">{who[0][:2]}</span></span>
-  </div>
-</header>"""
-
+# ---------------- a page's title ----------------
 def titlebar(title, sub="", end="", back="", beside=""):
     """`beside` sits on the title's own line, after it (the run page's short link): the title stays the heading alone."""
     b = f'<a class="back" href="#">{ic("chev-l", "ic ic--sm")}{E(back)}</a>' if back else ""
@@ -93,34 +41,6 @@ def titlebar(title, sub="", end="", back="", beside=""):
   <div class="titlebar__lead">{b}{head}{f'<p class="titlebar__sub">{sub}</p>' if sub else ''}</div>
   {f'<div class="titlebar__end">{end}</div>' if end else ''}
 </div>"""
-
-def shell(active, inner, title, sub="", end="", back="", parked=1, role="operator", live="live", topextra="", beside=""):
-    return f"""<a class="skip" href="#main">Skip to content</a>
-<main id="main" class="page">
-{topbar(active, parked, role, live)}
-{topextra}
-{titlebar(title, sub, end, back, beside)}
-{inner}
-</main>"""
-
-# ---------------- sections and their tabs (#1257) ----------------
-AUTOMATION_TABS = ["All", "Triggers", "Watch", "Dispatchers", "Residents", "Starters"]
-RUNS_TABS = ["Runs", "Sandboxes", "Zero touch", "Kept pages"]
-SETTINGS_TABS = ["Secrets", "Connections", "Access", "Audit log", "Updates"]
-
-def automation_tabs(cur):
-    return section_tabs("Automation views", AUTOMATION_TABS, cur)
-
-def runs_tabs(cur, role="operator"):
-    """Sandboxes is an operator's tab: a kept workspace holds issue text."""
-    return section_tabs("Runs views", [n for n in RUNS_TABS if role == "operator" or n != "Sandboxes"], cur)
-
-def settings_tabs(cur):
-    return section_tabs("Settings views", SETTINGS_TABS, cur)
-
-def section_tabs(label, names, cur):
-    return (f'<nav class="tabs section-tabs" aria-label="{label}">'
-            + "".join(f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == cur else ""}>{n}</a>' for n in names) + "</nav>")
 
 # ---------------- small parts ----------------
 OUT = {  # outcome: (tone, glyph, word)
