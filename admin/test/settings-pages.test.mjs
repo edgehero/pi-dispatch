@@ -105,6 +105,9 @@ test("Connections: one form at a time, on the machine that was asked; a global f
   const connect = forge.querySelector("form[data-action]");
   assert.equal(connect.querySelector('[name="host"]').getAttribute("value") ?? connect.querySelector('[name="host"] option[selected]')?.getAttribute("value"), "build3");
   assert.equal(connect.querySelectorAll('input[type="password"]').every((i) => (i.getAttribute("value") ?? "") === ""), true);
+  // This console's own machine says its folders as the one that answered does, and one that did neither is not read.
+  const folders = panel(await drawSettings("connections"), "p-wce-folders");
+  assert.match(words(rowOf(folders, "mini1")), /\/srv\/work/);
   const endpoint = panel(await drawSettings("connections", "endpoint=model.ollama-mini2"), "p-wce-endpoint");
   assert.ok(forms(endpoint).some((a) => /endpoint-set$/.test(a)), forms(endpoint).join(", "));
   const global = panel(await drawSettings("connections", "", { globalFiles: GLOBAL_FILES }), "p-wce-global");

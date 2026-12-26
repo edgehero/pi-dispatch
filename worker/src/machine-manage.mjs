@@ -154,7 +154,8 @@ const CREDENTIAL_FLAGS = new Set(["auth", "bearer", "user", "authorization", "co
 const HEADER_SECRET_RE = /auth|key|token|secret|cookie|passw|credential/i;
 const literal = (value) => value !== "" && !value.includes("${");
 /** Twenty letters and digits in one run, both among them: the shape of a key nobody has a rule for. Words joined by `_` or `-` are a name. */
-const opaque = (text) => (text.replace(/\$\{[^}]*\}/g, " ").match(/[A-Za-z0-9]{20,}/g) ?? []).some((run) => /[0-9]/.test(run) && /[A-Za-z]/.test(run));
+const UUID = /\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/i;
+const opaque = (text) => UUID.test(text) || (text.replace(/\$\{[^}]*\}/g, " ").match(/[A-Za-z0-9]{20,}/g) ?? []).some((run) => /[0-9]/.test(run) && /[A-Za-z]/.test(run));
 /** Whether a command's arguments or an address's path hold a value where a reference (`${NAME}`) belongs. */
 function typedSecret({ url, args = [], description = "" }) {
 	if (opaque(String(description))) return true;
@@ -166,7 +167,7 @@ function typedSecret({ url, args = [], description = "" }) {
 		if (header && HEADER_SECRET_RE.test(header[1]) && literal(header[2])) return true;
 		if (pair) return (namesSecret(pair[1]) && literal(pair[2])) || opaque(arg);
 		const next = args[i + 1];
-		return opaque(arg) || (/^--?[A-Za-z]/.test(arg) && (namesSecret(arg) || CREDENTIAL_FLAGS.has(arg.replace(/^-+/, "").toLowerCase())) && next !== undefined && !next.startsWith("-") && literal(next));
+		return opaque(arg) || (/^--?[A-Za-z]/.test(arg) && (namesSecret(arg) || CREDENTIAL_FLAGS.has(arg.replace(/^-+/, "").toLowerCase())) && next !== undefined && !/^--?[A-Za-z][A-Za-z-]*$/.test(next) && literal(next));
 	});
 }
 /** Whether an entry the overlay's rules took holds what looks like a secret. Its headers and its environment are references by those rules, and `Bearer ${NAME}` only looks like a key. */

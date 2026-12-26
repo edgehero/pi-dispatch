@@ -168,7 +168,8 @@ const ROOTS = "PI_DISPATCH_RUN_ROOTS";
 export function connectionsFolders(view) {
   const own = ownHost(view);
   const rows = settingHosts(view).map((name) => {
-    const env = name === own ? list(view.data?.connections?.environment).find((e) => e.key === ROOTS)?.value ?? null : (() => { const got = view.data?.machineAnswers?.[name]; return got ? got.shown.env[ROOTS] ?? "not set" : null; })();
+    const got = name === own ? view.data?.ownSettings ?? null : view.data?.machineAnswers?.[name]?.shown ?? null;
+    const env = got === null || got.unread?.includes(ROOTS) ? null : got.env?.[ROOTS] ?? (got.set?.includes(ROOTS) ? "set" : "not set");
     const said = env === null || env.startsWith("unknown") ? html`<span class="muted">not read</span>` : env.startsWith("not set") ? html`<span class="muted">none</span>` : ["set", "present"].includes(env) ? "set, not shown" : html`${env.split(":").filter((p) => p !== "").map((p) => html`<span class="code">${p}</span><br>`)}`;
     const change = may(view) ? link(`${hrefOf("config", { ...(name === own ? {} : { host: name }), change: ROOTS })}#p-wse2-change`, "Change") : null;
     return [html`<a class="link" href="${hrefOf("host", { name })}">${name}</a>`, said, ...(may(view) ? [change] : [])];

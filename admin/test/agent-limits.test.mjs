@@ -61,3 +61,14 @@ test("no agent changes a setting of a machine: every such action is a person's, 
     for (const ask of [{ actor: { role: "agent" }, surface: "api" }, { actor: { role: "agent" }, surface: "tool", granted: true }, { actor: { role: "operator" }, surface: "tool", interactive: true }]) assert.equal(authorizeTransition({ action: name, transition: {}, ...ask }).ok, false, `${name} ${JSON.stringify(ask)}`);
   }
 });
+
+test("where the file was there and could not be trusted at the start, what the process was given is not held once the file names it no more", { skip: process.platform === "win32" }, () => {
+  const d = deployment("PI_DISPATCH_AGENT_WRITES=1\n");
+  chmodSync(join(d.dir, ".env"), 0o666);
+  const limits = makeAgentLimits({ env: { PI_DISPATCH_AGENT_WRITES: "1", PI_DISPATCH_RUN_PER_HOUR: "4" }, dir: () => d.dir });
+  chmodSync(join(d.dir, ".env"), 0o600);
+  assert.equal(limits().PI_DISPATCH_AGENT_WRITES, "1", "the file still says so");
+  d.write("PI_DISPATCH_RUN_PER_HOUR=2\n");
+  chmodSync(join(d.dir, ".env"), 0o600);
+  assert.deepEqual({ ...limits() }, { ...NONE, PI_DISPATCH_RUN_PER_HOUR: "2" }, "a person took it out");
+});

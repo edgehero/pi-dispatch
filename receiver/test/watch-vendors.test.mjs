@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import { test } from "node:test";
 import { normalizeWatchRule, normalizeWatchSources } from "@edgehero/pi-dispatch/watch-contract";
 import { watchSigningMessage } from "../src/verify-watch.mjs";
+import { makeReceiver } from "../src/receiver.mjs";
 import { makeWatchHandler } from "../src/watch.mjs";
 
 // Issue #1323: a watch source that takes Alertmanager's or Sentry's own webhook, each with its one declared check.
@@ -164,4 +165,18 @@ test("a body that is not the vendor's is a 400, and one above a collector's 64 K
 	const stack = { ...SENTRY, padding: "x".repeat(200_000) };
 	assert.equal((await r.send("errors", stack, sentrySigned)).status, 202);
 	assert.equal((await r.send("errors", { ...SENTRY, padding: "x".repeat(1_100_000) }, sentrySigned)).status, 413);
+});
+
+test("the receiver itself hands the watch every store function it calls, so what a delivery left out is written (#1323)", async () => {
+	const written = [];
+	const client = { multi() { const chain = { hincrby: (...args) => { written.push(args); return chain; }, pexpire: () => chain, exec: async () => [] }; return chain; } };
+	const handler = makeReceiver({ queue: { client: Promise.resolve(client) }, selfId: 999, cfg: { servesGithub: false, ...config(), watchTriggers: [] }, watchEnv: { WATCH_SECRET: SECRET }, log: () => {}, now: () => NOW });
+	const raw = JSON.stringify(group([alert(1)], { truncatedAlerts: 7 }));
+	const req = Readable.from([Buffer.from(raw)]);
+	Object.assign(req, { method: "POST", url: "/watch/alerts", headers: { "content-type": "application/json", ...bearer() } });
+	const res = { headersSent: false, writeHead(status) { this.statusCode = status; this.headersSent = true; }, setHeader() {}, end(text) { this.body = text; this.done?.(); } };
+	const done = new Promise((resolve) => { res.done = resolve; });
+	await handler(req, res); await done;
+	assert.equal(res.statusCode, 202, res.body);
+	assert.deepEqual(written, [["watch:left-out", "alerts", 7]]);
 });

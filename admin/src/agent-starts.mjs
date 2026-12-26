@@ -23,22 +23,23 @@ function narrower(key, own, file) {
  * A reader of the limits, asked again for every call, so that a person's change counts at once. A value this process was started
  * with wins, as it does for every setting; else the one in the deployment's `.env`, where that file is this account's own and nobody
  * else can write it. A process started FROM that file holds copies of its values, which would outlive a change: a copy is told by
- * being the file's value at the start, and never wins. It cannot be told where the file changed or could not be trusted in between,
- * so where both name a limit the narrower one holds.
+ * being the file's value at the start, and never wins. It cannot be told where the file changed in between, so where both name a limit
+ * the narrower one holds. Nor where a file was there at the start and could not be trusted: then what this process was given counts only
+ * while the file names that limit too, once it can be read.
  *
  * `dir()` names the deployment, or null where there is none. The pointer names it and can carry none of these keys itself.
  */
 export function makeAgentLimits({ env = process.env, dir = () => null, fs = nodeFs, platform = process.platform, uid = process.geteuid?.() } = {}) {
   const fileNow = () => {
     const at = dir();
-    if (typeof at !== "string" || at === "") return {};
-    try { return deploymentServiceEnv({ env: {}, dir: at, keys: AGENT_LIMIT_KEYS, fs, platform, uid }).env ?? {}; } catch { return {}; }
+    if (typeof at !== "string" || at === "") return { read: true, env: {} };
+    try { const got = deploymentServiceEnv({ env: {}, dir: at, keys: AGENT_LIMIT_KEYS, fs, platform, uid }); return { read: !got.unreadable && !got.untrusted, env: got.env ?? {} }; } catch { return { read: false, env: {} }; }
   };
-  const first = fileNow();
+  const { read: known, env: first } = fileNow();
   const own = Object.freeze(Object.fromEntries(AGENT_LIMIT_KEYS.filter((key) => typeof env[key] === "string" && env[key] !== first[key]).map((key) => [key, env[key]])));
   return () => {
-    const file = fileNow();
-    return Object.freeze(Object.fromEntries(AGENT_LIMIT_KEYS.map((key) => [key, narrower(key, own[key], file[key])])));
+    const { read, env: file } = fileNow();
+    return Object.freeze(Object.fromEntries(AGENT_LIMIT_KEYS.map((key) => [key, !known && read && file[key] === undefined ? undefined : narrower(key, own[key], file[key])])));
   };
 }
 
