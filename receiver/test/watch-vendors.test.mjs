@@ -178,5 +178,5 @@ test("the receiver itself hands the watch every store function it calls, so what
 	const done = new Promise((resolve) => { res.done = resolve; });
 	await handler(req, res); await done;
 	assert.equal(res.statusCode, 202, res.body);
-	assert.deepEqual(written, [["watch:left-out", "alerts", 7]]);
+	assert.deepEqual(written, [["watch:left-out:2026-12-25", "alerts", 7]]);
 });

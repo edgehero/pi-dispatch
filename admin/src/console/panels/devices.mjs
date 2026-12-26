@@ -85,7 +85,7 @@ export function accessPeople(view) {
 
 const AGENT_ROWS = Object.freeze([
   ["PI_DISPATCH_RUN_ROOTS", "Folders an agent may start a run in", "none"],
-  ["PI_DISPATCH_RUN_PER_HOUR", "Runs an agent may start an hour", "none"],
+  ["PI_DISPATCH_RUN_PER_HOUR", "Runs an agent may start an hour", "3 from pi, none by an agent token"],
   ["PI_DISPATCH_AGENT_WRITES", "Changes by a pi session with nobody at it", "off"],
 ]);
 /** `p-wse-agents` (#1362): the three limits a person sets on what an agent token and pi's own tools may do. No agent changes one. */

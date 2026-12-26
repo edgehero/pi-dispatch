@@ -9,7 +9,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { MODEL_ENDPOINTS_VERSION, modelEndpointsPath, parseModelEndpoints, valkeyPortOf } from "./model-endpoints.mjs";
 import { PRIVATE_ENDPOINTS_VERSION, endpointsOverlap, parsePrivateEndpoints, privateEndpointsPath } from "./private-endpoints.mjs";
 
@@ -61,6 +61,8 @@ export function makeEndpointSet({ host, dir, config = {}, fs = nodeFs, lock = ()
 		} catch {
 			return refused("endpoints-unread");
 		}
+		// `egress render` writes over the rules file that `pi-dispatch init` made, and makes none: without one it would fail after the write.
+		if (!fs.existsSync(join(dir, "model-endpoints.conf"))) return refused("endpoint-no-rules");
 		const file = files[list];
 		const had = file.rows.find((e) => e.id === id);
 		if (endpoint === null && had === undefined) return { state: "unchanged", reason: "ready" };

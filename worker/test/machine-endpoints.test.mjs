@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
-import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { makeEndpointSet } from "../src/machine-endpoints.mjs";
@@ -14,6 +14,7 @@ const BOARD = { host: "10.0.0.20", port: 8443, slots: null, keyless: false };
 function world(t, { model = null, priv = null, ...over } = {}) {
 	const dir = tempDir("pd-endpoints-");
 	const at = { model: join(dir, "model-endpoints.json"), private: join(dir, "private-endpoints.json") };
+	writeFileSync(join(dir, "model-endpoints.conf"), "");
 	if (model !== null) writeFileSync(at.model, typeof model === "string" ? model : JSON.stringify({ version: 1, endpoints: model }));
 	if (priv !== null) writeFileSync(at.private, JSON.stringify({ version: 1, endpoints: priv }));
 	const did = [];
@@ -97,4 +98,11 @@ test("a file that changed after the preview is left alone", async (t) => {
 	writeFileSync(w.at.private, JSON.stringify({ version: 1, endpoints: [{ id: "dev-board", host: "10.0.0.20", port: 8443 }] }));
 	assert.equal((await w.op.apply({ list: "model", id: "ollama", endpoint: OLLAMA }, plan.digest)).reason, "plan-stale");
 	assert.deepEqual(w.rows("model"), []);
+});
+
+test("a folder whose proxy has no rules file is refused before anything is written, and says which command makes it", async (t) => {
+	const w = world(t);
+	unlinkSync(join(w.dir, "model-endpoints.conf"));
+	assert.equal((await w.set("model", "ollama", OLLAMA)).reason, "endpoint-no-rules");
+	assert.equal(fs.existsSync(w.at.model), false);
 });

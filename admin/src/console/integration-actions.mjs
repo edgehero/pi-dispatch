@@ -87,7 +87,7 @@ function entryLines(ask) {
   return Object.entries(ask.set).map(([name, entry]) => {
     const count = offers(entry);
     const writes = name === writeNameOf(ask.name);
-    const tools = count === null ? (ask.doc?.read.why ? `offers every tool there. ${ask.doc.read.why}` : "offers every tool the server lists, also those it adds later") : writes ? `offers those and ${plural(count - offers(ask.set[ask.name]), "tool")} that change something${ask.doc ? `: it ${ask.doc.write.does}` : ""}` : `offers ${plural(count, "reading tool")}, and hides every other`;
+    const tools = count === null ? (ask.doc?.read.why ? `offers every tool there. ${ask.doc.read.why}` : "offers every tool the server lists, also those it adds later") : writes ? `offers those and ${plural(count - offers(ask.set[ask.name]), "tool")} that ${count - offers(ask.set[ask.name]) === 1 ? "changes" : "change"} something${ask.doc ? `: it ${ask.doc.write.does}` : ""}` : `offers ${plural(count, "reading tool")}, and hides every other`;
     const token = ask.refs[name]?.length > 0 ? `. Its token: ${ask.refs[name].join(", ")}` : entry.signIn ? `. ${entry.signIn.host} keeps its sign-in` : "";
     return `${name} ${tools}${token}`;
   });

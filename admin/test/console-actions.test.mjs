@@ -935,8 +935,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-env-unset", { target: "mini1", payload: { host: "mini1", key: "PI_UPDATES_LOOK", restart: "now", before: { set: true, value: "1" } } }, twice("Set PI_UPDATES_LOOK back to 1 on mini1"), { action: "host-env-set", body: { host: "mini1", key: "PI_UPDATES_LOOK", value: "1", restart: "now" } }, "Unset it", "Unset PI_UPDATES_LOOK on mini1; it applies at the next restart"],
     ["host-setting-set", { target: "mini1", payload: { host: "mini1", key: "concurrency", before: { set: false, value: null } } }, twice("Unset concurrency again on mini1"), { action: "host-setting-unset", body: { host: "mini1", key: "concurrency" } }, "Set it", "Set concurrency on mini1; its worker applies it at the next job's start"],
     ["host-setting-unset", { target: "mini1", payload: { host: "mini1", key: "maxTurns", before: { set: true, value: "20" } } }, twice("Set maxTurns back to 20 on mini1"), { action: "host-setting-set", body: { host: "mini1", key: "maxTurns", value: "20" } }, "Unset it", "Unset maxTurns on mini1; its worker applies it at the next job's start"],
-    ["setting-everywhere", { target: "mini1, build3", payload: { key: "maxTurns", op: "overlay-set", undo: { action: "setting-everywhere", body: { key: "maxTurns", value: "20" } } } }, twice("Set maxTurns back to 20 on every machine"), { action: "setting-everywhere", body: { key: "maxTurns", value: "20" } }, "Change it on each", "Set maxTurns on mini1, build3; each worker applies it at the next job's start"],
-    ["setting-everywhere", { target: "mini1", danger: true, payload: { key: "maxTurns", op: "overlay-unset", undo: null } }, twice("Machines had different values, so there is no single step back: change each on its own."), null, "Confirm the wider setting", "Unset maxTurns on mini1; each worker applies it at the next job's start"],
+    ["setting-everywhere", { target: "mini1, build3", payload: { key: "maxTurns", whole: true, op: "overlay-set", undo: { action: "setting-everywhere", body: { key: "maxTurns", value: "20" } } } }, twice("Set maxTurns back to 20 on every machine"), { action: "setting-everywhere", body: { key: "maxTurns", value: "20" } }, "Change it on each", "Set maxTurns on mini1, build3; each worker applies it at the next job's start"],
+    ["setting-everywhere", { target: "mini1", danger: true, payload: { key: "maxTurns", whole: true, op: "overlay-unset", undo: null } }, twice("Machines had different values, so there is no single step back: change each on its own."), null, "Confirm the wider setting", "Unset maxTurns on mini1; each worker applies it at the next job's start"],
     ["console-restart", { target: "console" }, twice("A restart cannot be taken back; the console comes back on its own."), null, "Restart the console", "Restarting this console; this page reconnects when it is back"],
     // Issue #1293 (PR 5): a secret has no Undo (nothing of the old value is kept); a first binding is undone by unbinding.
     ["host-secret-add", { target: "mini2", payload: { host: "mini2", key: "WEBHOOK_SECRET", mode: "add", restart: "now", applies: "the receiver restarts", privateRef: "a".repeat(32) } }, twice("No previous value is kept, so this is not undone here: set another value through a separately confirmed Replace."), null, "Add the secret", "Added WEBHOOK_SECRET on mini2; the receiver restarts"],
@@ -10167,7 +10167,13 @@ test("one setting goes on every machine that runs, each from its own plan, and b
   const lost = await world({ "overlay-set:plan": (r) => planned(r.input.key, "20", r.input.value), "overlay-set:apply": (r) => (r.host === "build3" ? { state: "unknown", reason: "host-did-not-answer" } : applied) });
   const half = await lost.c.both("setting-everywhere", { key: "maxTurns", value: "10" });
   assert.equal(half.confirm.status, 200);
-  assert.match(half.confirm.json().change.summary, /Whether build3 wrote maxTurns is not known/);
+  assert.match(half.confirm.json().change.summary, /^Set maxTurns on mini1; .*Whether build3 wrote maxTurns is not known/, "the machine that did not say is not among those it was set on");
+  // One refuses at the preview: named, not in the change, and that is why there is no single step back.
+  const less = await (await world({ "overlay-set:plan": (r) => (r.host === "build3" ? { state: "refused", reason: "unsupported" } : planned(r.input.key, "20", r.input.value)), "overlay-set:apply": applied })).c.both("setting-everywhere", { key: "maxTurns", value: "10" });
+  assert.match(less.preview.summary.join("\n"), /^Set maxTurns on mini1\n[^]*build3/);
+  assert.match(less.preview.summary.join("\n"), /A machine whose worker does not run now is not in this either\./);
+  assert.equal(less.confirm.json().change.inverse, null);
+  assert.match(less.confirm.json().change.undo, /^Not every machine is in this change/);
   const unset = await (await world({ "overlay-unset:plan": (r) => planned(r.input.key, "20", null), "overlay-unset:apply": applied })).c.both("setting-everywhere", { key: "maxTurns", unset: "1" });
   assert.deepEqual(unset.confirm.json().change.inverse, { action: "setting-everywhere", body: { key: "maxTurns", value: "20" } });
   // Refused before a machine is asked.
@@ -11494,7 +11500,7 @@ test("a forge is connected in one step: the token held for one preview, the webh
   assert.match(partial.json().secretShown.value, /^[0-9a-f]{64}$/);
   const count = asked.length;
   for (const [body, words] of [
-    [{ url: "https://me:pw@gitlab.example.com" }, /no user name/], [{ url: "file:///etc/passwd" }, /the forge's own/], [{ forge: "bitbucket" }, /gitlab, forgejo or azure/], [{ value: "two words" }, /not a token/], [{ value: "" }, /not a token/], [{ botId: "7" }, /Forgejo's alone/],
+    [{ url: "https://me:pw@gitlab.example.com" }, /no user name/], [{ url: "file:///etc/passwd" }, /the forge's own/], [{ forge: "bitbucket" }, /gitlab, forgejo or azure/], [{ value: "two words" }, /not a token/], [{ value: "" }, /not a token/], [{ botId: "7" }, /Only Forgejo asks for its account/],
   ]) {
     const got = await c.act("host-forge-connect", { ...GITLAB, value: SECRET_CANARY, ...body });
     assert.equal(got.status, 400, JSON.stringify(body));

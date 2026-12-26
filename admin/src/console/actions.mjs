@@ -5343,6 +5343,8 @@ function changeOf(ctx, entry, action, { auditSeq, auditLast = null, count, done 
   const change = { summary: ctx.session?.role === "agent" ? `${action.name} applied to ${done} of ${count}` : summary ?? String(meta.done ?? meta.title ?? action.name), by: String(ctx.session?.name ?? ""), auditSeq, auditLast, count, done, undo, inverse, ...(meta.undoElsewhere === true && { undoElsewhere: true }), kind: action.kind, at: clockOf(ctx.deps), ...(meta.open && ctx.session?.role !== "agent" ? { open: meta.open } : {}), ...(Array.isArray(meta.lines) && ctx.session?.role !== "agent" ? { lines: meta.lines } : {}) };
   // Issue #964: what a write that landed must still say (the kill switch's list of queues that may be short) follows its
   // past tense, so the banner never reads as a flat success over it.
+  // Issue #1362: a write asked of several machines says the ones that took it, where not all did.
+  if (typeof result?.did === "string" && ctx.session?.role !== "agent") change.summary = result.did;
   if (typeof result?.note === "string" && result.note !== "") change.summary += `, but ${result.note}`;
   // Issue #1309: what a change that landed whole leaves as it is, which is no "but": a sentence of the banner's small line.
   if (typeof result?.says === "string" && result.says !== "") change.says = result.says;

@@ -238,6 +238,7 @@ export const HOST_SETTING_ACTIONS = HOST_SETTING_ACTION_NAMES.map((name) => ({
 
 export const SETTING_EVERYWHERE_ACTION = "setting-everywhere";
 const alike = (sides) => sides.every((b) => b.set === sides[0].set && (!b.set || String(b.value) === String(sides[0].value)));
+const everywhereDone = (p, hosts) => `${p?.op === "overlay-unset" ? "Unset" : "Set"} ${p?.key} on ${hosts.join(", ")}; each worker applies it at the next job's start`;
 /**
  * One setting of settings.json on every machine that runs (issue #1362, WorkSettingsEdit's "Apply to every machine"): the same write each
  * machine's own form asks, planned by each at the preview and bound to its plan. `snapshotOf(ctx)` reads the machines, as an integration's add does.
@@ -265,10 +266,11 @@ export const makeSettingEverywhere = ({ snapshotOf }) => ({
     const widens = [...new Set(asks.map(({ got: a }) => overlayWidens(key, a.plan)).filter(Boolean))];
     const before = asks.map(({ got: a }) => a.plan.before);
     // One step back where every machine that runs is changed and all said the same: anything else is put back machine by machine.
-    const undo = asks.length === names.length && alike(before) ? { action: SETTING_EVERYWHERE_ACTION, body: before[0].set ? { key, value: String(before[0].value) } : { key, unset: "1" } } : null;
+    const whole = asks.length === names.length;
+    const undo = whole && alike(before) ? { action: SETTING_EVERYWHERE_ACTION, body: before[0].set ? { key, value: String(before[0].value) } : { key, unset: "1" } } : null;
     return {
       target: asks.map(({ host }) => host).join(", "),
-      payload: { key, op: OP_OF[name], input: req.input, asks: asks.map(({ host, got: a }) => ({ host, digest: a.digest })), undo },
+      payload: { key, whole, op: OP_OF[name], input: req.input, asks: asks.map(({ host, got: a }) => ({ host, digest: a.digest })), undo },
       beforeDigest: sha(asks.map(({ host, got: a }) => [host, a.digest])),
       afterDigest: sha({ op: OP_OF[name], input: req.input }),
       summary: [
@@ -278,6 +280,7 @@ export const makeSettingEverywhere = ({ snapshotOf }) => ({
         "Each worker applies it at the next job's start; nothing restarts.",
         ...widens.map((why) => `This widens what jobs may do: ${why}.`), ...said,
         ...(q.fleetDegraded || q.registryReadInPart === true ? ["Some machines could not be read, and are not in this."] : []),
+        "A machine whose worker does not run now is not in this either.",
       ],
       danger: widens.length > 0,
     };
@@ -290,7 +293,7 @@ export const makeSettingEverywhere = ({ snapshotOf }) => ({
     const words = ended.filter((e) => !well(e)).map((e) => (unsure(e) ? `Whether ${e.host} wrote ${p.key} is not known: read its settings again.` : settingReasonWords(e.got.reason ?? "unavailable", { host: e.host, key: p.key })));
     if (words.length === 0) return { ok: true };
     const text = words.join(" ");
-    if (ended.some(well)) return { ok: true, note: text, auditNote: text };
+    if (ended.some(well)) return { ok: true, did: everywhereDone(p, ended.filter(well).map((e) => e.host)), note: text, auditNote: text };
     return { invalid: text, ...(ended.some(unsure) ? { partial: true } : {}) };
   },
 });
@@ -340,10 +343,10 @@ function appliesOf(plan) {
 export const HOST_SETTING_WRITE_RULES = Object.freeze({
   [SETTING_EVERYWHERE_ACTION]: {
     fields: ["key", "value", "unset"], danger: false,
-    undo: (out) => (!out.payload?.undo ? "Machines had different values, so there is no single step back: change each on its own." : out.payload.undo.body.unset ? `Unset ${out.payload.key} again on every machine` : `Set ${out.payload.key} back to ${out.payload.undo.body.value} on every machine`),
+    undo: (out) => (!out.payload?.undo ? `${out.payload?.whole === false ? "Not every machine is in this change" : "Machines had different values"}, so there is no single step back: change each on its own.` : out.payload.undo.body.unset ? `Unset ${out.payload.key} again on every machine` : `Set ${out.payload.key} back to ${out.payload.undo.body.value} on every machine`),
     inverse: (out) => out.payload?.undo ?? null,
     confirmLabel: (out) => (out.danger ? "Confirm the wider setting" : "Change it on each"),
-    done: (out) => `${out.payload?.op === "overlay-unset" ? "Unset" : "Set"} ${out.payload?.key} on ${out.target}; each worker applies it at the next job's start`,
+    done: (out) => everywhereDone(out.payload, [out.target]),
   },
   ...Object.fromEntries(HOST_SETTING_ACTION_NAMES.map((name) => [name, {
     fields: isEnv(name) ? (name === "host-env-set" ? ["host", "key", "value", "restart", "seen"] : ["host", "key", "restart", "seen"]) : (name === "host-setting-set" ? ["host", "key", "value"] : ["host", "key"]),

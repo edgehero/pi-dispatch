@@ -5,7 +5,7 @@ import { TIMES_COOKIE, THEME_COOKIE_MAX_AGE_SEC } from "../src/console/theme.mjs
 import { parsePageQuery } from "../src/console/pages.mjs";
 import { SETTING_ROWS, SETTINGS_WORDS } from "../src/console/panels/settings.mjs";
 import { ENV_REGISTRY } from "@edgehero/pi-dispatch/env-registry";
-import { BUILD3_SETTINGS, drawSettings, GLOBAL_FILES, settingsSnapshot } from "./helpers/settings-goldens.mjs";
+import { BUILD3_SETTINGS, drawSettings, GLOBAL_FILES, OWN_SETTINGS, settingsSnapshot } from "./helpers/settings-goldens.mjs";
 import { parseDocument, runConsoleScript } from "./helpers/script-dom.mjs";
 
 // Issue #1362: what Settings says of a machine, what it says where it does not know, and which controls it draws for whom.
@@ -167,4 +167,45 @@ test("Times: Exact is a choice of this browser alone, written once, never read b
   assert.deepEqual([ago.getAttribute("aria-pressed"), exact.getAttribute("aria-pressed")], ["false", "true"]);
   ago.click();
   assert.deepEqual(w.document.cookies, [`${TIMES_COOKIE}=exact; Path=/; Max-Age=${THEME_COOKIE_MAX_AGE_SEC}; SameSite=Lax`, `${TIMES_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`]);
+});
+
+test("an agent's and a viewer's copy of what was read draws every page of Settings, on this machine and on another, with no form on it", async () => {
+  for (const role of ["agent", "viewer"]) for (const name of ["config", "settings-notifications", "settings-integrations", "connections", "secrets", ...(role === "viewer" ? ["devices"] : []), "updates", "settings-backup"]) for (const query of ["config", "connections"].includes(name) ? ["", "host=build3"] : [""]) {
+    const html = await drawSettings(name, query, { role });
+    const main = parseDocument(html).querySelector("main");
+    assert.deepEqual(forms(main), [], `${role} ${name} ${query}`);
+    assert.doesNotMatch(words(main), /\bundefined\b|\bNaN\b|\[object/, `${role} ${name} ${query}`);
+    if (name === "config" && query === "") assert.match(words(main), role === "agent" ? /not in an agent's read/ : /\d+ set, \d+ not known/, "what this reader has not read is not counted as not set");
+  }
+});
+
+test("another machine's page shows no window and no limit of this one, and has no form that would change them here", async () => {
+  for (const query of ["host=build3", "host=build3&window=add", "host=build3&window=1", "host=build3&limit=1"]) {
+    const html = await drawSettings("config", query, { answers: { build3: BUILD3_SETTINGS } });
+    assert.deepEqual(forms(parseDocument(html)).filter((a) => /pause-window|limit-/.test(a)), [], query);
+    for (const id of ["p-wse2-windows", "p-wse2-limits"]) assert.match(words(panel(html, id)), /build3 reads a file of its own/, `${query} ${id}`);
+  }
+  assert.ok(forms(parseDocument(await drawSettings("config", "window=add"))).includes("pause-window-add"));
+});
+
+test("a value that stands in the .env has a way out from the setting's own form", async () => {
+  const own = { ownSettings: { ...OWN_SETTINGS, env: { ...OWN_SETTINGS.env, PI_WEEKLY_COST_USD: "25" } } };
+  const change = panel(await drawSettings("config", "change=weeklyCostUsd", own), "p-wse2-change");
+  assert.ok(change.querySelectorAll("a").some((a) => /change=PI_WEEKLY_COST_USD/.test(a.getAttribute("href"))), words(change));
+  assert.ok(forms(panel(await drawSettings("config", "change=PI_WEEKLY_COST_USD", own), "p-wse2-change")).includes("host-env-unset"));
+});
+
+test("a change waits for a restart only until its machine's worker started again", async () => {
+  const at = (startedAt) => ({ answers: { build3: BUILD3_SETTINGS }, snapshot: { ...settingsSnapshot(), hostBudgets: settingsSnapshot().hostBudgets.map((h) => (h.name === "build3" ? { ...h, startedAt } : h)) } });
+  const before = settingsSnapshot().hostBudgets.find((h) => h.name === "build3").startedAt;
+  assert.match(words(panel(await drawSettings("config", "host=build3", at(before)), "p-wse2-settings")), /One change waits for a restart/);
+  assert.doesNotMatch(words(panel(await drawSettings("config", "host=build3", at(before + 86_400_000)), "p-wse2-settings")), /waits for a restart/);
+});
+
+test("a switch whose key is not in the .env shows what the worker then does", async () => {
+  const { PI_LIVE_TRANSCRIPTS: _l, PI_RUN_PROGRESS: _p, PI_UPDATES_LOOK: _u, ...env } = OWN_SETTINGS.env;
+  const rows = panel(await drawSettings("config", "", { ownSettings: { ...OWN_SETTINGS, env } }), "p-wse-general").querySelectorAll("li").map(words);
+  const { loadConfig } = await import("@edgehero/pi-dispatch/config");
+  const unset = loadConfig({});
+  for (const [title, on] of [["Live transcripts", unset.liveTranscripts], ["Run progress", unset.runProgress], ["Look for updates daily", unset.updatesLook]]) assert.match(rows.find((r) => r.startsWith(title)), new RegExp(`^${title} ${on ? "on" : "off"}\\b`), title);
 });

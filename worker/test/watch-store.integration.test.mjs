@@ -34,12 +34,15 @@ test("watch cooldown, rule daily cap, source cap, cardinality and expiry use inj
 	assert.equal((await store.ingest({ ...input, delivery: "five", sourceMaxPerDay: 1 })).status, "capped");
 });
 test("alerts past the 100 of one delivery are counted by source, and forgotten with the rest (issue #1323)", { skip }, async t => {
-	const { redis, prefix, store } = await fixture(t);
+	const { redis, prefix, store, setNow } = await fixture(t);
 	assert.deepEqual(await store.leftOut(), {});
 	await store.recordLeftOut("alerts", 50); await store.recordLeftOut("alerts", 7); await store.recordLeftOut("errors", 1);
 	for (const none of [0, -3, 1.5, "9"]) await store.recordLeftOut("errors", none);
 	assert.deepEqual(await store.leftOut(), { alerts: 57, errors: 1 });
-	assert.ok(await redis.pttl(`${prefix}:left-out`) > 6 * 86400000);
+	assert.ok(await redis.pttl(`${prefix}:left-out:${new Date(CLOCK).toISOString().slice(0, 10)}`) > 6 * 86400000);
+	// A source that goes on every day is counted over its last seven days, not since it began.
+	for (let day = 1; day <= 8; day++) { setNow(CLOCK + day * 86400000); await store.recordLeftOut("alerts", 1); }
+	assert.deepEqual(await store.leftOut(), { alerts: 7 });
 	await assert.rejects(store.recordLeftOut("a b", 1));
 });
 test("a sender that repeats what goes on: a held alert is known again, a suppressed or capped one is judged anew (issue #1323)", { skip }, async t => {
@@ -110,4 +113,19 @@ test("the Watch page's counts of a rule are the ingest's own keys, read on the i
 	setNow(first.dueAt + r.cooldownMs + 1); assert.deepEqual(await store.ruleCounts("prod", "errors"), { today: 2, cooling: 1, coolingUntil: until }, "a cooldown that ended is no longer counted, before any delivery prunes it");
 	setNow(Date.parse("2026-01-02T00:00:00Z")); assert.equal((await store.ruleCounts("prod", "errors")).today, 0, "today is the cap's own UTC day");
 	await assert.rejects(store.ruleCounts("prod", "../x"));
+});
+
+test("over the queue's own client, as the receiver has it, a rule's name, its counts and an action are stored whole, and what an earlier release left among the rules is passed by", { skip }, async t => {
+	const { redis, prefix } = await fixture(t);
+	const { makeQueue } = await import("../src/queue.mjs"); const { parseConnection } = await import("../src/connection.mjs");
+	const queue = makeQueue(parseConnection(url), { name: `${prefix}-q` }); t.after(() => queue.close());
+	const store = makeWatchStore(await queue.client, { prefix, now: () => CLOCK });
+	await store.recordVerdict("errors", "prod", "held");
+	assert.deepEqual(await redis.hgetall(`${prefix}:rules`), { errors: JSON.stringify({ id: "errors", source: "prod" }) });
+	assert.equal((await redis.hgetall(`${prefix}:summary:errors`)).lastDeliveryAt, String(CLOCK));
+	await store.recordIssueOutcome("errors", { status: "closed" });
+	await store.scheduleAction("a1", "errors", CLOCK - 1);
+	assert.deepEqual((await store.pendingActions()).map((row) => row.ruleId), ["errors"]);
+	await redis.hset(`${prefix}:rules`, "0", "e", "1", "r");
+	assert.deepEqual((await store.listRules()).map((r) => [r.id, r.summary.lastIssueStatus]), [["errors", "closed"]]);
 });

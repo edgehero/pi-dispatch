@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { validateWatchBoard as checkBoard } from "./watch-board.mjs";
 import { watchFingerprint, matchesWatchFinding, watchDurationMs, WATCH_SOURCE_MAX_PER_DAY } from "./watch-contract.mjs";
 
-const TTL_MS = 7 * 86400000;
+const DAY_MS = 86400000, TTL_MS = 7 * DAY_MS;
 // One script owns replay, digest and caps: a receiver crash between separate writes must never
 // consume a delivery without leaving the same enqueueable finding for its retry.
 export const WATCH_INGEST_SCRIPT = `
@@ -107,9 +107,12 @@ function validId(value) { if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,12
 const hash = value => createHash("sha256").update(value).digest("hex");
 const parse = raw => raw ? JSON.parse(raw) : null;
 function boardArrays(board) { if (!Array.isArray(board.blocks)) board.blocks = []; if (!Array.isArray(board.versions)) board.versions = []; if (!Array.isArray(board.proposals)) board.proposals = []; for (const proposal of board.proposals) if (!Array.isArray(proposal.blocks)) proposal.blocks = []; for (const version of board.versions) if (!Array.isArray(version.blocks)) version.blocks = []; return board; }
+/** A stored rule, or null for what is none: a release before #1362 left single letters among them, through a client that takes a chained write's fields as an object alone. */
+const ruleOf = raw => { try { const rule = parse(raw); return typeof rule?.id === "string" ? rule : null; } catch { return null; } };
 const publicFinding = f => f && { ...Object.fromEntries(["id", "source", "ruleId", "fingerprint", "severity", "count", "firstSeen", "lastSeen", "dueAt", "createdAt", "status", "reason", "runId"].filter(k => f[k] !== undefined).map(k => [k, f[k]])), ...(recordedWatchDecision(f.decision) ? { decision: recordedWatchDecision(f.decision) } : {}) };
 export function makeWatchStore(redis, { now = () => Date.now(), prefix = "watch", sourceCaps = {} } = {}) {
 	const key = suffix => `${prefix}:${suffix}`;
+	const leftOutKey = at => key(`left-out:${new Date(at).toISOString().slice(0, 10)}`);
 	const emptyBoard = ruleId => ({ ruleId, version: 0, frozen: false, blocks: [], versions: [], proposals: [] });
 	return {
 		async noteIssueActivity(args) { return noteWatchIssueActivity(redis, args, { now }); },
@@ -136,11 +139,11 @@ export function makeWatchStore(redis, { now = () => Date.now(), prefix = "watch"
 		async recordIssueOutcome(ruleId, outcome) {
 			validId(ruleId);
 			if (!["closed", "active", "uncertain", "suppressed"].includes(outcome.status) || (outcome.reason !== undefined && !["watch-issue-close-uncertain", "watch-issue-close-raced", "watch-issue-close-policy-changed"].includes(outcome.reason))) throw new Error("invalid watch issue outcome");
-			await redis.multi().hset(key(`summary:${ruleId}`), "lastIssueStatus", outcome.status, "lastIssueReason", outcome.reason ?? "").pexpire(key(`summary:${ruleId}`), TTL_MS).exec();
+			await redis.multi().hset(key(`summary:${ruleId}`), { lastIssueStatus: outcome.status, lastIssueReason: outcome.reason ?? "" }).pexpire(key(`summary:${ruleId}`), TTL_MS).exec();
 		},
 		async scheduleAction(id, ruleId, dueAt = now()) {
 			validId(id); validId(ruleId);
-			await redis.multi().hset(key("pending-action-rules"), id, ruleId).zadd(key("pending-actions"), dueAt, id).exec();
+			await redis.multi().hset(key("pending-action-rules"), { [id]: ruleId }).zadd(key("pending-actions"), dueAt, id).exec();
 		},
 		async pendingActions() {
 			const ids = await redis.zrangebyscore(key("pending-actions"), "-inf", now(), "LIMIT", 0, 100);
@@ -179,16 +182,22 @@ return cjson.encode({status=f.count>=f.minCount and 'ready' or 'below-threshold'
 		async recordVerdict(ruleId, source, status) {
 			validId(ruleId); validId(source);
 			if (!["held", "suppressed", "capped", "unmatched"].includes(status)) throw new Error("invalid watch verdict");
-			await redis.multi().hset(key("rules"), ruleId, JSON.stringify({ id: ruleId, source })).hincrby(key(`summary:${ruleId}`), status, 1).hset(key(`summary:${ruleId}`), "lastDeliveryAt", String(now())).pexpire(key(`summary:${ruleId}`), TTL_MS).pexpire(key("rules"), TTL_MS).exec();
+			await redis.multi().hset(key("rules"), { [ruleId]: JSON.stringify({ id: ruleId, source }) }).hincrby(key(`summary:${ruleId}`), status, 1).hset(key(`summary:${ruleId}`), { lastDeliveryAt: String(now()) }).pexpire(key(`summary:${ruleId}`), TTL_MS).pexpire(key("rules"), TTL_MS).exec();
 		},
 		/** Alerts of one delivery past the 100 a delivery may bring (#1323), counted by source for the Watch page. */
 		async recordLeftOut(source, over) {
 			validId(source);
 			if (!Number.isSafeInteger(over) || over < 1) return;
-			await redis.multi().hincrby(key("left-out"), source, over).pexpire(key("left-out"), TTL_MS).exec();
+			const today = leftOutKey(now());
+			await redis.multi().hincrby(today, source, over).pexpire(today, TTL_MS + DAY_MS).exec();
 		},
-		async leftOut() { return Object.fromEntries(Object.entries(await redis.hgetall(key("left-out"))).map(([source, n]) => [source, Number(n)]).filter(([, n]) => Number.isSafeInteger(n) && n > 0)); },
-		async listRules() { return Promise.all(Object.values(await redis.hgetall(key("rules"))).map(parse).map(async rule => ({ ...rule, summary: await redis.hgetall(key(`summary:${rule.id}`)) }))); },
+		async leftOut() {
+			const out = {};
+			// A key a day, so that a source that never stops counts its last seven days and not all of its time.
+			for (const day of await Promise.all(Array.from({ length: 7 }, (_, i) => redis.hgetall(leftOutKey(now() - i * DAY_MS))))) for (const [source, n] of Object.entries(day)) if (Number.isSafeInteger(Number(n)) && Number(n) > 0) out[source] = (out[source] ?? 0) + Number(n);
+			return out;
+		},
+		async listRules() { return Promise.all(Object.values(await redis.hgetall(key("rules"))).map(ruleOf).filter(Boolean).map(async rule => ({ ...rule, summary: await redis.hgetall(key(`summary:${rule.id}`)) }))); },
 		async listFindings(ruleId, { limit = 1000 } = {}) {
 			validId(ruleId); if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) throw new Error("invalid watch findings limit");
 			const ids = await redis.zrevrange(key(`findings:${ruleId}`), 0, limit - 1);

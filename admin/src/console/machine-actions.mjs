@@ -116,7 +116,8 @@ export function machineReasonWords(reason, { host = "the machine", version = nul
     "endpoints-unread": `${host}'s endpoint files (model-endpoints.json, private-endpoints.json) do not load, or one is a link, so nothing was written over them. pi-dispatch doctor on that machine says what is wrong.`,
     "endpoint-invalid": `${host} does not take that address: the port is its proxy's, its Valkey's or, for a private device, 80 or 443; or its release has other rules. Nothing was changed.`,
     "endpoint-taken": `${host} has that name or that address already, as a model server or a private device. One server has one name, and is one or the other. Nothing was changed.`,
-    "endpoint-not-rendered": plan === null ? `${host} could not make its proxy's rules of that, so its file is as it was. Run pi-dispatch egress render there: it says why.` : `${host} could not make its proxy's rules, and not put the old ones back either. Run pi-dispatch egress render there now: it says why.`,
+    "endpoint-not-rendered": plan === null ? `${host} could not make its proxy's rules of that, so its file is as it was. Run pi-dispatch egress render there: it says why.` : `${host} could not make its proxy's rules of that, nor the old ones again. Run pi-dispatch egress render there now: it says why.`,
+    "endpoint-no-rules": `${host}'s folder has no rules file for its proxy yet (model-endpoints.conf). Run pi-dispatch init there first: it makes only what is missing. Nothing was changed.`,
     "skill-holds-more": `The skill's folder on ${host} has other files too, which are not shown here, so it is not removed. Remove it there. Nothing was changed.`,
   };
   if (reason === "unsupported" || reason === "invalid-request") {
@@ -551,7 +552,7 @@ export const MACHINE_WRITE_RULES = Object.freeze({
   "host-bundle-try": rule(["host", "bundle"], false, "A try changes nothing, so there is nothing to put back.", () => "Try it", (out) => `${out.target} tried ${out.payload?.input?.bundle ?? "the bundle"}; Secrets shows what it gave`),
   "host-updates-look": rule(["host"], false, "A look changes nothing, so there is nothing to put back.", () => "Look now", (out) => `${out.target} is looking for newer packages; Updates shows what it finds`),
   "host-global-write": rule(["host", "file", "name", "was", "text", "remove"], false,
-    (out) => (out.payload?.before ? `Put ${globalText(out.payload.input)} back as it was` : "The text it had was not read here, so it cannot be put back from here."),
+    (out) => (out.payload?.before ? (out.payload.before.text === null ? `Take ${globalText(out.payload.input)} away again` : `Put ${globalText(out.payload.input)} back as it was`) : "The text it had was not read here, so it cannot be put back from here."),
     (out) => (out.payload?.input?.becomes === null ? "Remove it" : "Save it"),
     (out) => `${out.payload?.input?.becomes === null ? "Removed" : "Saved"} ${globalText(out.payload?.input ?? {}) ?? "the file"} on ${out.target}; its next job gets it so`,
     (out) => {

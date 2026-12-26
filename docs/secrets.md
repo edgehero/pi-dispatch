@@ -172,8 +172,8 @@ The receiver is its own process with its own unit, and it needs the webhook secr
 
 ### A host's secret values
 
-The console sets these too, on any host, and never shows them. On **Connections**, in the Deployment environment card,
-each secret's row has a **Change** fold: a password field, **Add a value** (the slot is empty) or **Replace the value**
+The console sets these too, on any host, and never shows them. In **Settings**, in the list of the `.env` file,
+each secret's row has **Set** or **Change**, which opens a password field, **Add a value** (the slot is empty) or **Replace the value**
 (it is set; a danger confirm, and nothing of the old value is kept for Undo), and when its worker or receiver
 restarts. The key in the field is sent once, over the console's own page, held by the console for at most 60 seconds
 and one per sign-in (a provider key's limits, shared with the Provider API keys card), and sealed when you confirm to

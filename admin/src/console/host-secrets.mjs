@@ -315,7 +315,7 @@ export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = ()
     if (!forgeUrl(url)) return problem("The address is the forge's own, such as https://gitlab.example.com, with no user name, question mark or # in it. Nothing was changed.", 400);
     if (typeof raw !== "string" || raw.length > 2048 || !/^[\x21-\x7e]+$/.test(raw) || raw.includes("'")) return problem("That is not a token: one word, no spaces, at most 2 KB. It is not shown back, and nothing was asked.", 400);
     const input = { forge, url, ...(botId === undefined ? {} : { botId }) };
-    if (hostInputOf("forge-connect", input) === null) return problem("The account's number is a whole number, and Forgejo's alone. Nothing was changed.", 400);
+    if (hostInputOf("forge-connect", input) === null) return problem("Only Forgejo asks for its account's number, and that is a whole number. Nothing was changed.", 400);
     const held = privateInputs.hold({ owner: OWNER, action: "host-forge-connect", session, value: raw, key: true, authorized, controller: new AbortController() });
     raw = undefined;
     if (held.refusal) return problem(held.refusal, held.status);
