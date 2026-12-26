@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
-import { clickOn, loadPage } from "./browser-input.mjs";
+import { clickOn, loadPage, readAgain, sendOn } from "./browser-input.mjs";
 import { findChrome, chromeLaunchArgs } from "./console-width-check.mjs";
 // A page's phone layout serves up to PAGE_PHONE_MAX beside the sidebar (#1356); a device is emulated as a phone at 760.
 import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
@@ -44,7 +44,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       const got = await loadPage({ browser, tab, server: fixture.server, url: fixture.origin + path, what: "Models", responseOf: response => response.url.startsWith(fixture.origin + "/") });
       const headers = Object.fromEntries(Object.entries(got.headers).map(([key, value]) => [key.toLowerCase(), value]));
       assert.equal(headers["content-security-policy"], SECURITY_HEADERS["content-security-policy"]);
-      await until("document.readyState==='complete'"); await evaluate("document.fonts.ready.then(()=>true)");
+      await until("document.readyState==='complete'"); await readAgain(evaluate, "document.fonts.ready.then(()=>true)");
     };
     const click = selector => clickOn({ tab, evaluate, selector });
     const type = async (selector, text) => { await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.focus();e.select();})()`); await tab.send("Input.insertText", { text }); };
@@ -369,14 +369,17 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     await until("window.__modelsReplies.some(r=>r.url.includes('model-checks-save'))");
     assert.equal(await evaluate("String(window.__modelsReplies.find(r=>r.url.includes('model-checks-save')).status)"), "200");
     await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
+    // A confirmed change reads the page again: the post below would go with the page that leaves, so the new one is waited for.
+    await evaluate("window.__beforeSave=true");
     await click("#confirm-slot [data-confirm]"); await waitFor(() => existsSync(checksFile), "saved model checks");
+    await until("!window.__beforeSave&&document.readyState==='complete'");
     assert.deepEqual(JSON.parse(readFileSync(checksFile, "utf8")), { version: 1, lifecycleProviders: ["openai"], proxyUrl: "http://127.0.0.1:3128" });
     assert.equal((await post("model-checks-save", "preview", { seen: drawnChecks, openai: true, proxyUrl: "http://127.0.0.1:3128" })).status, 409);
     await navigate("/spend/models/edit"); assert.equal(await evaluate(`document.querySelector(${JSON.stringify(CHECKS)}+' [name=openai]').checked`), true, "the page shows what was saved");
 
     stage = "every old anchor of Models lands on what took its part";
     for (const [old, now] of [["p-roles", "/spend/models#p-wm2-roles"], ["p-cooldowns", "/spend/models#p-wm2-cool"], ["p-proposals", "/spend/models/edit#p-wme-canary"], ["p-subscription-quota", "/spend/models/edit#p-wme-quota"]]) {
-      await navigate("/fleet"); await evaluate(`location.assign('/spend/models#${old}')`);
+      await navigate("/fleet"); await sendOn(evaluate, `location.assign('/spend/models#${old}')`);
       await until(`location.pathname+location.hash===${JSON.stringify(now)}`);
     }
 
