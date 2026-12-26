@@ -11,6 +11,7 @@ import { creditOf } from "../src/plan-credit.mjs";
 import { TRIAL_LOOK_MS, PLAN_CREDIT_KEY_PREFIX, PLAN_CREDIT_TTL_MS, checkCreditRow, creditDocument, laterCopy, makeCreditCounter, planCreditKey } from "../src/plan-credit-counter.mjs";
 import { restoredJournal } from "../src/plan-credit-restored.mjs";
 import { makePlanCredits } from "../src/plan-credit-runtime.mjs";
+import { lock } from "./helpers/lock-on-file-time.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1606: the count of a credit against a real Valkey and a real private folder: the reserve is a script there, and what a lost,
@@ -29,7 +30,7 @@ const M = 1_000_000;
 
 function world({ host = "h", dir = join(fs.realpathSync(tempDir("credit-")), "plan-credit"), id = `t-${randomUUID()}`, client = redis, clock = { at: at("2027-01-15T12:00:00Z") } } = {}) {
 	used.push(id);
-	const store = createAuthStore({ dir, checkRow: checkCreditRow });
+	const store = createAuthStore({ dir, lock, checkRow: checkCreditRow });
 	const file = join(dir, `${id}.json`);
 	const counter = makeCreditCounter({ redis: client, store, host, now: () => clock.at });
 	const seen = async (credit = CREDIT) => { const view = await counter.read(id, credit); return view && { spent: view.spent / M, reserved: view.reserved / M, left: view.left / M, closed: view.closed }; };

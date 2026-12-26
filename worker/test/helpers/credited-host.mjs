@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { createAuthStore } from "../../src/auth-store.mjs";
+import { lock } from "./lock-on-file-time.mjs";
 import { creditOf } from "../../src/plan-credit.mjs";
 import { checkCreditRow, makeCreditCounter } from "../../src/plan-credit-counter.mjs";
 import { makeCreditKeys } from "../../src/plan-credit-keys.mjs";
@@ -38,7 +39,7 @@ export async function credited({ valkey, used = [], at = null, provider = "opena
 	const credit = { usd, renews: "monthly", nextBilling: "2027-02-10", key: SLOT, usedBy, confirmsNoPaidCredits: true };
 	const row = provider === "openai" ? { id, ...CHATGPT, credit } : { id, ...CLAUDE, root: "/opt/claude-a", digest: "a".repeat(64), credit };
 	const logs = [];
-	const store = createAuthStore({ dir: join(dir, "plan-credit"), checkRow: checkCreditRow });
+	const store = createAuthStore({ dir: join(dir, "plan-credit"), lock, checkRow: checkCreditRow });
 	let counter;
 	const makeCredits = ({ auth, now }) => {
 		counter = wrap(makeCreditCounter({ redis: valkey, store, host: "h", now }));

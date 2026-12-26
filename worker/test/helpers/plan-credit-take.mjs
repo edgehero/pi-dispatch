@@ -3,11 +3,12 @@
 import { existsSync } from "node:fs";
 import { Redis } from "ioredis";
 import { createAuthStore } from "../../src/auth-store.mjs";
+import { lock } from "./lock-on-file-time.mjs";
 import { checkCreditRow, makeCreditCounter } from "../../src/plan-credit-counter.mjs";
 
 const [url, dir, id, credit, hold, micros, go] = process.argv.slice(2);
 const redis = new Redis(url);
-const counter = makeCreditCounter({ redis, host: "h", store: createAuthStore({ dir, checkRow: checkCreditRow }) });
+const counter = makeCreditCounter({ redis, host: "h", store: createAuthStore({ dir, lock, checkRow: checkCreditRow }) });
 await counter.read(id, JSON.parse(credit));
 process.stdout.write("ready\n");
 while (!existsSync(go)) await new Promise((resolve) => { setTimeout(resolve, 2); });
