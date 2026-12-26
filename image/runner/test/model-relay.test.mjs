@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { RELAY_CALL_HEADER as WORKER_CALL_HEADER, RELAY_PROVIDERS, RELAY_TOKEN_RE as WORKER_TOKEN_RE } from "../../../worker/src/model-relay-contract.mjs";
 import { parseCredentialDrop } from "../src/credential-refresh.mjs";
+import { tempDir } from "../../../worker/test/helpers/temp-dir.mjs";
+import { verifyModelRelay } from "./fixtures/model-relay-smoke.mjs";
 import { createJobModelRuntime, loadPiAuthStorage } from "../src/model-runtime.mjs";
 import { RELAY_CALL_HEADER, RELAY_ORIGINS, RELAY_TOKEN_RE, installModelRelay, parseModelRelay } from "../src/model-relay.mjs";
 
@@ -109,4 +112,10 @@ test("pi itself, with a job's token under the key's variable, calls the relay on
 		assert.equal(new URL(seen[0].url).pathname, path);
 		assert.ok(JSON.stringify(seen[0].headers).includes(TOKEN));
 	}
+});
+
+test("a whole job of this runner sends its model calls to the relay, and the image's check runs the same proof", async () => {
+	await verifyModelRelay(tempDir("pd-model-relay-smoke-"), { ownProcesses: true });
+	const script = readFileSync(new URL("../../verify-image.sh", import.meta.url), "utf8");
+	assert.match(script, /\n\t\t\tmodelRelay\)[\s\S]*?--network none[\s\S]*?\/fixtures\/model-relay-smoke\.mjs[\s\S]*?'\^model relay capability holds\$'/);
 });
