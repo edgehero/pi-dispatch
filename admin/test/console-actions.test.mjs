@@ -67,6 +67,7 @@ import { makeHostSecrets } from "../src/console/host-secrets.mjs";
 import { LAN_LINE, makeGithubAppActions } from "../src/console/github-app-actions.mjs";
 import * as RM from "../src/read-model.mjs";
 import * as WP from "../src/write-plans.mjs";
+import { encodeCandidate, instructionsDigest } from "@edgehero/pi-dispatch/canary-instructions";
 import { FIX_STAGE_IN_PART, FIX_STAGE_UNCONFIRMED, SETTLE_IN_PART, SETTLE_NOTHING, UNDO_UNMARKED, causeOf, makeZeroTouchService } from "../src/zero-touch-data.mjs";
 import { zeroTouchLog } from "../src/console/cli.mjs";
 import { UNDO_ALREADY_WRITTEN } from "../src/zero-touch-actions.mjs";
@@ -7011,6 +7012,17 @@ test("issue #1314: Draft a fix over the real stores: a paid preview, one job for
     assert.equal(preview.status, 200, preview.text);
     assert.match(preview.json().summary.join("\n"), new RegExp(`Drafted by run ${fixDraftJobId(draft.id)}`));
     assert.equal(instructions(), undefined, "a preview writes nothing");
+    // Beside the diff: the command that tries exactly this text, and nothing seen of it yet; then what its replays said.
+    assert.match(preview.json().html, /Not tried on kept runs yet\./);
+    const spoken = preview.json().html.replace(/<[^>]+>/g, "");
+    assert.match(spoken, new RegExp(`pi-dispatch canary --instructions --trigger 1 --group ${groupId} --candidate ${encodeCandidate("Use pnpm for every test command.")} --cap-usd 1`));
+    const tried = (jobId, sourceJobId, asked, text) => writer(buildRecord({ job: { id: jobId, data: { kind: "local", canary: { sourceJobId, instructions: instructionsDigest(text), triggerIndex: 0, group: groupId, asked } } }, result: { outcome: "completed" }, startedAt: new Date(T0 - 900).toISOString(), endedAt: new Date(T0 - 500).toISOString() }));
+    tried("canary-1", "gh-question", "none", "Use pnpm for every test command.");
+    tried("canary-2", "gh-second", "same", "Use pnpm for every test command.");
+    tried("canary-3", "gh-second", "none", "Use pnpm for all test commands.");
+    const seen = await c.act("zero-touch-instruction", { ...add, sentence: "Use pnpm for every test command." });
+    assert.match(seen.json().html, /Tried on 2 kept runs: 1 completed without asking, 1 asked the same question\./, seen.text);
+    assert.deepEqual((await service.read({ windowDays: 30, role: "operator" })).groups.find((g) => g.id === groupId).trial.runs, 1, "the page says it of the sentence as drafted");
     const added = await c.confirm("zero-touch-instruction", preview.json().ticket);
     assert.equal(added.status, 200, added.text);
     assert.equal(instructions(), "Use pnpm for every test command.", "what the person read and changed, byte for byte");

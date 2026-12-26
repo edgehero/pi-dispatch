@@ -7,6 +7,8 @@ import { QUESTION_GROUP_STATUSES } from "@edgehero/pi-dispatch/question-groups";
 import { ZERO_TOUCH_CAUSES, ZERO_TOUCH_COVERAGE_WORDS, ZERO_TOUCH_PANELS, ZERO_TOUCH_SOURCE_WORDS, ZERO_TOUCH_WORDS, zeroTouchAsks, zeroTouchFixed, zeroTouchNumbers, zeroTouchProjects, zeroTouchRules } from "../src/console/panels/zero-touch.mjs";
 import { FIX_DRAFT_WHY } from "@edgehero/pi-dispatch/fix-draft";
 import { FIX_DRAFT_NOT } from "../src/fix-draft-view.mjs";
+import { argvShown, trialCapUsd, trialCommand, trialOf, trialShown, trialText } from "../src/fix-trial-view.mjs";
+import { decodeCandidate } from "@edgehero/pi-dispatch/canary-instructions";
 import { zeroTouchFixture, ZERO_TOUCH_DRAFT, ZERO_TOUCH_DRAW, ZERO_TOUCH_PROJECTS, ZERO_TOUCH_SETTINGS } from "./helpers/zero-touch-goldens.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
 import { makeZeroTouchService, undoRates } from "../src/zero-touch-data.mjs";
@@ -444,7 +446,7 @@ test("a group's draft: offered, on its way, ready, not usable, over; and what ea
   assert.match(none, /data-action="zero-touch-draft"[^]*?name="groupId" value="a{31}1"[^]*?btn--paid" type="submit">Draft a fix</);
   assert.ok(!none.includes('name="again"') && !none.includes("Drafted by run"));
   const ready = part({});
-  assert.match(wordsOf(ready), /Drafted by run fix-draft-00000000000000d1 , for trigger 3's instructions Run the export tests with npm run test:export; .* Why: Each run asked .* Room left 1,412 of 2,000 characters Made from 3 questions of the 4 it read /);
+  assert.match(wordsOf(ready), /Drafted by run fix-draft-00000000000000d1 , for trigger 3's instructions Run the export tests with npm run test:export; .* Why: Each run asked .* Room left 1,412 of 2,000 characters Tried on 5 kept runs: 4 completed without asking, 1 asked the same question; \$0\.82 against \$0\.95 Made from 3 questions of the 4 it read /);
   assert.equal((ready.match(/name="draft" value="00000000000000d1"/g) ?? []).length, 2, "added as it is, or edited first");
   assert.match(ready, /<b>Edit first<\/b>[^]*?<textarea[^>]*name="sentence"[^>]*>Run the export tests with/);
   assert.match(wordsOf(ready), /The draft was a paid job\. It cost \$0\.04 ?\./);
@@ -651,4 +653,45 @@ test("why a window is covered in part is said in words for every code the report
   assert.ok(page.includes(`<p class="wf-sys__l">${ZERO_TOUCH_COVERAGE_WORDS["touch-events-missing"]}</p>`));
   assert.ok(page.includes('<p class="wf-sys__l">the run mirror did not answer.</p>'));
   assert.doesNotMatch(page, /touch-events-missing/);
+});
+
+test("trying a sentence (issue #1314): the command is the worker's own, carries the sentence where no shell reads it, and is offered only where it can run", () => {
+  const entry = { on: { type: "label" }, run: { kind: "github" } };
+  const nasty = "Run `npm test`; $(id) && 'x' > /tmp/y";
+  const argv = trialCommand({ entry, index: 2, groupId: "a".repeat(32), sentence: nasty, capUsd: "3" });
+  assert.deepEqual([argv.slice(0, 7), argv.slice(-2)], [["pi-dispatch", "canary", "--instructions", "--trigger", "3", "--group", "a".repeat(32)], ["--cap-usd", "3"]]);
+  assert.equal(decodeCandidate(argv[8]), nasty);
+  assert.deepEqual(argvShown(argv), argv);
+  assert.equal(trialCommand({ entry, index: 2, sentence: nasty, capUsd: "3" }).includes("--group"), false);
+  for (const over of [{ entry: null }, { entry: { on: { type: "cron" }, run: {} } }, { entry: { on: { type: "label" }, run: { command: "go" } } }, { sentence: "two\nlines" }, { sentence: "x".repeat(2001) }]) assert.equal(trialCommand({ entry, index: 0, sentence: "x", capUsd: "1", ...over }), null, JSON.stringify(over).slice(0, 60));
+  for (const bad of [null, [], ["rm"], [...argv.slice(0, 2), "--role", ...argv.slice(3)], [...argv.slice(0, 8), "$(id)", ...argv.slice(9)]]) assert.equal(argvShown(bad), null);
+});
+
+test("trying a sentence: its numbers are those of that exact text on that trigger, each kept run once, and only pairs with a known cost are compared", () => {
+  const digest = "d".repeat(64);
+  const minute = (n) => new Date(NOW - n * 60_000).toISOString();
+  const paid = (cost) => ({ provider: "anthropic", model: "claude-haiku-4-5", tokens: { total: 10, cost, metered: true } });
+  const original = (jobId, cost) => ({ jobId, triggerIndex: 2, outcome: "completed", endedAt: minute(90), ...paid(cost) });
+  const replay = (jobId, sourceJobId, asked, { cost = 0.1, ended = 10, outcome = "completed", ...over } = {}) => ({ jobId, outcome, endedAt: minute(ended), ...paid(cost), canary: { sourceJobId, instructions: digest, triggerIndex: 2, ...(asked === null ? {} : { asked }), ...over } });
+  const records = [original("a", 0.2), original("b", 0.3), original("c", null), original("d", 0.4),
+    replay("r1", "a", "same", { ended: 30 }), replay("r2", "a", "none"), replay("r3", "b", "same"), replay("r4", "c", "other"), replay("r5", "d", null, { outcome: "failed", cost: null }), replay("r6", "gone", "unknown"),
+    replay("x1", "e", "none", { instructions: "e".repeat(64) }), replay("x2", "f", "none", { triggerIndex: 1 }), { ...replay("x3", "g", "none"), v: 99 }, { ...replay("x4", "h", "none"), canary: { sourceJobId: "h", role: "editor", candidate: "anthropic/m" } }];
+  const t = trialOf(records, { digest, index: 2 });
+  assert.deepEqual(t, { runs: 5, none: 1, same: 1, other: 1, unknown: 1, ended: 1, cost: 200_000, before: 500_000, priced: 2 });
+  assert.equal(trialText(t), "5 kept runs: 1 completed without asking, 1 asked the same question, 1 asked another question, 1 asked a question that was not compared, 1 did not complete; $0.20 against $0.50 for the 2 with a known cost");
+  assert.equal(trialText({ runs: 1, none: 1, same: 0, other: 0, unknown: 0, ended: 0, cost: 0, before: 0, priced: 0 }), "1 kept run: 1 completed without asking");
+  assert.deepEqual([trialOf(records, { digest: null, index: 2 }), trialOf([], { digest, index: 2 })], [null, null]);
+  assert.deepEqual(trialShown({ ...t, sentence: "PRIVATE" }), t);
+  for (const bad of [null, "x", {}, { ...t, runs: 0 }, { ...t, cost: -1 }, { ...t, none: "1" }]) assert.equal(trialShown(bad), null);
+  assert.deepEqual([trialCapUsd([], 2), trialCapUsd(records, 2), trialCapUsd(records, 2, { compareUsd: 0.05 }), trialCapUsd(records, 1)], ["1", "3", "4", "1"]);
+});
+
+test("trying a sentence: a ready draft offers the command to an operator who can act, folded, and nothing on the page runs it", () => {
+  const html = String(zeroTouchAsks({ role: "operator", data: { zeroTouch: zeroTouchFixture(NOW) } }));
+  assert.match(wordsOf(html), /Try on kept runs pi-dispatch canary --instructions --trigger 3 --group a{31}1 --candidate [A-Za-z0-9_-]+ --cap-usd 3 Copy Run it on the machine that kept the runs, while no job is running\./);
+  assert.ok(!/data-action="[^"]*canary/.test(html));
+  const readOnly = String(zeroTouchAsks({ role: "operator", readOnly: true, data: { zeroTouch: zeroTouchFixture(NOW) } }));
+  assert.ok(!readOnly.includes("--candidate") && readOnly.includes("Tried on"));
+  const viewer = String(zeroTouchAsks({ role: "viewer", data: { zeroTouch: zeroTouchFixture(NOW) } }));
+  assert.ok(!viewer.includes("--candidate") && !viewer.includes("Tried on"));
 });

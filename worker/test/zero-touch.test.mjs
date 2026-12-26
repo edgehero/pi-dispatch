@@ -25,6 +25,17 @@ test("independent distinct-run recount, exclusive earliest causes and duplicate 
 	assert.equal(result.projects[0].repositories[0].touched, 2);
 });
 
+test("a canary's replays are no run and end no window: with them the report is the one without them (issue #1314)", () => {
+	const records = [record("a", 20), record("b", 40), record("c")];
+	const events = [event("a", "question-answer", 20)];
+	const replay = (jobId, canary) => buildRecord({ job: { id: jobId, data: { kind: "local", canary } }, result: { outcome: "completed" }, startedAt: new Date(NOW - DAY).toISOString(), endedAt: new Date(NOW - DAY / 2).toISOString() });
+	const replays = [replay("canary-1", { sourceJobId: "a", instructions: "d".repeat(64), triggerIndex: 0, asked: "same" }), replay("canary-2", { sourceJobId: "a", role: "editor", candidate: "anthropic/m" })];
+	assert.ok(replays.every((r) => r.canary && r.touchTrackingVersion !== 1));
+	const without = compute({ records, events });
+	assert.deepEqual([without.totals.runs, without.coverage.partial], [2, false]);
+	assert.deepEqual(compute({ records: [...records, ...replays], events }), without);
+});
+
 test("draft answers recount distinct answered workloads within the selected project, repository and covered window", () => {
 	const otherScope = "b".repeat(64);
 	const drafted = (runId, daysAgo = 1, extra = {}) => event(runId, "question-answer", daysAgo, { answerSource: "draft", draftRunId: `helper-${runId}`, ...extra });

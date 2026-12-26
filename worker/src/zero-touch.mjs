@@ -31,7 +31,9 @@ export function computeZeroTouch({ records = [], events = [], stops = [], fixes 
 	const reasons = [...new Set(Array.isArray(coverage.reasons) ? coverage.reasons : [])];
 	const byId = new Map();
 	for (const r of records) {
-		if (!r || !ID.test(r.jobId ?? "") || !validTime(time(r.endedAt)) || time(r.endedAt) > nowMs || ["zero-touch-grouping", "answer-draft", "model-pool-check", "dispatcher-decision", "merge-review", "council", "task-draft", "fix-draft"].includes(r.purpose)) continue;
+		// A canary's replay (issues #717 and #1314) is no run of its automation. Its record names no touch tracking either, and counted as
+		// one from before the tracking began it would end the window at itself.
+		if (!r || r.canary || !ID.test(r.jobId ?? "") || !validTime(time(r.endedAt)) || time(r.endedAt) > nowMs || ["zero-touch-grouping", "answer-draft", "model-pool-check", "dispatcher-decision", "merge-review", "council", "task-draft", "fix-draft"].includes(r.purpose)) continue;
 		const prior = byId.get(r.jobId);
 		if (!prior || time(prior.endedAt) < time(r.endedAt)) byId.set(r.jobId, r);
 	}

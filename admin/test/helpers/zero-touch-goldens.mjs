@@ -1,3 +1,4 @@
+import { trialCommand } from "../../src/fix-trial-view.mjs";
 import { readerOf } from "./draw-as.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
@@ -11,6 +12,8 @@ export const ZERO_TOUCH_PROJECTS = Object.freeze({ projects: ["web", "api", "bil
 /** A draft pi made for the first group, as the report carries the store's record, and the settings beside the groups. */
 export const ZERO_TOUCH_DRAFT = Object.freeze({ id: "00000000000000d1", state: "drafted", sentence: "Run the export tests with npm run test:export; npm test skips them, since they need the EXPORT_DB fixture.", because: "Each run asked which command covers the export tests, and the package has two.", runs: ["gh-71c2", "gh-6a0e", "gh-5d19", "gh-4a02"], addresses: ["gh-71c2", "gh-6a0e", "gh-5d19"], skill: true, capMicros: 200_000, costMicros: 40_000, host: "studio", unusable: null });
 export const ZERO_TOUCH_SETTINGS = Object.freeze({ capture: true, model: "openai/gpt-6-luna", maxCostUsd: "0.05", confidence: 0.9, keys: [], secretsProfile: null, drafts: true, draftModel: "role:strong", draftMaxCostUsd: "0.20" });
+/** What five replays with that sentence said, as the card shows it. */
+export const ZERO_TOUCH_TRIAL = Object.freeze({ runs: 5, none: 4, same: 1, other: 0, unknown: 0, ended: 0, cost: 820_000, before: 950_000, priced: 5 });
 /** Same workload and totals as the published card; all content here is invented fixture data. */
 export function zeroTouchFixture(now = NOW) {
   const definitions = [
@@ -25,7 +28,7 @@ export function zeroTouchFixture(now = NOW) {
   return { nowMs: now, windowDays: 30, coverage: { fromMs: now - 90 * DAY, requestedFromMs: now - 30 * DAY, partial: false, reasons: [] }, totals: { runs: 214, touched: 38, rate: 38 / 214 * 100, stopped: 2, waitingHours: 41, medianWaitMs: 34 * 60000, pending: 1, waitingNow: [{ runId: "gh-2f6a", parkedAt: now - 26 * 60000 }], draftAnswers: 6, previousRate: 24, deltaPoints: -6 },
     trend: [31, 30, 28, 24, 23, 21, 19, 18].map((rate, i) => ({ atMs: now - (7 - i) * 7 * DAY, rate, runs: 214, touched: Math.round(rate / 100 * 214), partial: false })), projects, causes: cs([17, 5, 7, 5, 3, 1]), touchedRunIds: projects.flatMap((p) => p.touchedRunIds),
     grouping: { enabled: true, pending: 0, unassigned: 1, state: "ready", draftsUnread: false, settings: ZERO_TOUCH_SETTINGS }, ungroupedRunIds: ["gh-ungrouped"], groups: [
-      { id: "a".repeat(31) + "1", name: "Test command", room: 1412, draftNot: null, draft: ZERO_TOUCH_DRAFT, repo: "acme/api", project: "api", count: 6, runIds: ["gh-71c2", "gh-6a0e", "gh-5d19"], asked: { runs: 4, questions: 6, runIds: ["gh-71c2", "gh-6a0e", "gh-5d19", "gh-4a02"] }, status: "open", triggerIndex: 2 },
+      { id: "a".repeat(31) + "1", name: "Test command", room: 1412, draftNot: null, draft: ZERO_TOUCH_DRAFT, trial: ZERO_TOUCH_TRIAL, trialArgv: trialCommand({ entry: { on: { type: "label" }, run: {} }, index: 2, groupId: "a".repeat(31) + "1", sentence: ZERO_TOUCH_DRAFT.sentence, capUsd: "3" }), repo: "acme/api", project: "api", count: 6, runIds: ["gh-71c2", "gh-6a0e", "gh-5d19"], asked: { runs: 4, questions: 6, runIds: ["gh-71c2", "gh-6a0e", "gh-5d19", "gh-4a02"] }, status: "open", triggerIndex: 2 },
       { id: "a".repeat(31) + "2", name: "Rate limit scope", room: 2000, draftNot: null, repo: "acme/api", project: "api", count: 3, runIds: ["gh-2f6a", "gh-48b0", "gh-3e77"], asked: { runs: 3, questions: 3, runIds: ["gh-2f6a", "gh-48b0", "gh-3e77"] }, status: "open", triggerIndex: 6 },
       { id: "a".repeat(31) + "3", name: null, room: 2000, draftNot: "project", repo: "acme/web", project: "web", count: 2, runIds: ["gh-1b9d", "gh-0c4e"], asked: { runs: 2, questions: 2, runIds: ["gh-1b9d", "gh-0c4e"] }, status: "open", triggerIndex: 1 },
       { id: "a".repeat(31) + "4", name: "Package manager", repo: "acme/web", project: "web", count: 5, runIds: ["gh-09fa", "gh-7f21"], asked: { runs: 0, questions: 0, runIds: [] }, status: "fixed", fixedAt: now - 14 * DAY, triggerIndex: 2 },
