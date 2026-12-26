@@ -118,6 +118,9 @@ export function inTested(state, number, mergedAt) {
 	if (known !== undefined) return ["passed", "failed", "mended"].includes(known.test);
 	return Number.isFinite(mergedAt) && Number.isFinite(state.tested?.seenAt) && mergedAt < state.tested.seenAt;
 }
+/** Whether a test is on its way by itself: asked for or in line. One that waits for its next try is not: a person who put right what stopped it asks for it now. */
+export const testComes = (state, now) => (state.run !== null && state.run.began !== true) || (state.want !== null && !(Number.isFinite(state.notBefore) && state.notBefore > now));
+
 /** A test of the newest commit is owed, for merge `number` whatever it touched. */
 export const testAsked = (state, { number = null, at }) => ({ ...state, want: { sha: state.seen.sha, at }, tries: 0, notBefore: null, merges: state.merges.map((m) => (m.number === number && m.test === "not-needed" ? { ...m, touches: true, test: "waiting" } : m)) });
 

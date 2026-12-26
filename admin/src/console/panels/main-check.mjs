@@ -15,6 +15,7 @@ import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
 import { mainGaveUp, mainRowsFor, mainTests } from "../../main-check-view.mjs";
 import { listed, shortRef } from "../../words.mjs";
+import { testComes } from "@edgehero/pi-dispatch/main-check";
 import { ageText, changesOffered, clockHtml, count, durText, plural, runLink } from "./common.mjs";
 import { card, line, operatorOf, youOf } from "./project-list-parts.mjs";
 
@@ -80,10 +81,10 @@ function testing(r, view) {
   }
   if (!r.wanted) return null;
   if (r.proof === "checks") return "Its checks are read once a minute, until they are done.";
-  return r.notBefore !== null && r.notBefore > view.now ? html`It is tested again at ${clockHtml(r.notBefore, view.now)}.` : "A test of its newest commit is asked for.";
+  return r.notBefore !== null && r.notBefore > view.now ? html`Its last test gave no answer. It is tested again at ${clockHtml(r.notBefore, view.now)}.` : "A test of its newest commit is asked for.";
 }
 
-const testNow = (r, view, label = r.proof === "checks" ? "Read its checks again" : "Test main now") => (!changesOffered(view) || r.off || r.seen === null || r.wanted || (r.run !== null && !r.run.began) ? null : ui.actForm({ action: "main-test", hidden: [["id", r.id]], label, kind: ["sm", "ghost"], icon: r.proof === "checks" ? "rerun" : "play" }));
+const testNow = (r, view, label = r.proof === "checks" ? "Read its checks again" : "Test main now") => (!changesOffered(view) || r.off || r.seen === null || testComes({ run: r.run, want: r.wanted ? true : null, notBefore: r.notBefore }, view.now) ? null : ui.actForm({ action: "main-test", hidden: [["id", r.id]], label, kind: ["sm", "ghost"], icon: r.proof === "checks" ? "rerun" : "play" }));
 const goOn = (r, view, on) => (changesOffered(view) ? ui.actForm({ action: "main-let-go", hidden: [["id", r.id], ["on", on, "json"]], label: on ? "Let them go on" : "Hold them again", kind: on ? ["sm"] : ["sm", "ghost"] }) : null);
 
 /** Who fixes main while it fails, as one line. */

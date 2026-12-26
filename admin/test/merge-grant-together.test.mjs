@@ -1,4 +1,5 @@
 /** A merge grant with classes and with parts that merge together, as a person changes and reads it (issues #1315 and #1319). */
+import { TASK_OPEN_REASONS } from "../../worker/src/merge-open.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -118,7 +119,8 @@ test("a run's page says its class, and why the second agent asked for a person, 
 
 test("a task's steps: a merge that is a person's by its class says so, and each new reason has its words", () => {
   const land = (reason) => taskChain({ lane: "you", need: "merge-left", grant: true, gate: { outcome: "left", reason }, pr: { state: "open", number: 5 }, forge: "Forgejo" }).find((s) => s.step === "merge").text;
-  assert.deepEqual([land("set-partly-merged"), land("class-person"), land("floor")], ["yours, on Forgejo", "yours, on Forgejo", "by its merge grant"], "what is left for good is merged by nobody else; a protected file may be approved");
+  assert.deepEqual(["set-partly-merged", "class-person", "merge-refused", "too-many-files", "unknown", "one of a later release"].map(land), Array(6).fill("yours, on Forgejo"), "nothing else merges what the gate left");
+  for (const reason of ["test-open", "run-waits", ...TASK_OPEN_REASONS]) assert.equal(land(reason), "by its merge grant", `${reason}: its answer starts a run whose gate looks again`);
   const you = (reason) => taskChain({ lane: "you", need: "merge-left", gate: { outcome: "left", reason }, pr: { state: "open", number: 5 }, forge: "GitHub" }).find((s) => s.state === "you")?.text;
   assert.deepEqual(["class-person", "review-person", "main-fails", "parts-not-ready", "set-partly-merged"].map(you), ["a file that is a person's", "the review asks for a look", "main still fails", "its other parts", "the rest of its change"]);
 });

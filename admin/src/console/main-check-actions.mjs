@@ -10,6 +10,7 @@
  * Both name the automation by its `id`, read from the triggers file as it is now, and write the state the worker keeps by compare and set.
  */
 import { writeUnanswered } from "../job-actions.mjs";
+import { testComes } from "@edgehero/pi-dispatch/main-check";
 import { entriesAsWritten, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { reserveText } from "./reserve-words.mjs";
 
@@ -61,7 +62,7 @@ export const makeMainCheckActions = ({ reserveInputsLive }) => [
       if (read.refuse) return read.refuse;
       const s = read.state;
       if (s === null || s.seen === null) return refuse("not-seen");
-      if (s.want !== null || (s.run !== null && s.run.began !== true)) return { unchanged: `${MAIN_CHECK_REFUSALS.asked}; nothing was changed` };
+      if (testComes(s, Date.now())) return { unchanged: `${MAIN_CHECK_REFUSALS.asked}; nothing was changed` };
       const checks = trigger.main.proof === "checks";
       const reserve = checks ? null : ctx.a.rm.estimateReserve(entry.run, await reserveInputsLive(ctx));
       return {

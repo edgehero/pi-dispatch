@@ -69,6 +69,11 @@ test("the card: works with its commit and time, and each merge with what its tes
   assert.match(cardText(facts(s)), /Its test of 0000000 runs\. Testing #5/);
   // Its job says how long it runs; the state keeps only when it was asked for.
   assert.match(cardText(facts(s), { snap: snapshot({ active: [{ jobId: "main-works-5", startedAt: NOW - 2 * MIN }] }) }), /Its test of 0000000 runs for 2m\./);
+  const waits = facts({ ...s, run: null, want: { sha: sha(5), at: NOW }, tries: 1, notBefore: NOW + 20 * MIN });
+  assert.match(cardText(waits), /Its last test gave no answer\. It is tested again at /);
+  assert.match(String(mainCard(viewOf(waits), ["github:acme/web"])), /data-action="main-test"/);
+  const asked = facts({ ...s, run: null, want: { sha: sha(5), at: NOW }, notBefore: null });
+  assert.doesNotMatch(String(mainCard(viewOf(asked), ["github:acme/web"])), /data-action="main-test"/);
   // One that landed since it began is not in it.
   const later = merged(s, 6, [merge(6)]);
   assert.match(cardText(facts(later)), /Not tested yet #6 .* Testing #5/);
@@ -220,6 +225,13 @@ test("Test main now names what it may cost, asks for one test of the newest comm
   assert.equal(w.redis.state().want.sha, sha(3));
   assert.match((await w.preview("main-test", { id: "works" })).unchanged, /asked for already/);
   assert.match((await w.apply("main-test", out)).invalid, /asked for already/);
+  // One that gave no answer waits half an hour for its next try: a person who put right what stopped it asks for it now.
+  const later = tested(merged(seen(), 3, [merge(3)]), null);
+  const waits = world({ ...later, want: { sha: sha(3), at: Date.now() }, tries: 1, notBefore: Date.now() + 1_800_000 });
+  const again = await waits.preview("main-test", { id: "works" });
+  assert.deepEqual(await waits.apply("main-test", again), { ok: true });
+  assert.deepEqual([waits.redis.state().tries, waits.redis.state().notBefore], [0, null]);
+  assert.match((await waits.preview("main-test", { id: "works" })).unchanged, /asked for already/);
   const checks = world(tested(merged(seen(), 3, [merge(3)]), null), { ...ENTRY, run: { kind: "github", repository: "acme/web", main: { proof: "checks" } } });
   const free = await checks.preview("main-test", { id: "works" });
   assert.deepEqual([free.free, free.reserve, actionNamed("main-test").confirmLabel(free)], [true, undefined, "Read its checks again"]);

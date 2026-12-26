@@ -122,7 +122,7 @@ export const NEED_WHY = Object.freeze({
   resident: "an always-on automation that needs a person stays as it is until one acts",
   "workflow-stopped": "a workflow that stopped for a person starts no step until one resumes or cancels it",
   roadmap: "only a person makes this change to a roadmap",
-  "merge-left": "its merge gate left it, and what the gate leaves is a person's to merge",
+  "merge-left": "its merge gate left it, and nothing merges it until a person acts",
   // Issue #1309: in place of the stop's own reason (`followUpStopWhyText`), where a later release's is not known here.
   "follow-ups-stopped": "pi went back as often as it may, and the rest is a person's",
   "task-end": "pi went back as often as it may, and only a person says how it ends",

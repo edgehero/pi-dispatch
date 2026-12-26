@@ -8,7 +8,7 @@
  * NOT KNOWN IS SAID. A state that Valkey did not answer for is `unread`, never "works", and one that no test answered for is `untested`.
  */
 import { trackedWrite } from "./job-actions.mjs";
-import { MAIN_TRIES_MAX, MAIN_ROUNDS_MAX, MAIN_WORDS, mergesGo, suspectsOf, testAsked } from "@edgehero/pi-dispatch/main-check";
+import { MAIN_TRIES_MAX, MAIN_ROUNDS_MAX, MAIN_WORDS, mergesGo, suspectsOf, testAsked, testComes } from "@edgehero/pi-dispatch/main-check";
 import { makeMainStore } from "@edgehero/pi-dispatch/main-check-store";
 
 /** The merges a page lists, newest first, and the waiting ones it names. */
@@ -144,7 +144,7 @@ export function makeMainCheckService({ redis }) {
   return {
     read: async (triggers) => (triggers === null ? { state: "unread" } : { state: "read", rows: await Promise.all(triggers.slice(0, 100).map(one)) }),
     /** Ask for a test of the newest commit. One that is asked for or runs already is that test. */
-    testNow: (trigger, at) => write(trigger, (s) => (s === null || s.seen === null ? { refused: "not-seen" } : s.want !== null || (s.run !== null && s.run.began !== true) ? { refused: "asked" } : { state: testAsked(s, { at }) })),
+    testNow: (trigger, at) => write(trigger, (s) => (s === null || s.seen === null ? { refused: "not-seen" } : testComes(s, at) ? { refused: "asked" } : { state: testAsked(s, { at }) })),
     /** Let the merges that wait go on until a test passes (`on`), or hold them again. */
     mergesGo: (trigger, on) => write(trigger, (s) => (s === null || s.word !== "fails" ? { refused: "works" } : { state: mergesGo(s, { on }) })),
   };
