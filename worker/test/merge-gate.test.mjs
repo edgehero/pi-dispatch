@@ -4,15 +4,16 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { changeFloor, floorWord, globProblem, mergeGrantDigest, pathAllowed, validateMergeGrant } from "../src/merge-grant.mjs";
-import { branchWord, cleanRun, gateSubjectOf, grantEntryOf, judgeFiles, makeMergeGate, MERGE_GATE_AGREEMENT_DELAYS_MS, MERGE_GATE_REASONS, MERGE_GATE_RECHECK_MS, MERGE_REVIEW_DEADLINE_MS, mergeGateJobId, reviewStepOf } from "../src/merge-gate.mjs";
+import { changeFloor, floorWord, globProblem, grantRecordDigest, mergeGrantDigest, pathAllowed, validateMergeGrant } from "../src/merge-grant.mjs";
+import { branchWord, cleanRun, gateSubjectOf, grantEntryOf, judgeFiles, makeMergeGate, MERGE_GATE_AGREEMENT_DELAYS_MS, MERGE_GATE_REASONS, MERGE_GATE_RECHECK_MS, MERGE_MAIN_LOOK_MS, MERGE_MAIN_WAIT_MS, MERGE_REVIEW_DEADLINE_MS, MERGE_SET_LOOK_MS, mergeGateJobId, reviewStepOf } from "../src/merge-gate.mjs";
 import { branchRequirementsOf, branchTipOf, checksStateOf, findJobPullRequest, parseNumstat, parseRawDiff, readChangeSet } from "../src/merge-gate-reads.mjs";
 import { agreementWord, countsOf, makeMergeGateStore, readMergeGateDecision, readMergeGateJournal } from "../src/merge-gate-store.mjs";
 import { mergeGateSwitch } from "../src/config.mjs";
 import { jobDataVersionFor } from "../src/job-data-version.mjs";
-import { parseTriggers, parseTriggersDocument } from "../src/triggers.mjs";
+import { parseTriggers, parseTriggersDocument, triggersFileVersionFor } from "../src/triggers.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { defaultHostGit } from "../src/host-clone.mjs";
+import { barStandIn } from "./helpers/merge-bar.mjs";
 
 // Issue #834: the merge grant (run.mergeGrant) and the gate that records, in shadow mode, whether it would merge the pull
 // request a granted run opened, or why it leaves it for a person. Nothing here merges or writes to a forge.
@@ -20,7 +21,7 @@ import { defaultHostGit } from "../src/host-clone.mjs";
 const GRANT = { paths: ["docs/**"], maxFiles: 10, maxLines: 300 };
 const CRON = { on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "tidy-docs", task: "Fix broken links in docs/.", mergeGrant: GRANT } };
 const LABEL = { on: { type: "label", any: ["pi:docs"] }, run: { kind: "github", flow: "tidy-docs", mergeGrant: { ...GRANT, from: ["label"] } } };
-const fileOf = (entries) => JSON.stringify({ version: 21, triggers: entries });
+const fileOf = (entries) => JSON.stringify({ version: 25, triggers: entries });
 const isConfigError = (e) => e?.piDispatchConfig === true;
 
 // -- the grant ---------------------------------------------------------------------------------------------------------
@@ -213,7 +214,7 @@ const LOADED = Object.freeze({ runner: "reported", at: "ready", flow: { tier: "r
 const record = (over = {}) => ({ jobId: "repeat:docs:1764900000000", outcome: "completed", endedAt: "2026-12-05T03:10:00.000Z", loaded: LOADED, ...over });
 const cronJob = { id: "repeat:docs:1764900000000", data: { kind: "github", repo: "acme/web", cron: true, flow: "tidy-docs", task: "Fix broken links in docs/.", trigger: { id: "docs", pattern: "0 3 * * *" } } };
 
-function harness({ entries = [CRON], reads = {}, heldUntil = undefined, stopped = false, now = Date.parse("2026-12-05T03:12:00Z"), review = null, decision = null, access = null, merged = { merged: true, mergeCommit: "c".repeat(40) }, keepsMerged = false, onDecision = undefined, seenChanges = undefined, ownCommit = undefined } = {}) {
+function harness({ entries = [CRON], reads = {}, heldUntil = undefined, stopped = false, now = Date.parse("2026-12-05T03:12:00Z"), review = null, decision = null, access = null, merged = { merged: true, mergeCommit: "c".repeat(40) }, keepsMerged = false, onDecision = undefined, mainCheck = undefined, workSets = undefined, seenChanges = undefined, ownCommit = undefined } = {}) {
 	const dir = tempDir("pi-merge-gate-");
 	const triggersPath = join(dir, "triggers.json");
 	writeFileSync(triggersPath, fileOf(entries));
@@ -241,6 +242,7 @@ function harness({ entries = [CRON], reads = {}, heldUntil = undefined, stopped 
 		triggersPath, read, now: () => now, selfId: () => 42, stopped: typeof stopped === "function" ? stopped : () => stopped,
 		reads: async () => ({ request: async () => { throw new Error("the reads are faked"); }, token: "t" }),
 		store: {
+			...barStandIn(),
 			// `keepsMerged`: the store holds a merged decision already and refuses the write, as its script does.
 			record: async (r) => (recorded.push(r), keepsMerged ? false : true), agreement: async (a) => agreements.push(a), reviewOf: async () => stored.review,
 			// The first write wins, as the store's SET NX does.
@@ -252,6 +254,8 @@ function harness({ entries = [CRON], reads = {}, heldUntil = undefined, stopped 
 		...(onDecision !== undefined && { onDecision }),
 		...(seenChanges !== undefined && { seenChanges }),
 		...(ownCommit !== undefined && { ownCommit }),
+		...(mainCheck !== undefined && { mainCheck }),
+		...(workSets !== undefined && { workSets }),
 		...(heldUntil !== undefined && { reviewHeldUntil: heldUntil }),
 		mergeAccess: async (repo) => (accessed.push(repo), access),
 		merge: async (args) => (merges.push({ ...args, stoppedNow: await args.stopped() }), merged),
@@ -781,7 +785,10 @@ test("merge mode: a store that holds a merged decision wins over a racing look, 
 	assert.deepEqual(await raced.gate.check(subject), { outcome: "merged", reason: null });
 	assert.equal(raced.queued.filter((q) => q.step.startsWith("agreement-")).length, 0);
 	const odd = harness({ entries: [MERGING], access: IDENTITY });
-	assert.deepEqual(await odd.gate.check({ ...subject, head: SHA, judged: { head: SHA, base: BASE, facts: { state: "read", files: 1, lines: 1 }, reason: "a-word-from-another-version" } }), { outcome: "left", reason: "unknown" });
+	const look = harness({ entries: [MERGING], access: IDENTITY, reads: { checksStateOf: async () => ({ state: "pending", names: ["test"] }) } });
+	await look.gate.check(subject);
+	const { judged } = look.queued.at(-1).subject;
+	assert.deepEqual(await odd.gate.check({ ...subject, judged: { ...judged, reason: "a-word-from-another-version" } }), { outcome: "left", reason: "unknown" });
 	assert.equal(odd.merges.length, 0, "a reason the list does not know never reads as no reason");
 	for (const approval of ["dismissed", "standing"]) {
 		const h = harness({ entries: [MERGING], access: IDENTITY, merged: { merged: false, reason: "merge-refused", approval } });
@@ -879,7 +886,7 @@ test("the gate asks the subject's forge's adapter for every read, and never judg
 	const recorded = [];
 	const gate = makeMergeGate({
 		triggersPath, now: () => Date.parse("2026-12-05T03:12:00Z"), stopped: () => false,
-		store: { record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, setReview: async () => true, decisionOf: async () => null },
+		store: { ...barStandIn(), record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, setReview: async () => true, decisionOf: async () => null },
 		enqueue: async () => {}, forges: { github },
 	});
 	assert.deepEqual(await gate.check({ ...gateSubjectOf(cronJob, record()), checksSeen: "test" }), { outcome: "would-merge", reason: null });
@@ -891,7 +898,7 @@ test("the gate asks the subject's forge's adapter for every read, and never judg
 	// A gate built without the subject's forge never judges it, and asks nothing.
 	const bare = makeMergeGate({
 		triggersPath, now: () => Date.parse("2026-12-05T03:12:00Z"), stopped: () => false,
-		store: { record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, setReview: async () => true, decisionOf: async () => null },
+		store: { ...barStandIn(), record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, setReview: async () => true, decisionOf: async () => null },
 		enqueue: async () => {}, forges: {},
 	});
 	const subject = { ...gateSubjectOf(cronJob, record()), checksSeen: "test" };
@@ -927,4 +934,148 @@ test("issue #1310: a head's miss is marked by one script, moved on by a miss of 
 	assert.equal(await store.setReview({ runId: key, review: { v: 1, head: "c".repeat(40), verdict: "approve", reason: null, at: 4 } }), true);
 	assert.equal(await store.markReviewMissed({ key, after: 2, review: miss("refused", 5) }), 0, "a head with a verdict is marked no more");
 	await assert.rejects(store.markReviewMissed({ key, after: 0, review: { ...miss("x", 6), verdict: "approve" } }), /out of range/);
+});
+
+// -- main after a merge (issue #1581) ------------------------------------------------------------------------------------
+
+const MAIN_MERGING = { entries: [{ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, mode: "merge" } } }], access: { request: async () => {} } };
+/** What the look at main answers, one answer a question, the last one for good. */
+function mainStub(...answers) {
+	const calls = { asked: [], held: [], released: [] };
+	return { calls, holds: async (change) => { calls.asked.push({ ...change, files: await change.files() }); return answers.length > 1 ? answers.shift() : answers[0]; }, hold: async (id, runId, at) => { calls.held.push([id, runId, at]); return calls.since ?? at.at; }, released: async (runId) => calls.released.push(runId) };
+}
+const MAIN_PATHS = { lookPullRequestOf: async () => ({ changedFiles: 1 }), pullRequestPathsOf: async ({ changedFiles }) => ({ paths: ["docs/a.md"], whole: changedFiles === 1 }) };
+const pushedSubject = (h) => h.gate.afterRun({ job: cronJob, record: record() }).then(() => h.queued.shift().subject);
+
+test("while main fails a merge of the same files waits, looks again by itself, and merges once main lets it", async () => {
+	const main = mainStub({ why: "main-fails", id: "works" }, { why: "main-turn", id: "works" }, null);
+	const h = harness({ ...MAIN_MERGING, reads: MAIN_PATHS, mainCheck: main });
+	const subject = await pushedSubject(h);
+	assert.deepEqual(await h.gate.check(subject, 0), { outcome: "waiting", step: 0, main: "fails" });
+	assert.deepEqual([main.calls.asked[0].repo, main.calls.asked[0].number, main.calls.asked[0].branch, main.calls.asked[0].files], ["acme/web", 5, "pi/issue-cron-docs", ["docs/a.md"]]);
+	assert.deepEqual(h.merges, []);
+	const [next] = h.queued.splice(0);
+	assert.deepEqual([next.step, next.delayMs], ["check-1", MERGE_MAIN_LOOK_MS]);
+	assert.equal(main.calls.held[0][2].jobId, mergeGateJobId(subject.runId, "check-1"), "the job to wake is the next look's");
+	assert.equal(main.calls.held[0][2].number, 5);
+	assert.deepEqual([h.recorded.at(-1).decision.outcome, h.recorded.at(-1).decision.facts.main, h.recorded.at(-1).decision.reason], ["waiting", "fails", null]);
+	assert.equal((await h.gate.check(next.subject, 1)).main, "turn");
+	assert.deepEqual(main.calls.released, []);
+	assert.equal((await h.gate.check(h.queued.splice(0)[0].subject, 2)).outcome, "merged");
+	assert.equal(h.merges.length, 1);
+	assert.deepEqual(main.calls.released, [subject.runId], "the next one may go");
+});
+
+test("main that breaks between the look and the merge holds it, with nothing approved", async () => {
+	const main = mainStub(null, { why: "main-fails", id: "works" });
+	const h = harness({ ...MAIN_MERGING, reads: MAIN_PATHS, mainCheck: main, merged: { merged: false, reason: "stop-switch" } });
+	const subject = await pushedSubject(h);
+	assert.equal((await h.gate.check(subject, 0)).main, "fails");
+	assert.equal(h.merges[0].stoppedNow, true);
+	assert.notEqual(h.recorded.at(-1).decision.facts.merge, "attempted");
+});
+
+test("a read of main that fails right before the merge holds it, and the look is tried again as one that merged nothing", async () => {
+	let asked = 0;
+	const h = harness({ ...MAIN_MERGING, reads: MAIN_PATHS, merged: { merged: false, reason: "stop-switch" }, mainCheck: { ...mainStub(null), holds: async () => { asked += 1; if (asked === 2) throw new Error("no Valkey"); return null; } } });
+	const subject = await pushedSubject(h);
+	await assert.rejects(h.gate.check(subject, 0), /no Valkey/);
+	assert.equal(h.merges[0].stoppedNow, true);
+	const { decision } = h.recorded.at(-1);
+	assert.deepEqual([decision.outcome, decision.facts.merge], ["waiting", undefined]);
+});
+
+test("a wait for main ends after a week as a person's to merge; another reason is said first; shadow mode never asks", async () => {
+	const main = mainStub({ why: "main-fails", id: "works" });
+	main.calls.since = Date.parse("2026-12-05T03:12:00Z") - MERGE_MAIN_WAIT_MS - 1;
+	const h = harness({ ...MAIN_MERGING, reads: MAIN_PATHS, mainCheck: main });
+	assert.deepEqual(await h.gate.check(await pushedSubject(h), 0), { outcome: "left", reason: "main-fails" });
+	const red = harness({ ...MAIN_MERGING, reads: { ...MAIN_PATHS, checksStateOf: async () => ({ state: "failed", names: ["test"] }) }, mainCheck: mainStub({ why: "main-fails", id: "works" }) });
+	assert.equal((await red.gate.check(await pushedSubject(red), 0)).reason, "checks-failed");
+	const shadow = mainStub({ why: "main-fails", id: "works" });
+	const s = harness({ reads: MAIN_PATHS, mainCheck: shadow });
+	assert.equal((await s.gate.check(await pushedSubject(s), 0)).outcome, "would-merge");
+	assert.deepEqual(shadow.calls.asked, []);
+	const broken = harness({ ...MAIN_MERGING, reads: MAIN_PATHS, mainCheck: { ...mainStub(null), holds: async () => { throw new Error("no Valkey"); } } });
+	await assert.rejects(broken.gate.check(await pushedSubject(broken), 0), /no Valkey/, "unread is never clear: the step is tried again");
+	assert.deepEqual(broken.merges, []);
+});
+
+test("a test of main is no run a grant covers", () => {
+	assert.equal(gateSubjectOf({ ...cronJob, data: { ...cronJob.data, mainCheck: { head: SHA } } }, record()), null);
+	assert.notEqual(gateSubjectOf(cronJob, record()), null);
+});
+
+// -- the parts of a set (issue #1319; with real gates and a real Valkey in work-set-start.integration.test.mjs) ----------
+
+const TOGETHER = { on: { type: "label", any: ["pi:docs"] }, run: { ...CRON.run, repository: undefined, task: undefined, mergeGrant: { ...GRANT, from: ["label"], mode: "merge", together: true } } };
+const setStub = (...answers) => {
+	const calls = [];
+	const next = (list) => (list.length > 1 ? list.shift() : list[0]);
+	return { calls, look: async (change) => { calls.push(["look", change]); return next(answers); }, still: async () => { calls.push(["still"]); return calls.still ?? true; }, waits: async () => { calls.push(["waits"]); }, ended: async (_c, how) => { calls.push(["ended", how]); return calls.stops ?? null; } };
+};
+const labelled = async (h) => {
+	const job = { id: "guid-1", data: { kind: "github", repo: "acme/web", flow: "tidy-docs", target: { type: "issue", number: 7, title: "t", body: "b" }, trigger: { matched: { index: 0, type: "label", label: "pi:docs" } } } };
+	await h.gate.afterRun({ job, record: { ...record(), jobId: "guid-1", trigger: undefined } });
+	return h.queued.shift().subject;
+};
+const setHarness = (over) => harness({ entries: [JSON.parse(JSON.stringify(TOGETHER))], access: { request: async () => {} }, ...over, reads: { ...MAIN_PATHS, ...over.reads } });
+const named = (sets) => sets.calls.map(([call]) => call);
+
+test("the stop is said before main, main before the rest of the set, and each asks nothing of what comes after it", async () => {
+	const go = { go: true, id: "s", order: ["a", "b"] };
+	const run = async (over, sets = setStub(go), main = mainStub(null)) => {
+		const h = setHarness({ ...over, workSets: sets, mainCheck: main });
+		return [await h.gate.check(await labelled(h), 0), named(sets), main.calls.asked.length, h];
+	};
+	const [stopped, sets1, main1] = await run({ stopped: true });
+	assert.deepEqual([stopped.reason, sets1, main1], ["stop-switch", [], 0]);
+	const [held, sets2] = await run({}, setStub(go), mainStub({ why: "main-fails", id: "works" }));
+	assert.deepEqual([held.main, sets2], ["fails", []]);
+	const [waits, sets3, main3, h3] = await run({}, setStub({ hold: "parts", id: "s", since: 1, waits: [{ ref: "github:acme/api#2", word: "checks" }] }));
+	assert.deepEqual([waits.reason, sets3, main3], ["parts-not-ready", ["look", "ended"], 1], "since long ago, so it is left");
+	assert.deepEqual(h3.recorded.at(-1).decision.facts.set, { word: "parts", waits: [{ ref: "github:acme/api#2", word: "checks" }] });
+	const [merged, sets4] = await run({});
+	assert.deepEqual([merged.outcome, sets4], ["merged", ["look", "still", "ended"]]);
+	const [red, sets5] = await run({ reads: { checksStateOf: async () => ({ state: "failed", names: ["test"] }) } });
+	assert.deepEqual([red.reason, sets5], ["checks-failed", []], "its own reason is said, and nothing is asked of the set");
+});
+
+test("a part that waits for its set waits for main no longer, and one that main holds is not ready for its set", async () => {
+	const main = mainStub(null, { why: "main-fails", id: "works" });
+	const sets = setStub({ hold: "turn", id: "s", next: "github:acme/api#2" });
+	const h = setHarness({ workSets: sets, mainCheck: main });
+	const subject = await labelled(h);
+	assert.deepEqual(await h.gate.check(subject, 0), { outcome: "waiting", step: 0, set: "turn" });
+	assert.deepEqual([main.calls.released, h.recorded.at(-1).decision.reason, sets.calls[0][1].jobId, sets.calls[0][1].merges], [["guid-1"], "parts-not-ready", mergeGateJobId("guid-1", "check-1"), true]);
+	const next = h.queued.shift();
+	assert.deepEqual([next.delayMs, next.subject.inSet], [MERGE_SET_LOOK_MS, true]);
+	assert.equal((await h.gate.check(next.subject, 1)).main, "fails");
+	assert.equal(named(sets).at(-1), "waits");
+	assert.equal(h.recorded.at(-1).decision.facts.set, undefined);
+});
+
+test("a set that changed right before the merge holds it, and a set that can not be read is tried again", async () => {
+	const sets = setStub({ go: true, id: "s", order: ["a"] });
+	sets.calls.still = false;
+	const h = setHarness({ workSets: sets, merged: { merged: false, reason: "stop-switch" } });
+	assert.deepEqual(await h.gate.check(await labelled(h), 0), { outcome: "waiting", step: 0, set: "parts" });
+	assert.equal(h.merges[0].stoppedNow, true);
+	const broken = setHarness({ workSets: { ...setStub(null), look: async () => { throw new Error("no Valkey"); } } });
+	await assert.rejects(broken.gate.check(await labelled(broken), 0), /no Valkey/);
+	assert.deepEqual(broken.merges, []);
+});
+
+test("together is true or false, for issues alone, needs a version that knows it, and leaves the record of the class as it was", () => {
+	const parse = (entry, version) => parseTriggersDocument(JSON.stringify({ ...(version && { version }), triggers: [entry] }), "t");
+	const own = JSON.parse(JSON.stringify(TOGETHER));
+	assert.equal(parse(own, 25).triggers[0].run.mergeGrant.together, true);
+	const without = (together) => { const e = JSON.parse(JSON.stringify(TOGETHER)); if (together === undefined) delete e.run.mergeGrant.together; else e.run.mergeGrant.together = together; return e; };
+	assert.equal(parse(without(false), 25).triggers[0].run.mergeGrant.together, undefined);
+	assert.throws(() => parse(without("yes"), 25), /together must be true or false/);
+	assert.throws(() => parse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, together: true } } }, 25), /together is not accepted on a cron trigger/);
+	assert.equal(triggersFileVersionFor({ triggers: [own] }), 25);
+	const [a, b] = [own, without(undefined)].map((e) => parse(e, 25).triggers[0]);
+	assert.equal(grantRecordDigest(a), grantRecordDigest(b));
+	assert.notEqual(mergeGrantDigest(a), mergeGrantDigest(b));
 });

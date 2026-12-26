@@ -689,6 +689,8 @@ function matchSideLabel(t) {
   switch (t?.type) {
     case "cron":
       return `${t.id ?? "-"} ${t.pattern ?? "-"}`;
+    case "after_merge":
+      return `${t.id ?? "-"} after a merge`;
     case "label":
       return selectorLabel(t);
     case "comment":
@@ -725,6 +727,7 @@ function matchFactsOf(t) {
   if (Number.isInteger(t?.number)) out.number = t.number;
   // A watch rule is called by its id, as the Watch page calls it.
   if (t?.type === "watch" && typeof t.id === "string") out.id = t.id;
+  if (t?.type === "after_merge" && typeof t.repository === "string") out.repository = t.repository;
   return out;
 }
 

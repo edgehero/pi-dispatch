@@ -61,7 +61,7 @@ export function planZeroTouchInstruction({ params, paths, sourceRecord, group = 
   if (!cause || cause.groupId && (!group || group.id !== cause.groupId || group.scopeId !== cause.scopeId || !group.runIds?.includes(params.runId))) return refusal("The fix needs its retained refusal or question group as an explicit source.");
   let doc; try { doc = readDocument(paths, fs, versions); } catch { return refusal("The triggers file could not be read and validated."); }
   const entry = doc.raw.triggers[params.index];
-  if (!entry || entry.on?.type === "cron" || entry.on?.type === "watch") return refusal("This trigger cannot take run.instructions; cron instructions belong in its task. Open its configuration instead.");
+  if (!entry || entry.on?.type === "cron" || ["watch", "after_merge"].includes(entry.on?.type)) return refusal("This trigger cannot take run.instructions; cron instructions belong in its task. Open its configuration instead.");
   if (!binding?.ok || binding.runId !== params.runId || binding.index !== params.index || binding.triggerDigest !== digest(JSON.stringify(entry))) return refusal("The source trigger identity is unavailable or changed. Open the current trigger configuration and review it first.");
   if (sourceRecord.kind !== entry.run?.kind) return refusal("The trigger changed since this run; open its configuration and review it first.");
   const before = entry.run?.instructions;

@@ -109,6 +109,8 @@ function modelsOf(run, deployment) {
   return { only, calls: (provider) => only === null || called.includes(provider), pays: (provider) => creditCouldPay(job, provider, asked), held: heldToItsMachine({ mains, aux: asked.aux }), names: called.map(nameOf), unread: open && (deployment ?? null) === null };
 }
 
+/** Whether an automation starts no run that calls a model: a watch rule, a command, and a test of main that the repository's own checks prove (issue #1581). */
+export const runsNoModel = ({ on, run } = {}) => on?.type === "watch" || typeof run?.command === "string" || run?.hasCommand === true || (on?.type === "after_merge" && run?.main?.proof === "checks");
 /** Whether a job of an automation may call a model of a provider at all, where `deployment` is what it runs on without one of its own; true where that was not read. */
 export const mayCall = (run, deployment, provider) => modelsOf(run, deployment).calls(provider);
 

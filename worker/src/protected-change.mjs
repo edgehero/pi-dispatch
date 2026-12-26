@@ -65,9 +65,10 @@ export const sentBackText = (say) => `Your patch was not shown to a person, and 
  * without making a token, so a person reads it before they approve. `approvals` is the
  * approval store, `ledger` protected-change-store.mjs, `goOn(request)` queues the run that goes on, `audit(row)` writes the row that
  * names the person, the file and the commit. `stands(request)` is the approval gate's own look at the triggers file, asked before an approval is
- * taken, so a gate that was switched off or changed since approves nothing. `off(kind)` is why a forge does none of this. `scratch` takes the tests' git.
+ * taken, so a gate that was switched off or changed since approves nothing. `off(kind)` is why a forge does none of this. `scratch` takes the tests' git, and
+ * `floor()` answers the deployment's own protected paths as the triggers file has them now (issue #1315); a throw is a look tried again.
  */
-export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands = async () => ({ ok: true }), off = protectedChangeOff, audit = () => {}, now = () => Date.now(), log = () => {}, scratch = withScratchRepo }) {
+export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands = async () => ({ ok: true }), off = protectedChangeOff, audit = () => {}, now = () => Date.now(), log = () => {}, scratch = withScratchRepo, floor = () => [] }) {
 	const forgeOf = (kind) => (Object.hasOwn(forges, kind) && off(kind) === null ? forges[kind] : null);
 
 	const inWorkflows = (files) => files.some((x) => x.path.startsWith(WORKFLOW_DIR));
@@ -107,7 +108,7 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 	 */
 	const judge = (f, { kind, repo, target, pr: seen, patch, token }) => scratch({ remoteUrl: f.remoteUrl(repo), token }, async (git) => {
 		const pr = { ...seen, head: (await branchTip(git, seen.branch)) ?? seen.head };
-		return kept({ kind, repo, target, pr, patch, files: (await judgePatch(git, { head: pr.head, patch })).files });
+		return kept({ kind, repo, target, pr, patch, files: (await judgePatch(git, { head: pr.head, patch, floor: floor() })).files });
 	});
 
 	const NO_PULL = Object.freeze({
@@ -298,7 +299,7 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 			const out = await scratch({ remoteUrl: f.remoteUrl(repo), token }, async (git) => {
 				const tip = await branchTip(git, branch);
 				if (tip !== change.head) return { moved: tip };
-				const { tree, files } = await judgePatch(git, { head: change.head, patch: change.patch });
+				const { tree, files } = await judgePatch(git, { head: change.head, patch: change.patch, floor: floor() });
 				// The files that would be committed are the ones the person was shown, whatever the record says of itself.
 				if (changeDigest({ ...change, files }) !== change.digest) return { moved: tip };
 				return pushCommit(git, {

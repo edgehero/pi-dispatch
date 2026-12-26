@@ -42,13 +42,14 @@ const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger-edit", 
  * Its Edit tab (#1359 row 5, the WorkAutomationEdit card): its parts as one form (`trigger-environment-edit`), and the job image, the
  * skills folder, the locks and any other field only a person sets, each a form of its own; its switch in the head. Issue #1310: on
  * a row that opens pull requests, its review on Its chain, a form of its own too; a schedule in a folder has no review to set.
+ * Issue #1569: a label's follow-ups are a form too where its automation keeps no session.
  * Issues #1316, #1317, #1328: what its jobs are told and may propose are three forms more, and a label's health repairs a fourth.
  */
 const EDIT_FORMS = ["egress-allow", "trigger-environment-edit", "trigger-off", ...Array(8).fill("trigger-run-set")];
-const EDIT_FORMS_REVIEWED = [...EDIT_FORMS, "trigger-run-set", "trigger-run-set"];
+const EDIT_FORMS_REVIEWED = [...EDIT_FORMS, "trigger-follow-up", "trigger-run-set", "trigger-run-set"].sort();
 /** Its History tab: Delete at its foot (the WorkAutomationHistory card), and its switch in the head. */
 const HISTORY_FORMS = ["automation-delete", "trigger-off"];
-const OFFERED = { "trigger?index=0": ["trigger-off"], "trigger-edit?index=0": EDIT_FORMS_REVIEWED, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "network?list=automation-0": ["egress-allow"], "network?list=project-web": ["egress-allow", "egress-block"], "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add", "automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "health-set", "limit-add", "project-delete", "project-edit", "project-edit", "project-follow-ups"], "models?": [], "models-edit?": ["model-role-edit"] };
+const OFFERED = { "trigger?index=0": ["trigger-follow-up", "trigger-off"], "trigger-edit?index=0": EDIT_FORMS_REVIEWED, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "network?list=automation-0": ["egress-allow"], "network?list=project-web": ["egress-allow", "egress-block"], "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add", "automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "health-set", "limit-add", "project-delete", "project-edit", "project-edit", "project-follow-ups", "project-merge-shadow"], "models?": [], "models-edit?": ["model-role-edit"] };
 /** How often a page says it offers no change: once where each form, or group of forms, would have been. */
 const SAID = { trigger: 1, "trigger-edit": 1, "trigger-history": 1, network: 1, "trigger-add": 1, automation: 1, project: 2, models: 1, "models-edit": 1 };
 const between = (words, from, to) => { const at = words.indexOf(from); const end = at < 0 ? -1 : words.indexOf(to, at); return at < 0 ? "" : words.slice(at, end < 0 ? at + 600 : end); };

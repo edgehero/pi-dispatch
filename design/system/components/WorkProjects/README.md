@@ -1,6 +1,6 @@
 Projects: each project as a card, how it is going, and what spans projects.
 
-**Built by #1363, part of #1352.** One change in two repositories waits for #1319: the page draws a tile that names the issue.
+**Built by #1363, part of #1352.** A change in two repositories is a line under Across projects with how many of its parts are ready (#1319).
 
 **How a person uses it.**
 - **Each project's card**: the mark of what waits for a person there; its repositories; its goal, day and slack; its tasks by lane as one bar, with what waits for a person and the jobs in line that are no task on its board counted under it; what it merged in 30 days and what each merged change cost (#1308); what its runs on every machine paid in the split's window against its share (#1318), and what is held apart; its health targets (#1316), its council's mode (#1242), and how its roadmap is kept with how many of its items are blocked. Its name opens the project.

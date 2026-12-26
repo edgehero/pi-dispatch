@@ -314,6 +314,7 @@ test("the cadence takes the asks of each project it serves and is on, once a tic
 test("a make on GitHub mints a token for that repository that may open an issue and read metadata, and nothing else (#1294)", async () => {
 	const { readFileSync } = await import("node:fs");
 	const { ROADMAP_MAKE_GITHUB_PERMISSIONS } = await import("../src/roadmap-asks.mjs");
+	const { TAKE_OUT_GITHUB_PERMISSIONS } = await import("../src/main-check-forges.mjs");
 	assert.deepEqual({ ...ROADMAP_MAKE_GITHUB_PERMISSIONS }, { issues: "write", metadata: "read" });
 	assert.ok(Object.isFrozen(ROADMAP_MAKE_GITHUB_PERMISSIONS));
 	// The maker's one mint in start.mjs takes exactly these, for the item's own repository.
@@ -321,7 +322,9 @@ test("a make on GitHub mints a token for that repository that may open an issue 
 	const maker = src.slice(src.indexOf("const forgeWriteRequest = async"), src.indexOf("const makeItemNow = async"));
 	assert.match(maker, /async \(kind, repo, permissions = ROADMAP_MAKE_GITHUB_PERMISSIONS\)/);
 	assert.match(maker, /auth\.mintToken\(\{ kind, repo, permissions: \{ \.\.\.permissions \} \}\)/);
-	// One caller asks for more: what a person ended by closing it (issue #1568), which may also write its pull request.
-	assert.deepEqual([...src.matchAll(/forgeWriteRequest\(kind, repo, (\w+)\)/g)].map((m) => m[1]), ["CLOSE_GITHUB_PERMISSIONS"]);
+	// Two callers ask for more: what a person ended by closing it (issue #1568), which may also write its pull request, and taking a merge out of
+	// the default branch (issue #1581), whose permissions are main-check-forges.mjs's own closed set.
+	assert.deepEqual([...src.matchAll(/forgeWriteRequest\(kind, repo, (\w+)\)/g)].map((m) => m[1]), ["CLOSE_GITHUB_PERMISSIONS", "permissions"]);
+	assert.deepEqual({ ...TAKE_OUT_GITHUB_PERMISSIONS }, { contents: "write", pull_requests: "write", metadata: "read" });
 	assert.equal((maker.match(/mintToken\(/g) ?? []).length, 2, "one mint for GitHub, one for the other forges' tokens");
 });

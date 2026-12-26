@@ -5,11 +5,11 @@
  * row number, the type and the forge.
  *
  * A record needs the persisted raw index AND kind/type, or the cron id (`cronRunOf`, any id length: a record is this
- * deployment's own history), or a local event's own identity. A shared flow alone is never attribution, and neither is
+ * deployment's own history), or the id of an After a merge automation, or a local event's own identity. A shared flow alone is never attribution, and neither is
  * a row number alone: rows are renumbered when one is added or deleted before them.
  */
 import { cronRunOf } from "@edgehero/pi-dispatch/bullmq-internals";
-import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
+import { mainRunOf, recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 
 export function recordMatchesTrigger(record, trigger) {
   if (trigger.type === "cron") {
@@ -18,6 +18,8 @@ export function recordMatchesTrigger(record, trigger) {
     // folder run with "local".
     return record?.kind === (typeof trigger.repository === "string" && trigger.forge ? trigger.forge : "local") && run !== null && run.id === trigger.id;
   }
+  // Issue #1581: a test of main is named by its id as a schedule's run is.
+  if (trigger.type === "after_merge") return record?.kind === trigger.forge && mainRunOf(record?.jobId)?.id === trigger.id;
   if (trigger.runKind === "local") return record?.kind === "local" && record?.localEvent?.id === trigger.id && record?.localEvent?.forge === trigger.forge && record?.localEvent?.type === trigger.type && record?.localEvent?.digest === trigger.localEventDigest;
   return Number.isSafeInteger(record?.triggerIndex) && record.triggerIndex === trigger.index && recordTypeMatches(record, trigger.type) && record.kind === trigger.forge;
 }

@@ -92,6 +92,18 @@ test("a rejection stands for the same change with what it found, and says nothin
 	assert.equal((await lost.prepare(head, r.base)).outcome, undefined, "its findings are gone, so it is asked again");
 });
 
+test("issue #1315: so does one that wanted a person to see it, with why", async () => {
+	const r = repo();
+	r.git("merge", "-q", "--no-edit", "main");
+	const head = r.git("rev-parse", "HEAD");
+	const verdicts = [VERDICT(r, { verdict: "reject" })];
+	const h = reviewOf({ dir: r.dir, verdicts, stored: approved(r, { verdict: "reject", person: true, note: "It changes what a customer pays." }) });
+	assert.equal((await h.prepare(head, r.base)).reason, "merge-review-same-change");
+	const kept = h.written.get(keyOf(head));
+	assert.deepEqual([kept.verdict, kept.person, kept.note], ["reject", true, "It changes what a customer pays."]);
+	assert.equal((await reviewOf({ dir: r.dir, verdicts, stored: approved(r, { verdict: "reject" }) }).prepare(head, r.base)).outcome, undefined, "a rejection with neither is asked again");
+});
+
 test("issue #1573: so does one that only a person's test holds back, which is still theirs", async () => {
 	const r = repo();
 	r.git("merge", "-q", "--no-edit", "main");

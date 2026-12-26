@@ -11,6 +11,7 @@
  *
  * WHAT IS LEFT OUT ON PURPOSE: the trail of an answer given on the console (`answerTrailComment`), which holds a person's words.
  * The trail of a To do's report (`todoTrailComment`) holds none, so it is known here.
+ * What a test of main says still fails (`main-check-start.mjs`), and the question about main that quotes it, hold a test's words.
  * `worker/test/own-comments.test.mjs` lists every place in worker/src that posts a comment, so a new one fails there until it
  * is known here or named as one that is not.
  */
@@ -104,6 +105,9 @@ export const OWN_SHAPES = Object.freeze([
 	// A fork, roadmap drive's note, and a request another job carries or one for a date it cannot hold.
 	"Fork of run `{}`, {} entry `{}`, using `{}` on `{}`. The original attempt is preserved.",
 	"pi-dispatch's roadmap drive started a run on this issue: it is in Now of project {}'s roadmap, and drive's real starts are on for that project. A person put it there; drive starts nothing else.",
+	"The test after a merge passed: `{}` works again, at {}, so pi-dispatch closes this task.",
+	"pi-dispatch opened #{}, which takes #{} out again. Merge it to undo that change.",
+	"pi-dispatch could not take #{} out by itself: {}. Undo it by hand, or choose something else: it asks once more.",
 	"A person ended this task here, so pi-dispatch closes this pull request without merging it, and issue #{} with it. The branch stays as it is.",
 	"pi-dispatch did not start a second job for this dated request. When its date came, job `{}` for the same flow on this item was already queued or running, so the request was joined to it.",
 	"pi-dispatch did not start a job for this request: it asks to start more than {} days from now, further out than this deployment holds a request. Use a nearer date, or ask again closer to it.",

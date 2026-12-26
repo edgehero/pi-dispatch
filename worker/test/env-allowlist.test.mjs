@@ -1039,6 +1039,17 @@ test("PI_DONE_MEANS is \"1\" only for a job that is asked for its task's finish 
 	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_DONE_MEANS" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_DONE_MEANS/.test(e.message));
 });
 
+test("PI_MAIN_CHECK is the commit a test of main is on, and an operator cannot forward it (issue #1581)", { skip }, async () => {
+	const { NON_SECRET_ENV_KEYS } = await import("../src/redact-secrets.mjs");
+	const { CONTAINER_ENV_NAMES } = await import("../src/reserved-env.mjs");
+	const { loadConfig } = await import("../src/config.mjs");
+	const args = { provider: "anthropic", model: "m", maxTurns: 10, jobId: "j", hostEnv: HOST };
+	for (const mainCheck of [undefined, false, 1, null]) assert.equal(buildContainerEnv({ ...args, mainCheck }).PI_MAIN_CHECK, undefined, String(mainCheck));
+	assert.equal(buildContainerEnv({ ...args, mainCheck: "a".repeat(40) }).PI_MAIN_CHECK, "a".repeat(40));
+	assert.ok(CONTAINER_ENV_NAMES.has("PI_MAIN_CHECK") && NON_SECRET_ENV_KEYS.has("PI_MAIN_CHECK"));
+	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_MAIN_CHECK" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_MAIN_CHECK/.test(e.message));
+});
+
 test("PI_RECOVER and PI_RECOVERING are \"1\" only when true, and otherwise absent; both are reserved and structural (issue #645)", { skip }, async () => {
 	const args = { provider: "anthropic", model: "m", maxTurns: 10, jobId: "j", hostEnv: HOST };
 	for (const value of [undefined, false, "1", 1, "true"]) {

@@ -55,7 +55,7 @@ export function sumChain(records, { index, now }) {
       } else if (run.cause === "follow-up" && run.triggerIndex === index) out.repair.paidMicros += paid;
     }
     out.review.reviewed += verdicts.filter((v) => v.verdict === "approve" || v.verdict === "reject").length;
-    out.review.rejected += verdicts.filter((v) => v.verdict === "reject").length;
+    out.review.rejected += verdicts.filter((v) => v.verdict === "reject" && v.reason !== "person").length;
     // The same findings twice: the follow-ups stopped at a repeat of a review's, and the task is a person's.
     const state = record.followUps?.state;
     if (state?.word === "stopped" && state.cause === "review" && Number.isFinite(state.at) && state.at >= since) out.review.toPerson += 1;

@@ -145,6 +145,8 @@
 	"login-pin-missing",
 	"login-project-unknown",
 	"login-sign-in-expired",
+	"main-answered",
+	"main-check-not-needed",
 	"max-minutes",
 	"mcp-config-mismatch",
 	"mcp-egress-unreachable",

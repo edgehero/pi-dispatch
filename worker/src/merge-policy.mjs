@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { isForgeKind } from "./forges.mjs";
-import { DISARMED_TYPE, ON_TYPES, entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
+import { DISARMED_TYPE, ON_TYPES, OWN_START_TYPES, entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 import { isForgeTriggerOf } from "./trigger-identity.mjs";
 
 const DIGEST = /^[a-f0-9]{64}$/;
-const forgeTrigger = (type) => ON_TYPES.has(type) && type !== "cron" && type !== "watch";
+const forgeTrigger = (type) => ON_TYPES.has(type) && type !== "watch" && !OWN_START_TYPES.includes(type);
 const ordered = (value) => Array.isArray(value) ? value.map(ordered) : value && typeof value === "object"
 	? Object.fromEntries(Object.keys(value).sort().map((key) => [key, ordered(value[key])])) : value;
 

@@ -6,7 +6,8 @@ a few times at most (issue #1309), and then it asks a person once [how the task 
 
 **A follow-up is a paid job that nobody asks for one by one, and follow-ups are on by default.** A label trigger
 with `"resume": true` may start up to 3 of them for each task, its rounds. [Turning them off](#turning-them-off)
-says how to stop that for a trigger or a project, and [where they act](#where-they-act) on which forges.
+says how to stop that for a trigger or a project, and [where they act](#where-they-act) on which forges. A trigger without
+`"resume"`, such as one that holds a secret, gets none until you [turn them on](#without-a-session).
 
 ## What it does
 
@@ -78,17 +79,39 @@ Every field may be left out, and so may `followUp` itself.
 
 | Field | Meaning | When absent |
 |---|---|---|
-| `mode` | `on`: send them. `shadow`: record what would be sent, and start and post nothing. `off` | `on` |
+| `mode` | `on`: send them. `shadow`: record what would be sent, and start and post nothing. `off` | `on` with `"resume": true`. Without it the mode is required |
 | `on` | `checks`, `conflict`, or both | both |
 | `maxTries` | the rounds of one task, 1 to 5: failed checks, conflicts and a review's findings together ([what counts](#what-counts-as-a-round)). 4 and 5 need triggers file version 24 | 3 |
 | `maxCostUsd` | the cap of each follow-up job, at most the trigger's own `maxCostUsd` | the trigger's ([and where it has none](#what-caps-one)). Required where the trigger's is `"none"` |
 | `maxItemUsd` | no follow-up starts once what the item cost so far and the next job's whole cap would pass this | no limit |
 
-It is accepted on label triggers alone, needs `"resume": true`, and is refused beside `command` and `replicas`. An issue
+It is accepted on label triggers alone, with `"resume": true` or [with its mode written](#without-a-session), and is refused beside `command` and `replicas`. An issue
 trigger fires when an issue closes, and a closed issue gets no follow-up, so the field could never act there: the file is
 refused with that sentence rather than loaded with a field that does nothing. `maxItemUsd` needs a cap to add, the follow-up's or the trigger's. A near miss of the name (`followup`) refuses the file: follow-ups are
 on when the field is absent, so a dropped typo would go on paying. Only a person writes it, in the file or on the trigger's
 [page](console.md#an-automations-follow-ups); no `dispatch_*` tool can.
+
+### Without a session
+
+An automation that holds a secret cannot have `"resume": true` ([why](secrets.md)), so there is no conversation to go on with. Its
+follow-ups are new runs on the same branch (issue #1569). They are **off until you write the mode**:
+
+```json
+{ "on": { "type": "label", "any": ["pi:fix"] },
+  "run": { "kind": "github", "flow": "fix", "secrets": { "NPM_TOKEN": "op://ci/npm/token" }, "maxCostUsd": "2.00",
+           "followUp": { "mode": "on" } } }
+```
+
+The same holds for any label trigger without `"resume"`, such as one in a project with a [secret bundle](secrets.md). Such a run knows:
+
+- the pull request, its branch and the task's issue, and that an earlier run opened it;
+- what failed: the checks, the conflict or the review's findings, as any follow-up does;
+- the task's [Done means](work.md#when-a-task-is-done) and its settled answers;
+- where to read the rest: the pull request's comments, the branch's commits, and any notes that the runs of your repository keep on that branch.
+
+It does not know what the earlier run thought or tried, so it reads more before it starts and may cost more than a run that goes on.
+A skill that writes a short progress file on its branch helps it. Its rounds, caps and stops are those of every follow-up, and its secrets are the
+automation's. The run's record says `fresh` beside its round. The file needs [version 25](triggers.md#the-files-version).
 
 ### What caps one
 

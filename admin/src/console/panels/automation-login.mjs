@@ -9,7 +9,7 @@
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { creditMarkRefusal } from "../../login-plans.mjs";
-import { apartWords, automationOfRow, loginReach, MODELS_UNREAD, pastPlanWords, unsaidWords } from "../../login-reach.mjs";
+import { apartWords, automationOfRow, loginReach, MODELS_UNREAD, pastPlanWords, runsNoModel, unsaidWords } from "../../login-reach.mjs";
 import { loginsNamed, planProviderName, titleNamed } from "../../logins-view.mjs";
 import { capText } from "../../no-limit-words.mjs";
 import { listed } from "../../words.mjs";
@@ -142,7 +142,7 @@ export function residentLoginRows(view, entry, selectOf) {
 
 /** The part, as `{ says, body }`, or null where nothing is asked. `slot` is where the tab opens a preview. */
 export function automationLoginPart(view, t, { index, pageDigest, slot }) {
-  if (view?.role !== "operator" || typeof t.command === "string" || t.type === "watch") return null;
+  if (view?.role !== "operator" || runsNoModel(automationOfRow(t))) return null;
   const m = loginsOf(view);
   const chosen = Object.entries(t.logins ?? {});
   if (m.unread) return chosen.length === 0 && t.planCredit !== true ? null : { says: chosen.length === 0 ? "its included credit" : listed(chosen.map(([, id]) => id)), body: note(W.unread) };

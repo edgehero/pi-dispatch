@@ -18,8 +18,8 @@ import { mirrorUnread } from "./mirror-words.mjs";
 const DAY = 86400_000;
 const MINUTE = 60_000;
 export const TRIGGER_LIST_LIMITS = Object.freeze({ records: 1000, lanes: 64, occurrences: 512, quietWindows: 16 });
-export const TRIGGER_LIST_KINDS = Object.freeze(["all", "schedule", "label", "comment", "pull_request", "issue"]);
-const TYPES = new Set(["cron", "label", "comment", "pull_request", "issue"]);
+export const TRIGGER_LIST_KINDS = Object.freeze(["all", "schedule", "label", "comment", "pull_request", "issue", "after_merge"]);
+const TYPES = new Set(["cron", "label", "comment", "pull_request", "issue", "after_merge"]);
 const PRICING = Object.freeze({ getPricedModel: () => null, isZeroRated: () => false });
 const atOf = (r) => Date.parse(r?.endedAt ?? r?.startedAt ?? "");
 const safeTime = (n) => Number.isSafeInteger(n) && n >= 0 ? n : null;
@@ -285,8 +285,8 @@ export function triggerListOf({ snapshot = null, records = null, coverage = {}, 
       nextFire: trigger.type === "cron" && trigger.off === true && !schedulersUnread && schedulers.length === 0 ? { at: null, health: "off", off: true, stalls, stallLimit, hosts: [], zone: null, problem: null } : trigger.type === "cron" && schedulersUnread ? { at: null, health: "unknown", stalls: null, stallLimit, hosts: [], zone: null, problem: null, unread: true } : trigger.type === "cron" ? { at, health: stalls !== null && stalls >= stallLimit ? "stalled" : at === null ? "unknown" : at < now ? "overdue" : "on-time", stalls, stallLimit, hosts: scheduleConflict || schedulers.length === 0 ? [] : hosts, zone: scheduleConflict || schedulers.length === 0 ? null : zone, problem: schedulerProblem, ...(schedulesPart && schedulers.length === 0 ? { part: true } : {}) } : null,
       chips: chipsOf(trigger, (snapshot?.stagedPackages?.packages?.length ?? 0) > 0), unknown: [...(trigger.displayCut ? ["Some selector or option names are omitted from this bounded display."] : []), ...(own === null ? ["History unavailable"] : []), ...(trigger.off === true && schedulers.length > 0 ? [scheduleOffInstalledText(snapshot?.hostBudgets)] : []), ...(trigger.type === "cron" && at === null && !schedulersUnread && !(trigger.off === true && schedulers.length === 0) ? [schedulerProblem ?? (schedulesPart && schedulers.length === 0 ? SCHEDULE_PART_UNKNOWN_TEXT : "Scheduler next fire unavailable")] : [])] };
   });
-  const counts = { all: rows.length, schedule: rows.filter((r) => r.trigger.type === "cron").length, label: 0, comment: 0, pull_request: 0, issue: 0, watch: (fileRules ?? []).filter((t) => t.type === "watch").length, spent: rows.filter((r) => r.trigger.disarmed).length, off: (fileRules ?? []).filter((t) => t.off === true).length };
-  for (const type of ["label", "comment", "pull_request", "issue"]) counts[type] = rows.filter((r) => r.trigger.type === type).length;
+  const counts = { all: rows.length, schedule: rows.filter((r) => r.trigger.type === "cron").length, label: 0, comment: 0, pull_request: 0, issue: 0, after_merge: 0, watch: (fileRules ?? []).filter((t) => t.type === "watch").length, spent: rows.filter((r) => r.trigger.disarmed).length, off: (fileRules ?? []).filter((t) => t.off === true).length };
+  for (const type of ["label", "comment", "pull_request", "issue", "after_merge"]) counts[type] = rows.filter((r) => r.trigger.type === type).length;
   if (fileRules === null) for (const key of Object.keys(counts)) counts[key] = null;
   const groups = [...new Set(rows.map((r) => r.group))].sort((a, b) => a === "schedule" ? -1 : b === "schedule" ? 1 : a.localeCompare(b)).map((key) => ({ key, rows: rows.filter((r) => r.group === key) }));
   const future = rows.filter((r) => r.nextFire?.at !== null && r.nextFire?.at >= now).sort((a, b) => a.nextFire.at - b.nextFire.at);

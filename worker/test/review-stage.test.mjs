@@ -8,6 +8,7 @@ import { REVIEW_CHECKS_WAIT_MINUTES, REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_C
 import { entriesAsWritten, parseTriggers, parseTriggersDocument } from "../src/triggers.mjs";
 import { markReviewMissedOn } from "./helpers/review-store.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { barStandIn } from "./helpers/merge-bar.mjs";
 
 // Issue #1310: a review after the checks on any automation (`run.review`), the gate's looks that ask it once per head, and the
 // review job that carries what it found to the item's work record.
@@ -124,6 +125,7 @@ function harness({ entries = [LABEL], reads = {}, review = null, now = Date.pars
 		triggersPath, read, now: () => now, selfId: () => 42, stopped: () => stopped,
 		reads: async () => ({ request: async () => { throw new Error("the reads are faked"); }, token: "t" }),
 		store: {
+			...barStandIn(),
 			record: async (r) => (recorded.push(r), true), agreement: async () => {},
 			// `keyed`: a Map of key to verdict, the store's own SET NX by key; else one slot every key reads.
 			reviewOf: async (key) => (keyed === null ? stored.review : keyed.get(key) ?? null),

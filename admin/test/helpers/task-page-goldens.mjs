@@ -99,7 +99,7 @@ export function taskFleet(snapshot, { titles = TITLES, openers = OPENERS, texts 
 }
 
 /** The page's data for `item`, as a load for `role` reads it. */
-export async function taskData(item, { snapshot = null, parked = null, role = "operator", readOnly = false, query = "", fleet = null, records = RECORDS, live = undefined, drafts = null, fleetChat = undefined, folderTasks = undefined, findings = null } = {}) {
+export async function taskData(item, { snapshot = null, parked = null, role = "operator", readOnly = false, query = "", fleet = null, records = RECORDS, live = undefined, drafts = null, fleetChat = undefined, folderTasks = undefined, findings = null, beside = {} } = {}) {
   const parsed = parsePageQuery("task", new URLSearchParams(`item=${encodeURIComponent(item)}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
   const s = snapshot ?? (await tasksSnapshot({ parked: parked ?? [ASK, GATE] }));
@@ -110,6 +110,7 @@ export async function taskData(item, { snapshot = null, parked = null, role = "o
     ...(drafts === null ? {} : { answerer: drafts }),
     ...(fleetChat === undefined ? {} : { fleetChat }),
     ...(folderTasks === undefined ? {} : { folderTasks }),
+    ...beside,
   };
   return { query: parsed.query, data: await loadPageData("task", parsed.query, deps, live === true ? { live: true, readOnly } : { role, readOnly }) };
 }

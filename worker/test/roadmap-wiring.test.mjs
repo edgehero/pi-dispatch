@@ -110,7 +110,7 @@ test("what an update may not change alone goes to the project's council once the
 test("BY SHAPE: the roadmap's GitHub reads are each bounded, as the other forges' are (#1254)", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-  const at = src.indexOf("const forgeRoadmapRequest = async (kind, repo) => {");
+  const at = src.indexOf("const forgeRoadmapRequest = async (kind, repo, { repos = undefined } = {}) => {");
   assert.ok(at > 0, "the roadmap's request builder is found");
   const body = src.slice(at, src.indexOf("\n\t};", at));
   assert.match(body, /if \(kind === "github"\) \{[\s\S]*signal: AbortSignal\.timeout\(ROADMAP_READ_MS\)/);

@@ -9,6 +9,7 @@
 import * as nodeFs from "node:fs";
 import { LOGIN_ID_RE, storedLogins } from "@edgehero/pi-dispatch/login-choice";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
+import { runsNoModel } from "./login-reach.mjs";
 import { capText, isNoLimit } from "./no-limit-words.mjs";
 import { confirmOf, triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { projectAt, projectPlan, projectsPlanned, triggerToMark } from "./write-plans.mjs";
@@ -82,7 +83,7 @@ export function planTriggerLogin({ params, paths, fs = nodeFs }) {
 
 /** Why an automation can't be marked for the credit, or null: a run sets its own limit aside of it, so it needs one. */
 export function creditMarkRefusal(on, run) {
-  if (on?.type === "watch" || typeof run?.command === "string") return "It runs no model itself, so no plan pays for it.";
+  if (runsNoModel({ on, run })) return "It runs no model itself, so no plan pays for it.";
   if (run?.maxCostUsd === undefined || run.maxCostUsd === null) return "Set dollars a run first: each run sets that much aside of the credit.";
   return isNoLimit(run.maxCostUsd) ? "It has No limit, so it can't: set dollars a run first." : null;
 }

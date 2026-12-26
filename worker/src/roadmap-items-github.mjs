@@ -219,11 +219,13 @@ export function githubRoadmapItemReader({ request }) {
 		const res = await request("POST /graphql", { query: ITEM_QUERY, variables: { owner: parts[0], name: parts[1], number } });
 		const data = res?.data?.data;
 		if (!data || typeof data !== "object" || !data.repository) throw Object.assign(new Error("github answered no repository"), { status: Number.isSafeInteger(res?.status) ? res.status : null });
+		// An answer with an error beside its data left something out: a parent in a repository the token does not reach reads as none.
+		const partial = Array.isArray(res.data.errors) && res.data.errors.length > 0;
 		const n = data.repository.issueOrPullRequest;
 		if (n === null || n === undefined) return { missing: true };
 		if (n.state !== "OPEN") return { closed: true };
 		if (n.__typename === "PullRequest") return { item: { kind: "pr", number: n.number, updatedAt: n.updatedAt, draft: n.isDraft === true, closes: links(n.closingIssuesReferences) } };
-		return { item: { kind: "issue", number: n.number, updatedAt: n.updatedAt, draft: false, parent: n.parent ? { path: n.parent.repository?.nameWithOwner ?? null, number: n.parent.number } : null, children: links(n.subIssues), blockedBy: links(n.blockedBy), blocks: links(n.blocking), ...(moreThanListed(n.blockedBy) && { linksUnread: true }) } };
+		return { item: { kind: "issue", number: n.number, updatedAt: n.updatedAt, draft: false, parent: n.parent ? { path: n.parent.repository?.nameWithOwner ?? null, number: n.parent.number } : null, children: links(n.subIssues), blockedBy: links(n.blockedBy), blocks: links(n.blocking), ...(moreThanListed(n.blockedBy) && { linksUnread: true }), ...(partial && { familyUnread: true }) } };
 	};
 }
 

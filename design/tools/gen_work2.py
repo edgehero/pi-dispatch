@@ -76,7 +76,7 @@ def projects_page():
   <li>{sm("flag")}<span><b>Billing launch, 15 Jan</b><small>api, web and billing: 7 days of slack. api#131 waits for you on its path.</small></span></li>
   <li>{sm("info")}<span><b>1 job in line and 3 requests belong to no project</b><small>an always-on automation and a subscription are no project&#39;s; the job&#39;s repository is in none of them. <a class="link" href="#">Tasks</a></small></span></li>
 </ul>
-<div class="stts stts--2">{state_tile(None, "One change in two repositories", "Merged together, in order, as one piece of work. Not built yet: #1319.")}</div>""", id_="p-wps-across", end='<a class="link" href="#">Timeline</a>')
+<div class="stts stts--2">{state_tile(None, "One change in two repositories", "Merged together, in order, as one piece of work, with how many of its parts are ready.")}</div>""", id_="p-wps-across", end='<a class="link" href="#">Timeline</a>')
     field = lambda l, h, v: f'<div class="field"><label>{l}</label><input class="input" aria-label="{l}" value="{v}"><p class="field__help">{h}</p></div>'
     new = wcard("New project", field("Id", "a-z, 0-9 and dashes: its name in every address, and it stays", "mobile") + field("Name", "what a person calls it; leave it out and the id is shown", "") +
                 '<div class="field"><label>Repositories and folders</label><textarea class="input" rows="3" aria-label="Repositories and folders">github:acme/mobile</textarea><p class="field__help">one a line; a repository or folder belongs to one project</p></div>' +
@@ -705,7 +705,7 @@ P2 = "**Proposed (#1352).** Not built. It draws this page in the Work first shel
 README2 = {
 "WorkProjects": f"""Projects: each project as a card, how it is going, and what spans projects.
 
-**Built by #1363, part of #1352.** One change in two repositories waits for #1319: the page draws a tile that names the issue.
+**Built by #1363, part of #1352.** A change in two repositories is a line under Across projects with how many of its parts are ready (#1319).
 
 **How a person uses it.**
 - **Each project's card**: the mark of what waits for a person there; its repositories; its goal, day and slack; its tasks by lane as one bar, with what waits for a person and the jobs in line that are no task on its board counted under it; what it merged in 30 days and what each merged change cost (#1308); what its runs on every machine paid in the split's window against its share (#1318), and what is held apart; its health targets (#1316), its council's mode (#1242), and how its roadmap is kept with how many of its items are blocked. Its name opens the project.

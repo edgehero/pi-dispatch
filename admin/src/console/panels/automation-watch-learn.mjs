@@ -62,29 +62,29 @@ export const WATCH_LEARN_WORDS = Object.freeze({
   gone: "The triggers file holds no {what} {id} any more: reload the page it was opened from.",
 });
 
-const say = (words, tone = null) => html`<p class="${tone === null ? "wf-say" : `wf-say tone-${tone}`}"><span>${words}</span></p>`;
-const note = (words) => html`<p class="wf-sys__l">${words}</p>`;
-const why = (words) => html`<small class="ae-why">${words}</small>`;
-const errSlot = (field) => html`<p class="field__err" data-field-error="${field}" hidden></p>`;
+export const say = (words, tone = null) => html`<p class="${tone === null ? "wf-say" : `wf-say tone-${tone}`}"><span>${words}</span></p>`;
+export const note = (words) => html`<p class="wf-sys__l">${words}</p>`;
+export const why = (words) => html`<small class="ae-why">${words}</small>`;
+export const errSlot = (field) => html`<p class="field__err" data-field-error="${field}" hidden></p>`;
 const code = (text) => html`<span class="code">${text}</span>`;
 
 /** A box of a form: sent whole, an emptied one as empty (`data-sends-empty`), so the planner can tell emptied from untouched. */
-function box({ name, label, value = "", placeholder = null, short = false, wide = false, list = null, fixed = false }) {
+export function box({ name, label, value = "", placeholder = null, short = false, wide = false, list = null, fixed = false }) {
   return html`<input class="wf-box wf-box--sm${short ? " ae-n" : ""}${wide ? " ae-w" : ""}" type="text" name="${name}" aria-label="${label}" value="${value}" maxlength="4096" autocomplete="off" spellcheck="false" data-sends-empty${placeholder === null ? null : html` placeholder="${placeholder}"`}${list === null ? null : html` list="${list}"`}${fixed ? html` readonly` : null}>`;
 }
 /** A box with its error slot under it. */
-const field = (args, hint = null) => html`${box(args)}${hint === null ? null : why(hint)}${errSlot(args.name)}`;
+export const field = (args, hint = null) => html`${box(args)}${hint === null ? null : why(hint)}${errSlot(args.name)}`;
 /** A text area of a form, sent the same way. */
-const area = ({ name, label, value = "", placeholder = null, rows = 2 }) => html`<textarea class="wf-box wf-box--sm ae-w" name="${name}" rows="${String(rows)}" aria-label="${label}" maxlength="16384" spellcheck="false" data-sends-empty${placeholder === null ? null : html` placeholder="${placeholder}"`}>${ui.textareaText(value)}</textarea>${errSlot(name)}`;
+export const area = ({ name, label, value = "", placeholder = null, rows = 2 }) => html`<textarea class="wf-box wf-box--sm ae-w" name="${name}" rows="${String(rows)}" aria-label="${label}" maxlength="16384" spellcheck="false" data-sends-empty${placeholder === null ? null : html` placeholder="${placeholder}"`}>${ui.textareaText(value)}</textarea>${errSlot(name)}`;
 /** A choice of one, drawn as the card's pressed buttons: radios in a seg, sent under `key`, each its own value. */
-const seg = (key, label, options, value) => html`<div class="seg" role="radiogroup" aria-label="${label}">${options.map(([v, words]) => html`<label><input type="radio" name="${key}" data-key="${key}" value="${v}"${v === value ? html` checked` : null}>${words}</label>`)}</div>${errSlot(key)}`;
-const propsOf = (rows) => html`<dl class="wf-props">${rows}</dl>`;
-const row = (k, v) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`;
+export const seg = (key, label, options, value) => html`<div class="seg" role="radiogroup" aria-label="${label}">${options.map(([v, words]) => html`<label><input type="radio" name="${key}" data-key="${key}" value="${v}"${v === value ? html` checked` : null}>${words}</label>`)}</div>${errSlot(key)}`;
+export const propsOf = (rows) => html`<dl class="wf-props">${rows}</dl>`;
+export const row = (k, v) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`;
 /**
  * The props one choice draws (`data-with`): sent and shown only while that choice is picked (`data-shown-with`, the script's). A
  * plain wrapper carries `hidden`, since the props' own rows are laid out as grids, which a browser's `[hidden]` does not beat.
  */
-const withRows = (value, picked, rows) => html`<div data-with="${value}" data-shown-with="${value}"${value === picked ? null : html` hidden`}>${propsOf(rows.map(([k, v]) => row(k, v)))}</div>`;
+export const withRows = (value, picked, rows) => html`<div data-with="${value}" data-shown-with="${value}"${value === picked ? null : html` hidden`}>${propsOf(rows.map(([k, v]) => row(k, v)))}</div>`;
 /**
  * A part's heading that is also its choice: the radio in the kit's check (its ink), then the card's glyph and words, its label. The
  * words wrap as a heading's do, where a whole label of the kit's check would not.
@@ -94,7 +94,7 @@ const pickHead = ({ id, key, value, on, icon, words }) => html`<h3><span class="
 const chips = (key, label, rules, on) => html`<div class="ae-tools" role="group" aria-label="${label}">${rules.map((id) => html`<label class="ae-tool"><input type="checkbox" name="${key}" data-in-list="${key}" value="${id}"${on.includes(id) ? html` checked` : null}>${id}</label>`)}</div>${errSlot(key)}`;
 
 /** Whether a person may change the file here, and the file's forms were read. */
-const formsOf = (view) => (canAct(view) && changesOffered(view) ? view.data?.fileForms ?? null : null);
+export const formsOf = (view) => (canAct(view) && changesOffered(view) ? view.data?.fileForms ?? null : null);
 /** The Assistant's draft, where its card opened the page for this kind: its fields over the page's own. */
 const draftFor = (view, kind) => (view?.query?.draft?.kind === kind ? view.query.draft : null);
 /** A draft's value as a box shows it. */

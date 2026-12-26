@@ -10,11 +10,14 @@
  * WHOSE WORDS. A note that waits to be adopted is a model's text and a view's title its author's: only a load an operator's page draws, or a
  * live one an operator's tab may draw, holds them, and never the fleet chat's (`workTitlesRead` keeps the same rule).
  */
+import { isMemberItem } from "@edgehero/pi-dispatch/work-sets";
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { PROJECT_VIEW_DEFAULT_ID } from "@edgehero/pi-dispatch/project-view";
 import { agentProjectViews } from "../agent-read.mjs";
 import { councilDayOf, councilFacts, healthFacts, knowledgeFacts, splitFacts } from "../project-facts.mjs";
 import { deliveredOf } from "../project-outcomes.mjs";
+import { mainFacts, mainTriggersOf } from "../main-check-view.mjs";
+import { setFacts, setProjectsOf } from "../work-set-view.mjs";
 import { projectStartsOf, triggerMembers } from "../skills-view.mjs";
 import { viewsWanted } from "./panels/project-views.mjs";
 import { loadProjectViews, projectViewEntry } from "./project-view-page.mjs";
@@ -25,7 +28,24 @@ export const PROJECT_TAB_PAGES = Object.freeze(["project", "project-runs", "proj
 const projectsOf = (snapshot) => (Array.isArray(snapshot?.projects?.projects) ? snapshot.projects.projects.filter((p) => typeof p?.id === "string") : []);
 /** A read that throws is one that was not made: its own key says so, and no other read of the page is lost with it. */
 const quietly = (askedOr) => (fn, fallback) => askedOr(() => Promise.resolve().then(fn).catch(() => fallback), fallback);
-const wordsLoad = (who) => who?.chat !== true && (who?.role === "operator" || (who?.live === true && who?.role === undefined));
+export const wordsLoad = (who) => who?.chat !== true && (who?.role === "operator" || (who?.live === true && who?.role === undefined));
+
+/**
+ * Whether main works, for each After a merge automation the snapshot names (issue #1581): `data.mainChecks`, absent where there is none or where this
+ * console reads none. `words` is what an operator's page alone holds: what failed, and a merge's title.
+ */
+export async function loadMainChecks(deps, { data, who, now, askedOr }) {
+  const rows = mainTriggersOf(data.snapshot);
+  if (typeof deps.mainCheck?.read !== "function" || rows === null || rows.length === 0) return;
+  data.mainChecks = mainFacts(await quietly(askedOr)(() => deps.mainCheck.read(rows), { state: "unread" }), { words: wordsLoad(who), now });
+}
+
+/** The changes that span repositories, of every project or of the ones that hold the repository of `item` (issue #1319): `data.workSets`, absent where no project has two repositories. */
+export async function loadWorkSets(deps, { data, askedOr, item = undefined }) {
+  const projects = setProjectsOf(data.snapshot)?.filter((p) => item === undefined || isMemberItem(item, p.members)) ?? null;
+  if (typeof deps.workSets?.read !== "function" || projects === null || projects.length === 0) return;
+  data.workSets = setFacts(await quietly(askedOr)(() => deps.workSets.read(projects), { state: "unread" }));
+}
 
 /** The councils of `projects` against their bars, one read each, kept by the reader itself. */
 async function talliesOf(deps, projects, askedOr, more = async () => null) {
@@ -60,6 +80,7 @@ export async function loadProjectsList(deps, { data, now, askedOr: ask, within }
     },
     async () => { data.healthByProject = await healthOfDeps(deps, null, askedOr); },
     async () => { data.councilTallies = await talliesOf(deps, projects, askedOr); },
+    async () => loadWorkSets(deps, { data, askedOr }),
   ].map((read) => read()));
 }
 
@@ -84,6 +105,7 @@ export async function loadProjectHome(deps, { data, query, who, now, askedOr: as
   const crons = (Array.isArray(data.snapshot?.triggers?.triggers) ? data.snapshot.triggers.triggers : []).filter((t) => t.type === "cron" && typeof t.id === "string" && (t.roadmap === query.id || triggerMembers(t, project?.members ?? []).length > 0));
   await Promise.all([
     views,
+    async () => loadMainChecks(deps, { data, who, now, askedOr }),
     async () => { data.projectsDelivered = await deliveredOfDeps(deps, askedOr); },
     async () => { data.healthByProject = await healthOfDeps(deps, query.id, askedOr); },
     async () => { data.projectKnowledge = knowledgeFacts(typeof deps.knowledge?.read !== "function" ? null : await askedOr(() => deps.knowledge.read({ role: wordsLoad(who) ? "operator" : "viewer", project: query.id, within }), null), { project: query.id, words: wordsLoad(who) }); },

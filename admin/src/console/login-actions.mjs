@@ -15,7 +15,7 @@ import { loginInputOf } from "@edgehero/pi-dispatch/login-contract";
 import { loginPlanLines, loginReasonWords } from "@edgehero/pi-dispatch/login-words";
 import { creditMarkRefusal, loginChoiceOf, planName, planProjectLogin, planTriggerCredit, planTriggerLogin } from "../login-plans.mjs";
 import { listed } from "../egress-plans.mjs";
-import { apartWords, automationOfRow, creditMarkLines, deploymentModelsOf, loginReach, mayCall, takesItsPlaceLines } from "../login-reach.mjs";
+import { apartWords, automationOfRow, creditMarkLines, deploymentModelsOf, loginReach, mayCall, runsNoModel, takesItsPlaceLines } from "../login-reach.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { readProjects, readSettingsView, readTriggers } from "../read-model.mjs";
 import { readResidentsBlock } from "../residents-view.mjs";
@@ -192,7 +192,7 @@ function projectChoiceLines({ id, provider }, ctx) {
   const deployment = modelsHere(ctx), nameAt = (row) => automationName(row, row.index), plan = planName(provider);
   const here = rows.filter((row) => starts.here.includes(row.index)), always = Object.entries(block.entries).filter(([, entry]) => entry?.project === id);
   const keeps = [...here.filter((row) => row.logins?.[provider] !== undefined).map((row) => `${nameAt(row)} (${row.logins[provider]})`), ...always.filter(([, entry]) => entry.logins?.[provider] !== undefined).map(([name, entry]) => `${name} (${entry.logins[provider]})`)];
-  const free = here.filter((row) => row.logins?.[provider] === undefined), changes = free.filter((row) => mayCall(automationOfRow(row).run, deployment, provider)), idle = free.filter((row) => !changes.includes(row));
+  const free = here.filter((row) => row.logins?.[provider] === undefined), changes = free.map((row) => ({ row, its: automationOfRow(row) })).filter(({ its }) => !runsNoModel(its) && mayCall(its.run, deployment, provider)).map(({ row }) => row), idle = free.filter((row) => !changes.includes(row));
   const wide = changes.filter((row) => starts.anywhere.includes(row.index)), residents = always.filter(([, entry]) => entry.logins?.[provider] === undefined).map(([name]) => name);
   return [
     changes.length === 0 ? `No automation of it uses a model of ${plan} without a login of its own now` : `${changes.length} ${changes.length === 1 ? "automation changes" : "automations change"}: ${cut(changes.map(nameAt))}`,
