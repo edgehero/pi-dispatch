@@ -20,6 +20,7 @@ import { parseRenewableProfiles, parseSecretBundleProfiles, parseSecretProfiles 
 import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, parseWaitProfiles } from "./wait-for.mjs";
 import { parseHealthProbes } from "./health-profiles.mjs";
 import { DEFERRED_START_MAX_DEFAULT_MS } from "./deferred-start.mjs";
+import { FAULT_FIRST_TRY_MINUTES_DEFAULT, FAULT_RUNS_DEFAULT, FAULT_TRY_EVERY_MINUTES_DEFAULT } from "./fault-judge.mjs";
 import { LOCK_WAIT_MAX_DEFAULT_MS } from "./named-locks.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
 import { jobSizeDefaults, parseCpus, parseMemory } from "./job-size.mjs";
@@ -814,6 +815,12 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// Issue #1394: how long a job may wait for a named lock (`run.locks`) before it ends `lock-wait-expired`, counted from
 		// when it first met the lock. Two hours by default (the owner's answer, 10 Dec); per host, read per pickup.
 		lockWaitMaxMs: positiveInt(env, "PI_LOCK_WAIT_MAX_MS", LOCK_WAIT_MAX_DEFAULT_MS),
+		// Issue #1580: when stopped runs are one fault, and how often it is tried.
+		faults: {
+			runs: nonNegativeInt(env, "PI_FAULT_RUNS", FAULT_RUNS_DEFAULT),
+			firstMs: positiveInt(env, "PI_FAULT_FIRST_TRY_MINUTES", FAULT_FIRST_TRY_MINUTES_DEFAULT) * 60_000,
+			everyMs: positiveInt(env, "PI_FAULT_TRY_EVERY_MINUTES", FAULT_TRY_EVERY_MINUTES_DEFAULT) * 60_000,
+		},
 		// How many wait checks may run AT ONCE in this worker process. One by default, and the ceiling it
 		// really pins is duty cycle: slots x timeout is the most wall-clock a worker can spend answering
 		// questions instead of running paid jobs. Clamped below PI_CONCURRENCY at the gate so a check can

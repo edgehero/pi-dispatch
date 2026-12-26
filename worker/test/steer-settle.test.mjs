@@ -503,7 +503,7 @@ test("enqueueLateForgeJob: the forge job's id, data and retry policy without the
 	assert.equal(typeof releaseSemanticWindow, "function");
 });
 
-test("BY SHAPE: start.mjs wires one makeLateForge into all three settle sites (the processor's deps, the host-lost sweep, the failed listener)", () => {
+test("BY SHAPE: start.mjs wires one makeLateForge into every settle site (the processor's deps, the host-lost sweep, the failed listener, a run that stays as a fault ended it)", () => {
 	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	assert.match(src, /const lateForge = makeLateForge\(\{ redis, queues: recoveryQueues, comment, log, now, canPublish: draftReplyMayPost \}\);/);
 	assert.match(src, /const lateForgeShared = \(entries, context\) => lateForge\(entries, \{ \.\.\.context, queueName: QUEUE \}\);/);
@@ -511,7 +511,7 @@ test("BY SHAPE: start.mjs wires one makeLateForge into all three settle sites (t
 	assert.match(src, /void settleInbox\(\{ redis, job, error: \{ reason: [^}]+\}, log, onLateForge: lateForge, messagesTtlMs \}\);/);
 	// Every settleInbox call in start.mjs carries a late seam: an unwired one would leave a late comment unanswered.
 	const calls = src.match(/settleInbox\(\{[^\n]*\}\)/g) ?? [];
-	assert.equal(calls.length, 2);
+	assert.equal(calls.length, 3);
 	for (const c of calls) assert.match(c, /onLateForge: lateForge(Shared)?, messagesTtlMs \}\)$/, c);
 	// And the processor hands its deps' seam to every settle (index.mjs settleSteer).
 	const index = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");

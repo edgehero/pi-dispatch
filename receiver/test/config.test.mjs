@@ -683,7 +683,7 @@ test("rules are grouped per forge -- an identically-labelled rule lands on ONE f
 
 test("a forge the file never mentions still gets an empty group -- the gate needs no presence check", () => {
 	const c = loadReceiverConfig({ WEBHOOK_SECRET: "shh" }, validTriggers);
-	assert.deepEqual(c.triggers.gitlab, { label: [], comment: null, pullRequest: [], issue: [], prClose: [] });
+	assert.deepEqual(c.triggers.gitlab, { label: [], comment: null, pullRequest: [], issue: [], prClose: [], queuedBy: {} });
 });
 
 // --- the gitlab endpoint's configuration (issue #42) ---

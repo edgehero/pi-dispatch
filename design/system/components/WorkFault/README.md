@@ -1,6 +1,6 @@
 One fault, one request: several runs stop for the same cause, so pi-dispatch starts no more jobs there, asks once, and starts the tasks again after the fix.
 
-**Planned (#1580).** Not built. Today each job that stops for a fault is tried again and then fails for good, each on its own task, and the next jobs in line still start.
+**Built (#1580)**, at `/parked/fault`, behind its request on Needs you and on Home (`admin/src/console/panels/fault.mjs`). Decided by the owner on 25 Dec: three stopped runs of two tasks or more are one fault, refusals of the deployment's own setup count too, and a run that had begun goes again and is told so.
 
 **How a person uses it.**
 - **One request, whatever waits.** It leads with what the stopped runs share, what the machine or the provider said, how many tasks wait and what it cost.
@@ -17,6 +17,6 @@ One fault, one request: several runs stop for the same cause, so pi-dispatch sta
 
 **Why it works this way.** In one night 17 runs of 8 tasks stopped for one cause, and it came to a person as 7 requests. The person has one thing to do, so there is one request.
 
-**It adds no page.** It is a request like any other, on Needs you, of the kind Do (#1573). The three numbers are proposals: three in a row, a try after 30 minutes, then every hour.
+**It adds no tab.** It is a request like any other, on Needs you, of the kind Do (#1573), with an address of its own since no task owns it. The three numbers are settings of each machine: three in a row, a try after 30 minutes, then every hour.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

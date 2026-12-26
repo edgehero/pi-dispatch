@@ -33,6 +33,7 @@ import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES } from "@edgehero/pi-dispa
 import { agentCouncilSettings, agentGoalDecisions, agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings, agentStarters } from "./agent-read.mjs";
 import { scrubDeep } from "./chat-scrub.mjs";
 import { needGroupOf, needsYouOrder, requestPriority } from "./console/needs-you.mjs";
+import { agentFaults, faultWaits, faultsUnread, openFaultsOf } from "./faults-view.mjs";
 import { needsCountOf, needsOf } from "./console/panels/overview.mjs";
 import { councilHas, councilStateOf } from "./council-view.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS, pageDeadline } from "./console/page-deadline.mjs";
@@ -378,6 +379,9 @@ export async function parkedForChat(_input, d, who) {
     // Resume and Cancel are a person's on the page, so the chat may only say they wait.
     workflows: agentWorkflowsStopped(s.workflowsStopped)?.rows ?? [],
     ...(s.workflowsStopped?.unreadable ? { workflowsUnread: true } : {}),
+    // Issue #1580: the faults that hold jobs, for every role alike: what kind, since when and how many wait. Its buttons are a person's.
+    faults: openFaultsOf({ faults: agentFaults(s.faults) }).map((fault) => ({ id: fault.id, cause: fault.cause, since: fault.since, waits: faultWaits(fault, s.waiting?.rows ?? null).count, nextTryAt: fault.nextTryAt, page: `/parked/fault?id=${fault.id}` })),
+    ...(faultsUnread(s) ? { faultsUnread: true } : {}),
     roadmaps: waiting === undefined ? [] : Array.isArray(waiting?.rows) ? waiting.rows.map((r) => ({ project: project(r.project), requests: count(r.requests) ?? 0, proposal: r.proposal === true, goals: r.goals === true, ...(count(r.flagged) > 0 ? { flagged: count(r.flagged) } : {}), page: `/projects/${encodeURIComponent(r.project)}/roadmap` })) : null,
     ...(roadmaps.unread ? { holdsUpUnread: roadmaps.unread } : {}),
     page: "/parked",

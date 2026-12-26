@@ -2147,6 +2147,7 @@ MAP_PAGES = [
     ("Needs you", "/parked", [], "Tasks &gt; Needs you", "WorkRequests"),
     ("Answer rules", "/parked/rules", [], "Tasks &gt; a task&#39;s answer rule", "WorkTask"),
     ("Projects", "/projects", [], "Projects", "WorkProjects"),
+    ("One fault, one request", "/parked/fault", [], "Tasks &gt; Needs you &gt; a fault", "WorkFault"),
     ("Timeline", "/projects/timeline", [], "Projects &gt; Timeline", "WorkTimeline"),
     ("Lists", "/projects/lists", [], "Projects &gt; Lists", "WorkLists"),
     ("Project", "/projects/:id", [], "Projects &gt; a project", "WorkProject"),

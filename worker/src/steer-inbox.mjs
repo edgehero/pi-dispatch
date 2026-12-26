@@ -8,6 +8,7 @@
  *
  * KEYS (runId is `job.data.recoveryOf ?? job.id`, recovery-queue.mjs `runIdOf`, spelled through `sanitizeJobId`):
  *   run:steer:target:<sha256(kind\0repo\0targetType\0number) hex32>  ZSET runId -> expiresAtMs, PEXPIRE 60 s
+ *   run:steer:asks:<the same hex32>  ZSET runId -> expiresAtMs (5 min): a run of the target that waits paused for an answer (issue #1622)
  *   run:steer:open:<runId>          STRING host name, PX 30 s: the ONE authority on whether a run takes messages
  *   run:inbox:<runId>               LIST of entry JSON, append only
  *   run:inbox:state:<runId>         HASH id -> queued|written|delivered|withdrawn|late, plus `_bytes` and `_count`,
@@ -58,6 +59,11 @@ export const STEER_KEEP_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 export const STEER_OPEN_TTL_MS = 30 * 1000;
 /** The target pointer's own expiry, twice a member's score horizon, so no live member outlives the ZSET it sits in. */
 export const STEER_TARGET_TTL_MS = 60 * 1000;
+/**
+ * How long the word that a run waits for an answer stands without being said again (`askLive`, issue #1622): long enough to post the
+ * question's comment on a slow forge, and said again every 15 s while the wait lasts (question-pause.mjs `say`).
+ */
+export const STEER_ASKS_TTL_MS = 5 * 60 * 1000;
 export { STEER_ID_RE };
 export const STEER_MODES = Object.freeze(["steer", "followUp"]);
 export const STEER_SOURCES = Object.freeze(["forge", "console", "cli", "panel"]);
@@ -87,6 +93,9 @@ export function steerTargetKey({ kind, repo, targetType, number } = {}) {
 	if (!Number.isSafeInteger(n) || n < 1) return null;
 	return `run:steer:target:${sha32(`${kind}\0${repo}\0${targetType}\0${n}`)}`;
 }
+
+/** Where the runs of `targetKey`'s target that wait for an answer stand, beside the target pointer and of the same digest. */
+export const steerAsksKey = (targetKey) => targetKey.replace(/^run:steer:target:/, "run:steer:asks:");
 
 export function steerOpenKey(runId) {
 	return `run:steer:open:${sanitizeJobId(runId)}`;
@@ -237,7 +246,7 @@ return cur`;
 const CLOSE_SCRIPT = `local first = 1 - redis.call('EXISTS', KEYS[1])
 redis.call('SET', KEYS[1], '1', 'PX', ARGV[2])
 redis.call('DEL', KEYS[2])
-if #KEYS >= 5 then redis.call('ZREM', KEYS[5], ARGV[1]) end
+for i = 5, #KEYS do redis.call('ZREM', KEYS[i], ARGV[1]) end
 local st = redis.call('HGETALL', KEYS[4])
 for i = 1, #st, 2 do
 	local v = st[i + 1]
@@ -455,7 +464,7 @@ export async function closeInbox({ redis, runId, targetKey = null } = {}) {
 	if (!validRunId(runId)) return refused("no run id");
 	if (targetKey !== null && (typeof targetKey !== "string" || !targetKey.startsWith("run:steer:target:"))) return refused("the target key is not a steer target key");
 	const k = inboxKeys(runId);
-	const keys = [k.closed, steerOpenKey(runId), k.list, k.state, ...(targetKey ? [targetKey] : [])];
+	const keys = [k.closed, steerOpenKey(runId), k.list, k.state, ...(targetKey ? [targetKey, steerAsksKey(targetKey)] : [])];
 	try {
 		const r = await redis.eval(CLOSE_SCRIPT, keys.length, ...keys, String(runId), String(STEER_INBOX_TTL_MS));
 		if (!Array.isArray(r) || r.length !== 3) return { error: "bad-reply" };
@@ -570,8 +579,8 @@ export async function markState({ redis, runId, id, from, to, readAt = null } = 
  * Register a run as live, or refresh it (the relay calls this every 2 s): one MULTI that sets the open key (PX 30 s),
  * scores the run in its target's ZSET at `now + 30 s` (PEXPIRE 60 s, and drops members already expired so a target
  * steered by many runs over its life does not grow), and refreshes the inbox keys' hour. `targetKey` null for a run
- * no forge comment can reach (local, cron): the operator surfaces still find it by its open key. `{ ok: true }` or
- * `{ error }`.
+ * no forge comment can reach (local, cron): the operator surfaces still find it by its open key. A run that takes messages waits for
+ * no answer, so its `askLive` word goes in the same step. `{ ok: true }` or `{ error }`.
  */
 export async function registerLive({ redis, runId, targetKey = null, host, now = Date.now } = {}) {
 	if (!validRunId(runId)) return refused("no run id");
@@ -582,7 +591,7 @@ export async function registerLive({ redis, runId, targetKey = null, host, now =
 	const k = inboxKeys(runId);
 	try {
 		const m = redis.multi().set(steerOpenKey(runId), host, "PX", STEER_OPEN_TTL_MS);
-		if (targetKey) m.zremrangebyscore(targetKey, "-inf", t).zadd(targetKey, t + STEER_OPEN_TTL_MS, String(runId)).pexpire(targetKey, STEER_TARGET_TTL_MS);
+		if (targetKey) m.zremrangebyscore(targetKey, "-inf", t).zadd(targetKey, t + STEER_OPEN_TTL_MS, String(runId)).pexpire(targetKey, STEER_TARGET_TTL_MS).zrem(steerAsksKey(targetKey), String(runId));
 		m.pexpire(k.list, STEER_INBOX_TTL_MS).pexpire(k.state, STEER_INBOX_TTL_MS).pexpire(k.fallback, STEER_INBOX_TTL_MS);
 		const res = await m.exec();
 		if (!Array.isArray(res)) return { error: "bad-reply" };
@@ -614,6 +623,47 @@ export async function keepInbox({ redis, runId } = {}) {
 }
 
 /**
+ * The run waits paused for an answer (issue #1622): it takes no messages, since nobody reads its inbox while its container is frozen, and
+ * a comment on its target is the answer, whichever other run of the target takes messages. In one step the open key and the target
+ * member go, and `run:steer:asks:*` says it for STEER_ASKS_TTL_MS. Messages sent before stay in the inbox for the run that goes on.
+ * Said again while the wait lasts, asleep too, and ended by the next `registerLive`. `{ ok: true }` or `{ error }`.
+ */
+export async function askLive({ redis, runId, targetKey = null, now = Date.now } = {}) {
+	if (!validRunId(runId)) return refused("no run id");
+	if (targetKey !== null && (typeof targetKey !== "string" || !targetKey.startsWith("run:steer:target:"))) return refused("the target key is not a steer target key");
+	const t = nowOf(now);
+	if (!isMs(t)) return refused("now is not a millisecond timestamp");
+	const k = inboxKeys(runId);
+	try {
+		const m = redis.multi().del(steerOpenKey(runId));
+		if (targetKey) {
+			const asks = steerAsksKey(targetKey);
+			m.zrem(targetKey, String(runId)).zremrangebyscore(asks, "-inf", t).zadd(asks, t + STEER_ASKS_TTL_MS, String(runId)).pexpire(asks, STEER_ASKS_TTL_MS);
+		}
+		m.pexpire(k.list, STEER_KEEP_TTL_MS).pexpire(k.state, STEER_KEEP_TTL_MS).pexpire(k.fallback, STEER_KEEP_TTL_MS);
+		const res = await m.exec();
+		if (!Array.isArray(res)) return { error: "bad-reply" };
+		const failed = res.find(([err]) => err);
+		return failed ? { error: codeOf(failed[0]) } : { ok: true };
+	} catch (error) {
+		return { error: codeOf(error) };
+	}
+}
+
+/** Whether a run of the target waits for an answer now (`askLive`): true or false, or `{ error }`. */
+export async function targetAsks({ redis, targetKey, now = Date.now } = {}) {
+	if (typeof targetKey !== "string" || !targetKey.startsWith("run:steer:target:")) return refused("the target key is not a steer target key");
+	const t = nowOf(now);
+	if (!isMs(t)) return refused("now is not a millisecond timestamp");
+	try {
+		const r = await redis.zrangebyscore(steerAsksKey(targetKey), `(${t}`, "+inf", "LIMIT", 0, 1);
+		return Array.isArray(r) ? r.length > 0 : { error: "bad-reply" };
+	} catch (error) {
+		return { error: codeOf(error) };
+	}
+}
+
+/**
  * Drop the run from its target and delete the open key, now. Not a close (the inbox stays open), and no longer the
  * relay's exit, which holds the keys instead (`holdLive`, review round 1, F3); kept for a caller that must make a run
  * unreachable at once.
@@ -623,7 +673,7 @@ export async function unregisterLive({ redis, runId, targetKey = null } = {}) {
 	if (targetKey !== null && (typeof targetKey !== "string" || !targetKey.startsWith("run:steer:target:"))) return refused("the target key is not a steer target key");
 	try {
 		const m = redis.multi().del(steerOpenKey(runId));
-		if (targetKey) m.zrem(targetKey, String(runId));
+		if (targetKey) m.zrem(targetKey, String(runId)).zrem(steerAsksKey(targetKey), String(runId));
 		const res = await m.exec();
 		if (!Array.isArray(res)) return { error: "bad-reply" };
 		const failed = res.find(([err]) => err);

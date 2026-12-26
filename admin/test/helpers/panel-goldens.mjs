@@ -26,6 +26,7 @@ import { MAP_DRAW } from "./automation-map-goldens.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { SPEND_DRAW } from "./spend-goldens.mjs";
+import { FAULT_DRAW } from "./fault-goldens.mjs";
 import { FLEET_DRAW } from "./fleet-goldens.mjs";
 import { MESSAGES_FILE, OVERVIEW_PINS, RESIDENTS_DRAW, RESIDENTS_PAIR_FILE } from "./residents-goldens.mjs";
 import { RESIDENT_CHANGE_AT } from "../../src/console/panels/resident-edit.mjs";
@@ -1959,6 +1960,7 @@ const DRAW = {
   ...TRIGGER_DRAW,
   ...SPEND_DRAW,
   ...FLEET_DRAW,
+  ...FAULT_DRAW,
   ...RESIDENTS_DRAW,
   ...ARTIFACT_DRAW,
   ...KEPT_DRAW,

@@ -3,12 +3,12 @@ import { test } from "node:test";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inboxAck } from "../../image/runner/src/inbox.mjs";
-import { makeInboxRelay } from "../src/inbox-relay.mjs";
+import { makeInboxRelay, steerTargetOf } from "../src/inbox-relay.mjs";
 import { makeLateForge, settleInbox, STEER_LATE_REPLY } from "../src/inbox-settle.mjs";
 import { makeLiveTranscriptOpener } from "../src/live-transcript.mjs";
 import { parseRunMessages, runMessagesKeyFor } from "../src/run-messages.mjs";
 import { makeSteerAck } from "../src/steer-ack.mjs";
-import { forgeMessageId, isOpen, messageState, operatorMessageId, pushSteer, registerLive, storeFallback, unregisterLive } from "../src/steer-inbox.mjs";
+import { askLive, closeInbox, forgeMessageId, isOpen, liveRunsForTarget as liveOn, targetAsks, messageState, operatorMessageId, pushSteer, registerLive, storeFallback, unregisterLive } from "../src/steer-inbox.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #646, end to end against a real Valkey: an operator's push (the CLI's call) becomes a file in the run's inbox
@@ -309,7 +309,7 @@ test("F3 + F2 end to end: a comment pushed after the container exited still land
 	const redis = await client();
 	const now = () => T0;
 	const data = { kind: "github", repo: "o/r", target: { type: "issue", number: 9 }, flow: "fix", steer: true };
-	const { steerTargetOf, makeInboxRelay: relayOf } = await import("../src/inbox-relay.mjs");
+	const { makeInboxRelay: relayOf } = await import("../src/inbox-relay.mjs");
 	const t = steerTargetOf(data);
 	const runId = "gh-flow-gap-run";
 	const dir = tempDir("pi-steer-flow-");
@@ -330,4 +330,37 @@ test("F3 + F2 end to end: a comment pushed after the container exited still land
 	assert.deepEqual(comments, [STEER_LATE_REPLY], "answered once");
 	assert.equal(await isOpen({ redis, runId }), false, "the settle removed the held keys");
 	assert.deepEqual(await liveRunsForTarget({ redis, targetKey: t.targetKey, now }), []);
+});
+
+test("issue #1622 end to end: a run that froze on its question is no run to message, its item says it asks for five minutes at a time, and its next container takes messages again", { skip: live, timeout: 20_000 }, async () => {
+	const redis = await client();
+	let t0 = T0;
+	const now = () => t0;
+	const { targetKey } = steerTargetOf({ kind: "github", repo: "o/r", target: { type: "issue", number: 1622 } });
+	const run = { redis, runId: "gh-asks", targetKey, host: "h1", now };
+	const seen = async () => [await isOpen(run), await liveOn({ redis, targetKey, now }), await targetAsks({ redis, targetKey, now })];
+	await registerLive(run);
+	await registerLive({ ...run, runId: "gh-other" });
+	assert.deepEqual(await seen(), [true, ["gh-asks", "gh-other"], false]);
+	const id = operatorMessageId();
+	assert.equal(await pushSteer({ redis, runId: run.runId, entry: opMessage(id, "before it asked"), now }), "ok");
+	assert.deepEqual(await askLive(run), { ok: true });
+	assert.deepEqual(await seen(), [false, ["gh-other"], true]);
+	assert.equal(await messageState({ redis, runId: run.runId, id }), "queued", "kept for when it goes on");
+	assert.equal(await pushSteer({ redis, runId: run.runId, entry: opMessage(operatorMessageId(), "to a frozen run"), now }), "gone");
+	t0 += 4 * 60_000;
+	assert.deepEqual(await askLive(run), { ok: true });
+	t0 += 4 * 60_000;
+	assert.equal(await targetAsks({ redis, targetKey, now }), true);
+	await registerLive(run);
+	assert.deepEqual([await isOpen(run), await targetAsks({ redis, targetKey, now })], [true, false]);
+	await askLive(run);
+	t0 += 5 * 60_000;
+	assert.equal(await targetAsks({ redis, targetKey, now }), false, "a worker that died says it no longer");
+	for (const end of [closeInbox, unregisterLive]) {
+		await registerLive({ ...run, runId: "gh-other" });
+		await askLive(run);
+		await end({ redis, runId: run.runId, targetKey });
+		assert.deepEqual([await targetAsks({ redis, targetKey, now }), await liveOn({ redis, targetKey, now })], [false, ["gh-other"]], "one that ended asks nothing: the run after it takes messages");
+	}
 });

@@ -36,7 +36,7 @@ test("both human roles get each machine's last script and its result in words, n
     assert.ok(cells[2].textContent.includes(`failed job, ${words}`), `${role}: ${cells[2].textContent}`);
     assert.match(markup, /datetime="2026-11-01T11:59:00.000Z"/);
     assert.match(doc.body.textContent, /The last script on mini1 did not end well, so a failure there may have reached nobody\./);
-    assert.equal(doc.querySelector('a[href="/run?id=gh-1"]')?.textContent ?? null, role === "operator" ? "gh-1" : null, "the run's own page is an operator's link");
+    assert.equal(doc.querySelector('a[href="/run?id=gh-1"]')?.textContent, "gh-1", "both roles may open the run's own page");
     assert.match(doc.body.textContent, /The last 2 on mini1/);
     assert.match(doc.body.textContent, /for infra/);
   }

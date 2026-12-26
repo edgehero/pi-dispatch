@@ -224,6 +224,9 @@ export function filterForgejo(eventName, subset, triggers, knownFlows, selfId, a
 			// reasons filter.mjs states in full: receiver.mjs reads this to decide how many times to enqueue, and an
 			// unflagged job's data must stay byte-identical to today's.
 			...(resolved.replicas !== undefined ? { replicas: resolved.replicas } : {}),
+			// Issue #1542: the entry that queued it, so the worker can tell at pickup that it was deleted. At JOB level, never inside
+			// `trigger`, which the agent reads.
+			...(triggers.queuedBy?.[resolved.matched?.index] !== undefined ? { queuedBy: triggers.queuedBy[resolved.matched.index] } : {}),
 			trigger: {
 				event: eventName,
 				// Forgejo's OWN word, not our translation of it. The run record should say what the forge said.

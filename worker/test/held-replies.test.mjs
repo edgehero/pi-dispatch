@@ -338,13 +338,14 @@ test("BY SHAPE: settleSteer settles held replies FIRST, so every record site the
 	assert.doesNotMatch(src, /closeHeld/, "no bare close in the processor: held-settle.mjs knows what is final");
 });
 
-test("BY SHAPE: start.mjs wires one makeHeldSettle into all three settle sites", () => {
+test("BY SHAPE: start.mjs wires one makeHeldSettle into every settle site", () => {
 	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	assert.match(src, /const heldSettle = makeHeldSettle\(\{ redis, queues: recoveryQueues, comment, log, now \}\);/);
 	assert.match(src, /deps: \{[\s\S]{0,800}settleHeld: heldSettle,[\s\S]{0,300}takeHeld: heldSettle\.take,/);
 	assert.match(src, /if \(job\?\.data\?\.awaitInput === true\) await heldSettle\(\{ job, error: lostError, queueName: QUEUE \}\);\n\t+recordRun\(/, "the host-lost sweep, before its record");
 	assert.match(src, /if \(job\.data\?\.awaitInput === true\) void heldSettle\(\{ job, error: \{ reason: [^}]+\} \}\);/, "the failed listener");
-	assert.equal(src.match(/heldSettle\(\{/g)?.length, 2);
+	assert.match(src, /if \(job\.data\?\.awaitInput === true\) void heldSettle\(\{ job, result \}\);/, "a run that stays as a fault ended it (issue #1580)");
+	assert.equal(src.match(/heldSettle\(\{/g)?.length, 3);
 });
 
 // --- against a real Valkey ----------------------------------------------------------------------------------------------

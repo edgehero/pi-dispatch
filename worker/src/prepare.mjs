@@ -26,6 +26,7 @@ import { recordedJobSize } from "./job-size.mjs";
 import { scheduledForMillis } from "./bullmq-internals.mjs";
 import { stageLiveFile } from "./live-transcript.mjs";
 import { checkSecretFilesPlacement } from "./secret-files-placement.mjs";
+import { withCutOff } from "./prompt-fence.mjs";
 import { settledForRun, withSettled } from "./settled.mjs";
 import { InfraRetry } from "./processor.mjs";
 
@@ -232,7 +233,7 @@ export function makePrepareWorkspace({
 			const told = settled.length === 0 ? event : { ...event, settled: settledForRun(settled, job.flow) };
 			const snapshot = portfolio === true && typeof portfolioSnapshot === "function" && event.source === "cron" ? { portfolio: () => portfolioSnapshot(job, { queueJobId }) } : typeof roadmap === "string" && typeof roadmapSnapshot === "function" && event.source === "cron" ? { roadmap: { project: roadmap, build: () => roadmapSnapshot(job, roadmap) } } : {};
 			const onCopy = (prepared) => (ofTask && prepared?.outcome !== "policy" ? folderTasks.copy(prepared, job) : prepared);
-			return withLiveFile(discardOnPolicy(stampSandbox(await onCopy(await prepareLocal({ folder: job.folder, task: job.command ? task : withSettled(task, settled), jobDir, event: told, secretFilesJobsDir: jobsDir, ...(localWorkspace ? { localWorkspace } : {}), ...(job.watch ? { watch: job.watch, watchDecisionModel: job.watchDecisionModel, watchSecrets } : {}), ...(localPlacement ? { jobPaths: localPlacement.jobPaths, envelopeFile: localPlacement.envelopeFile ?? null, authStoreDir: localPlacement.authStoreDir ?? null, ...(typeof localPlacement.mcpAuthStore === "function" ? { mcpAuthStore: localPlacement.mcpAuthStore } : {}), ...(Array.isArray(localPlacement.scriptRoots) ? { scriptRoots: localPlacement.scriptRoots } : {}), ...(typeof localPlacement.sandboxDir === "string" ? { sandboxDir: localPlacement.sandboxDir } : {}), ...(typeof localPlacement.residentDirectories === "function" ? { residentDirectories: localPlacement.residentDirectories } : {}) } : {}), ...snapshot })), sandbox), jobDir));
+			return withLiveFile(discardOnPolicy(stampSandbox(await onCopy(await prepareLocal({ folder: job.folder, task: job.command ? task : withCutOff(withSettled(task, settled), job.faultAgain, { folder: true }), jobDir, event: told, secretFilesJobsDir: jobsDir, ...(localWorkspace ? { localWorkspace } : {}), ...(job.watch ? { watch: job.watch, watchDecisionModel: job.watchDecisionModel, watchSecrets } : {}), ...(localPlacement ? { jobPaths: localPlacement.jobPaths, envelopeFile: localPlacement.envelopeFile ?? null, authStoreDir: localPlacement.authStoreDir ?? null, ...(typeof localPlacement.mcpAuthStore === "function" ? { mcpAuthStore: localPlacement.mcpAuthStore } : {}), ...(Array.isArray(localPlacement.scriptRoots) ? { scriptRoots: localPlacement.scriptRoots } : {}), ...(typeof localPlacement.sandboxDir === "string" ? { sandboxDir: localPlacement.sandboxDir } : {}), ...(typeof localPlacement.residentDirectories === "function" ? { residentDirectories: localPlacement.residentDirectories } : {}) } : {}), ...snapshot })), sandbox), jobDir));
 		}
 		const prepare = preparers[job.kind];
 		if (prepare) {

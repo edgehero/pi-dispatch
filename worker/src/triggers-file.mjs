@@ -50,7 +50,7 @@ import { triggerSizeOf } from "./trigger-size.mjs";
 import nodeFs from "node:fs";
 import { basename, dirname } from "node:path";
 import { declaredRunLocks, lockPauseRules, selectedLocks, asWritten, entriesAsWritten, isOff, isRequiresList, parseTriggers, parseTriggersDocument, triggerAt, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
-import { automationMark, cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity.mjs";
+import { automationMark, cronJobId, isCronTriggerOf, isForgeTriggerOf, queuedByRows } from "./trigger-identity.mjs";
 import { scheduledForMillis } from "./bullmq-internals.mjs";
 import { causeOf } from "./work-record.mjs";
 import { heldDocument } from "./held-document.mjs";
@@ -877,6 +877,63 @@ export function makeCheckWaitSkew({ triggersPath, fs = nodeFs }) {
 
 		if (waitSkewed) return { skewed: true, conditions: authored.length };
 		return { skewed: true, field: dropped.key };
+	};
+}
+
+/**
+ * The entries a job's `queuedBy` is looked up among (`queuedByRows`, issue #1542): the file's, as the loader reads them, each at its
+ * own row and as it was written, off or on. The loader keeps nothing of a spent one-shot, whose own job may still be in line, so
+ * that mark is left out before it reads. Throws where the file does not load.
+ */
+export function queuedByEntries(text, path, parse = parseTriggers) {
+	const raw = JSON.parse(text);
+	for (const entry of Array.isArray(raw?.triggers) ? raw.triggers : []) if (entry?.on) delete entry.on.disarmed;
+	return entriesAsWritten(parse(JSON.stringify(raw), path));
+}
+
+/**
+ * Whether the automation that queued a job was deleted since (issue #1542): `(job, { queuedAt }) => { ok } | { gone } | { newer }`,
+ * read from the live file at pickup. A forge job says what queued it (`queuedBy`), and `queuedByRows` looks for that entry on every
+ * row; a schedule's job is its id's, which a file holds once. One queued before jobs said it goes on as it always did, and so does
+ * every job of an entry that was only edited. A watch rule's and a local event's jobs are held to their rule by their own runtimes.
+ *
+ * GONE ONLY WHERE THE FILE WAS WRITTEN AFTER THE JOB WAS ASKED FOR. A machine that shares the queue may hold an older copy of the
+ * file, without an automation that another machine has just been given: to that copy the automation was never there, and refusing
+ * would end good work. So the row's absence counts only in a file written since, by the file's own time. What that leaves is a job
+ * a receiver queued by rules it had not read again yet, after the row was gone: it runs, as it did.
+ *
+ * ASKED FOR, not queued: a comment kept while a run was parking or went on (`replyReceivedAt`, `commentAt`) and a run that goes on
+ * after a lost worker (`recoveryOfCreatedAt`) are older than their job.
+ *
+ * Whatever this cannot tell (no file, one that does not load, no time) runs, as the skew check does; a file a newer release wrote
+ * is `{ newer }`, which the caller holds the job for.
+ */
+export function makeCheckAutomationGone({ triggersPath, fs = nodeFs, parseTriggers: parse = parseTriggers }) {
+	let cache = null; // { mtimeMs, size, entries, newer }, the skew check's cache and for its reason: every job asks
+	const read = () => {
+		// A preview's file is one nobody wrote yet, with no time of its own: written now, so after every job in line.
+		const st = fs.statSync?.(triggersPath) ?? { mtimeMs: Number.POSITIVE_INFINITY };
+		if (cache !== null && Number.isFinite(st.mtimeMs) && cache.mtimeMs === st.mtimeMs && cache.size === st.size) return cache;
+		const text = fs.readFileSync(triggersPath, "utf8");
+		if (triggersFileNewer(text)) return { newer: true };
+		cache = { mtimeMs: st.mtimeMs, size: st.size, entries: queuedByEntries(text, triggersPath, parse) };
+		return cache;
+	};
+	return async function checkAutomationGone(job, { queuedAt } = {}) {
+		if (typeof triggersPath !== "string" || triggersPath === "") return { ok: true };
+		const cronId = job?.localEvent === undefined && job?.watch === undefined ? cronJobId(job) : null;
+		if (cronId === null && job?.queuedBy === undefined) return { ok: true };
+		try {
+			const file = read();
+			if (file.newer === true) return { newer: true };
+			const rows = cronId === null ? queuedByRows(file.entries, job) : null;
+			const stands = cronId === null ? rows === null || rows.same.length + rows.edited.length > 0 : file.entries.some((entry) => entry.on.type === "cron" && entry.on.id === cronId);
+			if (stands) return { ok: true };
+			const asked = [queuedAt, job.commentAt, job.replyReceivedAt, job.recoveryOfCreatedAt].filter((v) => Number.isSafeInteger(v));
+			return asked.length > 0 && file.mtimeMs > Math.min(...asked) ? { gone: true } : { ok: true };
+		} catch {
+			return { ok: true };
+		}
 	};
 }
 

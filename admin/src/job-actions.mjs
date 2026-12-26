@@ -40,7 +40,7 @@ import { QUESTION_CHOICE_KEY_RE } from "@edgehero/pi-dispatch/question-contract"
 import { takeCouncilOver } from "@edgehero/pi-dispatch/council-end";
 import { councilCounts } from "@edgehero/pi-dispatch/council-count";
 import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
-import { makeQuestionPauseStore } from "@edgehero/pi-dispatch/question-pause";
+import { RUN_ASKS_TEXT, makeQuestionPauseStore, runAsks } from "@edgehero/pi-dispatch/question-pause";
 import { askStands, makeQuestionStore, questionAskerOf, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
 import { ownWordsIn, questionSetOf, setAnswerOf, setAnswerSaid } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoHoldStands, todoRecordHeld, todoReportText, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
@@ -52,7 +52,7 @@ import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
 import { jobLockFields, asWritten, entriesAsWritten, isOff, parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { makeCheckQuestionPolicy, withTriggerNow } from "@edgehero/pi-dispatch/pickup-file-gates";
-import { entryTypeMatches, forgeTriggerMismatch } from "@edgehero/pi-dispatch/trigger-identity";
+import { entryTypeMatches, forgeTriggerMismatch, queuedByOf } from "@edgehero/pi-dispatch/trigger-identity";
 import { laneFlowOf } from "@edgehero/pi-dispatch/new-task-job";
 import { targetFor } from "@edgehero/pi-dispatch/run-history";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
@@ -663,6 +663,8 @@ function runFieldsOf(entry, flow, repo) {
     ...(run.statusComment === true ? { statusComment: true } : {}),
     ...(run.recover === true ? { recover: true } : {}),
     ...(run.steer === true ? { steer: true } : {}),
+    // Issue #1542: the entry that queues it, as the filters say it, so a delete of the automation finds this job too.
+    queuedBy: queuedByOf(entry),
     ...(run.replicas !== undefined ? { replicas: run.replicas } : {}),
   };
 }
@@ -2598,9 +2600,10 @@ function commentTriggerFor(triggersPath, kind, fs) {
   const loaded = loadTriggerEntries(triggersPath, fs);
   if (loaded.refusal) return loaded;
   // As the file has it, on or off (issue #1359): an answer goes on with a run, and the receiver takes one through it too.
-  for (const [index, { on, run }] of entriesAsWritten(loaded.entries).entries()) {
+  for (const [index, entry] of entriesAsWritten(loaded.entries).entries()) {
+    const { on, run } = entry;
     if (on.type !== "comment" || run.kind !== kind) continue;
-    return { index, phrase: on.phrase, run, entry: { on, run } };
+    return { index, phrase: on.phrase, run, entry };
   }
   return null;
 }
@@ -4031,6 +4034,8 @@ export async function planSteer({
     const open = await steerInbox.isOpen({ redis, runId: found.runId });
     const why = steerNotTaken({ ...facts, open });
     if (why !== null) {
+      // Issue #1622: a run that waits paused reads nothing until its question is answered.
+      if (why === "not-open" && (await runAsks({ redis, runId: found.runId }))) return { refusal: `Nothing was sent: ${RUN_ASKS_TEXT}` };
       if (why === "not-open") return { refusal: "Nothing was sent: the run is not accepting messages; it is not steer-armed, not running, or its venue cannot deliver" };
       // A read refused before it was sent (`refused`, a run id the inbox does not take) says its own reason, as the
       // withdraw plan does, and stays 400; a read Valkey failed is Valkey's refusal (issue #965), 503.

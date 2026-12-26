@@ -342,8 +342,9 @@ export function mergeWorkRun(current, { run, attempt, micros, final }, at) {
 		entry.settledMicros += micros;
 	}
 	// The latest record of a run says how it stands: a retried attempt's outcome until the final record ends it. A final
-	// run is never reopened by an attempt's record written after it (a lost lock's late copy).
-	if (!entry.final) Object.assign(entry, { outcome: run.outcome, reason: run.reason, ran: run.ran, endedAt: run.endedAt, final });
+	// run is never reopened by an attempt's record written after it (a lost lock's late copy), but a later attempt that is final too
+	// is how it stands now: the job went again after a fault (issue #1580), or a person retried it.
+	if (!entry.final || (final && !counted && run.endedAt > entry.endedAt)) Object.assign(entry, { outcome: run.outcome, reason: run.reason, ran: run.ran, endedAt: run.endedAt, final });
 	runs.sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
 	let spentEarlierMicros = current.spentEarlierMicros;
 	for (const dropped of runs.splice(WORK_RUNS_KEPT)) spentEarlierMicros += dropped.settledMicros;

@@ -46,8 +46,9 @@ import { join } from "node:path";
 import { followUpOfJob } from "./follow-up.mjs";
 import { buildGithubPrompt } from "./github-prompt.mjs";
 import { materializePiDir } from "./materialize.mjs";
-import { InfraRetry } from "./processor.mjs";
+import { ForgeRetry, InfraRetry } from "./processor.mjs";
 import { withFinishLine } from "./finish-line.mjs";
+import { withCutOff } from "./prompt-fence.mjs";
 import { settledForRun, withSettled } from "./settled.mjs";
 import { createAskpassHelper, defaultHostGit as defaultGit, hardenedCloneArgs as hardened, isCloneRefGone as isShaGone } from "./host-clone.mjs";
 
@@ -140,7 +141,7 @@ export async function prepareGithubWorkspace(
 			} catch (error) {
 				// `container-never-started`, literally true: the processor turns it into a recovery job's wait hold, since a
 				// recovery has no second attempt to retry with.
-				throw new InfraRetry("prepare-github: the checkpoint store's base commit could not be fetched", { cause: error, reason: "container-never-started" });
+				throw new ForgeRetry("prepare-github: the checkpoint store's base commit could not be fetched", { cause: error, reason: "container-never-started" });
 			}
 		} else try {
 			await git(
@@ -156,7 +157,7 @@ export async function prepareGithubWorkspace(
 			if (isShaGone(error)) {
 				return { outcome: "policy", reason: "sha-gone" };
 			}
-			throw new InfraRetry(`prepare-github: fetch failed for ${job.repo}`, { cause: error });
+			throw new ForgeRetry(`prepare-github: fetch failed for ${job.repo}`, { cause: error });
 		}
 
 		// .pi/ is read by object id from the pinned SHA — symlink/submodule/exec safe, no working tree.
@@ -214,7 +215,7 @@ export async function prepareGithubWorkspace(
 			// they move together will widen the wrong one.
 			job.command
 				? `/${job.command}`
-				: withSettled(withFinishLine(managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}), ...(job.cron === true ? { schedule: { id: job.trigger?.id, task: job.task } } : {}), ...(followUp !== null ? { followUp } : {}) })), doneMeans), settled, { except: own }),
+				: withCutOff(withSettled(withFinishLine(managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}), ...(job.cron === true ? { schedule: { id: job.trigger?.id, task: job.task } } : {}), ...(followUp !== null ? { followUp } : {}) })), doneMeans), settled, { except: own }), job.faultAgain),
 			{ mode: 0o444 },
 		);
 		// The processor revalidates the reviewed trigger before prepare. This separate input selects the

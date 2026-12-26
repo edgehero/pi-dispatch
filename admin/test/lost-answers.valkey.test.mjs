@@ -17,7 +17,9 @@ import { FINISH_ACTIONS } from "../src/console/finish-actions.mjs";
 import { FOLLOW_UP_ASK_ACTIONS } from "../src/console/follow-up-ask-actions.mjs";
 import { PAUSE_ACTIONS } from "../src/console/pause-actions.mjs";
 import { SETTLED_ACTIONS } from "../src/console/settled-actions.mjs";
+import { FAULT_ACTIONS } from "../src/console/fault-actions.mjs";
 import { TASK_DRAFT_ACTIONS } from "../src/console/task-draft-actions.mjs";
+import { FAULTS_KEY, makeFaultStore } from "@edgehero/pi-dispatch/fault-store";
 import { createFleetReader } from "../src/read-model.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { commandOn, trippingProxy } from "./helpers/tripping-proxy.mjs";
@@ -31,7 +33,7 @@ const NOW = Date.now();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const stoppedAt = (frozen) => Promise.race([frozen.then(() => "stopped"), sleep(1500).then(() => "never sent")]);
 const NOTHING = { unreachable: true };
-const ACTIONS = new Map([...DECISION_ACTIONS, ...FINISH_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...PAUSE_ACTIONS, ...SETTLED_ACTIONS, ...TASK_DRAFT_ACTIONS].map((action) => [action.name, action]));
+const ACTIONS = new Map([...DECISION_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...PAUSE_ACTIONS, ...SETTLED_ACTIONS, ...TASK_DRAFT_ACTIONS].map((action) => [action.name, action]));
 const maybe = (what, done, asked, next) => `${what} may or may not have been ${done}: ${asked} was asked for and Valkey did not answer. ${next}`;
 
 /** A command whose key holds `part`, and a store's script over it: the write as it leaves. */
@@ -49,6 +51,17 @@ const pauseCase = (name, what, done) => ({
     const id = s.hex;
     // Whether the sandbox still waits is a read of its own (`standing`), answered here: the press itself is what stops.
     return { payload: { questionId: id, generation: 2 }, over: { questionPause: { read: async () => ({ pause: pausedAs(s) }) } }, key: pauseCommandKey(id), write: commandOn("set", pauseCommandKey(id)), stands: async () => (await s.redis.get(pauseCommandKey(id)))?.startsWith(`${what}:`) === true };
+  },
+});
+/** One fault, on a key every scene of this file's database takes in turn; its read is the press's own first one. */
+const faultCase = (name, what, done, stands) => ({
+  name, noRead: true, said: maybe(what, done, "it", "Read the page again before you ask once more."),
+  async make(s) {
+    const store = makeFaultStore({ redis: s.redis, settings: () => ({ runs: 3, firstMs: 3_600_000, everyMs: 3_600_000 }), newId: () => s.hex.slice(0, 16) });
+    for (const n of [1, 2, 3]) await store.ended({ at: NOW - 60_000 * (4 - n), startedAt: NOW, run: `gh-${n}-1`, job: `gh-${n}`, queue: "pi-jobs", task: `github:acme/web#${n}`, fault: { cause: "network", group: "network" }, reason: "egress-unavailable", good: false, facts: { machine: "mini1" }, began: false, cost: 0, goes: true, born: NOW, attempts: 1, said: null });
+    const id = s.hex.slice(0, 16), read = async () => (await store.read()).faults.find((fault) => fault.id === id);
+    assert.equal((await read())?.closedAt, null, "the fault is open");
+    return { target: id, payload: { fault: id }, key: FAULTS_KEY, write: evalOn(FAULTS_KEY), stands: async () => stands(await read()) };
   },
 });
 const QUESTION = { id: "D1", question: "Charge for exports?", why: "No price page yet.", choices: [{ label: "Yes" }, { label: "No" }], unblocks: [] };
@@ -110,6 +123,8 @@ const CASES = [
   },
   pauseCase("question-keep", "keep", "asked to wait longer"),
   pauseCase("question-free", "free", "asked to close"),
+  faultCase("fault-try", "The next try", "asked for now", (fault) => fault.nextTryAt <= Date.now() && fault.closedAt === null),
+  faultCase("fault-go-on", "The fault", "ended", (fault) => fault.closedAt !== null && fault.closedBy.why === "person" && fault.closedBy.by === "ops"),
   {
     name: "task-draft-stop", said: maybe("The draft", "stopped", "the stop", "Reload the page to see where it stands."),
     async make(s) {

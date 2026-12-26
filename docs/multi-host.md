@@ -89,6 +89,16 @@ it says the job, or the hold, may or may not be gone, and that `pi-dispatch canc
 answers removes the job if it is still queued and says so if it is gone. A job's state it could not read before
 sending anything is said as that, with nothing changed.
 
+### One machine's fault does not stop the others
+
+When runs stop for something that only one machine has, such as its network, its jobs wait and the other machines take what they can
+([how](reasons.md#what-happens-when-several-runs-stop-for-one-fault), #1580). The fault is kept in Valkey, so every worker knows it, and only one job tries
+at a time across the whole fleet. For a fault of one machine, that machine does the trying. If it does not look for a day, nothing
+waits for it any more.
+
+`PI_FAULT_RUNS`, `PI_FAULT_FIRST_TRY_MINUTES` and `PI_FAULT_TRY_EVERY_MINUTES` are read from each machine's own `.env`. Set them the same everywhere. A worker
+from before this holds nothing, and takes a waiting job as any other, so upgrade every machine.
+
 ### Not shared, on purpose
 
 A job's raw log (`PI_CAPTURE_JOB_LOGS`) stays on the host that wrote it. It holds everything the container

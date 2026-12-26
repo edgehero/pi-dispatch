@@ -31,7 +31,7 @@ test("every kind there is belongs to exactly one of the three, and one that is n
   // As the issue sorts them. A kind that is new stands here by a decision, not by the rule's fallback.
   assert.deepEqual(Object.fromEntries(Object.entries(NEED_KINDS).map(([kind, k]) => [kind, k.of])), {
     question: "decide", approval: "decide", "resident-question": "decide", roadmap: "decide", "merge-left": "decide", "task-end": "decide", "task-ended": "decide", "workflow-stopped": "decide",
-    failed: "do", doctor: "do", "subscription-sign-in": "do", "subscription-used": "do", "wait-unclear": "do", resident: "do", "follow-ups-stopped": "do", "checks-failed": "do", conflict: "do", setup: "do", "folder-ended": "do",
+    failed: "do", fault: "do", doctor: "do", "subscription-sign-in": "do", "subscription-used": "do", "wait-unclear": "do", resident: "do", "follow-ups-stopped": "do", "checks-failed": "do", conflict: "do", setup: "do", "folder-ended": "do",
   });
   // Every kind a list or a card is built with is one of them.
   const kindsOf = (file, re) => [...readFileSync(new URL(file, SOURCE), "utf8").matchAll(re)].map((m) => m[1]);
