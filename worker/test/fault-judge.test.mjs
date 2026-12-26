@@ -114,6 +114,10 @@ test("issue #1605: a login that is broken keeps no job of the provider's other l
 	assert.deepEqual(w.open()[0].shared, on("team"), "the provider and the way to it from there work");
 	assert.equal(w.holds(on("team")), true);
 	assert.ok(w.good(on("team")).closed);
+	// One that was stored before there were logins names the machine and the provider, and no job on a login has that payer.
+	const before = night();
+	for (let i = 0; i < 3; i++) before.stop({ payer: "mini1|anthropic" }, {}, "auth-reauth-required");
+	assert.deepEqual([before.open().length, before.holds({ payer: "mini1|anthropic" }), before.holds(on("team"))], [1, true, false]);
 });
 
 test("a setup refusal is its own fault per reason and never blames the machine alone while one automation asks for it", () => {
