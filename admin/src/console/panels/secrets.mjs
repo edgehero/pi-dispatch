@@ -22,7 +22,7 @@ const projectsNote = (v, b) => (v.unread?.projects ? html`<small>projects.json $
 const unread = () => html`<p class="muted">The deployment could not be read. Reload to try again; secret declarations and their state are unknown.</p>`;
 /**
  * Over a view drawn from the files and the `.env` alone (issue #962): the declarations are there, and what only Valkey
- * holds is said as not known. No change is offered, as on every card drawn from the files (`FILES_ONLY_TEXT`).
+ * holds is said as not known. No change is offered, as on every card drawn from the files (`filesOnlyText`).
  */
 export const SECRETS_FILES_ONLY_TITLE = "What runs received and which hosts serve a profile are not known";
 export const SECRETS_FILES_ONLY_TEXT = "Valkey could not be read, so this shows what the settings overlay, the triggers file and the .env declare, and offers no change. Reload to try again.";

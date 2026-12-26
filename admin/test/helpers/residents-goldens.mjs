@@ -282,13 +282,13 @@ const LINES_RECORDS = new Map([[LINES_ROUTE.key, record(LINES_ROUTE)], [REPRO.ke
  * Issue #1495: a page of `count` questions, each with a request whose summary is `size` characters, drawn for a test of the
  * panel's share of words; `question` names one in the page's query, as its link does. The drawing and the questions' ids.
  */
-export async function drawManyRequests({ count = 50, size = 7600, readOnly = false, question = null, block = {}, request = {} } = {}) {
+export async function drawManyRequests({ count = 50, size = 7600, readOnly = false, question = null, block = {}, request = {}, held = null } = {}) {
   const blocks = Array.from({ length: count }, (_, i) => ({ type: "question", key: `many-${i}`, cue: "input", options: "free-text", item: "github:acme/api#140", question: `Question ${i}?`, ...block, request: { summary: `Summary ${i}: ${"s".repeat(size)}`, priority: "high", ...request } }));
   const judged = judgeResidentPage(Buffer.from(JSON.stringify({ ...EXAMPLE.page, blocks })), { questions: true });
   assert.ok(judged.page, JSON.stringify(judged.refused));
   const qs = residentPageQuestions(judged.page);
   const ids = qs.map((q) => residentQuestionId("triage", q.key));
-  const html = await draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, new Map(qs.map((q) => [q.key, record(q)])), judged.page), kept: 10, readOnly, question: question === null ? null : ids[question] });
+  const html = await draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, new Map(qs.map((q) => { const r = record(q); return [q.key, held === null ? r : { ...r, request: { ...r.request, held } }]; })), judged.page), kept: 10, readOnly, question: question === null ? null : ids[question] });
   return { html, ids };
 }
 

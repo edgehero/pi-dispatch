@@ -32,7 +32,7 @@ import { scheduleOffInstalledText, triggerListOf } from "../src/trigger-list.mjs
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { loadPageData, PAGES, pageOfPath, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { automationsList, automationsOf } from "../src/console/panels/automation.mjs";
-import { COMMENTS_OFF_TEXT, SWITCHED_OFF_TEXT, triggerOn, triggerTitle } from "../src/console/panels/trigger.mjs";
+import { COMMENTS_OFF_TEXT, SWITCHED_OFF_TEXT, triggerOn } from "../src/console/panels/trigger.mjs";
 import { dispatcherLearn } from "../src/console/panels/dispatchers.mjs";
 import { roadmapGoal } from "../src/console/panels/roadmap-tab.mjs";
 import { makeDispatchersService } from "../src/dispatchers-view.mjs";
@@ -323,10 +323,8 @@ test("a reply to a parked run is given in the console while the forge's comment 
   assert.deepEqual(said(off(comment)), said(comment));
 });
 
-test("a trigger's page is titled by its name and its row, and the map marks one that is off and says so", () => {
+test("the map marks an automation that is off and says so, by its name", () => {
   const rows = rowsOf([{ name: "Nightly triage", ...off(label()) }, label()]);
-  const title = (index) => triggerTitle({ role: "viewer", query: { index }, data: { snapshot: { triggers: { triggers: rows } }, triggerDetail: { trigger: rows[index] } } });
-  assert.deepEqual([title(0), title(1)], ["Nightly triage · row 1", "label  → triage · github · row 2"]);
   const graph = buildGraphModel({ triggers: { triggers: rows }, schedulers: [], folderSkills: [], injectedSkills: [], runs: [] });
   const titles = [...String(mapPanel({ page: "automation-map", role: "operator", now: NOW, query: {}, data: { insights: { graph } } })).matchAll(/<title>([^<]*)<\/title>/g)].map((m) => m[1]);
   assert.deepEqual(titles.filter((s) => /, off\./.test(s)).map((s) => s.split(",")[0]), ["Nightly triage"], "the chip of the one that is off, by its name");

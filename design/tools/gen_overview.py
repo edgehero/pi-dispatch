@@ -3,14 +3,11 @@ the waitlists and the hosts), which other old cards still draw with, and the con
 Issue #1356: Home (WorkHome) replaced the overview's own three cards, which this module drew."""
 import datetime
 import json
-from pathlib import Path
 from pulse import *
 from fixture import DAY
-from gen_residents import TRIAGE, LABELER, STATE, TODAY, utc
 
 # The timeline's day is the fixture's (#1139), "8 October 2026", where it said another day.
 DATE = DAY.split(" ", 1)[1]
-ISO_DATE = datetime.datetime.strptime(DATE, "%d %B %Y").strftime("%Y-%m-%d")
 
 OVERVIEW_LOCAL_CSS = ".wl__l li > .btn { max-width: 100%; height: auto; min-height: 32px; white-space: normal; overflow-wrap: anywhere; }"
 
@@ -84,15 +81,12 @@ button.rt-run[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
 @media (max-width: 760px){.rt-topline{gap:10px}.rt-projects{width:100%}.rt-views{margin-left:0;max-width:100%}.rt-views .seg button{padding:0 11px}.rt-toolbar{gap:10px}.rt-actions{margin-left:0;order:3;width:100%}.rt-toolbar form{flex:1 1 100%}.rt-toolbar input{width:160px}.rt-orientation{align-items:start;gap:6px}.rt-orientation strong{flex:1 1 100%;font-size:11px}.rt-help{font-size:11px}.rt-group{width:84px;padding:11px 8px 8px 0}.rt-preview{position:fixed;bottom:12px;top:auto;left:12px;right:12px;width:auto;max-width:none;max-height:50vh;overflow:auto;z-index:60}.rt-expanded{inset:0;border-radius:0;padding:12px}}
 """
 OVERVIEW_LOCAL_CSS += HISTORY_CSS
-# The Residents card's rules (#1168) join these below, where the card is drawn.
-HISTORY_NAV = f'<nav class="history-nav" aria-label="Run history"><a class="btn" href="#">Older</a><a class="btn" href="#">Newer</a><a class="btn" href="#">Return to now</a><span>{ISO_DATE} · UTC</span></nav>'
 
 PROJECTS = [("All", "31"), ("web", "13"), ("api", "4"), ("billing", "12"), ("ops", "2")]
 def projseg(counts=PROJECTS):
     return ('<div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project</span>'
             + "".join(f'<button type="button" aria-pressed="{"true" if p == "All" else "false"}">{p if p == "All" else tag(p)}<b>{n}</b></button>' for p, n in counts)
             + "</div>")
-FILTERS = projseg() + f'<button class="fpill" type="button">Window: <b>24 hours</b>{ic("chev", "ic ic--sm")}</button><button class="fpill" type="button">Machine: <b>All</b>{ic("chev", "ic ic--sm")}</button>'
 
 # ---------------- timeline ----------------
 W0, W1 = m("13:15"), m("16:45")
@@ -156,17 +150,6 @@ ROWS_PROBLEM = [
     ("", "", [hold("gh-4a7e", "cancelled 10:59, still holds a build3 slot"), waiting(3, "slot", "gh-c9e1", "needs this slot", arrow=True)]),
     ("ops", "…/site, …/pm", [run(m("15:33"), "local-9e20", "mini2")]),
 ]
-ROWS_CLEAR = [
-    ("web", "acme/web", [done(m("13:38"), m("13:55"), "gh-8251-r1", ""), done(m("14:21"), m("14:34"), "gh-a3ac", ""), done(m("14:50"), m("15:12"), "gh-9575", "")]),
-    ("", "", [done(m("13:46"), m("14:06"), "gh-e12d", ""), done(m("14:22"), m("14:39"), "gh-4add", ""), run(m("14:58"), "gh-c41f", "mini1")]),
-    ("", "", [done(m("13:57"), m("14:09"), "gh-bd09", ""), done(m("15:12"), m("15:25"), "gh-a91e", ""), run(m("15:27"), "gh-b3d7", "mini1")]),
-    # No api run completed inside this window (13:15 to 16:45): gh-03a9 ended at 12:43, and the day's other api runs in
-    # it park, fail or are refused, which an all-clear day has none of. So the row draws only its job in line (#1139).
-    ("api", "acme/api", [waiting(5, "rerun", "gh-71b2", "retry in 4m", gap=True)]),
-    ("billing", "acme/billing, billing-ui", [done(m("13:36"), m("13:49"), "gl-9a2c", ""), done(m("14:22"), m("14:48"), "gh-ebd7", "")]),
-    ("", "", [run(m("14:19"), "gh-e802", "build3")]),
-    ("ops", "…/site, …/pm", [run(m("15:33"), "local-9e20", "mini2")]),
-]
 
 def timeline(rows):
     out = []
@@ -190,8 +173,6 @@ KEY = f"""<p class="keyrow">
   <span><i class="lg lg--ok"></i>Completed</span><span><i class="lg lg--run"></i>Running</span><span><i class="lg lg--parked"></i>Awaiting input</span>
   <span><i class="lg lg--failed"></i>Failed</span><span><i class="lg lg--ref"></i>Refused</span><span><i class="lg lg--hold"></i>Slot held</span>
   <span><i class="lg lg--wait"></i>In line</span><span>{ic('chain', 'ic ic--sm')}waits for a run</span></p>"""
-
-ZOOM = '<div class="seg" role="group" aria-label="Rows"><button aria-pressed="true">Project</button><button aria-pressed="false">Host</button></div><div class="seg" role="group" aria-label="Zoom"><button aria-pressed="false">1h</button><button aria-pressed="true">3h</button><button aria-pressed="false">24h</button></div>'
 
 def tl_card(rows):
     topline = '<div class="rt-topline">' + projseg().replace('class="projseg"', 'class="projseg rt-projects"') + '<div class="rt-views"><div class="seg" role="group" aria-label="Rows"><button aria-pressed="true">Project</button><button aria-pressed="false">Host</button></div><div class="seg" role="group" aria-label="Zoom"><button aria-pressed="false">1h</button><button aria-pressed="false">3h</button><button aria-pressed="false">24h</button></div></div></div>'
@@ -227,50 +208,6 @@ RESIDENTS_CSS = """
 @media (max-width: 760px) { .ov-rs { grid-template-columns: minmax(0, 1fr); } }
 """
 
-# The living page every residents card draws (`design/examples/resident-page.triage.json`): its summary and tone.
-PAGE = json.loads((Path(__file__).resolve().parent.parent / "examples" / "resident-page.triage.json").read_text())
-PAGE_GLYPH = {"ok": "done", "attention": "attention", "failed": "failed", "idle": "info"}
-ASKS = sum(1 for b in PAGE["blocks"] if b["type"] == "question")
-
-# Each line a chip says, in the Residents tab card's words (`stateSentence`): (tone, glyph, sentence).
-CRASH_LINE = ("failed", "failed", f"Stopped at {utc(TODAY, LABELER['stopped_at'])} after {LABELER['restart'][0] + 1} failures in "
-              f"{LABELER['restart'][1]} minutes. Resume starts it from its entry.")
-TRIAGE_LINE = ("running", "running", f"Running for {TRIAGE['uptime']} on {TRIAGE['host']}, beat {TRIAGE['beat']} ago.")
-TRIAGE_PAGE_LINE = (PAGE["tone"], PAGE_GLYPH[PAGE["tone"]], E(PAGE["summary"]))
-LABELER_RUNNING_LINE = ("running", "running", f"Running for 3h 0m on {LABELER['host']}, beat 31s ago.")
-UNKNOWN_LINE = ("attention", "attention", "Not known: Valkey did not answer the read of its status.")
-UNKNOWN_NOTE = "Valkey did not answer every read of the residents, so a resident marked Not known is one whose state is not known."
-
-
-def rchip(name, state, line, asks=0):
-    """One resident's chip (`overviewResidents`): a link to its page with its state as a dot and a word, how many
-    questions it asks, one line, and its host."""
-    tone, _, word = STATE[state] if state in STATE else ("attention", "attention", "Not known")
-    ltone, glyph, text = line
-    host = (TRIAGE if name == "triage" else LABELER)["host"]
-    q = f'<span class="ov-r__q">{asks} {"question" if asks == 1 else "questions"}</span>' if asks else ""
-    return (f'<li class="ov-r"><a class="ov-r__a" href="#"><span class="ov-r__top"><span class="dot tone-{tone}"></span><b class="code">{name}</b>'
-            f'<span class="ov-r__st">{word}</span>{q}</span><span class="ov-r__line"><span class="lp-line tone-{ltone}">{ic(glyph, "ic ic--sm")}<span>{text}</span></span></span>'
-            f'<span class="ov-r__host">{host}</span></a></li>')
-
-
-def residents_card(chips, id_="p-ov-residents", notes=()):
-    """The card (`ui.card` in its panel): its head with the count and the hosts (and that those waiting on a person come
-    first, where a chip asks), the chips, and the lines under them."""
-    waits = ", waiting on a person first" if any('class="ov-r__q"' in c for c in chips) else ""
-    head = (f'<div class="card__head"><h2>Residents</h2><span class="card__sub">2 on mini2{waits}</span>'
-            '<span class="end"><a class="link" href="#">Open Residents</a></span></div>')
-    foot = "".join(f'<p class="card__sub">{t}</p>' for t in notes)
-    return f'<section id="{id_}" data-panel><div class="card">{head}<ul class="ov-rs">{"".join(chips)}</ul>{foot}</div></section>'
-
-
-def residents_row(clear=False):
-    """The card on Overview, in the stack under the four numbers. With problems: labeler's crash loop comes before
-    triage, which runs. All clear: both run, by name."""
-    chips = ([rchip("labeler", "running", LABELER_RUNNING_LINE), rchip("triage", "running", TRIAGE_LINE)] if clear
-             else [rchip("labeler", "crash-loop", CRASH_LINE), rchip("triage", "running", TRIAGE_LINE)])
-    return f'<div class="stack">{residents_card(chips)}</div>'
-
 # ---------------- KPI cards ----------------
 REFUSED_ROW = f"""<li class="rowpill tone-refused">{ic('refused', 'ic ic--sm')}{tag('billing')}<span class="code">gh-e9a0</span><a class="rowpill__act" href="#">Open</a></li>"""
 RESIDENT_ROW = f"""<li class="rowpill tone-failed">{ic('box', 'ic ic--sm')}<b>labeler</b><span>resident in a crash loop</span><a class="rowpill__act" href="#">Resume</a></li>"""
@@ -300,16 +237,6 @@ def inline_card(clear=False):
     body = (f'<p class="kpi"><b>{n}</b><span>{"job" if n == 1 else "jobs"} waiting to start</span></p><ul class="rows">'
             + "".join(f'<li class="rowpill">{ic(i, "ic ic--sm")}<span>{t}</span><span class="end"><b>{c}</b></span></li>' for i, t, c in rs) + "</ul>")
     return card("In line", body, end=f'<span class="card__sub">{"longest 4m" if clear else "longest 2h 14m"}</span>', id_="p-waiting")
-
-def running_card(clear=False):
-    hold_note = '<span class="end faint">2 free</span>' if clear else '<span class="end tinted tone-attention"><b class="tinted">1 held</b></span>'
-    body = f"""<p class="kpi"><b>4</b><span>in {"4" if clear else "5"} of 9 slots</span></p>
-  <ul class="rows">
-    <li class="rowpill"><b>build3</b><span class="sls">{slots('rff' if clear else 'rhf')}</span>{hold_note}</li>
-    <li class="rowpill"><b>mini1</b><span class="sls">{slots('rrff')}</span><span class="end faint">2 free</span></li>
-    <li class="rowpill"><b>mini2</b><span class="sls">{slots('rf')}</span><span class="end faint">1 free</span></li>
-  </ul>"""
-    return card("Running", body, end=chip("live", "running", "running"), id_="p-active")
 
 def spend_card(clear=False):
     body = f'<p class="kpi"><b>$15.04</b><span>of $25.00</span></p>{spend_dots()}<p class="axis"><span>00:00</span><span>08:00</span><span>15:00</span></p>'
@@ -351,18 +278,6 @@ def waitlists(clear=False):
 
 CAPS = [("Jobs", "today", 25/40), ("Jobs", "week", 99/200), ("Jobs", "month", 166/600), ("Tokens", "today", 3081250/8e6),
         ("Deploy $", "today", 15.04/25), ("Deploy $", "week", 33.07/120), ("web $", "week", 11.78/45), ("sonnet $", "week", 32.46/80)]
-def caps_card():
-    body = (f'<div class="capbars">{"".join(capsule(*c) for c in CAPS)}</div>'
-            '<p class="keyrow"><span><i class="k tone-ok"></i>Open</span><span><i class="k tone-attention"></i>Soft hold: new jobs wait</span>'
-            '<span>Soft hold line (80%)</span><span>web $ is project:web; sonnet $ is claude-sonnet-5-5</span></p>')
-    return card("Caps", body, end=btn("Spend"), sub="percent used", id_="p-caps")
-
-def hosts_card(clear=False):
-    b3 = (hostrow("build3", "ok", "podman", "12s", "", "rff", f'<span class="tinted tone-ok">{ic("done", "ic ic--sm")}Doctor: 40 passing</span><span><span class="code">@build3</span> 0 waiting, 1 running</span>')
-          if clear else hostrow("build3", "attention", "podman", "2m", "attention", "rhf", f'<span class="tinted tone-failed">{ic("failed", "ic ic--sm")}Doctor: Docker daemon unreachable, 3 days old</span><span><span class="code">@build3</span> 0 waiting, 1 running</span>'))
-    rows = b3 + hostrow("mini1", "ok", "local", "22s", "", "rrff", f'<span class="tinted tone-attention">{ic("attention", "ic ic--sm")}1 doctor warning</span><span><span class="code">@mini1</span> 0 waiting, 2 running</span>') \
-              + hostrow("mini2", "ok", "local, openshell", "22s", "", "rf", '<span class="faint">No doctor result yet</span><span><span class="code">@mini2</span> 0 waiting, 1 running</span>')
-    return card("Machines", f'<ul class="hosts">{rows}</ul>', end=btn("Pause everything", "danger", "pause"), sub="3 beating", id_="p-hosts")
 
 OVERVIEW_LOCAL_CSS += RESIDENTS_CSS
 

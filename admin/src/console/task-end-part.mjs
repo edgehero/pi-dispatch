@@ -10,7 +10,7 @@
  * The suggestion is a rule's and not a model's: a smaller change where the last round found the same again, one last round else. A viewer
  * reads the rounds and how many things are left, and that a person decides.
  */
-import { TASK_END_ROUNDS, taskEndsOffered } from "@edgehero/pi-dispatch/follow-up";
+import { taskEndsOffered } from "@edgehero/pi-dispatch/follow-up";
 import { FINISH_LINES_MAX, FINISH_LINE_CHARS } from "@edgehero/pi-dispatch/finish-line";
 import { followUpProblemText, followUpSpentText } from "../follow-up-words.mjs";
 import { html, linesOf } from "./html.mjs";
@@ -129,4 +129,3 @@ ${keys.length === 0 && !typed ? null : html`<div class="wq-pair"><div class="wq-
 
 /** What a person chose, as the pages and the audit name it: the choice's own label. */
 export const endChoiceText = (choice) => ({ last: END_WORDS.last, smaller: END_WORDS.smaller, own: "A finish line of your own", merge: END_WORDS.merge, close: END_WORDS.close })[choice] ?? null;
-export const isEndRound = (choice) => TASK_END_ROUNDS.includes(choice);

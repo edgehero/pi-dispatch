@@ -78,7 +78,7 @@ import { decisionsCount, decisionsSentence } from "./goal-decisions.mjs";
 import { waitsForTest } from "@edgehero/pi-dispatch/work-lanes";
 import { rejectionStays } from "../review-part.mjs";
 import { comesFirst, waitsPaused } from "../pause-part.mjs";
-import { NEED_CHECK_UNREAD, NEED_GROUPS, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, askerWord, endWords, endsOf, heldImagesText, heldUnnamedOf, markOfItem, needGroupOf, needTab, needsYouOrder, requestDetailsOf, requestKindOf, requestPriority } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_GROUPS, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, askerWord, endWords, endsOf, heldWords, heldUnnamedOf, markOfItem, needGroupOf, needTab, needsYouOrder, requestDetailsOf, requestKindOf, requestPriority } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -102,7 +102,7 @@ export const COUNT_WINDOWS_UTC_TEXT = "Days, weeks (Monday to Sunday) and months
 export const OVERVIEW_UNREAD_HEADLINE = "Valkey could not be read; the next refresh tries again.";
 /**
  * What a panel says when the snapshot could not be read at all (the panels' shared sentence, `common.mjs`'s
- * `SNAPSHOT_MISSING`), for a Valkey that did not answer; `snapshotMissingText` says it in the words of each cause.
+ * `snapshotMissingText`), for a Valkey that did not answer, which says it in the words of each cause.
  */
 export const OVERVIEW_UNREAD_TEXT = "The deployment's Valkey could not be read, so this panel has nothing to show. The next refresh tries again.";
 
@@ -934,7 +934,7 @@ export function needsItemsOf(need, view, projects) {
     const at = waitingSinceOf(p);
     const again = askedAgainAt(p);
     // Who asked, as pi-dispatch knows it: the run that asked, or the always-on automation's own page.
-    const checked = operator ? [["Asked", resident ? html`${at === null ? "" : html`${clockHtml(at, view.now)} `}on its page` : html`${at === null ? null : html`${clockHtml(at, view.now)}${again === null ? "" : html`, again ${clockHtml(again, view.now)}`} `}by <span class="code">${p.jobId}</span>`], ...(heldImagesText(request) === null ? [] : [["Held back", heldImagesText(request)]])] : null;
+    const checked = operator ? [["Asked", resident ? html`${at === null ? "" : html`${clockHtml(at, view.now)} `}on its page` : html`${at === null ? null : html`${clockHtml(at, view.now)}${again === null ? "" : html`, again ${clockHtml(again, view.now)}`} `}by <span class="code">${p.jobId}</span>`], ...(heldWords(request) === null ? [] : [["Held back", heldWords(request)]])] : null;
     // Its controls: one row of answers where the load's check says this console can take the answer (the open task's
     // own preview and Confirm), else Answer where it is answered; nothing on a console that takes no change.
     // Issue #1571: one whose answer an approval on its task goes before is no answer to give here yet: it says what comes first.
@@ -1225,18 +1225,6 @@ export function needsNotes(s, view, need, items, shownCount, { whole = false, on
 
 // ---- In line ---------------------------------------------------------------------------------------------------------------
 
-
-/**
- * How many jobs are in line, `{ n, label, cut }` for the big number and its label: a count where the read was whole; a
- * floor in the label where it was cut and found jobs ("5 or more jobs waiting to start"); and where it was cut before
- * it found any, a dash with "not known", as Needs you writes a number nothing was read for (`cut`), since "0 or more"
- * says nothing and "nothing is waiting" would be false. The setup's preview says the same.
- */
-export function inLineOf(w) {
-  const n = w.rows.length;
-  if (waitingFloor(w) !== null) return n > 0 ? { n: count(n), label: "or more jobs waiting to start", cut: false } : { n: "-", label: "jobs waiting: not known", cut: true };
-  return { n: count(n), label: n === 0 ? WAITING_EMPTY.title : n === 1 ? "job waiting to start" : "jobs waiting to start", cut: false };
-}
 
 // ---- Running ---------------------------------------------------------------------------------------------------------------
 

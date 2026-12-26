@@ -223,7 +223,6 @@ const FLAG_WORDS = Object.freeze({
   "charset-invalid": "no skill can have this name, so no commit can make it work",
   "no-skill": "its skill is in no place it can be",
 });
-const DOT_FLAGS = Object.freeze(["pr-spend-loop-risk", "unread", "injected-ai-trigger"]);
 
 /** The model's facts the drawing needs, indexed once. */
 function factsOf(norm) {

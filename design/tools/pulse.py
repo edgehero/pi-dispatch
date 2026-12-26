@@ -33,13 +33,12 @@ def card_marker(group, height, width, subtitle):
     return f'<!-- @dsCard group="{group}" height={height} width={width} subtitle="{E(subtitle)}" -->'
 
 # ---------------- a page's title ----------------
-def titlebar(title, sub="", end="", back="", beside=""):
+def titlebar(title, sub="", back="", beside=""):
     """`beside` sits on the title's own line, after it (the run page's short link): the title stays the heading alone."""
     b = f'<a class="back" href="#">{ic("chev-l", "ic ic--sm")}{E(back)}</a>' if back else ""
     head = f'<div class="titlebar__head"><h1>{title}</h1>{beside}</div>' if beside else f'<h1>{title}</h1>'
     return f"""<div class="titlebar">
   <div class="titlebar__lead">{b}{head}{f'<p class="titlebar__sub">{sub}</p>' if sub else ''}</div>
-  {f'<div class="titlebar__end">{end}</div>' if end else ''}
 </div>"""
 
 # ---------------- small parts ----------------

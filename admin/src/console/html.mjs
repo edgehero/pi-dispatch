@@ -190,18 +190,3 @@ export function trustedRenderer(input) {
   if (refused !== null) throw new Error(`a panel emitted markup the console refuses (${JSON.stringify(refused.slice(0, 60))})`);
   return new SafeHtml(str);
 }
-
-/** The signed-in placeholder (#641 replaces the body with screens). `name` and `role` are escaped like any value. */
-export function signedInPage({ name, role, readOnly }) {
-  return page({
-    title: "pi-dispatch console",
-    name: "home",
-    body: html`<main>
-<h1>pi-dispatch console</h1>
-<p>Signed in as <strong>${name}</strong> (${role}).</p>
-${readOnly ? html`<p>This console is read-only.</p>` : null}
-<button id="logout" type="button">Sign out</button>
-<p id="notice" role="status"></p>
-</main>`,
-  });
-}

@@ -10,7 +10,7 @@ import * as ui from "../kit.mjs";
 import {
   HOSTS_UNREAD_TEXT, REGISTRY_PART_TEXT, canAct, deploymentUnread, hostAskBlocked, hostDescriptionOf, hostHistoryUnread, hostPartCase, hostsUnread, plural, timeHtml, unreadHostText, upgradeOfferOf, waitingFloor, waitingOf,
 } from "./common.mjs";
-import { act, doctorOf, fleetUnreadText, list, note, operatorOf, venueHref } from "./fleet-parts.mjs";
+import { act, doctorOf, fleetUnreadText, list, note, operatorOf } from "./fleet-parts.mjs";
 
 /**
  * What stands where a machine's row does not hold a value. An agent's copy of a row leaves out what is an operator's or a viewer's to
@@ -69,8 +69,6 @@ export function pullImage(view) {
 /** The commands of a card's buttons, for a person on the machine: an operator's alone. */
 export const byHand = (view, commands) => (operatorOf(view) && commands.length > 0 ? ui.fallback(commands, { host: `On ${nameOf(view)}, in its deployment folder.` }) : null);
 
-/** Its venues as links, the default one first. */
-export const venueLinks = (h) => { const names = list(h?.backends?.blessed); return names.length === 0 ? null : html`${names.map((name, i) => html`${i > 0 ? ", " : null}<a class="link" href="${venueHref(name)}">${name}</a>`)}`; };
 /** Under the name in the page's head: what a person wrote about it, where its jobs run, and its release. */
 export function machineSub(view) {
   const h = machineOf(view);

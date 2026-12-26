@@ -21,7 +21,6 @@ from pulse import *
 from gen_config2 import code
 from gen_roadmaps import sm
 
-ISSUE = "#1352"
 GROUP = "Work first"
 HEALTH = ("attention", "3 problems")  # build3's proxy (billing#260 could not start), ops-desk's crash loop, claude-team's sign-in
 NEEDS = 10  # everything that waits for a person: the 5 tasks of the lane and the 5 of HOME_MORE; the badge on every card
@@ -192,13 +191,6 @@ POOLS = {
     "strong": [("claude-sonnet-5-5", "claude", 3), ("gpt-6.2-sol", "chatgpt", 2), ("gemini-4-neon", "ultra", 1), ("qwen3-coder", "or", 1)],
     "light": [("claude-haiku-5-5", "claude", 2), ("gpt-6-luna", "chatgpt", 1), ("gemini-3.5-flash-lite", "ultra", 1), ("deepseek-v3.2", "or", 2)],
 }
-POOL_CAPS = {"strong": ("$2.00", "$20.00"), "light": ("$1.00", "$10.00")}  # maxCostUsd for OpenRouter draws, maxSubscriptionUsd at list price
-
-
-def pool_bounds(pool="strong"):
-    """What bounds a run that has not drawn its model yet: one line, both kinds."""
-    cap, allow = POOL_CAPS[pool]
-    return f"its model is drawn from its pool when it starts: on OpenRouter up to {cap}; on a plan, no dollars, up to {allow} at list price"
 
 
 def pool_shares(pool="strong"):
@@ -925,13 +917,6 @@ def coming_up(id_="p-wh-next"):
   <h3 class="wf-h3">Now on each roadmap</h3><ul class="wf-next">{nl}</ul>
   <p class="wf-goal">{sm("flag")}<span><b>api&#39;s plan, by 15 Jan:</b> {PLAN_WORDS} 0 of 4 done, 25 days of slack. First: api#176, not started.</span></p>""",
                  sub="from your roadmaps", id_=id_, end=f'<a class="link" href="#">Timeline</a>')
-
-
-def system_card(id_="p-wh-system"):
-    return wcard("System", f"""<p class="wf-sys tone-attention"><span class="dot"></span><span><b>3 problems.</b> build3&#39;s network proxy is down, so billing#260 could not start; ops-desk is in a crash loop; claude-team needs signing in again.</span></p>
-  {meterrow("Paid today", "of $25.00, on OpenRouter", 0.6, "$15.04", "$25.00")}
-  <p class="wf-sys__l">Plans: Claude Max needs signing in again · ChatGPT Pro no limit met · Google AI Ultra 44% of its month</p>
-  <p class="wf-sys__l">3 machines · 5 of 9 slots busy · 3 tasks in line, the longest 1h</p>""", id_=id_, end=btn("Open System", "ghost", "chev-r"))
 
 
 # ---------------------------------------------------------------- WorkHome

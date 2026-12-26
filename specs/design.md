@@ -18248,7 +18248,7 @@ several machines that kept a browser from finishing the job on any other.
   - **Code evidence**: worker/src/backend-openshell.mjs -> stageRun (`at.facts`), collectRun (`withFacts`);
     worker/src/index.mjs -> carryLiveSkip (`openshellRan`); worker/src/run-history.mjs -> recordedOpenshell,
     OPENSHELL_RULE_HOSTS_MAX, buildRecord; admin/src/read-model.mjs -> recordOpenshell, openshellCountsText,
-    openshellHostsText, modelRunRecord; admin/src/console/panels/run-ended.mjs -> openshellRows; admin/src/dashboard.ts ->
+    openshellHostsText, modelRunRecord; admin/src/console/panels/run-ended.mjs -> sandboxPairs; admin/src/dashboard.ts ->
     renderRunDetail; worker/test/run-record-openshell.test.mjs, backend-openshell.test.mjs,
     backend-openshell-bind.test.mjs; admin/test/secret-profiles-view.test.mjs; .github/scripts/openshell-conformance.mjs,
     openshell-bind-conformance.mjs.
@@ -20411,7 +20411,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   secretProfilesView, resolverRootsStatus, realPathOrNull, SECRET_RESOLVE_REASONS, PROFILE_SOURCE_TEXT,
   PROFILE_ROOTS_TEXT, secretProfileFacts, renderSecretProfilesView, recordOpenshell, recordSecretsProfile, hostRowOf,
   modelRunRecord; admin/src/write-plans.mjs -> resolverRootsJudgement; admin/src/console/panels/config.mjs ->
-  profileUse; admin/src/console/panels/run-ended.mjs -> openshellRows; admin/src/dashboard.ts -> profilesSection,
+  profileUse; admin/src/console/panels/run-ended.mjs -> sandboxPairs; admin/src/dashboard.ts -> profilesSection,
   renderRunDetail; admin/src/secrets-command.ts;
   admin/test/secret-profiles-view.test.mjs.
 - **Remembered devices (ADDED 2026-11-08, #849).** Two credentials, because the alternative fails: a durable `pdc_session` would be wiped by a second deployment on loopback (cookies ignore ports, and its 303 clears any well-formed unknown cookie) and by
@@ -22181,8 +22181,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     would say no job waits for it, which a cut read cannot know) and the longest wait ("longest 40m or more", since the
     job that has waited longest may be one the read did not reach), and under every cut read it says
     `WAITING_CUT_TEXT`, the one constant the timeline's note draws too (`UNREAD.waitingCut`), so the two cannot say the
-    cut in different words. A cut read that found no job is a dash with "jobs waiting: not known" (`inLineOf`, which the
-    first run's preview reads too, and which then says `WAITING_CUT_TEXT`), never "nothing is waiting", which would be
+    cut in different words. A cut read that found no job is a dash with "jobs waiting: not known", never "nothing is waiting", which would be
     false, nor "0 or more", which says nothing. Waitlists draws no calm line over it. REJECTED: a whole count beside a
     floor (a reason's 0, the longest wait as read) on a card whose read was cut.
   - **The soft hold refuses rather than holds** (`budget.mjs`): its band applies to the count windows only, and no
@@ -22341,7 +22340,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `layoutHtml`, `PAGE_HEADLINES`, `headlineOf`, `panelIds`, `pagePanels`, `PAGE_PARAMS.overview` and
     `parsePageQuery`'s overview case, `pageQueryString`, `dataQueryOf`, `viewOf`'s `pages`, `loadPageData`'s
     `deployment`, `PAGE_READS`' `waiting`, `LEGACY_PAGES`), panels/overview.mjs (every renderer and sentence it exports,
-    `UNREAD`, `needsOf`, `NEEDS_READS`, `inLineOf`, `floorEnd`, `slotsOf` and its `lastSeen`, `runningLabel`,
+    `UNREAD`, `needsOf`, `NEEDS_READS`, `floorEnd`, `slotsOf` and its `lastSeen`, `runningLabel`,
     `overviewCaps`' settings read, `workersText`, `pausedText`, `scheduledLine`, `jobIdHtml`, `strayQueue`, `queueRow`),
     panels.mjs (the re-exports), panels/common.mjs (`workersOnline`'s header, `beatFresh`, `shownPath`),
     panels/fleet.mjs (`fleetSchedulers`' id and stall cell, `fleetHosts`' beat age), actions.mjs (`resumeBack`, the
@@ -27363,18 +27362,17 @@ read the row as invalid).
   load (the dock would open and close as each page loads). The dock is the shell's aside, beside `<main>` in the page's
   grid, never a panel, so no page's panels or reads change.
 - **Two columns beside the open dock** (ADDED 2026-12-16, #1495). A page in plain two columns (`.cols`, its side column
-  `--side-w`, 470 px; `.cols--wide-side`, 560 px) stands in one column while the dock is open, up to 1,699 and 1,789 px
-  as served (`chat-css.mjs` `COLS_DOCK_MAX`, `WIDE_COLS_DOCK_MAX`, in the old frame's terms as `DOCK_NARROW_MAX` is), as a
+  `--side-w`, 470 px) stands in one column while the dock is open, up to 1,699 px as served (`chat-css.mjs`
+  `COLS_DOCK_MAX`, in the old frame's terms as `DOCK_NARROW_MAX` is), as a
   project's cards do (#1242). Beside the dock the page keeps the window less 724 px, so the main column kept the window
   less 1,210: 230 px at 1,440, where a resident's page drew its questions a few words to a line and some 30,000 px tall.
-  From 1,700 px it keeps 490, the width a resident page's tables were measured for (`residents-css.mjs`). The six layouts
-  that set columns of their own at these widths (`OWN_COLUMNS`: models, updates, connections, triggers, a project's and
-  zero-touch's) are left as they are, by name, and a test ties each to its own column rule; setup's and config's classes
+  From 1,700 px it keeps 490, the width a resident page's tables were measured for (`residents-css.mjs`). A layout
+  that sets columns of its own at these widths (`OWN_COLUMNS`: a project's, the one left since #1366) is left as it is, by
+  name, and a test ties it to its own column rule; setup's and config's classes
   set none there, so those pages stack. Rejected: a pattern on the class (`-layout`), which left setup, config and the
   trigger pages squeezed; a side column that shrinks, which squeezes the cards drawn for 470 px instead; and a rule for
   the resident's page alone. RESIDUAL: without the dock a plain `.cols` stands in two columns from 989 px as served, its
-  main column under 490 px up to 1,279 px (262 at 1,024), and `.cols--wide-side` up to 1,369 px (137 at 989), since
-  bundle.css's breakpoint is the old frame's; moving it is the design folder's.
+  main column under 490 px up to 1,279 px (262 at 1,024), since bundle.css's breakpoint is the old frame's; moving it is the design folder's.
 - **The rail's count** (ADDED 2026-12-05, #1221). The rail counts the person's cards still waiting across their
   conversations: proposals the console's own tools answered with that no keyed note settles (`waitingKeys`, the reading
   a card's button is drawn by, so the count and the cards agree). The console keeps the count, one field per
@@ -29593,3 +29591,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-26 (#1314, trying a drafted fix) | **`DES-FIX-DRAFT` AMENDED**: a sentence is tried by the canary, its question is compared by the group's own classifier, and a verdict is arithmetic. |
 | 2026-12-26 (#1365, Setup and the first run in the one layout) | **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED**, NEW bullet "Two pages, one judgement". **`DES-OPERATOR-CONSOLE` UNCHANGED, checked**: the bullets of #737 that name the SetupScreen card and `p-setup` record what was built then; the six old Setup cards and the generators that drew only them are deleted. |
 | 2026-12-26 (#1356, a pin whose file is gone) | **`DES-OPERATOR-CONSOLE` AMENDED**, pins: the look at each pinned file beside the page. |
+| 2026-12-26 (#1366, the old layout's last code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the panels, helpers and style rules only the old layout drew are deleted, and every recorded page is checked to stand in the one shell with none of them. **`DES-FLEET-CHAT` AMENDED**, "Two columns beside the open dock": one width and one named layout, since the wide side column and the other layouts are gone. |

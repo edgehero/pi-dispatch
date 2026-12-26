@@ -7,7 +7,7 @@
  * this module are shared between the screens' modules only; `../panels.mjs` does not re-export them.
  */
 import { NO_CHANGE_WORD } from "../outcome-words.mjs";
-import { CHAT_REFUSALS, QUEUED_STATES, parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
+import { CHAT_REFUSALS, parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { DEFER_BUCKETS, DEFER_BUCKET_WORDS } from "@edgehero/pi-dispatch/defer-reasons";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { hostKey } from "@edgehero/pi-dispatch/host-registry";
@@ -1442,13 +1442,6 @@ export function upgradeAskedLine(view, host, row, cls = "fl-doc__p") {
 /** The names of the `.env` keys a host's worker reads differently from its file now (`restartNeeded`), or []. */
 export const restartNeededOf = (row) => (Array.isArray(row?.restartNeeded) ? row.restartNeeded.filter((k) => typeof k === "string" && /^[A-Z_][A-Z0-9_]{0,127}$/.test(k)) : []);
 
-/** Fleet's mark on a host row whose worker runs older settings, linking to its page's Restart. */
-export function restartNeededMark(row) {
-  const names = restartNeededOf(row);
-  if (names.length === 0) return null;
-  return html`<span class="tinted tone-attention">${ui.icon("attention", { size: "sm" })}Runs with older settings: ${names.join(", ")}. <a class="link" href="${hrefOf("host", { name: row.name })}#p-who-now">Restart</a></span>`;
-}
-
 // Issue #1293: "Run doctor from Set up" (issue #849), the link to /setup's doctor on this console's own host, gave way to a
 // Run doctor button on every host (`hostOperation`): the host request takes it on that host's worker, or on this
 // console's own host whose worker cannot answer, the setup child does it.
@@ -1494,10 +1487,7 @@ function facts(pairs) {
 /** What a person wrote about a machine (issue #1321), or null. A person's text, so an agent's page never draws it, whatever it was handed. */
 export const hostDescriptionOf = (view, name) => { const all = view?.role === "agent" ? null : view?.data?.snapshot?.hostDescriptions; return all && Object.hasOwn(all, name) && typeof all[name] === "string" ? all[name] : null; };
 
-/** The sentence a panel shows when the snapshot could not be read at all, for a Valkey that did not answer. */
-export const SNAPSHOT_MISSING = "The deployment's Valkey could not be read, so this panel has nothing to show. The next refresh tries again.";
-
-/** The same in the words of the cause (`unreadText`, issue #1073): `SNAPSHOT_MISSING` for a Valkey that did not answer. */
+/** The sentence a panel shows when the snapshot could not be read at all, in the words of the cause (`unreadText`, issue #1073). */
 export const snapshotMissingText = (view) => unreadText(view, { lead: "The deployment's Valkey could not be read", then: "so this panel has nothing to show", retry: NEXT_REFRESH_TEXT });
 
 /** Wrap a snapshot panel: the fixed sentence when there is no snapshot, else the renderer. */

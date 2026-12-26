@@ -1081,7 +1081,8 @@ grant a check found not holding with what it reaches meanwhile, an egress proxy 
 (two of its worker's checks; its page says it from the first), a worker name two workers carry with "give each machine
 its own `PI_WORKER_NAME`", questions it asks on its page, a spent hold of one that runs, and then one a person paused, in
 that order, with **Resume** for the first a person resumes and **Open** for the first answered on its page. Resume's
-preview opens under both. What each state means is said under [Running, restarting and
+preview opens under both. Where Valkey did not answer for a state or for the questions, it says so, and its count is "at
+least", never "nothing". What they reserve is "not known" where no machine's worker says it. What each state means is said under [Running, restarting and
 stopping](#running-restarting-and-stopping); a refusal names what to fix, as [Before a start](#before-a-start) does, and
 **New always-on automation** stands in the tab's head ([Adding one in the console](#adding-one-in-the-console)).
 

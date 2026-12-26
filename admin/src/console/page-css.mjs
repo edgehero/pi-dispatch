@@ -382,8 +382,8 @@ export { SHELL_LAYOUT };
 const PHONE = `(max-width: ${SHELL_LAYOUT.phoneMax}px)`;
 const VISUALLY_HIDDEN = "position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
 
-/** A selector of bundle.css's phone blocks that is the frame's (the old bar's or the one shell's own), not a page's part. */
-const FRAME_SELECTOR_RE = /^\.(?:page|top|brandpill|pillnav|who|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar|wf-tab-new)(?:__\w+)?(?:--\w+)?(?![\w-])/;
+/** A selector of bundle.css's phone blocks that is the frame's (a page's outside the shell, or the shell's own), not a page's part. */
+const FRAME_SELECTOR_RE = /^\.(?:page|top|brandpill|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar|wf-tab-new)(?:__\w+)?(?:--\w+)?(?![\w-])/;
 
 /** The kit's sizes, which combine with an act; every other `kit.mjs` `BTN_KINDS` entry is an act. */
 const BTN_SIZES = Object.freeze(["sm", "lg", "round"]);

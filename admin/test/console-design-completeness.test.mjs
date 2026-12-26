@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PAGES, panelIds } from "../src/console/pages.mjs";
+import { SHELL_PANEL_IDS } from "../src/console/shell.mjs";
 import { cardPreviewPanels, cardReadmePanels } from "./helpers/card-structure.mjs";
 
 // Every published-source card is either a checked element ledger or has an explicit disposition. This is a scope
@@ -35,6 +36,8 @@ function assertDispositionOwner(card, disposition, preview) {
 const COMPONENTS = new URL("../../design/system/components/", import.meta.url);
 const dirs = (root) => readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 const LEDGERS = new URL("./fixtures/console-ledger/", import.meta.url);
+/** Every page and every panel of the console as it was last recorded. */
+const PAGE_GOLDENS = new URL("./fixtures/console/", import.meta.url);
 const CARDS = Object.freeze({
   WorkModels: { page: "models", path: "/spend/models" },
   WorkModelsEdit: { page: "models-edit", path: "/spend/models/edit" },
@@ -68,6 +71,27 @@ test("the design holds one layout: no card draws the old bar, and no old card is
     const preview = readFileSync(new URL(`${card}/preview.html`, COMPONENTS), "utf8");
     assert.doesNotMatch(preview, /class="(?:pillnav|topbar)"/, `${card}: draws the old pill bar; #1352 decided one layout`);
   }
+});
+
+/** The recorded pages that stand outside the one shell: nobody is signed in there, or there is no page to draw it around. */
+const OUTSIDE_SHELL = /^(?:panels\/)?(?:login|error)[\w-]*\.anonymous\.html$/;
+/** What the old layout drew, and no page may draw again: its bar, its end, its More menu and its title bar. */
+const OLD_LAYOUT = /class="(?:[^"]* )?(?:pillnav|pillnav__more|who|top--ro|titlebar|titlebar__\w+|topbar)(?: [^"]*)?"|<details class="more"/;
+
+test("every recorded page of the console stands in the one shell, draws nothing of the old layout, and holds only panels a page has today (#1366)", () => {
+  // Beside each page's own: the shell's, an error's, the signed-out pages', and a project's own views, numbered as it orders them.
+  const known = new Set([...Object.keys(PAGES).flatMap((name) => panelIds(name)), ...SHELL_PANEL_IDS, "p-error", "p-error-421", "p-signin", "p-link"]);
+  const recorded = readdirSync(PAGE_GOLDENS, { recursive: true }).map(String).filter((name) => name.endsWith(".html"));
+  assert.ok(recorded.length > 1000, `${recorded.length} recorded pages`);
+  const outside = [];
+  for (const name of recorded) {
+    const text = readFileSync(new URL(name, PAGE_GOLDENS), "utf8");
+    assert.doesNotMatch(text, OLD_LAYOUT, `${name}: draws the old layout`);
+    for (const [, id] of text.matchAll(/<section id="(p-[\w-]+)" data-panel/g)) assert.ok(known.has(id) || /^p-pv-[1-9]\d*$/.test(id), `${name}: ${id} is no panel of any page today`);
+    if (/<!doctype html>/i.test(text) && !text.includes('<div class="wf')) outside.push(name);
+  }
+  assert.deepEqual(outside.filter((name) => !OUTSIDE_SHELL.test(name)), [], "a page drawn outside the shell");
+  assert.ok(outside.length > 0, "the signed-out pages were seen, so the search for the shell finds what lacks it");
 });
 
 test("a future-card owner cannot drift to a prerequisite or disappear while the card inventory stays the same", () => {

@@ -140,9 +140,7 @@ export const table = (label, heads, rows, empty) =>
       </div>`
     : html`<p class="muted">${empty}</p>`;
 export const facts = (pairs) => ui.facts(pairs);
-/** Above a card drawn from the files alone (issue #844): what it shows, and why it offers no change. */
-export const FILES_ONLY_TEXT = "Valkey could not be read, so this shows what the file holds and offers no change. Reload to try again.";
-/** The same in the words of the cause (issue #1073): `FILES_ONLY_TEXT` for a Valkey that did not answer. */
+/** Above a card drawn from the files alone (issue #844): what it shows, and why it offers no change, in the words of the cause (issue #1073). */
 export const filesOnlyText = (view) => unreadText(view, { then: "so this shows what the file holds and offers no change", retry: RELOAD_TEXT });
 /**
  * The snapshot a file-backed card draws from where the snapshot itself failed (issue #844): the reader's `fileViews`
@@ -154,7 +152,7 @@ export const filesSnapshot = (view) =>
 /**
  * A card drawn from the snapshot. `files: true` marks one whose facts are all the deployment's files': with no
  * snapshot it is drawn from `filesSnapshot`, read-only (a change is previewed against the queue and the hosts, which
- * were not read), under `FILES_ONLY_TEXT`. Any other card says the read failed, never an empty list.
+ * were not read), under `filesOnlyText`. Any other card says the read failed, never an empty list.
  */
 export const fromSnapshot = (title, render, { files = false } = {}) => (view) => {
   const only = files ? filesSnapshot(view) : null;
@@ -167,8 +165,3 @@ export const fromSnapshot = (title, render, { files = false } = {}) => (view) =>
         : html`<p class="muted">${unreadText(view, { lead: "The deployment's Valkey could not be read", retry: RELOAD_TEXT })}</p>`,
   });
 };
-export const rowDelete = (action, index) =>
-  actForm(action, {
-    hidden: [["index", index, "int"]],
-    label: `Delete row ${index + 1}`,
-  });

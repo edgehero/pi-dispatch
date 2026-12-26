@@ -330,8 +330,8 @@ test("issue #1495: a read-only console keeps an automation's ask and none of its
   const data = await loadPageData("overview", QUERY, { fleet, now: () => NOW, deployment: { folder: "pi-dispatch" } }, { role: "operator", readOnly: true });
   const kept = data.questionChoices.words[id("1")].request;
   assert.deepEqual(Object.keys(kept).sort(), ["details", "priority", "summary"], "no effect and no suggestion in a read-only load");
-  const { pageRequestHtml } = await import("../src/console/needs-you.mjs");
-  const ro = text(String(pageRequestHtml(request, { full: false })));
+  const [row] = homeRows(await draw(data, "operator", { readOnly: true }));
+  const ro = text(row);
   for (const word of ["pi suggests", "What each choice does", "A fix job starts."]) assert.equal(ro.includes(word), false, word);
   assert.ok(ro.includes("In short") && ro.includes("Two reports."), "the ask's own parts stay");
 });

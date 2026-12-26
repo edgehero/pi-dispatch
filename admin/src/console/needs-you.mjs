@@ -318,6 +318,17 @@ export function heldHostsText(request) {
   return !Number.isSafeInteger(n) || n < 1 ? null : `${n === 1 ? "1 host" : `${n} hosts`} it asked to reach left out: a part of ${n === 1 ? "it" : "each"} may be a secret`;
 }
 
+/**
+ * What the worker replaced or left out of a request's words (`request.held`), in one line, or null where nothing was: secrets, links,
+ * blocked items, images and hosts. The one text of it, for a run's request and an always-on automation's.
+ */
+export function heldWords(request) {
+  const n = (key, one, many = `${one}s`) => { const v = request?.held?.[key]; return Number.isSafeInteger(v) && v > 0 ? `${v} ${v === 1 ? one : many}` : null; };
+  const [secrets, links, blocks] = [n("secrets", "secret"), n("links", "link"), n("blocks", "blocked item")];
+  const said = [secrets && `${secrets} replaced`, links && `${links} left out`, blocks && `${blocks} left out`, heldImagesText(request), heldHostsText(request)].filter(Boolean);
+  return said.length === 0 ? null : said.join("; ");
+}
+
 /** Issue #1405: how many images were held back that no detail lists, their names being what could not be said. */
 export const heldUnnamedOf = (request) => (Number.isSafeInteger(request?.held?.images?.secret) ? request.held.images.secret : 0);
 
@@ -513,34 +524,6 @@ export function wholeWithin(items) {
   const sized = (it) => (typeof it?.leadWhole === "string" ? `${it.leadWhole}${asked(it)}` : asked(it) !== "" ? asked(it) : null);
   const whole = residentWordsWhole(list.map(sized));
   return list.map((it, i) => (sized(it) === null || whole.has(i) ? it : { ...it, leadWhole: null, ...(asked(it) !== "" ? { more: null, leadCut: true } : {}) }));
-}
-
-/**
- * Issue #1495: an always-on automation's request beside its question on its own page, drawn with the parts a job's is drawn
- * with in full: its priority where it is Blocking or High, In short, pi suggests and Blocks, then its folds (its details,
- * what each choice does, what would change pi's mind, its links) and where its words come from. `labelOf` names a choice by
- * its label. An operator's alone, as the question's words are; null where it carries none.
- */
-export function pageRequestHtml(request, { labelOf = (key) => key, full = true } = {}) {
-  if (request === null || typeof request !== "object" || Array.isArray(request)) return null;
-  // `full` false (a console that takes no change): the ask, and none of its choices, their effects or pi's suggestion among them,
-  // as a run's request is drawn there (REQ-CONSOLE-SECURITY (l)).
-  const rec = full && request.recommendation && typeof request.recommendation.choice === "string" ? request.recommendation : null;
-  const item = {
-    suggest: rec === null ? null : html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ${rec.why}`,
-    blocks: Array.isArray(request.blocks) && request.blocks.length > 0 ? html`${request.blocks.map((b, k) => html`${k > 0 ? "; " : null}<span class="code">${b.ref}</span>: ${b.why}`)}` : null,
-  };
-  const effects = full && request.effects && typeof request.effects === "object" ? Object.entries(request.effects).filter(([, effect]) => typeof effect === "string" && effect !== "").map(([key, effect]) => ({ label: labelOf(key), effect })) : [];
-  const parts = moreParts({ run: null, summary: request.summary ?? null, details: request.details, links: request.links, effects, change: rec?.change ?? null });
-  const facts = factsHtml(item, { full: true });
-  const prio = prioHtml(request.priority);
-  // What the worker held back of it (`held`, `storedPageRequest`), in the words a run's request says it in (`heldText`).
-  const h = request.held && typeof request.held === "object" ? request.held : {};
-  const n = (v) => (Number.isSafeInteger(v) && v > 0 ? v : 0);
-  const heldWords = [n(h.secrets) > 0 ? `${n(h.secrets)} ${n(h.secrets) === 1 ? "secret" : "secrets"} replaced` : null, n(h.links) > 0 ? `${n(h.links)} ${n(h.links) === 1 ? "link" : "links"} left out` : null, n(h.blocks) > 0 ? `${n(h.blocks)} blocked ${n(h.blocks) === 1 ? "item" : "items"} left out` : null, heldHostsText(request)].filter(Boolean);
-  const held = heldWords.length > 0 ? html`<p class="ny__src">Held back: ${heldWords.join("; ")}.</p>` : null;
-  if (prio === null && facts === null && parts === null && held === null) return null;
-  return html`${prio === null ? null : html`<p class="ny__s">${prio}</p>`}${parts?.short ?? null}${facts}${parts?.acc ?? null}${parts === null ? null : html`<p class="ny__src">${NEED_MORE_SOURCE}</p>`}${held}`;
 }
 
 /**

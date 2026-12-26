@@ -25,7 +25,5 @@ export const PROVIDER_KEYS_CSS = `
 .pk-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
 .pk-notice { margin-top: 8px; }
 .pk-default { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; margin-bottom: 12px; font-size: 13px; }
-.pk-compact { display: grid; gap: 8px; margin-top: 12px; font-size: 12px; line-height: 19px; }
-.pk-compact p { color: var(--ink-muted); }
 @media (max-width: 760px) { .pk-picks { grid-template-columns: minmax(0, 1fr); } .pk-row__title .badge { margin-left: 0; } .pk-links .btn { max-width: 100%; height: auto; min-height: 32px; white-space: normal; text-align: center; } }
 `;

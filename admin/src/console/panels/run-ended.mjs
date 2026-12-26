@@ -107,14 +107,6 @@ function egressProxyText(r) {
   return html`${parts.map((part, i) => html`${i > 0 ? " " : ""}${part}`)}`;
 }
 
-/** What today's triggers file says the trigger matches, or nothing: an agent's copy keeps its name alone (issue #1359), and an empty clause would still name the file. */
-function triggerMatchWords(view) {
-  const trigger = view.data?.trigger;
-  // Its own name first (issue #1359), as today's file has it.
-  const said = trigger ? [trigger.name, trigger.phrase, trigger.label, trigger.pattern].filter(Boolean).join(", ") : "";
-  return said === "" ? "" : `: ${said} (as the triggers file says now)`;
-}
-
 /**
  * The Run card's MCP row: what today's triggers file names, and only where nothing better is on the page. A record whose `loaded.mcp`
  * says what connected is the Loaded card's, and today's file beside it could disagree. Every other record says nothing of it (older,
@@ -126,22 +118,6 @@ function triggerServersRow(view, r) {
   if (!trigger || view.role === "agent") return null;
   const servers = trigger.mcp?.length ? trigger.mcp.join(", ") : "none";
   return Array.isArray(loadedOf(r)?.mcp) ? null : `${servers} (as the triggers file says now; the record does not say which connected)`;
-}
-
-/**
- * The run summary's OpenShell rows (issue #712): "Sandbox policy" (the mode, the credential providers and placeholders
- * the sandbox was given) and "Rule hosts" (the hosts its policy admitted, with the count of any the record does not
- * list), the worker's rebuild (`recordOpenshell`: hosts held to the host-name charset), escaped by the renderer; and
- * "Secrets profile", the profile NAME run.secrets resolved through. No row for a record without the keys, so every
- * other run renders byte-identical. MCP connection state is no part of these fields: the record's `loaded.mcp` holds it (#800).
- */
-function openshellRows(r) {
-  const o = recordOpenshell(r);
-  return [
-    ["Sandbox policy", o !== null ? openshellCountsText(o) : null],
-    ["Rule hosts", o !== null ? openshellHostsText(o) : null],
-    ["Secrets profile", recordSecretsProfile(r)],
-  ];
 }
 
 /**

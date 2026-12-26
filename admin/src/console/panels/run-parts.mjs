@@ -28,9 +28,6 @@ export const titled = (title, body) => ui.card({ title, body });
 
 export const facts = (pairs) => ui.facts(pairs.filter(([, value]) => value !== null && value !== undefined));
 
-/** Facts whose values are sentences, which three narrow columns would split mid-word. */
-export const factsOne = (pairs) => ui.facts(pairs.filter(([, value]) => value !== null && value !== undefined), { cols: 1 });
-
 export const recordOf = (view) => view.data?.run?.record ?? null;
 
 /** The run a recovery's id names (`<runId>.rN`), or null. */

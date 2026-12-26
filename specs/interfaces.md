@@ -20691,7 +20691,7 @@ script is its only intended client; it is documented so that what a stream may c
     parked runs (a `<span class="count tone-parked">`; AMENDED 2026-12-11, #1356: the sidebar's Tasks badge, a
     `<span class="wf-badge">` holding the number `aria-hidden` and its sentence, "3 need you", visually hidden), or EMPTY
     when nothing is waiting or the count is not known, and the stylesheet hides an empty one (`.wf-nav
-    [data-panel]:empty`, the pill bar's `.pillnav` until #1356). No other element outside the page's sections
+    [data-panel]:empty`). No other element outside the page's sections
     is ever a panel, and the client's `data-panel` guard is unchanged. **AMENDED 2026-10-25 (#737 PR 3b): a page's
     headline is the shell's second panel**, `p-headline`: the `<span id="p-headline" data-panel>` inside the title
     bar's `p.titlebar__sub`, drawn only on a page that has a headline (the overview alone) and sent after
@@ -25466,3 +25466,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-26 (#1314, a fix pi drafts) | **NEW `INT-FIX-DRAFTS`**: `zero-touch:drafts`, a draft's fields, states and times, its job, what the runner gets and gives back. **`INT-QUESTION-GROUPS` AMENDED**: `zeroTouch.fixDraft` at triggers file version 24. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: the word `fix-drafts` of `optOut`, version 6. **`INT-RUN-HISTORY-FILE-CONTRACT` and `INT-REASON-CATALOG` AMENDED**: the purpose `fix-draft` and three reasons. `JOB_DATA_VERSION` UNCHANGED at 28, checked: no release has written 28 yet. |
 | 2026-12-26 (#1314, trying a drafted fix) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the second shape of `canary`. **`INT-ZERO-TOUCH-FIXES` AMENDED**: `draftRun`. |
 | 2026-12-26 (#1365, Uninstall from the console) | **`INT-CONSOLE-SETUP-HOST` AMENDED**: `setup-worker-uninstall`, `setup-receiver-uninstall`, and `unit` in the plan of an install and an uninstall. |
+| 2026-12-26 (#1366, the old layout's last code) | `INT-CONSOLE-EVENT-STREAM` is UNCHANGED, checked: an empty panel in the sidebar is hidden as before; the text no longer names the bar that is gone. |

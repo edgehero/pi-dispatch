@@ -357,7 +357,6 @@ CSS4 = """
 """
 # A list's four lanes (.rms--4) and an item's Move (.wl-move) are bundle.css's since #1363 builds WorkLists.
 
-P4 = "**Planned (#1352).** Not built. A feature of the old layout kept whole in the one layout: the owner decided on 9 Dec that no feature is removed."
 README4 = {
     "WorkKeptPages": rd("System > Runs > Kept pages: every page and file a run or an always-on automation kept, on whichever machine kept it, newest first.",
                         "- **The list**: the file and its kind, whose it is (a run or an always-on automation), the machine that keeps it, its size, when it was kept, until when, and Open (WorkKeptPage). Newest and Older go by time.\n- **Where they are**: each machine that was asked, and one line for each that could not be read whole, with why. A list with a machine missing never says that nothing is kept.\n- **A viewer** reads the list without the files a request named (#1405), and that they are left out, never how many. An agent token gets no list, as it opens no file.",

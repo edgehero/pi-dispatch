@@ -7,9 +7,6 @@ Cards:
   import from the host's pi (docs/gitlab.md, egress.md, mcp.md, subscription-auth.md, provider-keys.md)."""
 from gen_work6 import *
 
-P7 = "**Planned (#1352).** Not built. Found by the second gap audit of 9 Dec: the machines, end to end. Every step is a button with its preview, carried out by the machine's own worker (#1293); a command is folded below it, except where pi-dispatch is not on the machine yet."
-
-
 # ---------------------------------------------------------------- WorkConnectionsEdit
 def connectionsedit_page():
     box = lambda v: f'<span class="wf-box wf-box--sm">{v}</span>'

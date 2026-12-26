@@ -3461,6 +3461,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `design/legacy` with ledgers that named where each part went, until the issue's last part deleted them and their ledgers
   (the top bullet of this requirement).
 
+- **AMENDED 2026-12-26 (#1366), what Always on and a question say when something is missing.** On `/automation/residents`,
+  Needs a look shall say "Not known" with what was not read, and "at least N" for a count over a read in part, where the
+  automations' states or their questions were not read, and never "Nothing"; Reserved shall say "not known" where no
+  machine's worker publishes it or the registry was read in part. A question drawn on Home and in Needs you shall say what
+  pi-dispatch held back from it: secrets replaced, links and blocks left out, images and hosts. Every page of the console
+  shall stand in the one shell, and none shall draw the old layout's bar, menu or title. Acceptance:
+  `admin/test/console-residents.test.mjs` and `admin/test/console-design-completeness.test.mjs`.
 - **AMENDED 2026-12-21 (#1359, its last part), the Automations section done.** Every page of the section shall be drawn from
   its Work card (WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident,
   WorkResidentEdit, WorkWatchLearn and WorkFlowsMap), and the old layout's cards they replaced, with their ledgers and the
@@ -4577,8 +4584,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
       whole number, and the oldest's age is "longest 40m or more", since the job that has waited longest may be one the
       read did not reach (none drawn where no age was read); under every cut read the card says `WAITING_CUT_TEXT`
       ("Not every waiting job was read, so jobs in line may be missing here.", the constant the timeline draws too). A
-      cut read that found none is a dash with "jobs waiting: not known", never "nothing is waiting" or "0 or more", in
-      the first run's preview too, which then says `WAITING_CUT_TEXT` (`inLineOf`). **Running** counts the active jobs
+      cut read that found none is a dash with "jobs waiting: not known", never "nothing is waiting" or "0 or more".
+      **Running** counts the active jobs
       in the slots used of all the hosts', and per host draws its slots as dots, running, held (a registry orphan) and
       free, a held slot called out, the host's name whole in its `title`; with no host row it says "4 jobs running,
       slots not published". Where the registry could not be read this tick it says `REGISTRY_UNREAD_TEXT`, under the
@@ -17706,3 +17713,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-26 (#1314, a fix pi drafts, tries and is judged by) | **`REQ-ZERO-TOUCH-RATE` AMENDED**: a drafted sentence, trying it, a fix's word by rate, and no replay in a rate or at the end of a window. **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**: a canary of an instruction. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Home's pi suggests leads to the most asked question. |
 | 2026-12-26 (#1365, Setup and the first run in the one layout) | **`REQ-BROWSER-FIRST-RUN-SETUP` AMENDED**: Setup and Home before the first task are the WorkSetup and WorkFirstRun cards; several starters in one preview; a step of another machine; a row for every service, and Uninstall. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (a10): three steps in place of the old checklist and its preview. |
 | 2026-12-26 (#1356 and #1322, the boxes their closed issues left open) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, Home: what the always-on automations did stands in What pi did, and a pin whose file is gone says so. **`REQ-BACKUP-RESTORE` UNCHANGED, checked**: the Backup page already says what the check and both previews say; its card now draws them. |
+| 2026-12-26 (#1366, what Always on says when a read failed) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Always on's Needs a look and Reserved say "not known" where a state, a question or a machine's reserve was not read, never "Nothing" or 0; a question on Home and in Needs you says what pi-dispatch held back from it again. |
