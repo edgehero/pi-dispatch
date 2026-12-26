@@ -39,7 +39,7 @@ export function zeroTouchMetrics() {
     spark: spark ? { label: spark.getAttribute("aria-label"), height: box(spark)?.height, stroke: color(getComputedStyle(spark.querySelector(".wzt-spark__l")).stroke), ink: token(spark, "ink"), goalColor: goal ? color(getComputedStyle(goal).stroke) : null, goalExpected: token(spark, "ok"), dashed: goal ? getComputedStyle(goal).strokeDasharray : "none" } : null,
     legends, labels, bars, meters, stacked: cells.length > 1 && cells.every((c, i) => i === 0 || c.top >= cells[i - 1].bottom - 1), head: shown(document.querySelector("#p-wzt-projects .wzt-row--head")),
     draft: draft ? { value: draft.textContent, text: drafted.textContent, font: parseFloat(getComputedStyle(draft).fontSize), color: color(getComputedStyle(draft).color), ...box(draft) } : null,
-    groups: [...document.querySelectorAll(".wzt-qs>li")].filter(shown).length, openForms: [...document.querySelectorAll("#p-wzt-asks form[data-action]")].filter(shown).length,
+    groups: [...document.querySelectorAll(".wzt-qs>li")].filter(shown).length, openForms: [...document.querySelectorAll("#p-wzt-asks form[data-action]")].filter((f) => shown(f) && f.dataset.action !== "zero-touch-draft").length,
     writeControls: [...document.querySelectorAll("form[data-action]")].length, questionsText: document.querySelector("#p-wzt-asks")?.textContent,
     text: document.body.textContent, actions: [...document.querySelectorAll("#p-wzt-numbers form[data-action]")].map((f) => f.dataset.action),
   };
