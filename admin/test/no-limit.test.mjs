@@ -8,7 +8,6 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { CHAT_TOOLS } from "../src/chat-service.mjs";
 import { runFieldsLines } from "../src/console/actions.mjs";
 import { HOST_SETTING_ACTIONS } from "../src/console/host-settings.mjs";
-import { configTriggers } from "../src/console/panels/config.mjs";
 import { triggerRun } from "../src/console/panels/trigger.mjs";
 import { updatesHow } from "../src/console/panels/updates.mjs";
 import { safeRunOf } from "../src/console/run-api.mjs";
@@ -19,7 +18,6 @@ import { createFleetReader, normalizeTriggerForDisplay, readTriggerEditor } from
 import { triggerGetsOf } from "../src/trigger-gets-view.mjs";
 import { canaryTriggers } from "../src/updates-view.mjs";
 import { buildTriggerEntry, coerceSettingValue, optTurns, planSettingSet, planSettingUnset, planTriggerAdd, planTriggerEdit } from "../src/write-plans.mjs";
-import { PAGES } from "../src/console/pages.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1456: `run.maxTurns`, `run.maxCostUsd` and the deployment's turns may say "none". Nothing in the admin prints the
@@ -36,15 +34,13 @@ test("the words: a cap, a turn limit in a phrase and one alone, each in words fo
   assert.deepEqual([turnLimitText("none"), turnLimitText(40)], ["no limit", "40"]);
 });
 
-test("the trigger's record keeps both words, and its page, its environment card and the triggers list print no $none", () => {
+test("the trigger's record keeps both words, and its page and its environment card print no $none", () => {
   const trigger = { index: 0, ...normalizeTriggerForDisplay(ENTRY) };
   assert.deepEqual([trigger.maxTurns, trigger.maxCostUsd], ["none", "none"]);
   for (const bad of ["None", "unlimited", "", 0, -1]) assert.equal(Object.hasOwn(normalizeTriggerForDisplay({ on: ENTRY.on, run: { kind: "github", flow: "build", maxTurns: bad } }), "maxTurns"), false, `maxTurns ${JSON.stringify(bad)} is no limit this reader knows`);
   const page = textOf(triggerRun({ data: { triggerDetail: { trigger } }, query: { index: 0 }, pages: {}, who: { role: "operator" } }));
-  const list = textOf(configTriggers({ data: { snapshot: { triggers: { triggers: [trigger], count: 1 }, secretBundles: null } }, role: "operator", pages: PAGES }));
   const card = JSON.stringify(triggerGetsOf({ trigger, liveHosts: [], defaults: { provider: "anthropic", model: "a", models: "unrestricted" } }));
-  assert.match(list, /job cap no limit/);
-  for (const [what, said] of [["the page", page], ["the list", list], ["the card", card]]) assert.doesNotMatch(said, /\$none|\$undefined|\$NaN/, what);
+  for (const [what, said] of [["the page", page], ["the card", card]]) assert.doesNotMatch(said, /\$none|\$undefined|\$NaN/, what);
 });
 
 test("the editor's defaults say what the deployment's turns and a trigger with none of its own would be", () => {

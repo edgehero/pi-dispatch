@@ -294,6 +294,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-bundle-try": rule("person", "It asks a secrets manager on a machine for a project's secrets; only a person does."),
   "host-updates-look": rule("person", "A machine asks a package registry when a person wants to know."),
   "host-global-read": rule("person", "It reads out what every job of a machine is told; no agent or tool asks for it."),
+  "host-endpoint-set": rule("person", "It decides which servers inside your network a job may reach, so only a person changes it."),
   "host-global-write": rule("person", "It is an instruction to every job of a machine, so only a person writes it."),
   // Issue #1323: what outside tools a job can be given at all, and where its token goes.
   "integration-add": rule("person", "It gives jobs an outside tool and opens its host to every one of them; only a person adds one."),
@@ -333,6 +334,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-env-unset": rule("person", "A host's .env is changed by a person, after a preview of what it widens and restarts."),
   "host-setting-set": rule("person", "A host's runtime settings are changed by a person."),
   "host-setting-unset": rule("person", "A host's runtime settings are changed by a person."),
+  "setting-everywhere": rule("person", "It changes a setting of every machine at once; only a person does that."),
   "console-restart": rule("person", "Restarting the console ends every open page's stream; only a person asks for it."),
   // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): a host's secret values and a project's secret bundle, a person's alone (no tool,
   // no agent token, no fleet chat card, no kept page's ask): each hands a credential to a host or to a project's jobs.

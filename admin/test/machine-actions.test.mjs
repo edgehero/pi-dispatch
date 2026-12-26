@@ -22,12 +22,14 @@ const PLANS = {
   "metrics-timer": { before: { on: false, everyMin: null }, after: { on: true, everyMin: 5 }, manager: "systemd" },
   "settings-read": { shown: null }, "bundle-try": { bundle: "web-prod", shown: null }, "updates-look": { running: false }, "global-files": { shown: null },
   "global-write": { file: "persona", name: null, before: { bytes: 9 }, after: "written" },
+  "endpoint-set": { list: "model", id: "ollama", before: null, after: { host: "10.0.0.7", port: 11434, slots: 2, keyless: true } },
 };
 const BODIES = {
   "host-rename": { host: "mini1", to: "attic" }, "host-retire": { host: "mini1", jobs: "move", deadlineMin: "30" }, "host-image-pull": { host: "mini1", release: "5.9.0" }, "host-proxy-reload": { host: "mini1" }, "host-proxy-rules": { host: "mini1" },
   "host-log-read": { host: "mini1" }, "host-venue-check": { host: "mini1", venue: "podman" }, "host-metrics-timer": { host: "mini1", on: "1", everyMin: "5" },
   "host-settings-read": { host: "mini1" }, "host-bundle-try": { host: "mini1", bundle: "web-prod" }, "host-updates-look": { host: "mini1" }, "host-global-read": { host: "mini1" },
   "host-global-write": { host: "mini1", file: "persona", was: textDigest("Be brief.\n"), text: "Be kind.\r\nAlways.\r\n" },
+  "host-endpoint-set": { host: "mini1", list: "model", id: "ollama", address: " 10.0.0.7:11434 ", slots: "2", keyless: "1" },
 };
 function world({ plan = (op) => ({ state: "planned", reason: "ready", digest: D, plan: PLANS[op] }), apply = () => ({ state: "applied", reason: "ready" }) } = {}) {
   const asked = [];
@@ -359,4 +361,37 @@ test("a global file goes out as it was typed, is judged before it leaves this co
   ]) assert.match((await write.preview({ host: "mini1", ...body }, w.ctx)).refusal, said);
   assert.match((await write.preview({ host: "mini1", file: "persona", was: textDigest("a\n"), text: "a" }, w.ctx)).unchanged, /holds already/);
   assert.equal(w.asked.length, asked, "none of them left this console");
+});
+
+test("an endpoint is named as a mistake before it is asked, widens on a line of its own, and can be put back (#1362)", async () => {
+  const set = act("host-endpoint-set"), rule = MACHINE_WRITE_RULES["host-endpoint-set"];
+  const w = world();
+  const said = async (body) => (await set.preview({ host: "mini1", list: "model", id: "ollama", address: "10.0.0.7:11434", slots: "2", ...body }, w.ctx)).refusal;
+  assert.match(await said({ address: "http://10.0.0.7:11434" }), /with no https:\/\/ before it/);
+  assert.match(await said({ address: "10.0.0.7" }), /its port/);
+  assert.match(await said({ slots: "" }), /how many jobs may use the model server at once/);
+  assert.match(await said({ slots: "99" }), /slots must be an integer from 1 to 64/);
+  assert.match(await said({ list: "private", address: "board.lan:443" }), /port 443 cannot be private/);
+  assert.match(await said({ list: "egress" }), /list must be model or private/);
+  assert.match(await said({ id: "Dev Board" }), /name must be 1 to 32/);
+  for (const refusal of [await said({ slots: "99" }), await said({ list: "private", address: "board.lan:443" })]) assert.match(refusal, /; nothing was changed$/);
+  assert.equal(w.asked.length, 0);
+  const at = (plan) => world({ plan: () => ({ state: "planned", reason: "ready", digest: D, plan: { list: "model", id: "ollama", ...plan } }) });
+  const old = { host: "10.0.0.7", port: 11434, slots: 2, keyless: false }, body = BODIES["host-endpoint-set"];
+  const fresh = await set.preview(body, w.ctx);
+  assert.equal(fresh.danger, true);
+  assert.match(fresh.summary.join("\n"), /Every job on mini1 may then reach 10\.0\.0\.7 on port 11434, whatever its project/);
+  const slots = await set.preview(body, at({ before: { ...old, slots: 1 }, after: old }).ctx);
+  assert.equal(slots.danger, false, "more jobs at once reaches nothing new");
+  assert.doesNotMatch(slots.summary.join("\n"), /may then reach/);
+  assert.equal((await set.preview(body, at({ before: old, after: { ...old, keyless: true } }).ctx)).danger, true, "a server no key is asked for");
+  const moved = await set.preview(body, at({ before: { ...old, host: "[fd00::1]", keyless: true }, after: old }).ctx);
+  assert.equal(moved.danger, true);
+  const back = rule.inverse({ target: "mini1", payload: moved.payload });
+  assert.deepEqual(back.body, { host: "mini1", list: "model", id: "ollama", address: "[fd00::1]:11434", slots: "2", keyless: "1" });
+  assert.equal((await set.preview(back.body, w.ctx)).refusal, undefined, "and that is a body it takes");
+  const gone = await set.preview({ host: "mini1", list: "private", id: "dev-board", remove: "1" }, at({ list: "private", id: "dev-board", before: { host: "10.0.0.20", port: 8443, slots: null, keyless: false }, after: null }).ctx);
+  assert.equal(gone.danger, false);
+  assert.match(gone.summary.join("\n"), /An automation granted it is refused before it starts/);
+  assert.deepEqual(rule.inverse({ target: "mini1", payload: gone.payload }).body, { host: "mini1", list: "private", id: "dev-board", address: "10.0.0.20:8443" });
 });

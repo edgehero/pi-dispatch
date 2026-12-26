@@ -1,4 +1,5 @@
 import { ageText, machineWords, utcText } from "../src/console/panels/common.mjs";
+import { LIMIT_ROWS } from "../src/console/panels/settings.mjs";
 import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
 import { MANAGER_FIELDS } from "../src/portfolio-manager.mjs";
 import { PLAN_FORM_FIELDS } from "../src/subscription-plans.mjs";
@@ -57,7 +58,7 @@ import { FLASH_MAX_BYTES, makeSessionStore } from "../src/console/sessions.mjs";
 import { makeLoginLimiter } from "../src/console/guards.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
 import { openRequest } from "./helpers/open-request.mjs";
-import { configTriggers, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
+import { runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
 import { jobsActive, jobsFailed, jobsHeld, jobsQueues } from "../src/console/panels/jobs.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 // After the action table, which the host modules' own imports reach back into (issue #1293 PR 5).
@@ -435,10 +436,10 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
     "host-disk-clean": "host-disk-clean", "host-image-list": "host-image-list", "host-image-adopt": "host-image-adopt",
     "integration-add": "integration-add", "mcp-server-add": "mcp-server-add", "integration-remove": "integration-remove",
-    "host-settings-read": "host-settings-read", "host-bundle-try": "host-bundle-try", "host-updates-look": "host-updates-look", "host-global-read": "host-global-read", "host-global-write": "host-global-write", "host-forge-connect": "host-forge-connect",
+    "host-settings-read": "host-settings-read", "host-bundle-try": "host-bundle-try", "host-updates-look": "host-updates-look", "host-global-read": "host-global-read", "host-global-write": "host-global-write", "host-endpoint-set": "host-endpoint-set", "host-forge-connect": "host-forge-connect",
     "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "dollar-counter-restore": "dollar-counter-restore", "plan-save": "plan-save", "plan-remove": "plan-remove", "model-checks-save": "model-checks-save", "portfolio-manager-setup": "portfolio-manager-setup", "split-remove": "split-remove", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
     "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove", "egress-answer": "egress-answer",
-    "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
+    "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "setting-everywhere": "setting-everywhere", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
     // Issue #1264: a host's sign-in to an MCP server and its end.
@@ -570,10 +571,10 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
     "host-disk-clean": ["host"], "host-image-list": ["host"], "host-image-adopt": ["host", "ids", "was"],
     "integration-add": ["name", "url", "host"], "mcp-server-add": ["name", "server", "description", "header", "readValue", "writeValue", "signInHost", "readTools", "writeTools", "allTools", "host"], "integration-remove": ["name", "host", "close"],
-    "host-settings-read": ["host"], "host-bundle-try": ["host", "bundle"], "host-updates-look": ["host"], "host-global-read": ["host"], "host-global-write": ["host", "file", "name", "was", "text", "remove"], "host-forge-connect": ["host", "forge", "url", "botId", "value"],
+    "host-settings-read": ["host"], "host-bundle-try": ["host", "bundle"], "host-updates-look": ["host"], "host-global-read": ["host"], "host-global-write": ["host", "file", "name", "was", "text", "remove"], "host-endpoint-set": ["host", "list", "id", "address", "slots", "keyless", "remove"], "host-forge-connect": ["host", "forge", "url", "botId", "value"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"],
-    "host-env-set": ["host", "key", "value", "restart", "seen"], "host-env-unset": ["host", "key", "restart", "seen"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
+    "host-env-set": ["host", "key", "value", "restart", "seen"], "host-env-unset": ["host", "key", "restart", "seen"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "setting-everywhere": ["key", "value", "unset"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
     "host-mcp-login": ["host", "server"], "host-mcp-logout": ["host", "server"],
@@ -648,7 +649,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1317: a note a run proposed adopted or dismissed, and an answer agreed to again.
   // Issue #1422: a machine's disk cleaned, its images shown, and the ticks on them.
   // Issue #1361: a spend counter that was lost, and what doctor asks about models.
-  assert.equal(ACTIONS.length, 255 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 257 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -880,6 +881,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-global-read", { target: "mini1" }, twice("A read changes nothing to take back."), null, "Read them", "Read the global files of mini1; this console shows them for ten minutes"],
     ["host-bundle-try", { target: "mini1", payload: { input: { bundle: "web-prod" } } }, twice("A try changes nothing, so there is nothing to put back."), null, "Try it", "mini1 tried web-prod; Secrets shows what it gave"],
     ["host-updates-look", { target: "mini1" }, twice("A look changes nothing, so there is nothing to put back."), null, "Look now", "mini1 is looking for newer packages; Updates shows what it finds"],
+    ["host-endpoint-set", { target: "mini1", payload: { input: { list: "model", id: "ollama", endpoint: { host: "10.0.0.8", port: 11434, slots: 2, keyless: true } }, before: { host: "10.0.0.7", port: 11434, slots: 1, keyless: true } } }, twice("Put ollama back as it was"), { action: "host-endpoint-set", body: { host: "mini1", list: "model", id: "ollama", address: "10.0.0.7:11434", slots: "1", keyless: "1" } }, "Save it", "Saved ollama on mini1"],
+    ["host-endpoint-set", { target: "mini1", payload: { input: { list: "private", id: "dev-board", endpoint: { host: "10.0.0.20", port: 8443, slots: null, keyless: false } }, before: null } }, twice("Take dev-board away again"), { action: "host-endpoint-set", body: { host: "mini1", list: "private", id: "dev-board", remove: "1" } }, "Add it", "Saved dev-board on mini1"],
     ["host-global-write", { target: "mini1", payload: { input: { file: "persona", was: "a".repeat(64), becomes: "b".repeat(64) }, before: { text: "Be brief.\n" } } }, twice("Put the persona back as it was"), { action: "host-global-write", body: { host: "mini1", file: "persona", was: "b".repeat(64), text: "Be brief.\n" } }, "Save it", "Saved the persona on mini1; its next job gets it so"],
     ["host-global-write", { target: "mini1", payload: { input: { file: "skill", name: "triage", was: "a".repeat(64), becomes: null }, before: null } }, twice("The text it had was not read here, so it cannot be put back from here."), null, "Remove it", "Removed the skill triage on mini1; its next job gets it so"],
     ["integration-add", { target: "mini1, build3", payload: { label: "Sentry", undo: { action: "integration-remove", body: { name: "sentry", close: "mcp.sentry.dev" } } } }, twice("Remove Sentry again, and take mcp.sentry.dev off the allow list"), { action: "integration-remove", body: { name: "sentry", close: "mcp.sentry.dev" } }, "Add Sentry", "Added Sentry on mini1, build3. No automation uses it until you turn it on there"],
@@ -932,6 +935,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-env-unset", { target: "mini1", payload: { host: "mini1", key: "PI_UPDATES_LOOK", restart: "now", before: { set: true, value: "1" } } }, twice("Set PI_UPDATES_LOOK back to 1 on mini1"), { action: "host-env-set", body: { host: "mini1", key: "PI_UPDATES_LOOK", value: "1", restart: "now" } }, "Unset it", "Unset PI_UPDATES_LOOK on mini1; it applies at the next restart"],
     ["host-setting-set", { target: "mini1", payload: { host: "mini1", key: "concurrency", before: { set: false, value: null } } }, twice("Unset concurrency again on mini1"), { action: "host-setting-unset", body: { host: "mini1", key: "concurrency" } }, "Set it", "Set concurrency on mini1; its worker applies it at the next job's start"],
     ["host-setting-unset", { target: "mini1", payload: { host: "mini1", key: "maxTurns", before: { set: true, value: "20" } } }, twice("Set maxTurns back to 20 on mini1"), { action: "host-setting-set", body: { host: "mini1", key: "maxTurns", value: "20" } }, "Unset it", "Unset maxTurns on mini1; its worker applies it at the next job's start"],
+    ["setting-everywhere", { target: "mini1, build3", payload: { key: "maxTurns", op: "overlay-set", undo: { action: "setting-everywhere", body: { key: "maxTurns", value: "20" } } } }, twice("Set maxTurns back to 20 on every machine"), { action: "setting-everywhere", body: { key: "maxTurns", value: "20" } }, "Change it on each", "Set maxTurns on mini1, build3; each worker applies it at the next job's start"],
+    ["setting-everywhere", { target: "mini1", danger: true, payload: { key: "maxTurns", op: "overlay-unset", undo: null } }, twice("Machines had different values, so there is no single step back: change each on its own."), null, "Confirm the wider setting", "Unset maxTurns on mini1; each worker applies it at the next job's start"],
     ["console-restart", { target: "console" }, twice("A restart cannot be taken back; the console comes back on its own."), null, "Restart the console", "Restarting this console; this page reconnects when it is back"],
     // Issue #1293 (PR 5): a secret has no Undo (nothing of the old value is kept); a first binding is undone by unbinding.
     ["host-secret-add", { target: "mini2", payload: { host: "mini2", key: "WEBHOOK_SECRET", mode: "add", restart: "now", applies: "the receiver restarts", privateRef: "a".repeat(32) } }, twice("No previous value is kept, so this is not undone here: set another value through a separately confirmed Replace."), null, "Add the secret", "Added WEBHOOK_SECRET on mini2; the receiver restarts"],
@@ -1199,7 +1204,7 @@ function goldenForms() {
         for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [...shared, key, ...boxes.filter((b) => b[1] === value).flatMap((b) => [...b[2].matchAll(/\sname="([^"]+)"/g)].map((n) => n[1]))] });
         continue;
       }
-      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starter-upgrade|review|probe)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
+      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starter-upgrade|review|probe|limit|window)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
       // or nothing for the row whose words are the answer.
       names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"[^>]*>/g)].flatMap((n) => (/ type="radio"/.test(n[0]) ? (/ data-key="([^"]+)"/.exec(n[0])?.[1] ?? []) : [n[1]])) });
     }
@@ -1244,6 +1249,18 @@ test("every form a golden draws names a known action and sends only fields that 
         assert.equal(action, "host-env-set");
         for (const name of names) assert.ok(["host", "key", "rest", "seen", "name", "path"].includes(name), `${file}: structured ${name} is packed by bodyOf`);
         for (const n of ["host", "key", "value", "seen"]) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
+        continue;
+      }
+      // Issue #1362: a scoped limit's boxes packed into the one `limit` its action takes; a pause window's fields go one by one.
+      if (structured === "limit") {
+        assert.ok(["limit-add", "limit-edit"].includes(action), `${file}: ${action}`);
+        for (const name of names) assert.ok(["index", "scope"].includes(name) || LIMIT_ROWS.some(([k]) => k === name), `${file}: structured ${name} is packed by bodyOf`);
+        for (const n of [...names.filter((n) => n === "index"), "limit"]) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
+        continue;
+      }
+      if (structured === "window") {
+        assert.ok(["pause-window-add", "pause-window-edit"].includes(action), `${file}: ${action}`);
+        for (const n of names) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
         continue;
       }
       if (structured === "resolver") assert.ok(["secret-profile-add", "secret-bundle-add"].includes(action), `${file}: the resolver picker uses an existing declaration action`);
@@ -2698,9 +2715,11 @@ test("an Undo is the way back as it was: a key that had no value is unset again,
   // A model a trigger did not name: an edit cannot remove it, so the way back is by hand.
   const edit = (await f.both("trigger-edit", { index: 0, flow: "review", model: "m1" })).confirm.json().change;
   assert.deepEqual([edit.undo, edit.inverse], ["Edit trigger row 1 back by hand: model had no value before, and an edit cannot remove one.", null]);
-  // Weekdays a pause window did not have: the same. (Its time zone it did have: the reader's default, UTC.)
+  // Weekdays a pause window did not have: a person's page can take a field off a row again, so its Undo does (issue #1362).
   const pw = (await f.both("pause-window-edit", { index: 0, days: ["sat"] })).confirm.json().change;
-  assert.deepEqual([pw.undo, pw.inverse], ["Edit pause window row 1 back by hand: days had no value before, and an edit cannot remove one.", null]);
+  assert.deepEqual([pw.undo, pw.inverse], ["Edit pause window row 1 back to what it said", { action: "pause-window-edit", body: { index: 0, scope: "*", from: "01:00", to: "02:00", tz: "UTC", days: null } }]);
+  assert.equal((await f.both(pw.inverse.action, pw.inverse.body)).confirm.status, 200);
+  assert.deepEqual(JSON.parse(readFileSync(fresh.pauseWindowsPath, "utf8")).windows[0].days, undefined, "and it is as it was");
   // A resolver that REPLACED another: the console keeps no copy of the old path, so no inverse carries one.
   writeFileSync(fresh.settingsFile, `${JSON.stringify({ secretProfiles: { prod: "/opt/old-resolver" } }, null, 2)}\n`);
   const replaced = (await f.both("secret-profile-add", { name: "prod", path: "/opt/new-resolver" })).confirm.json().change;
@@ -5507,8 +5526,6 @@ test("the controls: drawn for an operator, never for a viewer or on a read-only 
   const panels = [jobsQueues, jobsActive, jobsHeld, jobsFailed, (v) => openRequest(snapshot.parked, { role: v.role, readOnly: v.readOnly, now: 10, data: { parkedChecks: v.data.parkedChecks } })];
   // The open request's answer form follows the planner's check the page read for the row (issue #737), as the page hands it.
   const view = (role, readOnly = false) => ({ data: { snapshot, now: 10, parkedChecks: { "gh-4": { ok: true } } }, role, readOnly, env: {}, now: 10, query: {} });
-  assert.match(String(configTriggers(view("operator"))), /href="\/automation\/triggers\/new"/, "an empty trigger list offers its editor");
-  for (const role of ["viewer", "operator"]) assert.doesNotMatch(String(configTriggers(view(role, true))), /href="\/automation\/triggers\/new"/, "read-only hides the add action");
   for (const render of panels) {
     assert.match(String(render(view("operator"))), /data-action="/, `${render.name || "panel"} has controls for an operator`);
     assert.ok(!String(render(view("viewer"))).includes("data-action"), "none for a viewer");
@@ -10123,6 +10140,44 @@ test("everyone's egress lists are asked of every machine, one that cannot is nam
   assert.equal((await same.act("egress-block", { level: "everyone", names: "ads.example.com" })).json().unchanged, true);
 });
 
+test("one setting goes on every machine that runs, each from its own plan, and back in one step only where they all said the same (#1362)", async () => {
+  const { paths } = deployment();
+  const side = (value) => (value === null ? { set: false, value: null } : { set: true, value });
+  const planned = (key, before, after) => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { key, before: side(before), after: side(after) } });
+  const world = async (over, fleet = { mini1: HELD, build3: HELD }, wrap = {}) => {
+    const hostRequests = elsewhereFake(over);
+    return { asked: hostRequests.asked, c: await start({ paths, a: { fleet: egressFleet(fleet, wrap), hostRequests } }) };
+  };
+  const applied = { state: "applied", reason: "ready" };
+  const w = await world({ "overlay-set:plan": (r) => planned(r.input.key, "20", r.input.value), "overlay-set:apply": applied });
+  const done = await w.c.both("setting-everywhere", { key: "maxTurns", value: "10" });
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.deepEqual(w.asked.map((r) => [r.host, r.op, r.phase, r.expected ?? null]), [["mini1", "overlay-set", "plan", null], ["build3", "overlay-set", "plan", null], ["mini1", "overlay-set", "apply", HOST_DIGEST], ["build3", "overlay-set", "apply", HOST_DIGEST]]);
+  assert.match(done.preview.summary.join("\n"), /^Set maxTurns on mini1, build3\nmini1: now 20\. After this: 10\.\nbuild3: now 20\. After this: 10\.\nEach worker applies it/);
+  assert.equal(done.preview.danger, false, "a lower limit widens nothing");
+  assert.deepEqual(done.confirm.json().change.inverse, { action: "setting-everywhere", body: { key: "maxTurns", value: "20" } });
+  // A raised cap says so, whichever machine it widens.
+  const wide = await (await world({ "overlay-set:plan": (r) => planned(r.input.key, r.host === "mini1" ? "20" : "99", r.input.value) })).c.act("setting-everywhere", { key: "maxTurns", value: "50" });
+  assert.equal(wide.json().danger, true);
+  assert.match(wide.json().summary.join("\n"), /This widens what jobs may do/);
+  // Different values before, one that reads so already, one that cannot: said, and no single step back.
+  const mixed = await (await world({ "overlay-set:plan": (r) => (r.host === "build3" ? { state: "unchanged", reason: "ready" } : planned(r.input.key, "20", r.input.value)), "overlay-set:apply": applied })).c.both("setting-everywhere", { key: "maxTurns", value: "10" });
+  assert.match(mixed.preview.summary.join("\n"), /build3 reads that way already\./);
+  assert.equal(mixed.confirm.json().change.inverse, null);
+  const lost = await world({ "overlay-set:plan": (r) => planned(r.input.key, "20", r.input.value), "overlay-set:apply": (r) => (r.host === "build3" ? { state: "unknown", reason: "host-did-not-answer" } : applied) });
+  const half = await lost.c.both("setting-everywhere", { key: "maxTurns", value: "10" });
+  assert.equal(half.confirm.status, 200);
+  assert.match(half.confirm.json().change.summary, /Whether build3 wrote maxTurns is not known/);
+  const unset = await (await world({ "overlay-unset:plan": (r) => planned(r.input.key, "20", null), "overlay-unset:apply": applied })).c.both("setting-everywhere", { key: "maxTurns", unset: "1" });
+  assert.deepEqual(unset.confirm.json().change.inverse, { action: "setting-everywhere", body: { key: "maxTurns", value: "20" } });
+  // Refused before a machine is asked.
+  const none = await world({});
+  for (const body of [{ key: "maxTurns" }, { key: "maxTurns", value: "3", unset: "1" }, { key: "PI_EGRESS", value: "0" }, { key: "hostLabels", value: "gpu" }, { key: "hostDescription", unset: "1" }, { key: "maxTurns", value: "" }]) assert.equal((await none.c.act("setting-everywhere", body)).status, 400, JSON.stringify(body));
+  assert.deepEqual(none.asked, []);
+  assert.equal((await (await world({ "overlay-set:plan": { state: "unchanged", reason: "ready" } })).c.act("setting-everywhere", { key: "maxTurns", value: "20" })).json().unchanged, true);
+  assert.equal((await (await world({ "overlay-set:plan": { state: "refused", reason: "unsupported" } })).c.act("setting-everywhere", { key: "maxTurns", value: "20" })).status, 409);
+});
+
 test("an integration goes on every machine and its host on their allow lists, turned on for nobody; its Undo takes back just that (#1323)", async () => {
   const { paths } = deployment();
   const { INTEGRATION_ACTION_NAMES } = await import("../src/console/integration-actions.mjs");
@@ -10203,6 +10258,10 @@ test("an integration goes on every machine and its host on their allow lists, tu
   assert.match(narrowed.preview.summary.join("\n"), /acme-write goes: this names no tool that writes/);
   // A host another server there still uses stays open.
   const shared = await world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: ["acme"], before: {}, stays: ["mcp.acme.dev"] }) });
+  // A machine that has no such server says nothing of who its open host is for, so it is not asked to close it.
+  const half2 = await world({ "mcp-servers:plan": (r) => (r.host === "build3" ? { state: "unchanged", reason: "ready" } : planned({ added: [], changed: [], removed: ["acme"], before: {}, stays: [] })) });
+  await half2.c.act("integration-remove", { name: "acme", close: "mcp.acme.dev" });
+  assert.deepEqual(half2.asked.filter((r) => r.op === "egress-lists").map((r) => r.host), ["mini1"]);
   const stays = await shared.c.act("integration-remove", { name: "acme", close: "mcp.acme.dev" });
   assert.match(stays.json().summary.join("\n"), /mcp\.acme\.dev stays on the allow list: another server there still uses it/);
   assert.equal(shared.asked.filter((r) => r.op === "egress-lists").length, 0);
@@ -10726,7 +10785,7 @@ test("every request of a machine and every button of the fleet upgrade is a pers
   const bodies = {
     "host-rename": { host: "mini1", to: "attic" }, "host-name": { host: "mini1" }, "valkey-listen": { address: "" }, "host-retire": { host: "mini1" }, "host-retire-gone": { host: "mini1" }, "host-image-pull": { host: "mini1", release: "5.9.0" }, "host-proxy-reload": { host: "mini1" }, "host-proxy-rules": { host: "mini1" },
     "host-disk-clean": { host: "mini1" }, "host-image-list": { host: "mini1" }, "host-image-adopt": { host: "mini1", ids: [`sha256:${"a".repeat(64)}`] },
-    "host-log-read": { host: "mini1" }, "host-venue-check": { host: "mini1", venue: "local" }, "host-metrics-timer": { host: "mini1", on: "0" }, "host-settings-read": { host: "mini1" }, "host-bundle-try": { host: "mini1", bundle: "web" }, "host-updates-look": { host: "mini1" }, "host-global-read": { host: "mini1" }, "host-global-write": { host: "mini1", file: "persona", was: "", text: "x" }, "fleet-upgrade-start": { version: "5.9.0" }, "fleet-upgrade-back": { host: "mini1" },
+    "host-log-read": { host: "mini1" }, "host-venue-check": { host: "mini1", venue: "local" }, "host-metrics-timer": { host: "mini1", on: "0" }, "host-settings-read": { host: "mini1" }, "host-bundle-try": { host: "mini1", bundle: "web" }, "host-updates-look": { host: "mini1" }, "host-global-read": { host: "mini1" }, "host-global-write": { host: "mini1", file: "persona", was: "", text: "x" }, "host-endpoint-set": { host: "mini1", list: "model", id: "ollama", address: "10.0.0.7:11434", slots: "2" }, "fleet-upgrade-start": { version: "5.9.0" }, "fleet-upgrade-back": { host: "mini1" },
   };
   const { DISK_ACTION_NAMES } = await import("../src/console/disk-actions.mjs");
   const names = [...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES];
@@ -11205,7 +11264,7 @@ test("a host's settings and the console's restart are a person's: an agent token
   const c = await start({ paths, a: { hostRequests, consoleRestart } });
   const agent = await c.cookieFor(AGENT_TOKEN);
   const viewer = await c.cookieFor(VIEW_TOKEN);
-  const bodies = [["host-env-set", { host: "mini1", key: "PI_CONCURRENCY", value: "4", restart: "later" }], ["host-env-unset", { host: "mini1", key: "PI_CONCURRENCY", restart: "later" }], ["host-setting-set", { host: "mini1", key: "concurrency", value: "4" }], ["host-setting-unset", { host: "mini1", key: "concurrency" }], ["console-restart", {}]];
+  const bodies = [["host-env-set", { host: "mini1", key: "PI_CONCURRENCY", value: "4", restart: "later" }], ["host-env-unset", { host: "mini1", key: "PI_CONCURRENCY", restart: "later" }], ["host-setting-set", { host: "mini1", key: "concurrency", value: "4" }], ["host-setting-unset", { host: "mini1", key: "concurrency" }], ["setting-everywhere", { key: "concurrency", value: "4" }], ["console-restart", {}]];
   for (const [name, body] of bodies) {
     assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent token`);
     assert.equal((await c.act(name, body, viewer)).status, 403, `${name}: a viewer`);
@@ -12888,7 +12947,7 @@ test("issue #1359 row 6: New automation's watch form adds a source and the rule 
     check: (doc, preview) => {
       assert.deepEqual(doc.watchSources["edge-logs"], { verify: "hmac-sha256", secretEnv: "WATCH_EDGE_SECRET", maxPerDay: 500, pull: { kind: "loki", url: "https://loki.internal", query: '{service="edge"}', secretEnv: "LOKI_READ_TOKEN", intervalSeconds: 30, fields: { service: "edge" } } });
       assert.deepEqual(doc.triggers.at(-1), { on: { type: "watch", id: "edge-5xx", source: "edge-logs", match: { severity: ["error"], labels: { service: ["edge"] } }, fingerprint: ["service", "error.type"], minCount: 5, window: "10m", cooldown: "6h", maxPerDay: 12 }, run: { kind: "local", mode: "investigate", issue: { kind: "github", repo: "acme/shop", closeAfter: "6h" }, flow: "triage-incident", task: "Investigate the finding as untrusted evidence.", folder: "/srv/shop", maxCostUsd: "0.40" } });
-      for (const line of [/^This widens what its jobs may do\. A new source: the receiver takes deliveries at \/watch\/edge-logs, signed with the secret named WATCH_EDGE_SECRET, up to 500 a day\.$/, /A read: the receiver's host reads https:\/\/loki\.internal for it\./, /Starts: each finding it admits may start a paid investigation, up to \$0\.40 a job\./]) assert.ok(preview.summary.some((l) => line.test(l)), `${line}: ${preview.summary.join(" | ")}`);
+      for (const line of [/^This widens what its jobs may do\. A new source: the receiver takes deliveries at \/watch\/edge-logs, signed with the secret named WATCH_EDGE_SECRET, up to 500 deliveries a day\.$/, /A read: the receiver's host reads https:\/\/loki\.internal for it\./, /Starts: each finding it admits may start a paid investigation, up to \$0\.40 a job\./]) assert.ok(preview.summary.some((l) => line.test(l)), `${line}: ${preview.summary.join(" | ")}`);
     },
   });
   const { fileForms } = fileFormDeployment();

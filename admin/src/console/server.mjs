@@ -43,7 +43,7 @@ import { getLifecycleFeed } from "./lifecycle-api.mjs";
  * request's `pd_theme` cookie chose (`themeOf`, a closed set, so the cookie's own bytes never reach a page); the browser
  * script's theme button is the only writer of that cookie, and no response here sets it.
  *
- * A REFUSAL IS A PAGE FOR A PERSON AND JSON FOR A PROGRAM (issue #737, the ErrorPage card). `sendFailure` answers an
+ * A REFUSAL IS A PAGE FOR A PERSON AND JSON FOR A PROGRAM (issue #737, the WorkSignIn card). `sendFailure` answers an
  * error page (`error-pages.mjs`) only to a GET or HEAD outside `/api/` and `/static/` whose Accept names `text/html`,
  * which is what a browser's own navigation sends; a script's fetch, the terminal client and every write get the same
  * `{error}` JSON as before, byte for byte, so no program learns a new shape. The page is drawn from a closed kind and
@@ -118,7 +118,7 @@ import * as realPages from "./pages.mjs";
 import { OLD_ADDRESSES, PAGE_PATTERNS, TIMELINE_QUERY_KEYS, hrefOf, newAddressOf, pathParamOf, projectViewsAddressOf, residentMessagesAddressOf, timelineAddressOf } from "./addresses.mjs";
 import { endedReasonOf, PERSON_HEADER, PERSON_PARAM } from "./session-ends.mjs";
 import { loginCodePage, loginPage } from "./shell.mjs";
-import { themeOf } from "./theme.mjs";
+import { themeOf, timesOf } from "./theme.mjs";
 import { TRANSCRIPT_FORMATS } from "./transcript.mjs";
 import { gatewayApi, gatewayLanding } from "./gateway.mjs";
 import { ENDED_OF_DEVICE_REASON, REMEMBER_FRESH_MS, bindingFailure } from "./device-trust.mjs";
@@ -1002,6 +1002,7 @@ function pageHandler(name) {
       readOnly: Boolean(config.readOnly),
       restart: restartNoticeOf(ctx.deps),
       theme: themeOf(ctx.req.headers.cookie),
+      times: timesOf(ctx.req.headers.cookie),
       flash: ctx.flash,
       maxStreams: config.maxStreams,
       // Issue #1191: the fleet chat on every page, for an operator where one is declared, in the person's dock mode.

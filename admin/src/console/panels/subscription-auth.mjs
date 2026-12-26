@@ -175,7 +175,7 @@ function googleFacts(row, now) {
 
 export function connectionsSubscriptionAuth(view) {
   const data = source(view, "connections");
-  return ui.card({ title: "Subscription authentication", sub: "host-owned credentials, safe status only", body: html`<p class="pk-intro">Subscription credentials stay on the owning host. Use its supported sign-in flow, separately from API keys.</p>${subscriptionGuides(view)}${partial(data)}<div class="sa-accounts">${data.connections.map(row => {
+  return wfCard({ title: "Subscription authentication", sub: "host-owned credentials, safe status only", body: html`<p class="pk-intro">Subscription credentials stay on the owning host. Use its supported sign-in flow, separately from API keys.</p>${subscriptionGuides(view)}${partial(data)}<div class="sa-accounts">${data.connections.map(row => {
     const metadata = row.adapter ? SUBSCRIPTION_ADAPTERS[row.adapter] : null;
     return html`<article class="sa-account">${title(row, STATES[row.state])}${facts([
       ["Provider", `${row.provider ?? "Unknown"}, ${selected(row.active)}`],

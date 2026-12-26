@@ -784,9 +784,16 @@ them only from what they were started with.
 
 - **Nothing changes until you ask.** A machine's settings, its secret bundles, its global pi files and a forge's connection can now be
   read or changed [from any console](console.md#host-operations). A worker of an older release says that it has to be upgraded first.
-- **Six new operations** (`settings-read`, `bundle-try`, `updates-look`, `global-files`, `global-write`, `forge-connect`) and six new
+- **Seven new operations** (`settings-read`, `bundle-try`, `updates-look`, `global-files`, `global-write`, `endpoint-set`, `forge-connect`) and seven new
   names in the audit log (`host-settings-read`, `host-bundle-try`, `host-updates-look`, `host-global-read`, `host-global-write`,
-  `host-forge-connect`). No Valkey key and no stored file is new.
+  `host-endpoint-set`, `host-forge-connect`), with `setting-everywhere` for one setting on every machine. No Valkey key and no stored file is new.
+
+### Settings in one place (#1362)
+
+- **Nothing to do.** Every address of the pages before opens the part that took its place: Configuration is Settings, General; the deployment
+  environment is there too; the failure script has Settings, Notifications; and backups have Settings, Backup.
+- **Triggers, projects, MCP servers and packages left the old Configuration page.** They are on Automations, Projects and Settings, Connections.
+- **Times** (relative or exact) is chosen for each browser on General, and kept in a cookie of that browser.
 
 ### Integrations, and alerts from Alertmanager, Grafana and Sentry (#1323)
 

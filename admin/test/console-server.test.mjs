@@ -1842,7 +1842,7 @@ test("the sign-in footer follows how the console listens: loopback, a unix socke
   assert.ok(!/loopback|unix socket only/.test(pub), "a public bind is never called loopback");
 });
 
-// ---- the error pages (issue #737, the ErrorPage card) ----
+// ---- the error pages (issue #737, the WorkSignIn card) ----
 
 test("wantsHtml: GET or HEAD, outside /api/ and /static/, with text/html in Accept in any case", () => {
   const req = (method, accept) => ({ method, headers: accept === undefined ? {} : { accept } });

@@ -236,6 +236,65 @@ export const HOST_SETTING_ACTIONS = HOST_SETTING_ACTION_NAMES.map((name) => ({
   },
 }));
 
+export const SETTING_EVERYWHERE_ACTION = "setting-everywhere";
+const alike = (sides) => sides.every((b) => b.set === sides[0].set && (!b.set || String(b.value) === String(sides[0].value)));
+/**
+ * One setting of settings.json on every machine that runs (issue #1362, WorkSettingsEdit's "Apply to every machine"): the same write each
+ * machine's own form asks, planned by each at the preview and bound to its plan. `snapshotOf(ctx)` reads the machines, as an integration's add does.
+ */
+export const makeSettingEverywhere = ({ snapshotOf }) => ({
+  name: SETTING_EVERYWHERE_ACTION, kind: SETTING_EVERYWHERE_ACTION, paid: false, bulk: false, needs: ["hostRequests", "fleet"],
+  async preview(body, ctx) {
+    const key = body.key, unset = body.unset === "1", value = body.value;
+    if (HOST_PERSON_KEYS.includes(key)) return { refusal: `${key} says what one machine is, so it is set on that machine's page. Nothing was changed.`, status: 400 };
+    if (unset === (value !== undefined)) return { refusal: "Give a value, or ask to unset it, not both. Nothing was changed.", status: 400 };
+    const name = unset ? "host-setting-unset" : "host-setting-set";
+    // Judged once, in the words one machine's form has, before any is asked.
+    const req = requestOf(name, { host: "machine", key, value });
+    if (req.refusal) return req;
+    const got = await snapshotOf(ctx);
+    const q = got?.snapshot?.queue ?? {};
+    const names = Array.isArray(got?.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => h?.name).filter((n) => typeof n === "string") : null;
+    if (names === null) return { refusal: "The machines could not be read just now, so nothing was asked of one.", status: 503 };
+    if (names.length === 0) return { refusal: "No machine runs now, so there is none to set it on.", status: 409 };
+    const answers = await Promise.all(names.map(async (host) => ({ host, got: await ctx.a.hostRequests.askHost({ host, op: OP_OF[name], phase: "plan", input: req.input, by: byOf(ctx) }) })));
+    const asks = answers.filter(({ got: a }) => a?.state === "planned" && a.plan && a.digest);
+    const failed = answers.filter(({ got: a }) => a?.state !== "unchanged" && !(a?.state === "planned" && a.plan && a.digest));
+    const said = failed.map(({ host, got: a }) => settingReasonWords(a?.reason ?? "unavailable", { host, key }));
+    if (asks.length === 0) return failed.length === 0 ? { unchanged: `${key} reads that way on every machine already, so nothing would change.` } : { refusal: said.join(" "), status: failed.every(({ got: a }) => a?.reason === "host-did-not-answer") ? 504 : 409 };
+    const widens = [...new Set(asks.map(({ got: a }) => overlayWidens(key, a.plan)).filter(Boolean))];
+    const before = asks.map(({ got: a }) => a.plan.before);
+    // One step back where every machine that runs is changed and all said the same: anything else is put back machine by machine.
+    const undo = asks.length === names.length && alike(before) ? { action: SETTING_EVERYWHERE_ACTION, body: before[0].set ? { key, value: String(before[0].value) } : { key, unset: "1" } } : null;
+    return {
+      target: asks.map(({ host }) => host).join(", "),
+      payload: { key, op: OP_OF[name], input: req.input, asks: asks.map(({ host, got: a }) => ({ host, digest: a.digest })), undo },
+      beforeDigest: sha(asks.map(({ host, got: a }) => [host, a.digest])),
+      afterDigest: sha({ op: OP_OF[name], input: req.input }),
+      summary: [
+        `${unset ? "Unset" : "Set"} ${key} on ${asks.map(({ host }) => host).join(", ")}`,
+        ...asks.map(({ host, got: a }) => `${host}: now ${sideText(a.plan.before)}. After this: ${sideText(a.plan.after, { def: a.plan.after.set ? null : "the .env value" })}.`),
+        ...answers.filter(({ got: a }) => a?.state === "unchanged").map(({ host }) => `${host} reads that way already.`),
+        "Each worker applies it at the next job's start; nothing restarts.",
+        ...widens.map((why) => `This widens what jobs may do: ${why}.`), ...said,
+        ...(q.fleetDegraded || q.registryReadInPart === true ? ["Some machines could not be read, and are not in this."] : []),
+      ],
+      danger: widens.length > 0,
+    };
+  },
+  async apply(entry, ctx) {
+    const p = entry.payload;
+    const ended = await Promise.all(p.asks.map(async ({ host, digest }) => ({ host, got: await ctx.a.hostRequests.askHost({ host, op: p.op, phase: "apply", input: p.input, expected: digest, by: byOf(ctx) }).catch(() => null) })));
+    const well = ({ got }) => got?.state === "applied" || got?.state === "unchanged";
+    const unsure = ({ got }) => got === null || got === undefined || ["unknown", "partial"].includes(got.state);
+    const words = ended.filter((e) => !well(e)).map((e) => (unsure(e) ? `Whether ${e.host} wrote ${p.key} is not known: read its settings again.` : settingReasonWords(e.got.reason ?? "unavailable", { host: e.host, key: p.key })));
+    if (words.length === 0) return { ok: true };
+    const text = words.join(" ");
+    if (ended.some(well)) return { ok: true, note: text, auditNote: text };
+    return { invalid: text, ...(ended.some(unsure) ? { partial: true } : {}) };
+  },
+});
+
 /** The console's own restart (issue #1293 PR 4): exit 75 once it has answered, which its service manager restarts. */
 export const CONSOLE_RESTART_ACTIONS = [{
   name: CONSOLE_RESTART_ACTION, kind: CONSOLE_RESTART_ACTION, paid: false, bulk: false, needs: ["consoleRestart"],
@@ -279,6 +338,13 @@ function appliesOf(plan) {
   return who.length > 0 ? who.join(" and ") : "it applies at the next restart";
 }
 export const HOST_SETTING_WRITE_RULES = Object.freeze({
+  [SETTING_EVERYWHERE_ACTION]: {
+    fields: ["key", "value", "unset"], danger: false,
+    undo: (out) => (!out.payload?.undo ? "Machines had different values, so there is no single step back: change each on its own." : out.payload.undo.body.unset ? `Unset ${out.payload.key} again on every machine` : `Set ${out.payload.key} back to ${out.payload.undo.body.value} on every machine`),
+    inverse: (out) => out.payload?.undo ?? null,
+    confirmLabel: (out) => (out.danger ? "Confirm the wider setting" : "Change it on each"),
+    done: (out) => `${out.payload?.op === "overlay-unset" ? "Unset" : "Set"} ${out.payload?.key} on ${out.target}; each worker applies it at the next job's start`,
+  },
   ...Object.fromEntries(HOST_SETTING_ACTION_NAMES.map((name) => [name, {
     fields: isEnv(name) ? (name === "host-env-set" ? ["host", "key", "value", "restart", "seen"] : ["host", "key", "restart", "seen"]) : (name === "host-setting-set" ? ["host", "key", "value"] : ["host", "key"]),
     danger: false,

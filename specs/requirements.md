@@ -3229,6 +3229,27 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - Home and an ended run's page shall be Not live while what was delivered could not be read, for every role. Runs reads it once, says "on this load", and its pill says nothing of it.
   - Acceptance: `admin/test/console-outcomes.test.mjs`, `console-outcomes-elsewhere.test.mjs`, `outcomes-view.test.mjs`, `outcomes-wired.test.mjs` (a real console over real records), the goldens `outcomes*` and the WorkOutcomes card's ledger.
 
+- **AMENDED 2026-12-26 (#1362, #1293), Settings, signing in and the error pages from their cards.** Settings shall be one page of
+  nine sections with their list beside the one that is open (in a row above it on a phone): General (`/settings`), Notifications
+  (`/settings/notifications`), Integrations (`/settings/integrations`), Connections (`/settings/connections`), Secrets
+  (`/settings/secrets`), Access (`/settings/access`), Updates (`/settings/updates`), Audit log (`/settings/audit`, an operator's) and
+  Backup (`/settings/backup`), viewer readable but for the audit log, and not live. What jobs hold joins with #1311.
+  - **A setting is a control.** General shall say of each setting what it is, its value, where the value comes from (the settings file, the
+    `.env`, the built-in default) and Change; the whole `.env` file by its registry, each key with its sentence, a secret by *set* alone,
+    and a key no browser changes with why; the pause windows and the scoped limits. One form is open at a time, beside the list it
+    belongs to and named by the address (`?change=<key>`, `?window=<n>`, `?limit=<n>`), with what holds now, the machine and what a change applies to.
+  - **Of this machine or another** (`?host=<name>`): another machine's values are what its worker answered when an operator asked, with
+    when, and are never this machine's; until asked they are not known. One change may go to every machine (`setting-everywhere`).
+  - **What could not be read is not known**, never *not set* and never *none*: a settings file, a `.env` key this console could not read, a
+    trigger file, another machine's file, the people who may sign in.
+  - **A viewer** reads the values and no path, and gets no form, whatever the address asks for; an agent's token reads the viewer's; a read-only
+    console draws no Change, and says so.
+  - **Times** (relative or exact) is one browser's choice, in a cookie that holds one of two words, and changes nothing else.
+  - **Signing in.** `/login` shall be one card: the code `pi-dispatch-console link` printed, in one field, this computer's own way in where
+    the host can show a window, and a pasted token folded under them; one notice at a time, of a closed list. How signing in works is
+    unchanged. The error pages (400, 404, 421, 503) say what was asked, what happened and the way back.
+  - **Every address and every anchor of the pages before still opens** what took its part (`OLD_PAGE_ANCHORS`); triggers, projects and what a
+    job loads have pages of their own and left Settings.
 - **AMENDED 2026-12-23 (#1360), Sandboxes from its card.** `/runs/sandboxes` shall be drawn as the WorkSandboxes card draws it;
   what it holds, and the port a person may publish from it, are `REQ-SANDBOX-FROM-THE-CONSOLE`'s. The pill shall also be Not
   live where the terminal targets' own read failed or the browser terminals' did not answer, by a mark of the read and never by its words.
@@ -5399,6 +5420,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     (mode, credential providers, placeholders), its rule hosts and a run's secrets profile name. The names-only rule of
     this item is UNCHANGED, checked. Tests: `admin/test/secret-profiles-view.test.mjs`. The pi panel, console and `/dispatch secrets list` name an opted-out trigger by the same
     1-based row number a person reads; form and tool indexes remain zero-based (#750).
+    **AMENDED 2026-12-26 (#1362)**: General is drawn from the WorkSettings and WorkSettingsEdit cards (above), and holds settings, pause windows
+    and scoped limits alone.
     **AMENDED 2026-10-30 (#750)**: The ConfigScreen kit shows settings, triggers, pause windows, scoped
     limits and projects with section counts, anchors, collapsed empty sections and Edit/Delete row controls.
     Packages, secret profiles, secret bundles and MCP servers retain usable kit panels until #751 moves them.
@@ -5574,7 +5597,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     Loading, invalid input, unreadable configuration, session/network failure and no match have actionable
     states; an old response cannot replace a newer event's answer. No-JavaScript checker controls are disabled
     with an explanation, so comment text cannot fall through into a native URL submission.
-  - (g5) **Secrets** (`/settings/secrets`, page `secrets`, viewer, not live; #751). SecretsScreen draws
+  - (g5) **Secrets** (`/settings/secrets`, page `secrets`, viewer, not live; #751, from the WorkSecurity card since #1362, with `p-wse-try`). It draws
     profiles, bundles, one resolver declaration form and What a run gets (`p-secret-profiles`,
     `p-secret-bundles`, `p-secret-add`, `p-secret-help`, with `p-secret-problems` before them). The subtitle starts "Names and states only."
     and counts the named problems. The leading banner chooses, in order: malformed env declarations; a name in
@@ -5592,7 +5615,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     no reference or value is exposed. Help explains the 16-variable profile and 64-variable/256-KiB-output/64-KiB-value
     bundle bounds, precedence and shadowed names, all five bundle exclusions and local/Podman versus OpenShell custody.
     No declaration date is invented: absent history reads "no run in view". Viewer and read-only pages have no writes.
-  - (g6) **Connections** (`/settings/connections`, page `connections`, viewer, not live; #751). ConnectionsScreen
+  - (g6) **Connections** (`/settings/connections`, page `connections`, viewer, not live; #751, from the WorkConnectionsEdit card since #1362,
+    which moved Notifications to a section of its own and the Deployment environment to General). It
     draws Forges, Egress, Model endpoints, Notifications, MCP servers, Deployment environment and Staged pi packages
     (`p-forges`, `p-egress`, `p-endpoints`, `p-notify`, `p-mcp`, `p-env`, `p-packages`), with
     `p-connection-problems` first. **AMENDED 2026-12-19 (#1397)**: Subscription authentication (`p-subscription-auth`)
@@ -5698,7 +5722,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     absence. Every unset dollar cap uses the actual DOLLAR_ENV_NAMES catalogue and stays unknown.
     Viewers read fixes as sentences, without commands to copy.
     PAGE_READS keeps forge/env/file/lease reads off overview and /api/state; this page changes no configuration.
-  - (g8) **Updates** (`/settings/updates`, page `updates`, viewer, not live; #796). UpdatesScreen draws `p-up-problems`, `p-up-jobs`,
+  - (g8) **Updates** (`/settings/updates`, page `updates`, viewer, not live; #796, from the WorkSecurity card since #1362, its backups on `/settings/backup`). It draws `p-up-problems`, `p-up-jobs`,
     `p-up-hosts`, `p-up-how` and `p-up-recent`, following `REQ-PACKAGE-UPDATES`. A viewer sees versions and results; Run a canary and Adopt are
     operator only. A row never reads "passed": a canary that ended well reads "completed, read the run". A failed read reads "unknown", a look
     that is off reads "not looking", a record past two intervals reads as stale, and none of them is ever drawn as healthy. A row prices a canary only where a
@@ -5718,7 +5742,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     profile, each held to a catalog token and a page's own panel), only for a run refused on
     this console's own host (`data.selfHost`), beside the catalog's What to do, which stays word for word
     (`INT-REASON-CATALOG`). Tests: `admin/test/console-fewer-commands.test.mjs`.
-  - (g9) **Remembered browsers** (`/settings/access`, page `devices`, viewer, not live; #849). DevicesScreen draws `p-dev-this` (whether this browser is
+  - (g9) **Remembered browsers** (`/settings/access`, page `devices`, viewer, not live; #849, from the WorkSignIn card since #1362, under who may sign in, `p-wse-access`, and what agent tokens may do, `p-wse-agents`). It draws `p-dev-this` (whether this browser is
     remembered, and how to change that), `p-dev-list` (every live remembered browser by a 12-character id, its browser label from a closed list, whose it
     is, when it was remembered and last used; a viewer sees their own) and `p-dev-all` (sign everyone out). Removing a browser (`device-remove`) and
     signing everyone out (`sessions-end-all`) are operator actions with a preview and a ticket, both `danger`, both `person` in the agent policy; an
@@ -6406,9 +6430,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - **What a stop of the worker closes (AMENDED 2026-12-24, #1567)**: the preview of a restart, an upgrade (one machine's and the fleet's, its Go on and its Put it back), a rename, a retirement,
     a backup, a restore, and a setting or a secret of its `.env` whose write restarts it shall say how many sandboxes that wait for an answer it closes, and that their questions stay open; where the machine's row
     was not read it shall say so, never that none waits. Tests: `admin/test/disk-actions.test.mjs`.
-  - **AMENDED 2026-12-25 (#1362): what a person manages on one machine**, six more, a person's alone: `host-settings-read` (`host`), `host-global-read` (`host`), `host-bundle-try`
+  - **AMENDED 2026-12-25 (#1362): what a person manages on one machine**, seven more, a person's alone: `host-settings-read` (`host`), `host-global-read` (`host`), `host-bundle-try`
     (`host`, `bundle`) and `host-updates-look` (`host`), reads; `host-global-write` (`host`, `file`, `name`, `was`, `text`, `remove`), with an Undo where this console read the text it
-    replaces; and `host-forge-connect` (`host`, `forge`, `url`, `botId`, `value`), destructive, its token a private input. No preview, answer, log or audit row shall hold a
+    replaces; `host-endpoint-set` (`host`, `list`, `id`, `address`, `slots`, `keyless`, `remove`), a model server or a private device, a danger confirm where a job may reach more by it,
+    with an Undo; and `host-forge-connect` (`host`, `forge`, `url`, `botId`, `value`), destructive, its token a private input. No preview, answer, log or audit row shall hold a
     secret's value, but for the webhook secret in that Confirm's own answer, once. A text with a key in it shall be refused before it leaves the console. Tests: `admin/test/machine-actions.test.mjs`.
   - `fleet-upgrade-start` (`version`, `hosts`) and `fleet-upgrade-back` (`host`), destructive; `fleet-upgrade-stop`, `fleet-upgrade-go-on`, and
     `fleet-upgrade-end`, which resumes the queues and so is paid.
@@ -6871,12 +6896,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
   for a receiver", "a project's secret bundle bound on its page", "a secret end to end through a real Valkey"),
   `admin/test/console-client-states.test.mjs`, `admin/test/console-host-settings.test.mjs`.
 
-- **AMENDED 2026-12-10 (#1293, PR 4), a host's settings are forms.** Five more person-only actions (no tool, no agent
+- **AMENDED 2026-12-10 (#1293, PR 4), a host's settings are forms.** Six person-only actions (no tool, no agent
   token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed, confirmed and audited under its own name:
   `host-env-set` (fields `host`, `key`, `value`, `restart`, and for `PI_HEALTH_PROBES` alone `seen`) and `host-env-unset` (`host`, `key`, `restart`, `seen` as there) change one key
   of a host's `.env` through that host's worker, for a key `INT-ENV-REGISTRY` classes `remote`, or on this console's
   own host through its setup child for a `local` one; `host-setting-set` (`host`, `key`, `value`) and
-  `host-setting-unset` (`host`, `key`) change one setting of a host's settings.json; `console-restart` (no field)
+  `host-setting-unset` (`host`, `key`) change one setting of a host's settings.json, and `setting-everywhere` (`key`, and `value` or
+  `unset`; 2026-12-26, #1362) that same setting on every machine that runs, each from its own plan; `console-restart` (no field)
   restarts this console where a service manager runs it. `restart` is `drained` (the default: the worker once its jobs
   finish, at most 30 minutes), `now` or `later`. The preview is the host's own plan: the key's sentence, its value now
   and after (a secret is never sent, shown or planned, and its row stays write-only), what restarts and the jobs a
@@ -16640,6 +16666,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | Date | Change |
 |---|---|
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |
+| 2026-12-26 (#1362, #1293, the settings pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings in nine sections, signing in and the error pages from their cards; (g5), (g6), (g8), (g9) and the settings page point at it. |
 | 2026-12-25 | Issue #1362, one machine managed from any console. `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED: six actions, a person's alone, and where a secret may stand. |
 | 2026-12-25 | Issue #1362, agent limits. **AMENDED `REQ-ADMIN-VIA-PI-EXTENSION`** and the settings clause of 2026-12-09: the folders, the hourly starts and headless writes are a person's settings in the machine's `.env`, from any console, never an agent's. |
 | 2026-12-25 | Issue #1362, script folders. **AMENDED `REQ-OPERATOR-FAILURE-NOTIFICATION`**: the command may be chosen from any console where the machine names the folders its scripts live in. |

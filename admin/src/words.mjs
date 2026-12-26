@@ -553,9 +553,7 @@ export const HELD_LABEL = "Held";
 /**
  * A list position as a person reads it (issue #737): the 0-based index a file, a tool and a form's `index` field
  * carry, as the 1-based number a row is called by ("trigger #1" is the first trigger). The pi panel and tools name
- * rows this way, as the planners' confirm titles already did (`#${index + 1}`). The console's Configuration page does
- * not yet: until its row buttons arrive its table, its "Row #" forms and its write sentences all use the page's own
- * 0-based index ("index N", `actions.mjs` `atIndex`), so that page never shows two numberings for one row. Anything that is not a safe integer of 0 or more is
+ * rows this way, as the planners' confirm titles already did (`#${index + 1}`). Anything that is not a safe integer of 0 or more is
  * "?", never a number it is not (a NaN, a negative, a string that looks like a number): the machine value stays the
  * index, and only its display goes through here.
  */

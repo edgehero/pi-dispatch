@@ -19,6 +19,7 @@ import { RUN_ACTIONS_DRAW } from "./run-actions-goldens.mjs";
 import { RUN_LIVE_DRAW } from "./run-live-goldens.mjs";
 import { ZERO_TOUCH_DRAW, ZERO_TOUCH_PROJECTS, zeroTouchFixture } from "./zero-touch-goldens.mjs";
 import { CONFIGURATION_DRAW } from "./configuration-goldens.mjs";
+import { SETTINGS_DRAW } from "./settings-goldens.mjs";
 import { TRIGGER_LIST_DRAW } from "./trigger-list-goldens.mjs";
 import { EVENT_CHECK_DRAW } from "./event-check-goldens.mjs";
 import { MAP_DRAW } from "./automation-map-goldens.mjs";
@@ -437,6 +438,8 @@ function elementEnd(page, at, tag = "section") {
  * `here` is that part, `[its tag, words it holds]`, the last of that tag and mark that opens before them. `fold` is the
  * title of the fold the form stands in, drawn open, as the person who pressed its button had it.
  */
+/** General with the form a setting's Change opens beside the list (issue #1362). */
+const SETTING_ASKED = "change=maxTurns";
 function openSlotAfter(page, id, { inner = null, label = null, here = null, fold = null, lift = false }) {
   const closed = String(confirmSlotHtml());
   let out = once(page, closed, "", "the shell's closed slot");
@@ -527,8 +530,8 @@ function holdPanel(page, id) {
 // ---- the pages ---------------------------------------------------------------------------------------------------------
 
 /** Page `name` (fleet or config) over the canned snapshot, as serve draws it for `session`, as a string. */
-async function screen(name, { session = OPERATOR, readOnly = false, flash = null, restart = null } = {}) {
-  const parsed = parsePageQuery(name, "");
+async function screen(name, { session = OPERATOR, readOnly = false, flash = null, restart = null, query = "" } = {}) {
+  const parsed = parsePageQuery(name, new URLSearchParams(query));
   const data = await loadPageData(name, parsed.query, { fleet: { snapshot: async () => SNAPSHOT }, now: () => NOW });
   const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash, maxStreams: MAX_STREAMS, ...(restart ? { restart } : {}) };
   const page = await renderPage(name, ctx);
@@ -1949,6 +1952,7 @@ const DRAW = {
   ...FILE_FORM_CONFIRM,
   ...ZERO_TOUCH_DRAW,
   ...CONFIGURATION_DRAW,
+  ...SETTINGS_DRAW,
   ...TRIGGER_LIST_DRAW,
   ...EVENT_CHECK_DRAW,
   ...MAP_DRAW,
@@ -2248,7 +2252,7 @@ const DRAW = {
   "confirm-previewing.operator": async () => openSlotAfter(await jobsLive(), "p-wj-state", { label: "Pause everything" }),
   "confirm-preview.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "40" });
-    return openSlotAfter(await screen("config"), "cf-settings", { inner: answerHtml(answer, 200, "setting-set") });
+    return openSlotAfter(await screen("config", { query: SETTING_ASKED }), "p-wse2-change", { inner: answerHtml(answer, 200, "setting-set") });
   },
   "confirm-preview-paid.operator": async () => {
     const answer = await actionWorld().preview("retry-failed", { jobId: "gh-5d10", queue: "pi-jobs" });
@@ -2260,7 +2264,7 @@ const DRAW = {
     const hostRequests = { askHost: async (req) => ({ version: 1, id: "a".repeat(32), op: req.op, phase: "plan", state: "planned", reason: "ready", digest: "4f".repeat(32), plan, transport: "queue" }), recent: () => [] };
     const answer = await actionWorld({ hostRequests }).preview("host-env-set", { host: "mini1", key: "PI_EGRESS", value: "0", restart: "drained" });
     assert.equal(answer.body.danger, true, "egress turned off is a danger confirm");
-    return openSlotAfter(await screen("config"), "cf-settings", { inner: answerHtml(answer, 200, "host-env-set") });
+    return openSlotAfter(await screen("config", { query: SETTING_ASKED }), "p-wse2-change", { inner: answerHtml(answer, 200, "host-env-set") });
   },
   "confirm-preview-danger.operator": async () => {
     const answer = await actionWorld().preview("fleet-pause");
@@ -2269,7 +2273,7 @@ const DRAW = {
   "confirm-unchanged.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "30" });
     assert.equal(answer.body.unchanged, true, "the file already says so");
-    return openSlotAfter(await screen("config"), "cf-settings", { inner: answerHtml(answer, 200, "setting-set, unchanged") });
+    return openSlotAfter(await screen("config", { query: SETTING_ASKED }), "p-wse2-change", { inner: answerHtml(answer, 200, "setting-set, unchanged") });
   },
   "confirm-bulk-preview.operator": async () => {
     const answer = await actionWorld().preview("retry-all-failed", { queue: "pi-jobs" });
@@ -2282,7 +2286,7 @@ const DRAW = {
   },
   "confirm-refused-preview.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "lots" });
-    return openSlotAfter(await screen("config"), "cf-settings", { inner: answerHtml(answer, 400, "setting-set, refused") });
+    return openSlotAfter(await screen("config", { query: SETTING_ASKED }), "p-wse2-change", { inner: answerHtml(answer, 400, "setting-set, refused") });
   },
   "confirm-refused-confirm.operator": async () => {
     const world = actionWorld();
@@ -2296,7 +2300,7 @@ const DRAW = {
   "confirm-preview-long-line.operator": async () => {
     const answer = await actionWorld().preview("pause-window-add", { scope: "github:acme/api", from: "01:00", to: "02:00", tz: "UTC", days: "mon" });
     assert.match(answer.body.html ?? "", /<li>\{&quot;scope&quot;:&quot;github:acme\/api&quot;/, "the window's JSON is one of the bar's lines");
-    return openSlotAfter(await screen("config"), "cf-pause-windows", { inner: answerHtml(answer, 200, "pause-window-add") });
+    return openSlotAfter(await screen("config", { query: "window=add" }), "p-wse2-change", { inner: answerHtml(answer, 200, "pause-window-add") });
   },
   // The longest names a bar draws (`LONG_NAMES`), on the overview, after the Hosts card that asked (in its column, so
   // under the card): Resume fleet over a fleet with two such host queues paused and the rest running, whose Undo and
@@ -2399,17 +2403,17 @@ const DRAW = {
   "live-signed-out.operator": async () => showNote(markLive(await screen("fleet"), "out"), "out"),
   "live-stale.operator": async () => showStale(await jobsLive(), NOW - 2 * MIN),
   "live-kept-still.operator": async () => holdPanel(await jobsLive(), "p-wj-failed"),
-  // AccessStates: a console started read-only, for each role.
+  // WorkSignIn: a console started read-only, for each role.
   "read-only.operator": async () => jobsLive({ readOnly: true }),
   "read-only.viewer": async () => jobsLive({ session: VIEWER, readOnly: true }),
-  // AccessStates (issue #845): a console whose .env has a new VALKEY_URL since it started, and whose held clients were
+  // WorkSignIn (issue #845): a console whose .env has a new VALKEY_URL since it started, and whose held clients were
   // refused the database the old one named, for each role. The notice is the restart watch's own, from canned readings.
   "restart-needed.operator": async () => jobsLive({ restart: RESTART_NOTICE }),
   "restart-needed.viewer": async () => jobsLive({ session: VIEWER, restart: RESTART_NOTICE }),
   // Issue #1293 (PR 4): where a service manager runs the console, the banner's Restart the console button; the state
   // above is a console none runs, whose banner says so and folds the command.
   "restart-needed-managed.operator": async () => jobsLive({ restart: { ...RESTART_NOTICE, managed: true } }),
-  // AuditScreen: the newest row's link to the one before does not hold; then a damaged row with two written after it;
+  // The audit log: the newest row's link to the one before does not hold; then a damaged row with two written after it;
   // then an intact chain a newer console wrote into.
   "audit-damaged.operator": async () => auditPage(auditDeps({ rows: 5, tamper: (lines) => relink(lines, 4) })),
   "audit-not-verified.operator": async () => auditPage(auditDeps({ rows: 6, tamper: (lines) => relink(lines, 3) })),
@@ -2528,10 +2532,10 @@ const DRAW = {
   // mirror did not answer, over a window read from this host's files alone: every count and the spend are floors. Filtered
   // to an outcome the window counts none of, so the list and the counts above it agree.
   "runs-outage.viewer": async () => runsLive({ page: { ...RUNS_PAGE_IN_OUTAGE }, window: { ...RUNS_WINDOW, partial: true }, session: VIEWER, query: "outcome=cancelled" }),
-  // ErrorPage: a run id the console looked for everywhere and did not find, the search holding it.
+  // WorkSignIn: a run id the console looked for everywhere and did not find, the search holding it.
   "run-not-found.operator": async () => runNotFoundPage(OPERATOR),
   "run-not-found.viewer": async () => runNotFoundPage(VIEWER),
-  // ErrorPage, issue #882: a run's short link that no run answers, and one whose queue could not be read.
+  // WorkSignIn, issue #882: a run's short link that no run answers, and one whose queue could not be read.
   "run-path-not-found.operator": async () => runPathNotFoundPage(OPERATOR),
   "run-path-unknown.operator": async () => runPathNotFoundPage(OPERATOR, { queue: { unreachable: true } }),
   // ConfirmStates: a preview the fleet did not answer in time; Resume fleet over a scan for the queues that did not
@@ -2559,7 +2563,7 @@ const DRAW = {
   "login-unreachable.anonymous": () => loginPage({ theme: null, notice: "unreachable", limits: LIMITS, listen: "localhost" }),
   // Issue #882: the page a phone or a second computer gets from the opt-in LAN listener, with the host able to show a window.
   "login-lan.anonymous": () => loginPage({ theme: null, notice: null, limits: LIMITS, listen: "lan", approve: true }),
-  // AccessStates: the one-time link's other two states; then each notice the link page can show (`LINK_NOTICES`): a
+  // WorkSignIn: the one-time link's other two states; then each notice the link page can show (`LINK_NOTICES`): a
   // refusal is the used state with the notice that says why, except too many attempts, which the console answers
   // before it reads the code, so the link is not spent and the page keeps waiting; the console out of reach keeps
   // signing in.

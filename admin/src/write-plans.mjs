@@ -956,15 +956,9 @@ export function planPauseWindowEdit({ index, fields, paths, surface = "tool", fs
   if (at.refusal) return { refusal: at.refusal };
   const cur = at.cur;
   const before = buildPauseWindow(cur);
-  const merged = buildPauseWindow({
-    scope: fields.scope ?? cur.scope,
-    from: fields.from ?? cur.from,
-    to: fields.to ?? cur.to,
-    tz: fields.tz ?? cur.tz,
-    days: fields.days ?? cur.days,
-    dateFrom: fields.dateFrom ?? cur.dateFrom,
-    dateTo: fields.dateTo ?? cur.dateTo,
-  });
+  // Issue #1362: on the console's form a person empties a field, sent as null, and the window then has none. A tool's null keeps the value.
+  const kept = (k) => (surface === "console" && fields[k] === null ? undefined : fields[k] ?? cur[k]);
+  const merged = buildPauseWindow({ scope: fields.scope ?? cur.scope, from: fields.from ?? cur.from, to: fields.to ?? cur.to, tz: kept("tz"), days: kept("days"), dateFrom: kept("dateFrom"), dateTo: kept("dateTo") });
   return {
     plan: {
       index,
@@ -1199,19 +1193,21 @@ export function planLimitEdit({ params, paths, env, sizingNoteFn = null, surface
   });
   if (fields !== null) return { refusal: fields };
   const before = buildScopedLimit(cur);
+  // Issue #1362: a field a person emptied on the console's form is sent as null, and the row then has no such limit. A tool's null keeps it.
+  const kept = (k, sent) => (surface === "console" && params[k] === null ? undefined : sent ?? cur[k]);
   const merged = buildScopedLimit({
     scope: params.scope ?? cur.scope,
-    day: params.day ?? cur.day,
-    week: params.week ?? cur.week,
-    month: params.month ?? cur.month,
-    concurrent: params.concurrent ?? cur.concurrent,
+    day: kept("day", params.day),
+    week: kept("week", params.week),
+    month: kept("month", params.month),
+    concurrent: kept("concurrent", params.concurrent),
     // The dollar windows (version 2): a sent one replaces, an omitted one is CARRIED, never dropped, so an edit of
     // a count field cannot silently remove a dollar cap.
-    dayUsd: usd.dayUsd ?? cur.dayUsd,
-    weekUsd: usd.weekUsd ?? cur.weekUsd,
-    monthUsd: usd.monthUsd ?? cur.monthUsd,
+    dayUsd: kept("dayUsd", usd.dayUsd),
+    weekUsd: kept("weekUsd", usd.weekUsd),
+    monthUsd: kept("monthUsd", usd.monthUsd),
     // The size fields (version 3) the same way: a sent one replaces, an omitted one is carried.
-    ...sizeFieldsFrom((k) => size[k] ?? cur[k]),
+    ...sizeFieldsFrom((k) => kept(k, size[k])),
   });
   const envelope = envelopeGuard(paths, env, fs);
   const mutate = (l) => l.map((w, i) => (i === index ? merged : w));

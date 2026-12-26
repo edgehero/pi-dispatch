@@ -239,7 +239,7 @@ test("the stylesheet serves Pulse themes and an explicit body background without
   assert.doesNotMatch(CONSOLE_CSS, /--pd-|\.legacy/);
 });
 
-// ---- the audit screen (issue #737, the AuditScreen card; issue #711) ------------------------------------------------
+// ---- the audit screen (issue #737, the WorkSecurity card; issue #711) ------------------------------------------------
 
 const AT = (i) => new Date(NOW - (100 - i) * 60_000).toISOString();
 const OPS = { name: "ops", role: "operator", session: "a1b2c3d4" };

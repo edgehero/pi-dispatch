@@ -19,10 +19,9 @@ import {
   secretBundlesView,
   triggerBundleOf,
 } from "../src/read-model.mjs";
-import { PAGES, pagePanels } from "../src/console/pages.mjs";
+import { pagePanels } from "../src/console/pages.mjs";
 import { secretsView } from "../src/secrets-view.mjs";
 import { secretsBundles } from "../src/console/panels/secrets.mjs";
-import { configTriggers } from "../src/console/panels/config.mjs";
 import { parseDocument } from "./helpers/script-dom.mjs";
 import { BUNDLE_FORMATS as WORKER_BUNDLE_FORMATS, parseSecretBundleProfiles } from "../../worker/src/secret-profiles.mjs";
 import { BUNDLE_SKIPPED_REASONS } from "../../worker/src/run-history.mjs";
@@ -223,10 +222,6 @@ test("the console's Secrets page lists each bundle with its facts, the resolvers
   assert.ok(doc.querySelector('form[data-action="secret-bundle-remove"]'));
   assert.doesNotMatch(one, /<img|&lt;img src=x&gt;/, "invalid bundle identifiers are not published as identities");
   assert.ok(!one.includes("/opt/r/") && !one.includes(REF), "no resolver path, no reference");
-  // The trigger table names the bundle a cron trigger's jobs hold, or its opt-out.
-  const html = String(configTriggers({ data: { snapshot }, role: "operator", pages: PAGES }));
-  assert.match(html, /<td>bundle shop; staged packages<\/td>/);
-  assert.match(html, /<td>opted out of bundle shop; staged packages<\/td>/);
 });
 
 // ---- the panel -------------------------------------------------------------------------------------------------------------

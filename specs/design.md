@@ -18264,6 +18264,19 @@ several machines that kept a browser from finishing the job on any other.
     taken back is not in the story.
   - RESIDUAL: a browser that is closed over its own question loses a tick that had no ticket yet. The box is empty when the page is next read.
 
+- **AMENDED 2026-12-26 (#1362), Settings is one page with its sections beside it.** Each section is a page of its own, so an address opens one
+  read and one card's facts, and nothing on General waits for Connections' files. `panels/settings.mjs` draws General and Notifications,
+  `panels/integrations.mjs` and `panels/connections-edit.mjs` what is changed there, and the panels of Secrets, Access, Updates, Backup and the audit
+  log kept their data and actions under the new frame. The list of sections is `sections.mjs`'s, which the sidebar and the phone's row read too.
+  - **One form, named by the address.** A list of a hundred settings with a form in each row would send a hundred forms and hide the list.
+    The open one is the query's (`change`, `window`, `limit`, `forge`, `endpoint`, `file`, `add`), so it is a link: another page can open it (a forge's
+    webhook secret from Connections), it works without the script but for the preview, and a reload keeps it. A name or number that is no longer there is said
+    in the form's place, never another row's form.
+  - **Another machine's values are its worker's answer**, kept in this console for a few minutes and gone with it (`DES-MACHINE-MANAGED`). A
+    change is bound to what was seen, so an answer that aged is refused and not guessed.
+  - REJECTED: every section on one long page (every visit would read every file and ask doctor's records); an Apply button for several settings
+    at once (one audit row and one Undo would then stand for changes that can half succeed); a value of another machine read by itself when the page
+    opens (a page view would send requests to every machine).
 - **AMENDED 2026-12-24 (#1361), Fleet's four views.** `/fleet`, `/fleet/jobs`, `/fleet/locks` and `/fleet/venues` are pages of
   their own (`panels/fleet.mjs`, `jobs.mjs`, `locks.mjs`, `venues.mjs`, what they share in `fleet-parts.mjs`). `/fleet/venue` is an old
   address (`OLD_ADDRESSES`) and keeps its query. A fragment never reaches the server, so the page's script moves an old one: a table
@@ -18794,7 +18807,7 @@ allowlist, endpoints and leases never join the shared snapshot or /api/state. Ea
 with unread distinguished from empty. The console states worker rules, and adds no resolver invocation, network
 probe, auth check, notification history collection or admission decision.
 
-The published SecretsScreen, ConnectionsScreen and ProjectDetail retain complete card sections and the shared
+The published SecretsScreen and ConnectionsScreen (WorkSecurity and WorkConnectionsEdit since #1362) and ProjectDetail retained complete card sections and the shared
 Pulse kit: full-width secret tables, two-column Connections and three project KPIs above main/side columns.
 Paths are shortened at the person-facing projection, including every diff context line and refusal, while
 server-held plans retain the real operands. A duplicate resolver removal ends ambiguity instead of claiming to
@@ -29141,6 +29154,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-11-05 (#800, #695, one release) | **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED** in the release rule: a first row of a version table must not be used until every host runs #761's release, where it said must not ship. `run.excludeExtensions` and `run.excludeExtensionTools` ship in 5.0.0 with #761. REJECTED, the two tags the rule asked for: the release between them reads `version` and less, so it loads a file that lost its stamp and runs wider, which is the residual this removes, and nothing makes a fleet stop at it. What stays is a 4.3.1 host on a half-upgraded fleet: the console refuses and names it, doctor warns, and a hand edit is not stopped. `packageCanary` already shipped on these terms. UNCHANGED, checked: `TRIGGERS_FILE_VERSION` at 2, `JOB_DATA_VERSION` at 3 and `DES-PER-TRIGGER-LOAD-EXCLUSIONS`: the versions and the console's check still guard a build from `main` between #761 and #800, and any later row. **`DES-RUN-PROGRESS` CORRECTED** in Residuals: a recovered run's synthetic results are read by their mark, in `RECOVERY_MARKS`, and were not counted as ordinary results since #645 settled their shape; the release's own issue named the sentence stale. |
 | 2026-11-15 (#903) | DES-OPERATOR-CONSOLE AMENDED: separate now from the displayed anchor, hold historical panels during live updates, reuse bounded SVG geometry with a complete page list, and localize timestamps in the browser. REJECTED: an unbounded SVG, treating the hot index as the archive, and applying today’s offset to history. DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED UNCHANGED, checked: the new transport retains no state. |
 | 2026-12-25 (#1604) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: the pickup's gate asks the windows over everything for the four purposes of `EVERYTHING_PURPOSES`, after their resolve and before a slot, and keeps the window's end with the job (`pause-marks.mjs`) for the clocks that start there. |
+| 2026-12-26 (#1362, the settings pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: Settings as one page with its sections beside it, one form at a time named by the address, and what was rejected. |
 | 2026-12-25 | Issue #1362, script folders. **NEW `DES-SCRIPT-ROOTS`**: `PI_SCRIPT_ROOTS`, how a machine judges its failure script and wait checks at the save and before each run, and what a refusal does. |
 | 2026-12-25 | Issue #1362, agent limits. **NEW `DES-AGENT-LIMITS`**: where the three limits live, what wins, who may change one and how a machine judges a folder. **AMENDED `DES-BROWSER-MANAGED-DEPLOYMENT`** and `DES-ADMIN-VIA-PI-EXTENSION` to match. |
 | 2026-12-25 | Issue #1362, one machine managed from any console. **NEW `DES-MACHINE-MANAGED`**: reads asked for and forgotten, what is never read out, a write bound to what was seen, and a forge asked before anything is written. |

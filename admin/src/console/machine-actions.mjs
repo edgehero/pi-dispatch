@@ -23,6 +23,8 @@
  * THE CONFIRM. Each apply carries `confirm: { at, name }`, made here, at the person's Confirm, and nowhere else. The worker
  * refuses an apply without it. It proves nothing against somebody who can write to Valkey (OQ-063).
  */
+import { parseModelEndpoints } from "@edgehero/pi-dispatch/model-endpoints";
+import { parsePrivateEndpoints } from "@edgehero/pi-dispatch/private-endpoints";
 import { createHash } from "node:crypto";
 import { MACHINE_LIMITS, RETIRE_JOBS, UPGRADE_VERSION_RE, hostInputOf, machineName, textDigest } from "@edgehero/pi-dispatch/setup-contract";
 import { publishRedactor } from "@edgehero/pi-dispatch/doctor-results";
@@ -41,6 +43,7 @@ export const MACHINE_ACTION_OPS = Object.freeze({
   "host-rename": "rename", "host-retire": "retire", "host-image-pull": "image-pull", "host-proxy-reload": "proxy-reload", "host-proxy-rules": "proxy-rules",
   "host-log-read": "service-log", "host-venue-check": "venue-check", "host-metrics-timer": "metrics-timer",
   "host-settings-read": "settings-read", "host-bundle-try": "bundle-try", "host-updates-look": "updates-look", "host-global-read": "global-files", "host-global-write": "global-write",
+  "host-endpoint-set": "endpoint-set",
 });
 export const MACHINE_ACTION_NAMES = Object.freeze([...Object.keys(MACHINE_ACTION_OPS), "host-name", "valkey-listen", "host-retire-gone"]);
 
@@ -110,6 +113,10 @@ export function machineReasonWords(reason, { host = "the machine", version = nul
     "global-unsafe": `That file on ${host}, or a folder it is in, is a link, or another account can change it. So it is not written from here. Nothing was changed.`,
     "global-secret": "That text holds what looks like a key or a token. Every job can read these files, so none belongs in them: name an environment variable instead, such as $MY_KEY, and store the key under Secrets. Nothing was changed.",
     "global-invalid": "That is not a file pi would load. A skill starts with --- lines that give its description, and a name, if any, that is its folder's; the model providers are JSON as pi's models.json; none is empty or over 48 KB. Nothing was changed.",
+    "endpoints-unread": `${host}'s endpoint files (model-endpoints.json, private-endpoints.json) do not load, or one is a link, so nothing was written over them. pi-dispatch doctor on that machine says what is wrong.`,
+    "endpoint-invalid": `${host} does not take that address: the port is its proxy's, its Valkey's or, for a private device, 80 or 443; or its release has other rules. Nothing was changed.`,
+    "endpoint-taken": `${host} has that name or that address already, as a model server or a private device. One server has one name, and is one or the other. Nothing was changed.`,
+    "endpoint-not-rendered": plan === null ? `${host} could not make its proxy's rules of that, so its file is as it was. Run pi-dispatch egress render there: it says why.` : `${host} could not make its proxy's rules, and not put the old ones back either. Run pi-dispatch egress render there now: it says why.`,
     "skill-holds-more": `The skill's folder on ${host} has other files too, which are not shown here, so it is not removed. Remove it there. Nothing was changed.`,
   };
   if (reason === "unsupported" || reason === "invalid-request") {
@@ -141,6 +148,30 @@ function globalWriteOf(host, { file, name, was, text, remove }, no) {
   return { host, input, text: whole };
 }
 
+/** `host:port` as a person types it, an IPv6 address in brackets, or null. */
+const addressOf = (v) => {
+  const got = /^(\[[0-9A-Fa-f:.]{2,64}\]|[^\s:/\[\]]{1,253}):(\d{1,5})$/.exec(typeof v === "string" ? v.trim() : "");
+  return got === null ? null : { host: got[1], port: Number(got[2]) };
+};
+/** One model server or private device, as its form sends it: judged here by the rules of its file, so a mistake is named before it is asked of a machine. */
+function endpointOf(host, { list, id, address, slots, keyless, remove }, no) {
+  const parse = { model: parseModelEndpoints, private: parsePrivateEndpoints }[list];
+  if (!parse) return no("list must be model or private");
+  if (typeof id !== "string" || !/^[a-z0-9-]{1,32}$/.test(id)) return no("name must be 1 to 32 of a to z, 0 to 9 and -");
+  if (remove === "1" || remove === true) return { host, input: { list, id, endpoint: null } };
+  const at = addressOf(address);
+  if (at === null) return no("the address is a host name or an IP address and its port, such as 10.0.0.7:11434, with no https:// before it");
+  const typedSlots = slots === undefined || slots === "" ? null : /^\d{1,2}$/.test(String(slots).trim()) ? Number(slots) : NaN;
+  if (Number.isNaN(typedSlots)) return no("jobs at once is a whole number from 1 to 64");
+  if (list === "model" && typedSlots === null) return no("say how many jobs may use the model server at once, from 1 to 64");
+  const free = list === "model" && (keyless === "1" || keyless === true);
+  let row;
+  try { [row] = parse(JSON.stringify({ version: 1, endpoints: [{ id, ...at, ...(typedSlots === null ? {} : { slots: typedSlots }), ...(free ? { keyless: true } : {}) }] }), "", {}); } catch (error) {
+    return no(String(error?.message ?? "the address is not one an endpoint may have").replace(/^(?:model|private) endpoint (?:at index 0|"[^"]*"): /, "").replace(/: ?$/, ""));
+  }
+  return { host, input: { list, id, endpoint: { host: row.host, port: row.port, slots: row.slots ?? null, keyless: row.keyless === true } } };
+}
+
 /** The body's host and the operation's input, read by name so a preview reads exactly its fields, or a refusal. */
 function requestOf(name, body) {
   const no = (refusal) => ({ refusal: `${refusal}; nothing was changed`, status: 400 });
@@ -163,6 +194,7 @@ function requestOf(name, body) {
   if (name === "host-venue-check") return typeof venue === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(venue) ? { host, input: { venue } } : no("venue must name one of the machine's venues");
   if (name === "host-log-read") return { host, input: { service: "worker" } };
   if (name === "host-bundle-try") return hostInputOf("bundle-try", { bundle: body.bundle }) ? { host, input: { bundle: body.bundle } } : no("bundle must name one of the machine's secret bundles");
+  if (name === "host-endpoint-set") return endpointOf(host, { list: body.list, id: body.id, address: body.address, slots: body.slots, keyless: body.keyless, remove: body.remove }, no);
   if (name === "host-global-write") return globalWriteOf(host, { file: body.file, name: body.name, was: body.was, text: body.text, remove: body.remove }, no);
   if (name === "host-metrics-timer") {
     const wanted = on === true || on === "1" ? true : on === false || on === "0" ? false : null;
@@ -201,6 +233,24 @@ export const JOBS_MEANWHILE = Object.freeze({
   false: "Jobs go on meanwhile.",
   null: "Jobs that run go on. Whether the machine starts new ones now could not be read: if its disk holds them back, they start by themselves once there is room, paid ones too.",
 });
+const endpointText = (e) => `${e.host}:${e.port}, ${e.slots === null ? "no bound on jobs at once" : `${plural(e.slots, "job")} at once`}${e.keyless ? ", no key" : ""}`;
+/** A model server is every job's to reach; a private device is one automation's at a time, by its grant. */
+function endpointLines(host, { list, id, before, after }) {
+  const what = list === "model" ? `the model server ${id}` : `the private device ${id}`;
+  const moved = before !== null && after !== null && (before.host !== after.host || before.port !== after.port);
+  return [
+    `${after === null ? "Take away" : before === null ? "Add" : "Change"} ${what} on ${host}`,
+    ...(before === null ? [] : [`Now: ${endpointText(before)}`]),
+    ...(after === null ? [] : [`${before === null ? "It is" : "After this"}: ${endpointText(after)}`]),
+    ...(after === null
+      ? [list === "model" ? "No job there reaches it any more. A job whose model is on it is refused before it starts." : "No job there reaches it any more. An automation granted it is refused before it starts, until it is taken off there."]
+      : before === null || moved
+        ? [list === "model" ? `Every job on ${host} may then reach ${after.host} on port ${after.port}, whatever its project. Declare only a server you would let any job talk to.` : `Only a job of an automation that is granted ${id} may reach it. You grant it on the automation's Edit tab, under May reach.`]
+        : []),
+    `${host} makes its proxy's rules again and the proxy reads them. No open connection ends. A job that runs keeps the number of jobs it started with.`,
+    audited("host-endpoint-set"),
+  ];
+}
 const globalText = ({ file, name }) => ({ persona: "the persona", models: "the model providers", skill: `the skill ${name}` })[file];
 /** The preview's words for a machine's plan: the title first, then what it does, what it leaves, and what cannot be undone. */
 export function machineLines(name, host, plan, now = Date.now(), held = null, mine = undefined) {
@@ -262,6 +312,7 @@ export function machineLines(name, host, plan, now = Date.now(), held = null, mi
   if (name === "host-bundle-try") return [`Try the secret bundle ${plan.bundle} on ${host}`, "Its worker asks the bundle's resolver there, as a job's start does, and names the variables it gives. No value is shown, kept or sent. It starts no job and costs nothing.", audited(name)];
   if (name === "host-updates-look") return [`Look for newer packages on ${host} now`, `${plan.running ? "A look is going on there already." : "Its worker asks the npm registry about each pinned package, as it does once a day."} It installs nothing.`, audited(name)];
   if (name === "host-global-read") return [`Read the global files of ${host}`, "Its worker reads the persona, the skills and the model providers every job there gets. One that holds what looks like a key is named and not read out. The answer stays on this console for ten minutes, on no disk.", audited(name)];
+  if (name === "host-endpoint-set") return endpointLines(host, plan);
   if (name === "host-global-write") return [
     `${plan.after === "gone" ? "Remove" : plan.before === null ? "Add" : "Change"} ${globalText(plan)} on ${host}`,
     `Every job on ${host} gets it from its next start, whatever its project, and paid jobs too. Jobs that run keep what they have.`,
@@ -314,6 +365,9 @@ function globalBefore(ctx, host, { file, name, was }) {
   return had?.digest === was && typeof had.text === "string" ? { text: had.text } : null;
 }
 
+/** A plan of an endpoint that lets a job reach what it could not before: a new address, or a key no longer asked for. */
+const widensReach = ({ before, after }) => after !== null && (before === null || before.host !== after.host || before.port !== after.port || (after.keyless && !before.keyless));
+
 const machineAction = (name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["hostRequests"],
   async preview(body, ctx) {
@@ -334,10 +388,10 @@ const machineAction = (name) => ({
     if (op === "rename" || op === "retire") lines.splice(2, 0, ...(await pausedCloseOf(ctx, host)));
     return {
       target: host,
-      payload: { transport: "queue", host, op, input, digest: got.digest, ...(op === "metrics-timer" ? { before: got.plan.before } : {}), ...(op === "global-write" ? { ...(text === undefined ? {} : { text }), before: globalBefore(ctx, host, input) } : {}) },
+      payload: { transport: "queue", host, op, input, digest: got.digest, ...(["metrics-timer", "endpoint-set"].includes(op) ? { before: got.plan.before } : {}), ...(op === "global-write" ? { ...(text === undefined ? {} : { text }), before: globalBefore(ctx, host, input) } : {}) },
       beforeDigest: got.digest, afterDigest: sha({ host, op, input }),
       summary: lines,
-      danger: ["rename", "retire", "proxy-rules"].includes(op),
+      danger: ["rename", "retire", "proxy-rules"].includes(op) || (op === "endpoint-set" && widensReach(got.plan)),
     };
   },
   async apply(entry, ctx) {
@@ -505,6 +559,15 @@ export const MACHINE_WRITE_RULES = Object.freeze({
       if (!before) return null;
       const body = { host: out.target, file: input.file, ...(input.file === "skill" ? { name: input.name } : {}), was: input.becomes ?? "" };
       return { action: "host-global-write", body: before.text === null ? { ...body, remove: "1" } : { ...body, text: before.text } };
+    }),
+  "host-endpoint-set": rule(["host", "list", "id", "address", "slots", "keyless", "remove"], false,
+    (out) => (out.payload?.before === null ? `Take ${out.payload.input.id} away again` : `Put ${out.payload?.input?.id ?? "it"} back as it was`),
+    (out) => (out.payload?.input?.endpoint === null ? "Take it away" : out.payload?.before === null ? "Add it" : "Save it"),
+    (out) => `${out.payload?.input?.endpoint === null ? "Took away" : "Saved"} ${out.payload?.input?.id ?? "the endpoint"} on ${out.target}`,
+    (out) => {
+      const { input, before } = out.payload ?? {};
+      const body = { host: out.target, list: input.list, id: input.id };
+      return { action: "host-endpoint-set", body: before === null ? { ...body, remove: "1" } : { ...body, address: `${before.host}:${before.port}`, ...(before.slots === null ? {} : { slots: String(before.slots) }), ...(before.keyless ? { keyless: "1" } : {}) } };
     }),
   "host-metrics-timer": rule(["host", "on", "everyMin"], false,
     (out) => (out.payload?.before ? `Turn it back ${timerText(out.payload.before)}` : "Turn it back as it was"),

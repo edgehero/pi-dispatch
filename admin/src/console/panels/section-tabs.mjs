@@ -7,6 +7,7 @@
  * a page a role may not open. A page that is one subject of a tab's list (a watch board, a starter) draws the row with that tab
  * current, as the list's; a resident's page draws Automation's row with none current (`residentTabs`).
  */
+import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { viewName } from "../project-view-draw.mjs";
@@ -80,5 +81,9 @@ export const automationTabs = (view) => sectionTabs(view, "automation");
 /** Issue #1254: Projects' own row, All projects, the Timeline of every roadmap and the central lists. */
 export const projectsSectionTabs = (view) => sectionTabs(view, "projects");
 export const fleetSectionTabs = (view) => sectionTabs(view, "fleet");
-export const settingsTabs = (view) => sectionTabs(view, "settings");
+/** Issue #1362: Settings' sections, a list beside the one that is open (the WorkSettings card's `st__nav`), in a row on a phone. */
+export function settingsNav(view) {
+  const items = sectionOf("settings").tabs.filter(([, , only]) => only !== "operator" || view?.role === "operator");
+  return html`<nav class="st__nav" aria-label="Settings">${items.map(([page, label]) => html`<a href="${hrefOf(page)}"${page === view?.page ? html` aria-current="page"` : null}>${label}</a>`)}</nav>`;
+}
 export const spendSectionTabs = (view) => sectionTabs(view, "spend");

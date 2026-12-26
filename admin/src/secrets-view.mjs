@@ -27,7 +27,7 @@ const SOURCE_NAMES = Object.freeze({ settings: "the settings overlay", triggers:
 /**
  * What stands between a page and a whole count of the profiles (the overlay and the triggers file name them) and of the
  * bundles (the triggers file binds them), as one phrase ("the triggers file does not load"), or null where every
- * source was read. The one rule of Secrets and of Configuration's two secret cards, from the snapshot's own views.
+ * source was read. The one rule of Secrets and of an automation's own secrets, from the snapshot's own views.
  */
 export function secretCountTrouble(held) {
   const said = (kinds) => kinds.map((kind) => [kind, fileUnreadWord(kind, held?.[kind])]).filter(([, word]) => word !== null).map(([kind, word]) => `${SOURCE_NAMES[kind]} ${word}`).join(" and ") || null;

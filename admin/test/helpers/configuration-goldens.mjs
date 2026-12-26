@@ -10,7 +10,6 @@ import { noSnapshotFleet, outagePaths } from "./no-snapshot.mjs";
 import { consoleProjectFixture } from "./console-project-fixture.mjs";
 import { projectSizeAction, readProjectView } from "../../src/project-view.mjs";
 import { projectLoadsOf } from "../../src/loaded-words.mjs";
-import { buildHookRun } from "@edgehero/pi-dispatch/hook-runs";
 
 export function consoleSecretsFixture(now, { env: extra = {}, change = () => {} } = {}) {
   if (!Number.isFinite(now)) throw new TypeError("consoleSecretsFixture needs the injected page clock");
@@ -209,21 +208,13 @@ export const CONFIGURATION_DRAW = Object.freeze({
   "connections-receiver-503.operator": () => connection({ change: (_, r) => { r.receivers = async () => ({ hosts: [receiverFixture(NOW, { answered503: true })], complete: true, more: 0 }); } }),
   "connections-proxy.operator": () => connection({ problem: "proxy" }),
   "connections-forge.operator": () => connection({ problem: "forge" }),
-  "connections-hook-timeout.operator": () => connection({ change: (_, reads) => { reads.hookRuns = () => ({ partial: false, more: 0, hosts: [{ name: "mini1", runs: [buildHookRun({ jobId: "gh-f0c2", outcome: "failed", reason: "infra", detail: "timeout", code: null }, NOW - 60_000)] }] }); } }),
-  "connections-hook-timeout.viewer": () => connection({ change: (_, reads) => { reads.hookRuns = () => ({ partial: false, more: 0, hosts: [{ name: "mini1", runs: [buildHookRun({ jobId: "gh-f0c2", outcome: "failed", reason: "infra", detail: "timeout", code: null }, NOW - 60_000)] }] }); } }, "viewer"),
-  "connections-hook-unreadable.viewer": () => connection({ change: (_, reads) => { reads.hookRuns = () => ({ partial: true, more: 3, hosts: [{ name: "build3", runs: [], unreadable: true }] }); } }, "viewer"),
   "connections-receiver-missing-secret.operator": () => connection({ change: (_, r) => { r.environment = () => ({ env: { GITHUB_AUTH_SOURCE: "gh" } }); } }),
   // Issue #879: GitHub polled on purpose (`setup github --no-webhook`'s .env, with no webhook secret), beside GitLab by
   // webhook, and a GITHUB_INGEST every receiver command refuses.
   // A live receiver that started before GitHub was armed: it reports, serves GitLab, and not GitHub.
   "connections-receiver-restart.operator": () => connection({ change: (_, r) => { r.receivers = async () => ({ hosts: [receiverFixture(NOW, { forges: ["gitlab"] })], complete: true, more: 0 }); } }),
-  // Issue #1293 (PR 4): the Deployment environment card for another host: its values are read there in the preview, and a
-  // key only this console's own host may change, a never key and a secret each say why in its row. Read-only, so the
-  // page's other cards draw no command a new golden would add to the host pointers list (they wait for PR 6); the forms
-  // an operator gets on another host are held by console-host-settings.test.mjs.
-  "connections-env-other-host.operator": () => connection({}, "operator", true, "host=mini2"),
-  // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): the same host for an operator who can write: each secret's write-only form
-  // (Add first, the slot read there), the receivers' Generate one, and the Provider API keys card's form for mini2.
+  // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): the page for another host: its Provider API keys and its forms are mini2\'s, each secret
+  // write-only.
   "connections-secret-other-host.operator": () => connection({}, "operator", false, "host=mini2"),
   "connections-github-polled.operator": () => connection({ change: (_, r) => { const original = r.environment; r.environment = (o) => { const { WEBHOOK_SECRET: _w, ...env } = original(o).env; return { env: { ...env, GITHUB_INGEST: "poll" } }; }; } }),
   "connections-github-ingest-refused.operator": () => connection({ change: (_, r) => { const original = r.environment; r.environment = (o) => ({ env: { ...original(o).env, GITHUB_INGEST: "pull" } }); } }),
