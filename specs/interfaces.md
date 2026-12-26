@@ -12272,10 +12272,10 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   level, never inside `trigger`, which `/job/event.json` copies. `forgeJobOf` rebuilds it from its closed fields and refuses a malformed one.
 - **Who writes it**: the receiver and the poller, for every route, from the matched row (`group.queuedBy`, `trigger-groups.mjs`); a
   roadmap drive's start, a follow-up, a new task, a To do a review asks for, a question that goes on, and the console's Run again and answers.
-- **Who reads it**: `queuedByRows(entries, job)` answers `{ same, edited }`, the rows with that digest, and where there is none, those that
-  are the automation all the same: the one with its name, else those the job's data still fits, that start on exactly the same, or that
-  stand on its row and run exactly the same; and last, for one without a name, the entry on its row, of its forge and kind of event, while
-  `beside` is what it was: it was rewritten whole. Both empty: it is gone. The pickup's check (`makeCheckAutomationGone`) and the console's Delete
+- **Who reads it**: `queuedByRows(entries, job)` answers `{ same, edited, sure? }`, `same` where the digest is still that. First what says for sure
+  which entry it is, since a twin has the same digest: the one with its name, and for one without a name the entry on its row, of its forge and
+  kind of event, while `beside` is what it was, however it was rewritten (`sure`). Else the rows with that digest, and else those the job's data
+  still fits, that start on exactly the same, or that stand on its row and run exactly the same. Both empty: it is gone. The pickup's check (`makeCheckAutomationGone`) and the console's Delete
   ask it. A schedule's job is its id's and carries none.
 - **No version moves**: a worker that does not know the field takes the job as it did, and a job without it is judged as before. In `beside` a
   one-time automation that fired counts as it was before it did.

@@ -5246,8 +5246,7 @@ would get, with Delete at its foot. In order:
   moment or an earlier release queued it: that one may still run. Pasting its lines on New automation waits for #1456.
   A job in line says which entry queued it, so of two automations alike each Delete cancels its own jobs. Two kinds are named
   and kept instead, since nothing says whose they are: a job an earlier release queued that both match, or that no automation in
-  the file matches, and a job whose own automation was edited since, while another alike matches it, unless its name or every other
-  automation being as it was says which it is.
+  the file matches, and a job whose own automation has no name and was edited since, while another automation was changed too.
 
 A viewer reads the runs, their outcomes and costs and every row of what its jobs get, with no reason code, title or button.
 An agent token reads ids, outcomes, times and counts, and no row of what its jobs get. A read-only console draws no button.

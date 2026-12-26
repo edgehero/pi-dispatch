@@ -892,7 +892,7 @@ async function lineCancelsOf(ctx, mine) {
 const lineKeptOf = (line) => [
   ...line.others.map((r) => [r.jobId, `${lineJobName(r)} was queued by an entry this row no longer holds, as it stood before an edit or before a row above it was deleted: it is not cancelled`]),
   // Issue #1359 row 4: a job this automation and another alike both match may be either's: never cancelled for it.
-  ...line.alike.map((r) => [r.jobId, `${lineJobName(r)} matches this automation and another one alike, so it may be the other's: it is not cancelled, and may still run`]),
+  ...line.alike.map((r) => [r.jobId, r.owners?.length === 1 ? `${lineJobName(r)} fits this automation, but the file changed since and does not say whether it queued it: it is not cancelled, and may still run` : `${lineJobName(r)} matches this automation and another one alike, so it may be the other's: it is not cancelled, and may still run`]),
   // A job no entry in the file matches (its entry deleted, or edited since it was queued): every delete names it, as nobody's.
   ...line.orphans.map((r) => [r.jobId, `${lineJobName(r)} matches no automation in the file; it is not cancelled and may still run`, true]),
 ];

@@ -84,7 +84,13 @@ test("two alike: the job of the one that stays is found by its own entry, and th
 	const [one, two] = [jobOf(rows, 0), jobOf(rows, 1)];
 	assert.deepEqual([queuedByRows(load(rows), one), queuedByRows(load(rows), two)], [{ same: [0], edited: [] }, { same: [1], edited: [] }]);
 	const edited = [label("pi:fix", "fix", { maxTurns: 40 }), second];
-	assert.deepEqual([queuedByRows(load(edited), one), queuedByRows(load(edited), two)], [{ same: [], edited: [0, 1], sure: true }, { same: [1], edited: [] }], "its own was edited: it may be either's, and is never taken for the other's alone");
+	assert.deepEqual([queuedByRows(load(edited), one), queuedByRows(load(edited), two)], [{ same: [], edited: [0], sure: true }, { same: [1], edited: [] }], "its own was edited and nothing else: it is still the one on its row");
+	assert.deepEqual(queuedByRows(load([...edited, C]), one), { same: [], edited: [0, 1] }, "beside another change it may be either's, and is never taken for the other's alone");
+	const twins = [A, A], twin = jobOf(twins, 0);
+	assert.deepEqual(queuedByRows(load([label("pi:fix", "fix", { maxTurns: 40 }), A]), twin), { same: [], edited: [0], sure: true }, "nor a twin's, which has its digest");
+	const named = [{ ...A, name: "one" }, { ...A, name: "two" }];
+	assert.deepEqual(queuedByRows(load([C, { ...label("pi:x", "x"), name: "one" }, named[1]]), jobOf(named, 0)), { same: [], edited: [1], sure: true }, "a name says it before the digest");
+	assert.deepEqual(queuedByRows(load([named[1], named[0]]), jobOf(named, 0)), { same: [1], edited: [] });
 });
 
 test("a spent one-shot's own job goes on, and a job that says nothing of its entry is as before", async () => {

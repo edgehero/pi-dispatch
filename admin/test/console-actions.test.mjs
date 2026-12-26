@@ -15129,6 +15129,15 @@ test("an automation's Delete finds its own jobs by what queued them after a row 
   const tp = (await ct.act("automation-delete", { index: 0, pageDigest: twin.digest(0) })).json();
   assert.equal(tp.summary[1], "No task of it is in line, so nothing is cancelled");
   assert.ok(tp.summary.includes("gh-b3 matches this automation and another one alike, so it may be the other's: it is not cancelled, and may still run"), tp.summary.join(" | "));
+  // Issue #1542: no name, edited, and another entry changed too: no other one is alike, and still nothing says that it is this one's job.
+  const { name: _a, ...plain } = labelRule("a");
+  const { queuedByOf } = await import("@edgehero/pi-dispatch/trigger-identity");
+  const { parseTriggers } = await import("@edgehero/pi-dispatch/triggers");
+  const before = parseTriggers(JSON.stringify({ triggers: [plain, labelRule("b")] }), "/t.json");
+  const e = identityWorld([{ ...plain, run: { ...plain.run, maxTurns: 40 } }, labelRule("c")], { "gh-a": { ...labelJob("a", 0, 1), queuedBy: queuedByOf(before[0]) } });
+  const ce = await start({ paths: e.paths, a: e.a });
+  const ep = (await ce.act("automation-delete", { index: 0, pageDigest: e.digest(0) })).json();
+  assert.ok(ep.summary.includes("gh-a fits this automation, but the file changed since and does not say whether it queued it: it is not cancelled, and may still run"), ep.summary.join(" | "));
 });
 
 test("an automation's Delete never cancels a job another automation alike may own: [A, B, A2], Delete B then A; [A, A2] reordered by hand (#1359)", async () => {

@@ -83,13 +83,13 @@ export function queuedByField(value) {
 
 /**
  * The rows of `entries` now (the loader's, a spent one-shot as it was before) that are the automation which queued a forge `job`:
- * `{ same, edited }`, `same` the rows with its digest, wherever they moved to, and `edited`, asked only where there is none, those
- * that are it all the same. Both empty: it is gone. Null for a job that does not say what queued it.
+ * `{ same, edited, sure? }`, `same` the rows with its digest, wherever they moved to, and `edited`, where it is none of those, the rows
+ * that are it all the same, `sure` where nothing else can be. Both empty: it is gone. Null for a job that does not say what queued it.
  *
- * EDITED, by what a person would call the same automation: the one with its name, and where none has it, the entries the job's own
- * data still fits (`isForgeTriggerOf`), those that start on exactly what it started on, and the one on its row that has its event
- * and runs exactly what it ran. Last, for one with no name whose event and run were both rewritten in one edit: the entry on its row, of
- * its forge and its kind of event, in a file that has as many entries as when it queued the job and the same ones beside it (`beside`).
+ * What says for sure which one it is comes first, since a twin has the same digest: its name, and for one with no name the entry on its row,
+ * of its forge and its kind of event, in a file with every other entry as it was when it queued the job (`beside`), however it was
+ * rewritten. Then the digest, on any row. Then what a person would call the same automation: the entries the job's own data still fits
+ * (`isForgeTriggerOf`), those that start on exactly what it started on, and the one on its row that has its event and runs exactly what it ran.
  *
  * TWO LIMITS. A deleted automation that leaves a look-alike reads as edited, so its jobs go on. One with no name, whose event and
  * run were both rewritten while another entry was changed too, reads as gone: nothing in the file says that it was this one.
@@ -100,19 +100,18 @@ export function queuedByRows(entries, job) {
 	const all = list(entries).map(asWritten);
 	const rows = (test) => all.flatMap((entry, at) => (test(entry, at) ? [at] : []));
 	const same = rows((entry) => automationDigest(entry) === by.digest);
-	if (same.length > 0) return { same, edited: [] };
+	const sure = (its) => { const as = its.filter((at) => same.includes(at)); return as.length > 0 ? { same: as, edited: [] } : { same: [], edited: its, sure: true }; };
 	const named = by.name === undefined ? [] : rows((entry) => entry.name === by.name);
-	if (named.length > 0) return { same, edited: named, sure: true };
+	if (named.length > 0) return sure(named);
 	const row = job.trigger?.matched?.index;
+	// Every other entry as it was: then the one on its row is what this one is now.
+	if (by.beside !== undefined && all[row]?.run?.kind === job.kind && entryTypeMatches(all[row], job) && besideOf(all, row) === by.beside) return sure([row]);
+	if (same.length > 0) return { same, edited: [] };
 	const alike = (entry, at) => {
 		if (onMark(entry) === by.on || forgeTriggerMismatch(all, entry, job) === null) return true;
 		return at === row && entry.run?.kind === job.kind && entryTypeMatches(entry, job) && runMark(entry.run) === by.run;
 	};
-	const edited = rows(alike);
-	// Every other entry as it was: then the one on its row is what this one became.
-	const alone = by.beside !== undefined && all[row] !== undefined && besideOf(all, row) === by.beside;
-	const stands = edited.length === 0 && alone && all[row].run?.kind === job.kind && entryTypeMatches(all[row], job);
-	return { same, edited: stands ? [row] : edited, sure: alone && (stands || edited.includes(row)) };
+	return { same, edited: rows(alike) };
 }
 
 /**
