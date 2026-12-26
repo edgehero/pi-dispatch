@@ -430,8 +430,10 @@ export async function answerTargetForChat(input, d, who) {
     // One report of it in line already: a second one would be refused, with a comment on its item that everybody reads.
     if (typeof row.answering === "string") return { refusal: `${row.answeringBy ?? "somebody"} reported this To do already, and ${row.answering} is in line with it, so nothing was drafted; the person may withdraw that report on its task first` };
     if (row.first !== undefined) return { refusal: `this To do cannot be reported yet, so nothing was drafted. ${answerFirstText(row.first, { report: true })}` };
-    const until = data.requestTexts?.texts?.[q.id]?.todo?.sessionUntil;
-    return { target: { ...where, kind: "todo", cue: null, action: "todo-report", names: { questionId: q.id, generation: q.generation }, takes: "todo", choices: [], approval: false, sessionUntil: Number.isSafeInteger(until) ? until : null } };
+    const asked = data.requestTexts?.texts?.[q.id]?.todo;
+    const until = asked?.sessionUntil;
+    // Issue #1475: a photo is added on a page alone, and the card says so.
+    return { target: { ...where, kind: "todo", cue: null, action: "todo-report", names: { questionId: q.id, generation: q.generation }, takes: "todo", choices: [], approval: false, sessionUntil: Number.isSafeInteger(until) ? until : null, ...(asked?.report?.photo ? { photo: true } : {}) } };
   }
   // Issue #1566, #1364: a set is answered whole: one card holds an answer for each of its questions.
   const texts = data.requestTexts?.texts;

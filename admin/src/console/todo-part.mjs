@@ -24,6 +24,7 @@ import { TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX
 import { reasonWords } from "../words.mjs";
 import { html, linesOf } from "./html.mjs";
 import * as ui from "./kit.mjs";
+import { FOLDER_ASK_WORDS, inFolder, startFold } from "./folder-question-part.mjs";
 import { canAct, moneyHtml } from "./panels/common.mjs";
 import { timeHtml } from "./when.mjs";
 
@@ -72,7 +73,14 @@ export const TODO_WORDS = Object.freeze({
   askAgain: "Ask me again on",
   stops: "What stops you",
   agent: "the agent",
+  // Issue #1475: the photo pi asked for. The console keeps the picture alone.
+  photo: "a photo",
+  photoTakes: "JPEG, PNG or WebP, at most 2 MB. Its place, time and device are taken out. Only operators and pi see it.",
+  photoGone: "Take it off",
+  photoSee: "See the photo",
   waits: "Until then it waits in In line and holds no slot. Follow-ups on this task wait too, until it is reported.",
+  // Issue #1474: a task on a folder has no follow-ups.
+  waitsFolder: "Until then it waits in In line and holds no slot.",
   // Issue #1462: an always-on automation's, which nothing waits behind but the automation itself.
   waitsHere: "Until then it asks nobody, and nothing starts.",
   inbox: "Your report reaches its inbox: no run starts.",
@@ -184,21 +192,22 @@ function whyText(reason) {
  * What a report holds, each part under the name pi asked for it by, `[[term, value]]`: the number, the day, and the note or what stops them,
  * its lines as they were written. An operator's alone, on the page while the report waits and beside its Withdraw.
  */
-export function todoReportFacts(report, asks = {}) {
+export function todoReportFacts(report, asks = {}, question = null) {
   if (!report) return [];
   const of = (key, usual) => named(asks?.[key], usual);
   return [
     ...(report.reference !== undefined ? [[of("reference", "Reference"), report.reference]] : []),
     ...(report.date !== undefined ? [[of("date", "Date"), dayOf(report.date)]] : []),
+    ...(report.photo !== undefined ? [[of("photo", "Photo"), question === null ? "with a photo" : html`<a class="link" href="${photoHref(question, report.photo)}" target="_blank" rel="noopener">${TODO_WORDS.photoSee}</a>`]] : []),
     ...(report.note !== undefined ? [[report.outcome === "cannot" ? TODO_WORDS.stops : "Note", html`<span class="ny__body">${linesOf(report.note)}</span>`]] : []),
   ];
 }
 
 /** What a person reported of a settled To do, for an operator: the reference, the date and the note beside the ticks it had. */
-export function todoReportedHtml(todo, now) {
+export function todoReportedHtml(todo, now, question = null) {
   const r = todo.reported ?? null;
   const steps = Array.isArray(todo.steps) && todo.steps.length > 0 ? html`<ul class="plain">${todo.steps.map((step) => html`<li>${step.text}${step.done ? html`, <b>ticked</b> by ${step.by}` : null}</li>`)}</ul>` : null;
-  const said = r === null ? null : html`<p class="card__sub">${r.outcome === "done" ? "Reported done" : "Reported as something that cannot be done"} by ${r.by}, ${timeHtml(r.at, now)}${r.reference ? html`, reference ${r.reference}` : null}${r.date ? html`, date ${dayOf(r.date)}` : null} (an operator's view only).</p>${r.note ? html`<blockquote class="qcard__body"><p>${r.note}</p></blockquote>` : null}`;
+  const said = r === null ? null : html`<p class="card__sub">${r.outcome === "done" ? "Reported done" : "Reported as something that cannot be done"} by ${r.by}, ${timeHtml(r.at, now)}${r.reference ? html`, reference ${r.reference}` : null}${r.date ? html`, date ${dayOf(r.date)}` : null}${!r.photo ? null : question === null ? ", with a photo" : html`, <a class="link" href="${photoHref(question, r.photo)}" target="_blank" rel="noopener">with a photo</a>`} (an operator's view only).</p>${r.note ? html`<blockquote class="qcard__body"><p>${r.note}</p></blockquote>` : null}`;
   return html`${steps}${said}`;
 }
 
@@ -312,7 +321,7 @@ export function todoLinks(question, { href, now = null, solid = false, most = 3 
 }
 
 /** What follows them on a row: where Done leads, what does not settle it and, for one person, who may. */
-export const todoAfterText = (item, todo, { resident = null } = {}) => `${resident !== null ? `Done asks what to tell ${resident}. Your report reaches its inbox: it starts no run.` : `Done asks what to tell pi. A comment on ${item} does not settle it.`}${typeof todo?.for === "string" ? ` For ${todo.for}: every operator sees it, and any may report it.` : ""}`;
+export const todoAfterText = (item, todo, { resident = null, folder = false } = {}) => `${resident !== null ? `Done asks what to tell ${resident}. Your report reaches its inbox: it starts no run.` : folder ? "Done asks what to tell pi. It is posted nowhere." : `Done asks what to tell pi. A comment on ${item} does not settle it.`}${typeof todo?.for === "string" ? ` For ${todo.for}: every operator sees it, and any may report it.` : ""}`;
 
 /**
  * The days a hold may name at `now`, `{ first, last, session }`: from tomorrow, at most `TODO_HOLD_MAX_MS` ahead, and where the run
@@ -341,6 +350,13 @@ export function todoRemindDay(now, neededBy, days) {
 const boundText = (days) => (days.session ? `at most until ${dayOf(days.last)}, when pi's saved conversation can no longer be resumed` : `at most ${TODO_HOLD_MAX_MS / DAY_MS} days away`);
 const named = (value, usual) => { const words = typeof value === "string" ? value : usual; return words.charAt(0).toUpperCase() + words.slice(1); };
 const idsOf = (question) => [["questionId", question.id], ["generation", question.generation, "int"]];
+/** Where the photo kept for a To do is looked at, an operator's (`todo-photo-api.mjs`). */
+export const photoHref = (question, digest) => `/api/todo-photo?id=${question.id}&digest=${digest}`;
+/**
+ * Issue #1475: the field that takes the photo pi asked for. The file itself has no name, so no form sends it: the script makes it smaller, the server
+ * judges and keeps it, and what the report carries is the digest it answered with. `kept` that of a report that came back, which is still kept.
+ */
+const photoCell = (id, question, label, kept) => html`<div class="field td-photo" data-photo="${question.id}" data-generation="${String(question.generation)}"><label for="${id}">${label}</label><input id="${id}" class="input" type="file" accept="image/*" data-photo-file data-answerer-control disabled><input type="hidden" name="photo" value="${kept ?? ""}"><p class="ny__s" data-photo-said role="status">${TODO_WORDS.photoTakes}</p><div class="td-photo__got" data-photo-got${kept === null ? html` hidden` : null}><img alt="The photo in your report"${kept === null ? null : html` src="${photoHref(question, kept)}"`}><button class="btn btn--sm btn--ghost" type="button" data-photo-off>${TODO_WORDS.photoGone}</button></div></div>`;
 /** The run a report starts, by what the planner's check says it may hold (`todoCheck`): "One more run, with a limit of $1.00". */
 const runText = (limits, lead) => html`${lead}${Number.isSafeInteger(limits?.limitMicros) ? html`, with a limit of ${moneyHtml(limits.limitMicros)}` : limits?.ok === true && limits.limitMicros === null ? ", with no dollar limit" : null}.`;
 
@@ -359,6 +375,7 @@ function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, 
   const q = p.question;
   // Issue #1462: an always-on automation's To do: no run goes on with its report, which reaches its inbox, and nothing waits in In line.
   const resident = typeof p.resident === "string" ? p.resident : null;
+  const folder = inFolder(p);
   const days = hold?.kind === "ordered" ? null : open;
   const kept = todo?.returned ?? null;
   const cameBack = todoCameBack(q, view.now)?.kind === "ordered";
@@ -380,14 +397,17 @@ function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, 
   const fields = [
     ...(days === null ? [] : [{ with: "_wait", cells: [dayCell(TODO_WORDS.comes, { days, needed: true }), holdNoteCell("Note, if any", "Order number", orderNote(todo))] }]),
     ...(back.length === 0 ? [] : [{ with: "_done", cells: back }]),
+    ...(asks.photo ? [{ with: "_done", name: "photo", html: (cell) => photoCell(cell, q, named(asks.photo, TODO_WORDS.photo), ofDone.photo ?? null) }] : []),
     // A note is always taken, named or not: a person may have done it another way than pi thought.
     { with: "_done", cells: [note(asks.note ? "Note" : "Note, if any", ofDone.note ?? "")] },
     { with: "_words", cells: [{ name: "note", label: TODO_WORDS.stops, control: (cell) => ui.textarea({ id: cell, name: "note", rows: 2, maxlength: TODO_NOTE_MAX, placeholder: `${resident ?? "pi"} plans again with your words`, needed: true, value: kept?.outcome === "cannot" ? kept.note ?? "" : "" }) }] },
+    // Issue #1474: where the run of a folder's task starts, for both ways it is reported.
+    ...(folder ? ["_done", "_words"].map((of) => ({ with: of, html: startFold(view, false) })) : []),
   ];
   const never = open === null ? html`<p class="ny__s">It cannot wait for a later day: pi goes on in the conversation it saved, which can be resumed until ${todoDayText(todo?.sessionUntil)}.</p>` : null;
   const remind = days === null || cameBack || hold !== null ? null : ui.btn({ href: at("remind"), kind: ["sm", "ghost"], icon: "clock", label: TODO_WORDS.remind });
   const tell = resident !== null ? `Tell ${resident}` : TODO_WORDS.send;
-  const after = resident !== null ? `${tell} opens a preview first. Your report reaches ${resident}'s inbox: it starts no run and spends nothing.` : html`It opens a preview first. Report it here, or with <span class="code">pi-dispatch chat ${p.jobId}</span>: a comment on ${itemText(p)} does not settle it.`;
+  const after = resident !== null ? `${tell} opens a preview first. Your report reaches ${resident}'s inbox: it starts no run and spends nothing.` : folder ? html`It opens a preview first. ${FOLDER_ASK_WORDS.settles}` : html`It opens a preview first. Report it here, or with <span class="code">pi-dispatch chat ${p.jobId}</span>: a comment on ${itemText(p)} does not settle it.`;
   return ui.requestForm({ action: "todo-report", id, anchor: todoAnchor(q.id), hidden: idsOf(q), options, fields, above: never, icon: picked === "ordered" && days !== null ? "clock" : "comment", submit: html`<span data-way-said data-tell="${tell}" data-wait="${TODO_WORDS.wait}">${picked === "ordered" && days !== null ? `${TODO_WORDS.wait} that day` : tell}</span>`, solid, also: remind, lands, unscripted: resident !== null ? TODO_WORDS.noScriptHere : TODO_WORDS.noScript, after });
 }
 
@@ -402,7 +422,7 @@ function dayForm(p, view, todo, { id, at, lands, kind, days, hold }) {
   const said = html`<span data-day-said>${value === null ? "that day" : dayOf(value)}</span>`;
   return ui.requestForm({
     action: "todo-hold", id, anchor: todoAnchor(q.id), hidden: [...idsOf(q), ["hold", kind]], icon: "clock", solid: false, lands, unscripted: resident !== null ? TODO_WORDS.noScriptHere : TODO_WORDS.noScript,
-    above: html`<p class="ny__s">${resident !== null ? `It ${hold === null ? "leaves Needs you and waits" : "goes on waiting"} until that day, ${boundText(days)}, and asks nobody.` : `It ${hold === null ? "leaves Needs you and waits" : "goes on waiting"} in In line until that day, ${boundText(days)}, and holds no slot. Follow-ups on this task wait too.`} That day it asks ${ordered ? "you: Did it arrive?" : "again."}${moves ? ` ${todo?.hold?.by ?? "Who said it"} stays the one who ${ordered ? "ordered it" : "asked"}, and it says that you moved the day.` : null}</p>`,
+    above: html`<p class="ny__s">${resident !== null ? `It ${hold === null ? "leaves Needs you and waits" : "goes on waiting"} until that day, ${boundText(days)}, and asks nobody.` : `It ${hold === null ? "leaves Needs you and waits" : "goes on waiting"} in In line until that day, ${boundText(days)}, and holds no slot.${inFolder(p) ? "" : " Follow-ups on this task wait too."}`} That day it asks ${ordered ? "you: Did it arrive?" : "again."}${moves ? ` ${todo?.hold?.by ?? "Who said it"} stays the one who ${ordered ? "ordered it" : "asked"}, and it says that you moved the day.` : null}</p>`,
     fields: [{ cells: [dayCell(ordered ? TODO_WORDS.comes : TODO_WORDS.askAgain, { days, value, required: true }), holdNoteCell(ordered ? "Note, if any" : "A note, if you want one", ordered ? "Order number" : `Operators read it on its ${resident !== null ? "page" : "task"}`, moves ? todo?.hold?.note ?? null : null)] }],
     // One element, since a button lays its parts out with a gap between them.
     submit: html`<span>${ordered ? TODO_WORDS.wait : "Remind me on"} ${said}</span>`,
@@ -422,7 +442,7 @@ function heldTile(p, todo, hold, { now, at, lands, act }) {
   const says = ordered ? html`Ordered by ${by}, ${when}${moved === null ? "" : `, and ${moved}`}. It asks again on ${day}: Did it arrive?` : html`Asked by ${by}, ${when}${moved === null ? "" : `, and ${moved}`}. It asks again on ${day}.`;
   const note = holdNoteText(todo);
   const acts = !act ? null : html`${ui.btn({ href: at("done"), kind: ["sm"], icon: "done", label: ordered ? TODO_WORDS.early : TODO_WORDS.more })}${ui.btn({ href: at("day"), kind: ["sm"], icon: "clock", label: TODO_WORDS.another })}${todoReleaseForm(p.question, lands, ordered ? TODO_WORDS.back : TODO_WORDS.show)}`;
-  return tile(ui.mark(), ordered ? "Ordered" : "Reminded later", html`${says} ${typeof p.resident === "string" ? TODO_WORDS.waitsHere : TODO_WORDS.waits}${note === null ? "" : ` ${note}.`}`, acts);
+  return tile(ui.mark(), ordered ? "Ordered" : "Reminded later", html`${says} ${typeof p.resident === "string" ? TODO_WORDS.waitsHere : inFolder(p) ? TODO_WORDS.waitsFolder : TODO_WORDS.waits}${note === null ? "" : ` ${note}.`}`, acts);
 }
 
 /** Make a held one ask again now: free, and its preview says that nothing starts. `lands` is the page read again after it. */
@@ -432,10 +452,10 @@ export const todoReleaseForm = (question, lands, label = TODO_WORDS.show) => ui.
 function returnedTile(p, todo, { now, lands, act }) {
   const r = todo?.returned ?? null;
   const asks = todo?.report ?? {};
-  const parts = r === null ? [] : [r.reference ? `${typeof asks.reference === "string" ? asks.reference : "reference"} ${r.reference}` : null, r.date ? `${typeof asks.date === "string" ? asks.date : "date"} ${dayOf(r.date)}` : null].filter((x) => x !== null);
+  const parts = r === null ? [] : [r.reference ? `${typeof asks.reference === "string" ? asks.reference : "reference"} ${r.reference}` : null, r.date ? `${typeof asks.date === "string" ? asks.date : "date"} ${dayOf(r.date)}` : null, r.photo ? "with a photo" : null].filter((x) => x !== null);
   const says = r === null ? "It was reported." : html`Reported ${r.outcome === "done" ? `done by ${r.by}` : `by ${r.by} as something that cannot be done`}, ${timeHtml(r.reportedAt ?? r.at, now)}${parts.length === 0 ? "" : `: ${parts.join(", ")}`}.${r.note ? html` Note: “<span class="ny__body">${linesOf(r.note)}</span>”` : ""}`;
   // A note keeps its lines, which a hidden field would lose: it is sent as the JSON text the script reads back.
-  const body = r === null ? [] : [["outcome", r.outcome], ...["reference", "date"].filter((key) => r[key] !== undefined).map((key) => [key, r[key]]), ...(r.note !== undefined ? [["note", JSON.stringify(r.note), "json"]] : [])];
+  const body = r === null ? [] : [["outcome", r.outcome], ...["reference", "date", "photo"].filter((key) => r[key] !== undefined).map((key) => [key, r[key]]), ...(r.note !== undefined ? [["note", JSON.stringify(r.note), "json"]] : []), ...(r.start === undefined ? [] : [["fromFolder", r.start.folder], ["fromEarlier", r.start.earlier], ["uncommitted", r.start.uncommitted]].filter(([, on]) => on).map(([key]) => [key, "true", "json"]))];
   const again = act && r !== null ? ui.actForm({ action: "todo-report", hidden: [...idsOf(p.question), ...body], label: TODO_WORDS.again, kind: ["sm"], icon: "rerun", lands }) : null;
   return html`<div id="${todoAnchor(p.question.id)}-back" data-slot-here>${tile(ui.mark("fix"), TODO_WORDS.fails, [says, whyText(p.question.returned.reason), "The report is kept: send it again once that is settled."], again)}</div>`;
 }

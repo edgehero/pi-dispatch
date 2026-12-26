@@ -500,7 +500,7 @@ You set nothing for these, and each can be switched off or needs no switch:
 Do the first two while this release still runs.
 
 1. **Finish what an earlier release cannot go on with**: an open fleet upgrade, rename or retirement; a council that decides (**Back to shadow**);
-   proposed changes to a protected file; the open To dos a review left. Let jobs that carry labels end, or cancel them.
+   proposed changes to a protected file; the open To dos a review left; the questions of tasks on a folder and the To dos that ask for a photo ([both](#a-task-on-a-folder-asks-and-a-photo-in-a-report)). Let jobs that carry labels end, or cancel them.
 2. **Take the new fields out of the files, then lower `version`**: from the triggers file `run.requires`, `run.egress`, `run.memory`, `run.cpus`, a lock's
    `whilePaused`, the gate `protected-change`, a `maxTries` above 3, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, `run.healthRepair`, a
    resident's `proposeNotes`, `zeroTouch.fixDraft`, `mergeFloor`, `classes`, `together` and a mode for each class of a merge grant, each `after_merge` automation, `run.followUp` where
@@ -1059,6 +1059,17 @@ step took last time, and every paid preview says what is left of the tightest do
 - **A run from before the upgrade** says that these were not recorded.
 - **Always-on automations read more of a pull request** on GitHub and Forgejo: its comments on code too, each with its file and line
   ([what it reads](residents.md), #1383). The newest 20 count over all comments together.
+
+### A task on a folder asks, and a photo in a report
+
+Both (#1474, #1475) need the job image, every worker and every console of this release, and nothing has to be set.
+
+- **pi may ask on every new task on a folder**, and its sandbox waits an hour for you unless you pick another number with the task. A task from before this release waits none: its question ends the run, and your answer starts one more.
+- **A schedule's run on a folder still asks nothing.** The refusal of `run.awaitInput` there now says to add a task on the folder instead.
+- **A To do may ask for a photo.** Photos are kept in Valkey, at most 100 MB of them, so check its `maxmemory` if you set one, and know that they are in its backups.
+- **A proxy in front of the console** has to let `POST /api/todo-photo` through with a body of 3 MB. Many hold a body to 1 MB unless told otherwise, and then the page says that the photo could not be sent and that 3 MB has to get through.
+
+What it stores is [below](#next-release).
 
 ### A file an Apply left open to everyone
 
@@ -2070,6 +2081,19 @@ Release numbers come from the git tags.
 
 ### Next release
 
+#### Questions of a task on a folder, and photos (#1474, #1475)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `tasks:folder` in Valkey | A task whose sandbox may wait (`pauseHours`), or that has a `question`, is written at version 3. An earlier worker or console reads no task there and leaves it alone; its page there says that there is no such task. Every other task keeps its version. |
+| `run:question:q:*` | Version 5, only for a question of a task on a folder and for a To do that asks for a photo. The first has `kind: "local"`, and with its answer `by` and `base`; a returned one keeps what was `said`. An earlier worker or console changes no such record and shows none. |
+| `run:question:photo:<id>`, `run:question:photos` | NEW. A photo with its size, type and digest, for as long as its question's record, or an hour where it was never reported; and the count of what all take. |
+| `run:question:pause:*` | The same. A folder's task uses it as a forge's does. |
+| Job image | NEW capability `folderQuestions`. Without it a run on a folder's task asks nothing, as before. |
+| Triggers file, job data, `projects.json`, settings | No version moves. |
+| Audit log | NEW row `todo-photo`: who added one, its type and its digest, never the picture. An answer to a folder's task is a `question-answer` or `todo-report` row as any other. |
+| Rolling back | While this release runs, answer or withdraw the questions of folder tasks and the To dos that ask for a photo, and apply or drop the tasks that are still open: an earlier release shows none of them. Then stop the workers and **delete what is left of the version 5 records with the delete under [5.7.3](#573)**, with 5 in place of 3, and the photos with it. Left there, an open one holds its key for good, and a run that asks under it is paid for and ends with `question-state-unavailable`. |
+
 #### A goal with a day, and two more things a roadmap may do alone (#1363)
 
 | Stored state | What changes and how to move it |
@@ -2866,6 +2890,12 @@ done
 ```
 
 `vk ZCARD run:question:open` then says how many questions are open for the earlier release.
+
+For version 5 (questions of a task on a folder, and To dos that ask for a photo) put `5` in place of `3` in the third line, and then take the photos away:
+
+```bash
+vk --scan --pattern 'run:question:photo*' | while read -r key; do vk DEL "$key" > /dev/null; done
+```
 
 #### Going back from this release, in one order
 

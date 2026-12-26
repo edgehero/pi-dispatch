@@ -106,7 +106,7 @@
 import { todoDayOf, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { html } from "./html.mjs";
 import { icon, ptag, schedulerRunOf, svgNum } from "./kit.mjs";
-import { listedWord, outcomeWord } from "../words.mjs";
+import { listedWord, outcomeWord, shortRef } from "../words.mjs";
 
 /**
  * The zooms (`?zoom=`): how far back the window reaches, how far ahead, and the axis's tick. Now sits at
@@ -853,7 +853,7 @@ const placement = (label, e0, e1, tail = null) => ({ label, tail, e0, e1: e1 + P
 function shape(i, { by, now, start, nowX, xOf }) {
   const s = { src: i, kind: i.kind, jobId: i.jobId, holder: null, dep: null, depX: null, tailX: null, tailText: null, pill: true, glyph: null, label: null, bare: null };
   const id = idLabel(i.jobId);
-  const target = i.target ? ` ${i.target}` : "";
+  const target = i.target ? ` ${i.target.startsWith("local:") ? shortRef(i.target) : i.target}` : "";
   if (i.kind === "refused") {
     const cx = xOf(i.startAt);
     s.x0 = cx;

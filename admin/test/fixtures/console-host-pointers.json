@@ -91,6 +91,7 @@
         "panels/task-finish-read-only",
         "panels/task-folder-change-read-only",
         "panels/task-folder-kept-read-only",
+        "panels/task-folder-todo-read-only",
         "panels/task-follow-read-only",
         "panels/task-new-read-only",
         "panels/task-pause-read-only",

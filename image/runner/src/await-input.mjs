@@ -35,9 +35,9 @@ import { unlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { registerExact } from "./exact-arguments.mjs";
 import { askDigestOf, normalizeAsk, QUESTION_CHOICE_KEY_RE, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN, QUESTION_CUES, QUESTION_FILE, QUESTION_KEY_RE, QUESTION_OPTIONS, QUESTION_TEXT_MAX, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, QUESTION_WITHDRAW_MAX, questionFileText } from "./question-contract.mjs";
-import { pickRequestFields, questionSetText, REQUEST_FIELDS, requestFieldProblems } from "./request-contract.mjs";
-import { REQUEST_SETTLED_WORDS, settledAlready, settledRefusalText } from "./settled.mjs";
-import { REQUEST_EGRESS_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
+import { pickRequestFields, questionSetText, REQUEST_FIELDS, REQUEST_LOCAL_KIND, requestFieldProblems } from "./request-contract.mjs";
+import { REQUEST_SETTLED_LOCAL_WORDS, REQUEST_SETTLED_WORDS, settledAlready, settledRefusalText } from "./settled.mjs";
+import { REQUEST_EGRESS_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_PHOTO_WORDS, REQUEST_QUESTIONS_LOCAL_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_LOCAL_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
 
 export const AWAIT_INPUT_TOOL = "await_human_input";
 export const WITHDRAW_QUESTION_TOOL = "withdraw_question";
@@ -117,12 +117,40 @@ export const AWAIT_INPUT_SUMMARY_DESCRIPTIONS = Object.freeze({
 });
 
 /**
+ * What the tool says to a task on a folder (issue #1474): such a task has no issue and no forge CLI, so nothing is posted, a person
+ * reads and answers the question on the task's own page, and the next run gets a new copy of the folder with this run's change in
+ * it. Fresh mode alone, and only with the request fields, which every worker that arms such a task offers.
+ */
+export const AWAIT_INPUT_LOCAL_DESCRIPTION = [
+	"End this run and wait for a person's answer. Use it only when you cannot go on without a decision or",
+	"information that only a person can give. Post nothing anywhere: the person reads your question on this task's own page",
+	"in the operator console, and answers it there. Call this tool on its own,",
+	"as the only tool call in your message, with the question in question. The run ends after it and nothing of",
+	"this conversation is kept: when the person answers, a new run of this same task starts from the beginning, on a new copy of",
+	"the folder that holds what you changed so far, with your question and the answer in /job/event.json under question. What git",
+	"ignores, such as installed packages, is not in that copy. So write the question so it can be read on its own.",
+	NAMING,
+	"Say how it may be answered with options: free-text; approve-decline when a person approves or declines it;",
+	`or choice when one of ${QUESTION_CHOICES_MIN} to ${QUESTION_CHOICES_MAX} named choices answers it, listed in choices, each a key`,
+	`(lower case letters, digits and dashes, 24 at most) and a label of one line (${QUESTION_CHOICE_LABEL_MAX} characters at most).`,
+	"A person answers a choice with a button, or in their own words.",
+	REQUEST_FIELD_WORDS,
+	REQUEST_SUMMARY_WORDS,
+].join(" ");
+
+/**
  * Added when the job may wait paused (issue #1567): the call may then come back with the answer, so the words above, which say
  * the run ends, are not the whole of it. Both ends are named, since which one it is depends on when a person answers.
  */
 export const AWAIT_INPUT_PAUSE_WORDS = [
 	"This job may also wait where it is: when a person answers in time, this call returns with the answer and you go on in",
 	"this same conversation, with your files as they are. Call it on its own, with no other tool in the same message, or it cannot wait.",
+].join(" ");
+
+/** The withdraw tool's words for a task on a folder (issue #1474). */
+export const WITHDRAW_QUESTION_LOCAL_DESCRIPTION = [
+	"Say that this task no longer needs a question an earlier run asked with await_human_input under key. It does not end the",
+	"run, and it takes effect only when this run ends normally. Asking again under the same key needs no withdrawal.",
 ].join(" ");
 
 export const WITHDRAW_QUESTION_DESCRIPTION = [
@@ -145,14 +173,17 @@ const offeredCues = (todo) => QUESTION_CUES.filter((cue) => todo || cue !== QUES
  * only, an effect beside each label, every bound judged in `execute` so a refusal names them all. `images` (issue #1405)
  * joins a detail's images to them. `todo` (issue #1470) joins a To do: its cue, its options and its object. `questions` (issue
  * #1566) joins a set, whose text the runner writes, so `question` is then judged in `execute` and no longer required here.
+ * `photo` (issue #1475) joins a photo to what a To do's report may ask for. `local` (issue #1474) is the project of a task on a folder.
  * `settled` (issue #1568) joins `changed`, on a question and on one of a set.
  */
-export function parametersFor(mode, { choice = false, request = false, summary = false, images = false, todo = false, questions = false, settled = false, egress = false } = {}) {
+export function parametersFor(mode, { choice = false, request = false, summary = false, images = false, todo = false, photo = false, local = null, questions = false, settled = false, egress = false } = {}) {
 	if (request === true) {
 		const base = parametersFor(questions === true ? "resume" : mode, { choice: true });
 		const { question, ...rest } = base.properties;
+		// Issue #1474: a task on a folder posts no comment, so there is no comment's id to give.
+		if (local !== null) delete rest.questionCommentId;
 		const asks = todo === true ? { cue: { type: "string", enum: offeredCues(true) }, options: { type: "string", enum: offeredOptions(true, true) } } : {};
-		return { ...base, properties: { ...rest, ...asks, ...requestProperties({ kind: "question", summary: summary === true, images: images === true, todo: todo === true, questions: questions === true, settled: settled === true, egress: egress === true }), question } };
+		return { ...base, properties: { ...rest, ...asks, ...requestProperties({ kind: "question", summary: summary === true, images: images === true, todo: todo === true, photo: photo === true, local, questions: questions === true, settled: settled === true, egress: egress === true }), question } };
 	}
 	return {
 		type: "object",
@@ -191,7 +222,7 @@ const refusal = (text) => ({ content: [{ type: "text", text }], details: {}, isE
  * that does not terminate leaves pi's loop running. `state.ask` is the last call's normalized arguments and
  * `state.withdraw` the keys withdrawn, both read only by `writeQuestionFile` at a completed exit.
  */
-export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, request = null, summary = false, images = false, todo = false, questions = false, settled = null, egress = false, pause = null, writeFile = writeFileSync } = {}) {
+export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, request = null, summary = false, images = false, todo = false, photo = false, questions = false, settled = null, egress = false, pause = null, writeFile = writeFileSync } = {}) {
 	// Issue #1238: `request` is the forge the request fields are judged against, offered only beside `choice`.
 	const forge = request !== null && choice === true ? request : null;
 	// Issue #1356: a question's summary, offered only beside the request fields.
@@ -200,6 +231,10 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 	const imagesOffered = forge !== null && images === true;
 	// Issue #1470: a To do, offered only beside the request fields.
 	const todoOffered = forge !== null && todo === true;
+	// Issue #1475: a photo in its report, offered only beside a To do.
+	const photoOffered = todoOffered && photo === true;
+	// Issue #1474: the project of a task on a folder, which posts nothing on any forge, or null.
+	const local = forge?.kind === REQUEST_LOCAL_KIND ? forge.repo : null;
 	// Issue #1566: a set of questions, offered only beside the request fields.
 	const questionsOffered = forge !== null && questions === true;
 	// Issue #1568: what people settled on this item, `readSettled`'s list, or null where the worker reads no `changed`.
@@ -218,9 +253,9 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 				registerExact(api, {
 					name: AWAIT_INPUT_TOOL,
 					label: "await human input",
-					description: `${(summaryOffered ? AWAIT_INPUT_SUMMARY_DESCRIPTIONS : forge !== null ? AWAIT_INPUT_REQUEST_DESCRIPTIONS : choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume}${imagesOffered ? ` ${REQUEST_IMAGE_WORDS}` : ""}${questionsOffered ? ` ${REQUEST_QUESTIONS_WORDS}` : ""}${settledOffered ? ` ${REQUEST_SETTLED_WORDS}` : ""}${egressOffered ? ` ${REQUEST_EGRESS_WORDS}` : ""}${todoOffered ? ` ${REQUEST_TODO_WORDS}` : ""}${pause !== null ? ` ${AWAIT_INPUT_PAUSE_WORDS}` : ""}`,
-					promptSnippet: "end the run and wait for a person's answer to a question you posted",
-					parameters: parametersFor(mode, { choice: choice === true, request: forge !== null, summary: summaryOffered, images: imagesOffered, todo: todoOffered, questions: questionsOffered, settled: settledOffered, egress: egressOffered }),
+					description: `${local !== null ? AWAIT_INPUT_LOCAL_DESCRIPTION : (summaryOffered ? AWAIT_INPUT_SUMMARY_DESCRIPTIONS : forge !== null ? AWAIT_INPUT_REQUEST_DESCRIPTIONS : choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume}${imagesOffered ? ` ${REQUEST_IMAGE_WORDS}` : ""}${questionsOffered ? ` ${local !== null ? REQUEST_QUESTIONS_LOCAL_WORDS : REQUEST_QUESTIONS_WORDS}` : ""}${settledOffered ? ` ${local !== null ? REQUEST_SETTLED_LOCAL_WORDS : REQUEST_SETTLED_WORDS}` : ""}${egressOffered ? ` ${REQUEST_EGRESS_WORDS}` : ""}${todoOffered ? ` ${local !== null ? REQUEST_TODO_LOCAL_WORDS : REQUEST_TODO_WORDS}` : ""}${photoOffered ? ` ${REQUEST_PHOTO_WORDS}` : ""}${pause !== null ? ` ${AWAIT_INPUT_PAUSE_WORDS}` : ""}`,
+					promptSnippet: local !== null ? "end the run and wait for a person's answer to a question" : "end the run and wait for a person's answer to a question you posted",
+					parameters: parametersFor(mode, { choice: choice === true, request: forge !== null, summary: summaryOffered, images: imagesOffered, todo: todoOffered, photo: photoOffered, local, questions: questionsOffered, settled: settledOffered, egress: egressOffered }),
 					async execute(callId, args = {}, signal = undefined) {
 						// Issue #1238: every bound of the request fields at once, a choice's own bounds among them, before anything
 						// else is judged; then the ask without them (its choices as `{ key, label }`, the rule older readers hold).
@@ -242,7 +277,7 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 							const alone = args.questions === undefined || args.question === undefined || args.question === null;
 							const paired = (args.cue === QUESTION_TODO_CUE) === (args.options === QUESTION_TODO_OPTIONS);
 							const worded = args.options !== QUESTION_TODO_OPTIONS || (args.question !== undefined && args.question !== null);
-							const problems = [...(paired ? [] : [`cue ${QUESTION_TODO_CUE} comes with options ${QUESTION_TODO_OPTIONS}, and only with it.`]), ...(worded ? [] : ["question is missing: say what a person needs to do."]), ...(alone ? [] : ["question is written from questions: leave it out."]), ...requestFieldProblems(args, { kind: "question", options: args.options ?? "free-text", forge, images: imagesOffered })];
+							const problems = [...(paired ? [] : [`cue ${QUESTION_TODO_CUE} comes with options ${QUESTION_TODO_OPTIONS}, and only with it.`]), ...(worded ? [] : ["question is missing: say what a person needs to do."]), ...(alone ? [] : ["question is written from questions: leave it out."]), ...requestFieldProblems(args, { kind: "question", options: args.options ?? "free-text", forge, images: imagesOffered, photo: photoOffered })];
 							if (problems.length > 0) return refusal(requestRefusalText(problems));
 							fields = pickRequestFields(args, { kind: "question" });
 							// The summary rides the request fields, never the ask (issue #1356); the schema refuses it where it is not offered.
@@ -286,7 +321,7 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 							state.pauseSkipped = waited.skipped;
 						}
 						return {
-							content: [{ type: "text", text: mode === "fresh" ? "The run ends here. A new run of this flow starts with the question and the person's answer." : "The run ends here. The next run continues from this point with the reply." }],
+							content: [{ type: "text", text: mode === "fresh" ? local !== null ? "The run ends here. A new run of this task starts with the question and the person's answer." : "The run ends here. A new run of this flow starts with the question and the person's answer." : "The run ends here. The next run continues from this point with the reply." }],
 							details: {},
 							terminate: true,
 						};
@@ -295,8 +330,8 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 				registerExact(api, {
 					name: WITHDRAW_QUESTION_TOOL,
 					label: "withdraw question",
-					description: WITHDRAW_QUESTION_DESCRIPTION,
-					promptSnippet: "say an earlier question of this issue or pull request is no longer needed",
+					description: local !== null ? WITHDRAW_QUESTION_LOCAL_DESCRIPTION : WITHDRAW_QUESTION_DESCRIPTION,
+					promptSnippet: local !== null ? "say an earlier question of this task is no longer needed" : "say an earlier question of this issue or pull request is no longer needed",
 					parameters: { type: "object", properties: { key: { type: "string", pattern: QUESTION_KEY_RE.source } }, required: ["key"], additionalProperties: false },
 					async execute(_id, args = {}) {
 						if (args === null || typeof args !== "object" || Object.keys(args).some((k) => k !== "key") || typeof args.key !== "string" || !QUESTION_KEY_RE.test(args.key)) return refusal("The key is invalid: lower case letters, digits and dashes, 48 at most.");

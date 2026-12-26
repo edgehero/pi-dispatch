@@ -342,6 +342,8 @@ test("issue #1470: the Assistant drafts what became of a To do as a card, a repo
   const read = async (input, q, texts, role = "operator") => answerTargetForChat(input, { pages: pagesOf(todoData(q, texts)), pageDeps: {}, readOnly: () => false }, { role, person: "alice" });
   const { target } = await read({ jobId: "gh-ups" });
   assert.deepEqual([target.kind, target.cue, target.action, target.names, target.takes, target.page, target.sessionUntil], ["todo", null, "todo-report", { questionId: QT, generation: 2 }, "todo", "/run?id=gh-ups", null]);
+  assert.equal((await read({ jobId: "gh-ups" }, {}, { report: { reference: true, photo: "the label" } })).target.photo, true, "issue #1475: one that asks for a photo says so");
+  assert.equal("photo" in target, false);
   assert.equal((await read({ questionId: QT }, { mode: "resume", todo: { steps: 0, ticked: 0, hold: { kind: "ordered", until: NOW + 48 * H } } })).target.takes, "todo", "in a saved conversation, and held");
   assert.match((await read({ jobId: "gh-ups" }, { state: "answered" })).refusal, /not open/);
   for (const role of ["viewer", "agent"]) assert.match((await read({ jobId: "gh-ups" }, {}, {}, role)).refusal, /only an operator/, role);

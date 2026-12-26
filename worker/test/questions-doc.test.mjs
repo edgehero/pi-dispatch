@@ -89,7 +89,7 @@ test("issue #1470: the To do's fields and bounds on the page are the contract's"
 		steps: [`1 to ${REQUEST_TODO_STEPS_MAX} lines, each at most ${REQUEST_TODO_STEP_MAX} characters`],
 		neededBy: [`at most ${REQUEST_WHY_MAX}`],
 		outsideCost: [`at most ${REQUEST_TODO_COST_NOTE_MAX}`],
-		report: [...REQUEST_TODO_REPORT.map((part) => `\`${part}\``), `For ${REQUEST_TODO_REPORT_NAMED.map((part) => `\`${part}\``).join(" and ")} it may be the name`, `at most ${REQUEST_TODO_REPORT_NAME_MAX}`],
+		report: [...REQUEST_TODO_REPORT.map((part) => `\`${part}\``), `For ${new Intl.ListFormat("en-GB").format(REQUEST_TODO_REPORT_NAMED.map((part) => `\`${part}\``))} it may be the name`, `at most ${REQUEST_TODO_REPORT_NAME_MAX}`],
 		for: [`at most ${REQUEST_TODO_FOR_MAX}`],
 		effects: [...REQUEST_TODO_EFFECTS.map((outcome) => `\`${outcome}\``), `at most ${REQUEST_EFFECT_MAX}`],
 	};
@@ -106,7 +106,8 @@ test("issue #1470: the rollback's delete takes an id out of every index an earli
 	const { questionKeys } = await import("../src/question-record.mjs");
 	const notes = readFileSync(new URL("../../docs/upgrading.md", import.meta.url), "utf8");
 	const step = /The rollback's delete[^]*?```bash\n([^]*?)```/.exec(notes)[1];
-	const { prefix, recordPrefix, residentOpen, ...rest } = questionKeys();
+	// The photos (issue #1475) are of a later release than the one this step goes back from, whose own step takes them (below).
+	const { prefix, recordPrefix, residentOpen, photos: _photos, ...rest } = questionKeys();
 	const indexes = Object.values(rest).filter((key) => typeof key === "string").map((key) => key.slice(prefix.length));
 	assert.ok(indexes.length >= 3, indexes.join(" "));
 	assert.ok(residentOpen.startsWith(prefix), "a resident asks for no To do, and its questions are of version 2");

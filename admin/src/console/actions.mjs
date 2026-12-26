@@ -145,6 +145,7 @@ import { GOAL_ACTIONS, GOAL_WRITE_RULES } from "./goal-actions.mjs";
 import { FIX_DRAFT_ACTIONS, fixDraftWriteRules } from "./fix-draft-actions.mjs";
 import { TASK_DRAFT_ACTIONS, taskDraftWriteRules } from "./task-draft-actions.mjs";
 import { FOLDER_TASK_ACTIONS, folderTaskWriteRules } from "./folder-task-actions.mjs";
+import { FOLDER_ANSWER_UNDO, folderAnswerPreview, folderOf, folderReportPreview } from "./folder-question-actions.mjs";
 // Issue #1241: a person lets a project's council decide, and takes that back.
 import { COUNCIL_DECIDE_ACTION_NAMES, COUNCIL_DECIDE_WRITE_RULES, councilDecideActions } from "./council-decide-actions.mjs";
 import { residentsSwitchLines } from "../residents-view.mjs";
@@ -636,7 +637,8 @@ function planned(result) {
   if (result?.unchanged) return { unchanged: String(result.unchanged) };
   if (!result?.plan) return { refusal: "the change could not be planned" };
   // `settles` (issue #1568): what the answer settles of its question, for a project to keep (project-keep.mjs).
-  return { plan: result.plan, ...(result.settles !== undefined ? { settles: result.settles } : {}), ...(typeof result.ask === "string" ? { ask: result.ask, ...(typeof result.item === "string" ? { item: result.item } : {}) } : {}) };
+  // `folder` (issue #1474): the task and what its machine sees of the folder, which only the preview needs (folder-question-actions.mjs).
+  return { plan: result.plan, ...(result.folder !== undefined ? { folder: result.folder } : {}), ...(result.settles !== undefined ? { settles: result.settles } : {}), ...(typeof result.ask === "string" ? { ask: result.ask, ...(typeof result.item === "string" ? { item: result.item } : {}) } : {}) };
 }
 
 /**
@@ -2849,12 +2851,13 @@ const jobActions = [
       const choice = body.choice !== undefined ? str(body, "choice", { required: true, max: 24 }) : null;
       const keep = str(body, "keep", { max: 64 }) ?? null;
       const decision = ["approve", "decline", "choice"].includes(body.decision) ? body.decision : choice !== null ? "choice" : null;
-      const request = { id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name };
-      const got = planned(await ctx.a.rm.planQuestionAnswer({ ...request, url: ctx.a.paths.valkeyUrl, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
+      const request = { id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), ...(body.again === true ? { again: true } : {}), by: ctx.session.name };
+      const got = planned(await ctx.a.rm.planQuestionAnswer({ ...request, folder: folderOf(body, ctx), url: ctx.a.paths.valkeyUrl, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
       const kept = await keepAsked(keep, got.settles, ctx);
       if (kept.refusal) return kept;
+      if (p.folder === true) return folderAnswerPreview(got, kept, ctx);
       if (typeof p.resident === "string") {
         // Issue #1166: the answer as the resident's file will carry it, its words in the preview alone.
         const said = p.choice ? `/choose ${p.choice.key}` : p.decision === "approved" ? "/approve" : p.decision === "declined" ? `/decline${p.text ? ` ${p.text}` : ""}` : p.text;
@@ -2923,10 +2926,11 @@ const jobActions = [
       const id = str(body, "questionId", { required: true, max: 64 });
       const outcome = str(body, "outcome", { required: true, max: 16 });
       const words = (key) => (typeof body[key] === "string" ? body[key] : undefined);
-      const got = planned(await ctx.a.rm.planTodoReport({ url: ctx.a.paths.valkeyUrl, id, generation: Number(body.generation), outcome, reference: words("reference"), date: words("date"), note: words("note"), by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
+      const got = planned(await ctx.a.rm.planTodoReport({ url: ctx.a.paths.valkeyUrl, id, generation: Number(body.generation), outcome, reference: words("reference"), date: words("date"), note: words("note"), photo: words("photo"), folder: folderOf(body, ctx), by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
       if (typeof p.resident === "string") return residentReportPreview(p, got, ctx);
+      if (p.folder === true) return folderReportPreview(got, ctx);
       const report = String(p.job?.trigger?.comment?.body ?? "");
       const item = shortItem(p.target);
       const unticked = p.report.outcome === "done" && p.ticked < p.steps ? [`${p.ticked} of its ${p.steps} ${p.steps === 1 ? "step is" : p.ticked === 1 ? "steps is" : "steps are"} ticked; pi reads which.`] : [];
@@ -3723,6 +3727,8 @@ export const resumeManyUndo = (n) => {
 /** The write that takes an answer back: Withdraw of the one job its confirm queued (issue #1357), or null where none is named. */
 const answerBack = (result) => (typeof result?.jobIds?.[0] === "string" && typeof result?.queue === "string" && result.queue !== "" ? { action: "answer-withdraw", body: { jobId: result.jobIds[0], queue: result.queue } } : null);
 /** Whether an answer goes to an always-on automation's own file: no job is queued, so there is none to take back. */
+/** Issue #1474: an answer to a folder's task, which its machine goes on with from the record itself: no job holds it, so none can be taken back. */
+const toFolder = (out) => out.payload?.plan?.folder === true;
 const toResident = (out) => (out.free === true && out.payload?.plan?.aboutMain === undefined) || typeof out.payload?.plan?.resident === "string";
 /** Its Undo, in the bar and after: both end when the run starts, since then pi has the answer. */
 const answerUndo = (result, run = null) => (result !== undefined && answerBack(result) === null ? UNDO_SENTENCES.answer : `Withdraw, until ${run ?? "its run"} starts again: your answer is taken back, and the request waits for you again`);
@@ -4247,12 +4253,12 @@ const WRITE_RULES = {
     done: (out) => `Queued a re-run of ${out.target}`,
   },
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
-  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers", "keep"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true || (out.payload?.plan?.aboutMain !== undefined && out.reserve === null) ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
+  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers", "keep", "again", "fromFolder", "fromEarlier", "uncommitted"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : toFolder(out) ? FOLDER_ANSWER_UNDO : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true || (out.payload?.plan?.aboutMain !== undefined && out.reserve === null) ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   // Issue #1416: the answer can be taken back as any other; the list keeps the host, which its own Take off undoes.
   "egress-answer": { fields: ["questionId", "generation"], danger: false, atConfirm: true, undo: (out, body, result) => `${answerUndo(result).replace(/\.$/, "")}. ${out.payload.hosts.length === 1 ? "The host stays" : "The hosts stay"} on the automation's list until a person takes ${out.payload.hosts.length === 1 ? "it" : "them"} off on Fleet > Network`, inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel("Allow and answer", out.reserve), done: (out) => `Allowed ${out.payload.hosts.length === 1 ? "1 host" : `${out.payload.hosts.length} hosts`} and answered` },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
   // Issue #1470: a report's Undo is Withdraw, as an answer's is; a tick's is its own opposite, and a hold's is to take it off.
-  "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : reportUndo(result, out.payload.plan.heldUntil)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the report" : paidLabel("Report it", out.reserve)), done: (out) => `Reported ${todoNamed(out.payload.plan)} as ${out.payload.plan.report.outcome === "done" ? "done" : "something that cannot be done"}` },
+  "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "fromFolder", "fromEarlier", "uncommitted"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : toFolder(out) ? FOLDER_ANSWER_UNDO : reportUndo(result, out.payload.plan.heldUntil)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the report" : paidLabel("Report it", out.reserve)), done: (out) => `Reported ${todoNamed(out.payload.plan)} as ${out.payload.plan.report.outcome === "done" ? "done" : "something that cannot be done"}` },
   // A tick's way back is its own opposite for the steps it changed, which the confirm alone knows: one somebody else ticked in
   // between, or had ticked before, is theirs. Nothing changed, nothing to take back.
   "todo-tick": {

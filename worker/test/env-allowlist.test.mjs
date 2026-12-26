@@ -994,6 +994,7 @@ test("PI_REQUEST_SUMMARY is \"1\" exactly where PI_REQUEST_FIELDS is written, ab
 			assert.equal(env.PI_REQUEST_SUMMARY, env.PI_REQUEST_FIELDS === undefined ? undefined : "1", `${String(awaitInput)} ${JSON.stringify(requestForge)}`);
 			assert.equal(env.PI_REQUEST_IMAGES, env.PI_REQUEST_SUMMARY, "and the images' flag exactly where that one is (issue #1405)");
 			assert.equal(env.PI_REQUEST_TODO, env.PI_REQUEST_SUMMARY, "and a To do's too (issue #1470)");
+			assert.equal(env.PI_REQUEST_PHOTO, env.PI_REQUEST_TODO, "and a photo's in its report, never without it (issue #1475)");
 			assert.equal(env.PI_REQUEST_QUESTIONS, env.PI_REQUEST_SUMMARY, "and a set's (issue #1566)");
 			assert.equal(env.PI_REQUEST_SETTLED, env.PI_REQUEST_SUMMARY, "and that of what is settled (issue #1568)");
 			assert.equal(env.PI_REQUEST_EGRESS, env.PI_REQUEST_SUMMARY, "and that of hosts to reach (issue #1416)");
@@ -1007,6 +1008,9 @@ test("PI_REQUEST_SUMMARY is \"1\" exactly where PI_REQUEST_FIELDS is written, ab
 	// Issue #1470: PI_REQUEST_TODO on the same terms: this worker reads a To do.
 	assert.ok(CONTAINER_ENV_NAMES.has("PI_REQUEST_TODO") && NON_SECRET_ENV_KEYS.has("PI_REQUEST_TODO"));
 	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_REQUEST_TODO" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_REQUEST_TODO/.test(e.message));
+	// Issue #1475: PI_REQUEST_PHOTO on the same terms: this worker reads a photo in a To do's report.
+	assert.ok(CONTAINER_ENV_NAMES.has("PI_REQUEST_PHOTO") && NON_SECRET_ENV_KEYS.has("PI_REQUEST_PHOTO"));
+	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_REQUEST_PHOTO" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_REQUEST_PHOTO/.test(e.message));
 	// Issue #1566: PI_REQUEST_QUESTIONS on the same terms: this worker reads a set.
 	assert.ok(CONTAINER_ENV_NAMES.has("PI_REQUEST_QUESTIONS") && NON_SECRET_ENV_KEYS.has("PI_REQUEST_QUESTIONS"));
 	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_REQUEST_QUESTIONS" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_REQUEST_QUESTIONS/.test(e.message));
