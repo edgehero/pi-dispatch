@@ -9,6 +9,8 @@ import { ALLOWANCE_UNREAD } from "./read-model.mjs";
 export const AGENT_LIMIT_KEYS = Object.freeze(["PI_DISPATCH_RUN_ROOTS", "PI_DISPATCH_RUN_PER_HOUR", "PI_DISPATCH_AGENT_WRITES"]);
 
 const foldersOf = (text) => text.split(delimiter).map((p) => p.trim()).filter(Boolean);
+/** What holds of a value nothing says any more: none, but for a number of runs below the 3 that pi's own tool takes where there is none. */
+const unset = (key, own) => (key === "PI_DISPATCH_RUN_PER_HOUR" && /^\d+$/.test(own ?? "") && Number(own) < 3 ? own : undefined);
 /** The stricter of what the process was given and what the file says, or the one there is. */
 function narrower(key, own, file) {
   if (own === undefined || file === undefined) return own ?? file;
@@ -39,7 +41,7 @@ export function makeAgentLimits({ env = process.env, dir = () => null, fs = node
   const own = Object.freeze(Object.fromEntries(AGENT_LIMIT_KEYS.filter((key) => typeof env[key] === "string" && env[key] !== first[key]).map((key) => [key, env[key]])));
   return () => {
     const { read, env: file } = fileNow();
-    return Object.freeze(Object.fromEntries(AGENT_LIMIT_KEYS.map((key) => [key, !known && read && file[key] === undefined ? undefined : narrower(key, own[key], file[key])])));
+    return Object.freeze(Object.fromEntries(AGENT_LIMIT_KEYS.map((key) => [key, !known && read && file[key] === undefined ? unset(key, own[key]) : narrower(key, own[key], file[key])])));
   };
 }
 

@@ -32,7 +32,7 @@ export const settingsSnapshot = () => ({
 });
 
 /** One page of Settings as `role` reads it; `over` replaces what the page reads. */
-export async function drawSettings(name, query = "", { role = "operator", readOnly = false, answers = {}, ownSettings = OWN_SETTINGS, snapshot = settingsSnapshot(), connections = null, change = () => {}, people = undefined, globalFiles = null } = {}) {
+export async function drawSettings(name, query = "", { role = "operator", readOnly = false, answers = {}, ownSettings = OWN_SETTINGS, snapshot = settingsSnapshot(), connections = null, change = () => {}, people = undefined, globalFiles = null, selfHost = "mini1" } = {}) {
   const parsed = parsePageQuery(name, new URLSearchParams(query));
   assert.ok(parsed.query, `${name}?${query}: ${parsed.refusal}`);
   const kept = (op, host, bundle) => (op === "settings-read" && answers[host] ? { at: NOW - 120_000, by: "ops", shown: structuredClone(answers[host]) }
@@ -40,7 +40,7 @@ export async function drawSettings(name, query = "", { role = "operator", readOn
       : op === "bundle-try" && answers.bundles?.[`${host} ${bundle}`] ? { at: NOW - 60_000, by: "ops", shown: answers.bundles[`${host} ${bundle}`] } : null);
   const data = await loadPageData(name, parsed.query, {
     now: () => NOW, env: {}, fleet: { snapshot: async () => structuredClone(snapshot), parkedCount: async () => 0, healthProbes: async () => ({ host: "mini1", state: "read", probes: [] }) },
-    connections: async () => connections ?? consoleConnectionsFixture(NOW, { change }), secretsView: async () => consoleSecretsFixture(NOW), ownSettings: () => structuredClone(ownSettings), machineAnswer: kept, selfHost: () => "mini1",
+    connections: async () => connections ?? consoleConnectionsFixture(NOW, { change }), secretsView: async () => consoleSecretsFixture(NOW), ownSettings: () => structuredClone(ownSettings), machineAnswer: kept, selfHost: () => selfHost,
     setup: () => ({ enabled: true, actions: ["setup-provider-key", "setup-provider-key-replace"] }), setupGranted: () => true, devices: () => ({ devices: DEVICES_FIXTURE, unreadable: 0, unreadableIds: [] }),
     people: () => (people === undefined ? { people: [{ name: "ops", role: "operator", createdAt: "2026-10-01T09:00:00Z", known: true }, { name: "le", role: "viewer", createdAt: "2026-11-02T09:00:00Z", known: true }, { name: "ci-agent", role: "agent", createdAt: "2026-11-20T09:00:00Z", known: true }] } : people),
   }, { role, readOnly });

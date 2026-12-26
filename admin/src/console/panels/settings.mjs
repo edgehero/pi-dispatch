@@ -250,8 +250,8 @@ const appliesTo = (key) => (Object.hasOwn(SETTING_ROWS, key) || KNOWN_KEYS.inclu
 /** The one form that is open: a setting, a pause window or a scoped limit, beside the list it belongs to. */
 export function changeSetting(view) {
   if (!may(view)) return html``;
-  if (view.query?.window !== undefined) return isOwn(view) ? windowForm(view) : html``;
-  if (view.query?.limit !== undefined) return isOwn(view) ? limitForm(view) : html``;
+  if (view.query?.window !== undefined) return ownFiles(view) ? windowForm(view) : html``;
+  if (view.query?.limit !== undefined) return ownFiles(view) ? limitForm(view) : html``;
   const key = view.query?.change;
   if (typeof key !== "string") return html``;
   const host = shownHost(view);
@@ -318,11 +318,16 @@ function rowsTrouble(file, what, s) {
   return fileTrouble(file, what, s) ?? fileRefused(file, what, s);
 }
 
-/** Pause windows and scoped limits stand in a file each machine reads for itself, and this console reads its own machine's alone. */
+/**
+ * Pause windows and scoped limits stand in a file each machine reads for itself, and this console reads its own machine's alone. A page that
+ * asks for no machine shows them, also where the console does not know its own name and shows the first machine's settings above them.
+ */
+const ownFiles = (view) => typeof view?.query?.host !== "string" || isOwn(view);
+const whoseFile = (view) => (ownFiles(view) && !isOwn(view) ? note("Those of the machine this console runs on, whose name it does not know.") : null);
 const othersFile = (view, title, what) => wfCard({ title, body: html`${note(`${shownHost(view)} reads a file of its own, which this console does not show. Its ${what} are changed in a console on ${shownHost(view)}.`)}${acts([html`<a class="link" href="${hrefOf("config")}">Those of ${ownHost(view) ?? "this machine"}</a>`])}` });
 
 export function pauseWindows(view) {
-  if (!isOwn(view)) return othersFile(view, "Pause windows", "windows");
+  if (!ownFiles(view)) return othersFile(view, "Pause windows", "windows");
   const s = sourceOf(view);
   const file = s?.pauseWindows ?? null;
   const trouble = rowsTrouble(file, "pause-windows file", s);
@@ -332,7 +337,7 @@ export function pauseWindows(view) {
     : html`${trouble === null ? null : says("attention", ui.mark("fix"), trouble)}${rows.length === 0 ? html`<p class="wf-say">No pause window is set, so work starts at any hour.</p>` : tableOf("Pause windows", ["When", "Applies to", ...(may(view) ? [{ name: "Change" }] : [])], rows.map((w, i) => [windowWhen(w), scopeWords(w.scope), ...(may(view) ? [html`<div class="st-acts"><a class="btn btn--sm btn--ghost" href="${hereHref(view, { window: String(i + 1) }, "p-wse2-change")}">Change</a>${deleteForm("pause-window-delete", i)}</div>`] : [])]), { stack: true })}`;
   return wfCard({
     title: "Pause windows",
-    body: html`${body}${note("No new job starts inside a window; what runs goes on. A window for everything also holds councils, merge reviews and model checks.")}${may(view) ? acts([html`<a class="btn btn--sm" href="${hereHref(view, { window: "add" }, "p-wse2-change")}">Add a window</a>`]) : null}`,
+    body: html`${whoseFile(view)}${body}${note("No new job starts inside a window; what runs goes on. A window for everything also holds councils, merge reviews and model checks.")}${may(view) ? acts([html`<a class="btn btn--sm" href="${hereHref(view, { window: "add" }, "p-wse2-change")}">Add a window</a>`]) : null}`,
   });
 }
 
@@ -358,14 +363,14 @@ export const LIMIT_ROWS = Object.freeze([
 export const limitWords = (l) => LIMIT_ROWS.filter(([k]) => l?.[k] !== null && l?.[k] !== undefined).map(([k, , words]) => words(l[k])).join("; ");
 
 export function scopedLimits(view) {
-  if (!isOwn(view)) return othersFile(view, "Scoped limits", "limits");
+  if (!ownFiles(view)) return othersFile(view, "Scoped limits", "limits");
   const s = sourceOf(view);
   const file = s?.scopedLimits ?? null;
   const trouble = rowsTrouble(file, "scoped-limits file", s);
   const rows = list(file?.limits);
   return wfCard({
     title: "Scoped limits",
-    body: html`${trouble === null ? null : says("attention", ui.mark("fix"), trouble)}${rows.length === 0 ? (trouble === null ? html`<p class="wf-say">No project, repository or folder has a limit of its own.</p>` : null) : tableOf("Scoped limits", ["Applies to", "Limit", ...(may(view) ? [{ name: "Change" }] : [])], rows.map((l, i) => [scopeWords(l.scope), limitWords(l) || "nothing", ...(may(view) ? [html`<div class="st-acts"><a class="btn btn--sm btn--ghost" href="${hereHref(view, { limit: String(i + 1) }, "p-wse2-change")}">Change</a>${deleteForm("limit-delete", i)}</div>`] : [])]), { stack: true })}${note("A folder runs one job at a time, always. A project's own limits are on its Settings too.")}${may(view) ? acts([html`<a class="btn btn--sm" href="${hereHref(view, { limit: "add" }, "p-wse2-change")}">Add a limit</a>`]) : null}`,
+    body: html`${whoseFile(view)}${trouble === null ? null : says("attention", ui.mark("fix"), trouble)}${rows.length === 0 ? (trouble === null ? html`<p class="wf-say">No project, repository or folder has a limit of its own.</p>` : null) : tableOf("Scoped limits", ["Applies to", "Limit", ...(may(view) ? [{ name: "Change" }] : [])], rows.map((l, i) => [scopeWords(l.scope), limitWords(l) || "nothing", ...(may(view) ? [html`<div class="st-acts"><a class="btn btn--sm btn--ghost" href="${hereHref(view, { limit: String(i + 1) }, "p-wse2-change")}">Change</a>${deleteForm("limit-delete", i)}</div>`] : [])]), { stack: true })}${note("A folder runs one job at a time, always. A project's own limits are on its Settings too.")}${may(view) ? acts([html`<a class="btn btn--sm" href="${hereHref(view, { limit: "add" }, "p-wse2-change")}">Add a limit</a>`]) : null}`,
   });
 }
 

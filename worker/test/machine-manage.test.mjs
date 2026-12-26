@@ -170,7 +170,7 @@ test("mcp-servers: put in this machine's own list beside what is there, taken ou
 		[{ command: "/opt/acme/mcp", args: ["--token", "${ACME_TOKEN}", "--token-env", "ACME", "--key-file", "/run/secrets/k", "--stdio"] }, false], [{ url: "https://h.example/mcp/${ACME_KEY}/sse" }, false], [{ url: "https://h.example/mcp/${ZAPIER_MCP_READ_KEY_2026}/sse" }, false],
 		[{ url: "https://h.example/projects/my_project_2026_eu_west/" }, false], [{ command: "mcp", args: ["--project=acme_web_platform_team_2"] }, false],
 		[{ command: "mcp", args: ["--auth", "hunter2"] }, true], [{ command: "mcp", args: ["--user", "me:hunter2"] }, true], [{ command: "mcp", args: ["--header", "X-Api-Key: hunter2"] }, true], [{ command: "mcp", args: ["--header", "X-Api-Key: ${ACME_KEY}"] }, false],
-		[{ url: "https://h.example/s/3f0c1d2e-4b5a-4c6d-8e7f-9a0b1c2d3e4f/mcp" }, true], [{ command: "/opt/acme/mcp", args: ["3f0c1d2e-4b5a-4c6d-8e7f-9a0b1c2d3e4f"] }, true], [{ command: "/opt/acme/mcp", args: ["--token", "-abc123"] }, true], [{ command: "/opt/acme/mcp", args: ["--token", "--verbose"] }, false],
+		[{ url: "https://h.example/s/3f0c1d2e-4b5a-4c6d-8e7f-9a0b1c2d3e4f/mcp" }, true], [{ command: "/opt/acme/mcp", args: ["3f0c1d2e-4b5a-4c6d-8e7f-9a0b1c2d3e4f"] }, true], [{ command: "/opt/acme/mcp", args: ["--token", "-abc123"] }, true], [{ command: "/opt/acme/mcp", args: ["--token", "--verbose"] }, false], [{ command: "/opt/acme/mcp", args: ["--auth", "--port=3000", "--no-token", "--http2"] }, false],
 		[{ url: "https://h.example/mcp", description: "key 0a1b2c3d4e5f60718293a4b5" }, true]]) assert.equal(entryHoldsSecret(entry, (t) => t), bad, JSON.stringify(entry));
 
 	writeFileSync(join(dir, "mcp.json"), JSON.stringify({ mcpServers: { linear: DOCS } }));

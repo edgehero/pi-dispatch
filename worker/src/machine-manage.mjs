@@ -167,7 +167,7 @@ function typedSecret({ url, args = [], description = "" }) {
 		if (header && HEADER_SECRET_RE.test(header[1]) && literal(header[2])) return true;
 		if (pair) return (namesSecret(pair[1]) && literal(pair[2])) || opaque(arg);
 		const next = args[i + 1];
-		return opaque(arg) || (/^--?[A-Za-z]/.test(arg) && (namesSecret(arg) || CREDENTIAL_FLAGS.has(arg.replace(/^-+/, "").toLowerCase())) && next !== undefined && !/^--?[A-Za-z][A-Za-z-]*$/.test(next) && literal(next));
+		return opaque(arg) || (/^--?[A-Za-z]/.test(arg) && (namesSecret(arg) || CREDENTIAL_FLAGS.has(arg.replace(/^-+/, "").toLowerCase())) && next !== undefined && !/^(?:--[A-Za-z][\w-]*(?:=.*)?|-[A-Za-z]+)$/.test(next) && literal(next));
 	});
 }
 /** Whether an entry the overlay's rules took holds what looks like a secret. Its headers and its environment are references by those rules, and `Bearer ${NAME}` only looks like a key. */

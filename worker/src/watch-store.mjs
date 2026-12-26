@@ -189,7 +189,7 @@ return cjson.encode({status=f.count>=f.minCount and 'ready' or 'below-threshold'
 			validId(source);
 			if (!Number.isSafeInteger(over) || over < 1) return;
 			const today = leftOutKey(now());
-			await redis.multi().hincrby(today, source, over).pexpire(today, TTL_MS + DAY_MS).exec();
+			await redis.multi().hincrby(today, source, Math.min(over, 1_000_000)).pexpire(today, TTL_MS + DAY_MS).exec();
 		},
 		async leftOut() {
 			const out = {};

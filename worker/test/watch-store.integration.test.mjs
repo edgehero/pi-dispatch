@@ -43,6 +43,8 @@ test("alerts past the 100 of one delivery are counted by source, and forgotten w
 	// A source that goes on every day is counted over its last seven days, not since it began.
 	for (let day = 1; day <= 8; day++) { setNow(CLOCK + day * 86400000); await store.recordLeftOut("alerts", 1); }
 	assert.deepEqual(await store.leftOut(), { alerts: 7 });
+	await store.recordLeftOut("huge", Number.MAX_SAFE_INTEGER); await store.recordLeftOut("huge", 1);
+	assert.equal((await store.leftOut()).huge, 1_000_001, "one huge count does not hide the day");
 	await assert.rejects(store.recordLeftOut("a b", 1));
 });
 test("a sender that repeats what goes on: a held alert is known again, a suppressed or capped one is judged anew (issue #1323)", { skip }, async t => {

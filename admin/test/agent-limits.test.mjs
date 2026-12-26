@@ -71,4 +71,10 @@ test("where the file was there and could not be trusted at the start, what the p
   d.write("PI_DISPATCH_RUN_PER_HOUR=2\n");
   chmodSync(join(d.dir, ".env"), 0o600);
   assert.deepEqual({ ...limits() }, { ...NONE, PI_DISPATCH_RUN_PER_HOUR: "2" }, "a person took it out");
+  // No number means 3 an hour to pi's own tool, so one below that is never lost.
+  d.write("PI_DISPATCH_RUN_ROOTS=/srv/work\n");
+  chmodSync(join(d.dir, ".env"), 0o666);
+  const off = makeAgentLimits({ env: { PI_DISPATCH_RUN_PER_HOUR: "0" }, dir: () => d.dir });
+  chmodSync(join(d.dir, ".env"), 0o600);
+  assert.equal(off().PI_DISPATCH_RUN_PER_HOUR, "0");
 });

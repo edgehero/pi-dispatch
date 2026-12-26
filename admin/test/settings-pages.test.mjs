@@ -186,6 +186,10 @@ test("another machine's page shows no window and no limit of this one, and has n
     for (const id of ["p-wse2-windows", "p-wse2-limits"]) assert.match(words(panel(html, id)), /build3 reads a file of its own/, `${query} ${id}`);
   }
   assert.ok(forms(parseDocument(await drawSettings("config", "window=add"))).includes("pause-window-add"));
+  // A console that does not know its own name still has its own file, on the page that asks for no machine.
+  const html = await drawSettings("config", "window=add", { snapshot: { ...settingsSnapshot(), doctorSelf: null }, selfHost: null });
+  assert.ok(forms(parseDocument(html)).includes("pause-window-add"));
+  assert.match(words(panel(html, "p-wse2-windows")), /the machine this console runs on, whose name it does not know/);
 });
 
 test("a value that stands in the .env has a way out from the setting's own form", async () => {
