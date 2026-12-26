@@ -60,7 +60,7 @@ export function needParts(items, more = { questions: 0, failed: 0 }) {
 }
 
 /** Why an item belongs to no project, by its kind: a machine, a subscription and an always-on automation are nobody's; the rest is of work. */
-const NOBODYS = Object.freeze({ doctor: "a machine", "subscription-sign-in": "a subscription", "subscription-used": "a subscription", resident: "an always-on automation", "resident-question": "an always-on automation", "wait-unclear": "an automation's wait check", "workflow-stopped": "a workflow" });
+const NOBODYS = Object.freeze({ doctor: "a machine", "subscription-sign-in": "a subscription", "subscription-used": "a subscription", "included-credit": "a subscription", resident: "an always-on automation", "resident-question": "an always-on automation", "wait-unclear": "an automation's wait check", "workflow-stopped": "a workflow" });
 /** `{ whose, work }`: the things among `items` that are no project's, each named once, and how many are of a repository or folder no project has. */
 export function loneOf(items) {
   const whose = [...new Set(items.map((it) => NOBODYS[it.kind]).filter((w) => w !== undefined))];

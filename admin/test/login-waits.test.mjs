@@ -2,6 +2,7 @@
  * What a job in line and a run say of the login that pays and of its plan's included credit (issues #1605 and #1606). The engine's own
  * verdicts make the facts, the pages' own loads and words answer, and who reads what is asked of every page there is.
  */
+import { loneOf } from "../src/console/project-needs.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFER_CREDIT_WHYS, DEFER_FIELDS, deferHsetArgs, parseDefer } from "@edgehero/pi-dispatch/defer-reasons";
@@ -281,4 +282,8 @@ test("a read of the names that fails costs the names alone, and one of the login
   assert.match(await page({}), /on Claude, own/);
   assert.match(await page({ loginText: async () => { throw new Error("ETIMEDOUT"); } }), /on claude-own/);
   assert.match(await page({ fleet: { ...world.fleet, subscriptionAuth: async () => { throw new Error("ETIMEDOUT"); } } }), /on Claude, own/);
+});
+
+test("a credit that waits for a person is a subscription's and no project's, as the sign-in and the plan's use are", () => {
+  assert.deepEqual(loneOf(["included-credit", "subscription-sign-in", "subscription-used"].map((kind) => ({ kind }))), { whose: ["a subscription"], work: 0 });
 });

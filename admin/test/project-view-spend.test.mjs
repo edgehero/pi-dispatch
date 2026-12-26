@@ -32,6 +32,8 @@ const UNMETERED = run(8, { tokens: null, usage: undefined });
 const REFUSED = run(10, { tokens: null, usage: undefined, exitCode: null, budgetReserved: false, outcome: "policy", reason: "budget-exceeded" });
 const PLANNED = run(12, { ...used(call("sub", "alpha", 0)) });
 const MANY = run(14, { ...used(call("anthropic", "alpha", 2), call("other", "other", 6)) });
+/** Issue #1606: one the credit of a plan paid for, of two models, so each must have its own part of it. */
+const CREDITED = run(36, { ...used(call("anthropic", "alpha", 3), call("anthropic", "beta", 1)), dollars: null, planCredit: { login: "claude-a", start: 1, end: 2, reservedMicros: 5_000_000, settledMicros: 4_000_000, basis: "metered" } });
 const SUBS = [{ id: "team", vendor: "Acme", provider: "sub", models: ["*"], price: { amount: 90, currency: "USD", per: "month" } }];
 
 /** A deployment with these records on disk, its reader as the console wires it, and Spend's own answer for a filter. */
@@ -71,7 +73,7 @@ test("a view's figures are the Spend page's own for the same runs, whatever it i
   const settled = run(30, { usage: usage(call("anthropic", "alpha", 1.0000004)), dollars: { settledMicros: 1_250_000, reservedMicros: 2_000_000, basis: "metered" } });
   const atReservation = run(32, { tokens: { cost: 0, metered: false }, usage: usage(), dollars: { settledMicros: 2_000_000, reservedMicros: 2_000_000, basis: "floor" } });
   const half = run(34, { usage: usage(call("anthropic", "alpha", 2), call("sub", "beta", 3)), tokens: { cost: 5, metered: true } });
-  const d = await deployment([...RUNS, UNMETERED, REFUSED, PLANNED, MANY, settled, atReservation, half, run(16, { project: "api" }), run(18, { target: "acme/Web#2", ...used(call("anthropic", "alpha", 9)) }), run(20, { kind: "gitlab", ...used(call("anthropic", "alpha", 11)) }), run(22, { v: 99 }), run(24, { endedAt: new Date(VIEWS_NOW + 60_000).toISOString() })], { subscriptions: SUBS });
+  const d = await deployment([...RUNS, UNMETERED, REFUSED, PLANNED, MANY, CREDITED, settled, atReservation, half, run(16, { project: "api" }), run(18, { target: "acme/Web#2", ...used(call("anthropic", "alpha", 9)) }), run(20, { kind: "gitlab", ...used(call("anthropic", "alpha", 11)) }), run(22, { v: 99 }), run(24, { endedAt: new Date(VIEWS_NOW + 60_000).toISOString() })], { subscriptions: SUBS });
   const opts = { subscriptions: SUBS, pricing };
   const same = async (filter, page) => {
     for (const over of [...["flow", "day", "repository", "trigger", "model"].map((groupBy) => ({ layout: "counts", groupBy })), { layout: "matrix", rows: "flow", cols: "model" }, { layout: "table", groupBy: "flow", limit: 1 }]) {
@@ -82,7 +84,7 @@ test("a view's figures are the Spend page's own for the same runs, whatever it i
       assert.deepEqual(sum, page, at);
       assert.ok(words.includes(`In all ${spentText(page)} in ${page.runs} ${page.runs === 1 ? "run" : "runs"}.`), at);
       // And its groups are the same money: they add up to it, a run of several models once for each.
-      if (layout !== "matrix" || filter.model === undefined) for (const key of ["paidMicros", "planListMicros"]) assert.equal(m.groups.flatMap((g) => g.rows).reduce((n, r) => n + (r.item[key] ?? 0), 0), page[key], `${at}: its groups`);
+      if (layout !== "matrix" || filter.model === undefined) for (const key of ["paidMicros", "planListMicros", "creditMicros"]) assert.equal(m.groups.flatMap((g) => g.rows).reduce((n, r) => n + (r.item[key] ?? 0), 0), page[key] ?? 0, `${at}: its groups`);
     }
   };
   await same({}, paidOf(d.page(), opts));
@@ -91,6 +93,7 @@ test("a view's figures are the Spend page's own for the same runs, whatever it i
   const tables = paidTables(d.page(), opts);
   const model = (name) => { const { key, ...sum } = paidSum(tables.model.filter((r) => r.key?.endsWith(`/${name}`))); return sum; };
   await same({ model: "gamma" }, model("gamma"));
+  assert.deepEqual([paidOf(d.page(), opts).creditMicros, model("alpha").creditMicros, model("beta").creditMicros], [4_000_000, 3_000_000, 1_000_000], "and a credit's is in it");
   assert.ok(tables.model.filter((r) => r.key?.endsWith("/alpha")).length > 1, "more providers than one sell it");
   // Each group is that row of Spend's own table.
   assert.ok(PAID_DIMENSIONS.includes("flow"));
@@ -110,6 +113,19 @@ test("money that is not whole says so: a run that measured nothing, a plan besid
   const listed = run(12, { usage: usage(call("sub", "alpha", 4)), tokens: { cost: 4, metered: true } });
   assert.match((await deployment([...RUNS, listed], { subscriptions: SUBS }).then((d) => d.draw(spend("counts", { groupBy: "flow" })))).words, /fix \$11\.00, \$4\.00 at list price on plans 4 runs/);
   assert.match((await deployment([PLANNED], { subscriptions: SUBS }).then((d) => d.draw(spend("counts", { groupBy: "flow" })))).words, /fix \$0\.00, plan use not known 1 run/);
+});
+
+test("#1606 a run on a credit says that amount in a view, for every role, each model its own part, and a run is one run", async () => {
+  const d = await deployment([RUNS[0], CREDITED]);
+  for (const role of ["operator", "viewer", "agent"]) {
+    const drawn = async (over) => (await d.draw(spend("counts", over), role)).words;
+    assert.match(await drawn({ groupBy: "flow" }), /fix \$5\.00, \$4\.00 of included credit 2 runs/, role);
+    assert.match(await drawn({ groupBy: "model" }), /alpha \$5\.00, \$3\.00 of included credit 2 runs beta \$0\.00, \$1\.00 of included credit 1 run/, role);
+    assert.match(await drawn({ groupBy: "flow", filter: { model: ["alpha", "beta"] } }), /fix \$5\.00, \$4\.00 of included credit 2 runs/, role);
+  }
+  const both = await d.draw(spend("counts", { groupBy: "flow", filter: { model: ["alpha", "beta"] } }));
+  assert.equal(both.m.sum.creditRuns, 1);
+  assert.doesNotMatch((await deployment(RUNS).then((x) => x.draw(spend("counts", { groupBy: "flow" })))).words, /credit/);
 });
 
 test("sums of runs are added by Spend's own rule", () => {

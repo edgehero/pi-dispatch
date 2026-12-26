@@ -327,7 +327,7 @@ export function agentViewReads(reads) {
   if (reads === null || typeof reads !== "object") return undefined;
   const state = (s) => (["read", "partial", "unread"].includes(s) ? s : "unread");
   const token = (v) => (typeof v === "string" && /^[A-Za-z0-9._:/@~+-]{1,300}$/.test(v) ? v : null);
-  const figure = (r) => ({ ...Object.fromEntries(["runs", "paidUnpriced", "planRuns", "planListMicros", "planListUnknown"].map((k) => [k, count(r[k]) ?? 0])), paidMicros: count(r.paidMicros), paidFloor: r.paidFloor === true, paidEstimated: r.paidEstimated === true });
+  const figure = (r) => ({ ...Object.fromEntries(["runs", "paidUnpriced", "planRuns", "planListMicros", "planListUnknown"].map((k) => [k, count(r[k]) ?? 0])), paidMicros: count(r.paidMicros), paidFloor: r.paidFloor === true, paidEstimated: r.paidEstimated === true, ...(count(r.creditRuns) > 0 ? { creditRuns: r.creditRuns, creditMicros: count(r.creditMicros) } : {}) });
   const row = (r) => ({ at: r.at.map(([key, index]) => [token(key), count(index)]), ...figure(r) });
   return {
     ...(reads.names !== undefined && { names: viewNames(reads.names) }),

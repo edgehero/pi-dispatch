@@ -253,6 +253,9 @@ with a limit of their own.
 3. [The next login](#going-on-with-the-next-login) that has room in its plan.
 4. The credit: that of the job's own login, then that of the others in the order of the list.
 
+Spend, Models and an automation's Edit tab say it in this order, with the login's own paid extra usage and up to what a job may spend of it. A login
+that takes a job as the next one never uses its extra usage, and takes no job whose own limit is above what it allows.
+
 **A run keeps what pays for it.** A run that started on the credit goes on with it alone, also in a later attempt or after an approval, and
 one that started on the plan never moves to the credit. A run on the credit that fails after it may have used its tools is not started again, whatever it failed of
 ([`plan-credit-after-tools`](reasons.md#plan-credit-after-tools)): with `run.recover` it goes on from its last checkpoint, else it ends.

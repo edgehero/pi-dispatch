@@ -24,10 +24,11 @@ const byList = (a, b) => b.planListMicros - a.planListMicros || b.runs - a.runs 
 /** Several `paidOf` sums of different runs as one, by its own rule: a cost that is not known is counted and makes the sum a floor, never a zero. */
 export function paidSum(sums) {
   const add = (field) => sums.reduce((n, s) => n + (s[field] ?? 0), 0);
-  const [runs, paidUnpriced] = [add("runs"), add("paidUnpriced")];
+  const [runs, paidUnpriced, creditRuns] = [add("runs"), add("paidUnpriced"), add("creditRuns")];
   return {
     runs, paidMicros: runs > 0 && paidUnpriced === runs ? null : add("paidMicros"), paidFloor: sums.some((s) => s.paidFloor === true), paidEstimated: sums.some((s) => s.paidEstimated === true), paidUnpriced,
     planRuns: add("planRuns"), planListMicros: add("planListMicros"), planListUnknown: add("planListUnknown"),
+    ...(creditRuns > 0 ? { creditRuns, creditMicros: sums.some((s) => s.creditMicros === null) ? null : add("creditMicros") } : {}),
   };
 }
 
@@ -36,7 +37,8 @@ export function paidSum(sums) {
  * it asked, `[{ model, paid }]`, as `paidTables` splits a run between them. `model` is null where nobody can say which one.
  */
 export function spendPartOf(record, opts) {
-  const paid = paidOf([record], opts);
+  const { creditRuns, creditMicros, ...paid } = paidOf([record], opts);
+  const credited = creditRuns > 0;
   const models = new Map();
   for (const part of paidPartsOf(record, opts).models) {
     const name = part.key === null ? null : part.key.slice(part.key.indexOf("/") + 1);
@@ -44,11 +46,11 @@ export function spendPartOf(record, opts) {
     models.set(model, [...(models.get(model) ?? []), part]);
   }
   return {
-    record, paid,
+    record, paid: { ...paid, ...(credited ? { creditRuns, creditMicros } : {}) },
     models: [...models].map(([model, parts]) => {
       const list = parts.reduce((n, p) => n + p.listMicros, 0);
       const unpriced = parts.some((p) => p.paidMicros === null);
-      return { model, paid: { ...paid, paidMicros: unpriced ? null : parts.reduce((n, p) => n + p.paidMicros, 0), paidUnpriced: unpriced ? 1 : 0, planListMicros: list, planRuns: list > 0 ? 1 : 0, planListUnknown: 0 } };
+      return { model, paid: { ...paid, paidMicros: unpriced ? null : parts.reduce((n, p) => n + p.paidMicros, 0), paidUnpriced: unpriced ? 1 : 0, planListMicros: list, planRuns: list > 0 ? 1 : 0, planListUnknown: 0, ...(credited ? { creditRuns: 1, creditMicros: parts.reduce((n, p) => n + (p.creditMicros ?? 0), 0) } : {}) } };
     }),
   };
 }
