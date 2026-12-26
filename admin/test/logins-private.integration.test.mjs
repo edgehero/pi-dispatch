@@ -3,7 +3,8 @@
  * #1606): the real console over real HTTP, on a Valkey that holds what two machines publish, asked everything it answers by a viewer's
  * session, an agent token's and an operator's. The last proves that the words are there to be found.
  *
- * The Valkey is VALKEY_TEST_URL's database 5, which no other file takes, so it is emptied before and after.
+ * The Valkey is VALKEY_TEST_URL's database 10, which other files are on too: what this one writes is removed by its name.
+ * The audit's mirror (`console:audit`) is read here too and left standing: console-run-log.integration.test.mjs waits for its own rows in it.
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -12,13 +13,15 @@ import { test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { makeRecordWriter } from "@edgehero/pi-dispatch/run-history";
+import { SKILL_ASKS_KEY } from "@edgehero/pi-dispatch/skill-asks";
 import { subscriptionStatusKey } from "@edgehero/pi-dispatch/subscription-status";
 import { PAGES } from "../src/console/pages.mjs";
 import { deploymentOn, servedConsole } from "./helpers/console-serve.mjs";
 import { loginsFixture } from "./helpers/logins-fixture.mjs";
 
 const BASE = process.env.VALKEY_TEST_URL;
-const STORE = BASE ? String(Object.assign(new URL(BASE), { pathname: "/5" })) : null;
+const STORE = BASE ? String(Object.assign(new URL(BASE), { pathname: "/10" })) : null;
+const HOSTS = ["mini1", "mini2"];
 /** No word of these is a part of another text the console writes. */
 const WORDS = { names: ["Zilver login", "Koper login"], plans: ["Gouden plan", "Groene plan"], slots: ["PI_PLAN_CREDIT_KEY_ZILVER"], address: ["someone@example.invalid"] };
 /** Every page there is, by the console's own table, so one that comes later is asked too. */
@@ -28,15 +31,14 @@ const APIS = ["/api/state", "/api/run?id=gh-1", "/api/run?id=gh-2", "/api/spend"
 
 test("a viewer and an agent token read a login's id at most, in no page, address, log, audit row or run record its name, plan, key slot or account", { skip: BASE ? false : "needs VALKEY_TEST_URL", timeout: 240_000 }, async (t) => {
   const redis = makeRedisClient(STORE), now = Date.now();
-  await redis.flushdb();
-  t.after(async () => { await redis.flushdb(); redis.disconnect(); });
+  t.after(async () => { await redis.srem(HOST_SET, ...HOSTS); await redis.del(...HOSTS.flatMap((host) => [hostKey(host), subscriptionStatusKey(host)]), SKILL_ASKS_KEY); redis.disconnect(); });
   const { text } = loginsFixture(now, (s, { row }) => {
     Object.assign(row("claude-team"), { name: WORDS.names[0], plan: WORDS.plans[0], account: WORDS.address[0], email: WORDS.address[0] });
     row("claude-team").credit.slot = WORDS.slots[0];
     row("claude-team").credit.key = "ok";
     Object.assign(row("claude-own"), { name: WORDS.names[1], plan: WORDS.plans[1] });
   });
-  for (const host of ["mini1", "mini2"]) {
+  for (const host of HOSTS) {
     const beat = { version: "5.9.0", image: "pi-job:latest", concurrency: "2", pid: "1", beatAt: String(now), startedAt: String(now - 3_600_000), jobs: "[]" };
     await redis.sadd(HOST_SET, host);
     await redis.hset(hostKey(host), beat);
@@ -80,8 +82,8 @@ test("a viewer and an agent token read a login's id at most, in no page, address
   assert.notEqual(asked.status, 200);
   for (const role of ["viewer", "agent"]) assert.equal((await served.preview("host-auth-edit", { host: "mini1", connection: "claude-team", name: "x" }, { cookie: served.cookies[role] })).status, 403);
   const files = readdirSync(dep.logsDir, { recursive: true, withFileTypes: true }).filter((file) => file.isFile()).map((file) => join(file.parentPath, file.name));
-  const written = [["the console's log", served.out()], ...files.map((file) => [file.slice(dep.logsDir.length + 1), readFileSync(file, "utf8")])];
-  assert.ok(written.some(([, body]) => body.includes("host-auth-edit")), "the asks are in the audit");
+  const written = [["the console's log", served.out()], ["the audit's mirror", JSON.stringify(await redis.lrange("console:audit", 0, -1))], ...files.map((file) => [file.slice(dep.logsDir.length + 1), readFileSync(file, "utf8")])];
+  assert.ok(written.some(([, body]) => body.includes("host-auth-edit")) && written[1][1].includes("host-auth-edit"), "the asks are in the audit and its mirror");
   assert.ok(written.some(([name, body]) => name.includes("gh-1") && body.includes("claude-team")), "and the runs in their records");
   // gh-1's file is as this test wrote it, with a name no worker writes (`recordedLogins`, held by worker/test/role-choice-record.test.mjs), so that
   // every reader above met one.
