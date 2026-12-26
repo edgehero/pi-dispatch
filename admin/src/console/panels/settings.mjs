@@ -63,7 +63,7 @@ export const SETTINGS_WORDS = Object.freeze({
   operatorReads: "Only an operator can read another machine's settings.",
   notRead: "What it has set is not read yet. Its worker answers with every value but the secrets, and this console keeps the answer for ten minutes.",
   noTransport: "pi-dispatch sends no messages itself. Each machine runs a script you choose when a job fails for good, and one when something waits for you. Finished work never sends.",
-  hook: "On a failure the script gets the job, its outcome, the reason and the machine. When something waits for you it gets the job, what waits, its kind, the machine and the priority. Never a question's text. It is stopped when it takes too long.",
+  hook: Object.freeze({ what: "the two scripts", body: "On a failure the script gets the job, its outcome, the reason and the machine. When something waits for you it gets the job, what waits, its kind, the machine and the priority. Never a question's text. It is stopped when it takes too long.", docs: "docs/notifications.md#inspect-notifications-in-the-console" }),
 });
 
 /** What the page draws from: the snapshot, or with Valkey down the deployment's files (issue #844). */
@@ -479,7 +479,8 @@ export function notifications(view) {
   const lasts = names.flatMap((name) => kinds.filter((kind) => by[kind].get(name)?.runs?.length > 0).map((kind) => fold(`The last ${by[kind].get(name).runs.length} on ${name}, ${SCRIPTS[kind].title.toLowerCase()}`, null, html`<ul class="wf-next">${by[kind].get(name).runs.map((run) => html`<li>${hookResult(run).ok ? ui.mark() : ui.mark("fix")}<span><b>${SCRIPTS[kind].about(run)}</b><small>${SCRIPTS[kind].line(run)}${SCRIPTS[kind].more(run)}</small></span></li>`)}</ul>`)));
   return wfCard({
     title: "Notifications",
-    body: html`<p class="wf-say">${SETTINGS_WORDS.noTransport}</p>${forgeComments(view, v)}${warned}${names.length === 0 ? html`<p class="wf-say">No machine is known here yet.</p>` : tableOf("Notifications", ["Machine", ...kinds.map((kind) => SCRIPTS[kind].title), "Last result"], rows, { stack: true })}${kinds.some((kind) => histories[kind].partial) ? note("Some machines' results could not be read, so a machine may be missing here.") : null}${note(SETTINGS_WORDS.hook)}${lasts}${note(html`Forge comments need no script: an automation can also keep a status comment up to date on its issue. <a class="link" href="${hrefOf("automation")}">Automations</a>`)}`,
+    help: SETTINGS_WORDS.hook,
+    body: html`<p class="wf-say">${SETTINGS_WORDS.noTransport}</p>${forgeComments(view, v)}${warned}${names.length === 0 ? html`<p class="wf-say">No machine is known here yet.</p>` : tableOf("Notifications", ["Machine", ...kinds.map((kind) => SCRIPTS[kind].title), "Last result"], rows, { stack: true })}${kinds.some((kind) => histories[kind].partial) ? note("Some machines' results could not be read, so a machine may be missing here.") : null}${lasts}${note(html`Forge comments need no script: an automation can also keep a status comment up to date on its issue. <a class="link" href="${hrefOf("automation")}">Automations</a>`)}`,
   });
 }
 
