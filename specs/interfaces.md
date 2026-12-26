@@ -9407,7 +9407,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   recovery's `.rN` record lands on its run), `outcome` and `reason` the run record's words, `cause` one of
   `WORK_CAUSES` (`start`, `answer`, `expiry`, `comment`, `follow-up`, `review`, `drive`), `attempts` the attempts whose spend
   is counted (at most 20), each its attempt number, a recovery job's prefixed with its `rN/` (every recovery's first
-  record is attempt 1 again), `final` whether the run ended. `settledMicros` is the record's `dollars.settledMicros`, or its
+  record is attempt 1 again), `final` whether the run ended. A run that ended and then went again under
+  its own id, after a fault (#1580) or a person's retry, stands as its later final attempt ended. `settledMicros` is the record's `dollars.settledMicros`, or its
   metered cost rounded up (`meteredMicros`) where no dollar window settled it. `spentMicros` is every kept run's plus
   `spentEarlierMicros`, the runs past the newest 50.
 - **No string a stranger chose.** References, run ids, integers, closed words and times; `flow` is the triggers file's
