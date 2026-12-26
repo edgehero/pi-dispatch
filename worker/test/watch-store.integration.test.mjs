@@ -99,10 +99,12 @@ test("watch take freezes evidence at due and retries return the same snapshot; t
 	assert.equal((await store.ingest({ ...input, delivery: "late" })).status, "suppressed"); assert.deepEqual(await store.takeFinding(first.id), snapshot);
 });
 test("cap and unmatched summaries remain visible without storing attacker evidence", { skip }, async t => {
-	const { store } = await fixture(t);
+	const { store, setNow } = await fixture(t);
 	await store.recordVerdict("errors", "prod", "capped"); await store.recordVerdict("errors", "prod", "unmatched");
 	const [row] = await store.listRules(); assert.equal(row.summary.capped, "1"); assert.equal(row.summary.unmatched, "1"); assert.equal(Number(row.summary.lastDeliveryAt), CLOCK);
 	assert.deepEqual(await store.listFindings("errors"), []);
+	setNow(CLOCK + 60_000); await store.recordVerdict("errors", "prod", "again");
+	const { summary } = (await store.listRules())[0]; assert.equal(Number(summary.lastDeliveryAt), CLOCK + 60_000, "said again, it did arrive"); assert.deepEqual([summary.capped, summary.unmatched, summary.held], ["1", "1", "0"], "and counts nowhere twice");
 });
 test("the Watch page's counts of a rule are the ingest's own keys, read on the injected clock (issue #1359)", { skip }, async t => {
 	const { store, setNow } = await fixture(t); const r = rule();

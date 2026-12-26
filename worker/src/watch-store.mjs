@@ -181,8 +181,9 @@ return cjson.encode({status=f.count>=f.minCount and 'ready' or 'below-threshold'
 		},
 		async recordVerdict(ruleId, source, status) {
 			validId(ruleId); validId(source);
-			if (!["held", "suppressed", "capped", "unmatched"].includes(status)) throw new Error("invalid watch verdict");
-			await redis.multi().hset(key("rules"), { [ruleId]: JSON.stringify({ id: ruleId, source }) }).hincrby(key(`summary:${ruleId}`), status, 1).hset(key(`summary:${ruleId}`), { lastDeliveryAt: String(now()) }).pexpire(key(`summary:${ruleId}`), TTL_MS).pexpire(key("rules"), TTL_MS).exec();
+			if (!["held", "suppressed", "capped", "unmatched", "again"].includes(status)) throw new Error("invalid watch verdict");
+			// `again` is a delivery that was counted before: it moves the time and no count.
+			await redis.multi().hset(key("rules"), { [ruleId]: JSON.stringify({ id: ruleId, source }) }).hincrby(key(`summary:${ruleId}`), status === "again" ? "held" : status, status === "again" ? 0 : 1).hset(key(`summary:${ruleId}`), { lastDeliveryAt: String(now()) }).pexpire(key(`summary:${ruleId}`), TTL_MS).pexpire(key("rules"), TTL_MS).exec();
 		},
 		/** Alerts of one delivery past the 100 a delivery may bring (#1323), counted by source for the Watch page. */
 		async recordLeftOut(source, over) {

@@ -31,11 +31,11 @@ const collectorSigned = (raw) => { const ts = String(NOW / 1000); return { "x-wa
 /** One delivery, over a store that knows a delivery it took before, as the real one does. */
 function receiver({ cfg = config(), ingest, uncounted = false } = {}) {
 	const seen = new Set(), ingested = [], enqueued = [], logs = [];
-	const leftOut = [];
-	const store = { recordLeftOut: async (...args) => { if (uncounted) throw new Error("down"); leftOut.push(args); }, ingest: async (value) => { ingested.push(value); if (ingest) return ingest(value); const key = `${value.rule.id}:${value.delivery}`; if (seen.has(key)) return { status: "suppressed" }; seen.add(key); return { status: "held", id: `f${seen.size}`, fingerprint: "abc", dueAt: NOW + 1 }; } };
+	const leftOut = [], verdicts = [];
+	const store = { recordVerdict: async (...args) => { verdicts.push(args); }, recordLeftOut: async (...args) => { if (uncounted) throw new Error("down"); leftOut.push(args); }, ingest: async (value) => { ingested.push(value); if (ingest) return ingest(value); const key = `${value.rule.id}:${value.delivery}`; if (seen.has(key)) return { status: "suppressed" }; seen.add(key); return { status: "held", id: `f${seen.size}`, fingerprint: "abc", dueAt: NOW + 1 }; } };
 	const handler = makeWatchHandler({ cfg, now: () => NOW, env: { WATCH_SECRET: SECRET }, store, enqueue: async (value) => enqueued.push(value), log: (...args) => logs.push(args) });
 	return {
-		ingested, enqueued, logs, leftOut,
+		ingested, enqueued, logs, leftOut, verdicts,
 		async send(source, body, headers) {
 			const raw = typeof body === "string" ? body : JSON.stringify(body);
 			const req = Readable.from([Buffer.from(raw)]);
@@ -156,6 +156,10 @@ test("Alertmanager says again what goes on; an alert of Sentry's that comes agai
 	const r = receiver();
 	await r.send("alerts", group([alert(1)]), bearer()); await r.send("errors", SENTRY, sentrySigned);
 	assert.deepEqual(r.ingested.map((i) => i.repeats), [true, false]);
+	// What was counted before counts no second time, and its source still has a last delivery.
+	const known = receiver({ ingest: async (value) => ({ status: "suppressed", id: "f1", fingerprint: "0".repeat(64), ...(value.repeats ? { repeated: true } : { replayed: true }) }) });
+	await known.send("alerts", group([alert(1)]), bearer()); await known.send("errors", SENTRY, sentrySigned);
+	assert.deepEqual(known.verdicts, [["on-alerts", "alerts", "again"], ["on-errors", "errors", "again"]]);
 });
 
 test("a body that is not the vendor's is a 400, and one above a collector's 64 KiB is read for a vendor", async () => {

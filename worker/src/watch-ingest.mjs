@@ -36,7 +36,8 @@ export async function ingestWatchFinding({ cfg, store, enqueue, source, finding,
 		const policyDigest = watchRuleDigest(entry);
 		const result = await store.ingest({ source, rule, finding: { ...safeFinding, policyDigest }, delivery, sourceMaxPerDay: declared.maxPerDay, repeats });
 		if (entry.run?.issue && store.noteIssueActivity) await store.noteIssueActivity({ target: entry.run.issue, source, ruleId: rule.id, fingerprint: result.fingerprint ?? watchFingerprint(source, rule, safeFinding) });
-		if (!result.replayed && !result.repeated) await store.recordVerdict?.(rule.id, source, result.status);
+		// Said again, it counts nowhere twice, but it did arrive: the Watch page's last delivery follows it.
+		await store.recordVerdict?.(rule.id, source, result.replayed || result.repeated ? "again" : result.status);
 		if (result.id && !result.repeated && store.appendTrace) {
 			const traceId = createHash("sha256").update(JSON.stringify([source, rule.id, delivery])).digest("hex");
 			await store.appendTrace(result.id, { id: `${traceId}-stream`, kind: "stream", source, signature, count: safeFinding.count, fingerprint: result.fingerprint });
