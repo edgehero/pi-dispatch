@@ -86,6 +86,12 @@ test("a file of windows or limits that could not be read says so, and says nothi
   assert.match(none, /No pause window is set, so work starts at any hour\./);
 });
 
+test("Connections: a machine's folders are said as not read where they were not, and as set where only that is known", async () => {
+  const folders = async (more) => words(rowOf(panel(await drawSettings("connections", "", { answers: { build3: { ...BUILD3_SETTINGS, env: {}, set: [], unread: [], ...more } } }), "p-wce-folders"), "build3"));
+  assert.match(await folders({ unread: ["PI_DISPATCH_RUN_ROOTS"] }), /not read/);
+  assert.match(await folders({ set: ["PI_DISPATCH_RUN_ROOTS"] }), /set, not shown/);
+  assert.match(await folders({}), /none/);
+});
 test("Notifications: another machine that answered shows its own script; one that did not is not read, and a viewer reads no path", async () => {
   const at = async (over) => panel(await drawSettings("settings-notifications", "", over), "p-wse-notify");
   const answered = await at({ answers: { build3: BUILD3_SETTINGS } });

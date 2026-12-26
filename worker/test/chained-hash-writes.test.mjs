@@ -25,8 +25,11 @@ test("every hash written in a transaction gives its fields as an object", () => 
 	const flat = [];
 	let found = 0;
 	for (const file of sources) {
-		// A chain ends where its statement does.
-		for (const chain of readFileSync(join(ROOT, file), "utf8").split(/(?=(?:multi|pipeline)\(\))/).slice(1).map((s) => s.split(";")[0])) {
+		// A quoted text may hold a semicolon, and a chain ends where its statement does. One kept under a name goes on wherever that name stands.
+		const text = readFileSync(join(ROOT, file), "utf8").replace(/"(?:\\.|[^"\\\n])*"/g, '""');
+		const names = [...text.matchAll(/(\w+) = [\w.()]*\.(?:multi|pipeline)\(\)/g)].map(([, name]) => name);
+		const named = names.length === 0 ? [] : text.split(new RegExp(`(?=\\b(?:${names.join("|")})\\.)`)).slice(1);
+		for (const chain of [...text.split(/(?=(?:multi|pipeline)\(\))/).slice(1), ...named].map((s) => s.split(";")[0])) {
 			for (const call of chain.split(".hset(").slice(1)) {
 				found++;
 				const fields = afterKey(call, 0);

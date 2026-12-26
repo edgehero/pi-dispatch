@@ -5039,7 +5039,7 @@ is possible. A viewer reads the values, never a path, and gets no form. A read-o
 - **General.** *Times* (relative or exact) is this browser's own choice. The switches turn live transcripts, run progress and the daily look
   for updates on or off. *Every setting* lists each with its value and where it comes from: `settings` (the settings file), `.env` or
   the built-in default. **On every machine** makes one change on each machine that runs, each from its own preview. *The .env file*
-  lists every key it can hold, in groups, with a sentence for each. A secret says only that it is set. A key that is never changed from a
+  lists the other keys it can hold, in groups, with a sentence for each. A secret says only that it is set. A key that is never changed from a
   browser, or only on its own machine, says so.
 - **Another machine** (the buttons above the list): its worker reads its file when you ask, and the page keeps the answer for a while and
   says when it was read. A change is refused if what it was made from is no longer there.
@@ -6421,7 +6421,9 @@ Three limits, each a person's to set, machine by machine: this console's own in 
 - **At once for agents.** The console and a pi session read them at each call. The worker, which runs the tasks of a folder, takes the
   first two after a restart, which the preview offers.
 - **The narrower one wins** where a pi process was started with a value of its own and the file has another: fewer folders, fewer runs,
-  no writes. A wider value in the shell counts no longer. A process that could not trust the file when it started keeps what it had until it ends.
+  no writes. A wider value in the shell counts no longer. A process that could not trust the file
+  when it started takes what the file says as soon as it can be read, and a limit the file does not name holds no longer. A number of runs an
+  hour below 3 stays, since 3 is what holds where nothing is set.
 - **The machine judges a folder you add.** It has to be there, and it may not hold, or lie in, what the machine keeps for itself:
   the deployment's folder, a file or folder its settings name, the system's folders (`/usr`, `/etc` and the like), a folder it finds
   programs in, and in the home folder every hidden folder (`.ssh`, `.config`), `Library` and `bin`.
