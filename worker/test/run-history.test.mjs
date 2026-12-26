@@ -2967,6 +2967,20 @@ test("issue #998: mainCredential is rebuilt from closed words, carries a variabl
 	for (const result of [{ outcome: "completed" }, { outcome: "completed", mainCredential: { source: "vault" } }]) assert.equal("mainCredential" in buildRecord({ job, result, ...at }), false);
 });
 
+// --- Issue #1311: how the attempt's forge tokens ended ---
+
+test("issue #1311: forgeTokenEnd is one closed word before v, on a result or a throw, and absent for anything else", () => {
+	const job = { id: "gh-1", data: { kind: "github", repo: "acme/web", target: { type: "issue", number: 1 } } };
+	const at = { startedAt: "2026-07-16T10:00:00.000Z", endedAt: "2026-07-16T10:01:00.000Z" };
+	for (const word of ["revoked", "rejected", "revoke-failed", "not-revocable"]) {
+		const record = buildRecord({ job, result: { outcome: "completed", forgeTokenEnd: word }, ...at });
+		assert.equal(record.forgeTokenEnd, word);
+		assert.deepEqual(Object.keys(record).slice(-2), ["forgeTokenEnd", "v"]);
+		assert.equal(buildRecord({ job, error: Object.assign(new Error("boom"), { forgeTokenEnd: word }), ...at }).forgeTokenEnd, word);
+	}
+	for (const word of [undefined, null, "ghs_a_token", "REVOKED", ["revoked"]]) assert.equal(Object.hasOwn(buildRecord({ job, result: { outcome: "completed", forgeTokenEnd: word }, ...at }), "forgeTokenEnd"), false, String(word));
+});
+
 // --- Issue #1106: the provider's own message beside a provider error ---
 
 test("issue #1106: the exit line's message is read beside a refused credential or a provider's error only, and the record keeps it bounded, after mainCredential", async () => {

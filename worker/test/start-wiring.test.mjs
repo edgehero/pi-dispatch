@@ -835,6 +835,23 @@ test("github configured: real mintToken and the host's isDefaultBranchProtected 
 	);
 });
 
+test("issue #1311: the worker revokes a GitHub App's token with GitHub, and never one that is the operator's own", { skip }, async (t) => {
+	const asked = [];
+	t.mock.method(globalThis, "fetch", async (url, init) => (asked.push([init.method, String(url), init.headers.authorization]), new Response(null, { status: 204 })));
+	const ghJob = { kind: "github", repo: "o/r" };
+	for (const source of ["gh", "pat"]) {
+		const { deps } = await runStart({ makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source }), makeHost: () => fakeHost() });
+		asked.length = 0;
+		assert.equal(await deps.revokeForgeToken(ghJob, "tok"), null, source);
+		assert.equal(await deps.revokeForgeToken({ kind: "gitlab", repo: "g/r" }, "tok"), null);
+		assert.deepEqual(asked, [], source);
+	}
+	const { deps } = await runStart({ makeAuth: async () => ({ mintToken: async () => "ghs_a", selfId: 1, source: "app" }), makeHost: () => fakeHost() });
+	asked.length = 0;
+	assert.deepEqual(await deps.revokeForgeToken(ghJob, "ghs_a"), { ok: true, status: 204 });
+	assert.deepEqual(asked, [["DELETE", "https://api.github.com/installation/token", "Bearer ghs_a"]]);
+});
+
 test("the worker opts its GitHub auth into the installation check, and its line reaches the worker's log (issue #876)", { skip }, async () => {
 	// Two halves, so that removing `checkPermissions: true` from start.mjs fails here: the deps the worker hands its
 	// auth factory, and the line the REAL makeGitHubAuth then writes through the worker's own logger for an App

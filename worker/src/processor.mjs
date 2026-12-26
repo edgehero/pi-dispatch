@@ -58,6 +58,7 @@ import { FOLLOW_UP_STALE_REASON } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { NEW_TASK_STARTED_BY, OWN_LABEL_REASON, TASK_NOT_STARTED_REASON } from "./new-task-job.mjs";
 import { isFollowUpByCouncil, isFollowUpStart, workItemOf } from "./work-record.mjs";
+import { makeForgeTokens } from "./forge-token-end.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { githubFailureFields } from "./octokit-log.mjs";
@@ -701,9 +702,11 @@ async function runJobInner(job, deps) {
 	const credentialFacts = { value: null };
 	// Issue #1355: the steps the attempt's skill declares and what it reported of them, for the record (`skillSteps`).
 	const stepFacts = { value: null };
+	// Issue #1311: the forge tokens this attempt was handed, which end with it, and how they ended, for the record (`forgeTokenEnd`).
+	const forgeTokens = makeForgeTokens({ revoke: typeof deps?.revokeForgeToken === "function" ? (token) => deps.revokeForgeToken(job, token) : null, log: deps?.log });
 	let result;
 	try {
-		result = (await uncappedByCouncil(job, deps)) ?? await runAttempt(job, deps, durable, bundleFacts, archiveFacts, privateFacts, notionalFacts, credentialFacts, stepFacts);
+		result = (await uncappedByCouncil(job, deps)) ?? (await runAttempt(job, deps, durable, bundleFacts, archiveFacts, privateFacts, notionalFacts, credentialFacts, stepFacts, forgeTokens).finally(() => forgeTokens.end()));
 		if (approval?.audit && !result?.approval) result = { ...result, approval: approval.audit };
 		// Issue #917: a continuation names the question it continued, unless it asked one of its own, which is the newer fact.
 		if (deps.questionFact && result && typeof result === "object" && !result.question) result = { ...result, question: deps.questionFact };
@@ -727,6 +730,7 @@ async function runJobInner(job, deps) {
 		tagNotional(e, notionalFacts);
 		tagMainCredential(e, credentialFacts);
 		tagSkillSteps(e, stepFacts);
+		tagForgeTokenEnd(e, forgeTokens);
 		// A RECOVERY job has one attempt (recovery-queue.mjs), so a never-started retry would fail it for good over a
 		// blip (a pointer read, a ledger write, a restore that met a lock). Every such throw becomes a wait hold instead:
 		// `makeProcessor` delays it without spending the attempt, and the run's recovery deadline (`recoverBy`, the
@@ -739,6 +743,7 @@ async function runJobInner(job, deps) {
 			tagNotional(hold, notionalFacts);
 			tagMainCredential(hold, credentialFacts);
 			tagSkillSteps(hold, stepFacts);
+			tagForgeTokenEnd(hold, forgeTokens);
 			deps?.log?.("recovery_retry_held", { delayMs: RECOVERY_RETRY_WAIT_MS });
 			throw hold;
 		}
@@ -748,7 +753,7 @@ async function runJobInner(job, deps) {
 	// and not `recovery-superseded`: that one is decided on a pointer read that came back empty, and an empty read must
 	// never be the reason another run's store is deleted; the run that settled cleaned up after itself.
 	if (durable.armed && result?.reason !== RECOVERY_ENQUEUED && result?.reason !== RECOVERY_SUPERSEDED) await endDurableRun(durable, deps);
-	return withSkillSteps(withMainCredential(withNotional(withPrivateEndpoints(withBundle(withDurable(archiveFacts.value ? { ...result, forkSource: archiveFacts.value } : result, durable), bundleFacts), privateFacts), notionalFacts), credentialFacts), stepFacts);
+	return withForgeTokenEnd(withSkillSteps(withMainCredential(withNotional(withPrivateEndpoints(withBundle(withDurable(archiveFacts.value ? { ...result, forkSource: archiveFacts.value } : result, durable), bundleFacts), privateFacts), notionalFacts), credentialFacts), stepFacts), forgeTokens);
 }
 
 /**
@@ -803,6 +808,24 @@ function tagSkillSteps(e, s) {
 	if (e === null || typeof e !== "object" || s.value === null) return;
 	try {
 		if (e.skillSteps === undefined) e.skillSteps = s.value;
+	} catch {
+		// a frozen error keeps its own fields
+	}
+}
+
+/**
+ * How the forge tokens the attempt was handed ended (issue #1311), a word of FORGE_TOKEN_ENDS, added to a result or tagged on a
+ * throw only for an attempt that was handed one, so every other record is unchanged. One attempt's, as its tokens are.
+ */
+function withForgeTokenEnd(result, forgeTokens) {
+	if (result === null || typeof result !== "object" || forgeTokens.word === null) return result;
+	return { ...result, forgeTokenEnd: forgeTokens.word };
+}
+
+function tagForgeTokenEnd(e, forgeTokens) {
+	if (e === null || typeof e !== "object" || forgeTokens.word === null) return;
+	try {
+		if (e.forgeTokenEnd === undefined) e.forgeTokenEnd = forgeTokens.word;
 	} catch {
 		// a frozen error keeps its own fields
 	}
@@ -884,7 +907,7 @@ function tagBundle(e, b) {
 	}
 }
 
-async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bundleSkipped: null }, archiveFacts = { value: null }, privateFacts = { value: null }, notionalFacts = { value: null }, credentialFacts = { value: null }, stepFacts = { value: null }) {
+async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bundleSkipped: null }, archiveFacts = { value: null }, privateFacts = { value: null }, notionalFacts = { value: null }, credentialFacts = { value: null }, stepFacts = { value: null }, forgeTokens = makeForgeTokens()) {
 	const {
 		redis,
 		caps, // { day, week, month }; week/month null when that window is disabled (REQ-SPEND-CAPS-MULTI-WINDOW)
@@ -2936,6 +2959,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 
 		if (wantsForgeToken) {
 			token = await mintToken(job);
+			forgeTokens.hold(token);
 
 			// Defense-in-depth at the DI seam: mintToken is injected, so we cannot assume it routed
 			// through get-token's own empty-token guard. An empty credential here would reach
@@ -2949,9 +2973,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// PROJECT SECRET BUNDLES, the fork check (issue #704). AFTER the mint, because it needs the job's own token, and
 		// BEFORE branch protection, the clone, the token-cap read and every reserve, so a refusal of the read that follows
 		// still spends nothing but the minted token (CONST-BUDGET-BEFORE-TOKENS: every free refusal stays above the mint,
-		// and so does the read of every job that needs no fork check). A refusal past the mint leaves that token to
-		// expire, exactly as the unprotected-branch refusal below does: it is scoped to this job's repository and
-		// short-lived (CONST-TOKEN-SCOPED-PER-JOB), and no path in this project revokes one, so this adds no second rule.
+		// and so does the read of every job that needs no fork check). A refusal past the mint ends that token too, exactly
+		// as the unprotected-branch refusal below does: every way out of the attempt revokes what it minted (issue #1311).
 		//
 		// A job on a pull request whose head lives in another repository reads a stranger's text (CONST-TRIGGER-AUTHOR-GATE
 		// admits a collaborator's review of a fork), and must not hold every project secret while it does, so it runs
@@ -3725,7 +3748,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// A server's token without an end is watched too: a new sign-in replaces it, and the old one may be over then.
 			if (idleWatch && (credential !== null || mcpHeld.length > 0) && caps.includes(CREDENTIAL_REFRESH_CAPABILITY) && renewsForge && renewsSubscriptions) {
 				credentialRefresh = {
-					forge: forgeExpires ? { expiresAt: forgeExpiresAt, mint: () => deps.refreshForgeToken(job) } : null,
+					forge: forgeExpires ? { expiresAt: forgeExpiresAt, mint: forgeTokens.renewing(() => deps.refreshForgeToken(job)) } : null,
 					subscriptions: subscriptionAuth,
 					extend: (snapshot, options) => deps.extendSubscriptionAuth(snapshot, options),
 					...(typeof deps.currentSubscriptionAuth === "function" ? { current: deps.currentSubscriptionAuth, watch: deps.watchSubscriptionAuth } : {}),
@@ -3852,6 +3875,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			moved: async () => pausePlan.moved(job, await tipThen),
 			placed: pausePlan.placed,
 			async publish(facts) {
+				// Issue #1311: a wait is an end for the forge token, since nothing uses one in a frozen container. The thaw and the start after
+				// a sleep both mint a new one first; where nothing could, the job does not wait (`expiringCredential`). Its question is not held up.
+				if (credentialRefresh?.forge) void forgeTokens.release();
 				const handoff = readQuestionHandoff({ dir: requestHandoffDir(prepared), digest: facts.askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined, secrets: prepared.credentialSecretValues ?? [], forge: prepared.requestForge ?? null });
 				if (handoff.refused) log("question_file_refused", { reason: handoff.refused });
 				if (handoff.refused || !handoff.ask || isTodo(handoff.ask)) return { why: isTodo(handoff.ask) ? "todo" : "failed" };

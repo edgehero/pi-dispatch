@@ -3964,3 +3964,41 @@ test("cleanup only gets a numbered sandbox for an infrastructure throw with retr
 		assert.deepEqual(seen, [expected]);
 	}
 });
+
+// --- Issue #1311: a job's forge tokens end with it ---
+
+test("issue #1311: every way out of an attempt that was handed a token revokes it, after its last use and before the result", async () => {
+	const job = { ...ghJob };
+	const run = async (over = {}, jobOver = {}) => {
+		const { deps: d, calls } = deps({ revokeForgeToken: async (of, token) => (calls.push(`revoke:${of.repo}:${token}`), { ok: true, status: 204 }), ...over });
+		const out = await runJob({ ...job, ...jobOver }, d).then((result) => result, (error) => error);
+		return { out, calls };
+	};
+	const done = await run();
+	assert.deepEqual([done.out.outcome, done.out.forgeTokenEnd], ["completed", "revoked"]);
+	assert.deepEqual(done.calls.filter((c) => c.startsWith("revoke:")), ["revoke:org/repo:tok"], "once");
+	assert.ok(done.calls.indexOf("revoke:org/repo:tok") > done.calls.indexOf("cleanup"), "after the teardown, the last thing that could use it");
+	// Refused after the mint, before anything was spent.
+	const refused = await run({ isDefaultBranchProtected: async () => false });
+	assert.deepEqual([refused.out.outcome, refused.out.budgetReserved, refused.out.forgeTokenEnd], ["policy", false, "revoked"]);
+	assert.equal(refused.calls.includes("run-container"), false);
+	// Thrown, so the queue tries again with a token of its own.
+	const thrown = await run({ prepareWorkspace: async () => { throw new InfraRetry("the clone failed", { reason: "container-never-started" }); } });
+	assert.ok(thrown.out instanceof InfraRetry);
+	assert.equal(thrown.out.forgeTokenEnd, "revoked");
+	// No token, so no word: refused before the mint, or a local job that asked for none.
+	const before = await run({}, { provider: "nobody", models: ["anthropic/m"] });
+	assert.equal(before.calls.some((c) => c.startsWith("mint:")), before.calls.some((c) => c.startsWith("revoke:")));
+	const local = await run({}, { kind: "local", repo: undefined, folder: "/w" });
+	assert.equal(local.calls.some((c) => c.startsWith("revoke:")), false);
+	assert.equal(Object.hasOwn(local.out, "forgeTokenEnd"), false);
+});
+
+test("issue #1311: a revocation that fails, never comes back or is not pi-dispatch's to make changes nothing of the run but its word", async () => {
+	for (const [revokeForgeToken, word] of [[async () => ({ ok: false, status: 500 }), "revoke-failed"], [async () => { throw new Error("down"); }, "revoke-failed"], [async () => ({ ok: true, status: 401 }), "rejected"], [async () => null, "not-revocable"]]) {
+		const { deps: d } = deps({ revokeForgeToken });
+		const { forgeTokenEnd, ...out } = await runJob({ ...ghJob }, d);
+		assert.equal(forgeTokenEnd, word);
+		assert.deepEqual(out, await runJob({ ...ghJob }, deps().deps), "the same result as without it");
+	}
+});

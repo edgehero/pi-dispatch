@@ -147,7 +147,8 @@ import { currentResidentSegment, makeResidentAudit, makeResidentAuditReaper, mak
 import { fleetChatConsoleOf, makeFleetChatRelay } from "./fleet-chat-relay.mjs";
 import { tokensFilePath } from "./console-tokens.mjs";
 import { clearResidentPage, pushResidentSegment, readResidentPauses, readResidentRestarts, refuseResidentPage, setResidentPaused, takeResidentRestart, writeResidentElsewhereNote, writeResidentPage, writeResidentStatus } from "./resident-state.mjs";
-import { makeResidentCredentials } from "./resident-credentials.mjs";
+import { makeResidentCredentials, revokeInstallationToken } from "./resident-credentials.mjs";
+import { FORGE_TOKEN_REVOKE_MS } from "./forge-token-end.mjs";
 import { makeResidentSegments } from "./resident-segments.mjs";
 import { makeResidentEntriesReader, makeResidentSupervisor, residentKillSwitch } from "./resident-supervisor.mjs";
 import { residentFolderRefusal, residentStartRefusal } from "./residents.mjs";
@@ -5691,6 +5692,12 @@ export async function startWorker(
 				const auth = await ensureAuth(kind);
 				if (auth?.source !== "app" || typeof auth.mintFresh !== "function") throw new Error("this forge's token is not renewed");
 				return await auth.mintFresh(job);
+			},
+			// Issue #1311: a job's forge token ends with the job (forge-token-end.mjs). Only a GitHub App's was minted for it; every other
+			// source hands out the operator's own, which is null here and stays theirs to end.
+			revokeForgeToken: async (job, token) => {
+				const auth = await ensureAuth(job?.kind === "local" ? "github" : job?.kind);
+				return auth?.source === "app" ? await revokeInstallationToken(token, { timeoutMs: FORGE_TOKEN_REVOKE_MS }) : null;
 			},
 			isDefaultBranchProtected: async (job, token) => {
 				const host = forgeFor(job)?.host;
