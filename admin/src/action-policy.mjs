@@ -4,6 +4,7 @@
  */
 import { SETUP_ACTION_NAMES } from "./setup-actions.mjs";
 import { councilChange } from "@edgehero/pi-dispatch/council-change";
+import { GRANT_MODE_CLASSES, classMode } from "@edgehero/pi-dispatch/merge-grant";
 import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
 const rule = (mode, reason, ...tools) => Object.freeze({ mode, reason, tools: Object.freeze(tools) });
@@ -177,7 +178,10 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "project-view-default": rule("unattended", "Every view it may choose was adopted, and it changes how a page opens, never what is on it.", "dispatch_view_default"),
   "project-view-repository": rule("person", "Whose files count as adopted views is a person's to choose: whoever merges there then adds views."),
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
-  "merge-grant-shadow": rule("person", "Only a person switches a merge grant's mode; the grant belongs to the reviewed file."),
+  // Issue #1315: narrowing alone, so an agent makes it at once, where no project keeps it for a person (merge-grant-mode.mjs refuses there).
+  "merge-grant-shadow": rule("unattended", "Back to shadow only makes the worker merge less.", "dispatch_merge_shadow"),
+  "merge-floor-add": rule("person", "What no grant merges and no job changes by itself is a person's to say, on an automation's Merging tab."),
+  "project-merge-shadow": rule("person", "Whether an agent may put a project's merging back in shadow is a person's to say, in its Settings."),
   // Issue #1293 (PR 7, the owner's decision of 2026-12-09): every triggers-file field a page sent a person to the file for
   // is a person's form, after a preview, a Confirm and an audit row; no agent tool gets any of it.
   "trigger-run-set": rule("person", "A trigger's image, skills folder, secrets, waits, limits and grants are set by a person, on its page; no tool can."),
@@ -403,6 +407,17 @@ function switchedOffAlone(before, after, index) {
   const [a, b] = [from.triggers[index], to.triggers[index]];
   return keysChanged(a, b).every((key) => key === "off") && a.off !== true && b.off === true;
 }
+/** Whether the triggers file changes in the mode of one entry's merge grant alone, and no class of it merges that did not (issue #1315). */
+function backInShadowAlone(before, after, index) {
+  if (!object(before) || !object(after)) return false;
+  const { version: _was, ...from } = before;
+  const { version: _is, ...to } = after;
+  if (!onlyRowChanged(from, to, "triggers", index)) return false;
+  const [a, b] = [from.triggers[index], to.triggers[index]];
+  const [was, is] = [a.run?.mergeGrant, b.run?.mergeGrant];
+  if (!object(was) || !object(is) || !same({ ...a, run: { ...a.run, mergeGrant: { ...was, mode: null } } }, { ...b, run: { ...b.run, mergeGrant: { ...is, mode: null } } })) return false;
+  return GRANT_MODE_CLASSES.every((cls) => classMode(is, cls) !== "merge" || classMode(was, cls) === "merge");
+}
 const unattended = (base, reason) => ({ ...base, mode: "unattended", reason });
 
 /** Why a tool and the fleet chat are refused a project change that ends an opt-out of follow-ups (issue #1309). */
@@ -441,6 +456,7 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
   // What else it does is in no file: the planner read it (`quiet`, council-plans.mjs), and one that could not look says so by it.
   if (name === "council-narrow" && plan?.quiet !== true) return { ...base, mode: "confirm", reason: "It narrows the council, and it turns it off, starts its shadow record again or ends a council that waits or votes now, so a person confirms it." };
   if (name === "trigger-off" && !switchedOffAlone(before, after, index)) return { ...base, mode: "confirm", reason: "This is not proved to switch one automation off and nothing else, so a person confirms it." };
+  if (name === "merge-grant-shadow" && !backInShadowAlone(before, after, index)) return { ...base, mode: "person", reason: "This is not proved to put one merge grant back in shadow and nothing else, so a person does it on its page." };
   if (name === "trigger-edit" && onlyRowChanged(before, after, "triggers", index)) {
     const a = before.triggers[index], b = after.triggers[index];
     if (object(a.run) && object(b.run) && keysChanged(a, b).every((k) => k === "run")) {

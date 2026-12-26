@@ -611,9 +611,9 @@ test("the settled list is read from the job's event file; none, or one of anothe
 
 test("run-job hands the approval file over only on a completed awaiting-approval exit and signs its digest", () => {
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
-	assert.match(src, /const requestApproval = cfg\.approvalGates\.length \? createRequestApproval\(cfg\.approvalGates, \{ request: cfg\.requestForge \?\? null, images: cfg\.requestImages === true \}\) : null;/);
+	assert.match(src, /const requestApproval = cfg\.approvalGates\.length \? createRequestApproval\(cfg\.approvalGates, \{ request: cfg\.requestForge \?\? null, images: cfg\.requestImages === true, floor: cfg\.protectedFloor \?\? \[\] \}\) : null;/);
 	assert.match(src, /if \(requestApproval && approval && outcome\.code === 0 && outcome\.reason === "awaiting-approval"\) \{\n\t\ttry \{\n\t\t\tapprovalDigest = writeApprovalFile\(\{ sessionFile: cfg\.sessionFile, state: requestApproval\.state, approval \}\);/);
-	assert.match(src, /\.\.\.\(askDigest \? \{ askDigest \} : \{\}\), \.\.\.\(approvalDigest \? \{ approvalDigest \} : \{\}\), \.\.\.\(doneMeansDigest \? \{ doneMeansDigest \} : \{\}\), replaySafe,/);
+	assert.match(src, /\.\.\.\(askDigest \? \{ askDigest \} : \{\}\), \.\.\.\(approvalDigest \? \{ approvalDigest \} : \{\}\), \.\.\.\(doneMeansDigest \? \{ doneMeansDigest \} : \{\}\), \.\.\.\(mainVerdictDigest \? \{ mainVerdictDigest \} : \{\}\), replaySafe,/);
 });
 
 // --- a real session through the pinned pi ---

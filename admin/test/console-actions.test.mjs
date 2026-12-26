@@ -81,6 +81,7 @@ import { STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER_UNDO_FIELDS, STA
 import { builtinStarters, starterFromFiles } from "@edgehero/pi-dispatch/starter-format";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
+import { createMergeFloorActions } from "../src/merge-floor.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { fileFormValueDigest } from "../src/file-form-fields.mjs";
 import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, watchFormValues } from "../src/watch-learn-forms.mjs";
@@ -454,7 +455,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
     "trigger-run-set": "trigger-run-set", "trigger-arm": "trigger-arm", "watch-rule-set": "watch-rule-set", "watch-source-set": "watch-source-set", "answer-rule-set": "answer-rule-set", "envelope-rebase": "envelope-rebase", "watch-set": "watch-set", "dispatcher-set": "dispatcher-set", "health-set": "health-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
-    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-goal": "project-edit",
+    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-goal": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
     "task-end": "task-end", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     // Issue #1568: a person lets pi ask again what stands settled on a task.
@@ -466,7 +467,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "finish-set": "finish-set",
     // Issue #1567: and says how long the sandbox that asked waits for an answer.
     "question-keep": "question-keep", "question-free": "question-free",
-    "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
+    "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume", "merge-floor-add": "merge-floor-add",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "council-settings": "council-settings", "council-mandate": "council-mandate", "council-notes": "council-notes", "council-narrow": "council-narrow", "council-undo": "council-undo",
     "list-add": "list-add", "list-edit": "list-edit", "list-delete": "list-delete", "list-move": "list-move", "list-pin": "list-pin", "list-unpin": "list-unpin",
@@ -598,7 +599,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "merge-floor-add": ["path"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places", "back"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
@@ -644,7 +645,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1317: a note a run proposed adopted or dismissed, and an answer agreed to again.
   // Issue #1422: a machine's disk cleaned, its images shown, and the ticks on them.
   // Issue #1361: a spend counter that was lost, and what doctor asks about models.
-  assert.equal(ACTIONS.length, 246 + SETUP_ACTION_NAMES.length);
+  // Issue #1315: a path on this deployment's own floor, and what a project keeps from agents.
+  assert.equal(ACTIONS.length, 248 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -763,6 +765,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["settled-project-drop", { plan: { project: "web" } }, twice("Answer the question again, with the box for the whole project ticked."), null, "Let pi ask again", "pi may ask again in project web"],
     ["decision-answer", { plan: { project: "web", decision: "D1", answer: "Free until March" }, payload: { project: "web", decision: "D1" } }, twice("Take the answer back"), null, "Decide", "D1 is decided: Free until March"],
     ["decision-undo", { plan: { project: "web", decision: "D1" } }, twice("Decide it again: it waits on Home and on the project's Roadmap."), null, "Take it back", "D1 of web's goal is taken back"],
+    ["merge-floor-add", { plan: { path: "infra/**" } }, twice("take it off by hand in the triggers file: the floor only adds here"), null, "Add to the floor", "infra/** is on this deployment's floor: a person merges every change to it"],
+    ["project-merge-shadow", { plan: { project: "web", on: false } }, twice("Let agents put merging back in shadow again for web"), { action: "project-merge-shadow", body: { project: "web", on: true } }, "Keep it for a person", "Only a person puts merging back in shadow for web"],
+    ["project-merge-shadow", { plan: { project: "web", on: true } }, twice("Keep Back to shadow for a person again for web"), { action: "project-merge-shadow", body: { project: "web", on: false } }, "Let agents do it", "Agents may put merging back in shadow for web"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
     // Issue #1254: a person's changes to a roadmap.
@@ -7520,7 +7525,8 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   // Every other configuration action changes a file alone, and takes it.
   // Issue #1359: and an automation's Delete, which writes the file and then cancels what it has in line.
   // Issue #1363: and a project's goal.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 31);
+  // Issue #1315: and what a project keeps from agents.
+  assert.equal(CONFIG_FIX_ACTIONS.length, 32);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -8287,12 +8293,12 @@ test("issue #1363: a person sets, changes and clears a project's goal through th
   assert.doesNotMatch(changed.confirm.text, /picks none/, "the same day: nothing to say");
   assert.match((await c.act("project-goal", { ...set, date: "2027-02-01" })).text, /says this already/);
   // Every other writer keeps it: the project's own fields, its roadmap, its follow-ups.
-  for (const [name, body] of [["project-edit", { id: "web", name: "Web" }], ["roadmap-settings", { project: "web", nowLimit: 3 }], ["project-follow-ups", { project: "web", on: false }], ["project-add", { id: "ops", members: ["github:acme/ops"] }], ["project-delete", { id: "ops" }]]) {
+  for (const [name, body] of [["project-edit", { id: "web", name: "Web" }], ["roadmap-settings", { project: "web", nowLimit: 3 }], ["project-follow-ups", { project: "web", on: false }], ["project-merge-shadow", { project: "web", on: false }], ["project-add", { id: "ops", members: ["github:acme/ops"] }], ["project-delete", { id: "ops" }]]) {
     const got = await c.both(name, body);
     assert.equal(got.confirm.status, 200, `${name}: ${got.confirm.text}`);
     assert.deepEqual([held().goal, held("docs").goal.date], [{ ...GOAL, date: "2027-02-01" }, "2027-02-01"], name);
   }
-  assert.equal(JSON.parse(read(paths.projectsFile)).version, 5);
+  assert.equal(JSON.parse(read(paths.projectsFile)).version, 6, "what it keeps for a person needs 6 (issue #1315)");
   const cleared = await c.both("project-goal", { project: "web", clear: true });
   assert.deepEqual([cleared.preview.confirmLabel, Object.hasOwn(held(), "goal"), held().followUps, held().roadmap.nowLimit], ["Clear the goal", false, false, 3]);
   assert.equal((await c.both("project-goal", cleared.confirm.json().change.inverse.body)).confirm.status, 200);
@@ -8731,6 +8737,38 @@ test("issue #834: a person turns a merge grant's shadow off and back through the
   assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].run.mergeGrant.mode, "shadow");
   const again = await c.act("merge-grant-shadow", { index: 0, pageDigest: triggerEntryDigest(JSON.parse(read(paths.triggersPath)).triggers[0]) });
   assert.equal(again.json().unchanged, true, "already in shadow: nothing to confirm");
+});
+
+test("issue #1315: a person adds a path to the deployment's floor through the real pipeline, audited; no agent, no viewer and no read-only console can, and nothing takes one off", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 17, triggers: [{ on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "tidy-docs", task: "x" } }] }, null, 2)}\n`);
+  const bytes = read(paths.triggersPath);
+  const mergeFloor = createMergeFloorActions({ paths, now: () => T0 });
+  const c = await start({ paths, a: { mergeFloor } });
+  const body = { path: " infra/** " };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("merge-floor-add", body, await c.cookieFor(token))).status, 403);
+  const readOnly = await start({ paths, readOnly: true, a: { mergeFloor } });
+  assert.equal((await readOnly.act("merge-floor-add", body)).status, 403);
+  const p = await c.act("merge-floor-add", body);
+  assert.equal(p.status, 200, p.text);
+  assert.equal(read(paths.triggersPath), bytes, "the preview writes nothing");
+  assert.match(p.json().html, /Person only/);
+  assert.match(p.json().html, /class="diff/);
+  assert.match(p.json().summary[0], /^Add infra\/\*\* to this deployment's floor \(1 of 64\)$/);
+  const done = await c.both("merge-floor-add", body);
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["merge-floor-add", "ok"]);
+  const doc = JSON.parse(read(paths.triggersPath));
+  assert.deepEqual([doc.mergeFloor, doc.version, doc.triggers.length], [["infra/**"], 25, 1], "at the version that holds a floor");
+  assert.equal(done.confirm.json().change?.inverse ?? null, null, "taking it off again widens every grant, so there is no Undo");
+  assert.equal((await c.act("merge-floor-add", body)).json().unchanged, true);
+  assert.equal((await c.act("merge-floor-add", { path: ".github/workflows/ci.yml" })).json().unchanged, true, "on pi-dispatch's own floor");
+  for (const path of ["/etc/**", "../x", ""]) assert.equal((await c.act("merge-floor-add", { path })).status, 400, path);
+  // Somebody wrote the file between the preview and the confirm.
+  const late = await c.act("merge-floor-add", { path: "db/**" });
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ ...doc, mergeFloor: ["infra/**", "db/**"] }, null, 2)}\n`);
+  assert.notEqual((await c.confirm("merge-floor-add", late.json().ticket)).status, 200);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)).mergeFloor, ["infra/**", "db/**"]);
 });
 
 test("issue #1309: a trigger's follow-ups and a project's opt-out are a person's, through the real pipeline: on is a paid confirm, off says it may apply at once, and each Undo is the other", async () => {

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
 import { ACTIONS, PAGE_ASKABLE_ACTIONS } from "../src/console/actions.mjs";
+import { evaluateAgentAction } from "../src/action-policy.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 
 // Issue #834: a person switches a merge grant between shadow and merging on its trigger's page; nothing else.
@@ -19,10 +20,12 @@ function standing(of = () => MET) {
 	const ended = [];
 	return { ended, asked: [], async barOf(digest, cls) { this.asked.push(cls); return of(cls, digest); }, async endBefore(digest) { ended.push(digest); } };
 }
-function setup(triggers = [CRON, PLAIN], { bars = standing(), version = 17 } = {}) {
+function setup(triggers = [CRON, PLAIN], { bars = standing(), version = 17, projects } = {}) {
 	const triggersPath = join(tempDir("merge-grant-mode-"), "triggers.json");
 	writeFileSync(triggersPath, `${JSON.stringify({ version, triggers }, null, 2)}\n`);
-	return { triggersPath, bars, actions: createMergeGrantModeActions({ paths: { triggersPath }, bars, now: () => 1 }) };
+	const projectsFile = join(triggersPath, "..", "projects.json");
+	if (projects !== undefined) writeFileSync(projectsFile, typeof projects === "string" ? projects : JSON.stringify({ version: 6, projects }));
+	return { triggersPath, projectsFile, bars, actions: createMergeGrantModeActions({ paths: { triggersPath, projectsFile }, bars, now: () => 1 }) };
 }
 const fileOf = (path) => JSON.parse(readFileSync(path, "utf8"));
 // The digest of the entry the page drew, as the page sends it.
@@ -128,23 +131,73 @@ test("issue #1315: merging is switched on a class at a time, only once its recor
 	assert.match((await plain.actions.preview("merge-grant-on", { ...drawn(plain.triggersPath, 0), class: "low" }, person)).refusal, /has no class low to switch/);
 });
 
-test("both actions are a person's in the console's one table, take the row alone, and only turning shadow off is destructive", () => {
+// Issue #1315: an agent puts merging back in shadow by itself, and nothing else.
+test("an agent puts a grant or one class back in shadow without a page, never turns shadow off, and a project can keep it for a person", async () => {
+	const TOOL = { surface: "tool" }, AGENT = { surface: "console", role: "agent" };
+	const merging = { ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, mode: "merge" } } };
+	for (const who of [TOOL, AGENT]) {
+		const { triggersPath, actions } = setup([merging, PLAIN]);
+		assert.equal((await actions.preview("merge-grant-on", { index: 0 }, who)).status, 403, "never the other way");
+		const back = await actions.preview("merge-grant-shadow", { index: 0 }, who);
+		assert.equal(back.refusal, undefined);
+		assert.equal(evaluateAgentAction("merge-grant-shadow", { ...back.policyEvidence, plan: back.plan, payload: back.payload }).mode, "unattended");
+		assert.ok((await actions.apply("merge-grant-shadow", back, who)).ok);
+		assert.equal(fileOf(triggersPath).triggers[0].run.mergeGrant.mode, "shadow");
+	}
+	for (const who of [{ surface: "console", role: "viewer" }, { surface: "page" }, undefined]) assert.equal((await setup([merging]).actions.preview("merge-grant-shadow", { index: 0 }, who)).status, 403);
+	assert.match((await setup([merging]).actions.preview("merge-grant-shadow", { index: 0 }, person)).refusal ?? "", /./, "a person's page still says which entry it drew");
+	// A project that keeps it, one that does not, and a file nobody can read.
+	const web = { id: "shop", members: ["github:acme/web"] };
+	const kept = setup([merging], { projects: [{ ...web, optOut: ["merge-shadow"] }] });
+	const refused = await kept.actions.preview("merge-grant-shadow", { index: 0 }, TOOL);
+	assert.deepEqual([refused.status, /project shop keeps Back to shadow for a person/.test(refused.refusal)], [403, true]);
+	assert.equal((await kept.actions.preview("merge-grant-shadow", drawn(kept.triggersPath, 0), person)).refusal, undefined, "a person still does it");
+	assert.equal((await setup([merging], { projects: [web] }).actions.preview("merge-grant-shadow", { index: 0 }, TOOL)).refusal, undefined);
+	assert.equal((await setup([merging], { projects: "{" }).actions.preview("merge-grant-shadow", { index: 0 }, TOOL)).status, 503);
+	// The switch set between the preview and the write refuses the write.
+	const late = setup([merging], { projects: [web] });
+	const asked = await late.actions.preview("merge-grant-shadow", { index: 0 }, TOOL);
+	writeFileSync(late.projectsFile, JSON.stringify({ version: 6, projects: [{ ...web, optOut: ["merge-shadow"] }] }));
+	assert.notEqual((await late.actions.apply("merge-grant-shadow", asked, TOOL)).ok, true);
+	assert.equal(fileOf(late.triggersPath).triggers[0].run.mergeGrant.mode, "merge");
+});
+
+test("the policy takes an agent's Back to shadow for what it is: any other difference in the file is a person's", () => {
+	const doc = (grant, more = {}) => ({ version: 25, triggers: [{ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, ...grant }, ...more } }, PLAIN] });
+	const mode = (before, after, index = 0) => evaluateAgentAction("merge-grant-shadow", { before, after, plan: { index }, payload: { index } }).mode;
+	const was = doc({ mode: "merge" });
+	assert.equal(mode(was, doc({ mode: "shadow" })), "unattended");
+	assert.equal(mode(doc({ mode: { low: "merge", normal: "merge" } }), doc({ mode: { low: "merge", normal: "shadow" } })), "unattended");
+	for (const [why, before, after, index] of [
+		["merging turned on", doc({ mode: "shadow" }), was],
+		["one class off and another on", doc({ mode: { low: "merge", normal: "shadow" } }), doc({ mode: { low: "shadow", normal: "merge" } })],
+		["another field of the grant", was, doc({ mode: "shadow", maxLines: 9000 })],
+		["another field of the run", was, doc({ mode: "shadow" }, { maxTurns: 5 })],
+		["another entry", was, { ...doc({ mode: "shadow" }), triggers: [doc({ mode: "shadow" }).triggers[0], CRON] }],
+		["the floor", was, { ...doc({ mode: "shadow" }), mergeFloor: ["x"] }],
+		["the wrong row", was, doc({ mode: "shadow" }), 1],
+		["nothing to judge by", undefined, undefined],
+	]) assert.equal(mode(before, after, index), "person", why);
+});
+
+test("turning shadow off is a person's in the console's one table and the only destructive one; back to shadow an agent may do (#1315)", () => {
 	const on = ACTIONS.find((a) => a.name === "merge-grant-on");
 	const shadow = ACTIONS.find((a) => a.name === "merge-grant-shadow");
-	assert.deepEqual([on.agent.mode, shadow.agent.mode], ["person", "person"]);
+	assert.deepEqual([on.agent.mode, shadow.agent.mode, [...shadow.agent.tools]], ["person", "unattended", ["dispatch_merge_shadow"]]);
 	assert.deepEqual([on.danger, shadow.danger], [true, false]);
 	assert.deepEqual([...on.fields], ["index", "pageDigest", "class"]);
 	assert.deepEqual([...shadow.fields], ["index", "pageDigest", "class"]);
 	assert.equal(PAGE_ASKABLE_ACTIONS.some((name) => name.startsWith("merge-grant-")), false, "a page a job wrote can ask for neither");
 	assert.equal(PAGE_ASKABLE_ACTIONS.includes("merge-gate-resume"), false, "nor for resuming merging (issue #1228)");
 	assert.equal(PAGE_ASKABLE_ACTIONS.includes("merge-gate-stop"), true, "stopping only prevents harm");
-	assert.deepEqual([...on.needs], ["mergeGrantMode"], "a tool's context never carries it");
+	assert.deepEqual([...on.needs], ["mergeGrantMode"]);
 });
 
-test("the console builds the planner itself and hands it to the actions; a tool's context never does", () => {
+test("the console builds the planner itself and hands it to the actions; a tool's context builds it for Back to shadow alone", () => {
 	const cli = readFileSync(new URL("../src/console/cli.mjs", import.meta.url), "utf8");
 	assert.match(cli, /const mergeGrantMode = m\.mergeGrantModePlans\?\.createMergeGrantModeActions\(\{ paths: side\.paths, bars: fleet\.mergeGate, fs, now \}\);/);
 	assert.match(cli, /\n {4}triggerEnvironment,\n {4}mergeGrantMode,\n/);
 	const tools = readFileSync(new URL("../src/tool-actions.mjs", import.meta.url), "utf8");
-	assert.doesNotMatch(tools, /merge-grant-mode|mergeGrantMode/, "no tool's import graph reaches it");
+	assert.match(tools, /const mergeGrantMode = action\.needs\?\.includes\("mergeGrantMode"\) \? createMergeGrantModeActions\(\{ paths, bars: mergeGate, fs: files, now \}\) : null;/);
+	assert.deepEqual(ACTIONS.filter((a) => a.needs?.includes("mergeGrantMode") && a.agent.tools.length > 0).map((a) => a.name), ["merge-grant-shadow"]);
 });

@@ -52,7 +52,7 @@ import { workItemOfRun } from "../work-view.mjs";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { OUTCOME_KINDS, OUTCOME_REPO_RE } from "@edgehero/pi-dispatch/outcome-record";
 import { automationHistoryForAgent, historyBefore, historyDay, historyDelete, historyElsewhere, historyFireNow, historyGets, historyLine, historyOther, historyRuns, historySchedule, historyStart } from "./panels/automation-history.mjs";
-import { opensNoPullRequest, outcomeKeyOf, automationApplies, automationBranch, automationChain, automationClasses, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
+import { opensNoPullRequest, outcomeKeyOf, automationApplies, automationBranch, automationChain, automationClasses, automationMergingStates, automationReviewer, automationWho, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
 import { automationSettings, automationTrust } from "./panels/automation-fields.mjs";
 import { DRAFT_FIELDS, draftOf, EDIT_CHANGE_AT, editChange, editParts, editWho, NEW_CHANGE_AT, newChange, newLabels, newParts, newPaste, newReach, newSentence, newSentenceOff, newTitleLine, NEW_KINDS } from "./panels/automation-edit.mjs";
 import { editWatch, newLearn, newWatch } from "./panels/automation-watch-learn.mjs";
@@ -94,7 +94,7 @@ import { dispatcherCheckpoint, dispatcherEngine, dispatcherHow, dispatcherJourna
 import { readForkPoints } from "../run-fork.mjs";
 import { folderMember } from "@edgehero/pi-dispatch/folder-tasks";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
-import { mergeGateKeyOf } from "../merge-gate-view.mjs";
+import { mergeGateKeyOf, readMergeGrantFile } from "../merge-gate-view.mjs";
 import { builtinClassifierRefs } from "@edgehero/pi-dispatch/model-catalog";
 import { councilDoor, repliesHere, uncappedHere } from "../council-door.mjs";
 import { envelopeJobCap, gitPageTime, readSettingsView, readTriggerEditor, readTriggers, readTriggersWithInstructions, secretBundlesView, triggerDetailOf, TRANSCRIPT_ID_RE } from "../read-model.mjs";
@@ -523,7 +523,7 @@ const PAGE_PANELS = Object.freeze({
   // WorkAutomationHistory), with Every field and Who and what it trusts at the Edit tab's foot.
   trigger: [["p-wa1-off", automationOff], ["p-wa1-you", automationYou], ["p-wa1-held", automationSchedulesHeld], ["p-wa1-unserved", automationUnserved], ["p-wa1-chain", automationChain], ["p-wa1-applies", automationApplies], ["p-wa1-follow", triggerFollowUps], ["p-wa1-merge", automationMergeShort], ["p-wa1-delivered", automationDelivered], ["p-wa1-hold", automationHold]],
   "trigger-tasks": [["p-wa1-tasks", automationTasks]],
-  "trigger-merging": [["p-wa1-grant", automationGrant], ["p-wa1-decisions", automationDecisions], ["p-wa1-stop", automationStop], ["p-wa1-branch", automationBranch], ["p-wa1-floor", automationFloor], ["p-wa1-classes", automationClasses]],
+  "trigger-merging": [["p-wa1-grant", automationGrant], ["p-wa1-decisions", automationDecisions], ["p-wa1-stop", automationStop], ["p-wa1-branch", automationBranch], ["p-wa1-floor", automationFloor], ["p-wmg-classes", automationClasses], ["p-wmg-review", automationReviewer], ["p-wmg-who", automationWho], ["p-wmg-states", automationMergingStates]],
   // Issue #1359: the WorkAutomationHistory card: the day and its runs, what waits, how it starts (a schedule's hours and Fire now),
   // a one-shot or a command, what its jobs get on each machine, and Delete at the foot. A row past the file's end is said as the
   // other tabs say it, and nothing else is drawn.
@@ -600,7 +600,7 @@ const PAGE_LAYOUT = Object.freeze({
   // applies, beside them its follow-ups and its merging in short, and last the two tiles that wait.
   trigger: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wa1-off", "p-wa1-you", "p-wa1-held", "p-wa1-unserved", "p-wa1-chain", "p-wa1-applies"] }, { cls: "wf-stack", items: ["p-wa1-follow", "p-wa1-merge"] }] }, { cls: "cards-2", items: ["p-wa1-delivered", "p-wa1-hold"] }],
   "trigger-tasks": ["p-wa1-tasks"],
-  "trigger-merging": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wa1-grant", "p-wa1-decisions"] }, { cls: "wf-stack", items: ["p-wa1-stop", "p-wa1-branch", "p-wa1-floor", "p-wa1-classes"] }] }],
+  "trigger-merging": ["p-wmg-classes", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wa1-grant", "p-wa1-decisions"] }, { cls: "wf-stack", items: ["p-wa1-floor", "p-wmg-review", "p-wmg-who", "p-wa1-stop", "p-wa1-branch"] }] }, "p-wmg-states"],
   // Issue #1359, the WorkAutomationHistory card: the day, then its runs beside what waits and how it starts, then what its jobs get
   // and Delete, each the width of the page.
   "trigger-history": ["p-wah-day", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wah-runs", "p-wah-other"] }, { cls: "wf-stack", items: ["p-wah-line", "p-wah-fire", "p-wah-schedule", "p-wah-fire-now", "p-wah-elsewhere", "p-wah-before"] }] }, "p-wah-gets", "p-wah-delete"],
@@ -2786,7 +2786,20 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       // Issue #1359: the reads below need the snapshot alone, so they start together, each ending by its own bound or the deadline.
       await Promise.all([
         // Issue #834: a trigger that holds a merge grant shows the gate's decisions on its runs, read from Valkey.
-        async () => { if (merging && gateKey !== null && deps.mergeGate) data.mergeGateJournal = await askedOr(() => deps.mergeGate.journal(gateKey), { unread: true }); },
+        async () => {
+          if (!merging || gateKey === null || !deps.mergeGate) return;
+          data.mergeGateJournal = await askedOr(() => deps.mergeGate.journal(gateKey), { unread: true });
+          // Issue #1315: why the second agent asked for a person: what a model wrote, so an operator's alone.
+          if (name === "trigger-merging" && who?.role === "operator" && who?.chat !== true && !data.mergeGateJournal.unread && deps.mergeGate.notesOf) data.mergeNotes = await askedOr(() => deps.mergeGate.notesOf(data.mergeGateJournal.decisions), {});
+        },
+        // Issue #1315: each class's record and this deployment's own floor. The digest a record is kept under covers the entry's prompt, so it stays here.
+        async () => {
+          if (name !== "trigger-merging" || gateKey === null || who?.role === "agent" || !deps.paths?.triggersPath) return;
+          const file = readMergeGrantFile({ triggersPath: deps.paths.triggersPath, projectsFile: deps.paths.projectsFile, index: q.index, fs: deps.fs });
+          data.mergeShadowKept = file?.kept ?? null;
+          data.mergeFloor = file?.floor ?? null;
+          data.mergeRecord = typeof file?.digest === "string" && deps.mergeGate?.recordsOf ? await askedOr(() => deps.mergeGate.recordsOf(file.digest), { unread: true }) : { unread: true };
+        },
         // Issue #1228: the stop every worker reads, for the grant's merging in short on the Overview: unreadable is said, never read
         // as running. The Merging tab reads it beside the snapshot (`mergeStopRead`).
         async () => { if (name === "trigger" && gateKey !== null && deps.mergeGate?.stopOf) data.mergeGateStop = await askedOr(() => deps.mergeGate.stopOf(), { unreadable: "error" }); },

@@ -1,11 +1,12 @@
 /**
  * A merge grant's mode, switched by a person on its trigger's page (issue #834, owner decision 4: "a person may switch it
  * off any time"): `merge-grant-on` turns shadow off, so the worker merges with the merge identity once every condition
- * holds, and `merge-grant-shadow` puts it back, so the gate records what it would do and merges nothing. Each is a
- * person's (`action-policy.mjs`), previewed and confirmed through the console's one pipeline, audited, and written through
+ * holds, and `merge-grant-shadow` puts it back, so the gate records what it would do and merges nothing. Turning on is a
+ * person's (`action-policy.mjs`); putting back an agent does too (issue #1315: it only makes the gate merge less), unless a project the grant
+ * serves keeps that for a person (`optOut` in projects.json). Each is previewed and confirmed through the console's one pipeline, audited, and written through
  * the triggers file's one funnel (`writeTriggers`) against the bytes the preview read.
  *
- * NO TOOL REACHES THIS MODULE: only the console's own `cli.mjs` builds it, and a tool's context never carries it. Of the
+ * A TOOL reaches Back to shadow alone (`tool-actions.mjs`): `judge` refuses Turn shadow off to anyone but a person at the console. Of the
  * grant it changes `mode` and nothing else; every other field is written by hand in the reviewed file. A trigger with no
  * grant is refused: a grant is never created here. The page sends the digest of the entry it drew (`pageDigest`), so a
  * file reordered or edited since then is refused rather than switching whatever grant now sits at that position.
@@ -19,6 +20,7 @@ import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { GRANT_MODE_CLASSES, classMode, grantRecordDigest, modeClassesOf } from "@edgehero/pi-dispatch/merge-grant";
+import { mergeShadowKeptBy, parseProjects } from "@edgehero/pi-dispatch/projects";
 import { barText } from "@edgehero/pi-dispatch/shadow-bar";
 import { dryRunFs } from "./console/actions.mjs";
 import { writeInputs } from "./read-model.mjs";
@@ -40,14 +42,24 @@ function modeAfter(grant, classes, mode) {
 export function createMergeGrantModeActions({ paths, bars = null, fs = nodeFs, now = Date.now }) {
 	const refuse = (refusal, status = 400) => ({ refusal, status });
 
+	/** Which project keeps Back to shadow from an agent for this entry: `{ id }`, `{ unread: true }` for a file that is there and cannot be read, or null. */
+	function keptBy(entry) {
+		let text = null;
+		try { text = fs.readFileSync(paths.projectsFile, "utf8"); } catch (error) { return paths.projectsFile === undefined || error?.code === "ENOENT" ? null : { unread: true }; }
+		try { const id = mergeShadowKeptBy(entry, parseProjects(text, paths.projectsFile)); return id === null ? null : { id }; } catch { return { unread: true }; }
+	}
+
 	/** The judged change, from ONE read of the file: the row, the modes, the bytes it read and how to write it. Never writes. */
 	function judge(name, params, who) {
 		const mode = MERGE_GRANT_MODE_ACTIONS[name];
 		if (mode === undefined) return refuse(`${name} is not a merge grant action`);
-		if (who?.surface !== "console" || who?.role !== "operator") return refuse("only a person signed in as an operator switches a merge grant, on its trigger's page; nothing was changed", 403);
+		const person = who?.surface === "console" && who?.role === "operator";
+		const agent = !person && mode === "shadow" && (who?.surface === "tool" || who?.role === "agent");
+		if (!person && !agent) return refuse(mode === "merge" ? "only a person signed in as an operator turns a merge grant's shadow off, on its trigger's page; nothing was changed" : "only a person signed in as an operator, or an agent, puts a merge grant back in shadow; nothing was changed", 403);
 		const index = params?.index;
 		if (!Number.isSafeInteger(index) || index < 0) return refuse("index must be a trigger's position in the triggers file");
-		if (!DIGEST_RE.test(params?.pageDigest ?? "")) return refuse("this switch carries no digest of the trigger its page drew; reload the trigger's page and try again", 400);
+		// A page sends the digest of the entry it drew. A tool drew none: it names a row, and the bytes read here are held to at the write.
+		if (!(agent && params?.pageDigest === undefined) && !DIGEST_RE.test(params?.pageDigest ?? "")) return refuse("this switch carries no digest of the trigger its page drew; reload the trigger's page and try again", 400);
 		const expect = writeInputs({ paths: [paths.triggersPath], fs });
 		const beforeText = expect[0]?.text;
 		let doc;
@@ -56,9 +68,13 @@ export function createMergeGrantModeActions({ paths, bars = null, fs = nodeFs, n
 		const entry = Array.isArray(doc?.triggers) ? doc.triggers[index] : undefined;
 		if (entry === undefined) return refuse(`there is no ${rowName("trigger", index, "console")}; nothing was changed`, 404);
 		const row = triggerRowName(entry, index, "console");
-		if (triggerEntryDigest(entry) !== params.pageDigest) return refuse(`${row} changed since its page was drawn, or the file was reordered; reload the trigger's page and look again. Nothing was changed`, 409);
+		if (params.pageDigest !== undefined && triggerEntryDigest(entry) !== params.pageDigest) return refuse(`${row} changed since its page was drawn, or the file was reordered; reload the trigger's page and look again. Nothing was changed`, 409);
 		const grant = entry?.run?.mergeGrant;
 		if (grant === null || typeof grant !== "object" || Array.isArray(grant)) return refuse(`${row} holds no merge grant: a grant is written by hand in the reviewed triggers file; nothing was changed`, 404);
+		if (agent) {
+			const kept = keptBy(entry);
+			if (kept !== null) return refuse(kept.unread ? "whether a project keeps this for a person could not be read, so an agent does not do it; nothing was changed" : `project ${kept.id} keeps Back to shadow for a person: only a person does it, on the automation's Merging tab. Stop all merging is open to an agent; nothing was changed`, kept.unread ? 503 : 403);
+		}
 		const has = modeClassesOf(grant);
 		const cls = params.class;
 		if (cls !== undefined && (!GRANT_MODE_CLASSES.includes(cls) || !has.includes(cls))) return refuse(`${row}'s merge grant has no class ${GRANT_MODE_CLASSES.includes(cls) ? cls : "of that name"} to switch; nothing was changed`);
@@ -121,11 +137,13 @@ export function createMergeGrantModeActions({ paths, bars = null, fs = nodeFs, n
 				];
 			return {
 				target: paths.triggersPath,
-				payload: { index, mode, pageDigest: params.pageDigest, ...(cls !== undefined && { class: cls }) },
+				payload: { index, mode, ...(params.pageDigest !== undefined && { pageDigest: params.pageDigest }), ...(cls !== undefined && { class: cls }) },
 				expect: judged.expect,
 				beforeText: judged.beforeText,
 				afterText,
-				plan: { row, of, ...(cls !== undefined && { class: cls }), mode, before: judged.before, inverseDigest: triggerEntryDigest(afterEntry) },
+				// What the policy judges an agent's by: that one grant's mode changes, to shadow, and nothing else does (`action-policy.mjs`).
+				policyEvidence: { before: judged.doc, after: JSON.parse(afterText) },
+				plan: { index, row, of, ...(cls !== undefined && { class: cls }), mode, before: judged.before, inverseDigest: triggerEntryDigest(afterEntry) },
 				summary,
 				// The file's, for the audit row (INT-CONSOLE-AUDIT-LOG), as the trigger edit's are.
 				beforeDigest: sha(judged.beforeText),

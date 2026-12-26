@@ -5148,9 +5148,13 @@ Edit tab. In shadow, it shows what doctor says of each machine's merge identity 
 `merge.identity-none` where a machine has none), since merging for real needs one. Then the gate's decisions on its pull
 requests, with what a person did against each; Stop all merging, which stops every grant on every worker, and Resume;
 the branch rules merging stands on, and whether the newest decision found the branch ready; and the floor no grant
-merges. An agent token reads the mode and the counts and sets nothing. With no grant, the tab says what one is and where a
-person writes it. Merge classes wait for #1315.
+merges. With no grant, the tab says what one is and where a person writes it.
 
+For each [class of change](merge-grant.md#low-normal-and-person) the tab says which files are in it, whether its record is good enough
+to merge, and how far it is: 9 of its newest 10 pull requests have to come out as the gate would have done. A class below that
+stays in shadow, whatever the file asks for. **Add to the floor** puts more paths on this deployment's own floor, which no grant
+merges; taking one off again is done in the file. An agent token reads the mode and the counts. It can put a grant back in shadow,
+which only takes a right away, unless the project opts out in its Settings. It can never turn shadow off.
 Its grant (issue #834, [merge grants](merge-grant.md)) offers an operator one button:
 **Turn shadow off** (`merge-grant-on`, destructive) while the grant is in shadow mode, and **Back to shadow**
 (`merge-grant-shadow`) while it merges. Each is a person's, through the usual preview, Confirm and audit-before-write
@@ -6061,8 +6065,9 @@ The side column:
 - **Defaults this project opts out of** holds what is on for every project unless this one says otherwise: today its
   [follow-ups](follow-ups.md) (issue #1309). Turning the switch off applies at once, with an Undo. Turning it back on previews first: which
   triggers send them on the project's forges, and what each may cost. It is kept in projects.json (`followUps: false`), and a fleet
-  whose hosts keep their own copies needs it on each. Four more wait for their issues (#1311, #1314, #1315 and #1329) and have no
-  switch. A viewer reads its state.
+  whose hosts keep their own copies needs it on each. **Merging back to shadow** works the same way (issue #1315, `optOut: ["merge-shadow"]`): it says whether the Assistant
+  and other agents may put a merge grant of this project back in shadow. Three more wait for their issues (#1311, #1314 and
+  #1329) and have no switch. A viewer reads their state.
 - **Settled for the whole project**, [below](#what-is-settled-for-a-project).
 - **Network**: the hosts this project allows and blocks beyond everyone's list (`egress` in projects.json), and what its jobs were
   refused in the last 7 days, with the hosts. A machine that records no refusals, or whose row did not answer, is named or said, so

@@ -14,7 +14,8 @@
  *   p-wa1-merge      its merging in short, with the Merging tab;
  *   p-wa1-delivered  what its runs of 30 days delivered, beside what they paid (#1308);   p-wa1-hold  a tile until #1311 and #1320;
  *   p-wa1-tasks      the Tasks tab: the board's lanes, its tasks alone;
- *   p-wa1-grant, p-wa1-decisions, p-wa1-stop, p-wa1-branch, p-wa1-floor, p-wa1-classes   the Merging tab.
+ *   p-wa1-grant, p-wa1-decisions, p-wa1-stop, p-wa1-branch, p-wa1-floor   the Merging tab, with the classes, the reviewer, who may switch
+ *                    what and what stands around the grant (p-wmg-*, automation-merging.mjs).
  *
  * NOTHING HERE DECIDES: every fact is a read the page's load made (the trigger's row, its runs, the requests that wait, the
  * bounds the worker's own functions judge, the gate's journal and stop, doctor's results), and a read that did not answer is
@@ -37,6 +38,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml, needItemHtml } from "../needs-you.mjs";
+import { classesCard, countsCell, floorForm, ownFloor, reviewCard, statesCard, togetherText, whoCard } from "./automation-merging.mjs";
 import { boardOf } from "../task-board.mjs";
 import { canAct, changesOffered, count, exactTimeHtml, noChangeText, plural, runCost, schedulesShort, shownPath, snapshotMissingText } from "./common.mjs";
 import { ELSEWHERE_WORDS, copyActs, putBackActs } from "./elsewhere-parts.mjs";
@@ -102,9 +104,8 @@ export const AUTOMATION_WORDS = Object.freeze({
   branchHelp: Object.freeze({ what: "What merging stands on", body: "The repository's rulesets and its protection rule, read before every merge. One rule short, and the whole branch is not ready: every pull request is left to a person.", docs: "docs/merge-grant.md#what-the-gate-checks" }),
   floorTitle: "Never merged, whatever the paths say",
   floorHelp: Object.freeze({ what: "The floor", body: "Files no grant can merge. A change that touches one is left to a person, with the reason named.", docs: "docs/merge-grant.md#the-floor-never-merged-whatever-the-paths-say" }),
-  classesTitle: "Classes, by what a change touches",
-  classesTile: "Waits for #1315",
-  classesText: "A mode for each class of change, with its own record and bar, shows here once risk classes land. Until then one mode covers the whole grant.",
+  decisionsFoot: "Agreement is read back after a day and after a week. What the gate left never counts toward a bar.",
+  floorOwnFoot: "Every grant leaves these to a person. The floor only adds: no class takes a file off it, and adding one never starts a record again.",
   noRow: "No such row",
   never: "It never ran",
 });
@@ -848,10 +849,9 @@ export function automationGrant(view) {
   }
   const mode = g.mode === "merge" ? ui.badge("ok", "Merges", { icon: "pr" }) : ui.badge("idle", "In shadow", { icon: "clock" });
   if (agentOf(view)) return wfCard({ ...head, body: props([["Mode", mode], ["Covers", Array.isArray(g.from) ? g.from.join(", ") : "not in an agent's read"]]) });
-  const press = mayGrant(view)
-    ? g.mode === "merge"
-      ? ui.actForm({ action: "merge-grant-shadow", hidden: [["index", view.query.index, "int"], ["pageDigest", view.data.triggerGets.pageDigest]], label: "Back to shadow", kind: ["sm"] })
-      : ui.actForm({ action: "merge-grant-on", hidden: [["index", view.query.index, "int"], ["pageDigest", view.data.triggerGets.pageDigest]], label: "Turn shadow off", kind: ["sm", "danger"] })
+  // Issue #1315: shadow is turned off a class at a time, in the classes' own table; here the whole grant goes back at once.
+  const press = mayGrant(view) && g.mode === "merge"
+    ? ui.actForm({ action: "merge-grant-shadow", hidden: [["index", view.query.index, "int"], ["pageDigest", view.data.triggerGets.pageDigest]], label: "Back to shadow", kind: ["sm"] })
     : null;
   const covers = (Array.isArray(g.from) ? g.from : []).map((k) => (k === "cron" ? "runs its schedule starts" : k === "label" ? "runs its label starts" : k === "issue" ? "runs an issue starts" : `${k} runs`));
   return wfCard({
@@ -862,6 +862,7 @@ export function automationGrant(view) {
       ["Paths", html`${(g.paths ?? []).map((p, i) => html`${i > 0 ? " " : null}${span(p)}`)}`],
       ["At most", `${plural(g.maxFiles, "file")} and ${plural(g.maxLines, "line")}`],
       ["Manifests and lockfiles", g.allowManifests ? "allowed by this grant" : "never: on the floor"],
+      ["Across repositories", togetherText(g)],
       ["Merges with", g.method ? `the method ${g.method}` : "the repository's default"],
       ["Waits for checks", `up to ${plural(g.checksWaitMinutes, "minute")}`],
       ["A second agent's review", g.review ? `the skill ${g.review.flow}, read only${g.review.maxCostUsd ? `, up to $${g.review.maxCostUsd}` : ""}` : "none in this grant"],
@@ -870,12 +871,17 @@ export function automationGrant(view) {
 }
 
 /** What the gate did with a pull request, in a cell: waits, would merge, merged, or left with its reason's word. */
-function gateCell(d) {
+function gateCell(d, note = null) {
+  if (d.outcome === "waiting" && d.facts?.set !== undefined) return "waits for its other parts";
+  if (d.outcome === "waiting" && d.facts?.main !== undefined) return "waits for main";
   if (d.outcome === "waiting") return d.facts?.checks === "pending" ? "waits for checks" : "waits";
   if (d.outcome === "would-merge") return "would merge";
   if (d.outcome === "merged") return "merged it";
-  return html`left: ${span(d.reason ?? "unknown")}`;
+  return html`left: ${span(d.reason ?? "unknown")}${typeof note === "string" ? html`, "${note}"` : null}`;
 }
+
+/** The class a change had, where its grant or the deployment sorts them: `normal` for one from before there were classes. */
+const classCell = (d) => d.facts?.files?.class ?? (d.facts?.files === undefined ? "" : "normal");
 
 /** What a person did, against it: merged it, closed it, or nothing yet. */
 function personCell(d, viewer) {
@@ -907,9 +913,9 @@ export function automationDecisions(view) {
   const rows = (agentOf(view) ? [] : journal.decisions ?? []).slice(0, 10).map((d) => {
     const pr = Number.isSafeInteger(d.pullRequest) ? d.pullRequest : Number.isSafeInteger(d.pullRequest?.number) ? d.pullRequest.number : null;
     const run = typeof d.runId === "string" ? html`<a class="link" href="${hrefOf("run", { id: d.runId })}">${pr === null ? d.runId : `#${pr}`}</a>` : pr === null ? "-" : `#${pr}`;
-    return html`<tr><td>${run}</td><td>${gateCell(d)}</td><td>${personCell(d, viewer)}</td></tr>`;
+    return html`<tr><td>${run}</td><td>${classCell(d)}</td><td>${gateCell(d, viewer ? null : view.data?.mergeNotes?.[d.runId])}</td><td>${personCell(d, viewer)}</td><td>${countsCell(d, view.data?.mergeRecord)}</td></tr>`;
   });
-  return wfCard({ title, body: html`${stats}${rows.length === 0 ? null : html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Pull request</th><th scope="col">The gate</th><th scope="col">${viewer ? "A person" : "You"}</th></tr></thead><tbody>${rows}</tbody></table></div>`}` });
+  return wfCard({ title, body: html`${stats}${rows.length === 0 ? null : html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Pull request</th><th scope="col">Class</th><th scope="col">The gate</th><th scope="col">${viewer ? "A person" : "You"}</th><th scope="col">Counts</th></tr></thead><tbody>${rows}</tbody></table></div><p class="wf-sys__l">${AUTOMATION_WORDS.decisionsFoot}</p>`}` });
 }
 
 /**
@@ -972,11 +978,22 @@ export function automationFloor(view) {
     return { icon: icons[i] ?? "shield", b: at < 0 ? line : line.slice(0, at), small: at < 0 ? "git counts no lines for them" : line.slice(at + 2) };
   });
   if (!g.allowManifests) lines.push({ icon: "box", b: "Manifests and lockfiles", small: "package.json, package-lock.json and their kind, unless the grant allows them" });
-  return wfCard({ title: AUTOMATION_WORDS.floorTitle, help: AUTOMATION_WORDS.floorHelp, body: foldHtml("The floor", html`<ul class="wf-next">${lines.map((l) => html`<li>${ui.icon(l.icon, { size: "sm" })}<span><b>${l.b}</b><small>${l.small}</small></span></li>`)}</ul>`, { sub: plural(lines.length, "kind of file", "kinds of file") }) });
+  // Issue #1315: the deployment's own part, which every grant and every proposed change to a protected file reads.
+  const own = view.data?.mergeFloor;
+  const ours = agentOf(view) ? null : html`${props([["This deployment's", Array.isArray(own) ? ownFloor(own) : "not known now"]])}`;
+  return wfCard({ title: AUTOMATION_WORDS.floorTitle, help: AUTOMATION_WORDS.floorHelp, body: html`${foldHtml("The floor", html`<ul class="wf-next">${lines.map((l) => html`<li>${ui.icon(l.icon, { size: "sm" })}<span><b>${l.b}</b><small>${l.small}</small></span></li>`)}</ul>`, { sub: plural(lines.length, "kind of file", "kinds of file") })}${ours}${mayGrant(view) ? floorForm() : null}<p class="wf-sys__l">${AUTOMATION_WORDS.floorOwnFoot}</p>` });
 }
 
-/** `p-wa1-classes`: a tile until risk classes land (#1315). */
-export function automationClasses(view) {
-  if (automationOf(view) === null) return null;
-  return wfCard({ title: AUTOMATION_WORDS.classesTitle, body: tile(AUTOMATION_WORDS.classesTile, AUTOMATION_WORDS.classesText) });
-}
+/** The Merging tab's parts of issue #1315 (automation-merging.mjs), each null without a grant; an agent's copy names no path, so it has none of them. */
+const mergingOf = (view) => {
+  const g = grantOf(view);
+  if (g === null || agentOf(view) || !Array.isArray(g.paths)) return null;
+  const t = automationOf(view);
+  return { grant: g, kind: t.forge ?? t.runKind, record: view.data?.mergeRecord ?? null, decisions: view.data?.mergeGateJournal?.decisions ?? [], press: mayGrant(view) ? { index: view.query.index, pageDigest: view.data.triggerGets.pageDigest } : null };
+};
+const part = (draw) => (view) => { const m = mergingOf(view); return m === null ? null : draw(m); };
+export const automationClasses = part(classesCard);
+export const automationReviewer = part(reviewCard);
+export const automationMergingStates = part(statesCard);
+/** `p-wmg-who`: who may switch what, also for an agent, whom it tells what it may do itself. */
+export const automationWho = (view) => (grantOf(view) === null ? null : whoCard({ kept: view.data?.mergeShadowKept === true }));

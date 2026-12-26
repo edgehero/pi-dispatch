@@ -92,7 +92,10 @@ test("the Merging tab: an agent token reads the grant's mode and the gate's coun
   assert.doesNotMatch(agent, /data-action="merge-grant-on"|data-action="merge-gate-stop"|data-action="merge-gate-resume"/);
   assert.doesNotMatch(panelOf(agent, "p-wa1-decisions"), /<table/, "its copy keeps no reason and no person's verdict, so no row");
   const operator = await drawAutomation({ page: "trigger-merging" });
-  assert.match(panelOf(operator, "p-wa1-grant"), /data-action="merge-grant-on"/);
+  // Turning shadow off stands in the class table, beside each class's own record (issue #1315).
+  assert.match(panelOf(operator, "p-wmg-classes"), /data-action="merge-grant-on"/);
+  assert.doesNotMatch(panelOf(operator, "p-wa1-grant"), /data-action="merge-grant-on"/);
+  assert.match(panelOf(operator, "p-wa1-floor"), /data-action="merge-floor-add"/);
   assert.match(panelOf(operator, "p-wa1-stop"), /data-action="merge-gate-stop"/);
   const stopped = await drawAutomation({ page: "trigger-merging", merging: { stopped: true } });
   assert.match(panelOf(stopped, "p-wa1-stop"), /data-action="merge-gate-resume"/);

@@ -3,9 +3,12 @@
  * a trigger's decisions with their counts for its trigger page. Reason words, counts and times only, as the worker
  * writes them; nothing here writes. Every role reads the same: a decision holds no text a viewer may not see.
  */
+import * as nodeFs from "node:fs";
 import { MERGE_GATE_JOURNAL_MAX, makeMergeGateStore, readMergeGateDecision, readMergeGateJournal } from "@edgehero/pi-dispatch/merge-gate-store";
-import { shadowBar } from "@edgehero/pi-dispatch/shadow-bar";
-import { CI_FILES, CI_NAMES_ANYWHERE, CI_PREFIXES } from "@edgehero/pi-dispatch/merge-grant";
+import { SHADOW_BAR, shadowBar } from "@edgehero/pi-dispatch/shadow-bar";
+import { CI_FILES, CI_NAMES_ANYWHERE, CI_PREFIXES, GRANT_MODE_CLASSES, grantRecordDigest } from "@edgehero/pi-dispatch/merge-grant";
+import { mergeShadowKeptBy, parseProjects } from "@edgehero/pi-dispatch/projects";
+import { triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
 
 /** How many of a trigger's decisions its page lists, newest first. */
 export const MERGE_GATE_ROWS = 20;
@@ -14,6 +17,30 @@ export const MERGE_GATE_ROWS = 20;
 export function mergeGateKeyOf(trigger) {
   if (trigger?.type === "cron" && typeof trigger.id === "string") return `cron:${trigger.id}`;
   return Number.isSafeInteger(trigger?.index) ? `rule:${trigger.index}` : null;
+}
+
+/** Whether a project the grant serves keeps Back to shadow from agents, by the projects file; false where there is none, null for one nobody can read. */
+function keepsShadow(entry, projectsFile, fs) {
+  if (typeof projectsFile !== "string") return false;
+  try { return mergeShadowKeptBy(entry, parseProjects(fs.readFileSync(projectsFile, "utf8"), projectsFile)) !== null; } catch (error) { return error?.code === "ENOENT" ? false : null; }
+}
+
+/**
+ * What the triggers file says of the grant at `index` that its page needs beside the trigger itself: the digest its records are kept under,
+ * for the server alone (it covers the entry's prompt), this deployment's own floor, and whether a project keeps Back to shadow for a person. Null where the file cannot be read or a newer release wrote it.
+ */
+export function readMergeGrantFile({ triggersPath, projectsFile, index, fs = nodeFs }) {
+  try {
+    const doc = JSON.parse(fs.readFileSync(triggersPath, "utf8"));
+    if (triggersFileVersionProblem(doc)?.newer === true) return null;
+    const entry = doc?.triggers?.[index];
+    const grant = entry?.run?.mergeGrant;
+    return {
+      digest: grant !== null && typeof grant === "object" ? grantRecordDigest(entry) : null,
+      floor: Array.isArray(doc?.mergeFloor) ? doc.mergeFloor.filter((p) => typeof p === "string") : [],
+      kept: keepsShadow(entry, projectsFile, fs),
+    };
+  } catch { return null; }
 }
 
 export function makeMergeGateService({ redis }) {
@@ -35,6 +62,26 @@ export function makeMergeGateService({ redis }) {
     /** Where a class of a grant stands (issue #1315), by the grant's own digest: `{ compared, same, met }`, or `{ unread: true }`, which is never the bar met. */
     async barOf(digest, cls) {
       try { return shadowBar(await store.comparedOf(digest, cls)); } catch { return { unread: true }; }
+    },
+    /**
+     * Each class's record for the Merging tab (issue #1315): `{ before, classes: { low, normal } }`, a class `{ compared, same, met, wrong, counted }`: where it
+     * stands, the runs among its newest ten whose merge by the gate did not hold, and every run its record holds. `{ unread: true }` where Valkey did not answer.
+     */
+    async recordsOf(digest) {
+      try {
+        const [before, ...rows] = await Promise.all([store.fromBefore(digest), ...GRANT_MODE_CLASSES.map((cls) => store.comparedOf(digest, cls))]);
+        return { before, classes: Object.fromEntries(GRANT_MODE_CLASSES.map((cls, i) => [cls, {
+          ...shadowBar(rows[i]),
+          wrong: rows[i].slice(0, SHADOW_BAR.compared).filter((row) => row.merged === true && row.same === false).map((row) => row.run),
+          counted: rows[i].map((row) => row.run),
+        }])) };
+      } catch { return { unread: true }; }
+    },
+    /** Why the second agent asked for a person, for the decisions it left to one: `{ [run id]: text }`. An operator's to read; a review nobody can read any more has none. */
+    async notesOf(decisions) {
+      const asked = decisions.filter((d) => d?.facts?.review === "person" && typeof d.facts.said === "string");
+      const said = await Promise.all(asked.map(async (d) => { try { return await store.reviewOf(d.facts.said); } catch { return null; } }));
+      return Object.fromEntries(asked.flatMap((d, i) => (said[i]?.head === d.head && typeof said[i]?.note === "string" ? [[d.runId, said[i].note]] : [])));
     },
     /** A grant that merged before there was a bar, put back in shadow: it is one like any other from now on. The gate does the same at its next look. */
     async endBefore(digest) {
@@ -89,6 +136,9 @@ export const MERGE_GATE_REASON_WORDS = Object.freeze({
   "checks-pending": "The checks were still running when the grant's wait ended",
   "checks-failed": "A check failed on the head commit",
   "checks-none": "No check ran on the head commit",
+  "main-fails": "The default branch still failed its test when the wait ended",
+  "parts-not-ready": "The change also needs work in another repository, and that was not ready when the wait ended",
+  "set-partly-merged": "Another part of this change merged and a later one did not, so the rest is a person's",
   "stop-switch": "Merging is stopped: Stop all merging on the console, or this worker's own PI_MERGE_GATE=off",
   "merge-refused": "The forge refused the merge: the branch's protection said no",
   unknown: "Something could not be read, so nothing is assumed",
@@ -104,6 +154,7 @@ export const MERGE_GATE_FACT_WORDS = Object.freeze({
   open: { "take-back": "No: a person asked to take an approved change back, and it is still on the branch", "change-open": "No: a proposed change to a protected file is not settled", "approval-open": "No: an approval is open", "question-open": "No: a question is open", "todo-open": "No: a To do is open", "end-open": "No: it still asks how it should end", "run-open": "No: another run is at work or in line on it", unknown: "Not known: its task could not be read" },
   pullRequest: { job: "Opened by this worker, on the default branch", none: "None open", "not-job": "Not this run's", moved: "Moved on since the run", unknown: "The gate could not check it" },
   checks: { passed: "Passed", "passed-once": "Passed once; with no ruleset naming the required checks, the gate looks again", pending: "Still running", failed: "Failed", none: "None ran", unreadable: "Not readable with this App's permissions, or more than one page of them" },
+  main: { fails: "It fails its test, on files this change touches too: the merge waits", turn: "It works again; the merges that waited go in their old order" },
   stop: { clear: "Off", set: "On: the gate is stopped", unknown: "Not known: Valkey did not answer, so nothing merges" },
   pin: { push: "The run's own push, read when its record was written", "first-look": "The gate's first look: the run's push could not be read, so merge mode merges nothing" },
   identity: { held: "Set up, and installed on this repository", missing: "Not set up, or not installed on this repository" },
@@ -113,6 +164,32 @@ export const MERGE_GATE_FACT_WORDS = Object.freeze({
   review: { approve: "Approved", reject: "Rejected", person: "Nothing wrong, and a person should look", "skipped-low": "Not asked: a low change needs none", missing: "No verdict came back", requested: "Asked; the gate waits for its verdict", waiting: "Asked once a head with no checks stays the same for a second look", none: "None in this grant" },
   branch: { "last-push": "Wants the last push approved by somebody else, and the merge identity pushed the change a person approved here: approve and merge it on the forge", ready: "Requires a review, dismisses stale approvals, and requires checks", "no-review": "Requires no approving review", "stale-kept": "Keeps approvals after a push", "no-checks": "Requires no checks", "jobs-can-merge": "The jobs' account may merge or push there", "creator-votes": "Counts the creator's own vote, so the jobs could approve their own work", unknown: "Not readable from its protection rules", "code-owners": "Requires a code owner's review, which the merge identity cannot give" },
 });
+
+/** What keeps a change's other parts from merging with it (issue #1319), by the set's own word. */
+export const MERGE_SET_WORDS = Object.freeze({
+  parts: "Not yet: another part is not ready",
+  turn: "Ready: another part merges first",
+  partly: "No: one part merged and a later one did not",
+  unknown: "Not known: the item's links could not be read",
+  "too-many": "No: it has more than 8 parts",
+  "too-many-repositories": "No: it has parts in more than 5 repositories",
+  outside: "No: a part is in a repository its project does not hold",
+  cycle: "No: its parts wait for each other",
+  "parent-closed": "No: the item it belongs to is closed, so a person says what still merges",
+  ready: "Every part is ready, and a person merges them in this order",
+  merging: "Yes: they merge one after the other",
+});
+/** How one part stands, by its word (work-sets.mjs `PART_WORDS`). */
+export const MERGE_PART_WORDS = Object.freeze({
+  merged: "merged", ready: "ready", person: "ready for a person to merge", unknown: "not known", "not-made": "not made yet", "no-pull-request": "no pull request yet",
+  draft: "still a draft", conflict: "conflicts with its base", checks: "its checks have not passed", "not-approved": "not approved yet", closed: "closed without merging",
+});
+/** A set's row: its word, and which parts it means. */
+function setWord(set) {
+  const said = MERGE_SET_WORDS[set.word] ?? "Unknown";
+  const names = Array.isArray(set.waits) ? set.waits.map((p) => `${p.ref ?? "a part"} is ${MERGE_PART_WORDS[p.word] ?? "not known"}`) : Array.isArray(set.order) ? set.order : typeof set.next === "string" ? [`${set.next} is next`] : typeof set.of === "string" ? [`it stopped at ${set.of}`] : [];
+  return names.length === 0 ? said : `${said}: ${names.join(", ")}`;
+}
 
 /** The condition rows of a decision, in the gate's order: `[label, word, ok]`, ok true, false or null for not reached. */
 export function mergeGateRows(decision) {
@@ -140,6 +217,9 @@ export function mergeGateRows(decision) {
     ...(f.test === undefined ? [] : [["The tests for a person are done", word("test", f.test), false]]),
     // Issue #1571: the same, for what else of its task is open.
     ...(f.open === undefined ? [] : [["Nothing else of its task is open", word("open", f.open), false]]),
+    // Issues #1581 and #1319: said only where the gate met one of them.
+    ...(f.main === undefined ? [] : [["The default branch works", word("main", f.main), false]]),
+    ...(f.set === undefined ? [] : [["Its other parts are ready", setWord(f.set), f.set.word === "ready" || f.set.word === "merging" ? true : ["parts", "turn"].includes(f.set.word) && decision?.outcome === "waiting" ? null : false]]),
     ["The switch is off", word("stop", f.stop), f.stop === undefined ? null : f.stop === "clear"],
     // Issue #1228: where the head was pinned. A first-look pin is no failure in shadow mode, and never merged in merge mode.
     ...(f.pin === undefined ? [] : [["Its head is pinned at", word("pin", f.pin), f.pin === "push" ? true : decision?.mode === "merge" ? false : null]]),

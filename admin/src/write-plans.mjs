@@ -1367,6 +1367,8 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     ...(cur.goal ? { goal: cur.goal } : {}),
     // Issue #1416: nor its egress lists, whose loss would open a host the project blocks.
     ...(cur.egress ? { egress: cur.egress } : {}),
+    // Issue #1315: nor what it keeps for a person, that a person alone switches.
+    ...(cur.optOut ? { optOut: cur.optOut } : {}),
   };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
@@ -1476,6 +1478,33 @@ export function planProjectFollowUps({ params, paths, env, fs = nodeFs }) {
       : "No follow-up starts for its repositories, whatever an automation says: a pull request that goes red waits for a person\nOne that runs now goes on; one that waits in line ends when it is picked up, free",
     extra: { project: cur.id, on: params.on, members: cur.members },
     optOutEnds: judged.planned.optOutEnds,
+    fs,
+  });
+}
+
+/**
+ * Issue #1315: whether an agent may put this project's merge grants back in shadow by itself (`project-merge-shadow`, a person's alone). Off is one
+ * word of the project's `optOut`; on takes it out, since absent is on.
+ */
+export function planProjectMergeShadow({ params, paths, env, fs = nodeFs }) {
+  const at = projectAt(paths, params.id, fs);
+  if (at.refusal) return { refusal: at.refusal };
+  const cur = at.cur;
+  const has = cur.optOut ?? [];
+  if (!has.includes("merge-shadow") === params.on) return { unchanged: `An agent ${params.on ? "may already" : "already may not"} put merging back in shadow for ${cur.id}; nothing was changed` };
+  const { optOut: _was, ...kept } = cur;
+  const rest = has.filter((word) => word !== "merge-shadow");
+  const optOut = params.on ? rest : [...rest, "merge-shadow"];
+  const mutate = (list) => list.map((p) => (p.id === cur.id ? { ...kept, ...(optOut.length > 0 && { optOut }) } : p));
+  const judged = projectsPlanned(paths, env, mutate, fs);
+  if (judged.refusal) return judged;
+  return projectPlan({
+    paths, env, mutate, planned: judged.planned,
+    title: `${params.on ? "Let agents put merging back in shadow" : "Keep Back to shadow for a person"} for ${cur.id}`,
+    message: params.on
+      ? "The Assistant and agent tokens may put a merge grant that serves this project back in shadow without asking. It only makes the gate merge less"
+      : "Only a person puts a merge grant that serves this project back in shadow. Stop all merging stays open to an agent",
+    extra: { project: cur.id, on: params.on },
     fs,
   });
 }

@@ -821,6 +821,20 @@ function registerTools(pi: ExtensionAPI): void {
     parameters: Type.Object({}),
   });
 
+  // Issue #1315: one grant, or one class of it, back in shadow through the console's `merge-grant-shadow`. It only narrows, so it is
+  // unattended, unless a project the grant serves keeps it for a person; turning shadow off is a person's alone.
+  registerTool({
+    name: "dispatch_merge_shadow",
+    label: "pi-dispatch merge back to shadow",
+    description:
+      "Puts one trigger's merge grant back in shadow (by array index from dispatch_triggers): from the gate's next look the " +
+      "worker records what it would merge and merges nothing. class (low or normal) switches one class of changes alone. " +
+      "Spends nothing and only makes it merge less, so a granted headless session may make it alone. Refused where a project " +
+      "the grant serves keeps this for a person. Only a person turns shadow off again, once its record meets the bar.",
+    executionMode: "sequential",
+    parameters: Type.Object({ index: Type.Integer({ minimum: 0 }), class: Type.Optional(Type.Union([Type.Literal("low"), Type.Literal("normal")])) }),
+  });
+
   registerTool({
     name: "dispatch_run",
     label: "pi-dispatch run",

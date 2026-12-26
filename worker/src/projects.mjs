@@ -32,7 +32,7 @@ import { neededVersion } from "./store-version.mjs";
 import { hiddenCharacter, outOfSight, SHAPING, withoutHidden } from "./unseen.mjs";
 
 /** The highest schema version this build reads. A file declaring a higher one is refused loudly. */
-export const PROJECTS_VERSION = 5;
+export const PROJECTS_VERSION = 6;
 
 /**
  * Each project field whose ABSENCE an older build would misread, with the version that introduced it (issue #761,
@@ -48,8 +48,15 @@ export const PROJECTS_VERSION = 5;
  * `goal` (issue #1363), at 5: an older admin would drop a project's goal on its next write, of any project, and its date with it.
  * `egress` (issue #1416), at 5: an older admin would drop a project's lists on its next write, and an older worker would run its jobs
  * without them, so a host the project blocks would open again with no word.
+ * `optOut` (issue #1315), at 6: an older admin would drop the list on its next write, and an agent could do again what the project keeps for a person.
  */
-export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, goal: 5, egress: 5 });
+export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, goal: 5, egress: 5, optOut: 6 });
+
+/**
+ * What a project may keep for a person that is on for every other one, each a word of `optOut` (issue #1315): `merge-shadow`, an agent putting a
+ * merge grant that serves the project back in shadow. A later default adds its word here, with the version that knows it.
+ */
+export const PROJECT_OPT_OUTS = Object.freeze(["merge-shadow"]);
 
 /**
  * A project's roadmap settings (issue #1254): the modes, what the flow may be allowed to change alone, and what of that it may
@@ -74,7 +81,7 @@ export const ROADMAP_DEFAULTS = Object.freeze({ mode: "off", goals: null, hour: 
 export const roadmapVersionFor = (roadmap) => Math.max(PROJECTS_FIELD_VERSIONS.roadmap, ...(Array.isArray(roadmap?.alone) ? roadmap.alone : []).map((word) => ROADMAP_ALONE_VERSIONS[word] ?? 1));
 
 /**
- * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, goal?, egress? }`) needs: the LOWEST that expresses
+ * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, goal?, egress?, optOut? }`) needs: the LOWEST that expresses
  * them, 1 while no field needs more, and never above `PROJECTS_VERSION` (a table above this build's version is its own
  * bug, held by the table test). `version` is required in this file, so the writer always writes the number this
  * returns; it is a function rather than the constant so the file keeps the lowest version when the constant rises.
@@ -212,6 +219,8 @@ function parseProjectsText(text, path, write) {
 	// Issue #1416: the same for a project's egress lists: a block an older build does not know is a host that opens again.
 	const listed = projects.findIndex((project) => project.egress !== undefined);
 	if (listed !== -1 && version < PROJECTS_FIELD_VERSIONS.egress) throw configError(`project at index ${listed} ("${projects[listed].id}"): egress needs "version": ${PROJECTS_FIELD_VERSIONS.egress} in this file, so that an older release refuses the file rather than run its jobs without the lists: ${path}`);
+	const kept = projects.findIndex((project) => project.optOut !== undefined);
+	if (kept !== -1 && version < PROJECTS_FIELD_VERSIONS.optOut) throw configError(`project at index ${kept} ("${projects[kept].id}"): optOut needs "version": ${PROJECTS_FIELD_VERSIONS.optOut} in this file, so that an older console refuses the file rather than drop the field: ${path}`);
 	const ids = new Map();
 	const owners = new Map();
 	projects.forEach((project, index) => {
@@ -261,7 +270,8 @@ function normalizeProject(entry, index, path, write) {
 	const council = parseCouncil(entry, `${at} ("${id}")`, path);
 	const goal = parseProjectGoal(entry, `${at} ("${id}")`, path, { write });
 	const egress = parseEgress(entry, `${at} ("${id}")`, path);
-	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(goal !== null && { goal }), ...(egress !== null && { egress }) };
+	const optOut = parseOptOut(entry, `${at} ("${id}")`, path);
+	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(goal !== null && { goal }), ...(egress !== null && { egress }), ...(optOut.length > 0 && { optOut }) };
 }
 
 /**
@@ -298,6 +308,27 @@ function parseCouncil(entry, at, path) {
 		if (key !== "council" && ["council", "councils"].includes(key.replace(/[^a-z0-9]/gi, "").toLowerCase())) throw configError(`${at}: ${key} is not a field: did you mean "council"? A project without that field has no council, so a near miss is refused rather than dropped: ${path}`);
 	}
 	return entry.council === undefined ? null : parseCouncilSettings(entry.council, `${at} council`, path);
+}
+
+/** What a project keeps for a person (issue #1315), `optOut`: words of `PROJECT_OPT_OUTS`, each once. An empty list is stored as none, and any other word refuses the file. */
+function parseOptOut(entry, at, path) {
+	for (const key of Object.keys(entry)) {
+		if (key !== "optOut" && ["optout", "optouts", "optsout", "optedout"].includes(key.replace(/[^a-z0-9]/gi, "").toLowerCase())) throw configError(`${at}: ${key} is not a field: did you mean "optOut"? Without that field an agent may do what it keeps for a person, so a near miss is refused rather than ignored: ${path}`);
+	}
+	if (entry.optOut === undefined) return [];
+	if (!Array.isArray(entry.optOut) || entry.optOut.some((word) => !PROJECT_OPT_OUTS.includes(word)) || new Set(entry.optOut).size !== entry.optOut.length) throw configError(`${at}: optOut must be a list of ${PROJECT_OPT_OUTS.join(", ")}, each once: ${path}`);
+	return [...entry.optOut];
+}
+
+/**
+ * The project that keeps Back to shadow for a person on a trigger's merge grant (issue #1315), by its id, or null. A schedule serves the repository it
+ * names; any other trigger every repository of its forge that sends its events, or the one it names, so any project with one of those speaks for it.
+ */
+export function mergeShadowKeptBy(entry, projects) {
+	const kind = String(entry?.run?.kind ?? "").toLowerCase();
+	const repo = [entry?.run?.repository, entry?.on?.repository].find((r) => typeof r === "string") ?? null;
+	const serves = (member) => (repo === null ? member.startsWith(`${kind}:`) : member === `${kind}:${repo.toLowerCase()}`);
+	return (Array.isArray(projects) ? projects : []).find((p) => p?.optOut?.includes("merge-shadow") && (p.members ?? []).some((m) => serves(String(m).toLowerCase())))?.id ?? null;
 }
 
 /**
@@ -448,6 +479,7 @@ export function memberScopeOf(job) {
  * (issue #1240) is in it the same way, as its settings' digest: a council asked on one host and picked up on another with other
  * settings ends as `request-changed`, and doctor then names why. Its notes are a person's words, and only their digest leaves.
  * A project's egress lists (issue #1416) are in it as a digest: two hosts whose lists differ open different hosts to the same job.
+ * Its `optOut` (issue #1315) is not: only the console reads it, off its own file, and no worker decides anything by it.
  */
 export function projectsFingerprintInput(projects) {
 	return (Array.isArray(projects) ? projects : [])

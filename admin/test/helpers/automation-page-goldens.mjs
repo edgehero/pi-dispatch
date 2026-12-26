@@ -76,8 +76,9 @@ const folders = new Map();
 function deployment(key, opts) {
   if (folders.has(key)) return folders.get(key);
   const dir = tempDir("pd-automation-golden-");
-  const doc = { ...(opts.watch ? { watchSources: WATCH_SOURCES } : {}), triggers: entries(opts), ...(opts.watch ? { dispatchers: DISPATCHERS } : {}) };
+  const doc = { ...(opts.watch ? { watchSources: WATCH_SOURCES } : {}), triggers: entries(opts), ...(opts.floor ? { mergeFloor: opts.floor } : {}), ...(opts.watch ? { dispatchers: DISPATCHERS } : {}) };
   writeFileSync(join(dir, "triggers.json"), `${JSON.stringify({ version: triggersFileVersionFor(doc), ...doc }, null, 2)}\n`);
+  if (opts.projects) writeFileSync(join(dir, "projects.json"), JSON.stringify({ version: 6, projects: opts.projects }));
   const path = join(dir, "triggers.json");
   folders.set(key, path);
   return path;
@@ -181,7 +182,24 @@ const JOURNAL = Object.freeze({
   counts: { wouldMerge: 10, merged: 0, left: 14, waiting: 1, agreed: 8, disagreed: 1, pending: 15 },
   total: 25,
 });
-const gate = ({ stopped = false, branch = "ready", journal = JOURNAL } = {}) => ({
+/** Issue #1315: the WorkMerging card's story. Low merges, normal is one decision short, and a person's class is never reviewed. */
+export const CLASSED = Object.freeze({ ...GRANT, paths: ["docs/**", "src/**"], classes: { low: ["docs/**", "**/*.md"], person: ["src/billing/**", "src/auth/**"] }, mode: { low: "merge", normal: "shadow" } });
+const CLASSED_JOURNAL = Object.freeze({
+  decisions: [
+    { v: 1, runId: "gh-523", outcome: "would-merge", pullRequest: 523, facts: { checks: "passed", branch: "ready", files: { class: "normal" } }, at: ago(52 * MIN) },
+    { v: 1, runId: "gh-519", outcome: "merged", pullRequest: 519, facts: { checks: "passed", branch: "ready", files: { class: "low" } }, at: ago(3 * HOUR) },
+    { v: 1, runId: "gh-517", outcome: "left", reason: "class-person", pullRequest: 517, facts: { branch: "ready", files: { class: "person" } }, at: ago(5 * HOUR) },
+    { v: 1, runId: "gh-515", outcome: "left", reason: "review-person", pullRequest: 515, facts: { branch: "ready", review: "person", files: { class: "normal" } }, at: ago(8 * HOUR) },
+    { v: 1, runId: "gh-510", outcome: "would-merge", pullRequest: 510, facts: { branch: "ready", files: { class: "normal" } }, agreement: { person: "merged", at: ago(20 * HOUR) }, at: ago(26 * HOUR) },
+    { v: 1, runId: "gh-508", outcome: "would-merge", pullRequest: 508, facts: { branch: "ready", files: { class: "normal" } }, agreement: { person: "closed", at: ago(30 * HOUR) }, at: ago(40 * HOUR) },
+  ],
+  counts: { wouldMerge: 10, merged: 12, left: 9, waiting: 0, agreed: 18, disagreed: 1, pending: 4 },
+  total: 32,
+});
+const RECORD = Object.freeze({ before: false, classes: { low: { compared: 10, same: 10, met: true, wrong: [], counted: [] }, normal: { compared: 9, same: 8, met: false, wrong: [], counted: ["gh-510", "gh-508"] } } });
+const gate = ({ stopped = false, branch = "ready", classed = false, journal = classed ? CLASSED_JOURNAL : JOURNAL, record = classed ? RECORD : { before: false, classes: { low: { compared: 0, same: 0, met: false, wrong: [], counted: [] }, normal: { compared: 10, same: 9, met: true, wrong: [], counted: ["gh-510"] } } } } = {}) => ({
+  recordsOf: async () => record,
+  notesOf: async () => (classed ? { "gh-515": "It changes the public CSV header, which other teams read." } : {}),
   journal: async () => (branch === "ready" ? journal : { ...journal, decisions: journal.decisions.map((d) => ({ ...d, facts: { ...d.facts, branch } })) }),
   stopOf: async () => (stopped ? { row: { by: "ops", at: Date.UTC(2026, 9, 8, 14, 20) } } : { row: null }),
 });
@@ -239,7 +257,7 @@ export async function drawAutomation({ page = "trigger", index = 1, role = "oper
     chainPlans: async () => chainPlans,
     deployment: { folder: "pi-dispatch" },
     // The deployment's settings beside the file (none written: the overlay is empty) and its job cap, which caps a follow-up too.
-    paths: { triggersPath: path, settingsFile: join(dirname(path), "settings.json") },
+    paths: { triggersPath: path, settingsFile: join(dirname(path), "settings.json"), ...(file.projects ? { projectsFile: join(dirname(path), "projects.json") } : {}) },
     env: { PI_MAX_COST_USD: "8.00" },
     mergeGate: gate(merging),
     applies: readerOf(path, state),
@@ -301,6 +319,13 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-merging.operator": () => drawAutomation({ page: "trigger-merging" }),
   "automation-merging.viewer": () => drawAutomation({ page: "trigger-merging", role: "viewer" }),
   "automation-merging-agent.viewer": () => drawAutomation({ page: "trigger-merging", role: "agent" }),
+  // Issue #1315, the WorkMerging card: the classes of the story for each role, and what can stand around a grant.
+  ...Object.fromEntries([["automation-classes.operator", {}], ["automation-classes.viewer", { role: "viewer" }], ["automation-classes-agent.viewer", { role: "agent" }], ["automation-classes-read-only.operator", { readOnly: true }]].map(([name, over]) => [name, () => drawAutomation({ page: "trigger-merging", file: { grant: CLASSED, floor: ["infra/**", "migrations/**"] }, merging: { classed: true }, ...over })])),
+  "automation-classes-wrong.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: CLASSED }, merging: { classed: true, record: { before: false, classes: { low: { compared: 10, same: 9, met: true, wrong: ["gh-519"], counted: ["gh-519"] }, normal: RECORD.classes.normal } } } }),
+  "automation-classes-unread.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: CLASSED }, merging: { classed: true, record: { unread: true } } }),
+  "automation-grant-before.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: { ...GRANT, mode: "merge" } }, merging: { record: { before: true, classes: { low: { compared: 0, same: 0, met: false, wrong: [], counted: [] }, normal: { compared: 3, same: 3, met: false, wrong: [], counted: [] } } } } }),
+  "automation-grant-gitlab.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: CLASSED, run: { kind: "gitlab" } }, merging: { classed: true } }),
+  "automation-grant-kept.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: CLASSED, projects: [{ id: "web", members: ["github:acme/web"], optOut: ["merge-shadow"] }] }, merging: { classed: true } }),
   "automation-merging-stopped.operator": () => drawAutomation({ page: "trigger-merging", merging: { stopped: true, branch: "code-owners" } }),
   "automation-no-grant.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: null } }),
   "automation-edit.operator": () => drawAutomation({ page: "trigger-edit" }),

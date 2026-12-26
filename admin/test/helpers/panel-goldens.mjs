@@ -2200,8 +2200,8 @@ const DRAW = {
   "automation-grant-on.operator": async () => {
     const triggersPath = await automationTriggersPath();
     const entry = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).triggers[1];
-    const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, bars: { barOf: async () => ({ compared: 10, same: 10, met: true }), endBefore: async () => {} }, now: () => NOW }) }).preview("merge-grant-on", { index: 1, pageDigest: triggerEntryDigest(entry) });
-    return openSlotAfter(await AUTOMATION_DRAW["automation-merging.operator"](), "p-wa1-grant", { inner: answerHtml(answer, 200, "its grant's shadow turned off") });
+    const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, bars: { barOf: async () => ({ compared: 10, same: 10, met: true }), endBefore: async () => {} }, now: () => NOW }) }).preview("merge-grant-on", { index: 1, pageDigest: triggerEntryDigest(entry), class: "normal" });
+    return openSlotAfter(await AUTOMATION_DRAW["automation-merging.operator"](), "p-wmg-classes", { inner: answerHtml(answer, 200, "its grant's shadow turned off") });
   },
   // Issue #1359, #1324: the starters pages (the WorkAutomations card's), and what each of their buttons previews, from the real
   // planner over the world the goldens draw.

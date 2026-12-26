@@ -93,6 +93,10 @@ answer rules, phase names/notes and raw failure messages stay outside model tool
 - `dispatch_merge_stop`: stop all merging under merge grants, on every worker, from the gate's next look; it spends
   nothing. Reach for it when a merge grant is merging what it should not. Only a person resumes merging, from the
   console; a grant itself is never a tool's to write.
+- `dispatch_merge_shadow`: put one trigger's merge grant back in shadow (`index`; `class` low or normal for one class of
+  changes alone): the worker records what it would merge and merges nothing. Use it when one automation merges what it
+  should not and the others may go on. A project can keep this for a person, and then it is refused. Only a person turns
+  shadow off again.
 - `dispatch_cancel`: cancel an active, queued or held job; `allHeld` requests a bounded cancellation of held jobs.
   `dispatch_wait_cancel` remains the held-job form. Cancellation cannot restore the stopped work.
 - `dispatch_remove_failed`: remove one failed job, or `all` matching a queue/repository. Run history remains.
