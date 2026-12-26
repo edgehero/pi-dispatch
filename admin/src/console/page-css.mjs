@@ -69,7 +69,6 @@ button.rt-run[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
 `;
 import { SHELL_LAYOUT, windowWas } from "./shell-geometry.mjs";
 import { GATEWAY_CONSOLE_CSS } from "./gateway-css.mjs";
-import { SETUP_CSS } from "./setup-css.mjs";
 import { ANSWERER_CSS } from "./answerer-css.mjs";
 /**
  * The console's own rules after the Pulse stylesheet (issue #737): what the shell needs that `components/bundle.css`
@@ -91,7 +90,6 @@ import { ANSWERER_CSS } from "./answerer-css.mjs";
  * rule may only add to a layout that already works without it.
  */
 import { PINNED_CSS } from "./artifact-css.mjs";
-import { SETUP_WAY_CSS } from "./starters-css.mjs";
 import { BTN_KINDS } from "./kit.mjs";
 import { PULSE_CSS } from "./pulse-css.mjs";
 import { RUN_CSS } from "./run-css.mjs";
@@ -672,12 +670,8 @@ const AUDIT_CSS = `
 export const OVERVIEW_LAYOUT = Object.freeze({ stackMax: 1199 });
 
 /**
- * The overview (the OverviewScreen, OverviewAllClear, OverviewPhone, SetupScreen and TimelineAndWaitlists cards):
+ * The overview and the pages that took its parts (the TimelineAndWaitlists card):
  *
- * - the first run's checklist (`p-setup`, `p-setup-pi`, `p-setup-empty`), the SetupScreen card's own rules as it
- *   writes them, its `su-` names kept: the progress inset with its big count and segmented bar, the steps (a done step
- *   outlined, the others on the inset ground, each a tile beside its number, title, word, sentence and commands), the
- *   one primary's row, and the overview's empty panels as collapsed lines; on a phone a step's tile stands over its text;
  * - the timeline (`timeline.mjs`) at least 720 px wide at every width, scrolling inside its card (`.tl-wrap`, a scroll
  *   box in bundle.css at every width) wherever the card is narrower: the timeline fits each pill's label to its lane at
  *   that width, and bundle.css holds it there only on a phone, while the card is narrower above one too: just above a
@@ -707,8 +701,7 @@ export const OVERVIEW_LAYOUT = Object.freeze({ stackMax: 1199 });
  *   inside it and the chip growing down from its one-line 26 px: bundle.css keeps a chip on one line, and the end group
  *   is aligned to the head's right, so a chip wider than the card ran out of it on the left, past the page's edge;
  * - EVERY NAME IN RUNNING TEXT BREAKS ANYWHERE, in the code face too (bundle.css keeps a `.code` on one line): a card's
- *   sentence (`.card__sub`) and a first run's step (`.su-step__s`: the host its worker step names, 584 px at 375 px for a
- *   64-character one). Only the names break anywhere and only where they must: a name in the code face is a box of its own, as
+ *   sentence (`.card__sub`). Only the names break anywhere and only where they must: a name in the code face is a box of its own, as
  *   wide as its line at most, so one that fits a line moves to the next whole (as text, "nightly-tidy" broke after its dash at a
  *   line's end) and only a longer one breaks; the words around them break between words;
  * - a timeline row's name (a project's tag, a host's name) cut with an ellipsis 8 px short of the 124 px heads' column,
@@ -749,40 +742,14 @@ const HOME_CSS = `
 `;
 
 const OVERVIEW_CSS = `
-.su-prog{display:grid;gap:10px;padding:var(--space-4) var(--space-5);margin-bottom:var(--space-4);border-radius:var(--radius-md);background:var(--surface-2)}
-.su-prog p{font-size:14px;color:var(--ink-muted)}
-.su-prog p b{color:var(--ink)}
-.su-big{font-size:40px;line-height:44px;font-weight:800;letter-spacing:-0.02em;margin-right:4px;font-variant-numeric:tabular-nums}
-.su-bar{width:100%;display:block;overflow:visible}
-.su-seg{fill:var(--tone)}
-.su-seg--todo{fill:var(--surface-3)}
-.su-steps{display:grid;gap:8px}
-.su-step{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--space-4);padding:var(--space-4);border-radius:var(--radius-md);background:var(--surface-2)}
-.su-step--done{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
-.su-step__b{display:grid;gap:8px;min-width:0}
-.su-step__t{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:15px;font-weight:700}
-.su-step__t .chip{margin-left:auto}
-.su-n{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--surface);color:var(--ink-muted);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
-.su-step--done .su-n{background:var(--surface-2)}
-.su-step__s{font-size:13px;line-height:20px;color:var(--ink-muted)}
-.su-step__s b{color:var(--ink)}
-.su-step .cmd{background:var(--surface)}
-.su-step--done .cmd{background:var(--surface-2)}
-.su-alt{font-size:12px;color:var(--ink-muted)}
-.su-step .su-term summary{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:650;color:var(--ink-muted);cursor:pointer}
-.su-step .su-term .cmd{margin-top:8px}
-.su-act{display:flex;gap:8px;flex-wrap:wrap}
-.su-p{font-size:13px;margin-bottom:var(--space-3)}
-.su-empties{gap:8px}
-.su-empties .collapsed{background:var(--surface-2)}
 main>.cards-4>section>.card{height:100%}
 .card>.rows+.card__sub,.card>.axis+.card__sub{margin-top:var(--space-3)}
 .card>.card__sub+.card__sub,.card>.keyrow+.card__sub{margin-top:6px}
 .card>.banner+*{margin-top:var(--space-3)}
 .card__head>.end{flex-wrap:wrap;justify-content:flex-end;min-width:0}
 .card__head>.end>.chip{min-width:0;max-width:100%;height:auto;min-height:26px;padding-top:3px;padding-bottom:3px;white-space:normal;overflow-wrap:anywhere}
-.card__sub,.su-step__s{overflow-wrap:anywhere}
-.card__sub .code,.su-step__s .code{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.card__sub{overflow-wrap:anywhere}
+.card__sub .code{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .tp-l--run .tp-sub{fill-opacity:1}
 .tp-l--out-parked{fill:var(--parked-ink)}
 .tl-wrap .tl{min-width:720px}
@@ -792,7 +759,7 @@ main>.cards-4>section>.card{height:100%}
 #p-wrt-chart .projseg>.muted{flex:none;white-space:nowrap;padding:0 12px}
 #p-wrt-chart .projseg::-webkit-scrollbar{display:none}
 @media (max-width: ${OVERVIEW_LAYOUT.stackMax}px){main>.cols{grid-template-columns:minmax(0,1fr)}main>.cards-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media ${PHONE}{main>.cards-4{grid-template-columns:minmax(0,1fr)}main>.cards-4,main>.cols,main>.cols>.stack{gap:12px}.su-step{grid-template-columns:minmax(0,1fr);gap:10px}.su-step__t .chip{margin-left:0}#p-wrt-chart .projseg{flex-wrap:nowrap}.tl-wrap{direction:rtl}.tl-wrap>.tl{direction:ltr}}
+@media ${PHONE}{main>.cards-4{grid-template-columns:minmax(0,1fr)}main>.cards-4,main>.cols,main>.cols>.stack{gap:12px}#p-wrt-chart .projseg{flex-wrap:nowrap}.tl-wrap{direction:rtl}.tl-wrap>.tl{direction:ltr}}
 `;
 
 /** Of Fleet's old rules, what a machine's page still draws: doctor's line. */
@@ -806,7 +773,7 @@ const TIMELINE_PAGE_CSS = `
 `;
 
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
-export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS });
+export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS });
 
 /**
  * Every page's rules, each confined to `body[data-page="<page>"]`, in the table's order. `table` is `PAGE_CSS`; a test

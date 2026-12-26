@@ -4737,7 +4737,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
       `TIMELINE_ZOOMS`, so an inherited name such as `toString` or `__proto__` is refused too, `PROJECT_ID_RE`),
       refused 400 by its name and rule and never by its value, and every overview query reads the same data, once a
       tick (`dataQueryOf`: the overview's data query is `{}`).
-    - (a10) **The first run** (`firstRunState`, `admin/src/doctor-view.mjs`) applies only when the snapshot was read, no
+    - (a10) AMENDED 2026-12-26 (#1365): Home draws it as three steps (`REQ-BROWSER-FIRST-RUN-SETUP`), and the preview of the overview's panels is gone.
+      **The first run** (`firstRunState`, `admin/src/doctor-view.mjs`) applies only when the snapshot was read, no
       run is on record (the newest runs and the last 24 hours') and there is no host row (in a registry that was read)
       or no trigger, so a Valkey that did not answer, or every worker down on a deployment that has run, never turns the
       overview into the checklist. Its eight steps (`FIRST_RUN_STEPS`, in doctor's order, each a state of
@@ -14011,6 +14012,20 @@ What a person answered on a task stays settled for its later runs and reviews (i
   sample, a successful process spawn or an audit intent. The page shall explain unsupported or unsafe steps.
 - **Traces to**: `DES-BROWSER-FIRST-RUN-SETUP`, `INT-CONSOLE-SETUP-HOST`, `REQ-DEPLOYMENT-BOOTSTRAP`,
   `REQ-CONSOLE-SECURITY`, `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `OQ-054`.
+- **The two pages in the one layout (AMENDED 2026-12-26, #1365)**: `/setup` shall be the WorkSetup card (`p-wsu-list`, `p-wsu-services`,
+  `p-wsu-model`, `p-wsu-first`, `p-wsu-viewer`, `p-wsu-github`, `p-wsu-ask`) and Home before the first task the WorkFirstRun card
+  (`p-wfr-steps`, `p-wfr-new`, `p-wfr-lanes`, `p-wfr-ask`). Where an acceptance below names the SetupScreen or JourneySetup card, these two and their
+  ledgers stand in its place.
+  - Home's three steps shall be judged from the same eight steps as Setup's list, and never from a click. The first run shall also
+    end for a deployment that keeps an always-on automation other than the Assistant.
+  - Several starters shall be applied by one preview that shows every file, through the starters' own planner; the parts of a
+    starter that a choice does not name shall be left out, and an always-on automation shall never be among what a choice turns on.
+  - A step that another machine's doctor judged shall offer no action of this console's own host: it asks that machine, or says it is done there.
+  - Every service of a deployment shall have a row that says how it stands, "not known" included. Uninstall shall remove only the worker's or
+    the receiver's own service, after a preview that shows its file, and keep settings, keys, runs and the queue.
+  - Every anchor of the old panels shall open what took its part.
+  - Tests: `admin/test/first-run.test.mjs`, `admin/test/console-setup.test.mjs`, `admin/test/console-overview.test.mjs`,
+    `admin/test/setup-actions.test.mjs`, `worker/test/setup-host.test.mjs`, `.github/scripts/console-setup-browser.mjs`.
 - **Acceptance, required of the implementation PR**:
   - **Bootstrap**: missing admin, absent built entry, cache-backed service path, unsupported platform/manager,
     unsafe token file or foreign service refuses before any host/config/token mutation. A fresh packed install
@@ -17578,3 +17593,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `REQ-ONE-FAULT-ONE-REQUEST`**. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: "once" is for one lost job. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a follow-up that a fault stopped gives its round back, as one that did not run does. |
 | 2026-12-26 (#1633, the unused drawing code) | **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-TOPOLOGY-GRAPH` UNCHANGED, checked**: what a person sees is the same to the byte. The tests they name moved with the code: `spend-slices`, `capacity-chart`, `graph-slice` and `text-fit` (`admin/test/*.test.mjs`) hold what `insights-html` and `graph-html` held of the pages that are there. |
 | 2026-12-26 (#1314, a fix pi drafts, tries and is judged by) | **`REQ-ZERO-TOUCH-RATE` AMENDED**: a drafted sentence, trying it, a fix's word by rate, and no replay in a rate or at the end of a window. **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**: a canary of an instruction. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Home's pi suggests leads to the most asked question. |
+| 2026-12-26 (#1365, Setup and the first run in the one layout) | **`REQ-BROWSER-FIRST-RUN-SETUP` AMENDED**: Setup and Home before the first task are the WorkSetup and WorkFirstRun cards; several starters in one preview; a step of another machine; a row for every service, and Uninstall. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (a10): three steps in place of the old checklist and its preview. |

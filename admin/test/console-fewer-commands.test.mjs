@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { REASONS } from "@edgehero/pi-dispatch/reason-catalog";
 import { PAGES, loadPageData, panelIds, parsePageQuery, renderPage } from "../src/console/pages.mjs";
-import { SETUP_DOES_STEPS, SETUP_DOES_TEXT } from "../src/console/panels/overview.mjs";
+import { SETUP_ACTIONS } from "../src/setup-view.mjs";
 import { html } from "../src/console/html.mjs";
 import { hostDoctor, hostJobs, hostKept, orphanContainer } from "../src/console/panels/host.mjs";
 import { fleetMachines, fleetState } from "../src/console/panels/fleet.mjs";
@@ -18,50 +18,33 @@ import { firstRun } from "./helpers/panel-goldens.mjs";
 
 // Issue #849, part 6: where the console can do a step itself, a person is shown where, and the terminal command stays for whoever prefers it.
 
-async function overview({ role = "operator", granted = true, readOnly = false } = {}) {
-  const snapshot = firstRun();
-  const parsed = parsePageQuery("overview", "");
-  const data = await loadPageData("overview", parsed.query, { fleet: { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" }, ...(granted === null ? {} : { setupGranted: () => granted }) }, { role, readOnly });
-  const page = await renderPage("overview", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, flash: null, maxStreams: 4 });
-  return { html: String(page.html), data, snapshot };
+const SETUP_FACTS = { enabled: true, actions: [...SETUP_ACTIONS], progress: [], services: { worker: { state: "not-installed" }, receiver: { state: "not-installed" } } };
+/** Setup's list over a first run (issue #1365: the steps, their buttons and their commands stand there), and each step's markup by its id. */
+async function setupSteps({ role = "operator", granted = true, readOnly = false, snapshot = { ...firstRun(), doctorSelf: "mini1" } } = {}) {
+  const data = await loadPageData("setup", {}, { fleet: { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" }, setup: () => (granted ? SETUP_FACTS : { ...SETUP_FACTS, enabled: false, actions: [] }) }, { role, readOnly });
+  const html = String((await renderPage("setup", { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, flash: null, maxStreams: 4 })).html);
+  const list = html.slice(html.indexOf('<ol class="su-list">'), html.indexOf("</ol>", html.indexOf('<ol class="su-list">')));
+  return { html, step: Object.fromEntries(list.split('data-setup-step="').slice(1).map((chunk) => [chunk.slice(0, chunk.indexOf('"')), chunk])) };
 }
 
-/** Each checklist step's markup, by its title. */
-function steps(html) {
-  return html.split('<li class="su-step').slice(1).map((chunk) => chunk.slice(0, chunk.indexOf("</li>")));
-}
-
-test("with the host-setup grant, an operator's checklist sends the steps /setup does there, and keeps their commands folded", async () => {
-  const { html, data, snapshot } = await overview();
-  assert.equal(data.setupGranted, true, "the overview reads the grant, one boolean");
-  const state = firstRunState(snapshot, { session: { role: "operator" }, deployment: { folder: "pi-dispatch" } });
-  const viaSetup = state.steps.filter((st) => SETUP_DOES_STEPS.includes(st.id) && st.state !== "ready" && st.commands.length > 0);
-  assert.ok(viaSetup.length >= 2, "the fixture has steps /setup can do");
-  const drawn = steps(html);
-  for (const st of state.steps) {
-    if (st.state === "ready" || st.commands.length === 0) continue;
-    const mine = drawn.find((d) => d.includes(st.title));
-    assert.ok(mine, st.id);
-    if (viaSetup.includes(st)) {
-      assert.match(mine, new RegExp(`<a class="link" href="/setup(?:#p-setup-github)?">${SETUP_DOES_TEXT}</a>`), `${st.id}: sent to /setup`);
-      // Issue #1293: doctor is a button of its own with its command in the closed fallback fold; any other command folds
-      // below the link the same way ("Or on the host").
-      const others = st.commands.filter((argv) => argv.join(" ") !== "pi-dispatch doctor");
-      if (others.length > 0) assert.match(mine, /<details class="fallback"><summary>[^]*?Or on the host<\/summary>/, `${st.id}: the command kept, folded`);
-      if (others.length < st.commands.length) assert.match(mine, /<details class="fallback"><summary>[^]*?Or on the host<\/summary>[^]*?<span>pi-dispatch<\/span> <span>doctor<\/span>/, `${st.id}: doctor's command folded below its button`);
-      for (const argv of st.commands) assert.ok(mine.includes(argv[0]), `${st.id}: ${argv.join(" ")} still there`);
-    } else {
-      assert.doesNotMatch(mine, new RegExp(SETUP_DOES_TEXT), `${st.id}: /setup does not do it`);
-      // Issue #1293: its command folds below the way the step is done (Access for a viewer's invitation), never in view.
-      assert.match(mine, /<details class="fallback"><summary>[^]*?Or on the host<\/summary>/, `${st.id}: its command folded`);
-    }
+test("with the host-setup grant, each step this console can do has its button, and its command stays folded below", async () => {
+  const { step } = await setupSteps();
+  assert.match(step.worker, /data-action="setup-worker-install"/);
+  assert.match(step.egress, /data-action="setup-egress-start"/);
+  assert.match(step.provider, /href="#p-wsu-model"/);
+  assert.match(step.forge, /href="#p-wsu-github"/);
+  assert.match(step.trigger, /href="#p-wsu-first"/);
+  for (const id of ["worker", "forge", "token"]) {
+    assert.match(step[id], /<details class="fallback"><summary>[^]*?Or on the host<\/summary>/, `${id}: its command folded`);
+    assert.ok(!step[id].replace(/<details class="fallback">[^]*?<\/details>/g, "").includes('class="cmd"'), `${id}: no copy line outside a fold`);
   }
 });
 
-test("without the grant, read-only or as a viewer, the checklist is what it was", async () => {
-  for (const options of [{ granted: false }, { granted: null }, { readOnly: true }, { role: "viewer" }]) {
-    const { html } = await overview(options);
-    assert.ok(!html.includes(SETUP_DOES_TEXT), JSON.stringify(options));
+test("without the grant, read-only or as a viewer no step starts anything; the commands stay an operator's", async () => {
+  for (const options of [{ granted: false }, { readOnly: true }, { role: "viewer" }, { role: "agent" }]) {
+    const { step, html } = await setupSteps(options);
+    assert.ok(!Object.values(step).join("").includes("data-action="), JSON.stringify(options));
+    assert.equal(html.includes('class="cmd"'), options.role === undefined, JSON.stringify(options));
   }
 });
 
@@ -105,27 +88,21 @@ test("a refusal this console can fix, on its own host, shows an operator where, 
   }
 });
 
-test("a step another host's doctor judged keeps its command in view, since /setup works on this console's host", async () => {
-  const { firstRun: build } = await import("./helpers/panel-goldens.mjs");
-  const base = build();
-  const snapshot = { ...base, doctorSelf: "mini1", doctor: { ...(base.doctor ?? {}), hosts: [{ name: "build3", ageMs: 1000, counts: { fail: 1, warn: 0, ok: 0 }, checks: [{ id: "egress-proxy", level: "fail", label: "the egress proxy is not running" }] }] } };
-  const state = firstRunState(snapshot, { session: { role: "operator" }, deployment: { folder: "pi-dispatch" } });
-  const egress = state.steps.find((st) => st.id === "egress");
-  assert.equal(egress.host, "build3", "the step carries the host whose doctor judged it");
-  const parsed = parsePageQuery("overview", "");
-  const data = await loadPageData("overview", parsed.query, { fleet: { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" }, setupGranted: () => true }, { role: "operator" });
-  const html = String((await renderPage("overview", { query: parsed.query, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, flash: null, maxStreams: 4 })).html);
-  const mine = steps(html).find((d) => d.includes(egress.title));
-  assert.doesNotMatch(mine, /Do this on Set up/);
-  assert.match(mine, /<span>pi-dispatch<\/span> <span>doctor<\/span>/, "its command in view");
+test("a step another machine's doctor judged is never done on this console's: its proxy is asked of that machine, the rest is said to be done there", async () => {
+  const doctor = { hosts: [{ name: "build3", ageMs: 1000, counts: { fail: 2, warn: 0, ok: 0 }, checks: [{ id: "egress.proxy", level: "fail", label: "the egress proxy is not running" }, { id: "provider.key", level: "fail", label: "no provider key" }] }], more: 0 };
+  const snapshot = { ...firstRun(), doctorSelf: "mini1", doctor, hostBudgets: [{ name: "build3", staleMs: 1000, ttlAgeMs: 1000, hostRequests: 1 }] };
+  const { step } = await setupSteps({ snapshot });
+  assert.doesNotMatch(step.egress, /setup-egress-start/);
+  assert.match(step.egress, /data-action="egress-start" autocomplete="off"><input type="hidden" name="host" value="build3">/);
+  assert.match(step.provider, /That is build3, not this console's machine, so this step is done there\./);
+  assert.doesNotMatch(step.provider, /p-wsu-model/);
+  // The same results from this console's own machine have this page's buttons.
+  const own = await setupSteps({ snapshot: { ...snapshot, doctorSelf: "build3" } });
+  assert.match(own.step.egress, /setup-egress-start/);
+  assert.match(own.step.provider, /p-wsu-model/);
 });
 
 // The spec audit's round 1 (issue #849, part 6).
-
-// Issue #1265: the GitHub App is made on /setup now (OQ-054 resolved); a viewer's invitation is made on Access.
-test("SETUP_DOES_STEPS is exactly the steps /setup does: the GitHub App among them, never pi's own setup or the viewer token", () => {
-  assert.deepEqual([...SETUP_DOES_STEPS], ["worker", "egress", "provider", "forge"]);
-});
 
 test("each first-run step another host's doctor judged carries that host, on every branch that can", () => {
   const row = (name, checks) => ({ name, ageMs: 1000, counts: {}, checks });

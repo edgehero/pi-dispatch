@@ -177,17 +177,17 @@ test("/fleet/venues with no snapshot, and with a registry never read, says not k
 
 test("/setup with no snapshot: the worker, egress, provider and forge steps are not known, the trigger step is the file's", async () => {
   const words = wordsOf(await SETUP_DRAW["setup-no-snapshot.operator"]());
-  assert.match(words, /3 of 8 ready · 4 not known/);
-  assert.match(words, /Getting ready the doctor results could not be read /);
-  assert.match(words, /A first trigger The triggers file holds 2 triggers\./);
-  assert.match(words, /Start a worker Not known Valkey could not be read, so nothing here says whether a worker runs\./);
-  assert.match(words, /Forge credentials Not known The doctor results could not be read/);
-  assert.match(words, /Queue Not yet Valkey does not answer/);
-  assert.match(words, /The allowlist count is not known\./);
+  assert.match(words, /Getting ready 3 of 8 ready, 4 not known/);
+  assert.match(words, /The doctor results could not be read\. /);
+  assert.match(words, /A first automation The triggers file holds 2 triggers\./);
+  assert.match(words, /Start a worker Not known: Valkey could not be read, so nothing here says whether a worker runs\./);
+  assert.match(words, /GitHub, or another forge Not known: The doctor results could not be read/);
+  assert.match(words, /Queue Not yet: Valkey does not answer/);
+  assert.match(words, /How many hosts it lets jobs reach is not known/);
   for (const said of ["No host is registered", "Add a first trigger", "No doctor result yet", "waiting for a published doctor result", "The allowlist count is not published", "To do"]) assert.ok(!words.includes(said), said);
   // A read snapshot draws no "not known" part at all.
   const read = besideTheSidebar(await SETUP_DRAW["setup-starting.operator"]());
-  assert.ok(!read.includes("not known") && /of 8 ready/.test(read));
+  assert.ok(!/ready, \d+ not known/.test(read) && !read.includes("Not known:") && /of 8 ready/.test(read));
 });
 
 test("/automation with no snapshot: the file's rules, and next start, machine and stalls not known (#1359)", async () => {
@@ -304,12 +304,11 @@ test("/setup over a read snapshot whose doctor results alone were not read says 
     return besideTheSidebar((await renderPage("setup", { data, query: {}, session: { name: "watcher", role: "viewer" } })).html);
   };
   const unread = await draw({ unreachable: "timeout" });
-  assert.match(unread, /Getting ready the doctor results could not be read /);
-  assert.match(unread, /of 8 ready · 2 not known/);
+  assert.match(unread, /The doctor results could not be read\. /);
+  assert.match(unread, /of 8 ready, 2 not known/);
   assert.ok(!unread.includes("waiting for a published doctor result"));
   const none = await draw({ hosts: [], more: 0 });
-  assert.match(none, /Getting ready waiting for a published doctor result /, "the control: a read that held no result");
-  assert.ok(!none.includes("not known"));
+  assert.ok(!none.includes("could not be read") && !none.includes("Not known:"), "the control: a read that held no result");
 });
 
 test("a host operation under way on a step that could not be read says its own words, and is no longer counted as not known", () => {
@@ -371,14 +370,14 @@ test("/setup over a read snapshot: an unreadable triggers file makes the trigger
     return besideTheSidebar((await renderPage("setup", { data, query: {}, session: { name: "watcher", role: "viewer" } })).html);
   };
   const unread = await draw({ unreadable: "EACCES" });
-  assert.match(unread, /Not known The triggers file could not be read here \(EACCES\), so this cannot say which triggers it holds\./);
-  assert.match(unread, /Not known The triggers file was not read, so nothing here says whether a trigger needs forge credentials\./);
-  assert.match(unread, /of 8 ready · 2 not known/);
-  for (const said of ["Not yet The triggers file", "Only label, comment, issue and pull request triggers need them"]) assert.ok(!unread.includes(said), said);
+  assert.match(unread, /Not known: The triggers file could not be read here \(EACCES\), so this cannot say which triggers it holds\./);
+  assert.match(unread, /Not known: The triggers file was not read, so nothing here says whether a trigger needs forge credentials\./);
+  assert.match(unread, /of 8 ready, 2 not known/);
+  for (const said of ["Not yet: The triggers file", "Only label, comment, issue and pull request triggers need them"]) assert.ok(!unread.includes(said), said);
   const none = await draw({ triggers: [] });
-  assert.match(none, /To do A matching trigger starts a scheduled or forge job/);
-  assert.match(none, /Optional Only label, comment, issue and pull request triggers need them/);
-  assert.ok(!none.includes("not known") && !none.includes("Not known"), "the control: a file that was read and holds none");
+  assert.match(none, /To do: A matching trigger starts a scheduled or forge job/);
+  assert.match(none, /Optional: Only label, comment, issue and pull request triggers need them/);
+  assert.ok(!/ready, \d+ not known/.test(none) && !none.includes("Not known:"), "the control: a file that was read and holds none");
 });
 
 test("/automation with neither a snapshot nor file views: the schedulers are unread, not unpublished (#1359)", async () => {

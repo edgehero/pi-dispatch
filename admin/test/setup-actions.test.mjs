@@ -6,7 +6,8 @@ import { test } from "node:test";
 import { addToken, readTokensFile, rotateToken, revokeToken, endAllSessions } from "@edgehero/pi-dispatch/console-tokens";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { makeSetupActions, SETUP_ACTION_NAMES, SETUP_CHILD_NAMES, isSetupKeyAction } from "../src/setup-actions.mjs";
+import { makeSetupActions, SETUP_ACTION_NAMES, SETUP_CHILD_NAMES, SETUP_SERVICES_KEEP_MS, isSetupKeyAction } from "../src/setup-actions.mjs";
+import { setupFacts } from "../src/setup-view.mjs";
 import { PROVIDER_KEY_NAMES } from "../src/provider-key-names.mjs";
 import { apiKeyVariable } from "@edgehero/pi-dispatch/provider-key";
 import { actionNamed, previewAction, confirmAction, cancelAction, readSetupExposure } from "../src/console/actions.mjs";
@@ -773,4 +774,87 @@ test("#1365: installing a service shows the file it writes, uninstalling the one
   const done = await f.confirm("setup-worker-uninstall", gone.body.ticket);
   assert.equal(done.status, 200);
   assert.ok(f.flash.some(change => change.undo?.action === "setup-worker-install" || change.inverse?.action === "setup-worker-install"), "Undo previews installing it again");
+});
+
+// ---- issue #1365: what this machine's two services are doing, on Setup ----
+
+const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+
+test("Setup reads its two services by their status alone, once in a while, and says each in words of its own", async (t) => {
+  const asked = [], answers = { "setup-worker-start": { state: "applied" }, "setup-receiver-start": { state: "refused", reason: "missing-service" } };
+  const f = fixture(t, { broker: { async status(name) { asked.push(name); return answers[name]; } } });
+  assert.equal(f.service.state("operator").services, null, "the first page does not wait for the read");
+  await settle();
+  assert.deepEqual(f.service.state("operator").services, { worker: { state: "running" }, receiver: { state: "not-installed" } });
+  assert.deepEqual(asked, ["setup-worker-start", "setup-receiver-start"]);
+  assert.deepEqual(f.calls, [], "nothing planned and nothing changed");
+  f.advance(SETUP_SERVICES_KEEP_MS - 1);
+  f.service.state("operator");
+  await settle();
+  assert.equal(asked.length, 2, "kept for a while");
+  answers["setup-worker-start"] = { state: "unchanged" };
+  answers["setup-receiver-start"] = { state: "refused", reason: "foreign-service" };
+  f.advance(1);
+  assert.equal(f.service.state("operator").services.worker.state, "running", "the last look stands until the next one is in");
+  await settle();
+  const seen = f.service.state("operator").services;
+  assert.deepEqual(seen, { worker: { state: "stopped" }, receiver: { state: "refused", reason: "foreign-service" } });
+  // A viewer reads the states without the reason; an agent neither.
+  const facts = { ...f.service.state("viewer") };
+  assert.deepEqual(setupFacts(facts, { role: "viewer" }).services?.receiver, { state: "refused", reason: null });
+  assert.equal(setupFacts(f.service.state("operator"), { role: "agent" }).services, null);
+});
+
+test("a status read that failed is said as one, a reason nobody knows is unavailable, and a console without the grant reads nothing", async (t) => {
+  const f = fixture(t, { broker: { async status(name) { if (name === "setup-worker-start") throw new Error("the child did not start"); return { state: "refused", reason: "/Users/private/path" }; } } });
+  f.service.state("operator");
+  await settle();
+  assert.deepEqual(f.service.state("operator").services, { worker: { state: "refused", reason: "unavailable" }, receiver: { state: "refused", reason: "unavailable" } });
+  const asked = [];
+  const off = makeSetupActions({ broker: { async status(name) { asked.push(name); return { state: "applied" }; } }, enabled: false, deployment: f.dir, tokensPath: f.path, sessions: f.sessions, readTokens: f.readTokens, now: f.now, interval: () => ({ unref() {} }), clearIntervalFn() {} });
+  t.after(() => off.close());
+  off.state("operator");
+  await settle();
+  assert.equal(off.state("operator").services, null);
+  assert.deepEqual(asked, []);
+});
+
+test("an operation ends what the last look said: a read that began before it never overwrites what came after", async (t) => {
+  let release, state = "unchanged", hold = false;
+  const f = fixture(t, { broker: { status: (name) => (hold && name === "setup-worker-start" ? new Promise((resolve) => { const old = state; release = () => resolve({ state: old }); }) : Promise.resolve({ state })) } });
+  f.service.state("operator");
+  await settle();
+  assert.equal(f.service.state("operator").services.worker.state, "stopped");
+  f.advance(SETUP_SERVICES_KEEP_MS);
+  hold = true;
+  f.service.state("operator"); // this read hangs over the start below
+  await settle();
+  const p = await f.preview("setup-worker-start");
+  assert.equal(p.status, 200, JSON.stringify(p.body));
+  state = "applied";
+  hold = false;
+  assert.equal((await f.confirm("setup-worker-start", p.body.ticket)).status, 200);
+  release();
+  await settle();
+  f.service.state("operator");
+  await settle();
+  assert.equal(f.service.state("operator").services?.worker.state, "running", "never the stopped it was before");
+});
+
+test("a change that is being made is not looked at half way", async (t) => {
+  const asked = [];
+  let finish;
+  const f = fixture(t, { broker: { async status(name) { asked.push(name); return { state: "unchanged" }; }, apply: () => new Promise((resolve) => { finish = () => resolve({ state: "applied", reason: "ready" }); }) } });
+  const p = await f.preview("setup-worker-start");
+  const confirmed = f.confirm("setup-worker-start", p.body.ticket);
+  for (let i = 0; i < 50 && !finish; i++) await settle();
+  assert.ok(finish, "the start is under way");
+  f.service.state("operator");
+  await settle();
+  assert.deepEqual(asked, []);
+  finish();
+  await confirmed;
+  f.service.state("operator");
+  await settle();
+  assert.equal(asked.length, 2, "and is looked at once it is done");
 });

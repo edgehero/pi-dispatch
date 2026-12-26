@@ -610,7 +610,7 @@ test("outLink: a link out of the console, rel and target stamped as the page rul
   assert.equal(out(ui.outLink({ href: "https://github.com/acme/web/issues/415", label: "acme/web#415" })), `<a class="link" href="https://github.com/acme/web/issues/415" rel="noreferrer noopener" target="_blank">acme/web#415</a>`);
   assert.equal(out(ui.outLink({ href: "http://gitlab.internal:8080/g/p/-/issues/3", label: "g/p#3", code: true })), `<a class="link code" href="http://gitlab.internal:8080/g/p/-/issues/3" rel="noreferrer noopener" target="_blank">g/p#3</a>`);
   assert.equal(out(ui.outLink({ href: "https://x.example/?a=1&b=%22#f", label: HOSTILE })), `<a class="link" href="https://x.example/?a=1&amp;b=%22#f" rel="noreferrer noopener" target="_blank">${ESCAPED}</a>`);
-  // Drawn as a button (the SetupScreen card's ghost "What triggers can do"), the same link: rel and target as ever.
+  // Drawn as a button (a ghost one), the same link: rel and target as ever.
   assert.equal(out(ui.outLink({ href: "https://github.com/edgehero/pi-dispatch/blob/main/docs/triggers.md", label: "What triggers can do", btn: "ghost" })), `<a class="btn btn--ghost" href="https://github.com/edgehero/pi-dispatch/blob/main/docs/triggers.md" rel="noreferrer noopener" target="_blank">What triggers can do</a>`);
   assert.equal(out(ui.outLink({ href: "https://x.example/", label: "x", btn: ["sm", "ghost"] })), `<a class="btn btn--sm btn--ghost" href="https://x.example/" rel="noreferrer noopener" target="_blank">x</a>`);
   assert.throws(() => ui.outLink({ href: "https://x.example/", label: "x", btn: "bogus" }), RangeError);

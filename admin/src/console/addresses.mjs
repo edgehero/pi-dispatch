@@ -440,6 +440,9 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
  * `#<panel>`; another page's is its whole address. `/fleet/venue` answers with `/fleet/venues`, and a browser keeps the fragment.
  */
 export const OLD_PAGE_ANCHORS = Object.freeze({
+  // Issue #1365: Setup and Home's first run, drawn from their own cards.
+  [PAGE_PATHS.setup]: Object.freeze({ "p-setup-way": "#p-wsu-ask", "p-setup": "#p-wsu-list", "p-setup-ready": "#p-wsu-list", "p-setup-github": "#p-wsu-github", "p-setup-start": "#p-wsu-first" }),
+  [PAGE_PATHS.overview]: Object.freeze({ "p-setup": "#p-wfr-steps", "p-setup-pi": "#p-wfr-ask", "p-setup-empty": "#p-wfr-lanes" }),
   [PAGE_PATHS.fleet]: Object.freeze({
     "p-fleetbar": `${PAGE_PATHS.jobs}#p-wj-pause`,
     "p-queues": `${PAGE_PATHS.jobs}#p-wj-queues`,

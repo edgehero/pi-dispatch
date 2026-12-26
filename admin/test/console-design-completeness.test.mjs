@@ -11,7 +11,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   Cover: "The design artifact's hand-written cover, not an application route.",
   ConceptMap: "A guide to the existing services, not an application route.",
   SampleStory: "The sample deployment's story, not an application route.",
-  JourneySetup: "A storyboard; browser setup remains proposed in SetupScreen under #774.",
   SandboxWorkbench: "#754 maintained-library standalone gateway workbench, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   SandboxTerminalRun: "#793 authorized per-terminal run context in the gateway, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   SandboxWatch: "#792 standalone read-only observer surface, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
@@ -24,15 +23,7 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkMerging: "Planned by #1315: merge grants by risk class in the one layout; its ledger arrives when it is built.",
   WorkCredentials: "Planned by #1311: what jobs hold; its ledger arrives when it is built.",
   WorkWeek: "Planned by #1572, with #1327: the week's result and what it learned, two panels of Runs > Outcomes that WorkOutcomes keeps a tile for; its ledger arrives when they are built.",
-  WorkSetup: "Planned by #1365, part of #1352: setup as a live checklist with buttons; its ledger arrives when it is built.",
-  WorkFirstRun: "Planned by #1365, part of #1352: Home before the first task; its ledger arrives when it is built.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
-  // #1193 built the way in as one Setting up panel on Setup (p-setup-way, in SetupScreen's ledger) that walks these
-  // four phases, the questions on each starter's page and in the fleet chat; these separate pages stay proposed.
-  SetupLogin: "Proposed by #1193: setup's model login as its own page; built instead as the first phase of Setup's Setting up panel.",
-  SetupChat: "Proposed by #1193: setup with the Assistant as its own page; built instead as the chat page and dock with Setup's Setting up panel.",
-  SetupQuestions: "Proposed by #1193: setup without the chat, as forms on one page; built instead as each starter's apply form.",
-  SetupReady: "Proposed by #1193: what is ready after setup as its own page; built instead as the last phase of Setup's Setting up panel.",
 });
 
 function assertDispositionOwner(card, disposition, preview) {
@@ -44,10 +35,6 @@ function assertDispositionOwner(card, disposition, preview) {
 }
 
 const COMPONENTS = new URL("../../design/system/components/", import.meta.url);
-// #1352: one layout, no legacy. The old layout's cards wait in design/legacy, unpublished, until the issue that replaces
-// their page deletes them with their ledgers; until then the built console's ledgers still read them there.
-const LEGACY = new URL("../../design/legacy/components/", import.meta.url);
-const folderOf = (card) => (existsSync(new URL(`${card}/`, COMPONENTS)) ? COMPONENTS : LEGACY);
 const dirs = (root) => readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 const LEDGERS = new URL("./fixtures/console-ledger/", import.meta.url);
 const CARDS = Object.freeze({
@@ -63,40 +50,32 @@ const CARDS = Object.freeze({
 });
 
 test("every published design card has a checked ledger or an explicit issue/family/guide disposition", () => {
-  const cards = [...dirs(COMPONENTS), ...dirs(LEGACY)].sort();
+  const cards = dirs(COMPONENTS).sort();
   const ledgerCards = readdirSync(LEDGERS).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5));
   for (const card of Object.keys(OUTSIDE_LEDGERS)) {
     assert.match(OUTSIDE_LEDGERS[card], /#\d+|artifact|guide|storyboard|deployment.s story/, `${card}: its owning issue or guide purpose is explicit`);
     assert.ok(!ledgerCards.includes(card), `${card}: remove the exclusion when its ledger arrives`);
     // The ribbon's first issue owns the future screen; older worker prerequisites can follow it. A new owning
     // issue must update this disposition even when the directory inventory itself has not changed.
-    const preview = readFileSync(new URL(`${card}/preview.html`, folderOf(card)), "utf8");
+    const preview = readFileSync(new URL(`${card}/preview.html`, COMPONENTS), "utf8");
     assertDispositionOwner(card, OUTSIDE_LEDGERS[card], preview);
   }
   assert.deepEqual([...ledgerCards, ...Object.keys(OUTSIDE_LEDGERS)].sort(), cards,
     "a new or removed card needs its own ledger or an explicitly reviewed disposition; no published card is forgotten");
 });
 
-test("the published design holds no legacy: no old bar, and every old card names the card that replaces it", () => {
-  const published = dirs(COMPONENTS);
-  const legacy = dirs(LEGACY);
-  const table = readFileSync(new URL("../README.md", LEGACY), "utf8");
-  for (const card of published) {
-    assert.ok(!legacy.includes(card), `${card}: published and in design/legacy at once`);
+test("the design holds one layout: no card draws the old bar, and no old card is kept beside it (#1352, #1366)", () => {
+  assert.ok(!existsSync(new URL("../../design/legacy/components/", import.meta.url)), "the old layout's cards are gone");
+  for (const card of dirs(COMPONENTS)) {
     const preview = readFileSync(new URL(`${card}/preview.html`, COMPONENTS), "utf8");
     assert.doesNotMatch(preview, /class="(?:pillnav|topbar)"/, `${card}: draws the old pill bar; #1352 decided one layout`);
-  }
-  for (const card of legacy) {
-    const row = table.match(new RegExp(`^\\| ${card} \\| (\\w+) \\|`, "m"));
-    assert.ok(row, `${card}: design/legacy/README.md names what replaces it`);
-    assert.ok(row[1] === "none" || published.includes(row[1]), `${card}: its replacement ${row[1]} is a published card`);
   }
 });
 
 test("a future-card owner cannot drift to a prerequisite or disappear while the card inventory stays the same", () => {
   // Issue #1580 built WorkFault, the example before this one: WorkAfterMerge names #1352 beside its owner, #1581.
   for (const [card, prerequisite] of [["WorkAfterMerge", "#1352"]]) {
-    const preview = readFileSync(new URL(`${card}/preview.html`, folderOf(card)), "utf8");
+    const preview = readFileSync(new URL(`${card}/preview.html`, COMPONENTS), "utf8");
     assertDispositionOwner(card, OUTSIDE_LEDGERS[card], preview);
     assert.ok(OUTSIDE_LEDGERS[card].includes(prerequisite), "the prerequisite is a real counterexample to a substring check");
     for (const note of [`${prerequisite}, replacing the screen's issue`, "No owning issue yet."]) {

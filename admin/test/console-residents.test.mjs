@@ -1271,14 +1271,13 @@ test("issue #1168: Home's Always on (#1356): one chip per resident, a link to it
 
 test("issue #1168: Home's Always on (#1356) is not drawn without a resident or a snapshot, says not known where the residents could not be read, and counts the rest past six", async () => {
   for (const snapshot of [null, { queue: {} }, { queue: {}, residents: { state: "none", rows: [], unreadable: null } }]) assert.equal(await residentsCardOf({ snapshot }, "operator"), "", JSON.stringify(snapshot));
-  // A deployment of residents alone: no trigger and no run, so the first run's checklist stands in for the other cards,
-  // and the residents are still drawn.
+  // A deployment of residents alone: no trigger and no run, and still no first run (issue #1365): Home is Home, with the residents.
   const alone = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
   const first = { queue: {}, residents: alone, parked: [], runs: [], runsDay: { runs: [], floor: false, partial: false }, triggers: { triggers: [] }, hostBudgets: [{ name: "build3", lastSeen: String(NOW - 5000) }] };
   const firstPage = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: first } })).html);
-  assert.match(firstPage, /<section id="p-setup" data-panel><div class="card/, "the first run's checklist");
-  assert.match(firstPage, /<section id="p-wh-flow" data-panel><div class="wf-card/, "Home's panels under it (#1356)");
-  assert.match(await residentsCardOf({ snapshot: first }, "operator"), /residents\/labeler".*residents\/triage"/s, "and the residents under it");
+  assert.match(firstPage, /<section id="p-wfr-steps" data-panel><\/section>/, "no first run's steps");
+  assert.match(firstPage, /<section id="p-wh-flow" data-panel><div class="wf-card/, "Home's own panels (#1356)");
+  assert.match(await residentsCardOf({ snapshot: first }, "operator"), /residents\/labeler".*residents\/triage"/s, "and the residents on it");
   const said = async (residents) => textOf(await residentsCardOf({ snapshot: { queue: {}, residents, parked: [] } }, "viewer"));
   assert.match(await said({ state: "file-invalid", rows: [], unreadable: null }), /The triggers file does not load, so which residents it declares is not known here\./);
   assert.match(await said({ state: "file-unreadable", code: "EACCES", rows: [], unreadable: null }), /The triggers file could not be read, so which residents it declares is not known\./);

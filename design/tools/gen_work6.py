@@ -257,13 +257,9 @@ def setup_page():
     return wshell("Home", ["Home", "Setup"], inner, needs=0, first_run=True)
 
 
+# The setup checklist (.su-list, .su-s) is bundle.css's since #1365 builds WorkSetup.
 CSS6 = """
 .rta-box { min-height: 64px; padding: 10px 12px; }
-.su-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.su-s { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.su-s:last-child { border-bottom: 0; }
-.su-s small { display: block; color: var(--ink-muted); font-size: 12.5px; }
-@media (max-width: 760px) { .su-s { grid-template-columns: 22px minmax(0, 1fr); } .su-s > span:last-child { grid-column: 2; } }
 """
 
 README6 = {
@@ -295,10 +291,10 @@ README6 = {
                            "It keeps ConfigScreen whole as Settings' editors.",
                            "**Built by #1362**, part of #1352: `/settings`, a change opening beside the list as `?change=<key>`, a window as `?window=<n>` and a limit as `?limit=<n>`. As built, the diff is in the preview, before Confirm, and the .env file stands whole below the settings."),
     "WorkSetup": rd("Setup as a live checklist with a button on every step, the services, model sign-in, a first automation and a viewer's link.",
-                    "- **Getting ready**: eight steps judged live from heartbeat and doctor, each with its button.\n- **Services**: worker, receiver, egress proxy: install, start, stop, restart, each previewed; Run doctor.\n- **Sign in to a model**: a write-only key with a check under a cent, ChatGPT, a Claude subscription.\n- **A first automation** from a recipe, with its diff.\n- **Add a viewer**: a private link for 60 seconds.",
+                    "- **Getting ready**: eight steps judged live from heartbeat and doctor, each with its button.\n- **Services**: worker, receiver, egress proxy: install, start, stop, restart and uninstall, each previewed with the service file; Run doctor.\n- **Sign in to a model**: a write-only key with a check under a cent, ChatGPT, a Claude subscription.\n- **A first automation** from a recipe, with its diff.\n- **Add a viewer**: a private link for 60 seconds.",
                     ["p-wsu-list", "p-wsu-services", "p-wsu-model", "p-wsu-first", "p-wsu-viewer"],
                     "Each host's heartbeat and doctor, service units (`setup-actions.mjs`), provider keys, recipes, viewer links.",
-                    "It keeps SetupScreen and SetupLogin whole; every step is a button, the terminal way folded.", P6),
+                    "It keeps the old setup pages whole; every step is a button, the terminal way folded.", "**Built by #1365, part of #1352**, at `/setup`. As built: a provider key is saved without a paid check, and doctor and the first run say whether it works; the services table names every part of the deployment, with Uninstall for the two services this page installs; the GitHub App (#1265) and the Assistant stand on the page as cards of their own; What happens next leads the first automation once one is on; and a step another machine's doctor judged is asked of that machine, or said to be done there."),
 }
 
 CARDS6 = [

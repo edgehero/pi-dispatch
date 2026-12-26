@@ -949,7 +949,7 @@ opens the page it pointed at.
 | `/tasks/new` | New task ([New task](#new-task)), live, operators only: a task in your words, its automation and its options, with a preview and a Confirm, over the board; then what became of it. `?project=`, `?repository=` and `?automation=` choose what the form starts with, `?folder=` a folder by its place in the project, `?options=` names the automation your options were set for, `?ask=<id>` follows one, `?draft=<id>` a draft by pi, and `?goal=1` is the goal tab, which waits for #1310. |
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
 | `/system` | System ([System](#system)), live: how the factory runs, for when something is wrong. The state in a sentence, every problem with its fix, the machines, what is in line and why, what is scheduled next, every limit, and the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
-| `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
+| `/setup` | Set up pi-dispatch: what is ready and what is not, each with its button, the services, a model, a first automation, a viewer and the GitHub App ([First run](#first-run)). |
 | `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), with paging. The filters stand first: one search for a repository, a target or a job id, a chip per project, the outcome, and the other lists under **More filters** ([Finding runs](#finding-runs)). Then **Every attempt**: the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled; All, Awaiting input, Failed and Only problems; and a row per run with [its mark](#marks-and-the-help-button), its id, what it worked on with how it ended and why ([Outcomes and reasons](#outcomes-and-reasons)), what started it and its model, its host and venue, how long it took, what was paid with its tokens and cap, and how long ago it ended. A completed run that lacked its flow or an extension says so ([What a run loaded](#what-a-run-loaded)). Under the list the page says where it was read from. Beside it **Questions runs keep asking**, for operators ([Zero touch](#zero-touch)), and what the runs of the last 7 days delivered ([Outcomes](#outcomes)). On a phone each run is a block of its own. |
 | `/runs/outcomes` | What the runs of the last 7, 30 or 90 days delivered: pull requests, merges, the first pass, what one merged cost and whether it held, split six ways, with the runs behind each number ([Outcomes](#outcomes)). `?days=30`, `?by=forge`, `?show=reverted` and `?part=2` choose what is drawn; `?project=`, `?repository=`, `?trigger=`, `?flow=`, `?model=` and `?forge=` narrow it. |
 | `/runs/sandboxes` | Operators only: kept workspaces, registered shells and the sandboxes that wait for an answer across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
@@ -2704,20 +2704,38 @@ names the job that has waited longest, and what holds it. Then, always:
 
 ### First run
 
-For an operator, `/setup` starts with **Setting up**, the way in by step (#1193): a model to work with (a provider key, or
-a ChatGPT or Claude sign-in on Connections), then the Assistant (switched on there with the model you choose, at most $2
-a day), then a starter (ask the Assistant, or choose one on [Starters](starters.md)), then ready, with GitHub events next: the GitHub
-App, made on this page (#1265, [from the console](github.md#from-the-console)). It says nothing where what it reads could
-not be read, rather than send you a step back.
+Until the first task ran, **Home** is three steps to a first finished task (#1365):
 
-`/setup` is the live checklist for finishing a deployment. Home links to it while Valkey answers,
-no run is recorded and either no host is registered or no trigger exists. The direct setup page remains available
-once jobs run. A temporary outage never turns an established deployment into a new one. When this console has host
-setup granted (`--host-setup`), Home's checklist sends an operator to `/setup` for the steps it can do there
-(the worker service, egress and doctor, a provider key, the GitHub App) when the step is about this console's own host.
-Every command a step names folds below its way in, under "Or on the host" (#1293): a link to `/setup`, a host's own
-button (Start the egress proxy on a host whose doctor found it down), Access for a viewer's invitation, or a line that
-says why the browser cannot do it here (no grant, read-only, another host's step). A command with a placeholder says
+1. **Connect where the work lives**: GitHub, GitLab, Forgejo, Azure DevOps or a plain folder. The step lists what is still
+   missing in doctor's own words, and its button opens Setup.
+2. **Choose what pi may do on its own.** Tick one or more: fix issues with a label, answer questions with a label, review pull requests.
+   Each says what one run may cost. Give the project and the repository, and one preview shows every file before you confirm. A
+   starter needs [a strong and a cheap model](model-roles.md) first; the step links to where you choose them.
+3. **Give pi its first task**, in a sentence. The same field stands beside the steps.
+
+Beside them are the six lanes a task moves through, and the Assistant, which can do the setup with you: it asks one thing at a time and
+drafts, and nothing starts before you confirm. A viewer reads the steps without buttons. Home shows this while Valkey
+answers, no run is recorded, and either no host is registered or no trigger exists. A deployment that keeps an
+[always-on automation](residents.md) has chosen already, so its Home is the usual one. A temporary outage never turns an
+established deployment into a new one.
+
+**Setup** (`/setup`) stays available after that:
+
+- **Getting ready** lists eight steps with what each one waits for, and its button. When a step is about another machine, the button
+  asks that machine, or the step says that it is done there.
+- **Services** has a row for the worker, the receiver, the egress proxy, Valkey, this console, the network keeper, the GitHub
+  poller and the watch collector, with **Install and start**, **Start**, **Stop**, **Restart** and **Uninstall** where this console can do it.
+  The preview of an install or an uninstall shows the service file. What it cannot do says why, with the command folded below.
+- **Sign in to a model** saves a provider key, or leads to the ChatGPT and Claude sign-in. Saving makes no paid call.
+- **A first automation** opens a filled-in form. Once automations are on, **What happens next** gives each schedule's next start, and **Start it now**.
+- **Add a viewer** makes a private link that works once, for 60 seconds.
+- **GitHub App** makes the App from this page ([from the console](github.md#from-the-console)).
+
+Uninstall stops the service and removes its file. Your settings, keys, runs and queue stay. It takes away only the worker's and the
+receiver's own service; `pi-dispatch service uninstall` in a terminal also removes the proxy's and the keeper's.
+
+Every command a step names folds below its button, under "Or on the host" (#1293). Where the browser cannot do a step, a line says
+why: no grant (`--host-setup`), a read-only console, or another host's step. A command with a placeholder says
 what to put there under it. Every host's Doctor card on its own page has Run doctor, and so has its card on Fleet where the result is old or missing, and so does each
 first-run step that names doctor (see [Host operations](#host-operations)).
 
@@ -2804,7 +2822,7 @@ a browser request or a fleet host row cannot enable it. Reinstall without the fl
 Linux user systemd and macOS LaunchAgents are supported; Windows, system services and foreign/shared units use the
 terminal. Each supported action has its own preview, Confirm, audit intent and Undo explanation.
 
-Worker and installed receiver services can be installed/started, stopped or restarted. The preview names the
+Worker and installed receiver services can be installed/started, stopped, restarted or uninstalled. The preview names the
 actual unit dependencies and, for worker starts/restarts, timestamped waiting/manual/cron exposure and reserve
 estimates. An incomplete scan refuses. Starting can consume waiting work and arm cron; later arrivals still pass
 the normal admission gates. Setup itself reserves no budget. Queue scans bypass the display cache; ambiguous
@@ -2816,7 +2834,8 @@ restart, removal, rules refresh, adoption and uncertain ownership require the te
 
 All setup mutations share the deployment lock, including viewer writes. A crash can leave
 `.pi-dispatch-setup.lock`. Inspect its PID and the external service/file effects on the host first; remove it only
-when no setup operation remains. The console never guesses that a stale lock is safe to remove.
+when no setup operation remains. The console never guesses that a stale lock is safe to remove. **When a step is refused**, folded under
+Services, lists every refusal with what to do about it.
 
 **Run doctor** is an explicit non-live, non-fixing observation. Its setup mode withholds probe containers, sweeps
 and container-based forge authentication probes; the published warning says which probes were withheld. It makes

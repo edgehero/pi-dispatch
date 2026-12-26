@@ -999,7 +999,7 @@ export const CONSOLE_SCRIPT = `"use strict";
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") window.addEventListener("hashchange", function () {
     try { openNamedFold(); } catch (e) { /* the fold stays closed */ }
   });
-  // ---- issue #1193: a subscription's sign-in from the browser (the SetupLogin card) ----
+  // ---- issue #1193: a subscription's sign-in from the browser ----
   // Each [data-login-box] starts its connection's login on the console's host, then reads its frames every 2 s: the
   // provider's page as a link, a code to type there, a notice by its id (issue #1397), a question answered in a small
   // form, and how it ended. Every value is set as text or as an href the server already held to the providers' origins; a
@@ -3108,6 +3108,20 @@ ${FIT_JS}
       var body = { starters: [one] };
       for (var f of ["source", "forge", "repo", "folder"]) if (out[f] !== undefined) body[f] = out[f];
       return body;
+    }
+    if (structured === "starters") {
+      // Issue #1365: the first run's choices, a box per starter (starter:<name>), the parts each leaves out and one day cap.
+      var leaves = out.leave && typeof out.leave === "object" ? out.leave : {};
+      var picked = [];
+      for (var s in out) {
+        if (!Object.prototype.hasOwnProperty.call(out, s) || s.indexOf("starter:") !== 0) continue;
+        var pick = { name: s.slice(8), capUsd: out.capUsd };
+        if (own(leaves, pick.name)) pick.leaveOut = leaves[pick.name];
+        picked.push(pick);
+      }
+      var firstBody = { starters: picked };
+      for (var w of ["forge", "repo", "folder"]) if (out[w] !== undefined) firstBody[w] = out[w];
+      return firstBody;
     }
     if (structured === "starter-upgrade") {
       // Issue #1324: an applied starter's upgrade: the files whose edit to replace (replace:<path>) and the parts it offers to add

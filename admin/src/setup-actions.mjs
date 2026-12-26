@@ -6,6 +6,7 @@ import { addToken, revokeToken, readTokensSnapshot, TOKEN_NAME_RE, tokenNames } 
 import { loginCodesDir, mintLoginCode } from "./console/login-codes.mjs";
 import { apiKeyVariable, nonApiKeyKind, needsHostAuthentication } from "@edgehero/pi-dispatch/provider-key";
 import { acquireSetupLock, setupDeploymentIdentity } from "@edgehero/pi-dispatch/setup-lock";
+import { SETUP_REASON_WORDS } from "./setup-reason-words.mjs";
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 import { providerKeyOrder } from "./provider-inventory.mjs";
 import { PRIVATE_INPUT_MAX, PRIVATE_INPUT_TTL_MS, PRIVATE_KEY_PENDING, makePrivateInputs } from "./private-inputs.mjs";
@@ -20,6 +21,11 @@ const ENV_KEY_NAME = /^[A-Z_][A-Z0-9_]{0,127}$/;
 export const SETUP_PRIVATE_TTL_MS = PRIVATE_INPUT_TTL_MS;
 export const SETUP_PRIVATE_MAX = PRIVATE_INPUT_MAX;
 const STARTS_WORKER = new Set(["setup-worker-install", "setup-worker-start", "setup-worker-restart"]);
+/** Issue #1365: how long a service's state is shown before the setup child is asked again. Each look is two short-lived children. */
+export const SETUP_SERVICES_KEEP_MS = 30_000;
+/** One service as the child's `status` answers it: a start's plan read, with nothing changed. */
+const serviceStateOf = got => got?.state === "applied" ? { state: "running" } : got?.state === "unchanged" ? { state: "stopped" }
+  : got?.reason === "missing-service" ? { state: "not-installed" } : { state: "refused", reason: SETUP_REASONS.includes(got?.reason) ? got.reason : "unavailable" };
 export const isSetupKeyAction = action => action === "setup-provider-key" || action === "setup-provider-key-replace";
 const KEY_SLOT = name => typeof name === "string" && /^[A-Z][A-Z0-9_]*$/.test(name) && nonApiKeyKind(name) === null;
 const canonicalKey = provider => needsHostAuthentication(provider) ? null : apiKeyVariable(typeof provider === "string" && Object.hasOwn(PROVIDER_KEY_NAMES, provider) ? PROVIDER_KEY_NAMES[provider] : []);
@@ -32,24 +38,6 @@ const fallbackLine = plan => {
   return `Future ${plan.provider} jobs use ${plan.key} instead of ${plan.fallbackKey}, which pi reads only while ${plan.key} is unset. The write leaves ${plan.fallbackKey} in place${others.length ? `, since pi can still read it for ${others.join(", ")}` : ""}.`;
 };
 const EFFECT_WORDS = Object.freeze({ "write-worker-unit": "Write the worker user service", "write-receiver-unit": "Write the receiver user service", "start-worker": "Start the worker", "start-receiver": "Start the receiver", "stop-worker": "Stop the worker", "stop-receiver": "Stop the receiver", "restart-worker": "Restart the worker", "restart-receiver": "Restart the receiver", "write-stack-files": "Write the deployment's runtime stack files", "start-valkey": "Start the deployment's Valkey", "start-proxy": "Start the deployment's egress proxy", "start-keeper": "Start the rootless network keeper", "write-provider-key": "Write the provider API key once", "publish-doctor": "Run non-live doctor and publish its sanitized checks", "write-env": "Write the key in the deployment's .env", "restart-valkey": "Start Valkey again", "remove-worker-unit": "Remove the worker user service. The queue, the proxy, your files and what waits in line stay", "remove-receiver-unit": "Remove the receiver user service. Your files stay" });
-export const SETUP_REASON_WORDS = Object.freeze(Object.fromEntries(SETUP_REASONS.map(reason => [reason, {
-  "setup-busy": "Another setup operation holds the deployment lock. Wait for it. After a crash, inspect its PID and external effects on the host; remove .pi-dispatch-setup.lock only when no setup operation remains.",
-  "provider-shadowed": "Another credential source takes precedence; use the host's terminal to review it.",
-  "provider-managed": "This provider uses a managed subscription. Review its connection on Connections.",
-  "provider-host-auth": "This provider requires its supported host authentication flow. Follow its setup guide; do not paste a general token here.",
-  "key-present": "This provider key is already set. Choose Replace key and preview its separate confirmation.",
-  "key-missing": "This provider key is not set. Choose Add key and preview it again.",
-  "remote-runtime": "The runtime is not proven local to this console; use the worker host's terminal.",
-  "proxy-refresh-required": "The proxy needs a replacement or rules refresh; use pi-dispatch up in the terminal.",
-  "missing-receiver": "Install the receiver package on this host before starting its service.",
-  "process-timeout": "The host operation timed out. Some effects may have landed; inspect the host before retrying.",
-  "plan-stale": "The deployment changed since preview. Preview it again.",
-  "valkey-by-hand": "No Valkey that pi-dispatch started runs on this machine, or its published ports were set by hand. Change where it listens where it was started, such as the compose file. Nothing was changed.",
-  "valkey-no-password": "Valkey has no password of at least 16 characters here, so it is not opened to a network. Run pi-dispatch up, which gives it one. Nothing was changed.",
-  "valkey-not-back": "Valkey did not come up on the new address, and the old one was put back where that was possible. Run pi-dispatch doctor on this machine, and pi-dispatch up if Valkey is away.",
-  "valkey-closed": "Valkey listens on 127.0.0.1 alone, so no other machine can reach it: it did not come up on the address, or VALKEY_PASSWORD in this machine's .env is not one an address is given to. Run pi-dispatch doctor here, then choose the address again.",
-  "invalid-value": "That value cannot be used here. For Valkey's address: one IPv4 address this machine has, on a private network. Nothing was changed.",
-}[reason] ?? `Host setup reports ${reason}. Inspect the deployment with pi-dispatch doctor or use its terminal command.`])));
 const problem = (refusal, status = 409) => ({ refusal, status });
 const invalid = (text, partial = false) => ({ invalid: text, ...(partial ? { partial: true } : {}) });
 const configurationDrift = exposure => exposure?.reason === "configuration-drift" ? "The deployment configuration changed or conflicts with this console environment. Review the shell/deployment overrides and restart the console before previewing again. Nothing was started." : null;
@@ -288,8 +276,28 @@ export function makeSetupActions({ broker, enabled = false, reason = null, entry
       privateEntry.value?.fill(0);
       privateEntry.value = null;
       active.delete(ref);
+      forgetServices();
     }
   }
+  /**
+   * Issue #1365: how the worker's and the receiver's service stand on this machine, for Setup's table. A page never waits for it:
+   * it is given what was read last, null before the first answer, and the next look runs beside it.
+   */
+  const services = { at: null, value: null, pending: null, turn: 0 };
+  function readServices() {
+    if (!granted() || typeof broker?.status !== "function") return null;
+    // A change that is being made is not looked at half way.
+    if (services.pending === null && active.size === 0 && (services.at === null || now() - services.at >= SETUP_SERVICES_KEEP_MS)) {
+      const turn = services.turn;
+      const one = name => Promise.resolve().then(() => broker.status(name)).then(serviceStateOf, () => serviceStateOf(null));
+      services.pending = Promise.all([one("setup-worker-start"), one("setup-receiver-start")]).then(([worker, receiver]) => {
+        if (turn === services.turn && !closed) Object.assign(services, { at: now(), value: { worker, receiver } });
+      }).finally(() => { services.pending = null; });
+    }
+    return services.value;
+  }
+  /** After an operation the last look says nothing any more. */
+  const forgetServices = () => { services.turn += 1; services.at = null; services.value = null; };
   function state(role, snapshot) {
     for (const [step, entry] of progress) {
       if (entry.stage !== "waiting-heartbeat" && !(entry.step === "worker" && entry.state === "timeout")) continue;
@@ -305,7 +313,7 @@ export function makeSetupActions({ broker, enabled = false, reason = null, entry
     const providerKey = currentProviderKey();
     // Issue #1371: an `unsafe-entry` refusal's loose path and mode, and the folder it is judged against, for an operator alone.
     const loose = !granted() && reason === "unsafe-entry" && role === "operator" && entryLoose ? { entryLoose, deployment } : {};
-    return { enabled: granted(), reason: granted() ? null : reason ?? "Host setup is not enabled on this console; use the terminal commands.", ...loose, actions: granted() && role === "operator" ? SETUP_ACTION_NAMES.filter(name => operations.includes(name)) : [], providerKey: role === "operator" ? providerKey : null, progress: [...progress.values()].map(({ host, ...safe }) => safe), allowlistCount: null };
+    return { enabled: granted(), reason: granted() ? null : reason ?? "Host setup is not enabled on this console; use the terminal commands.", ...loose, actions: granted() && role === "operator" ? SETUP_ACTION_NAMES.filter(name => operations.includes(name)) : [], providerKey: role === "operator" ? providerKey : null, progress: [...progress.values()].map(({ host, ...safe }) => safe), allowlistCount: null, services: readServices() };
   }
   // `granted` alone, for a page that only needs to know whether to send a person to /setup (issue #849): the deployment check, without the provider read `state` makes.
   return { preview, apply, state, discard, endSession, granted,

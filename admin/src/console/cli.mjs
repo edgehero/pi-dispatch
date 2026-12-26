@@ -1139,6 +1139,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       fleet,
       sandboxes,
       // Doctor publishes these once a run, usually daily, and a run page reads them every tick: `doctorResults`' reason.
+      intake: cachedFor(() => m.readModel.readIntake?.({ url: side.paths.valkeyUrl }) ?? null, { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => !got?.receivers && !got?.pollers, failedMs }),
       hostLoads: cachedFor(() => m.hostLoadsView?.readHostLoadsView(redis, { now }) ?? null, { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => got?.unreachable === true, failedMs }),
       gatewayView: async () => {
         if (gateway) return gateway.view();
@@ -1199,6 +1200,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         const state = setup?.state(role ?? "operator", snapshot) ?? { enabled: false, reason: "host-setup-disabled", actions: [], providerKey: null, progress: [], allowlistCount: null };
         // Issue #1265: the GitHub App's setup as every operator may read it (never its form's door), and whether one can start.
         state.githubApp = { available: githubAppRelay?.available?.() === true, flow: githubAppRelay?.view?.() ?? null };
+        // Issue #1365: this console's own row in Setup's services.
+        state.console = { version: ownVersion ?? null, managed: consoleRestart.managed() === true };
         // Connections owns the allowlist reader; setup copies only its count, never a sample or secret.
         if (typeof m.connectionsView?.readConnections === "function") {
           try {

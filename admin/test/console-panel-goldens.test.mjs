@@ -110,7 +110,7 @@ test("the panel goldens are the states the cards name, by name: the ledgers and 
   // Issue #1356: and Needs you with an operator's request texts, and as a viewer reads it.
   // Issue #1356: and Home's Last 7 days on Today.
   // Issue #1360: and System with its problems, for both roles and on a read-only console, paused, and with reads that failed.
-  const overview = ["needs-you-texts.operator", "needs-you-texts.viewer", "needs-you-images.operator", "needs-you-images.viewer", "overview-all-clear.operator", "overview-all-clear.viewer", "overview-week-merged.operator", "overview-week-merged-part.viewer", "overview-week-merged-early.operator", "overview-week-not-started.operator", "overview-week-not-followed.viewer", "overview-week-unread.operator", "overview-week-today.operator", "system-problems.operator", "system-problems.viewer", "system-readonly.operator", "system-paused.operator", "system-pauses-on.operator", "system-none-scheduled.viewer", "system-disk-held.operator", "system-unread.operator", "system-unread.viewer", "system-all-clear.operator", "system-all-clear.viewer", "overview-question.operator", "overview-question.viewer", "overview-question-resident.operator", "overview-question-resident-request.operator", "overview-question-resident.viewer", "setup-nothing-ready.operator", "setup-partial.operator", "setup-partial.viewer", ...DEFER_BUCKETS.map((b) => `waitlist-${b}.operator`), "system-host-skew.operator", "system-host-no-expiry.operator", "overview-host-long-names.operator", "system-host-long-names.operator", "overview-running-unread.operator", "overview-no-snapshot.operator", "system-no-snapshot.operator", "overview-snapshot-error.operator"];
+  const overview = ["needs-you-texts.operator", "needs-you-texts.viewer", "needs-you-images.operator", "needs-you-images.viewer", "overview-all-clear.operator", "overview-all-clear.viewer", "overview-week-merged.operator", "overview-week-merged-part.viewer", "overview-week-merged-early.operator", "overview-week-not-started.operator", "overview-week-not-followed.viewer", "overview-week-unread.operator", "overview-week-today.operator", "system-problems.operator", "system-problems.viewer", "system-readonly.operator", "system-paused.operator", "system-pauses-on.operator", "system-none-scheduled.viewer", "system-disk-held.operator", "system-unread.operator", "system-unread.viewer", "system-all-clear.operator", "system-all-clear.viewer", "overview-question.operator", "overview-question.viewer", "overview-question-resident.operator", "overview-question-resident-request.operator", "overview-question-resident.viewer", "setup-nothing-ready.operator", "setup-partial.operator", "setup-partial.viewer", "setup-connected.operator", "setup-connected.viewer", ...DEFER_BUCKETS.map((b) => `waitlist-${b}.operator`), "system-host-skew.operator", "system-host-no-expiry.operator", "overview-host-long-names.operator", "system-host-long-names.operator", "overview-running-unread.operator", "overview-no-snapshot.operator", "system-no-snapshot.operator", "overview-snapshot-error.operator"];
   // The runs page's footer states, the run-not-found page for both roles and for a
   // short link (issue #882: none found, and a queue that could not be read), and three
   // more bars: a preview the fleet did not answer in time, a resume over a scan that did not finish, and one over more
@@ -307,23 +307,29 @@ test("the overview's states: all clear, the first run for each role, each kind o
     // Issue #1356: Home's Needs you, the WorkHome card's All clear tile.
     assert.ok(panelOf(page, "p-wh-you").includes(`<b>${HOME_WORDS.clearTitle}</b><p>${HOME_WORDS.clearText}</p>`), `${role}: Needs you's empty state`);
     // The same panels as the problem state, so nothing jumps; the first run's three are empty.
-    for (const id of ["p-setup", "p-setup-pi", "p-setup-empty"]) assert.equal(panelOf(page, id), "", `${role}: ${id} is empty`);
+    for (const id of ["p-wfr-steps", "p-wfr-new", "p-wfr-lanes", "p-wfr-ask"]) assert.equal(panelOf(page, id), "", `${role}: ${id} is empty`);
     // Issue #1360: In line, and its calm line, are the System page's.
     assert.equal(panelOf(page, "p-ws-line"), null, `${role}: no In line on the overview`);
     assert.ok(!page.includes("data-action=") || role === "operator", `${role}: a viewer has no form`);
   }
-  // The first run: the checklist, and Home's panels under it (the WorkHome card's First run); a viewer reads the steps
-  // without a command or Add.
-  for (const state of ["setup-nothing-ready.operator", "setup-partial.operator", "setup-partial.viewer"]) {
+  // The first run (issue #1365, the WorkFirstRun card): its panels stand for Home's, whose own are empty; a viewer reads the steps
+  // without a button, a form or a command.
+  for (const state of ["setup-nothing-ready.operator", "setup-partial.operator", "setup-partial.viewer", "setup-connected.operator", "setup-connected.viewer"]) {
     const page = pages[state];
-    assert.match(panelOf(page, "p-setup"), /<h2>Getting ready<\/h2>/, state);
-    for (const id of ["p-wh-flow", "p-wh-you", "p-wh-work"]) assert.match(panelOf(page, id), /<div class="wf-card/, `${state}: ${id} is drawn under the steps`);
-    assert.match(headlineOf(page), /^The console is up\. /, state);
+    assert.match(panelOf(page, "p-wfr-steps"), /<h2>Three steps to your first finished task<\/h2>/, state);
+    assert.match(panelOf(page, "p-wfr-lanes"), /<h2>How a task moves<\/h2>/, state);
+    for (const id of ["p-wh-flow", "p-wh-runs", "p-wh-new", "p-wh-you", "p-wh-work", "p-wh-suggest", "p-wh-pins", "p-wh-activity", "p-wh-week", "p-wh-next"]) assert.equal(panelOf(page, id), "", `${state}: ${id} waits for the first task`);
+    assert.match(page, /<h1>Welcome(?:, [a-z]+)?<\/h1>/, state);
+    assert.ok(!page.includes("id=\"p-setup"), `${state}: no old panel`);
   }
-  assert.match(panelOf(pages["setup-partial.operator"], "p-setup"), /<b class="su-big">3<\/b> of 8 ready/);
-  assert.match(panelOf(pages["setup-partial.operator"], "p-setup"), /from doctor on build3, <time datetime="[^"]+" title="[^"]+">2m ago<\/time>/);
-  assert.match(panelOf(pages["setup-partial.operator"], "p-setup"), /Add a trigger/);
-  for (const absent of ['class="cmd"', "Add a trigger"]) assert.ok(!pages["setup-partial.viewer"].includes(absent), `a viewer: no ${absent}`);
+  assert.match(panelOf(pages["setup-partial.operator"], "p-wfr-steps"), /0 of 3 done/);
+  assert.match(panelOf(pages["setup-partial.operator"], "p-wfr-steps"), /href="\/setup">.*Finish this in Setup/s);
+  assert.match(panelOf(pages["setup-connected.operator"], "p-wfr-steps"), /1 of 3 done.*data-action="starter-apply"/s);
+  assert.match(panelOf(pages["setup-connected.operator"], "p-wfr-ask"), /data-chat-say-field="wfr-say"/);
+  for (const state of ["setup-partial.viewer", "setup-connected.viewer"]) {
+    for (const absent of ["data-action=", 'class="cmd"', 'href="/setup"']) assert.ok(!panelOf(pages[state], "p-wfr-steps").includes(absent), `${state}: no ${absent}`);
+    for (const id of ["p-wfr-new", "p-wfr-ask"]) assert.equal(panelOf(pages[state], id), "", `${state}: ${id} is an operator's`);
+  }
   // Each waitlist state holds its kind of wait alone, under the bucket's title, with the row's one action.
   // What each kind of wait's rows offer, by bucket; the buckets themselves are the leaf's (DEFER_BUCKETS), so one it gains
   // fails here by name until its actions are written down.

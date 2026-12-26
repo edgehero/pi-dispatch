@@ -38,6 +38,8 @@ BUILD_1352 = {  # #1352's build issues, each with the cards it builds
 STATUS = {
     "WorkIssues": (PLANNED, "#1352. Every open issue and the card that draws it, for the one layout the owner decided on 9 Dec."),
     **{n: (PLANNED, f"#{i}. Its build issue, part of #1352: the one layout the owner decided on 9 Dec. Built from this card, light and dark.") for i, ns in BUILD_1352.items() for n in ns},
+    "WorkFirstRun": (BUILT, "Built by #1365, part of #1352: Home before the first task, its three steps judged from the deployment, one or more starters turned on in one Confirm, and the Assistant to set up with."),
+    "WorkSetup": (BUILT, "Built by #1365, part of #1352: Setup at /setup, a button on every step, the services with Uninstall and their file before Confirm, a model, a first automation, a viewer's link and the GitHub App."),
     "WorkSettings": (BUILT, "Built by #1362, part of #1352: one Settings page with its nine sections, General, Notifications for failures on each machine (#1326 adds when a person is needed), Integrations (#1323), Connections and Backup. What jobs hold waits for #1311."),
     "WorkSettingsEdit": (BUILT, "Built by #1362, part of #1352: every setting with where its value comes from and its Change, on one machine or on all of them, the whole .env file, pause windows (#1604), scoped limits and Undo."),
     "WorkConnectionsEdit": (BUILT, "Built by #1362, part of #1352: a forge connected from one form, provider keys, model servers changed in place, an MCP server of your own, packages, the global files, folders on a machine and the import."),
@@ -121,8 +123,6 @@ STATUS = {
     "WorkTimeline": (BUILT, "Built by #1363, part of #1352: Projects > Timeline, every project on one timeline with each central list's band and Done, what needs you with what each holds up and Decide, what is blocked and for how long, the project filter and Only what is blocked or parked, and each goal's day, path and slack. Its forecasts are the flow's own, and none is made from outcomes."),
     "WorkLists": (BUILT, "Built by #1363, part of #1352: Projects > Lists, every list across projects, the chosen list's four lanes with Move and drag, what changed and who may move its items, with Add, Change and Delete a list."),
     "WorkGoal": (BUILT, "Built by #1310, part of #1352: a goal as several tasks in New task, its plan's page with Close plan, the plan on the Roadmap, and drive waiting for what a task needs. Home's date of a plan waits for a later part."),
-    "SetupScreen": (BUILT, "Built by PR #784 (#774). Bounded local setup; browser GitHub App creation remains open."),
-    **{n: (PROPOSED, "#1193. A model login first, then the fleet chat sets up the rest; starters applied with your own models in one approval. Built instead as Setup's Setting up panel and each starter's page.") for n in ["SetupLogin", "SetupChat", "SetupQuestions", "SetupReady"]},
     "SandboxWorkbench": (BUILT, "Built by #754, #792 and #793. Maintained-library tabs, splits and read-only watches."),
     "SandboxTerminal": (BUILT, "Built by #754, on its own gateway hostname. Attaches to an existing shell only."),
     "SandboxTerminalRun": (BUILT, "Built by #793 and #792, per-pane run context and consent in the workbench."),

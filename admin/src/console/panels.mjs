@@ -39,7 +39,7 @@ export {
   NEEDS_EMPTY, WAITING_EMPTY, RUNNING_EMPTY, SPEND_EMPTY, HOSTS_EMPTY, WAITLISTS_CALM,
   FREE_SLOT_TEXT, HOST_NO_EXPIRY_TEXT, NO_DOCTOR_TEXT, SPEND_HOURS_TEXT, OVERVIEW_LINKS,
   NEEDS_ROWS_MAX, hostSkewText, waitingSentence, overviewHeadline, TIMELINE_HEADLINE,
-  overviewSetup, overviewSetupPi, overviewSetupEmpty, spendTodayFacts, needsNotes,
+  spendTodayFacts, needsNotes,
   overviewTimeline
 } from "./panels/overview.mjs";
 export { SYSTEM_WORDS, WAITLIST_ROWS_MAX, systemState, systemProblems, systemMachines, systemLine, systemLimits, systemDeeper, systemPause } from "./panels/system.mjs";

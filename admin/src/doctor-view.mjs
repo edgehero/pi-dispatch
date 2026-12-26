@@ -156,9 +156,9 @@ const STEP_TITLES = Object.freeze({
   token: Object.freeze({ todo: "Console token", done: "Console token" }),
   worker: Object.freeze({ todo: "Start a worker", done: "A worker runs" }),
   egress: Object.freeze({ todo: "Start the egress proxy", done: "Egress proxy running" }),
-  provider: Object.freeze({ todo: "Provider key", done: "Provider key" }),
-  trigger: Object.freeze({ todo: "Add a first trigger", done: "A first trigger" }),
-  forge: Object.freeze({ todo: "Forge credentials", done: "Forge credentials" }),
+  provider: Object.freeze({ todo: "A model", done: "A model" }),
+  trigger: Object.freeze({ todo: "A first automation", done: "A first automation" }),
+  forge: Object.freeze({ todo: "GitHub, or another forge", done: "GitHub, or another forge" }),
 });
 
 /**
@@ -251,7 +251,7 @@ export function beatAgeOf(h) {
 }
 
 /**
- * What stands between this deployment and its first job (issue #737, the SetupScreen card): `{ applies, ready, total,
+ * What stands between this deployment and its first job (issue #737; drawn by WorkSetup and WorkFirstRun): `{ applies, ready, total,
  * lead, sub, doctor, steps }`, from the snapshot (`createFleetReader`'s), the session asking (its ROLE only: a live
  * panel is drawn once per role, so a name here would be one session's name on every operator's page) and the console's
  * deployment folder (`{ folder }`, its last folder alone).

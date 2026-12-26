@@ -2104,30 +2104,7 @@ def firstrun_page():
     return wshell("Home", ["Home"], inner, needs=0, health=("ok", "All normal"), first_run=True)
 
 
-FIRST_CSS = """
-.wf-setup { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.wf-setup__s { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 14px; border-radius: 14px; background: var(--surface-2); }
-.wf-setup__s > div { display: grid; gap: 6px; min-width: 0; }
-.wf-setup__s p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
-.wf-setup__n { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface); color: var(--ink-muted); font-weight: 800; }
-.wf-setup__s--done { opacity: .75; }
-.wf-setup__s--done .wf-setup__n { background: var(--ok); color: var(--on-ok); }
-.wf-setup__s--now { background: var(--surface); box-shadow: 0 0 0 2px var(--ink); }
-.wf-setup__s--now .wf-setup__n { background: var(--ink); color: var(--surface); }
-.wf-opts { display: grid; gap: 8px; margin-top: 4px; }
-.wf-opt { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line-strong); cursor: pointer; }
-.wf-opt input { accent-color: var(--ink); }
-.wf-opt > span:last-child { display: grid; gap: 2px; font-size: 14px; }
-.wf-opt small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
-.wf-opt--on { box-shadow: inset 0 0 0 2px var(--ink); }
-.wf-opt .wf-tpl__i { margin: 0; background: var(--surface-2); }
-.wf-setup__a { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-size: 12.5px; }
-.wf-lanes-mini { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wf-lanes-mini li { display: flex; gap: 10px; align-items: flex-start; }
-.wf-lanes-mini .ic { margin-top: 2px; color: var(--tone); }
-.wf-lanes-mini li > span { display: grid; font-size: 13.5px; }
-.wf-lanes-mini small { color: var(--ink-muted); font-size: 12px; }
-"""
+# The first run's steps, choices and lanes (.wf-setup, .wf-opts, .wf-lanes-mini) are bundle.css's since #1365 builds the card.
 
 
 # ---------------------------------------------------------------- WorkMap
@@ -2577,16 +2554,16 @@ README = {
 """,
 "WorkFirstRun": f"""Home before the first task: three steps to a first finished task, how a task moves, and the assistant to do it with.
 
-{P}
+**Built by #1365, part of #1352**, on Home until the first task ran. As built: more than one choice may be ticked, and all of them stand in one preview with every file; the form asks the forge and the repository, since a starter needs both; and no starter sorts new issues yet, so *Triage new issues* stands as *Answer questions with a label*. A viewer reads the steps with no button. A deployment that already keeps an automation always on has chosen, so its Home is Home.
 
 **How a person uses it.**
-- **Three steps**: connect where the work lives (done: GitHub, with the App made in the browser, #1265; GitLab, Forgejo, Azure DevOps or a plain folder work too), choose what pi may do on its own (one starter), give pi its first task. These steps replace the four setup pages (#1267).
+- **Three steps**: connect where the work lives (done: GitHub, with the App made in the browser, #1265; GitLab, Forgejo, Azure DevOps or a plain folder work too), choose what pi may do on its own (one starter or more), give pi its first task. These steps replace the four setup pages (#1267).
 - **How a task moves**: the six lanes, one line each.
 - **Rather talk it through?** The assistant suggests what pi should do from how the person works.
 
 **Panels.** `p-wfr-steps`, `p-wfr-new`, `p-wfr-lanes`, `p-wfr-ask`.
 
-**The server provides.** Setup's state (#1193): models, connections and starters.
+**The server provides.** Setup's state (#1193): the queue, the workers and doctor's results; the starters this release ships; whether the Assistant is on.
 
 **Why it works this way.** A new person sees the three things to do, in order, and what will happen after.
 
@@ -2594,7 +2571,7 @@ README = {
 """,
 }
 
-PAGE_CSS = HOME_CSS + TASK_CSS + NEW_CSS + AS_CSS + FIRST_CSS + MAP_CSS
+PAGE_CSS = HOME_CSS + TASK_CSS + NEW_CSS + AS_CSS + MAP_CSS
 
 CARDS = [
     ("WorkMap", 1900, 1440, "The redesign on one page: why, the loop, the lanes, where pages go, fewer words", "Work first", map_page),

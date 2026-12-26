@@ -7,12 +7,15 @@ import {
   NEEDS_ROWS_MAX, NEEDS_UNKNOWN_PROJECT_TEXT, NO_DOCTOR_TEXT, NO_WORKER_TEXT, OVERVIEW_LINKS, OVERVIEW_UNREAD_TEXT,
   REGISTRY_UNREAD_TEXT, RUNNING_EMPTY, SPEND_EMPTY, SPEND_HOURS_TEXT,
   STALE_BEATS_TEXT, WAITING_EMPTY, WAITING_UNKNOWN_PROJECT_TEXT, WAITLISTS_CALM, hostSkewText, overviewHeadline,
-  overviewSetup, supersededText, overviewSetupEmpty, overviewSetupPi, overviewTimeline, JOBS_UNREAD_TEXT,
+  supersededText, overviewTimeline, JOBS_UNREAD_TEXT,
   JOBS_UNREAD_WORDS, NOT_BEATING_WORDS, SPEND_SUM_TEXT, WAITING_CUT_TEXT, waitingSentence, CAPS_EMPTY_TEXT,
   LAST_SEEN_WORDS, needsItemsOf, needsNotes, needsOf, OLDER_MACHINE_TEXT,
 } from "../src/console/panels/overview.mjs";
 import { BEAT_FRESH_MS, WAIT_BUCKET_WORDS } from "../src/console/panels/common.mjs";
 import { HOME_WORDS, homeActivity, homeFlow, homeNext, homeWeek, homeWork, homeYou } from "../src/console/panels/home.mjs";
+import { FIRST_RUN_CHOICES, FIRST_RUN_WORDS, afterFirstRun, firstRunAsk, firstRunLanes, firstRunNew, firstRunPanel, workUnderWay } from "../src/console/panels/first-run.mjs";
+import { FIRST_RUN_SUB } from "../src/console/first-run-words.mjs";
+import { builtinStarters } from "@edgehero/pi-dispatch/starter-format";
 import { schedulerRunOf } from "../src/console/kit.mjs";
 import { systemLine } from "../src/console/panels/system.mjs";
 import { waitingLine } from "../src/console/actions.mjs";
@@ -22,7 +25,7 @@ import { NO_EXPLANATION } from "../src/words.mjs";
 import { H, M, NOW, RUNS, WAITING, at, draw, esc, row, snapshot, viewOf, waitingOf } from "./helpers/overview-snapshot.mjs";
 
 /**
- * The overview's panels (issue #737: the OverviewScreen, OverviewAllClear, OverviewPhone, SetupScreen,
+ * The overview's panels (issue #737: the OverviewScreen, OverviewAllClear, OverviewPhone,
  * TimelineAndWaitlists, Status and CardsAndBanners cards), each renderer called with a canned view at a fixed instant:
  * nothing here reads a Valkey or the wall clock. The kit's marks (`slots`, `capsule`, `spendDots`, `rowPill`,
  * `actForm`) and the timeline's markup are pinned in their own tests; here, what each panel puts in them and around
@@ -33,7 +36,7 @@ import { H, M, NOW, RUNS, WAITING, at, draw, esc, row, snapshot, viewOf, waiting
 // card. The System page's (issue #1360) are in console-system.test.mjs.
 const HOME = [homeFlow, homeYou, homeWork, homeActivity, homeWeek, homeNext];
 const spendToday = (view) => homeWeek({ ...view, query: { ...view.query, week: "today" } });
-const SETUP = [overviewSetup, overviewSetupPi, overviewSetupEmpty];
+const SETUP = [firstRunPanel, firstRunNew, firstRunLanes];
 
 // ---- the frame of the rules -------------------------------------------------------------------------------------------
 
@@ -93,7 +96,7 @@ test("the headline counts what needs the person, or says All clear, or on a firs
   // A job to fix and no question: the headline names what is to fix.
   assert.equal(String(overviewHeadline(viewOf({ ...calm, failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs" }], more: 0 } }))), "Needs you: 1 to fix. 4 jobs running.");
   const fresh = snapshot({ hostBudgets: [], runs: [], runsDay: { runs: [], floor: false, partial: false }, triggers: { triggers: [] }, doctor: { hosts: [], more: 0 }, queue: { counts: {}, workers: 0 } });
-  assert.match(String(overviewHeadline(viewOf(fresh))), /^The console is up\. (One|Two|Three) steps? stands? between this deployment and its first job\.$/);
+  assert.equal(String(overviewHeadline(viewOf(fresh))), FIRST_RUN_SUB, "the WorkFirstRun card's own line (issue #1365)");
 });
 
 test("the headline and Needs you say All clear by one rule: never over the day's failures, refusals, a floor or an unread day", () => {
@@ -551,75 +554,60 @@ test("hostSkewText: a host's clock against this console's, both ways, only past 
 
 const fresh = (over = {}) => snapshot({ hostBudgets: [], active: [], runs: [], runsDay: { runs: [], floor: false, partial: false }, triggers: { triggers: [] }, queue: { pausedState: false, pausedPartial: false, counts: {}, workers: 0, queues: 1, fleetDegraded: null }, doctor: { hosts: [{ name: "build3", at: NOW - 2 * M, ageMs: 2 * M, counts: { ok: 2, warn: 1, fail: 1 }, checks: [{ id: "egress.proxy", level: "fail", label: "Egress proxy is not on this host (pi-egress-proxy)" }, { id: "provider.key", level: "warn", label: "Provider key not set" }], more: 0 }], more: 0 }, ...over });
 
-test("first run: the checklist leads Home, its panels under it, and gives way as soon as a run is on record", () => {
-  // Issue #1356: the timeline waits while the checklist stands; Home's panels are drawn under it
-  // (the WorkHome card's First run).
+test("first run (#1365): its panels stand for Home's, and give way as soon as a run is on record", () => {
   assert.equal(draw(overviewTimeline, fresh()), "");
-  for (const render of HOME) assert.notEqual(draw(render, fresh()), "", render.name);
+  for (const render of HOME) assert.equal(draw(afterFirstRun(render), fresh()), "", render.name);
   for (const render of SETUP) assert.notEqual(draw(render, fresh()), "", render.name);
   const ran = fresh({ runs: [{ jobId: "gh-1", outcome: "completed", endedAt: new Date(NOW - 5 * 86_400_000).toISOString() }] });
   for (const render of SETUP) assert.equal(draw(render, ran), "", render.name);
-  for (const render of [overviewTimeline, ...HOME]) assert.notEqual(draw(render, ran), "", render.name);
+  for (const render of HOME) assert.notEqual(draw(afterFirstRun(render), ran), "", render.name);
+  // The first task shows in the lanes while it runs or waits, before any run is on record.
+  const going = fresh({ active: [snapshot().active[0]] });
+  assert.notEqual(draw(afterFirstRun(homeFlow, workUnderWay), going), "");
+  assert.match(draw(firstRunPanel, going), /Your first task is under way/);
+  assert.equal(draw(afterFirstRun(homeFlow, workUnderWay), fresh({ waiting: waitingOf([]), parked: [] })), "");
 });
 
-test("first run: the progress, each step's tile, word and sentence, and an operator's commands and the one primary", () => {
-  const out = draw(overviewSetup, fresh());
-  assert.match(out, /<h2>Getting ready<\/h2><span class="card__sub">from doctor on build3, <time datetime="[^"]+" title="[^"]+">2m ago<\/time><\/span>/);
-  assert.match(out, /<p><b class="su-big">3<\/b> of 8 ready<\/p><svg class="su-bar" height="10" role="img" aria-label="3 of 8 ready: 2 not yet, 1 to check, 2 to do">/);
-  assert.equal((out.match(/<rect class="su-seg /g) ?? []).length, 8);
-  assert.match(out, /<rect class="su-seg tone-ok" x="0\.00%" y="0" width="11\.80%" height="10" rx="5"\/><rect class="su-seg tone-ok" x="12\.60%"/);
-  assert.match(out, /<rect class="su-seg tone-idle su-seg--todo" x="88\.20%"/);
-  assert.match(out, /Jobs start once a worker runs and its egress proxy is up\. This page updates as each step is done\./);
-  assert.match(out, /<li class="su-step su-step--done"><span class="tile tone-ok">.*?<span class="su-n">1<\/span>Deployment found<span class="chip tone-ok">Ready<\/span><\/p><p class="su-step__s">The console reads its files from the deployment in <span class="code">pi-dispatch<\/span>\.<\/p>/);
-  assert.match(out, /<span class="su-n">4<\/span>Start a worker<span class="chip tone-failed">Not yet<\/span>/);
-  assert.match(out, /<span class="su-n">6<\/span>Provider key<span class="chip tone-attention">Check<\/span>/);
-  assert.match(out, /<span class="su-n">8<\/span>Forge credentials<span class="chip tone-idle">Optional<\/span>/);
-  // Issue #1293: every command folds below the step's way in ("Or on the host"): Access for the viewer's invitation, a
-  // host's own button where one can ask it, and a line that says why where none can.
-  assert.match(out, /<p class="su-alt"><a class="link" href="\/settings\/access#p-dev-invite">Invite a viewer on Access<\/a><\/p><details class="fallback">/);
-  assert.match(out, /<p class="su-alt">This console has no host setup grant, so this step is done on the machine\.<\/p><details class="fallback">/);
-  assert.match(out, /<form class="act" data-action="egress-start" autocomplete="off"><input type="hidden" name="host" value="build3">/);
-  assert.ok(!/<div class="cmd">/.test(out.replace(/<details class="fallback">[^]*?<\/details>/g, "")), "no copy line outside a fold");
-  for (const argv of [FIRST_RUN_COMMANDS.token, FIRST_RUN_COMMANDS.service, FIRST_RUN_COMMANDS.worker, FIRST_RUN_COMMANDS.up, FIRST_RUN_COMMANDS.doctor]) assert.ok(out.includes(`<span>${argv[1]}</span>`), argv.join(" "));
-  assert.ok(out.includes("<span>&#39;&lt;receiver URL&gt;&#39;</span>") || out.includes("<span>'&lt;receiver URL&gt;'</span>"), "the webhook URL is a quoted placeholder");
-  assert.match(out, /<div class="su-act"><a class="btn btn--primary" href="\/settings"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"><\/use><\/svg>Add a trigger<\/a><a class="btn btn--ghost" href="https:\/\/github\.com\/edgehero\/pi-dispatch\/blob\/main\/docs\/triggers\.md" rel="noreferrer noopener" target="_blank">What triggers can do<\/a><\/div>/);
+test("first run: what is left of the first step in doctor's own words, one primary, and Setup where each has its button", () => {
+  const out = draw(firstRunPanel, fresh());
+  assert.match(out, /<h2>Three steps to your first finished task<\/h2><span class="wf-card__sub">0 of 3 done<\/span>/);
+  assert.match(out, /<li class="wf-setup__s wf-setup__s--now" aria-current="step"><span class="wf-setup__n">1<\/span><div><b>Connect where the work lives<\/b>/);
+  for (const title of ["Start a worker", "Start the egress proxy", "A model"]) assert.ok(out.includes(`<b>${title}</b>`), title);
+  assert.ok(!out.includes("GitHub, or another forge"), "a forge no automation needs yet is not what stands in the way");
+  assert.match(out, /<a class="btn btn--primary" href="\/setup">/);
   assert.equal((out.match(/btn--primary/g) ?? []).length, 1, "one primary");
-  assert.ok(!out.includes("redis://") && !out.includes("6379"), "the queue step names no address");
-  // The trigger editor, once PAGES has it, is where Add goes.
-  assert.match(draw(overviewSetup, fresh(), { pages: { ...OVERVIEW_LINKS, "trigger-add": { path: "/automation/triggers/new" } } }), /href="\/automation\/triggers\/new">/);
+  assert.ok(!out.includes("data-action="), "nothing to choose before a worker could run it");
+  assert.ok(!out.includes("redis://") && !out.includes("6379"), "no address");
 });
 
-test("first run for a viewer: the same steps and states, without a command or the Add button; read-only keeps the commands", () => {
-  const viewer = draw(overviewSetup, fresh(), { role: "viewer" });
-  assert.ok(!viewer.includes('class="cmd"') && !viewer.includes("Add a trigger") && !viewer.includes("su-alt"));
-  assert.match(viewer, /You are signed in as <b>a viewer<\/b>\./);
-  assert.match(viewer, /aria-label="3 of 8 ready/);
-  assert.ok(!draw(overviewSetupPi, fresh(), { role: "viewer" }).includes('class="cmd"'));
-  const ro = draw(overviewSetup, fresh(), { readOnly: true });
-  assert.ok(ro.includes('class="cmd"') && !ro.includes("Add a trigger"));
+test("first run: a viewer reads the steps with no button, form or command; a read-only operator is told why", () => {
+  const viewer = draw(firstRunPanel, fresh(), { role: "viewer" });
+  for (const absent of ['class="btn', "data-action=", 'class="cmd"', "<a "]) assert.ok(!viewer.includes(absent), absent);
+  assert.ok(viewer.includes(FIRST_RUN_WORDS.watch));
+  assert.equal(draw(firstRunNew, fresh(), { role: "viewer" }), "");
+  const ro = draw(firstRunPanel, fresh(), { readOnly: true });
+  assert.ok(ro.includes(FIRST_RUN_WORDS.readOnly) && !ro.includes("data-action=") && !ro.includes("btn"));
 });
 
-test("first run: Do it from pi, and the overview's panels as they will read, in the panels' own words", () => {
-  const pi = draw(overviewSetupPi, fresh());
-  assert.match(pi, /<h2>Do it from pi<\/h2><\/div><p class="muted su-p">The guided setup in pi walks through every step and asks before each one\. It never asks for the provider key\.<\/p><details class="fallback"><summary>[^]*?Or on the host<\/summary><div class="fallback__b"><div class="cmd"><code><span>\/dispatch<\/span> <span>setup<\/span><\/code>/);
-  const empty = draw(overviewSetupEmpty, fresh({ waiting: waitingOf([]) }));
-  assert.match(empty, /<h2>Home and System, once it runs<\/h2><span class="card__sub">each panel says what it is waiting for<\/span>/);
-  for (const [title, words] of [["Needs you", NEEDS_EMPTY.title], ["In line", WAITING_EMPTY.title], ["Running", RUNNING_EMPTY.title], ["Spend today", SPEND_EMPTY.title], ["Machines", HOSTS_EMPTY.title]]) assert.ok(empty.includes(`<b>${title}</b> ${words}</p>`), title);
-  // A host that beats, a job in line or one running before the first record: the preview says so, as step 4 does.
-  const some = draw(overviewSetupEmpty, fresh({ hostBudgets: [{ name: "mini1", concurrency: "2", jobs: [], staleMs: 2000 }], waiting: waitingOf([WAITING[3]]), active: [snapshot().active[0]] }));
-  for (const words of ["<b>Machines</b> 1 machine registered</p>", "<b>In line</b> 1 job waiting to start</p>", "<b>Running</b> 1 job running</p>"]) assert.ok(some.includes(words), words);
-  assert.ok(!some.includes(HOSTS_EMPTY.title));
-  assert.ok(draw(overviewSetupEmpty, fresh({ waiting: { unreachable: true } })).includes("<b>In line</b> could not be read</p>"));
-  const cut = draw(overviewSetupEmpty, fresh({ waiting: waitingOf([], { truncated: true, queuesCut: 2 }) }));
-  assert.ok(cut.includes(`<b>In line</b> ${WAITING_CUT_TEXT}</p>`) && !cut.includes("or more"), "a cut read that found none: not known, never 0 or more");
+test("first run: each choice is one part of a starter this release ships, and every other part of it is left out", () => {
+  const starters = new Map(builtinStarters().map((s) => [s.name ?? s.doc?.name, s.doc ?? s]));
+  for (const c of FIRST_RUN_CHOICES) {
+    const doc = starters.get(c.starter);
+    assert.ok(doc, `${c.starter} is shipped`);
+    const required = [...doc.parts.filter((p) => !p.optional).map((p) => p.key), ...Object.entries(doc.residents ?? {}).filter(([, r]) => !r.optional).map(([k]) => k)];
+    assert.deepEqual([...c.leaveOut].sort(), required.filter((k) => k !== c.part).sort(), c.starter);
+    const cap = Number(doc.parts.find((p) => p.key === c.part).trigger.run.maxCostUsd);
+    assert.ok(c.text.some((t) => typeof t === "string" && t.includes(`At most $${cap.toFixed(2)} a run`)), `${c.starter}: its cost a run is the starter's own`);
+  }
 });
 
-test("first run: a command with a placeholder carries the sentence that fills it, for an operator, in its fold", () => {
-  const out = draw(overviewSetup, fresh());
-  // Issue #1293: the fold's own line under the command, in plain words.
-  assert.ok(out.includes("<p class=\"card__sub\">Put the public URL of this deployment&#39;s pi-dispatch-receiver, where GitHub delivers events, in place of &lt;receiver URL&gt;; without a receiver, pass --no-webhook instead of --webhook-url and its URL.</p></div></details>"));
-  assert.ok(out.includes("<p class=\"card__sub\">Put a name for whoever will hold the token in place of &lt;name&gt;; the command prints the token once.</p></div></details>"));
-  assert.ok(!draw(overviewSetup, fresh(), { role: "viewer" }).includes("in place of"), "a viewer reads no command, nor its hint");
+test("first run: the Assistant is asked where it is on, switched on where a model is there, and told what it needs where none is", () => {
+  const ask = (fleetChat, providerKeys = null, options = {}) => { const v = viewOf(fresh(), options); return String(firstRunAsk({ ...v, data: { ...v.data, fleetChat, setup: { providerKeys } } })); };
+  assert.match(ask({ state: { state: "running" } }), /data-chat-say-field="wfr-say"/);
+  assert.match(ask({ state: { state: "none" } }), /The Assistant needs a model first/);
+  assert.match(ask({ state: { state: "none" } }, { rows: [{ provider: "anthropic", status: "configured", present: true }] }), /data-action="fleet-chat-declare"/);
+  assert.match(ask({ state: { state: "running" } }), /<span>\/dispatch<\/span> <span>setup<\/span>/, "pi's own guided setup, folded");
+  for (const [what, got] of [["not read", ask(null)], ["not known", ask({ state: { state: "unknown" } })], ["a viewer", ask({ state: { state: "running" } }, null, { role: "viewer" })], ["read-only", ask({ state: { state: "running" } }, null, { readOnly: true })]]) assert.equal(got, "", what);
 });
 
 test("subscription waits distinguish the observed reset from the earlier polling instant, including unknown resets", () => {

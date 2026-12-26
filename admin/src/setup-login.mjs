@@ -1,5 +1,5 @@
 /**
- * The console's browser sign-in for a subscription connection (issue #1193, the SetupLogin card): the person's page
+ * The console's browser sign-in for a subscription connection (issue #1193): the person's page
  * starts `pi-dispatch auth login <connection> --frames` on this host (the worker's own entry, as host setup runs it), reads
  * its frames and sends their answers. The login runs where `pi-dispatch auth login` runs at a terminal and writes the same
  * auth store; the console relays a link, a code and a question, and never a token.

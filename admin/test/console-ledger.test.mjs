@@ -139,7 +139,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   Actions: 2,
   CardsAndBanners: 2,
   FieldsDiffCommand: 2,
-  SetupScreen: 784,
+  // Issue #1365: Setup and Home before the first task, which took the old Setup cards.
+  WorkSetup: 1365, WorkFirstRun: 1365,
   TimelineAndWaitlists: 3,
   DataTable: 4,
 });

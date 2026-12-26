@@ -880,6 +880,14 @@ project and the fixes in the same layout ([Zero touch](console.md#zero-touch)). 
 had, and a link to one of the old cards by its anchor lands on what took its part. Nothing is stored differently, and nothing
 needs doing.
 
+### Setup and the first run in the one layout (#1365)
+
+**Home before the first task** is three steps, and **Setup** has a button on every step it can do, in the same layout as every other page
+([First run](console.md#first-run)). New on them: several starters in one preview, a row for every service, **Uninstall** for the
+worker's and the receiver's service, and the service file in the preview. `/setup` and `/` keep their address, and a link to
+one of the old cards by its anchor lands on what took its part. Only the console is needed: nothing is stored differently, and nothing needs doing. Uninstall and the service file need the worker
+package of the same release in the deployment's folder, as every setup action does.
+
 ### pi drafts a fix for a question your runs keep asking (#1314)
 
 - **What is new.** Zero touch offers [Draft a fix](zero-touch.md#let-pi-draft-the-fix) on a question group: a paid job, at most $0.20 unless you change it, that

@@ -41,7 +41,7 @@ const readsUsage = row => row.adapter !== null && SUBSCRIPTION_ADAPTERS[row.adap
 export const NO_USAGE_READ_TEXT = "This connection reports no usage, so its quota is known only from refusals and the automatic retest.";
 
 /**
- * Issue #1193, the SetupLogin card: sign this connection in here, in this browser, where this console has host setup and
+ * Issue #1193: sign this connection in here, in this browser, where this console has host setup and
  * the connection's owner host is the console's own. The page's script drives it (`/api/setup/login`). Since issue #1293
  * (PR 6b) it is the way in only where that host's worker takes no requests from the console: one that does signs the
  * connection in itself, as any other host's does.

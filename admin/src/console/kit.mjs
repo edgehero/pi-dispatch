@@ -1132,8 +1132,8 @@ export function questionWithdrawForm({ questionId, generation, label = "Withdraw
  * design's link (`code` sets it in the code face), opening in a new tab that gets no handle on this window and no
  * Referer. The attributes are written in exactly the order `console-pages-harness.mjs`'s outbound-link rule reads
  * (`href`, then `rel="noreferrer noopener"`, then `target="_blank"`, last), the one shape of reference to another host
- * a page may carry. `btn` (a `btn` kind or a list of them, as `btn` takes) draws the link as that button instead, as
- * the SetupScreen card draws "What triggers can do" beside its primary: a ghost button, the same link otherwise.
+ * a page may carry. `btn` (a `btn` kind or a list of them, as `btn` takes) draws the link as that button instead,
+ * a ghost one beside a primary, the same link otherwise.
  */
 export function outLink({ href, label, code = false, btn: kind = null, icon: glyph = null }) {
   const kinds = kind === null ? [] : Array.isArray(kind) ? kind : [kind];

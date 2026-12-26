@@ -4455,14 +4455,21 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
 
 - **Status**: **IMPLEMENTED** (issue #774), following prerequisite specs PR #783. `setup-host.mjs` and
   `setup-contract.mjs` own host plans/protocol; the console uses `setup-host-client.mjs` and `setup-actions.mjs`.
-  `console-bootstrap.mjs`, `setup-wizard.ts` and the SetupScreen/JourneySetup generators complete the route.
+  `console-bootstrap.mjs` and `setup-wizard.ts` complete the route.
 - **Decision**: after a consented terminal bootstrap, `/setup` is the live place to finish a deployment. It uses
-  `firstRunState`'s eight steps and the SetupScreen panels `p-setup`, `p-setup-ready`, `p-setup-start`, with the
-  ready summary, segmented progress, actual action progress and a terminal alternative for every unfinished step.
-  The overview links to it. Its direct route remains useful after the overview's first-run condition ends.
+  `firstRunState`'s eight steps, with the
+  count of what is ready, actual action progress and a terminal alternative for every unfinished step.
+  Home links to it. Its direct route remains useful after Home's first-run condition ends.
   Viewers see states; agents receive the existing safe machine projection. A read-only operator sees commands
   without mutations. Shared panels name the deployment's last folder and the session's role, never Valkey's
   address or one person's name. A private action preview may name the local account whose service it changes.
+- **Two pages, one judgement (AMENDED 2026-12-26, #1365)**: `panels/setup.mjs` draws Setup (`p-wsu-*`) and `panels/first-run.mjs` Home before the
+  first task (`p-wfr-*`), both from `firstRunState` and `setupState`, so a step cannot read done on one and open on the other. Home keeps every
+  panel of both states in the page and leaves those of the other state empty, so the live stream turns a first run into Home without a reload.
+  Several starters are one plan of the starters' planner, not one after another: a second preview would be judged against files the first one changed.
+  A step carries the host whose doctor judged it, and a button of this console's own host is drawn only for that host. The parts the old
+  cards had and the new ones do not draw are in the two ledgers with a reason. Rejected: keeping Setup's old progress bar and its
+  "Setting up" walk beside the list (the same steps told three times), and a paid check of a saved key (saving would then spend).
 - **A host grant, not a fleet inference**: `pi-dispatch-console serve --host-setup` explicitly enables bounded
   setup on this process's host. `pi-dispatch service install --console --host-setup` persists that argument in
   the account's service; `up --console` requests this shown grant during console bootstrap. Existing and manually
@@ -29533,3 +29540,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-26 (#1633, the unused drawing code) | **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: the old Spend sections and topology are deleted (`insights-html.mjs`, `graph-html.mjs`, `panels/insights.mjs`, `label-fit-check.mjs`), since the pages of #1359 and #1361 draw their own and only tests still called them; what those pages read stays, in files named for it. **`DES-OPERATOR-CONSOLE` AMENDED**: the kit no longer refuses the old topology's ids, and the console's script no longer looks for its elements. No page changes by a byte: every recorded page is as it was. Rejected: keeping the two files for the functions pages still use, which hid that seven lines in ten had no page. |
 | 2026-12-26 (#1314, a fix pi drafts) | **NEW `DES-FIX-DRAFT`**. **`DES-TASK-DRAFT` UNCHANGED, checked**: its store's scripts and bounds moved to `draft-store.mjs` as they were. |
 | 2026-12-26 (#1314, trying a drafted fix) | **`DES-FIX-DRAFT` AMENDED**: a sentence is tried by the canary, its question is compared by the group's own classifier, and a verdict is arithmetic. |
+| 2026-12-26 (#1365, Setup and the first run in the one layout) | **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED**, NEW bullet "Two pages, one judgement". **`DES-OPERATOR-CONSOLE` UNCHANGED, checked**: the bullets of #737 that name the SetupScreen card and `p-setup` record what was built then; the six old Setup cards and the generators that drew only them are deleted. |

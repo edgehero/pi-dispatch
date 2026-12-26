@@ -5,7 +5,7 @@ import { connectionsProviderKeys } from "../src/console/panels/provider-keys.mjs
 import { modelConnections } from "../src/connections-view.mjs";
 import { DECLARED_KEY_NOTES } from "../src/provider-inventory.mjs";
 import { connectionsSubscriptionAuth } from "../src/console/panels/subscription-auth.mjs";
-import { setupStart } from "../src/console/panels/setup.mjs";
+import { setupModel } from "../src/console/panels/setup.mjs";
 import { PROVIDER_KEYS_CSS } from "../src/console/provider-keys-css.mjs";
 import { PRIMARY_PROVIDER_HELP, providerHelp } from "../src/provider-help.mjs";
 import { parseDocument } from "./helpers/script-dom.mjs";
@@ -114,10 +114,9 @@ test("intentionally withheld agent metadata is neutral while an operator's unrea
 });
 
 test("the management destination survives an entirely Ready setup and subscription help offers no raw-token paste", () => {
-  for (const role of ["operator", "viewer", "agent"]) {
-    const doc = parseDocument(`<html><body>${setupStart({ role, data: {} })}</body></html>`);
-    assert.ok(doc.querySelector('a[href="/settings/connections#p-provider-keys"]'));
-  }
+  const doc = parseDocument(`<html><body>${setupModel({ role: "operator", data: {} })}</body></html>`);
+  assert.ok(doc.querySelector('a[href="/settings/connections#p-provider-keys"]'));
+  for (const role of ["viewer", "agent"]) assert.equal(setupModel({ role, data: {} }), null, "the credentials are an operator's");
   const subscription = String(connectionsSubscriptionAuth({ role: "viewer", data: {} }));
   assert.match(subscription, /community adapters.*Official claude setup-token.*not an API key/s);
   const sub = parseDocument(`<html><body>${subscription}</body></html>`);

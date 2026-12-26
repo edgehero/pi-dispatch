@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "966501d337402538ab475498358f6571c92c7b92f83e6a4c92f0fcf0cc9ffad4";
+export const PULSE_CSS_SHA256 = "b08d6e8f9fafc47383663e50e4698ad45ab54ea090cc33f938e2743a58a4250d";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1999,8 +1999,8 @@ input.cst-n { width: 76px; }
 .wzt-why small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .wzt-why .link { font-size: 12px; }
 .wzt-why + .wf-fold, .wzt-why + .wf-sys__l { margin-top: 12px; }
-.wzt-qs, .wzt-fx { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
-.wzt-qs > li, .wzt-fx > li { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); min-width: 0; font-size: 13.5px; line-height: 19px; overflow-wrap: anywhere; }
+.wzt-qs, .wzt-fx { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.wzt-qs > li, .wzt-fx > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); min-width: 0; font-size: 13.5px; line-height: 19px; overflow-wrap: anywhere; }
 .wzt-qs > li:first-child, .wzt-fx > li:first-child { padding-top: 0; border-top: 0; }
 .wzt-q__h { display: flex; gap: 8px 10px; align-items: flex-start; }
 .wzt-q__h > span:first-child { flex: 1 1 0; min-width: 0; display: grid; gap: 1px; }
@@ -2491,4 +2491,32 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
   .st__nav { display: flex; overflow-x: auto; scrollbar-width: none; }
   .st__nav a { flex: none; }
 }
+/* The first run and setup: WorkFirstRun and WorkSetup. */
+.wf-setup { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.wf-setup__s { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 14px; border-radius: 14px; background: var(--surface-2); }
+.wf-setup__s > div { display: grid; gap: 6px; min-width: 0; }
+.wf-setup__s p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
+.wf-setup__n { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface); color: var(--ink-muted); font-weight: 800; }
+.wf-setup__s--done { opacity: .75; }
+.wf-setup__s--done .wf-setup__n { background: var(--ok); color: var(--on-ok); }
+.wf-setup__s--now { background: var(--surface); box-shadow: 0 0 0 2px var(--ink); }
+.wf-setup__s--now .wf-setup__n { background: var(--ink); color: var(--surface); }
+.wf-opts { display: grid; gap: 8px; margin-top: 4px; }
+.wf-opt { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line-strong); cursor: pointer; }
+.wf-opt input { accent-color: var(--ink); }
+.wf-opt > span:last-child { display: grid; gap: 2px; font-size: 14px; }
+.wf-opt small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
+.wf-opt--on { box-shadow: inset 0 0 0 2px var(--ink); }
+.wf-opt .wf-tpl__i { margin: 0; background: var(--surface-2); }
+.wf-setup__a { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-size: 12.5px; }
+.wf-lanes-mini { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wf-lanes-mini li { display: flex; gap: 10px; align-items: flex-start; }
+.wf-lanes-mini .ic { margin-top: 2px; color: var(--tone); }
+.wf-lanes-mini li > span { display: grid; font-size: 13.5px; }
+.wf-lanes-mini small { color: var(--ink-muted); font-size: 12px; }
+.su-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.su-s { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.su-s:last-child { border-bottom: 0; }
+.su-s small { display: block; color: var(--ink-muted); font-size: 12.5px; }
+@media (max-width: 760px) { .su-s { grid-template-columns: 22px minmax(0, 1fr); } .su-s > span:last-child { grid-column: 2; } }
 `;

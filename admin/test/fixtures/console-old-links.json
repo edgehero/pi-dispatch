@@ -136,7 +136,15 @@
   "/projects/web#p-project-waiting": "/projects/web#p-wp-you",
   "/projects#p-projects-list": "/projects#p-wps-grid",
   "/projects#p-projects-stuck": "/projects#p-wps-across",
-  "/projects#p-roadmap-now": "/projects#p-wps-grid"
+  "/projects#p-roadmap-now": "/projects#p-wps-grid",
+  "/#p-setup": "/#p-wfr-steps",
+  "/#p-setup-empty": "/#p-wfr-lanes",
+  "/#p-setup-pi": "/#p-wfr-ask",
+  "/setup#p-setup": "/setup#p-wsu-list",
+  "/setup#p-setup-github": "/setup#p-wsu-github",
+  "/setup#p-setup-ready": "/setup#p-wsu-list",
+  "/setup#p-setup-start": "/setup#p-wsu-first",
+  "/setup#p-setup-way": "/setup#p-wsu-ask"
  },
  "kept": {
   "/parked/rules": ["p-error", "p-wt-rule", "p-wt-standing"],
@@ -152,7 +160,7 @@
   "/spend/budget-split": ["p-envelope", "p-plan-reasons", "p-priorities", "p-split-counts", "p-split-history", "p-split-states"],
   "/spend/capacity": ["p-cap-coverage", "p-cap-hosts", "p-cap-key", "p-cap-states"],
   "/fleet/locks": ["p-wlk-how", "p-wlk-line", "p-wlk-list", "p-wlk-states"],
-  "/": ["p-setup", "p-setup-empty", "p-setup-pi", "p-wh-activity", "p-wh-flow", "p-wh-new", "p-wh-next", "p-wh-pins", "p-wh-runs", "p-wh-suggest", "p-wh-week", "p-wh-work", "p-wh-you"],
+  "/": ["p-wh-activity", "p-wh-flow", "p-wh-new", "p-wh-next", "p-wh-pins", "p-wh-runs", "p-wh-suggest", "p-wh-week", "p-wh-work", "p-wh-you"],
   "/parked": ["p-wrq-checked", "p-wrq-council", "p-wrq-how", "p-wrq-needs", "p-wrq-settled", "p-wrq-states"],
   "/projects/web/roadmap": ["p-wrm-changed", "p-wrm-goal", "p-wrm-keep", "p-wrm-lanes", "p-wrm-plan", "p-wrm-timeline", "p-wrm-waiting"],
   "/projects/web/roadmap/github%3Aacme%2Fweb%2312": ["p-wri-cost", "p-wri-deps", "p-wri-history", "p-wri-item", "p-wri-off", "p-wri-parts"],
@@ -170,7 +178,6 @@
   "/run?id=gh-1": ["p-actions", "p-answer-draft", "p-artifacts", "p-chat", "p-inbox", "p-question", "p-recovery", "p-run-merge", "p-transcript", "p-viewer", "p-workspace", "p-wr-nolimit", "p-wr-review", "p-wr-work"],
   "/runs/sandboxes": ["p-error"],
   "/settings/secrets": ["p-secret-add", "p-secret-bundles", "p-secret-help", "p-secret-problems", "p-secret-profiles"],
-  "/setup": ["p-setup", "p-setup-github", "p-setup-ready", "p-setup-start", "p-setup-way"],
   "/automation/starters/triage": ["p-wau-apply", "p-wau-back", "p-wau-files", "p-wau-parts", "p-wau-readme", "p-wau-upgrade"],
   "/automation/starters": ["p-wau-applied", "p-wau-gallery", "p-wau-outside", "p-wau-proposal"],
   "/tasks/github%3Aacme%2Fweb%2312": ["p-wt-ask", "p-wt-head", "p-wt-journey", "p-wt-parts", "p-wt-props", "p-wt-states", "p-wt-story"],
