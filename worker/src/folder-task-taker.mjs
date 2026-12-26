@@ -30,7 +30,7 @@ import { headOf } from "./folder-git.mjs";
 import { makeServesFolder } from "./folder-look.mjs";
 import { journalsOpen, sweepJournals } from "./folder-apply.mjs";
 import { sweepKept } from "./folder-kept.mjs";
-import { FOLDER_KEPT_MS, answerBaseGone, answeredStep, endedStep, folderMember, folderTaskJobId, folderTaskPending, questionOverStep, queuedStep } from "./folder-tasks.mjs";
+import { FOLDER_KEPT_MS, answerBaseGone, answeredStep, endedStep, folderMember, folderTaskJobId, folderTaskPending, questionOverStep, questionStep, queuedStep } from "./folder-tasks.mjs";
 import { localRepoProblem } from "./git-dirty.mjs";
 import { FOLDER_TASK_MOVED_REASON, localItemOf } from "./local-item.mjs";
 
@@ -141,7 +141,9 @@ export function makeFolderTaskTaker({ tasks, host = "worker", projects, roots, p
 		const next = folderTaskJobId(task.item, task.run.n + 1);
 		let why = FOLDER_TASK_MOVED_REASON;
 		if (record.state === "answered" && continuation === next) {
-			const made = await tasks.step(task.item, (t, at) => answeredStep({ ...t, question: { id: record.id, generation: record.generation } }, task.run.n, { question: { id: record.id, generation: record.generation }, base, by, at }));
+			const asked = { id: record.id, generation: record.generation };
+			// By the step that tells a task of its question, which keeps whose change the run that asked left out (`left`).
+			const made = await tasks.step(task.item, (t, at) => answeredStep(questionStep(t, task.run.n, asked) ?? t, task.run.n, { question: asked, base, by, at }));
 			if (made !== null) return void log("folder_task_answered", { item: task.item, n: made.run.n });
 			// Somebody else's step came first, which the next look reads; else the task is not what the answer was given for any more.
 			const now = await tasks.read(task.item);

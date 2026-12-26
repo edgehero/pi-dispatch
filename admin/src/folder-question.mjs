@@ -19,6 +19,9 @@ const UNREAD = `the deployment's Valkey did not answer, so where this task stand
 /** Whether the task waits on this question: by its own word, whatever runs were made of an answer that came back; or its last run asked it, and its worker could not say so yet. */
 const waitsOn = (task, record) => { const asks = folderTaskAsks(task); return (asks?.id === record.id && asks.generation === record.generation) || runOfFolderJob(record.askedRunId) === task.run.n; };
 
+/** `folder` for an answer that is sent again as it was: from where it was to start its run (`start`, question-record.mjs), whatever the page says now. */
+export const sentAgainFrom = (folder, start) => (start === undefined || !folder ? folder : { ...folder, fromFolder: start.folder, fromEarlier: start.earlier, uncommitted: start.uncommitted });
+
 /** Why an answer to `record` starts nothing on its task as it stands, a sentence, or null. `task` null where there is none. */
 export function folderAnswerRefusal(record, task) {
   const name = localShort(localItemOfRecord(record)) ?? "this task";
@@ -39,9 +42,10 @@ export async function planFolderAnswer(record, { who, answer, folder, waits, dec
   if (!folder?.tasks || item === null) return { refusal: `a task on a folder is answered on its page in the console. ${NOTHING}` };
   const got = await folder.tasks.read(item);
   if (got.unreadable) return { refusal: UNREAD, unread: true };
-  const task = got.task;
-  const no = folderAnswerRefusal(record, task);
+  const no = folderAnswerRefusal(record, got.task);
   if (no !== null) return { refusal: `${no}. ${NOTHING}` };
+  // As `writeFolderAnswer` tells it, where its worker could not yet: whose change the run that asked left out is part of what is planned.
+  const task = questionStep(got.task, got.task.run.n, { id: record.id, generation: record.generation }) ?? got.task;
   // Which run changed nothing has nothing to go on from; one whose sandbox waits has said nothing of it yet. An earlier run's change that
   // was left out once is taken up again only where the person says so.
   const over = task.run.state === "ended";

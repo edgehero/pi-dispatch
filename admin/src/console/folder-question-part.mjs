@@ -19,6 +19,8 @@ export const FOLDER_ASK_WORDS = Object.freeze({
   startDoes: "A new run works on a new copy of the folder's last commit. The folder itself is not changed.",
   startWaits: "Only where the sandbox that waits closes first: until then pi goes on in it, as it stands.",
   startFolder: "from the folder as it is",
+  startLater: "from what this run changed, or the folder where it changed nothing",
+  earlierLater: (n) => `What run ${n} changed was left out, and can be picked again once the sandbox has closed.`,
   fresh: "Opens a preview first. One more run goes on with your answer, with what pi changed so far.",
   freshFolder: "Opens a preview first. One more run goes on with your answer, on a new copy of the folder.",
   freshYes: "One more run goes on with your yes.",
@@ -38,6 +40,8 @@ export function startFold(view, waits) {
   const uncommitted = view.data?.folderTask?.task?.uncommitted === true;
   const none = nothingSoFar(view);
   const task = view.data?.folderTask?.task ?? null;
+  // While its sandbox waits, what this run changed is not known yet, and a change that is here is an earlier run's.
+  const later = task !== null && task.run.state !== "ended";
   const tick = !none ? ["fromFolder", FOLDER_ASK_WORDS.fromFolder] : task.change !== null ? ["fromEarlier", FOLDER_ASK_WORDS.fromEarlier(task.change.n)] : null;
-  return html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${FOLDER_ASK_WORDS.start}</b><span>${none ? FOLDER_ASK_WORDS.startFolder : FOLDER_ASK_WORDS.startNow}${uncommitted ? ", with your uncommitted work" : null}</span></summary><div class="wf-fold__b wf-stack">${tick === null ? null : html`<label class="wf-check"><input type="checkbox" name="${tick[0]}"> ${tick[1]}</label>`}<label class="wf-check"><input type="checkbox" name="uncommitted"${uncommitted ? html` checked` : null}> ${FOLDER_ASK_WORDS.uncommitted}</label><p class="wf-hint">${waits ? `${FOLDER_ASK_WORDS.startWaits} ` : null}${FOLDER_ASK_WORDS.startDoes}</p></div></details>`;
+  return html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${FOLDER_ASK_WORDS.start}</b><span>${none ? FOLDER_ASK_WORDS.startFolder : later ? FOLDER_ASK_WORDS.startLater : FOLDER_ASK_WORDS.startNow}${uncommitted ? ", with your uncommitted work" : null}</span></summary><div class="wf-fold__b wf-stack">${tick === null ? null : html`<label class="wf-check"><input type="checkbox" name="${tick[0]}"> ${tick[1]}</label>`}<label class="wf-check"><input type="checkbox" name="uncommitted"${uncommitted ? html` checked` : null}> ${FOLDER_ASK_WORDS.uncommitted}</label><p class="wf-hint">${waits ? `${FOLDER_ASK_WORDS.startWaits} ` : null}${FOLDER_ASK_WORDS.startDoes}${later && changeSetAside(task) ? ` ${FOLDER_ASK_WORDS.earlierLater(task.change.n)}` : null}</p></div></details>`;
 }

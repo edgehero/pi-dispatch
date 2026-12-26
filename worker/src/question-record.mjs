@@ -893,6 +893,8 @@ elseif op == 'return' then
  if r.options == 'todo' then r.returned.report = a.report; r.returned.by = a.by; r.returned.text = a.text; r.returned.reportedAt = a.at end
  -- Issue #1474: a folder task's answer was given nowhere else, so its words are kept beside the question, to be sent again.
  if r.kind == 'local' and r.options ~= 'todo' then r.returned.said = {text = a.text, decision = a.decision, choice = a.choice}; r.returned.by = a.by; r.returned.reportedAt = a.at end
+ -- And where it was to go on from, for a To do's report too: it is sent again as it was.
+ if r.kind == 'local' then r.returned.base = a.base end
  r.state = 'open'; r.answer = nil; r.sends = (tonumber(r.sends) or 0) + 1
  if r.version < returnedVersion then r.version = returnedVersion end
  r.expiresAt = at + expiry
@@ -1089,6 +1091,7 @@ function returnedOk(record) {
 	const r = record.returned;
 	if (r === undefined) return true;
 	if (!isObject(r) || !instant(r.at) || typeof r.reason !== "string" || !RECORD_REASON_RE.test(r.reason) || record.sends === undefined) return false;
+	if (r.base !== undefined && (record.kind !== LOCAL_KIND || normalizedAnswerBase(r.base) === null)) return false;
 	if (record.options !== QUESTION_TODO_OPTIONS) return r.report === undefined && (r.council === undefined || r.council === true) && (record.kind === LOCAL_KIND ? isObject(r.said) && typeof r.said.text === "string" && typeof r.by === "string" && BY.test(r.by) : r.said === undefined);
 	return isObject(r.report) && TODO_OUTCOMES.includes(r.report.outcome) && typeof r.by === "string" && BY.test(r.by);
 }
@@ -1234,12 +1237,18 @@ export function questionRequestOf(record) {
 
 /**
  * The answer to a folder's task's question that came back since its run did not start (issue #1474), to be sent again as it was: `{ text,
- * decision, choice, by, at, reason }`, or null. A person's words, so an operator's alone.
+ * decision, choice, by, at, reason, start? }`, or null. A person's words, so an operator's alone.
  */
 export function questionReturnedOf(record) {
 	const back = record?.state === "open" && record.kind === LOCAL_KIND ? record.returned : undefined;
-	return isObject(back?.said) ? { text: back.said.text, decision: back.said.decision || null, choice: back.said.choice || null, by: back.by, at: back.reportedAt, reason: back.reason } : null;
+	return isObject(back?.said) ? { text: back.said.text, decision: back.said.decision || null, choice: back.said.choice || null, by: back.by, at: back.reportedAt, reason: back.reason, ...startOf(back) } : null;
 }
+
+/**
+ * Where an answer or a report that came back was to start its run, `{ start: { folder, earlier, uncommitted } }`, or `{}`: the folder as it is, or the
+ * change they were shown, which may be one that was left out before. What the folder holds uncommitted is looked at anew.
+ */
+const startOf = ({ base }) => (base === undefined ? {} : { start: { folder: base.on === "folder", earlier: base.of !== undefined, uncommitted: base.uncommitted } });
 
 /**
  * A To do's words as an operator reads them (issue #1470), or null for any other record: `{ steps: [{ text, done, by?, at? }],
@@ -1262,7 +1271,7 @@ export function questionTodoOf(record) {
 		...(isObject(record.hold) ? { hold: { ...record.hold } } : {}),
 		...(record.sessionUntil !== undefined ? { sessionUntil: record.sessionUntil } : {}),
 		...(a ? { reported: { ...a.report, ...(typeof a.text === "string" && a.text !== "" ? { note: a.text } : {}), by: a.by, at: a.at } } : {}),
-		...(record.state === "open" && record.returned?.report ? { returned: { ...record.returned.report, ...(typeof record.returned.text === "string" && record.returned.text !== "" ? { note: record.returned.text } : {}), by: record.returned.by, at: record.returned.at, ...(instant(record.returned.reportedAt) ? { reportedAt: record.returned.reportedAt } : {}), reason: record.returned.reason } } : {}),
+		...(record.state === "open" && record.returned?.report ? { returned: { ...record.returned.report, ...(typeof record.returned.text === "string" && record.returned.text !== "" ? { note: record.returned.text } : {}), by: record.returned.by, at: record.returned.at, ...(instant(record.returned.reportedAt) ? { reportedAt: record.returned.reportedAt } : {}), reason: record.returned.reason, ...startOf(record.returned) } } : {}),
 	};
 }
 

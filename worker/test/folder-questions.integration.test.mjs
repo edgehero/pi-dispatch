@@ -7,12 +7,12 @@ import { parseConnection } from "../src/connection.mjs";
 import { lookAtFolder } from "../src/folder-look.mjs";
 import { FOLDER_TASK_AGREE_MS, folderTaskJobFields, makeFolderTaskTaker } from "../src/folder-task-taker.mjs";
 import { makeFolderQuestionPolicy, makeFolderTaskRuntime } from "../src/folder-task-runtime.mjs";
-import { FOLDER_TASK_ASK_MS, againStep, answeredStep, dropStep, folderTaskAsks, folderTaskJobId, folderTaskState, makeFolderTasks } from "../src/folder-tasks.mjs";
+import { FOLDER_TASK_ASK_MS, againStep, answeredStep, changeSetAside, dropStep, folderTaskAsks, folderTaskJobId, folderTaskState, makeFolderTasks } from "../src/folder-tasks.mjs";
 import { prepareLocalWorkspace } from "../src/prepare-local.mjs";
 import { makePrepareWorkspace } from "../src/prepare.mjs";
 import { makeEndLostPause } from "../src/question-pause-ends.mjs";
 import { makeQuestionPauseStore } from "../src/question-pause-store.mjs";
-import { makeQuestionStore, QUESTION_CHECK_INTERVAL_MS } from "../src/question-record.mjs";
+import { makeQuestionStore, QUESTION_CHECK_INTERVAL_MS, questionReturnedOf } from "../src/question-record.mjs";
 import { makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
 import { enqueueFolderTaskJob, makeQueue } from "../src/queue.mjs";
 import { requestForgeOf } from "../src/request-fields.mjs";
@@ -208,6 +208,35 @@ test("a host that stops between any two steps loses nothing: a run nobody made, 
 	assert.equal((await w.answer(lost, { base: { on: "folder", uncommitted: false } })).ok, true);
 	await w.takerOf().tick();
 	assert.equal((await w.tasks.read(lost)).run.n, 2);
+});
+
+test("a change a person left out stays left out through an answer whose run never started, and the answer comes back with where it was to start", { skip }, async (t) => {
+	const w = await world(t);
+	const { item } = await w.asked(SET);
+	const FOLDER = { on: "folder", uncommitted: false };
+	assert.equal((await w.answer(item, { base: FOLDER })).ok, true);
+	for (let i = 0; i < 2; i += 1) await w.takerOf().tick();
+	// The answer's run begins from the folder, changes nothing and asks again.
+	await w.end(item, await w.start(item), { ask: { ...SET, key: "again" } });
+	const asked = await w.tasks.read(item);
+	assert.deepEqual([asked.run.n, asked.change.n, asked.question.left, changeSetAside(asked)], [2, 1, 1, true]);
+	for (const n of [3, 4]) {
+		assert.equal((await w.answer(item, { base: FOLDER })).ok, true);
+		w.projects = [];
+		for (let i = 0; i < 2; i += 1) await w.takerOf().tick();
+		const made = await w.tasks.read(item);
+		assert.deepEqual([made.run.n, made.run.on, made.question.left], [n, "folder", 1], "the machine's own step keeps whose change was left out");
+		w.at += FOLDER_TASK_ASK_MS + 1;
+		for (let i = 0; i < 3; i += 1) await w.takerOf().tick();
+		const back = await w.tasks.read(item);
+		const { record } = await w.store.read(back.question.id);
+		assert.deepEqual([folderTaskState(back), record.state, changeSetAside(back), record.returned.base, questionReturnedOf(record).start], ["question", "open", true, FOLDER, { folder: true, earlier: false, uncommitted: false }]);
+		w.projects = [{ id: "ops", members: [w.site.folder] }];
+	}
+	// They may pick it after all.
+	assert.equal((await w.answer(item)).ok, true);
+	for (let i = 0; i < 2; i += 1) await w.takerOf().tick();
+	assert.equal(readFileSync(join((await w.start(item)).prepared.workspace, "index.html"), "utf8"), "<h1>Half</h1>\n");
 });
 
 /** A run of `item` that asked and waits in its paused sandbox. */

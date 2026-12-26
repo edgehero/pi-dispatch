@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { answeredStep, changeSetAside, changeStep, dropStep, endedStep, FOLDER_TASKS_KEY, folderTaskAsks, folderTaskCountKey, folderTaskJobId, makeFolderTasks, questionStep, queuedStep } from "@edgehero/pi-dispatch/folder-tasks";
 import { makeFolderQuestionPolicy } from "../../worker/src/folder-task-runtime.mjs";
-import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
+import { makeQuestionStore, publicQuestion, questionReturnedOf, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
 import { makeQuestionRuntime } from "../../worker/src/question-runtime.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { getTodoPhoto, postTodoPhoto } from "../src/console/todo-photo-api.mjs";
@@ -148,6 +148,28 @@ test("an answer whose run never started comes back and is sent again, from the s
   }
 });
 
+test("an answer and a report are sent again as they were: from the folder, and with the uncommitted work", { skip }, async (t) => {
+  for (const [ask, name, body] of [[SET, "question-answer", { choice: "left" }], [TODO, "todo-report", { outcome: "done", reference: "4711" }]]) {
+    const w = await world(t);
+    const { item, id, generation } = await w.asked(ask);
+    const first = await w.preview(name, { questionId: id, generation, ...body, fromFolder: true, uncommitted: true });
+    assert.equal((await w.confirm(name, first)).ok, true, first.refusal);
+    const { base } = (await w.store.read(id)).record.answer;
+    assert.deepEqual(base, { on: "folder", uncommitted: true, work: DIGEST });
+    assert.ok(await w.tasks.step(item, (task, at) => answeredStep(task, 1, { question: { id, generation }, base, by: "kim", at })));
+    assert.ok(await w.tasks.step(item, (task, at) => endedStep(task, 2, { at, why: "allowance" })));
+    assert.equal((await w.runtime.giveBack({ questionContinuation: { id, generation } }, folderTaskJobId(item, 2), "allowance")).ok, true);
+    const { record } = await w.store.read(id);
+    const start = { folder: true, earlier: false, uncommitted: true };
+    assert.deepEqual(name === "question-answer" ? questionReturnedOf(record).start : questionTodoOf(record).returned.start, start);
+    // What its button sends: of a question that it is the same one, of a report every field of it.
+    const again = await w.preview(name, { questionId: id, generation: record.generation, ...(name === "question-answer" ? { again: true } : { ...body, fromFolder: true, uncommitted: true }) });
+    assert.equal(again.refusal, undefined, again.refusal);
+    assert.deepEqual(again.payload.plan.base, base);
+    assert.doesNotMatch(JSON.stringify(publicQuestion(record)), /start|uncommitted/);
+  }
+});
+
 test("a task whose sandbox waits is dropped with its question, and never under a run that took the answer in between", { skip }, async (t) => {
   for (const taken of [false, true]) {
     const w = await world(t);
@@ -217,7 +239,7 @@ test("a change a person left out once is not taken up again: a run that began fr
   // One of these that never starts leaves the choice as it was: the run that asked made the change, whatever stands last on the task.
   const never = endedStep(await w.tasks.read(item), 2, { at: Date.now(), why: "allowance" });
   assert.equal(changeSetAside(never), false);
-  assert.doesNotMatch(await card(never), /changed nothing|Run 1/);
+  assert.doesNotMatch(await card(never), /nothing it changed|Run 1/);
   await w.tasks.step(item, (task) => changeStep(task, 2, { change: null }));
   await w.tasks.step(item, (task, at) => endedStep(task, 2, { at, outcome: "completed", ran: true }));
   const asked = await w.runtime.afterRun({ job: { kind: "local", folder: "/srv/site", flow: "tidy", folderTask: { item, n: 2 }, awaitInput: true }, runId: folderTaskJobId(item, 2), startedAt: Date.now() - 1000, handoff: { ask: { ...SET, key: "again" }, withdraw: [] }, parked: true, verified: true });
@@ -226,6 +248,11 @@ test("a change a person left out once is not taken up again: a run that began fr
   await w.tasks.step(item, (task) => questionStep(task, 2, asked.question));
   const task = await w.tasks.read(item);
   assert.equal(task.change.n, 1, "the change is the task's still, to look at and to apply");
+  // The same where its worker could not tell the task of the question yet, which the Confirm does.
+  await w.tasks.step(item, ({ question: _untold, ...rest }) => rest);
+  const untold = await w.preview("question-answer", { questionId: asked.question.id, generation: asked.question.generation, choice: "left" });
+  assert.deepEqual(untold.payload.plan.base, { on: "folder", uncommitted: false });
+  await w.tasks.step(item, (untoldTask) => questionStep(untoldTask, 2, asked.question));
   const out = await w.preview("question-answer", { questionId: asked.question.id, generation: asked.question.generation, choice: "left" });
   assert.equal(out.refusal, undefined, out.refusal);
   assert.match(out.summary.join("\n"), /as it is, without what run 1 changed[^]*What run 1 changed stays kept until this one has something in its place/);
@@ -236,7 +263,7 @@ test("a change a person left out once is not taken up again: a run that began fr
   assert.deepEqual((await w.store.read(asked.question.id)).record.answer.base, { on: "folder", uncommitted: false });
   const view = { page: "task", role: "operator", person: "kim", now: Date.now(), query: {}, data: { folderTask: { task } } };
   assert.equal(nothingSoFar(view), true);
-  assert.match(await card(task), /began from the folder as it is and changed nothing\. The next one begins there too, unless you pick another start[^]*Run 1 changed 1 file\.[^]*To apply it, withdraw the question first/);
+  assert.match(await card(task), /began from the folder as it is, and nothing it changed is kept\. The next one begins there too, unless you pick another start[^]*Run 1 changed 1 file\.[^]*To apply it, withdraw the question first/);
   assert.match(String(startFold(view, false)), /name="fromEarlier"> Start from what run 1 changed/);
   // The answer's own run never starts either: what was left out stays left out, and stays to be picked.
   const { record } = await w.store.read(asked.question.id);
@@ -245,7 +272,11 @@ test("a change a person left out once is not taken up again: a run that began fr
   const back = await w.tasks.read(item);
   assert.deepEqual([back.run.n, changeSetAside(back), nothingSoFar({ data: { folderTask: { task: back } } })], [3, true, true]);
   // While the sandbox of the run that asked waits, the change that is here is still the earlier one's.
-  assert.match(await card({ ...task, run: { ...task.run, state: "queued" } }), /Its sandbox waits with what it did[^]*Run 1 changed 1 file/);
+  const waits = { ...task, run: { ...task.run, state: "queued" } };
+  assert.match(await card(waits), /Its sandbox waits with what it did[^]*Run 1 changed 1 file/);
+  const fold = String(startFold({ data: { folderTask: { task: waits } } }, true));
+  assert.match(fold, /from what this run changed, or the folder where it changed nothing[^]*What run 1 changed was left out, and can be picked again once the sandbox has closed/);
+  assert.doesNotMatch(fold, /<span>from what pi changed so far/);
 });
 
 test("an answer needs the task to wait on this very question and its change to lie still", { skip }, async (t) => {

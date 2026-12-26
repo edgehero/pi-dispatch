@@ -72,7 +72,7 @@ import { identityForModelSelection, keepModelSelection } from "@edgehero/pi-disp
 import { keepModelAttempt, modelAttemptIdOf } from "@edgehero/pi-dispatch/model-attempts";
 import { jobKey, START_NOW_TTL_MS, startNowKey, startNowValue } from "@edgehero/pi-dispatch/wait-state";
 import { afterMs, waitLabel, waitProfileNames } from "@edgehero/pi-dispatch/wait-for";
-import { planFolderAnswer, writeFolderAnswer } from "./folder-question.mjs";
+import { planFolderAnswer, sentAgainFrom, writeFolderAnswer } from "./folder-question.mjs";
 import { FOLDER_CHANGE_READ_MS, FOLDER_LOOK_EXACT_MS } from "@edgehero/pi-dispatch/folder-changes";
 import { readTodoPhoto, TODO_PHOTO_REFUSALS } from "@edgehero/pi-dispatch/todo-photo";
 import { HELD_CHANGE_WHYS, HELD_CHECK_KEEP, heldChangeOf, heldChangeRefusal } from "./held-change.mjs";
@@ -3027,12 +3027,12 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     if (record.state !== "open") return { refusal: `this question is no longer open (${record.state}); nothing was queued` };
     if (!askStands(record, generation)) return { refusal: "this question was asked again since the page was drawn; reload it and answer the question as it stands now" };
     const local = record.kind === "local";
-    const inFolder = async (answer, body, more = {}) => folderPlan(record, { redis, who, folder, now, timeoutMs, random, inputs: { overlay, env, modelEndpoints, builtinModel, notional }, answer, body, more });
+    const inFolder = async (answer, body, more = {}, from = folder) => folderPlan(record, { redis, who, folder: from, now, timeoutMs, random, inputs: { overlay, env, modelEndpoints, builtinModel, notional }, answer, body, more });
     if (again === true) {
       const back = questionReturnedOf(record);
       if (back === null) return { refusal: "no answer to this question came back, so there is none to send again; nothing was sent" };
       const kept = (questionChoicesOf(record) ?? []).find((c) => c.key === back.choice) ?? null;
-      return inFolder({ decision: back.decision, choice: kept, text: back.text }, kept ? `/choose ${kept.key}` : back.decision === "approved" ? "/approve" : back.decision === "declined" ? `/decline ${back.text}`.trim() : back.text, { again: true });
+      return inFolder({ decision: back.decision, choice: kept, text: back.text }, kept ? `/choose ${kept.key}` : back.decision === "approved" ? "/approve" : back.decision === "declined" ? `/decline ${back.text}`.trim() : back.text, { again: true }, sentAgainFrom(folder, back.start));
     }
     const next = local ? { job: null } : nextRunOf(record, triggersPath);
     if (next.refusal) return { refusal: next.refusal };

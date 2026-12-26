@@ -454,8 +454,8 @@ pi asks on a [task on a folder](work.md#a-task-with-no-forge) as it does on an i
 - **Nothing is posted anywhere.** The question stands on the task (`ops-15`), and you answer it on its page, from Needs you, or with `pi-dispatch chat` and the run's id.
 - **While its sandbox waits**, for the hours picked with the task, pi goes on in it with your answer, as it stood.
 - **After that** your answer starts one more run, on a new copy of the folder, with what pi changed so far on top. The preview says what goes along, and names a file that you changed too. You can pick
-  **Start from the folder as it is** instead, and add the folder's uncommitted work. What git ignores, such as installed packages, and files too large to keep are not in the new copy; pi is told so.
-- **Your answer is not lost.** Where no machine has the folder just then, or its run is refused, the question is open again after 5 minutes, says why, and has **Send it again**.
+  **Start from the folder as it is** instead, and add the folder's uncommitted work. A change you left out that way is kept until a later run has something in its place, and you can pick it again with a next answer. What git ignores, such as installed packages, and files too large to keep are not in the new copy; pi is told so.
+- **Your answer is not lost.** Where no machine has the folder just then, or its run is refused, the question is open again after 5 minutes, says why, and has **Send it again**, which starts from the same place as before.
 - **Meanwhile** the task shows what pi did so far. You can look at it and drop it. Apply comes once the question is answered or withdrawn. Dropping the task closes its question.
 - **A person answers it**: no council, no answer rule and no draft.
 

@@ -310,7 +310,7 @@ export function folderSoFar(view) {
   const said = t.run.state !== "ended" ? "Its sandbox waits with what it did. That is shown here once the sandbox closes."
     : lost !== null ? `${lost === "unkept" ? `What it changed could not be kept on ${t.host ?? "its machine"}, so no run goes on from it.` : "Its run did not end well, so whether it changed anything is not known."}${c === null ? "" : " What an earlier run changed is still here."}`
     : c === null ? "It changed nothing yet."
-      : aside ? "The run that asked began from the folder as it is and changed nothing. The next one begins there too, unless you pick another start with your answer." : null;
+      : aside ? "The run that asked began from the folder as it is, and nothing it changed is kept. The next one begins there too, unless you pick another start with your answer." : null;
   const see = c === null ? null : html`<a class="btn btn--sm" href="${hrefTo(view, "task", { item: t.item, change: open ? null : "1" })}${open ? "" : "#p-wt-change"}">${ui.icon("eye", { size: "sm" })}${open ? FOLDER_TASK_WORDS.hide : FOLDER_TASK_WORDS.see}</a>`;
   const drop = canAct(view) ? actForm("folder-task-drop", t, FOLDER_TASK_WORDS.drop, { kind: ["sm", "ghost"] }) : null;
   return {
