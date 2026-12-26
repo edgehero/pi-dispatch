@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "b08d6e8f9fafc47383663e50e4698ad45ab54ea090cc33f938e2743a58a4250d";
+export const PULSE_CSS_SHA256 = "29a8867c173d99531f0f6b9db0de9ad4b55d3988bc41f522589bbfe0d2b55ea7";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2451,6 +2451,8 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .wt-wrap--st { container-type: inline-size; }
 .wt-wrap--st .code { white-space: normal; overflow-wrap: anywhere; }
 .wt-wrap--st td:first-child { min-width: 96px; overflow-wrap: anywhere; }  /* a machine may be named at length */
+.wt-wrap--st .wt__go .formrow { gap: 4px; }
+@container (min-width: 500px) { .wt-wrap--st .wt__go .formrow { flex-wrap: nowrap; } }  /* a row's buttons stand on one line (#1365) */
 @container (max-width: 430px) {
   .wt-wrap--st thead { display: none; }
   .wt-wrap--st :is(.wt, tbody) { display: block; }
@@ -2459,6 +2461,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
   .wt-wrap--st td { display: block; grid-column: 1; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
   .wt-wrap--st td[data-l]::before { content: attr(data-l) ": "; color: var(--ink-muted); font-size: 12px; }
   .wt-wrap--st td.wt__go { grid-column: 2; grid-row: 1 / span 4; }
+  .wt-wrap--st td.wt__go:has(form ~ form) { grid-column: 1 / -1; grid-row: auto; padding-top: 6px; }  /* more than one button leaves the words no room beside it (#1365) */
 }
 /* The other tables of these pages stack in a narrow card as they do on a phone, so no button stands past the edge of one. */
 .st .tbl-wrap:has(> .tbl--stack) { container: st-table / inline-size; }
