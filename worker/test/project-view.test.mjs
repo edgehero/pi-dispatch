@@ -25,7 +25,7 @@ test("the issue's own example is taken, and rebuilt with nothing that was not re
 test("every layout a source has is taken with its defaults, and every one it has not is refused", () => {
 	for (const [source, src] of Object.entries(PROJECT_VIEW_SOURCES)) {
 		for (const layout of PROJECT_VIEW_LAYOUTS) {
-			const spec = { id: "a", layout, source, ...(source === "resident" ? { filter: { resident: "watcher" } } : {}), ...(layout === "matrix" && source !== "resident" ? { rows: src.groupBy[0], cols: src.groupBy[1] } : {}) };
+			const spec = { id: "a", layout, source, ...(source === "resident" ? { filter: { resident: "watcher" } } : {}), ...(layout === "custom" ? { page: { resident: "watcher", name: "deps.html" } } : {}), ...(layout === "matrix" && source !== "resident" ? { rows: src.groupBy[0], cols: src.groupBy[1] } : {}) };
 			if (src.layouts.includes(layout)) assert.deepEqual(taken(taken(spec)), taken(spec), `${source} as ${layout}`);
 			else assert.equal(refused(spec).field, "layout", `${source} as ${layout}`);
 		}
@@ -129,4 +129,24 @@ test("a view without its author's words keeps everything else", () => {
 	assert.deepEqual(projectViewTexts(bare), []);
 	assert.deepEqual(bare.columns, ["item", "lane"]);
 	assert.doesNotMatch(JSON.stringify(bare), /Secret|Codename/);
+});
+
+// Issue #1329: the page a custom view draws, in one of three closed forms.
+test("a custom view names one page, by a form its author may use, and nothing of how it draws", () => {
+	const custom = { id: "deps", layout: "custom", source: "work" };
+	const sha256 = "a".repeat(64);
+	for (const page of [{ resident: "upgrader", name: "deps.html" }, { run: "job-7", name: "deps.html" }, { run: "job-7", name: "deps.html", host: "build-1" }, { run: "job-7", name: "deps.html", host: "build-1", sha256 }]) {
+		const view = taken({ ...custom, page });
+		assert.deepEqual([view.page, view.sort, view.limit, view.groupBy], [page, "since", 50, undefined]);
+		assert.deepEqual(taken(view), view);
+	}
+	assert.deepEqual(taken({ ...custom, page: { file: "deps.html" } }, { repository: true }).page, { file: "deps.html" });
+	for (const [page, field] of [
+		[undefined, "page"], ["deps.html", "page"], [{}, "page"], [{ name: "deps.html" }, "page"], [{ url: "https://x.example" }, "page"], [{ resident: "upgrader", name: "deps.html", height: 900 }, "page"], [{ resident: "upgrader", run: "job-7", name: "deps.html" }, "page"],
+		[{ file: "deps.html" }, "page"], [{ resident: "Up", name: "deps.html" }, "page.resident"], [{ resident: "upgrader", name: "../deps.html" }, "page.name"], [{ run: "job 7", name: "deps.html" }, "page.run"], [{ run: "job-7", name: "deps.html", host: "a b" }, "page.host"], [{ run: "job-7", name: "deps.html", sha256: "x" }, "page.sha256"],
+	]) assert.equal(refused({ ...custom, page }).field, field, JSON.stringify(page));
+	// A merged file counts as adopted, so it may name no run's page, and no file but the one beside it.
+	for (const page of [{ run: "job-7", name: "deps.html" }, { file: "other.html" }, { file: "../deps.html" }]) assert.equal(refused({ ...custom, page }, { repository: true }).field, "page");
+	assert.equal(refused({ ...table, page: { resident: "upgrader", name: "deps.html" } }).field, "page", "no other layout has one");
+	assert.equal(refused({ ...custom, page: { resident: "upgrader", name: "deps.html" }, columns: ["item"] }).field, "columns");
 });

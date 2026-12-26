@@ -283,6 +283,9 @@ behaves as before; the rest is state that a lost or older volume takes with it.
 | `project-views:*` | A [project's views](project-views.md) (issue #1328): the adopted ones with who made each, which one the project opens with, and the repository its view files are read from. **Back it up**: an adopted view is kept nowhere else |
 | `project-views:*:proposals` | The views agents, jobs and always-on automations proposed, at most 20 a project, each for 30 days. Lost, whoever proposed one proposes it again; an always-on automation does so only once its view changes |
 | `project-views:*:files` | The view files of the chosen repository as they were last read, with their commit. Derived: the worker reads them again within minutes |
+| `project-views:*:pages` | The pages people adopted for [custom views](project-views.md#a-page-of-your-own) (issue #1329), each by its hash. **Back it up** with `project-views:*`: a view whose page is lost draws nothing, and its run's file may be gone |
+| `project-views:*:file-pages` | The same of the chosen repository's own pages. Derived: read again with its files |
+| `project-views:*:opens` | How often each custom view was opened. Lost, the counts start again |
 | `project-views-lock:*`, `project-views-reading:*` | One change to a project's views at a time (10 seconds), and which machine reads its repository's files (5 minutes). Ephemeral |
 | `project-views-projects` | Which projects have views, and since when no projects file names one: its views go a week later. Lost, the views of a project that is already gone stay until someone removes them |
 | `resident:views:*` | What each always-on automation last proposed of its project's views, so that the same file read again asks nothing. Lost, it proposes them once more |

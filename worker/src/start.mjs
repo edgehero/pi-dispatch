@@ -5517,7 +5517,7 @@ export async function startWorker(
 			checkRoadmapFlag,
 			collectRoadmap,
 			// Issue #1328: the view a completed job proposed of its project.
-			collectView: makeCollectView({ store: projectViews, log }),
+			collectView: makeCollectView({ store: projectViews, host: config.workerName, log }),
 			roadmapEditOf,
 			applyRoadmapEdit,
 			checkDriveStart,

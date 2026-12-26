@@ -3,7 +3,7 @@
  * tools, a job's outbox, a resident's file and a repository's `.pi/views/<id>.json` are all judged here, so what one of them
  * takes every other takes, and nobody can propose what a person could not have made.
  *
- * A SPEC NAMES, IT NEVER SAYS HOW. It picks one of five layouts, one of the sources below and fields that source declares.
+ * A SPEC NAMES, IT NEVER SAYS HOW. It picks one of six layouts, one of the sources below and fields that source declares.
  * There is no query string, no expression, no template and no markup in it: what a view shows is drawn by the console from the
  * reader and the per-role copy the source's own page has, so a spec cannot reach a value its reader's own page keeps from them.
  * The two places a spec holds free text are its `title` and its columns' `label`s, one line of at most 80 characters with
@@ -13,8 +13,12 @@
  * part says something else than its author wrote. What is refused is repeated only as letters, digits and dashes, cut short,
  * since a name in a spec is as much its author's text as any other.
  *
+ * THE SIXTH LAYOUT, `custom` (issue #1329), names a page somebody wrote. The spec still says nothing of how it draws: the console shows the page
+ * sealed, and hands it the source's rows as an agent may read them (`project-view-snapshot.mjs`).
+ *
  * It reads nothing and keeps nothing: the store is project-view-store.mjs.
  */
+import { ARTIFACT_NAME_RE } from "./artifacts-record.mjs";
 import { AUTOMATION_NAME_MAX, automationNameProblem } from "./automation-name.mjs";
 import { HOST_VENUE_NAME_RE } from "./backends.mjs";
 import { residentNameProblem } from "./container-names.mjs";
@@ -40,7 +44,11 @@ export const PROJECT_VIEW_LIMIT_DEFAULT = 50;
 export const PROJECT_VIEW_LIMIT_MAX = 200;
 /** How many values one filter field takes: any one of them matches. */
 export const PROJECT_VIEW_FILTER_VALUES = 20;
-export const PROJECT_VIEW_LAYOUTS = Object.freeze(["board", "table", "timeline", "matrix", "counts"]);
+export const PROJECT_VIEW_LAYOUTS = Object.freeze(["board", "table", "timeline", "matrix", "counts", "custom"]);
+/** The layout a page somebody wrote draws (issue #1329): the console gives it numbers and draws nothing of it itself. */
+export const PROJECT_VIEW_CUSTOM = "custom";
+/** The largest page kept as a view's own copy: a run's adopted file or a repository's, never an always-on automation's living one. */
+export const PROJECT_VIEW_PAGE_MAX_BYTES = 256 * 1024;
 
 export const PROJECT_VIEW_ID_RE = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 /** Ids that are no view's: the built-in one, words an address or a page may use, and names every object answers to. */
@@ -54,6 +62,8 @@ export const isProjectViewId = (id) => typeof id === "string" && PROJECT_VIEW_ID
 
 // `closed`: every value is one of this module's own words, which `words` lists for a form. Any other rule takes a name, which is whatever its author wrote.
 const oneOf = (words) => ({ ok: (v) => words.includes(v), says: `one of ${words.join(", ")}`, closed: true, words });
+const PAGE_RUN_RE = /^[A-Za-z0-9._:-]{1,200}$/;
+export const PAGE_SHA_RE = /^[0-9a-f]{64}$/;
 const YES_NO = { ok: (v) => typeof v === "boolean", says: "true or false", one: true, closed: true };
 const repositoryOk = (v) => {
 	const at = v.indexOf(":");
@@ -85,7 +95,7 @@ const source = (row) => Object.freeze({ ...row, layouts: Object.freeze(row.layou
 export const PROJECT_VIEW_SOURCES = Object.freeze({
 	work: source({
 		label: "Tasks",
-		layouts: ["board", "table", "timeline", "matrix", "counts"],
+		layouts: ["board", "table", "timeline", "matrix", "counts", "custom"],
 		filter: { lane: oneOf(WORK_LANES), repository: REPOSITORY, trigger: TRIGGER, flow: FLOW, review: oneOf(PROJECT_VIEW_REVIEWS), checks: oneOf(PROJECT_VIEW_CHECKS), followUp: { ok: (v) => RECORD_REASON_RE.test(v), says: "a follow-up's word" }, ask: oneOf(PROJECT_VIEW_ASKS) },
 		columns: { item: "Task", title: "Title", lane: "Where it stands", repository: "Repository", checks: "Checks", review: "Review", followUp: "Follow-up", ask: "Waits for", flow: "Skill", trigger: "Automation", pull: "Pull request", runs: "Runs", spent: "Spent", since: "Since" },
 		sort: ["since", "spent", "runs", "item", "lane", "repository"],
@@ -94,7 +104,7 @@ export const PROJECT_VIEW_SOURCES = Object.freeze({
 	}),
 	runs: source({
 		label: "Runs",
-		layouts: ["board", "table", "timeline", "matrix", "counts"],
+		layouts: ["board", "table", "timeline", "matrix", "counts", "custom"],
 		// The Runs page's own filter without its search (free text) and its project (the view's own): `run-filter.mjs`, held to it by a test.
 		filter: { repo: { ok: (v) => !v.includes(":") && repositoryOk(v), says: "a repository's path" }, kind: oneOf(RUN_KINDS), flow: FLOW, trigger: { ok: (v) => /^[A-Za-z0-9._:-]{1,160}$/.test(v), says: "an automation as the Runs filter names it" }, host: { ok: (v) => WORKER_NAME_RE.test(v), says: "a machine's name" }, backend: { ok: (v) => HOST_VENUE_NAME_RE.test(v), says: "a venue's name" }, outcome: oneOf(PROJECT_VIEW_OUTCOMES), reason: { ok: (v) => RECORD_REASON_RE.test(v), says: "a reason's word" }, model: MODEL, problems: YES_NO },
 		columns: { run: "Run", item: "Task", outcome: "Outcome", repository: "Repository", flow: "Skill", trigger: "Automation", host: "Machine", backend: "Runs in", model: "Model", spent: "Spent", started: "Started", ended: "Ended" },
@@ -104,7 +114,7 @@ export const PROJECT_VIEW_SOURCES = Object.freeze({
 	}),
 	roadmap: source({
 		label: "Roadmap",
-		layouts: ["board", "table", "timeline", "matrix", "counts"],
+		layouts: ["board", "table", "timeline", "matrix", "counts", "custom"],
 		filter: { lane: oneOf(PROJECT_VIEW_ROADMAP_LANES), pinned: YES_NO, blocked: YES_NO, repository: REPOSITORY },
 		columns: { item: "Item", title: "Title", lane: "Lane", repository: "Repository", state: "State", pinned: "Pinned", blocked: "Blocked", dependsOn: "Depends on", start: "Forecast start", end: "Forecast end" },
 		sort: ["lane", "start", "end", "item", "repository"],
@@ -113,7 +123,7 @@ export const PROJECT_VIEW_SOURCES = Object.freeze({
 	}),
 	spend: source({
 		label: "Spend",
-		layouts: ["table", "matrix", "counts"],
+		layouts: ["table", "matrix", "counts", "custom"],
 		filter: { repository: REPOSITORY, trigger: TRIGGER, flow: FLOW, model: MODEL },
 		columns: { group: "Group", runs: "Runs", spent: "Spent" },
 		sort: ["spent", "runs", "group"],
@@ -123,7 +133,7 @@ export const PROJECT_VIEW_SOURCES = Object.freeze({
 	// What became of each run's work (issue #1308): a row is a run that was followed, and its pull request is judged by every run on it.
 	outcomes: source({
 		label: "Outcomes",
-		layouts: ["board", "table", "matrix", "counts"],
+		layouts: ["board", "table", "matrix", "counts", "custom"],
 		filter: { delivery: oneOf(OUTCOME_DELIVERIES), after: oneOf(OUTCOME_AFTERS), firstPass: YES_NO, change: oneOf(OUTCOME_CHANGES), repository: REPOSITORY, trigger: TRIGGER, flow: FLOW, model: MODEL },
 		columns: { run: "Run", item: "Task", change: "Change", pull: "Pull request", delivery: "What became of it", firstPass: "First pass", after: "After the merge", repository: "Repository", flow: "Skill", trigger: "Automation", model: "Model", ended: "Ended", merged: "Merged" },
 		sort: ["ended", "merged", "delivery", "flow", "repository"],
@@ -146,9 +156,9 @@ export const PROJECT_VIEW_SOURCE_IDS = Object.freeze(Object.keys(PROJECT_VIEW_SO
 
 /** The fields of a spec each layout uses beside the ones every view has. */
 const COMMON = ["id", "title", "layout", "source", "filter"];
-export const PROJECT_VIEW_LAYOUT_FIELDS = Object.freeze({ board: ["groupBy", "sort", "limit"], table: ["groupBy", "columns", "sort", "limit"], timeline: ["groupBy", "limit"], matrix: ["rows", "cols", "limit"], counts: ["groupBy", "limit"] });
+export const PROJECT_VIEW_LAYOUT_FIELDS = Object.freeze({ board: ["groupBy", "sort", "limit"], table: ["groupBy", "columns", "sort", "limit"], timeline: ["groupBy", "limit"], matrix: ["rows", "cols", "limit"], counts: ["groupBy", "limit"], custom: ["page", "sort", "limit"] });
 /** Every field a spec may have at all, so one in the wrong place is told from one that is none. */
-export const PROJECT_VIEW_FIELDS = Object.freeze([...COMMON, "groupBy", "columns", "sort", "rows", "cols", "limit"]);
+export const PROJECT_VIEW_FIELDS = Object.freeze([...COMMON, "groupBy", "columns", "sort", "rows", "cols", "limit", "page"]);
 
 /** A plain object as `JSON.parse` makes one: no class, no accessor, nothing inherited. */
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v));
@@ -214,12 +224,42 @@ function columnsOf(raw, src) {
 	});
 }
 
+const PAGE_SAYS = 'must be {"resident", "name"} for an always-on automation\'s page, {"run", "name"} for a file a run kept, or {"file"} in a repository';
+/**
+ * The page a custom view draws (issue #1329), one of three closed forms: `{ resident, name }`, a page an always-on automation keeps and may
+ * change; `{ run, name, host?, sha256? }`, a file one run kept, whose `sha256` is the copy made when a person adopted it; `{ file }`, the
+ * repository's own `.pi/views/<id>.html`, which only a spec of that folder may name and which is the only one it may name beside a resident's.
+ */
+function pageOf(raw, { id, repository }) {
+	if (!plain(raw)) refuse("page", PAGE_SAYS);
+	const keys = Object.keys(raw).sort().join(",");
+	if (keys === "file") {
+		if (!repository) refuse("page", "names a file, which only a view in a repository's .pi/views folder can");
+		if (raw.file !== `${id}.html`) refuse("page", "must name the file beside it: the view's own id with .html after it");
+		return { file: raw.file };
+	}
+	const nameOk = typeof raw.name === "string" && ARTIFACT_NAME_RE.test(raw.name);
+	if (keys === "name,resident") {
+		if (typeof raw.resident !== "string" || !RESIDENT.ok(raw.resident)) refuse("page.resident", `must be ${RESIDENT.says}`);
+		if (!nameOk) refuse("page.name", "must be a kept file's name");
+		return { resident: raw.resident, name: raw.name };
+	}
+	if (!["name,run", "host,name,run", "host,name,run,sha256", "name,run,sha256"].includes(keys)) refuse("page", PAGE_SAYS);
+	if (repository) refuse("page", "names a run's file, which only a person adopts: a repository keeps its own page beside the view");
+	if (typeof raw.run !== "string" || !PAGE_RUN_RE.test(raw.run)) refuse("page.run", "must be a run's id");
+	if (!nameOk) refuse("page.name", "must be a kept file's name");
+	if (raw.host !== undefined && (typeof raw.host !== "string" || !WORKER_NAME_RE.test(raw.host))) refuse("page.host", "must be a machine's name");
+	if (raw.sha256 !== undefined && (typeof raw.sha256 !== "string" || !PAGE_SHA_RE.test(raw.sha256))) refuse("page.sha256", "must be the sha256 of the file");
+	return { run: raw.run, name: raw.name, ...(raw.host !== undefined && { host: raw.host }), ...(raw.sha256 !== undefined && { sha256: raw.sha256 }) };
+}
+
 /**
  * Judge a spec: `{ ok: true, view }`, the spec rebuilt with nothing in it that was not read, or `{ ok: false, reason:
  * "view-invalid" | "view-oversize", field, rule }`. `input` is the text a file or a tool gave, or an object a caller holds.
- * `id` names the view where the caller does (a repository's file by its name), and a spec that says another is refused. Never throws.
+ * `id` names the view where the caller does (a repository's file by its name), and a spec that says another is refused.
+ * `repository` says the spec is a file of the project's repository, which is what may name a page beside it (`pageOf`). Never throws.
  */
-export function judgeProjectView(input, { id = null } = {}) {
+export function judgeProjectView(input, { id = null, repository = false } = {}) {
 	try {
 		let text;
 		try { text = typeof input === "string" ? input : JSON.stringify(input); } catch { text = undefined; }
@@ -259,6 +299,7 @@ export function judgeProjectView(input, { id = null } = {}) {
 			view.cols = groupOf("cols", raw.cols, src);
 			if (view.rows === view.cols) refuse("cols", "must be another field than rows");
 		}
+		if (uses.includes("page")) view.page = pageOf(raw.page, { id: named, repository });
 		if (uses.includes("sort")) {
 			view.sort = Object.hasOwn(raw, "sort") ? raw.sort : src.defaults.sort;
 			if (typeof view.sort !== "string" || !src.sort.includes(view.sort.replace(/^-/, ""))) refuse("sort", `names ${said(view.sort)}, which ${src.label} cannot be sorted by: it can by ${src.sort.join(", ")}, each with - before it for the other way`);

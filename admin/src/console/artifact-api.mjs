@@ -68,7 +68,10 @@
  */
 import { createHash } from "node:crypto";
 import { ARTIFACTS_CHUNK_BYTES } from "@edgehero/pi-dispatch/artifacts-channel";
+import { htmlDocument } from "@edgehero/pi-dispatch/artifacts-record";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
+
+export { htmlDocument };
 
 /** The types sent inline; anything else is an attachment. */
 export const ARTIFACT_INLINE_TYPES = Object.freeze(["image/png", "image/jpeg", "image/gif", "image/webp", "text/plain"]);
@@ -93,27 +96,6 @@ export const ARTIFACT_HTML_CSP = "sandbox; default-src 'none'; style-src 'unsafe
 export const ARTIFACT_FRAME_CSP = "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 export const ARTIFACT_HTML_FRAME_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 export const ARTIFACT_SCRIPTS_CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
-
-/** The bytes after an optional UTF-8 byte order mark and ASCII whitespace that open an HTML document, any case. */
-const HTML_DOCTYPE = Buffer.from("<!doctype html");
-
-/**
- * Whether `bytes` (a whole file, or the first chunk of one) open an HTML document (issue #1162): an optional byte order
- * mark, ASCII whitespace, then `<!doctype html` in any case, followed by `>` or whitespace, so `<!doctype htmlx>` is not
- * one. The name plays no part, as in every other type judgement here.
- */
-export function htmlDocument(bytes) {
-  if (!Buffer.isBuffer(bytes)) return false;
-  let at = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
-  while (at < bytes.length && (bytes[at] === 0x20 || bytes[at] === 0x09 || bytes[at] === 0x0a || bytes[at] === 0x0c || bytes[at] === 0x0d)) at++;
-  if (bytes.length < at + HTML_DOCTYPE.length + 1) return false;
-  for (let i = 0; i < HTML_DOCTYPE.length; i++) {
-    const b = bytes[at + i];
-    if ((b >= 0x41 && b <= 0x5a ? b + 0x20 : b) !== HTML_DOCTYPE[i]) return false;
-  }
-  const next = bytes[at + HTML_DOCTYPE.length];
-  return next === 0x3e || next === 0x20 || next === 0x09 || next === 0x0a || next === 0x0c || next === 0x0d;
-}
 
 /**
  * What a request for another host's file is answered with before any byte (issue #942), by the reader's or the

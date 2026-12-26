@@ -6,7 +6,7 @@ import { PROJECT_VIEWS_MAX, PROJECT_VIEW_DEFAULT_ID, PROJECT_VIEW_PROPOSALS_MAX,
 import { makeCollectView } from "../src/project-view-collect.mjs";
 import { PROJECT_VIEWS_GONE_MS, makeProjectViewFiles } from "../src/project-view-files.mjs";
 import { projectViewFilesOf, projectViewsInForce } from "../src/project-view-read.mjs";
-import { PROJECT_VIEWS_LOCK_MS, PROJECT_VIEWS_PROJECTS_KEY, PROJECT_VIEW_PROPOSE_WAIT_MS, makeProjectViewAudit, makeProjectViewStore, projectViewDigest, projectViewKeys } from "../src/project-view-store.mjs";
+import { PROJECT_VIEWS_LOCK_MS, PROJECT_VIEWS_PROJECTS_KEY, PROJECT_VIEW_PROPOSE_WAIT_MS, makeProjectViewAudit, makeProjectViewStore, projectViewDigest, projectViewKeys, projectViewPageSha } from "../src/project-view-store.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1328: a project's views against a real Valkey: who may write what, over what, and what a proposal can never do.
@@ -350,4 +350,71 @@ test("what is left of a project goes a week after no projects file names it, and
 	clock.now += PROJECT_VIEWS_GONE_MS;
 	await files.tick();
 	assert.deepEqual([await redis.exists(projectViewKeys(P).views), await redis.hget(PROJECT_VIEWS_PROJECTS_KEY, P)], [0, null]);
+});
+
+// Issue #1329: a view whose page somebody wrote. What a person looked at is what is kept and shown, whatever became of the run.
+const PAGE = "<!doctype html><p>numbers</p>";
+const custom = (id, page, over = {}) => ({ id, layout: "custom", source: "work", page, ...over });
+const RUN = { run: "job-7", name: "deps.html", host: "build-1" };
+const pages = (redis, key = "pages") => redis.hkeys(projectViewKeys(P)[key]);
+
+test("a run's page becomes a view only with the copy a person was shown, and the copy goes with the view", { skip }, async (t) => {
+	const { redis, store, rows } = await bench(t);
+	assert.equal((await store.propose(P, custom("deps", RUN), { by: BOT })).outcome, "applied");
+	const [asked] = (await store.read(P)).proposals.list;
+	const without = await store.adopt(P, asked.key, { by: SAM, digest: asked.digest });
+	assert.deepEqual([without.outcome, without.field], ["invalid", "page"], "no copy, no view");
+	assert.equal((await store.adopt(P, asked.key, { by: BOT, digest: asked.digest, page: PAGE })).outcome, "refused");
+	assert.equal((await store.adopt(P, asked.key, { by: SAM, digest: asked.digest, page: "x".repeat(256 * 1024 + 1) })).outcome, "invalid");
+	assert.deepEqual(await pages(redis), [], "nothing is kept of what was refused");
+	const done = await store.adopt(P, asked.key, { by: SAM, digest: asked.digest, page: PAGE });
+	assert.equal(done.outcome, "applied");
+	const [held] = (await store.read(P)).views;
+	const sha = projectViewPageSha(PAGE);
+	assert.deepEqual([held.spec.page, await store.page(P, sha), held.by.kind, held.adoptedBy], [{ ...RUN, sha256: sha }, PAGE, "agent", SAM]);
+	assert.doesNotMatch(JSON.stringify([rows(), await redis.get(projectViewKeys(P).views)]), /numbers/, "the text is in neither the audit nor the view");
+	// Changed in place without the page again: the copy that is kept is the one it names. One that names a copy nobody has is no view.
+	const wider = { ...held.spec, limit: 9 };
+	assert.equal((await store.set(P, wider, { by: SAM, expect: held.digest })).outcome, "applied");
+	assert.equal((await store.set(P, { ...wider, page: { ...RUN, sha256: "a".repeat(64) } }, { by: SAM, expect: digest(wider) })).outcome, "invalid");
+	assert.equal((await store.set(P, { ...wider, page: { ...RUN, sha256: sha } }, { by: SAM, expect: digest(wider), page: `${PAGE}!` })).outcome, "invalid", "a text that is not the one it names");
+	const next = `${PAGE}2`;
+	assert.equal((await store.set(P, { ...wider, page: { ...RUN, sha256: projectViewPageSha(next) } }, { by: SAM, expect: digest(wider), page: next })).outcome, "applied");
+	assert.deepEqual([await store.page(P, sha), await pages(redis)], [null, [projectViewPageSha(next)]], "the page it no longer names is gone");
+	await store.opened(P, "deps");
+	await store.opened(P, "deps");
+	assert.deepEqual(await store.opens(P, ["deps", "other"]), { deps: 2 });
+	const [last] = (await store.read(P)).views;
+	assert.equal((await store.remove(P, "deps", { by: SAM, expect: last.digest })).outcome, "applied");
+	assert.deepEqual([await pages(redis), await store.opens(P, ["deps"])], [[], {}]);
+	assert.equal(await store.page(P, "constructor"), null);
+	await redis.hset(projectViewKeys(P).pages, sha, "something else");
+	assert.equal(await store.page(P, sha), null, "a page that is not the text it is named by is no page");
+	await store.forget(P);
+	assert.equal(await redis.exists(projectViewKeys(P).pages, projectViewKeys(P).opens, projectViewKeys(P).filePages), 0);
+});
+
+test("a run's proposal names its own file and no other run's", { skip }, async (t) => {
+	const { store } = await bench(t);
+	const dir = tempDir("pviews-out-");
+	const collect = makeCollectView({ store, host: "build-1" });
+	const ask = async (page, id) => { writeFileSync(join(dir, "view.json"), JSON.stringify(custom(id, page))); return collect({ prepared: { outboxDir: dir }, project: P, jobId: "job-7", job: { kind: "github", trigger: { matched: { index: 1 } } } }); };
+	assert.equal((await ask({ name: "deps.html" }, "own")).outcome, "proposed");
+	assert.deepEqual((await store.read(P)).proposals.list[0].spec.page, RUN);
+	const other = await ask({ run: "job-1", name: "deps.html" }, "own");
+	assert.deepEqual([other.outcome, other.reason, other.field], ["refused", "view-invalid", "page"]);
+	assert.equal((await ask({ file: "own.html" }, "own")).field, "page", "a repository's file is a repository's to name");
+	assert.equal((await ask({ resident: "upgrader", name: "deps.html" }, "theirs")).outcome, "proposed");
+});
+
+test("a repository's pages stand with its files, and go when they do", { skip }, async (t) => {
+	const { redis, store } = await bench(t);
+	const [one, two] = [PAGE, `${PAGE}2`].map((text) => [projectViewPageSha(text), text]);
+	await store.setFiles(P, { state: "read", views: [] }, new Map([one, two]));
+	assert.equal(await store.page(P, one[0], { from: "files" }), PAGE);
+	assert.equal(await store.page(P, one[0]), null, "and they are nobody's adopted page");
+	await store.setFiles(P, { state: "read", views: [] });
+	assert.equal((await pages(redis, "filePages")).length, 2, "a read that failed keeps them");
+	await store.setFiles(P, { state: "read", views: [] }, new Map([two]));
+	assert.deepEqual(await pages(redis, "filePages"), [two[0]]);
 });
