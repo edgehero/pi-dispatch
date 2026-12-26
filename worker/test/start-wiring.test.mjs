@@ -10238,6 +10238,10 @@ test("issue #1580: the hold sees this machine's own doctor of now, reopens a run
 				await redis.hset(hostKey(`${host}-b`), { name: `${host}-b`, beatAt: String(Date.now()) });
 				await redis.pexpire(hostKey(`${host}-b`), 60_000);
 				assert.equal(await hold.otherMachines(), true, "another machine that is live takes what this one holds");
+				const { smembers } = redis;
+				redis.smembers = async () => { throw new Error("no answer"); };
+				await assert.rejects(hold.otherMachines(), /could not be read/, "unread is not none");
+				redis.smembers = smembers;
 
 				await redis.set(closed, "1", "PX", 60_000);
 				await redis.set(attempt, "{}", "PX", 60_000);

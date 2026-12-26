@@ -24,8 +24,8 @@ import { workItemOf } from "./work-record.mjs";
 export const FAULT_SWEEP_MS = 60_000;
 /** A try nobody has renewed for this long is over: its worker died. A run renews it every five minutes, so two in a row may fail. */
 export const FAULT_TRY_LEASE_MS = 16 * 60_000;
-/** How soon a job that another machine may take is offered again. */
-export const FAULT_OFFER_MS = 60_000;
+/** How soon a job that another machine may take is offered again: that machine has nothing to do until then, so as soon as after a full host. */
+export const FAULT_OFFER_MS = 10_000;
 /** A closed fault's jobs are looked for this long: one may land in line just after the release looked. */
 export const FAULT_RELEASE_MS = 60 * 60_000;
 /** The most kept of what a machine or a provider said. */
@@ -45,11 +45,11 @@ export function faultTaskOf(job) {
 }
 const automationOf = (d) => d.queuedBy?.digest ?? cronJobId(d) ?? null;
 /**
- * What a job was asked, in one value: by which automation, or with which skill where it has none, and in which words (a folder job's task, a
- * comment, a round of a review, a choice for one task). Two jobs on one task with one value are the same work, so that of a stopped run and a
+ * What a job was asked, in one value: by which automation, with which skill or command, and in which words (a folder job's task, a comment,
+ * a review, a round of follow-up, a choice for one task). Two jobs on one task with one value are the same work, so that of a stopped run and a
  * later one only the later goes. In doubt they differ, and both run: work that nobody does is worse than work done twice.
  */
-export const workOf = (d) => hash16(JSON.stringify([automationOf(d) ?? ["skill", d.flow ?? d.command ?? null], d.task ?? null, d.trigger?.comment?.body ?? null, d.followUp ?? null, d.newTask ?? null]));
+export const workOf = (d) => hash16(JSON.stringify([automationOf(d), d.flow ?? d.command ?? null, d.task ?? null, d.trigger?.comment?.body ?? null, d.trigger?.review?.body ?? null, d.trigger?.review?.state ?? null, d.followUp ?? null, d.newTask ?? null]));
 /** How long each wait of one attempt has lasted (index.mjs). A run that goes again waits anew, or it would end at once of what is over. */
 const WAITED = ["subscriptionUsageHeldMs", "subscriptionUsageLastMs", "podmanRestartHoldSinceMs", "podmanRestartHoldLastMs", "netnsKeeperHoldSinceMs", "netnsKeeperHoldLastMs", "netnsKeeperHoldStartedMs", "netnsKeeperLoopSeen"];
 
@@ -106,11 +106,12 @@ export function makeFaultHold({
 	log = () => {}, now = () => Date.now(),
 }) {
 	const trying = new Map();
-	let elsewhere = false;
+	// Null where nobody can say: then a job waits for this machine's own try, and no other machine's fault is closed.
+	let elsewhere = null;
 	const lease = (id, run) => store.take(id, { run, untilMs: FAULT_TRY_LEASE_MS });
 	const due = (fault) => now() >= fault.nextTryAt && fault.checkedAt >= fault.nextTryAt;
 	/** A run that cannot go again, such as an answer's, is the try only where nothing else waits: stopped once more, a person would have to answer anew. */
-	const givesWay = async (fault, job) => !goesAgain(job.data) && (await waiting(fault.id)).some((other) => goesAgain(other.data));
+	const givesWay = async (fault, job) => !goesAgain(job.data) && (await waiting(fault.id).then((jobs) => jobs.some((other) => goesAgain(other.data)), () => true));
 
 	/**
 	 * At pickup: null where the job goes on, else `{ fault, until }`. `facts` is what is known of the job so far. One it stopped used all that
@@ -132,8 +133,8 @@ export function makeFaultHold({
 				}
 			}
 			if (!look) await waited(job);
-			const offered = faultHost(fault) !== null && elsewhere && job.queueName === queues()[0]?.name;
-			return { fault, until: offered ? now() + FAULT_OFFER_MS : Math.max(now() + FAULT_OFFER_MS, fault.nextTryAt + FAULT_SWEEP_MS) };
+			const offered = faultHost(fault) !== null && elsewhere === true && job.queueName === queues()[0]?.name;
+			return { fault, until: offered ? now() + FAULT_OFFER_MS : Math.max(now() + FAULT_SWEEP_MS, fault.nextTryAt + FAULT_SWEEP_MS) };
 		}
 		return null;
 	}
@@ -202,15 +203,17 @@ export function makeFaultHold({
 	}
 	/**
 	 * A schedule keeps one run in line, the oldest. Its next is made as one is picked up, and a job held here was: a night would else end in a
-	 * paid run for each hour of it. Those taken out never started, and the schedule itself goes on.
+	 * paid run for each hour of it. Those taken out never started, and the schedule itself goes on. A run that a person started from it is no such
+	 * run, and one of the schedule as it was before an edit is not the same.
 	 */
 	async function oncePerSchedule(id) {
 		const seen = new Set();
-		for (const job of await waiting(id)) {
-			const cron = cronJobId(job.data);
-			if (cron === null || job.data.faultAgain !== undefined) continue;
-			if (!seen.has(cron)) {
-				seen.add(cron);
+		const jobs = (await waiting(id)).filter((job) => cronJobId(job.data) !== null && job.data.enqueueNonce === undefined);
+		const stopped = (job) => job.data.faultAgain !== undefined;
+		for (const job of [...jobs.filter(stopped), ...jobs.filter((one) => !stopped(one))]) {
+			const cron = cronJobId(job.data), key = JSON.stringify([cron, job.data.folder ?? job.data.repo, workOf(job.data)]);
+			if (stopped(job) || !seen.has(key)) {
+				seen.add(key);
 				continue;
 			}
 			if (await job.remove().then(() => true, () => false)) {
@@ -236,8 +239,11 @@ export function makeFaultHold({
 			const ended = ["failed", "completed"].includes(state) && job.timestamp === one.born && job.attemptsMade === one.attempts;
 			// Another worker's pass, or one that died here, had it in line before it could say so.
 			const inLine = job !== undefined && job !== null && !ended && job.timestamp === one.born && job.data.faultAgain?.id === fault.id && job.data.faultAgain.at === one.at;
-			// Where that could not be asked the next look asks again: neither answer may be guessed.
-			const started = inLine || !ended ? false : await startedAgain((data) => faultTaskOf({ id: null, data }) === one.task && workOf(data) === one.work, job).catch(() => null);
+			// Where that could not be asked the next look asks again. A queue too long to read, or minutes without an answer, is a doubt: then it goes.
+			const started = inLine || !ended ? false : await startedAgain((data) => faultTaskOf({ id: null, data }) === one.task && workOf(data) === one.work, job).catch((error) => {
+				log("fault_work_unread", { jobId: one.job, fault: fault.id, error: typeof error?.code === "string" ? error.code : "error" });
+				return error?.code === "queue-long" || now() - one.at >= CHECKING_MS ? false : null;
+			});
 			if (started === null) continue;
 			const later = !inLine && ended && (started || ends.some((end) => laterRun(one, end)));
 			if (!inLine && (later || !ended)) {
@@ -246,7 +252,7 @@ export function makeFaultHold({
 				if (later && one.quiet) {
 					const mine = await store.patch(fault.id, (kept) => (kept.runs.some((run) => same(run) && (run.backAt !== null || now() - (run.endingAt ?? 0) < CHECKING_MS)) ? null : { runs: kept.runs.map((run) => (same(run) ? { ...run, endingAt: now() } : run)) }));
 					if (!mine) continue;
-					await stays(job, one);
+					if (!(await stays(job, one).then(() => true, () => false))) continue;
 				}
 				await mark({ backAt: now(), gone: true }, "backAt");
 				continue;
@@ -331,9 +337,8 @@ export function makeFaultHold({
 		const state = await store.read();
 		if (state === null) return;
 		if (openFaults(state).length > 0) elsewhere = await otherMachines().catch((err) => {
-			// Read as none: a job then waits for this machine's own try.
-			log("fault_machines_unread", { error: String(err?.message ?? err).slice(0, 200) });
-			return false;
+			log("fault_machines_unread", { error: typeof err?.code === "string" ? err.code : "error" });
+			return null;
 		});
 		for (const fault of state.faults) {
 			try {
@@ -341,7 +346,7 @@ export function makeFaultHold({
 					if (now() - fault.closedAt < FAULT_RELEASE_MS) await release(fault, state.ends);
 				} else if (!(settings().runs > 0)) {
 					// Switched off on this machine: its own faults are over, and one that others may meet too is theirs, or over once nothing waits.
-					if (faultHost(fault) === host || !elsewhere) await store.letGo(fault.id, null, "off").then(() => { again = true; });
+					if (faultHost(fault) === host || elsewhere === false) await store.letGo(fault.id, null, "off").then(() => { again = true; });
 					else await idle(fault);
 				} else {
 					await backInLine(fault, state.ends);

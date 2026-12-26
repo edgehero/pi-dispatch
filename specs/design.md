@@ -3844,9 +3844,9 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   once: a new attempt for every counter, which its pickup then holds as the others. Its end sets off nothing that cannot be taken back:
   no final outcome, no failure comment, no lifecycle `ended`, no page. The runs that ended before anybody could know (the first two) did all of
   that, and go back in line too. *Not*: a run whose work has a later run or another job in line, which then ends as any run does, with the comment, the receipt and the
-  final outcome that its own end left out. The same work is one task, one automation (one skill where a job has none) and one request: the folder
-  job's task, the comment's words, the round of a review and the choices for one task are the same too (`workOf`). In doubt both run, and where the
-  queue gives no answer nothing is decided until the next pass. *Nor*: a job that is gone or was retried by a person,
+  final outcome that its own end left out. The same work is one task, one automation, one skill or command and one request: the folder
+  job's task, the words of the comment or the review, the round of follow-up and the choices for one task are the same too (`workOf`). In doubt both
+  run. Where the queue gives no answer the next pass asks again, for five minutes; one too long to read is a doubt at once. *Nor*: a job that is gone or was retried by a person,
   a recovery, the run an answer started and an approved one, since each used up a word that cannot be used twice. Those count and end as ever.
 - **It is told that it was cut off.** The new run's prompt starts with it where the stopped one had begun: look at what that left first, its
   branch and its pull request, and go on from there. A follow-up's round is given back, and how long the
@@ -3866,9 +3866,12 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   machine, or anywhere where no other machine takes jobs. All its jobs go on, the oldest first. The same fault within a day is the same one, opened again.
 - **Beside the machine's own rule** (`DES-HOST-FAULT-IS-NOT-THE-TASKS`): a job that waits for its machine counts, and stays under that rule. When
   the machine is proven well, the fault's try is due at once.
-- **A schedule keeps one run in line**, its oldest. The queue makes a schedule's next run as one is picked up, and a hold is a pickup, so a night
+- **A schedule keeps one run in line**, the stopped one or else its oldest. The queue makes a schedule's next run as one is picked up, and a hold is a pickup, so a night
   would leave one paid run for every hour of it (`DES-CRON-VIA-BULLMQ-SCHEDULER`: no backfill). The others never started and are taken out of the queue,
-  with a line in the log. Rejected: the newest, since the oldest may be the run that was stopped, which has a record and a branch to go on from.
+  with a line in the log. A run that a person started from the schedule stays, and so does the schedule's run as it was edited since. Rejected: the
+  newest, since the oldest may be the run that was stopped, which has a record and a branch to go on from.
+- **Another machine** is offered a held job of a machine's own fault every ten seconds (`FAULT_OFFER_MS`), so it does not stand idle beside a line
+  of them. Where the live machines cannot be read nothing is offered, and no machine that has the setting off closes a fault that others may hold.
 - **Every worker does this**, each for the queues it serves, once at the queue's own word of an end and once a minute. Every step is claimed in
   Valkey and may be cut short anywhere: a job put back before that was written is found in line by the next pass.
 - **Without Valkey** nothing is held and no try is taken: every run ends as it does with the setting off.
