@@ -3,7 +3,7 @@
  * wait for it, and the two things a person can press: test main now, and let merges go on. The worker keeps the state and does all the rest.
  *
  * WHO READS WHAT. Whether main works, since when, commits, numbers and closed words are every reader's. What failed, in the words of the
- * repository or of a model, a merge's title and who merged it are an operator's (`words`): a viewer's or an agent's facts hold none of it.
+ * repository or of a model, a merge's title and who opened it are an operator's (`words`): a viewer's or an agent's facts hold none of it.
  *
  * NOT KNOWN IS SAID. A state that Valkey did not answer for is `unread`, never "works", and one that no test answered for is `untested`.
  */

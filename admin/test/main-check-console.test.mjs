@@ -64,7 +64,7 @@ test("a state of another repository is none, and one nobody could read is not kn
 test("the card: works with its commit and time, and each merge with what its test said", () => {
   let s = tested(merged(seen(), 3, [merge(3), merge(2)]), null);
   s = merged(s, 4, [merge(4, { files: ["docs/a.md"] })], ["docs/a.md"]);
-  assert.match(cardText(facts(s)), /Works with 0000000, tested at .*#4 Change 4 Merged .* by sam\. It changed no file the test looks at\. Works #3 Change 3/);
+  assert.match(cardText(facts(s)), /Works with 0000000, tested at .*#4 Change 4 Opened by sam, merged .*\. It changed no file the test looks at\. Works #3 Change 3/);
   s = testBegan(testQueued(merged(s, 5, [merge(5)]), { jobId: "main-works-5", sha: sha(5), at: NOW - 6 * MIN }), "main-works-5");
   assert.match(cardText(facts(s)), /Its test of 0000000 runs\. Testing #5/);
   // Its job says how long it runs; the state keeps only when it was asked for.

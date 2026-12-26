@@ -21,7 +21,7 @@ export const SET_STATES = Object.freeze(["open", "ready", "merging", "partly", "
 /** Why a set can never merge as it is, whatever its parts do: a person merges them, or changes the links. */
 export const SET_WHY = Object.freeze(["too-many", "too-many-repositories", "outside", "cycle", "parent-closed", "part-closed"]);
 /** How one part stands: merged, ready (`person`: only a person can merge it), or why it is not. */
-export const PART_WORDS = Object.freeze(["merged", "ready", "person", "unknown", "not-made", "no-pull-request", "draft", "conflict", "checks", "not-approved", "closed"]);
+export const PART_WORDS = Object.freeze(["merged", "ready", "person", "unknown", "not-made", "no-pull-request", "draft", "conflict", "checks", "not-approved", "gate-waits", "closed"]);
 
 const SET_ID_RE = /^(?:plan:[a-f0-9]{16}|(?:github|gitlab|forgejo|azure):[^#!\s\p{Cc}\p{Cf}]{1,250}#[1-9][0-9]{0,9})$/u;
 export const isSetId = (v) => typeof v === "string" && SET_ID_RE.test(v);
@@ -132,10 +132,11 @@ export function knownSets({ members, plans = [], items = [], linksMax = 20 }) {
 export const SET_GATE_REASONS = Object.freeze(["parts-not-ready", "set-partly-merged"]);
 /**
  * How one part stands by its work record's facts, for a part no gate look of its own keeps ready: merged, or ready for a person to merge
- * (`person`), or the word for why not. Its pull request has to be open and no draft, its checks passed, and somebody approved it, or its
- * grant's gate would merge it, for its set's sake alone or not at all. A gate that still waits says so before an approval does.
+ * (`person`), or the word for why not. Its pull request has to be open and no draft, its checks passed, and its grant's gate would merge
+ * it, or without a grant somebody approved it. `page`: as a person reads it, who may merge what its gate left once somebody approved it, or
+ * left for its set alone, and who is told that a gate still waits. The gate itself waits for such a part until it merged.
  */
-export function partWordOf(facts) {
+export function partWordOf(facts, { page = false } = {}) {
 	const pr = facts?.pr ?? null;
 	if (pr?.state === "merged") return "merged";
 	if (facts?.itemState === "closed" && pr?.state !== "open") return "closed";
@@ -145,37 +146,38 @@ export function partWordOf(facts) {
 	if (facts.mergeable === "conflict") return "conflict";
 	if (facts.checks?.state !== "passed") return "checks";
 	const gate = facts.gate ?? null;
-	if (gate?.outcome === "would-merge" || (gate?.outcome === "left" && SET_GATE_REASONS.includes(gate.reason))) return "person";
-	return facts.review === "approved" && (gate === null || gate.outcome === "left") ? "person" : "not-approved";
+	if (page && gate?.outcome === "waiting") return "gate-waits";
+	if (page && gate?.outcome === "left" && (facts.review === "approved" || SET_GATE_REASONS.includes(gate.reason))) return "person";
+	return (gate === null ? facts.review === "approved" : gate.outcome === "would-merge") ? "person" : "not-approved";
 }
 
 /**
  * What a part's work record says against the gate's word that it is ready, or null: a look at the forge after the gate's own found it merged,
- * closed, a draft or in conflict. `checks` takes what its checks say too, for a page: they may be ones the gate does not ask for.
+ * closed, a draft or in conflict. A `page` takes what its checks say too: they may be ones the gate does not ask for.
  */
-export function laterWordOf(facts, mark, { checks = false } = {}) {
+export function laterWordOf(facts, mark, { page = false } = {}) {
 	if (!(facts?.lookedAt > mark.at)) return null;
 	const word = partWordOf(facts);
-	return ["merged", "closed", "draft", "conflict", ...(checks ? ["checks"] : [])].includes(word) ? word : null;
+	return ["merged", "closed", "draft", "conflict", ...(page ? ["checks"] : [])].includes(word) ? word : null;
 }
 
 /**
  * How a set stands now. `record` its stored state (`setRecordOf`, or null), `factsOf(ref)` a part's work facts or null. Answers `{ parts: [{ ref, word, waits }],
  * ready, byGate, next }` in merge order: `ready` when every part is merged or ready, `byGate` when the merge gate may merge every one that is
- * left, `next` the first part that is not merged. `checks` as `laterWordOf` has it.
+ * left, `next` the first part that is not merged. `page` as `partWordOf` and `laterWordOf` have it.
  */
-export function setStands(set, { record = null, factsOf = () => null, now = Date.now(), checks = false } = {}) {
+export function setStands(set, { record = null, factsOf = () => null, now = Date.now(), page = false } = {}) {
 	let byGate = true;
 	const parts = set.parts.map((p) => {
 		if (p.ref === null) return { ref: null, n: p.n ?? null, word: "not-made" };
 		const done = keyOf(record?.merged, p.ref);
 		if (done !== null) return { ref: p.ref, word: "merged" };
 		const mark = keyOf(record?.marks, p.ref);
-		if (mark !== null && now - mark.at <= SET_READY_MS && laterWordOf(factsOf(p.ref), mark, { checks }) === null) {
+		if (mark !== null && now - mark.at <= SET_READY_MS && laterWordOf(factsOf(p.ref), mark, { page }) === null) {
 			if (!mark.merges) byGate = false;
 			return { ref: p.ref, word: "ready" };
 		}
-		const word = partWordOf(factsOf(p.ref));
+		const word = partWordOf(factsOf(p.ref), { page });
 		if (word !== "merged") byGate = false;
 		return { ref: p.ref, word };
 	});

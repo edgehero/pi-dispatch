@@ -89,6 +89,7 @@ test("its Merging tab, its settings and its Overview say which class merges, and
     for (const said of with_(grant, record)) { assert.match(said, words); if (record === none) assert.doesNotMatch(said, /Merges(?! with)|the worker merges once/); }
   }
   for (const said of with_(all, met, "gitlab")) assert.match(said, /In shadow, on this forge/);
+  assert.match(with_(undefined, met, "gitlab")[0], /low: shadow, on this forge/);
   assert.equal(automationMergeNow(viewOf({ ...ENTRY(), run: { ...ENTRY().run, mergeGrant: undefined } })), null, "History says nothing of a grant it has not");
   assert.deepEqual([grantPart({ modes: { low: "merge", normal: "merge" } }), grantPart({ modes: { normal: "shadow" } }), grantPart(null)], [null, null, null]);
 });
@@ -116,6 +117,8 @@ test("a run's page says its class, and why the second agent asked for a person, 
 });
 
 test("a task's steps: a merge that is a person's by its class says so, and each new reason has its words", () => {
+  const land = (reason) => taskChain({ lane: "you", need: "merge-left", grant: true, gate: { outcome: "left", reason }, pr: { state: "open", number: 5 }, forge: "Forgejo" }).find((s) => s.step === "merge").text;
+  assert.deepEqual([land("set-partly-merged"), land("class-person"), land("floor")], ["yours, on Forgejo", "yours, on Forgejo", "by its merge grant"], "what is left for good is merged by nobody else; a protected file may be approved");
   const you = (reason) => taskChain({ lane: "you", need: "merge-left", gate: { outcome: "left", reason }, pr: { state: "open", number: 5 }, forge: "GitHub" }).find((s) => s.state === "you")?.text;
   assert.deepEqual(["class-person", "review-person", "main-fails", "parts-not-ready", "set-partly-merged"].map(you), ["a file that is a person's", "the review asks for a look", "main still fails", "its other parts", "the rest of its change"]);
 });

@@ -6045,7 +6045,7 @@ and none of them shows a zero, an empty list or good health for something that w
   which round, and which merges wait. An operator has **Test main now** (`main-test`, a paid preview that names what it may cost; with the
   repository's own checks as proof it is **Read its checks again**, and free) and, while merges wait, **Let them go on** (`main-let-go`), whose way
   back is **Hold them again**. "Not tested" and "not known" are never drawn as working. The same card is on that automation's own Overview, and
-  Home has one line for each main that fails. A viewer reads the state, commits, numbers and times, and never what failed or whose merge it was.
+  Home has one line for each main that fails. A viewer reads the state, commits, numbers and times, and never what failed or who opened a merge.
 - **Health**: each target against its bound, the ones that are off first, and what a repair would have started. Repairs are
   recorded and none is started.
 - **What it knows**: how many answers stand, how many have to be looked at again, and the first note pi proposes, which an

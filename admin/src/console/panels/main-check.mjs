@@ -127,7 +127,7 @@ function mergeLi(r, m, view) {
   const running = m.test === "waiting" && mainTests(r, m.number);
   const [tone, word] = running ? ["running", "Testing"] : m.test === "waiting" && mainGaveUp(r) ? ["idle", "Not known"] : TESTS[m.test];
   const said = m.test === "not-needed" ? " It changed no file the test looks at." : m.test === "mended" ? ` ${capital(mainBranchOf(r))} failed with it, and a later test passed.` : "";
-  return li(tone, word, html`#${String(m.number)}${m.title === null ? null : ` ${m.title}`}`, html`Merged ${m.at === null ? "at a time that is not known" : clockHtml(m.at, view.now)}${m.by === null ? null : ` by ${m.by}`}.${said}`);
+  return li(tone, word, html`#${String(m.number)}${m.title === null ? null : ` ${m.title}`}`, html`${m.by === null ? "Merged" : `Opened by ${m.by}, merged`} ${m.at === null ? "at a time that is not known" : clockHtml(m.at, view.now)}.${said}`);
 }
 function mergesHtml(r, view) {
   if (r.merges.length === 0) return null;

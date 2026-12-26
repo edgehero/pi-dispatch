@@ -194,7 +194,7 @@ export const MERGE_SET_WORDS = Object.freeze({
 /** How one part stands, by its word (work-sets.mjs `PART_WORDS`). */
 export const MERGE_PART_WORDS = Object.freeze({
   merged: "merged", ready: "ready", person: "ready for a person to merge", unknown: "not known", "not-made": "not made yet", "no-pull-request": "no pull request yet",
-  draft: "still a draft", conflict: "conflicts with its base", checks: "its checks have not passed", "not-approved": "not approved yet", closed: "closed without merging",
+  draft: "still a draft", conflict: "conflicts with its base", checks: "its checks have not passed", "not-approved": "not approved yet", "gate-waits": "its merge gate waits", closed: "closed without merging",
 });
 /** A set's row: its word, and which parts it means. */
 function setWord(set) {

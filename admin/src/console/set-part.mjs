@@ -41,6 +41,9 @@ export function setSay(set, { operator = false } = {}) {
   if (set.why !== null) return { tone: "attention", icon: "attention", text: SET_WORDS.why[set.why] };
   if (set.all && set.byGate) return { tone: "running", icon: "pr", text: `Every part is ready. They merge in this order: ${order.join(", then ")}` };
   if (set.all) return { tone: "ok", icon: "pr", text: `Every part is ready. ${operator ? "Merge them" : "A person merges them"} in this order: ${order.join(", then ")}` };
+  // Its pull request was closed and its task stays open: no part goes on until it has one again, or the task closes too.
+  const shut = set.parts.filter((p) => p.word === "closed").map(refOf);
+  if (shut.length > 0) return { tone: "attention", icon: "attention", text: `The pull request of ${listed(shut)} was closed without a merge, so nothing of it merges by itself` };
   const first = order[0];
   return { tone: "attention", icon: "pr", text: `${count(set.ready)} of ${count(set.parts.length)} parts ready. ${first} merges first${order.length > 1 ? `, then ${listed(order.slice(1))}` : ""}` };
 }

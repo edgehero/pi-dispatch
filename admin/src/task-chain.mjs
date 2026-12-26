@@ -39,7 +39,9 @@ const timesText = (n) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 // One a person asked for past the rounds is none of them (`last`, or its number past the most).
 const roundText = (r) => (r?.last === true ? "its last round" : !Number.isSafeInteger(r?.n) || !Number.isSafeInteger(r?.of) ? "" : r.n > r.of ? "one more round" : `round ${r.n} of ${r.of}`);
 const whose = (t) => (t.viewer ? "a person's" : "yours");
-const mergeText = (t) => (t.grant ? "by its merge grant" : `${whose(t)}, on ${t.forge}`);
+/** What a gate left for good: no approval or answer brings it back, so a person merges it. */
+const PERSON_MERGES = Object.freeze(["class-person", "review-person", "main-fails", "parts-not-ready", "set-partly-merged"]);
+const mergeText = (t) => (t.grant && !(t.need === "merge-left" && PERSON_MERGES.includes(t.gate?.reason)) ? "by its merge grant" : `${whose(t)}, on ${t.forge}`);
 const checksOf = (c) => {
   const all = [c?.passed, c?.failed, c?.pending];
   return all.every(Number.isSafeInteger) ? all[0] + all[1] + all[2] : 0;

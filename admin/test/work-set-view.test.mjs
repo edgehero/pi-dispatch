@@ -73,6 +73,11 @@ test("one that can never merge as it is says why, on the board and on Needs you"
   assert.equal((await one({ records: [kept] })).why, null);
   // Approved and left by its own gate, for its set or for a person: ready for a person, never "not approved yet".
   for (const gate of [{ outcome: "left", reason: "class-person" }, { outcome: "left", reason: "parts-not-ready" }]) assert.equal((await one({ parts: PARTS({ web: { ...BOTH.web, gate } }) })).parts[1].word, "person", gate.reason);
+  const waits = await one({ parts: PARTS({ web: { ...BOTH.web, gate: { outcome: "waiting", reason: "main-fails" } } }) });
+  assert.deepEqual([partSay(waits.parts[1]), waits.all], ["PR #531 · its merge gate waits", false]);
+  // Its pull request was closed and its task stays open: the rest waits, and nothing "merges first".
+  const shutPr = await one({ parts: PARTS({ web: { pr: { ...closed.pr } } }) });
+  assert.deepEqual([shutPr.why, setSay(shutPr).text], [null, "The pull request of web#527 was closed without a merge, so nothing of it merges by itself"]);
 });
 
 test("more parts than one set lists are never said to be all of them, nor done", async () => {

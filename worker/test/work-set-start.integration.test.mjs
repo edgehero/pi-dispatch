@@ -447,6 +447,31 @@ test("a goal's plan that cannot be read holds its parts, and one that went away 
 	gone.end(`${API}#2`);
 	await gone.run(15);
 	assert.deepEqual(gone.merges, [`${API}#2`, `${WEB}#3`]);
+	// A part that was closed when the plan was there, and is open again once it is gone: the reason goes with it.
+	const back = await world(t, { parent: null, plans: [plan] });
+	back.facts.set(`${WEB}#3`, { itemState: "closed", pr: { number: 9, state: "closed" } });
+	back.end(`${API}#2`);
+	await back.run(3);
+	assert.deepEqual([back.said(`${API}#2`), (await back.stored()).why], [["left", "parts-not-ready"], "part-closed"]);
+	back.plans = [];
+	back.end(`${API}#2`);
+	await back.run(3);
+	assert.deepEqual([back.merges, back.set(`${API}#2`)], [[], { word: "part-closed" }], "still closed, with the plan gone");
+	back.facts.delete(`${WEB}#3`);
+	back.end(`${API}#2`); back.end(`${WEB}#3`);
+	await back.run(30);
+	assert.deepEqual([back.merges, (await back.stored()).why], [[`${API}#2`, `${WEB}#3`], null]);
+});
+
+test("a part its own gate left stays waited for after somebody approved it, and the rest goes on once it is merged", { skip }, async (t) => {
+	const w = await world(t);
+	w.facts.set(`${WEB}#3`, { itemState: "open", pr: { number: 50, state: "open", draft: false }, checks: { state: "passed" }, review: "approved", mergeable: "clean", gate: { outcome: "left", reason: "class-person" } });
+	w.end(`${API}#2`);
+	await w.run(12);
+	assert.deepEqual([w.merges, w.said(`${API}#2`)], [[], ["waiting", "parts-not-ready"]]);
+	w.facts.set(`${WEB}#3`, { itemState: "closed", pr: { number: 50, state: "merged" } });
+	await w.run(20);
+	assert.deepEqual(w.merges, [`${API}#2`]);
 });
 
 test("a project that spells a member in another case holds its parts all the same", { skip }, async (t) => {

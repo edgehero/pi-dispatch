@@ -60,7 +60,7 @@ export function setsOf({ project, members, plans, items, records, factsOf, now }
     const record = records.find((r) => r.id === found.id) ?? null;
     const set = { ...found, why: found.why ?? leftWhy(found, { record, items, factsOf }) };
     // A set that merged holds nothing any more: a part that is asked about again is a new change, and its own record says how it stands.
-    const stands = setStands(set, { record: record?.state === "merged" ? { ...record, marks: {} } : record, factsOf, now, checks: true });
+    const stands = setStands(set, { record: record?.state === "merged" ? { ...record, marks: {} } : record, factsOf, now, page: true });
     const parts = set.parts.map((p, i) => {
       const facts = p.ref === null ? null : factsOf(p.ref);
       return { ref: p.ref, n: p.ref === null ? int(p.n) : null, word: stands.parts[i].word, pr: int(facts?.pr?.number) ?? (p.ref === null ? null : int(keyOf(record?.merged, p.ref)?.pr)), spentMicros: int(facts?.spentMicros) };

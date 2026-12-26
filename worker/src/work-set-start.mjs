@@ -49,17 +49,18 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 		const rows = await plansOf(home.id);
 		const plans = rows.map((r) => r.plan);
 		const plan = planOfRef(plans, ref);
+		// The forge says nothing of a plan's parts here, and their work records say when one ended without a merge.
+		const shutOr = async (set) => {
+			const others = set.why === null ? set.parts.filter((p) => p.ref !== null && !sameRef(p.ref, ref) && keyOf(kept?.merged, p.ref) === null) : [];
+			return (await Promise.all(others.map((p) => factsOf(p.ref)))).some((facts) => facts !== null && leftOut(facts)) ? { ...set, why: "part-closed" } : set;
+		};
 		const planned = setOfPlan(plan, home.members);
-		if (planned !== null) {
-			// The forge says nothing of a plan's parts here, and their work records say when one ended without a merge.
-			const others = planned.why === null ? planned.parts.filter((p) => p.ref !== null && !sameRef(p.ref, ref) && keyOf(kept?.merged, p.ref) === null) : [];
-			return (await Promise.all(others.map((p) => factsOf(p.ref)))).some((facts) => facts !== null && leftOut(facts)) ? { ...planned, why: "part-closed" } : planned;
-		}
+		if (planned !== null) return shutOr(planned);
 		if (plan === null) {
 			// A plan this release cannot read, and that names this task: a goal's parts have no link on the forge that would say so.
 			if (rows.some((r) => r.plan === null && namesRef(r.raw, ref))) return { unknown: true };
 			// The plan went away while its parts wait: they belong together as they did.
-			if (kept?.plan && !plans.some((p) => p?.id === kept.plan)) return { id: kept.id, parent: kept.parent, plan: kept.plan, parts: kept.parts, why: kept.why };
+			if (kept?.plan && !plans.some((p) => p?.id === kept.plan)) return shutOr({ id: kept.id, parent: kept.parent, plan: kept.plan, parts: kept.parts, why: kept.why === "part-closed" ? null : kept.why });
 		}
 		const read = readerFor(home.members);
 		const one = async (item) => {

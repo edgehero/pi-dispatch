@@ -1,7 +1,7 @@
 {
   "card": "WorkAfterMerge",
   "pr": 1581,
-  "words": "17778559926d0ecaa3c90cedf7a521489d5ec5517d975f127acee2f7a297f038",
+  "words": "b6a7778e03defe64357e30d684eea6a73e9fb1f0908a2958dd8ee330bcc43f38",
   "elements": [
     {"el":"p-wam-main","kind":"panel","status":"new","source":"admin/src/console/panels/main-check.mjs#mainCard","golden":["panels/main-works.operator","panels/main-works.viewer"],"shows":["Works"],"reason":"a merge's words are its test's; where no try gave an answer it says Not known, never that main works"},
     {"el":"p-wam-fails","kind":"panel","status":"new","as":"p-wam-main","source":"admin/src/console/panels/main-check.mjs#mainCard","golden":["panels/main-fails.operator"],"shows":["main fails since","pi fixes it","round 1 of 3","#23 and #31","Let them go on","Everything else"],"reason":"the same card in its other state, so it keeps one id"},
