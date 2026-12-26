@@ -137,6 +137,7 @@ import { pointerState } from "./deployment-pointer.mjs";
 import { COUNCIL_LISTED, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { makeCouncilSwitches } from "@edgehero/pi-dispatch/council-decide";
 import { HELD_RUNTIMES, HELD_WORDS, HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey, parseHostNames, parseHostRequests, readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
+import { parsePlainSettings } from "@edgehero/pi-dispatch/plain-settings";
 import { parseHostDescription } from "@edgehero/pi-dispatch/host-labels";
 import { readDoctorResults } from "@edgehero/pi-dispatch/doctor-results";
 import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacity";
@@ -5974,6 +5975,8 @@ function hostRowOf(h) {
     // automation's jobs can name a machine that would refuse one. Names alone, through the worker's own grammar again.
     credProviders: Array.isArray(h?.credProviders) ? parseHostNames(JSON.stringify(h.credProviders), "provider") : null,
     restartNeeded: Array.isArray(h?.restartNeeded) ? parseHostNames(JSON.stringify(h.restartNeeded), "envKey") : parseHostNames(h?.restartNeeded, "envKey"),
+    // Issue #1632: four plain settings it runs with, through the worker's own closed list again; an operator's Settings page alone draws them.
+    plainSettings: parsePlainSettings(h?.plainSettings),
     sandboxes: parseSandboxes(h?.sandboxes),
     sandboxesMore: parseJobsMore(h?.sandboxesMore),
     sandboxRetentionHours: parseJobsMore(h?.sandboxRetentionHours),

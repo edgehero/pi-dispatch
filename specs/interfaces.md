@@ -16491,6 +16491,12 @@ workers as unknown. No run-record or job-data version changes.
 
 - **`w` on an entry of `jobs` (AMENDED 2026-12-23, #1567)**: `1` where the job's container waits for an answer (`INT-QUESTION-WAIT-CONTRACT`), absent otherwise. It holds no slot, and `c` is left
   out; `m` stands until it sleeps. A reader counts it in no slot. One from before passes over it and counts one running job too many.
+- **`plainSettings` (AMENDED 2026-12-26, #1632)**: four settings this worker RUNS with, as its config read them when it
+  started, JSON of exactly `PI_SANDBOX_IDLE_MINUTES` and `PI_LOG_RETENTION_DAYS` (whole numbers from 0) and `PI_EGRESS` and
+  `PI_GLOBAL_ALLOW_EXTENSIONS` (true or false), from the closed list of `plain-settings.mjs`, which a test holds: no path, no
+  address, no name and no secret joins it, and `readLiveHosts` leaves out a key off the list or off its kind. "" and a worker
+  from before the field read as null, not known. A line of its `.env` that changed since is named by `restartNeeded`. Display
+  alone, on an operator's Settings page of the machine: a viewer and an agent are given no more of a machine than before.
 - **`putBack` (AMENDED 2026-12-20, #1359 row 11)**: where this host's triggers file is still a copy a console made
   (`triggers-copy`, `INT-HOST-REQUESTS`) and the file that copy replaced is kept beside it, `<before>:<copy>`, the two whole
   sha256 digests a Put back (`triggers-restore`) takes; "" for none (no copy, a file changed since, a kept file gone or not its
@@ -25435,3 +25441,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1580, which reasons are a fault) | **NEW `INT-FAULT-REASONS`**: the closed table, its causes and what each can be about. **NEW `INT-FAULTS-KEY`**: what the fleet keeps of its faults. **`INT-REASON-CATALOG` UNCHANGED, checked**: no reason is added and none changes its words. |
 | 2026-12-25 (#1542, a job of a deleted automation) | **NEW `INT-JOB-QUEUED-BY`**. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `automation-gone`. **`INT-REASON-CATALOG` AMENDED** by the same. `JOB_DATA_VERSION` UNCHANGED, checked: an older worker takes the job as it did. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason `fault`, and the fields `fault` and `faultCause`. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: the word `held` and its sentence. **`INT-FAULTS-KEY` AMENDED**: the venue, the doctor's look and what a run was told. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: a stopped run's record says how that attempt ended, and its job's state says that it waits. |
+| 2026-12-26 (#1632, what every machine runs with) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the field `plainSettings`, four plain settings from a closed list. |

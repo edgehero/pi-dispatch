@@ -263,6 +263,7 @@
     "./canary-lock": "./src/canary-lock.mjs",
     "./host-lost": "./src/host-lost.mjs",
     "./host-registry": "./src/host-registry.mjs",
+    "./plain-settings": "./src/plain-settings.mjs",
     "./image-preflight": "./src/image-preflight.mjs",
     "./hook-runs": "./src/hook-runs.mjs",
     "./doctor-results": "./src/doctor-results.mjs",

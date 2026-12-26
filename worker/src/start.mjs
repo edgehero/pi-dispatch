@@ -106,6 +106,7 @@ import { capabilityTokens, serializeCaps } from "./capabilities.mjs";
 import { heldLabels, makeHostArch } from "./host-labels.mjs";
 import { cronFingerprint } from "./fingerprint.mjs";
 import { heldProviders, hostNamesField, liveHostNamesOf, makeHostRegistry, putBackField, readLiveHosts } from "./host-registry.mjs";
+import { plainSettingsField } from "./plain-settings.mjs";
 import { endpointStatusFields, ENDPOINT_STATUS_VERSION } from "./endpoint-status.mjs";
 import { liveJobsFields, liveJobsOf } from "./live-jobs.mjs";
 import { makeSandboxTelemetry, parseBudgetFrom, parseCpuReserve } from "./host-telemetry.mjs";
@@ -3835,6 +3836,8 @@ export async function startWorker(
 			const names = restartWatch?.names() ?? null;
 			return names === null ? "" : hostNamesField(names, "envKey");
 		},
+		// Issue #1632: four settings this worker runs with, from a closed list. A value: its config is read once, when it starts.
+		plainSettings: plainSettingsField(config),
 		credProviders: () => (refreshCredProviders(), hostNamesField(credProviders, "provider")),
 		// The host's IANA zone, because a cron PATTERN carries none: `triggers.json` has no `tz` field and
 		// BullMQ hands the pattern to cron-parser with no zone, so it resolves in each worker's LOCAL time.

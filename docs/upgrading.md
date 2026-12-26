@@ -860,6 +860,9 @@ every setting moved to a page of its own, its **Settings** tab beside **Overview
   so for the others and gives the command.
 - **Emptying the description, the labels or what a machine asks of a venue takes the setting away** and no longer writes an
   empty value.
+- **Four settings of every machine are shown** (#1632): when an idle shell closes, how long run records are kept, whether jobs go
+  through the proxy, and whether its extensions load. A machine's worker says them from this release; before it is upgraded the
+  page says "not known".
 
 ### Pages to add, retire and rename a machine, and to upgrade the fleet (#1361)
 

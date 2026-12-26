@@ -1125,11 +1125,14 @@ this time is drawn as it was last seen, and says so.
 
 Every field stands beside its value of now with a Preview of its own. The machine's worker plans the change, Confirm does it, and
 Undo writes the old value back. Change what you want, then restart once, under Services: most settings hold only from the
-worker's next start, and the page names the ones it does not run yet.
+worker's next start, and the page names the ones it does not run yet. Each worker says itself what it runs with. One of an earlier
+release does not say when an idle shell closes, how long it keeps run records, whether its jobs go through the proxy or whether its
+extensions load: the page says "not known" until that machine is upgraded.
 
 - **Identity**: its name, with a link to [rename or retire it](#retire-or-rename-a-machine), one line of
   description that only people read, and its [labels](multi-host.md). Emptying the description or the labels takes them away.
-- **Room**, **Venues** with **Check for real**, **What it keeps**, and **Open its sandboxes from here** (its [terminal
+- **Room**, **Venues** with **Check for real**, **What it keeps** (its folders are known on the console's own machine alone: no
+  machine publishes a path), and **Open its sandboxes from here** (its [terminal
   target](#opening-a-sandbox)).
 - **What it does by itself to its disk**: the two marks, and when each clean-up runs ([sizing](sizing.md)).
 - **Requests to its worker**: the newest, each with who asked and how it ended. "No answer" is one its worker never took.

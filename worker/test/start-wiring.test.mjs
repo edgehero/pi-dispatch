@@ -1718,6 +1718,15 @@ test("the row publishes what a Put back of this host's triggers file would take,
 	assert.equal(fields.putBack(), "", "a file that is no longer the copy offers none");
 });
 
+test("issue #1632: a worker's row says the four plain settings it started with", { skip }, async () => {
+	let fields = null;
+	const makeHostRegistry = (args) => ({ self: () => args.name, publish: async () => {}, livePeers: async () => ({ hosts: [] }), start: async (f) => { fields = f; }, close: async () => {} });
+	await runStart({ env: { PI_SWEEP_INTERVAL_HOURS: "0", PI_SANDBOX_IDLE_MINUTES: "45", PI_LOG_RETENTION_DAYS: "7", PI_GLOBAL_ALLOW_EXTENSIONS: "0" }, makeHostRegistry });
+	const said = JSON.parse(fields.plainSettings);
+	assert.deepEqual([said.PI_SANDBOX_IDLE_MINUTES, said.PI_LOG_RETENTION_DAYS, typeof said.PI_EGRESS, said.PI_GLOBAL_ALLOW_EXTENSIONS], [45, 7, "boolean", false]);
+	assert.equal(Object.keys(said).length, 4);
+});
+
 test("the row says what this host's jobs can be placed by, its venues, labels and processor, and the pickup judges by the same (#1321)", { skip }, async () => {
 	const dir = tempDir("machine-labels-start-");
 	const settings = join(dir, "settings.json"), triggersPath = join(dir, "triggers.json");

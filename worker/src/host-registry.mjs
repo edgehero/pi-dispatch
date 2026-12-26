@@ -41,6 +41,8 @@
  *
  * `restartNeeded` (issue #1293) is a third such list, of `.env` key names (`restart-needed.mjs`), and `hostRequests` an
  * integer, the host-request contract version the worker answers (`host-requests.mjs`), "" where it answers none.
+ * `plainSettings` (issue #1632) is JSON of four settings this worker runs with, whole numbers and on or off, from the closed
+ * list of `plain-settings.mjs`; "" and a worker from before the field read as not known.
  * `sealKey` and `sealKeyId` (issue #1293 PR 5, `INT-HOST-SEAL-KEY`) are the public half of the host's seal key (base64url
  * of its 32 raw bytes) and its id (the first 16 hex of their SHA-256), "" where it has none; read back as a pair, both
  * null unless the id is the key's own.
@@ -68,6 +70,7 @@ import { createHash } from "node:crypto";
 import { parseHostDescription } from "./host-labels.mjs";
 import { parseJobsMore, parseLiveJobs } from "./live-jobs.mjs";
 import { parseMcpSignIns } from "./mcp-sign-in-view.mjs";
+import { parsePlainSettings } from "./plain-settings.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
 /**
@@ -548,6 +551,8 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				// changed since it started (`[]` for none, null where unknown or from a worker before the field).
 				hostRequests: parseHostRequests(row.hostRequests),
 				restartNeeded: parseHostNames(row.restartNeeded, "envKey"),
+				// Issue #1632: the four plain settings it runs with, null where it does not say.
+				plainSettings: parsePlainSettings(row.plainSettings),
 				// Issue #1293 (PR 5): the host's seal key and its id, a pair, both null for none or for an id not the key's own.
 				...parseSealKey(row.sealKey, row.sealKeyId),
 				// Issue #1264: null for a worker from before the field, which the console tells to update first.
