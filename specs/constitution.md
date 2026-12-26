@@ -1954,8 +1954,11 @@ passing, on the record — issue #80.)
   #888)**: since a job runs as long as it keeps working, the worker mints the job a new installation token before
   the old one's hour runs out and hands it in through a read-only mount (`INT-CREDENTIAL-DROP`). Each renewed token
   has every property above, the one repository and the hour included; what renewal changes is how long a JOB holds a
-  valid token, which is now as long as it runs. An injected agent that exfiltrates each token as it arrives therefore
-  holds a valid one until the job ends plus at most an hour, where before it was the job's 30 minutes plus an hour.
+  valid token, which is now as long as it runs. **AMENDED 2026-12-26 (#1311)**: and no longer than that. The worker revokes
+  every installation token an attempt was handed, the first and each renewed one, when the attempt ends and when its sandbox goes
+  to wait for an answer (`DES-FORGE-TOKEN-END`). An injected agent that exfiltrates each token as it arrives therefore holds a
+  valid one until the job ends, where before it was that plus at most an hour. The hour stays the bound for a revocation that
+  failed, which the record says, and for a worker that died with its job.
   The bound on the job itself is its limits (`REQ-JOB-ACTIVITY-LIMITS`): idle, stalled, and an operator's ceiling. **An MCP
   server's access token (AMENDED 2026-12-23, #1264)** is not the git credential and does not have all its properties: it is
   host-held, renewed the same way, handed only to a job whose trigger names that server and sent only there, but how far it
@@ -2389,3 +2392,4 @@ passing, on the record — issue #80.)
 | 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`CONST-TRIGGER-AUTHOR-GATE` CLARIFIED**, one clause: an answer from the console that names its question also needs that question to stand. No rule is loosened. |
 | 2026-12-25 (#1363, pi 1.12.0) | UNCHANGED, checked: `CONST-PI-VERSION-PINNED` (every pi package moves together to the exact 1.12.0 artifact, and both changed files were read again before their content pin moved), `CONST-BUDGET-BEFORE-TOKENS` (a removed catalog model is refused at pickup before anything is reserved), `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-EGRESS-POLICY-IN-THE-ARGV` and `CONST-RETRY-INFRA-ONLY` (no mount, host, authority or refusal class changes). |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **`CONST-RETRY-INFRA-ONLY` AMENDED**: a run that one fault stopped with others may go again when that is over, a refusal about the setup too. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: a held job reserved nothing, and every try and every job that goes on is asked all bounds again. |
+| 2026-12-26 (#1311, a job's forge tokens end with it) | **`CONST-TOKEN-SCOPED-PER-JOB` AMENDED**, narrower and never wider: a GitHub App token lives as long as its attempt and not an hour past it. A PAT, a `gh` login and the tokens of GitLab, Forgejo and Azure DevOps are the operator's, so nothing changes for them. **`CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: no gate moved, a retry mints its own token as it did, and a revocation decides no outcome. |

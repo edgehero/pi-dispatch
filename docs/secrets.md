@@ -506,13 +506,13 @@ A worker detects a producer that dropped `run.secretFiles` as `trigger-skew` whe
 
 ### A sandbox that waits keeps its keys
 
-A run with `run.pauseHours` waits in its sandbox while its question is open ([questions](questions.md#a-sandbox-that-waits)). Its forge
-token, its model credential, the token of each MCP server its host is [signed in to](mcp.md#sign-in-to-a-server) and every secret it was given stay in that container, in memory, for as long as it waits. That is
+A run with `run.pauseHours` waits in its sandbox while its question is open ([questions](questions.md#a-sandbox-that-waits)). Its
+model credential, the token of each MCP server its host is [signed in to](mcp.md#sign-in-to-a-server) and every secret it was given stay in that container, in memory, for as long as it waits. That is
 **up to 24 hours by itself, and up to 48 hours in all** where a person presses Keep a day longer, counted from the first moment the run waited. The container is frozen, so nothing in it can use them. Whoever has root on that machine can read them,
 as from any running job. A key you revoke meanwhile is not taken out of it. A sandbox put to sleep has no container: its files and its conversation stay in the job
 folder on that machine, owner only, and what a command printed may be in that conversation. The folder goes when the run ends. The
-worker keeps the values in its own memory, as for any job it runs, and gives them to the container the run goes on in. The forge token is
-a new one then, and an MCP server's token is the one that machine holds at that moment.
+worker keeps the values in its own memory, as for any job it runs, and gives them to the container the run goes on in. A GitHub App token
+[ends as the wait begins](job-limits.md#a-github-app-token-ends-with-its-job) and is a new one then; a forge token of your own stays in the container like the keys. An MCP server's token is the one that machine holds at that moment.
 
 The sign-in to an MCP server itself is never in a container, waiting or not. Its token may run out during the wait, and nobody renews it for
 a sandbox that does nothing. Before pi goes on, the sandbox gets the current one, renewed if it was due. **Sign out** does not take the token

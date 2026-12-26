@@ -2888,7 +2888,8 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
     `forkReviews` needs the job's own token for the fork check, so its check and read come right AFTER the mint, both
     BEFORE branch protection, the clone, the token-cap read and every reserve. A refusal there leaves the minted token
     to expire, the unprotected-branch refusal's existing path: it is scoped and short-lived
-    (`CONST-TOKEN-SCOPED-PER-JOB`) and nothing in this project revokes one.
+    (`CONST-TOKEN-SCOPED-PER-JOB`). AMENDED 2026-12-26 (#1311): both refusals revoke it, as every end of an attempt does
+    (`DES-FORGE-TOKEN-END`).
   - **A profile this host lacks, on a multi-host worker's SHARED queue, is DEFERRED**, not refused
     (`SecretBundleProfileHold`, handed back for the never-fits gate's `NEVER_FITS_RECHECK_MS` without spending an
     attempt), because another host may declare it and routing does not steer the job there. A single host, and a
@@ -12730,6 +12731,31 @@ What a person answered is kept on the task, handed to its runs as data, and held
 - **Code evidence**: worker/src/trust-paths.mjs (`resetTrustPaths`, `TRUST_ROOT_NAMES`, `isTrustRootName`);
   worker/src/processor.mjs; worker/test/trust-paths.test.mjs.
 
+## DES-FORGE-TOKEN-END
+
+A job's forge tokens end with it (issue #1311, 2026-12-26, `CONST-TOKEN-SCOPED-PER-JOB`).
+
+- **Decision**: the worker revokes every GitHub App installation token that one attempt of a job was handed, the first and each renewal, when
+  the attempt ends and when its sandbox goes to wait for an answer (`worker/src/forge-token-end.mjs`). The record says how that went, in
+  `forgeTokenEnd` (`INT-RUN-HISTORY-FILE-CONTRACT`).
+- **Why.** A token copied out of a job worked for up to an hour after it, on a repository nobody was watching any more. A resident's has been revoked at
+  every stop since #1136; a job's never was.
+- **Where.** Around the whole attempt, in `runJobInner`, and not in the container's teardown: a refusal after the mint, a clone that failed and a run that
+  completed all leave by it, after the teardown, which is the last thing that could use the token, and before the record is written. Comments,
+  labels, checks and merges are written with tokens of their own, so nothing the worker still has to say needs the job's.
+- **A wait is an end.** Nothing in a frozen container uses a token, for up to 48 hours. So the pause revokes, as the question is published, and the thaw and
+  the start after a sleep mint a new one before anything runs, which both did already. It is done only where the token can be renewed; a job whose token cannot
+  be does not wait at all.
+- **A renewal can arrive too late**: asked for before the end or the pause, answered after it. It is revoked as it arrives and never handed on.
+- **It holds nothing up.** All of an attempt's tokens at once, for at most 2 seconds, never a throw, and no outcome depends on it. One that could not be
+  revoked at a pause is tried again at the end. After that it dies on its own hour, as every token did before.
+- **What it does not reach.** A PAT, a `gh` login and the tokens of GitLab, Forgejo and Azure DevOps are the operator's own and serve every job:
+  `not-revocable`. A worker that dies with its job revokes nothing: the token was in its memory alone, and is not written down for this.
+- REJECTED: **writing the tokens down so that the next start can revoke them.** That puts on the disk what the design keeps off it, for a case the hour already
+  bounds.
+- REJECTED: **revoking a token as its renewal replaces it.** A process the job started earlier still holds the old one, and would fail in the middle of its work.
+- **Traces to**: `CONST-TOKEN-SCOPED-PER-JOB`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-CREDENTIAL-DROP`, `DES-QUESTION-PAUSE`.
+
 ## DES-QUESTION-PAUSE
 
 A run that asked a person waits in its own frozen container, and goes on there with the answer (issue #1567, 2026-12-23, `REQ-QUESTION-PAUSE`,
@@ -12790,7 +12816,7 @@ A run that asked a person waits in its own frozen container, and goes on there w
   promise (`detachableJobs`, `worker/src/bullmq-internals.mjs`, pinned by a test on the exact BullMQ version), keeps its lock renewed, and is counted by the host budget
   from its wake. So the feature is off on a host without that budget: nothing would bound what wakes. The queue's own wait for what it runs knows nothing of such a job, so a restart that waits for the running jobs waits for it
   by the worker's own count (`rest`), and neither that restart nor `pi-dispatch service restart --drain` waits for one that is paused.
-- **Why 48 hours, from the first wait.** The owner's decision of 2026-12-24. The container keeps the job's forge token and keys, and nobody who set `pauseHours` agreed to hold those for a week. A bound on each wait, or on the time spent
+- **Why 48 hours, from the first wait.** The owner's decision of 2026-12-24. The container keeps the job's keys (its forge token too, until 2026-12-26, #1311: `DES-FORGE-TOKEN-END`), and nobody who set `pauseHours` agreed to hold those for a week. A bound on each wait, or on the time spent
   waiting alone, would move with every question back. So it is one instant, `PAUSE_TOTAL_MAX_MS` after the run first waited, which the worker keeps, and the page is told it (`most`) for its button and its words.
 - **Why something shared is closed and not slept.** A deploy that stopped half way would go on into a stack another job has used since. Fifteen minutes is the
   owner's number: long enough to answer a question one is looking at, short enough for a queue. It is one number for a run, over all its waits: five questions back would else hold a stack for an hour and more.
@@ -29507,3 +29533,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`DES-STEER-TARGET-POINTER-IS-LIVENESS-NOT-INDEX` AMENDED**: what a run says of itself from its freeze to its thaw, and why the receiver asks that first. **`DES-QUESTION-PAUSE` UNCHANGED, checked**: who takes an answer, and when, is as it was. |
 | 2026-12-25 (#1542, a job of a deleted automation) | **`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` AMENDED**: a job whose automation was deleted while it waited is refused before it spends. **`DES-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked**: the trigger edit preview asks the same list, one gate longer. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `DES-ONE-FAULT-ONE-REQUEST`**: when stopped runs are one fault, who waits, the one try, and how all of it goes on. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` UNCHANGED, checked**: a job its machine lost keeps its own claim, slot and proof. **`DES-PICKUP-ORDER-AS-DATA` UNCHANGED, checked**: a fault is a wait and no bound a person sets, so it is among the waits that are none. |
+| 2026-12-26 (#1311, a job's forge tokens end with it) | **NEW `DES-FORGE-TOKEN-END`**. **`DES-QUESTION-PAUSE` AMENDED**: a sandbox that waits keeps its keys and no forge token. The secret bundles' gate order names the revocation where it said that nothing revokes a token. **`DES-RESIDENT-SUPERVISOR` UNCHANGED, checked**: a resident's withdrawal is as it was, and a job uses its call. |

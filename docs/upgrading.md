@@ -732,7 +732,7 @@ This (#1567) is off until a person sets `run.pauseHours` on an automation
 - **Upgrade the job image and every worker first.** On an older image, or where another worker takes the job, the run ends at its question
   as before. The field alone needs no triggers file version. A lock written as an object (`whilePaused`) needs version 24, so a worker or
   a receiver of an earlier release holds that file's jobs or keeps its last good file.
-- **The forge token and the keys stay in the container for as long as it waits**: up to 24 hours, and up to 48 hours in all where a person presses Keep a day longer ([secrets](secrets.md#a-sandbox-that-waits-keeps-its-keys)).
+- **The keys stay in the container for as long as it waits** (a GitHub App token does not: [it ends](#a-jobs-github-app-token-ends-with-the-job-1311)): up to 24 hours, and up to 48 hours in all where a person presses Keep a day longer ([secrets](secrets.md#a-sandbox-that-waits-keeps-its-keys)).
 - **It needs the host memory budget** ([sizing](sizing.md)), which counts the memory of a waiting sandbox.
 - **Every stop of a worker closes the sandboxes that wait on it**, an upgrade's too. The questions stay open. Before you go back to an
   earlier release, stop the workers with this one: it closes them all.
@@ -744,6 +744,17 @@ This (#1567) is off until a person sets `run.pauseHours` on an automation
   reaches the waiting run all the same.
 
 What it stores is [below](#next-release).
+
+### A job's GitHub App token ends with the job (#1311)
+
+With `GITHUB_AUTH_SOURCE=app`, an upgraded worker revokes every token it made for a job when the job ends, and when its sandbox goes to wait for an
+answer ([job limits](job-limits.md#a-github-app-token-ends-with-its-job)). Until now such a token worked for up to an hour more. You set nothing.
+
+- **If something of yours used a job's token after the job**, it stops working: a program outside the job that the job handed its token to, for example.
+  Give it a credential of its own.
+- The worker calls `api.github.com/installation/token` once for each token. It already reaches that host.
+- NEW in a run's record: `forgeTokenEnd`. An earlier console passes over it.
+- A worker of 5.8.1 leaves the tokens of the jobs it runs to end within the hour, as before.
 
 ### Fleet has five views
 

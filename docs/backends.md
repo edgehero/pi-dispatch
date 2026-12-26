@@ -448,8 +448,8 @@ container's environment (`INT-CONTAINER-RUNTIME-CONTRACT`), so every job's token
 measured on 2026-10-02 with Docker Desktop 4.37.2 (engine 27.4.0). pi-dispatch cannot stop the write and does
 not scrub the log.
 
-What bounds it is the token's expiry. A GitHub App installation token is minted per job and expires in about
-an hour, so the copy in the log is dead soon after. A long-lived PAT, a `gh` login (`GITHUB_AUTH_SOURCE=gh`),
+What bounds it is how long the token works. A GitHub App installation token is minted per job and revoked when
+that job ends, so the copy in the log is dead then ([job limits](job-limits.md#a-github-app-token-ends-with-its-job)). A long-lived PAT, a `gh` login (`GITHUB_AUTH_SOURCE=gh`),
 a GitLab project token or a Forgejo token does not expire that way, and its copy stays usable for as long as
 the token does.
 

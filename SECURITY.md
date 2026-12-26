@@ -226,9 +226,11 @@ Jobs are a **trigger × target** matrix, and the triggers do not share a threat 
   write none. The gate's own token is minted read only, for the run's one repository.
   **A running job keeps receiving tokens** (issue #888). A job runs as long as it keeps working, so before its
   token's hour runs out the worker mints it a new one, scoped to the same one repository, and drops it in a folder
-  mounted read-only in the job ([job limits](docs/job-limits.md#credentials-that-expire-while-a-job-runs)). Each token
-  still dies after its hour; what changes is that an injected agent that sends each one out as it arrives holds a
-  valid token until its job ends plus at most an hour. The job's own limits (idle, stalled, an optional ceiling) are
+  mounted read-only in the job ([job limits](docs/job-limits.md#credentials-that-expire-while-a-job-runs)). So an
+  injected agent that sends each one out as it arrives holds a valid token for as long as its job runs. **When the job
+  ends, or waits for an answer, the worker revokes every one of them** (issue #1311), and the run's record says so
+  (`forgeTokenEnd`). Where GitHub could not be reached for that, or the worker died with its job, a token still dies
+  after its hour. The job's own limits (idle, stalled, an optional ceiling) are
   what bound that, and a subscription sign-in's snapshot is renewed the same way, with its refresh grant kept on the
   host.
   **It does NOT hold on GitLab.** A project access token needs `api` to post a note, and `api` grants full
@@ -851,8 +853,8 @@ Stated openly rather than discovered later:
   written in a note or a description the listed tools post, and the job's CLI, or the server started from the
   job's shell, act with the token's full role. The boundary is the one in the paragraph below: the token's role and
   the branch's protection (on GitLab, a Developer token, never Maintainer, which could unprotect a branch or change
-  who may merge, through the server's settings tools as through `glab`). A GitHub installation token lives one hour,
-  and the server cannot outlive the job anyway. GitHub's lockdown mode is on, and it is best effort: it withholds
+  who may merge, through the server's settings tools as through `glab`). A GitHub installation token lives one hour
+  and is revoked when the job ends, and the server cannot outlive the job anyway. GitHub's lockdown mode is on, and it is best effort: it withholds
   some content written by people without push access on a public repository, and it is not an authorization
   boundary. Issue, pull request and comment text the server's tools return is untrusted prompt content, exactly like
   the issue text that started the job.
@@ -1584,7 +1586,7 @@ Stated openly rather than discovered later:
   container create request, environment included, in plain text to
   `~/Library/Containers/com.docker.docker/Data/log/host/com.docker.backend.log` (rotated to `.0` to `.8`
   beside it). Every job's forge token rests there. pi-dispatch cannot stop that and does not scrub it. A
-  minted App installation token expires in about an hour, so its copy is dead soon after; a long-lived PAT,
+  minted App installation token is revoked when its job ends, so its copy is dead then; a long-lived PAT,
   a `gh` login, a GitLab or a Forgejo token stays usable there for as long as the token does. The provider
   API key, every `run.secretsProfile` value, every project secret bundle value and every `PI_FORWARD_ENV` value a job carries rest there too, in the same create request
   the paragraph on secret profiles describes (a bare `-e NAME` since issue #1114 keeps a value off the argv, not out of

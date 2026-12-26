@@ -49,8 +49,9 @@ were: no new clone, nothing read twice. This holds beside a secret too, since no
 ```
 
 **While it waits** the container is frozen, so nothing in it runs. The job gives back its job slot, its project's, its models' and the
-part of its reservation it did not spend. Its idle and time limits stand still. It keeps its memory, its files, **and its forge token
-and its keys**, for as long as it waits ([secrets.md](secrets.md#a-sandbox-that-waits-keeps-its-keys)).
+part of its reservation it did not spend. Its idle and time limits stand still. It keeps its memory, its files **and its keys** for as long as it waits
+([secrets.md](secrets.md#a-sandbox-that-waits-keeps-its-keys)). Its GitHub App token is revoked, and it gets a new one before it goes on; a forge token of your own
+stays in it.
 
 **A comment on its issue or pull request is the answer**, also where this job or another one running there takes messages
 ([steering.md](steering.md)).

@@ -1823,7 +1823,8 @@ refactor apart.
   a newer generation and at least two minutes left. The redactor knows a token before it is published. Two minutes before the published token
   ends with nothing newer, the job stops as `credential-expired`. The runner applies a row only to a server whose token it was
   started with, so a drop never gives a job a server.
-- **While a job waits (AMENDED 2026-12-23, #1567)**: nothing is renewed for a frozen container and nothing that runs out stops its job. Before it is thawed a new
+- **While a job waits (AMENDED 2026-12-23, #1567)**: nothing is renewed for a frozen container and nothing that runs out stops its job. AMENDED 2026-12-26
+  (#1311): the forge token it holds, in the drop too, is revoked as the wait begins. Before it is thawed a new
   forge token is always minted, and each lease near its end is renewed and dropped; where one is not to be had the container is closed. A container that goes on after a sleep is started with them.
   AMENDED 2026-12-24 (#1264): so is a row of `mcp`, in the same one drop: the host's current grant for the same server and binding, renewed where `renewAt` has passed. With none newer the job keeps
   the one it has where that has two minutes left or no end, and is closed where it has not. A container after a sleep starts with the grants the host holds then, asked as before any start, or not at all.
@@ -11552,6 +11553,12 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   `host-requirement-unmet` keeps the labels its pickup judged as well, its live trigger's among them, and beside it **`lacks`**,
   those the machine did not hold (`l:` tokens, that refusal alone), so a job queued before a label was set names it too.
   `needsOfRecord` and `lacksOfRecord` read them back through the tokens this build knows. No version moved: an older reader leaves an unknown key.
+  **`forgeTokenEnd` (ADDED 2026-12-26, #1311, `DES-FORGE-TOKEN-END`) is how the forge tokens the attempt was handed ended**, one word of
+  `FORGE_TOKEN_ENDS`: `revoked` (GitHub took the revocation of one or more, and refused none), `rejected` (GitHub no longer took any of them: revoked
+  already, or run out), `revoke-failed` (no answer that says either, for one or more: it dies on its own hour) or `not-revocable` (a token that is
+  the operator's: `pat`, `gh`, GitLab, Forgejo, Azure DevOps). CONDITIONAL, after `hostWait` and the last before `v`: absent for an attempt that was
+  handed none, a refusal before the mint among them, so such a record is byte for byte what it was. A worker that died with its job writes none, and nor does the record
+  a sweep writes for it. Never a token, a count or a time. Adding it leaves `v` at 1 and `RECORD_CORE_FIELDS` does not name it; `next.maximal` carries it.
   **`skillSteps` (issue #1355, `DES-SKILL-STEPS`) is the steps the run's skill declares**, for a page that draws them
   after the commit has moved on. `skill` and `source` say which file the job loaded, in the loader's own precedence,
   `commit` (`repository` alone) the commit it was read at and `package` (`package` alone) the staged package. `file`
@@ -25336,3 +25343,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1580, which reasons are a fault) | **NEW `INT-FAULT-REASONS`**: the closed table, its causes and what each can be about. **NEW `INT-FAULTS-KEY`**: what the fleet keeps of its faults. **`INT-REASON-CATALOG` UNCHANGED, checked**: no reason is added and none changes its words. |
 | 2026-12-25 (#1542, a job of a deleted automation) | **NEW `INT-JOB-QUEUED-BY`**. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `automation-gone`. **`INT-REASON-CATALOG` AMENDED** by the same. `JOB_DATA_VERSION` UNCHANGED, checked: an older worker takes the job as it did. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason `fault`, and the fields `fault` and `faultCause`. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: the word `held` and its sentence. **`INT-FAULTS-KEY` AMENDED**: the venue, the doctor's look and what a run was told. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: a stopped run's record says how that attempt ended, and its job's state says that it waits. |
+| 2026-12-26 (#1311, a job's forge tokens end with it) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional key `forgeTokenEnd`, a closed word. **`INT-CREDENTIAL-DROP` AMENDED**: the token in a waiting job's drop is revoked; the file's shape and version UNCHANGED, checked. `INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked: a thaw minted a new token already. |
