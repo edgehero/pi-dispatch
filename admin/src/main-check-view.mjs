@@ -7,6 +7,7 @@
  *
  * NOT KNOWN IS SAID. A state that Valkey did not answer for is `unread`, never "works", and one that no test answered for is `untested`.
  */
+import { trackedWrite } from "./job-actions.mjs";
 import { MAIN_TRIES_MAX, MAIN_ROUNDS_MAX, MAIN_WORDS, mergesGo, testAsked } from "@edgehero/pi-dispatch/main-check";
 import { makeMainStore } from "@edgehero/pi-dispatch/main-check-store";
 
@@ -100,9 +101,10 @@ export function mainRowsFor(facts, members) {
  */
 export function mainStepOf(facts, { repo, pr }) {
   const r = mainRowsFor(facts, [repo])[0] ?? null;
-  if (r === null || r.off || ["unread", "new"].includes(r.word)) return null;
+  if (r === null || r.off || r.word === "new") return null;
   if (pr === null || pr === undefined || pr.state === "open") return { state: "later", text: "" };
   if (pr.state !== "merged") return { state: "skip", text: "not merged" };
+  if (r.word === "unread") return { state: "later", text: "not known" };
   const test = Object.hasOwn(r.numbers, String(pr.number)) ? r.numbers[String(pr.number)] : null;
   if (test === null) return Number.isFinite(pr.closedAt) && r.seen?.at !== null && pr.closedAt > r.seen?.at ? { state: "now", text: "is next" } : null;
   if (test === "passed") return { state: "done", text: "works with it" };
@@ -118,19 +120,19 @@ export function makeMainCheckService({ redis }) {
   const one = async (trigger) => {
     try { const [state, held] = await Promise.all([store.read(trigger.id), store.held(trigger.id)]); return { trigger, state, held }; } catch { return { trigger, state: { unread: true }, held: [] }; }
   };
-  /** Change the state as it stands: `{ ok, state }`, `{ refused }` in the words of `step`, or `{ unread: true }`. A state of another repository is none. */
+  /** Change the state as it stands: `{ ok, state }`, `{ refused }` in the words of `step`, or `{ unread: true }`, with `mayStand` where the change was sent and not answered (`trackedWrite`). A state of another repository is none. */
   const write = async (trigger, step) => {
     let refused = null;
     try {
-      const state = await store.update(trigger.id, (s) => {
+      const state = await trackedWrite(redis, (client) => makeMainStore({ redis: client }).update(trigger.id, (s) => {
         refused = null;
         const own = s !== null && s.kind === trigger.forge && String(s.repo).toLowerCase() === String(trigger.repo).toLowerCase() ? s : null;
         const got = step(own);
         if (got.refused !== undefined) { refused = got.refused; return null; }
         return got.state;
-      });
+      }));
       return refused === null ? { ok: true, state } : { refused };
-    } catch { return { unread: true }; }
+    } catch (error) { return error?.code === "contended" ? { refused: "contended" } : { unread: true, ...(error?.mayStand === true && { mayStand: true }) }; }
   };
   return {
     read: async (triggers) => (triggers === null ? { state: "unread" } : { state: "read", rows: await Promise.all(triggers.slice(0, 100).map(one)) }),

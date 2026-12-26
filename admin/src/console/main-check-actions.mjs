@@ -9,6 +9,7 @@
  *
  * Both name the automation by its `id`, read from the triggers file as it is now, and write the state the worker keeps by compare and set.
  */
+import { writeUnanswered } from "../job-actions.mjs";
 import { entriesAsWritten, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { reserveText } from "./reserve-words.mjs";
 
@@ -20,7 +21,10 @@ export const MAIN_CHECK_REFUSALS = Object.freeze({
   "not-seen": "the worker has not looked at that repository yet, so it knows no commit to test. It looks once a minute while it runs",
   asked: "a test of main is asked for already, or in line",
   works: "main does not fail, so it holds no merge back",
+  contended: "what is known of main changed at every try",
 });
+const TEST_SENT = Object.freeze({ what: "The test of main", done: "asked for", asked: "it", next: "Look at the page again before you ask once more." });
+const GO_SENT = Object.freeze({ what: "Whether merges go on", done: "changed", asked: "the change", next: "Look at the page again before you ask once more." });
 const NEEDS = Object.freeze(["mainCheck", "paths", "rm"]);
 const refuse = (why, status = 409) => ({ refusal: `${MAIN_CHECK_REFUSALS[why]}.`, status });
 const short = (sha) => (typeof sha === "string" ? sha.slice(0, 7) : "its newest commit");
@@ -43,7 +47,8 @@ async function stateOf(trigger, ctx) {
   const row = got.rows?.[0];
   return row === undefined || row.state?.unread === true ? { refuse: refuse("unread", 503) } : { state: row.state, held: row.held };
 }
-const answered = (res) => (res.ok ? { ok: true } : res.unread ? { unreachable: true } : { invalid: `${MAIN_CHECK_REFUSALS[res.refused] ?? "it could not be done"}; nothing was changed` });
+/** `sent`: what was asked for, for the sentence of a change Valkey was sent and did not answer. */
+const answered = (res, sent) => (res.ok ? { ok: true } : res.unread ? writeUnanswered(res, sent) : { invalid: `${MAIN_CHECK_REFUSALS[res.refused] ?? "it could not be done"}; nothing was changed` });
 
 export const makeMainCheckActions = ({ reserveInputsLive }) => [
   {
@@ -78,7 +83,7 @@ export const makeMainCheckActions = ({ reserveInputsLive }) => [
       const found = automationOf(id, ctx);
       if (found.refuse) return { invalid: found.refuse.refusal };
       if (found.trigger.repo !== repo || found.trigger.forge !== forge) return { invalid: "that automation tests another repository now; nothing was changed: preview it again" };
-      return answered(await ctx.a.mainCheck.testNow(found.trigger, Date.now()));
+      return answered(await ctx.a.mainCheck.testNow(found.trigger, Date.now()), TEST_SENT);
     },
   },
   {
@@ -115,7 +120,7 @@ export const makeMainCheckActions = ({ reserveInputsLive }) => [
       const found = automationOf(id, ctx);
       if (found.refuse) return { invalid: found.refuse.refusal };
       if (found.trigger.repo !== repo || found.trigger.forge !== forge) return { invalid: "that automation tests another repository now; nothing was changed: preview it again" };
-      return answered(await ctx.a.mainCheck.mergesGo(found.trigger, on === true));
+      return answered(await ctx.a.mainCheck.mergesGo(found.trigger, on === true), GO_SENT);
     },
   },
 ];

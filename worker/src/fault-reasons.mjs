@@ -45,7 +45,7 @@ export const FAULT_REASONS = Object.freeze(Object.fromEntries([
 		"job-image-merge-policy-unsupported", "job-image-subscription-auth-unsupported", "job-image-subscription-roles-unsupported",
 		"job-image-subscription-allowance-unsupported", "job-image-cost-cap-unsupported", "job-image-any-uid-unsupported", "job-image-mcp-unsupported",
 		"job-image-mcp-sign-in-unsupported", "job-image-forge-mcp-unsupported", "job-image-await-input-unsupported", "job-image-questions-unsupported",
-		"job-image-approval-gates-unsupported", "job-image-approval-auth-unsupported", "job-image-progress-unsupported", "job-image-recover-unsupported",
+		"job-image-approval-gates-unsupported", "job-image-approval-auth-unsupported", "job-image-progress-unsupported", "job-image-notes-unsupported", "job-image-view-propose-unsupported", "job-image-recover-unsupported",
 		"job-image-secret-files-unsupported", "job-image-steer-unsupported", "job-image-main-check-unsupported", "job-image-run-thinking-level-unsupported",
 		"job-image-sandbox-layout-unsupported", "job-image-observable-runner-unsupported"),
 	...of("unknown", "worker-error"),

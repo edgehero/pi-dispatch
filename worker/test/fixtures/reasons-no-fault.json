@@ -176,6 +176,7 @@
 	"model-selection-state-unavailable",
 	"model-unknown",
 	"not-parked",
+	"note-propose-shadowed",
 	"once-already-spent",
 	"oom-killed",
 	"openshell-bind-sandbox-lingering",

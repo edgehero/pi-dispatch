@@ -48,7 +48,7 @@ export function makeMainStore({ redis }) {
 				if (after === null || after === undefined || after === before) return before;
 				if (Number(await redis.eval(SWAP, 1, mainStateKey(id), raw ?? "", JSON.stringify(after))) === 1) return after;
 			}
-			throw new Error("the state of main changed at every try");
+			throw Object.assign(new Error("the state of main changed at every try"), { code: "contended" });
 		},
 		/** Run `use` while this worker alone looks at `id`; false where another does. */
 		async locked(id, use) {

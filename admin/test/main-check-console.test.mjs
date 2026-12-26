@@ -155,7 +155,8 @@ test("the sixth step of a task: what main says of its own merge, and none where 
   assert.equal(at(line, pr(3)), "now: in line");
   assert.equal(at(testBegan(line, "main-works-5"), pr(3)), "now: being tested");
   assert.equal(at({ ...waits, want: null, tries: 3 }, pr(3)), "later: not known");
-  assert.deepEqual([at({ unread: true }, pr(3)), at(null, pr(3)), at(works, pr(3), { trigger: { ...rowOf(), off: true } })], [null, null, null]);
+  assert.deepEqual([at({ unread: true }, pr(3)), at(null, pr(3)), at(works, pr(3), { trigger: { ...rowOf(), off: true } })], ["later: not known", null, null]);
+  assert.equal(at({ unread: true }, pr(9, { state: "open" })), "later: ", "and an open one says nothing of it");
   assert.equal(mainStepOf(null, { repo: "github:acme/web", pr: pr(3) }), null);
 });
 
@@ -196,6 +197,22 @@ test("Test main now names what it may cost, asks for one test of the newest comm
   const checks = world(tested(merged(seen(), 3, [merge(3)]), null), { ...ENTRY, run: { kind: "github", repository: "acme/web", main: { proof: "checks" } } });
   const free = await checks.preview("main-test", { id: "works" });
   assert.deepEqual([free.free, free.reserve, actionNamed("main-test").confirmLabel(free)], [true, undefined, "Read its checks again"]);
+});
+
+test("a change that Valkey was sent and did not answer may stand, and the page says so; one that changed at every try did not", async () => {
+  for (const [name, state, said] of [["main-test", tested(merged(seen(), 3, [merge(3)]), null), /The test of main may or may not have been asked for/], ["main-let-go", FAILS(), /Whether merges go on may or may not have been changed/]]) {
+    const w = world(state);
+    const out = await w.preview(name, name === "main-test" ? { id: "works" } : { id: "works", on: true });
+    const real = w.redis.eval;
+    w.redis.eval = async () => { throw Object.assign(new Error("Command timed out"), { valkeyMayStillRun: true }); };
+    const lost = await w.apply(name, out);
+    assert.match(lost.invalid ?? "", said, name);
+    assert.equal(lost.partial, true);
+    w.redis.eval = async () => 0;
+    assert.match((await w.apply(name, out)).invalid, /changed at every try; nothing was changed/);
+    w.redis.eval = real;
+    assert.deepEqual(await w.apply(name, out), { ok: true });
+  }
 });
 
 test("a test is refused where the worker knows no commit, the automation is off, gone or another's, or Valkey is away", async () => {

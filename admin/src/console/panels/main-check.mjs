@@ -15,7 +15,7 @@ import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
 import { mainGaveUp, mainRowsFor } from "../../main-check-view.mjs";
 import { listed, shortRef } from "../../words.mjs";
-import { ageText, changesOffered, clockHtml, count, durText, plural, runLink } from "./common.mjs";
+import { ageText, changesOffered, clockHtml, count, durText, exactTimeHtml, plural, runLink } from "./common.mjs";
 import { card, line, operatorOf, youOf } from "./project-list-parts.mjs";
 
 export const MAIN_CARD_WORDS = Object.freeze({
@@ -139,7 +139,7 @@ function failsBanner(r, view) {
   const what = r.failed !== null && r.failed.length > 0 ? `${r.failed.slice(0, 3).join("; ")}${r.failed.length > 3 || r.tested?.more ? `; and ${r.tested?.more ? "more" : `${count(r.failed.length - 3)} more`}` : ""}.` : n > 0 ? `${r.tested?.more ? "At least " : ""}${plural(n, "thing")} ${n === 1 ? "does" : "do"} not work.` : "Its test failed.";
   const came = from.length === 0 ? "" : ` It came in with ${orText(from.slice(0, 4))}${from.length > 4 ? ` or one of ${count(from.length - 4)} more` : ""}.`;
   const failed = html`${what}${came}${r.tested?.runId ? html` ${runLink(r.tested.runId)}` : null}`;
-  return ui.banner({ status: "failed", title: html`${mainBranchOf(r)} fails since ${r.since === null ? "a time that is not known" : clockHtml(r.since, view.now)}`, body: failed });
+  return ui.banner({ status: "failed", title: html`${mainBranchOf(r)} fails since ${r.since === null ? "a time that is not known" : exactTimeHtml(r.since)}`, body: failed });
 }
 
 /** One repository's block. `named`: more than one stands in this card, so each says which it is. */

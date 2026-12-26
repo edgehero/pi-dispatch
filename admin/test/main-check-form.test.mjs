@@ -11,6 +11,7 @@ import { fileFormValueDigest, readFileFormEntries } from "../src/file-form-field
 import { MAIN_FORM_FIELDS, fixLabelsOf, mainFormValues, mainFromForm } from "../src/main-check-form.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
 import * as rm from "../src/read-model.mjs";
+import { MAIN_FORM_WORDS } from "../src/console/panels/automation-main.mjs";
 import { drawNew } from "./helpers/automation-page-goldens.mjs";
 import { drawMainAutomation } from "./helpers/main-check-goldens.mjs";
 
@@ -131,5 +132,5 @@ test("the form stands on New automation and on its Edit tab, for a person who ma
   const checks = await drawMainAutomation("trigger-edit", { main: "checks" });
   assert.match(form(checks), /name="maxCostUsd"/);
   assert.doesNotMatch(checks, /id="p-wae-limits"/, "nothing runs, so there is no run to limit");
-  for (const page of [await drawNew({ query: "starts=merge", readOnly: true }), await drawMainAutomation("trigger-edit", { role: "viewer" })]) assert.equal(form(page), "");
+  for (const page of [await drawNew({ query: "starts=merge", readOnly: true }), await drawMainAutomation("trigger-edit", { role: "viewer" })]) assert.ok(form(page) === "" && !page.includes(MAIN_FORM_WORDS.unread), "neither the form nor a word that it could not be read");
 });

@@ -421,6 +421,8 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-rest": ["p-wr-props", "p-wrl-state", "p-wrl-facts"],
   "p-run": ["p-wr-props", "p-wrl-facts"],
   "p-loaded": ["p-wr-props", "p-wrl-facts"],
+  // Issue #1315: the Merging tab's classes, drawn anew with each one's mode and its bar.
+  "p-wa1-classes": "p-wmg-classes",
   "p-cost": ["p-wr-props", "p-wrl-facts"],
   "p-models": ["p-wr-props", "p-wrl-facts"],
   "p-resources": ["p-wr-props", "p-wrl-facts"],
