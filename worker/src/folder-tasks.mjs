@@ -397,6 +397,11 @@ export const answeredStep = (t, n, { question, base, by, at }) => {
 	const { uncommitted: _before, work: _shown, ...rest } = t;
 	return { ...rest, ...(base.uncommitted && { uncommitted: true, work: base.work }), run: { n: n + 1, state: "asked", at: iso(at), by, on: nothing ? "folder" : base.on, question } };
 };
+/**
+ * Whether the change a task still has is one a person left out: its last run began from the folder as it is and made none of its own, so an
+ * answer to what that run asked goes on from the folder too (issue #1474). The change stays the task's, to look at and to apply.
+ */
+export const changeSetAside = (t) => t.change !== null && t.change.n !== t.run.n && t.run.on === "folder";
 /** Whether an answer goes back since what it was to go on from (`base`, as `answeredStep`'s) is not kept: its worker died, or a later change took its place. */
 export const answerBaseGone = (t, n, base) => t.run.n === n && t.run.state === "ended" && base.on === "change" && t.change?.n !== (base.of ?? n);
 /** Another run of the task, for a person who saw run `n` end, with the folder's uncommitted work as they were shown it now (`work`, its digest), or without it. */

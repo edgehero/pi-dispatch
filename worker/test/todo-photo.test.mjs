@@ -103,6 +103,27 @@ test("only the tables and colours a picture is drawn with are kept, each once, w
 	assert.equal(readTodoPhoto(png({ data, more: [chunk("PLTE", secret(12))] })).photo.digest, readTodoPhoto(png({ data })).photo.digest, "a true colour PNG has no use for one");
 });
 
+test("a photo that is too large once it is written anew is refused as that, and one with more scans than any camera makes as damaged", () => {
+	let at = 2;
+	while (JPEG[at + 1] !== 0xda) at += 2 + JPEG.readUInt16BE(at + 2);
+	const scan = JPEG.subarray(at, JPEG.length - 2);
+	const scans = (n) => readTodoPhoto(Buffer.concat([JPEG.subarray(0, at), ...Array.from({ length: n }, () => scan), JPEG.subarray(-2)]));
+	assert.equal(scans(100).ok, true);
+	assert.equal(scans(101).refused, "photo-damaged");
+	// All its Huffman tables in one segment: written anew each has a segment of its own, four bytes more.
+	const plain = readTodoPhoto(JPEG).photo.bytes;
+	const parts = [];
+	for (at = 2; plain[at + 1] !== 0xda; at += 2 + plain.readUInt16BE(at + 2)) parts.push([plain[at + 1], plain.subarray(at, at + 2 + plain.readUInt16BE(at + 2))]);
+	const bodies = parts.filter(([marker]) => marker === 0xc4).map(([, part]) => part.subarray(4));
+	assert.ok(bodies.length > 1);
+	const one = Buffer.concat([Buffer.from([0xff, 0xc4, 0, 0]), ...bodies]);
+	one.writeUInt16BE(one.length - 2, 2);
+	const head = Buffer.concat([JPEG.subarray(0, 2), ...parts.filter(([marker]) => marker !== 0xc4).map(([, part]) => part), one, plain.subarray(at, plain.length - 2)]);
+	const grown = readTodoPhoto(Buffer.concat([head, Buffer.alloc(TODO_PHOTO_MAX_BYTES - head.length - 2, 1), JPEG.subarray(-2)]));
+	assert.equal(grown.refused, "photo-too-large");
+	assert.equal(readTodoPhoto(Buffer.concat([head, Buffer.alloc(TODO_PHOTO_MAX_BYTES - head.length - 200, 1), JPEG.subarray(-2)])).ok, true);
+});
+
 test("a report names a photo by its digest, only when done, and its text tells the run where it is", () => {
 	const photo = "a".repeat(64);
 	assert.deepEqual(normalizeTodoReport({ outcome: "done", photo }), { outcome: "done", photo });

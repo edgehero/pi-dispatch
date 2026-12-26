@@ -2841,13 +2841,22 @@ function pictureOf(block) {
 }
 
 /**
+ * Where the pinned pi-ai puts what a message or a tool's result holds, in its own context and in each request it writes: `content` (nearly all),
+ * `parts` (Google), `output` (Responses), `result` (Google's interactions). Only there does an image count by its pixels.
+ */
+const IMAGE_HOLDER_KEYS = Object.freeze(["content", "parts", "output", "result"]);
+/** What stays text for good: a call's arguments under each name they have (`input` beside a call's `name` too), a tool's declaration, and what a result keeps for the console. */
+const IMAGE_TEXT_KEYS = Object.freeze(["arguments", "args", "tools", "details", "response"]);
+
+/**
  * Input tokens an image costs beyond its own bytes (PR #534's review). Providers bill an image by its PIXELS,
  * not by its base64 length: a 2000 x 2000 one-bit PNG is 756 bytes and about 1,590 Anthropic tokens. So each
  * image block in the request counts at least a per-image ceiling: the larger of its api's (IMAGE_TOKEN_CEILINGS) and
  * its model family's, for pi's 2000 x 2000 resize box, scaled up for a model that declares a larger box. And one whose
  * own header says it fits in that box (`pictureOf`) counts no more than it (issue #1475): the ceiling is what its
  * pixels can cost, and a phone's photo is 500 KB, which read as a token a byte is more than most caps hold. Any other
- * image, one too large or in a form nobody read here, still counts its bytes where they are more.
+ * image, one too large, in a form nobody read here, or where a provider reads text (a tool call's arguments), still counts
+ * its bytes where they are more.
  * Limits, named in DES-DOLLAR-RESERVE-AND-SETTLE: an image an extension adds without pi's resize can be larger
  * than the box, and the ceilings are provider billing rules for the families catalogued today.
  */
@@ -2860,21 +2869,26 @@ function imageAllowance(model, context) {
 	let extra = 0;
 	// Every occurrence counts, shared references included: JSON.stringify sends a block once per reference, and a
 	// cycle has already made the context unboundable before this runs.
-	const walk = (value) => {
+	// `seen` whether a provider reads an image here as one: null not yet, true in what a message or a tool's result holds, and false for good
+	// in what a tool was called with or is declared by, which a provider bills as text whatever it looks like.
+	const walk = (value, seen = null) => {
 		if (value === null || typeof value !== "object") return;
 		if (Array.isArray(value)) {
-			for (const item of value) walk(item);
+			for (const item of value) walk(item, seen);
 			return;
 		}
 		if (["image", "image_url", "input_image"].includes(value.type) || value.image?.source || value.inlineData?.mimeType?.startsWith("image/")) {
 			const size = Buffer.byteLength(JSON.stringify(value) ?? "", "utf8");
-			const picture = size > ceiling ? pictureOf(value) : null;
+			const picture = seen === true && size > ceiling ? pictureOf(value) : null;
 			const fits = picture !== null && picture.width <= width && picture.height <= height;
 			// What the block holds beside its picture (a name, a cache mark) stays counted as the text it is.
 			extra += fits ? Math.min(0, ceiling - picture.length) : Math.max(0, ceiling - size);
 			return;
 		}
-		for (const item of Object.values(value)) walk(item);
+		for (const [key, item] of Object.entries(value)) {
+			const text = seen === false || IMAGE_TEXT_KEYS.includes(key) || (key === "input" && typeof value.name === "string");
+			walk(item, text ? false : IMAGE_HOLDER_KEYS.includes(key) ? true : seen);
+		}
 	};
 	walk(context);
 	return extra;

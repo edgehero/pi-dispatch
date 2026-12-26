@@ -1039,7 +1039,7 @@ Both (#1474, #1475) need the job image, every worker and every console of this r
 - **pi may ask on every new task on a folder**, and its sandbox waits an hour for you unless you pick another number with the task. A task from before this release waits none: its question ends the run, and your answer starts one more.
 - **A schedule's run on a folder still asks nothing.** The refusal of `run.awaitInput` there now says to add a task on the folder instead.
 - **A To do may ask for a photo.** Photos are kept in Valkey, at most 100 MB of them, so check its `maxmemory` if you set one, and know that they are in its backups.
-- **A proxy in front of the console** has to let `POST /api/todo-photo` through with a body of 3 MB. Many hold a body to 1 MB unless told otherwise, and then the page says that the photo could not be sent.
+- **A proxy in front of the console** has to let `POST /api/todo-photo` through with a body of 3 MB. Many hold a body to 1 MB unless told otherwise, and then the page says that the photo could not be sent and that 3 MB has to get through.
 
 What it stores is [below](#next-release).
 

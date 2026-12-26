@@ -3251,7 +3251,7 @@ ${FIT_JS}
   });
   // Issue #1475: the photo of a To do's report. The file goes to the server on its own, smaller where it is large, and the report's form
   // carries the digest the server answered with: a file that is refused leaves nothing in the form, and nothing on the server.
-  var PHOTO = ${JSON.stringify({ side: TODO_PHOTO_MAX_SIDE, bytes: TODO_PHOTO_MAX_BYTES, large: TODO_PHOTO_REFUSALS["photo-too-large"], path: "/api/todo-photo" })};
+  var PHOTO = ${JSON.stringify({ side: TODO_PHOTO_MAX_SIDE, bytes: TODO_PHOTO_MAX_BYTES, large: TODO_PHOTO_REFUSALS["photo-too-large"], between: "The photo could not be sent: something in front of this console refuses a request of this size. It has to let 3 MB through.", path: "/api/todo-photo" })};
   var photoTurn = 0;
   function photoPart(el, name) { return el.querySelector("[data-photo-" + name + "]"); }
   function photoSays(box, words) { var said = photoPart(box, "said"); if (said) said.textContent = words; }
@@ -3310,7 +3310,7 @@ ${FIT_JS}
       }).then(function (r) {
         if (!mine() || signedOut(r)) return;
         var kept = r.ok && r.body ? r.body.photo : null;
-        if (!kept || !/^[a-f0-9]{64}$/.test(String(kept.digest))) { no(r.status === 413 ? PHOTO.large : errorOf(r)); return; }
+        if (!kept || !/^[a-f0-9]{64}$/.test(String(kept.digest))) { no(r.status !== 413 ? errorOf(r) : r.body && typeof r.body.error === "string" ? PHOTO.large : PHOTO.between); return; }
         box.querySelector('input[name="photo"]').value = kept.digest;
         var got = photoPart(box, "got"), img = got.querySelector("img");
         if (img) img.src = PHOTO.path + "?id=" + box.getAttribute("data-photo") + "&digest=" + kept.digest;

@@ -17,7 +17,7 @@ export const TODO_PHOTO_PATH = "/api/todo-photo";
 export const TODO_PHOTO_BODY_BYTES = Math.ceil(((TODO_PHOTO_MAX_BYTES + 256 * 1024) * 4) / 3) + 4096;
 /** An image, and nothing it could load or run. */
 export const TODO_PHOTO_CSP = "sandbox; default-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
-const ID = /^[a-f0-9]{64}$/;
+const ID = { test: (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value) };
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 export async function postTodoPhoto(ctx) {

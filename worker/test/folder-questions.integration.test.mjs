@@ -7,7 +7,7 @@ import { parseConnection } from "../src/connection.mjs";
 import { lookAtFolder } from "../src/folder-look.mjs";
 import { FOLDER_TASK_AGREE_MS, folderTaskJobFields, makeFolderTaskTaker } from "../src/folder-task-taker.mjs";
 import { makeFolderQuestionPolicy, makeFolderTaskRuntime } from "../src/folder-task-runtime.mjs";
-import { FOLDER_TASK_ASK_MS, againStep, dropStep, folderTaskAsks, folderTaskJobId, folderTaskState, makeFolderTasks } from "../src/folder-tasks.mjs";
+import { FOLDER_TASK_ASK_MS, againStep, answeredStep, dropStep, folderTaskAsks, folderTaskJobId, folderTaskState, makeFolderTasks } from "../src/folder-tasks.mjs";
 import { prepareLocalWorkspace } from "../src/prepare-local.mjs";
 import { makePrepareWorkspace } from "../src/prepare.mjs";
 import { makeEndLostPause } from "../src/question-pause-ends.mjs";
@@ -276,6 +276,16 @@ test("a task that is dropped takes its question with it, and an answer that come
 	await w.questions.sweep();
 	assert.equal((await w.store.read(question.id)).record.state, "withdrawn");
 	assert.equal((await w.answer(item)).ok, undefined);
+});
+
+test("an answer that names a change takes that one or none", () => {
+	const question = { id: "a".repeat(64), generation: 1 };
+	const waits = { run: { n: 2, state: "ended", outcome: "completed" }, change: { n: 2, state: "waiting" }, question };
+	const next = (task, base) => answeredStep(task, 2, { question, base: { on: "change", uncommitted: false, ...base }, by: "kim", at: 1 });
+	assert.equal(next(waits, { of: 2 }).run.on, "change");
+	assert.equal(next({ ...waits, change: { n: 1, state: "waiting" } }, { of: 2 }), undefined, "an older one is not what they were shown");
+	assert.equal(next({ ...waits, change: null }, { of: 2 }), undefined);
+	assert.equal(next({ ...waits, change: null }, {}).run.on, "folder", "none was named, and there is none: the folder is where it stands");
 });
 
 test("a To do of a folder's task: its report's run finds the photo as a file it cannot change, and one nobody added is not named", { skip }, async (t) => {

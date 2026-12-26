@@ -1624,7 +1624,7 @@ def task_parts(id_="p-wt-parts"):
         ["13", "<b>Checked by pi-dispatch</b>", "pi-dispatch", "when it was asked, what waits behind it, what answering holds, what was held back", "operators; a viewer reads the wait"],
         ["14", "<b>A draft</b>", "the answer rule&#39;s job", "an answer with the sources it cites", "operators; a viewer reads that there is one"],
         ["15", "<b>A To do</b>", "the agent; a person ticks its steps", "what only a person can do: steps, the day it is needed by, what it costs outside, what to report and for whom", "operators; a viewer reads how many steps are done and its day"],
-        ["16", "<b>A report</b>", "the person who did it", "done, or what stops them, with the number, the day and a note pi asked to have back", "operators, and pi"]])
+        ["16", "<b>A report</b>", "the person who did it", "done, or what stops them, with the number, the day, the photo and a note pi asked to have back", "operators, and pi"]])
     call = wt([("Field", False), ("Bounds", False), ("What pi reads when it is wrong", False)], [
         [code("priority"), "blocking, high, normal or low; normal when left out", "priority is one of blocking, high, normal, low."],
         [code("blocks"), "up to 4; an issue, pull request or run on this forge; why, up to 140", "blocks[1].ref is not an item on this forge."],

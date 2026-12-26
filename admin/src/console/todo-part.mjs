@@ -79,6 +79,8 @@ export const TODO_WORDS = Object.freeze({
   photoGone: "Take it off",
   photoSee: "See the photo",
   waits: "Until then it waits in In line and holds no slot. Follow-ups on this task wait too, until it is reported.",
+  // Issue #1474: a task on a folder has no follow-ups.
+  waitsFolder: "Until then it waits in In line and holds no slot.",
   // Issue #1462: an always-on automation's, which nothing waits behind but the automation itself.
   waitsHere: "Until then it asks nobody, and nothing starts.",
   inbox: "Your report reaches its inbox: no run starts.",
@@ -420,7 +422,7 @@ function dayForm(p, view, todo, { id, at, lands, kind, days, hold }) {
   const said = html`<span data-day-said>${value === null ? "that day" : dayOf(value)}</span>`;
   return ui.requestForm({
     action: "todo-hold", id, anchor: todoAnchor(q.id), hidden: [...idsOf(q), ["hold", kind]], icon: "clock", solid: false, lands, unscripted: resident !== null ? TODO_WORDS.noScriptHere : TODO_WORDS.noScript,
-    above: html`<p class="ny__s">${resident !== null ? `It ${hold === null ? "leaves Needs you and waits" : "goes on waiting"} until that day, ${boundText(days)}, and asks nobody.` : `It ${hold === null ? "leaves Needs you and waits" : "goes on waiting"} in In line until that day, ${boundText(days)}, and holds no slot. Follow-ups on this task wait too.`} That day it asks ${ordered ? "you: Did it arrive?" : "again."}${moves ? ` ${todo?.hold?.by ?? "Who said it"} stays the one who ${ordered ? "ordered it" : "asked"}, and it says that you moved the day.` : null}</p>`,
+    above: html`<p class="ny__s">${resident !== null ? `It ${hold === null ? "leaves Needs you and waits" : "goes on waiting"} until that day, ${boundText(days)}, and asks nobody.` : `It ${hold === null ? "leaves Needs you and waits" : "goes on waiting"} in In line until that day, ${boundText(days)}, and holds no slot.${inFolder(p) ? "" : " Follow-ups on this task wait too."}`} That day it asks ${ordered ? "you: Did it arrive?" : "again."}${moves ? ` ${todo?.hold?.by ?? "Who said it"} stays the one who ${ordered ? "ordered it" : "asked"}, and it says that you moved the day.` : null}</p>`,
     fields: [{ cells: [dayCell(ordered ? TODO_WORDS.comes : TODO_WORDS.askAgain, { days, value, required: true }), holdNoteCell(ordered ? "Note, if any" : "A note, if you want one", ordered ? "Order number" : `Operators read it on its ${resident !== null ? "page" : "task"}`, moves ? todo?.hold?.note ?? null : null)] }],
     // One element, since a button lays its parts out with a gap between them.
     submit: html`<span>${ordered ? TODO_WORDS.wait : "Remind me on"} ${said}</span>`,
@@ -440,7 +442,7 @@ function heldTile(p, todo, hold, { now, at, lands, act }) {
   const says = ordered ? html`Ordered by ${by}, ${when}${moved === null ? "" : `, and ${moved}`}. It asks again on ${day}: Did it arrive?` : html`Asked by ${by}, ${when}${moved === null ? "" : `, and ${moved}`}. It asks again on ${day}.`;
   const note = holdNoteText(todo);
   const acts = !act ? null : html`${ui.btn({ href: at("done"), kind: ["sm"], icon: "done", label: ordered ? TODO_WORDS.early : TODO_WORDS.more })}${ui.btn({ href: at("day"), kind: ["sm"], icon: "clock", label: TODO_WORDS.another })}${todoReleaseForm(p.question, lands, ordered ? TODO_WORDS.back : TODO_WORDS.show)}`;
-  return tile(ui.mark(), ordered ? "Ordered" : "Reminded later", html`${says} ${typeof p.resident === "string" ? TODO_WORDS.waitsHere : TODO_WORDS.waits}${note === null ? "" : ` ${note}.`}`, acts);
+  return tile(ui.mark(), ordered ? "Ordered" : "Reminded later", html`${says} ${typeof p.resident === "string" ? TODO_WORDS.waitsHere : inFolder(p) ? TODO_WORDS.waitsFolder : TODO_WORDS.waits}${note === null ? "" : ` ${note}.`}`, acts);
 }
 
 /** Make a held one ask again now: free, and its preview says that nothing starts. `lands` is the page read again after it. */

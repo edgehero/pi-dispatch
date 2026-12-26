@@ -10,7 +10,7 @@
  * WHAT A ROLE SEES. An operator alone sees a title, pi's words, the folder's name and the names of files. A viewer's and an agent's page have
  * the task's number, its project, where it stands and since when, and nothing else of it.
  */
-import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, folderAskedEnd, folderRunEnd, folderTaskAsks } from "@edgehero/pi-dispatch/folder-tasks";
+import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, changeSetAside, folderAskedEnd, folderRunEnd, folderTaskAsks } from "@edgehero/pi-dispatch/folder-tasks";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { AS_COMMITTED, BLOCKED_WORDS, MISFIT_WORDS, WORK_LEFT_WORDS, changeUnseen, folderLookRefusal, folderTaskState, keptPlace, keptUntil, leftWhat, misfitWay, sizeSaid, workLeft } from "../../folder-task-view.mjs";
@@ -30,7 +30,7 @@ export const FOLDER_TASK_WORDS = Object.freeze({
   pause: "If pi asks",
   pauseLabel: "Hours its sandbox waits for your answer",
   pauseHint: "hours its sandbox waits, from 1 to 24; 0 closes it at once",
-  pauseDoes: "If pi asks something, its sandbox waits that many hours for you (0 to 24) and holds no job slot. After that your answer starts one more run, with what pi changed so far.",
+  pauseDoes: "If pi asks something, its sandbox waits that many hours for you, 0 to 24, and holds no slot. After that your answer starts one more run on its changes.",
   settled: "Waits for an answer, or for its machine to go on with it",
   settledDoes: "What pi asked was answered or withdrawn a moment ago, or could not be read just now. Its machine goes on within seconds of an answer, and this page follows by itself.",
   never: "The run never changes your folder: it works on the copy, and what it changed is kept for you to apply.",
@@ -122,7 +122,7 @@ function folderSection(nt, view) {
     ["Turns at most", box({ name: "maxTurns", label: "Turns at most", placeholder: "the deployment's", type: "turns", says: "Turns at most" })],
     ["Image", box({ name: "image", label: "Image", placeholder: "the deployment's", mono: true })],
     [FOLDER_TASK_WORDS.pause, box({ name: "pauseHours", label: FOLDER_TASK_WORDS.pauseLabel, value: "1", type: "int", says: FOLDER_TASK_WORDS.pauseLabel })],
-  ])}<p class="wf-hint">An empty one is the deployment's own. A model needs a known price, and an image its pinned name. ${FOLDER_TASK_WORDS.pauseDoes}</p></div></details>`;
+  ])}<p class="wf-hint">An empty one is the deployment's own. A model needs a known price, and an image its pinned name.</p><p class="wf-hint">${FOLDER_TASK_WORDS.pauseDoes}</p></div></details>`;
   return html`<section class="wf-dlg__draft" id="p-wn-draft" aria-label="${d === null ? "The task" : "pi's draft"}"><h3 class="wf-h3">${d === null ? NEW_TASK_WORDS.task : html`${TASK_DRAFT_WORDS.heading} <span class="wf-pi wf-pi--sm" aria-hidden="true">pi</span>`}</h3>${props(rows)}${no}${d === null ? null : html`<div><h4 class="wf-h4">${TASK_DRAFT_WORDS.text}</h4><textarea class="wf-compose__t wf-box wf-grow wf-grow--4" name="body" rows="4" aria-label="${TASK_DRAFT_WORDS.text}">${ui.textareaText(fields.body)}</textarea></div>`}<div><h4 class="wf-h4">${NEW_TASK_WORDS.doneWhen}</h4><textarea class="wf-compose__t wf-box wf-grow wf-grow--3" name="doneWhen" rows="3" aria-label="${NEW_TASK_WORDS.doneWhen}" placeholder="${NEW_TASK_WORDS.doneWhenFor}">${ui.textareaText(fields.doneWhen)}</textarea></div>${draftNotes(nt)}${uncommitted}${options}<p class="wf-hint">${FOLDER_TASK_WORDS.never}</p></section>`;
 }
 
@@ -306,7 +306,8 @@ export function folderSoFar(view) {
   const lost = folderAskedEnd(t);
   const said = t.run.state !== "ended" ? "Its sandbox waits with what it did. That is shown here once the sandbox closes."
     : lost !== null ? `${lost === "unkept" ? `What it changed could not be kept on ${t.host ?? "its machine"}, so no run goes on from it.` : "Its run did not end well, so whether it changed anything is not known."}${c === null ? "" : " What an earlier run changed is still here."}`
-    : c === null ? "It changed nothing yet." : null;
+    : c === null ? "It changed nothing yet."
+      : changeSetAside(t) ? "The last run began from the folder as it is and changed nothing, and so does the next one. What an earlier run changed is still here." : null;
   const see = c === null ? null : html`<a class="btn btn--sm" href="${hrefTo(view, "task", { item: t.item, change: open ? null : "1" })}${open ? "" : "#p-wt-change"}">${ui.icon("eye", { size: "sm" })}${open ? FOLDER_TASK_WORDS.hide : FOLDER_TASK_WORDS.see}</a>`;
   const drop = canAct(view) ? actForm("folder-task-drop", t, FOLDER_TASK_WORDS.drop, { kind: ["sm", "ghost"] }) : null;
   return {

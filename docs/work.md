@@ -400,7 +400,7 @@ and **See the change**: every file and its lines, read from the folder's machine
   that: the preview says what stays, where and until when.
 
 **pi may ask you something first** ([questions on a folder's task](questions.md#on-a-task-on-a-folder)). The question stands on the task, and nothing is posted anywhere. **Hours its sandbox waits for your answer**,
-in New task and in Run it again, says how long pi's sandbox stays as it is: 1 hour unless you change it, 24 at most, and 0 closes it at once. It holds no job slot meanwhile, but it does keep its memory. An answer after
+in New task and in Run it again, says how long pi's sandbox stays as it is: 24 at most, and 0 closes it at once. New task starts at 1 hour, and Run it again at what the task has. It holds no job slot meanwhile, but it does keep its memory. An answer after
 that starts one more paid run, with what pi changed so far.
 
 A run that stopped halfway leaves what it had changed by then, said as that. Files that git ignores are left out of the change.

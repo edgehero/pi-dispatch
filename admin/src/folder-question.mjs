@@ -8,7 +8,7 @@
  * once the sandbox that asked is closed; one that still waits goes on in itself, whatever was said.
  */
 import { createHash } from "node:crypto";
-import { folderAskedEnd, folderTaskAsks, makeFolderTasks, folderTaskJobId, questionStep } from "@edgehero/pi-dispatch/folder-tasks";
+import { changeSetAside, folderAskedEnd, folderTaskAsks, makeFolderTasks, folderTaskJobId, questionStep } from "@edgehero/pi-dispatch/folder-tasks";
 import { localItemOfRecord, localShort, runOfFolderJob } from "@edgehero/pi-dispatch/local-item";
 import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
 import { folderWorkRefusal } from "./folder-task-view.mjs";
@@ -42,9 +42,10 @@ export async function planFolderAnswer(record, { who, answer, folder, waits, dec
   const task = got.task;
   const no = folderAnswerRefusal(record, task);
   if (no !== null) return { refusal: `${no}. ${NOTHING}` };
-  // Which run changed nothing has nothing to go on from; one whose sandbox waits has said nothing of it yet.
+  // Which run changed nothing has nothing to go on from; one whose sandbox waits has said nothing of it yet. An earlier run's change that
+  // was left out once is not taken up again without a word.
   const over = task.run.state === "ended";
-  const on = folder.fromFolder === true || (over && task.change === null) ? "folder" : "change";
+  const on = folder.fromFolder === true || (over && (task.change === null || changeSetAside(task))) ? "folder" : "change";
   const look = folder.uncommitted === true ? await folder.tasks.look(task.folder, { exact: true }) : null;
   const stays = look === null ? null : folderWorkRefusal(look);
   if (stays !== null) return { refusal: `${stays}. ${NOTHING}` };

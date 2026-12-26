@@ -8,6 +8,9 @@ import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
 import { makeQuestionRuntime } from "../../worker/src/question-runtime.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { getTodoPhoto, postTodoPhoto } from "../src/console/todo-photo-api.mjs";
+import { nothingSoFar } from "../src/console/folder-question-part.mjs";
+import { folderSoFar } from "../src/console/panels/folder-task.mjs";
+import { folderAnswerRefusal } from "../src/folder-question.mjs";
 import * as RM from "../src/read-model.mjs";
 
 /**
@@ -204,6 +207,44 @@ test("an answer says that what pi changed is lost where its worker died before i
   assert.ok(await w.tasks.step(item, (task, at) => endedStep(task, 1, { at, why: "gone", outcome: "failed" })));
   const out = await w.preview("question-answer", { questionId: id, generation, choice: "left" });
   assert.match(out.summary.join("\n"), /as it is[^]*whether it changed anything is not known/);
+});
+
+test("a change a person left out once is not taken up again: a run that began from the folder, changed nothing and asks again goes on from the folder", { skip }, async (t) => {
+  const w = await world(t);
+  const { item, id, generation } = await w.asked(SET);
+  assert.ok(await w.tasks.step(item, (task, at) => answeredStep(task, 1, { question: { id, generation }, base: { on: "folder", uncommitted: false }, by: "kim", at })));
+  await w.tasks.step(item, (task) => changeStep(task, 2, { change: null }));
+  await w.tasks.step(item, (task, at) => endedStep(task, 2, { at, outcome: "completed", ran: true }));
+  const asked = await w.runtime.afterRun({ job: { kind: "local", folder: "/srv/site", flow: "tidy", folderTask: { item, n: 2 }, awaitInput: true }, runId: folderTaskJobId(item, 2), startedAt: Date.now() - 1000, handoff: { ask: { ...SET, key: "again" }, withdraw: [] }, parked: true, verified: true });
+  assert.equal(asked.failed, null);
+  w.ids.push(asked.question.id);
+  await w.tasks.step(item, (task) => questionStep(task, 2, asked.question));
+  const task = await w.tasks.read(item);
+  assert.equal(task.change.n, 1, "the change is the task's still, to look at and to apply");
+  const out = await w.preview("question-answer", { questionId: asked.question.id, generation: asked.question.generation, choice: "left" });
+  assert.equal(out.refusal, undefined, out.refusal);
+  assert.doesNotMatch(out.summary.join("\n"), /with what pi changed so far on top/);
+  assert.equal((await w.confirm("question-answer", out)).ok, true);
+  assert.deepEqual((await w.store.read(asked.question.id)).record.answer.base, { on: "folder", uncommitted: false });
+  const view = { page: "task", role: "operator", person: "kim", now: Date.now(), query: {}, data: { folderTask: { task } } };
+  assert.equal(nothingSoFar(view), true);
+  assert.match(String(folderSoFar(view).body), /began from the folder as it is and changed nothing, and so does the next one\. What an earlier run changed is still here/);
+});
+
+test("an answer needs the task to wait on this very question and its change to lie still", { skip }, async (t) => {
+  const w = await world(t);
+  const { item, id } = await w.asked(SET);
+  const { record } = await w.store.read(id);
+  const task = await w.tasks.read(item);
+  assert.equal(folderAnswerRefusal(record, task), null);
+  const { question: _asks, ...later } = task;
+  assert.match(folderAnswerRefusal(record, { ...later, run: { ...task.run, n: 2 } }), /has run again since pi asked this/);
+  assert.match(folderAnswerRefusal(record, { ...task, change: { ...task.change, state: "applying" } }), /is being applied to the folder/);
+  // A worker that asked and died before it told the task: the console tells it with the answer, or the folder's machine never finds that.
+  await w.tasks.step(item, (now) => { const { question: _told, ...rest } = now; return rest; });
+  const out = await w.preview("question-answer", { questionId: id, generation: record.generation, choice: "left" });
+  assert.equal((await w.confirm("question-answer", out)).ok, true, out.refusal);
+  assert.deepEqual((await w.tasks.read(item)).question, { id, generation: record.generation });
 });
 
 test("the question is a row with its project, its task as the item and nothing of its words, and an answer to a task that is over is refused", { skip }, async (t) => {

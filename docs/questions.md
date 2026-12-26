@@ -430,7 +430,7 @@ A To do may ask for one photo, by a name such as "The label on the new batteries
 - **What it may be**: a JPEG, PNG or WebP photo of at most 2 MB, and 2048 pixels on its longest side. The browser makes a larger one smaller before it sends it. The console goes by the file's bytes, not by its name.
   Anything else is refused with the reason, and nothing of it is kept. A HEIC photo has to be saved as JPEG first; an iPhone usually does that by itself when a page asks for a photo.
 - **What it says of you is taken out**: the place, the time, the device and every other hidden field. Only which way up it goes stays. What the picture itself shows stays, so look before you send it.
-- **Who sees it**: operators, on the task and the run's page. pi gets it as a file it can open. A viewer, an agent's token and the comment on the forge say at most that there was a photo. Where the job's model cannot look at images, pi says so and goes on with the rest of the report.
+- **Who sees it**: operators, on the task and the run's page. pi gets it as a file it can open. A viewer and an agent's token read that there was a photo, and no more. The comment on the forge says nothing of it. Where the job's model cannot look at images, pi says so and goes on with the rest of the report.
 - **Where it is kept**: in Valkey, beside the question, so it is in Valkey's backups too. It goes with the question's record, 32 days after that ended, and after an hour if you added it and reported nothing. All photos together take at most 100 MB; past that a new one is refused.
 - **From the terminal and the Assistant** a To do is reported without a photo. Add one in the console.
 - **An [always-on automation](#questions-a-resident-asks) cannot ask for one yet.**

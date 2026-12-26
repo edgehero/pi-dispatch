@@ -1189,14 +1189,15 @@ export function publicQuestion(record) {
 			...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),
 			// Issue #1495: its request's priority and counts, which every role reads of a job's request too.
 			...(pageRequestFacts(record) !== null ? { request: pageRequestFacts(record) } : {}),
-			...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.report ? { outcome: record.answer.report.outcome } : {}), ...(Number.isSafeInteger(record.answer.delivered?.at) ? { deliveredAt: record.answer.delivered.at } : {}) } } : {}),
+			...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.report ? { outcome: record.answer.report.outcome, ...(record.answer.report.photo ? { photo: true } : {}) } : {}), ...(Number.isSafeInteger(record.answer.delivered?.at) ? { deliveredAt: record.answer.delivered.at } : {}) } } : {}),
 			...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at } } : {}),
 		};
 	}
 	return {
 		id: record.id, state: record.state, mode: record.mode, kind: record.kind, repo: record.repo, target: { ...record.target }, flow: record.flow, cue: record.cue, options: record.options,
 		...(Array.isArray(record.choices) ? { choiceKeys: record.choices.map((choice) => choice.key) } : {}),
-		// Issue #1470: of a To do its counts, its day and its hold, so every reader can say when it is due; none of its words.
+		// Issue #1470: of a To do its counts, its day and its hold, so every reader can say when it is due; none of its words. Of its report
+		// how it ended, and that a photo came with it (issue #1475), never the photo or its digest.
 		...(todoFactsOf(record) !== null ? { todo: todoFactsOf(record) } : {}),
 		generation: record.generation, askCount: record.askCount, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, runs: [...record.runs],
 		// Issue #1470: the earlier generations that asked for the same, for `askStands`: an answer to one of them is an answer to this.
@@ -1213,7 +1214,7 @@ export function publicQuestion(record) {
 		// moves `askedAt` and leaves this, so the console says how long it has waited rather than when it was last asked.
 		...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),
 		...(freshRequestFacts(record) !== null ? { request: freshRequestFacts(record) } : {}),
-		...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.report ? { outcome: record.answer.report.outcome } : {}), ...(record.answer.continuation ? { continuation: record.answer.continuation } : {}) } } : {}),
+		...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.report ? { outcome: record.answer.report.outcome, ...(record.answer.report.photo ? { photo: true } : {}) } : {}), ...(record.answer.continuation ? { continuation: record.answer.continuation } : {}) } } : {}),
 		...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at, ...(record.closed.cause === "cancel" && record.closed.by === "agent" ? { agent: true } : {}) } } : {}),
 	};
 }

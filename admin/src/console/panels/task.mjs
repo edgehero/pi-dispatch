@@ -509,7 +509,7 @@ export const REQUEST_PARTS = Object.freeze([
   ["Checked by pi-dispatch", "pi-dispatch", "when it was asked, what waits behind it, what answering holds, what was held back", "operators; a viewer reads the wait"],
   ["A draft", "the answer rule's job", "an answer with the sources it cites", "operators; a viewer reads that there is one"],
   ["A To do", "the agent; a person ticks its steps", "what only a person can do: steps, the day it is needed by, what it costs outside, what to report and for whom", "operators; a viewer reads how many steps are done and its day"],
-  ["A report", "the person who did it", "done, or what stops them, with the number, the day and a note pi asked to have back", "operators, and pi"],
+  ["A report", "the person who did it", "done, or what stops them, with the number, the day, the photo and a note pi asked to have back", "operators, and pi"],
 ].map((r) => Object.freeze(r)));
 
 /** The fields a call takes, their bounds, and what pi reads when one is wrong (`request-contract.mjs`'s own sentences). */

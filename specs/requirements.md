@@ -2210,7 +2210,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-26 (#1475), the first file a person sends.** `POST /api/todo-photo` takes one picture for an open To do that asks for one, as JSON with the file in base64, from an
   operator's session alone: a viewer, an agent token, another origin, a form post and a read-only console are refused before the body is read. It has a body bound of its own (about 3 MB); every other route keeps 64 KB. The bytes are judged and written anew
   (`DES-TODO-PHOTO`) before anything is kept, its declared type and its name are never read, and all photos together hold at most 100 MB. `GET /api/todo-photo` hands the kept one to an operator alone, under a sandboxed policy that allows no script, load or form, with
-  its own type and `nosniff`. No byte of it, and no word of a question, is in a log line, an audit row, a comment, `/api/state`, a stream or an agent's document. Acceptance: `worker/test/todo-photo.test.mjs`, `admin/test/folder-question.integration.test.mjs`.
+  its own type and `nosniff`. No byte of it, and no word of a question, is in a log line, an audit row, a comment, `/api/state`, a stream or an agent's document. Acceptance: `admin/test/console-todo-photo.test.mjs` (who may), `worker/test/todo-photo.test.mjs`, `admin/test/folder-question.integration.test.mjs`.
 - **AMENDED 2026-12-24 (#1363), a goal's name.** It is a person's words: an OPERATOR'S, escaped wherever drawn. A viewer reads "the
   goal", its day, its slack, and the references, projects and forecast days of its path. An agent's copy of a page and its read of
   a project hold the day alone, and no path; `/api/state`, a log line and a run record hold neither. Only `project-goal` sets it, a

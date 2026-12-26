@@ -817,6 +817,27 @@ test("issue #1475: a picture whose own header says it fits pi's box counts its p
 			}
 		}
 	}
+	// Where a provider reads text it is text, whatever it looks like: what a tool was called with, in pi's context and in each request, what a
+	// tool is declared by, and what a result keeps for the console. In a result itself it is an image again.
+	const image = forms.pi(pictureOf("jpeg", 100, 100));
+	const of = (context) => callCostBound("streamSimple", model, context, {}, NO_ENV);
+	const text = (context) => { const n = Buffer.byteLength(JSON.stringify(context)) + 8192; return n > 200_000 ? 2 * n : n; };
+	for (const [name, content] of Object.entries({
+		"pi's call": { type: "toolCall", id: "c", name: "show", arguments: image }, "in a list of it": { type: "toolCall", id: "c", name: "show", arguments: { content: [image] } },
+		anthropic: { type: "tool_use", id: "c", name: "show", input: { content: [image] } }, bedrock: { toolUse: { toolUseId: "c", name: "show", input: image } },
+		google: { functionCall: { name: "show", args: { parts: [forms.google(pictureOf("jpeg", 100, 100))] } } }, "a result's own words": { functionResponse: { name: "show", response: { output: [image] } } },
+	})) {
+		const context = { messages: [{ role: "assistant", content: [content] }] };
+		assert.equal(of(context), text(context), name);
+	}
+	for (const context of [{ messages: [], tools: [{ name: "show", parameters: { content: [image] } }] }, { messages: [{ role: "toolResult", content: [], details: { content: [image] } }] }, { messages: [image] }]) assert.equal(of(context), text(context));
+	for (const context of [
+		{ messages: [{ role: "toolResult", toolName: "read", content: [image] }] }, { messages: [{ role: "user", content: [{ type: "tool_result", content: [forms.anthropic(pictureOf("jpeg", 100, 100))] }] }] },
+		{ input: [{ type: "function_call_output", output: [forms.responses(pictureOf("jpeg", 100, 100))] }] }, { input: [{ role: "user", content: [forms.responses(pictureOf("jpeg", 100, 100))] }] },
+		{ contents: [{ role: "user", parts: [{ functionResponse: { name: "read", response: { output: "" }, parts: [forms.google(pictureOf("jpeg", 100, 100))] } }] }] },
+		{ steps: [{ type: "function_result", name: "read", result: [{ type: "image", mime_type: "image/jpeg", data: image.data }] }] },
+		{ messages: [{ role: "user", content: [{ toolResult: { content: [forms.bedrock(pictureOf("jpeg", 100, 100))] } }] }] },
+	]) assert.ok(of(context) < 5334 + 8192 + 1000, JSON.stringify(context).slice(0, 90));
 	// What stands beside the picture is text, and so is what is no base64.
 	const named = { ...forms.pi(pictureOf("jpeg", 100, 100)), note: "n".repeat(50_000) };
 	assert.ok(boundOf(named) > 50_000 + 5334);

@@ -160,6 +160,9 @@ function segment(marker, body) {
  * which some files come out in false colours: it is written anew with that one byte. A table is written right before the first scan
  * that is drawn with it, the last of its name that stood before that scan, so one that draws nothing is not written.
  */
+/** The most scans of one JPEG: a progressive photo has about ten, and each one is a pass over the whole picture for whoever draws it. */
+const JPEG_SCANS_MAX = 100;
+
 function jpegOf(bytes) {
 	const parts = [];
 	// The tables read and not written yet, by name, and which quantization each part of the picture has.
@@ -217,7 +220,7 @@ function jpegOf(bytes) {
 			while (at + 1 < bytes.length && !(bytes[at] === 0xff && bytes[at + 1] !== 0 && bytes[at + 1] !== 0xff && !(bytes[at + 1] >= 0xd0 && bytes[at + 1] <= 0xd7))) at++;
 			if (at + 1 >= bytes.length || at === from) damaged();
 			parts.push(segment(marker, body), bytes.subarray(from, at));
-			scans++;
+			if (++scans > JPEG_SCANS_MAX) damaged();
 			continue;
 		}
 		// Its tables (Huffman, quantization) and its restart interval. Anything else is no part of a photo anybody here reads.
@@ -405,6 +408,8 @@ export function readTodoPhoto(input) {
 		else if (bytes.length >= 8 && bytes.subarray(0, 8).equals(PNG_SIGNATURE)) photo = pngOf(bytes);
 		else if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP") photo = webpOf(bytes);
 		else return { refused: bytes.length >= 12 && ascii(bytes, 4, 4) === "ftyp" && HEIF_BRANDS.includes(ascii(bytes, 8, 4)) ? "photo-heic" : "photo-type" };
+		// Written anew a file can be a little larger, where its tables shared a segment.
+		if (photo.bytes.length > TODO_PHOTO_MAX_BYTES) return { refused: "photo-too-large" };
 		return { ok: true, photo: { ...photo, digest: createHash("sha256").update(photo.bytes).digest("hex") } };
 	} catch (error) {
 		// A read past the end is a file that ends too soon; a refusal says its own reason.

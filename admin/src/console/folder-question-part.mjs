@@ -3,6 +3,7 @@
  * nothing is posted. The two ticks are drawn as what a person may change, never as what has to be read first: without a press pi goes on from what it
  * changed so far, which is what a caller that knows neither (`pi-dispatch chat`) gets too.
  */
+import { changeSetAside } from "@edgehero/pi-dispatch/folder-tasks";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 
@@ -28,8 +29,8 @@ export const FOLDER_ASK_WORDS = Object.freeze({
   againSays: "Your answer is kept. Send it again as it was, or give another below.",
 });
 
-/** Whether this page knows that the run that asked left no change to go on from: its task was read, its run is over and nothing of it is kept. */
-export const nothingSoFar = (view) => { const task = view.data?.folderTask?.task ?? null; return task !== null && task.change === null && task.run.state === "ended"; };
+/** Whether this page knows that the run that asked left no change to go on from: its task was read, its run is over and nothing of it is kept, or only what an earlier one changed and a person left out. */
+export const nothingSoFar = (view) => { const task = view.data?.folderTask?.task ?? null; return task !== null && task.run.state === "ended" && (task.change === null || changeSetAside(task)); };
 
 /** The two ticks, folded: `task` where its page read it (`folderTask`), whose own choice about uncommitted work stands. `waits` whether the sandbox that asked still does. */
 export function startFold(view, waits) {

@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "966501d337402538ab475498358f6571c92c7b92f83e6a4c92f0fcf0cc9ffad4";
+export const PULSE_CSS_SHA256 = "7e0cdc87a7758ea3cdc46dbe8d597bd62b6e0da1acd9ef3ab02b67d79a42da8e";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1727,7 +1727,6 @@ input.cst-n { width: 76px; }
 .td-photo .input { height: auto; padding: 6px; }
 .td-photo .input::file-selector-button { margin: 0 10px 0 0; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 650; }
 .td-photo__got { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
-.td-photo__got[hidden] { display: none; }
 .td-photo__got img { display: block; max-width: min(100%, 240px); max-height: 180px; border-radius: 8px; border: 1px solid var(--line); }
 .wq-keep input { width: 18px; height: 18px; accent-color: var(--parked); }
 .wq-check { margin: 14px 0; }
