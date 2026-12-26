@@ -157,6 +157,8 @@ export const PROJECT_VIEW_SOURCE_IDS = Object.freeze(Object.keys(PROJECT_VIEW_SO
 /** The fields of a spec each layout uses beside the ones every view has. */
 const COMMON = ["id", "title", "layout", "source", "filter"];
 export const PROJECT_VIEW_LAYOUT_FIELDS = Object.freeze({ board: ["groupBy", "sort", "limit"], table: ["groupBy", "columns", "sort", "limit"], timeline: ["groupBy", "limit"], matrix: ["rows", "cols", "limit"], counts: ["groupBy", "limit"], custom: ["page", "sort", "limit"] });
+/** Those of one source's: a page of spend takes the field its amounts are split by, and an always-on automation's page takes none. */
+export const projectViewUses = (source, layout) => (source === "resident" ? [] : source === "spend" && layout === PROJECT_VIEW_CUSTOM ? ["groupBy", ...PROJECT_VIEW_LAYOUT_FIELDS[layout]] : PROJECT_VIEW_LAYOUT_FIELDS[layout]);
 /** Every field a spec may have at all, so one in the wrong place is told from one that is none. */
 export const PROJECT_VIEW_FIELDS = Object.freeze([...COMMON, "groupBy", "columns", "sort", "rows", "cols", "limit", "page"]);
 
@@ -278,7 +280,7 @@ export function judgeProjectView(input, { id = null, repository = false } = {}) 
 		if (typeof raw.source !== "string" || !Object.hasOwn(PROJECT_VIEW_SOURCES, raw.source)) refuse("source", `must be one of ${PROJECT_VIEW_SOURCE_IDS.join(", ")}`);
 		const src = PROJECT_VIEW_SOURCES[raw.source];
 		if (!src.layouts.includes(raw.layout)) refuse("layout", `${src.label} cannot be drawn as ${raw.layout}: it can as ${src.layouts.join(", ")}`);
-		const uses = raw.source === "resident" ? [] : PROJECT_VIEW_LAYOUT_FIELDS[raw.layout];
+		const uses = projectViewUses(raw.source, raw.layout);
 		for (const key of Object.keys(raw)) if (!COMMON.includes(key) && !uses.includes(key)) refuse(key, raw.source === "resident" ? `is no field of ${src.label}, which is drawn as it was written` : `is no field of a ${raw.layout}`);
 		const view = { id: named };
 		if (Object.hasOwn(raw, "title")) {

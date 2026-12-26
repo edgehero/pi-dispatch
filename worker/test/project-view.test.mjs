@@ -149,4 +149,9 @@ test("a custom view names one page, by a form its author may use, and nothing of
 	for (const page of [{ run: "job-7", name: "deps.html" }, { file: "other.html" }, { file: "../deps.html" }]) assert.equal(refused({ ...custom, page }, { repository: true }).field, "page");
 	assert.equal(refused({ ...table, page: { resident: "upgrader", name: "deps.html" } }).field, "page", "no other layout has one");
 	assert.equal(refused({ ...custom, page: { resident: "upgrader", name: "deps.html" }, columns: ["item"] }).field, "columns");
+	// A page of spend is given amounts by one field, which its spec names; rows of anything else are no groups.
+	const page = { resident: "upgrader", name: "deps.html" };
+	assert.equal(taken({ ...custom, source: "spend", page }).groupBy, "flow");
+	assert.equal(taken({ ...custom, source: "spend", page, groupBy: "day" }).groupBy, "day");
+	assert.equal(refused({ ...custom, page, groupBy: "lane" }).field, "groupBy");
 });

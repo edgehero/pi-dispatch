@@ -428,7 +428,7 @@ const runs = {
     host: (r) => (typeof r.host === "string" && r.host !== "" ? said(r.host, r.host) : NOT_KNOWN),
     backend: (r) => said(runVenueOf(r), runVenueOf(r)),
     model: (r) => (typeof r.model === "string" && r.model !== "" ? said(r.model, r.model) : NOT_KNOWN),
-    spent: (r, _view, _s, c) => { const cost = runCost(r, c.subscriptions); return cost === null ? { ...NOT_KNOWN, words: "not metered", num: true } : said(String(cost.usd), costText(cost), { num: true, sort: cost.usd }); },
+    spent: (r, _view, _s, c) => { const cost = runCost(r, c.subscriptions); return cost === null ? { ...NOT_KNOWN, words: "not metered", num: true } : said(String(cost.usd), costText(cost), { num: true, sort: cost.usd, atLeast: cost.floor === true, estimated: cost.class === "estimated" }); },
     started: (r, view) => when(Date.parse(r.startedAt ?? ""), view),
     ended: (r, view) => when(Date.parse(r.endedAt ?? ""), view),
     day: (r) => (Number.isFinite(atOf(r)) ? said(new Date(atOf(r)).toISOString().slice(0, 10), `${new Date(atOf(r)).toISOString().slice(0, 10)} UTC`) : NOT_KNOWN),
@@ -550,7 +550,7 @@ const spend = {
   fields: {
     group: (r, view) => spendValue(r.dims[0], r.at[0], view),
     runs: (r) => said(String(r.runs), count(r.runs), { num: true, sort: r.runs }),
-    spent: (r) => said(String(r.paidMicros), spentText(r), { num: true, sort: r.paidMicros ?? -1 }),
+    spent: (r) => said(String(r.paidMicros), spentText(r), { num: true, sort: r.paidMicros ?? -1, atLeast: moneyOf(r, false).atLeast, estimated: r.paidEstimated === true }),
     ...Object.fromEntries(["day", "repository", "trigger", "flow", "model"].map((dim) => [dim, (r, view) => spendValue(dim, r.at[r.dims.indexOf(dim)] ?? [null], view)])),
   },
 };
@@ -635,7 +635,7 @@ export function projectViewModel(spec, view) {
   const by = spec.layout === "matrix" ? spec.rows : spec.groupBy;
   const groups = by === undefined ? [] : groupsOf(rows, by, spec);
   // A board and a table under heads give their rows out group by group, so what is past the limit is the last groups' and is said there.
-  const inOrder = by === undefined || spec.layout === "matrix" || spec.layout === "counts" ? rows : groups.flatMap((g) => g.rows);
+  const inOrder = by === undefined || ["matrix", "counts", "custom"].includes(spec.layout) ? rows : groups.flatMap((g) => g.rows);
   const shown = inOrder.slice(0, limit);
   const [words, href] = src.more(view, spec);
   return { ...base, total: rows.length, shown, groups, more: rows.length - shown.length, moreLink: href === null ? null : { words, href }, unknown: [...unknown].map(([field, n]) => ({ field, words: PROJECT_VIEW_SOURCES[spec.source].columns[field] ?? field, n })), done: src.doneRows?.(got) ?? [] };
