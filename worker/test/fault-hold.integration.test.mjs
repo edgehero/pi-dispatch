@@ -26,7 +26,7 @@ async function bench(hosts = ["m1"], { runs = 3, others = hosts.length > 1 } = {
 	const { Worker, DelayedError } = await import("bullmq");
 	const tail = `${process.pid}-${Math.random().toString(16).slice(2)}`, name = `pi-jobs@fault-${tail}`, key = `faults-${tail}`;
 	const redis = makeRedisClient(url), q = makeQueue(parseConnection(url), { name });
-	const b = { redis, q, others, at: 0, ran: [], told: [], again: [], paged: [], doctored: 0, checks: null, stayed: [], reopened: [], fails: { again: 0, stays: 0, started: 0 }, attempts: 1, bundles: {}, broken: () => null, settings: { runs, firstMs: 30 * MIN, everyMs: 60 * MIN }, holds: {}, ended: [] };
+	const b = { redis, q, others, at: 0, ran: [], told: [], again: [], paged: [], opened: [], doctored: 0, checks: null, stayed: [], reopened: [], fails: { again: 0, stays: 0, started: 0 }, attempts: 1, bundles: {}, broken: () => null, settings: { runs, firstMs: 30 * MIN, everyMs: 60 * MIN }, holds: {}, ended: [] };
 	const now = () => Date.now() + b.at;
 	const busy = makeItemBusy({ queues: async () => [q] });
 	const workers = [];
@@ -35,6 +35,7 @@ async function bench(hosts = ["m1"], { runs = 3, others = hosts.length > 1 } = {
 		const hold = makeFaultHold({
 			store, settings: () => b.settings, host, redis, now, queues: () => [q], queueOf: () => q, otherMachines: async () => { if (b.others === null) throw new Error("timeout"); return b.others; },
 			defaults: { image: "img", venue: "local" }, recordOf: (end) => buildRecord({ ...end, host }), saidOf: (error, providerSaid) => providerSaid ?? error?.message ?? null,
+			onOpened: (fault) => void b.opened.push(fault),
 			doctor: async () => { b.doctored += 1; return b.checks; },
 			tellHeld: async (job, run) => { b.told.push([short(job.id), run.reason, job.finishedOn > 0, ...(run.comment ? [run.comment] : [])]); return run.comment ?? `c-${short(job.id)}`; },
 			tellAgain: async (job, run, fault) => { if (b.fails.again-- > 0) return false; b.again.push([short(job.id), run.comment, fault.closedBy.why]); return true; }, beforeRetry: async (job) => void b.reopened.push(short(job.id)), stays: async (job, run) => { if (b.fails.stays-- > 0) throw new Error("gone"); b.stayed.push([short(job.id), run.reason]); }, bundleOf: (job) => b.bundles[short(job.id)] ?? null,
@@ -109,6 +110,8 @@ test("the night: three runs stop, the rest waits unpaid, one try after half an h
 	const { owes } = b.holds[Object.keys(b.holds)[0]];
 	const owed = async () => Promise.all(b.ran.slice(0, 3).map(([, id]) => b.q.getJobs(["failed", "completed", "delayed"]).then((jobs) => owes(jobs.find((job) => short(job.id) === id).id))));
 	assert.deepEqual([await owed(), await owes("another")], [[true, true, true], false], "each ended for the queue alone");
+	assert.deepEqual(b.opened.map((f) => f.cause), ["runtime"], "one request, said once (issue #1326)");
+	assert.match(b.opened[0].id, /^[A-Za-z0-9._:-]{1,128}$/);
 	await b.sweep();
 	assert.deepEqual(await owed(), [false, false, false], "back in line, where the queue says so itself");
 	const fault = await b.fault();

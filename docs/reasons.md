@@ -63,7 +63,7 @@ the worker treats that as **one fault**:
    without secrets never waits for a secret. They
    cost nothing while they wait, and take no slot. Another machine can take them where the fault is one machine's own, and a
    [model pool](model-failover.md) draws a model that the fault does not touch.
-2. **You are asked once.** `PI_ON_FAILURE` runs once, and the console shows one request.
+2. **You are asked once.** `PI_ON_FAILURE` runs once, `PI_ON_NEEDS_PERSON` once with `fault`, and the console shows one request.
 3. **One job tries**, after half an hour and then every hour. First `pi-dispatch doctor` looks on that machine. If it finds what is broken, no
    job is started for nothing in the first day. A try is one run, also where the job has attempts left.
 4. **Everything goes on by itself** when a run gets through, the oldest first. The runs that were stopped go again too, and need no new

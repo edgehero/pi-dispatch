@@ -573,7 +573,7 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
  * folder's host makes the next run from the answer (folder-task-taker.mjs). `onAsked({ job, record })` writes on the task which question it waits on,
  * and `onRead({ item, record })` that its paused run read the answer.
  */
-export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, councilBack = null, pauses = null, comesFirst = null, readItem = null, comment: post = async () => {}, onAsked = async () => {}, onRead = async () => {}, log = () => {} } = {}) {
+export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, councilBack = null, pauses = null, comesFirst = null, readItem = null, comment: post = async () => {}, onAsked = async () => {}, onRead = async () => {}, log = () => {} } = {}) {
 	/** A fixed sentence on the question's item; a folder's task has nowhere to post one. */
 	const comment = async (job, text) => (job.kind === "local" ? undefined : post(job, text));
 	if (!store || typeof checkPolicy !== "function" || typeof enqueueContinuation !== "function") throw new TypeError("question runtime needs store, checkPolicy and enqueueContinuation");
@@ -872,6 +872,7 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 				return false;
 			}
 			if (published.role === "opened" || published.role === "reopened") {
+				try { onOpened(published.record); } catch { /* telling a person decides nothing here */ }
 				const said = main === null ? comment(itemJob(published.record), REVIEW_TODO_COMMENT) : comment(itemJob(published.record), mainAskComment(published.record));
 				await Promise.resolve(said).catch(() => {});
 			}

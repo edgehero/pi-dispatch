@@ -1,0 +1,147 @@
+/**
+ * The operator's script for what waits for a person (issue #1326, `PI_ON_NEEDS_PERSON`, `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`).
+ *
+ * `makeOnNeedsPerson` runs it, as the failure script is run (`runHookScript`, on-failure.mjs): one absolute path, an argv array, no
+ * shell, no stdio, a deadline, and never a throw. Its arguments are `<id> <event> <cue> <host> [priority]`, each an id, a reviewed name
+ * or a closed word (needs-person-events.mjs). Never a question's text, a title or a choice.
+ *
+ * `makeNeedsPerson` decides when. ONCE PER REQUEST: a request's token is its event, its id and its generation, claimed with one
+ * `SET NX` in Valkey, so a park seen twice, a worker that starts again and two workers that see one fault run the script once. Where the
+ * claim gets no answer the script runs anyway: a second push costs a glance, and one that never came costs the wait.
+ *
+ *   needs:told:<digest>   the claim, 35 days
+ *   needs:held            the requests a council may still answer, a field each: the script runs when it left one to its person
+ *
+ * A COUNCIL MAY ANSWER FIRST (issue #1241). Then nothing is pushed at the park. Each minute a worker with the script looks at what
+ * became of it: answered, withdrawn or gone, and nobody is told; ended without an answer, and the request is a person's, so it is said
+ * now. Taking the field out of the hash is the claim, so one worker says it.
+ *
+ * Nothing here decides anything: every method is called without being waited for, a fault is one line in the log, and with the script
+ * unset none of this is built.
+ */
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { needsPersonOf } from "./needs-person-events.mjs";
+import { runHookScript } from "./on-failure.mjs";
+import { WORK_KEPT_MS } from "./retention.mjs";
+
+export const NEEDS_TOLD_PREFIX = "needs:told:";
+export const NEEDS_HELD_KEY = "needs:held";
+export const NEEDS_LOOK_MS = 60_000;
+/** After its votes a council writes its answer. A request it ended on is a person's only once that had its time. */
+export const NEEDS_COUNCIL_SETTLE_MS = 120_000;
+/** A request nobody can say anything of any more is its person's. */
+export const NEEDS_HELD_MAX_MS = 24 * 3_600_000;
+const HELD_READ_MAX = 500;
+const COMMAND_MS = 5_000;
+
+/** `fire({ jobId, event, cue, priority })` -> void. `publish` is the history's (`makeHookRunsPublisher`, `kind: "needs"`). */
+export function makeOnNeedsPerson({ command, timeoutMs = 10_000, spawnFn = spawn, realExecutablePath, hostEnv = process.env, host = "", log = () => {}, publish = () => {} }) {
+	return function fire(fields) {
+		const said = needsPersonOf(fields);
+		if (said === null) return;
+		const jobId = typeof fields.jobId === "string" ? fields.jobId : null;
+		runHookScript({
+			command, argv: [jobId, said.event, said.cue, host, ...(said.priority === null ? [] : [said.priority])], needed: 3, timeoutMs, spawnFn, hostEnv,
+			...(realExecutablePath ? { realExecutablePath } : {}),
+			done: (code, detail) => {
+				try { log("on_needs_person", { jobId, event: said.event, code, detail }); } catch { /* a sink that throws changes nothing */ }
+				try { void Promise.resolve(publish({ jobId, ...said, detail, code })).catch(() => {}); } catch { /* nor does a display that does */ }
+			},
+		});
+	};
+}
+
+const bounded = (promise) => new Promise((resolve, reject) => {
+	const timer = setTimeout(() => reject(new Error("timeout")), COMMAND_MS);
+	timer.unref?.();
+	Promise.resolve(promise).then(resolve, reject).finally(() => clearTimeout(timer));
+});
+const text = (v, max) => typeof v === "string" && v !== "" && v.length <= max;
+
+/** What a held request looks like when it is read back, or null: another worker, or anyone with Valkey's address, wrote it. */
+function heldOf(raw) {
+	let v;
+	try { v = JSON.parse(raw); } catch { return null; }
+	const said = needsPersonOf(v);
+	if (said === null || !text(v.jobId, 256) || !text(v.id, 256) || !Number.isSafeInteger(v.generation) || !Number.isSafeInteger(v.at) || !/^[a-f0-9]{64}$/.test(v.council ?? "") || !["question", "approval"].includes(v.kind)) return null;
+	return { ...said, jobId: v.jobId, id: v.id, generation: v.generation, at: v.at, council: v.council, kind: v.kind };
+}
+
+/**
+ * `fire` is `makeOnNeedsPerson`'s. `council(id)` answers a council's record, or null for none; `open({ kind, id, generation })` whether the
+ * request still waits, null where that could not be read.
+ */
+export function makeNeedsPerson({ redis, fire, council = async () => null, open = async () => true, now = Date.now, log = () => {}, setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
+	const tokenOf = ({ event, id, generation }) => createHash("sha256").update(JSON.stringify([event, id, generation])).digest("hex");
+	const note = (what, error) => { try { log("needs_person_unavailable", { what, code: typeof error?.code === "string" ? error.code : "error" }); } catch { /* nothing */ } };
+
+	/** Say one request, once. `{ jobId, event, cue, priority?, id, generation? }`, `id` the request's own. */
+	async function tell(asked) {
+		const said = needsPersonOf(asked);
+		if (said === null || !text(asked.jobId, 256) || !text(asked.id, 256)) return false;
+		const generation = Number.isSafeInteger(asked.generation) ? asked.generation : 0;
+		try {
+			if ((await bounded(redis.set(NEEDS_TOLD_PREFIX + tokenOf({ event: said.event, id: asked.id, generation }), "1", "PX", WORK_KEPT_MS, "NX"))) !== "OK") return false;
+		} catch (error) { note("claim", error); }
+		fire({ jobId: asked.jobId, ...said });
+		return true;
+	}
+
+	/** Keep one until its council is done. `kind` is the store it waits in, `council` the council's id. */
+	async function hold(asked) {
+		const held = { ...asked, generation: Number.isSafeInteger(asked?.generation) ? asked.generation : 0, at: now() };
+		const read = heldOf(JSON.stringify(held));
+		if (read === null) return tell(asked ?? {});
+		try { await bounded(redis.hset(NEEDS_HELD_KEY, tokenOf(read), JSON.stringify(read))); } catch (error) {
+			note("hold", error);
+			// A push too early is heard. One that is lost is not.
+			await tell(asked);
+		}
+		return false;
+	}
+
+	/** Whether the council is done with it and it is still its person's: true, false where it goes on or was answered, null for ask again. */
+	async function mine(held) {
+		const still = await open({ kind: held.kind, id: held.id, generation: held.generation });
+		if (still === false) return false;
+		const late = now() - held.at > NEEDS_HELD_MAX_MS;
+		if (still === null) return late ? true : null;
+		const record = await council(held.council);
+		if (record === null || record === undefined || record.newer === true) return late || record === null ? true : null;
+		if (record.state !== "finished") return late ? true : null;
+		if (record.settled) return false;
+		return now() - (record.endedAt ?? held.at) >= NEEDS_COUNCIL_SETTLE_MS ? true : null;
+	}
+
+	let looking = false;
+	let cursor = "0";
+	/** One look at what is held. */
+	async function look() {
+		if (looking) return;
+		looking = true;
+		try {
+			const [next, flat] = await bounded(redis.hscan(NEEDS_HELD_KEY, cursor, "COUNT", HELD_READ_MAX));
+			cursor = String(next);
+			for (let i = 0; i + 1 < flat.length; i += 2) {
+				const field = flat[i];
+				const held = heldOf(flat[i + 1]);
+				// Out of the shape, or under a name that is not its own: nothing wrote it that may say anything.
+				const answer = held === null || tokenOf(held) !== field ? false : await mine(held).catch((error) => (note("look", error), null));
+				if (answer === null) continue;
+				if ((await bounded(redis.hdel(NEEDS_HELD_KEY, field))) === 1 && answer) await tell(held);
+			}
+		} catch (error) { note("look", error); }
+		finally { looking = false; }
+	}
+
+	let timer = null;
+	return {
+		/** Without being waited for, whatever comes of it. */
+		tell: (asked) => void tell(asked).catch((error) => note("tell", error)),
+		hold: (asked) => void hold(asked).catch((error) => note("hold", error)),
+		look,
+		start() { if (timer === null) { timer = setIntervalFn(() => void look(), NEEDS_LOOK_MS); timer?.unref?.(); } },
+		close() { if (timer !== null) clearIntervalFn(timer); timer = null; },
+	};
+}

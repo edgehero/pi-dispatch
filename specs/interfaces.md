@@ -18195,6 +18195,13 @@ deleting `hook:*` changes no response, hook firing, job outcome, retry or admiss
   see the same safe history; the agent HTML view stays restricted, while `dispatch_connections` receives the typed
   records/counts. Setup's metadata read opts out; `/api/state` is unchanged.
 
+- **AMENDED 2026-12-26 (#1326)**: `PI_ON_NEEDS_PERSON`'s runs have the same history under keys of their own, `hook:n:h:<name>` with the
+  index `hook:n:hosts`, by the same bounds and the same publisher (`HOOK_KINDS`). An entry is
+  `{"v":1,"at":<ms>,"jobId":"gh-1","event":"question","cue":"decision","priority":"high","detail":"exit","code":0}`, `event`, `cue` and
+  `priority` (null where the request has none) from the closed words of `NEEDS_PERSON_EVENTS`; any other word makes the entry
+  unreadable, never shown. A console of an earlier release reads the failure script's history as before and does not see these keys.
+  Both histories are read at the same moment within one bound, and one that could not be read leaves the other.
+
 **Code evidence**: `worker/src/hook-runs.mjs`; `worker/src/on-failure.mjs`; `worker/src/start.mjs`;
 `admin/src/connections-view.mjs`; `admin/src/console/panels/connections.mjs`; `worker/test/hook-runs.test.mjs`;
 `worker/test/hook-runs.integration.test.mjs`; `worker/test/on-failure.test.mjs`; `worker/test/start-wiring.test.mjs`;
@@ -18269,6 +18276,43 @@ this project never grows one.
 **Code evidence**: worker/src/on-failure.mjs -> makeOnFailure; worker/src/start.mjs -> the
 completed/failed listener bodies, HOOK_POLICY_REASONS; worker/src/config.mjs -> parseOnFailure,
 onFailureTimeoutMs; worker/test/on-failure.test.mjs; worker/test/start-wiring.test.mjs.
+
+## INT-ON-NEEDS-PERSON-HOOK-CONTRACT
+
+**Producer**: the worker (#1326). **Consumer**: ONE operator-named command (`PI_ON_NEEDS_PERSON`, absolute path, boot-refused otherwise).
+How it is run, stopped, resolved and gated is `INT-ON-FAILURE-HOOK-CONTRACT`'s, by the same code (`runHookScript`); what follows is
+its own.
+
+- **Argv**: `<jobId> <event> <cue> <host> [priority]`. `event` and `cue` come from the closed table `NEEDS_PERSON_EVENTS`
+  (worker/src/needs-person-events.mjs); an event or a cue outside it runs nothing. `priority` is `blocking`, `high`, `normal` or `low`, and
+  the fifth element exists only where the request has one. `jobId` is the asking job's id, a resident's name for `resident-question`, a
+  fault's id for `fault`. No word an agent, an issue or a person wrote is ever an element (`CONST-ISSUE-TEXT-IS-DATA`).
+
+  | `event` | Told by | `cue` |
+  |---|---|---|
+  | `question` | the run's end, or the pause of its sandbox | the question's own: `input`, `decision`, `owner-decision`, `information` |
+  | `approval` | the same, for an approval, an `approve-decline` question or a change to a protected file | `approval`, or `change` |
+  | `todo` | the same, for a step only a person can do | `action` |
+  | `resident-question` | the resident supervisor, when its page opens a question | `page` |
+  | `fault` | the fault store, when the fleet opens a fault (`REQ-ONE-FAULT-ONE-REQUEST`) | the fault's cause (`INT-FAULT-REASONS`) |
+
+- **Once per request**: `needs:told:<sha256 of [event, request id, generation]>` is claimed with `SET NX` for 35 days before the script
+  runs. Whoever does not get the claim runs nothing. A run that asks again under a new generation is a new request. **Where the claim gets no
+  answer in five seconds the script runs**: a push twice is heard, one that is lost is not.
+- **A council first**: where a council that may answer took the request (`councilRuntime`'s `decides`), it is kept in the hash `needs:held`
+  (its ids and closed words, the council's id and the time). Each worker looks every minute; whoever removes the entry tells it. It is told
+  when the council finished without settling it, two minutes after its end; when the council is unknown to a day-old entry or no longer
+  there; and never when the request is closed. A request that cannot be held is told at once.
+- **Told for nothing else**: not a question already open under its key, not one whose reply is held already, not a run that ends, a refusal,
+  a drafted answer or a withdrawal. A paused sandbox (#1567) tells when it falls asleep and not again when it ends.
+- **Nothing flows back**: it is called without being waited for, after the request is saved and commented. One `on_needs_person` log line
+  `{ jobId, event, code, detail }`, and the history of `INT-HOOK-RUNS-KEY`. Unset is absence: no store, no timer, no key.
+- **Mixed fleet**: a worker of an earlier release tells nothing of what its own runs ask, and leaves the keys alone.
+
+**Code evidence**: worker/src/needs-person.mjs; worker/src/needs-person-events.mjs; worker/src/on-failure.mjs -> runHookScript;
+worker/src/processor.mjs; worker/src/start.mjs; worker/test/needs-person.test.mjs; worker/test/processor-question.test.mjs;
+worker/test/processor-approval.test.mjs; worker/test/fault-hold.integration.test.mjs; worker/test/resident-questions.test.mjs;
+worker/test/start-wiring.test.mjs; admin/test/settings-pages.test.mjs; admin/test/connections-hooks.test.mjs.
 
 ## INT-CONSOLE-TOKENS-FILE-CONTRACT
 
@@ -19772,7 +19816,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   - **The transport for a `local` key**: `hostTransport`'s `local` flag (`localKeyOp`, from the registry) sends an
     `env-set` or `env-unset` of a `local` key to the console's own setup child on its own host under the grant,
     whatever the row says, and refuses it `key-local` on every other host before anything is asked. AMENDED 2026-12-25 (#1362): a
-    `local` key that holds scripts (`PI_ON_FAILURE`, `PI_WAIT_PROFILES`, `PI_HEALTH_PROBES`; `scriptKeyOp`) is put to the machine over the queue
+    `local` key that holds scripts (`PI_ON_FAILURE`, `PI_ON_NEEDS_PERSON`, `PI_WAIT_PROFILES`, `PI_HEALTH_PROBES`; `scriptKeyOp`) is put to the machine over the queue
     where the child does not serve it. The machine takes it only where its own `PI_SCRIPT_ROOTS` names folders, else it answers
     `key-local`, as a worker from before this does; a script that does not pass is refused `script-outside`,
     `script-not-runnable`, `script-writable` or `script-job-reach` (`DES-SCRIPT-ROOTS`). The overlay
@@ -19970,7 +20014,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `.env` (`PI_ARTIFACTS_RENDER_HTML`, `PI_ARTIFACTS_SCRIPTS`, `PI_CONSOLE_IDLE_MINUTES`, `PI_CONSOLE_MAX_HOURS`,
     `PI_CONSOLE_MAX_STREAMS`). A console key's new value is judged with the console's other settings as its next start
     reads them (`consoleConfig`), so a change that would keep it from starting is refused before the child is asked.
-    AMENDED 2026-12-25 (#1362): `PI_WAIT_PROFILES`, `PI_ON_FAILURE` and `PI_HEALTH_PROBES` carry `scripts`, the paths a value names. They stay `local`,
+    AMENDED 2026-12-25 (#1362): `PI_WAIT_PROFILES`, `PI_ON_FAILURE`, `PI_HEALTH_PROBES` and, since #1326, `PI_ON_NEEDS_PERSON` carry `scripts`, the paths a value names. They stay `local`,
     and a machine whose `PI_SCRIPT_ROOTS` names folders takes them from any console, inside those folders alone.
   - `never`, each with its reason: `PI_CONSOLE_READ_ONLY` (a safety switch a browser must not lift); `VALKEY_URL` and
     `VALKEY_PASSWORD` (the way to the queue and its key, the trust boundary every request crosses); `PI_VALKEY_PORT` and
@@ -25442,3 +25486,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1542, a job of a deleted automation) | **NEW `INT-JOB-QUEUED-BY`**. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `automation-gone`. **`INT-REASON-CATALOG` AMENDED** by the same. `JOB_DATA_VERSION` UNCHANGED, checked: an older worker takes the job as it did. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason `fault`, and the fields `fault` and `faultCause`. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: the word `held` and its sentence. **`INT-FAULTS-KEY` AMENDED**: the venue, the doctor's look and what a run was told. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: a stopped run's record says how that attempt ended, and its job's state says that it waits. |
 | 2026-12-26 (#1632, what every machine runs with) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the field `plainSettings`, four plain settings from a closed list. |
+| 2026-12-26 (#1326, a push when something waits for a person) | **NEW `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`**: `PI_ON_NEEDS_PERSON`, its closed events, the keys `needs:told:*` and `needs:held`. **`INT-HOOK-RUNS-KEY` AMENDED**: its history under `hook:n:*`. **`INT-ENV-REGISTRY` AMENDED**: `PI_ON_NEEDS_PERSON`, which carries `scripts`, and `PI_ON_NEEDS_PERSON_TIMEOUT_MS`. `INT-ON-FAILURE-HOOK-CONTRACT` UNCHANGED, checked: its runner is shared code now, with the same argv, timers, log line and history. |

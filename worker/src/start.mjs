@@ -248,6 +248,8 @@ import { makeProtectedChangeStore } from "./protected-change-store.mjs";
 import { effectiveCostCapMicros, optionalUsdMicros } from "./money.mjs";
 import { turnsAsNumber } from "./no-limit.mjs";
 import { makeOnFailure } from "./on-failure.mjs";
+import { makeNeedsPerson, makeOnNeedsPerson } from "./needs-person.mjs";
+import { askedEventOf } from "./needs-person-events.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
@@ -4490,8 +4492,11 @@ export async function startWorker(
 	let councilBack = null;
 	// Issue #1571: what has to be over on an item before an answer there can start its run.
 	const approvalFirst = makeApprovalFirst({ approvals: approvalStore, questions: questionStore, changes: makeProtectedChangeStore({ redis, now }), pauses: { standing: (...args) => pauseStore.standing(...args) } });
+	// Issue #1326: a To do that a review leaves is no job's park, so the store's own opening says it (`onOpened`).
+	let needsOpened = null;
 	const questionRuntime = makeQuestionRuntime({
 		store: questionStore,
+		onOpened: (record) => needsOpened?.(record),
 		checkPolicy: checkQuestionPolicy,
 		onAsked: (asked) => folderTasks.asked(asked),
 		onRead: (read) => folderTasks.read(read),
@@ -4578,6 +4583,24 @@ export async function startWorker(
 	const onFailure = config.onFailure
 		? makeOnFailure({ command: config.onFailure, timeoutMs: config.onFailureTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: hookRuns.publish, realExecutablePath: scriptGate(realExecutable) })
 		: null;
+	// Issue #1326 (INT-ON-NEEDS-PERSON-HOOK-CONTRACT): its twin for what waits for a person, built only where it is set, with a history of
+	// its own. A request that a council may still answer is held until the council left it to its person.
+	const needsRuns = config.onNeedsPerson ? makeHookRunsPublisher({ redis, name: config.workerName, now, log, kind: "needs" }) : null;
+	if (needsRuns) extraClosers.push(needsRuns);
+	const needsCouncils = needsRuns ? makeCouncilStore({ redis, now }) : null;
+	const needsPerson = needsRuns ? makeNeedsPerson({
+		redis, now, log,
+		fire: makeOnNeedsPerson({ command: config.onNeedsPerson, timeoutMs: config.onNeedsPersonTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: needsRuns.publish, realExecutablePath: scriptGate(realExecutable) }),
+		council: async (id) => (await needsCouncils.stored(id)) ?? null,
+		open: async ({ kind, id, generation }) => {
+			const got = await (kind === "approval" ? approvalStore : questionStore).read(id);
+			if (!got?.ok) return null;
+			if (kind === "approval") return got.request?.state === "pending";
+			return got.record?.state === "open" && got.record.generation === generation;
+		},
+	}) : null;
+	if (needsPerson) { needsPerson.start(); extraClosers.push(needsPerson); }
+	needsOpened = needsPerson === null ? null : (record) => needsPerson.tell({ ...askedEventOf(record), priority: record.request?.priority ?? null, jobId: String(record.askedRunId ?? record.id), id: record.id, generation: record.generation });
 	// Which POLICY reasons page the operator. Paid terminals only: worker-abort, runner-policy and every
 	// named runner reason cost a container and ended wrong. The runner's named reasons are SPREAD from
 	// RUNNER_POLICY_REASONS rather than listed, because each is an exit 2 that would have paged as
@@ -4868,7 +4891,11 @@ export async function startWorker(
 	// one question store; a question it asks arms the question sweep as a skill's does.
 	// Issue #1495: the instances a resident's question's request is judged against, as a job's is (`requestForgeOf`).
 	const residentForgeHosts = { gitlab: config.gitlab?.apiUrl ?? null, forgejo: config.forgejo?.apiUrl ?? null, azure: config.azure?.orgUrl ?? null };
-	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, onAsked: () => startQuestionSweep(), now, log }) : null;
+	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, onAsked: (opened = []) => {
+		startQuestionSweep();
+		// Issue #1326: its name stands where a job's id does.
+		if (needsPerson) for (const q of opened) needsPerson.tell({ ...askedEventOf({ ...q, resident: true }), priority: q.priority, jobId: q.name, id: q.id, generation: q.generation });
+	}, now, log }) : null;
 	// Issue #1162: a resident's pages, read into the artifacts store under the host's artifacts limits and retention.
 	const residentPages = makeResidentPagesRuntime({ residentsDir: config.residentsDir, storeDir: config.artifactsDir, limits: { maxFiles: config.artifactsMaxFiles, maxFileMb: config.artifactsMaxFileMb, maxRunMb: config.artifactsMaxRunMb }, retentionDays: config.artifactsRetentionDays, now, log });
 	const residentSegments = makeResidentSegments({
@@ -5179,6 +5206,8 @@ export async function startWorker(
 			return posted?.id ?? null;
 		},
 		page: (job, reason) => void onFailure?.({ jobId: job.id, outcome: "failed", reason }),
+		// Issue #1326: the fault's own request, once for the fleet; the failure script above has the run that showed it.
+		...(needsPerson ? { onOpened: ({ id, cause }) => needsPerson.tell({ event: "fault", cue: cause, jobId: id, id }) } : {}),
 		tellAgain: async (job, run, fault) => {
 			const told = await statusEdit({ ...job.data, id: job.id }, run.comment, fault.closedBy?.why === "run" ? FAULT_OVER_COMMENT : FAULT_GOES_ON_COMMENT);
 			return told.ok === true || told.stop !== undefined;
@@ -5577,6 +5606,7 @@ export async function startWorker(
 			approvalSessionCheck,
 			// Issue #917: questions a skill asks (question-runtime.mjs).
 			questionRuntime,
+			...(needsPerson ? { needsPerson: (asked, council) => (council?.decides === true && asked.kind !== null ? needsPerson.hold({ ...asked, council: council.council }) : needsPerson.tell(asked)) } : {}),
 			approvalFirst,
 			questionPauses,
 			// Issue #1568: what people settled on an item, for its later runs.

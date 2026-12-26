@@ -1421,3 +1421,52 @@ test("issue #1474: a folder's task waits paused and goes on with its person's an
 	await todo.go();
 	assert.deepEqual([todo.did.map(([name]) => name), todo.none.map(([, why]) => why)], [["start", "freeze", "kill"], ["todo"]]);
 });
+
+test("issue #1326: a park and a question that opens are said once each to the operator's script, in closed words", { skip }, async () => {
+	const said = [];
+	const needsPerson = (asked, council) => said.push([asked, council ?? null]);
+	const words = () => said.splice(0).map(([a]) => [a.event, a.cue, a.priority, a.generation]);
+	const d = await deployment();
+	d.setExit({ reason: "awaiting-input", file: ownerAsk });
+	const first = await runJob(review(d.repo), d.deps({ needsPerson, queueJobId: "gh-1" }));
+	assert.deepEqual(said[0][0], { event: "approval", cue: "approval", priority: null, jobId: "gh-1", id: first.question.id, generation: 1, kind: "question" });
+	assert.deepEqual(words(), [["approval", "approval", null, 1]]);
+	d.clock.set(AT + 60_000);
+	await runJob(review(d.repo), d.deps({ needsPerson }));
+	assert.deepEqual(words(), [], "asked again under the same key while it stands open");
+	// A set is one request.
+	const s = await deployment();
+	s.setExit({ reason: "awaiting-input", file: { ask: { key: "limit", cue: "decision", options: "free-text", question: questionSetText(SET_QUESTIONS), request: { priority: "high", questions: SET_QUESTIONS } }, withdraw: [] } });
+	const onGithub = () => { const jobDir = tempDir("processor-question-"); mkdirSync(join(jobDir, "session"), { recursive: true }); return { workspace: join(jobDir, "workspace"), jobDir, requestForge: GITHUB, live: { hostDir: join(jobDir, "session") } }; };
+	const set = await runJob(review(s.repo), s.deps({ needsPerson, prepareWorkspace: async () => onGithub() }));
+	assert.equal(set.outcome, "completed", set.reason);
+	assert.deepEqual(words(), [["question", "decision", "high", 1]]);
+	// A conversation that waits: each park of a run that goes on, and none where a held reply answers it already.
+	const resume = { prepareWorkspace: async () => { const jobDir = tempDir("processor-question-"); mkdirSync(join(jobDir, "session"), { recursive: true }); return { workspace: join(jobDir, "workspace"), jobDir, live: { hostDir: join(jobDir, "session") }, session: { key: "a".repeat(32), resume: true, hostDir: join(jobDir, "session") } }; } };
+	const r = await deployment();
+	r.setExit({ reason: "awaiting-input", file: { ask: { key: "default", cue: "input", options: "free-text", question: "Which bucket?" }, withdraw: [] } });
+	for (let i = 0; i < 2; i++) { r.clock.set(AT + i * 60_000); await runJob(review(r.repo, { resume: true }), r.deps({ ...resume, needsPerson })); }
+	assert.deepEqual(words(), [["question", "input", null, 1], ["question", "input", null, 2]]);
+	await runJob(review(r.repo, { resume: true }), r.deps({ ...resume, needsPerson, takeHeldReplies: async () => ({ taken: "here" }) }));
+	assert.deepEqual(words(), [], "its answer is on its way");
+	// A step only a person can do, and a run that asks nothing.
+	const t = await deployment();
+	t.setExit({ reason: "awaiting-input", file: TODO_ASK });
+	await runJob(review(t.repo), t.deps({ needsPerson, prepareWorkspace: async () => onGithub() }));
+	assert.deepEqual(words(), [["todo", "action", "normal", 1]]);
+	t.setExit({ reason: null, file: null });
+	await runJob(review(t.repo), t.deps({ needsPerson, prepareWorkspace: async () => onGithub() }));
+	assert.deepEqual(words(), []);
+});
+
+test("issue #1326: a question whose sandbox waits is said as the wait starts, and not again when that ends", { skip }, async () => {
+	const said = [];
+	const at = [];
+	const w = await waiting({ during: async (now) => { if (at.length === 0) { at.push(said.length); await now.answer(); } }, over: { needsPerson: (asked) => said.push([asked.event, asked.cue, asked.jobId]) } });
+	await w.go();
+	assert.deepEqual([at, said], [[1], [["question", "decision", w.runId]]]);
+	const closed = [];
+	const c = await waiting({ over: { needsPerson: (asked) => closed.push(asked.event) } });
+	await c.go();
+	assert.deepEqual(closed, ["question"], "its sandbox was closed, its question is the one that was said");
+});

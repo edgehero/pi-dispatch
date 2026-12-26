@@ -15579,7 +15579,7 @@ machine. A release now carries that work done once and reviewed (`worker/integra
 
 ## DES-SCRIPT-ROOTS
 
-**Issue #1362.** A machine's failure script (`PI_ON_FAILURE`), its wait checks (`PI_WAIT_PROFILES`) and its health probes
+**Issue #1362.** A machine's failure script (`PI_ON_FAILURE`), its script for what waits for a person (`PI_ON_NEEDS_PERSON`, #1326), its wait checks (`PI_WAIT_PROFILES`) and its health probes
 (`PI_HEALTH_PROBES`, #1316) run on the host as the worker's own account, outside every sandbox. Who names one runs a program there, so
 each was changed on that machine alone. With
 several machines that kept a browser from finishing the job on any other.
@@ -15599,7 +15599,7 @@ several machines that kept a browser from finishing the job on any other.
 - **No job works there.** A local job whose folder is, holds or lies in one of the folders is refused before it is mounted
   (`local-folder-holds-scripts`), and a resident's folder the same way. What a job leaves behind outlives it, and no trigger may name the
   folder any more when somebody chooses the file.
-- **What a refusal does.** The failure script is not run and its detail is `unresolvable`; a wait check answers as a profile the
+- **What a refusal does.** The failure script, or the one for a person, is not run and its detail is `unresolvable`; a wait check answers as a profile the
   machine does not have, so the job is refused before it spends and is never let through; a health probe answers `probe-unknown`, so its target is not known and
   never met. Each logs `script_refused` with the reason
   and no path. Doctor fails with the script's name, never its path, and the way out, and says the folders are set (`scripts.folders`).

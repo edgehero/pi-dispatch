@@ -169,15 +169,16 @@ test("doctor: nothing without the folders; with them the fact, by an id a consol
 	for (const c of bad.slice(1)) { assert.ok(c.fix.length > 0); assert.doesNotMatch(c.label, /\//, "a line that failed is published, so it holds no path"); }
 });
 
-test("the reasons travel the wire, three keys alone carry scripts, and the worker hands each runner the gate", () => {
+test("the reasons travel the wire, four keys alone carry scripts, and the worker hands each runner the gate", () => {
 	for (const reason of SCRIPT_REASONS) assert.ok(SETUP_REASONS.includes(reason), reason);
 	assert.deepEqual(envKeyOf("PI_ON_FAILURE").scripts("/a.sh"), ["/a.sh"]);
+	assert.deepEqual(envKeyOf("PI_ON_NEEDS_PERSON").scripts("/n.sh"), ["/n.sh"]);
 	assert.deepEqual(envKeyOf("PI_WAIT_PROFILES").scripts("a:/a.sh,b:/b.sh"), ["/a.sh", "/b.sh"]);
 	assert.deepEqual(envKeyOf("PI_HEALTH_PROBES").scripts("c:/c.sh"), ["/c.sh"]);
 	assert.equal(envKeyOf("PI_SCRIPT_ROOTS").class, "local");
 	assert.equal(envKeyOf("PI_SECRET_PROFILES").scripts, null);
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	assert.equal([...start.matchAll(/realExecutablePath: scriptGate\(realExecutable\)/g)].length, 2);
+	assert.equal([...start.matchAll(/realExecutablePath: scriptGate\(realExecutable\)/g)].length, 3);
 	assert.match(start, /makeProbeRunner\(\{ probes: config\.healthProbes, realPath: scriptGate\(realProbePath\) \}\)/);
 	assert.match(start, /makeScriptGate\(\{ roots: config\.scriptRoots, jobPaths: scriptPathsNow, probe, log \}\)/);
 	assert.match(start, /bootCheck: \(next\) => loadConfigFn\(next\), jobPaths: scriptPathsNow,/);

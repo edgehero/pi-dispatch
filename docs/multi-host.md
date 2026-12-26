@@ -859,8 +859,8 @@ when it started (read every minute, file to file, names only), so Fleet can mark
 
 ## A machine's own scripts, from any console
 
-Three settings name programs a machine runs outside every sandbox, as its worker's own account: the failure script
-(`PI_ON_FAILURE`, [notifications](notifications.md)), the wait checks (`PI_WAIT_PROFILES`, [waiting for something](wait-for.md))
+Four settings name programs a machine runs outside every sandbox, as its worker's own account: the failure script and the one for
+what waits for you (`PI_ON_FAILURE`, `PI_ON_NEEDS_PERSON`, [notifications](notifications.md)), the wait checks (`PI_WAIT_PROFILES`, [waiting for something](wait-for.md))
 and the health probes (`PI_HEALTH_PROBES`, [health targets](watch.md#health-targets)).
 They are changed on that machine alone, until it says where its scripts live:
 
@@ -931,6 +931,7 @@ poller ([is it running](polling.md#is-it-running)).
 ## Failure hook history
 
 Each firing worker publishes safe results under `hook:h:<name>`, indexed by `hook:hosts`, using the worker's resolved name even without a declared fleet. Connections and `dispatch_connections` read this display history across hosts: up to 20 entries per host, with seven days of inactivity expiry. Counts describe retained hook details, not delivered notifications. Publication is background best effort; missing or unreadable records never mean healthy. Deleting this keyspace changes no hook, job, routing or admission decision.
+The script for what waits for you has the same history beside it, under `hook:n:h:<name>` and `hook:n:hosts`.
 
 ## Endpoint occupancy
 

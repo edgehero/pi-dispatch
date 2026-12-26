@@ -608,6 +608,14 @@ This is on after the upgrade ([how](reasons.md#what-happens-when-several-runs-st
 
 What it stores is [below](#next-release).
 
+### A script that runs when something waits for you
+
+Off until you set it ([how](notifications.md#pi_on_needs_person-when-something-waits-for-you), #1326). `PI_ON_NEEDS_PERSON` names it.
+
+- **Workers of one queue: upgrade them together.** An earlier one runs no script for what its own runs ask.
+- **An existing `PI_ON_FAILURE` script can serve both**: the arguments stand in the same places, and `priority` comes last when there is one.
+- **Going back**: remove `PI_ON_NEEDS_PERSON` and `PI_ON_NEEDS_PERSON_TIMEOUT_MS` from `.env`. An earlier worker ignores them; its console does not know them.
+
 ### A machine keeps its own disk free
 
 This is on after the upgrade ([how](sizing.md#a-machine-keeps-its-own-disk-free), #1422).

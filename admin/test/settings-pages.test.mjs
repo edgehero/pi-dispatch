@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { buildHookRun, buildNeedsRun } from "@edgehero/pi-dispatch/hook-runs";
+import { NOW } from "../../launch/fixture-deployment.mjs";
 import { test } from "node:test";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { TIMES_COOKIE, THEME_COOKIE_MAX_AGE_SEC } from "../src/console/theme.mjs";
@@ -104,6 +106,32 @@ test("Notifications: another machine that answered shows its own script; one tha
   assert.match(words(form), /build3 takes a script from here only inside the folders its own PI_SCRIPT_ROOTS names/);
   assert.equal(form.querySelector('form[data-action="host-env-set"] [name="value"]').getAttribute("value"), "/opt/hooks/page.sh");
   assert.ok(forms(form).includes("host-env-unset"), "and Run no script");
+});
+
+test("Notifications: the script for what waits for you stands beside the failure script, each with its own Change and its own last results (#1326)", async () => {
+  const told = (_, reads) => { reads.needsRuns = () => ({ partial: false, more: 0, hosts: [{ name: "mini1", runs: [["gh-4b10", "question", "decision", "high"], ["gh-2c77", "approval", "change", null], ["issue-helper", "resident-question", "page", null], ["0b19ab7c0b19ab7c", "fault", "provider", null]].map(([jobId, event, cue, priority], i) => buildNeedsRun({ jobId, event, cue, priority, detail: "exit", code: i === 0 ? 7 : 0 }, NOW - i * 60_000)) }] }); };
+  const html = await drawSettings("settings-notifications", "", { answers: { build3: BUILD3_SETTINGS }, change: told });
+  const list = panel(html, "p-wse-notify");
+  assert.match(words(rowOf(list, "mini1")), /question, exit 7/);
+  assert.match(words(rowOf(list, "build3")), /not set/);
+  assert.match(words(list), /The last script on mini1 did not end well when a person was needed, so what waits there may have reached nobody\./);
+  const links = [...rowOf(list, "mini1").querySelectorAll("a.btn")].map((a) => a.getAttribute("href"));
+  assert.deepEqual(links, ["/settings/notifications?change=PI_ON_FAILURE#p-wse-script", "/settings/notifications?change=PI_ON_NEEDS_PERSON#p-wse-script"]);
+  const about = [...list.querySelectorAll("details a.link")].map((a) => a.getAttribute("href"));
+  for (const href of ["/run?id=gh-4b10", "/parked/fault?id=0b19ab7c0b19ab7c"]) assert.ok(about.includes(href), `${href} in ${about}`);
+  assert.ok(about.some((href) => /residents\/issue-helper/.test(href)), String(about));
+  assert.match(words(list), /change to a protected file, exit 0/);
+  // The last result is the newest run of either script.
+  for (const [failed, asked, says] of [[1, 5, /failed job, exit 0/], [5, 1, /question, exit 0/]]) {
+    const both = (_, reads) => { reads.hookRuns = () => ({ partial: false, more: 0, hosts: [{ name: "mini1", runs: [buildHookRun({ jobId: "gh-1", outcome: "failed", reason: "infra", detail: "exit", code: 0 }, NOW - failed * 60_000)] }] }); reads.needsRuns = () => ({ partial: false, more: 0, hosts: [{ name: "mini1", runs: [buildNeedsRun({ jobId: "gh-2", event: "question", cue: "input", detail: "exit", code: 0 }, NOW - asked * 60_000)] }] }); };
+    assert.match(words([...rowOf(panel(await drawSettings("settings-notifications", "", { change: both }), "p-wse-notify"), "mini1").querySelectorAll("td")].at(-1)), says);
+  }
+  const form = panel(await drawSettings("settings-notifications", "host=build3&change=PI_ON_NEEDS_PERSON", { answers: { build3: BUILD3_SETTINGS } }), "p-wse-script");
+  assert.match(words(form), /once each time something on build3 starts to wait for a person/);
+  assert.equal(form.querySelector('form[data-action="host-env-set"] [name="key"]').getAttribute("value"), "PI_ON_NEEDS_PERSON");
+  const viewer = panel(await drawSettings("settings-notifications", "", { role: "viewer", change: told }), "p-wse-notify");
+  assert.equal(viewer.querySelectorAll("a.btn").length, 0);
+  assert.ok(!words(viewer).includes("/srv/scripts"), "a path is an operator's");
 });
 
 test("Connections: one form at a time, on the machine that was asked; a global file that holds a secret is not shown", async () => {

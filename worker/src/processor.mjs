@@ -40,6 +40,7 @@ import { approvalActor } from "./approval-policy.mjs";
 import { SENT_BACK_BY, approvalCarried } from "./approval-state.mjs";
 import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { auxiliaryModelsProblem } from "./model-ref.mjs";
+import { askedEventOf } from "./needs-person-events.mjs";
 import { credentialRoutes } from "./provider-key.mjs";
 import { pickupModelGates } from "./model-catalog.mjs";
 import { ALLOCATION_CAP_REASON, ENVELOPE_MISMATCH_REASON } from "./allocation.mjs";
@@ -3891,7 +3892,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				else if (facted.opened && job.kind !== "local") await comment(job, questionOpenComment(facted.opened.options, { waits: true, set: several }));
 				// Issue #1474: a folder's task has no default branch that moves, no window and no comment, and only a person answers it.
 				if (job.kind !== "local") tipThen = pausePlan.tip(job).catch(() => null);
-				if (deps.councilRuntime && job.kind !== "local") await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: { kind: "question", id: facted.question.id, generation: facted.question.generation }, taken: Boolean(taken?.taken) });
+				const council = deps.councilRuntime && job.kind !== "local" ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: { kind: "question", id: facted.question.id, generation: facted.question.generation }, taken: Boolean(taken?.taken) }) : null;
+				// Issue #1326: said as it starts to wait, and never again when its sandbox sleeps, wakes or is closed.
+				if (deps.needsPerson && !taken?.taken && (facted.opened || keepsTalk)) deps.needsPerson({ ...askedEventOf(handoff.ask), priority: waited.request?.priority ?? null, jobId: String(deps.queueJobId ?? sourceRunId ?? ""), id: facted.question.id, generation: facted.question.generation, kind: "question" }, council);
 				return { question: facted.question, closing: { question: facted.question, provider: job.provider ?? null, model: job.model ?? null } };
 			},
 			async settle({ tokens, usage }) {
@@ -4472,6 +4475,15 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// Issue #1571: nor to one whose answer could not start its run now, since an approval on the item goes first: its votes would be paid for nothing.
 				const heldBack = asked?.kind === "question" && !asksTodo && deps.councilRuntime && deps.approvalFirst ? ((await Promise.resolve(deps.approvalFirst.asked(asked.id)).catch(() => null))?.first ?? null) !== null : false;
 				const council = asked && job.kind !== "local" && !asksTodo && changeAsked === null && !wasWaiting && !heldBack && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
+				// Issue #1326: the operator's script hears that a person is needed, once for each park. Nobody is where a reply is already on its way
+				// to the run, where a proposed change went back to it, or for a question its sandbox waited with, which was said then. A flow that
+				// asks again under a key whose question still stands open is said once, and so is a To do: a run that goes on from its reply and
+				// parks again is said each time.
+				if (deps.needsPerson && !wasWaiting && changeAsked !== "sent-back" && !(taken?.taken || Number(taken?.resumed) > 0) && (approvalParked ? parked : (parked && !asksTodo) || Boolean(questionFacts?.opened))) {
+					const said = approvalParked ? { event: "approval", cue: changeAsked === "asked" ? "change" : "approval" } : askedEventOf({ cue: handoff?.ask?.cue ?? questionFacts?.question?.cue, options: handoff?.ask?.options });
+					const jobId = String(deps.queueJobId ?? sourceRunId ?? "");
+					deps.needsPerson({ ...said, priority: requestFacts?.priority ?? null, jobId, id: asked?.id ?? jobId, generation: asked?.generation ?? 0, kind: asked?.kind ?? null }, council);
+				}
 				// The council takes the draft job's place: one request is never both voted on and drafted for.
 				if (council === null && parked && !approvalParked && !asksTodo && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
 					await deps.answerDraftRuntime.afterPark({ job, prepared, runId: sourceRunId, project: pickupProject, startedAt: now.getTime(), taken: Boolean(taken?.taken || Number(taken?.resumed) > 0), options: askedQuestions || askedHosts ? "choice" : askedOptions }).catch(() => log("answer_draft_enqueue_unavailable", {}));

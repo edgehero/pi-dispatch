@@ -1194,6 +1194,11 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   operator wires ntfy, Slack or mail themselves in one line.
 - **AMENDED 2026-12-25 (#1362)**: a person may choose the command from any console once the machine names the folders its scripts
   live in (`PI_SCRIPT_ROOTS`, `DES-SCRIPT-ROOTS`). It is then run only while the machine itself finds it safe.
+- **AMENDED 2026-12-26 (#1326)**: a second command, `PI_ON_NEEDS_PERSON`, by the same rules, runs once for each request that starts to
+  wait for a person (`INT-ON-NEEDS-PERSON-HOOK-CONTRACT`): `<jobId> <event> <cue> <host> [priority]`, ids and closed words, never a word
+  of the request. Several workers, a set of questions and a request told twice make one run of it. A request a council may still answer
+  is held until the council leaves it to its person. What it leaves out stays left out: completions, refusals before spend, a drafted or
+  withdrawn question. Still no transport. Unset, the worker builds nothing and behaves as before.
 - **Why**: the cheap failures announce themselves (every pre-spend refusal comments) while the expensive
   ones -- the only ones that already cost a container and tokens -- were the silent ones, visible only in
   a worker log nothing tails. A hook with id-only argv is the entire notification feature; a transport
@@ -16817,6 +16822,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-26 (#1326, a push when something waits for a person) | **`REQ-OPERATOR-FAILURE-NOTIFICATION` AMENDED**: a second command, `PI_ON_NEEDS_PERSON`, once for each request. |
 | 2026-12-26 (#1631) | **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**, clause (5): a command in a terminal sends the `.env`'s password to the Valkey that same `.env` names, on another machine too, where only this account and root can change the file. Every other refusal stands. |
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |
 | 2026-12-26 (#1362, #1293, the settings pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings in nine sections, signing in and the error pages from their cards; (g5), (g6), (g8), (g9) and the settings page point at it. |

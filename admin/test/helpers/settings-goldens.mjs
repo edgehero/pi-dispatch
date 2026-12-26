@@ -4,7 +4,7 @@
  * machine answered, each page loaded and drawn by the console's own code. One frozen clock, no network, no file.
  */
 import assert from "node:assert/strict";
-import { buildHookRun } from "@edgehero/pi-dispatch/hook-runs";
+import { buildHookRun, buildNeedsRun } from "@edgehero/pi-dispatch/hook-runs";
 import { textDigest } from "@edgehero/pi-dispatch/setup-contract";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
@@ -12,7 +12,7 @@ import { consoleConnectionsFixture, consoleSecretsFixture } from "./configuratio
 import { DEVICES_FIXTURE } from "./devices-fixture.mjs";
 
 const OWN_ENV = Object.freeze({
-  PI_WORKER_NAME: "mini1", PI_PROVIDER: "anthropic", PI_CONCURRENCY: "4", PI_LIVE_TRANSCRIPTS: "0", PI_BACKENDS: "local,podman", PI_ON_FAILURE: "/srv/scripts/notify.sh", PI_SCRIPT_ROOTS: "/srv/scripts",
+  PI_WORKER_NAME: "mini1", PI_PROVIDER: "anthropic", PI_CONCURRENCY: "4", PI_LIVE_TRANSCRIPTS: "0", PI_BACKENDS: "local,podman", PI_ON_FAILURE: "/srv/scripts/notify.sh", PI_ON_NEEDS_PERSON: "/srv/scripts/notify.sh", PI_SCRIPT_ROOTS: "/srv/scripts",
   PI_DISPATCH_RUN_ROOTS: "/srv/work:/srv/site", PI_DISPATCH_RUN_PER_HOUR: "6", GITHUB_AUTH_SOURCE: "app", GITLAB_WEBHOOK_MODE: "token",
 });
 /** What `settingsShown` answers of this console's own machine. */
@@ -51,6 +51,11 @@ export async function drawSettings(name, query = "", { role = "operator", readOn
 const viewer = { role: "viewer" };
 /** mini1's last failure script took too long, the one before it ended well. */
 const hookTimedOut = (_, reads) => { reads.hookRuns = () => ({ partial: false, more: 0, hosts: [{ name: "mini1", runs: [buildHookRun({ jobId: "gh-f0c2", outcome: "failed", reason: "infra", detail: "timeout", code: null }, NOW - 60_000), buildHookRun({ jobId: "gh-e1b1", outcome: "failed", reason: "infra", detail: "exit", code: 0 }, NOW - 120_000)] }] }); };
+/** mini1 told of a question and a change to a protected file; build3's last push, for a fault, failed (issue #1326). */
+const needsTold = (_, reads) => { reads.needsRuns = () => ({ partial: false, more: 0, hosts: [
+  { name: "mini1", runs: [["gh-4b10", "question", "decision", "high", 0, 20], ["gh-2c77", "approval", "change", null, 0, 90], ["issue-helper", "resident-question", "page", null, 0, 240]].map(([jobId, event, cue, priority, code, ago]) => buildNeedsRun({ jobId, event, cue, priority, detail: "exit", code }, NOW - ago * 60_000)) },
+  { name: "build3", runs: [buildNeedsRun({ jobId: "0b19ab7c0b19ab7c", event: "fault", cue: "provider", detail: "exit", code: 7 }, NOW - 5 * 60_000)] },
+] }); };
 /** An integration the console added here, and a server of one's own beside it. */
 const added = (s) => { s.overlayMcp = { servers: [{ name: "linear", transport: "http", where: "mcp.linear.app", exposure: "codemode", enabled: true, refs: ["LINEAR_READ_TOKEN"], added: true }, { name: "acme-docs", transport: "http", where: "mcp.acme.dev", exposure: "codemode", enabled: true, refs: ["ACME_DOCS_TOKEN"], added: true }], refused: [], problems: [] }; };
 
@@ -69,6 +74,9 @@ export const SETTINGS_DRAW = Object.freeze({
   "settings-notifications.operator": () => drawSettings("settings-notifications", "", { answers: { build3: BUILD3_SETTINGS } }),
   "settings-notifications.viewer": () => drawSettings("settings-notifications", "", viewer),
   "settings-notifications-change.operator": () => drawSettings("settings-notifications", "host=build3&change=PI_ON_FAILURE", { answers: { build3: BUILD3_SETTINGS } }),
+  "settings-notifications-needs.operator": () => drawSettings("settings-notifications", "", { answers: { build3: BUILD3_SETTINGS }, change: needsTold }),
+  "settings-notifications-needs.viewer": () => drawSettings("settings-notifications", "", { ...viewer, change: needsTold }),
+  "settings-notifications-needs-change.operator": () => drawSettings("settings-notifications", "host=build3&change=PI_ON_NEEDS_PERSON", { answers: { build3: BUILD3_SETTINGS } }),
   "settings-notifications-timeout.operator": () => drawSettings("settings-notifications", "", { change: hookTimedOut }),
   "settings-notifications-timeout.viewer": () => drawSettings("settings-notifications", "", { ...viewer, change: hookTimedOut }),
   "settings-notifications-unreadable.viewer": () => drawSettings("settings-notifications", "", { ...viewer, change: (_, reads) => { reads.hookRuns = () => ({ partial: true, more: 3, hosts: [{ name: "build3", runs: [], unreadable: true }] }); } }),

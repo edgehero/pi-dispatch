@@ -15,7 +15,7 @@ import { diskHeldKey, diskKey } from "./disk-guard.mjs";
 import { backupsKey } from "./backup-record.mjs";
 import { QUEUE_KEY, STALLED_FAILED_REASON, isSchedulerJobId, jobLockKeyOf, queueKeyOf, scheduledForMillis } from "./bullmq-internals.mjs";
 import { DOCTOR_HOSTS, doctorKey } from "./doctor-results.mjs";
-import { HOOK_HOSTS, hookRunsKey } from "./hook-runs.mjs";
+import { HOOK_HOSTS, HOOK_KINDS, hookRunsKey } from "./hook-runs.mjs";
 import { hostLoadsKey } from "./host-loads.mjs";
 import { HOST_RETRY_HOSTS_KEY, faultKey, hostRetryKey } from "./host-lost.mjs";
 import { HOST_SET, hostKey, readLiveHosts } from "./host-registry.mjs";
@@ -78,6 +78,7 @@ export const NAME_KEYS = Object.freeze([
 	place("dispatch:subscription-status", "removed", { of: subscriptionStatusKey }),
 	place("sandbox:inventory:h", "removed", { of: sandboxInventoryKey, set: SANDBOX_INVENTORY_HOSTS }),
 	place("hook:h", "removed", { of: hookRunsKey, set: HOOK_HOSTS }),
+	place("hook:n:h", "removed", { of: HOOK_KINDS.needs.key, set: HOOK_KINDS.needs.index }),
 	place("host:retried", "expires"), place("host:ran", "expires"), place("host:retry-slot", "expires"),
 	// Issue #1567: `run:<queue>:<job>` and `<question>`, whose value names the machine. A sandbox waits only while its worker lives.
 	place("run:question:pause", "expires"),

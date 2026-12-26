@@ -24,7 +24,7 @@
 import {
 	allowedModelsFrom, backendFloorOf, backendSet, boundedInt, consolePublicUrlOf, delimitedList, egressEnabled, forwardEnvList,
 	githubIngestFrom, globalExtensionsEnabled, hostBudgetFrom, jobImageFrom, jobSizeFrom, lifecycleFeedEnabled, outcomesEnabled,
-	liveTranscriptsEnabled, maxTurnsFrom, mergeGateSwitch, modelFrom, nonNegativeInt, optionalBoundedInt, parseOnFailure, positiveInt,
+	liveTranscriptsEnabled, maxTurnsFrom, mergeGateSwitch, modelFrom, nonNegativeInt, optionalBoundedInt, parseOnFailure, parseOnNeedsPerson, positiveInt,
 	providerFrom, receiptMirrorEnabled, residentMaxFrom, runProgressEnabled, usdSetting,
 } from "./config.mjs";
 import { parseRenewableProfiles, parseSecretBundleProfiles, parseSecretProfiles } from "./secret-profiles.mjs";
@@ -273,6 +273,8 @@ const ENTRIES = {
 	PI_WAIT_MAX_FAULTS: key(W, "How many unclear answers in a row end a job's wait.", { parse: on((env) => positiveInt(env, "PI_WAIT_MAX_FAULTS", 5)), exact: true }),
 	PI_ON_FAILURE: key(W, "The command run when a job that spent money ends wrong.", { parse: (value) => parseOnFailure(value), exact: true, scripts: (value) => [parseOnFailure(value)], ...local("names a program this host runs; from another host it could make it run anything") }),
 	PI_ON_FAILURE_TIMEOUT_MS: key(W, "How long the failure hook may run.", { parse: on((env) => positiveInt(env, "PI_ON_FAILURE_TIMEOUT_MS", 10000)), exact: true }),
+	PI_ON_NEEDS_PERSON: key(W, "The command run when something starts to wait for a person.", { parse: (value) => parseOnNeedsPerson(value), exact: true, scripts: (value) => [parseOnNeedsPerson(value)], ...local("names a program this host runs; from another host it could make it run anything") }),
+	PI_ON_NEEDS_PERSON_TIMEOUT_MS: key(W, "How long that command may run.", { parse: on((env) => positiveInt(env, "PI_ON_NEEDS_PERSON_TIMEOUT_MS", 10000)), exact: true }),
 	PI_SCHEDULER_STALL_MAX: key(W, "How many stalls in a row stop a schedule.", { parse: on((env) => positiveInt(env, "PI_SCHEDULER_STALL_MAX", 2)), exact: true }),
 	PI_BACKENDS: key([...W, "cli"], "The venues this host runs jobs on, the first the default.", { parse: on(backendSet), exact: true }),
 	PI_BACKEND_FLOOR: key(W, "The least isolation every venue must declare.", { parse: on(backendFloorOf), exact: true, widens: { reason: "a lower floor lets a venue run jobs with less isolation", when: (before, after) => before !== null && after !== before } }),

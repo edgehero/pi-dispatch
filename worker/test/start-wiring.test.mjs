@@ -22,7 +22,7 @@ import { makeSandboxReaper as realSandboxReaper } from "../src/sandbox-store.mjs
 import { makeFollowUps as realFollowUps } from "../src/follow-up-start.mjs";
 import { makeSweepFollowUps as realSweepFollowUps } from "../src/retention-sweep.mjs";
 import { sandboxInventoryKey, SANDBOX_INVENTORY_HOSTS } from "../src/sandbox-inventory.mjs";
-import { hookRunsKey, HOOK_HOSTS } from "../src/hook-runs.mjs";
+import { hookRunsKey, HOOK_HOSTS, HOOK_KINDS } from "../src/hook-runs.mjs";
 import { makeTouchStore } from "../src/touch-state.mjs";
 import { stageSecretFiles, sweepSecretFiles } from "../src/secret-files.mjs";
 import { makeAnswerDraftRuntime } from "../src/answerer-runtime.mjs";
@@ -528,6 +528,8 @@ async function runStart({ env = {}, makeResidentAuditCopy, whileRunning, makeUpd
 					await sweeper.srem(SANDBOX_INVENTORY_HOSTS, captured.name);
 					await sweeper.del(hookRunsKey(captured.name));
 					await sweeper.srem(HOOK_HOSTS, captured.name);
+					await sweeper.del(HOOK_KINDS.needs.key(captured.name));
+					await sweeper.srem(HOOK_KINDS.needs.index, captured.name);
 				}
 			} finally {
 				sweeper.disconnect();
@@ -4699,6 +4701,39 @@ test("a real err.reason token rides the hook's argv end to end, through a REAL s
 	assert.deepEqual(argv.slice(0, 3), ["gh-9", "failed", "container-never-started"], "a VALID token passes the guard verbatim; the message never rides");
 	assert.equal(argv.length, 5, "host rides fourth, whatever this machine calls itself, then the marker cell");
 	assert.equal(argv[4], "marker=threaded", "the hook runs with the worker's injected env, never the ambient one");
+});
+
+test("issue #1326: with PI_ON_NEEDS_PERSON set the worker runs that script once for a request, and unset it hands the job loop nothing", { skip }, async () => {
+	const { writeFileSync, chmodSync, readFileSync, existsSync } = await import("node:fs");
+	const { join } = await import("node:path");
+	const { createHash, randomBytes } = await import("node:crypto");
+	const { NEEDS_TOLD_PREFIX } = await import("../src/needs-person.mjs");
+	const dir = tempDir("on-needs-person-");
+	const script = join(dir, "notify.sh");
+	const out = join(dir, "args.txt");
+	writeFileSync(script, `#!/bin/sh\necho "$# $@" >> "${out}"\n`);
+	chmodSync(script, 0o755);
+	const makeAuth = async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" });
+	const off = await runStart({ makeAuth, makeHost: () => fakeHost() });
+	assert.equal(off.captured.deps.needsPerson, undefined);
+	const read = () => (existsSync(out) ? readFileSync(out, "utf8").split("\n").slice(0, -1) : []);
+	const asked = { event: "question", cue: "decision", priority: "high", jobId: "gh-1326", id: randomBytes(32).toString("hex"), generation: 1, kind: "question" };
+	const other = { ...asked, jobId: "gh-1327", id: randomBytes(32).toString("hex"), priority: null };
+	await runStart({
+		env: { PI_ON_NEEDS_PERSON: script, PI_WORKER_NAME: "needs-1326" }, makeAuth, makeHost: () => fakeHost(),
+		whileRunning: async ({ deps, captured }) => {
+			try {
+				for (const one of [asked, asked, other]) deps.needsPerson(one, null);
+				const deadline = Date.now() + 10_000;
+				while (read().length < 2 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+				// The second telling of the first request has had its turn too: its claim is asked before the third one's.
+				await new Promise((r) => setTimeout(r, 200));
+			} finally {
+				await captured.redis.del(...[asked, other].map(({ event, id, generation }) => NEEDS_TOLD_PREFIX + createHash("sha256").update(JSON.stringify([event, id, generation])).digest("hex")));
+			}
+		},
+	});
+	assert.deepEqual(read().sort(), ["4 gh-1327 question decision needs-1326", "5 gh-1326 question decision needs-1326 high"]);
 });
 
 // ── issue #278: which daemon the job credentials travel to ─────────────────────────────────────────────────

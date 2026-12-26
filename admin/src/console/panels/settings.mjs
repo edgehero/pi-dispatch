@@ -10,6 +10,7 @@
  * ONE FORM AT A TIME. Change is a link that names the setting, the window or the limit in the page's address, and its form stands
  * beside the list. It works with no script, and a page of 180 keys carries one form.
  */
+import { faultId } from "../../faults-view.mjs";
 import { capText, isNoLimit, NO_LIMIT_WORDS } from "../../no-limit-words.mjs";
 import { DEFAULT_MAX_TURNS } from "@edgehero/pi-dispatch/no-limit";
 import { ENV_REGISTRY, envKeyOf } from "@edgehero/pi-dispatch/env-registry";
@@ -61,8 +62,8 @@ export const SETTINGS_WORDS = Object.freeze({
   perMachine: "Each machine reads its own .env and settings, so values can differ. Dollar caps are per machine. A change goes to the chosen machine alone.",
   operatorReads: "Only an operator can read another machine's settings.",
   notRead: "What it has set is not read yet. Its worker answers with every value but the secrets, and this console keeps the answer for ten minutes.",
-  noTransport: "pi-dispatch sends no messages itself. Each machine runs a script you choose when a job fails for good. Finished work never sends.",
-  hook: "The script gets the job, its outcome, the reason and the machine (never a question's text), and is stopped when it takes too long.",
+  noTransport: "pi-dispatch sends no messages itself. Each machine runs a script you choose when a job fails for good, and one when something waits for you. Finished work never sends.",
+  hook: "On a failure the script gets the job, its outcome, the reason and the machine. When something waits for you it gets the job, what waits, its kind, the machine and the priority. Never a question's text. It is stopped when it takes too long.",
 });
 
 /** What the page draws from: the snapshot, or with Valkey down the deployment's files (issue #844). */
@@ -410,6 +411,21 @@ export function hookResult(run) {
   return run.code === 0 ? { ok: true, words: "exit 0" } : { ok: false, words: run.code === null ? "its exit is not known" : `exit ${run.code}` };
 }
 const hookLine = (run) => html`${run.outcome === "policy" ? "refused job" : "failed job"}, ${hookResult(run).words}, ${timeHtml(run.at)}`;
+/** What the script for a person was run for, in words (issue #1326). A word of a later release is said as something. */
+const NEEDED = Object.freeze({ question: "question", approval: "approval", "resident-question": "question of an always-on automation", todo: "step for a person", fault: "fault", main: "main stays broken" });
+const neededWords = (run) => (run.event === "approval" && run.cue === "change" ? "change to a protected file" : NEEDED[run.event] ?? "something that waits");
+const neededLine = (run) => html`${neededWords(run)}, ${hookResult(run).words}, ${timeHtml(run.at)}`;
+/** What it was about, linked where it has a page: a job, a fault, or an always-on automation by its name. */
+const neededAbout = (run) => {
+  if (run.jobId === null) return "something";
+  const to = run.event === "fault" ? (faultId(run.jobId) === null ? null : hrefOf("fault", { id: run.jobId })) : run.event === "resident-question" ? hrefOf("resident", { name: run.jobId }) : run.event === "main" ? null : `/run?id=${encodeURIComponent(run.jobId)}`;
+  return to === null ? run.jobId : html`<a class="link" href="${to}">${run.jobId}</a>`;
+};
+/** The two scripts of a machine: the setting that names each, its column, and how a run of it is said. */
+const SCRIPTS = Object.freeze({
+  failure: Object.freeze({ key: "PI_ON_FAILURE", title: "On a failure", line: hookLine, about: (run) => (run.jobId === null ? "a job" : html`<a class="link" href="${`/run?id=${encodeURIComponent(run.jobId)}`}">${run.jobId}</a>`), more: (run) => `, for ${run.reason}` }),
+  needs: Object.freeze({ key: "PI_ON_NEEDS_PERSON", title: "When it needs a person", line: neededLine, about: neededAbout, more: (run) => (run.priority === null ? "" : `, ${run.priority}`) }),
+});
 
 /** The other way a person hears of a run: what pi writes on the forge. Always on; an automation can also keep one comment up to date. */
 function forgeComments(view, v) {
@@ -419,17 +435,17 @@ function forgeComments(view, v) {
 }
 
 /**
- * The failure script of machine `name`: `{ state: "set" | "not set" | "unknown", path }`, the path an operator's alone. This console's
+ * The script that `key` names on machine `name`: `{ state: "set" | "not set" | "unknown", path }`, the path an operator's alone. This console's
  * own machine by its own files, or by Connections' read of its `.env` where those were not given; another by what it answered lately.
  */
-function failureScript(view, name) {
+function scriptOn(view, name, key) {
   const answer = name === ownHost(view) ? view.data?.ownSettings ?? null : view.data?.machineAnswers?.[name]?.shown ?? null;
   if (answer !== null && operatorOf(view)) {
-    if (list(answer.unread).includes("PI_ON_FAILURE") || answer.env === null) return { state: "unknown", path: null };
-    const path = Object.hasOwn(answer.env, "PI_ON_FAILURE") ? answer.env.PI_ON_FAILURE : null;
-    return { state: path !== null || answer.set.includes("PI_ON_FAILURE") ? "set" : "not set", path };
+    if (list(answer.unread).includes(key) || answer.env === null) return { state: "unknown", path: null };
+    const path = Object.hasOwn(answer.env, key) ? answer.env[key] : null;
+    return { state: path !== null || answer.set.includes(key) ? "set" : "not set", path };
   }
-  const row = name === ownHost(view) ? list(view.data?.connections?.environment).find((e) => e.key === "PI_ON_FAILURE") : undefined;
+  const row = name === ownHost(view) ? list(view.data?.connections?.environment).find((e) => e.key === key) : undefined;
   if (typeof row?.value !== "string" || row.value.startsWith("unknown")) return { state: "unknown", path: null };
   return { state: row.value.startsWith("not set") ? "not set" : "set", path: null };
 }
@@ -437,38 +453,50 @@ function failureScript(view, name) {
 export function notifications(view) {
   const v = view.data?.connections ?? null;
   if (v === null) return wfCard({ title: "Notifications", body: html`<p class="wf-say">${SETTINGS_WORDS.noTransport}</p>${says("attention", ui.mark("fix"), "What the machines have set and how their scripts ended could not be read. Reload to try again.")}` });
-  const history = hookRunsView(v.notify?.history);
-  const byName = new Map(history.hosts.map((h) => [h.name, h]));
+  const histories = { failure: hookRunsView(v.notify?.history), needs: hookRunsView(v.notify?.needsHistory, { kind: "needs" }) };
+  const by = Object.fromEntries(Object.entries(histories).map(([kind, h]) => [kind, new Map(h.hosts.map((host) => [host.name, host]))]));
+  const kinds = Object.keys(SCRIPTS);
   const own = ownHost(view);
-  const names = [...new Set([...settingHosts(view), ...byName.keys()])];
-  const scriptOf = (name) => {
-    const { state, path } = failureScript(view, name);
-    if (path !== null) return html`<span class="code">${path}</span>`;
-    if (state !== "unknown") return state;
-    return name === own ? html`<span class="muted">not known</span>` : byName.get(name)?.runs?.length > 0 ? "set, as its last runs show" : html`<span class="muted">not read</span>`;
+  const names = [...new Set([...settingHosts(view), ...kinds.flatMap((kind) => [...by[kind].keys()])])];
+  const scriptOf = (name, kind) => {
+    const { state, path } = scriptOn(view, name, SCRIPTS[kind].key);
+    const said = path !== null ? html`<span class="code">${path}</span>` : state !== "unknown" ? state
+      : name === own ? html`<span class="muted">not known</span>` : by[kind].get(name)?.runs?.length > 0 ? "set, as its last runs show" : html`<span class="muted">not read</span>`;
+    return may(view) ? html`<span class="formrow">${said}<a class="btn btn--sm btn--ghost" href="${hrefOf(view.page, { ...(name === own ? {} : { host: name }), change: SCRIPTS[kind].key })}#p-wse-script" aria-label="${`Change the script on ${name}: ${SCRIPTS[kind].title.toLowerCase()}`}">Change</a></span>` : said;
   };
-  const lastOf = (name) => { const h = byName.get(name); return h?.unreadable ? "could not be read" : h?.runs?.length > 0 ? hookLine(h.runs[0]) : "none in 7 days"; };
-  const failing = names.filter((name) => { const run = byName.get(name)?.runs?.[0]; return run && !hookResult(run).ok; });
-  const rows = names.map((name) => [html`<a class="link" href="${hrefOf("host", { name })}">${name}</a>`, scriptOf(name), lastOf(name), ...(may(view) ? [html`<a class="btn btn--sm btn--ghost" href="${hrefOf(view.page, { ...(name === own ? {} : { host: name }), change: "PI_ON_FAILURE" })}#p-wse-script">Change</a>`] : [])]);
-  const lasts = names.filter((name) => byName.get(name)?.runs?.length > 0).map((name) => fold(`The last ${byName.get(name).runs.length} on ${name}`, null, html`<ul class="wf-next">${byName.get(name).runs.map((run) => html`<li>${hookResult(run).ok ? ui.mark() : ui.mark("fix")}<span><b>${run.jobId === null ? "a job" : html`<a class="link" href="${`/run?id=${encodeURIComponent(run.jobId)}`}">${run.jobId}</a>`}</b><small>${hookLine(run)}, for ${run.reason}</small></span></li>`)}</ul>`));
+  // The newest of both scripts' runs. A history that could not be read beside one that could is said, since the newer run may be there.
+  const lastOf = (name) => {
+    const rows = kinds.map((kind) => ({ kind, host: by[kind].get(name) }));
+    const newest = rows.filter(({ host }) => host?.runs?.length > 0).sort((a, b) => b.host.runs[0].at - a.host.runs[0].at)[0];
+    const unread = rows.some(({ host }) => host?.unreadable);
+    if (newest === undefined) return unread ? "could not be read" : "none in 7 days";
+    return html`${SCRIPTS[newest.kind].line(newest.host.runs[0])}${unread ? ", and more that could not be read" : null}`;
+  };
+  const failing = (kind) => names.filter((name) => { const run = by[kind].get(name)?.runs?.[0]; return run && !hookResult(run).ok; });
+  const missed = { failure: "so a failure there may have reached nobody", needs: "so what waits there may have reached nobody" };
+  const warned = kinds.map((kind) => { const bad = failing(kind); return bad.length === 0 ? null : says("attention", ui.mark("fix"), html`<b>The last script on ${bad.join(" and ")} did not end well${kind === "needs" ? " when a person was needed" : ""},</b> ${missed[kind]}.`); });
+  const rows = names.map((name) => [html`<a class="link" href="${hrefOf("host", { name })}">${name}</a>`, scriptOf(name, "failure"), scriptOf(name, "needs"), lastOf(name)]);
+  const lasts = names.flatMap((name) => kinds.filter((kind) => by[kind].get(name)?.runs?.length > 0).map((kind) => fold(`The last ${by[kind].get(name).runs.length} on ${name}, ${SCRIPTS[kind].title.toLowerCase()}`, null, html`<ul class="wf-next">${by[kind].get(name).runs.map((run) => html`<li>${hookResult(run).ok ? ui.mark() : ui.mark("fix")}<span><b>${SCRIPTS[kind].about(run)}</b><small>${SCRIPTS[kind].line(run)}${SCRIPTS[kind].more(run)}</small></span></li>`)}</ul>`)));
   return wfCard({
     title: "Notifications",
-    body: html`<p class="wf-say">${SETTINGS_WORDS.noTransport}</p>${forgeComments(view, v)}${failing.length === 0 ? null : says("attention", ui.mark("fix"), html`<b>The last script on ${failing.join(" and ")} did not end well,</b> so a failure there may have reached nobody.`)}${names.length === 0 ? html`<p class="wf-say">No machine is known here yet.</p>` : tableOf("Notifications", ["Machine", "On a failure", "Last result", ...(may(view) ? [{ name: "Change" }] : [])], rows, { stack: true })}${history.partial ? note("Some machines' results could not be read, so a machine may be missing here.") : null}${note(SETTINGS_WORDS.hook)}${lasts}${note(html`Forge comments need no script: an automation can also keep a status comment up to date on its issue. <a class="link" href="${hrefOf("automation")}">Automations</a>`)}`,
+    body: html`<p class="wf-say">${SETTINGS_WORDS.noTransport}</p>${forgeComments(view, v)}${warned}${names.length === 0 ? html`<p class="wf-say">No machine is known here yet.</p>` : tableOf("Notifications", ["Machine", ...kinds.map((kind) => SCRIPTS[kind].title), "Last result"], rows, { stack: true })}${kinds.some((kind) => histories[kind].partial) ? note("Some machines' results could not be read, so a machine may be missing here.") : null}${note(SETTINGS_WORDS.hook)}${lasts}${note(html`Forge comments need no script: an automation can also keep a status comment up to date on its issue. <a class="link" href="${hrefOf("automation")}">Automations</a>`)}`,
   });
 }
 
-/** The failure script of one machine, as a form beside the list. */
+/** One script of one machine, as a form beside the list. */
 export function notifyScript(view) {
   if (!may(view)) return html``;
   const host = shownHost(view);
-  if (view.query?.change !== "PI_ON_FAILURE" || host === null) {
+  const kind = Object.keys(SCRIPTS).find((one) => SCRIPTS[one].key === view.query?.change);
+  if (kind === undefined || host === null) {
     return wfCard({ title: "A script to start from", body: html`<p class="wf-say">The guide has scripts for ntfy, Pushover, Slack and mail that are ready to copy.</p>${acts([ui.outLink({ href: docsHref("docs/notifications.md"), label: "Scripts to copy" })])}` });
   }
   const own = isOwn(view);
-  const { state, path: now } = failureScript(view, host);
+  const { key } = SCRIPTS[kind];
+  const { state, path: now } = scriptOn(view, host, key);
   const isSet = now !== null || state === "set";
   return wfCard({
-    title: `The script on ${host}`,
-    body: html`<p class="wf-say">It runs outside every sandbox, as the worker's own account, each time a job on ${host} fails for good.</p>${own ? null : note(`${host} takes a script from here only inside the folders its own PI_SCRIPT_ROOTS names.`)}${hostSettingForm(view, { id: "wse-script", key: "PI_ON_FAILURE", host, value: now, label: "Path on that machine" })}${acts([isSet ? ui.actForm({ action: "host-env-unset", hidden: [["host", host], ["key", "PI_ON_FAILURE"], ["restart", "drained"]], label: "Run no script", kind: ["sm", "ghost"] }) : null, html`<a class="btn btn--sm btn--ghost" href="${hrefOf(view.page)}">Close</a>`])}`,
+    title: kind === "failure" ? `The script on ${host}` : `The script on ${host} for what waits`,
+    body: html`<p class="wf-say">It runs outside every sandbox, as the worker's own account, ${kind === "failure" ? `each time a job on ${host} fails for good` : `once each time something on ${host} starts to wait for a person. The script for failures can serve here too`}.</p>${own ? null : note(`${host} takes a script from here only inside the folders its own PI_SCRIPT_ROOTS names.`)}${hostSettingForm(view, { id: "wse-script", key, host, value: now, label: "Path on that machine" })}${acts([isSet ? ui.actForm({ action: "host-env-unset", hidden: [["host", host], ["key", key], ["restart", "drained"]], label: "Run no script", kind: ["sm", "ghost"] }) : null, html`<a class="btn btn--sm btn--ghost" href="${hrefOf(view.page)}">Close</a>`])}`,
   });
 }
