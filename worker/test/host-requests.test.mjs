@@ -55,12 +55,12 @@ test("a request is rebuilt field by field from the closed vocabulary; an unknown
 test("the vocabulary is one list, checked both ways: every reason and effect the consumer and its operations name is in the closed lists", () => {
 	const src = (rel) => readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
 	const named = new Set();
-	for (const file of ["host-requests.mjs", "host-operations.mjs", "host-env-ops.mjs", "host-auth.mjs", "host-upgrade.mjs", "host-backup.mjs", "host-elsewhere.mjs", "machine-ops.mjs", "machine-proxy.mjs", "machine-rename.mjs", "machine-retire.mjs", "machine-manage.mjs", "forge-connect.mjs"]) {
+	for (const file of ["host-requests.mjs", "host-operations.mjs", "host-env-ops.mjs", "host-auth.mjs", "host-upgrade.mjs", "host-backup.mjs", "host-elsewhere.mjs", "machine-ops.mjs", "machine-proxy.mjs", "machine-rename.mjs", "machine-retire.mjs", "machine-manage.mjs", "machine-endpoints.mjs", "forge-connect.mjs"]) {
 		for (const m of src(file).matchAll(/(?:refused\(|reason: |answer\("[a-z]+", )"([a-z-]+)"/g)) named.add(m[1]);
 		for (const m of src(file).matchAll(/refused: "([a-z-]+)"/g)) named.add(m[1]);
 	}
 	// Issue #1361: a machine operation's effects, each a word of the list, wherever its answer is built.
-	for (const file of ["machine-ops.mjs", "machine-proxy.mjs", "machine-rename.mjs", "machine-retire.mjs", "machine-manage.mjs", "forge-connect.mjs"]) for (const list of src(file).matchAll(/effects(?:: | = )\[([^\]]*)\]/g)) for (const m of list[1].matchAll(/"([a-z-]+)"/g)) assert.ok(SETUP_EFFECTS.includes(m[1]), `${m[1]} is a closed effect`);
+	for (const file of ["machine-ops.mjs", "machine-proxy.mjs", "machine-rename.mjs", "machine-retire.mjs", "machine-manage.mjs", "machine-endpoints.mjs", "forge-connect.mjs"]) for (const list of src(file).matchAll(/effects(?:: | = )\[([^\]]*)\]/g)) for (const m of list[1].matchAll(/"([a-z-]+)"/g)) assert.ok(SETUP_EFFECTS.includes(m[1]), `${m[1]} is a closed effect`);
 	assert.ok(named.size >= 10, `the scan finds the names (${[...named].join(", ")})`);
 	for (const reason of named) assert.ok(SETUP_REASONS.includes(reason), `${reason} is a closed reason`);
 	for (const effect of ["start-doctor", "restart-scheduled", "restart-receiver", "start-proxy", "write-env", "write-settings", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade", "start-pi-update", "start-canary"]) assert.ok(SETUP_EFFECTS.includes(effect));

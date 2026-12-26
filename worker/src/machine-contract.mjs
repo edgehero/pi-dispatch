@@ -25,6 +25,8 @@
  *                  away); the apply its text too, which must be that one. Kept apart: it carries the file.
  *   mcp-servers    `{ set, remove }` (issue #1323). Entries put in the console's own list of MCP servers there, by name, and names
  *                  taken out of it. An entry holds a token's variable, never a token.
+ *   endpoint-set   `{ list, id, endpoint }`. One model server or private device of that machine declared, changed, or taken away
+ *                  (`endpoint` null), with the proxy's rules made again.
  *   forge-connect  `{ forge, url, botId, sealed }`. A forge's address, and its token and webhook secret sealed, with the apply alone.
  *
  * A PERSON'S CONFIRM. An apply of any of these carries `confirm: { at, name }`: when a person confirmed, and the machine's name as
@@ -36,12 +38,13 @@ import { createHash } from "node:crypto";
 import { MCP_SERVER_NAME_RE } from "./mcp-config.mjs";
 import { sealedShape } from "./seal-shape.mjs";
 
-export const MACHINE_OPERATIONS = Object.freeze(["rename", "retire", "image-pull", "proxy-reload", "proxy-rules", "service-log", "venue-check", "metrics-timer", "settings-read", "bundle-try", "updates-look", "global-files", "global-write", "mcp-servers", "forge-connect"]);
+export const MACHINE_OPERATIONS = Object.freeze(["rename", "retire", "image-pull", "proxy-reload", "proxy-rules", "service-log", "venue-check", "metrics-timer", "settings-read", "bundle-try", "updates-look", "global-files", "global-write", "mcp-servers", "endpoint-set", "forge-connect"]);
 /** Those that only look: they go on beside whatever else runs there. */
 export const MACHINE_LOOKS = Object.freeze(["service-log", "settings-read", "bundle-try", "global-files"]);
 /** Those whose answer or whose apply is kept apart and out of a job (`keptApart`, host-requests.mjs). */
 export const MACHINE_KEPT_APART = Object.freeze([...MACHINE_LOOKS, "global-write"]);
 export const GLOBAL_FILES = Object.freeze(["persona", "models", "skill"]);
+export const ENDPOINT_LISTS = Object.freeze(["model", "private"]);
 export const FORGES_CONNECTED = Object.freeze(["gitlab", "forgejo", "azure"]);
 /** What a try of a secret bundle says. */
 export const BUNDLE_STATES = Object.freeze(["ok", "reserved", "resolver-unknown", "resolver-twice", "unreachable", "refused"]);
@@ -110,6 +113,9 @@ const serverName = (v) => typeof v === "string" && MCP_SERVER_NAME_RE.test(v);
 /** Entries by name, by shape and size alone: what one may hold is the overlay's own rule, judged by the machine (`judgedEntries`). */
 const serverSet = (v) => object(v) && Object.keys(v).length <= MACHINE_LIMITS.serversAsked && Object.entries(v).every(([name, entry]) => serverName(name) && object(entry)) && Buffer.byteLength(JSON.stringify(v), "utf8") <= MACHINE_LIMITS.serversBytes;
 const serverNames = (v) => listOf(v, serverName, MACHINE_LIMITS.serversAsked) && new Set(v).size === v.length;
+/** One endpoint, by shape alone: what an address may be is the two files' own rule, judged by the machine. */
+const endpoint = (v) => keys(v, ["host", "port", "slots", "keyless"]) && typeof v.host === "string" && /^[\x21-\x7e]{1,253}$/.test(v.host) && count(v.port, 65535) && v.port > 0 && (v.slots === null || (count(v.slots, 64) && v.slots > 0)) && bool(v.keyless);
+const endpointAt = (list, id) => ENDPOINT_LISTS.includes(list) && typeof id === "string" && /^[a-z0-9-]{1,32}$/.test(id);
 const serversAsk = ({ set, remove }) => serverSet(set) && serverNames(remove) && Object.keys(set).length + remove.length > 0 && !remove.some((name) => Object.hasOwn(set, name));
 
 /** A confirm's shape, or null. */
@@ -130,6 +136,7 @@ export function machineInputOf(op, input) {
 	if (op === "metrics-timer") return of(["on", "everyMin"], bool(rest.on) && (rest.on ? MACHINE_LIMITS.everyMin.includes(rest.everyMin) : rest.everyMin === undefined), rest.on ? { on: true, everyMin: rest.everyMin } : { on: false });
 	if (op === "bundle-try") return of(["bundle"], bundleId(rest.bundle), { bundle: rest.bundle });
 	if (op === "mcp-servers") return of(["set", "remove"], serversAsk(rest), { set: rest.set, remove: rest.remove });
+	if (op === "endpoint-set") return of(["list", "id", "endpoint"], endpointAt(rest.list, rest.id) && (rest.endpoint === null || endpoint(rest.endpoint)), { list: rest.list, id: rest.id, endpoint: rest.endpoint === null ? null : { host: rest.endpoint?.host, port: rest.endpoint?.port, slots: rest.endpoint?.slots, keyless: rest.endpoint?.keyless } });
 	if (op === "global-write") return of(["file", "name", "was", "becomes", "text"], globalWriteOk(rest), { file: rest.file, ...(rest.file === "skill" ? { name: rest.name } : {}), was: rest.was, becomes: rest.becomes, ...(rest.text === undefined ? {} : { text: rest.text }) });
 	if (op === "forge-connect") return of(["forge", "url", "botId", "sealed"], FORGES_CONNECTED.includes(rest.forge) && forgeUrl(rest.url) && (rest.botId === undefined || (rest.forge === "forgejo" && userNumber(rest.botId))) && (rest.sealed === undefined || sealedShape(rest.sealed)), { forge: rest.forge, url: rest.url, ...(rest.botId === undefined ? {} : { botId: rest.botId }), ...(rest.sealed === undefined ? {} : { sealed: sealedOf(rest.sealed) }) });
 	return MACHINE_OPERATIONS.includes(op) ? of([], true, {}) : null;
@@ -170,6 +177,7 @@ export function machinePlanOk(op, p) {
 	if (op === "global-files") return keys(p, ["shown"]) && kept(p.shown, globalShown);
 	if (op === "global-write") return keys(p, ["file", "name", "before", "after"]) && fileName(p.file, p.name) && sized(p.before) && ["written", "gone"].includes(p.after);
 	if (op === "mcp-servers") return keys(p, ["added", "changed", "removed", "before", "stays"]) && [p.added, p.changed, p.removed].every(serverNames) && serverSet(p.before) && listOf(p.stays, (h) => plainText(h, 253) && h !== "", 16);
+	if (op === "endpoint-set") return keys(p, ["list", "id", "before", "after"]) && endpointAt(p.list, p.id) && [p.before, p.after].every((e) => e === null || endpoint(e)) && !(p.before === null && p.after === null);
 	if (op === "forge-connect") return keys(p, ["forge", "keepsHook", "url", "token", "hook", "receiver", "managed", "account"]) && bool(p.keepsHook) && FORGES_CONNECTED.includes(p.forge) && keys(p.url, ["before", "after"]) && (p.url.before === null || plainText(p.url.before, 512)) && forgeUrl(p.url.after) && [p.token, p.hook, p.managed].every(bool) && ["restart", "none", "not-ours"].includes(p.receiver) && (p.account === null || (typeof p.account === "string" && p.account !== "" && plainText(p.account, 128)));
 	return false;
 }

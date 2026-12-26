@@ -30,38 +30,50 @@ import { deploymentServiceEnv } from "./service-env.mjs";
 const hash = (v) => createHash("sha256").update(typeof v === "string" ? v : JSON.stringify(v)).digest("hex");
 const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
 
-/** `running` is the environment this worker started with, `overlay()` its settings.json as read now (`{ overlay }` or `{ invalid }`). */
+/**
+ * What a deployment's own files say of its settings, as a page may show them: `{ env, set, pending, unread, overlay }`, or null where its
+ * `.env` is not to be trusted or did not read. `env` holds what may be shown, `set` the keys that have a value a page may not; `unread` the
+ * keys whose line a service's loader may read differently, so they are neither set nor not set. `running` is the environment the worker
+ * started with, and `pending` what its file says otherwise; null where it is not known, and then nothing is said to wait. `overlay()` is
+ * its settings.json as read now (`{ overlay }` or `{ invalid }`). A machine answers with it, and a console reads its own machine by it.
+ */
+export function settingsShown({ dir, running = null, overlay, redact, fs = nodeFs, uid = process.geteuid?.(), platform = process.platform }) {
+	const keys = Object.keys(ENV_REGISTRY);
+	let read;
+	try { read = deploymentServiceEnv({ env: {}, dir, keys, fs, uid, platform }); } catch { read = null; }
+	if (!read || read.untrusted || read.unreadable) return null;
+	const env = {}, set = [], pending = [];
+	// A line its loader may read differently, and a key read by nobody here: neither set nor not set, so the page says "not known".
+	const unread = [...new Set([...(read.unread ?? []).map((u) => u.key), ...(read.hazardSkipped ?? [])])].filter((key) => keys.includes(key));
+	let left = MACHINE_LIMITS.logAnswerBytes - 32 * 1024;
+	/** A value a page may show: no secret by its key, by its look or by what it holds, on one line, and with room left for it. */
+	const shows = (entry, value) => !entry.secret && entry.class !== "never" && value.length <= MACHINE_LIMITS.settingMax && !/[\u0000-\u001f\u007f]/.test(value) && !/\/\/[^/\s]*@/.test(value) && redact(value) === value && (left -= Buffer.byteLength(JSON.stringify(value), "utf8")) >= 0;
+	for (const key of keys) {
+		const value = read.env?.[key];
+		const entry = ENV_REGISTRY[key];
+		const has = typeof value === "string" && value !== "";
+		if (!has || unread.includes(key)) continue;
+		// Only what the file says is waited for: a key it does not hold may come from the service itself, which no restart changes.
+		if (running !== null && entry.component.includes("worker") && running[key] !== value) pending.push(key);
+		if (shows(entry, value)) env[key] = value;
+		else set.push(key);
+	}
+	let own = null;
+	try { own = overlay(); } catch { own = null; }
+	const file = own === null || own.invalid ? null : Object.fromEntries(HOST_SET_KEYS.filter((key) => Object.hasOwn(own.overlay ?? {}, key)).map((key) => [key, JSON.stringify(own.overlay[key])]).filter(([, text]) => text.length <= MACHINE_LIMITS.settingMax && redact(text) === text && (left -= Buffer.byteLength(JSON.stringify(text), "utf8")) >= 0));
+	return { env, set, pending, unread, overlay: file };
+}
+
+/** A person's request for this machine's settings, answered with what `settingsShown` says of them. */
 export function makeSettingsRead({ host, dir, running = {}, overlay, redact, fs = nodeFs, uid = process.geteuid?.(), platform = process.platform }) {
 	const digest = hash({ op: "settings-read", host });
 	const plan = (shown = null) => ({ shown });
-	const keys = Object.keys(ENV_REGISTRY);
 	return {
 		plan: async () => ({ state: "planned", reason: "ready", digest, plan: plan() }),
 		async apply(_input, expected) {
 			if (expected !== digest) return refused("plan-stale");
-			let read;
-			try { read = deploymentServiceEnv({ env: {}, dir, keys, fs, uid, platform }); } catch { read = null; }
-			if (!read || read.untrusted || read.unreadable) return refused("env-unsafe");
-			const env = {}, set = [], pending = [];
-			// A line its loader may read differently, and a key read by nobody here: neither set nor not set, so the page says "not known".
-			const unread = [...new Set([...(read.unread ?? []).map((u) => u.key), ...(read.hazardSkipped ?? [])])].filter((key) => keys.includes(key));
-			let left = MACHINE_LIMITS.logAnswerBytes - 32 * 1024;
-			/** A value a page may show: no secret by its key, by its look or by what it holds, on one line, and with room left for it. */
-			const shows = (entry, value) => !entry.secret && entry.class !== "never" && value.length <= MACHINE_LIMITS.settingMax && !/[\u0000-\u001f\u007f]/.test(value) && !/\/\/[^/\s]*@/.test(value) && redact(value) === value && (left -= Buffer.byteLength(JSON.stringify(value), "utf8")) >= 0;
-			for (const key of keys) {
-				const value = read.env?.[key];
-				const entry = ENV_REGISTRY[key];
-				const has = typeof value === "string" && value !== "";
-				if (!has || unread.includes(key)) continue;
-				// Only what the file says is waited for: a key it does not hold may come from the service itself, which no restart changes.
-				if (entry.component.includes("worker") && running[key] !== value) pending.push(key);
-				if (shows(entry, value)) env[key] = value;
-				else set.push(key);
-			}
-			let own = null;
-			try { own = overlay(); } catch { own = null; }
-			const file = own === null || own.invalid ? null : Object.fromEntries(HOST_SET_KEYS.filter((key) => Object.hasOwn(own.overlay ?? {}, key)).map((key) => [key, JSON.stringify(own.overlay[key])]).filter(([, text]) => text.length <= MACHINE_LIMITS.settingMax && redact(text) === text && (left -= Buffer.byteLength(JSON.stringify(text), "utf8")) >= 0));
-			return { state: "applied", reason: "ready", effects: ["read-settings"], plan: plan({ env, set, pending, unread, overlay: file }) };
+			const shown = settingsShown({ dir, running, overlay, redact, fs, uid, platform });
+			return shown === null ? refused("env-unsafe") : { state: "applied", reason: "ready", effects: ["read-settings"], plan: plan(shown) };
 		},
 	};
 }

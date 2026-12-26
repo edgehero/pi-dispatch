@@ -19,6 +19,7 @@ import { makeReleaseLookup, releaseBefore } from "./host-upgrade.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
 import { MACHINE_BOUND } from "./machine-contract.mjs";
 import { makeBundleTry, makeGlobalFiles, makeSettingsRead, makeUpdatesLook } from "./machine-manage.mjs";
+import { makeEndpointSet } from "./machine-endpoints.mjs";
 import { makeForgeConnect } from "./forge-connect.mjs";
 import { proxiesHere, removeProxies, removeTimer, removeWorker, valkeyIsHere } from "./machine-here.mjs";
 import { freeJournalLock, nameInUseAgain, readJournal, writeJournal } from "./machine-journal.mjs";
@@ -34,6 +35,7 @@ import { parseTriggersDocument } from "./triggers.mjs";
 import { DEFAULT_VALKEY_URL, deploymentValkeyContext } from "./valkey-endpoint.mjs";
 
 const COMMAND_MS = 15_000;
+const RENDER_MS = 60_000;
 const NO_IMAGE_RE = /no such image|image not known/i;
 const runner = (spawnFn, env) => (bin, args) => runWithInput((b, a, opts) => spawnFn(b, a, { ...opts, env }), bin, args, "", { timeoutMs: COMMAND_MS });
 const once = (events, rest) => makeDoctorSpawner({ intervalMs: 0, events: { overlapped: `${events}_overlapped`, spawnFailed: `${events}_failed`, finished: `${events}_finished` }, ...rest });
@@ -101,6 +103,13 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 	};
 	const world = { dir: deployDir, home, fs, run, bins, platform, uid };
 	const globals = makeGlobalFiles({ host, dir: config.globalPiDir ?? null, fs, uid, redact, lock });
+	// The two rules' files are made by the command a person would run, so both ways write the same rules.
+	const render = async () => (await runWithInput((b, a, o) => spawnFn(b, a, { ...o, env, cwd: deployDir }), process.execPath, [cliPath, "egress", "render"], "", { timeoutMs: RENDER_MS })).code === 0;
+	const reload = async () => {
+		const got = await operations["proxy-reload"].plan();
+		if (got.state !== "planned") return ["egress-off", "gateway-egress", "proxy-not-running"].includes(got.reason) ? "none" : "failed";
+		return (await operations["proxy-reload"].apply({}, got.digest)).state === "applied" ? "done" : "failed";
+	};
 	const operations = {
 		rename: makeRename({
 			...shared, manager: managerOf(platform), env: envFile, restart, receiver: receiverState, consoleHere: consoleInstalled,
@@ -141,6 +150,7 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 		"global-write": globals["global-write"],
 		"mcp-servers": globals["mcp-servers"],
 		"forge-connect": makeForgeConnect({ host, envFile, seal, receiver, restart, managed, lock, now }),
+		"endpoint-set": makeEndpointSet({ host, dir: deployDir, config, fs, lock, render, reload, log }),
 		"metrics-timer": makeMetricsTimer({ host, dir: deployDir, home, platform, uid, fs, cliPath, managed, lock, log, ready: () => fs.existsSync(new URL("./metrics-cli.mjs", import.meta.url)) }),
 	};
 	let finishing = null;

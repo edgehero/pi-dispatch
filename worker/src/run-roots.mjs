@@ -31,6 +31,7 @@ const nodeFolders = (execPath) => [dirname(execPath), join(dirname(dirname(execP
 export function ownPaths({ env = {}, dir, config = null, home = homedir(), execPath = process.execPath }) {
 	const named = Object.keys(ENV_REGISTRY).filter((key) => PLACE.test(key) && key !== "PI_DISPATCH_RUN_ROOTS").flatMap((key) => (typeof env[key] === "string" ? env[key].split(key.endsWith("_ROOTS") ? delimiter : "\0") : []));
 	// Where this worker looks for a program by its name. npm's own are a project's, and say nothing about the machine.
+	// env-internal PATH: where this machine finds its own programs, which no folder of an agent may hold.
 	const programs = (env.PATH ?? "").split(delimiter).filter((p) => isAbsolute(p) && !/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(p));
 	const resolved = config === null ? [] : Object.entries(config).filter(([key, value]) => typeof value === "string" && /(?:Dir|File|Path)$/.test(key)).map(([, value]) => value);
 	return [...new Set([dir, PACKAGE, ...nodeFolders(execPath), ...programs, ...SYSTEM, ...named, ...resolved, ...HOME_KEYS.map((name) => join(home, name))].map((p) => (typeof p === "string" ? p.trim() : "")).filter(isAbsolute))];
