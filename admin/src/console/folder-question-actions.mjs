@@ -45,7 +45,7 @@ function startLines({ task, look, seen }, plan) {
   const copy = base.on === "change" ? "on a new copy of the folder, with what pi changed so far on top" : `on a new copy of the folder as it is${task.change === null && plan.over ? "" : ", without what pi changed so far"}`;
   return [
     ...(plan.waits ? [line("The run that asked still waits in its sandbox, so it goes on with this in the same conversation and the same copy"), line(`If that sandbox closes first, a new run starts ${copy}`)] : [line(`A new run starts ${copy}, with the question and what you say`)]),
-    ...(plan.unkept ? [line(`What the last run changed could not be kept on ${host}, so it is not in the new copy`)] : []),
+    ...(plan.lost === "unkept" ? [line(`What the last run changed could not be kept on ${host}, so it is not in the new copy`)] : plan.lost === "unknown" ? [line("The last run did not end well, so whether it changed anything is not known: nothing of it is in the new copy")] : []),
     ...(base.on === "change" ? [line("What git ignores, such as installed packages, and a file too large to keep are not in a new copy: pi is told")] : []),
     ...(look === null ? [] : workLines(look)),
     ...clashLines(seen, host),

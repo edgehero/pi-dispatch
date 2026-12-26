@@ -249,27 +249,33 @@ export const FOLDER_TASK_ACTIONS = [
     preview: planned(async (body, ctx) => {
       const { task } = await planDrop(body, ctx.a.folderTasks);
       const asks = folderTaskAsks(task);
+      // Its question was answered and no run was made with that yet, as where its machine is away: a person may drop it, told that the answer goes too.
+      const answered = asks !== null && task.run.state === "ended" && (await ctx.a.rm.planQuestionWithdraw({ url: ctx.a.paths?.valkeyUrl, logsDir: ctx.a.paths?.logsDir, now: ctx.now, ...asks })).plan?.answered === true;
       const lines = [
         line(task.change === null ? "It has no change that waits" : `What pi changed, ${plural(task.change.files, "file")}, is thrown away on ${task.change.host}: it cannot be brought back`),
         ...staysLines(task),
-        ...(asks === null ? [] : [line("What pi asked is withdrawn with it: nobody can answer it any more, and a sandbox that waits for the answer is closed")]),
+        ...(answered ? [line("What pi asked was answered, and no run has begun with that yet: the answer is thrown away with it, and pi goes on with nothing")] : asks === null ? [] : [line("What pi asked is withdrawn with it: nobody can answer it any more, and a sandbox that waits for the answer is closed")]),
         line("The task stays to be read, with its runs and what they cost"),
       ];
-      return { ...said({ summary: `Drop ${localShort(task.item)}`, lines }), target: task.item, payload: { item: task.item, n: task.run.n, ...(asks !== null && { asks, waits: task.run.state !== "ended" }) } };
+      return { ...said({ summary: `Drop ${localShort(task.item)}`, lines }), target: task.item, payload: { item: task.item, n: task.run.n, ...(asks !== null && { asks, waits: task.run.state !== "ended", ...(answered && { answered }) }) } };
     }),
     async apply(entry, ctx) {
-      const { asks, waits, n } = entry.payload;
+      const { asks, waits, answered, n } = entry.payload;
+      const withdraw = (open) => ctx.a.rm.withdrawQuestion({ kind: "question-withdraw", open, ...asks }, { url: ctx.a.paths?.valkeyUrl, by: byOf(ctx), now: ctx.now });
       // Its question goes first, and only one nobody answered: who comes first is the question's own to say, so a task is never dropped
       // under a run an answer woke, nor an answer thrown away that somebody was told pi goes on with. One that is over by itself holds nothing
       // up, unless its run is still there, which may then be at work.
-      if (asks) {
-        const gone = await ctx.a.rm.withdrawQuestion({ kind: "question-withdraw", open: true, ...asks }, { url: ctx.a.paths?.valkeyUrl, by: byOf(ctx), now: ctx.now });
+      if (asks && !answered) {
+        const gone = await withdraw(true);
         if (gone.partial || gone.unreachable) return gone;
         if (gone.ok !== true && (waits || !["question-closed", "question-missing"].includes(gone.refused))) return { invalid: ANSWERED };
       }
       const out = await ctx.a.folderTasks.drop(entry.payload.item, { n, question: asks ?? null, by: byOf(ctx) });
       if (out.unreadable) return { invalid: LOST, partial: true };
       if (out.task === null) return { invalid: MOVED };
+      // An answer they were told goes too: the task first, which only a run made since holds up, and no run is made of one that is over. Its
+      // worker withdraws the question by itself as well (`makeFolderQuestionPolicy`): this only spares everybody the wait.
+      if (answered) await withdraw(false);
       return { ok: true, folderTask: entry.payload.item };
     },
   },

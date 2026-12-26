@@ -2456,8 +2456,9 @@ function sendsMaxTokens(model, options) {
  *   4. inputBound = UTF-8 bytes of JSON.stringify(context) + BOUND_OVERHEAD_TOKENS. ASSUMPTION: one token is at
  *      least one UTF-8 byte; `boundExceeded` on the exit line is the evidence if a tokenizer breaks it. NOT capped
  *      by model.contextWindow: pi does not enforce the window (gpt-5.4 lists 272k and prices a tier above it).
- *      A context that does not serialise: Infinity. Each image block counts at least a per-image pixel ceiling
- *      (imageAllowance), because providers bill pixels, not base64 bytes. With `body` (the final shaped request the
+ *      A context that does not serialise: Infinity. Each image block counts at least a per-image pixel ceiling, and
+ *      one whose own header says it fits pi's resize box no more than it (imageAllowance, issue #1475), because
+ *      providers bill pixels, not base64 bytes. With `body` (the final shaped request the
  *      cost guard's onPayload checks, issue #985) the input is the LARGER of the context's and the body's measures
  *      (bytes plus image allowance each), never their sum: the body is what is sent, built from the context, so the
  *      larger of the two covers both, and a continued request whose prefix the server holds (anthropic-messages'
@@ -2790,12 +2791,63 @@ function familyImageCeiling(id) {
 	return 0;
 }
 
+/** How much of a picture is read to find its size: past a camera's own blocks, each at most 64 KB, and no further. */
+const PICTURE_HEAD_BYTES = 256 * 1024;
+
+/** The size in pixels a JPEG, PNG or WebP gives itself, `{ width, height }`, or null for anything else or a header cut off. */
+function pixelsOf(head) {
+	const ascii = (at, length) => head.toString("latin1", at, at + length);
+	const size = (width, height) => (width > 0 && height > 0 ? { width, height } : null);
+	try {
+		if (head.readUInt32BE(0) === 0x89504e47 && ascii(12, 4) === "IHDR") return size(head.readUInt32BE(16), head.readUInt32BE(20));
+		if (ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP") {
+			const kind = ascii(12, 4);
+			if (kind === "VP8X") return size(head.readUIntLE(24, 3) + 1, head.readUIntLE(27, 3) + 1);
+			if (kind === "VP8 ") return size(head.readUInt16LE(26) & 0x3fff, head.readUInt16LE(28) & 0x3fff);
+			if (kind !== "VP8L") return null;
+			const bits = head.readUInt32LE(21);
+			return size((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1);
+		}
+		if (head.readUInt16BE(0) !== 0xffd8) return null;
+		for (let at = 2; ; at += 2 + head.readUInt16BE(at + 2)) {
+			while (head[at] === 0xff && head[at + 1] === 0xff) at++;
+			const marker = head[at + 1];
+			if (head[at] !== 0xff || marker < 0xc0 || marker === 0xda || (marker >= 0xd0 && marker <= 0xd9)) return null;
+			if (marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return size(head.readUInt16BE(at + 7), head.readUInt16BE(at + 5));
+		}
+	} catch {
+		// Read past what there is: it does not say its size.
+		return null;
+	}
+}
+
+/**
+ * The picture an image block carries in the request itself, `{ width, height, length }`: its size by its own header and how
+ * many bytes of the serialised request it takes. Null for one that is a link, or whose size nobody can read here. The forms
+ * are those the pinned pi-ai writes: base64 beside its type, as a data URL, and Bedrock's bytes.
+ */
+function pictureOf(block) {
+	const raw = block.image?.source?.bytes;
+	if (raw instanceof Uint8Array) {
+		const pixels = pixelsOf(Buffer.from(raw.buffer, raw.byteOffset, Math.min(raw.byteLength, PICTURE_HEAD_BYTES)));
+		return pixels === null ? null : { ...pixels, length: JSON.stringify(raw).length };
+	}
+	const url = [block.image_url?.url, block.image_url, block.imageUrl?.url, block.imageUrl].find((value) => typeof value === "string");
+	const data = url === undefined ? [block.data, block.source?.data, block.inlineData?.data].find((value) => typeof value === "string") : /^data:image\/[a-z0-9.+-]+;base64,/i.test(url) ? url.slice(url.indexOf(",") + 1) : undefined;
+	if (data === undefined) return null;
+	const pixels = pixelsOf(Buffer.from(data.slice(0, Math.ceil(PICTURE_HEAD_BYTES / 3) * 4), "base64"));
+	// Base64 stands in JSON as it is; what is none counts as what it takes there.
+	return pixels === null || !/^[A-Za-z0-9+/_-]*={0,2}$/.test(data) ? null : { ...pixels, length: data.length };
+}
+
 /**
  * Input tokens an image costs beyond its own bytes (PR #534's review). Providers bill an image by its PIXELS,
  * not by its base64 length: a 2000 x 2000 one-bit PNG is 756 bytes and about 1,590 Anthropic tokens. So each
- * image block in the request counts as the larger of its serialised bytes and a per-image ceiling: the larger of
- * its api's (IMAGE_TOKEN_CEILINGS) and its model family's, for pi's 2000 x 2000 resize box, scaled up for a model
- * that declares a larger box.
+ * image block in the request counts at least a per-image ceiling: the larger of its api's (IMAGE_TOKEN_CEILINGS) and
+ * its model family's, for pi's 2000 x 2000 resize box, scaled up for a model that declares a larger box. And one whose
+ * own header says it fits in that box (`pictureOf`) counts no more than it (issue #1475): the ceiling is what its
+ * pixels can cost, and a phone's photo is 500 KB, which read as a token a byte is more than most caps hold. Any other
+ * image, one too large or in a form nobody read here, still counts its bytes where they are more.
  * Limits, named in DES-DOLLAR-RESERVE-AND-SETTLE: an image an extension adds without pi's resize can be larger
  * than the box, and the ceilings are provider billing rules for the families catalogued today.
  */
@@ -2815,7 +2867,11 @@ function imageAllowance(model, context) {
 			return;
 		}
 		if (["image", "image_url", "input_image"].includes(value.type) || value.image?.source || value.inlineData?.mimeType?.startsWith("image/")) {
-			extra += Math.max(0, ceiling - Buffer.byteLength(JSON.stringify(value) ?? "", "utf8"));
+			const size = Buffer.byteLength(JSON.stringify(value) ?? "", "utf8");
+			const picture = size > ceiling ? pictureOf(value) : null;
+			const fits = picture !== null && picture.width <= width && picture.height <= height;
+			// What the block holds beside its picture (a name, a cache mark) stays counted as the text it is.
+			extra += fits ? Math.min(0, ceiling - picture.length) : Math.max(0, ceiling - size);
 			return;
 		}
 		for (const item of Object.values(value)) walk(item);

@@ -128,17 +128,18 @@ function jpegTables(marker, body) {
 	return tables.length > 0 ? tables : null;
 }
 
-/** The names of the tables a scan is drawn with, by its own header and the quantization each part of the picture has (`quant`), or null where it names a part the picture has not. */
-function jpegScanTables(body, quant) {
+/** The names of the tables a scan is drawn with, by its own header and the quantization each part of the picture has (`quant`), or null where it names a part the picture has not.
+ * `whole`: a picture that is not progressive has both Huffman tables in every scan, whatever the scan says of which part it holds. */
+function jpegScanTables(body, quant, whole) {
 	const count = body[0];
 	const [start, end] = [body[1 + count * 2], body[2 + count * 2]];
 	const names = new Set(["r"]);
 	for (let i = 0; i < count; i++) {
 		const [part, tables] = [body[1 + i * 2], body[2 + i * 2]];
 		if (!quant.has(part)) return null;
-		names.add(`q${quant.get(part)}`);
-		if (start === 0) names.add(`d${tables >> 4}`);
-		if (end > 0) names.add(`a${tables & 15}`);
+		for (const table of quant.get(part)) names.add(`q${table}`);
+		if (whole || start === 0) names.add(`d${tables >> 4}`);
+		if (whole || end > 0) names.add(`a${tables & 15}`);
 	}
 	return names;
 }
@@ -164,6 +165,7 @@ function jpegOf(bytes) {
 	// The tables read and not written yet, by name, and which quantization each part of the picture has.
 	const tables = new Map();
 	const quant = new Map();
+	let whole = true;
 	let size = null;
 	let orientation = null;
 	let adobe = null;
@@ -198,13 +200,14 @@ function jpegOf(bytes) {
 			if (marker > 0xc2 || size !== null || body.length < 6 || body.length !== 6 + body[5] * 3) damaged();
 			size = sized(body.readUInt16BE(3), body.readUInt16BE(1));
 			if (body[5] !== 1 && body[5] !== 3 && body[5] !== 4) damaged();
-			for (let i = 6; i < body.length; i += 3) quant.set(body[i], body[i + 2]);
+			for (let i = 6; i < body.length; i += 3) quant.set(body[i], [...(quant.get(body[i]) ?? []), body[i + 2]]);
+			whole = marker !== 0xc2;
 			parts.push(segment(marker, body));
 			continue;
 		}
 		if (marker === 0xda) {
 			if (size === null || body.length < 1 || body.length !== 4 + body[0] * 2) damaged();
-			for (const name of jpegScanTables(body, quant) ?? damaged()) {
+			for (const name of jpegScanTables(body, quant, whole) ?? damaged()) {
 				if (!tables.has(name)) continue;
 				parts.push(segment({ q: 0xdb, r: 0xdd }[name[0]] ?? 0xc4, tables.get(name)));
 				tables.delete(name);

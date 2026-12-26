@@ -10,7 +10,7 @@
  * WHAT A ROLE SEES. An operator alone sees a title, pi's words, the folder's name and the names of files. A viewer's and an agent's page have
  * the task's number, its project, where it stands and since when, and nothing else of it.
  */
-import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, folderRunEnd, folderTaskAsks } from "@edgehero/pi-dispatch/folder-tasks";
+import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, folderAskedEnd, folderRunEnd, folderTaskAsks } from "@edgehero/pi-dispatch/folder-tasks";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { AS_COMMITTED, BLOCKED_WORDS, MISFIT_WORDS, WORK_LEFT_WORDS, changeUnseen, folderLookRefusal, folderTaskState, keptPlace, keptUntil, leftWhat, misfitWay, sizeSaid, workLeft } from "../../folder-task-view.mjs";
@@ -303,8 +303,9 @@ export function folderSoFar(view) {
   if (t === null || folderTaskAsks(t) === null) return null;
   const c = t.change;
   const open = view.query?.change === true;
+  const lost = folderAskedEnd(t);
   const said = t.run.state !== "ended" ? "Its sandbox waits with what it did. That is shown here once the sandbox closes."
-    : t.run.unkept ? `What it changed could not be kept on ${t.host ?? "its machine"}, so no run goes on from it.${c === null ? "" : " What an earlier run changed is still here."}`
+    : lost !== null ? `${lost === "unkept" ? `What it changed could not be kept on ${t.host ?? "its machine"}, so no run goes on from it.` : "Its run did not end well, so whether it changed anything is not known."}${c === null ? "" : " What an earlier run changed is still here."}`
     : c === null ? "It changed nothing yet." : null;
   const see = c === null ? null : html`<a class="btn btn--sm" href="${hrefTo(view, "task", { item: t.item, change: open ? null : "1" })}${open ? "" : "#p-wt-change"}">${ui.icon("eye", { size: "sm" })}${open ? FOLDER_TASK_WORDS.hide : FOLDER_TASK_WORDS.see}</a>`;
   const drop = canAct(view) ? actForm("folder-task-drop", t, FOLDER_TASK_WORDS.drop, { kind: ["sm", "ghost"] }) : null;

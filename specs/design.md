@@ -8223,7 +8223,11 @@ decision model is still refused under a cap as `unboundable`.
     o-series id) is 48,169, a Mistral id (pixtral, mistral, ministral, magistral, devstral, codestral) is 15,750.
     A gateway serves one family over another's api (vercel-ai-gateway's gpt-4o-mini on anthropic-messages,
     Bedrock's Pixtral on bedrock-converse-stream), and the family decides how its images are billed. Its limits
-    are named under Residuals;
+    are named under Residuals. AMENDED 2026-12-26 (#1475): an image whose own header (JPEG, PNG or WebP, read from its
+    first 256 KB) says that it fits in the resize box counts that ceiling and no more, since the ceiling is the most
+    its pixels can cost; a phone's photo of 500 KB, read as a token a byte, is more than most caps hold, so a job under
+    one stopped as it opened it. A larger image, a link, and one whose size cannot be read count as before, and what a
+    block holds beside its picture stays counted as text;
   - output is the caller's positive `maxTokens` on an api that sends it, else `model.maxTokens`; raised to
     `model.maxTokens` when reasoning is on (a thinking budget can lift it that far; ONE EXCEPTION, 2026-12-13, #1240: the
     calls of a council's job and of no other, below); at least 16 on

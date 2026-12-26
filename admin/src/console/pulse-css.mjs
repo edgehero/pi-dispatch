@@ -1724,7 +1724,8 @@ input.cst-n { width: 76px; }
 .wq-why textarea { width: 100%; height: auto; padding: 12px 14px; line-height: 22px; resize: vertical; }
 .wq-keep { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 14px; font-weight: 600; }
 .td-photo { display: grid; gap: 6px; justify-items: start; }
-.td-photo .input { max-width: 100%; }
+.td-photo .input { height: auto; padding: 6px; }
+.td-photo .input::file-selector-button { margin: 0 10px 0 0; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 650; }
 .td-photo__got { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .td-photo__got[hidden] { display: none; }
 .td-photo__got img { display: block; max-width: min(100%, 240px); max-height: 180px; border-radius: 8px; border: 1px solid var(--line); }

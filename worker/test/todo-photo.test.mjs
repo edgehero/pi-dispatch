@@ -94,6 +94,11 @@ test("only the tables and colours a picture is drawn with are kept, each once, w
 	const scan = JPEG.indexOf(Buffer.from([0xff, 0xda]));
 	const twice = readTodoPhoto(Buffer.concat([JPEG.subarray(0, JPEG.length - 2), segment(0xdb, [0], Buffer.alloc(64, 7)), JPEG.subarray(scan)])).photo.bytes;
 	assert.equal(twice.indexOf(segment(0xdb, [0], Buffer.alloc(64, 7))) > twice.indexOf(Buffer.from([0xff, 0xda])), true);
+	// A scan of a picture that is not progressive holds all of it, whatever it says; a reader looks for both of its tables all the same.
+	const says = Buffer.from(JPEG);
+	says[scan + 2 + says.readUInt16BE(scan + 2) - 2] = 0;
+	const tables = (bytes) => bytes.length - bytes.subarray(bytes.indexOf(Buffer.from([0xff, 0xda]))).length;
+	assert.equal(tables(readTodoPhoto(says).photo.bytes), tables(plain.bytes));
 	const data = deflateSync(Buffer.alloc(6 * 25));
 	assert.equal(readTodoPhoto(png({ data, more: [chunk("PLTE", secret(12))] })).photo.digest, readTodoPhoto(png({ data })).photo.digest, "a true colour PNG has no use for one");
 });

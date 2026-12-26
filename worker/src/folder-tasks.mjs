@@ -271,6 +271,16 @@ export function folderTaskOf(text) {
  */
 export const folderTaskAsks = (t) => (t.closed || t.question === undefined || (sameQuestion(t.run.question, t.question) && (t.run.state !== "ended" || t.run.ran === true)) ? null : t.question);
 
+/**
+ * What became of what the run that asked changed, where the task has no word of it as a change: `unkept` (it is lost), `unknown` (its run did not
+ * end well and said nothing of it), or null: it is this task's change, it changed nothing, or the run that asked is not the last one. For
+ * the page and an answer's preview alike.
+ */
+export function folderAskedEnd(t) {
+	if (t.run.state !== "ended" || (t.question !== undefined && sameQuestion(t.run.question, t.question))) return null;
+	return t.run.unkept ? "unkept" : t.run.outcome !== "completed" && t.change?.n !== t.run.n ? "unknown" : null;
+}
+
 /** Where a task stands, in one word: `closed`, `asked`, `queued`, `question` (pi asked, and its run is over), `change` (one waits), `unchanged` (pi ended with none) or `stopped`. */
 export function folderTaskState(t) {
 	if (t.closed) return "closed";

@@ -8,7 +8,7 @@
  * once the sandbox that asked is closed; one that still waits goes on in itself, whatever was said.
  */
 import { createHash } from "node:crypto";
-import { folderTaskAsks, makeFolderTasks, folderTaskJobId, questionStep } from "@edgehero/pi-dispatch/folder-tasks";
+import { folderAskedEnd, folderTaskAsks, makeFolderTasks, folderTaskJobId, questionStep } from "@edgehero/pi-dispatch/folder-tasks";
 import { localItemOfRecord, localShort, runOfFolderJob } from "@edgehero/pi-dispatch/local-item";
 import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
 import { folderWorkRefusal } from "./folder-task-view.mjs";
@@ -50,12 +50,10 @@ export async function planFolderAnswer(record, { who, answer, folder, waits, dec
   if (stays !== null) return { refusal: `${stays}. ${NOTHING}` };
   // What the folder holds now against what pi changed: a run on top of it has pi's version of a file both changed.
   const seen = on === "change" && task.change !== null ? await folder.tasks.change(task) : null;
-  // The run that asked is the last one and left no change it said: what it did went with its worker, or could not be kept.
-  const unkept = over && (task.run.unkept === true || (task.run.outcome !== "completed" && task.change?.n !== task.run.n && runOfFolderJob(record.askedRunId) === task.run.n));
   // The very change they are shown: a later one, or an older one where this is lost, is not what they answered for.
   const base = { on, ...(over && on === "change" ? { of: task.change.n } : {}), uncommitted: look !== null, ...(look === null ? {} : { work: look.work.digest }) };
   return { task, look, seen, plan: {
-    folder: true, forge: "local", target: item, n: task.run.n, continuation: folderTaskJobId(item, task.run.n + 1), decisionId, by: who, base, over, unkept, ...(waits ? { waits: true } : {}), ...answer,
+    folder: true, forge: "local", target: item, n: task.run.n, continuation: folderTaskJobId(item, task.run.n + 1), decisionId, by: who, base, over, lost: folderAskedEnd(task), ...(waits ? { waits: true } : {}), ...answer,
     reserve: reserveOf({ ...task.options, kind: "local", folder: task.folder, flow: task.flow }),
   } };
 }

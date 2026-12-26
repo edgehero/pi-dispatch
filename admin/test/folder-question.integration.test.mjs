@@ -182,12 +182,28 @@ test("a Drop does what its preview said or nothing: not an answer given since aw
   }
 });
 
+test("an answer whose machine never came for it holds up no Drop: its preview says that the answer goes too, and nothing is dropped where a run was made since", { skip }, async (t) => {
+  for (const made of [false, true]) {
+    const w = await world(t);
+    const { item, id, generation } = await w.asked(SET);
+    const base = { on: "change", of: 1, uncommitted: false };
+    assert.equal((await w.store.answer({ id, generation, decisionId: "console-1", actor: { kind: "operator", id: "h" }, by: "ada", base, continuation: folderTaskJobId(item, 2), choice: "left", text: "" })).ok, true);
+    const drop = await w.preview("folder-task-drop", { item });
+    assert.match(drop.summary.join("\n"), /was answered, and no run has begun with that yet: the answer is thrown away/);
+    if (made) assert.ok(await w.tasks.step(item, (task, at) => answeredStep(task, 1, { question: { id, generation }, base, by: "ada", at })));
+    const got = await w.confirm("folder-task-drop", drop);
+    const [task, record] = [await w.tasks.read(item), (await w.store.read(id)).record];
+    if (made) assert.deepEqual([/moved on since the preview/.test(got.invalid), task.closed, record.state], [true, null, "answered"]);
+    else assert.deepEqual([got.ok, task.closed.how, record.state], [true, "dropped", "withdrawn"]);
+  }
+});
+
 test("an answer says that what pi changed is lost where its worker died before it could say so, and not of a run that never started", { skip }, async (t) => {
   const w = await world(t);
   const { item, id, generation } = await w.asked(SET, { ended: false });
   assert.ok(await w.tasks.step(item, (task, at) => endedStep(task, 1, { at, why: "gone", outcome: "failed" })));
   const out = await w.preview("question-answer", { questionId: id, generation, choice: "left" });
-  assert.match(out.summary.join("\n"), /as it is[^]*What the last run changed could not be kept/);
+  assert.match(out.summary.join("\n"), /as it is[^]*whether it changed anything is not known/);
 });
 
 test("the question is a row with its project, its task as the item and nothing of its words, and an answer to a task that is over is refused", { skip }, async (t) => {
