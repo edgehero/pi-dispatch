@@ -14749,7 +14749,12 @@ only one, its own ladder, OpenShell's pinned release first, then `.env`, `up`, `
   readable by every account for the life of the container (measured on Podman 5.8.1 and 4.9.3); with none set it
   starts without one, as before, so an older `.env` keeps working. Every client sends it through the one connection
   function of rule (2): the URL's own password first, then `VALKEY_PASSWORD` from the environment, then from the
-  deployment `.env` (the one the admin's pointer names, for the panel) for a loopback host only. A Valkey that refuses
+  deployment `.env` (the one the admin's pointer names, for the panel) for a loopback host, and (AMENDED 2026-12-26,
+  #1631, a joined machine's terminal) for the Valkey that same file names in its own `VALKEY_URL`: one scheme, host and
+  port, from a file only this account and root can change, its folder and every folder above it included
+  (`readDeploymentEnv`). An address the file does not name, from the shell or `--valkey-url`, never gets the file's
+  password, nor does one in a file another account could have pointed at a Valkey of its own; a client that needs it and
+  gets none says which of the two it is. A Valkey that refuses
   the credential (`NOAUTH`, `WRONGPASS`) is a configuration refusal naming the key and where it came from: the worker
   exits 2 at boot, `run`, `pause`, `resume`, `status`, `cancel`, the receiver and its poller refuse at start, doctor
   prints a ✗. A loopback Valkey that answers a client sending none is a doctor warning naming the upgrade:
@@ -16812,6 +16817,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-26 (#1631) | **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**, clause (5): a command in a terminal sends the `.env`'s password to the Valkey that same `.env` names, on another machine too, where only this account and root can change the file. Every other refusal stands. |
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |
 | 2026-12-26 (#1362, #1293, the settings pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings in nine sections, signing in and the error pages from their cards; (g5), (g6), (g8), (g9) and the settings page point at it. |
 | 2026-12-25 | Issue #1362, one machine managed from any console. `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED: six actions, a person's alone, and where a secret may stand. |

@@ -26,12 +26,14 @@
  * ioredis retries by its strategy and judges again (gate round 3).
  */
 import { lookup as dnsLookup } from "node:dns/promises";
+import * as nodeFs from "node:fs";
 import { readFileSync } from "node:fs";
 import { networkInterfaces, userInfo } from "node:os";
 import { join } from "node:path";
 import { openshellSetupOf, venuesOf } from "./backends.mjs";
 import { DEFAULT_VALKEY_URL } from "./config.mjs";
-import { VALKEY_SHARED_KEY, judgeValkeyListeners, passwdNameFrom, pinnedValkeyUrl, probeTcpAddress, readStackKeys, readSubuidRanges, readValkeyKeys, valkeySharedOn, valkeySchemeOf } from "./podman-stack.mjs";
+import { VALKEY_SHARED_KEY, judgeValkeyListeners, passwdNameFrom, pinnedValkeyUrl, probeTcpAddress, readStackKeys, readSubuidRanges, readValkeyKeys, valkeySharedOn, valkeySchemeOf, valkeyTarget } from "./podman-stack.mjs";
+import { readDeploymentEnv } from "./service-env.mjs";
 import { VALKEY_PASSWORD_KEY, isLoopbackHost } from "./valkey-auth.mjs";
 
 /** A refused Valkey: tagged as the configError it is, so the worker's CLI exits 2 on it. */
@@ -80,9 +82,10 @@ export function defaultValkeyContext() {
  * `password` (issue #468): `{ environment, file }`, VALKEY_PASSWORD from this process's environment (the service's
  * loader puts the `.env` there) and from the `.env` in `cwd` (so `pi-dispatch pause` in the deployment folder needs no
  * export), each null when unset or empty. Which one a client sends is `valkeyPasswordFor`'s rule. The values are never
- * logged; a line may say only whether one is set.
+ * logged; a line may say only whether one is set. `trusted` (issue #1631) is whether nobody but this account and root can
+ * change that file (`readDeploymentEnv`): asked only where the answer matters, a file that names a password and an address.
  */
-export function valkeyClientContext({ env = process.env, cwd = process.cwd(), platform = process.platform, rootRefused, readEnv = (p) => readFileSync(p) } = {}) {
+export function valkeyClientContext({ env = process.env, cwd = process.cwd(), platform = process.platform, rootRefused, readEnv = (p) => readFileSync(p), fs = nodeFs, uid = process.geteuid?.() } = {}) {
 	const envPath = join(cwd, ".env");
 	let content = null;
 	let error = null;
@@ -106,7 +109,21 @@ export function valkeyClientContext({ env = process.env, cwd = process.cwd(), pl
 		if (keys.error) error ??= keys.error;
 		else for (const k of [VALKEY_SHARED_KEY, VALKEY_PASSWORD_KEY, "VALKEY_URL"]) if (typeof keys.keys[k] === "string") fileKeys[k] = keys.keys[k];
 	}
-	return valkeyContextFromKeys({ env, envPath, fileKeys, error, absent, platform, rootRefused });
+	const trusted = Boolean(fileKeys[VALKEY_PASSWORD_KEY]) && typeof fileKeys.VALKEY_URL === "string" && envFileIsOurs({ cwd, content, fs, uid });
+	return valkeyContextFromKeys({ env, envPath, fileKeys, error, absent, platform, rootRefused, trusted });
+}
+
+/**
+ * Whether the bytes a client's context was read from (`content`) are what the hardened reader finds in a `.env` only this
+ * account and root can change (issue #1631). Read again and compared, so a file swapped between the two reads is not trusted.
+ */
+function envFileIsOurs({ cwd, content, fs, uid }) {
+	try {
+		const read = readDeploymentEnv({ dir: cwd, fs, uid });
+		return read.untrusted === null && read.bytes !== null && Buffer.from(content).equals(Buffer.from(read.bytes));
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -124,11 +141,12 @@ export function deploymentValkeyContext(at = {}) {
 /**
  * A context from issue #471's resolution of the service keys (`resolveServiceEnv`'s `{ env, fromFile, disagreements }`,
  * doctor's): this shell's side is what the resolution did NOT take from the file, the file's side is what it did, or the
- * file's value where the two disagree. So a password the resolution took from the file is sent as the file's, to a
- * loopback Valkey only (`valkeyPasswordFor`), and a shell's stays the shell's.
+ * file's value where the two disagree or say the same. So a password the resolution took from the file is sent as the
+ * file's, by `valkeyPasswordFor`'s rule for one, and a shell's stays the shell's. The resolution takes nothing from a file
+ * another account can change, so what it did take is trusted.
  */
 export function valkeyContextFromResolution({ service, envPath = null, shared, platform = process.platform } = {}) {
-	const fileValue = (key) => service?.fromFile?.[key] ?? service?.disagreements?.find((d) => d.key === key)?.file;
+	const fileValue = (key) => service?.fromFile?.[key] ?? service?.disagreements?.find((d) => d.key === key)?.file ?? (service?.agreed?.includes(key) ? service.env?.[key] : undefined);
 	const shellValue = (key) => (Object.hasOwn(service?.fromFile ?? {}, key) ? undefined : service?.env?.[key]);
 	const env = {};
 	const fileKeys = {};
@@ -141,7 +159,7 @@ export function valkeyContextFromResolution({ service, envPath = null, shared, p
 	// this account's Quadlet Valkey (`openshellSetupOf`).
 	if (typeof service?.env?.PI_OPENSHELL_ENGINE === "string") env.PI_OPENSHELL_ENGINE = service.env.PI_OPENSHELL_ENGINE;
 	if (typeof shared === "string") fileKeys[VALKEY_SHARED_KEY] = shared;
-	return valkeyContextFromKeys({ env, envPath, fileKeys, platform });
+	return valkeyContextFromKeys({ env, envPath, fileKeys, platform, trusted: true });
 }
 
 /** The keys a client's context takes from a deployment `.env` (`valkeyContextFromKeys`). */
@@ -154,8 +172,9 @@ export const VALKEY_CONTEXT_KEYS = Object.freeze(["VALKEY_URL", VALKEY_PASSWORD_
  * issue #471's resolver read, so the panel has one `.env` reader. `error` is a reason the file could not be read, as
  * `valkeyClientContext`'s. `absent` (issue #845) is true when nothing is at `envPath`: no file, which is not a file that
  * sets nothing, so a client that reads its password again at each connect keeps the one it has (`freshPassword`).
+ * `trusted` (issue #1631) is the caller's word that nobody but this account and root can change that file; not said is no.
  */
-export function valkeyContextFromKeys({ env = process.env, envPath = null, fileKeys = {}, error = null, absent = false, platform = process.platform, rootRefused } = {}) {
+export function valkeyContextFromKeys({ env = process.env, envPath = null, fileKeys = {}, error = null, absent = false, platform = process.platform, rootRefused, trusted = false } = {}) {
 	const fileVenue = typeof fileKeys.PI_BACKENDS === "string" ? { PI_BACKENDS: fileKeys.PI_BACKENDS } : {};
 	const shared = valkeySharedOn(fileKeys[VALKEY_SHARED_KEY]);
 	const filePassword = fileKeys[VALKEY_PASSWORD_KEY] || null;
@@ -171,7 +190,7 @@ export function valkeyContextFromKeys({ env = process.env, envPath = null, fileK
 	const engine = typeof env.PI_OPENSHELL_ENGINE === "string" ? env.PI_OPENSHELL_ENGINE : fileKeys.PI_OPENSHELL_ENGINE;
 	const derived = platform === "linux" && ((venues.podmanUsed && !venues.localUsed) || openshellSetupOf(venues, { PI_OPENSHELL_ENGINE: engine }).valkeyEngine === "podman");
 	const envUrl = typeof env.VALKEY_URL === "string" ? env.VALKEY_URL : null;
-	return { envPath, shared, rootRefused: typeof rootRefused === "boolean" ? rootRefused : derived, error, absent: absent === true, password: { environment: envPassword, file: filePassword }, url: { environment: envUrl, file: fileUrl } };
+	return { envPath, shared, rootRefused: typeof rootRefused === "boolean" ? rootRefused : derived, error, absent: absent === true, password: { environment: envPassword, file: filePassword, ...(trusted === true ? { trusted: true } : {}) }, url: { environment: envUrl, file: fileUrl } };
 }
 
 /**
@@ -295,8 +314,11 @@ export function urlShown(url) {
  *   - the URL's own userinfo first: an operator's VALKEY_URL with a password (a managed Valkey) is left as it is;
  *   - else VALKEY_PASSWORD from the environment, for any host (the service's loader, compose's receiver container
  *     dialling `valkey:6379`, or an operator's export);
- *   - else VALKEY_PASSWORD from the deployment `.env`, and only for a loopback host: the password pi-dispatch generates
- *     belongs to the Valkey it starts on this machine, and is never sent to another one a shell's VALKEY_URL names.
+ *   - else VALKEY_PASSWORD from the deployment `.env`, for a loopback host: the password pi-dispatch generates belongs to
+ *     the Valkey it starts on this machine;
+ *   - and for the Valkey that same `.env` names in its own VALKEY_URL (issue #1631), a joined machine's: the same scheme,
+ *     host and port, in a file only this account and root can change. An address the file does not name, from a shell or
+ *     `--valkey-url`, never gets it, and neither does one in a file somebody else could have pointed at a Valkey of theirs.
  * `withoutPassword` is for a probe asking whether a Valkey answers clients that send none (doctor, `up`).
  */
 export function valkeyPasswordFor(url, context, { withoutPassword = false } = {}) {
@@ -311,7 +333,16 @@ export function valkeyPasswordFor(url, context, { withoutPassword = false } = {}
 	const pw = context?.password ?? {};
 	if (pw.environment) return { password: pw.environment, from: "the environment" };
 	if (pw.file && isLoopbackHost(u.hostname)) return { password: pw.file, from: context.envPath ?? ".env" };
+	if (pw.file && pw.trusted === true && namesSameValkey(context?.url?.file, url)) return { password: pw.file, from: context.envPath ?? ".env" };
 	return { password: null, from: null };
+}
+
+/** Whether two Valkey URLs name one server spoken to one way: `rediss://` is not `redis://`, or a password would go out in the clear. */
+export function namesSameValkey(a, b) {
+	if (typeof a !== "string" || typeof b !== "string") return false;
+	const x = valkeyTarget(a);
+	const y = valkeyTarget(b);
+	return !x.error && !y.error && x.host === y.host && x.port === y.port && valkeySchemeOf(new URL(a).protocol) === valkeySchemeOf(new URL(b).protocol);
 }
 
 /** A URL's userinfo part as the Valkey sees it: percent-decoded (`p%40ss` is `p@ss`), as written when it does not decode. */

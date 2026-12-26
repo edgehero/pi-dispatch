@@ -53,14 +53,14 @@ export function serviceEnvFileOf(raw, path, loader) {
 /**
  * Resolve `keys` by the rule in the header. `env` is this shell's environment, `file` a `serviceEnvFileOf` result or
  * null (no file, or none this command could read). Returns
- * `{ env, fromFile, disagreements, unread, hazardSkipped, shellOnly }`: `env` a copy of this shell's with the file's
+ * `{ env, fromFile, disagreements, unread, hazardSkipped, shellOnly, agreed }`: `env` a copy of this shell's with the file's
  * values filled in, `fromFile` only what the file supplied, `disagreements` `[{ key, shell, file }]`, `unread` `[{ key,
  * line, shellSet }]`, `hazardSkipped` the keys a hazard kept this from reading while this shell sets none of them, and
- * `shellOnly` the keys this shell sets and the file does not.
+ * `shellOnly` the keys this shell sets and the file does not, and `agreed` the keys both set to one value.
  */
 export function resolveServiceEnv({ env, file, keys }) {
 	const resolved = { ...env };
-	const out = { env: resolved, fromFile: {}, disagreements: [], unread: [], hazardSkipped: [], shellOnly: [] };
+	const out = { env: resolved, fromFile: {}, disagreements: [], unread: [], hazardSkipped: [], shellOnly: [], agreed: [] };
 	const wanted = [...new Set(keys)];
 	if (!file || wanted.length === 0) return out;
 	const reads = readEnvAssignments(file.text, wanted, { loader: file.loader });
@@ -86,6 +86,7 @@ export function resolveServiceEnv({ env, file, keys }) {
 		}
 		if (shell !== undefined) {
 			if (shell !== own.value) out.disagreements.push({ key, shell, file: own.value });
+			else out.agreed.push(key);
 			continue;
 		}
 		resolved[key] = own.value;

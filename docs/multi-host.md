@@ -242,9 +242,9 @@ refused the whole worker, taking every unrelated trigger down with it.
    shows the password: it says which file holds it. Write it between single quotes, `VALKEY_PASSWORD='...'`: bare, one with a `#` is cut short. One that
    has a single quote in it goes between double quotes, and then it may not have `$`, a backquote, a double quote or a backslash in it.
 3. **It joins with its first beat**, within about 15 seconds of its worker's start. A worker that Valkey refuses, or that cannot reach it, writes
-   nothing the console can see, so the page says what to look at on the machine itself. In a terminal there, give the command the folder's `.env`:
-   `node --env-file=.env node_modules/.bin/pi-dispatch doctor`. Without it doctor says that no password is set, because a terminal's command never
-   sends the password of the `.env` to a Valkey on another machine ([secrets.md](secrets.md)). The worker's service does.
+   nothing the console can see, so the page says what to look at on the machine itself. In a terminal there, in that folder, run
+   `npx pi-dispatch doctor`. It asks Valkey with the address and the password of the folder's `.env`, as the worker's service does. An address
+   your shell sets instead gets no password from that file, and neither does one in a file another account can change ([secrets.md](secrets.md)).
 4. **The page then compares it with the others**: release, job image, clock, triggers file, projects, caps and model keys, with what fixes a
    difference. While its clock or its triggers file differs, no schedule is added or changed.
 

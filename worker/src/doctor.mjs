@@ -3522,11 +3522,10 @@ export async function collectChecks(shellVars, seams) {
 	const valkeyTalkUrl = ownerVerdict?.chosen ? pinnedValkeyUrl(valkeyUrl, ownerVerdict.chosen).url : valkeyUrl;
 	// Issue #468: how that Valkey answers this deployment's credential, asked only where doctor talks to it at all, by
 	// doctor's own in-process client (issue #471's rule: no program doctor starts is handed anything from `.env`). The
-	// credential is the resolved one: this shell's VALKEY_PASSWORD, else the file's (for a loopback Valkey only, as every
-	// client sends it, `valkeyPasswordFor`), never printed.
+	// credential is the resolved one: this shell's VALKEY_PASSWORD, else the file's (for a loopback Valkey and the one
+	// the file itself names, as every client sends it, `valkeyPasswordFor`), never printed.
 	const fileValue = (key) => service.fromFile[key] ?? service.disagreements.find((d) => d.key === key)?.file;
-	// This shell's side where it set the key, the file's where the resolution took it from there (sent to a loopback
-	// Valkey only), as every client sends it (`valkeyContextFromResolution`).
+	// This shell's side where it set the key, the file's where the resolution took it from there, as every client sends it (`valkeyContextFromResolution`).
 	const valkeyContext = valkeyContextFromResolution({ service, envPath: serviceEnvFile?.path ?? join(cwd, ".env"), shared: sharedInFile, platform });
 	const valkeyAuthVerdict = !valkeyUnresolved && !valkeyRefused && !unreadValkey && !valkeyDbProblem && seams.valkeyAuth ? await seams.valkeyAuth(valkeyTalkUrl, { context: valkeyContext }) : null;
 	if (valkeyDbProblem) {
