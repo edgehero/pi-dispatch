@@ -739,6 +739,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
   const rows = [
     ...["worker", "receiver"].flatMap(component => ["install", "start"].map(verb => [`setup-${component}-${verb}`, {}, ["Preview Stop separately. SIGTERM can interrupt work, including a job admitted after this preview; stopping does not undo spending or remove the unit.", "Use Stop through a fresh confirmation. SIGTERM can interrupt in-flight or newly admitted work; stopping does not undo spending or remove the unit."], { action: `setup-${component}-stop`, body: {} }, "Confirm setup", "Applied host setup; check the live readiness observation"])),
     ...["worker", "receiver"].flatMap(component => ["stop", "restart"].map(verb => [`setup-${component}-${verb}`, {}, twice("Use the corresponding terminal service command after reviewing the interruption and current workload. Money already spent cannot be undone."), null, "Confirm interruption", "Applied host setup; check the live readiness observation"])),
+    // Issue #1365.
+    ...["worker", "receiver"].map(component => [`setup-${component}-uninstall`, {}, twice("Install it again through a fresh confirmation, which writes the same service file. A job it interrupts is not undone, nor what it spent."), { action: `setup-${component}-install`, body: {} }, "Uninstall it", "Uninstalled the service"]),
     ["setup-egress-start", {}, twice("Use the host terminal to stop the proxy after its workers and attached jobs are stopped; this page cannot prove a destructive stop is safe."), null, "Confirm setup", "Applied host setup; check the live readiness observation"],
     ["setup-doctor", {}, twice("Run doctor again for a newer observation. Its published checks expire; no configuration was changed."), null, "Confirm setup", "Ran doctor; readiness follows its published checks"],
     ...["setup-provider-key", "setup-provider-key-replace"].map(name => [name, {}, twice("No previous credential is retained. Restore a key through a separately confirmed Add or Replace if needed; provider-side revocation is separate. Restarting a worker is a separate confirmed action."), null, name.endsWith("replace") ? "Replace key" : "Add key", "Saved the selected provider key; a running worker needs a separate restart"]),
@@ -1219,7 +1221,7 @@ function goldenForms() {
         for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [...shared, key, ...boxes.filter((b) => b[1] === value).flatMap((b) => [...b[2].matchAll(/\sname="([^"]+)"/g)].map((n) => n[1]))] });
         continue;
       }
-      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starter-upgrade|review|probe|limit|window)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
+      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starters|starter-upgrade|review|probe|limit|window)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
       // or nothing for the row whose words are the answer.
       names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"[^>]*>/g)].flatMap((n) => (/ type="radio"/.test(n[0]) ? (/ data-key="([^"]+)"/.exec(n[0])?.[1] ?? []) : [n[1]])) });
     }
@@ -1243,6 +1245,13 @@ test("every form a golden draws names a known action and sends only fields that 
         // Issue #1359: the card's Parts, a box per part beside the list of each kind, which bodyOf turns into leaveOut and include.
         for (const name of names) assert.ok(["name", "source", "forge", "repo", "folder", "capUsd", "parts"].includes(name) || /^(?:leave|include|part):[a-z0-9-]+$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
         for (const n of sent) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
+        continue;
+      }
+      // Issue #1365: the first run's form packs each starter that is ticked, all with the one place and cap.
+      if (structured === "starters") {
+        assert.equal(action, "starter-apply");
+        for (const name of names) assert.ok(["leave", "capUsd", "forge", "repo", "folder"].includes(name) || /^starter:[a-z0-9-]+$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
+        assert.ok(names.some((n) => n.startsWith("starter:")) && a.fields.includes("starters"), file);
         continue;
       }
       // Issue #1324: an upgrade's form packs the files whose edit to replace and the parts to add.
