@@ -3843,9 +3843,10 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
 - **A run it stopped goes back in line by itself.** It ends as any job does in the queue, and the queue's own `retry` puts the same job back at
   once: a new attempt for every counter, which its pickup then holds as the others. Its end sets off nothing that cannot be taken back:
   no final outcome, no failure comment, no lifecycle `ended`, no page. The runs that ended before anybody could know (the first two) did all of
-  that, and go back in line too. *Not*: a run whose work has a later run or another job in line (its task by the same automation, or with the same skill: another
-  automation's job on the item is no word about it), which then ends as any run does, with the comment, the receipt and the final outcome that
-  its own end left out; a job that is gone or was retried by a person,
+  that, and go back in line too. *Not*: a run whose work has a later run or another job in line, which then ends as any run does, with the comment, the receipt and the
+  final outcome that its own end left out. The same work is one task, one automation (one skill where a job has none) and one request: the folder
+  job's task, the comment's words, the round of a review and the choices for one task are the same too (`workOf`). In doubt both run, and where the
+  queue gives no answer nothing is decided until the next pass. *Nor*: a job that is gone or was retried by a person,
   a recovery, the run an answer started and an approved one, since each used up a word that cannot be used twice. Those count and end as ever.
 - **It is told that it was cut off.** The new run's prompt starts with it where the stopped one had begun: look at what that left first, its
   branch and its pull request, and go on from there. A follow-up's round is given back, and how long the
@@ -3857,13 +3858,17 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   from the second day on. First the doctor looks, on the fault's own machine and in its own process. Where it fails a check that fits the cause, no
   job is paid for in the first day; after it a finding holds nothing back, since it can be an old one. Else one job takes the try,
   atomically and under a lease that it renews (16 minutes), under all of its own limits: the oldest that has not tried yet, so that a task
-  with a trouble of its own does not keep the others. A try is one run: its first attempt that ends is the answer, whatever attempts its job has
+  with a trouble of its own does not keep the others, and a run that cannot go again, such as an answer's, only where nothing else waits: stopped
+  once more it would send its person back to the question. A try is one run: its first attempt that ends is the answer, whatever attempts its job has
   left. A pool looks at the models it may draw without taking a try (`look`).
 - **It is over** when a run that began after the fault was seen, and used all that it is about, gets past it; when a person lets its jobs go; when its machine has
   not looked for a day; when nothing has waited for it for a day, since no job may ever match it again; or with the setting off, on its own
   machine, or anywhere where no other machine takes jobs. All its jobs go on, the oldest first. The same fault within a day is the same one, opened again.
 - **Beside the machine's own rule** (`DES-HOST-FAULT-IS-NOT-THE-TASKS`): a job that waits for its machine counts, and stays under that rule. When
   the machine is proven well, the fault's try is due at once.
+- **A schedule keeps one run in line**, its oldest. The queue makes a schedule's next run as one is picked up, and a hold is a pickup, so a night
+  would leave one paid run for every hour of it (`DES-CRON-VIA-BULLMQ-SCHEDULER`: no backfill). The others never started and are taken out of the queue,
+  with a line in the log. Rejected: the newest, since the oldest may be the run that was stopped, which has a record and a branch to go on from.
 - **Every worker does this**, each for the queues it serves, once at the queue's own word of an end and once a minute. Every step is claimed in
   Valkey and may be cut short anywhere: a job put back before that was written is found in line by the next pass.
 - **Without Valkey** nothing is held and no try is taken: every run ends as it does with the setting off.
@@ -3871,7 +3876,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   replica and a model check have rules of their own.
 - **Cost**: each try is one real run under its own limits, at most 24 on the first day and then 4 a day. What a stopped run spent stays counted.
 - **Its item says what is so**: that it waits, and when its jobs go on, that the fault is over where a run showed it, and otherwise that the task
-  goes on. One that comes back says that it waits again, in the same comment.
+  goes on. One that comes back says that it waits again, in the same comment. An edit that fails for a moment is made by a later pass.
 - **Accepted**: a worker of an earlier release holds nothing, so it takes a held job from the shared queue when its wait is over.
 - **Traces to**: `REQ-ONE-FAULT-ONE-REQUEST`, `INT-FAULT-REASONS`, `INT-FAULTS-KEY`, `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`.
 

@@ -67,13 +67,16 @@ the worker treats that as **one fault**:
 3. **One job tries**, after half an hour and then every hour. First `pi-dispatch doctor` looks on that machine. If it finds what is broken, no
    job is started for nothing in the first day. A try is one run, also where the job has attempts left.
 4. **Everything goes on by itself** when a run gets through, the oldest first. The runs that were stopped go again too, and need no new
-   label, unless the same work was started again in the meantime. A run that had begun is told that an earlier one was cut off, and to look at its branch and pull request first.
+   label, unless the same work was started again in the meantime: the same request to the same automation, on the same task. A run that had begun is told that an earlier one was cut off, and to look at its branch and pull request first.
 
 A stopped task's issue gets one comment that says it waits, and the comment changes when the task goes on. A fault that nothing has
 waited for in a day, since its tasks were cancelled or their automation was changed, closes by itself.
 
+**A schedule runs once after the fault**, and not once for each time it missed.
+
 **What does not go again by itself**: a run you already started again, a [recovery](durable-runs.md), a run that an answer started, and one that
-somebody approved. Each ends as failed, and you start it again if you want it.
+somebody approved. Each ends as failed, and you start it again if you want it. The last two wait in line as any job does, and are not used for a
+try while another job waits.
 
 | Setting in `.env` | What it does | If you leave it out |
 |---|---|---|
@@ -511,9 +514,13 @@ The automation that asked for this run was deleted from `triggers.json` while th
 Nothing was spent. A job remembers the automation that queued it, also when its row moved. An automation that was only
 edited, or switched off, does not end the jobs it queued before: they go on with the settings they were queued with.
 
-Two limits. Where a look-alike automation is left in the file, the job counts as an edited one's and goes on. Where an
-automation has no name, and both what starts it and what it runs were rewritten in one edit, the job counts as a deleted
-one's. A [name](triggers.md#a-name-and-switching-one-off) prevents the second.
+The file does not always say which of the two it was:
+
+- A deleted automation that leaves a look-alike in the file counts as edited, so its job goes on.
+- So does one without a name, if another one for the same kind of event was written in its place in the same edit.
+- One without a name counts as deleted if both what starts it and what it runs were rewritten, and another automation in the file changed too.
+
+A [name](triggers.md#a-name-and-switching-one-off) prevents the last two.
 
 What to do: nothing, if you deleted it on purpose. To have the work done, add the automation again, or start the run from
 another one.

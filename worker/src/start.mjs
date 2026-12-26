@@ -5049,7 +5049,7 @@ export async function startWorker(
 			return redactText([...new Set(said)].join(": "), { redact: publicWords, max: FAULT_SAID_MAX }) || null;
 		},
 		queues: () => (cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]), queueOf: queueNamed, allQueues: everyJobQueue,
-		otherMachines: async () => (hostQueue === null ? false : liveHostNamesOf(await readLiveHosts(redis, { now, prune: false })).some((name) => name !== config.workerName)),
+		otherMachines: async () => (hostQueue === null ? false : [...(liveHostNamesOf(await readLiveHosts(redis, { now, prune: false })) ?? [])].some((name) => name !== config.workerName)),
 		doctor: async () => {
 			if (runDoctor === null) return null;
 			const from = now();
@@ -5076,7 +5076,10 @@ export async function startWorker(
 			return posted?.id ?? null;
 		},
 		page: (job, reason) => void onFailure?.({ jobId: job.id, outcome: "failed", reason }),
-		tellAgain: (job, run, fault) => statusEdit({ ...job.data, id: job.id }, run.comment, fault.closedBy?.why === "run" ? FAULT_OVER_COMMENT : FAULT_GOES_ON_COMMENT),
+		tellAgain: async (job, run, fault) => {
+			const told = await statusEdit({ ...job.data, id: job.id }, run.comment, fault.closedBy?.why === "run" ? FAULT_OVER_COMMENT : FAULT_GOES_ON_COMMENT);
+			return told.ok === true || told.stop !== undefined;
+		},
 		log, now,
 	});
 	extraClosers.push(faults);

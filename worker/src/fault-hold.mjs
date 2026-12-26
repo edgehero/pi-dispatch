@@ -1,6 +1,6 @@
 import { QUEUE_KEY, queueKeyOf } from "./bullmq-internals.mjs";
 import { DEFER_FIELDS, deferKey, dueOfScore, parseDefer, recordMatchesDue } from "./defer-reasons.mjs";
-import { FAULT_WINDOW_MS, faultHost, laterRun, needsAll, openFaults, sameWork } from "./fault-judge.mjs";
+import { FAULT_WINDOW_MS, faultHost, laterRun, needsAll, openFaults } from "./fault-judge.mjs";
 import { faultOf, findingOf } from "./fault-reasons.mjs";
 import { hash16 } from "./fleet-lease.mjs";
 import { folderTaskOfJob } from "./folder-tasks.mjs";
@@ -43,8 +43,13 @@ export function faultTaskOf(job) {
 	if (d.kind !== "local") return null;
 	return folderTaskOfJob(d)?.item ?? `folder:${d.folder}|${d.flow ?? d.command ?? ""}`;
 }
-/** Which automation, and which skill or command, a job is for: what tells two jobs on one task apart (`sameWork`). */
-const workOf = (d) => ({ automation: d.queuedBy?.digest ?? cronJobId(d) ?? null, flow: d.flow ?? d.command ?? null });
+const automationOf = (d) => d.queuedBy?.digest ?? cronJobId(d) ?? null;
+/**
+ * What a job was asked, in one value: by which automation, or with which skill where it has none, and in which words (a folder job's task, a
+ * comment, a round of a review, a choice for one task). Two jobs on one task with one value are the same work, so that of a stopped run and a
+ * later one only the later goes. In doubt they differ, and both run: work that nobody does is worse than work done twice.
+ */
+export const workOf = (d) => hash16(JSON.stringify([automationOf(d) ?? ["skill", d.flow ?? d.command ?? null], d.task ?? null, d.trigger?.comment?.body ?? null, d.followUp ?? null, d.newTask ?? null]));
 /** How long each wait of one attempt has lasted (index.mjs). A run that goes again waits anew, or it would end at once of what is over. */
 const WAITED = ["subscriptionUsageHeldMs", "subscriptionUsageLastMs", "podmanRestartHoldSinceMs", "podmanRestartHoldLastMs", "netnsKeeperHoldSinceMs", "netnsKeeperHoldLastMs", "netnsKeeperHoldStartedMs", "netnsKeeperLoopSeen"];
 
@@ -58,7 +63,7 @@ export function factsOf(job, { host, image, venue, bundle = null, effective = nu
 	const d = effective ?? job.data;
 	const provider = effective && typeof d.provider === "string" ? d.provider : undefined;
 	const key = provider === undefined ? undefined : providerKeyCandidates(provider).map((name) => d.secrets?.[name] ?? d.secretFiles?.[name]).find((ref) => ref !== undefined);
-	const automation = workOf(d).automation ?? undefined, forge = isForgeKind(d.kind) ? d.kind : undefined;
+	const automation = automationOf(d) ?? undefined, forge = isForgeKind(d.kind) ? d.kind : undefined;
 	const here = (value) => (value === undefined || value === null ? undefined : `${host}|${value}`);
 	return {
 		machine: host, venue: here(d.backend ?? venue), image: here(d.image ?? image),
@@ -94,7 +99,7 @@ export function makeFaultHold({
 	// `async (job) => {}`: what an end closed that the next attempt needs open.
 	beforeRetry = async () => {},
 	// A stopped run's item is told that it waits, `async (job, run) => comment id | null`, in the comment it has (`run.comment`) where it was told
-	// before, and later that it goes on, `(job, run, fault)`. `job` is as it ended.
+	// before, and later that it goes on, `(job, run, fault) => false` where that could not be written just now. `job` is as it ended.
 	tellHeld = async () => null, tellAgain = async () => {},
 	// `(job, reason) => {}`: the operator's own command (`PI_ON_FAILURE`), for the fault.
 	page = () => {},
@@ -104,6 +109,8 @@ export function makeFaultHold({
 	let elsewhere = false;
 	const lease = (id, run) => store.take(id, { run, untilMs: FAULT_TRY_LEASE_MS });
 	const due = (fault) => now() >= fault.nextTryAt && fault.checkedAt >= fault.nextTryAt;
+	/** A run that cannot go again, such as an answer's, is the try only where nothing else waits: stopped once more, a person would have to answer anew. */
+	const givesWay = async (fault, job) => !goesAgain(job.data) && (await waiting(fault.id)).some((other) => goesAgain(other.data));
 
 	/**
 	 * At pickup: null where the job goes on, else `{ fault, until }`. `facts` is what is known of the job so far. One it stopped used all that
@@ -119,7 +126,7 @@ export function makeFaultHold({
 			if (!needsAll(fault, facts)) continue;
 			if (fault.trying?.run === run || due(fault)) {
 				if (look && (fault.trying === null || fault.trying.run === run || now() >= fault.trying.until)) continue;
-				if (!look && await lease(fault.id, run)) {
+				if (!look && (fault.trying?.run === run || !(await givesWay(fault, job))) && await lease(fault.id, run)) {
 					trying.set(run, (trying.get(run) ?? new Set()).add(fault.id));
 					continue;
 				}
@@ -167,7 +174,7 @@ export function makeFaultHold({
 			at, startedAt: Date.parse(record.startedAt ?? record.endedAt), run, job: String(job.id), queue: job.queueName, task, fault, reason: record.reason ?? null,
 			good: fault === null && record.outcome !== "failed" ? turns > 0 || (record.outcome === "completed" && record.exitCode === 0) : fault === null && turns > 0,
 			facts, began: record.reason !== "container-never-started" && ((record.turns ?? null) !== null || (record.exitCode ?? null) !== null), cost: Math.round((record.tokens?.cost ?? 0) * 1e6), said, goes, born: job.timestamp,
-			flow: workOf(job.data).flow, attempts: (Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0) + 1,
+			work: workOf(job.data), attempts: (Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0) + 1,
 		});
 		if (did === null) return null;
 		if (did.opened) log("fault_opened", { fault: did.opened.id, cause: did.opened.cause, shared: Object.keys(did.opened.shared), runs: did.opened.runs.length });
@@ -193,6 +200,25 @@ export function makeFaultHold({
 		}
 		return found.sort((a, b) => a.timestamp - b.timestamp);
 	}
+	/**
+	 * A schedule keeps one run in line, the oldest. Its next is made as one is picked up, and a job held here was: a night would else end in a
+	 * paid run for each hour of it. Those taken out never started, and the schedule itself goes on.
+	 */
+	async function oncePerSchedule(id) {
+		const seen = new Set();
+		for (const job of await waiting(id)) {
+			const cron = cronJobId(job.data);
+			if (cron === null || job.data.faultAgain !== undefined) continue;
+			if (!seen.has(cron)) {
+				seen.add(cron);
+				continue;
+			}
+			if (await job.remove().then(() => true, () => false)) {
+				await redis.del(deferKey(String(job.id)));
+				log("schedule_run_dropped", { jobId: job.id, schedule: cron, fault: id });
+			}
+		}
+	}
 	// Another worker, or a person, may have been first: then it is in line already.
 	const promote = (job) => job.promote().then(() => true, () => false);
 
@@ -210,10 +236,19 @@ export function makeFaultHold({
 			const ended = ["failed", "completed"].includes(state) && job.timestamp === one.born && job.attemptsMade === one.attempts;
 			// Another worker's pass, or one that died here, had it in line before it could say so.
 			const inLine = job !== undefined && job !== null && !ended && job.timestamp === one.born && job.data.faultAgain?.id === fault.id && job.data.faultAgain.at === one.at;
-			const later = !inLine && ended && (ends.some((end) => laterRun(one, end)) || (await startedAgain((data) => faultTaskOf({ id: null, data }) === one.task && sameWork(one, workOf(data)), job).catch(() => false)));
+			// Where that could not be asked the next look asks again: neither answer may be guessed.
+			const started = inLine || !ended ? false : await startedAgain((data) => faultTaskOf({ id: null, data }) === one.task && workOf(data) === one.work, job).catch(() => null);
+			if (started === null) continue;
+			const later = !inLine && ended && (started || ends.some((end) => laterRun(one, end)));
 			if (!inLine && (later || !ended)) {
-				// The one whose own end was seen as the fault's has said nothing yet, to nobody.
-				if (await mark({ backAt: now(), gone: true }, "backAt") && later && one.quiet) await stays(job, one);
+				// The one whose own end was seen as the fault's has said nothing yet, to nobody. Said first and marked then, by one worker at a time:
+				// where that one dies in between it is said once more, and never not at all.
+				if (later && one.quiet) {
+					const mine = await store.patch(fault.id, (kept) => (kept.runs.some((run) => same(run) && (run.backAt !== null || now() - (run.endingAt ?? 0) < CHECKING_MS)) ? null : { runs: kept.runs.map((run) => (same(run) ? { ...run, endingAt: now() } : run)) }));
+					if (!mine) continue;
+					await stays(job, one);
+				}
+				await mark({ backAt: now(), gone: true }, "backAt");
 				continue;
 			}
 			if (ended) {
@@ -234,13 +269,15 @@ export function makeFaultHold({
 	/** The fault is over: its jobs go on, the oldest first. */
 	async function release(fault, ends) {
 		await backInLine(fault, ends);
+		await oncePerSchedule(fault.id);
 		let promoted = 0;
 		for (const job of await waiting(fault.id)) if (await promote(job)) promoted += 1;
 		if (promoted > 0) log("fault_released", { fault: fault.id, promoted });
 		for (const one of fault.runs.filter((run) => run.comment && run.says === "held" && !run.gone)) {
-			const claimed = await store.patch(fault.id, (kept) => (kept.runs.some((run) => run.run === one.run && run.says === "held") ? { runs: kept.runs.map((run) => (run.run === one.run ? { ...run, says: "over" } : run)) } : null));
-			const job = claimed ? await queueOf(one.queue).getJob(one.job) : null;
-			if (job) await tellAgain(job, one, fault);
+			const says = (from, to) => store.patch(fault.id, (kept) => (kept.runs.some((run) => run.run === one.run && run.says === from) ? { runs: kept.runs.map((run) => (run.run === one.run ? { ...run, says: to } : run)) } : null));
+			const job = (await says("held", "over")) ? await queueOf(one.queue).getJob(one.job) : null;
+			// Not written for a moment's trouble: the next look tells it.
+			if (job && (await tellAgain(job, one, fault)) === false) await says("over", "held");
 		}
 	}
 
@@ -285,7 +322,7 @@ export function makeFaultHold({
 		}
 		// The oldest that has not tried yet, so that one with a trouble of its own does not keep the others; then the one whose try is longest ago.
 		const triedAt = (job) => fault.tries.findLastIndex((one) => one.run === runIdOf(job));
-		const [next] = (await waiting(fault.id)).sort((a, b) => triedAt(a) - triedAt(b));
+		const [next] = (await waiting(fault.id)).sort((a, b) => goesAgain(b.data) - goesAgain(a.data) || triedAt(a) - triedAt(b));
 		if (next) await promote(next);
 	}
 
@@ -293,7 +330,11 @@ export function makeFaultHold({
 	async function pass() {
 		const state = await store.read();
 		if (state === null) return;
-		if (openFaults(state).length > 0) elsewhere = await otherMachines().catch(() => false);
+		if (openFaults(state).length > 0) elsewhere = await otherMachines().catch((err) => {
+			// Read as none: a job then waits for this machine's own try.
+			log("fault_machines_unread", { error: String(err?.message ?? err).slice(0, 200) });
+			return false;
+		});
 		for (const fault of state.faults) {
 			try {
 				if (fault.closedAt !== null) {
@@ -304,6 +345,7 @@ export function makeFaultHold({
 					else await idle(fault);
 				} else {
 					await backInLine(fault, state.ends);
+					await oncePerSchedule(fault.id);
 					await round(fault);
 				}
 			} catch (error) {

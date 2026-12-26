@@ -10192,8 +10192,8 @@ test("issue #1580: a run that a fault stopped sets off nothing that an end does,
 			for (let i = 0; i < 50 && (await run()).final !== true; i++) await new Promise((r) => setTimeout(r, 20));
 			assert.equal((await run()).final, true);
 			posted.length = 0;
-			assert.deepEqual(await lines(() => hold.stays({ ...label, returnvalue: { outcome: "policy", reason: "job-image-missing", ...back(false) } }, { reason: "job-image-missing" })), ["job_completed"]);
-			await settleDurable();
+			assert.deepEqual(await lines(() => hold.stays({ ...label, returnvalue: { outcome: "policy", reason: "job-image-missing", budgetReserved: false, ...back(false) } }, { reason: "job-image-missing" })), ["job_completed"]);
+			for (let i = 0; i < 50 && posted.length < 2; i++) await new Promise((r) => setTimeout(r, 20));
 			assert.deepEqual([posted[0], /end=(\w+)/.exec(posted[1])?.[1]], [FAULT_LATER_RUN_COMMENT, "refused"]);
 
 			const said = hold.saidOf(null, Object.assign(new Error(`refused ${secret}\n at https://u:pw@example.com/x`), { cause: new Error("y".repeat(900)) }));
@@ -10206,6 +10206,7 @@ test("issue #1580: a run that a fault stopped sets off nothing that an end does,
 
 test("issue #1580: the hold sees this machine's own doctor of now, reopens a run's inbox, gives a round back and sees that a person was first", { skip }, async () => {
 	const { DOCTOR_RECORD_VERSION, doctorKey } = await import("../src/doctor-results.mjs");
+	const { HOST_SET, hostKey } = await import("../src/host-registry.mjs");
 	const { inboxKeys } = await import("../src/steer-inbox.mjs");
 	const { modelAttemptIdOf, modelAttemptKey } = await import("../src/model-attempts.mjs");
 	const { makeQueue } = await import("../src/queue.mjs");
@@ -10232,6 +10233,12 @@ test("issue #1580: the hold sees this machine's own doctor of now, reopens a run
 				publish = () => record(Date.now() + 5);
 				assert.deepEqual((await hold.doctor()).map((check) => check.id), ["docker.answers"]);
 
+				// The registry as it is, and one more machine in it.
+				await redis.sadd(HOST_SET, `${host}-b`);
+				await redis.hset(hostKey(`${host}-b`), { name: `${host}-b`, beatAt: String(Date.now()) });
+				await redis.pexpire(hostKey(`${host}-b`), 60_000);
+				assert.equal(await hold.otherMachines(), true, "another machine that is live takes what this one holds");
+
 				await redis.set(closed, "1", "PX", 60_000);
 				await redis.set(attempt, "{}", "PX", 60_000);
 				await redis.set(workRecordKey(item), JSON.stringify({ ...emptyWorkRecord(item, 1), gen: 1, type: "issue", followUps: { made: { repo, flow: "fix" }, pushed: null, sent: [{ sig: "s", cause: "checks", pr: 40, head: "a".repeat(40), try: 1, jobId: job.id, at: 1, queued: true, passed: true }] } }), "PX", 60_000);
@@ -10249,7 +10256,8 @@ test("issue #1580: the hold sees this machine's own doctor of now, reopens a run
 			} finally {
 				for (const id of [`${job.id}-2`, `${job.id}-cron`]) await shared.remove(id);
 				await shared.close();
-				await redis.del(closed, attempt, doctorKey(host), workRecordKey(item), workFactsKey(item));
+				await redis.srem(HOST_SET, `${host}-b`);
+				await redis.del(hostKey(`${host}-b`), closed, attempt, doctorKey(host), workRecordKey(item), workFactsKey(item));
 			}
 		},
 	});

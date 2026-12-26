@@ -61,14 +61,12 @@ function streak(ends, newest) {
  * A stopped run as its fault keeps it: `backAt` once it is in line again; `says` and `comment`, what its item reads now (`held` or `over`) and
  * where, which outlive a try that failed; and `quiet` where its end was seen as this fault's at once, so that nothing an end does was done.
  */
-const runOf = ({ run, job, queue, task, at, reason, began, cost, goes, born, attempts, flow, facts }, before = [], quiet = false) => {
+const runOf = ({ run, job, queue, task, at, reason, began, cost, goes, born, attempts, work }, before = [], quiet = false) => {
 	const { says, comment } = before.find((one) => one.run === run) ?? {};
-	return { run, job, queue, task, at, reason, began, cost, goes, born, attempts, flow: flow ?? null, automation: facts?.automation ?? null, ...(quiet && goes && { quiet }), ...(says && { says }), ...(comment && { comment }), backAt: null };
+	return { run, job, queue, task, at, reason, began, cost, goes, born, attempts, work: work ?? null, ...(quiet && goes && { quiet }), ...(says && { says }), ...(comment && { comment }), backAt: null };
 };
-/** Whether `end` is a later run of the same work as the stopped `run`: its task, by the same automation or with the same skill. */
-export const laterRun = (run, end) => end.task === run.task && end.run !== run.run && end.at > run.at && sameWork(run, { flow: end.flow, automation: end.facts?.automation });
-/** Two automations may each have a job on one issue: one's job is no word about the other's. */
-export const sameWork = (a, b) => (a.automation ?? null) !== null && a.automation === b.automation || (a.flow ?? null) === (b.flow ?? null);
+/** Whether `end` is a later run of the same work as the stopped `run`: its task, and all that `work` says was asked (fault-hold.mjs). */
+export const laterRun = (run, end) => end.task === run.task && end.run !== run.run && end.at > run.at && end.work === run.work;
 const saidOf = (end, before = null) => (typeof end.said === "string" && end.said !== "" ? { text: end.said, at: end.at } : before);
 /** When it is tried next, `from` the last try or the opening. */
 const nextTry = (fault, from, { everyMs }) => from + (from - fault.openedAt >= FAULT_WINDOW_MS ? Math.max(everyMs, FAULT_SLOW_TRY_MS) : everyMs);

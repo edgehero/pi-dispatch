@@ -12276,8 +12276,10 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   stand on its row and run exactly the same; and last, for one without a name, the entry on its row, of its forge and kind of event, while
   `beside` is what it was: it was rewritten whole. Both empty: it is gone. The pickup's check (`makeCheckAutomationGone`) and the console's Delete
   ask it. A schedule's job is its id's and carries none.
-- **No version moves**: a worker that does not know the field takes the job as it did, and a job without it is judged as before.
-- **Two limits**: a deleted automation that leaves a look-alike reads as edited; one with no name whose event and run were both rewritten,
+- **No version moves**: a worker that does not know the field takes the job as it did, and a job without it is judged as before. In `beside` a
+  one-time automation that fired counts as it was before it did.
+- **Three limits**: a deleted automation that leaves a look-alike reads as edited; so does one with no name in whose place another of the same kind of
+  event was written in the same edit; one with no name whose event and run were both rewritten,
   while another entry was added, removed or changed too, reads as gone.
 - **Traces to**: `INT-TRIGGERS-FILE-CONTRACT`, `DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES`.
 
@@ -12309,15 +12311,16 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   revision and `body` its value as JSON, `PEXPIRE` 30 days at every change. A change reads both, takes one pure step and writes only while
   `n` is still the one read, so that of two workers one writes and the other takes its step again.
 - **The value** is `{ v: 1, ends, faults }`. `ends`, the newest 200: `{ at, startedAt, run, job, queue, task, fault: { cause, group } | null,
-  reason, good, facts, began, cost, said, goes, born, attempts, flow, of? }`, one per job's last attempt, `of` the fault it was counted to. `facts` holds
+  reason, good, facts, began, cost, said, goes, born, attempts, work, of? }`, one per job's last attempt, `of` the fault it was counted to, `work` what it was
+  asked, in 16 hex (`workOf`). `facts` holds
   the dimensions of `INT-FAULT-REASONS`, each a name or an id and never a value of a secret. `faults`, the
   newest 20, a closed one for 7 days: `{ id, group, cause, shared, cleared, since, openedAt, goodAt, again, said, runs, tries, trying,
   nextTryAt, checking, checkedAt, doctor, idleSince, closedAt, closedBy }`, `closedBy` `{ why, by | run }` with `why` one of `run`, `person`, `gone`
   (its machine), `off` and `idle`, `idleSince` since when nothing waits for it. `checking` is the claim of one doctor run and `doctor` what it found, `{ at, host, finding: { id, label } |
-  null }`. A `runs` row is `{ run, job, queue, task, at, reason, began, cost, goes, born, attempts, flow, automation, quiet?, backAt, gone?,
+  null }`. A `runs` row is `{ run, job, queue, task, at, reason, began, cost, goes, born, attempts, work, quiet?, endingAt?, backAt, gone?,
   says?, comment? }`: `goes` whether it
   goes again by itself, `born` and `attempts` the queue's own `timestamp` and `attemptsMade` that say it is still that run, `gone` that it did not go,
-  `quiet` that its end said nothing yet, and `comment` and `says` (`held` or `over`) what its item was told, a `tries` row
+  `quiet` that its end said nothing yet, `endingAt` since when a worker is saying it, and `comment` and `says` (`held` or `over`) what its item was told, a `tries` row
   `{ run, at, endedAt, said }` with `said` one of `fault`, `good`, `unclear`, `waited`, `doctor`.
 - **`said`**, what a provider or a machine said, is data: cleaned of secrets, at most 500 characters, for an operator's page alone.
 - **On the job** (`faultAgain`, optional, no version moves): `{ id, began, at }`, set as it goes back in line, for the new run's prompt.
