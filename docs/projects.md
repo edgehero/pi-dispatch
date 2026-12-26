@@ -42,6 +42,9 @@ and the worker logs `projects_reload_invalid`.
   project that does not say so. The file then needs `"version": 3`, so that an older console refuses it rather than drop
   the line; the console writes the version itself, with the switch in the project's [Settings](console.md#one-project). A near miss of the
   name (`followups`) refuses the file.
+- `fixDrafts`: optional, `false` to keep pi from [drafting fixes](zero-touch.md#let-pi-draft-the-fix) from this project's questions. Drafting is on for
+  every project that does not say so, and nothing is drafted until someone asks for it. The file then needs `"version": 5`, which the console writes
+  itself. A near miss of the name (`fixDraft`) refuses the file.
 - `council`: optional, a panel of AI models that looks at what the project's runs ask before a person does
   ([councils](council.md)). A project without one has none. The file then needs `"version": 4`, and `5` once
   its `mode` is `decide`. Change it on the project's

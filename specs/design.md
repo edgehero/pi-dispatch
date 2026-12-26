@@ -24606,6 +24606,20 @@ file is the last problem, after every one the card orders. No golden draws it: t
 - **Traces to**: `REQ-SANDBOX-FROM-THE-CONSOLE`, `REQ-RESURRECTABLE-SANDBOX`, `DES-SANDBOX-IS-A-FRESH-CONTAINER`,
   `DES-OPERATOR-CONSOLE`, `DES-DOCTOR-RESULTS-PUBLISHED`, `CONST-TOKEN-SCOPED-PER-JOB`, `OQ-038`, `OQ-050`
 
+## DES-FIX-DRAFT
+
+- **Decision** (#1314): what a group of runs keeps asking becomes one sentence for the automation's instructions, which a person reads, may change and confirms. The sentence is written by a job as a draft of a task is
+  (`DES-TASK-DRAFT`): a reference in the queue, a record that decides whether it is bought, one file the signed exit line names, and calls of the runner's own with no session and no tool.
+- **Only a person's confirm changes instructions.** The draft fills the field of **Add to instructions**, whose plan, preview and confirm are what they were. No agent tool, no job and no webhook reaches `run.instructions`: the job's outbox holds a sentence the console shows, and the only
+  writer of the file is that confirm. REJECTED: applying a draft by itself, however good its numbers: `run.instructions` is a person's standing word (`CONST-ISSUE-TEXT-IS-DATA`), and a sentence learned from questions agents wrote would be a way for an issue to write it.
+- **It sees no number.** The rate, the counts, the verdict of an earlier fix and which runs passed are not in the job, so what it writes cannot be aimed at them. `worker/test/fix-draft.integration.test.mjs` holds the whole input.
+- **It holds nothing worth taking.** No forge token is made for it, on the host or in the container, nothing of the deployment's is forwarded, and the working folder is empty. REJECTED: giving it the repository, as a draft of a task has. The skill the runs followed says what it needs, and the kept run's own folder
+  has it, so nothing is fetched. A skill that is no longer kept leaves it out, and the draft says so.
+- **One model, by role.** `role:strong` where the project or the deployment names one, else the deployment's default. One the file names itself is refused as unknown when it is gone, never replaced: a person chose it. The cap is the block's own, at 20 cents, and the largest input there can be fits it on the models tried
+  (`image/runner/test/fix-draft.integration.test.mjs`), at worst with only the end of each question, where the question stands.
+- **Bound to the words it was written beside.** The digest is of the whole entry, so any change of the automation makes a draft unusable, said where it is shown. REJECTED: the instructions alone, which would let a sentence written for one skill be added to an automation that runs another.
+- **The store is one** (`draft-store.mjs`), split out of the drafts of a task with their scripts unchanged, since two copies of a compare and set drift.
+
 ## DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT
 
 - **Status**: Implemented in issue #770, fulfilling `REQ-ZERO-TOUCH-RATE`.
@@ -29512,3 +29526,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1542, a job of a deleted automation) | **`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` AMENDED**: a job whose automation was deleted while it waited is refused before it spends. **`DES-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked**: the trigger edit preview asks the same list, one gate longer. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `DES-ONE-FAULT-ONE-REQUEST`**: when stopped runs are one fault, who waits, the one try, and how all of it goes on. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` UNCHANGED, checked**: a job its machine lost keeps its own claim, slot and proof. **`DES-PICKUP-ORDER-AS-DATA` UNCHANGED, checked**: a fault is a wait and no bound a person sets, so it is among the waits that are none. |
 | 2026-12-26 (#1633, the unused drawing code) | **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: the old Spend sections and topology are deleted (`insights-html.mjs`, `graph-html.mjs`, `panels/insights.mjs`, `label-fit-check.mjs`), since the pages of #1359 and #1361 draw their own and only tests still called them; what those pages read stays, in files named for it. **`DES-OPERATOR-CONSOLE` AMENDED**: the kit no longer refuses the old topology's ids, and the console's script no longer looks for its elements. No page changes by a byte: every recorded page is as it was. Rejected: keeping the two files for the functions pages still use, which hid that seven lines in ten had no page. |
+| 2026-12-26 (#1314, a fix pi drafts) | **NEW `DES-FIX-DRAFT`**. **`DES-TASK-DRAFT` UNCHANGED, checked**: its store's scripts and bounds moved to `draft-store.mjs` as they were. |

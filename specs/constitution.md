@@ -937,7 +937,10 @@ passing, on the record — issue #80.)
   parts: it sits in the instruction region and never inside the fence; it is **never derived from a
   payload**, and nothing reachable from a webhook, an issue or comment body, or `dispatch_run` can supply
   it; it does not move the delimiter, which is still asserted to follow it; and the data region below is
-  byte-identical with and without it. This widens WHO may write an instruction (from the flow author and
+  byte-identical with and without it.
+  **CLARIFIED 2026-12-26 (#1314):** a sentence a model drafted from what runs asked is shown to a person as data, and becomes
+  `run.instructions` only by that person's own Confirm of the exact change (`DES-FIX-DRAFT`). No tool, job or webhook writes it.
+  This widens WHO may write an instruction (from the flow author and
   the deploy-time operator to the same operator per trigger) and not WHAT may become one.
 - **Traces to**: `INT-CONTAINER-JOB-INPUTS`, `CONST-PERSONA-IN-CACHED-PREFIX`,
   `DES-TRIGGER-INSTRUCTION-IN-THE-ENVELOPE`
@@ -2389,3 +2392,4 @@ passing, on the record — issue #80.)
 | 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`CONST-TRIGGER-AUTHOR-GATE` CLARIFIED**, one clause: an answer from the console that names its question also needs that question to stand. No rule is loosened. |
 | 2026-12-25 (#1363, pi 1.12.0) | UNCHANGED, checked: `CONST-PI-VERSION-PINNED` (every pi package moves together to the exact 1.12.0 artifact, and both changed files were read again before their content pin moved), `CONST-BUDGET-BEFORE-TOKENS` (a removed catalog model is refused at pickup before anything is reserved), `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-EGRESS-POLICY-IN-THE-ARGV` and `CONST-RETRY-INFRA-ONLY` (no mount, host, authority or refusal class changes). |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **`CONST-RETRY-INFRA-ONLY` AMENDED**: a run that one fault stopped with others may go again when that is over, a refusal about the setup too. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: a held job reserved nothing, and every try and every job that goes on is asked all bounds again. |
+| 2026-12-26 (#1314, a fix pi drafts) | **`CONST-ISSUE-TEXT-IS-DATA` CLARIFIED**, one clause: a drafted sentence is data until a person confirms it. **`CONST-TOKEN-SCOPED-PER-JOB`, `CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: the job is handed no forge token, its whole cap is reserved before its container starts, and it has one attempt. |

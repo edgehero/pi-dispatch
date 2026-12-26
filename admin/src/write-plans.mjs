@@ -1363,6 +1363,8 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     ...(cur.goal ? { goal: cur.goal } : {}),
     // Issue #1416: nor its egress lists, whose loss would open a host the project blocks.
     ...(cur.egress ? { egress: cur.egress } : {}),
+    // Issue #1314: nor its opt-out of drafted fixes.
+    ...(cur.fixDrafts === false ? { fixDrafts: false } : {}),
   };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);

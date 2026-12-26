@@ -113,6 +113,25 @@ the current trigger still matches. Instructions are limited to 2,000 characters 
 only in the operator console, never through model tools. Cron instructions belong in the task, so that action says
 why it is unavailable there. Undo restores the previous instructions only while the exact trigger still matches.
 
+### Let pi draft the fix
+
+**Draft a fix** on a question group asks a model for that sentence. The preview says which model, the most it can cost ($0.20 unless you change it) and what
+it reads: the kept questions of up to 8 of the group's runs, the instructions the automation has now, and the skill those runs followed, where a run's sandbox is
+still kept. It does not read your repository, it holds no forge token, and it is not told how often anything was asked. Confirm queues one ordinary budgeted job.
+
+The draft arrives in the **Add to instructions** field with why pi wrote it. Read it, change it and confirm it, or leave it: nothing is
+added without your Confirm. A draft is kept for a week. Once the automation changes, or its instructions have no room for the sentence, the
+page says that the draft can no longer be used.
+
+Drafting is on wherever questions are kept. To choose its model or cap, add `fixDraft` to the `zeroTouch` section (triggers file version 24):
+
+```json
+"fixDraft": { "model": "role:strong", "maxCostUsd": "0.20" }
+```
+
+`model` is a `provider/model` or a role (`role:strong` unless you set it, and the deployment's default model where no such role is set). The cap is at most $1.00, and
+`"0"` turns drafting off everywhere. To turn it off for one project, set `"fixDrafts": false` on it in `projects.json`, or use its Settings.
+
 From a refusal's run page, **Fix configuration** opens Configuration with that source explicitly attached. Navigation
 within Configuration retains the context. Normal preview and Confirm apply the selected write and record its link
 to the refusal. An unrelated edit has no attribution merely because it followed a refusal. A budget change (the

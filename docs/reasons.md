@@ -797,6 +797,21 @@ What to do: nothing if the work is done. If it is still wanted, ask again (reope
 then add the label or write the comment once more), or re-run it from the console. What is asked for after the close
 starts.
 
+### fix-draft-invalid
+
+The queued [drafted fix](zero-touch.md#let-pi-draft-the-fix) was malformed, or this worker or its job image cannot read it. No call was made and
+nothing was spent.
+
+What to do: upgrade the worker and the job image together, then ask for the draft again. If it repeats on one release, check
+what writes to the job queue.
+
+### fix-draft-not-needed
+
+This [drafted fix](zero-touch.md#let-pi-draft-the-fix) was not bought, and nothing was spent. Someone stopped it, it waited longer than an hour, another
+worker had begun it already, its questions are no longer kept, or the automation or the setting changed after it was asked for.
+
+What to do: nothing. Zero touch shows what became of the draft, and you can ask for another there.
+
 ### task-draft-invalid
 
 The queued [draft of a task](work.md#a-draft-by-pi) was malformed, or this worker or its job image cannot read it. No call was
@@ -1012,6 +1027,13 @@ The image does not declare councils (issue #1240), or not all of what this one n
 spent, and the request waits for a person, as every request does.
 
 What to do: rebuild or replace the image with one declaring `council`, `councilLooks`, `councilSets` and `exitAuth`. See [councils](council.md).
+
+### job-image-fix-draft-unsupported
+
+The image does not declare [drafted fixes](zero-touch.md#let-pi-draft-the-fix) (issue #1314), so its runner would run an ordinary agent on an empty prompt.
+Nothing was spent, and Zero touch says so.
+
+What to do: rebuild or replace the image with one declaring `fixDraft` and `exitAuth`. See [job images](job-image.md).
 
 ### job-image-task-draft-unsupported
 
