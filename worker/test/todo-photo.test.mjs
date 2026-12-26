@@ -228,3 +228,32 @@ test("a photo that is not the one its report named is told as gone, and a build 
 	await redis.hset(keys.photo(id), "data", "changed");
 	assert.deepEqual(await store.photo(id), { ok: true, photo: null });
 });
+
+test("the run that takes a report has its photo as bytes and its place in the words, one that lapsed is said as gone, and a silent store is asked again", { skip }, async () => {
+	const { makeQuestionRuntime, questionContinuationJobId } = await import("../src/question-runtime.mjs");
+	for (const now of ["kept", "lapsed", "unread"]) {
+		const { store, keys, repo, set } = await setup();
+		let queued = null;
+		const over = now === "unread" ? { ...store, photo: async () => ({ ok: false, error: "question-state-unavailable" }) } : store;
+		const runtime = makeQuestionRuntime({ store: over, checkPolicy: () => ({ ok: true }), now: () => AT + 1000, host: "mini1", enqueueContinuation: async (_record, fields) => { queued = fields; }, readItem: async () => ({ state: "open" }), comment: async () => {} });
+		const { record } = await store.publish(ask(repo));
+		const { id } = record;
+		await store.addPhoto({ id, generation: 1, photo, by: "ada" });
+		set(AT + 1000);
+		const job = { id: "gh-console-1", kind: "github", repo, target: record.target, flow: record.flow, questionAnswer: { id, generation: 1 }, todoReport: { outcome: "done", photo: photo.digest }, console: { by: "ada" }, trigger: { deliveryId: "console-1", sender: { id: null }, comment: { body: "Done." } } };
+		const done = await runtime.before(job);
+		assert.equal(done.answered.record.answer.report.photo, photo.digest);
+		if (now === "lapsed") await redis.del(keys.photo(id));
+		const got = await runtime.before({ ...queued, id: questionContinuationJobId(done.answered.record) });
+		if (now === "unread") { assert.deepEqual(got, { error: "question-state-unavailable" }); continue; }
+		const { continuation } = got;
+		assert.equal(JSON.stringify(continuation.question).includes(photo.digest), false, "its digest is of no use to pi");
+		if (now === "kept") {
+			assert.deepEqual([continuation.photo.type, continuation.photo.bytes.equals(photo.bytes), continuation.question.report.photo], ["image/jpeg", true, "/job/todo-photo.jpg"]);
+			assert.match(continuation.commentBody, /Photo: \/job\/todo-photo\.jpg\. Open it with the read tool/);
+		} else {
+			assert.deepEqual([continuation.photo, continuation.question.report.photo], [undefined, undefined]);
+			assert.match(continuation.commentBody, /Photo: a person added one, and it is no longer kept/);
+		}
+	}
+});
