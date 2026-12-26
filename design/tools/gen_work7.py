@@ -42,7 +42,7 @@ def subs_card(id_="p-wce-subs"):
         ("ChatGPT", "Its machine runs the sign-in. Where your browser is on another computer, paste the address it ended on."),
         ("Claude", "Through a community adapter that is pinned. It is no endorsement by Anthropic, and a claude setup-token is no key to paste here."),
         ("Google AI Ultra", "Choose your own client or pi&#39;s, and accept Google&#39;s terms. Sign in again every week.")]))
-    return wcard("Subscriptions", f'<div class="lgns">{grid}</div>{guides}', id_=id_, sub="4 logins of 3 providers, each with its own limits and credit", end=btn("Add a login", "", "plus"))
+    return wcard("Subscriptions", f'<div class="lgns">{grid}</div>{guides}', id_=id_, sub="4 logins of 3 providers, each with its own limits", end=btn("Add a login", "", "plus"))
 
 
 # ---------------------------------------------------------------- WorkConnectionsEdit

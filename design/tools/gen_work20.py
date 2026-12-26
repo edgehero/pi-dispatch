@@ -6,8 +6,10 @@ Cards:
 - WorkPlanCredit (#1606): the plan first, then the credit it includes, then wait. A third line on Spend, set up on Connections."""
 from gen_work19 import *
 
-PLOG = ("**Planned (#1605).** Not built. Today one login of each provider is active, and every job on that provider shares its limits.")
-PCRD = ("**Planned (#1606).** Not built. Today a job waits for the reset when its plan is full, and the API credit the plan includes stays unused.")
+PLOG = ("**Built by #1605.** Its logins are the Subscriptions card of WorkConnectionsEdit (`panels/logins.mjs`, #1630), Which work uses which login and Go on with the next login stand beside it, and Choose a login "
+        "is on a project's Settings (`panels/project-login.mjs`) and an automation's Edit tab (`panels/automation-login.mjs`). Models draws a pool's logins only where its automations run on different ones.")
+PCRD = ("**Built by #1606.** Spend has its number, its order and each login's credit (`panels/spend-credit.mjs`), Connections sets one up (`panels/plan-credit.mjs`), and an automation's Edit tab has the switch (`panels/automation-login.mjs`). "
+        "What every state says is the engine's own answer (`admin/src/login-reach.mjs` asks it).")
 
 
 def pick_(label, value, hint="", more=()):

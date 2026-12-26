@@ -1,6 +1,6 @@
 The API credit a plan includes: used when the plan is full, counted apart, and never more than the amount.
 
-**Planned (#1606).** Not built. Today a job waits for the reset when its plan is full, and the API credit the plan includes stays unused.
+**Built by #1606.** Spend has its number, its order and each login's credit (`panels/spend-credit.mjs`), Connections sets one up (`panels/plan-credit.mjs`), and an automation's Edit tab has the switch (`panels/automation-login.mjs`). What every state says is the engine's own answer (`admin/src/login-reach.mjs` asks it).
 
 **How a person uses it.**
 - **Spend gets a third number**, Included credit, beside Paid and On plans. The three are never added up (#1457).

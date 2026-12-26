@@ -1,6 +1,6 @@
 Several logins of one subscription provider: which work uses which one, and what happens when one is full.
 
-**Planned (#1605).** Not built. Today one login of each provider is active, and every job on that provider shares its limits.
+**Built by #1605.** Its logins are the Subscriptions card of WorkConnectionsEdit (`panels/logins.mjs`, #1630), Which work uses which login and Go on with the next login stand beside it, and Choose a login is on a project's Settings (`panels/project-login.mjs`) and an automation's Edit tab (`panels/automation-login.mjs`). Models draws a pool's logins only where its automations run on different ones.
 
 **How a person uses it.**
 - **Subscriptions** shows each login under the name a person gave it, with its plan, its own limits, the credit that plan includes (#1606), the machine that keeps it and the work that uses it. One is the default of its provider. It is `p-wce-subs` of WorkConnectionsEdit, which has the rest of its words.
