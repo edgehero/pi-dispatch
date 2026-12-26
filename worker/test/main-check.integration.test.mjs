@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mainAsk, makeMainFixes } from "../src/main-check-fix.mjs";
-import { HELD_LOST_MS, MAIN_CHECKS_WAIT_MS, MAIN_LOOK_MS, MAIN_UNREAD_LOOKS, makeMainChecks } from "../src/main-check-start.mjs";
+import { HELD_LOST_MS, MAIN_CHECKS_WAIT_MS, MAIN_LOOK_MS, MAIN_UNREAD_LOOKS, makeMainChecks, makeTestState } from "../src/main-check-start.mjs";
 import { MAIN_ASKS, MAIN_ROUNDS_MAX, mergesGo, suspectsOf } from "../src/main-check.mjs";
 import { tallyChecks } from "../src/merge-gate-reads.mjs";
 import { QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN } from "../src/question-contract.mjs";
@@ -105,6 +105,15 @@ test("a test that ended with no word leaves main not tested, and a job that was 
 	const state = await w.tick();
 	assert.deepEqual([state.word, state.run, state.tries], ["untested", null, 1]);
 	assert.equal(w.opened.length, 0);
+});
+
+test("a test that a fault stopped goes back in line, so it is no test that said nothing (#1580)", async () => {
+	const job = (state, returnvalue = null) => ({ getState: async () => state, returnvalue });
+	const jobs = { a: job("failed"), b: job("completed", { reason: "job-image-missing" }), c: job("completed", { reason: "operator-cancel" }), d: job("delayed") };
+	const stateOf = (owed) => makeTestState({ queues: async () => [{ getJob: async () => undefined }, { getJob: async (id) => jobs[id] }], owes: async (id) => owed.includes(id) });
+	const all = (of) => Promise.all(["a", "b", "c", "d", "e"].map(of));
+	assert.deepEqual(await all(stateOf([])), ["ended", "ended", "cancelled", "live", "missing"]);
+	assert.deepEqual(await all(stateOf(["a", "b"])), ["live", "live", "cancelled", "live", "missing"]);
 });
 
 test("a failure holds merges of those files and opens one task; a later one adds to it; the ones that waited go on in the old order", { skip }, async (t) => {

@@ -251,6 +251,7 @@ test("a follow-up that ended at pickup without a run uses no try and is no repea
 	assert.equal(followUpTries(record({ followUps: { sent: [unrun(1), unrun(2), sent(3)] } })), 1);
 	assert.equal(says(record({ followUps: { sent: [unrun(1, { sig: SIG })] } })), "send");
 	assert.equal(followUpTries(record({ followUps: { sent: [unrun(1, { passed: true })] } })), 1, "one whose container started did run");
+	assert.equal(followUpTries(record({ followUps: { sent: [sent(1, { passed: true, fault: true }), sent(2)] } })), 1, "one that a fault stopped goes again, and is counted when it does (#1580)");
 	assert.equal(says(record({ followUps: { sent: [unrun(1, { sig: SIG, passed: true })] } })), "stopped follow-up-repeat");
 	assert.equal(says(record({ followUps: { sent: Array.from({ length: FOLLOW_UPS_KEPT - 1 }, (_, i) => unrun(i)) } })), "send");
 	assert.equal(says(record({ followUps: { sent: Array.from({ length: FOLLOW_UPS_KEPT }, (_, i) => unrun(i)) } })), "stopped follow-up-cap", "so a failure gone by each pickup and back after it ends there");

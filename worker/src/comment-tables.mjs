@@ -334,6 +334,8 @@ export const REFUSAL_COMMENTS = Object.freeze({
 	// Issue #1359: a start an earlier release's receiver still made of an automation a person switched off, or a comment with its
 	// phrase where nothing waits for one.
 	"automation-off": "Refused: this automation was switched off when this request came in, so nothing was started and nothing was spent. Not run.",
+	// Issue #1542: its automation was deleted while the job waited.
+	"automation-gone": "Refused: the automation that asked for this was deleted from the triggers file while the job waited, so nothing was started and nothing was spent. Not run.",
 	"auth-route-unbounded": "Refused: subscription routes require a finite model allowlist; auxiliary models also require an explicit positive cost cap and exact entries in that allowlist, and a random model pool that mixes subscription and API-key candidates requires the trigger's own positive cost cap, or its explicit \"none\". No container was started and nothing was spent.",
 	"secret-files-placement-unsafe": "Refused: the jobs directory overlaps a local workspace, skills source or global pi overlay. Keep PI_JOBS_DIR disjoint from every job-visible source. Nothing was spent.",
 	"secret-file-name-invalid": "Refused: a file secret has an unsafe or unsupported file name. Use a portable environment name of at most 128 characters, excluding reserved device names. Not run.",
@@ -461,6 +463,14 @@ export const FAILED_COMMENT = "Failed: an error stopped this job and it will not
 // Issue #1422: the machine's failure, not the task's (host-outage.mjs). No label, no retry and no operator is asked for: it
 // goes again by itself, once, and a second failure is an ordinary one with its own comment.
 export const HOST_FAULT_COMMENT = "Interrupted by the machine it ran on, not by this task: Docker did not answer there, or its disk had no room. When the machine is well again it runs once more by itself, if the machine did cut it short. If that cannot be shown, a comment here says so.";
+// Issue #1580: one fault stopped this run and others, so it waits and goes again by itself (fault-hold.mjs). The second takes the place of the
+// first, in the same comment, once it goes on. Which fault it is stands in the console: an issue's reader can do nothing about it.
+export const FAULT_HELD_COMMENT = "Stopped by a fault that stopped other tasks too, and by nothing in this one. It waits in line and goes on by itself when the fault is over: nothing here has to be started again.";
+export const FAULT_OVER_COMMENT = "The fault that stopped this task is over, and the task is in line again. It starts as soon as a machine has room.";
+/** The same where nobody knows that it is over: a person let its tasks go on, or its machine is gone. */
+export const FAULT_GOES_ON_COMMENT = "This task no longer waits for the fault that stopped it: it is in line again, and starts as soon as a machine has room.";
+/** One that a fault stopped and that does not go again, since its work was started once more in the meantime. */
+export const FAULT_LATER_RUN_COMMENT = "Stopped by a fault that stopped other tasks too. This run does not start again: the same work was started once more since, and that run does it.";
 /** How a job that waited for its machine ended without another run, by the word for why (host-outage.mjs `HOST_WAIT_ENDS`). */
 export const HOST_WAIT_COMMENTS = Object.freeze({
 	"host-wait-expired": "Failed: the machine this job ran on was not well again within a day, so the job did not run once more. Run the work again when you want it.",

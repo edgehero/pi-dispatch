@@ -207,6 +207,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1567: how long a machine keeps a waiting job's memory, files and keys, or a lock others wait for.
   "question-keep": rule("person", "How long a sandbox waits for an answer is a person's to say, on its task."),
   "question-free": rule("person", "Whether a waiting sandbox is closed is a person's to say, on its task."),
+  // Issue #1580: whether jobs start again where several stopped for one cause: each start may be paid.
+  "fault-try": rule("person", "Whether a paid job tries a fault now is a person's to say, on its request."),
+  "fault-go-on": rule("person", "Letting the jobs behind a fault go on starts paid runs; only a person says so."),
   "settled-drop": rule("person", "Whether pi may ask again what a person settled is a person's to say, on its task."),
   // Issue #1363: a project's goal, its name and date: what pi's work is measured against, so nothing that does the work sets it.
   "project-goal": rule("person", "A project's goal and its date are a person's to set, on its Roadmap."),

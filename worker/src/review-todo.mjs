@@ -14,6 +14,7 @@
  * NOWHERE TO ASK: a schedule's run has no issue of its own and so no task to answer on. `ask` then answers false, as it does where the
  * forge or Valkey did not answer, and the page says in the review's place that a person's test is left (the record's `asked: false`).
  */
+import { queuedByOf } from "./trigger-identity.mjs";
 import { driveRunFields, driveScopeOf } from "./roadmap-drive-start.mjs";
 import { grantEntryOf, stageEntryOf } from "./merge-gate.mjs";
 import { REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX } from "./request-contract.mjs";
@@ -61,6 +62,7 @@ export function makeReviewTodo({ entriesNow, readItem, projectIdOf = async () =>
 				...scope,
 				target: { type: "issue", number, title: item?.title ?? "", body: item?.body ?? "" },
 				...driveRunFields(found.entry.run, found.entry.on, subject.repo),
+				queuedBy: queuedByOf(found.entry),
 				trigger: { event: "issues", action: "review-todo", sender: {}, matched: { ...subject.trigger.matched, index: entries.indexOf(found.entry) } },
 			};
 			const change = `${kind === "gitlab" || kind === "azure" ? "!" : "#"}${pullRequest}`;

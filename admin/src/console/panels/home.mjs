@@ -17,6 +17,7 @@ import { artifactFileHref, artifactFrameHref, artifactPageHref } from "../../art
 import { outcomeKey, shortRef } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { decisionsWait } from "./goal-decisions.mjs";
+import { faultOverLines } from "./fault.mjs";
 import { homeHealthLine } from "./home-health.mjs";
 import { mainRowsFor } from "../../main-check-view.mjs";
 import { homeMainLine, mainFactsOf } from "./main-check.mjs";
@@ -179,7 +180,7 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
   const mains = homeMainLine(mainFactsOf(view), { now: view.now, viewer: view.role !== "operator", projectOf: (r) => (Array.isArray(s.projects?.projects) ? s.projects.projects : []).find((p) => mainRowsFor({ rows: [r] }, p?.members).length > 0)?.id ?? null });
   const unwell = homeHealthLine(view.data?.healthByProject, view.now);
   const targets = mains === null && unwell === null ? null : html`${mains}${unwell}`;
-  const health = html`${healthLine(s, view, need, needItems, targets !== null)}${targets}`;
+  const health = html`${healthLine(s, view, need, needItems, targets !== null)}${targets}${faultOverLines(view)}`;
   // A snapshot not asked for the lanes (no block) says nothing of them; one whose read failed says so (never a 0).
   if (block === null) return wfCard({ title: HOME_WORDS.flowTitle, cls: "fl", label: HOME_WORDS.flowTitle, body: health });
   if (block.read === "unreadable" || block.lanes === null || typeof block.lanes !== "object") return wfCard({ title: HOME_WORDS.flowTitle, cls: "fl", label: HOME_WORDS.flowTitle, body: html`<p class="wf-sys__l">${HOME_WORDS.flowUnread}</p>${health}` });

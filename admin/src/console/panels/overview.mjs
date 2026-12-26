@@ -63,7 +63,9 @@ import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
 import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, WAITING_CUT_TEXT, registryReadInPart, waitBucketOf, waitingFloor, RUN_ID_RE, ageText, beatFresh, canAct, count, durText, unaskedQueuesText, moneyHtml, residentQuestionHref, residentWordsOf, timeHtml, workersOnline, hostOperation, exactTimeHtml, clockHtml, waitingOf, subscriptionsReadFor } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { faultsUnread, openFaultsOf } from "../../faults-view.mjs";
 import { workflowStoppedItem } from "./dispatchers.mjs";
+import { faultNeedItem } from "./fault.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
 import { cardItems, cardOf, cardOfQuestion, openTasksOf, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
 import { meanwhileText } from "../../follow-up-words.mjs";
@@ -243,6 +245,7 @@ export const UNREAD = Object.freeze({
   roadmaps: "The roadmaps could not be read, so one that waits for a person may not be counted.",
   // Issue #1585: the two reads of `NEEDS_READS` that had no sentence here, so Needs you said "not known" and not of what.
   subscriptions: "The subscriptions' state could not be read, so a sign-in to renew may not be counted.",
+  faults: "The faults could not be read, so one that holds jobs may not be counted.",
   workflows: "The workflows could not be read, so one that stopped for a person may not be counted.",
   day: "The run history could not be read, so the day's failures are not counted.",
   waiting: "The waiting jobs could not be read.",
@@ -393,6 +396,7 @@ export const NEEDS_READS = Object.freeze([
   ["requests", "an older machine's approvals"],
   // Issue #1359 (#1462): a workflow that stopped for a person needs one, so workflows nobody read are no All clear.
   ["workflows", "the workflows that stopped for a person"],
+  ["faults", "the faults that hold jobs"],
 ]);
 
 /** A live machine's release keeps no list of open approvals (`APPROVAL_OPEN_SINCE`): every read answered, and one may still be missing. */
@@ -532,18 +536,20 @@ export function needsOf(s, { now = null, held = false } = {}) {
   const waitingNow = waitingOf(s);
   const waitingRead = waitingNow !== null && (waitingFloor(waitingNow)?.failedText ?? null) === null;
   const subscriptionsRead = subscriptionsReadFor(s, waitingNow);
-  const unread = NEEDS_READS.map(([key]) => key).filter((key) => !{ parked: parkedRead, failed: failedRead, doctor: doctorRead, registry: registryRead, residents: residentsRead, waiting: waitingRead, subscriptions: subscriptionsRead, roadmaps: !s?.roadmapsWaiting?.unreadable, lanes: s?.work === undefined || s.work?.read === "whole", requests: !(Array.isArray(s?.olderWorkers) && s.olderWorkers.length > 0), workflows: !(typeof s?.workflowsStopped?.unreadable === "string" || s?.workflowsStopped?.unreadable === true) }[key]);
+  const unread = NEEDS_READS.map(([key]) => key).filter((key) => !{ parked: parkedRead, failed: failedRead, doctor: doctorRead, registry: registryRead, residents: residentsRead, waiting: waitingRead, subscriptions: subscriptionsRead, roadmaps: !s?.roadmapsWaiting?.unreadable, lanes: s?.work === undefined || s.work?.read === "whole", requests: !(Array.isArray(s?.olderWorkers) && s.olderWorkers.length > 0), faults: !faultsUnread(s), workflows: !(typeof s?.workflowsStopped?.unreadable === "string" || s?.workflowsStopped?.unreadable === true) }[key]);
   // Issue #1136: a resident stopped in a crash loop, refused, or stopped after an exit 2 needs a person too; issue
   // #1157: and one whose egress grant is lost, or unconfirmed for longer than `RESIDENT_EGRESS_UNREAD_NEED_MS`, while
   // it runs (judged against `now`, as its card is), or whose worker name two workers carry. Each need is one to fix.
   const residents = residentsNeedingAPerson(s?.residents, { now });
   // Issue #1298: a wait only a person can clear is one to fix, as a resident's need is.
   const waits = waitsNeedingAPerson(s, now);
+  // Issue #1580: and a fault behind several stopped runs is one thing to mend, however many tasks wait for it.
+  const faults = openFaultsOf(s);
   // Issue #1309: and the tasks of the board's Needs you lane that nobody asked about, each one need (`raisedCardsOf`): a merge its
   // gate left and how a task ends are ones to decide, the others are to fix. A read that asked for no lanes (`work` absent) says nothing of them.
   const raised = raisedCardsOf(s, { questions: asked, failedRows });
   const merges = raised.filter((card) => NEED_KINDS[raisedKindOf(card)].of === "decide").length;
-  const fix = failedJobs + failingHosts.length + blocksUnread.length + residents.length + waits.length + raised.length - merges;
+  const fix = failedJobs + failingHosts.length + blocksUnread.length + residents.length + waits.length + faults.length + raised.length - merges;
   // Issue #1357: the roadmaps that wait for a person (the snapshot's `roadmapsWaiting`, counts and a time), one need each.
   // A snapshot without the field has no project that keeps one.
   const roadmaps = !unread.includes("roadmaps") && Array.isArray(s?.roadmapsWaiting?.rows) ? s.roadmapsWaiting.rows.filter((r) => projectId(r?.project) !== null) : [];
@@ -557,7 +563,7 @@ export function needsOf(s, { now = null, held = false } = {}) {
   // Issue #917: open questions past the read's bound still need someone; they count, and the card says so.
   const questionsMore = parkedRead ? questionsNotShown(s) : 0;
   const clear = read && !noWorker && questions.length === 0 && questionsMore === 0 && fix === 0 && merges === 0 && roadmaps.length === 0 && workflows.length === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
-  return { questions, withCouncil, onHold, councilsUnread: s?.councilsUnreachable === true, questionsMore, answering, reported, failedRows, failedJobs, superseded, retriesAside, failingHosts, blocksUnread, residents, roadmaps, workflows, raised, merges, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
+  return { questions, withCouncil, onHold, councilsUnread: s?.councilsUnreachable === true, questionsMore, answering, reported, failedRows, failedJobs, superseded, retriesAside, failingHosts, blocksUnread, residents, roadmaps, workflows, faults, raised, merges, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
 }
 
 /** Doctor's own words for it (`egress-lists-doctor.mjs`), which this one reads to say it once. */
@@ -1081,6 +1087,8 @@ export function needsItemsOf(need, view, projects) {
     const page = hrefTo(view, "resident", { name: r.name }, "fleet");
     items.push({ kind: "resident", say: RESIDENT_NEED_SAYS[r.need](r), rowHref: page, act: resume ? ui.actForm({ action: "resident-resume", hidden: [["name", r.name]], label: "Resume", kind: ["sm"], icon: "play" }) : ui.btn({ href: page, kind: ["sm"], icon: "chev-r", label: "Open its page" }), ...(Number.isSafeInteger(r.at) ? { at: r.at } : {}), ref: r.name, refHref: page, title: `${r.name} ${words(r, r.fleetChat ? "Assistant" : "resident")}`, why: NEED_WHY.resident, todo: resume ? html`<b>Resume</b> it once the cause is fixed` : "its page says what to change", acts: html`${resume ? ui.actForm({ action: "resident-resume", hidden: [["name", r.name]], label: "Resume", kind: ["sm"], icon: "play" }) : null}${ui.btn({ href: page, kind: resume ? ["sm", "ghost"] : ["sm"], icon: "chev-r", label: "Open its page" })}`, after: resume ? "Resume opens a preview first." : null });
   }
+  // Issue #1580: one fault behind several stopped runs is one request, whatever waits for it.
+  for (const fault of need.faults ?? []) items.push(faultNeedItem(view, fault));
   // Issue #1359 (#1462): a workflow that stopped for a person, the one record its page draws too (`workflowStoppedItem`).
   for (const r of need.workflows ?? []) items.push(workflowStoppedItem(view, r));
   // Issue #1357: a roadmap that waits for a person (#1254): the move it asks for or the proposal to apply, with the flow's own
@@ -1120,9 +1128,9 @@ export function needsItemsOf(need, view, projects) {
 }
 
 /** The Needs you kinds that are the machinery's problems (issue #1356); a request or a failed job is not one. */
-const HEALTH_KINDS = Object.freeze(["doctor", "subscription-sign-in", "subscription-used", "wait-unclear", "resident"]);
+const HEALTH_KINDS = Object.freeze(["fault", "doctor", "subscription-sign-in", "subscription-used", "wait-unclear", "resident"]);
 /** The reads those problems stand on (`NEEDS_READS`). */
-const HEALTH_READS = Object.freeze(["doctor", "registry", "residents", "subscriptions", "waiting"]);
+const HEALTH_READS = Object.freeze(["faults", "doctor", "registry", "residents", "subscriptions", "waiting"]);
 
 /**
  * The machinery's problems, Needs you's own items of those kinds and that no worker is online, with the reads behind them that

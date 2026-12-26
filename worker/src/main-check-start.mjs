@@ -79,6 +79,17 @@ export const takenOutWords = (merge, done) => (done.refused === undefined
 /** What still fails, in the test's own words, so nothing here calls it pi-dispatch's. */
 const stillWords = (state) => [`The test failed again, on \`${state.branch}\` at ${state.tested.sha}. What does not work now:`, "", failedBlock(state.tested.failed)].join("\n");
 
+/** What the queues say of a test's job: `live`, `ended`, `cancelled` by a person, or `missing`. One that a fault stopped goes back in line in a moment (`owes`, issue #1580), so it is live. */
+export const makeTestState = ({ queues, owes }) => async (jobId) => {
+	for (const queue of await queues()) {
+		const job = await queue.getJob(jobId);
+		if (!job) continue;
+		if (!["completed", "failed"].includes(await job.getState()) || (await owes(jobId))) return "live";
+		return ["operator-cancel", "agent-cancel"].includes(job.returnvalue?.reason) ? "cancelled" : "ended";
+	}
+	return "missing";
+};
+
 /**
  * `entriesNow()` the triggers file's entries as loaded; `forges[kind]` `{ reads(repo), read }`, the merge gate's reads; `forge` this feature's
  * own calls (main-check-forges.mjs); `write(kind, repo, permissions)` a request that writes; `queue` `{ add(data, jobId), stateOf(jobId), wake(jobId) }`, `stateOf` answering `live`, `ended`, `cancelled` or `missing`;

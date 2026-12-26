@@ -390,7 +390,7 @@ const CASES = [
   // The run that continues it is named by the chat: its live facts and its progress are read after the chat, together.
   { ...run(RECORD, { answers: { "fleet.jobStatus": () => ({ found: true, state: "completed", continuesAs: "gh-1.r1" }) }, starts: { "fleet.progressOfRun": [1, 2], "fleet.runLiveFacts": [2] } }), label: "a run that goes on as a recovery" },
   { ...run(RECORD, { without: ["fleet.progressOfRun"] }), label: "a reader with no progressOfRun" },
-  { page: "parked" }, { page: "answer-rules" },
+  { page: "parked" }, { page: "fault" }, { page: "answer-rules" },
   // Issue #1357: an approval's own end is read for the one Checked by pi-dispatch is about.
   { page: "parked", label: "an approval first", answers: { "fleet.snapshot": () => { const s = READS["fleet.snapshot"][1](); return { ...s, parked: [{ ...s.parked[0], reason: "awaiting-approval", approval: { requestId: "a".repeat(64), action: "budget-raise" } }] }; } } },
   // Issue #1357: the board with a running task open beside it, every read of it started once the snapshot names the task.

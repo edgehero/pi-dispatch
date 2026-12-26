@@ -795,6 +795,17 @@ test("at pickup the claim is asked for and everything is read once more; what is
 	assert.deepEqual([await over.pick(), over.w.forge.calls], [{ refused: "follow-up-stale" }, calls]);
 });
 
+test("issue #1580: a follow-up that a fault stopped gives its round back, and uses it when its container starts again", async () => {
+	const { job, started, w } = await dueWorld();
+	const fault = () => w.records.get(ITEM).followUps.sent.find((one) => one.jobId === job.id).fault;
+	await started();
+	assert.equal(fault(), undefined);
+	await w.engine.stoppedByFault(job.data, job.id);
+	assert.equal(fault(), true);
+	await started();
+	assert.equal(fault(), undefined, "it runs once more, and counts");
+});
+
 /** A world whose first follow-up is queued and taken: `job` it, `pick` its pickup's check. */
 async function dueWorld(options) {
 	const w = await redWorld(options);

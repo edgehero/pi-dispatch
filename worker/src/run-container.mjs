@@ -454,7 +454,7 @@ export function makeRunContainer({
 		};
 		if (renewableAuth.length > 0 && (credentialsDir === null || typeof credentialRefresh?.extend !== "function" || typeof requestStop !== "function")) {
 			removeCredentials();
-			throw new InfraRetry("subscription credential renewal could not be armed", { reason: "container-never-started" });
+			throw new InfraRetry("subscription credential renewal could not be armed", { fault: "provider", reason: "container-never-started" });
 		}
 		// Issue #1264: the same for an MCP server's token, which serves for minutes at the least: without the drop the job would pay to stop.
 		if (mcpGrants.some(mcpGrantEnds) && (credentialsDir === null || typeof requestStop !== "function")) {
@@ -986,7 +986,7 @@ export function makeRunContainer({
 			removeCredentials();
 			dropGrant();
 			if (network) await removeJobNetwork(spawnFn, { network, proxy: egressProxy, bin });
-			throw new InfraRetry("a renewable credential ran short before container start", { reason: "container-never-started" });
+			throw new InfraRetry("a renewable credential ran short before container start", { fault: "provider", reason: "container-never-started" });
 		}
 
 		// Issue #643: the live transcript publisher, opened only beside a transcript file, an opener and a job id. Its
@@ -1225,7 +1225,13 @@ export function makeRunContainer({
 					log("question_pause_failed", { container: name, reason: froze?.reason ?? "unknown" });
 					pausing.skipped?.("venue");
 				}
-				if (froze?.ok === true) frozenOn = line;
+				if (froze?.ok === true) {
+					frozenOn = line;
+					// Issue #1622: before the question is published, so that no reply to it, however quick, goes to a run that reads nothing.
+					// A run that takes no messages says it too: another run on its item may (`pausing.asks`).
+					await relay?.pause?.();
+					await pausing.asks?.(true);
+				}
 				return froze?.ok === true;
 			},
 			// Its fresh credentials and then the answer are in place before anything in it runs again.
@@ -1247,6 +1253,8 @@ export function makeRunContainer({
 					return "thaw-failed";
 				}
 				if (backstop !== null) startBackstop();
+				void relay?.resume?.();
+				void pausing.asks?.(false);
 				return null;
 			},
 			// SIGKILL, never a stop: a stop's SIGTERM would wait in the frozen container and be the first thing a thaw runs.

@@ -53,6 +53,7 @@ import { approvalPolicyOf, makeApprovalRuntime } from "../../worker/src/approval
 import { makeQuestionRuntime, questionConfigDigest } from "../../worker/src/question-runtime.mjs";
 import { awaitTargetKeyOf, holdReply, registerAwaitLive } from "@edgehero/pi-dispatch/held-replies";
 import { answerConfigDigest, makeAnswerDraftStore } from "@edgehero/pi-dispatch/answerer";
+import { makeQuestionPauseStore } from "@edgehero/pi-dispatch/question-pause";
 import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
 import { removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
 import { finishModelAttempt, modelAttemptIdOf, modelAttemptKey } from "@edgehero/pi-dispatch/model-attempts";
@@ -1148,6 +1149,10 @@ test("planSteer refuses by name before anything is written: source, sender, mode
     assert.match((await plan({ jobId: "gh-s2" })).refusal, /^Nothing was sent: it is not steer-armed \(its trigger does not set run\.steer\)/);
     // Armed and active, but the relay has not opened the run (no `run:steer:open:` key): one sentence for all three causes.
     assert.match((await plan()).refusal, /^Nothing was sent: the run is not accepting messages; it is not steer-armed, not running, or its venue cannot deliver$/);
+    // Issue #1622: one that waits paused for an answer names the question instead.
+    const question = "f".repeat(64);
+    await makeQuestionPauseStore({ redis: v.redis }).put(question, { generation: 1, state: "paused", runId: "gh-s1", since: 1, until: 2, most: 3 });
+    assert.equal((await plan()).refusal, "Nothing was sent: the run waits for an answer to its question, and reads no message until it has one: answer the question instead");
     await registerLive({ redis: v.redis, runId: "gh-s1", host: "h1" });
     const ok = await plan({ text: "use the\u200b staging db\r\n" });
     assert.equal(ok.plan.kind, "steer");

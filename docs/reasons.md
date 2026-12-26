@@ -47,12 +47,44 @@ request as too long (`container-infra-exit` with `context-overflow`) is not one 
 | `network` | the network of a machine | `egress-proxy-missing`, `egress-proxy-stopped`, `netns-keeper-not-holding`, `netns-keeper-crash-loop` |
 | `image` | the job image on a machine | `job-image-missing` |
 | `provider` | an AI provider, or the plan or key that pays for it | `container-infra-exit`, `provider-auth-refused`, `provider-unconfigured`, `credential-expired`, `subscription-usage-unread`, `auth-reauth-required`, `auth-refresh-uncertain`, `auth-store-unavailable`, `auth-usage-unavailable`, `auth-snapshot-too-short`, `auth-adapter-unavailable` |
-| `secrets` | the source of a secret, on a machine | `secret-unresolved`, `secret-resolver-unreachable` |
+| `secrets` | the source of a secret, on a machine, or what one automation asks of it | `secret-unresolved`, `secret-resolver-unreachable` |
 | `forge` | a forge | none of its own, only where the worker knows it |
-| `setup` | the setup of a machine, for what an automation asks for | `config-refused`, `settings-overlay-invalid`, `backend-unblessed`, `backend-floor-unobserved`, `job-user-unmappable`, `podman-conf-widens-job`, `egress-lists-unenforced`, `egress-helper-outdated`, `private-endpoint-unknown`, `private-endpoint-proxy-outdated`, `openshell-gateway-not-local`, `openshell-global-policy`, `openshell-landlock-missing`, `openshell-gateway-untested`, `openshell-bind-mounts-disabled`, `openshell-ptrace-scope-unprotected`, `openshell-ptrace-scope-too-strict`, `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-bundle-profile-unknown`, `secret-bundle-profile-ambiguous`, `sessions-dir-unset`, `recover-store-unset`, `skills-dir-missing`, `skills-dir-unreadable`, `mcp-config-invalid`, `mcp-server-unknown`, `mcp-sign-in-needed`, `mcp-sign-in-ended`, `mcp-sign-in-changed`, `mcp-sign-in-unconfirmed`, `mcp-unavailable`, `mcp-command-missing`, `job-image-forge-unsupported`, `job-image-replicas-unsupported`, `job-image-commands-unsupported`, `job-image-exclude-tools-unsupported`, `job-image-load-exclusions-unsupported`, `job-image-model-policy-unsupported`, `job-image-model-failover-unsupported`, `job-image-model-roles-unsupported`, `job-image-merge-policy-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported`, `job-image-subscription-allowance-unsupported`, `job-image-cost-cap-unsupported`, `job-image-any-uid-unsupported`, `job-image-mcp-unsupported`, `job-image-mcp-sign-in-unsupported`, `job-image-forge-mcp-unsupported`, `job-image-await-input-unsupported`, `job-image-questions-unsupported`, `job-image-approval-gates-unsupported`, `job-image-approval-auth-unsupported`, `job-image-progress-unsupported`, `job-image-notes-unsupported`, `job-image-view-propose-unsupported`, `job-image-recover-unsupported`, `job-image-secret-files-unsupported`, `job-image-steer-unsupported`, `job-image-main-check-unsupported`, `job-image-run-thinking-level-unsupported`, `job-image-sandbox-layout-unsupported`, `job-image-observable-runner-unsupported` |
+| `setup` | the setup of a machine, for what one automation asks for; a broken settings file and a container runtime that may not be used, for every job there | `config-refused`, `settings-overlay-invalid`, `backend-unblessed`, `backend-floor-unobserved`, `job-user-unmappable`, `podman-conf-widens-job`, `egress-lists-unenforced`, `egress-helper-outdated`, `private-endpoint-unknown`, `private-endpoint-proxy-outdated`, `openshell-gateway-not-local`, `openshell-global-policy`, `openshell-landlock-missing`, `openshell-gateway-untested`, `openshell-bind-mounts-disabled`, `openshell-ptrace-scope-unprotected`, `openshell-ptrace-scope-too-strict`, `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-bundle-profile-unknown`, `secret-bundle-profile-ambiguous`, `sessions-dir-unset`, `recover-store-unset`, `skills-dir-missing`, `skills-dir-unreadable`, `mcp-config-invalid`, `mcp-server-unknown`, `mcp-sign-in-needed`, `mcp-sign-in-ended`, `mcp-sign-in-changed`, `mcp-sign-in-unconfirmed`, `mcp-unavailable`, `mcp-command-missing`, `job-image-forge-unsupported`, `job-image-replicas-unsupported`, `job-image-commands-unsupported`, `job-image-exclude-tools-unsupported`, `job-image-load-exclusions-unsupported`, `job-image-model-policy-unsupported`, `job-image-model-failover-unsupported`, `job-image-model-roles-unsupported`, `job-image-merge-policy-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported`, `job-image-subscription-allowance-unsupported`, `job-image-cost-cap-unsupported`, `job-image-any-uid-unsupported`, `job-image-mcp-unsupported`, `job-image-mcp-sign-in-unsupported`, `job-image-forge-mcp-unsupported`, `job-image-notes-unsupported`, `job-image-view-propose-unsupported`, `job-image-await-input-unsupported`, `job-image-questions-unsupported`, `job-image-approval-gates-unsupported`, `job-image-approval-auth-unsupported`, `job-image-progress-unsupported`, `job-image-recover-unsupported`, `job-image-secret-files-unsupported`, `job-image-steer-unsupported`, `job-image-main-check-unsupported`, `job-image-run-thinking-level-unsupported`, `job-image-sandbox-layout-unsupported`, `job-image-observable-runner-unsupported` |
 | `unknown` | something the worker has no word for | `worker-error` |
 
 Where the worker knows more, the cause is a more exact one: a `worker-error` of a forge that did not answer is `forge`.
+
+## What happens when several runs stop for one fault
+
+When a network, a provider, a job image or a machine breaks, every job that needs it would stop, one after another. After three in a row
+the worker treats that as **one fault**:
+
+1. **Jobs that would hit it wait.** Only those that use everything the stopped runs had in common, such as one machine or one key: a job
+   without secrets never waits for a secret. They
+   cost nothing while they wait, and take no slot. Another machine can take them where the fault is one machine's own, and a
+   [model pool](model-failover.md) draws a model that the fault does not touch.
+2. **You are asked once.** `PI_ON_FAILURE` runs once, and the console shows one request.
+3. **One job tries**, after half an hour and then every hour. First `pi-dispatch doctor` looks on that machine. If it finds what is broken, no
+   job is started for nothing in the first day. A try is one run, also where the job has attempts left.
+4. **Everything goes on by itself** when a run gets through, the oldest first. The runs that were stopped go again too, and need no new
+   label, unless the same work was started again in the meantime: the same request to the same automation, on the same task. A run that had begun is told that an earlier one was cut off, and to look at its branch and pull request first.
+
+A stopped task's issue gets one comment that says it waits, and the comment changes when the task goes on. A fault that nothing has
+waited for in a day, since its tasks were cancelled or their automation was changed, closes by itself.
+
+**A schedule runs once after the fault**, and not once for each time it missed.
+
+**What does not go again by itself**: a run you already started again, a [recovery](durable-runs.md), a run that an answer started, and one that
+somebody approved. Each ends as failed, and you start it again if you want it. The last two wait in line as any job does, and are not used for a
+try while another job waits.
+
+| Setting in `.env` | What it does | If you leave it out |
+|---|---|---|
+| `PI_FAULT_RUNS` | how many stopped runs in a row are one fault; `0` switches all of this off | `3` |
+| `PI_FAULT_FIRST_TRY_MINUTES` | how long until one job tries | `30` |
+| `PI_FAULT_TRY_EVERY_MINUTES` | how long between tries; from the second day on at least six hours | `60` |
+
+**What a try costs**: one real run each time, under the job's own limits. That is at most 24 in the first day, and 4 a day after it.
 
 ## Stopped while running
 
@@ -489,6 +521,23 @@ was spent.
 
 What to do: switch the automation on to start runs of it. Where a label or another event still queues its jobs, upgrade and
 restart the receiver or poller that does. Where a schedule or another machine does, switch it off in each machine's file.
+
+### automation-gone
+
+The automation that asked for this run was deleted from `triggers.json` while the job waited, so nothing was started.
+Nothing was spent. A job remembers the automation that queued it, also when its row moved. An automation that was only
+edited, or switched off, does not end the jobs it queued before: they go on with the settings they were queued with.
+
+The file does not always say which of the two it was:
+
+- A deleted automation that leaves a look-alike in the file counts as edited, so its job goes on.
+- So does one without a name, if another one for the same kind of event was written in its place in the same edit.
+- One without a name counts as deleted if both what starts it and what it runs were rewritten, and another automation in the file changed too.
+
+A [name](triggers.md#a-name-and-switching-one-off) prevents the last two.
+
+What to do: nothing, if you deleted it on purpose. To have the work done, add the automation again, or start the run from
+another one.
 
 ### duplicate-request
 

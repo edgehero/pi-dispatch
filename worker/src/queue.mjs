@@ -20,6 +20,7 @@ import { afterMs } from "./wait-for.mjs";
 import { VALKEY_COMMAND_TIMEOUT_MS, assertJudgedConnection, givesUp, onValkeyError, parseConnection, replyErrorCode } from "./connection.mjs";
 import { chainedJobId, localJobId, deliveryJobId, gitlabDeliveryJobId, forgeDeliveryJobId, manualCanaryJobId, manualTriggerJobId } from "./job-id.mjs";
 import { semanticItemOf } from "./forges.mjs";
+import { queuedByField } from "./trigger-identity.mjs";
 import { PR_CLOSE_ACTIONS } from "./triggers.mjs";
 import { consoleAnswerBy, consoleDraftOf, consoleQuestionOf } from "./console-answer.mjs";
 import { makeQuestionPauseStore } from "./question-pause-store.mjs";
@@ -1019,7 +1020,7 @@ export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions, o
  * semantic dedup id. Throws on a bad delivery id or console name, and on input a newer release stored with a
  * `dataVersion` above this build's (issue #761; every caller that rebuilds stored input answers with a reply then).
  */
-function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, requires, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, byCouncil, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, proposeViews, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, commentAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, newTask, followUp, dataVersion }, { dataVersions } = {}) {
+function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, queuedBy, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, requires, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, byCouncil, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, proposeViews, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, commentAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, newTask, followUp, dataVersion }, { dataVersions } = {}) {
 	const jobId = forgeDeliveryJobId(kind, trigger?.deliveryId, replica);
 	// Issue #1254: a job drive's real starts queued, and the roadmap it started from. Both or neither, closed shapes,
 	// never beside a fan-out (the triggers file refuses replicas beside `run.roadmapDrive`). It may carry the drive
@@ -1042,6 +1043,9 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 	if (approvalRequestId !== undefined && (typeof approvalRequestId !== "string" || !/^[A-Za-z0-9._:-]{1,200}$/.test(approvalRequestId))) throw new TypeError("approval-request-invalid");
 	// Issue #917: a question's answer (the console's) and its continuation each name a record and its generation, nothing
 	// else; rebuilt from the two fields so no other key rides into durable job data, and refused when either is malformed.
+	// Issue #1542: the entry that queued it, rebuilt from its closed fields (`queuedByField`), by the same rule.
+	const by = queuedBy === undefined ? null : queuedByField(queuedBy);
+	if (queuedBy !== undefined && by === null) throw new TypeError("queued-by-invalid");
 	const questionRef = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && /^[a-f0-9]{64}$/.test(value.id ?? "") && Number.isSafeInteger(value.generation) && value.generation > 0;
 	if (questionAnswer !== undefined && !questionRef(questionAnswer)) throw new TypeError("question-answer-invalid");
 	if (questionContinuation !== undefined && !questionRef(questionContinuation)) throw new TypeError("question-continuation-invalid");
@@ -1082,6 +1086,7 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		// the delivery, and `trigger` is copied verbatim into /job/event.json.
 		...(command !== undefined && { command }),
 		trigger,
+		...(by !== null && { queuedBy: by }),
 		provider,
 		model,
 		maxTurns,

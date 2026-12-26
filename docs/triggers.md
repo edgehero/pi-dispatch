@@ -73,6 +73,10 @@ Settings stops it.
 - **A one-shot that is off is still armed.** Switch it on and the next matching event fires it. One that was spent stays
   spent.
 - **Switching it on** starts nothing by itself, and nothing that happened meanwhile is made up for.
+
+**Deleting** one is different: the jobs it queued that did not start yet are refused when a worker takes them, before they
+spend ([`automation-gone`](reasons.md#automation-gone)). Editing one changes nothing for them: they go on with the settings
+they were queued with. A name helps here too, since an automation with a name is known again however much of it you rewrite.
 - **A watch rule that is off** leaves the issues it opened open: [quiet closure](watch.md#issue-escalation-and-quiet-closure)
   waits, since with nothing reported a quiet spell says nothing. Once the rule is on, each issue's whole spell starts again.
 - **A roadmap's keeper that is off** updates nothing, and neither its `hour` nor an event of that time starts an update once it

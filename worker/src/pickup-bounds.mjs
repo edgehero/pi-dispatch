@@ -154,6 +154,7 @@ export function firstPickupBound(stateOf) {
 export const PICKUP_NOT_BOUNDS = Object.freeze({
 	holds: Object.freeze({
 		"local-event-debounce": "a command a forge event starts collects events first",
+		fault: "one fault that stopped several runs, which the job would hit too (issue #1580)",
 		"dispatcher-paused": "a dispatcher's own step, paused by a person",
 		chained: "a job another run started, waiting for that run's folder: the folder row in its own words",
 		"item-busy": "a follow-up behind another job of its issue",
@@ -208,6 +209,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		// What the folder itself is, which a person sees there and no file of the deployment says.
 		...Object.fromEntries(["is-sandbox", "changed", "no-commit", "unreadable-repo", "escaped", "holds-envelope", "holds-mcp-sign-ins", "project-changed"].map((what) => [`local-folder-${what}`, "the folder's own state, looked at as its run starts"])),
 		// A queued job checked against the file as it stands now: a new job is made from that file, so it always agrees.
+		"automation-gone": "a job whose automation was deleted while it waited",
 		"trigger-skew": "a job queued before its trigger gained a field",
 		"wait-skew": "a job queued before its trigger gained a wait",
 		// What a machine is missing, which doctor names and nobody sets as a limit.

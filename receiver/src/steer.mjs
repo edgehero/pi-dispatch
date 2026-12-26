@@ -18,7 +18,9 @@
  *      inbox would store is validated (`normalizeSteerEntry`), so a refusal costs nothing and names no text;
  *   2. the target pointer is the worker relay's own derivation (`steerTargetOf`, imported, never re-spelled): a key
  *      computed two ways is a key that one day differs, and then every comment silently starts a second job;
- *   3. the target's live runs (`liveRunsForTarget`, at most STEER_FANOUT_LIMIT);
+ *   3. a run of the target that waits paused for an answer (`targetAsks`, issue #1622): the comment is that answer and no message,
+ *      whichever other run of the target takes messages, so nothing is steered and it is enqueued as the reply it is without steering;
+ *      then the target's live runs (`liveRunsForTarget`, at most STEER_FANOUT_LIMIT);
  *   4. for each run, the fallback job FIRST, then the push.
  *
  * WHY THE FALLBACK IS STORED BEFORE THE PUSH, not after an `ok`. The run's final close (settle) can land between the
@@ -54,7 +56,7 @@
 import { forgeDeliveryJobId } from "@edgehero/pi-dispatch/job-id";
 import { withJobDataVersion } from "@edgehero/pi-dispatch/job-data-version";
 import { steerTargetOf } from "@edgehero/pi-dispatch/inbox-relay";
-import { STEER_MODES, boundSteerText, forgeMessageId, liveRunsForTarget, normalizeSteerEntry, pushSteer, scrubSteerText, storeFallback } from "@edgehero/pi-dispatch/steer-inbox";
+import { STEER_MODES, boundSteerText, forgeMessageId, liveRunsForTarget, normalizeSteerEntry, pushSteer, scrubSteerText, storeFallback, targetAsks } from "@edgehero/pi-dispatch/steer-inbox";
 import { FORGE_JOB_RETENTION_S } from "@edgehero/pi-dispatch/retention";
 
 /**
@@ -159,7 +161,12 @@ export async function trySteer({ redis, job, kind, now = Date.now, log = () => {
 		return null;
 	}
 
-	const runs = await liveRunsForTarget({ redis, targetKey, now, limit: STEER_FANOUT_LIMIT });
+	const asks = await targetAsks({ redis, targetKey, now });
+	if (typeof asks !== "boolean") {
+		log({ event: "steer_lookup_failed", delivery, kind, reason: asks?.error ?? "error" });
+		return null;
+	}
+	const runs = asks ? [] : await liveRunsForTarget({ redis, targetKey, now, limit: STEER_FANOUT_LIMIT });
 	if (!Array.isArray(runs)) {
 		log({ event: "steer_lookup_failed", delivery, kind, reason: runs?.error ?? "error" });
 		return null;
@@ -179,7 +186,7 @@ export async function trySteer({ redis, job, kind, now = Date.now, log = () => {
 		}
 		return fellThrough(reason, extra);
 	};
-	if (runs.length === 0) return redeliveredOr("no-live-run");
+	if (runs.length === 0) return redeliveredOr(asks ? "run-asks" : "no-live-run");
 
 	const fallback = fallbackJobOf(job, kind);
 	const runIds = [];

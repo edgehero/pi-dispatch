@@ -20,7 +20,7 @@ const TEXT = "please use the staging bucket";
  * A fake deployment behind runSteer's seams. The probe answers the inbox's calls by shape: `exists` is the open key,
  * `eval` with four keys is the push and with one key the withdraw, `hget` the poll (a sequence of states).
  */
-function world({ state = "active", jobKnown = true, open = 1, push = "ok", polls = ["written"], prior = "queued", data = {}, id = "j1" } = {}) {
+function world({ state = "active", jobKnown = true, open = 1, push = "ok", polls = ["written"], prior = "queued", data = {}, id = "j1", kv = {} } = {}) {
 	const ops = [];
 	const out = [];
 	const err = [];
@@ -50,6 +50,7 @@ function world({ state = "active", jobKnown = true, open = 1, push = "ok", polls
 			ops.push(["withdraw", rest[0], rest[1]]);
 			return prior;
 		},
+		get: async (key) => kv[key] ?? null,
 		async hget(key) {
 			ops.push(["hget", key]);
 			return pollQueue.length > 1 ? pollQueue.shift() : pollQueue[0];
@@ -142,6 +143,21 @@ test("an active job whose run is not open is refused with the three causes", { s
 	assert.equal(await runSteer({ positionals: ["j1", TEXT] }, "redis://x", w.seams), 1);
 	assert.equal(w.err.join(""), "error: the run is not accepting messages: it is not steer-armed, not running, or its venue cannot deliver\n");
 	assert.equal(w.pushed.length, 0);
+});
+
+test("issue #1622: a run that waits paused for an answer is refused with the question named, and one that goes on again is not", { skip: needsDeps }, async () => {
+	const { pauseKey, pauseOfRunKey } = await import("../src/question-pause-store.mjs");
+	const q = "f".repeat(64);
+	const at = (state) => ({ open: 0, kv: { [pauseOfRunKey("j1")]: q, [pauseKey(q)]: JSON.stringify({ v: 1, at: T0, runId: "j1", generation: 1, state, jobId: "j1", askedAt: T0, sinceAt: T0, untilAt: T0 + 1 }) } });
+	for (const state of ["paused", "asleep"]) {
+		const w = world(at(state));
+		assert.equal(await runSteer({ positionals: ["j1", TEXT] }, "redis://x", w.seams), 1);
+		assert.equal(w.err.join(""), "error: the run waits for an answer to its question, and reads no message until it has one: answer the question instead. Nothing was sent\n", state);
+		assert.equal(w.pushed.length, 0);
+	}
+	const waking = world(at("waking"));
+	assert.equal(await runSteer({ positionals: ["j1", TEXT] }, "redis://x", waking.seams), 1);
+	assert.match(waking.err.join(""), /the run is not accepting messages/);
 });
 
 test("full, closed and gone are exit 1 with what happened, and never the text", { skip: needsDeps }, async () => {

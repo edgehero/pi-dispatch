@@ -70,6 +70,8 @@ import { isTodo, todoTrailComment } from "./question-todo.mjs";
 import { readApprovalHandoff } from "./request-fields.mjs";
 import { requestCounts } from "./request-contract.mjs";
 import { requestHandoffDir, settleRequestImages } from "./request-images.mjs";
+import { PAUSE_SAY_MS, steerTargetOf } from "./inbox-relay.mjs";
+import { askLive, unregisterLive } from "./steer-inbox.mjs";
 import { runWithPauses } from "./question-pause.mjs";
 import { keepJobDirYoung, withWhatIsLeft } from "./question-pause-files.mjs";
 import { makePauseAsk } from "./question-pause-run.mjs";
@@ -924,6 +926,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		checkSwitchedOff = async () => ({ ok: true }),
 		// Issue #230. Admit-everything by default, like checkOnceSpent above and for its reason: an
 		// unwired seam must not refuse, and the wiring is what turns the check on.
+		checkAutomationGone = async () => ({ ok: true }),
 		checkWaitSkew = async () => ({ ok: true }),
 		// An unwired worker must never authorize an opted-in job from queue data alone.
 		checkMergePolicy = async () => ({ refused: "merge-policy-unavailable" }),
@@ -1389,6 +1392,16 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				log("refused_once_already_spent", { triggerIndex: job.trigger?.matched?.index ?? null });
 				return { outcome: "policy", reason: "once-already-spent", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
 			}
+		}
+
+		// Issue #1542: a job may wait for hours, and its automation be deleted meanwhile. Free, and before anything of the job's is
+		// judged against another entry. After the question and the approval above, which close what waits for an answer first.
+		const gone = await checkAutomationGone(job);
+		if (gone?.newer === true) throw new NewerReleaseHold("the triggers file");
+		if (gone?.gone === true) {
+			await comment(job, REFUSAL_COMMENTS["automation-gone"]);
+			log("refused_automation_gone", { triggerIndex: job.trigger?.matched?.index ?? null });
+			return { outcome: "policy", reason: "automation-gone", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
 		}
 
 		// Issue #1359: a receiver that does not read the switch goes on by the rules it had, and a schedule fires on while another
@@ -2041,7 +2054,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// verdict for a provider that may be keyless. Retried, never refused: a refusal is permanent and public, and the
 				// next attempt may read the file. The code is a fixed errno token, never file text.
 				log("provider_credential_unavailable", { provider: credentialJob.provider ?? null, reason: credential.unavailable });
-				throw new InfraRetry("the provider credential could not be decided", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
+				throw new InfraRetry("the provider credential could not be decided", { fault: "provider", reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 			}
 			if (!credential.ok) {
 				// The PROVIDER is named and the message is not. The provider is operator-authored config, already
@@ -2085,7 +2098,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					// reason stays `container-never-started`.
 					const token = (value) => typeof value === "string" && RECORD_REASON_RE.test(value);
 					const why = token(preparedAuth.why) ? ` (usage: ${preparedAuth.why})` : token(preparedAuth.reason) ? ` (${preparedAuth.reason})` : "";
-					throw new InfraRetry(`subscription authentication unavailable${why}`, { reason: "container-never-started", budgetReserved: false });
+					throw new InfraRetry(`subscription authentication unavailable${why}`, { fault: "provider", reason: "container-never-started", budgetReserved: false });
 				}
 				return { outcome: "policy", reason: preparedAuth.reason ?? "subscription-quota", exitCode: null, budgetReserved: false };
 			}
@@ -2733,7 +2746,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			const recheck = await checkProviderCredential(declaredJob, { modelEndpoints, secrets });
 			if (recheck.unavailable) {
 				log("provider_credential_unavailable", { provider: declaredJob.provider ?? null, reason: typeof recheck.unavailable === "string" ? recheck.unavailable : recheck.reason ?? null });
-				throw new InfraRetry("the provider credential could not be decided", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
+				throw new InfraRetry("the provider credential could not be decided", { fault: "provider", reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 			}
 			if (recheck.managed || subscriptionAuth.some((snapshot) => snapshot.provider === declaredJob.provider)) {
 				await comment(job, reservedBindingComment(declared));
@@ -2750,7 +2763,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// resolver and before any mint, clone or reservation, so missing panel credentials cannot burn a job.
 		for (const { provider, model } of credentialRoutes(job).auxiliary) {
 			const credential = await checkProviderCredential({ ...job, provider, model }, { modelEndpoints, secrets });
-			if (credential.unavailable) throw new InfraRetry("auxiliary provider credentials could not be read", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
+			if (credential.unavailable) throw new InfraRetry("auxiliary provider credentials could not be read", { fault: "provider", reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
 			// Issue #999: an auxiliary provider is held to the main provider's rule, so its declared API key is refused when
 			// the provider is bound to a subscription here (the service answers managed, or the access snapshot taken since
 			// the pickup covers it), as the main re-check above refuses it: the snapshot would replace the key, silently.
@@ -2961,7 +2974,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				head = (await resolvePullRequestHead(job, token)) ?? {};
 			} catch (error) {
 				const status = headReadStatus(error);
-				if (headReadRateLimited(error) || (status !== 401 && status !== 403 && status !== 404)) throw new InfraRetry("the pull request's head could not be read to find the run a reply answers", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
+				if (headReadRateLimited(error) || (status !== 401 && status !== 403 && status !== 404)) throw new ForgeRetry("the pull request's head could not be read to find the run a reply answers", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 			}
 			if (!isParked(job, head)) return await switchedOffRefusal();
 		}
@@ -2977,7 +2990,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					// determinate "you cannot see this pull request", so it RETRIES like any other transient answer.
 					const rateLimited = headReadRateLimited(error);
 					log("secret_bundle_head_unreadable", { kind: job.kind ?? null, status, rateLimited });
-					if (rateLimited || (status !== 401 && status !== 403 && status !== 404)) throw new InfraRetry("the pull request's head could not be read to decide whether it is a fork", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
+					if (rateLimited || (status !== 401 && status !== 403 && status !== 404)) throw new ForgeRetry("the pull request's head could not be read to decide whether it is a fork", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 					unverified = true;
 				}
 			}
@@ -3765,7 +3778,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			checkpointArgs = { runId, attempt: durable.seq, baseSha, branch: null, secretValues, meta: { piVersion, imageDigest: img.imageDigest ?? null, venue: resolveBackendName(job, blessedBackends[0]), provider: job.provider ?? null, model: job.model ?? null, ...(job.modelSelection ? { modelSelection: { ref: `${job.provider}/${job.model}`, billing: job.modelSelectionBilling ?? null, binding: job.modelSelectionBinding ?? null } } : {}) } };
 		}
 		if (job.watch?.stage === "decision") await deps.watchRuntime?.started(job);
-		if (subscriptionAuth.length > 0 && !(await validateSubscriptionAuth(subscriptionAuth))) throw new InfraRetry("subscription binding changed before container start", { reason: "container-never-started", budgetReserved: true });
+		if (subscriptionAuth.length > 0 && !(await validateSubscriptionAuth(subscriptionAuth))) throw new InfraRetry("subscription binding changed before container start", { fault: "provider", reason: "container-never-started", budgetReserved: true });
 		// Issue #800: the commit the repository's part of this run came from, beside the image's facts. Noted here, the last
 		// thing before the container, and not at the prepare above: a refusal between the two loaded nothing, so it has nothing
 		// to point at, and its record stays byte-identical to what it was. Every way out from here keeps it, a retried attempt's too.
@@ -3805,6 +3818,17 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		let tipThen = null;
 		// The job whose reply it last went on with.
 		let answeredBy = null;
+		// Issue #1622: while it waits, frozen or asleep, a comment on its item is the answer and no message to a run (`askLive`), whether this
+		// run takes messages or another one on the item does. One that takes them has a relay, which says so at its freeze and registers it again
+		// when it goes on; for one that does not, `asks` says both. A Valkey that is away holds neither the freeze nor the run.
+		const asking = pausePlan === null || sourceRunId === null ? null : { redis, runId: sourceRunId, targetKey: steerTargetOf(job).targetKey };
+		const stillAsks = () => void (asking !== null && askLive(asking));
+		const asks = async (on) => {
+			if (asking === null || job.steer === true) return;
+			let bound;
+			await Promise.race([on ? askLive(asking) : unregisterLive(asking), new Promise((resolve) => { bound = setTimeout(resolve, PAUSE_SAY_MS); })]);
+			clearTimeout(bound);
+		};
 		const startPausing = async ({ pausing, waking, used }) => {
 			// Issue #1264: a container that goes on after a sleep starts as a first one does, with each server's token as the host holds it now.
 			if (waking !== null && mcpHeld.length > 0) {
@@ -3812,17 +3836,18 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				if (read.ok !== true) throw new InfraRetry("an MCP sign-in changed while the run that goes on slept", { reason: "container-never-started", budgetReserved: true });
 				mcpHeld = read.grants;
 			}
+			if (waking !== null) await asks(false);
 			const args = containerArgs();
 			if (waking !== null && args.credentialRefresh) {
 				let renewed;
 				try {
 					renewed = await renewedForStart(args.credentialRefresh);
 				} catch (cause) {
-					throw new InfraRetry("the credentials of a run that goes on could not be renewed", { cause, reason: "container-never-started", budgetReserved: true });
+					throw new InfraRetry("the credentials of a run that goes on could not be renewed", { fault: "provider", cause, reason: "container-never-started", budgetReserved: true });
 				}
 				Object.assign(args, { credentialRefresh: renewed.refresh }, renewed.token !== undefined ? { token: renewed.token } : {}, args.subscriptionAuth ? { subscriptionAuth: renewed.refresh.subscriptions } : {});
 			}
-			return runContainer({ ...args, ...(used === null ? {} : { job: withWhatIsLeft(args.job, { ...used, paidMicros: paid.micros }) }), pausing: { ...pausing, expiring: expiringCredential, skipped: (why) => (pauseWhy = why) }, waking });
+			return runContainer({ ...args, ...(used === null ? {} : { job: withWhatIsLeft(args.job, { ...used, paidMicros: paid.micros }) }), pausing: { ...pausing, asks, expiring: expiringCredential, skipped: (why) => (pauseWhy = why) }, waking });
 		};
 		const pauseAsk = pausePlan === null || pauseWhy !== null ? null : makePauseAsk({
 			job, runId: sourceRunId, runtime: deps.questionRuntime, council: deps.councilRuntime ?? null,
@@ -3946,7 +3971,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (!(await settledWithin(deps.working.add, deps.workingLabelBoundMs))) log("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "on" });
 		}
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? runContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => keepJobDirYoung(prepared.jobDir) })), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? runContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => (keepJobDirYoung(prepared.jobDir), stillAsks()) }).finally(() => asks(false))), credentialFacts);
 		// Issue #1470: stopped while the runtime had not been asked for a container yet (a cancel, the job's time), so the answer this
 		// run took is given back with the refusal. One stopped later may have run, and keeps it.
 		if (questionStartedAt !== null && aborted === true && clientKilled !== true && started === false) {
@@ -4811,7 +4836,7 @@ function isNeverStartedRetry(e) {
 }
 
 export class InfraRetry extends Error {
-	constructor(message, { cause, reason, exitCode, turns, tokens, session, usage, provider, model, budgetReserved, dollars, resources, loaded, cutShort } = {}) {
+	constructor(message, { cause, fault, reason, exitCode, turns, tokens, session, usage, provider, model, budgetReserved, dollars, resources, loaded, cutShort } = {}) {
 		super(message, cause ? { cause } : undefined);
 		this.name = "InfraRetry";
 		this.piDispatchRetry = true;
@@ -4843,6 +4868,15 @@ export class InfraRetry extends Error {
 		if (loaded !== undefined && loaded !== null) this.loaded = loaded;
 		// Issue #1422: the worker itself stopped the container while it still ran. Absent otherwise.
 		if (cutShort === true) this.cutShort = true;
+		// Issue #1580: what kind of thing was broken (`FAULT_CAUSES`), where the reason alone does not say it.
+		if (fault !== undefined) this.faultCause = fault;
+	}
+}
+
+/** The forge did not answer, or not as it does (issue #1580): retried as any infrastructure failure is, and told apart from a runtime that failed. */
+export class ForgeRetry extends InfraRetry {
+	constructor(message, options = {}) {
+		super(message, { ...options, fault: "forge" });
 	}
 }
 

@@ -28,7 +28,7 @@ import { Octokit as RealOctokit } from "@octokit/rest";
 import { configError } from "./config.mjs";
 import { checkAppPermissions, resolveSelfId } from "./identity.mjs";
 import { octokitLogOptions } from "./octokit-log.mjs";
-import { InfraRetry } from "./processor.mjs";
+import { ForgeRetry, InfraRetry } from "./processor.mjs";
 import { isDeterminateFetchFailure, isDeterminateFsCode, isTransientStatus, octokitHeaderReader } from "./transient.mjs";
 
 /**
@@ -170,7 +170,7 @@ export async function makeGitHubAuth(cfg, deps = {}) {
 		const expiryOf = (token) => expiries.get(token) ?? null;
 		const mintFresh = async (job) => {
 			const minted = await mintMinted(job);
-			if (!Number.isSafeInteger(minted.expiresAt)) throw new InfraRetry("the renewed installation token carried no expiry");
+			if (!Number.isSafeInteger(minted.expiresAt)) throw new ForgeRetry("the renewed installation token carried no expiry");
 			return minted;
 		};
 		/**
@@ -317,7 +317,7 @@ function classifyAppMintError(error) {
 		return configError(`app token mint failed before any request was made (${code}${detail})`);
 	}
 	if (isTransientStatus(status, octokitHeaderReader(error), detail)) {
-		return new InfraRetry(`app token mint: transient upstream refusal (${status})`);
+		return new ForgeRetry(`app token mint: transient upstream refusal (${status})`);
 	}
 	return configError(`app token mint failed (${status}): ${detail}`);
 }

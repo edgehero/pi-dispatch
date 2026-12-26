@@ -595,6 +595,19 @@ over its project's. Nothing changes until you write one.
 - **Doctor's lines**: a project whose triggers run several flows can get a line for one of them, where that flow's own runs suggest
   another size. On a fleet, a worker with projects and no triggers file is told that it applies no trigger's size.
 
+### Several runs stopped by one fault wait, and go on by themselves
+
+This is on after the upgrade ([how](reasons.md#what-happens-when-several-runs-stop-for-one-fault), #1580). `PI_FAULT_RUNS=0` in `.env` switches it off.
+
+- **A stopped run can start again without you**, once what stopped it is over. That is a new paid run, under the job's own limits. A
+  refusal about the setup, such as a missing job image, can go again too.
+- **`PI_ON_FAILURE` is called less often.** It runs for the first runs that stop, and then once for the fault, not for each job behind it.
+- **A program that reads our receipts on GitHub** meets a new word, `end=held`: the job waits and runs again. Keep waiting, and leave the label.
+- **Workers on the shared queue: upgrade them together.** An earlier one holds nothing. It takes a job that waits for a fault once its wait
+  is over, and may start it for nothing.
+
+What it stores is [below](#next-release).
+
 ### A machine keeps its own disk free
 
 This is on after the upgrade ([how](sizing.md#a-machine-keeps-its-own-disk-free), #1422).
@@ -930,6 +943,12 @@ You change nothing for these, and they work once every worker runs this release.
   It takes the console and the workers of this release: with one of the two older, such a fork is refused as before and costs nothing.
 - **Run again and a fork run**, also when an earlier job of the same item finished [waiting](wait-for.md) less than 15 minutes ago (#1602).
 - **A very long error message no longer holds up the worker** while passwords are taken out of it (#1600).
+- **A job that waits is refused once its automation is deleted** (#1542), before it spends, with the reason
+  [`automation-gone`](reasons.md#automation-gone). Until now it ran as if the automation were still there. An edited or switched
+  off automation's jobs go on as before. A job knows this once the receiver or console that queued it runs this release; a schedule's
+  job always does. A machine whose `triggers.json` is an older copy refuses nothing for an automation it was never given.
+- **An answer to a question of a run that waits reaches the question** when its automation, or that of another
+  running job on the same issue, takes messages (`"steer": true`, #1622). It went to that run as a message, and the question stayed open. It takes the workers and the receivers of this release.
 
 ### Merging by class, main after a merge, a change in several repositories, and follow-ups beside a secret (#1315, #1581, #1319, #1569)
 
@@ -2111,6 +2130,17 @@ A trigger with `run.recover` goes on from its checkpoint instead ([a limit while
 | `/api/state` | New `refusedHosts`: whether the counts were read, whether the proxies record refusals now, and three numbers. No host. |
 | Job data | UNCHANGED, checked: version 28 carries nothing of the lists, which are read at pickup. |
 | Rolling back | Take `egress` out of both files first, and put their versions back. An older worker beside the new proxy runs: the proxy goes on enforcing everyone's two lists. |
+
+#### One fault behind several stopped runs (#1580)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW: `faults`, one hash for the fleet ([backup](backup.md)). It expires by itself, 30 days after its last change. An earlier release does not read it. |
+| `defer:job:<job>` | A new reason, `fault`, with the fields `fault` and `faultCause`. An older console says that the job waits, and not for what. |
+| Job data | A job that goes back in line gains `faultAgain`. No version moves: an earlier worker runs the job and does not tell pi that an earlier run was cut off. |
+| Run records, triggers file | UNCHANGED, checked. |
+| Mixed versions | A worker of an earlier release counts no stopped run and holds nothing. |
+| Rolling back | Nothing to undo. A job that waits for a fault is taken when its wait is over. |
 
 #### A machine keeps its own disk free (#1422)
 

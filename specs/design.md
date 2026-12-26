@@ -3826,6 +3826,63 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   has a `df` starts no hold.
 - **For issue #1567**: closing sleeping sandboxes belongs where a hold begins (`disk-guard.mjs` `look`).
 
+## DES-ONE-FAULT-ONE-REQUEST
+
+- **Decision (#1580, 2026-12-25)**: several stopped runs are one fault where they stopped for one cause and have what it can be about in
+  common (`fault-judge.mjs`, over the one value of `INT-FAULTS-KEY`). `PI_FAULT_RUNS` in a row (3; 0 switches all of it off), of two tasks or
+  more. A refusal about the deployment's own setup counts as a stopped run does.
+- **What they share is what is held.** A run's facts are its machine, its venue and image on that machine, its automation, its forge, its secret
+  profile and its project's, its provider and who pays (`factsOf`, the one place that says who pays), and its automation, provider and forge
+  as they are from its machine. Which of them a fault can be about is `INT-FAULT-REASONS`'s to say, and never the machine alone for a setup
+  refusal or a secret. The fault keeps what all its runs share, less what a
+  run that ended well has used since the first of them. A job is held where it uses ALL of that, so a job that needs less goes on, and how
+  it ends narrows the fault further. A fact that is not known is no match: the job goes on.
+- **One way to wait.** A held job is a delayed job of the queue, with the reason `fault` (`INT-DEFER-REASON-KEY`). It is asked right after the
+  pause window, with what is known then, and again once its model is chosen, each time before anything is reserved. In a pool or a fallback
+  list, a model behind a fault is not drawn while another is free. A cancel, a pause window and every other gate judge a held job as they do any.
+- **A run it stopped goes back in line by itself.** It ends as any job does in the queue, and the queue's own `retry` puts the same job back at
+  once: a new attempt for every counter, which its pickup then holds as the others. Its end sets off nothing that cannot be taken back:
+  no final outcome, no failure comment, no lifecycle `ended`, no page. The runs that ended before anybody could know (the first two) did all of
+  that, and go back in line too. *Not*: a run whose work has a later run or another job in line, which then ends as any run does, with the comment, the receipt and the
+  final outcome that its own end left out. The same work is one task, one automation, one skill or command and one request: the folder
+  job's task, the words of the comment or the review, the round of follow-up and the choices for one task are the same too (`workOf`). In doubt both
+  run. Where the queue gives no answer the next pass asks again, for five minutes; one too long to read is a doubt at once. *Nor*: a job that is gone or was retried by a person,
+  a recovery, the run an answer started and an approved one, since each used up a word that cannot be used twice. Those count and end as ever.
+- **It is told that it was cut off.** The new run's prompt starts with it where the stopped one had begun: look at what that left first, its
+  branch and its pull request, and go on from there. A follow-up's round is given back, and how long the
+  stopped attempt had waited for a plan's usage, Podman or the network keeper is forgotten.
+- **Every end is told** (`resultToFaults` and `errorToFaults` in `index.mjs`), before anything that an end does, the refusals before a container
+  and the holds that ran out included. A job refused for its sign-in is asked again first: a fault holds it, or it would come back to
+  the same refusal. A job that took a try and left without an end that was told gives the try away.
+- **One try at a time**, `PI_FAULT_FIRST_TRY_MINUTES` (30) after the fault was seen and then every `PI_FAULT_TRY_EVERY_MINUTES` (60), every six hours
+  from the second day on. First the doctor looks, on the fault's own machine and in its own process. Where it fails a check that fits the cause, no
+  job is paid for in the first day; after it a finding holds nothing back, since it can be an old one. Else one job takes the try,
+  atomically and under a lease that it renews (16 minutes), under all of its own limits: the oldest that has not tried yet, so that a task
+  with a trouble of its own does not keep the others, and a run that cannot go again, such as an answer's, only where nothing else waits: stopped
+  once more it would send its person back to the question. A try is one run: its first attempt that ends is the answer, whatever attempts its job has
+  left. A pool looks at the models it may draw without taking a try (`look`).
+- **It is over** when a run that began after the fault was seen, and used all that it is about, gets past it; when a person lets its jobs go; when its machine has
+  not looked for a day; when nothing has waited for it for a day, since no job may ever match it again; or with the setting off, on its own
+  machine, or anywhere where no other machine takes jobs. All its jobs go on, the oldest first. The same fault within a day is the same one, opened again.
+- **Beside the machine's own rule** (`DES-HOST-FAULT-IS-NOT-THE-TASKS`): a job that waits for its machine counts, and stays under that rule. When
+  the machine is proven well, the fault's try is due at once.
+- **A schedule keeps one run in line**, the stopped one or else its oldest. The queue makes a schedule's next run as one is picked up, and a hold is a pickup, so a night
+  would leave one paid run for every hour of it (`DES-CRON-VIA-BULLMQ-SCHEDULER`: no backfill). The others never started and are taken out of the queue,
+  with a line in the log. A run that a person started from the schedule stays, and so does the schedule's run as it was edited since. Rejected: the
+  newest, since the oldest may be the run that was stopped, which has a record and a branch to go on from.
+- **Another machine** is offered a held job of a machine's own fault every ten seconds (`FAULT_OFFER_MS`), so it does not stand idle beside a line
+  of them. Where the live machines cannot be read nothing is offered, and no machine that has the setting off closes a fault that others may hold.
+- **Every worker does this**, each for the queues it serves, once at the queue's own word of an end and once a minute. Every step is claimed in
+  Valkey and may be cut short anywhere: a job put back before that was written is found in line by the next pass.
+- **Without Valkey** nothing is held and no try is taken: every run ends as it does with the setting off.
+- **Held and counted**: a task or a schedule on a repository or a folder. A council, a merge review, a grouping, a roadmap's job, a local event, a
+  replica and a model check have rules of their own.
+- **Cost**: each try is one real run under its own limits, at most 24 on the first day and then 4 a day. What a stopped run spent stays counted.
+- **Its item says what is so**: that it waits, and when its jobs go on, that the fault is over where a run showed it, and otherwise that the task
+  goes on. One that comes back says that it waits again, in the same comment. An edit that fails for a moment is made by a later pass.
+- **Accepted**: a worker of an earlier release holds nothing, so it takes a held job from the shared queue when its wait is over.
+- **Traces to**: `REQ-ONE-FAULT-ONE-REQUEST`, `INT-FAULT-REASONS`, `INT-FAULTS-KEY`, `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`.
+
 ## DES-HOST-FAULT-IS-NOT-THE-TASKS
 
 - **Decision (#1422, 2026-12-23)**: a job's last failure is asked of its machine before anything says that it ended
@@ -11423,6 +11480,18 @@ What became of a run's work is read from the forge in a few looks that a worker 
   and the verdict is not); and a worker outage longer than a hold's own TTL loses that job's `since` and
   check count, so its budget silently restarts from the next granted check.
 
+- **A job whose automation was deleted (issue #1542, 2026-12-25)**: the pickup asks, after the one-shot check and before any check that
+  judges the job against an entry, whether the entry that queued it is still in the file (`checkAutomationGone`, `INT-JOB-QUEUED-BY`), and
+  refuses it free as `automation-gone` where it is not. After the question and the approval checks, which close what waits for an answer
+  under their own reasons; a random pool, judged before `runJob`, gives this reason too. Edited or switched off is not deleted: the job goes
+  on as it was queued (the owner, 25 Dec), since refusing after every edit would end work in line each time somebody corrects a setting.
+  GONE ONLY IN A FILE WRITTEN AFTER THE JOB WAS ASKED FOR (its mtime against the job's time, a kept comment's own time or the first attempt's
+  where they are older): a machine that shares the queue may hold an older copy of the file, to which a new automation was never there, and
+  refusing would end good work. What is left is a job a receiver queued by rules it had not read again yet, after the row was gone: it
+  runs, as it did. The gate stands in `PICKUP_FILE_GATES` as `gone`, so a preview says it. REJECTED: the row number and the job's own data alone, which find the entry
+  that moved onto the row; refusing on any digest that is not found, which is every edit; a shared memory of every entry that ever stood in
+  the file, to tell a rewritten entry from a new one, for the one case a name solves.
+
 - **One trigger identity for every pre-spend check (issue #933, 2026-11-18)**: the skew check confirms that the entry at
   `trigger.matched.index` is the trigger that queued the job before it refuses anything, and it used to do so with a
   reading of its own, strict on `on.type` and on flow. Two shapes the receiver produces every day failed it: a GitLab
@@ -13071,6 +13140,17 @@ A run that asked a person waits in its own frozen container, and goes on there w
     same target is live it shortens the key a held member sits in; if that run then stops refreshing without a hold
     (its worker died), the key expires 60 s later and takes the held member with it before its 15 minutes. A comment
     then falls through to an enqueue, which the held run's window can swallow inside its ten minutes.
+  - **A run that waits paused for an answer takes no message (AMENDED 2026-12-25, #1622, `DES-QUESTION-PAUSE`).** Its container is frozen,
+    so nobody reads its inbox, and a comment on its item is the answer to its question. Between the freeze and the publishing of the question
+    the relay stops refreshing and `askLive` removes the open key and the target member and names the run in `run:steer:asks:<hex32>`, the
+    target's key of the same digest. The receiver reads that key first: while any run of the target asks, a phrase comment is steered into
+    none, another live run included, and is enqueued as the reply it would be without steering. The word stands 5 minutes and is said again
+    every 15 seconds while the wait lasts, asleep too, when there is no relay. The next registration, the final close and `unregisterLive`
+    end it. What was sent before the freeze stays queued for the thaw. The freeze comes first, so a reply sent the moment the question is
+    out finds it. Rejected: asking the question's record in the receiver, which has it by question and not by target, and is written only
+    after the comment is posted. **Residual**: a freeze waits at most 2 seconds for Valkey to take the word, and the wait's own refresh says
+    it again; a worker before this release never says it. **A run that takes no messages of its own says it too** (`asks`, `processor.mjs`): another
+    run on its item may take them, and would get the answer. It takes the word back when it goes on or ends.
   - Several runs on one target (replicas, or parallel armed jobs) are several members; a message is meant to fan out
     to each live one (comment routing). A #645 recovery keeps its run id, so it re-registers the same member; a
     BullMQ retry keeps its job id.
@@ -29326,3 +29406,6 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-26 (#1319, a change across repositories) | **`DES-WORK-SETS` NEW**: why each part merges by its own look, why the refusal is the newest run's, and the read token for several repositories. |
 | 2026-12-25 (#1363, what of a project carries a machine's name) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` UNCHANGED, checked**: its table gains `knowledge:looks` as moved, the claims of a project's knowledge and views as expiring, and a view narrowed to a machine as kept. Test: `worker/test/machine-moves.integration.test.mjs`. |
 | 2026-12-25 (#1317, which run an adopted answer came from) | **`DES-PROJECT-KNOWLEDGE` AMENDED**: the run that asked stands on the kept answer, not on the form. |
+| 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`DES-STEER-TARGET-POINTER-IS-LIVENESS-NOT-INDEX` AMENDED**: what a run says of itself from its freeze to its thaw, and why the receiver asks that first. **`DES-QUESTION-PAUSE` UNCHANGED, checked**: who takes an answer, and when, is as it was. |
+| 2026-12-25 (#1542, a job of a deleted automation) | **`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` AMENDED**: a job whose automation was deleted while it waited is refused before it spends. **`DES-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked**: the trigger edit preview asks the same list, one gate longer. |
+| 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `DES-ONE-FAULT-ONE-REQUEST`**: when stopped runs are one fault, who waits, the one try, and how all of it goes on. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` UNCHANGED, checked**: a job its machine lost keeps its own claim, slot and proof. **`DES-PICKUP-ORDER-AS-DATA` UNCHANGED, checked**: a fault is a wait and no bound a person sets, so it is among the waits that are none. |

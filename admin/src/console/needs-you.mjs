@@ -66,6 +66,8 @@ export const NEED_KINDS = Object.freeze({
   "subscription-used": Object.freeze({ of: "do", mark: "fix", word: "Used up", request: false, since: "Waiting since" }),
   "wait-unclear": Object.freeze({ of: "do", mark: "fix", word: "A wait check unread", request: false, since: "Waiting since" }),
   resident: Object.freeze({ of: "do", mark: "fix", word: "Always on", request: false, since: "Stopped" }),
+  // Issue #1580: several runs stopped for one cause, and what waits for it waits behind this one request.
+  fault: Object.freeze({ of: "do", mark: "fix", word: "One fault", request: false, since: "Since" }),
   // Issue #1359 (#1462): a dispatcher's workflow that stopped for a person, who resumes or cancels it.
   "workflow-stopped": Object.freeze({ of: "decide", mark: "decide", word: "Workflow stopped", request: false, since: "Stopped" }),
   // Issue #1357: a project's roadmap whose flow may not make a change alone (#1254).
@@ -120,6 +122,7 @@ export const NEED_WHY = Object.freeze({
   "subscription-used": "the jobs wait until the subscription resets or a person changes what they run on",
   "wait-unclear": "a wait check nobody can read keeps its jobs waiting until a person looks",
   resident: "an always-on automation that needs a person stays as it is until one acts",
+  fault: "several runs stopped for the same cause, so pi-dispatch starts no more jobs that would hit it",
   "workflow-stopped": "a workflow that stopped for a person starts no step until one resumes or cancels it",
   roadmap: "only a person makes this change to a roadmap",
   "merge-left": "its merge gate left it, and nothing merges it until a person acts",

@@ -133,6 +133,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkOutcomes: 1361,
   // Issue #1416, in the round of #1361: Fleet > Network, with its parts on a run's page, a request, a project's settings and an automation's Edit tab.
   WorkNetwork: 1361,
+  WorkFault: 1580,
   // Issue #1360: Runs, its Kept pages list (#1271) and a kept page, which took the Runs and Artifact cards (#737, #1192).
   WorkRuns: 1360, WorkSandboxes: 1360, WorkKeptPages: 1360, WorkKeptPage: 1360,
   Status: 1,

@@ -7,20 +7,41 @@
 
 /**
  * The causes, each with what it can be about. Every one of these alone could be what is broken: a cause never blames what cannot be behind
- * it, or jobs would wait that nothing keeps. `image` and `secrets` are of one machine: the same tag, or the same profile, may be sound on another.
+ * it, or jobs would wait that nothing keeps. `venue`, `image`, `secrets` and `bundle` are of one machine: the same tag, or the same profile, may
+ * be sound on another. So are the three with `Here`, which say of an automation, a provider or a forge that it is that one FROM ONE MACHINE:
+ * where another machine reaches GitHub and this one reaches GitLab, what is left is GitHub from here, and not everything on this machine.
  */
 export const FAULT_CAUSES = Object.freeze({
-	runtime: Object.freeze(["machine", "image", "automation"]),
-	network: Object.freeze(["machine"]),
+	runtime: Object.freeze(["machine", "venue", "image", "automation", "automationHere"]),
+	network: Object.freeze(["machine", "venue"]),
 	image: Object.freeze(["image"]),
-	provider: Object.freeze(["machine", "provider", "payer"]),
-	secrets: Object.freeze(["machine", "secrets", "automation"]),
-	forge: Object.freeze(["machine", "forge"]),
-	// A refusal about the deployment's setup, or an MCP server that does not answer: what needs it is what the automation asks for.
-	setup: Object.freeze(["machine", "automation"]),
+	provider: Object.freeze(["machine", "provider", "payer", "providerHere"]),
+	secrets: Object.freeze(["secrets", "bundle", "automationHere"]),
+	forge: Object.freeze(["machine", "forge", "forgeHere"]),
+	// A refusal about the deployment's setup, or an MCP server that does not answer: what needs it is what the automation asks for. Never the
+	// machine alone, or every job there would wait for a server that one automation names. `SETUP_ABOUT` has the few that every job meets.
+	setup: Object.freeze(["automationHere"]),
 	// The worker met an error it has no word for.
-	unknown: Object.freeze(["machine", "forge", "automation"]),
+	unknown: Object.freeze(["machine", "forge", "automation", "automationHere", "forgeHere"]),
 });
+
+const VENUE = Object.freeze(["venue"]);
+/** The setup refusals that every job of a machine, or of a venue there, meets, whatever it asks for. */
+const SETUP_ABOUT = Object.freeze({
+	"settings-overlay-invalid": Object.freeze(["machine"]),
+	"backend-unblessed": VENUE, "backend-floor-unobserved": VENUE, "podman-conf-widens-job": VENUE,
+	"openshell-gateway-not-local": VENUE, "openshell-global-policy": VENUE, "openshell-landlock-missing": VENUE, "openshell-gateway-untested": VENUE,
+	"openshell-bind-mounts-disabled": VENUE, "openshell-ptrace-scope-unprotected": VENUE, "openshell-ptrace-scope-too-strict": VENUE,
+});
+/** What a job must use at all for a fault of the cause to say anything of it: a folder's job is not stopped by a forge, and shows nothing of one. */
+const NEEDS = Object.freeze({ provider: "provider", forge: "forge" });
+
+/** What a run or a job uses that a fault of this `{ cause, group }` can be about, of its `facts`: nothing where it does not use the thing at all. */
+export function aboutFault({ cause, group }, facts) {
+	if (NEEDS[cause] !== undefined && typeof facts?.[NEEDS[cause]] !== "string") return {};
+	const about = (group.startsWith("setup:") ? SETUP_ABOUT[group.slice("setup:".length)] : undefined) ?? FAULT_CAUSES[cause];
+	return Object.fromEntries(about.filter((dim) => typeof facts?.[dim] === "string" && facts[dim] !== "").map((dim) => [dim, facts[dim]]));
+}
 
 const of = (cause, ...reasons) => reasons.map((reason) => [reason, cause]);
 
@@ -44,8 +65,8 @@ export const FAULT_REASONS = Object.freeze(Object.fromEntries([
 		"job-image-load-exclusions-unsupported", "job-image-model-policy-unsupported", "job-image-model-failover-unsupported", "job-image-model-roles-unsupported",
 		"job-image-merge-policy-unsupported", "job-image-subscription-auth-unsupported", "job-image-subscription-roles-unsupported",
 		"job-image-subscription-allowance-unsupported", "job-image-cost-cap-unsupported", "job-image-any-uid-unsupported", "job-image-mcp-unsupported",
-		"job-image-mcp-sign-in-unsupported", "job-image-forge-mcp-unsupported", "job-image-await-input-unsupported", "job-image-questions-unsupported",
-		"job-image-approval-gates-unsupported", "job-image-approval-auth-unsupported", "job-image-progress-unsupported", "job-image-notes-unsupported", "job-image-view-propose-unsupported", "job-image-recover-unsupported",
+		"job-image-mcp-sign-in-unsupported", "job-image-forge-mcp-unsupported", "job-image-notes-unsupported", "job-image-view-propose-unsupported", "job-image-await-input-unsupported", "job-image-questions-unsupported",
+		"job-image-approval-gates-unsupported", "job-image-approval-auth-unsupported", "job-image-progress-unsupported", "job-image-recover-unsupported",
 		"job-image-secret-files-unsupported", "job-image-steer-unsupported", "job-image-main-check-unsupported", "job-image-run-thinking-level-unsupported",
 		"job-image-sandbox-layout-unsupported", "job-image-observable-runner-unsupported"),
 	...of("unknown", "worker-error"),
@@ -65,4 +86,15 @@ export function faultOf({ reason, cause = null, providerFailure = null } = {}) {
 	if (!isFaultReason(reason) || OF_THE_REQUEST.has(providerFailure?.kind)) return null;
 	const word = typeof cause === "string" && Object.hasOwn(FAULT_CAUSES, cause) ? cause : FAULT_REASONS[reason];
 	return { cause: word, group: word === "setup" ? `setup:${reason}` : word };
+}
+
+/** The doctor's sections that can say what is behind a cause. */
+const LOOKS_AT = Object.freeze({
+	runtime: ["docker", "podman", "openshell", "venues", "images", "image", "job-user"], network: ["egress"], image: ["image", "images"], provider: ["provider", "models"],
+	secrets: ["secrets"], forge: ["github", "forges"], setup: ["triggers", "venues", "egress", "openshell", "podman", "secrets", "images", "sessions", "job-user"], unknown: [],
+});
+/** The first failed check that fits the fault, `{ id, label }`, or null. */
+export function findingOf(checks, cause) {
+	const hit = (Array.isArray(checks) ? checks : []).find((check) => check?.level === "fail" && LOOKS_AT[cause]?.includes(String(check.id).split(".")[0]));
+	return hit ? { id: hit.id, label: String(hit.label ?? "").slice(0, 300) } : null;
 }

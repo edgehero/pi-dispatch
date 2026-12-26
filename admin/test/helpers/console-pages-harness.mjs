@@ -103,6 +103,8 @@ export const SHOTS = Object.freeze([
   // Issue #1358: New task over the same board, its places from the fixture's own projects and triggers files.
   ["task-new", "task-new", ""],
   ["parked", "parked", ""],
+  // Issue #1580: the page of a fault that is not kept any more; `fault-page.test.mjs` draws one in each of its states.
+  ["fault", "fault", "id=0123456789abcdef"],
   ["answer-rules", "answer-rules", ""],
   ["insights", "insights", "range=7d"],
   // The what-if (the insights move to the console): a priced model over the fixture's ledgered fix runs, at the scan's

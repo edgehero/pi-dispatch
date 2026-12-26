@@ -69,6 +69,7 @@ test("the card: works with its commit and time, and each merge with what its tes
   assert.match(cardText(facts(s)), /Its test of 0000000 runs\. Testing #5/);
   // Its job says how long it runs; the state keeps only when it was asked for.
   assert.match(cardText(facts(s), { snap: snapshot({ active: [{ jobId: "main-works-5", startedAt: NOW - 2 * MIN }] }) }), /Its test of 0000000 runs for 2m\./);
+  assert.match(cardText(facts(s), { snap: snapshot({ waiting: { rows: [{ jobId: "main-works-5" }] } }) }), /Its test waits in line\./, "one that a fault or a pause holds after it began");
   const waits = facts({ ...s, run: null, want: { sha: sha(5), at: NOW }, tries: 1, notBefore: NOW + 20 * MIN });
   assert.match(cardText(waits), /Its last test gave no answer\. It is tested again at /);
   assert.match(String(mainCard(viewOf(waits), ["github:acme/web"])), /data-action="main-test"/);

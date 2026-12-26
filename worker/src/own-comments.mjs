@@ -24,7 +24,7 @@ import { HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY } from "./held-settle.mjs";
 import { STEER_LATE_REPLY } from "./inbox-settle.mjs";
 import { REASONS } from "./reason-catalog.mjs";
 import { STATUS_OUTCOMES } from "./status-comment.mjs";
-import { ENDED_RECEIPT_SENTENCE } from "./terminal-receipt.mjs";
+import { ENDED_RECEIPT_SENTENCE, HELD_RECEIPT_SENTENCE } from "./terminal-receipt.mjs";
 
 /** The markers a receipt opens with (terminal-receipt.mjs). Any other hidden text in a comment is somebody's, and stays in it. */
 const MARKER = /<!-- pi-dispatch-(?:terminal|ended):v1 [A-Za-z0-9 =._:-]{1,400} -->/g;
@@ -42,7 +42,7 @@ const fixedWords = () => (fixed ??= new Set([
 	...stringsOf({ ...tables }), ...["free-text", "approve-decline", "choice", "todo"].map((options) => [tables.questionOpenComment(options, { unsaved: true }), tables.questionOpenComment(options, { waits: true })]).flat(),
 	...[{}, { unsaved: true }, { waits: true }].map((how) => tables.questionOpenComment("free-text", { ...how, set: true })), ...["issue", "pull_request"].map((type) => tables.parkedComment({ type }, { set: true })), ...Object.values(REASONS).map((reason) => reason.sentence),
 	...OLDER, ...OLDER.map((text) => `${text} ${tables.QUESTION_UNSAVED_COMMENT}`),
-	APPROVAL_EXPIRED_COMMENT, APPROVAL_REVOKED_COMMENT, DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY, STEER_LATE_REPLY, ENDED_RECEIPT_SENTENCE, ...WAIT_SENTENCES, ...approvalFirstComments(),
+	APPROVAL_EXPIRED_COMMENT, APPROVAL_REVOKED_COMMENT, DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY, STEER_LATE_REPLY, HELD_RECEIPT_SENTENCE, ENDED_RECEIPT_SENTENCE, ...WAIT_SENTENCES, ...approvalFirstComments(),
 ].map(wordsOf).filter((text) => text.includes(" "))));
 
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

@@ -14,6 +14,7 @@ import { NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_SENTENCE } from "./newer-release.
 import { isOutcomeNote, outcomeNote } from "./loaded-words.mjs";
 import { agentResidents } from "./residents-view.mjs";
 import { agentDispatchers, agentWorkflowsStopped } from "./dispatchers-view.mjs";
+import { agentFaults } from "./faults-view.mjs";
 import { ROADMAP_LANES, ROADMAP_MIRROR_OUTCOMES, ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
 import { PROJECT_VIEW_AUTHORS } from "@edgehero/pi-dispatch/project-view-store";
 import { judgeProjectView, projectViewWithoutText } from "@edgehero/pi-dispatch/project-view";
@@ -498,6 +499,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "dispatchers") return agentDispatchers(value);
   // And the workflows that stopped for a person, a snapshot's Needs you read: ids, numbers and closed words (`agentWorkflowsStopped`).
   if (key === "workflowsStopped") return agentWorkflowsStopped(value);
+  // Issue #1580: the faults behind several stopped runs: ids, closed words, numbers and a machine's name (`agentFaults`), never what was said.
+  if (key === "faults") return agentFaults(value);
   // Issue #1394: the named locks, rebuilt from names, row numbers, run ids, host names, times and counts (`agentLocks`):
   // a lock's name and a host's are the console's own words for them, as a trigger's id is.
   if (key === "locks") return agentLocks(value);

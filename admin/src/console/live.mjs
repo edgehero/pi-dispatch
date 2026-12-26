@@ -23,7 +23,7 @@
  *   2. a stream whose socket buffer holds more than `maxBufferBytes` (a reader that stopped reading) is cut, so one
  *      stalled browser cannot grow this process's memory; it reconnects to a fresh snapshot;
  *   3. `loadPageData` runs ONCE per distinct page + data key, however many streams show it, and for a page with a
- *      `pageMinMs` (the setup, Sandboxes, runs, run, Tasks, Needs you and resident pages) at most once per that many ms. The
+ *      `pageMinMs` (the setup, Sandboxes, runs, run, Tasks, Needs you, fault and resident pages) at most once per that many ms. The
  *      data key is the part of the query the page's data depends on (`dataQueryOf`, issue #737): the overview's
  *      grouping, zoom and project only regroup one snapshot, so every overview query shares one load; any other
  *      page's is its whole query. The loads of a tick are started together (issue #988), and each key then waits for
@@ -139,7 +139,7 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
  * rendered again (cheap), so a new view of the
  * same page and query is drawn at once from it.
  */
-export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, maxBufferBytes: 2 * 1024 * 1024, pageMinMs: Object.freeze({ "host-retire": 5000, "host-add": 2000, upgrade: 2000, setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, "task-new": 2000, parked: 5000, resident: 2000, "resident-messages": 2000, "resident-history": 2000, "project-skills": 3000, council: 2000, projects: 5000, "project-home": 5000, "project-views": 5000 }), transcriptPagesPerTick: 4 });
+export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, maxBufferBytes: 2 * 1024 * 1024, pageMinMs: Object.freeze({ "host-retire": 5000, "host-add": 2000, upgrade: 2000, setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, "task-new": 2000, parked: 5000, fault: 5000, resident: 2000, "resident-messages": 2000, "resident-history": 2000, "project-skills": 3000, council: 2000, projects: 5000, "project-home": 5000, "project-views": 5000 }), transcriptPagesPerTick: 4 });
 
 const digestOf = (text) => createHash("sha256").update(text).digest("hex");
 

@@ -413,3 +413,21 @@ test("issue #1567: a backup's drain and the canary read which active jobs only w
 		await queue.close();
 	}
 });
+
+test("issue #1622: a run that takes messages says it waits for an answer while its sandbox sleeps too, when no relay says it", { skip }, async () => {
+	const w = await pickup({ job: { steer: true } });
+	const said = () => w.sent.filter(([name, key]) => name === "zadd" && key.startsWith("run:steer:asks:")).map((c) => c.at(-1));
+	await asleep(w);
+	await until("it is said", () => said().length > 0);
+	assert.deepEqual([...new Set(said())], [w.job.id]);
+	await w.answer();
+	await w.result;
+	// One that takes no messages itself says it too: another run on its item may, and would get the answer.
+	const quiet = await pickup();
+	const told = () => quiet.sent.filter(([name, key]) => String(key).startsWith("run:steer:asks:") && ["zadd", "zrem"].includes(name)).map(([name]) => name);
+	await asleep(quiet);
+	await until("it is said", () => told().includes("zadd"));
+	await quiet.answer();
+	await quiet.result;
+	assert.equal(told().at(-1), "zrem", "and takes it back when it goes on, so that a comment is a message again");
+});

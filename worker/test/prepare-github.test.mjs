@@ -211,6 +211,20 @@ test("token never appears in prompt.md or event.json, and the captured remote is
 	assert.ok(!remote.args.some((a) => String(a).includes(TOKEN)), "no token in the remote-add argv");
 });
 
+test("a job that goes on after a fault cut its run off is told so first, on every forge's shared path (#1580)", async () => {
+	const promptOf = async (more) => {
+		const h = harness({ git: fakeGit() });
+		await prepareGithubWorkspace({ ...JOB, ...more }, TOKEN, h.deps);
+		return readFileSync(join(h.jobDir, "prompt.md"), "utf8");
+	};
+	const plain = await promptOf({});
+	assert.equal(await promptOf({ faultAgain: { id: "f", began: false, at: 1 } }), plain, "one that never began is a first run");
+	const again = await promptOf({ faultAgain: { id: "f", began: true, at: 1 } });
+	assert.match(again, /^An earlier run of this task was cut off/);
+	assert.ok(again.endsWith(plain));
+	assert.equal(await promptOf({ command: "fix 7", faultAgain: { id: "f", began: true, at: 1 } }), "/fix 7", "a command is its invocation and nothing else");
+});
+
 // -- 6: gone-SHA is a policy return, NOT a throw --------------------------------------------------
 
 test("a gone-SHA fetch (couldn't find remote ref) returns policy sha-gone, not thrown", async () => {

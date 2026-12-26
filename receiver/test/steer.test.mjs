@@ -50,7 +50,7 @@ function cfgWith(rule = commentRule()) {
 }
 
 /** The steer-inbox calls, recorded; `members` is what the target ZSET holds, `outcomes` what each run's push answers. */
-function fakeRedis({ members = [], outcomes = {}, failLookup = false, failPush = false, failStore = false, failMarker = false, marked = [] } = {}) {
+function fakeRedis({ members = [], outcomes = {}, failLookup = false, failPush = false, failStore = false, failMarker = false, marked = [], asks = [], failAsks = false } = {}) {
 	const r = {
 		zcalls: [],
 		pushes: [],
@@ -80,6 +80,11 @@ function fakeRedis({ members = [], outcomes = {}, failLookup = false, failPush =
 		},
 		async zrangebyscore(key, min, max, _limit, offset, count) {
 			r.touched += 1;
+			// Issue #1622: who waits paused for an answer stands beside the target's live runs.
+			if (key.startsWith("run:steer:asks:")) {
+				if (failAsks) throw Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
+				return asks.slice(0, count);
+			}
 			r.zcalls.push({ key, min, max, offset, count });
 			if (failLookup) throw Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
 			return members.slice(0, count);
@@ -729,7 +734,9 @@ test("poller parity: the same comment steers a live run exactly as the webhook d
 	const hook = await deliver("github", { redis: fakeRedis({ members: ["r1"] }), cfg: cfgWith(commentRule({ index: 0, resume: undefined })) });
 	const strip = (e) => ({ ...e, id: "x", deliveryId: "x", at: 0 });
 	assert.deepEqual(strip(steer.pushes[0].entry), strip(hook.redis.pushes[0].entry));
-	const stripJob = (j) => ({ ...j, jobId: "x", trigger: { ...j.trigger, deliveryId: "x" } });
+	// The webhook's rule here is made by hand and no entry of a file, so it says nothing of what queued it (issue #1542).
+	assert.equal(typeof steer.fallbacks[0].job.queuedBy?.digest, "string");
+	const stripJob = ({ queuedBy: _by, ...j }) => ({ ...j, jobId: "x", trigger: { ...j.trigger, deliveryId: "x" } });
 	assert.deepEqual(stripJob(steer.fallbacks[0].job), stripJob(hook.redis.fallbacks[0].job));
 });
 
@@ -747,6 +754,31 @@ test("poller: with no live run the comment is enqueued as before, without steerM
 	assert.equal("steerMode" in queued[0], false);
 	assert.equal(queued[0].steer, true);
 	assert.ok(out.some((o) => o.event === "steer_fell_through" && o.reason === "no-live-run"));
+});
+
+test("issue #1622: a comment on an item whose run waits for an answer is that answer: enqueued by webhook and poller alike, and no message to any run", async () => {
+	for (const forge of Object.keys(FORGES)) {
+		// `members`: another run of the item takes messages, and still the answer is the question's.
+		const { res, calls, logs, redis } = await deliver(forge, { redis: fakeRedis({ members: ["r1"], asks: ["r2"] }) });
+		assert.equal(JSON.parse(res.body).status, "queued", forge);
+		assert.equal(calls.length, 1);
+		assert.equal("steerMode" in calls[0].data, false);
+		assert.deepEqual([redis.pushes.length, redis.fallbacks.length], [0, 0]);
+		assert.ok(logs.some((l) => l.event === "steer_fell_through" && l.reason === "run-asks"));
+		noBodyInLogs(logs);
+	}
+	const steer = fakeRedis({ members: ["r1"], asks: ["r2"] });
+	const { queued, out } = await poll({ steer });
+	assert.deepEqual([queued.length, steer.pushes.length], [1, 0]);
+	assert.ok(out.some((o) => o.event === "steer_fell_through" && o.reason === "run-asks"));
+});
+
+test("issue #1622: a redelivered comment that was steered before the run asked stays steered, and a Valkey that does not say who asks steers nothing", async () => {
+	const again = await deliver("github", { redis: fakeRedis({ members: ["r1"], asks: ["r1"], marked: ["steer:steered:gh-d-1"] }) });
+	assert.deepEqual([JSON.parse(again.res.body), again.calls.length], [{ status: "steered", runs: 0 }, 0]);
+	const blind = await deliver("github", { redis: fakeRedis({ members: ["r1"], failAsks: true }) });
+	assert.deepEqual([blind.calls.length, blind.redis.pushes.length], [1, 0]);
+	assert.ok(blind.logs.some((l) => l.event === "steer_lookup_failed"));
 });
 
 // ---------------------------------------------------------------------------------------------------------------
