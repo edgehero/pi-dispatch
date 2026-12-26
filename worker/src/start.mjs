@@ -3167,7 +3167,7 @@ export async function startWorker(
 	});
 	const startSweeper = setInterval(() => void dispatcherStarts.sweep(), START_SWEEP_AFTER_MS);
 	startSweeper.unref?.();
-	const workflowRuntime = makeWorkflowRuntime({ starts: dispatcherStarts, propose: makeProposer({ store: startStore, log }), store: workflowStore, triggersPath: onceTriggersFile, now, log, pauseHold: (at) => pauseHoldOfEverything(pauseWindows.current, at), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)), enqueue: (ref) => enqueueWorkflowStepJob(runtimeQueue, ref) });
+	const workflowRuntime = makeWorkflowRuntime({ store: workflowStore, triggersPath: onceTriggersFile, starts: dispatcherStarts, propose: makeProposer({ store: startStore, log }), now, log, pauseHold: (at) => pauseHoldOfEverything(pauseWindows.current, at), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)), enqueue: (ref) => enqueueWorkflowStepJob(runtimeQueue, ref) });
 	void workflowRuntime.reconcile({ jobState: async (wfId, step, attempt) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step, attempt)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_workflow_reconcile_unavailable", {}));
 	const workflowJobState = async (wfId, step, attempt) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step, attempt)); return job ? job.getState() : "missing"; };
 	let workflowTicks = 0;
