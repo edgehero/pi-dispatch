@@ -10,6 +10,7 @@ import { MAIN_ASKS, suspectsOf } from "./main-check.mjs";
 import { MAIN_BY, fixWords } from "./main-check-start.mjs";
 import { fenceBlock } from "./prompt-fence.mjs";
 import { isFaultReason } from "./fault-reasons.mjs";
+import { neverBegan } from "./setup-reasons.mjs";
 import { QUESTION_CHOICES_MAX } from "./question-contract.mjs";
 import { questionId } from "./question-record.mjs";
 import { workItemOf } from "./work-record.mjs";
@@ -34,7 +35,7 @@ export function fixerOf({ state, entry, entries, projects }) {
 const WAITS = new Set(["awaiting-input", "awaiting-approval"]);
 const CANCELLED = new Set(["operator-cancel", "agent-cancel"]);
 /** An end that says nothing of the work: something it needed was broken, or it was refused before it began, by a limit for one. */
-const isFault = (run) => isFaultReason(run.reason) || (run.outcome === "policy" && run.ran !== true);
+const isFault = (run) => isFaultReason(run.reason) || neverBegan(run) || (run.outcome === "policy" && run.ran !== true);
 
 /** `runsOf(item)` the task's work record's runs, newest first; null where they could not be read. */
 export function makeMainFixes({ tasks, entriesNow, projects, readItem, queueFor, enqueue, runsOf = async () => null, questionOf = async () => ({ ok: false }), waits = async () => false, busy = async () => false }) {

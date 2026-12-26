@@ -9,7 +9,7 @@
  * can end with. `worker/test/setup-reasons.test.mjs` sorts the whole catalogue into this list or one of those, so a new
  * reason fails there until someone says which it is.
  *
- * A LEAF: it imports nothing, as `work-lanes.mjs`, its one reader in this package, imports nothing else.
+ * A LEAF: it imports nothing, as `work-lanes.mjs`, which reads it, imports nothing else.
  */
 export const SETUP_REASONS = Object.freeze([
 	// Its trigger, and the services that read it.
@@ -73,6 +73,12 @@ export const SETUP_REASONS = Object.freeze([
  * spent or the hold is over. Every other one is refused once, `policy`.
  */
 export const SETUP_FAILED_REASONS = Object.freeze(["secret-resolver-unreachable", "netns-keeper-not-holding", "netns-keeper-crash-loop", "podman-service-restart-hold-expired", "subscription-usage-unread", "login-sign-in-expired", "plan-credit-closed"]);
+
+/**
+ * Whether a run that ended `failed` never began: it waited for its setup, a login or a credit until its time was up, and no container of it
+ * ran. As a refusal (`policy`) it did no work, so it is no try, no round and nobody's word where those are counted.
+ */
+export const neverBegan = (run) => run.ran !== true && SETUP_FAILED_REASONS.includes(run.reason);
 
 /**
  * The ones that may be over by now: the trigger or what it allows changed while the job waited, or an older service queued it.

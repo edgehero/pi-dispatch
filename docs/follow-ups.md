@@ -223,7 +223,7 @@ one whose issue closed while it waited (`item-closed`), once the issue is open a
 
 That cannot go on for ever. An item gets 20 follow-ups in all, the refused ones and every pull request of it counted, so
 checks that are green at each pickup and red again after it end at the twentieth. A follow-up that any other limit refused,
-a full budget say, keeps its round: the item goes to a person, who may ask for a last one, rather than to another refusal
+a full budget say, or because its login was not signed in to in time, keeps its round: the item goes to a person, who may ask for a last one, rather than to another refusal
 every five minutes.
 
 When the first attempt of a follow-up dies, its second attempt asks again. Where no container had started, everything above.

@@ -225,6 +225,10 @@ test("at most three rounds a task, all causes together, the runs of a review tri
 	assert.equal(says(record({ followUps: { sent: [sent(1), sent(2, { cause: "conflict" }), sent(3)] } })), "stopped follow-up-cap");
 	assert.equal(says(record({ runs: [...base, review(1), review(2)], followUps: { sent: [sent(1)] } })), "stopped follow-up-cap", "two reviews and one follow-up");
 	assert.equal(says(record({ runs: [...base, review(1), review(2, { outcome: "policy" })], followUps: { sent: [sent(1)] } })), "send", "a review run refused before it started used no try");
+	for (const reason of ["login-sign-in-expired", "plan-credit-closed"]) {
+		assert.equal(says(record({ runs: [...base, review(1), review(2, { outcome: "failed", reason, ran: false })], followUps: { sent: [sent(1)] } })), "send", `${reason}: a review that waited for its login and never began used no try`);
+		assert.equal(says(record({ runs: [...base, review(1), review(2, { outcome: "failed", reason, ran: true })], followUps: { sent: [sent(1)] } })), "stopped follow-up-cap", `${reason}, after a container of it ran`);
+	}
 	assert.equal(says(record({ runs: [...base, review(1, { reviewOf: 39 }), review(2, { reviewOf: 39 })], followUps: { sent: [sent(1)] } })), "send", "reviews of another pull request");
 	assert.equal(says(record({ followUps: { sent: [sent(1)] } }), { ...ON, maxTries: 1 }), "stopped follow-up-cap");
 	assert.equal(says(record({ followUps: { sent: [sent(1), sent(2), sent(3)] } }), { ...ON, maxTries: FOLLOW_UP_TRIES_MAX }), "send", "as many as its automation says, five at most");
@@ -276,6 +280,7 @@ test("a stop holds until a run someone asked for ended after it, though the chec
 	assert.equal(says(stopped()), "stopped follow-up-repeat");
 	assert.equal(says(stopped({ runs: [{ runId: "c", cause: "comment", endedAt: AT - 30_000, final: true }] })), "send");
 	assert.equal(says(stopped({ runs: [{ runId: "c", cause: "comment", endedAt: AT - 30_000, final: true, outcome: "policy" }] })), "stopped follow-up-repeat", "one a limit refused did no work: it hands nothing back");
+	assert.equal(says(stopped({ runs: [{ runId: "c", cause: "comment", endedAt: AT - 30_000, final: true, outcome: "failed", reason: "login-sign-in-expired", ran: false }] })), "stopped follow-up-repeat", "nor one whose login nobody signed in again");
 	assert.equal(says(stopped({ runs: [{ runId: "v", cause: "start", reviewOf: 40, endedAt: AT - 30_000, final: true, outcome: "completed" }] })), "send", "a review asked for a run");
 	assert.equal(says(stopped({ runs: [{ runId: "j1", cause: "follow-up", endedAt: AT - 30_000, final: true }] })), "stopped follow-up-repeat", "its own follow-up asks nothing");
 	assert.equal(says(record({ followUps: { off: { at: AT } } })), "stopped person");
