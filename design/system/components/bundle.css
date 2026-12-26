@@ -2431,6 +2431,18 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 /* ============ Settings (issue #1362): its sections beside the one that is open ============ */
 .st { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: start; }
 .st > * { min-width: 0; }
+/* A settings table in a card too narrow for its columns: each row under itself, its button beside it (#1362). */
+.wt-wrap--st { container-type: inline-size; }
+.wt-wrap--st .code { white-space: normal; overflow-wrap: anywhere; }
+@container (max-width: 430px) {
+  .wt-wrap--st thead { display: none; }
+  .wt-wrap--st :is(.wt, tbody) { display: block; }
+  .wt-wrap--st tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .wt-wrap--st tr:first-child { border-top: 0; }
+  .wt-wrap--st td { display: block; grid-column: 1; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .wt-wrap--st td[data-l]::before { content: attr(data-l) ": "; color: var(--ink-muted); font-size: 12px; }
+  .wt-wrap--st td.wt__go { grid-column: 2; grid-row: 1 / span 4; }
+}
 .st__nav { display: grid; gap: 2px; padding: 8px; border-radius: var(--radius-lg); background: var(--surface); }
 .st__nav a { padding: 8px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
 .st__nav a:hover { color: var(--ink); }

@@ -96,7 +96,7 @@ export function integrationDialog(view) {
       ["Writes", doc.write ? `It ${doc.write.does}. Never a merge, an approval, a deploy or a deletion.` : "Nothing. This release offers no writing tools of it."],
       ["Its server", at === null ? "Your own, over HTTPS. Nothing is installed." : `${doc.label}'s, at ${at}, over HTTPS. Nothing is installed.`],
       [doc.write ? "Two names" : "Its name", doc.write ? html`<span><b class="code">${doc.name}</b> reads; <b class="code">${write}</b> also writes</span>` : html`<b class="code">${doc.name}</b>`],
-    ])}<h3 class="wf-h3">Tokens to make at ${doc.label}</h3>${tableOf("Tokens to make", ["Name", "What to make", "Scopes"], tokens.map((t) => [html`<span class="code">${t.name}</span>`, t.make, t.scopes]))}${note(html`${INTEGRATIONS_WORDS.bind}${doc.write ? ` Leave the second one out and ${write} stays refused.` : ""}`)}${state === "own"
+    ])}<h3 class="wf-h3">Tokens to make at ${doc.label}</h3>${tableOf("Tokens to make", ["Name", "What to make", "Scopes"], tokens.map((t) => [html`<span class="code">${t.name}</span>`, t.make, t.scopes]), { stack: true })}${note(INTEGRATIONS_WORDS.bind)}${doc.write ? note(`Leave the second one out and ${write} stays refused.`) : null}${state === "own"
       ? says(null, ui.mark(), html`<b>This machine's own mcp.json has this name.</b> A name in both lists is refused in both, so take it out there first.`)
       : has ? html`<h3 class="wf-h3">In use</h3><p class="wf-say">${usedBy(view, doc.name)}</p>` : html`<h3 class="wf-h3">The change</h3>${change}${users === null || users.length > 0 ? null : note(INTEGRATIONS_WORDS.nobody)}`}${!may(view) || state === "own"
       ? null
@@ -117,6 +117,6 @@ export function ownMcpServer(view) {
   });
   return wfCard({
     title: "An MCP server of your own",
-    body: html`${rows.length === 0 ? null : tableOf("Servers of your own", ["Name", "Where", "Used by", ...(may(view) ? [{ name: "Remove" }] : [])], rows)}${form}${note(html`It is kept apart from the machine's own list, so an import leaves it alone. A token goes in by its name, such as <span class="code">\${ACME_READ_TOKEN}</span>, never by its value.${operatorOf(view) ? html` ${ui.outLink({ href: docsHref("docs/mcp.md#integrations"), label: "How servers work" })}` : null}`)}`,
+    body: html`${rows.length === 0 ? null : tableOf("Servers of your own", ["Name", "Where", "Used by", ...(may(view) ? [{ name: "Remove" }] : [])], rows, { stack: true })}${form}${note(html`An import leaves it alone. A token goes in by its name, such as <span class="code">\${ACME_READ_TOKEN}</span>, never by its value.${operatorOf(view) ? html` ${ui.outLink({ href: docsHref("docs/mcp.md#integrations"), label: "How servers work" })}` : null}`)}`,
   });
 }

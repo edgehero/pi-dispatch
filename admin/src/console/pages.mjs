@@ -2916,8 +2916,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1316: which script answers to each health probe, on this console's own machine and for an operator alone: on that
   // machine's page, and under Connections, whose form of the whole value says what it was drawn from.
   const hostProbesRead = async () => {
-    if (!["host", "connections", "config"].includes(name) || !findingsLoad(who) || typeof deps.fleet?.healthProbes !== "function") return;
-    try { const own = await deps.fleet.healthProbes(); if (name === "connections" || name === "config" || own?.host === q.name) data.hostProbes = own; } catch { /* its names stand without its paths */ }
+    if (!["host", "config"].includes(name) || !findingsLoad(who) || typeof deps.fleet?.healthProbes !== "function") return;
+    try { const own = await deps.fleet.healthProbes(); if (name === "config" || own?.host === q.name) data.hostProbes = own; } catch { /* its names stand without its paths */ }
   };
   // Issue #1361: a machine's disk, its retirement, and on its Settings what an operator alone reads. Never a model's.
   const machineRead = async () => {

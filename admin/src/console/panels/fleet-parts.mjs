@@ -43,15 +43,16 @@ export const WHAT_IT_IS = "What it is";
 /**
  * A table of the one layout, in a named box that scrolls sideways where it does not fit, its preview above it. A head is its words,
  * or `{ words, num, name }`: `num` lines its column up as numbers, `name` names a column with no words. A row is its cells,
- * `{ id, cells }` where something points at it, or `{ group }`, a heading across the table.
+ * `{ id, cells }` where something points at it, or `{ group }`, a heading across the table. `stack` lays each row out under itself,
+ * its button beside it, where the card is too narrow for the columns (issue #1362): a phone, or a card beside a list.
  */
-export function tableOf(label, heads, rows, { cls = null } = {}) {
+export function tableOf(label, heads, rows, { cls = null, stack = false } = {}) {
   const cols = heads.map((h) => (typeof h === "string" ? { words: h } : h));
-  const cell = (c, i) => html`<td${cols[i].num ? html` class="num"` : null}>${c}</td>`;
+  const cell = (c, i) => html`<td${cols[i].num ? html` class="num"` : stack && cols[i].name ? html` class="wt__go"` : null}${stack && i > 0 && cols[i].words && c !== "" ? html` data-l="${cols[i].words}"` : null}>${c}</td>`;
   // What a row is stands in a column as wide as its mark, and a group's rows stand under its heading.
   const kinds = ["wt", ...(cls === null ? [] : [cls]), ...(cols[0].name === WHAT_IT_IS ? ["wt--slot"] : []), ...(rows.some((r) => r.group !== undefined) ? ["wt--groups"] : [])].join(" ");
   const row = (r) => (r.group === undefined ? html`<tr${r.id ? html` id="${r.id}"` : null}>${(r.cells ?? r).map(cell)}</tr>` : html`<tr class="wt__g"><th scope="rowgroup" colspan="${String(cols.length)}">${r.group}</th></tr>`);
-  return html`<div class="wt-wrap" role="region" aria-label="${label}" tabindex="0" data-slot-above><table class="${kinds}"><thead><tr>${cols.map((c) => html`<th scope="col"${c.num ? html` class="num"` : null}${c.name ? html` aria-label="${c.name}"` : null}>${c.words ?? ""}</th>`)}</tr></thead><tbody>${rows.map(row)}</tbody></table></div>`;
+  return html`<div class="${stack ? "wt-wrap wt-wrap--st" : "wt-wrap"}" role="region" aria-label="${label}" tabindex="0" data-slot-above><table class="${kinds}"><thead><tr>${cols.map((c) => html`<th scope="col"${c.num ? html` class="num"` : null}${c.name ? html` aria-label="${c.name}"` : null}>${c.words ?? ""}</th>`)}</tr></thead><tbody>${rows.map(row)}</tbody></table></div>`;
 }
 
 /** A cell's reference (a job, a task, a machine, a queue), which wraps where its name is long; a short one takes its own width and no more. */

@@ -24,7 +24,7 @@ import { props, wfCard } from "./automation-page.mjs";
 import { ageText, canAct, deploymentUnread, hostAskBlocked, hostSecretForm, hostSettingForm, settingHosts, shownPath, timeHtml, triggerNameAt, webhookSecretForm, WEBHOOK_SECRET_KEYS } from "./common.mjs";
 import { fileTrouble, fileRefused, settingsTrouble } from "./config.mjs";
 import { GRANTS_REFUSED, GRANTS_UNREAD } from "./connections.mjs";
-import { filesSnapshot } from "./config-ui.mjs";
+import { filesOnlyText, filesSnapshot } from "./config-ui.mjs";
 import { acts, list, note, operatorOf, tableOf } from "./fleet-parts.mjs";
 import { fold, says } from "./machine-parts.mjs";
 import { fleetChatSettingsLine } from "./residents.mjs";
@@ -172,7 +172,7 @@ export function generalSettings(view) {
   const host = shownHost(view);
   return wfCard({
     title: "General",
-    body: html`<ul class="setl"><li class="setr" data-times-choice hidden><span><b>Times</b><small>${SETTINGS_WORDS.times}</small></span><div class="seg" role="group" aria-label="Times"><button type="button" data-times="ago" aria-pressed="true">Relative</button><button type="button" data-times="exact" aria-pressed="false">Exact</button></div></li>${[
+    body: html`${deploymentUnread(view) ? says("attention", ui.mark("fix"), filesOnlyText(view)) : null}<ul class="setl"><li class="setr" data-times-choice hidden><span><b>Times</b><small>${SETTINGS_WORDS.times}</small></span><div class="seg" role="group" aria-label="Times"><button type="button" data-times="ago" aria-pressed="true">Relative</button><button type="button" data-times="exact" aria-pressed="false">Exact</button></div></li>${[
       switchRow(view, known, { key: "PI_LIVE_TRANSCRIPTS", title: "Live transcripts", words: SETTINGS_WORDS.live, onByDefault: true }),
       switchRow(view, known, { key: "PI_RUN_PROGRESS", title: "Run progress", words: SETTINGS_WORDS.progress, onByDefault: true }),
       switchRow(view, known, { key: "PI_UPDATES_LOOK", title: "Look for updates daily", words: SETTINGS_WORDS.look, onByDefault: true }),
@@ -211,7 +211,7 @@ function envTable(view, known, title, keys) {
     ...(may(view) ? [changeable(view, key) ? changeLink(view, key, known.env !== null && Object.hasOwn(known.env, key) || known.set.includes(key) ? "Change" : "Set") : html`<small class="muted">${envKeyOf(key).class === "never" ? "never from a browser" : "on that machine's own console"}</small>`] : []),
   ]);
   const count = keys.filter((key) => known.env !== null && Object.hasOwn(known.env, key) || known.set.includes(key)).length;
-  return fold(title, known.env === null ? "not read" : `${count} of ${keys.length} set`, tableOf(title, ["Key", "Value", ...(may(view) ? [{ name: "Change" }] : [])], rows), { open: keys.includes(view.query?.change) });
+  return fold(title, known.env === null ? "not read" : `${count} of ${keys.length} set`, tableOf(title, ["Key", "Value", ...(may(view) ? [{ name: "Change" }] : [])], rows, { stack: true }), { open: keys.includes(view.query?.change) });
 }
 
 export function everySetting(view) {
@@ -229,9 +229,15 @@ export function everySetting(view) {
   return wfCard({
     title: "Every setting",
     body: html`${machinePicker(view)}${readIt(view, known)}${known.trouble === null ? null : says("attention", ui.mark("fix"), known.trouble)}${known.own || known.read
-      ? html`${waits}${tableOf("Every setting", ["Setting", "Value", "From", ...(may(view) ? [{ name: "Change" }] : [])], rows)}${note(SETTINGS_WORDS.perMachine)}<h3 class="wf-h3">The .env file</h3>${envGroups().map(([title, keys]) => envTable(view, known, title, keys))}`
+      ? html`${waits}${tableOf("Every setting", ["Setting", "Value", "From", ...(may(view) ? [{ name: "Change" }] : [])], rows, { stack: true })}${note(SETTINGS_WORDS.perMachine)}<h3 class="wf-h3">The .env file</h3>${envGroups().map(([title, keys]) => envTable(view, known, title, keys))}`
       : null}`,
   });
+}
+
+/** The health probes a machine has, as this page read them: this one's from its reader, another's from what it answered. */
+function probesDrawn(view, known, host) {
+  if (isOwn(view)) return view.data?.hostProbes?.host === host ? view.data.hostProbes : { state: "unread" };
+  return known.read && known.env !== null && !known.unread.includes(PROBES_KEY) && !known.set.includes(PROBES_KEY) ? { state: "read", text: known.env[PROBES_KEY] ?? "" } : { state: "unread" };
 }
 
 /** What a change of `key` applies to, before its preview says it exactly. */
@@ -260,7 +266,7 @@ export function changeSetting(view) {
     const set = ui.actForm({ action: own ? "setting-set" : "host-setting-set", hidden: [...(own ? [] : named), ["key", key]], label: "Preview the change", kind: ["sm", "primary"], fields: field("wse2-value") });
     const everywhere = others.length === 0 ? null : fold("On every machine", `${host} and ${others.length} more`, ui.actForm({ action: "setting-everywhere", hidden: [["key", key]], label: "Preview it on every machine", fields: field("wse2-value-all") }));
     const unset = now.from === "settings" ? ui.actForm({ action: own ? "setting-unset" : "host-setting-unset", hidden: [...(own ? [] : named), ["key", key]], label: "Unset", kind: ["sm", "ghost"] }) : null;
-    return wfCard({ title: `Change ${words.toLowerCase()}`, body: html`${props([["Now", now.value === undefined ? "not known" : `${settingWords(key, now.value)}${now.from ? `, from ${now.from === "settings" ? "settings.json" : now.from === ".env" ? "the .env" : "the default"}` : ""}`], ["Machine", others.length === 0 ? host ?? "this one" : `${host}; ${others.join(", ")} ${others.length === 1 ? "keeps its" : "keep their"} own`], ["Applies to", appliesTo(key)]])}${set}${everywhere}${key === "maxTurns" ? note(NO_LIMIT_WORDS.settings) : null}${acts([unset, cancel])}` });
+    return wfCard({ title: `Change ${words.toLowerCase()}`, body: html`${props([["Now", now.value === undefined ? "not known" : `${settingWords(key, now.value)}${now.from ? `, from ${now.from === "settings" ? "settings.json" : now.from === ".env" ? "the .env" : "the default"}` : ""}`], ["Machine", others.length === 0 ? host ?? "this one" : `${host}; ${others.join(", ")} ${others.length === 1 ? "keeps its" : "keep their"} own`], ["Applies to", appliesTo(key)]])}${set}${everywhere}${key === "maxTurns" ? html`<p class="wf-say">${NO_LIMIT_WORDS.settings}</p>` : null}${acts([unset, cancel])}` });
   }
   const entry = envKeyOf(key);
   if (!entry || !changeable(view, key)) return wfCard({ title: `Change ${key}`, body: html`${says(null, ui.mark(), entry ? (entry.class === "never" ? html`<b>${key} is never changed from a browser:</b> ${entry.reason}.` : html`<b>${key} is changed on its own machine alone:</b> ${entry.reason}.`) : html`<b>${key} is not a setting.</b> The keys are listed beside this.`)}${acts([cancel])}` });
@@ -271,9 +277,11 @@ export function changeSetting(view) {
     const generate = Object.hasOwn(WEBHOOK_SECRET_KEYS, key) ? webhookSecretForm(view, { id: "wse2-gen", key, host, set: known.read ? isSet : null }) : null;
     return wfCard({ title: `${isSet ? "Replace" : "Set"} ${key}`, body: html`<p class="wf-say">${entry.sentence}</p>${about}${note("Write-only: its value is never shown. A new one is sealed to that machine's own key.")}${hostSecretForm(view, { id: "wse2-secret", key, host, set: known.read ? isSet : null })}${generate}${acts([cancel])}` });
   }
-  const drawn = key !== PROBES_KEY ? null : view.data?.hostProbes?.host === host ? view.data.hostProbes : { state: "unread" };
+  // Every probe stands in one value, so a change is bound to the ones the page was drawn from; with those not read there is no form.
+  const drawn = key !== PROBES_KEY ? null : probesDrawn(view, known, host);
+  if (drawn !== null && drawn.state !== "read") return wfCard({ title: `Change ${key}`, body: html`<p class="wf-say">${entry.sentence}</p>${says("attention", ui.mark("fix"), drawn.state === "refused" ? `The worker refuses the value it holds now: ${drawn.why}. Change it whole on the machine.` : isOwn(view) ? "It could not be read just now, so it is not changed from here. Reload to try again." : `What ${host} has now is not read yet. Read its settings first.`)}${acts([cancel])}` });
   const consoleKey = entry.component.includes("console") && entry.component.every((c) => c === "console" || c === "cli");
-  const extra = drawn?.state === "read" ? [{ name: "seen", value: probesText(drawn.probes), sendsEmpty: true }] : [];
+  const extra = drawn === null ? [] : [{ name: "seen", value: drawn.text ?? probesText(drawn.probes), sendsEmpty: true }];
   const values = entry.input === "switch" ? [{ value: "1", label: "On" }, { value: "0", label: "Off" }] : entry.input && typeof entry.input === "object" ? entry.input.choices.map((c) => ({ value: c, label: c })) : null;
   const value = !has ? null : values === null ? known.env[key] : values.find((v) => known.env[key].startsWith(v.value))?.value ?? null;
   const unset = isSet ? ui.actForm({ action: "host-env-unset", hidden: [["host", host], ["key", key], ["restart", consoleKey ? "now" : "drained"], ...extra], label: "Unset", kind: ["sm", "ghost"] }) : null;
@@ -311,10 +319,10 @@ export function pauseWindows(view) {
   const rows = list(file?.windows);
   const body = trouble !== null && rows.length === 0
     ? says("attention", ui.mark("fix"), trouble)
-    : html`${trouble === null ? null : says("attention", ui.mark("fix"), trouble)}${rows.length === 0 ? html`<p class="wf-say">No pause window is set, so work starts at any hour.</p>` : tableOf("Pause windows", ["When", "Applies to", ...(may(view) ? [{ name: "Change" }] : [])], rows.map((w, i) => [windowWhen(w), scopeWords(w.scope), ...(may(view) ? [html`<div class="st-acts"><a class="btn btn--sm btn--ghost" href="${hereHref(view, { window: String(i + 1) }, "p-wse2-change")}">Change</a>${deleteForm("pause-window-delete", i)}</div>`] : [])]))}`;
+    : html`${trouble === null ? null : says("attention", ui.mark("fix"), trouble)}${rows.length === 0 ? html`<p class="wf-say">No pause window is set, so work starts at any hour.</p>` : tableOf("Pause windows", ["When", "Applies to", ...(may(view) ? [{ name: "Change" }] : [])], rows.map((w, i) => [windowWhen(w), scopeWords(w.scope), ...(may(view) ? [html`<div class="st-acts"><a class="btn btn--sm btn--ghost" href="${hereHref(view, { window: String(i + 1) }, "p-wse2-change")}">Change</a>${deleteForm("pause-window-delete", i)}</div>`] : [])]), { stack: true })}`;
   return wfCard({
     title: "Pause windows",
-    body: html`${body}${note("No new job starts inside a window. What already runs goes on, and what waits starts when it ends. A window for everything also holds councils, merge reviews and model checks.")}${may(view) ? acts([html`<a class="btn btn--sm" href="${hereHref(view, { window: "add" }, "p-wse2-change")}">Add a window</a>`]) : null}`,
+    body: html`${body}${note("No new job starts inside a window; what runs goes on. A window for everything also holds councils, merge reviews and model checks.")}${may(view) ? acts([html`<a class="btn btn--sm" href="${hereHref(view, { window: "add" }, "p-wse2-change")}">Add a window</a>`]) : null}`,
   });
 }
 
@@ -346,7 +354,7 @@ export function scopedLimits(view) {
   const rows = list(file?.limits);
   return wfCard({
     title: "Scoped limits",
-    body: html`${trouble === null ? null : says("attention", ui.mark("fix"), trouble)}${rows.length === 0 ? (trouble === null ? html`<p class="wf-say">No project, repository or folder has a limit of its own.</p>` : null) : tableOf("Scoped limits", ["Applies to", "Limit", ...(may(view) ? [{ name: "Change" }] : [])], rows.map((l, i) => [scopeWords(l.scope), limitWords(l) || "nothing", ...(may(view) ? [html`<div class="st-acts"><a class="btn btn--sm btn--ghost" href="${hereHref(view, { limit: String(i + 1) }, "p-wse2-change")}">Change</a>${deleteForm("limit-delete", i)}</div>`] : [])]))}${note("A folder runs one job at a time, always. A project's own limits are on its Settings too.")}${may(view) ? acts([html`<a class="btn btn--sm" href="${hereHref(view, { limit: "add" }, "p-wse2-change")}">Add a limit</a>`]) : null}`,
+    body: html`${trouble === null ? null : says("attention", ui.mark("fix"), trouble)}${rows.length === 0 ? (trouble === null ? html`<p class="wf-say">No project, repository or folder has a limit of its own.</p>` : null) : tableOf("Scoped limits", ["Applies to", "Limit", ...(may(view) ? [{ name: "Change" }] : [])], rows.map((l, i) => [scopeWords(l.scope), limitWords(l) || "nothing", ...(may(view) ? [html`<div class="st-acts"><a class="btn btn--sm btn--ghost" href="${hereHref(view, { limit: String(i + 1) }, "p-wse2-change")}">Change</a>${deleteForm("limit-delete", i)}</div>`] : [])]), { stack: true })}${note("A folder runs one job at a time, always. A project's own limits are on its Settings too.")}${may(view) ? acts([html`<a class="btn btn--sm" href="${hereHref(view, { limit: "add" }, "p-wse2-change")}">Add a limit</a>`]) : null}`,
   });
 }
 
@@ -429,7 +437,7 @@ export function notifications(view) {
   const lasts = names.filter((name) => byName.get(name)?.runs?.length > 0).map((name) => fold(`The last ${byName.get(name).runs.length} on ${name}`, null, html`<ul class="wf-next">${byName.get(name).runs.map((run) => html`<li>${hookResult(run).ok ? ui.mark() : ui.mark("fix")}<span><b>${run.jobId === null ? "a job" : operatorOf(view) ? html`<a class="link" href="${`/run?id=${encodeURIComponent(run.jobId)}`}">${run.jobId}</a>` : run.jobId}</b><small>${hookLine(run)}, for ${run.reason}</small></span></li>`)}</ul>`));
   return wfCard({
     title: "Notifications",
-    body: html`<p class="wf-say">${SETTINGS_WORDS.noTransport}</p>${forgeComments(view, v)}${failing.length === 0 ? null : says("attention", ui.mark("fix"), html`<b>The last script on ${failing.join(" and ")} did not end well,</b> so a failure there may have reached nobody.`)}${names.length === 0 ? html`<p class="wf-say">No machine is known here yet.</p>` : tableOf("Notifications", ["Machine", "On a failure", "Last result", ...(may(view) ? [{ name: "Change" }] : [])], rows)}${history.partial ? note("Some machines' results could not be read, so a machine may be missing here.") : null}${note(SETTINGS_WORDS.hook)}${lasts}${note(html`Forge comments need no script: an automation can also keep a status comment up to date on its issue. <a class="link" href="${hrefOf("automation")}">Automations</a>`)}`,
+    body: html`<p class="wf-say">${SETTINGS_WORDS.noTransport}</p>${forgeComments(view, v)}${failing.length === 0 ? null : says("attention", ui.mark("fix"), html`<b>The last script on ${failing.join(" and ")} did not end well,</b> so a failure there may have reached nobody.`)}${names.length === 0 ? html`<p class="wf-say">No machine is known here yet.</p>` : tableOf("Notifications", ["Machine", "On a failure", "Last result", ...(may(view) ? [{ name: "Change" }] : [])], rows, { stack: true })}${history.partial ? note("Some machines' results could not be read, so a machine may be missing here.") : null}${note(SETTINGS_WORDS.hook)}${lasts}${note(html`Forge comments need no script: an automation can also keep a status comment up to date on its issue. <a class="link" href="${hrefOf("automation")}">Automations</a>`)}`,
   });
 }
 

@@ -80,7 +80,7 @@ export function accessPeople(view) {
     const last = mine.map((d) => d.lastUsedAt).filter((at) => typeof at === "string").sort().at(-1);
     return [html`<b>${p.name}</b>${p.name === view.name ? html` ${ui.badge("ok", "you")}` : null}`, p.known ? p.role : html`${p.role} <small class="muted">not known to this release: it signs in nowhere here</small>`, html`<span class="st-day">${day(p.createdAt)}</span>`, mine.length === 0 ? "none" : `${plural(mine.length, "browser")}, last ${day(last)}`];
   });
-  return wfCard({ title: "Access", body: html`${rows.length === 0 ? note("Nobody has a token yet.") : tableOf("Access", ["Who", "Role", "Since", "Remembered browsers"], rows)}<ul class="wf-next">${Object.entries(ROLE_WORDS).map(([role, words]) => html`<li><span><b>${role}</b><small>${words}</small></span></li>`)}</ul>${note("A token is made, renewed and ended on the machine itself, where it is shown once. Ending one signs out its browsers at once.")}${commands}` });
+  return wfCard({ title: "Access", body: html`${rows.length === 0 ? note("Nobody has a token yet.") : tableOf("Access", ["Who", "Role", "Since", "Remembered browsers"], rows, { stack: true })}<ul class="wf-next">${Object.entries(ROLE_WORDS).map(([role, words]) => html`<li><span><b>${role}</b><small>${words}</small></span></li>`)}</ul>${note("A token is made, renewed and ended on the machine itself, where it is shown once. Ending one signs out its browsers at once.")}${commands}` });
 }
 
 const AGENT_ROWS = Object.freeze([
@@ -97,7 +97,7 @@ export function agentLimits(view) {
     const text = value === null ? html`<span class="muted">not known</span>` : key === "PI_DISPATCH_AGENT_WRITES" ? (value === "1" ? "on" : "off") : value === none ? none : key === "PI_DISPATCH_RUN_ROOTS" ? html`${value.split(":").filter((p) => p !== "").map((p) => html`<span class="code">${p}</span> `)}` : value;
     return [html`<span class="wt__t">${words}</span>`, text, ...(canAct(view) ? [html`<a class="btn btn--sm btn--ghost" href="${hrefOf("config", { change: key })}#p-wse2-change">Change</a>`] : [])];
   });
-  return wfCard({ title: "What agent tokens may do", body: html`${tableOf("What agent tokens may do", ["Setting", "Now", ...(canAct(view) ? [{ name: "Change" }] : [])], rows)}${note("On this console's machine. Only a person changes these, with a preview; no agent token can. A folder more or a higher number shows as a widening on a line of its own. A folder here is also where a person's own tasks with no forge may start.")}` });
+  return wfCard({ title: "What agent tokens may do", body: html`${tableOf("What agent tokens may do", ["Setting", "Now", ...(canAct(view) ? [{ name: "Change" }] : [])], rows, { stack: true })}${note("On this console's machine, changed by a person alone, never by an agent token. A person's own tasks with no forge start in these folders too.")}` });
 }
 
 /** `p-dev-all`: sign everyone out, an operator's, behind a preview. Nothing for anyone else. */

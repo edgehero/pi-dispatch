@@ -175,7 +175,7 @@ export function connectionsFolders(view) {
   });
   return wfCard({
     title: "Folders",
-    body: html`<p class="wf-say">${CONNECT_WORDS.folders}</p>${rows.length === 0 ? note("No machine is known here yet.") : tableOf("Folders by machine", ["Machine", "Folders", ...(may(view) ? [{ name: "Change" }] : [])], rows)}${note("The machine checks a folder before it takes it: it must be there, and hold none of pi-dispatch's own files.")}`,
+    body: html`<p class="wf-say">${CONNECT_WORDS.folders}</p>${rows.length === 0 ? note("No machine is known here yet.") : tableOf("Folders by machine", ["Machine", "Folders", ...(may(view) ? [{ name: "Change" }] : [])], rows, { stack: true })}${note("The machine checks a folder before it takes it: it must be there, and hold none of pi-dispatch's own files.")}`,
   });
 }
 
