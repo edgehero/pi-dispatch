@@ -34,6 +34,7 @@ import { dispatcherDayCap, makeDispatchersService } from "./dispatchers-view.mjs
 import { makeMergeGateService } from "./merge-gate-view.mjs";
 // Issue #1581: whether main works, and the merges that wait for it (main-check-view.mjs).
 import { makeMainCheckService } from "./main-check-view.mjs";
+import { makeWorkSetService } from "./work-set-view.mjs";
 import { makeOutcomeService } from "./outcome-view.mjs";
 import { activeFollowUpOf } from "./follow-up-words.mjs";
 import { makeWorkService, readWorkLanes } from "./work-view.mjs";
@@ -7387,6 +7388,8 @@ export function createFleetReader(
     dispatchers: dispatchersService,
     mergeGate: makeMergeGateService({ redis }),
     mainCheck: makeMainCheckService({ redis }),
+    // Issue #1319: the changes that span a project's repositories, and how each part stands.
+    workSets: makeWorkSetService({ redis, roadmap: roadmapService }),
     // Issue #1308: what became of a run's work, for `/api/run`.
     outcome: makeOutcomeService({ redis }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.

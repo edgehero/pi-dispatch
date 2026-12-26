@@ -1267,6 +1267,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       mergeGate: fleet.mergeGate,
       // Issue #1581: whether main works after a merge (main-check-view.mjs).
       mainCheck: fleet.mainCheck,
+      // Issue #1319: the changes that span repositories (work-set-view.mjs).
+      workSets: fleet.workSets,
       // Issue #1309: an item's work record, for a run page's This work (work-view.mjs).
       work: fleet.work,
       // Issue #1254: a project\'s Roadmap tab (roadmap-view.mjs).

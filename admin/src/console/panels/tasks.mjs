@@ -23,7 +23,7 @@ import { MERGE_GATE_REASON_WORDS } from "../../merge-gate-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { STOP_FOLLOWING_DOES, followUpAsksEnd, followUpDoingText, followUpEndLeft, followUpFactText, followUpLeftText, followUpMachineText, followUpProblemText, followUpSpentText, followUpStartsText, followUpStoppedText, followUpTryText, followUpWaitText, followUpWhyText, followUpWhyYouText, isAsked, isFollowUpJobId, meanwhileText } from "../../follow-up-words.mjs";
-import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
+import { listed, FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-words.mjs";
 import { startedAgain, workAskedWord, workEndedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
@@ -46,6 +46,8 @@ import { providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { TASK_OPEN_ANCHOR, hrefTo, needsCountOf, needsItemsOf, needsOf, needsUnreadText, projectSlot, projectsByJob, slotsOf } from "./overview.mjs";
 import { requestFacts, requestWays } from "./parked.mjs";
 import { sectionTabs } from "./section-tabs.mjs";
+import { SET_GATE_REASONS, setOfItem, setsOnBoard } from "../../work-set-view.mjs";
+import { SET_WORDS, setName, setParts, setRepos, setSay, setSpent } from "../set-part.mjs";
 import { councilCameText, councilHref, councilViewerText, saidNoText, standsText } from "../council-part.mjs";
 
 /** The page's own words, the WorkBoard card's, exported for the ledger and the tests. */
@@ -585,7 +587,9 @@ function pullRequestNeed(card, view, solid = true) {
     : kind === "task-end" ? html`<b>${END_WORDS.choose}</b>, once: a last round, a smaller change, a merge as it is, or a close`
     : kind === "task-ended" ? html`merge it on its forge, or <b>${END_WORDS.close}</b>`
     : kind === "follow-ups-stopped" ? html`finish it yourself; ${lowFirst(followUpStartsText(card.followUp))}. <b>${TASK_WORDS.stopFollowing}</b>: ${STOP_FOLLOWING_DOES}` : null;
-  const detail = kind === "merge-left" && Object.hasOwn(MERGE_GATE_REASON_WORDS, card.gate.reason ?? "") ? `${MERGE_GATE_REASON_WORDS[card.gate.reason]}.` : kind === "merge-left" ? null : stopped ? stoppedDetail(card, on) : kind === "task-ended" ? null : followUpWhyText(card.followUp);
+  // Issue #1319: a part whose set held it back or stopped half way names the parts, from the same facts its board card stands on.
+  const its = kind === "merge-left" && SET_GATE_REASONS.includes(card.gate.reason) ? setOfItem(view.data?.workSets ?? null, card.item) : null;
+  const detail = its !== null ? `${setSay(its, { operator }).text}.` : kind === "merge-left" && Object.hasOwn(MERGE_GATE_REASON_WORDS, card.gate.reason ?? "") ? `${MERGE_GATE_REASON_WORDS[card.gate.reason]}.` : kind === "merge-left" ? null : stopped ? stoppedDetail(card, on) : kind === "task-ended" ? null : followUpWhyText(card.followUp);
   if (!stopped && kind !== "task-ended") return { kind, lead, detail, why: NEED_WHY[kind], todo, acts };
   const why = stopped ? followUpWhyYouText(card.followUp) : card.followUp.end?.refused !== undefined ? "a person ended this task with a close, and the forge refused it" : null;
   // Issue #1310: the same findings twice, folded under what stopped it, for an operator.
@@ -738,11 +742,26 @@ function moreHtml(lane, l, view) {
   return html`<a class="link" href="${`${tasksHref(view, { all: lane })}#lane-${lane}`}">${l.cards.length === 0 ? `Show ${count(l.total)}` : `Show all ${count(l.total)}`}</a>`;
 }
 
+/** A change across repositories as its one card (issue #1319): what merges first or what stopped it, and a line for each part, which opens it beside the board. */
+function setCard(set, view) {
+  const s = view.data.snapshot;
+  const operator = operatorOf(view);
+  const say = setSay(set, { operator });
+  const title = set.parts.map((p) => (p.ref === null ? null : titleOf(view, p.ref.toLowerCase()))).find((t) => t !== null) ?? null;
+  const since = Math.min(...set.cards.map((card) => at(card.since) ?? Infinity));
+  const runs = set.cards.reduce((n, card) => n + (Number.isSafeInteger(card.runs) ? card.runs : 0), 0);
+  const spent = setSpent(set);
+  const meta = [Number.isFinite(since) && Number.isFinite(view.now) && view.now >= since ? ageText(view.now - since) : null, runs > 0 ? plural(runs, "run") : null, spent === null || spent.micros === 0 ? null : html`${spent.whole ? "" : "at least "}${moneyHtml(spent.micros, { spent: true })}`];
+  const open = set.cards.some((card) => card.item === view.query?.open);
+  const name = title === null ? setName(set) : `${title}, in ${listed(setRepos(set))}`;
+  return html`<article class="tk${open ? " tk--open" : ""}"><div class="tk__top">${say.tone === "failed" ? FIX_MARK : say.tone === "ok" ? READY_MARK : NO_MARK}${ptagOf(set.project, s)}<span class="tk__ref">${plural(set.parts.length, "part")}</span></div><b class="tk__t">${name}</b><p class="tk__say tone-${say.tone}">${ui.icon(say.icon, { size: "sm" })}<span>${say.text}</span></p>${setParts(set, { asks: set.asks, operator, hrefOf: (item) => openHref(view, item) })}${metaHtml(meta)}</article>`;
+}
+
 /** One lane: its head with its count, its line, its cards and what is past them. */
 function laneHtml(lane, board, view, items) {
   const l = board.lanes[lane];
   const w = HOME_LANES[lane];
-  const cards = l.cards.map((card) => (lane === "you" ? needCard(card, view, items) : taskCard(card, view)));
+  const cards = [...(l.sets ?? []).map((set) => setCard(set, view)), ...l.cards.map((card) => (lane === "you" ? needCard(card, view, items) : taskCard(card, view)))];
   const fold = view.query?.all === lane ? html`<a class="link" href="${tasksHref(view, { all: null })}">Show fewer</a>` : null;
   // The lane's number is of the tasks only a person can move; the ones a council has for now are said beside it (#1240).
   const own = l.total - (l.council ?? 0);
@@ -750,7 +769,7 @@ function laneHtml(lane, board, view, items) {
   const hint = council === null ? laneHint(lane, l) : own === 0 ? `${council}, and none for a person yet` : `${TASK_WORDS.hints[lane]}, ${council}`;
   // Issue #1358: a task is added where it lands. An operator's, on a console that takes changes.
   const add = lane === "line" && canAct(view) && view.grid !== true ? html`<a class="ln__add" href="${hrefTo(view, "task-new") ?? "/tasks/new"}">${ui.icon("plus", { size: "sm" })}New task</a>` : null;
-  return html`<section class="ln${lane === "you" ? " ln--you" : ""}" id="lane-${lane}" aria-label="${w.name}, ${count(own)}${council === null ? "" : `, ${council}`}"><div class="ln__h tone-${w.tone}">${ui.icon(w.icon, { size: "sm" })}<h3>${w.name}</h3><span class="ln__n">${count(own)}</span></div><p class="ln__hint">${hint}</p>${cards.length === 0 ? null : html`<div class="ln__cards">${cards}</div>`}${moreHtml(lane, l, view)}${fold}${add}${lane === "you" && view.besides !== false ? besideNeeds(view, items, board) : null}</section>`;
+  return html`<section class="ln${lane === "you" ? " ln--you" : ""}" id="lane-${lane}" aria-label="${w.name}, ${count(own)}${council === null ? "" : `, ${council}`}"><div class="ln__h tone-${w.tone}">${ui.icon(w.icon, { size: "sm" })}<h3>${w.name}</h3><span class="ln__n">${count(own)}</span></div><p class="ln__hint">${hint}</p>${(l.apart ?? []).map((a) => html`<p class="ln__hint">${count(a.n)} ${a.n === 1 ? "is" : "are"} on the card of a change in <a class="link" href="#lane-${a.lane}">${HOME_LANES[a.lane].name}</a></p>`)}${cards.length === 0 ? null : html`<div class="ln__cards">${cards}</div>`}${moreHtml(lane, l, view)}${fold}${add}${lane === "you" && view.besides !== false ? besideNeeds(view, items, board) : null}</section>`;
 }
 
 
@@ -804,7 +823,10 @@ function searchedQuery(view) {
 export function tasksBoard(view) {
   const s = view?.data?.snapshot;
   if (!s) return html`<div class="wf-card"><p class="wf-sys__l">${snapshotMissingText(view)}</p></div>`;
-  const board = boardOf(s, searchedQuery(view));
+  // Issue #1319: a change across repositories is one card on the board; the list has a row for each task, as it had.
+  const facts = view.data?.workSets ?? null;
+  const sets = view.query?.view === "list" ? [] : setsOnBoard(facts, s);
+  const board = boardOf(s, { ...searchedQuery(view), sets });
   if (board === null) return html`<div class="wf-card"><p class="wf-sys__l">${TASK_WORDS.unread}</p></div>`;
   const words = typeof view.query?.q === "string" ? view.query.q : null;
   // Whether titles were looked at: never for a viewer or an agent, nor on the page a fleet chat reads, whose load asks for none, nor where
@@ -828,7 +850,8 @@ export function tasksBoard(view) {
   const untitled = operatorOf(view) && view.data?.workTitles?.unreachable === true ? html`<p class="wf-sys__l">${words === null ? TASK_WORDS.titlesUnread : TASK_WORDS.searchTitlesUnread}</p>` : null;
   // What was not read is said over the board, where a reader looks first: a tall lane would put it screens below.
   // A stack with nothing else in it too: a preview the script puts above the lanes stands off them by its gap.
-  return html`<div class="wf-stack">${partial}${untitled}${none}${body}</div>`;
+  const apart = facts?.state === "unread" ? html`<p class="wf-sys__l">${SET_WORDS.unread}</p>` : null;
+  return html`<div class="wf-stack">${partial}${untitled}${apart}${none}${body}</div>`;
 }
 
 // ---- a project's board in short ----------------------------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 {
   "card": "WorkProjects",
   "pr": 1363,
-  "words": "3da0b4499185c6925cf9a59c8c2ca54859451f87ac7b28fdf9f4d78b998bacc2",
+  "words": "bcdfa4366a66baab0bba26dd3ad20d45635650ffb34c11ff8a551acfba2d24fd",
   "elements": [
     {
       "el": "p-wps-grid",
@@ -213,8 +213,15 @@
     {
       "el": "One change in two repositories",
       "kind": "readme",
-      "status": "illustrative",
-      "reason": "waits for #1319: the page draws a tile that names the issue, and no number"
+      "status": "new",
+      "panel": "p-wps-across",
+      "source": "admin/src/console/panels/projects.mjs#projectsAcross",
+      "golden": [
+        "panels/projects-across.operator",
+        "panels/projects-across-partly.viewer"
+      ],
+      "shows": "One change in api and web",
+      "reason": "a line for each one under way, with how many of its parts are ready and what merges first (#1319), where the card draws a tile"
     },
     {
       "el": "Projects and their members; #1309's lane counts; #1308's merged counts and cost per merged change; the week's allocation (#1318); health targets (#1316); the council's mode (#1242); each roadmap in force",

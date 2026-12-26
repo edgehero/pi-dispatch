@@ -1,6 +1,6 @@
 Tasks: one board of every task across the projects, in #1309's lanes, with one task open in the side panel, and the board as a viewer reads it.
 
-**Built (#1357)**, at `/tasks`. Not yet in the console: a change in two repositories as one card (#1319), the launch mark (#1310), and who opened or reviews a pull request. A run whose skill declares no steps shows the phases pi named.
+**Built (#1357)**, at `/tasks`. Not yet in the console: the launch mark (#1310), and who opened or reviews a pull request. A run whose skill declares no steps shows the phases pi named.
 
 **How a person uses it.**
 - **Views**: Board, List and Timeline, which opens Projects > Timeline at its own address. The search beside them (#1449) finds a task by its number or, for an operator, a word of its title, in the lanes and in the list, and is kept in the address. Filters: project, and who works on it (pi or people).
@@ -14,7 +14,7 @@ Tasks: one board of every task across the projects, in #1309's lanes, with one t
 - **The panel** opens a task beside the board: what pi does now, its facts, the steps its skill declares in its SKILL.md (#1355) with the one pi is on, Message pi and Cancel, its story, and Under the hood (run, machine, model, session) folded.
 - **New task** is at the head of the page and at the foot of In line.
 - **Start now** on a dated task in line (#1336): it skips the date, not the limits.
-- **A change in two repositories** is one card with its parts (#1319), merged together in order.
+- **A change in two repositories** is one card with its parts (#1319), merged together in order. A part that asks you something keeps its own card beside it, and the page of each part says how the whole stands.
 - **Status marks** (#1325) start every card: ? asks you, ! yours to decide, a triangle needs a fix, a check is ready.
 
 **What a viewer sees** (`p-wb-viewer`). The same lanes and counts, and on each card the project, the reference, pi-dispatch's own facts (what it waits for, the declared step, the checks' counts, approved or not, the reviewer's word and how many findings), its time and its numbers. No title, no words of pi's or a request's, no check names and no buttons. A request says that a person decides it.

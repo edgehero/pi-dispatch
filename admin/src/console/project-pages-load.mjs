@@ -10,12 +10,14 @@
  * WHOSE WORDS. A note that waits to be adopted is a model's text and a view's title its author's: only a load an operator's page draws, or a
  * live one an operator's tab may draw, holds them, and never the fleet chat's (`workTitlesRead` keeps the same rule).
  */
+import { isMemberItem } from "@edgehero/pi-dispatch/work-sets";
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { PROJECT_VIEW_DEFAULT_ID } from "@edgehero/pi-dispatch/project-view";
 import { agentProjectViews } from "../agent-read.mjs";
 import { councilDayOf, councilFacts, healthFacts, knowledgeFacts, splitFacts } from "../project-facts.mjs";
 import { deliveredOf } from "../project-outcomes.mjs";
 import { mainFacts, mainTriggersOf } from "../main-check-view.mjs";
+import { setFacts, setProjectsOf } from "../work-set-view.mjs";
 import { projectStartsOf, triggerMembers } from "../skills-view.mjs";
 import { viewsWanted } from "./panels/project-views.mjs";
 import { loadProjectViews, projectViewEntry } from "./project-view-page.mjs";
@@ -36,6 +38,13 @@ export async function loadMainChecks(deps, { data, who, now, askedOr }) {
   const rows = mainTriggersOf(data.snapshot);
   if (typeof deps.mainCheck?.read !== "function" || rows === null || rows.length === 0) return;
   data.mainChecks = mainFacts(await quietly(askedOr)(() => deps.mainCheck.read(rows), { state: "unread" }), { words: wordsLoad(who), now });
+}
+
+/** The changes that span repositories, of every project or of the ones that hold the repository of `item` (issue #1319): `data.workSets`, absent where no project has two repositories. */
+export async function loadWorkSets(deps, { data, askedOr, item = undefined }) {
+  const projects = setProjectsOf(data.snapshot)?.filter((p) => item === undefined || isMemberItem(item, p.members)) ?? null;
+  if (typeof deps.workSets?.read !== "function" || projects === null || projects.length === 0) return;
+  data.workSets = setFacts(await quietly(askedOr)(() => deps.workSets.read(projects), { state: "unread" }));
 }
 
 /** The councils of `projects` against their bars, one read each, kept by the reader itself. */
@@ -71,6 +80,7 @@ export async function loadProjectsList(deps, { data, now, askedOr: ask, within }
     },
     async () => { data.healthByProject = await healthOfDeps(deps, null, askedOr); },
     async () => { data.councilTallies = await talliesOf(deps, projects, askedOr); },
+    async () => loadWorkSets(deps, { data, askedOr }),
   ].map((read) => read()));
 }
 

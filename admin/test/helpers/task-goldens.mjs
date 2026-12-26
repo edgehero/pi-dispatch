@@ -181,14 +181,14 @@ export function tasksFleet(snapshot, { titles = TITLES, openers = {}, texts = TE
 const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "operator" }), viewer: Object.freeze({ name: "watcher", role: "viewer" }), agent: Object.freeze({ name: "agent-1", role: "agent" }) });
 
 /** The page's data, as a load for `role` reads it. */
-export async function tasksData({ snapshot = null, role = "operator", readOnly = false, query = "", fleet = null, record = RECORD, live = undefined, answerer = null, findings = null, roadmap = { placeOf: async (_project, item) => ({ lane: item === gh("web", 520) ? "now" : null }) } } = {}) {
+export async function tasksData({ snapshot = null, role = "operator", readOnly = false, query = "", fleet = null, record = RECORD, live = undefined, answerer = null, findings = null, roadmap = { placeOf: async (_project, item) => ({ lane: item === gh("web", 520) ? "now" : null }) }, beside = {} } = {}) {
   const parsed = parsePageQuery("tasks", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const s = snapshot ?? (await tasksSnapshot());
   const deps = {
     fleet: fleet ?? tasksFleet(s), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" },
     work: { ofItem: async (item) => (record === "unread" ? { unread: true } : record !== null && record.item === item ? { record } : { none: true, item }), ...(findings !== null && { findingsMany: async () => findings }) },
-    roadmap, ...(answerer === null ? {} : { answerer }),
+    roadmap, ...(answerer === null ? {} : { answerer }), ...beside,
   };
   return { query: parsed.query, data: await loadPageData("tasks", parsed.query, deps, live === true ? { live: true, readOnly } : { role, readOnly }) };
 }

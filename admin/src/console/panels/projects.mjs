@@ -16,6 +16,8 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RESERVED_PROJECT_IDS, hrefOf } from "../addresses.mjs";
 import { shortRef } from "../../words.mjs";
+import { setsOnBoard } from "../../work-set-view.mjs";
+import { setName, setSay } from "../set-part.mjs";
 import { datedGoals, goalDays, slackWords } from "../goal-part.mjs";
 import { usd2 } from "../../panel.mjs";
 import { changesOffered, count, plural, snapshotMissingText, waitingFloor } from "./common.mjs";
@@ -50,8 +52,7 @@ export const PROJECTS_WORDS = Object.freeze({
   heldUnread: "What is held for the runs that are going is not known, so a project may have more set aside than its card says.",
   decisionsUnread: "whether it waits for a decision is not known",
   roadmapsUnread: "what they hold up is not known: the roadmaps could not be read",
-  twoTitle: "One change in two repositories",
-  two: "Merged together, in order, as one piece of work. Not built yet: #1319.",
+  setsUnread: "The changes across repositories could not be read, so one that waits may be missing here. The next refresh tries again.",
   newTitle: "New project",
   newHelp: "Group repositories and folders, give it a goal and a budget",
   idHelp: "a-z, 0-9 and dashes: its name in every address, and it stays",
@@ -331,6 +332,21 @@ function loneLis(view, c) {
   return Array.isArray(s?.projects?.projects) ? html`${inLine}${none}` : inLine;
 }
 
+/** The most changes across repositories this card names; the board has every one. */
+const SETS_ACROSS = 4;
+/** Issue #1319: each change across repositories that is under way: how many of its parts are ready and what merges first, the ones that stopped first. */
+function setLis(view) {
+  const open = setsOnBoard(view.data.workSets ?? null, view.data.snapshot).filter((set) => set.lane !== "done");
+  const rank = (set) => (set.state === "partly" ? 0 : set.all ? 1 : 2);
+  const rows = [...open].sort((a, b) => rank(a) - rank(b)).slice(0, SETS_ACROSS).map((set) => {
+    const say = setSay(set, { operator: operatorOf(view) });
+    const item = set.cards.find((card) => card.lane === set.lane) ?? set.cards[0];
+    return nextLi(say.icon, `${setName(set)}, ${plural(set.parts.length, "part")}`, html`${say.text}. <a class="link" href="${hrefOf("task", { item: item.item })}">Open</a>`);
+  });
+  const rest = open.length - rows.length;
+  return html`${rows}${rest > 0 ? nextLi("pr", `${plural(rest, "more change")} across repositories`, html`each a card on the <a class="link" href="${hrefOf("tasks")}">board</a>.`) : null}`;
+}
+
 /** `p-wps-across`: what waits for a person over all projects and what it holds up, each goal with a day, what is in line and what belongs to no project. */
 export function projectsAcross(view) {
   if (listTrouble(view) !== null || listOf(view.data.snapshot).length === 0) return null;
@@ -338,8 +354,7 @@ export function projectsAcross(view) {
   const { t, goals } = goalsOf(view);
   const rest = goals.length - GOALS_ACROSS;
   const more = rest <= 0 ? null : nextLi("flag", `${plural(rest, "more goal")}`, html`each on the <a class="link" href="${hrefOf("projects-timeline")}">${W.timeline}</a>.`);
-  const tile = html`<div class="stts stts--2"><article class="stt">${ui.mark()}<div><b>${W.twoTitle}</b><p>${W.two}</p></div></article></div>`;
-  return card({ title: W.acrossTitle, end: html`<a class="link" href="${hrefOf("projects-timeline")}">${W.timeline}</a>`, body: html`<ul class="wf-next">${requestsLi(view, t)}${goals.slice(0, GOALS_ACROSS).map((g) => goalLi(view, g, t))}${more}${loneLis(view, c)}</ul>${tile}` });
+  return card({ title: W.acrossTitle, end: html`<a class="link" href="${hrefOf("projects-timeline")}">${W.timeline}</a>`, body: html`<ul class="wf-next">${requestsLi(view, t)}${goals.slice(0, GOALS_ACROSS).map((g) => goalLi(view, g, t))}${more}${setLis(view)}${loneLis(view, c)}</ul>${view.data.workSets?.state === "unread" ? line(W.setsUnread) : null}` });
 }
 
 // ---- a new project ------------------------------------------------------------------------------------------------------------

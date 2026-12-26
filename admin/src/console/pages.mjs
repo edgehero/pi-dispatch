@@ -146,7 +146,8 @@ import { viewFormOf } from "./project-view-form.mjs";
 import { PROJECT_KNOWLEDGE_LAYOUT, PROJECT_KNOWLEDGE_PANELS, projectKnowledgeEnd, projectKnowledgeHeadline, projectKnowledgeTitle } from "./panels/project-knowledge.mjs";
 import { PROJECT_HOME_LAYOUT, PROJECT_HOME_PANELS, projectHomeEnd, projectHomeHeadline, projectHomeKnown, projectHomeTitle } from "./panels/project-overview.mjs";
 import { PROJECT_VIEW_DEFAULT_ID, isProjectViewId } from "@edgehero/pi-dispatch/project-view";
-import { PROJECT_TAB_PAGES, loadHomeHealth, loadMainChecks, loadProjectHome, loadProjectKnowledge, loadProjectTabs, loadProjectViewsPage, loadProjectsList } from "./project-pages-load.mjs";
+import { SET_GATE_REASONS, setsOnBoard } from "../work-set-view.mjs";
+import { PROJECT_TAB_PAGES, loadHomeHealth, loadMainChecks, loadProjectHome, loadProjectKnowledge, loadProjectTabs, loadProjectViewsPage, loadProjectsList, loadWorkSets } from "./project-pages-load.mjs";
 import { TIMELINE_WORDS, timelineBlocked, timelineChart, timelineParked, timelinePath } from "./panels/projects-timeline.mjs";
 import { homeDecisions, roadmapDecisions } from "./panels/goal-decisions.mjs";
 import { roadmapChangedTab, roadmapGoal, roadmapHeadEnd, roadmapHeadline, roadmapKeep, roadmapLanesTab, roadmapLayout, roadmapPlanTab, roadmapTimelineTab, roadmapTitle, roadmapWaitingTab } from "./panels/roadmap-tab.mjs";
@@ -241,7 +242,7 @@ import { steeredCount, waitsOnRecord } from "./panels/run-actions.mjs";
 import { answerRules, standingAnswers } from "./panels/rules.mjs";
 import { folderChange } from "./panels/folder-task.mjs";
 import { parseLocalItem } from "@edgehero/pi-dispatch/local-item";
-import { taskAsk, taskChainCard, taskDone, taskHeadEnd, taskHeadline, taskJourney, taskParts, taskProps, taskSettled, taskStates, taskStory, taskTitle } from "./panels/task.mjs";
+import { taskAsk, taskChainCard, taskDone, taskHeadEnd, taskHeadline, taskJourney, taskParts, taskProps, taskSet, taskSettled, taskStates, taskStory, taskTitle } from "./panels/task.mjs";
 import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardQuestions, cardsToRead, requestsOf, shortBoardOf } from "./task-board.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
@@ -483,7 +484,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1357: the board (or the list), and the task open beside it, which the shell draws in its side panel.
   tasks: [["p-wb-board", tasksBoard], ["p-wb-panel", taskPanel]],
   // Issue #1357, the WorkTask card: what it needs now, its story and its facts, then how a request is written and travels.
-  task: [["p-wt-head", taskHeadEnd], ["p-wtc-chain", taskChainCard], ["p-wt-states", taskStates], ["p-wt-ask", taskAsk], ["p-wt-done", taskDone], ["p-wt-settled", taskSettled], ["p-wt-story", taskStory], ["p-wt-props", taskProps], ["p-wt-parts", taskParts], ["p-wt-journey", taskJourney]],
+  task: [["p-wt-head", taskHeadEnd], ["p-wtc-chain", taskChainCard], ["p-wt-set", taskSet], ["p-wt-states", taskStates], ["p-wt-ask", taskAsk], ["p-wt-done", taskDone], ["p-wt-settled", taskSettled], ["p-wt-story", taskStory], ["p-wt-props", taskProps], ["p-wt-parts", taskParts], ["p-wt-journey", taskJourney]],
   // Issue #1358: where pi's draft stands and what happens are its live panels; the form and the board behind it are drawn once
   // (panels/new-task.mjs, panels/task-draft.mjs).
   "task-new": [["p-wn-pi", taskDraftPanel], ["p-wn-next", newTaskNext]],
@@ -624,7 +625,7 @@ const PAGE_LAYOUT = Object.freeze({
   "projects-lists": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wl-board", "p-wl-lists"] }, { cls: "wf-stack", items: ["p-wl-changed", "p-wl-who"] }] }],
   "project-home": PROJECT_HOME_LAYOUT,
   // The WorkSkills card: the list, what needs a fix and where steps show, and one skill beside them.
-  task: ["p-wtc-chain", "p-wt-states", { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wt-ask", "p-wt-done", "p-wt-settled", "p-wt-story"] }, "p-wt-props"] }, "p-wt-parts", "p-wt-journey"],
+  task: ["p-wtc-chain", "p-wt-set", "p-wt-states", { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wt-ask", "p-wt-done", "p-wt-settled", "p-wt-story"] }, "p-wt-props"] }, "p-wt-parts", "p-wt-journey"],
   "answer-rules": [{ cls: "wf-cols", items: ["p-wt-rule", "p-wt-standing"] }],
   "project-knowledge": PROJECT_KNOWLEDGE_LAYOUT,
   "project-views": PROJECT_VIEWS_LAYOUT,
@@ -968,7 +969,7 @@ export function parsePageQuery(name, searchParams) {
       // Issue #1359: the list narrowed to a kind and a project. The Triggers list's own kinds, which its old address carries here,
       // are the kinds they are of: a schedule's, and every forge's as On the forge.
       const raw = one("kind") ?? "all";
-      const kind = raw === "label" || raw === "comment" || raw === "pull_request" || raw === "issue" ? "forge" : raw;
+      const kind = raw === "label" || raw === "comment" || raw === "pull_request" || raw === "issue" || raw === "after_merge" ? "forge" : raw;
       if (!AUTOMATION_FILTERS.some(([key]) => key === kind)) return { refusal: `kind must be one of ${AUTOMATION_FILTERS.map(([key]) => key).join(", ")}` };
       const project = one("project");
       if (project !== null && !PROJECT_ID_RE.test(project)) return { refusal: "project must be a project id" };
@@ -3734,6 +3735,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1359: Check an event's Never takes effect, the deployment's, over the snapshot the page read; it asks Valkey nothing.
     if (name === "trigger-check") data.never = neverOfPage(deps, data.snapshot ?? null, who);
     // Issue #1449: which tasks a search leaves stands on their titles, and every read below asks for the tasks it leaves.
+    // Issue #1319: and which of them stand on the one card of a change across repositories, whose titles the reads below ask for too.
+    // Needs you and Home name the parts of one the merge gate left to a person, and read for nothing else.
+    const leftPart = ["parked", "overview"].includes(name) && (data.snapshot?.work?.cards?.you ?? []).some((card) => SET_GATE_REASONS.includes(card.gate?.reason));
+    if ((onBoard && q.view !== "list") || name === "task" || leftPart) {
+      await loadWorkSets(deps, { data, askedOr, ...(name === "task" && { item: q.item }) });
+      if (onBoard) boardQuery.sets = setsOnBoard(data.workSets ?? null, data.snapshot ?? null);
+    }
     if (searching) await workTitlesRead();
     await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await Promise.all([projectCouncilRead(), projectSettledRead(), projectHealthRead(), projectNetworkRead()]); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, homeSettledRead, councilTallyRead, projectPagesRead, async () => { if (name !== "project-home") await roadmapRead(); }, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, async () => { if (!searching) await workTitlesRead(); }, taskProgressRead, taskRead, taskCouncilsRead]);
     await Promise.all([taskRequestsRead(), storyTodoRead(), settledRead(), finishRead(), pausesRead(), folderTaskRead()]);

@@ -31,6 +31,7 @@ import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { GRAPH_FLAGS } from "./graph-model.mjs";
 import { agentCouncil, councilStateOf } from "./council-view.mjs";
 import { mainFacts } from "./main-check-view.mjs";
+import { setFacts } from "./work-set-view.mjs";
 import { councilFacts, deliveredFacts, healthFacts, knowledgeFacts, splitFacts } from "./project-facts.mjs";
 import { OUTCOME_AFTERS, OUTCOME_CHANGES, OUTCOME_DELIVERIES } from "@edgehero/pi-dispatch/outcome-record";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
@@ -472,6 +473,7 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "projectSplit") return splitFacts(value);
   if (key === "healthByProject") return healthFacts(value);
   if (key === "mainChecks") return mainFacts(value);
+  if (key === "workSets") return setFacts(value);
   // Issue #1316: of what a machine's row says it can do, the names of its health probes, which every reader has. The rest stays out, as before.
   if (key === "caps" && Array.isArray(value)) return value.filter((cap) => typeof cap === "string" && cap.startsWith("h:") && HEALTH_PROBE_RE.test(cap.slice(2)));
   if (key === "projectKnowledge") return knowledgeFacts(value);

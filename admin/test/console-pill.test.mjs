@@ -339,6 +339,8 @@ const FIXTURES = fileURLToPath(new URL("./fixtures/console/", import.meta.url));
 const BY_HAND = (lacks) => `drawn from data put together by hand, which lacks ${lacks}: goes when this golden is drawn through the loader, which sets it`;
 const GOLDEN_SAYS_UNDER_A_LIVE_PILL = new Map([
   ...["sandboxes.operator"].map((name) => [name, BY_HAND("a Sandboxes report and the mark of the read that failed")]),
+  // Issue #1581: a project's Overview over an agent's copy of the load, which has no words of a skill, so its Skills card says they were not read.
+  ["panels/main-fails-agent.viewer", BY_HAND("an agent's copy, which leaves out what a skill declares")],
   ["panels/setup-unreadable.viewer", BY_HAND("a snapshot and the mark of the read that failed")],
   ...["run-refused", "run-refused-labels", "run-loaded-refused", "run-workspace-refused"].map((name) => [`panels/${name}.operator`, BY_HAND("the doctor results, the queues' counts and the day's window of a refused run's snapshot")]),
   ...["run-loaded-running", "run-recovering"].map((name) => [`panels/${name}.operator`, BY_HAND("the inbox of a run at work")]),
