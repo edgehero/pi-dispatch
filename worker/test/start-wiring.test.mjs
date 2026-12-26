@@ -10242,6 +10242,7 @@ test("issue #1580: the hold sees this machine's own doctor of now, reopens a run
 	const { HOST_SET, hostKey } = await import("../src/host-registry.mjs");
 	const { inboxKeys } = await import("../src/steer-inbox.mjs");
 	const { modelAttemptIdOf, modelAttemptKey } = await import("../src/model-attempts.mjs");
+	const { loginPinKey } = await import("../src/login-pins.mjs");
 	const { makeQueue } = await import("../src/queue.mjs");
 	const { parseConnection } = await import("../src/connection.mjs");
 	const { emptyWorkRecord, workFactsKey, workRecordKey } = await import("../src/work-record.mjs");
@@ -10258,7 +10259,7 @@ test("issue #1580: the hold sees this machine's own doctor of now, reopens a run
 			const { redis } = captured;
 			const record = (at) => redis.set(doctorKey(host), JSON.stringify({ v: DOCTOR_RECORD_VERSION, at, counts: { ok: 0, warn: 0, fail: 1 }, checks: [{ id: "docker.answers", level: "fail", label: "no answer" }] }), "PX", 60_000);
 			const job = { id: `gh-hold-${process.pid}`, timestamp: 5, attemptsMade: 1, queueName: "pi-jobs", data: { kind: "github", repo, flow: "fix", target: { type: "issue", number: 12 }, steer: true, followUp: {} } };
-			const closed = inboxKeys(job.id).closed, attempt = modelAttemptKey(modelAttemptIdOf("pi-jobs", job.id));
+			const closed = inboxKeys(job.id).closed, attempt = modelAttemptKey(modelAttemptIdOf("pi-jobs", job.id)), pin = loginPinKey(job.id);
 			const shared = makeQueue(parseConnection(VALKEY_URL), { name: "pi-jobs" });
 			try {
 				await record(1);
@@ -10278,10 +10279,12 @@ test("issue #1580: the hold sees this machine's own doctor of now, reopens a run
 
 				await redis.set(closed, "1", "PX", 60_000);
 				await redis.set(attempt, "{}", "PX", 60_000);
+				await redis.set(pin, "{}", "PX", 60_000);
 				await redis.set(workRecordKey(item), JSON.stringify({ ...emptyWorkRecord(item, 1), gen: 1, type: "issue", followUps: { made: { repo, flow: "fix" }, pushed: null, sent: [{ sig: "s", cause: "checks", pr: 40, head: "a".repeat(40), try: 1, jobId: job.id, at: 1, queued: true, passed: true }] } }), "PX", 60_000);
 				await hold.beforeRetry(job);
 				assert.equal(await redis.exists(closed), 0);
 				assert.equal(await redis.pttl(attempt), -1, "nor does the model it chose run out while it waits");
+				assert.ok(await redis.pttl(pin) > 60_000, "nor the note of the login that pays for it (issue #1605)");
 				assert.equal(JSON.parse(await redis.get(workRecordKey(item))).followUps.sent[0].fault, true);
 
 				const is = (data) => data.target?.number === 12 || data.trigger?.id === "nightly";
@@ -10294,7 +10297,7 @@ test("issue #1580: the hold sees this machine's own doctor of now, reopens a run
 				for (const id of [`${job.id}-2`, `${job.id}-cron`]) await shared.remove(id);
 				await shared.close();
 				await redis.srem(HOST_SET, `${host}-b`);
-				await redis.del(hostKey(`${host}-b`), closed, attempt, doctorKey(host), workRecordKey(item), workFactsKey(item));
+				await redis.del(hostKey(`${host}-b`), closed, attempt, pin, doctorKey(host), workRecordKey(item), workFactsKey(item));
 			}
 		},
 	});

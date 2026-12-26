@@ -52,7 +52,7 @@ import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failov
 import * as nodeFs from "node:fs";
 import { declaredLocks, queuedByEntries } from "@edgehero/pi-dispatch/triggers-file";
 import { makeFaultStore } from "@edgehero/pi-dispatch/fault-store";
-import { faultRows, faultSettingsOf } from "./faults-view.mjs";
+import { faultLogin, faultRows, faultSettingsOf } from "./faults-view.mjs";
 import { LOCK_HOLDER_JOB_RE, holderOf, lockClaimKey, lockFactsKey, lockQueueKey } from "@edgehero/pi-dispatch/named-locks";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { validateFollowUp } from "@edgehero/pi-dispatch/follow-up";
@@ -7364,7 +7364,10 @@ export function createFleetReader(
     if (state.faults.length === 0) return { rows: [], settings };
     let entries = null;
     try { entries = queuedByEntries(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath); } catch { /* an automation then has no name here */ }
-    return { rows: faultRows(state, { entries }), settings };
+    // Issue #1605: how many logins a machine has of a provider, asked only where a fault is of one.
+    const hosts = [...new Set(state.faults.map(faultLogin).filter((login) => login !== null).map((login) => login.host))];
+    const got = hosts.length === 0 ? null : await readSubscriptionStatus(redis, hosts).catch(() => null);
+    return { rows: faultRows(state, { entries, logins: got?.state === "ready" ? got.connections : null }), settings };
   }
   const faultWrite = (write) => trackedWrite(redis, async (client) => {
     let failed = false;

@@ -59,7 +59,7 @@ Where the worker knows more, the cause is a more exact one: a `worker-error` of 
 When a network, a provider, a job image or a machine breaks, every job that needs it would stop, one after another. After three in a row
 the worker treats that as **one fault**:
 
-1. **Jobs that would hit it wait.** Only those that use everything the stopped runs had in common, such as one machine or one key: a job
+1. **Jobs that would hit it wait.** Only those that use everything the stopped runs had in common, such as one machine, one key or one login of a plan: a job
    without secrets never waits for a secret. They
    cost nothing while they wait, and take no slot. Another machine can take them where the fault is one machine's own, and a
    [model pool](model-failover.md) draws a model that the fault does not touch.
