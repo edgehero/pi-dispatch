@@ -16,9 +16,13 @@ export const RELAY_ANSWER_MAX_BYTES = 32 * 1024 * 1024;
 const object = (value) => (value !== null && typeof value === "object" && !Array.isArray(value) ? value : null);
 const tokens = (value) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0);
 
-/** The model as pi's catalog has it for this provider, of any kind it sells there, or null. */
-export function relayModel(provider, id) {
-	for (const list of [getBuiltinModels, getBuiltinClassifierModels, getBuiltinImageModels]) {
+/**
+ * The model as pi's catalog has it for this provider, or null. One id can be two models with two prices, a chat model and one that
+ * only decides, so the route a call takes says which kind is looked at first.
+ */
+export function relayModel(provider, id, usage = null) {
+	const chat = [getBuiltinModels, getBuiltinClassifierModels, getBuiltinImageModels];
+	for (const list of usage === "decisions" ? [getBuiltinClassifierModels, getBuiltinModels] : usage === "images" ? [getBuiltinImageModels, getBuiltinModels] : chat) {
 		const found = (list(provider) ?? []).find((model) => model.id === id);
 		if (found !== undefined) return found;
 	}
@@ -50,16 +54,19 @@ function decisionsUsage(usage) {
 
 /**
  * `createRelayReader(kind, { stream })` -> `{ push(chunk), end() }` over an answer's bytes. `end()` gives
- * `{ usage, reported, tier, model }` or null where the answer did not say: cut off, not in a form this route has, or past the bound.
+ * `{ usage, reported, tier, model, whole }` or null where the answer did not say: cut off, not in a form this route has, or past the
+ * bound. `whole` says that the answer reached its own end.
  */
 export function createRelayReader(kind, { stream }) {
 	const decoder = new TextDecoder();
 	let held = "";
 	let lost = false;
 	let found = null;
+	let whole = false;
 	const take = (body) => {
 		const event = object(body);
 		if (event === null) return;
+		if (!stream || event.type === "message_stop" || event.type === "response.completed" || event.type === "response.incomplete") whole = true;
 		const holder = kind === "anthropic" ? (event.type === "message_start" ? object(event.message) : event) : kind === "responses" ? (object(event.response) ?? event) : event;
 		const usage = object(holder?.usage);
 		if (usage === null) return;
@@ -83,7 +90,9 @@ export function createRelayReader(kind, { stream }) {
 			const line = held.slice(0, at).trim();
 			held = held.slice(at + 1);
 			// A line without the word cannot say what was used, and is most of an answer.
-			if (line.startsWith("data:") && line.includes('"usage"')) parse(line.slice(5));
+			if (!line.startsWith("data:")) continue;
+			if (line.includes('"usage"') || line.includes('"message_stop"')) parse(line.slice(5));
+			else if (line.slice(5).trim() === "[DONE]") whole = true;
 		}
 	};
 	return {
@@ -105,7 +114,7 @@ export function createRelayReader(kind, { stream }) {
 				} else parse(held);
 			}
 			held = "";
-			return found;
+			return found === null ? null : { ...found, whole };
 		},
 	};
 }
@@ -113,20 +122,36 @@ export function createRelayReader(kind, { stream }) {
 /** OpenAI's service tier as pi prices it: the tier the answer names, over the whole cost. */
 const tierFactor = (provider, model, tier) => (provider !== "openai" ? 1 : tier === "flex" ? 0.5 : tier === "priority" || tier === "fast" ? (model === "gpt-5.5" ? 2.5 : 2) : 1);
 
+/** The grant's price for a model on this route. It is the chat model's where the id is one, and says nothing of another model with that id. */
+export function grantCost(entry, provider, model, usage) {
+	const cost = entry.costs?.[model] ?? null;
+	return ["decisions", "images"].includes(usage) && relayModel(provider, model) !== relayModel(provider, model, usage) ? null : cost;
+}
+
+/** The tokens past which Anthropic bills a dearer price that the catalog does not have, and that price (the meter's synthetic tier). */
+export const LONG_CONTEXT_TOKENS = 200_000;
+export const longContextApplies = (api, cost, input) => api === "anthropic-messages" && !(cost.tiers?.length > 0) && input > LONG_CONTEXT_TOKENS;
+export const longContextCost = (cost) => ({ ...cost, input: 2 * cost.input, output: 1.5 * cost.output, cacheRead: 2 * cost.cacheRead, cacheWrite: 2 * cost.cacheWrite, ...(cost.imageOutput === undefined ? {} : { imageOutput: 1.5 * cost.imageOutput }) });
+
 /**
  * What a call cost, in whole micro-dollars rounded up, or null where the model has no known price. `cost` is the grant's price for
  * the model, where the operator's models.json sets one. OpenRouter says what it billed, and that is taken over the list price, as
- * pi does (`direct`: on its image route it may say so without naming whose key it was).
+ * pi does (on its image route it may say so without naming whose key it was). `lift` prices a long Anthropic call as it
+ * is billed, which is what a cap is judged by: the counts stay at pi's own price, so that they can be held beside the meter's.
  */
-export function relayCostMicros({ provider, model, found, cost = null, direct = false }) {
-	const listed = relayModel(provider, model);
-	const priced = cost !== null ? { ...(listed ?? { id: model }), cost } : listed;
-	if (!priced?.cost) return null;
+export function relayCostMicros({ provider, model, found, cost = null, usage: kind = null, lift = false }) {
+	const listed = relayModel(provider, model, kind);
+	// Anthropic may answer with a model the request names as its fallback, and bills that one's price.
+	const fallback = found.model !== null && found.model !== model ? listed?.compat?.allowedFallbackModels?.find((row) => row.provider === provider && row.model === found.model) : undefined;
+	const plainPriced = fallback !== undefined ? { ...listed, id: found.model, cost: fallback.cost } : cost !== null ? { ...(listed ?? { id: model }), cost } : listed;
+	if (!plainPriced?.cost) return null;
+	const side = found.usage.input + found.usage.cacheRead + found.usage.cacheWrite;
+	const priced = lift && longContextApplies(listed?.api ?? (provider === "anthropic" ? "anthropic-messages" : null), plainPriced.cost, side) ? { ...plainPriced, cost: longContextCost(plainPriced.cost) } : plainPriced;
 	const usage = { ...found.usage, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 	calculateCost(priced, usage);
 	usage.cost.total *= tierFactor(provider, model, found.tier);
 	if (provider === "openrouter" && found.reported !== null) {
-		if (direct && found.reported.is_byok === undefined && found.reported.cost >= 0) usage.cost.total = found.reported.cost;
+		if (kind === "images" && found.reported.is_byok === undefined && found.reported.cost >= 0) usage.cost.total = found.reported.cost;
 		else applyOpenRouterReportedCost(usage, found.reported);
 	}
 	return Number.isFinite(usage.cost.total) && usage.cost.total >= 0 ? Math.ceil(usage.cost.total * 1e6 - 1e-6) : null;

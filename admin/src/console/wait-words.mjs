@@ -438,6 +438,8 @@ export const WAIT_REASONS = Object.freeze({
 	"bundle-profile": { short: "waiting for a machine that serves their secrets", selfClears: false, levers: () => [page("See the secrets", "secrets")] },
 	// Issue #1264: the host that is signed in to an MCP server they use is away, or full.
 	"mcp-sign-in-host": { short: "waiting for the machine signed in to their MCP server", selfClears: false, levers: () => [page("See the MCP servers", "connections", null, "p-mcp")] },
+	// Issue #1311: the process that keeps this machine's model keys is not running, or its proxy does not let jobs reach it.
+	"model-relay": { short: "waiting for their machine's model relay", selfClears: false, levers: hostPage },
 	"private-endpoint-host": { short: "waiting for a machine with their endpoint", selfClears: false, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
 	chained: { short: "chained after another run", selfClears: true, levers: holderRun },
 	// Issue #1394: a named lock another job holds; it lifts when that job's container is gone.

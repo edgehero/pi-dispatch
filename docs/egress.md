@@ -196,6 +196,7 @@ and `/api/state` get counts.
 |---|---|---|
 | `unlisted` | no list allows it | yes |
 | `blocked-everyone`, `blocked-project` | that list blocks it | no: remove the block |
+| `model-relay` | the job's model calls go through this machine's model relay, so the provider's own address is closed to it | no: put the host on the project's or the automation's list, for a tool with a key of its own |
 | `port` | the host is allowed, the port is not | no: no list opens a port |
 | `proxy` | the proxy refused it for another reason, a name that is this machine say | no |
 

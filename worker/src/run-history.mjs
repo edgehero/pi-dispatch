@@ -1,6 +1,7 @@
 import { HOST_FAULT_CAUSES } from "./host-lost.mjs";
 import { followUpOfJob } from "./follow-up.mjs";
 import { FORGE_TOKEN_ENDS } from "./forge-token-end.mjs";
+import { recordedRelay } from "./model-relay-record.mjs";
 import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-names.mjs";
 import { validLocalEvent } from "./local-event-identity.mjs";
 import { CANARY_LOADS, recordedPackageCanary } from "./package-canary-record.mjs";
@@ -1963,6 +1964,11 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// (`FORGE_TOKEN_ENDS`). CONDITIONAL, after `hostWait`: present only for an attempt that was handed one, so a refusal before the
 		// mint, a job without a forge token and every older record are byte-identical. Additive, so `v` stays.
 		...(FORGE_TOKEN_ENDS.includes(source.forgeTokenEnd) ? { forgeTokenEnd: source.forgeTokenEnd } : {}),
+		// What the model relay counted for this attempt, beside the meter's own count of the same calls (issue #1311,
+		// INT-RUN-HISTORY-FILE-CONTRACT), REBUILT (`recordedRelay`): closed words and whole numbers. CONDITIONAL, after
+		// `forgeTokenEnd`: present only for an attempt whose keys went through the relay, so every other record is
+		// byte-identical. Additive, so `v` stays.
+		...(recordedRelay(source.modelRelay, source.usage) !== null ? { relay: recordedRelay(source.modelRelay, source.usage) } : {}),
 		// The record's version (issue #761, `RUN_RECORD_VERSION`), the LAST key on every record and after every conditional
 		// key, so it stays last whatever a record carries and every earlier position is untouched. Unconditional: a reader
 		// asks one key, and a missing one reads as 1.

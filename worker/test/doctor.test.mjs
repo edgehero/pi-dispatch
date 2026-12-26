@@ -10820,6 +10820,7 @@ test("doctor.mjs reads no service key from this shell outside the resolver: ever
 		defaultSandboxDir: (e) => cfg.defaultSandboxDir(e),
 		legacyTempStateDir: (e) => cfg.legacyTempStateDir(e),
 		egressArmed: (e) => egress.egressArmed(e),
+		relayRulePort: async (e) => (await import("../src/model-relay-files.mjs")).relayRulePort("/deployment", e),
 		egressProxyName: (e) => egress.egressProxyName(e),
 		venuesOf: (e) => backends.venuesOf(e),
 		// Issue #707: the openshell venues' setup rule, which reads the two venue keys.
@@ -11760,7 +11761,7 @@ test("doctor's .env reads pass ONE allowlist and ONE loader mapping (#453 gate 3
 	// round 1 the Valkey opt-in, the TMPDIR the default jobs root lives under, and the worker's name.
 	// Issue #471: and every other key the service reads that doctor judges, the worker's and the receiver's.
 	// Issue #707: the openshell venues' two keys are venue keys too, so each key is named once, where it first appears.
-	assert.deepEqual([...SERVICE_ENV_KEYS], [...new Set(["PI_BACKENDS", "PI_EGRESS", "PI_EGRESS_PROXY", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_DISK_LOW_PERCENT", "PI_DISK_LOW_GB", "PI_DISK_CRITICAL_PERCENT", "PI_DISK_CRITICAL_GB", "VALKEY_URL", "PI_VALKEY_SHARED", "VALKEY_PASSWORD", "PI_VALKEY_PORT", "PI_PROVIDER", "PI_MODEL", "GITHUB_AUTH_SOURCE", "GITHUB_APP_ID", "GITHUB_APP_INSTALLATION_ID", "GITHUB_APP_PRIVATE_KEY_PATH", "GITHUB_APP_PRIVATE_KEY", "PI_JOBS_DIR", "PI_SANDBOX_DIR", "TMPDIR", "PI_WORKER_NAME", ...WORKER_SERVICE_KEYS, ...RECEIVER_SERVICE_KEYS, ...new Set(Object.values(CLI_SERVICE_KEYS).flat())])]);
+	assert.deepEqual([...SERVICE_ENV_KEYS], [...new Set(["PI_BACKENDS", "PI_EGRESS", "PI_EGRESS_PROXY", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_DISK_LOW_PERCENT", "PI_DISK_LOW_GB", "PI_DISK_CRITICAL_PERCENT", "PI_DISK_CRITICAL_GB", "VALKEY_URL", "PI_VALKEY_SHARED", "VALKEY_PASSWORD", "PI_VALKEY_PORT", "PI_PROVIDER", "PI_MODEL", "PI_MODEL_RELAY", "PI_MODEL_RELAY_PORT", "GITHUB_AUTH_SOURCE", "GITHUB_APP_ID", "GITHUB_APP_INSTALLATION_ID", "GITHUB_APP_PRIVATE_KEY_PATH", "GITHUB_APP_PRIVATE_KEY", "PI_JOBS_DIR", "PI_SANDBOX_DIR", "TMPDIR", "PI_WORKER_NAME", ...WORKER_SERVICE_KEYS, ...RECEIVER_SERVICE_KEYS, ...new Set(Object.values(CLI_SERVICE_KEYS).flat())])]);
 	for (const key of ["PI_JOB_IMAGE", "PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_SETTINGS_FILE", "PI_SESSIONS_DIR", "PI_SESSIONS_TTL_DAYS", "PI_SESSION_MAX_AGE_DAYS", "PI_SESSION_MAX_CONTEXT_PCT", "PI_SESSION_MAX_RESUME_CHAIN", "PI_GLOBAL_PI_DIR", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_FORWARD_ENV", "PI_AUTH_FROM_PI", "PI_BACKEND_FLOOR", "PI_SECRET_PROFILES", "PI_SECRET_RESOLVER_ROOTS", "PI_WAIT_PROFILES", "PI_WAIT_AFTER_MAX_MS", "PI_SANDBOX_RETENTION_HOURS", "PI_ALLOWED_MODELS", "GITLAB_TOKEN", "GITLAB_URL", "GITLAB_WEBHOOK_MODE", "GITLAB_WEBHOOK_SECRET", "FORGEJO_URL", "AZURE_ORG_URL", "AZURE_WEBHOOK_MODE", "WEBHOOK_SECRET", "RECEIVER_PORT", "GITHUB_PAT_VAR"]) {
 		assert.ok(SERVICE_ENV_KEYS.includes(key), `${key}, which issue #471 lists, is a service key`);
 	}
@@ -15150,7 +15151,8 @@ test("doctor --live fails a declared display that cannot start, and plain doctor
 
 // Issue #1416: the runs pinned from before the egress lists, without the line and the one read that they added (egress-lists-doctor.test.mjs).
 const EGRESS_LISTS_READ = "== pi-dispatch lists ==";
-const withoutEgressLists = (text) => text.replace(/^⚠ (?:podman: )?Egress lists: .*\n {4}→ .*\n/gm, "");
+// Issue #1311: and without the model relay's line (model-relay-service.test.mjs).
+const withoutEgressLists = (text) => text.replace(/^⚠ Model relay: not set up.*\n {4}→ .*\n/gm, "").replace(/^⚠ (?:podman: )?Egress lists: .*\n {4}→ .*\n/gm, "");
 // Older venue output pins exclude only #924's separately tested health diagnosis and readiness qualification.
 function withoutConsumerHealth(text) {
 	return text.replace(/^[⚠✓✗] [^\n]*(?:Queue consumer|no worker on this host reports)[^\n]*\n(?:    → (?:check the worker service|start this host's worker)[^\n]*\n)?/gm, "")

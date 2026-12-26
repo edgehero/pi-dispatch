@@ -111,8 +111,8 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
   pi-dispatch relay        hold the model keys of this machine's jobs, each of which gets a token of its own instead
                            (docs/security.md); run it as a service beside the worker
   pi-dispatch-receiver     webhook receiver for forge triggers, its own bin (see docs/github.md)
-  pi-dispatch service <render|install|uninstall|status|start|stop|restart> [--receiver|--console] [--user|--system] [--force]
-                           run the worker (or --receiver, or --console) as an OS service — the deploy/ templates
+  pi-dispatch service <render|install|uninstall|status|start|stop|restart> [--receiver|--console|--relay] [--user|--system] [--force]
+                           run the worker (or --receiver, --console, --relay) as an OS service — the deploy/ templates
                            rendered with this host's real paths, installed user-level;
                            \`service restart --drain\` lets this host's running jobs finish first
   pi-dispatch backup <folder> [--drain] [--yes] [--with-sessions] [--deadline-ms <n>] [--report] | --check [--json]
@@ -350,8 +350,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 	}
 
 	if (cmd === "service") {
-		const { runService } = await import("./service.mjs");
-		return runService(argv.slice(1), { env });
+		const { runServiceCommand } = await import("./service.mjs");
+		return runServiceCommand(argv.slice(1), { env });
 	}
 
 	if (cmd === "machine") {

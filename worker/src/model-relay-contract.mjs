@@ -30,6 +30,8 @@ export function modelRelayPort(value) {
 	return Number(value);
 }
 /** The folder in the deployment folder, and the two in it: what the worker writes and the relay reads, and the other way round. */
+/** How soon a job that waits for the relay is asked again: a service manager starts a stopped relay within seconds. */
+export const MODEL_RELAY_RECHECK_MS = 30_000;
 export const MODEL_RELAY_DIR = "model-relay";
 export const RELAY_GRANTS_DIR = "grants";
 export const RELAY_COUNTS_DIR = "counts";
@@ -66,6 +68,12 @@ export const RELAY_PROVIDER_NAMES = Object.freeze(Object.keys(RELAY_PROVIDERS));
 
 /** The header value that carries `key` to a provider. */
 export const relayKeyHeader = (provider, key) => (RELAY_PROVIDERS[provider].header === "authorization" ? `Bearer ${key}` : key);
+
+/**
+ * What pi's own calls carry (image/runner/src/model-relay.mjs): the run's meter counts those, so a call without it is one the meter did not
+ * see and why. Anything in the job can put it on, which only makes the two counts disagree, and that is what somebody should look at.
+ */
+export const RELAY_CALL_HEADER = "x-pi-dispatch-model-call";
 
 /** Why the relay refused a call, each with its status. Counted per job, and never with what the call held. */
 export const RELAY_REFUSALS = Object.freeze({
@@ -119,9 +127,11 @@ export function parseRelayGrant(text) {
 	} catch {
 		return null;
 	}
-	if (!plain(grant) || !only(grant, ["version", "id", "job", "attempt", "expiresAt", "capMicros", "providers"]) || grant.version !== MODEL_RELAY_VERSION) return null;
+	if (!plain(grant) || !only(grant, ["version", "id", "job", "attempt", "expiresAt", "capMicros", "providers", "owner"]) || grant.version !== MODEL_RELAY_VERSION) return null;
 	if (typeof grant.id !== "string" || !RELAY_ID_RE.test(grant.id) || typeof grant.job !== "string" || grant.job === "" || grant.job.length > 256 || !count(grant.attempt)) return null;
 	if (!count(grant.expiresAt) || !(grant.capMicros === null || count(grant.capMicros)) || !plain(grant.providers) || Object.keys(grant.providers).length === 0) return null;
+	// The worker process that wrote it, for a worker's start to tell what a dead one left. The relay decides nothing by it.
+	if (!(plain(grant.owner) && Number.isSafeInteger(grant.owner.pid) && grant.owner.pid > 0 && (grant.owner.start === null || (typeof grant.owner.start === "string" && grant.owner.start.length <= 80)))) return null;
 	for (const [name, entry] of Object.entries(grant.providers)) {
 		if (!Object.hasOwn(RELAY_PROVIDERS, name) || !plain(entry) || !only(entry, ["key", "models", "costs"]) || typeof entry.key !== "string" || !KEY_RE.test(entry.key) || RELAY_TOKEN_RE.test(entry.key)) return null;
 		if (!(entry.models === null || (Array.isArray(entry.models) && entry.models.every((id) => typeof id === "string" && MODEL_ID_RE.test(id))))) return null;
@@ -130,11 +140,11 @@ export function parseRelayGrant(text) {
 	return grant;
 }
 
-/** One job's counts before its first call. `unread`: calls whose answer did not say what they used. `unpriced`: calls on a model with no known price. */
+/** One job's counts before its first call. `failed`: calls the provider refused or never answered, which bill nothing. `unread`: calls whose answer did not say what they used. `unpriced`: calls on a model with no known price. `cut`: calls that ended before their answer did, whose use is what was said by then. `outside`: calls that pi did not make (`RELAY_CALL_HEADER`), with what they cost. `chargedMicros`: what counts against the cap, a call under way at the most it can cost (enforce mode). `largest`: the tokens the largest answered call read and wrote. */
 export function emptyRelayCounts(id) {
-	return { version: MODEL_RELAY_VERSION, id, calls: 0, open: 0, unread: 0, unpriced: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costMicros: 0, refused: {} };
+	return { version: MODEL_RELAY_VERSION, id, calls: 0, failed: 0, open: 0, unread: 0, unpriced: 0, cut: 0, outside: 0, outsideMicros: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costMicros: 0, chargedMicros: 0, largest: 0, refused: {} };
 }
-const COUNT_KEYS = Object.freeze(["calls", "open", "unread", "unpriced", "input", "output", "cacheRead", "cacheWrite", "costMicros"]);
+const COUNT_KEYS = Object.freeze(["calls", "failed", "open", "unread", "unpriced", "cut", "outside", "outsideMicros", "input", "output", "cacheRead", "cacheWrite", "costMicros", "chargedMicros", "largest"]);
 
 /** A counts file's contents rebuilt from its known keys, or null. The worker reads what another process wrote, so nothing else passes. */
 export function parseRelayCounts(text) {

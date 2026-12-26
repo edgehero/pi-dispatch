@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { join } from "node:path";
 import { test as nodeTest } from "node:test";
-import { RELAY_TOKEN_RE, newRelayId, newRelayToken, relayTokenDigest } from "../src/model-relay-contract.mjs";
-import { makeRelayFolders, readRelayCounts, readRelayGrant, removeRelayGrant, sweepRelayFiles, writeRelayGrant } from "../src/model-relay-files.mjs";
+import { getBuiltinModel } from "@earendil-works/pi-ai/providers/all";
+import { relayCallBound } from "../src/model-relay-cap.mjs";
+import { RELAY_CALL_HEADER, RELAY_TOKEN_RE, emptyRelayCounts, newRelayId, newRelayToken, relayTokenDigest } from "../src/model-relay-contract.mjs";
+import { makeRelayFolders, readRelayCounts, readRelayGrant, removeRelayGrant, sweepRelayFiles, writeRelayCounts, writeRelayGrant } from "../src/model-relay-files.mjs";
 import { createModelRelay, makeFromThisHost } from "../src/model-relay-server.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -76,7 +78,7 @@ test("a job's call goes on with the real key, its answer comes back, and what it
 	assert.equal(r.seen[0].headers["anthropic-version"], "2023-06-01");
 	assert.equal(r.seen[0].headers["accept-encoding"], "identity");
 	for (const gone of ["authorization", "cookie", "x-forwarded-for"]) assert.equal(r.seen[0].headers[gone], undefined, gone);
-	assert.deepEqual(r.counts(), { version: 1, id: r.id, calls: 1, open: 0, unread: 0, unpriced: 0, input: 1000, output: 100, cacheRead: 0, cacheWrite: 0, costMicros: 150, refused: {} });
+	assert.deepEqual(r.counts(), { version: 1, id: r.id, calls: 1, failed: 0, open: 0, unread: 0, unpriced: 0, cut: 0, outside: 1, outsideMicros: 150, input: 1000, output: 100, cacheRead: 0, cacheWrite: 0, costMicros: 150, chargedMicros: 0, largest: 1100, refused: {} });
 	const written = readdirSync(r.folders.counts).map((name) => readFileSync(join(r.folders.counts, name), "utf8")).join("") + r.logs.join("") + JSON.stringify(got);
 	assert.ok(!written.includes(KEY) && !written.includes(token) && !readdirSync(r.folders.grants).join().includes(token));
 	assert.equal(statSync(join(r.folders.grants, `${relayTokenDigest(token)}.json`)).mode & 0o777, 0o600);
@@ -215,14 +217,155 @@ test("a grant that is not whole, is a link or names what the relay does not know
 	assert.equal(readRelayGrant(r.folders, token), null);
 });
 
-test("the sweep takes every grant and count but those of attempts that go on, and a grant past its end whoever holds it", async (t) => {
+test("a worker's start takes the grants of one that died, a grant past its end and a write's leftovers, and leaves a running worker's and what is not its own", async (t) => {
 	const r = await rig(t);
 	const kept = r.grant();
 	const late = r.grant({ expiresAt: Date.now() - 1 });
-	const other = r.grant({ id: newRelayId() });
-	writeFileSync(join(r.folders.grants, ".x.json.1.tmp"), KEY);
+	const written = (owner) => writeRelayGrant(r.folders, { id: newRelayId(), job: "gh-2", expiresAt: Date.now() + 60_000, providers: { anthropic: { key: KEY, models: null } } }, { owner });
+	const [dead, reused, unsaid] = [{ pid: 11, start: "a" }, { pid: 12, start: "a" }, { pid: 13, start: "a" }].map(written);
+	const identity = (pid) => ({ 11: { alive: false, start: null }, 12: { alive: true, start: "b" }, 13: { alive: true, start: null } })[pid] ?? { alive: true, start: null };
+	const age = (path) => utimesSync(path, new Date(0), new Date(0));
+	for (const name of [".x.json.1.tmp", ".y.json.1.tmp"]) writeFileSync(join(r.folders.grants, name), KEY);
+	age(join(r.folders.grants, ".x.json.1.tmp"));
 	writeFileSync(join(r.folders.grants, "note.txt"), "a person's");
-	assert.deepEqual(sweepRelayFiles(r.folders, { keep: new Set([r.id]) }), { removed: 2, failed: 0 });
-	assert.deepEqual([kept, late, other].map((token) => readRelayGrant(r.folders, token) !== null), [true, false, false]);
-	assert.deepEqual(readdirSync(r.folders.grants).sort(), [`${relayTokenDigest(kept)}.json`, "note.txt"].sort());
+	const [old, recent] = [newRelayId(), newRelayId()];
+	for (const id of [old, recent]) writeRelayCounts(r.folders, emptyRelayCounts(id));
+	age(join(r.folders.counts, `${old}.json`));
+	assert.deepEqual(sweepRelayFiles(r.folders, { identity }), { removed: 3, failed: 0 });
+	assert.deepEqual([kept, late, dead, reused, unsaid].map((token) => readRelayGrant(r.folders, token) !== null), [true, false, false, false, true]);
+	assert.deepEqual(readdirSync(r.folders.grants).sort(), [".y.json.1.tmp", `${relayTokenDigest(kept)}.json`, `${relayTokenDigest(unsaid)}.json`, "note.txt"].sort());
+	assert.deepEqual(readdirSync(r.folders.counts), [`${recent}.json`]);
+});
+
+const HAIKU = getBuiltinModel("anthropic", "claude-haiku-5-5").cost;
+const asked = { model: "claude-haiku-5-5", max_tokens: 100, messages: [{ role: "user", content: "hi" }] };
+/** What the relay holds for `asked` while it is under way. */
+const ASKED_BOUND = relayCallBound({ provider: "anthropic", usage: "anthropic", model: asked.model, body: asked, bytes: Buffer.byteLength(JSON.stringify(asked)) }).micros;
+const ASKED_COST = Math.ceil(1000 * HAIKU.input + 100 * HAIKU.output);
+
+test("a grant with a cap: a call that could pass it is refused before it is sent, and one without a cap is only counted", async (t) => {
+	const r = await rig(t);
+	const token = r.grant({ capMicros: ASKED_BOUND - 1 });
+	const no = await call(r.port, { token, body: asked });
+	assert.deepEqual([no.status, no.word, r.seen.length], [403, "over-cap", 0]);
+	assert.deepEqual([r.counts().calls, r.counts().chargedMicros, r.counts().refused], [0, 0, { "over-cap": 1 }]);
+	assert.equal((await call(r.port, { token: r.grant({ capMicros: null }), body: asked })).status, 200);
+	assert.deepEqual([r.counts().costMicros, r.counts().chargedMicros], [ASKED_COST, 0]);
+});
+
+test("what calls cost adds up to the cap, a call at the most it can cost while it is under way, and that is on disk before it leaves", async (t) => {
+	const held = [];
+	const r = await rig(t, { provider: (req, res) => {
+		held.push(r.counts().chargedMicros);
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(answer());
+	} });
+	const cap = 2 * ASKED_COST + ASKED_BOUND;
+	const token = r.grant({ capMicros: cap });
+	const words = [];
+	for (let i = 0; i < 4; i += 1) words.push((await call(r.port, { token, body: asked })).word);
+	assert.deepEqual(words, [null, null, null, "over-cap"]);
+	assert.deepEqual(held, [ASKED_BOUND, ASKED_COST + ASKED_BOUND, 2 * ASKED_COST + ASKED_BOUND]);
+	assert.equal(r.counts().chargedMicros, 3 * ASKED_COST);
+	// A relay that starts again has forgotten nothing.
+	const again = await r.start();
+	assert.equal((await call(again.port, { token, body: asked })).word, "over-cap");
+});
+
+test("a call that fits but for others under way waits for them, and is refused only where their end leaves no room", async (t) => {
+	const waiting = [];
+	const r = await rig(t, { provider: (req, res) => waiting.push(res) });
+	const end = (usage) => {
+		const res = waiting.shift();
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(answer(usage));
+	};
+	const token = r.grant({ capMicros: ASKED_BOUND + ASKED_COST });
+	const first = call(r.port, { token, body: asked });
+	await until(() => waiting.length === 1);
+	let done = 0;
+	const others = [1, 2].map(() => call(r.port, { token, body: asked }).finally(() => { done += 1; }));
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	assert.deepEqual([waiting.length, done], [1, 0], "neither sent nor refused");
+	end();
+	assert.equal((await first).status, 200);
+	await until(() => waiting.length === 1);
+	end();
+	assert.deepEqual((await Promise.all(others)).map((one) => one.word).toSorted(), [null, "over-cap"].toSorted());
+	assert.equal(r.counts().chargedMicros, 2 * ASKED_COST);
+});
+
+test("whoever waits and goes away takes nothing with it", async (t) => {
+	const waiting = [];
+	const r = await rig(t, { provider: (req, res) => waiting.push(res) });
+	const token = r.grant({ capMicros: ASKED_BOUND });
+	const first = call(r.port, { token, body: asked });
+	await until(() => waiting.length === 1);
+	const left = request({ host: "127.0.0.1", port: r.port, path: "/anthropic/v1/messages", method: "POST", headers: { "x-api-key": token } });
+	left.on("error", () => {});
+	left.end(JSON.stringify(asked));
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	left.destroy();
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	waiting[0].writeHead(500);
+	waiting[0].end("{}");
+	assert.equal((await first).status, 500);
+	await until(() => r.counts().open === 0);
+	assert.deepEqual([r.counts().chargedMicros, r.counts().calls, r.counts().failed, r.counts().refused], [0, 1, 1, {}], "a refused call bills nothing");
+	assert.equal(waiting.length, 1);
+});
+
+test("a call cut off counts all it could still have written, one that did not say what it used its whole bound, and one that ended is not cut off by whoever leaves", async (t) => {
+	const start = `event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { model: asked.model, usage: { input_tokens: 1000, output_tokens: 1 } } })}\n\n`;
+	const stop = `event: message_delta\ndata: ${JSON.stringify({ type: "message_delta", usage: { output_tokens: 100 } })}\n\nevent: message_stop\ndata: {"type":"message_stop"}\n\n`;
+	let text = start;
+	const r = await rig(t, { provider: (req, res) => {
+		res.writeHead(200, { "content-type": "text/event-stream" });
+		res.write(text === "" ? "event: ping\ndata: {}\n\n" : text);
+	} });
+	const token = r.grant({ capMicros: 1_000_000_000 });
+	const leave = () => new Promise((resolve) => {
+		const req = request({ host: "127.0.0.1", port: r.port, path: "/anthropic/v1/messages", method: "POST", headers: { "x-api-key": token } }, (res) => res.once("data", () => {
+			req.destroy();
+			resolve();
+		}));
+		req.on("error", () => {});
+		req.end(JSON.stringify({ ...asked, stream: true }));
+	});
+	const streamed = Buffer.byteLength(JSON.stringify({ ...asked, stream: true }));
+	const wanted = [[start, ASKED_COST], ["", relayCallBound({ provider: "anthropic", usage: "anthropic", model: asked.model, body: asked, bytes: streamed }).micros], [start + stop, ASKED_COST]];
+	let before = 0;
+	let calls = 0;
+	for (const [sent, cost] of wanted) {
+		text = sent;
+		await leave();
+		calls += 1;
+		await until(() => r.counts().open === 0 && r.counts().calls === calls);
+		assert.equal(r.counts().chargedMicros - before, cost, JSON.stringify(sent.slice(-40)));
+		before = r.counts().chargedMicros;
+	}
+	assert.deepEqual([r.counts().unread, r.counts().cut], [1, 1]);
+});
+
+test("a model a request names to fall back on is one the job may use, or the call is refused", async (t) => {
+	const r = await rig(t);
+	const token = r.grant();
+	const refused = await call(r.port, { token, body: { ...asked, fallbacks: [{ model: "claude-opus-5" }] } });
+	assert.deepEqual([refused.word, r.seen.length], ["model-not-granted", 0]);
+	assert.equal((await call(r.port, { token, body: { ...asked, fallbacks: [{}] } })).word, "model-not-granted");
+	assert.equal((await call(r.port, { token, body: { ...asked, fallbacks: [{ model: asked.model }] } })).status, 200);
+});
+
+test("a call pi did not make is counted apart, with what it cost, and the mark that tells them is not passed on", async (t) => {
+	let status = 200;
+	const r = await rig(t, { provider: (req, res) => { res.writeHead(status, { "content-type": "application/json" }); res.end(answer()); } });
+	const token = r.grant();
+	const pi = { [RELAY_CALL_HEADER]: "1" };
+	await call(r.port, { token, body: asked, headers: pi });
+	await call(r.port, { token, body: asked });
+	status = 400;
+	await call(r.port, { token, body: asked });
+	const { calls, failed, outside, outsideMicros, costMicros } = r.counts();
+	assert.deepEqual({ calls, failed, outside, outsideMicros, costMicros }, { calls: 3, failed: 1, outside: 1, outsideMicros: ASKED_COST, costMicros: 2 * ASKED_COST });
+	assert.ok(r.seen.every((row) => row.headers[RELAY_CALL_HEADER] === undefined));
 });

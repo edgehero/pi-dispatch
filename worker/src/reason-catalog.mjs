@@ -343,6 +343,7 @@ const ROWS = [
 	["job-image-any-uid-unsupported", imageRefusal("`anyUid`", "it cannot run as this worker's own uid, which this host's container runtime requires"), REBUILD],
 	["job-image-mcp-unsupported", imageRefusal("MCP support", "its runner would not connect the servers `run.mcp` names"), REBUILD],
 	["job-image-mcp-sign-in-unsupported", imageRefusal("MCP servers a host signs in to", "its runner could not use the access token this job would be handed, or the one that replaces it"), REBUILD],
+	["job-image-model-relay-unsupported", imageRefusal("the model relay", "its runner would send this job's token to the provider, which knows nothing of it"), REBUILD],
 	["job-image-forge-mcp-unsupported", imageRefusal("the forge's own MCP server", "it does not carry the server `run.mcp` names as `forge`"), REBUILD],
 	["job-image-await-input-unsupported", imageRefusal("support for stopping to wait for an answer", "its runner would ignore `run.awaitInput`"), REBUILD],
 	["job-image-progress-unsupported", imageRefusal("support for reporting progress", "its runner would ignore `run.progress`"), REBUILD],

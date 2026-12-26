@@ -61,20 +61,32 @@ export function sameLists(a, b) {
 }
 
 /**
+ * The lists of a job whose model calls go through the relay in enforce mode (issue #1311): each of its providers' own hosts closed. What
+ * the job holds is no key there, so the call would fail anyway. A host its project or automation allows by name stays open: a person
+ * wrote it for a tool that calls it with a key of its own.
+ */
+export function withoutRelayed(lists, hosts) {
+	const more = hosts.filter((host) => egressListed(lists.allow, host) === null && egressListed(lists.block, host) === null);
+	return more.length === 0 ? lists : { ...lists, block: [...lists.block, ...more].sort() };
+}
+
+/**
  * Why the proxy refused a request, for the page (a closed list):
  *
  *   blocked-everyone  everyone's blocklist names the host
  *   blocked-project   the job's project blocks it
+ *   model-relay       the job's model calls go through this machine's model relay, so the provider's own address is closed to it (issue #1311)
  *   unlisted          no list allows it: the one a person can answer with Allow
  *   port              the host may be reached, or not, but never on this port: a list opens 443, and 80 for plain HTTP
  *   proxy             a list allows it and the proxy refused it still: a name that resolves to this machine, or a list that
  *                     changed since the request
  */
-export const REFUSAL_REASONS = Object.freeze(["blocked-everyone", "blocked-project", "unlisted", "port", "proxy"]);
+export const REFUSAL_REASONS = Object.freeze(["blocked-everyone", "blocked-project", "model-relay", "unlisted", "port", "proxy"]);
 
-export function refusalReasonOf({ method, host, port }, { everyone = {}, lists = NO_LISTS } = {}) {
+export function refusalReasonOf({ method, host, port }, { everyone = {}, lists = NO_LISTS, relayed = [] } = {}) {
 	if (egressListed(everyone.block, host) !== null) return "blocked-everyone";
 	if (egressListed(lists.block, host) !== null) return "blocked-project";
+	if (relayed.includes(host)) return "model-relay";
 	if (port !== (method === "CONNECT" ? 443 : 80)) return "port";
 	return egressListed(everyone.allow, host) === null && egressListed(lists.allow, host) === null ? "unlisted" : "proxy";
 }

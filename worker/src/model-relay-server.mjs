@@ -10,13 +10,15 @@
  * a body, a token or a key.
  */
 
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
 import { BlockList, isIPv4 } from "node:net";
 import { Agent, EnvHttpProxyAgent, request as undiciRequest } from "undici";
-import { MODEL_RELAY_VERSION, RELAY_BODY_MAX_BYTES, RELAY_HELD_MAX_BYTES, RELAY_JOB_HELD_MAX_BYTES, RELAY_JOB_REQUESTS_MAX, RELAY_PROVIDERS, RELAY_REFUSALS, RELAY_REFUSAL_TEXT, RELAY_REQUESTS_MAX, RELAY_TOKEN_RE, emptyRelayCounts, relayKeyHeader } from "./model-relay-contract.mjs";
+import { MODEL_RELAY_VERSION, RELAY_BODY_MAX_BYTES, RELAY_CALL_HEADER, RELAY_HELD_MAX_BYTES, RELAY_JOB_HELD_MAX_BYTES, RELAY_JOB_REQUESTS_MAX, RELAY_PROVIDERS, RELAY_REFUSALS, RELAY_REFUSAL_TEXT, RELAY_REQUESTS_MAX, RELAY_TOKEN_RE, emptyRelayCounts, relayKeyHeader } from "./model-relay-contract.mjs";
 import { readRelayCounts, readRelayGrant, writeRelayCounts } from "./model-relay-files.mjs";
-import { createRelayReader, relayCostMicros } from "./model-relay-usage.mjs";
+import { createRelayReader, grantCost, relayCostMicros } from "./model-relay-usage.mjs";
+import { relayCallBound, relayCharge } from "./model-relay-cap.mjs";
 
 /** A provider may think for minutes before its first byte, and between two. */
 const ANSWER_SILENCE_MS = 15 * 60_000;
@@ -27,7 +29,7 @@ const REFUSAL_LOG_MS = 10_000;
 const RELAY_LIMITS = Object.freeze({ body: RELAY_BODY_MAX_BYTES, jobHeld: RELAY_JOB_HELD_MAX_BYTES, held: RELAY_HELD_MAX_BYTES, jobRequests: RELAY_JOB_REQUESTS_MAX, requests: RELAY_REQUESTS_MAX });
 
 /** Never passed on: what belongs to one connection, and everything that could name another key or account to a provider. */
-const DROPPED = new Set(["host", "connection", "keep-alive", "proxy-connection", "proxy-authorization", "proxy-authenticate", "te", "trailer", "transfer-encoding", "upgrade", "expect", "content-length", "accept-encoding", "authorization", "x-api-key", "api-key", "x-goog-api-key", "cookie", "forwarded", "via", "x-real-ip"]);
+const DROPPED = new Set(["host", "connection", "keep-alive", "proxy-connection", "proxy-authorization", "proxy-authenticate", "te", "trailer", "transfer-encoding", "upgrade", "expect", RELAY_CALL_HEADER, "content-length", "accept-encoding", "authorization", "x-api-key", "api-key", "x-goog-api-key", "cookie", "forwarded", "via", "x-real-ip"]);
 const DROPPED_BACK = new Set(["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "trailer", "set-cookie", "alt-svc"]);
 
 const headersOut = (req, provider, key) => {
@@ -35,6 +37,12 @@ const headersOut = (req, provider, key) => {
 	for (const [name, value] of Object.entries(req.headers)) if (!DROPPED.has(name) && !name.startsWith("x-forwarded-") && value !== undefined) out[name] = value;
 	// Plain bytes, so that what an answer used can be read as it passes.
 	return { ...out, "accept-encoding": "identity", [RELAY_PROVIDERS[provider].header]: relayKeyHeader(provider, key) };
+};
+
+const say = (res, value) => {
+	const body = JSON.stringify(value);
+	res.writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
+	res.end(body);
 };
 
 /** The token a call carries, from either header a provider's client may use. */
@@ -67,10 +75,13 @@ export function makeFromThisHost({ interfaces = networkInterfaces } = {}) {
 }
 
 /**
- * `createModelRelay({ folders, ... })` -> `{ server, close() }`. `judge` is enforce mode's: given a call, it answers null or a refusal
- * word, and `settled` says what the call then cost.
+ * `createModelRelay({ folders, ... })` -> `{ server, close() }`.
+ *
+ * A grant with a cap (enforce mode) has each call held at the most it can cost before it is sent (`relayCallBound`), and that is in the
+ * job's file before the call leaves, so a relay that stops in between has not forgotten it. A call that fits but for others under way
+ * waits for them, as the run's meter does: both see a call end, and not always in the same order.
  */
-export function createModelRelay({ folders, now = () => Date.now(), log = () => {}, fromThisHost = makeFromThisHost(), send = undiciRequest, dispatcher = null, origins = {}, judge = null, limits = RELAY_LIMITS, env = process.env }) {
+export function createModelRelay({ folders, now = () => Date.now(), log = () => {}, fromThisHost = makeFromThisHost(), send = undiciRequest, dispatcher = null, origins = {}, limits = RELAY_LIMITS, env = process.env }) {
 	const options = { connect: { timeout: CONNECT_MS }, headersTimeout: ANSWER_SILENCE_MS, bodyTimeout: ANSWER_SILENCE_MS };
 	// env-internal HTTPS_PROXY: the host's own convention for outgoing requests, not a setting of pi-dispatch's.
 	// env-internal NO_PROXY: the same convention's exceptions.
@@ -86,7 +97,7 @@ export function createModelRelay({ folders, now = () => Date.now(), log = () => 
 		if (job === undefined) {
 			// A relay that starts again goes on counting; what was open when it stopped was never answered.
 			const before = readRelayCounts(folders, id) ?? emptyRelayCounts(id);
-			job = { counts: { ...before, unread: before.unread + before.open, open: 0 }, requests: 0, held: 0 };
+			job = { counts: { ...before, unread: before.unread + before.open, open: 0 }, requests: 0, held: 0, holding: 0, ended: new EventEmitter().setMaxListeners(0) };
 			jobs.set(id, job);
 		}
 		return job;
@@ -144,8 +155,7 @@ export function createModelRelay({ folders, now = () => Date.now(), log = () => 
 	const serve = async (req, res) => {
 		if (!fromThisHost(req.socket.remoteAddress)) return void req.socket.destroy();
 		if (req.method === "GET" && req.url === "/health") {
-			res.writeHead(200, { "content-type": "application/json" });
-			return void res.end(JSON.stringify({ relay: "pi-dispatch", version: MODEL_RELAY_VERSION }));
+			return say(res, { relay: "pi-dispatch", version: MODEL_RELAY_VERSION });
 		}
 		const token = tokenOf(req.headers);
 		const grant = token === null ? null : readRelayGrant(folders, token);
@@ -154,8 +164,7 @@ export function createModelRelay({ folders, now = () => Date.now(), log = () => 
 		if (grant.expiresAt <= now()) return refuse(res, "token-expired", job);
 		// The worker's own look before a job starts: the grant it wrote is the grant this relay reads.
 		if (req.method === "GET" && req.url === "/grant") {
-			res.writeHead(200, { "content-type": "application/json" });
-			return void res.end(JSON.stringify({ id: grant.id, providers: Object.keys(grant.providers) }));
+			return say(res, { id: grant.id, providers: Object.keys(grant.providers) });
 		}
 		const [, name, path, query] = /^\/([a-z]+)(\/[A-Za-z0-9_/-]*)(\?[A-Za-z0-9_=&.%-]{0,256})?$/.exec(req.url) ?? [];
 		if (name === undefined || !Object.hasOwn(RELAY_PROVIDERS, name)) return refuse(res, "route-not-served", job);
@@ -179,8 +188,8 @@ export function createModelRelay({ folders, now = () => Date.now(), log = () => 
 				return refuse(res, "request-unreadable", job);
 			}
 			const entry = grant.providers[name];
-			// OpenRouter takes a list of models to fall back on. Each is a model the job may be answered by.
-			const asked = [body?.model, ...(Array.isArray(body?.models) ? body.models : [])].filter((id) => id !== undefined);
+			// OpenRouter and Anthropic take models to fall back on. Each is a model the job may be answered by.
+			const asked = [body?.model, ...(Array.isArray(body?.models) ? body.models : []), ...(Array.isArray(body?.fallbacks) ? body.fallbacks.map((row) => row?.model ?? null) : [])].filter((id) => id !== undefined);
 			if (asked.length === 0 || asked.some((id) => typeof id !== "string" || (entry.models !== null && !entry.models.includes(id)))) return refuse(res, "model-not-granted", job);
 			// An answer that is fetched later, or that another request asks for, would pass uncounted.
 			if (body.background === true) return refuse(res, "route-not-served", job);
@@ -195,8 +204,8 @@ export function createModelRelay({ folders, now = () => Date.now(), log = () => 
 
 	const forward = async ({ req, res, job, grant, name, provider, served, path, query, entry, model, body, bytes }) => {
 		const free = served.usage === "free";
-		const word = free || judge === null ? null : judge.admit({ grant, counts: job.counts, provider: name, model, body, bytes: bytes.length, cost: entry.costs?.[model] ?? null });
-		if (typeof word === "string") return refuse(res, word, job);
+		const bound = free || grant.capMicros === null ? null : relayCallBound({ provider: name, usage: served.usage, model, body, bytes: bytes.length, cost: grantCost(entry, name, model, served.usage), largest: job.counts.largest });
+		if (bound !== null && !(await hold({ job, res, cap: grant.capMicros, micros: bound.micros }))) return res.destroyed ? undefined : refuse(res, "over-cap", job);
 		if (!free) {
 			job.counts.calls += 1;
 			job.counts.open += 1;
@@ -204,6 +213,7 @@ export function createModelRelay({ folders, now = () => Date.now(), log = () => 
 		}
 		let found = null;
 		let answered = false;
+		let ended = false;
 		const gone = new AbortController();
 		const onGone = () => gone.abort();
 		res.on("close", onGone);
@@ -227,6 +237,7 @@ export function createModelRelay({ folders, now = () => Date.now(), log = () => 
 						res.on("close", on);
 					});
 				}
+				ended = true;
 				res.end();
 			} finally {
 				found = reader?.end() ?? null;
@@ -238,22 +249,60 @@ export function createModelRelay({ folders, now = () => Date.now(), log = () => 
 			} else res.destroy();
 		} finally {
 			res.off("close", onGone);
-			if (!free) settle({ job, name, served, model, entry, found, answered, aborted: gone.signal.aborted, word });
+			if (!free) settle({ job, name, served, model, entry, found, answered: answered || gone.signal.aborted, cut: !ended, bound, outside: req.headers[RELAY_CALL_HEADER] === undefined });
 		}
 	};
 
-	const settle = ({ job, name, served, model, entry, found, answered, aborted, word }) => {
+	/** Holds `micros` for a call where it fits under the cap, now or once a call under way ends. Looked at and held in one step, or two that wait would both take the same room. */
+	const hold = async ({ job, res, cap, micros }) => {
+		for (;;) {
+			if (job.counts.chargedMicros + micros <= cap) {
+				job.holding += micros;
+				job.counts.chargedMicros += micros;
+				return true;
+			}
+			if (job.holding === 0 || job.counts.chargedMicros - job.holding + micros > cap) return false;
+			const more = await new Promise((resolve) => {
+				const done = (answer) => () => {
+					clearTimeout(timer);
+					job.ended.off("call", onEnd);
+					res.off("close", onGone);
+					resolve(answer);
+				};
+				const onEnd = done(true);
+				const onGone = done(false);
+				const timer = setTimeout(done(false), ANSWER_SILENCE_MS);
+				job.ended.on("call", onEnd);
+				res.on("close", onGone);
+			});
+			if (!more || res.destroyed) return false;
+		}
+	};
+
+	const settle = ({ job, name, served, model, entry, found, answered, cut, bound, outside }) => {
 		const { counts } = job;
 		counts.open -= 1;
 		let cost = null;
+		const price = (read, lift = false) => relayCostMicros({ provider: name, model, found: read, cost: grantCost(entry, name, model, served.usage), usage: served.usage, lift });
 		if (found !== null) {
 			for (const key of ["input", "output", "cacheRead", "cacheWrite"]) counts[key] += Math.round(found.usage[key]);
-			cost = relayCostMicros({ provider: name, model, found, cost: entry.costs?.[model] ?? null, direct: served.usage === "images" });
+			counts.largest = Math.max(counts.largest, Math.round(found.usage.input + found.usage.output + found.usage.cacheRead + found.usage.cacheWrite));
+			cost = price(found);
 			if (cost === null) counts.unpriced += 1;
 			else counts.costMicros += cost;
-		} else if (answered || aborted) counts.unread += 1;
-		judge?.settled({ counts, held: word, cost, answered: answered || aborted });
+			if (cut && !found.whole) counts.cut += 1;
+		} else if (answered) counts.unread += 1;
+		else counts.failed += 1;
+		if (outside && (found !== null || answered)) {
+			counts.outside += 1;
+			counts.outsideMicros += cost ?? 0;
+		}
+		if (bound !== null) {
+			job.holding -= bound.micros;
+			counts.chargedMicros += relayCharge({ bound, found, answered, cut: cut && found?.whole !== true, price: (read) => price(read, true) }) - bound.micros;
+		}
 		save(job);
+		job.ended.emit("call");
 	};
 
 	const server = createServer({ requestTimeout: BODY_MS, headersTimeout: 30_000, maxHeaderSize: 32 * 1024 }, (req, res) => {
@@ -269,6 +318,8 @@ export function createModelRelay({ folders, now = () => Date.now(), log = () => 
 	tidy.unref();
 	return {
 		server,
+		/** Whether a call is under way. */
+		busy: () => open > 0,
 		/** Take no more, give the calls under way `drainMs`, then cut what is left. */
 		async close({ drainMs = 0 } = {}) {
 			clearInterval(tidy);

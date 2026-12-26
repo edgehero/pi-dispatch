@@ -237,7 +237,8 @@ import { makePauseMarks } from "./pause-marks.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, heldByEverything, pauseHoldOf, pauseHoldOfEverything, pauseUntilMs } from "./pause-windows.mjs";
 import { PAUSE_RELEASE_AGAIN_MS, releasePausedJobs } from "./pause-release.mjs";
 import { checkProjectRows, danglingProjectRows, dollarCapsFor, dollarRowsWithoutCap, makeInFlight, loadScopedLimits, modelDollarRows, projectDollarCapsFor, SCOPED_LIMITS_VERSION, scopeClaimRows } from "./scoped-limits.mjs";
-import { escapeControls, followUpsOptedOut, loadProjects, projectOf, projectsFingerprint } from "./projects.mjs";
+import { draftRepository } from "./task-draft-ref.mjs";
+import { escapeControls, followUpsOptedOut, loadProjects, projectOf, projectOptsOut, projectsFingerprint } from "./projects.mjs";
 import { envelopeDigest, envelopeInsideJobPaths, loadEnvelopeChecked } from "./envelope.mjs";
 import { NO_ENVELOPE_FINGERPRINT, makeAllocationAudit, makeAllocationLogReaper, makeAllocationState } from "./allocation.mjs";
 import { makeConsoleAudit, makeConsoleAuditReaper, mirrorRow } from "./console-audit.mjs";
@@ -332,6 +333,9 @@ import { declaredProviderKey, piProviders, providerKeyCandidates, resolveProvide
 import { isOAuthTokenValue } from "./provider-key.mjs";
 import { parseAllowlist } from "./egress-allowlist.mjs";
 import { mcpGrantsFor } from "./mcp-grants.mjs";
+import { noteRelayAgreement, relayAgreement } from "./model-relay-files.mjs";
+import { clearRelayFiles, makeModelRelayGate } from "./model-relay-job.mjs";
+import { RELAY_AGREEING_RUNS, relayAgrees } from "./model-relay-record.mjs";
 import { jobTakesMcpToken, makeMcpCheck, reservedJobNames } from "./mcp-preflight.mjs";
 import { makeSecretsResolver, realExecutable } from "./secrets.mjs";
 import { makeScriptGate, scriptJobPaths } from "./script-roots.mjs";
@@ -2021,6 +2025,8 @@ export async function startWorker(
 	// File secrets never wait for recovery or the ordinary job-directory age bound. A live owner on this host
 	// keeps its files, including a job staged by another worker before that worker has started its container.
 	await sweepSecretFilesFn({ jobsDir: config.jobsDir, reapedBackends: reapedSecretBackends, log });
+	// Issue #1311: and the model relay's grants, each with a provider's key in it, of a worker that is gone.
+	clearRelayFiles(process.cwd(), { log });
 
 	// REQ-LOCAL-JOB-VISIBILITY: sweep aged `.log`/`.json` history at boot so the logs directory stays
 	// bounded across restarts. Best-effort with the same double-wrap posture as the container reaper: the
@@ -2623,6 +2629,12 @@ export async function startWorker(
 		// below is built with, so the record resolves a job's venue exactly as dispatch does.
 		const record = buildRecord({ job, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: config.defaultBackend, project: projectId, size, capacity, earlier, maxTurns, limits, touchTracking: true, startedNow });
 		writeRecord(record);
+		// Issue #1311: a machine that counts beside the meter moves on to `enforce` by itself once the two have agreed for long enough.
+		try {
+			if (record.relay && noteRelayAgreement(modelRelayHost.cwd, { agrees: relayAgrees(record.relay), relay: record.relay, wanted: RELAY_AGREEING_RUNS, at: record.endedAt ?? new Date(now()).toISOString() })) log("model_relay_agrees", { runs: RELAY_AGREEING_RUNS, enforces: config.modelRelay.setting === "auto" });
+		} catch (error) {
+			log("model_relay_agreement_unwritten", { code: error?.code ?? null });
+		}
 		// Issue #1422: Docker is asked as an infrastructure failure happens, since the queue's word of it may come much later.
 		if (!result && error && error.hostWait === undefined) void diskKeeping?.outage.note(job, error).catch(() => {});
 		afterRecord({ job, record, result, error, endedAt, projectId });
@@ -3519,8 +3531,11 @@ export async function startWorker(
 	// read above already asked, the floor its per-job observation preflight judges, the boot-built reaper, and the
 	// process's identity and host files, through the same seams local's decisions read. Built HERE rather than beside
 	// local's, because the boot image read just below asks the default venue's own preflight when that venue is podman.
+	// Issue #1311: the model relay's folders are the deployment's, as the grant folders above are, so the relay and this worker mean the same ones.
+	const modelRelayHost = { cwd: process.cwd(), port: config.modelRelay.port };
 	const podmanBackend = podmanBlessed
 		? makePodmanBackendFn({
+				modelRelayHost,
 				image: config.jobImage,
 				hostEnv: env,
 				egress: config.egress,
@@ -4079,6 +4094,7 @@ export async function startWorker(
 					// Unarmed it spawns nothing at all, so a deployment without a policy pays for none of this.
 					egressPreflight: makeEgressPreflightFn({ proxy: config.egressProxy, armed: config.egress, listsNeeded: egressLists.listsNeeded, held: egressLists.jobEgress.held, helperOld: egressLists.jobEgress.helperOld }),
 					runContainer: makeRunContainerFn({
+						modelRelayHost,
 						image: config.jobImage,
 						hostEnv: env,
 						egress: config.egress, // REQ-EGRESS-ALLOWLIST: the per-job network and the proxy variables
@@ -5639,6 +5655,14 @@ export async function startWorker(
 			// store, renewed there when it is due; a job is handed the token and nothing else of the sign-in.
 			takesMcpToken: (job) => jobTakesMcpToken(job, { globalPiDir: config.globalPiDir, host: config.workerName }),
 			keepsMcpSignIn: (host) => host === config.workerName,
+			modelRelay: makeModelRelayGate({
+				...modelRelayHost, setting: config.modelRelay.setting, egress: config.egress, proxy: config.egressProxy,
+				hostEnv: env, forwardEnv: config.forwardEnv, authFromPi: config.authFromPi,
+				binOf: (job) => ({ [DEFAULT_BACKEND]: "docker", [PODMAN_BACKEND]: "podman" })[resolveBackendName(job, config.backends[0])],
+				// The project the pickup counts the job under: a council's is the asking run's, a draft's the repository it reads.
+				enforced: () => relayAgreement(modelRelayHost.cwd).enforceSince !== null,
+				optedOut: (job) => projectOptsOut(job.council?.project ?? projectOf(draftRepository(job) ?? job, projects.current), "model-relay", projects.current),
+			}),
 			...(mcpAuth ? {
 				mcpGrants: (servers, options) => mcpGrantsFor(mcpAuth, servers, options),
 				currentMcpGrant: async (grant, { renew, signal } = {}) => {

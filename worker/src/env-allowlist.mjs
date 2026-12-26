@@ -530,6 +530,11 @@ export function buildContainerEnv(args) {
 	return buildContainerEnvAndSource(args).env;
 }
 
+/** The model a job of a closed kind decides with beside its own, `{ provider, model }`, or null: its provider's key goes along. */
+export function roleModelOf(job) {
+	return (job?.answerDraft && job.answerDecisionModel) || (job?.questionGrouping && job.questionGroupModel) || (job?.watch && job.watchDecisionModel) || (job?.dispatcherDecision && job.dispatcherDecisionModel) || null;
+}
+
 /**
  * `buildContainerEnv` with where the main model's credential came from (issue #998): `{ env, mainCredentialSource }`,
  * `{ source, variable? }` with `source` one of the record's closed words (`MAIN_CREDENTIAL_SOURCES`, run-history.mjs):

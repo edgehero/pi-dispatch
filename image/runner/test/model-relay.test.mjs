@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import { RELAY_PROVIDERS, RELAY_TOKEN_RE as WORKER_TOKEN_RE } from "../../../worker/src/model-relay-contract.mjs";
+import { RELAY_CALL_HEADER as WORKER_CALL_HEADER, RELAY_PROVIDERS, RELAY_TOKEN_RE as WORKER_TOKEN_RE } from "../../../worker/src/model-relay-contract.mjs";
 import { parseCredentialDrop } from "../src/credential-refresh.mjs";
 import { createJobModelRuntime, loadPiAuthStorage } from "../src/model-runtime.mjs";
-import { RELAY_ORIGINS, RELAY_TOKEN_RE, installModelRelay, parseModelRelay } from "../src/model-relay.mjs";
+import { RELAY_CALL_HEADER, RELAY_ORIGINS, RELAY_TOKEN_RE, installModelRelay, parseModelRelay } from "../src/model-relay.mjs";
 
 const TOKEN = `pdr_${"a".repeat(43)}`;
 const NEXT = `pdr_${"b".repeat(43)}`;
@@ -32,6 +32,7 @@ test("a call that carries a relay token goes to the relay, whatever form it is a
 	assert.deepEqual(seen.map((row) => row.url), [`${URL_}/anthropic/v1/messages?beta=true`, `${URL_}/openai/v1/responses`, `${URL_}/openrouter/api/v1/chat/completions`]);
 	assert.deepEqual([seen[0].headers["x-api-key"], seen[0].headers["anthropic-version"], seen[0].body, seen[0].signal], [TOKEN, "2023-06-01", "{}", signal]);
 	assert.equal(seen[1].headers.authorization, `Bearer ${TOKEN}`);
+	assert.deepEqual([RELAY_CALL_HEADER, ...seen.map((row) => row.headers[RELAY_CALL_HEADER])], [WORKER_CALL_HEADER, "1", "1", "1"], "so the relay can tell pi's calls from another program's");
 	assert.deepEqual([seen[2].method, Buffer.from(seen[2].body).toString()], ["POST", '{"a":1}']);
 });
 
@@ -40,6 +41,7 @@ test("a call with another key, to another address or to a provider this job has 
 	const calls = [["https://api.anthropic.com/v1/messages", { headers: { "x-api-key": "sk-ant-of-the-person" } }], ["https://api.anthropic.com/v1/messages", undefined], ["https://api.openai.com/v1/responses", { headers: { authorization: `Bearer ${TOKEN}` } }], ["https://api.anthropic.com.evil.example/v1/messages", { headers: { "x-api-key": TOKEN } }], ["http://api.anthropic.com/v1/messages", { headers: { "x-api-key": TOKEN } }], ["/relative", undefined]];
 	for (const [url, init] of calls) await target.fetch(url, init);
 	assert.deepEqual(seen.map((row) => row.url), calls.map(([url]) => url));
+	assert.ok(seen.every((row) => new Headers(row.headers).get(RELAY_CALL_HEADER) === null), "a call that is not the relay's says nothing of one");
 });
 
 test("a job that waited sends the token it has now, also from a client that was built with the first", async () => {

@@ -42,7 +42,7 @@ export function secretFileProcessIdentity(pid, { kill = process.kill, read = nod
 }
 
 let ownIdentity;
-function ownerOfThisProcess() {
+export function ownerOfThisProcess() {
 	if (!ownIdentity) ownIdentity = { pid: process.pid, start: secretFileProcessIdentity(process.pid).start };
 	return ownIdentity;
 }

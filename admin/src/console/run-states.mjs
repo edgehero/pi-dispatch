@@ -98,6 +98,7 @@ export const WAIT_STATES = Object.freeze({
   "host-budget": wait("Its machine has no room for it", "host"),
   "bundle-profile": wait("Waiting for a host that serves its secrets", "secrets"),
   "mcp-sign-in-host": wait("Waiting for the host signed in to its MCP server", "connections"),
+  "model-relay": wait("Waiting for its machine's model relay", "host"),
   "private-endpoint-host": wait("Waiting for a host with its private endpoint", "connections"),
   chained: wait("Behind the run it follows", "run"),
   "lock-busy": wait("Waiting for a lock", "locks"),

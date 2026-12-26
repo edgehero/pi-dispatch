@@ -2981,6 +2981,29 @@ test("issue #1311: forgeTokenEnd is one closed word before v, on a result or a t
 	for (const word of [undefined, null, "ghs_a_token", "REVOKED", ["revoked"]]) assert.equal(Object.hasOwn(buildRecord({ job, result: { outcome: "completed", forgeTokenEnd: word }, ...at }), "forgeTokenEnd"), false, String(word));
 });
 
+// --- Issue #1311: the model relay's counts beside the meter's ---
+
+test("issue #1311: relay holds the relay's counts and the meter's of the same calls, rebuilt, and says what the meter did not see", () => {
+	const job = { id: "gh-1", data: { kind: "github", repo: "acme/web", target: { type: "issue", number: 1 } } };
+	const at = { startedAt: "2026-07-16T10:00:00.000Z", endedAt: "2026-07-16T10:01:00.000Z" };
+	const counts = { version: 1, id: "a".repeat(32), calls: 9, failed: 2, open: 0, unread: 1, unpriced: 0, cut: 0, outside: 0, outsideMicros: 0, input: 5, output: 6, cacheRead: 0, cacheWrite: 0, costMicros: 41_250, chargedMicros: 7, largest: 8, refused: { "route-not-served": 2, nonsense: 4, "over-cap": 0 } };
+	const row = (provider, calls, cost) => ({ provider, model: "m", calls, cost });
+	const relayOf = (modelRelay, models) => buildRecord({ job, result: { outcome: "completed", modelRelay, ...(models === undefined ? {} : { usage: { v: 1, models } }) }, ...at }).relay;
+	const whole = { mode: "count", providers: ["anthropic", "openai"], stays: { google: "not-served" }, counts };
+	const record = buildRecord({ job, result: { outcome: "completed", modelRelay: whole, usage: { v: 1, models: [row("anthropic", 4, 0.03), row("openai", 1, 0.01), row("google", 7, 1)] } }, ...at });
+	assert.deepEqual(record.relay, { mode: "count", providers: ["anthropic", "openai"], stays: { google: "not-served" }, calls: 9, failed: 2, unread: 1, unpriced: 0, costMicros: 41_250, meterCalls: 5, meterMicros: 40_000, unmetered: 2, refused: { "route-not-served": 2 } });
+	assert.deepEqual(Object.keys(record).slice(-2), ["relay", "v"]);
+	const outside = relayOf({ ...whole, counts: { ...counts, cut: 1, outside: 2, outsideMicros: 900 } });
+	assert.deepEqual([outside.cut, outside.outside, outside.outsideMicros], [1, 2, 900]);
+	const seen = (models) => { const { meterCalls, meterMicros, unmetered } = relayOf(whole, models); return [meterCalls, meterMicros, unmetered]; };
+	assert.deepEqual(seen([row("anthropic", 20, 1)]), [20, 1_000_000, 0], "more at the meter is no call the relay missed: a refused call is one to the meter");
+	assert.deepEqual(seen([row("anthropic", 4, 0.03), row("other", 3, 0.5)]), [7, undefined, 0], "a folded row may hold the relay's calls, and its cost is then not told apart");
+	assert.deepEqual(seen(undefined), [undefined, undefined, undefined], "a run that did not say what it used is not a run without calls");
+	assert.deepEqual(relayOf({ ...whole, counts: null }), { mode: "count", providers: ["anthropic", "openai"], stays: { google: "not-served" }, lost: true });
+	assert.deepEqual(relayOf({ mode: "count", providers: ["anthropic"], stays: { "../x": "not-served", google: "because" }, counts: { ...counts, calls: -1 } }), { mode: "count", providers: ["anthropic"], lost: true });
+	for (const nothing of [undefined, null, "count", { mode: "off", providers: ["anthropic"], counts }, { mode: "count", providers: ["sk-ant-key"], counts }, { mode: "count", providers: [], counts }]) assert.equal(relayOf(nothing), undefined);
+});
+
 // --- Issue #1106: the provider's own message beside a provider error ---
 
 test("issue #1106: the exit line's message is read beside a refused credential or a provider's error only, and the record keeps it bounded, after mainCredential", async () => {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { followUpsBackOn, mergeShadowKeptBy, EMPTY_PROJECTS_FINGERPRINT, escapeControls, PROJECTS_VERSION, PROJECT_ID_RE, isProjectId, loadProjects, parseProjects, projectOf, projectsFingerprint, projectsFingerprintInput } from "../src/projects.mjs";
+import { followUpsBackOn, mergeShadowKeptBy, EMPTY_PROJECTS_FINGERPRINT, escapeControls, PROJECTS_VERSION, PROJECT_ID_RE, isProjectId, loadProjects, parseProjects, projectOf, projectOptsOut, projectsFingerprint, projectsFingerprintInput } from "../src/projects.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const wrap = (projects, version = 1) => JSON.stringify({ version, projects });
@@ -50,6 +50,10 @@ test("version 5 holds a goal and egress lists: a file declaring 4 with either on
 test("optOut: version 6 names what a project keeps for a person, in a closed set, and which project keeps a grant's Back to shadow (#1315)", () => {
 	const shop = { id: "shop", members: ["github:acme/web", "github:acme/api"], optOut: ["merge-shadow"] };
 	assert.deepEqual(parse([shop], 6)[0].optOut, ["merge-shadow"]);
+	assert.deepEqual(parse([{ ...shop, optOut: ["merge-shadow", "model-relay"] }], 6)[0].optOut, ["merge-shadow", "model-relay"]);
+	const rows = parse([{ ...shop, optOut: ["model-relay"] }, { id: "ops", members: ["github:acme/ops"] }], 6);
+	assert.deepEqual([["shop", "model-relay"], ["shop", "merge-shadow"], ["ops", "model-relay"], [null, "model-relay"], ["gone", "model-relay"]].map(([id, word]) => projectOptsOut(id, word, rows)), [true, false, false, false, false]);
+	assert.equal(projectOptsOut("shop", "model-relay", null), false);
 	assert.equal(Object.hasOwn(parse([{ id: "shop", members: ["github:acme/web"] }], 6)[0], "optOut"), false, "absent stays absent");
 	refused([shop], /optOut[^]*version|version[^]*optOut/, 5);
 	for (const optOut of ["merge-shadow", ["merge"], ["merge-shadow", "merge-shadow"], [7], null]) refused([{ ...shop, optOut }], /optOut/, 6);

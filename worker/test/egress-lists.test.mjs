@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync, writeFileSync
 import { join } from "node:path";
 import { test } from "node:test";
 import { heldArgs, judgeHeld, proxyHoldsLists } from "../src/egress-held.mjs";
-import { hasLists, jobListsOf, listProjectIdOf, listProjectsOf, NO_LISTS, refusalReasonOf, sameLists } from "../src/egress-lists.mjs";
+import { hasLists, jobListsOf, listProjectIdOf, listProjectsOf, NO_LISTS, refusalReasonOf, sameLists, withoutRelayed } from "../src/egress-lists.mjs";
 import { EGRESS_LIST_MAX, egressListed, egressNameProblem, isEgressNearMiss, parseEgressBlock, storedEgress } from "../src/egress-names.mjs";
 import { GRANTS_TARGET } from "../src/egress-proxy-state.mjs";
 import { makeEgressWiring } from "../src/egress-wiring.mjs";
@@ -216,6 +216,8 @@ test("why a request was refused: a block of everyone's, of the project's, no lis
 	for (const [method, port] of [["CONNECT", 80], ["CONNECT", 22], ["GET", 443], ["GET", 8080]]) assert.equal(of(method, "new.example", port), "port", `${method} ${port}: a list cannot open a port`);
 	assert.equal(of("CONNECT", "own.example", 22), "port");
 	assert.equal(of("CONNECT", "own.example", 443), "proxy", "listed, and refused all the same");
+	const relayed = (host, port = 443) => refusalReasonOf({ method: "CONNECT", host, port }, { ...at, relayed: ["api.anthropic.com", "evil.open.example"] });
+	assert.deepEqual([relayed("api.anthropic.com"), relayed("api.anthropic.com", 80), relayed("api.openai.com"), relayed("evil.open.example")], ["model-relay", "model-relay", "unlisted", "blocked-everyone"]);
 });
 
 // ── the grant ─────────────────────────────────────────────────────────────────────────────────────────
@@ -463,4 +465,12 @@ test("a closed wiring says nothing more, though the proof it had asked for answe
 	answer({ held: false, unread: true });
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.deepEqual(logs, []);
+});
+
+test("the providers a job reaches through the relay are closed to it, but for one a person allowed by name", () => {
+	const lists = { allow: ["api.openai.com", "files.example.com"], block: ["z.example"], triggerAllow: ["files.example.com"] };
+	assert.deepEqual(withoutRelayed(lists, ["api.anthropic.com", "api.openai.com", "z.example"]), { ...lists, block: ["api.anthropic.com", "z.example"] });
+	assert.equal(withoutRelayed(lists, ["api.openai.com"]), lists);
+	assert.equal(withoutRelayed(lists, []), lists);
+	assert.deepEqual(withoutRelayed({ allow: [".openrouter.ai"], block: [] }, ["openrouter.ai"]).block, [], "as the lists read a name with a dot before it");
 });

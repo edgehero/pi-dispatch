@@ -5392,7 +5392,7 @@ contract governs the argv of one container, this governs the estate that argv jo
 - **Contract**: one hash per UTC day, `egress:refused:<YYYY-MM-DD>`, kept seven days from its last write.
   - `r:<id>` is a row as JSON, `{ host, hidden?, reason, project, automation }`, `<id>` the first 16 hex of the SHA-256 of
     its four facts. `host` has every label that held part of a secret written `[redacted]`, and `hidden` is true where one was.
-    `reason` is one of `blocked-everyone`, `blocked-project`, `unlisted`, `port`, `proxy`. `automation` is
+    `reason` is one of `blocked-everyone`, `blocked-project`, `model-relay` (issue #1311), `unlisted`, `port`, `proxy`. `automation` is
     `{ mark, type, flow }`, or `{ id, flow }` for a schedule, or null: no title, author or text of an event. `project` is the one whose
     lists count for the job (`listProjectsOf`: a repository in any case).
   - **AMENDED 2026-12-25 (#1416, after its review): `mark`**, 16 hex over the entry's `on`, name, kind, skill and command (`automationMark`), read

@@ -15,6 +15,8 @@
 import { readCredentialDrop } from "./credential-refresh.mjs";
 import { configError } from "./outcome.mjs";
 
+/** Says that a call came from pi, which the run's meter counts, and not from another program that found the token. The relay takes it off. */
+export const RELAY_CALL_HEADER = "x-pi-dispatch-model-call";
 export const RELAY_TOKEN_RE = /^pdr_[A-Za-z0-9_-]{43}$/;
 /** Each relayed provider's one origin. The worker's `RELAY_PROVIDERS`, held equal by model-relay-contract.test.mjs. */
 export const RELAY_ORIGINS = Object.freeze({ anthropic: "https://api.anthropic.com", openai: "https://api.openai.com", openrouter: "https://openrouter.ai" });
@@ -61,6 +63,7 @@ export function relayFetch(inner, relay, newest) {
 		if (header === null) return inner(input, init);
 		const token = newest();
 		if (token !== null) headers.set(header, header === "authorization" ? `Bearer ${token}` : token);
+		headers.set(RELAY_CALL_HEADER, "1");
 		const to = `${relay.url}/${provider}${url.pathname}${url.search}`;
 		const plain = Object.fromEntries(headers);
 		if (asked === null) return inner(to, { ...init, headers: plain });

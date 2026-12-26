@@ -97,7 +97,7 @@ export const PICKUP_BOUNDS = Object.freeze([
 	row("labels", "where", "host", { refuses: ["host-requirement-unmet"] }),
 	row("venue-floor", "where", "host", { holds: ["podman-restart"], refuses: ["backend-floor-unobserved", "job-user-unmappable", "podman-conf-widens-job"] }),
 	row("image", "where", "host", { refuses: [
-		"job-image-missing", "job-image-forge-unsupported", "job-image-model-failover-unsupported", "job-image-approval-auth-unsupported", "job-image-any-uid-unsupported",
+		"job-image-missing", "job-image-forge-unsupported", "job-image-model-failover-unsupported", "job-image-approval-auth-unsupported", "job-image-any-uid-unsupported", "job-image-model-relay-unsupported",
 		// What a rule asks of its image: one built before the field is refused for it.
 		"job-image-merge-policy-unsupported", "job-image-model-policy-unsupported", "job-image-model-roles-unsupported", "job-image-subscription-roles-unsupported", "job-image-subscription-auth-unsupported", "job-image-subscription-allowance-unsupported", "job-image-cost-cap-unsupported", "job-image-run-thinking-level-unsupported",
 		"job-image-approval-gates-unsupported", "job-image-questions-unsupported", "job-image-await-input-unsupported", "job-image-progress-unsupported", "job-image-notes-unsupported", "job-image-view-propose-unsupported", "job-image-steer-unsupported", "job-image-main-check-unsupported", "job-image-recover-unsupported", "job-image-replicas-unsupported", "job-image-commands-unsupported", "job-image-load-exclusions-unsupported",
@@ -161,6 +161,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		"recovery-wait": "a recovery behind the attempt it recovers",
 		"recovery-retry": "a recovery whose own start failed",
 		"mcp-sign-in-host": "its MCP servers, which its own page lists with the host that is signed in to each",
+		"model-relay": "its machine's model relay does not answer, which holds every job whose key it keeps (issue #1311)",
 		retry: "an attempt that failed on infrastructure, asked again",
 	}),
 	refuses: Object.freeze({

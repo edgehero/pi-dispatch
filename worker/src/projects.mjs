@@ -54,9 +54,10 @@ export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3,
 
 /**
  * What a project may keep for a person that is on for every other one, each a word of `optOut` (issue #1315): `merge-shadow`, an agent putting a
- * merge grant that serves the project back in shadow. A later default adds its word here, with the version that knows it.
+ * merge grant that serves the project back in shadow. `model-relay` (issue #1311) is the other kind of word, a default the project does
+ * not take: its jobs hold their model key themselves. A later default adds its word here, with the version that knows it.
  */
-export const PROJECT_OPT_OUTS = Object.freeze(["merge-shadow"]);
+export const PROJECT_OPT_OUTS = Object.freeze(["merge-shadow", "model-relay"]);
 
 /**
  * A project's roadmap settings (issue #1254): the modes, what the flow may be allowed to change alone, and what of that it may
@@ -318,6 +319,11 @@ function parseOptOut(entry, at, path) {
 	if (entry.optOut === undefined) return [];
 	if (!Array.isArray(entry.optOut) || entry.optOut.some((word) => !PROJECT_OPT_OUTS.includes(word)) || new Set(entry.optOut).size !== entry.optOut.length) throw configError(`${at}: optOut must be a list of ${PROJECT_OPT_OUTS.join(", ")}, each once: ${path}`);
 	return [...entry.optOut];
+}
+
+/** Whether the project with this id has the word in its `optOut` (issue #1311). A job of no project opts out of nothing. */
+export function projectOptsOut(id, word, projects) {
+	return id !== null && (Array.isArray(projects) ? projects : []).some((project) => project?.id === id && project.optOut?.includes(word) === true);
 }
 
 /**

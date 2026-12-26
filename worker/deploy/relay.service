@@ -1,0 +1,43 @@
+# UNTESTED EXAMPLE (DES-MODEL-RELAY) -- a starting point, not a shipped, verified unit. Adapt it.
+#
+# The model relay (`pi-dispatch relay`, issue #1311) as a service beside the worker: it holds the model keys of this
+# machine's jobs, so that a job gets a token of its own instead (docs/security.md, "The model relay").
+# `pi-dispatch service install --relay` renders this file for THIS host, writes the egress proxy's one rule for it and
+# reloads the proxy, so prefer that to adapting it by hand: without the rule no job can reach the relay.
+#
+# NO EnvironmentFile= on purpose: the relay parses HTTP an agent wrote, so it is given no secret of the deployment. It
+# reads its own few settings (PI_MODEL_RELAY_PORT, HTTPS_PROXY, NO_PROXY) from `.env` itself. The keys it uses are in
+# the grants the worker writes in the deployment folder's model-relay/, one per running job, each gone with its job.
+# WorkingDirectory / User / node path below are PLACEHOLDERS: the relay must run as the account the worker runs as.
+
+[Unit]
+Description=pi-dispatch model relay (holds the model keys of this machine's jobs)
+# For a system unit. In a --user unit these two are inert (the user manager has no network-online.target).
+After=network-online.target
+Wants=network-online.target
+# Crash-loop bound, as the worker's unit carries it. Pairs with Restart=on-failure below.
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# Issue #1371: what this service writes (its run history, its settings, an upgrade's npm install) is closed to its
+# group and to others, whatever umask the account's sessions give it: Debian and Ubuntu give a user with a group of
+# their own 002. A unit installed before this line is still setup's own, and doctor says to install it again.
+UMask=0022
+User=pi
+WorkingDirectory=/opt/pi-dispatch
+# Says a service manager runs this relay, so it may start again by itself once an upgrade has replaced its files.
+Environment=PI_SERVICE_MANAGED=1
+ExecStart=/usr/bin/node worker/src/cli.mjs relay
+# Exit 75 is that restart. It is not 0, so Restart=on-failure starts it again. Exit 2 is a refusal (an unusable
+# PI_MODEL_RELAY_PORT): the next start reads the same setting, so it is never restarted.
+Restart=on-failure
+RestartSec=2
+RestartPreventExitStatus=2
+# On SIGTERM it takes no new call and gives the ones under way 20 seconds.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

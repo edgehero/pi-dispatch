@@ -88,6 +88,8 @@ export const DEFER_WHYS = Object.freeze({
 	"bundle-profile": Object.freeze({ bucket: "slot", sentence: "Waits for a host that serves its secret bundle profile" }),
 	// Issue #1264: an MCP server it names is signed in to on one host, which takes it.
 	"mcp-sign-in-host": Object.freeze({ bucket: "slot", sentence: "Waits for the host that is signed in to an MCP server it uses" }),
+	// Issue #1311: the relay that holds this machine's model keys does not answer. A job never gets the key itself instead.
+	"model-relay": Object.freeze({ bucket: "check", sentence: "Waits for its machine's model relay to answer; asks again at {until}" }),
 	"private-endpoint-host": Object.freeze({ bucket: "slot", sentence: "Waits for a host that declares the private endpoint {endpoint}" }),
 	chained: Object.freeze({ bucket: "run", sentence: "Chained after {holder}; starts when its folder is free" }),
 	// Issue #1394: a named lock its trigger names (`run.locks`) is held by another job, or an older job is first in line

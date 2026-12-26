@@ -5,7 +5,7 @@ import { stream as anthropicStream } from "@earendil-works/pi-ai/api/anthropic-m
 import { stream as responsesStream } from "@earendil-works/pi-ai/api/openai-responses";
 import { stream as completionsStream } from "@earendil-works/pi-ai/api/openai-completions";
 import { RELAY_PROVIDERS } from "../src/model-relay-contract.mjs";
-import { createRelayReader, relayCostMicros, relayModel } from "../src/model-relay-usage.mjs";
+import { createRelayReader, grantCost, relayCostMicros, relayModel } from "../src/model-relay-usage.mjs";
 
 const sse = (events, named = false) => events.map((event) => `${named ? `event: ${event.type}\n` : ""}data: ${JSON.stringify(event)}\n\n`).join("");
 const context = { messages: [{ role: "user", content: [{ type: "text", text: "hi" }], timestamp: 0 }] };
@@ -96,4 +96,37 @@ test("every path pi calls at a provider the relay serves is one it passes on", (
 			assert.ok(provider.routes.some((row) => row.path === url.pathname), `${name}: ${url.pathname}`);
 		}
 	}
+});
+
+test("one id that is a chat model and a classifier is priced by the route the call took, and a grant's price for the one is not the other's", () => {
+	const found = { usage: { input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 }, reported: null, tier: null, model: null };
+	const both = getBuiltinClassifierModels("openai").find((model) => getBuiltinModels("openai").some((chat) => chat.id === model.id && chat.cost.output !== model.cost.output));
+	assert.ok(both, "the catalog still has one");
+	const chat = getBuiltinModel("openai", both.id);
+	const at = (usage) => relayCostMicros({ provider: "openai", model: both.id, found: { ...found, usage: { ...found.usage, input: 1000, output: 1000 } }, usage });
+	assert.deepEqual([at("responses"), at("decisions")], [chat, both].map(({ cost }) => Math.ceil(1000 * (cost.input + cost.output) - 1e-6)));
+	const entry = { costs: { [both.id]: { input: 9 }, "chat-only": { input: 8 } } };
+	assert.deepEqual([grantCost(entry, "openai", both.id, "responses"), grantCost(entry, "openai", both.id, "decisions"), grantCost(entry, "openai", "chat-only", "decisions"), grantCost({}, "openai", both.id, "responses")], [{ input: 9 }, null, { input: 8 }, null]);
+});
+
+test("a fallback that answered is priced as itself, a long call as it is billed where a cap is judged, and an answer says whether it reached its end", () => {
+	const model = getBuiltinModel("anthropic", "claude-fable-5-2");
+	const other = model.compat.allowedFallbackModels[0];
+	const text = (id) => sse(anthropicEvents({ input_tokens: 1000, output_tokens: 1 }, { output_tokens: 100 }), true).replaceAll("claude-haiku-5-5", id);
+	const cost = (id) => relayCostMicros({ provider: "anthropic", model: model.id, found: relayReads("anthropic", text(id)) });
+	assert.equal(cost(model.id), Math.ceil(1000 * model.cost.input + 100 * model.cost.output));
+	assert.equal(cost(other.model), Math.ceil(1000 * other.cost.input + 100 * other.cost.output));
+	assert.equal(cost("somebody-else"), cost(model.id), "as pi prices it");
+
+	assert.equal(model.cost.tiers, undefined, "a model with no long price of its own in the catalog");
+	const found = { usage: { input: 250_000, output: 100, cacheRead: 0, cacheWrite: 0 }, reported: null, tier: null, model: null };
+	const long = (more) => relayCostMicros({ provider: "anthropic", model: model.id, found, ...more });
+	assert.equal(long({}), Math.ceil(250_000 * model.cost.input + 100 * model.cost.output));
+	assert.equal(long({ lift: true }), Math.ceil(2 * 250_000 * model.cost.input + 1.5 * 100 * model.cost.output));
+
+	const whole = text(model.id);
+	assert.equal(relayReads("anthropic", whole).whole, true);
+	assert.equal(relayReads("anthropic", whole.slice(0, whole.indexOf("event: message_stop"))).whole, false);
+	const chat = 'data: {"model":"gpt-5.5","usage":{"prompt_tokens":5,"completion_tokens":1}}\n\n';
+	assert.deepEqual([relayReads("completions", chat).whole, relayReads("completions", `${chat}data: [DONE]\n\n`).whole], [false, true]);
 });

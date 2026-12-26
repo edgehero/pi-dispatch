@@ -10,9 +10,9 @@ import { cpuCeilingCenti, cpuRangeRefusal, DEFAULT_JOB_SIZE } from "./job-size.m
 import { assertJobEnvArgv, buildDockerRunArgs, CONTAINER_SESSION_FILE, insideDir, jobClientEnv, jobEnvArgs } from "./docker-run.mjs";
 import { configError } from "./config.mjs";
 import { DEFAULT_EGRESS_PROXY, boundedSpawn, createJobNetwork, detachProxy, egressEnv, networkNameFor, removeJobNetwork } from "./egress.mjs";
-import { NO_LISTS, hasLists, sameLists } from "./egress-lists.mjs";
+import { NO_LISTS, hasLists, sameLists, withoutRelayed } from "./egress-lists.mjs";
 import { REATTACH_STEP_MS, changeGrant, detachStayed, grantOnAttach, grantsHoldAt, reattachProxy, removeGrantsOf, runWithInput, wantedGrant } from "./endpoint-grants.mjs";
-import { buildContainerEnvAndSource } from "./env-allowlist.mjs";
+import { buildContainerEnvAndSource, roleModelOf } from "./env-allowlist.mjs";
 import { requestForgeOf } from "./request-fields.mjs";
 import { spentLine, spentOf } from "./run-spent.mjs";
 import { answeredWait, authenticExitLines, providerMessageOf, waitingLine } from "./run-history.mjs";
@@ -35,6 +35,8 @@ import { stageSecretFiles, removeSecretFiles, SECRET_FILES_SUBDIR, SECRET_FILES_
 import { checkSecretFileSources } from "./secret-files-placement.mjs";
 import { AUTH_RENEWABLE_MIN_RUNWAY_MS } from "./auth-connections.mjs";
 import { mcpGrantEnds } from "./mcp-grants.mjs";
+import { RELAY_PROVIDERS } from "./model-relay-contract.mjs";
+import { openRelayGrant, relayPlan } from "./model-relay-job.mjs";
 import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 
 /** A run nothing counts (issue #1023): what an attempt reports through when no `containerActivity` was handed in. */
@@ -117,6 +119,10 @@ export function makeRunContainer({
 	// Issue #800: the names in `<overlay>/extensions`, which an overlay name on the exit line has to be one of. A seam for
 	// the tests. A folder that cannot be read holds nothing the worker can vouch for, so a name then reads as invalid.
 	readOverlayExtensions = (dir) => readdirSync(dir),
+	// Issue #1311: where this worker keeps the model relay's folders and the port the relay answers on, `{ cwd, port }`. The call's own
+	// `modelRelay`, `{ mode }`, says whether this attempt uses it: the processor's answer, asked before anything was spent.
+	modelRelayHost = null,
+	openRelay = openRelayGrant, // a seam for the tests
 	forwardEnv = [],
 	authFromPi = false, // fall back to ~/.pi/agent/auth.json for the provider key when the env has none
 	forgeHosts = {}, // per-forge self-hosted instance URLs, so a forge CLI in the container talks to the right one
@@ -304,7 +310,7 @@ export function makeRunContainer({
 	// none, whose run is then exactly what it was.
 	// `secondaryCredential` (issue #997) is the same for the role model's provider (a watch rule's `decide` model and, since
 	// issue #1013, an answer draft's decision model or a grouping job's classifier).
-	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED) {
+	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], modelRelay = null, name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED) {
 		// Issue #1023: this run's report that its container is up. Never a throw: it runs inside the child's listeners.
 		const containerUp = () => {
 			try {
@@ -423,7 +429,10 @@ export function makeRunContainer({
 		// `keepWallClock` says, and the line names why.
 		let secretFilesDir = null;
 		let credentialsDir = null;
-		if (activityChannel !== null && credentialRefresh !== null && typeof credentialRefresh === "object") {
+		// Issue #1311: a sandbox that waits loses its token for the model relay and is handed another as it goes on, through this folder too.
+		const relayMayWait = modelRelay !== null && pausing !== null;
+		const refreshes = credentialRefresh !== null && typeof credentialRefresh === "object";
+		if (activityChannel !== null && (refreshes || relayMayWait)) {
 			if (activityChannel !== "file") log("credential_refresh_unavailable", { container: name, reason: "venue-copies" });
 			else {
 				credentialsDir = makeCredentialDirectory(prepared.jobDir);
@@ -436,7 +445,7 @@ export function makeRunContainer({
 		// credential nothing renews is one of them: it would run out during the wait.
 		let answerDir = null;
 		if (pausing !== null) {
-			const missing = layout !== "mounts" || typeof pause !== "function" || typeof unpause !== "function" ? "venue" : exitKey === null || transcriptDir === null ? "image" : pausing.expiring === true && credentialsDir === null ? "credential" : null;
+			const missing = layout !== "mounts" || typeof pause !== "function" || typeof unpause !== "function" ? "venue" : exitKey === null || transcriptDir === null ? "image" : (relayMayWait && credentialsDir === null) || (pausing.expiring === true && (credentialsDir === null || !refreshes)) ? "credential" : null;
 			answerDir = missing === null ? makeAnswerDir(prepared.jobDir) : null;
 			if (answerDir === null) {
 				log("question_pause_unavailable", { container: name, reason: missing ?? "no-folder" });
@@ -447,7 +456,9 @@ export function makeRunContainer({
 			removeCredentialsDir(credentialsDir);
 			throw new InfraRetry("the answer could not be handed over", { reason: "container-never-started" });
 		}
+		let relayGrant = null;
 		const removeCredentials = () => {
+			relayGrant?.end();
 			removeCredentialsDir(credentialsDir);
 			removeAnswerDir(answerDir);
 			if (secretFilesDir !== null) removeFiles(secretFilesDir, { log });
@@ -457,11 +468,11 @@ export function makeRunContainer({
 			throw new InfraRetry("subscription credential renewal could not be armed", { fault: "provider", reason: "container-never-started" });
 		}
 		// Issue #1264: the same for an MCP server's token, which serves for minutes at the least: without the drop the job would pay to stop.
-		if (mcpGrants.some(mcpGrantEnds) && (credentialsDir === null || typeof requestStop !== "function")) {
+		if (mcpGrants.some(mcpGrantEnds) && (credentialsDir === null || !refreshes || typeof requestStop !== "function")) {
 			removeCredentials();
 			throw new InfraRetry("the renewal of an MCP server's token could not be armed", { reason: "container-never-started" });
 		}
-		const keepWallClock = activityWatch?.keepWallClock === true && credentialsDir === null;
+		const keepWallClock = activityWatch?.keepWallClock === true && (credentialsDir === null || !refreshes);
 		let refresher = null;
 		// The inbox: `<jobDir>.inbox`, BESIDE the job directory (`/job` is merge-gated input only, and the processor removes
 		// the job directory itself), mode 0700, made fresh per attempt (a retry's messages are written again into its own),
@@ -616,7 +627,7 @@ export function makeRunContainer({
 		const { env, mainCredentialSource } = beforeSpawn(() => buildContainerEnvAndSource({
 			size,
 			provider: job.provider,
-			...(job.answerDraft && job.answerDecisionModel ? { secondaryProvider: job.answerDecisionModel.provider } : job.questionGrouping && job.questionGroupModel ? { secondaryProvider: job.questionGroupModel.provider } : job.watch && job.watchDecisionModel ? { secondaryProvider: job.watchDecisionModel.provider } : job.dispatcherDecision && job.dispatcherDecisionModel ? { secondaryProvider: job.dispatcherDecisionModel.provider } : {}),
+			secondaryProvider: roleModelOf(job)?.provider ?? null,
 			model: job.model,
 			fork: job.fork ?? null,
 			// A fork's chosen level (strict), or a trigger's (issue #1409, clamped per model): which, by the fork's presence.
@@ -746,6 +757,21 @@ export function makeRunContainer({
 		for (const value of secretValuesOf(Object.fromEntries(Object.entries(env).filter(([name]) => !fileNames.includes(name))), [token, exitKey, ...secretFileRedactionValues(secretFiles)], { workerSet: egressEnv({ proxy: egressProxy, armed: egress }) })) {
 			if (!retainedSecrets.includes(value)) retainedSecrets.push(value);
 		}
+		// Issue #1311: the job's model keys go to the relay's grant and a token takes their place, here, after the redactors know the keys (they
+		// must still be cleared from anything the job prints) and before any argv is made of this environment.
+		if (modelRelay !== null && modelRelayHost !== null) {
+			relayGrant = beforeSpawn(() => {
+				try {
+					return openRelay({ ...modelRelayHost, bin, env, plan: relayPlan({ env, job, subscriptionAuth, overlayModels: modelEndpoints?.models ?? null }), job: String(jobId ?? name).slice(0, 200), mode: modelRelay.mode, capMicros: job.maxCostMicros ?? null, leftMs: () => (typeof timeLimit?.left === "function" ? timeLimit.left() : null), log: (event, fields) => log(event, { container: name, ...fields }) });
+				} catch (cause) {
+					throw new InfraRetry("the model relay's grant could not be written", { reason: "container-never-started", cause });
+				}
+			});
+			retainedSecrets.push(...(relayGrant?.tokens() ?? []));
+			if (relayGrant !== null && !(await relayGrant.known())) beforeSpawn(() => {
+				throw new InfraRetry("the model relay does not know the grant this worker wrote", { reason: "container-never-started" });
+			});
+		}
 		// Completed fork snapshots are taken by the processor after this function returns, even without
 		// a live checkpointer. Keep the same collection available privately through that final boundary.
 		beforeSpawn(() => Object.defineProperty(prepared, "credentialSecretValues", { value: retainedSecrets, configurable: true }));
@@ -763,7 +789,7 @@ export function makeRunContainer({
 			if (safe && !job.watch && !job.answerDraft && !job.taskDraft) onOutput(safe);
 		};
 		const registerCredentials = (payload) => {
-			for (const value of [payload.forge?.token, ...payload.subscriptions.map((row) => row.token), ...(payload.mcp ?? []).map((row) => row.token)]) {
+			for (const value of [payload.forge?.token, ...payload.subscriptions.map((row) => row.token), ...(payload.mcp ?? []).map((row) => row.token), payload.relay?.token]) {
 				if (typeof value === "string" && value !== "" && !retainedSecrets.includes(value)) retainedSecrets.push(value);
 			}
 			currentRedactor = makeRedactor({ values: retainedSecrets });
@@ -886,9 +912,17 @@ export function makeRunContainer({
 		// Issue #1416: the job's own hosts, from the files as they are now, in the same grant. The processor refused the job free
 		// when the proxy does not hold such lists; asked again here, since a list may have come since, and a job is never started
 		// as if a block held that does not.
-		const lists = network && grantsDir && jobEgress ? jobEgress.listsOf(job) : NO_LISTS;
+		const ownLists = network && grantsDir && jobEgress ? jobEgress.listsOf(job) : NO_LISTS;
+		let relayed = network && grantsDir && jobEgress && relayGrant?.mode === "enforce" ? relayGrant.providers.map((name) => new URL(RELAY_PROVIDERS[name].origin).hostname) : [];
+		const listsHeld = (hasLists(ownLists) || relayed.length > 0) && (await jobEgress.held({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY })).held === true;
+		if (relayed.length > 0 && !listsHeld) {
+			// Issue #1311: the job has no key to use there, so a proxy that cannot close it for one job is no reason to hold the job.
+			log("model_relay_hosts_open", { container: name });
+			relayed = [];
+		}
+		const lists = withoutRelayed(ownLists, relayed);
 		if (network && grantsDir) {
-			const holds = !hasLists(lists) || (await jobEgress.held({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY })).held === true;
+			const holds = !hasLists(lists) || listsHeld;
 			const answer = holds
 				? await grantOnAttach({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY, network, dir: grantsDir, ids: grantIds, lists, ...(grantFs ? { fs: grantFs } : {}) })
 				: { ok: false, why: "lists-unheld" };
@@ -915,7 +949,7 @@ export function makeRunContainer({
 			throw new InfraRetry("container-never-started", { reason: "container-never-started" });
 		}
 		// Issue #1416: what the proxy refuses at this address is this job's from here on, with the secrets this run has held by then.
-		const refusals = network && jobEgress ? jobEgress.opened({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY, network, job, jobId: jobId ?? name, secrets: () => retainedSecrets, addresses: granteeAddresses }) : null;
+		const refusals = network && jobEgress ? jobEgress.opened({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY, network, job, jobId: jobId ?? name, secrets: () => retainedSecrets, addresses: granteeAddresses, ...(relayed.length > 0 ? { relayed } : {}) }) : null;
 		// Before every removal of this network below: a grant goes before its network, so the subnet the network frees can
 		// never meet a grant that still names one of its addresses. A grant that cannot be removed is said; the next attach
 		// on its subnet clears it.
@@ -1168,11 +1202,12 @@ export function makeRunContainer({
 			if (credentialsDir !== null) {
 				refresher = makeCredentialRefresher({
 					dir: credentialsDir,
-					forge: credentialRefresh.forge ?? null,
-					subscriptions: credentialRefresh.subscriptions ?? [],
-					extend: credentialRefresh.extend,
-					current: credentialRefresh.current,
-					watch: credentialRefresh.watch,
+					forge: credentialRefresh?.forge ?? null,
+					subscriptions: credentialRefresh?.subscriptions ?? [],
+					extend: credentialRefresh?.extend,
+					current: credentialRefresh?.current,
+					watch: credentialRefresh?.watch,
+					relay: relayGrant,
 					...(mcpGrants.length > 0 ? { mcp: mcpGrants, mcpCurrent: credentialRefresh.mcpCurrent, mcpWatch: credentialRefresh.mcpWatch } : {}),
 					now: activityClock,
 					timers: activityTimers,
@@ -1226,6 +1261,8 @@ export function makeRunContainer({
 					pausing.skipped?.("venue");
 				}
 				if (froze?.ok === true) {
+					// Issue #1311: nothing in it calls a model now, so a token copied out of it is worth nothing while it waits.
+					relayGrant?.withdraw();
 					frozenOn = line;
 					// Issue #1622: before the question is published, so that no reply to it, however quick, goes to a run that reads nothing.
 					// A run that takes no messages says it too: another run on its item may (`pausing.asks`).
@@ -1336,7 +1373,7 @@ export function makeRunContainer({
 			const startClock = createdCheck.now ?? (() => Date.now());
 			const spawnedAt = startClock();
 			if (timed) stopCreated = watchCreated({ cidFile, fs, onCreated: (ms) => log("container_created", { container: name, ms }), ...createdCheck, since: spawnedAt });
-			if (network) stopEgress = watchJobEgress({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY, network, grantsDir, ids: grantIds, grantFs, log, ...(jobEgress && grantsDir ? { lists, listsOf: (before) => jobEgress.listsOf(job, before), held: () => jobEgress.held({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY }), onGrant: () => (granted = true) } : {}), ...(refusals ? { onAddresses: (held) => refusals.at(held) } : {}), ...(typeof teardownRuntime === "function" ? { readRuntime: async () => teardownRuntime(job) } : {}), ...egressCheck }).stop;
+			if (network) stopEgress = watchJobEgress({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY, network, grantsDir, ids: grantIds, grantFs, log, ...(jobEgress && grantsDir ? { lists, listsOf: (before) => withoutRelayed(jobEgress.listsOf(job, before), relayed), held: () => jobEgress.held({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY }), onGrant: () => (granted = true) } : {}), ...(refusals ? { onAddresses: (held) => refusals.at(held) } : {}), ...(typeof teardownRuntime === "function" ? { readRuntime: async () => teardownRuntime(job) } : {}), ...egressCheck }).stop;
 			// Issue #1114: `env` only beside a client env; without one (openshell) the options are exactly what they were.
 			const child = spawnFn(bin, args, { stdio: [exitKey !== null ? "pipe" : "ignore", "pipe", "pipe"], ...(spawnEnv !== null ? { env: spawnEnv } : {}) });
 			if (timed) child.stdout?.once?.("data", () => log("container_first_output", { container: name, ms: Math.max(0, Math.round(startClock() - spawnedAt)) }));
@@ -1809,7 +1846,10 @@ export function makeRunContainer({
 			// other: one that never started spent nothing on any key, so its record names none (the detached one below
 			// did start, and keeps it).
 			const credential = neverStarted ? {} : { mainCredentialSource };
-			const result = { ...ran, ...credential, ...(egressProxy !== null ? { egressProxy } : {}) };
+			// Issue #1311: the token ends with the container, and what the relay counted for it goes on the record.
+			const relayed = relayGrant === null ? null : { mode: relayGrant.mode, providers: relayGrant.providers, stays: relayGrant.stays, counts: await relayGrant.close() };
+			relayGrant = null;
+			const result = { ...ran, ...credential, ...(relayed !== null && !neverStarted ? { modelRelay: relayed } : {}), ...(egressProxy !== null ? { egressProxy } : {}) };
 			// Issue #596: the runtime refused the ceiling as above its CPU count. The count it was computed from is stale
 			// (Docker Desktop's VM given fewer CPUs since the facts were read), and every later job would fail the same
 			// way until a restart, so the facts are dropped and the next pickup reads them again. This attempt stays a
@@ -1876,6 +1916,8 @@ export function makeRunContainer({
 			await stopRelay();
 			removeInbox();
 			removeCredentials();
+			// A run that threw told nobody what was counted, and leaves no file of it either.
+			await relayGrant?.close();
 		}
 	};
 	if (containerActivity === null) return attempt;

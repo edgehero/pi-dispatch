@@ -35,7 +35,7 @@ import { baseHasExtensions as baseHasExtensionsDefault, resetTrustPaths as reset
 import { normalizeHost, removeCheckpointPointer as removePointerDefault } from "./run-checkpoint.mjs";
 import { RUN_BUDGET_MAX_KEYS, RUN_BUDGET_TOO_MANY_WINDOWS } from "./run-budget-ledger.mjs";
 import { DEFAULT_EGRESS_PROXY } from "./egress.mjs";
-import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, MCP_SIGN_IN_CAPABILITY, FOLDER_QUESTIONS_CAPABILITY, QUESTION_PAUSE_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY, subscriptionHeaderTokens } from "./image-preflight.mjs";
+import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, MCP_SIGN_IN_CAPABILITY, MODEL_RELAY_CAPABILITY, modelRelayImageComment, FOLDER_QUESTIONS_CAPABILITY, QUESTION_PAUSE_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY, subscriptionHeaderTokens } from "./image-preflight.mjs";
 import { approvalActor } from "./approval-policy.mjs";
 import { SENT_BACK_BY, approvalCarried } from "./approval-state.mjs";
 import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
@@ -1088,6 +1088,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// default holds no sign-in, so a job that needs one is retried and never started without it.
 		takesMcpToken = () => false,
 		keepsMcpSignIn = () => false,
+		// Issue #1311: `(job, { secrets, subscriptionAuth, modelEndpoints, mainCredential, secondaryCredential })`, whether this job's model keys go to
+		// the host's relay (model-relay-job.mjs `makeModelRelayGate`): `{ relay: true, mode }`, `{ relay: false, why }` or `{ wait }`.
+		modelRelay: askModelRelay = async () => ({ relay: false, why: "off" }),
 		mcpGrants = async () => ({ unavailable: "mcp-auth-store-unavailable", name: null, unconfirmed: false }),
 		currentMcpGrant = async () => null,
 		watchMcpGrant = null,
@@ -2969,6 +2972,20 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			return { outcome: "policy", reason: "secret-name-reserved", budgetReserved: false, provider: job.provider ?? null, model: job.model ?? null };
 		}
 
+		// Issue #1311: the relay that keeps this machine's model keys. Here, where every key the job would get is known and nothing is
+		// minted, cloned or reserved. A relay that is due and silent holds the job: it is never handed the key itself instead.
+		const modelRelay = await askModelRelay(job, { secrets, subscriptionAuth, modelEndpoints, mainCredential: mainDeclared, secondaryCredential: roleDeclared });
+		if (modelRelay.wait !== undefined) {
+			log("model_relay_wait", { why: modelRelay.wait });
+			throw new ModelRelayHold("this host's model relay does not answer", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
+		}
+		if (modelRelay.relay === true && !(img.capabilities ?? []).includes(MODEL_RELAY_CAPABILITY)) {
+			const image = img.image ?? job.image ?? "selected image";
+			await comment(job, modelRelayImageComment(image, (img.capabilities ?? []).length > 0 ? `declares: ${img.capabilities.join(", ")}` : "is absent"));
+			log("refused_image_model_relay_unsupported", { image, declared: img.capabilities ?? [] });
+			return { outcome: "policy", reason: "job-image-model-relay-unsupported", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
+		}
+
 		if (wantsForgeToken) {
 			token = await mintToken(tokenAskOf(job));
 			forgeTokens.hold(token);
@@ -3839,7 +3856,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				throw new InfraRetry("this follow-up's start could not be written down", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: true });
 			}
 		}
-		const containerArgs = () => ({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(mcpHeld.length > 0 ? { mcpGrants: mcpHeld } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) });
+		const containerArgs = () => ({ job: containerJob, token, prepared, ...(modelRelay.relay === true ? { modelRelay: { mode: modelRelay.mode } } : {}), checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(mcpHeld.length > 0 ? { mcpGrants: mcpHeld } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) });
 		// Issue #1567 (DES-QUESTION-PAUSE): whether a question of this run may wait paused in its sandbox (`run.pauseHours`, read live at
 		// pickup by index.mjs), and where it may not, why, for the page. A To do and an approval never wait: they are a person's for days.
 		const pausePlan = job.awaitInput === true && deps.questionRuntime && sourceRunId !== null ? deps.questionPause ?? null : null;
@@ -3869,6 +3886,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				mcpHeld = read.grants;
 			}
 			if (waking !== null) await asks(false);
+			// Issue #1311: a run that goes on after a sleep starts a container of its own, so the relay has to answer for it too.
+			if (waking !== null && modelRelay.relay === true && (await askModelRelay(job, { secrets, subscriptionAuth, modelEndpoints, mainCredential: mainDeclared, secondaryCredential: roleDeclared })).relay !== true) throw new InfraRetry("the model relay does not answer for a run that goes on", { reason: "container-never-started", budgetReserved: true });
 			const args = containerArgs();
 			if (waking !== null && args.credentialRefresh) {
 				let renewed;
@@ -4972,6 +4991,18 @@ export class McpSignInHold extends InfraRetry {
 		super(message, options);
 		this.name = "McpSignInHold";
 		this.mcpSignInHold = true;
+	}
+}
+
+/**
+ * Issue #1311: a job whose model key this host's relay keeps, while the relay does not answer: back to the delayed set and asked again,
+ * without spending an attempt, since nothing about the job is wrong.
+ */
+export class ModelRelayHold extends InfraRetry {
+	constructor(message, options) {
+		super(message, options);
+		this.name = "ModelRelayHold";
+		this.modelRelayHold = true;
 	}
 }
 
