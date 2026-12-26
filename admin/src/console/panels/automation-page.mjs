@@ -39,7 +39,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml, needItemHtml } from "../needs-you.mjs";
-import { classesCard, countsCell, floorForm, ownFloor, reviewCard, statesCard, togetherText, whoCard } from "./automation-merging.mjs";
+import { grantPart, classesCard, countsCell, floorForm, ownFloor, reviewCard, statesCard, togetherText, whoCard } from "./automation-merging.mjs";
 import { boardOf } from "../task-board.mjs";
 import { canAct, changesOffered, count, exactTimeHtml, noChangeText, plural, runCost, schedulesShort, shownPath, snapshotMissingText } from "./common.mjs";
 import { ELSEWHERE_WORDS, copyActs, putBackActs } from "./elsewhere-parts.mjs";
@@ -461,12 +461,12 @@ export function automationChain(view) {
   const repair = agentOf(view)
     ? box({ icon: "rerun", name: "Repair", small: "its follow-ups are not in an agent’s read" })
     : settings !== null && settings.none === undefined && settings.mode === "on"
-    ? box({ icon: "rerun", name: "Repair", small: `follow-ups, back to checks: at most ${followUpTriesText(settings.maxTries)}`, under: chainUnder(view, t, "repair") })
+    ? box({ icon: "rerun", name: "Repair", small: `follow-ups, ${settings.fresh === true ? "each a new run on its branch" : "back to checks"}: at most ${followUpTriesText(settings.maxTries)}`, under: chainUnder(view, t, "repair") })
     : settings !== null && settings.none === undefined && settings.mode === "shadow"
       ? box({ icon: "rerun", name: "Repair", small: "follow-ups in shadow: what they would send is recorded, and nothing is sent", under: span("run.followUp"), off: true })
-      : box({ icon: "rerun", name: "Repair", small: settings?.none === "session" ? "Not set: follow-ups go on in its session, and it keeps none" : "Not set: no follow-up goes back to a pull request", under: settings?.none === "session" ? html`${span("run.resume")} ${span("run.followUp")}` : span("run.followUp"), off: true });
+      : box({ icon: "rerun", name: "Repair", small: "Not set: no follow-up goes back to a pull request", under: span("run.followUp"), off: true });
   const land = grant?.mode === "merge"
-    ? box({ icon: "pr", name: "Land", small: "its merge grant merges, once every condition holds", under: chainUnder(view, t, "land") })
+    ? box({ icon: "pr", name: "Land", small: grantPart(grant) === null ? "its merge grant merges, once every condition holds" : `its merge grant merges ${grantPart(grant)} changes, once every condition holds; ${you === "you" ? "you merge" : "a person merges"} the rest`, under: chainUnder(view, t, "land") })
     : grant !== null
       ? box({ icon: "pr", name: "Land", small: `${you === "you" ? "you merge" : "a person merges"}; the merge grant is in shadow`, under: chainUnder(view, t, "land") })
       : t.mayMerge === true
@@ -624,7 +624,8 @@ export function automationMergeShort(view) {
   const decided = c ? c.agreed + c.disagreed : 0;
   const lines = [
     stop?.row ? line(ui.mark("fix"), "All merging is stopped", "on every worker, until a person resumes it") : null,
-    grant.mode === "merge" ? line("pr", "Merges", "the worker merges once every condition holds") : line("eye", "In shadow", `the gate records what it would do, and ${person === "you" ? "a person" : "a person"} still merges`),
+    grant.mode === "merge" && grantPart(grant) !== null ? line("pr", `Merges ${grantPart(grant)} changes`, `once every condition holds; the rest is in shadow, so ${person === "you" ? "you merge" : "a person merges"} it`)
+      : grant.mode === "merge" ? line("pr", "Merges", "the worker merges once every condition holds") : line("eye", "In shadow", `the gate records what it would do, and ${person === "you" ? "a person" : "a person"} still merges`),
     view.data?.mergeGateJournal?.unread ? line("info", "Its decisions are not known", "Valkey did not answer") : c && decided > 0 ? line("done", `${count(c.agreed)} of the last ${count(decided)} agreed`, `what it would have merged against what ${person === "you" ? "you" : "a person"} did`) : line("info", "No decision yet", "no run of it has been through the gate"),
   ];
   return wfCard({ title: AUTOMATION_WORDS.mergeTitle, end, body: html`<ul class="wf-next">${lines}</ul>` });
@@ -880,11 +881,15 @@ export function automationGrant(view) {
   if (g === null) {
     return wfCard({ ...head, body: html`${tile(AUTOMATION_WORDS.grantNone, `${operatorOf(view) ? "You merge" : "A person merges"} each pull request it opens, on the forge. A grant lets the worker merge them under conditions it checks itself; a person writes one in its fields (run.mergeGrant), in shadow first.`)}${change === null ? null : html`<div class="tk__acts">${change}</div>`}` });
   }
-  const mode = g.mode === "merge" ? ui.badge("ok", "Merges", { icon: "pr" }) : ui.badge("idle", "In shadow", { icon: "clock" });
+  const mode = g.mode === "merge" ? ui.badge("ok", grantPart(g) === null ? "Merges" : `Merges ${grantPart(g)}, the rest in shadow`, { icon: "pr" }) : ui.badge("idle", "In shadow", { icon: "clock" });
   if (agentOf(view)) return wfCard({ ...head, body: props([["Mode", mode], ["Covers", Array.isArray(g.from) ? g.from.join(", ") : "not in an agent's read"]]) });
   // Issue #1315: shadow is turned off a class at a time, in the classes' own table; here the whole grant goes back at once.
   const press = mayGrant(view) && g.mode === "merge"
     ? ui.actForm({ action: "merge-grant-shadow", hidden: [["index", view.query.index, "int"], ["pageDigest", view.data.triggerGets.pageDigest]], label: "Back to shadow", kind: ["sm"] })
+    : null;
+  // Issue #1319: the switch for a change that spans repositories. A schedule's run has no issue, so no change of its own to be a part of.
+  const parts = mayGrant(view) && t.type !== "cron"
+    ? ui.actForm({ action: "trigger-run-set", hidden: [["index", view.query.index, "int"], ["pageDigest", view.data.triggerGets.pageDigest], ["key", "mergeGrant"], ["together", g.together === true ? "false" : "true", "json"]], label: g.together === true ? "Let each part merge by itself" : "Merge its parts together", kind: ["sm", "ghost"] })
     : null;
   const covers = (Array.isArray(g.from) ? g.from : []).map((k) => (k === "cron" ? "runs its schedule starts" : k === "label" ? "runs its label starts" : k === "issue" ? "runs an issue starts" : `${k} runs`));
   return wfCard({
@@ -899,7 +904,7 @@ export function automationGrant(view) {
       ["Merges with", g.method ? `the method ${g.method}` : "the repository's default"],
       ["Waits for checks", `up to ${plural(g.checksWaitMinutes, "minute")}`],
       ["A second agent's review", g.review ? `the skill ${g.review.flow}, read only${g.review.maxCostUsd ? `, up to $${g.review.maxCostUsd}` : ""}` : "none in this grant"],
-    ])}${press === null && change === null ? null : html`<div class="tk__acts">${press}${change}</div>`}<p class="wf-sys__l">${AUTOMATION_WORDS.grantFoot}</p>${operatorOf(view) && g.mode !== "merge" && (t.forge ?? t.runKind) === "github" ? identityTable(view) : null}`,
+    ])}${press === null && parts === null && change === null ? null : html`<div class="tk__acts">${press}${parts}${change}</div>`}<p class="wf-sys__l">${AUTOMATION_WORDS.grantFoot}</p>${operatorOf(view) && g.mode !== "merge" && (t.forge ?? t.runKind) === "github" ? identityTable(view) : null}`,
   });
 }
 

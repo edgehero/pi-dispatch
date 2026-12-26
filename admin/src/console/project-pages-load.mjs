@@ -28,7 +28,7 @@ export const PROJECT_TAB_PAGES = Object.freeze(["project", "project-runs", "proj
 const projectsOf = (snapshot) => (Array.isArray(snapshot?.projects?.projects) ? snapshot.projects.projects.filter((p) => typeof p?.id === "string") : []);
 /** A read that throws is one that was not made: its own key says so, and no other read of the page is lost with it. */
 const quietly = (askedOr) => (fn, fallback) => askedOr(() => Promise.resolve().then(fn).catch(() => fallback), fallback);
-const wordsLoad = (who) => who?.chat !== true && (who?.role === "operator" || (who?.live === true && who?.role === undefined));
+export const wordsLoad = (who) => who?.chat !== true && (who?.role === "operator" || (who?.live === true && who?.role === undefined));
 
 /**
  * Whether main works, for each After a merge automation the snapshot names (issue #1581): `data.mainChecks`, absent where there is none or where this

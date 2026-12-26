@@ -601,7 +601,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "model-pool-check": ["index", "capUsd"],
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
     "merge-grant-on": ["index", "pageDigest", "class"], "merge-grant-shadow": ["index", "pageDigest", "class"],
-    "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
+    "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "together", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "main-test": ["id"], "main-let-go": ["id", "on"], "main-set": [...MAIN_FORM_FIELDS, "id", "entry", "at", "expectedDigest"],
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
@@ -12706,6 +12706,17 @@ test("issue #1293: a trigger's job image set by a person, its widening on a line
   assert.equal(secret.plan.inverse, null);
   assert.match(secret.plan.undo, /keeps no copy of a secret reference/);
   assert.ok(!JSON.stringify(secret.summary).includes("op://"), "a reference is never said");
+});
+
+test("issue #1319: the grant card's press reaches the file: its parts merge together, and nothing else of the grant moves", async () => {
+  const { paths, fileForms } = fileFormDeployment();
+  const grant = { mode: "shadow", from: ["label"], paths: ["docs/**"], maxFiles: 5, maxLines: 100 };
+  const entry = { ...FF_IMAGE, run: { ...FF_IMAGE.run, mergeGrant: grant } };
+  writeFileSync(paths.triggersPath, triggersFileText([entry], { triggers: [entry] }));
+  const c = await start({ paths, a: { fileForms } });
+  const done = await c.both("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(entry), key: "mergeGrant", together: true });
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)).triggers[0].run.mergeGrant, { ...grant, together: true });
 });
 
 test("issue #1293: Arm again takes on.disarmed off a spent one-shot at its row, and its Undo marks it spent again", async () => {

@@ -44,6 +44,7 @@ import { OUTCOME_STATES } from "./outcome-parts.mjs";
 import { goalOf } from "./roadmap-tab.mjs";
 import { roadmapModel } from "./roadmap.mjs";
 import { projectBoard, titleOf } from "./tasks.mjs";
+import { grantPart } from "./automation-merging.mjs";
 
 /** The page's own words, for the ledger, the docs and the tests. */
 export const PROJECT_OVERVIEW_WORDS = Object.freeze({
@@ -226,13 +227,13 @@ function chainOf(view, t) {
   const first = flow === null ? (typeof t.command === "string" || t.hasCommand === true ? "a command" : "the deployment's skill") : steps.n > 0 ? `${flow}: ${plural(steps.n, "step")}` : flow;
   const grant = t.mergeGrant !== null && typeof t.mergeGrant === "object" ? t.mergeGrant : null;
   const follow = agentOf(view) ? null : followUpSettingsOf(t, { deployment: null });
-  const repairs = follow !== null && follow.none === undefined;
+  const repairs = follow !== null && follow.none === undefined && follow.unset !== true;
   const review = grant?.review || (t.review && typeof t.review.flow === "string");
   const boxes = [first];
   if (grant !== null || review || repairs || t.mayMerge === true) {
     boxes.push("checks");
     if (review) boxes.push("review");
-    boxes.push(grant?.mode === "merge" ? "its merge grant merges" : t.mayMerge === true ? "its agent may merge" : operatorOf(view) ? "you merge" : "a person merges");
+    boxes.push(grant?.mode === "merge" ? `its merge grant merges${grantPart(grant) === null ? "" : ` ${grantPart(grant)} changes`}` : t.mayMerge === true ? "its agent may merge" : operatorOf(view) ? "you merge" : "a person merges");
   }
   return { boxes, steps: steps?.words ?? null };
 }

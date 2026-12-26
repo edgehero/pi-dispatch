@@ -67,6 +67,12 @@ test("one last round is one paid run past the rounds: its preview names the cost
   assert.equal(actionNamed("task-end").inverse(out), null);
 });
 
+test("one last round of an automation that keeps no session says it is a new run (issue #1569)", async () => {
+  const { resume: _resume, ...run } = FOLLOW_ENTRY.run;
+  const out = await world(stopped(), { entry: { ...FOLLOW_ENTRY, run: { ...run, followUp: { ...run.followUp, mode: "on" } } } }).preview("task-end");
+  assert.match(text(out), /pi goes back to it once, in a new run on the same branch, for 1 failed check/);
+});
+
 test("a task whose automation was switched off since is tried again as while it was on: its work is begun already (#1359)", async () => {
   const [on, off] = [await world().preview("task-end"), await world(stopped(), { entry: { ...FOLLOW_ENTRY, off: true } }).preview("task-end")];
   assert.ok(!off.refusal, off.refusal);

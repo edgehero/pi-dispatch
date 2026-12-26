@@ -99,6 +99,25 @@ const grew = (before, after) => (num(after) !== null && (num(before) === null ||
 /** pi's thinking levels in order (`FORK_THINKING_LEVELS`), for whether a change of `run.thinkingLevel` raises it. */
 const THINKING_ORDER = FORK_THINKING_LEVELS;
 
+/**
+ * What an edit of a merge grant opens (issue #834), a sentence for each: what it covers now, where that changed; and what a class or the parts
+ * of a change no longer keep back (issues #1315 and #1319). Null where it only narrows a switch, which merges less.
+ */
+function mergeGrantWidens(was, is) {
+  if (!plain(is) || same(is, was)) return null;
+  const rest = ({ classes: _classes, together: _together, ...grant }) => grant;
+  const sorted = (grant, cls) => (Array.isArray(grant?.classes?.[cls]) ? grant.classes[cls] : []);
+  const low = added(sorted(was, "low"), sorted(is, "low"));
+  const person = was === null ? [] : added(sorted(is, "person"), sorted(was, "person"));
+  const lines = [
+    was === null || !same(rest(was), rest(is)) ? `Merging: its grant covers ${Array.isArray(is.paths) ? is.paths.join(", ") : "its paths"}, at most ${is.maxFiles ?? "?"} files and ${is.maxLines ?? "?"} lines${is.allowManifests ? ", manifests and lockfiles included" : ""}.` : null,
+    low.length > 0 ? `Merging: a change of ${low.join(", ")} alone is low, which ${plain(is.review) ? "asks no second agent" : "has a record and a mode of its own"}.` : null,
+    person.length > 0 ? `Merging: ${person.join(", ")} ${person.length === 1 ? "is" : "are"} no longer always a person's.` : null,
+    was?.together === true && is.together !== true ? "Merging: a part of a change across repositories merges without waiting for the others." : null,
+  ].filter((line) => line !== null);
+  return lines.length === 0 ? null : lines.join(" ");
+}
+
 const WIDENS = Object.freeze({
   image: (b, a) => `The job image: what its jobs run, with their credentials inside, is ${a === undefined ? "each host's own job image" : a}${b === undefined ? ", where it was each host's own" : `, where it was ${b}`}.`,
   command: (b, a) => (a !== undefined ? `What runs: the command ${short(String(a))}, inside its job's container.` : null),
@@ -106,7 +125,7 @@ const WIDENS = Object.freeze({
   skillsDir: (b, a) => (a !== undefined ? `The skills its jobs load: the folder ${a} on each host that runs them.` : null),
   worker: (b, a) => (a !== undefined ? `The host that runs it: ${a}.` : null),
   mayMerge: (b, a) => (a === true && b !== true ? "Merging: its jobs may merge a pull request through the forge's checks and approvals." : null),
-  mergeGrant: (b, a) => (plain(a) && !same(a, b) ? `Merging: its grant covers ${Array.isArray(a.paths) ? a.paths.join(", ") : "its paths"}, at most ${a.maxFiles ?? "?"} files and ${a.maxLines ?? "?"} lines${a.allowManifests ? ", manifests and lockfiles included" : ""}.` : null),
+  mergeGrant: (b, a) => mergeGrantWidens(plain(b) ? b : null, a),
   privateEndpoints: (b, a) => (added(b, a).length ? `Private endpoints: its jobs may reach ${listed(added(b, a))}.` : null),
   // Issue #1394: a lock taken away lets its jobs run beside the jobs of every other trigger that names it.
   // Issue #1567: and one given back while a question waits lets another job change what it guards before this one goes on.
@@ -221,11 +240,11 @@ const above = (after, before) => before !== null && (after === null || after > b
  * The next `run.followUp`: the old one with what the form changed, and a field this does not change left as the file has it
  * (absent included), so a save says only what a person said. `{ refusal }` for a body no form sends.
  */
-function followUpNext(before, body) {
+function followUpNext(before, body, unsaid) {
   const said = plain(before) ? { ...before } : {};
   if (body.mode !== undefined) {
     if (!FOLLOW_UP_MODES.includes(body.mode)) return refuse(`mode must be one of ${FOLLOW_UP_MODES.join(", ")}`);
-    if (body.mode !== (said.mode ?? "on")) said.mode = body.mode;
+    if (body.mode !== (said.mode ?? unsaid)) said.mode = body.mode;
   }
   if (body.form === true) {
     const on = ["checks", "conflict"].filter((cause) => body[cause] === true);
@@ -263,7 +282,7 @@ function amountsRefusal(run, after) {
 function followUpLines(before, after) {
   if (before.said.mode !== after.said.mode) {
     const from = `From ${before.said.mode} to ${after.said.mode}`;
-    if (after.said.mode === "on") return [`${from}, for ${followUpCausesText(after.on)}, at most ${followUpTriesText(after.maxTries)}`];
+    if (after.said.mode === "on") return [`${from}, for ${followUpCausesText(after.on)}, at most ${followUpTriesText(after.maxTries)}`, ...(after.fresh === true ? ["Each is a new run on the same branch, told what failed, without the earlier conversation: this automation keeps no session"] : [])];
     const then = after.said.mode === "off" ? "a pull request that goes red waits for a person" : "what it would send is recorded, and nothing is sent";
     return [`${from}: ${then}`, ...(before.mode === "on" ? [FOLLOW_UP_GOES_ON_TEXT.charAt(0).toUpperCase() + FOLLOW_UP_GOES_ON_TEXT.slice(1)] : [])];
   }
@@ -480,6 +499,22 @@ const PLANNERS = {
     const before = run[key];
     // Issue #1394: a lock box left empty, or a list with no name, takes the locks away (the loader refuses an empty list).
     // Issue #1321: and a labels box, the same way.
+    // Issue #1319: a grant's one switch, whether the parts of a change across repositories merge together, set on the grant as the file has it.
+    if (body.together !== undefined) {
+      if (key !== "mergeGrant" || body.value !== undefined || typeof body.together !== "boolean") return refuse("together is true or false, of run.mergeGrant alone, and never beside its value");
+      if (!plain(before)) return refuse(`${row} has no merge grant, so nothing of it merges by itself; nothing was changed`, 409);
+      if ((before.together === true) === body.together) return { unchanged: `${row} already ${body.together ? "merges the parts of a change together" : "merges each part by itself"}; nothing was changed` };
+      const { together: _was, ...rest } = before;
+      const out = PLANNERS["trigger-run-set"]({ ...body, together: undefined, value: body.together ? { ...before, together: true } : rest }, doc);
+      return out.edit === undefined ? out : {
+        ...out,
+        title: body.together ? `Merge the parts of a change of ${row} together` : `Let each part of a change of ${row} merge by itself`,
+        lines: [body.together
+          ? "Where a change needs more than one repository, each part waits until every part is ready, and they merge in their order. A part whose own grant is in shadow, or that has none, is a person's to merge, so the others wait for that"
+          : "Where a change needs more than one repository, each part merges once its own conditions hold"],
+        done: `${row} ${body.together ? "merges the parts of a change together" : "merges each part of a change by itself"}; no run was started`,
+      };
+    }
     let after = body.value === null || (["locks", "requires"].includes(key) && Array.isArray(body.value) && body.value.length === 0) ? undefined : body.value;
     // Issue #1567: a box holds names; what the file says of each while a question waits stays, or is what the box beside it says.
     if (body.giveBack !== undefined && (key !== "locks" || !Array.isArray(body.giveBack) || body.giveBack.some((name) => typeof name !== "string"))) return refuse("giveBack must be a list of lock names, beside run.locks");
@@ -490,7 +525,7 @@ const PLANNERS = {
     if (typeof after === "string" && after.trim() === "") return refuse(`run.${key} cannot be blank: leave it empty to remove it`);
     // A grant's mode is switched by its own two actions, each with its own Confirm (merge-grant-on is a danger confirm):
     // this form writes the grant's other fields, and a new grant starts in shadow.
-    if (key === "mergeGrant" && plain(after) && (after.mode ?? "shadow") !== (plain(before) ? before.mode ?? "shadow" : "shadow")) return refuse(`a merge grant's mode is switched on its card, with Turn shadow off or Back to shadow; write the grant with its mode as it is (${plain(before) ? before.mode ?? "shadow" : "shadow, for a new grant"})`);
+    if (key === "mergeGrant" && plain(after) && !same(after.mode ?? "shadow", plain(before) ? before.mode ?? "shadow" : "shadow")) return refuse(`a merge grant's mode is switched on its card, with Turn shadow off or Back to shadow; write the grant with its mode as it is (${plain(before) ? (plain(before.mode) ? JSON.stringify(before.mode) : before.mode ?? "shadow") : "shadow, for a new grant"})`);
     if (same(before, after) && keyOrder === undefined) return { unchanged: `${row} already says this of run.${key}; nothing was changed` };
     const order = keyOrder === undefined ? null : keyOrder;
     if (order !== null) {
@@ -515,7 +550,7 @@ const PLANNERS = {
       row,
       title: `Change run.${key} of ${row}`,
       edit,
-      lines: [changeLine(key, before, after), RUN_NEEDS[key]?.(after)].filter(Boolean),
+      lines: [changeLine(key, before, after), RUN_NEEDS[key]?.(after), followUpsStart(had) && has?.unset === true ? "Its follow-ups go off with its session: a pull request that goes red waits for a person, until they are turned on again under Follow-ups" : null].filter(Boolean),
       widenings: [widening, starts].filter((line) => line !== null),
       // What each of those may cost, the action adds, behind a paid Confirm (`file-form-actions.mjs`).
       ...(follows && { follows: has }),
@@ -541,7 +576,7 @@ const PLANNERS = {
     if (now === null) return refuse(`${row} can have no follow-ups: only a label's runs push to the branch of their own open issue; nothing was changed`, 409);
     if (now.none) return refuse(`${row} can have no follow-ups. ${FOLLOW_UP_NONE_WORDS[now.none]}`, 409);
     const before = run.followUp;
-    const next = Object.hasOwn(body, "followUp") ? { after: body.followUp === null ? undefined : body.followUp } : followUpNext(before, body);
+    const next = Object.hasOwn(body, "followUp") ? { after: body.followUp === null ? undefined : body.followUp } : followUpNext(before, body, run.resume === true ? "on" : null);
     if (next.refusal) return next;
     const { after } = next;
     const tooMuch = amountsRefusal(run, after);

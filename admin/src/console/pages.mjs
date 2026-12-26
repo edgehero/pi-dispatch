@@ -146,8 +146,9 @@ import { viewFormOf } from "./project-view-form.mjs";
 import { PROJECT_KNOWLEDGE_LAYOUT, PROJECT_KNOWLEDGE_PANELS, projectKnowledgeEnd, projectKnowledgeHeadline, projectKnowledgeTitle } from "./panels/project-knowledge.mjs";
 import { PROJECT_HOME_LAYOUT, PROJECT_HOME_PANELS, projectHomeEnd, projectHomeHeadline, projectHomeKnown, projectHomeTitle } from "./panels/project-overview.mjs";
 import { PROJECT_VIEW_DEFAULT_ID, isProjectViewId } from "@edgehero/pi-dispatch/project-view";
+import { GRANT_FORGES } from "@edgehero/pi-dispatch/merge-grant";
 import { SET_GATE_REASONS, setsOnBoard } from "../work-set-view.mjs";
-import { PROJECT_TAB_PAGES, loadHomeHealth, loadMainChecks, loadProjectHome, loadProjectKnowledge, loadProjectTabs, loadProjectViewsPage, loadProjectsList, loadWorkSets } from "./project-pages-load.mjs";
+import { PROJECT_TAB_PAGES, loadHomeHealth, loadMainChecks, loadProjectHome, loadProjectKnowledge, loadProjectTabs, loadProjectViewsPage, loadProjectsList, loadWorkSets, wordsLoad } from "./project-pages-load.mjs";
 import { TIMELINE_WORDS, timelineBlocked, timelineChart, timelineParked, timelinePath } from "./panels/projects-timeline.mjs";
 import { homeDecisions, roadmapDecisions } from "./panels/goal-decisions.mjs";
 import { roadmapChangedTab, roadmapGoal, roadmapHeadEnd, roadmapHeadline, roadmapKeep, roadmapLanesTab, roadmapLayout, roadmapPlanTab, roadmapTimelineTab, roadmapTitle, roadmapWaitingTab } from "./panels/roadmap-tab.mjs";
@@ -2792,7 +2793,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
           if (!merging || gateKey === null || !deps.mergeGate) return;
           data.mergeGateJournal = await askedOr(() => deps.mergeGate.journal(gateKey), { unread: true });
           // Issue #1315: why the second agent asked for a person: what a model wrote, so an operator's alone.
-          if (name === "trigger-merging" && who?.role === "operator" && who?.chat !== true && !data.mergeGateJournal.unread && deps.mergeGate.notesOf) data.mergeNotes = await askedOr(() => deps.mergeGate.notesOf(data.mergeGateJournal.decisions), {});
+          if (name === "trigger-merging" && wordsLoad(who) && !data.mergeGateJournal.unread && deps.mergeGate.notesOf) data.mergeNotes = await askedOr(() => deps.mergeGate.notesOf(data.mergeGateJournal.decisions), {});
         },
         // Issue #1315: each class's record and this deployment's own floor. The digest a record is kept under covers the entry's prompt, so it stays here.
         async () => {
@@ -2809,7 +2810,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
           if (follows === null) return;
           data.followUps = {
             deployment: deps.paths ? deploymentCapOf({ rm: { readSettingsView }, paths: deps.paths, env: deps.env, fs: deps.fs }) : null,
-            totals: follows.none || name !== "trigger" || data.triggerDetail === null || typeof deps.fleet?.followUpTotals !== "function" ? { unread: true } : await askedOr(() => deps.fleet.followUpTotals(data.triggerDetail, { whole: data.snapshot?.recordsWhole === true, timeoutMs: within(FOLLOW_UPS_READ_MS) }), { unread: true }),
+            totals: follows.none || follows.unset === true || name !== "trigger" || data.triggerDetail === null || typeof deps.fleet?.followUpTotals !== "function" ? { unread: true } : await askedOr(() => deps.fleet.followUpTotals(data.triggerDetail, { whole: data.snapshot?.recordsWhole === true, timeoutMs: within(FOLLOW_UPS_READ_MS) }), { unread: true }),
           };
         },
         // Issue #1310: its chain's counts over 30 days, for every role (counts and money, no words), from the same items' records.
@@ -3775,9 +3776,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (!["awaiting-input", "awaiting-approval"].includes(record.reason) && question === null) return;
     data.chatAnswered = await askedOr(() => Promise.resolve().then(() => deps.fleetChat.answeredThrough({ run: q.id, question })).catch(() => null), null);
   };
-  // Issue #834: a GitHub run's merge gate decision, when its trigger held a grant; null for every other run.
+  // Issue #834: a run's merge gate decision, when its trigger held a grant, on any forge that can (issue #1231); null for every other run.
   const mergeGateRead = async () => {
-    if (name === "run" && data.run?.record?.kind === "github" && deps.mergeGate) data.mergeGate = await askedOr(() => deps.mergeGate.decision(q.id), { unread: true });
+    if (name === "run" && GRANT_FORGES.includes(data.run?.record?.kind) && deps.mergeGate) {
+      data.mergeGate = await askedOr(() => deps.mergeGate.decision(q.id), { unread: true });
+      // Issue #1315: why the second agent asked for a person: what a model wrote, so an operator's alone.
+      if (wordsLoad(who) && data.mergeGate?.facts?.review === "person" && typeof deps.mergeGate.notesOf === "function") data.mergeNotes = await askedOr(() => deps.mergeGate.notesOf([data.mergeGate]), {});
+    }
   };
   // Issue #1309: the run's item's work record (every run on it, its pull request, checks, review and merging), for every
   // role; null for a run on no item. A failed read is said so on the panel and marks the page (`PAGE_UNREAD.run`).

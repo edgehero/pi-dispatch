@@ -279,6 +279,7 @@ test("what started a run: every way the worker starts one, from the worker's own
     ["a roadmap's drive", await forgeJob(drive), `a drive of its project's roadmap${WITH}`],
     ["a follow-up for checks", await forgeJob(followUp("checks")), `pi-dispatch, which sent the work back for failed checks, round 1 of 3${WITH}`],
     ["a follow-up for a conflict", await forgeJob(followUp("conflict", 2)), `pi-dispatch, which sent the work back for a conflict, round 2 of 3${WITH}`],
+    ["a follow-up without the session (issue #1569)", await forgeJob({ ...followUp("checks"), resume: undefined, followUp: { ...followUp("checks").followUp, fresh: true } }), `pi-dispatch, which sent the work back for failed checks, round 1 of 3, as a new run without the earlier conversation${WITH}`],
     ["a follow-up for a review", await forgeJob(followUp("review")), `pi-dispatch, which sent the work back for a review's findings, round 1 of 3${WITH}`],
     ["an answer, on a task a person made", await forgeJob(continuationFields(asked)), `an answer to the question a run asked${WITH}`, question("continue")],
     ["the same, refused before its record held the question", await forgeJob(continuationFields(asked)), `an answer to the question a run asked${WITH}`],

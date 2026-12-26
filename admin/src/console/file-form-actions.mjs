@@ -34,7 +34,7 @@ export const FILE_FORM_ACTION_NAMES = Object.freeze(["trigger-run-set", "trigger
 
 /** Each action's fields, the body keys its form and its Undo send. */
 const FIELDS = Object.freeze({
-  "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "keyOrder"],
+  "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "together", "keyOrder"],
   "trigger-arm": ["index", "pageDigest", "disarmed"],
   "watch-rule-set": ["id", "rule", "at", "expectedDigest"],
   "watch-source-set": ["id", "source", "expectedDigest"],

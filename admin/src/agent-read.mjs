@@ -428,6 +428,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "work") return agentWork(value);
   // Issue #1310: what a review found is a second agent's own words, an operator's alone: an agent reads the counts on `work`.
   if (key === "workFindings" || key === "boardFindings") return undefined;
+  // Issue #1315: nor why it asked for a person to look, which is its own words too: an agent reads the reason's word alone.
+  if (key === "mergeNotes") return undefined;
   // Issue #1568: what people settled on a task, or keep for a whole project, is their own words, read by its runs and reviews and by no
   // agent of a console.
   if (key === "settled" || key === "projectSettled") return undefined;

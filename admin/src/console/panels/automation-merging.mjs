@@ -11,6 +11,7 @@
  */
 import { GRANT_LIMITS, GRANT_SHADOW_ONLY } from "@edgehero/pi-dispatch/merge-grant";
 import { SHADOW_BAR, barText } from "@edgehero/pi-dispatch/shadow-bar";
+import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -76,6 +77,13 @@ export function classesCard({ grant: g, kind, record, press }) {
     row("refused", "refused", "person", person.length === 0 ? "the floor" : html`${list(person)} and the floor`, "a person, before any review is bought", "never", null, null),
   ];
   return card(MERGING_WORDS.title, html`<div class="wt-wrap"><table class="wt"><thead><tr>${["Class", "Files in it", "The gate needs", "Mode", "Record", ""].map((h) => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>${record?.unread ? html`<p class="wf-sys__l">${MERGING_WORDS.unread}</p>` : null}<p class="wf-sys__l">${low === null && person.length === 0 ? MERGING_WORDS.one : MERGING_WORDS.foot}</p>`, MERGING_WORDS.help);
+}
+
+/** The classes a grant merges by itself while another of its classes stays in shadow, as words (`low`), or null where it is one mode for all (issue #1315). */
+export function grantPart(g) {
+  const modes = Object.entries(g?.modes ?? {});
+  const on = modes.filter(([, mode]) => mode === "merge").map(([cls]) => cls);
+  return on.length > 0 && on.length < modes.length ? listed(on) : null;
 }
 
 /** `p-wmg-review`: the grant's own reviewer, what it costs and what it may answer. */

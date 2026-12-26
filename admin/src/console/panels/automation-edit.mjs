@@ -58,6 +58,7 @@ import { wordsHtml } from "./loaded-parts.mjs";
 import { FORM_DRAFT_KEYS, formDraftRefusal } from "../../watch-learn-forms.mjs";
 import { WATCH_LEARN_WORDS } from "./automation-watch-learn.mjs";
 import { MAIN_FORM_WORDS } from "./automation-main.mjs";
+import { grantPart } from "./automation-merging.mjs";
 
 /** The card's own words, for the ledger, the docs and the tests. */
 export const EDIT_WORDS = Object.freeze({
@@ -370,7 +371,7 @@ function startsBody(t, view) {
 }
 
 /** How its chain lands a change, in a few words. */
-const landLine = (t) => (t.mergeGrant ? `a merge grant, ${t.mergeGrant.mode === "merge" ? "on" : "in shadow"}` : t.mayMerge === true ? "it may merge through the forge's checks" : "you merge");
+const landLine = (t) => (t.mergeGrant ? `a merge grant, ${t.mergeGrant.mode !== "merge" ? "in shadow" : grantPart(t.mergeGrant) === null ? "on" : `on for ${grantPart(t.mergeGrant)} changes`}` : t.mayMerge === true ? "it may merge through the forge's checks" : "you merge");
 
 /**
  * Why this automation can have no review of its own (`run.review`, issue #1310), in words, or null where it can: only a run that
@@ -416,7 +417,7 @@ function chainStages(t, { review, reviewSmall, reviewOff, repair, repairOff, men
     stageRow({ mark: ui.icon("done"), name: "Checks", small: "the repository's own CI" }),
     stageRow({ mark: review ?? ui.icon("eye"), name: "Review", small: reviewSmall, off: reviewOff }),
     stageRow({ mark: mends ?? ui.icon("rerun"), name: "Repair", small: repair, off: repairOff }),
-    stageRow({ mark: ui.icon("pr"), name: "Land", small: t.mergeGrant ? `its merge grant, ${t.mergeGrant.mode === "merge" ? "which merges" : "in shadow: a person merges"}, on its Merging tab` : t.mayMerge === true ? "its agent may merge, through the forge's checks and approvals" : "a person merges; a merge grant is on its Merging tab" }),
+    stageRow({ mark: ui.icon("pr"), name: "Land", small: t.mergeGrant ? `its merge grant, ${t.mergeGrant.mode !== "merge" ? "in shadow: a person merges" : grantPart(t.mergeGrant) === null ? "which merges" : `which merges ${grantPart(t.mergeGrant)} changes: a person merges the rest`}, on its Merging tab` : t.mayMerge === true ? "its agent may merge, through the forge's checks and approvals" : "a person merges; a merge grant is on its Merging tab" }),
   ]}</ul>`;
 }
 

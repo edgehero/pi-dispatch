@@ -117,7 +117,9 @@ export function chainInput({ s, item, card, record, requests }, view) {
     held: at.lane === "line" && (at.holds ?? []).length > 0 && at.waits.length === 0 ? heldFrom(requests, view) : null, queued: at.waits.length > 0,
     reviewing: reviewingOf(s, record?.pr ?? pr), round: at.lane === null ? null : roundOf(at, view), rounds: record?.rounds ?? [],
     runs: at.runs ?? (Array.isArray(record?.runs) ? record.runs.length : null), pr, checks: at.checks ?? null, verdict: pr?.state === "open" ? currentVerdict(at) : at.verdict ?? null,
-    forgeReview: at.review ?? record?.review ?? null, mergeable: pr?.state === "open" ? at.mergeable ?? null : null, measured: (at.measured ?? record?.measured) !== false, gate: at.gate ?? null, grant: row?.mergeGrant?.mode === "merge",
+    forgeReview: at.review ?? record?.review ?? null, mergeable: pr?.state === "open" ? at.mergeable ?? null : null, measured: (at.measured ?? record?.measured) !== false, gate: at.gate ?? null,
+    // What the gate said of this change is of its own class (issue #1315): one in shadow is a person's, whatever another class of the grant does.
+    grant: row?.mergeGrant?.mode === "merge" && at.gate?.mode !== "shadow",
     reviews: row === null ? null : reviewOfAutomation(row) !== null, end: at.followUp?.word === "stopped" ? at.followUp.end ?? null : null, itemState: at.itemState ?? record?.itemState ?? null,
     main: mainStepOf(mainFactsOf(view), { repo: `${itemParts(item)?.kind}:${itemParts(item)?.repo}`, pr: record?.pr ?? pr }),
     of: at.followUp?.of ?? (row === null ? null : row.followUp?.maxTries ?? FOLLOW_UP_TRIES), viewer: view.role !== "operator", forge: FORGE_LABELS[itemParts(item)?.kind] ?? "its forge",
