@@ -12305,7 +12305,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
     What it still owes is `due` (a round whose job is not queued), `open` (its task is to be opened again) and `question`, why a person is asked: `rounds`, `no-word`, `stopped`, `not-started`, `refused`, `taken`, `take-closed`, `fault` or `closed`. `asked` holds that word once the question stands, and `retest` while the test runs that its answer asked for.
     `gone` `{ job, at }` is a run that ended with no pull request, and since when; `fault` `{ n, reason }` a round a fault stopped, and how often; `judged` a pull request whose round is used; `left` `closed`, `withdrawn` or `let-go`, a task that was closed (with `closedAt`, the forge's time, and `pushedAt`, the look that saw a commit pushed then), a question a person took back or ended by letting merges go on;
     `unsure` how often the forge never answered whether the task was made. Written by compare and set of the whole value. A value of another `v`, or of another repository than the automation's, is read as none.
-  - `main:held:<id>`: a hash of the merges that wait, a run id to `{ since, at, jobId }`: since when it waits, its last look and the job of its next one.
+  - `main:held:<id>`: a hash of the merges that wait, a run id to `{ since, at, jobId, number }`: since when it waits, its last look, the job of its next one and its pull request's number, null where it is not known.
   - `main:lock:<id>`: the look's lock, 5 minutes, taken away only by who set it.
 - **The job** (`enqueueMainCheckJob`): id `main-<id>-<sha7>-<time in base 36>`, one attempt, the data of a schedule on a repository plus `mainCheck: { head }`, on `run.worker`'s queue where that is set. Job data version 29. A job the state does not
   name ends as `main-check-not-needed` before a container starts. Its `event.json` is `{ event: "after_merge", repository, main: { id, head } }`.
@@ -14298,6 +14298,10 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
 **operator → worker (and, from part C of issue #499, the admin extension).** A project is a named group of repos and
 folders. A job whose scope is a member belongs to that project, and its run record carries the project's id.
 
+- **AMENDED 2026-12-26 (#1315)**: a project may hold `optOut`, a list of different words of `PROJECT_OPT_OUTS`, now `merge-shadow` alone: no
+  agent and no tool puts a merge grant that serves this project back in shadow (`REQ-DELEGATED-MERGE`). Absent, one may. An unknown word, one
+  written twice and a near miss of the key refuse the file; an empty list is the same as none. `PROJECTS_VERSION` is 6 and `PROJECTS_FIELD_VERSIONS.optOut` is 6, since an older admin would
+  drop the list on its next write; a file without it keeps the version it has. Its writer is `project-merge-shadow`, a person's alone, audited as such.
 - **AMENDED 2026-12-24 (#1363, a goal and two switches)**: a project may hold `goal`: `{ name, date }` (`parseProjectGoal`,
   `worker/src/project-goal.mjs`), both required and nothing else: `name` one line of 1 to 120 characters with something a
   reader sees in it and no control character, `date` a real calendar day from 2000 to 2099, `YYYY-MM-DD`. A near miss of the key (`Goal`, or
@@ -18349,6 +18353,10 @@ in.
 - **The merge stop (AMENDED 2026-12-05, #1228, LANDED)**: `merge-gate-stop` and `merge-gate-resume`, each through
   `auditedWrite`; a `write` row whose `kind` names it and whose `target` is `merge-gate:stop`. `CONSOLE_AUDIT_ACTIONS`
   is UNCHANGED, checked.
+- **Merging and main (AMENDED 2026-12-26, #1315, #1581)**: `merge-grant-shadow` is also an agent's from then on, so its row may name the agent's surface.
+  Four more action names, each a person's and through `auditedWrite`, a `write` row whose `kind` names it: `merge-floor-add` and `main-set`, whose
+  `target` is the triggers file; and `main-test` and `main-let-go`, whose target is `main:<the After a merge automation's id>`. A project's switch is a
+  `project-edit` row, as its other settings are. None holds a word of what failed. `CONSOLE_AUDIT_ACTIONS` is UNCHANGED, checked.
 - **Merge grants (AMENDED 2026-12-05, #834, LANDED)**: two action names, `merge-grant-on` and `merge-grant-shadow`,
   each a person's, each through `auditedWrite`, so a mode switch that cannot be audited does not happen. Each is a
   `write` row whose `kind` names it and whose `target` is the triggers file; `CONSOLE_AUDIT_ACTIONS` is UNCHANGED,
@@ -25283,3 +25291,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1328, the job's own view tool is named as its own) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `view_propose` joins `LOADED_JOB_TOOLS` in the runner and the worker, so a run's record names it among the job's own tools, and `run.excludeExtensionTools` does not take the name. The worst `full` form is 4,397 characters and the record's worst `loaded` 21,430 bytes. Tests: `image/runner/test/loaded.test.mjs`, `worker/test/loaded-record.test.mjs`. |
 | 2026-12-25 (#1317, which run an adopted answer came from) | **`INT-WORK-RECORD` AMENDED**: an `answer` entry of `work:sp:<project id>` may add `run`, the run that asked. No version moves: every reader ignores a field it does not know, and an entry without it is read as before. **`INT-PROJECT-KNOWLEDGE` AMENDED**: what `adopted.from` can be. **`INT-CONTAINER-JOB-INPUTS` UNCHANGED, checked**: `settled` in a job's event names no run. |
 | 2026-12-25 (#1363, pi 1.12.0) | `INT-SDK-SESSION-OPTIONS` records the re-verification: options, `model`, `excludeTools` and the built-in tool names UNCHANGED, checked. No record field, job input or mount changes. |
+| 2026-12-26 (#1315, #1581, #1319, their pages) | **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `optOut`, version 6. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: four action names, and `merge-grant-shadow` by an agent. **`INT-MAIN-CHECK-STATE` AMENDED**: a merge that waits keeps its pull request's number. |

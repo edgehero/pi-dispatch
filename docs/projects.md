@@ -54,6 +54,9 @@ and the worker logs `projects_reload_invalid`.
   appears in a run record or a log line, and a viewer of the console does not see it.
 - `roadmap`: optional, how a flow keeps the project's roadmap ([roadmaps](roadmaps.md#turn-it-on)). The file then needs
   `"version": 2`, or 5 where its `alone` holds `into-now`, `out-of-now` or `drop`.
+- `optOut`: optional, a list of what this project keeps for a person. It takes one word, `merge-shadow`: the Assistant and other agents may then
+  not put a [merge grant](merge-grant.md) of this project back in shadow. Without it they may, since that only makes the worker merge less. Set it
+  under **Merging back to shadow** in the project's Settings. The file then needs version 6.
 - `egress`: optional, `{ "allow": [...], "block": [...] }`, the hosts this project's jobs may reach beside everyone's and the ones they
   may not, at most 32 of each ([allow and block a host](egress.md#allow-and-block-a-host)). A block wins over every allow. The
   file then needs `"version": 5`. Only a person changes it. An edit of the project's name keeps it. A change of its members

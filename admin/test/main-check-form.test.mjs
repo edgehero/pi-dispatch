@@ -7,6 +7,7 @@ import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
+import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { fileFormValueDigest, readFileFormEntries } from "../src/file-form-fields.mjs";
 import { MAIN_FORM_FIELDS, fixLabelsOf, mainFormValues, mainFromForm } from "../src/main-check-form.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
@@ -133,4 +134,23 @@ test("the form stands on New automation and on its Edit tab, for a person who ma
   assert.match(form(checks), /name="maxCostUsd"/);
   assert.doesNotMatch(checks, /id="p-wae-limits"/, "nothing runs, so there is no run to limit");
   for (const page of [await drawNew({ query: "starts=merge", readOnly: true }), await drawMainAutomation("trigger-edit", { role: "viewer" })]) assert.ok(form(page) === "" && !page.includes(MAIN_FORM_WORDS.unread), "neither the form nor a word that it could not be read");
+});
+
+test("the lines Delete hands back are taken by New automation as they are, and say what they start by themselves", async () => {
+  const triggersPath = join(tempDir("main-pasted-"), "triggers.json");
+  nodeFs.writeFileSync(triggersPath, triggersFileText([], { triggers: [] }));
+  const service = createTriggerEnvironmentActions({ paths: { triggersPath }, env: {}, now: () => 0, readHosts: async () => ({ hosts: [] }), readHostLoads: async () => ({ rows: [] }) });
+  const ctx = { surface: "console", role: "operator" };
+  const entry = { on: { type: "after_merge", id: "web-works", paths: ["src/**"] }, run: { kind: "github", repository: "acme/web", flow: "smoke", task: "Test the login.", maxCostUsd: "2.00", main: { fix: "pi:fix", status: true } } };
+  const out = await service.add.preview({ entry }, ctx);
+  assert.equal(out.refusal, undefined, out.refusal);
+  const said = out.summary.join("\n");
+  assert.match(said, /after a merge into the default branch of acme\/web that changes src\/\*\*/);
+  assert.match(said, /Starts: each group of merges that changes those files starts one paid test, with nobody asking\./);
+  assert.match(said, /Starts: each time main fails, one task starts with the label pi:fix, with nobody asking/);
+  assert.deepEqual(JSON.parse(out.afterText).triggers[0].on, entry.on);
+  assert.deepEqual(JSON.parse(out.afterText).triggers[0].run.main, entry.run.main);
+  const checks = (await service.add.preview({ entry: { on: entry.on, run: { kind: "github", repository: "acme/web", main: { proof: "checks" } } } }, ctx));
+  assert.equal(checks.refusal, undefined, checks.refusal);
+  assert.doesNotMatch(checks.summary.join("\n"), /Starts: /);
 });

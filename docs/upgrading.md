@@ -250,6 +250,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, receiver, poller or console, an answer with files, a review date or a folder, a trigger with `run.knowledge` or `run.proposeNotes`, or a resident with `proposeNotes` | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. Nothing rides the queue | Upgrade every host before anyone adds an answer in the console or turns a switch on, and the job image, a resident's too, before `proposeNotes` ([the next release](#what-a-project-knows-1317)) |
 | An older worker, receiver, poller or console, a health source, `run.healthRepair` or `run.proposeViews` | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. A job of a trigger with `run.proposeViews` is queued at job data version 28, which an older worker holds (`newer-release`), and a newer worker refuses an older image before it spends | Upgrade every host, and the job image before `run.proposeViews`, before anyone writes one ([health targets](#health-targets-1316), [views](#a-projects-own-views-1328)) |
 | An older worker, receiver, poller or console, a project or an automation with hosts of its own (`egress`) | `projects.json` needs version 5 and `triggers.json` version 24 for it, so an older worker holds or refuses rather than run a job without its block: one that runs keeps its last good projects, one that restarts does not start, and it holds every job while it reads such a triggers file | Upgrade every host before a list is written |
+| An older worker, receiver, poller or console, a grant with `classes`, `together` or a mode for each class, `mergeFloor`, an After a merge automation, or `run.followUp` without `run.resume` | `triggers.json` needs version 25 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. A test of main and a follow-up without a session are job data version 29, which an older worker holds (`newer-release`) | Upgrade every host, and the job image before an After a merge automation with a skill, before anyone writes one ([the next release](#merge-classes-main-after-a-merge-and-changes-in-several-repositories-1315-1581-1319-1569)) |
 | A newer worker, the new proxy rules beside the old helper (files copied by hand) | The proxy refuses every request. The worker refuses every job before it spends (`egress-helper-outdated`); an older worker starts them, and they fail | `pi-dispatch up` on that host, or copy `deploy/egress-endpoint-grant` over `egress-private/endpoint-grant`, mode 0755 |
 | A newer worker, an egress proxy from before the lists | Refusals are not recorded there. A job with a list of its own, and every job once everyone's blocklist names a host, is refused before it spends (`egress-lists-unenforced`); every other job runs as before | `pi-dispatch up` on that host, which recreates the proxy once |
 | An older worker, a newer egress proxy | The proxy enforces everyone's allowlist and blocklist. The older worker writes no job's lists and reads no refusals | Upgrade the worker |
@@ -453,7 +454,7 @@ everyone's list by a rule of your own, since [the lists](egress.md#allow-and-blo
 | 5 | **Each machine's network proxy, made again** (`pi-dispatch up`, and yes to the new rules and the replacement) | Hosts of an automation or a project, everyone's blocklist, and the refused hosts on Fleet > Network | Jobs run as before. One with a list of its own is refused before it spends (`egress-lists-unenforced`), and so is every job there once everyone's blocklist names a host. Network says **Not recorded yet** |
 | 6 | **Every console and `/dispatch`** | The pages: Fleet, Spend, Models, Network, Outcomes, and Projects with every page of a project | An earlier console shows the earlier pages, and a set of questions as one question in words |
 | 7 | **`pi-dispatch doctor` on every machine, then resume** | | |
-| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, and an answer added or adopted in the new console | | An earlier release refuses such a file, triggers file version 24 or `projects.json` version 5, and holds a job with data version 28 |
+| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, an answer added or adopted in the new console, and [merge classes, After a merge, `together` and follow-ups without a session](#merging-by-class-main-after-a-merge-a-change-in-several-repositories-and-follow-ups-beside-a-secret-1315-1581-1319-1569) | | An earlier release refuses such a file, triggers file version 24 or 25 or `projects.json` version 5 or 6, and holds a job with data version 28 or 29 |
 
 Then, on a computer from which you open a sandbox with a port, install the opener again.
 
@@ -502,9 +503,10 @@ Do the first two while this release still runs.
    proposed changes to a protected file; the open To dos a review left. Let jobs that carry labels end, or cancel them.
 2. **Take the new fields out of the files, then lower `version`**: from the triggers file `run.requires`, `run.egress`, `run.memory`, `run.cpus`, a lock's
    `whilePaused`, the gate `protected-change`, a `maxTries` above 3, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, `run.healthRepair`, a
-   resident's `proposeNotes`, each health source with the rules on it, and from each standing answer `sources`, `adopted`, `reviewAfterDays` and `folder`;
-   from `projects.json` each `egress`, each council that decides, each `goal`, and `into-now`, `out-of-now` and `drop` from what a roadmap may do alone; from
-   `mcp.json` each `signIn`. 5.8.1 refuses a triggers file that still says 24 and a `projects.json` that still says 5 ([the
+   resident's `proposeNotes`, `mergeFloor`, `classes`, `together` and a mode for each class of a merge grant, each `after_merge` automation, `run.followUp` where
+   there is no `run.resume`, each health source with the rules on it, and from each standing answer `sources`, `adopted`, `reviewAfterDays` and `folder`;
+   from `projects.json` each `egress`, each `optOut`, each council that decides, each `goal`, and `into-now`, `out-of-now` and `drop` from what a roadmap may do alone; from
+   `mcp.json` each `signIn`. 5.8.1 refuses a triggers file that still says 24 or 25 and a `projects.json` that still says 5 or 6 ([the
    versions](triggers.md#the-files-version)). The hosts, labels and sizes you take out are gone, so keep a copy.
 3. **Pause, wait until no job runs, and stop every worker with this release.** That closes the sandboxes that wait for an answer; their questions stay open.
 4. **Install 5.8.1's packages and image**, and start the workers, the receivers and the consoles.
@@ -928,6 +930,23 @@ You change nothing for these, and they work once every worker runs this release.
   It takes the console and the workers of this release: with one of the two older, such a fork is refused as before and costs nothing.
 - **Run again and a fork run**, also when an earlier job of the same item finished [waiting](wait-for.md) less than 15 minutes ago (#1602).
 - **A very long error message no longer holds up the worker** while passwords are taken out of it (#1600).
+
+### Merging by class, main after a merge, a change in several repositories, and follow-ups beside a secret (#1315, #1581, #1319, #1569)
+
+Nothing of this starts by itself, and an automation that you leave as it is decides what it decided before. Each needs triggers file version 25,
+so write one only once every worker, receiver, poller and console is upgraded.
+
+- **Merge classes** ([low, normal and person](merge-grant.md#low-normal-and-person)): a grant can say which files are harmless and which are always yours, with a
+  mode for each class. `mergeFloor` keeps files of your choice off every grant.
+- **Merging has to be earned** ([the bar](merge-grant.md#the-bar)): a grant that you switch to `merge` from now on stays in shadow until 9 of its last 10 pull requests came out
+  as the gate would have done. **A grant that merges today goes on merging**, until you change it or put it back in shadow. The records from before
+  the upgrade do not count towards the bar.
+- **Is main still good?** ([After a merge](triggers.md#after-a-merge)): an automation tests the default branch after each merge. While it fails, a grant merges nothing that touches the
+  same files, and pi can fix it. Each test and each round is a paid run. The test needs this release's job image.
+- **A change in several repositories** ([together](merge-grant.md#merging-a-change-in-several-repositories-together)) merges when all its parts are ready, in order.
+- **Follow-ups without a session** ([how](follow-ups.md#without-a-session)): an automation that holds a secret can have them now. They are off until you turn them on.
+- **The Assistant and other agents can put a grant back in shadow**, which only makes the worker merge less. A project can opt out of that in its Settings.
+- **Optional rights for the jobs' GitHub App**: *Commit statuses: Read and write* for the status on pull requests. Without it the rest works, and doctor says so.
 
 ### One audit log for every machine, and more on a run's page (#1382, #1603)
 
@@ -1965,6 +1984,20 @@ Release numbers come from the git tags.
 | Triggers file, job data, run records, settings | No version moves. |
 | Audit log | Setting, changing or clearing a goal is a `project-edit` row. |
 | Rolling back | Clear every goal and turn both switches off in the console first: it then writes the file at the lowest version it needs. By hand, take out `goal` and the three words, and set `version` back to 4 unless a project has `egress` or a council in `decide`. In Valkey nothing is to be undone: an earlier worker ignores the new fields and does not start an item marked `unrecorded` until a person moves it or pins it to Now. |
+
+#### Merge classes, main after a merge, and changes in several repositories (#1315, #1581, #1319, #1569)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | NEW version 25, for top-level `mergeFloor`; `classes`, `together` and a mode for each class on `run.mergeGrant`; the start `after_merge` with `run.main`; and `run.followUp` without `run.resume`. An earlier release refuses such a file whole. A file with none of them stays byte for byte what it was. |
+| `projects.json` | NEW version 6, only for a file where a project has the new `optOut`. Every other file keeps the version it has. |
+| Job data | A test of main (`mainCheck`) and a follow-up without a session (`followUp.fresh`) are version 29, which an earlier worker holds (`newer-release`). No other job moves. |
+| Valkey | NEW keys `main:*` and `workset:*`, and under the merge gate's own the record each class keeps ([backup](backup.md)). A decision may hold the new facts `main` and `set`, a file's `class` and new reason words, which an earlier console shows as the word. |
+| Merge grants that merge today | Their mode stands. One counts as from before the bar until its next edit, or its first time back in shadow. |
+| Run records | NEW: `followUp.fresh`. No version moves. |
+| Job image | NEW capabilities `mainVerdict` and `mergeVerdictPerson`. A test of main on an image without the first is refused before it spends; without the second a review approves or rejects as before. |
+| Audit log | NEW rows `main-test`, `main-let-go`, `main-set` and `merge-floor-add`. A project's switch is a `project-edit` row. |
+| Rolling back | Take the new fields out first ([how](#how-to-go-back-to-581)). A task that pi opened to fix main stays on the forge. In Valkey nothing is to be undone: an earlier worker reads none of the new keys. **Going back also ends the bar**: an earlier worker merges for every grant that says `merge`. Put a grant back in shadow first where you do not want that. |
 
 #### Health targets (#1316)
 
@@ -5076,6 +5109,10 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
      ([lists](#allow-and-block-lists-and-refused-hosts-1416)), a source with `health` and `run.healthRepair` ([health targets](#health-targets-1316)),
      `run.knowledge`, `run.proposeNotes`, a resident's `proposeNotes` and an answer's `sources`, `adopted`, `reviewAfterDays` and `folder`
      ([what a project knows](#what-a-project-knows-1317)), and `run.proposeViews` ([views](#a-projects-own-views-1328));
+   - a triggers file of version 25 is refused before the next release too: take out `mergeFloor`, `classes`, `together` and a mode for each class from every merge
+     grant, each `after_merge` automation, and `run.followUp` where `run.resume` is not set
+     ([merging and main](#merge-classes-main-after-a-merge-and-changes-in-several-repositories-1315-1581-1319-1569));
+   - projects.json of version 6 is refused before the next release: take `merge-shadow` out of each project's `optOut` and set it back to version 5, or lower;
    - projects.json of version 5 is refused before the next release: press **Back to shadow** where a council decides
      ([the council's notes](#a-council-that-decides-1241)), clear every goal and switch `into-now`, `out-of-now` and `drop` off
      ([a goal](#a-goal-with-a-day-and-two-more-things-a-roadmap-may-do-alone-1363)), and take out each project's `egress`

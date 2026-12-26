@@ -51,7 +51,7 @@ import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, WORKFLOWS_STOP_LINE, dispatc
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { dryRunFs } from "./console/actions.mjs";
 import { locksGivenBack, locksWritten, TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest } from "./file-form-fields.mjs";
-import { MAIN_FORM_FIELDS, mainFormValues, mainFromForm } from "./main-check-form.mjs";
+import { MAIN_FORM_FIELDS, MAIN_TESTS_START, mainFixStarts, mainFormValues, mainFromForm } from "./main-check-form.mjs";
 import { MAIN_ROUNDS_MAX } from "@edgehero/pi-dispatch/main-check";
 import { HEALTH_FORM_FIELDS, healthFromForm } from "./health-forms.mjs";
 import { FOLLOW_UP_GOES_ON_TEXT, FOLLOW_UP_NONE_WORDS, followUpCausesText, followUpEachText, followUpItemText, followUpNoneFitsText, followUpTriesText } from "./follow-up-words.mjs";
@@ -772,8 +772,8 @@ const PLANNERS = {
         ...(next.off === true ? ["It is switched off: nothing is tested and nothing waits until it is switched on"] : []),
       ],
       widenings: [
-        ...(testsNow ? [`Starts: each group of merges that changes those files starts one paid test, with nobody asking.`] : []),
-        ...(fixesNow ? [`Starts: each time main fails, one task starts with the label ${after.fix}, with nobody asking, at that automation's own cap a round.`] : []),
+        ...(testsNow ? [MAIN_TESTS_START] : []),
+        ...(fixesNow ? [mainFixStarts(after.fix)] : []),
         ...(next !== undefined && after.status === "yes" && before?.status !== "yes" ? ["A forge write: a commit status on the open pull requests of that repository."] : []),
         ...(isOn && wasOn && before.hold === "yes" && after.hold === "no" ? ["Merging: a merge grant merges while main fails."] : []),
       ],

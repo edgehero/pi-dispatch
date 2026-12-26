@@ -7034,6 +7034,17 @@ writes retain their existing interactive confirmation. This adds no unattended p
   cannot be read. `project-merge-shadow` (`project`, `on`) writes that switch and `merge-floor-add` (`path`) adds one path to
   `mergeFloor`: both a person's alone, neither paid nor destructive, neither askable from a kept page. The floor's has no
   Undo: a path leaves the floor by hand.
+- **AMENDED 2026-12-26 (#1319), a grant's parts.** `trigger-run-set` takes `together` (true or false) beside the key `mergeGrant` and never beside a value: it
+  sets that one field of the grant as the file has it. Its preview names what the parts then do, and taking it off is a widening line. What an edit of a grant opens is said
+  for what changed: what it covers, paths that are `low` from now on, paths no longer always a person's, and parts that no longer wait. A mode for each class is
+  compared as a value, so a grant that has one is edited like any other.
+- **AMENDED 2026-12-26 (#1581), main after a merge.** Three actions, each a person's alone and none askable from a kept page. `main-test` (`id`) asks for one test of the
+  newest commit, paid with what it may cost, free where the proof is the repository's checks; it is refused beside one in line, where the automation is off or gone, and
+  where no commit is known. `main-let-go` (`id`, `on`) lets the merges that wait go on, or holds them again; each is the other's Undo, judged on the state as it is at the
+  Confirm. `main-set` adds or changes an After a merge automation from its form, through the loader and the triggers file's own write funnel, paid only where it
+  starts runs that did not start before. A write that Valkey was sent and did not answer is said as one that may stand.
+- **AMENDED 2026-12-26 (#1569), follow-ups without a session.** `trigger-follow-up` is offered on a label trigger that keeps no session, off until its mode is
+  written; its preview says that each is a new run without the earlier conversation. `trigger-run-set` says that follow-ups go off where it takes `resume` away.
 - **Starters (2026-12-05, #1193)**: `starter-apply` and `starter-undo`, marked confirm with their tools for the fleet
   chat's card (`REQ-STARTERS`). One diff per file the Confirm writes; Undo's inverse is the apply again with the same
   answers, for a built-in starter; a kept page asks for neither. **AMENDED 2026-12-20 (#1324)**: two more,
@@ -16069,7 +16080,7 @@ says so in its own words.
   the row holds another by then. A card the console refused says so and offers to ask again. **Nine more changes**, each always a proposal whatever its action's policy says
   (`CHAT_ALWAYS_ASKS`; the owner's decision of 2026-12-10): `dispatch_run`, `dispatch_rerun`, `dispatch_retry_failed`,
   `dispatch_remove_failed`, `dispatch_wait_cancel`, `dispatch_set`, `dispatch_envelope_set`, `dispatch_priorities_set` and
-  `dispatch_allocation_revert`: 75 tools, 77 with the two of a project's views (#1328), under the job image's 96. What else it makes at once stays as it was (the owner's
+  `dispatch_allocation_revert`: 75 tools, 77 with the two of a project's views (#1328), 78 with `dispatch_merge_shadow` (#1315), under the job image's 96. What else it makes at once stays as it was (the owner's
   answer of 2026-12-24), so in a clean conversation `dispatch_cancel` takes a held job away at once while `dispatch_wait_cancel` always
   asks. **Words from outside**: an item `dispatch_answer` read is outside text from the moment it is found, a refused draft's too. **Suggestions and links** are the console's: the questions it offers are fixed for the page the person is on, and
   the buttons under an answer are made from what its reads returned, never from the model's text. A change to a protected file
@@ -17574,3 +17585,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1317, which run an adopted answer came from) | **`REQ-PROJECT-KNOWLEDGE` AMENDED**: NEW bullet "An answer kept for the whole project says which run asked". **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a ticked answer's preview names the Knowledge page, and `standing-answer-add` takes `kept`. **`REQ-SETTLED-ANSWERS` UNCHANGED, checked**: who may keep an answer, what is kept and what a run is told are as they were. Tests: `admin/test/console-actions.test.mjs`, `worker/test/settled.test.mjs`. |
 | 2026-12-25 (#1316, a machine with a probe, read by an agent) | **`REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked**: an agent's copy of a machine keeps the names of its health probes and none of its labels and profiles, and the machine's page says "not in an agent's read" of those whether it declares a probe or not. Test: `admin/test/console-values-said.test.mjs`. |
 | 2026-12-25 (#1363, pi 1.12.0) | `REQ-UPSTREAM-CONTRACT-TESTS` records the review. `REQ-SUBSCRIPTION-AUTHENTICATION` UNCHANGED, checked: a Google AI Ultra sign-in, its renewal and its closed codes are the same. |
+| 2026-12-26 (#1315, #1581, #1319, #1569, their pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: classes and their bar on Merging; main on a project's Overview, Home and as a task's sixth step; a change across repositories as one card on Tasks, its tasks' pages and Projects; follow-ups without a session on an automation; a change's class and the reviewer's reason on a run. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW `main-test`, `main-let-go` and `main-set`; `together` on `trigger-run-set`. **`REQ-FLEET-CHAT` AMENDED**: `dispatch_merge_shadow`. |

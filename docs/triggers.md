@@ -303,7 +303,7 @@ main does not work, a [merge grant](merge-grant.md#when-main-stops-working) merg
 ```json
 { "on": { "type": "after_merge", "id": "web-works", "paths": ["src/**", "package.json"] },
   "run": { "kind": "github", "repository": "acme/web", "flow": "smoke-test", "task": "Start the app and test the login and the export.",
-           "maxCostUsd": "1.00", "main": { "fix": "pi:fix", "status": true } } }
+           "maxCostUsd": "2.00", "main": { "fix": "pi:fix", "status": true } } }
 ```
 
 | Field | What it does |

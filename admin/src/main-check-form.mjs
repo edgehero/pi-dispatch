@@ -8,6 +8,10 @@
 import { AFTER_MERGE_FORGES, AFTER_MERGE_TYPE, MAIN_PATHS_MAX } from "@edgehero/pi-dispatch/triggers";
 import { FORGE_LABELS } from "./words.mjs";
 
+/** What an After a merge automation starts with nobody asking, said wherever one is written: by its form and by pasted lines. */
+export const MAIN_TESTS_START = "Starts: each group of merges that changes those files starts one paid test, with nobody asking.";
+export const mainFixStarts = (label) => `Starts: each time main fails, one task starts with the label ${label}, with nobody asking, at that automation's own cap a round.`;
+
 /** The run fields a run of its own takes, which the checks on main have none of. */
 const RUN_BOXES = Object.freeze(["flow", "task", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "maxTurns", "locks"]);
 export const MAIN_FORM_FIELDS = Object.freeze(["mainId", "name", "forge", "repository", "paths", "proof", ...RUN_BOXES, "hold", "fix", "status", "entryDigest"]);

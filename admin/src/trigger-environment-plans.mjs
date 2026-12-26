@@ -68,6 +68,7 @@ import { dollarRowsWithoutCap } from "@edgehero/pi-dispatch/scoped-limits";
 import { planTriggerAdd } from "./write-plans.mjs";
 import { alsoNaming } from "./trigger-gets-view.mjs";
 import { fieldNamed, listed, refusedJobWords } from "./words.mjs";
+import { MAIN_TESTS_START, mainFixStarts } from "./main-check-form.mjs";
 
 const plain = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -1601,7 +1602,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       const given = rawBody.entry;
       if (!plain(given) || !plain(given.on) || !plain(given.run)) return refuse("Refused: paste one automation, as its lines in the file: an object with \"on\" and \"run\"", 400, null, "entry");
       entry = structuredClone(given);
-      if (entry.run.secretBundle === undefined) entry.run.secretBundle = false;
+      // Never on one that starts no run (issue #1581, `run.main.proof: "checks"`): it holds no keys, and the file refuses the field there.
+      if (entry.run.secretBundle === undefined && !(entry.on.type === "after_merge" && entry.run.main?.proof === "checks")) entry.run.secretBundle = false;
       pasted = true;
       // The venue, as the form's is judged (`planTriggerAdd`): one this deployment does not bless, or a recovery where it cannot run.
       if (entry.run.backend !== undefined) {
@@ -1713,6 +1715,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     const lines = [
       `1 automation added, as row ${index + 1}: ${startsWords(entry)}. Nothing else in the file changes.`,
       `Each run may cost ${capWords}; on a plan, no dollars${run.maxSubscriptionUsd === undefined ? "" : `, up to ${dollars(run.maxSubscriptionUsd)} at list price`}.`,
+      ...(entry.on?.type === "after_merge" && entry.off !== true ? [...(run.main?.proof === "checks" ? [] : [MAIN_TESTS_START]), ...(run.main?.fix === undefined ? [] : [mainFixStarts(run.main.fix)])] : []),
       ...(turns?.widening ? [turns.widening] : []),
       ...(lifts.dollars ? ["This widens what a run may spend: no dollar cap of its own."] : []),
       // Issue #1310: its own review, said with what each may cost, and as the widening it is: a paid run on each head nobody asks for.
@@ -1801,5 +1804,6 @@ function startsWords(entry) {
   if (on.type === "pull_request") return `a pull request that is ${words(on.action)} starts it`;
   if (on.type === "issue") return `${on.number ? `#${on.number} closing` : "an issue closing"} starts it${on.once === true ? ", once" : ""}`;
   if (on.type === "cron") return `the schedule ${on.id} (${on.pattern}) starts it`;
+  if (on.type === "after_merge") return `after a merge into the default branch of ${entry.run?.repository} that changes ${listed(on.paths ?? [])} it ${entry.run?.main?.proof === "checks" ? "reads the checks there" : "starts"}`;
   return `a ${on.type ?? "new"} event starts it`;
 }

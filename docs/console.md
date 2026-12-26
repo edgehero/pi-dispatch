@@ -1905,6 +1905,13 @@ what is so now:
   this page. A task its merge gate is about to merge says so.
 - **Done**: what merged or closed in the last 24 hours, folded to a count; **Show** opens it.
 
+**A change in several repositories** (issue #1319) is one card, with its parts on it in the order they merge: each part's
+repository, its task and how it stands ("ready", "its checks have not passed", "merged"). The card stands in Needs you where a person has to
+merge a part or where it stopped after another part merged, else in the lane of its slowest part, and in Done once nothing
+is left. The lanes still count the tasks. A part that asks you something of its own keeps its own card beside it. What makes tasks one change is in
+[merge grants](merge-grant.md#merging-a-change-in-several-repositories-together). A task's own page has the same card,
+and the [Projects list](#the-projects-list) lists the open ones. Where pi-dispatch could not read which tasks belong together, the page says so.
+
 A lane draws ten cards, the longest waiting first (Needs you has Blocking and High first, Done the newest first), and
 **Show all** draws forty; pick a project to see past that. Under Needs you the questions of automations that are always
 on that name no issue or pull request stand apart, since they are no task's (one that names one is that task's card, also
@@ -2144,7 +2151,7 @@ and for how long, and neither its files nor its lines. A read-only console shows
 
 ### Where a task is
 
-The first card of a task's page says where the task is in five steps (issue #1568, the WorkChain card). One of them is where it stands now.
+The first card of a task's page says where the task is in five steps (issue #1568, the WorkChain card), and in a sixth where main is tested after a merge. One of them is where it stands now.
 
 | Step | What happens there | When it is dashed |
 |---|---|---|
@@ -2153,6 +2160,7 @@ The first card of a task's page says where the task is in five steps (issue #156
 | Review | a second agent reads the change and judges it by [Done means](#when-a-task-is-done) | its automation has no review |
 | You | only what a person must decide: a protected file, an approval, how the task should end | nothing is yours to decide |
 | Merge | you merge on the forge, or its [merge grant](merge-grant.md) does | it was closed, or it has no pull request |
+| Main | what the [test of main](triggers.md#after-a-merge) said after this merge: it works, it fails, or it is not tested yet | not there at all where no automation tests main |
 
 - A failed check, a rejected review and a pull request that does not merge send the task back to Build, never to you, while it has rounds left.
 - A question stands at the step it came from, and uses no round. A [test only a person can do](follow-ups.md#a-test-nobody-ran) stands at Review, also while you hold it until a day.
@@ -5085,7 +5093,7 @@ The Overview, in order:
 - **A schedule no machine serves**: a schedule whose machine is not live, one served on another machine (Fire now asks that
   machine's worker, from its History), or one whose clock is another time zone.
 - **Its chain**: Plan, Build, Checks, Review, Repair and Land, each from its own fields; one it does not set is dashed and
-  names the field that would set it (`run.mergeGrant`, `run.resume`, `run.followUp`). Inside Build opens the steps its
+  names the field that would set it (`run.mergeGrant`, `run.followUp`). Inside Build opens the steps its
   skill declares ([What a trigger's skill does](#what-a-triggers-skill-does)). Under each box, over the last 30 days (#1310),
   from the work records of the items its runs worked on: Build, how many started, how many went to you and what they paid;
   Checks, how many of its pull requests passed first time; Review, its grant's or its own (`run.review`): how many heads it reviewed
@@ -5122,7 +5130,8 @@ not known where Valkey did not answer, never 0. A project that opted out is name
 limit anywhere says that nothing limits what one may cost. Where they are on, the card says what that means for someone who never
 opened the form: each is a paid run that starts by itself, how many a task gets and what they come to at most, and that a
 start lost to a crash may cost that again. Where one task may cost less than one round is counted at, it says that none will start.
-One that keeps no session, runs a command or starts several runs says why it has none, and so does one that an issue's close
+One that keeps no session (issue #1569) says that each would be [a new run on the same branch](follow-ups.md#without-a-session), and is off until a person
+presses **Turn on**, which writes the mode. One that runs a command or starts several runs says why it has none, and so does one that an issue's close
 starts; any other event's trigger has no such card.
 
 **Change** goes to the form on its Edit tab, Change follow-ups, right under what starts it, with every setting: On, Shadow or Off, the causes, **Rounds a task** (1 to 5) and the two limits, an empty box meaning
@@ -5134,8 +5143,9 @@ they only stop new runs ([Actions](#actions)), and their Undo is previewed as pa
 DevOps there is no Put in shadow: they are in shadow there whatever the trigger says. A viewer reads the same facts and gets no
 button. An agent reads the settings, whole, in its copy of the trigger and from `dispatch_triggers`; its page has no such card.
 
-Keeping a session (`resume`) on a label trigger turns its follow-ups on too, since they are on wherever a trigger can have them, and
-so does taking `replicas` away, or moving the trigger's own `maxCostUsd` so that a round first fits the task's limit. That field's
+Keeping a session (`resume`) on a label trigger turns its follow-ups on too, since they are on wherever a trigger keeps one, unless its file says
+otherwise. Taking the session away turns them off again, which that preview says. So
+does taking `replicas` away, or moving the trigger's own `maxCostUsd` so that a round first fits the task's limit. That field's
 own preview says so on a line of its own, names what each may cost and is a paid Confirm. A task's limit of exactly one try starts
 none once the task cost anything, which the preview and the page say.
 
@@ -5155,14 +5165,20 @@ to merge, and how far it is: 9 of its newest 10 pull requests have to come out a
 stays in shadow, whatever the file asks for. **Add to the floor** puts more paths on this deployment's own floor, which no grant
 merges; taking one off again is done in the file. An agent token reads the mode and the counts. It can put a grant back in shadow,
 which only takes a right away, unless the project opts out in its Settings. It can never turn shadow off.
-Its grant (issue #834, [merge grants](merge-grant.md)) offers an operator one button:
-**Turn shadow off** (`merge-grant-on`, destructive) while the grant is in shadow mode, and **Back to shadow**
-(`merge-grant-shadow`) while it merges. Each is a person's, through the usual preview, Confirm and audit-before-write
+Its grant (issue #834, [merge grants](merge-grant.md)) offers an operator one button, and one for each class where it has classes:
+**Turn shadow off** (`merge-grant-on`, destructive, a person's alone) while the grant is in shadow mode, and **Back to shadow**
+(`merge-grant-shadow`) while it merges. Each goes through the usual preview, Confirm and audit-before-write
 pipeline, against the triggers file the preview read and the entry the page drew, and changes the grant's `mode` and
 nothing else of it; a file not in the writer's layout is rewritten whole, as the Confirm's diff shows. The preview of
 turning shadow off says what the worker will then do, and that doctor on each worker says whether it has a merge
 identity. The switch reaches each host whose worker reads this triggers file. A viewer sees no button, and a page a job
 wrote cannot ask for either. Every other field of a grant is a person's to change on the Edit tab, with Change the grant.
+**Merge its parts together** and **Let each part merge by itself** (`trigger-run-set`, a person's) set what happens with a change that
+[spans repositories](merge-grant.md#merging-a-change-in-several-repositories-together). The preview of a change to a grant says what it opens: more files, a file that is low from now on
+or no longer always yours, or parts that wait for each other no more. A schedule has no such switch, since its runs belong to no issue.
+
+A run's page says the same of its own pull request, in **Merge gate**: the outcome with its reason, its class, and each condition with what was
+found. An operator also reads why the second agent asked for a person.
 
 The same tab holds the stop that reaches every worker (issue #1228): **Stop all merging** (`merge-gate-stop`, which an
 operator or an agent token may take: it only prevents harm and spends nothing) and, while merging is stopped, a banner
@@ -5339,6 +5355,10 @@ shows the change before it is saved.
   phrase, a pull request in its forge's own words with review states, or a close with its number, once or every time); on a
   schedule, its name in the file, its 5 or 6 field pattern, its folder and its task. Always on leads to New always-on automation,
   and Watch something and Learning draw their own forms, below. A recipe Setup offers (`?recipe=`) fills the fields.
+- **After a merge** (`?starts=forge`, issue #1581) has a form of its own, which reads as a sentence: the repository, the files, what proves
+  that main works (a skill's run or the repository's own checks), whether merges of the same files wait, which automation fixes main, and the status on open
+  pull requests. **Save** previews it (`main-set`, a person's): what starts by itself, what each test and each round may cost, and what waits. It is
+  a paid Confirm where it starts runs that did not start before, and free otherwise. The same form changes one on its Edit tab, with an Undo.
 - **When it asks** says whether it may stop and ask a person, how many hours its sandbox then
   [waits for the answer](questions.md#a-sandbox-that-waits) (1 to 24, empty for none), its locks, and which of them it gives back
   while it waits. Hours without Stop and ask, and a lock given back that is not one of its locks, are refused. A schedule does not ask.
@@ -5986,6 +6006,9 @@ be read the number is not known. "Nothing needs you" is said only when every par
 jobs in line, and what belongs to no project, with why: a machine, a subscription and an always-on automation are no
 project's, and a run's repository may be in none of them.
 
+A change that [spans repositories](merge-grant.md#merging-a-change-in-several-repositories-together) stands there too while it is open: how many of its parts are
+ready, how many merged, and which it waits for.
+
 What the cards say and what belongs to no project add up to the number. A card counts its tasks, though, so a task with two
 requests is one there, and then the page says so. **Timeline** and **Lists** are the section's other views.
 
@@ -6014,6 +6037,12 @@ and none of them shows a zero, an empty list or good health for something that w
 - **Views**: what the project may open with. **Open with it** chooses, and each proposal can be looked at with the project's
   real rows and then adopted or dismissed. An adopted view is a tab of its own ([a project's own views](project-views.md)).
 - **What waits for a person**, in Needs you's order and words, with the way to answer. A request that the council looks at first is counted apart.
+- **Main**, where an [After a merge](triggers.md#after-a-merge) automation tests one of its repositories (issue #1581): whether main works, at
+  which commit and since when, the newest merges with what each one's test said, and while it fails what does not work, which task fixes it, in
+  which round, and which merges wait. An operator has **Test main now** (`main-test`, a paid preview that names what it may cost; with the
+  repository's own checks as proof it is **Read its checks again**, and free) and, while merges wait, **Let them go on** (`main-let-go`), whose way
+  back is **Hold them again**. "Not tested" and "not known" are never drawn as working. The same card is on that automation's own Overview, and
+  Home has one line for each main that fails. A viewer reads the state, commits, numbers and times, and never what failed or whose merge it was.
 - **Health**: each target against its bound, the ones that are off first, and what a repair would have started. Repairs are
   recorded and none is started.
 - **What it knows**: how many answers stand, how many have to be looked at again, and the first note pi proposes, which an
