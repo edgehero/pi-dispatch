@@ -145,7 +145,7 @@ const ASK_LEADS = Object.freeze({
 	refused: (s) => `\`${s.branch}\` does not work, and the merge you chose could not be taken out by itself.`,
 	taken: (s) => `\`${s.branch}\` still does not work, though the merge you chose was taken out.`,
 	fault: (s) => `\`${s.branch}\` does not work, and each run to fix it was stopped before it could: \`${s.fix.fault?.reason ?? "unknown"}\`.`,
-	closed: (s) => `\`${s.branch}\` still does not work, though a merge closed this task.`,
+	closed: (s) => `\`${s.branch}\` still does not work, though a merge or a commit closed this task.`,
 	"take-closed": (s) => `\`${s.branch}\` does not work, and the pull request that takes your merge out was closed without a merge.`,
 });
 /** The question where the fix goes no further by itself, `why` one of `MAIN_ASKS`: what still fails, and what a person can choose. */

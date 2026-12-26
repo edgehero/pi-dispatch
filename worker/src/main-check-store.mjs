@@ -57,7 +57,7 @@ export function makeMainStore({ redis }) {
 			try { await use(); } finally { await redis.eval(UNLOCK, 1, mainLockKey(id), token).catch(() => {}); }
 			return true;
 		},
-		/** The merges that wait, `[{ runId, since, at, jobId }]`, the one that waits longest first. */
+		/** The merges that wait, `[{ runId, since, at, jobId, number }]`, the one that waits longest first. */
 		async held(id) {
 			const rows = [];
 			for (const [runId, raw] of Object.entries(await redis.hgetall(mainHeldKey(id)))) {
@@ -65,11 +65,11 @@ export function makeMainStore({ redis }) {
 			}
 			return rows.sort((a, b) => a.since - b.since || (a.runId < b.runId ? -1 : 1));
 		},
-		/** A merge waits: `at` is this look, `jobId` its next one. It keeps the place it had. */
-		async hold(id, runId, { at, jobId }) {
+		/** A merge waits: `at` is this look, `jobId` its next one, `number` its pull request. It keeps the place it had. */
+		async hold(id, runId, { at, jobId, number = null }) {
 			let since = at;
 			try { since = JSON.parse(await redis.hget(mainHeldKey(id), runId))?.since ?? at; } catch {}
-			await redis.hset(mainHeldKey(id), runId, JSON.stringify({ since, at, jobId }));
+			await redis.hset(mainHeldKey(id), runId, JSON.stringify({ since, at, jobId, number }));
 			return since;
 		},
 		async letGo(id, runId) {

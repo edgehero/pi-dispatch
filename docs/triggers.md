@@ -337,7 +337,7 @@ Checks that were skipped, cancelled or wait for you say nothing. While they fail
    A round that a [fault](reasons.md) stopped, such as a lost network, is not used up: it goes in line again after an hour, and the third time you are asked.
 3. After 3 rounds you get one question on that task: take one of the merges out, test main again, try once more, or let merges go on. *Test it again* is there where at most one merge can be taken out. You also get it when somebody stopped the run or closed its pull request, when no run could start, and when the fix is merged but its test gave no answer. **Nothing is taken out by itself.** If you choose a
    merge, the worker opens a pull request that puts its files back, and you merge it. If those files changed again since, or the merge was more than one commit, it says that you have to undo it by hand, and asks again without that choice.
-   If you close the task yourself, or take the question back, pi-dispatch opens and asks nothing more until main works again. A merge that closes the task is no answer from you: if main still fails with that merge in it, you are asked. Merges still wait until then; set `run.main.hold` to `false` to let them go on.
+   If you close the task yourself, or take the question back, pi-dispatch opens and asks nothing more until main works again. A merge or a pushed commit that closes the task is no answer from you: if main still fails with it, you are asked. Merges still wait until then; set `run.main.hold` to `false` to let them go on.
 4. When a test passes, the task is closed, whoever fixed main.
 
 Every test costs money (`run.maxCostUsd` caps it), and so does every round, up to 3 for each failure, with nobody asking for them one by one.

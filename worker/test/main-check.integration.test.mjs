@@ -121,7 +121,8 @@ test("a failure holds merges of those files and opens one task; a later one adds
 	assert.deepEqual(w.opened, [[["Export answers 500"], "pi:fix"]]);
 	assert.equal(await w.checks0.holds(w.change({ branch: "pi/issue-77" })), null, "its own fix is not held");
 	const jobs = { r1: "gate-r1", r2: "gate-r2", r3: "gate-r3" };
-	for (const runId of ["r2", "r1", "r3"]) { w.at += 1000; await w.checks0.hold(w.id, runId, { at: w.at, jobId: jobs[runId] }); }
+	for (const runId of ["r2", "r1", "r3"]) { w.at += 1000; await w.checks0.hold(w.id, runId, { at: w.at, jobId: jobs[runId], number: 7 }); }
+	assert.deepEqual((await w.store.held(w.id)).map((row) => [row.runId, row.number]), [["r2", 7], ["r1", 7], ["r3", 7]], "a page names the pull requests that wait");
 	w.push(3);
 	await w.tick();
 	await w.test(["Export answers 500", "Login too"]);
@@ -678,7 +679,7 @@ test("a question that ended with no answer is asked again", { skip }, async (t) 
 	assert.deepEqual([whys(w), state.fix.asked, state.fix.question], [["stopped", "stopped"], "stopped", undefined]);
 });
 
-test("a task that was refused, or that may have been made, is asked for again an hour later; the last at most three times", { skip }, async (t) => {
+test("a task that was refused, or that may have been made, is asked for again an hour later; the last, after three, once a day", { skip }, async (t) => {
 	for (const [unsure, times] of [[true, 3], [false, 7]]) {
 		const w = await deployment(t);
 		w.refusedAsk = { over: unsure ? "no-answer" : "not-allowed", ...(unsure && { unsure: true }) };
@@ -690,10 +691,11 @@ test("a task that was refused, or that may have been made, is asked for again an
 		assert.deepEqual([w.opened.length, state.fix.why], [1, w.refusedAsk.over]);
 		state = await w.tick(360);
 		assert.deepEqual([w.opened.length, state.fix.why], [times, w.refusedAsk.over]);
+		if (unsure) { state = await w.tick(24 * 60); assert.deepEqual([w.opened.length, state.fix.why], [4, w.refusedAsk.over]); }
 		// The forge answered after all: that task is taken over.
 		w.refusedAsk = null;
 		state = await w.tick(2);
-		assert.deepEqual([w.opened.length, state.fix.number], [times, 77]);
+		assert.deepEqual([w.opened.length, state.fix.number], [unsure ? 4 : times, 77]);
 	}
 });
 
@@ -748,6 +750,22 @@ test("a merge that closed the task is no person who said no: its test decides, a
 		w.tasks.clear();
 		state = await w.tick(3);
 		assert.deepEqual([whys(w), state.fix.left, w.tasks.get(77), w.again], [["stopped", "closed"], undefined, true, []]);
+	}
+	// A commit pushed straight to main, of a named file or not, with a later merge on top.
+	for (const files of [["src/a.js"], ["docs/a.md"]]) {
+		const w = await stopped(t);
+		w.push(3, [], files);
+		w.closedAt = w.at + 5_000;
+		w.asked = "closed";
+		const before = w.added.length;
+		await w.tick(3);
+		w.push(4, [4], ["docs/b.md"]);
+		await w.tick(6);
+		assert.deepEqual([whys(w), w.added.length], [["stopped"], before + 1]);
+		await w.test(["Export answers 500"]);
+		w.asked = "stands";
+		await w.tick(3);
+		assert.deepEqual([whys(w), w.again], [["stopped", "closed"], []]);
 	}
 	// Merged long before or after it, it is a person's close.
 	const w = await stopped(t);

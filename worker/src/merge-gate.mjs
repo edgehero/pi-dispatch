@@ -521,7 +521,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		const waitForMain = async (held) => {
 			delete facts.set;
 			const nextStep = step + 1;
-			const since = await mainCheck.hold(held.id, subject.runId, { at, jobId: mergeGateJobId(subject.runId, `check-${nextStep}`) });
+			const since = await mainCheck.hold(held.id, subject.runId, { at, number: pr.number, jobId: mergeGateJobId(subject.runId, `check-${nextStep}`) });
 			facts.main = held.why === "main-turn" ? "turn" : "fails";
 			if (nextStep > LAST_STEP || at - since > MERGE_MAIN_WAIT_MS) return finish(subject, { at, digest, record, mode, head, pullRequest: pr.number, facts, reason: "main-fails" });
 			await recordDecision(subject, { v: 1, runId: subject.runId, at, digest, mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts });

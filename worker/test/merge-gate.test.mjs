@@ -937,6 +937,7 @@ test("while main fails a merge of the same files waits, looks again by itself, a
 	const [next] = h.queued.splice(0);
 	assert.deepEqual([next.step, next.delayMs], ["check-1", MERGE_MAIN_LOOK_MS]);
 	assert.equal(main.calls.held[0][2].jobId, mergeGateJobId(subject.runId, "check-1"), "the job to wake is the next look's");
+	assert.equal(main.calls.held[0][2].number, 5);
 	assert.deepEqual([h.recorded.at(-1).decision.outcome, h.recorded.at(-1).decision.facts.main, h.recorded.at(-1).decision.reason], ["waiting", "fails", null]);
 	assert.equal((await h.gate.check(next.subject, 1)).main, "turn");
 	assert.deepEqual(main.calls.released, []);

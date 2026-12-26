@@ -31,8 +31,9 @@ export const MAIN_SETTLE_MS = 5 * 60_000;
 export const MAIN_FIX_SETTLE_MS = 2 * 60_000;
 export const MAIN_FIX_LOST_MS = 30 * 60_000;
 export const MAIN_REOPEN_MS = 60 * 60_000;
-/** How often a task that may have been made, because the forge never answered, is asked for in all. Such a one has no label and no run. */
+/** After so many tasks that may have been made, because the forge never answered, it is asked once a day. Such a one has no label and no run. */
 export const MAIN_UNSURE_MAX = 3;
+export const MAIN_UNSURE_MS = 24 * 60 * 60_000;
 /** How far apart a merge and the close of the task may be for the merge to have closed it. */
 export const MAIN_CLOSED_WITH_MS = 2 * 60_000;
 /** A round that a fault, or a limit, stopped is no try: how long before its job is queued once more, and how often before a person is asked. */
@@ -249,19 +250,21 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 	const closedNow = async (entry, state) => { const closedAt = await fixes.closedAt(state, entry); return { ...state.fix, left: "closed", ...(closedAt !== null && { closedAt }) }; };
 
 	/**
-	 * A merge closed the task, and nobody said no: the next state where main is tested with that merge in it and still fails, which a person is
-	 * asked about. Null where nothing follows: a person closed it, or that merge's test is still owed or at work.
+	 * A merge, or a commit pushed to main, closed the task, and nobody said no: the next state where main is tested with it and still fails, which a
+	 * person is asked about. Null where nothing follows: a person closed it, or that test is still owed or at work.
 	 */
 	function byMerge(state) {
 		const { fix, merges } = state;
 		const at = now();
 		const merge = fix.left !== "closed" || fix.closedAt === undefined ? undefined : merges.find((m) => Math.abs(m.at - fix.closedAt) <= MAIN_CLOSED_WITH_MS);
-		if (merge === undefined) return null;
-		const asks = { ...state, fix: asksPerson(without(fix, "left", "closedAt", "asked"), "closed") };
-		if (inTested(state, merge.number, merge.at)) return asks;
-		if (state.want !== null || state.run !== null || at - merge.at < MAIN_SETTLE_MS) return null;
-		if (state.tries >= MAIN_TRIES_MAX || fix.testFor === merge.number) return asks;
-		return { ...testAsked(state, { number: merge.number, at }), fix: { ...fix, testFor: merge.number } };
+		// A commit pushed to main is no merge: a look saw the branch move then, which is kept, since the branch moves on.
+		if (merge === undefined && fix.pushedAt === undefined) return fix.left !== "closed" || fix.closedAt === undefined || Math.abs(state.seen.at - fix.closedAt) > MAIN_CLOSED_WITH_MS + MAIN_LOOK_MS ? null : { ...state, fix: { ...fix, pushedAt: state.seen.at } };
+		const [number, since] = merge === undefined ? [null, fix.pushedAt] : [merge.number, merge.at];
+		const asks = { ...state, fix: asksPerson(without(fix, "left", "closedAt", "pushedAt", "asked"), "closed") };
+		if (number === null ? state.tested.seenAt >= since : inTested(state, number, since)) return asks;
+		if (state.want !== null || state.run !== null || at - since < MAIN_SETTLE_MS) return null;
+		if (state.tries >= MAIN_TRIES_MAX || fix.testFor === (number ?? 0)) return asks;
+		return { ...testAsked(state, { number, at }), fix: { ...fix, testFor: number ?? 0 } };
 	}
 
 	/** The task that fixes main: opened once, told of every later failure, tried for three rounds, and closed once main works. */
@@ -279,8 +282,8 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 			const ask = await fixes.read(state.fix.ask);
 			if (Number.isSafeInteger(ask?.number)) return change(entry, (s) => ({ ...s, fix: { ...s.fix, number: ask.number, branch: issueBranch(ask.number), ...(ask.jobId && { jobId: ask.jobId }), ...(ask.over !== undefined && { why: ask.over }) } }));
 			if (ask?.over !== undefined && state.fix.why !== ask.over) return change(entry, (s) => ({ ...s, fix: { ...s.fix, why: ask.over, at: now(), ...(ask.unsure === true && { unsure: (s.fix.unsure ?? 0) + 1 }) } }));
-			// An hour later it is asked for again, and main is not left failing in silence; one that may be there only so often.
-			if (state.fix.why !== undefined && now() - state.fix.at > MAIN_REOPEN_MS && (state.fix.unsure ?? 0) < MAIN_UNSURE_MAX) {
+			// An hour later it is asked for again, and main is not left failing in silence. One that may be there, once a day in the end.
+			if (state.fix.why !== undefined && now() - state.fix.at > ((state.fix.unsure ?? 0) < MAIN_UNSURE_MAX ? MAIN_REOPEN_MS : MAIN_UNSURE_MS)) {
 				log("main_task_again", { id: entry.on.id, why: state.fix.why });
 				const opened = await fixes.open(state, entry);
 				return opened.not !== undefined ? state : change(entry, (s) => ({ ...s, fix: { ask: opened.ask, round: 1, at: now(), heard: s.tested.at, ...(s.fix?.unsure !== undefined && { unsure: s.fix.unsure }) } }));
