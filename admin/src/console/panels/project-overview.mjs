@@ -38,7 +38,7 @@ import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
 import { askItemOf, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./overview.mjs";
 import { card, forPersons, withItsCouncil, healthAmount, healthBound, healthTitle, healthUnknownWords, line, membersShort, NEXT_TRY, operatorOf, projectTag, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
 import { knowledgeFormHref, originHtml, PROJECT_KNOWLEDGE_WORDS } from "./project-knowledge.mjs";
-import { mainCard } from "./main-check.mjs";
+import { mainCard, mainWaits } from "./main-check.mjs";
 import { listedResidentsOf } from "./residents.mjs";
 import { OUTCOME_STATES } from "./outcome-parts.mjs";
 import { goalOf } from "./roadmap-tab.mjs";
@@ -366,8 +366,10 @@ export const overviewYou = (view) => {
   });
   const more = items.length > WAITS_SHOWN ? line(html`And ${items.length - WAITS_SHOWN} more in ${link(hrefOf("parked"), "Needs you")}.`) : null;
   const later = held === 0 ? null : line(`${plural(held, "To do")} ${held === 1 ? "is" : "are"} held until a day, in line.`);
+  // A pull request that takes a merge out is no request, and still a person's to merge (#1581).
+  const main = mainWaits(view, declaredOf(view)?.members ?? []);
   const first = withCouncil.length === 0 ? null : line(html`${plural(withCouncil.length, "request")} ${withCouncil.length === 1 ? "is" : "are"} with its council first: ${withCouncil.slice(0, 3).map((p, i) => html`${i === 0 ? null : ", "}${typeof p.jobId === "string" ? runLink(p.jobId, { pulse: true }) : "a run"}`)}${withCouncil.length > 3 ? ` and ${withCouncil.length - 3} more` : null}.`);
-  return card({ title, sub: items.length === 0 ? null : `${unread ? "at least " : ""}${count(items.length)}`, end, body: html`${unread ? line(W.youUnread) : items.length === 0 ? line(W.youNone) : null}${each.length === 0 ? null : html`<ul class="htl">${each}</ul>`}${more}${first}${later}` });
+  return card({ title, sub: items.length === 0 ? null : `${unread ? "at least " : ""}${count(items.length)}`, end, body: html`${unread ? line(W.youUnread) : items.length === 0 && main.length === 0 ? line(W.youNone) : null}${each.length === 0 ? null : html`<ul class="htl">${each}</ul>`}${main.map((one) => line(one))}${more}${first}${later}` });
 };
 
 // ---- health -------------------------------------------------------------------------------------------------------------------

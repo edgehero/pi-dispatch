@@ -193,7 +193,7 @@ const NOTHING = Object.freeze({
   knowledge: { counts: [{ project: "api", answers: 0, reconfirm: 0, notes: 0 }], proposals: [] }, views: { views: [], covered: [], default: null, missingDefault: null, repository: null, files: null, proposals: [] }, roadmaps: {}, decisions: { rows: [] },
   read: { ...PROJECT_READ, allocation: { ...PROJECT_READ.allocation, unset: true, split: null, shareMicros: null }, recent: [], totalRuns: 0, limits: [], bundle: null, loads: projectLoadsOf([]) },
 });
-const asked = (jobId, project, over) => ({ jobId, project, kind: "local", target: "local:site", reason: "awaiting-input", askedAt: ago(HOUR), waitingSince: ago(HOUR), question: { id: jobId, text: "Which one?" }, ...over });
+export const asked = (jobId, project, over) => ({ jobId, project, kind: "local", target: "local:site", reason: "awaiting-input", askedAt: ago(HOUR), waitingSince: ago(HOUR), question: { id: jobId, text: "Which one?" }, ...over });
 const BESIDE = Object.freeze({
   split: { unset: true }, runs: { files: [paidRun("gh-m1", "api", 3)], fleet: { runs: [paidRun("gh-m2", "web", 12, { host: "mini2" })], incomplete: true } }, over: { hostBudgets: [{ name: "mini2" }] },
   tasks: { running: [], waiting: [{ project: "ops", jobId: "gh-l1", state: "waiting", kind: "local", item: null, queuedAt: ago(20 * MIN) }], parked: [asked("gh-q1", "ops"), asked("gh-q2", "ops"), asked("gh-q3", "api", { kind: "github", target: "acme/api#131", council: { id: "c1", state: "queued", at: ago(20_000) } })] },

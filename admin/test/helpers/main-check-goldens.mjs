@@ -3,7 +3,7 @@ import { heldOf, makeStates } from "./main-check-states.mjs";
 import { mainHeldKey, mainStateKey } from "@edgehero/pi-dispatch/main-check-store";
 import { makeMainCheckService } from "../../src/main-check-view.mjs";
 import { chainTask } from "./chain-goldens.mjs";
-import { PAGES_NOW, drawProjectPage, projectDeps } from "./project-page-goldens.mjs";
+import { PAGES_NOW, asked, drawProjectPage, projectDeps } from "./project-page-goldens.mjs";
 import { active, tasksSnapshot } from "./task-goldens.mjs";
 import { drawHomeWith } from "./home-health-goldens.mjs";
 import { NOW, drawAutomation, drawNew } from "./automation-page-goldens.mjs";
@@ -26,8 +26,8 @@ const TRIGGERS = [{ index: 1, type: "label", name: "Fix what is asked", forge: "
 const at = makeStates({ now: PAGES_NOW, repo: "acme/api", id: "api-works" });
 const HELD = heldOf(PAGES_NOW, [[23, 9], [31, 5]]);
 /** A project's Overview with what `states` keeps. */
-export async function drawMain(states, { role = "operator", held = {}, readOnly = false, rows = [API_ROW], running = [], projects, live = false } = {}) {
-  const deps = { ...(await projectDeps({ triggers: [...TRIGGERS, ...rows], ...(projects && { projects }), tasks: { running, waiting: [], parked: [] } })), mainCheck: mainCheckOver(states, held) };
+export async function drawMain(states, { role = "operator", held = {}, readOnly = false, rows = [API_ROW], running = [], parked = [], projects, live = false } = {}) {
+  const deps = { ...(await projectDeps({ triggers: [...TRIGGERS, ...rows], ...(projects && { projects }), tasks: { running, waiting: [], parked } })), mainCheck: mainCheckOver(states, held) };
   return (await drawProjectPage("project-home", { query: "id=api", role, readOnly, deps, live })).html;
 }
 const FAILS = { "api-works": at.failsWith(at.fixAt({ jobId: "gh-fix-77" })) };
@@ -58,7 +58,7 @@ export const MAIN_DRAW = Object.freeze({
   "main-fails.viewer": failing({ role: "viewer" }),
   "main-fails-agent.viewer": failing({ role: "agent", live: true }),
   "main-fails-read-only.operator": failing({ readOnly: true }),
-  "main-asks.operator": () => drawMain({ "api-works": at.failsWith(at.fixAt({ round: 3, asked: "rounds" })) }, { held: { "api-works": HELD } }),
+  "main-asks.operator": () => drawMain({ "api-works": at.failsWith(at.fixAt({ round: 3, asked: "rounds" })) }, { held: { "api-works": HELD }, parked: [asked("gh-main-ask", "api", { kind: "github", target: "acme/api#77" })] }),
   "main-let-go.operator": () => drawMain({ "api-works": { ...at.failsWith(at.fixAt({ round: 3, asked: "rounds", left: "let-go" })), letGo: true } }),
   "main-take-out.operator": () => drawMain({ "api-works": at.failsWith(at.fixAt({ round: 3, takeOut: { number: 519, pullRequest: 90 } })) }),
   "main-untested.operator": () => drawMain({ "api-works": at.untested() }),

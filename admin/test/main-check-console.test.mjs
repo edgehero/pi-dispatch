@@ -12,6 +12,9 @@ import { MAIN_HELD_LOST_MS, mainFacts, mainRowsFor, mainStepOf, mainTriggersOf, 
 import { ACTIONS, PAGE_ASKABLE_ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { estimateReserve, readSettingsView } from "../src/read-model.mjs";
 import { homeMainLine, mainCard } from "../src/console/panels/main-check.mjs";
+import { drawMain } from "./helpers/main-check-goldens.mjs";
+import { makeStates } from "./helpers/main-check-states.mjs";
+import { PAGES_NOW } from "./helpers/project-page-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const NOW = Date.UTC(2026, 11, 26, 15, 0);
@@ -388,4 +391,18 @@ test("the preview of an answer about main says what that choice does: a merge ta
     assert.match(paid.said, /that run is the one that costs money/);
     assert.notEqual(paid.out.reserve, null);
   }
+});
+
+test("a pull request that takes a merge out is said where the project lists what waits for a person", async () => {
+  const at = makeStates({ now: PAGES_NOW, repo: "acme/api", id: "api-works" });
+  const page = async (fix, over) => (await drawMain({ "api-works": at.failsWith(at.fixAt(fix)) }, over));
+  const takes = { round: 3, takeOut: { number: 519, pullRequest: 90 } };
+  for (const role of ["operator", "viewer"]) {
+    const html = await page(takes, { role });
+    assert.match(html, /#90 that takes #519 out of main waits for a person to merge it\./, role);
+    assert.doesNotMatch(html, /Nothing here waits for a person/, role);
+  }
+  const fixing = await page({});
+  assert.match(fixing, /Nothing here waits for a person/);
+  assert.doesNotMatch(fixing, /waits for a person to merge it/);
 });

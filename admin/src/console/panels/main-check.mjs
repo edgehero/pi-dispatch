@@ -184,6 +184,14 @@ export function mainCard(view, members) {
   return card({ title: one === null ? W.title : mainBranchOf(one), sub: one === null ? `in ${plural(rows.length, "repository", "repositories")}` : subOf(one), end, body: html`${rows.map((r) => block(r, view, one === null))}` });
 }
 
+/** What of main waits for a person in these repositories, for the card that lists what waits: a list of lines, empty where nothing does. A question stands there itself. */
+export function mainWaits(view, members) {
+  const facts = mainFactsOf(view);
+  if (facts === null || facts.state !== "read") return [];
+  return mainRowsFor(facts, members).filter((r) => r.word === "fails" && r.fix?.word === "take-out")
+    .map((r) => html`${r.fix.pullRequest === null ? "A pull request" : `#${r.fix.pullRequest}`} that takes ${r.fix.takes === null ? "a merge" : `#${r.fix.takes}`} out of ${mainBranchOf(r)} waits for a person to merge it.`);
+}
+
 /** `p-wam-main` on the automation's own page: its one block, whatever project it is in. */
 export function mainAutomationCard(view, id) {
   const facts = mainFactsOf(view);
