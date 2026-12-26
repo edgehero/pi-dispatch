@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NOW } from "../../launch/fixture-deployment.mjs";
+import { agentReadProjection } from "../src/agent-read.mjs";
 import { makeMachineReads } from "../src/console/machine-read.mjs";
 import { HOST_SETTING_ACTIONS } from "../src/console/host-settings.mjs";
 import { REQUEST_WORDS } from "../src/console/panels/host-settings.mjs";
@@ -222,6 +223,15 @@ test("issue #1632: the running value stands there, and a line changed since wait
   const part = await draw("p-whs-folders", { plainSettings: three });
   assert.match(part.text, /Run recordsnot known/);
   assert.match(part.text, /Idle shell closes afternever/);
+});
+
+test("issue #1632: an agent's copy of a machine has none of the four, by name or by number", () => {
+  const plainSettings = { PI_SANDBOX_IDLE_MINUTES: 4711, PI_LOG_RETENTION_DAYS: 4712, PI_EGRESS: true, PI_GLOBAL_ALLOW_EXTENSIONS: true };
+  const snapshot = one({ plainSettings });
+  assert.ok(JSON.stringify(snapshot).includes("4711"));
+  const got = JSON.stringify(agentReadProjection({ snapshot }));
+  assert.ok(got.includes("build3"), "the machine itself is in it");
+  assert.doesNotMatch(got, /4711|4712|plainSettings|PI_SANDBOX_IDLE_MINUTES|PI_LOG_RETENTION_DAYS|PI_GLOBAL_ALLOW_EXTENSIONS/);
 });
 
 test("issue #1632: a viewer's page of the machine draws none of the four", async () => {
