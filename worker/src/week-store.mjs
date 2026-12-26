@@ -8,7 +8,8 @@
  * WHO. Every worker looks every `WEEK_TICK_MS`; the one that takes the claim closes what is due for every project, from one reading of the
  * run history. A record is written where there is none and never over one, so a week is closed once however many look.
  *
- * WHEN. `WEEK_WAIT_MS` after the week ended, so a merge of its last minutes has been looked at. A project seen for the first time gets
+ * WHEN. `WEEK_WAIT_MS` after the week ended, and up to `WEEK_LOOK_WAIT_MS` while an item of it was not looked at since (a machine that was off,
+ * a forge that did not answer): past that it is closed as it is known, and says that what became of a task is not known. A project seen for the first time gets
  * the last `WEEK_BACK` weeks at once, each as partial as the kept runs make it; one that no run and no task reaches is marked as nothing
  * known (`-`), and no page draws it as a week in which nothing happened.
  *
@@ -20,11 +21,10 @@ import { makeFolderTasks } from "./folder-tasks.mjs";
 import { makePlans } from "./goal-plan.mjs";
 import { liveHostNamesOf, readLiveHosts } from "./host-registry.mjs";
 import { parseLocalItem } from "./local-item.mjs";
-import { runItemOf } from "./portfolio-snapshot.mjs";
 import { roadmapKeys } from "./roadmap-store.mjs";
 import { recordInProject } from "./cost-fold.mjs";
-import { WEEK_REACH_BEFORE_MS, isZone, parseWeek, weekAfter, weekAt, weekOf, weekRecordOf } from "./week-record.mjs";
-import { workFactsKey, workLabelsKey, workLabelsOf } from "./work-record.mjs";
+import { WEEK_REACH_BEFORE_MS, isZone, parseWeek, weekAfter, weekAt, weekCountOf, weekOf } from "./week-record.mjs";
+import { WORK_ITEM_RE, runItemOf, workAliasKey, workFactsKey, workLabelsKey, workLabelsOf } from "./work-record.mjs";
 
 export const WEEK_PREFIX = "week";
 export const WEEK_ZONE_KEY = "week:zone";
@@ -37,6 +37,7 @@ export const WEEK_TTL_MS = 400 * 86_400_000;
 export const WEEK_TICK_MS = 10 * 60_000;
 export const WEEK_CLAIM_MS = 10 * 60_000;
 export const WEEK_WAIT_MS = 60 * 60_000;
+export const WEEK_LOOK_WAIT_MS = 24 * 60 * 60_000;
 export const WEEK_BACK = 4;
 /** A week nothing is known of. */
 const NOTHING = "-";
@@ -96,7 +97,7 @@ const stored = (raw) => { try { return typeof raw === "string" ? JSON.parse(raw)
 /**
  * `makeWeekReader(...)` -> `read({ project, weeks, records? })`: the records of one project's weeks as they count now, in the order asked, which
  * must be oldest first. `project` is its row of projects.json; `history()` one reading of the run history for several projects. `automations()`
- * answers the triggers file's rows (`automationRows`) or null, `plansFile()` `{ subscriptions, pricing, unread }` (metrics-cli.mjs `declaredPlans`).
+ * answers the triggers file's rows (`automationRows`) or null, `plansFile()` `{ subscriptions, pricing, unread }` (`declaredPlans`).
  * Throws where Valkey does not answer, since nothing is then known.
  */
 export function makeWeekReader({ redis, logsDir, retentionDays = 30, localHost = null, indexMax, now = Date.now, automations = () => null, plansFile = async () => ({ subscriptions: [], unread: false }), liveHosts = async () => liveHostNamesOf(await readLiveHosts(redis, { now, prune: false })), readRecords = readCapacityRecords, folder = makeFolderTasks({ redis, now: async () => now() }), fs, yielding = true }) {
@@ -117,16 +118,21 @@ export function makeWeekReader({ redis, logsDir, retentionDays = 30, localHost =
 		const [plans, folderRows] = await Promise.all([plansFile(), folder.rows()]);
 		return { records: read.records, wholeFromMs: whole.fromMs, unread: whole.partial, plans, rows: automations(), folderRows };
 	}
-	async function read({ project, weeks, given = null }) {
+	/** `late` is filled with the Mondays whose items were not all looked at since the week ended. */
+	async function read({ project, weeks, given = null, late = new Set() }) {
 		const h = given ?? (await history(weeks[0]));
 		const rules = project.taskKinds ?? [];
-		const items = [...new Set(h.records.filter((r) => recordInProject(r, project.id)).map(runItemOf).filter((item) => item !== null))];
+		const worked = [...new Set(h.records.filter((r) => recordInProject(r, project.id)).map(runItemOf).filter((item) => item !== null))];
+		// A job's own pull request is its issue's task, also where no run on the issue itself is in reach.
+		const aliases = new Map((await mget(worked.map((item) => workAliasKey(item)))).map((issue, i) => [worked[i], issue]).filter(([, issue]) => typeof issue === "string" && WORK_ITEM_RE.test(issue)));
+		const items = [...new Set(worked.map((item) => aliases.get(item) ?? item))];
 		const [factsRaw, labelsRaw, roadmapRaw, planRows, before] = await Promise.all([
 			mget(items.map((item) => workFactsKey(item))),
 			mget(items.map((item) => workLabelsKey(item))),
 			redis.get(roadmapKeys(project.id).items),
 			plansOf.rows(project.id),
-			store.read(project.id, Array.from({ length: WEEK_BACK + 1 }, (_, i) => weekAfter(weeks[0].week, -1 - i))),
+			// Every week that is kept: a task counts once, however late its second pull request comes.
+			store.read(project.id, Array.from({ length: WEEK_KEPT }, (_, i) => weekAfter(weeks[0].week, -1 - i))),
 		]);
 		const facts = new Map(items.map((item, i) => [item, stored(factsRaw[i])]));
 		const labels = new Map(items.map((item, i) => [item, workLabelsOf(stored(labelsRaw[i]))]).filter(([, l]) => l !== null));
@@ -137,11 +143,12 @@ export function makeWeekReader({ redis, logsDir, retentionDays = 30, localHost =
 		const plans = planRows.some((row) => row.plan === null) ? null : planRows.map((row) => row.plan);
 		const counted = new Set(before.flatMap((w) => (w?.tasks ?? []).map((t) => t.ref)));
 		return weeks.map((week) => {
-			const record = weekRecordOf({
+			const { record, behind } = weekCountOf({
 				project: project.id, week, nowMs: now(), records: h.records, wholeFromMs: h.wholeFromMs, unread: h.unread, subscriptions: h.plans.subscriptions, pricing: h.plans.pricing,
-				rules, rows: h.rows, facts, done, labels, kept, before: counted, plans, short: h.plans.unread ? ["plans-unread"] : [],
+				rules, rows: h.rows, facts, done, labels, kept, before: counted, aliases, plans, short: h.plans.unread ? ["plans-unread"] : [],
 			});
 			for (const t of record.tasks) counted.add(t.ref);
+			if (behind) late.add(week.week);
 			return record;
 		});
 	}
@@ -181,7 +188,9 @@ export function makeWeekCloser({ reader, projects, zone, now = Date.now, log = (
 			for (const { project, weeks } of due) {
 				try {
 					// All of them are counted before the first is kept: what an earlier one counted a later one does not.
-					const records = await reader.read({ project, weeks, given });
+					const late = new Set();
+					const records = await reader.read({ project, weeks, given, late });
+					if (weeks.some((week) => late.has(week.week) && now() < week.toMs + WEEK_LOOK_WAIT_MS)) continue;
 					for (const record of records) if (await store.keep(project.id, record.week, isNothingKnown(record) ? null : record)) closed += 1;
 				} catch (error) {
 					log("week_not_closed", { project: project.id, reason: typeof error?.code === "string" ? error.code : "error" });

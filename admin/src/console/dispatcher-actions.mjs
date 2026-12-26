@@ -257,9 +257,12 @@ const START_ACTIONS = [
       const is = await ctx.a.dispatchers.startsStop();
       if (is.unreadable) return { refusal: STARTS_UNREAD, status: 503, state: "valkey" };
       if (!is.row) return { unchanged: "no stop is set on the starts of learning automations; nothing was changed" };
-      return { target: "dispatcher-starts", payload: {}, summary: ["Let learning automations start again", `${is.row.by ? `Stopped by ${is.row.by} at ${utcText(is.row.at)}. ` : ""}Each starts what its list lets it, from its next step on: read-only investigations, and the automations a person let it start`, "What was asked for while they were stopped is not started now", "Audited as dispatcher-starts-resume"] };
+      return { target: "dispatcher-starts", payload: { seen: is.row.seen }, summary: ["Let learning automations start again", `${is.row.by ? `Stopped by ${is.row.by} at ${utcText(is.row.at)}. ` : ""}Each starts what its list lets it, from its next step on: read-only investigations, and the automations a person let it start`, "What was asked for while they were stopped is not started now", "Audited as dispatcher-starts-resume"] };
     },
-    apply: async (_entry, ctx) => wroteOr(await ctx.a.dispatchers.stopStarts(false, byOf(ctx)), "the stop"),
+    async apply(entry, ctx) {
+      const out = await ctx.a.dispatchers.stopStarts(false, byOf(ctx), entry.payload.seen);
+      return out?.gone ? { invalid: "the stop you saw is gone or somebody set another one since, so nothing was changed; look again" } : wroteOr(out, "the stop");
+    },
   },
   {
     name: "dispatcher-proposal-dismiss",

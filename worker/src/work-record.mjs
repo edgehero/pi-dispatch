@@ -69,6 +69,21 @@ export const WORK_UNFOLLOWED_PURPOSES = Object.freeze(["zero-touch-grouping", "m
  * so one item must not split into two records. The repository is cut nowhere: a path that does not fit is no item.
  */
 export const WORK_FORGE_ITEM_RE = /^(github|gitlab|forgejo|azure):[^#!\s\p{Cc}\p{Cf}]{1,250}[#!][1-9][0-9]{0,9}$/u;
+
+/**
+ * The item a run record ran on, as the work record and the roadmap spell it (`github:acme/web#12`, lower case), or null:
+ * a forge job's `target` (`acme/web#12`) under its `kind`, or a target that is already an item (a council's). A cron
+ * run on a repository, a watch's, a folder's and a merge review's (whose record names no forge) are on no item here.
+ */
+export function runItemOf(record) {
+	if (typeof record?.target !== "string") return null;
+	const whole = record.target.toLowerCase();
+	if (WORK_FORGE_ITEM_RE.test(whole)) return whole;
+	if (!isForgeKind(record.kind)) return null;
+	const item = `${record.kind}:${record.target}`.toLowerCase();
+	return WORK_FORGE_ITEM_RE.test(item) ? item : null;
+}
+
 /**
  * Any task's reference: a forge's item, or one pi-dispatch keeps itself, `local:<project>#<number>` (issue #1358, local-item.mjs). What asks
  * a forge, a look, a due set, a follow-up, a pull request, takes `WORK_FORGE_ITEM_RE`: nothing on a forge is behind the other.
@@ -976,6 +991,8 @@ export function workFactsOf(record) {
 		closedAt: record.closedAt ?? null,
 		// Issue #1572: how an issue closed, where its forge says: `completed`, `not-planned`, or `closed` for one that keeps no reason.
 		...(["completed", "not-planned", "closed"].includes(record.closedAs) && record.itemState === "closed" ? { closedAs: record.closedAs } : {}),
+		...(Number.isSafeInteger(record.firstMergedAt) ? { firstMergedAt: record.firstMergedAt } : {}),
+		...(record.unreadable === true ? { unreadable: true } : {}),
 		look: record.look ?? null,
 		runs: runs.length,
 		lastRunAt: last?.endedAt || null,

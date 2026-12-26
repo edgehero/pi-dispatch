@@ -113,7 +113,7 @@ async function readHistory({ redis, url, nowMs, timeoutMs, facts, env, cwd }) {
 	const { readOutcomes } = await import("./outcomes.mjs");
 	const at = deploymentWindowsAt(nowMs);
 	const { caps, capsUnread } = await deploymentCaps({ env, settingsFile: settingsFilePath(env), DOLLAR_SETTING_KEYS, dollarWindowCaps });
-	const { subscriptions, pricing, unread: plansUnread } = await declaredPlans(resolve(cwd, env.PI_SUBSCRIPTIONS_FILE || "subscriptions.json"));
+	const { subscriptions, pricing, unread: plansUnread } = await declaredPlans(resolve(cwd, env.PI_SUBSCRIPTIONS_FILE || "subscriptions.json"), { loadPricing: () => import("./pricing.mjs") });
 	let enabled = true;
 	try { enabled = outcomesEnabled(env); } catch { /* a value the worker refuses to start with; its outcomes say so */ }
 	const common = { redis, logsDir, retentionDays, localHost, indexMax, now: () => nowMs, timeoutMs };

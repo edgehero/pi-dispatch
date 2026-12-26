@@ -9448,7 +9448,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   - `week:p:<project>`, a hash of the week's Monday (`YYYY-MM-DD`) to its record, JSON, or `-` for a week no run and no task reaches. The newest `WEEK_KEPT` (53), gone
     `WEEK_TTL_MS` (400 days) after the last write. A field is written where there is none and never over one.
   - `week:zone`, the console's IANA time zone, said by each writable console at its start. A worker without one uses its own.
-  - `week:claim`, which worker closes now, 10 minutes. Each worker looks every 10 minutes (`WEEK_TICK_MS`); a week is due 1 hour after its end (`WEEK_WAIT_MS`), the last 4
+  - `week:claim`, which worker closes now, 10 minutes. Each worker looks every 10 minutes (`WEEK_TICK_MS`); a week is due 1 hour after its end (`WEEK_WAIT_MS`), or 24 hours
+    (`WEEK_LOOK_WAIT_MS`) while an item still followed has no look since the end, the last 4
     at once for a project that has none (`WEEK_BACK`).
 - **The record**, `v` 1: `project`, `week`, `zone`, `fromMs`, `toMs`, `closedAt`, `finished` (`{ product, upkeep, self, none }`), `selfFrom` (at most 5 `{ automation, n }`), `tasks` (at most
   300 `{ ref, kind }`, so a later week counts none of them again), `runs`, `paid` (`{ micros, floor, estimated }`), `plan` (`{ micros, unknown }`), `goal` (`{ done, of, moved }` or null), `short`
@@ -10012,12 +10013,13 @@ by a request that made no job of its own.
   - `dispatcher:start:rec:<id>:<startId>`: one start, JSON, at most 4 KiB, 180 days. `startId` is 32 hex of the dispatcher, the
     workflow, the step and the name. `v` 1, `dispatcher`, `id`, `wf`, `step`, `name`, `kind`, `at`, `updatedAt`, `phase` (`asked`,
     `starting`, `started`, `would`, `not`, `ended`), and as they come `event` (`ruleId`, `source`, `findingId`, `fingerprint`),
-    `ref` (`<kind>:<repo>#<n>`), `digest`, `reason` (`START_REASONS`), `delivery`, `queue`, `jobId`, `ok`, `costMicros`, and `mark`
+    `ref` (`<kind>:<repo>#<n>`), `judgedAt` (which day `maxPerDay` counts it on), `digest`, `reason` (`START_REASONS`), `delivery`, `queue`, `jobId`, `ok`, `costMicros`, and `mark`
     (`right`, `by`, `at`: a person's). No title, no text, nothing a model wrote. Every write is a compare-and-set (`START_CAS`).
   - `dispatcher:start:recent:<id>`: a sorted set of them by `at`, the newest 200; `dispatcher:start:open`: those not settled.
   - `dispatcher:start:real:<id>`: a hash, an automation's name to `{ by, at, digest }`: the switch a person set, which holds only for
     that digest. `dispatcher:start:stop`: `{ by, role, at }`, every start of every dispatcher stopped, no TTL.
   - `dispatcher:start:issue:<sha>`: the start that took an issue, five minutes.
+  - `dispatcher:start:turn:<id>:<sha>`: the start of an automation that is being judged, three minutes: one at a time, so `maxPerDay` holds.
   - `dispatcher:propose:<id>`: a hash of proposals, 30 days: `title`, `why`, `pattern`, `task`, `maxTurns?`, `from`, `at`, `state`
     (`waiting`; `dismissed`, which keeps `by` and none of the words). At most 5 wait and 50 are kept.
 - **The workflow's record** (`INT-DISPATCHER-STATE` "Workflows") gains `event`, `same` and `children`: at most 48 of

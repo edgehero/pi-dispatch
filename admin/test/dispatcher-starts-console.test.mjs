@@ -151,6 +151,8 @@ test("issue #1268: what is no such start is refused, and one stop holds every le
   assert.match((await w.preview("dispatcher-starts-stop", {})).unchanged, /already/);
   assert.deepEqual((await w.service.one(ID, "viewer")).row.starts.stopped, { by: null, at: (await w.store.stopped()).at });
   assert.match((await w.preview("dispatcher-starts-resume", {})).summary[1], /Stopped by sam/);
+  assert.deepEqual(await w.service.stopStarts(false, "sam", "0".repeat(64)), { gone: true }, "another stop than the one a person saw");
+  assert.equal((await w.store.stopped()).by, "sam");
   assert.deepEqual((await w.both("dispatcher-starts-resume", {})).out, { ok: true });
   assert.equal(await w.store.stopped(), null);
   const { id: proposal } = await w.store.propose(ID, { title: "t", why: "w", pattern: "0 6 * * 1", task: "x", from: { wf: WF, step: 1 } });

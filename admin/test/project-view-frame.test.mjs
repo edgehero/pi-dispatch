@@ -174,13 +174,15 @@ test("the reader gives a page only by the hash its view names now, a repository'
   const pages = { "project-views:shop:pages": { [SHA]: HTML } };
   const redis = { get: async (k) => (k === "project-views:shop" ? stored : null), hget: async (k, f) => pages[k]?.[f] ?? null, mget: async (...ks) => ks.flat().map((k) => (k === "project-views:shop" ? stored : null)) };
   let optOut = [];
-  const service = makeProjectViewsService({ redis, logsDir: null, now: () => Date.parse("2026-12-26T10:00:00.000Z"), projects: () => [{ id: "shop", optOut }] });
+  const service = makeProjectViewsService({ redis, logsDir: null, now: () => Date.parse("2026-12-26T10:00:00.000Z"), projects: () => optOut && [{ id: "shop", optOut }] });
   assert.deepEqual((await service.read("shop")).views[0].spec.page, file);
   assert.deepEqual(await service.page("shop", "cycle", SHA), { text: HTML });
   assert.deepEqual(await service.page("shop", "cycle", SHA.replace(/^./, (c) => (c === "0" ? "1" : "0"))), { missing: true });
   assert.deepEqual(await service.page("shop", "other", SHA), { missing: true });
   optOut = ["custom-views"];
   assert.deepEqual(await service.page("shop", "cycle", SHA), { off: true }, "a page left open is given nothing once the project turned them off");
+  optOut = null;
+  assert.deepEqual(await service.page("shop", "cycle", SHA), { unreadable: "projects" }, "a projects file nobody can read has not said they are on");
   optOut = [];
   pages["project-views:shop:pages"][SHA] = `${HTML} changed`;
   assert.deepEqual(await service.page("shop", "cycle", SHA), { missing: true }, "a kept copy that is not that text any more is not it");

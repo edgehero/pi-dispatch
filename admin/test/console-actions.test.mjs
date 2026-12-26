@@ -15889,7 +15889,9 @@ test("what a learning automation starts, over its routes: a person's word, the s
     ["dispatcher-starts-stop", {}], ["dispatcher-starts-resume", {}], ["dispatcher-proposal-dismiss", { id: "release-watch", proposal }],
   ];
   const agent = await c.cookieFor(AGENT_TOKEN);
+  const { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
   for (const [name, body] of bodies) {
+    assert.ok(PAGE_UNASKABLE.includes(name) && !PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
     assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent`);
     const got = await c.both(name, body);
     assert.equal(got.confirm.status, 200, `${name}: ${got.confirm.text}`);

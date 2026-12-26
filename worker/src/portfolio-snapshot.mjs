@@ -34,7 +34,7 @@ import * as nodeFs from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { AUDIT_OUTCOMES, STATE_WRITERS, memberDollarKeyPrefix } from "./allocation.mjs";
 import { dayKey, monthKey, weekKey } from "./budget.mjs";
-import { targetSeparator, isForgeKind } from "./forges.mjs";
+import { targetSeparator } from "./forges.mjs";
 import { outcomes30dOf } from "./outcomes.mjs";
 import { ITEM_COST_DAYS, ITEM_COST_MIN_ITEMS, OUTCOMES_30D_DAYS, PORTFOLIO_EVIDENCE_KEY, ROADMAP_BLOCK_MODES, ROADMAP_DONE_WINDOW_DAYS, evidenceOf, portfolioEvidenceOf } from "./portfolio-evidence.mjs";
 import { OTHER, PLAN_FIELDS, PLAN_RULES, envelopeEntries, scopeRef } from "./priorities.mjs";
@@ -44,7 +44,9 @@ import { roadmapKeys } from "./roadmap-store.mjs";
 import { recordReadable } from "./run-history.mjs";
 import { RUNS_INDEX_MAX, mergeRuns, readMirrorStart, readMirroredRuns } from "./run-mirror.mjs";
 import { scopeDollarKeyPrefix } from "./scoped-limits.mjs";
-import { WORK_FORGE_ITEM_RE, WORK_RECORD_VERSION, runBilledMicros, workFactsKey } from "./work-record.mjs";
+import { WORK_FORGE_ITEM_RE, WORK_RECORD_VERSION, runBilledMicros, runItemOf, workFactsKey } from "./work-record.mjs";
+
+export { runItemOf };
 import { WORK_KEPT_MS } from "./retention.mjs";
 
 /** The snapshot's shape version. */
@@ -220,20 +222,6 @@ export function roadmapCountsOf({ settings, record, facts, nowMs }) {
 			done14d: read === null ? null : (Array.isArray(read.done) ? read.done : []).filter((d) => d?.reason !== "not-planned" && Number.isFinite(d?.closedAt) && d.closedAt >= doneSince && d.closedAt <= nowMs).length,
 		},
 	};
-}
-
-/**
- * The item a run record ran on, as the work record and the roadmap spell it (`github:acme/web#12`, lower case), or null:
- * a forge job's `target` (`acme/web#12`) under its `kind`, or a target that is already an item (a council's). A cron
- * run on a repository, a watch's, a folder's and a merge review's (whose record names no forge) are on no item here.
- */
-export function runItemOf(record) {
-	if (typeof record?.target !== "string") return null;
-	const whole = record.target.toLowerCase();
-	if (WORK_FORGE_ITEM_RE.test(whole)) return whole;
-	if (!isForgeKind(record.kind)) return null;
-	const item = `${record.kind}:${record.target}`.toLowerCase();
-	return WORK_FORGE_ITEM_RE.test(item) ? item : null;
 }
 
 /** The pull request `number` of the repository `item` is in, as an item (`github:acme/web#15`, `gitlab:acme/web!15`), or null. */

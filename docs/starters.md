@@ -14,7 +14,7 @@ beside its bundles, where the console reads them.
 |---|---|---|---|
 | `dev-light` | Fixes issues you label `pi:fix`, answers `@pi`, tidies the folder at night | $10 | about $4 |
 | `dev-team` | Light, plus a first review of every pull request, answers to requested changes, weekly house rules, a triage board | $30 | about $15 |
-| `maintenance` | Dependency upgrade notes and fixes, two health targets measured every hour, CI triage on a day main is red, daily vulnerability triage, Friday release notes as a draft | $8 | about $3 |
+| `maintenance` | Dependency upgrade notes and fixes, two health targets measured every hour, CI triage when main has been red for more than 24 hours, daily vulnerability triage, Friday release notes as a draft | $8 | about $3 |
 | `docs` | A nightly sweep that keeps the docs true to yesterday's commits, a weekly audit, optional notes on each pull request | $6 | about $2.50 |
 | `support` | Answers the questions you label `pi:answer`, citing a source for every claim or handing it back, weekly doc gaps | $10 | about $5.50 |
 | `marketing` | Drafts in your voice from what you drop in `inbox/`, a weekly post and a monthly newsletter. Nothing is sent | $3 | about $0.50 |

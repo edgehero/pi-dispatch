@@ -159,6 +159,19 @@ test("a council that may answer first: nothing at the park, one push when it lef
 	assert.deepEqual([said, await redis.hexists(NEEDS_HELD_KEY, "x")], [["gh-x"], 0]);
 });
 
+test("a worker that stops between the push and taking the request off the list loses no push, and the next look tells nobody twice", { skip }, async () => {
+	const valkey = await client(), told = [], id = idOf();
+	const deps = { now: () => AT, fire: (f) => told.push(f.jobId), council: async () => null, open: async (r) => (r.id === id ? true : null) };
+	const stops = makeNeedsPerson({ ...deps, redis: new Proxy(valkey, { get: (on, key) => (key === "hdel" ? async () => { throw new Error("stopped"); } : typeof on[key] === "function" ? on[key].bind(on) : on[key]) }) });
+	const held = async () => Object.values(await redis.hgetall(NEEDS_HELD_KEY)).filter((raw) => raw.includes(id)).length;
+	stops.hold({ event: "question", cue: "decision", priority: null, jobId: "gh-stops", id, generation: 1, kind: "question", council: "a".repeat(64) });
+	await until(async () => (await held()) === 1);
+	await stops.look().catch(() => {});
+	assert.deepEqual([told, await held()], [["gh-stops"], 1]);
+	await makeNeedsPerson({ ...deps, redis: valkey }).look();
+	assert.deepEqual([told, await held()], [["gh-stops"], 0]);
+});
+
 test("its history is its own: twenty questions push no failure out, and only the closed words come back", { skip }, async () => {
 	const name = `needs-${randomBytes(4).toString("hex")}`;
 	made.push(name);

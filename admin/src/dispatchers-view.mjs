@@ -513,9 +513,9 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
       if (!starts) return { unreadable: "no-valkey" };
       try { return { row: await starts.stopped() }; } catch { return { unreadable: "error" }; }
     },
-    async stopStarts(on, by) {
+    async stopStarts(on, by, seen) {
       if (!starts) return { unreadable: "no-valkey" };
-      try { await (on ? starts.stop(by, "person") : starts.resume()); return { ok: true }; } catch { return { unreadable: "error" }; }
+      try { if (on) { await starts.stop(by, "person"); return { ok: true }; } return (await starts.resume(seen)) ? { ok: true } : { gone: true }; } catch { return { unreadable: "error" }; }
     },
     async dismissProposal(id, proposal, by) {
       if (!starts) return { unreadable: "no-valkey" };

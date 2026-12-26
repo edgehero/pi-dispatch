@@ -28,7 +28,7 @@ import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { START_LIMITS } from "./dispatcher-contract.mjs";
-import { START_OPEN_PHASES, startIdOf } from "./dispatcher-start-store.mjs";
+import { START_OPEN_PHASES, STARTS_KEPT, startIdOf } from "./dispatcher-start-store.mjs";
 import { DISPATCHER_STARTED_BY } from "./dispatcher-start-job.mjs";
 import { updateWorkflow } from "./dispatcher-workflow-runtime.mjs";
 import { labelDeferredStart } from "./deferred-start.mjs";
@@ -122,11 +122,11 @@ export function makeDispatcherStarter({ store, workflows, triggersPath, readFile
 	}
 
 	/** How often a start of this name counted today (UTC): a full page that begins today counts as over, never as unknown. */
-	async function overDay(id, listed) {
-		const rows = await store.recent(id);
+	async function overDay(id, listed, own) {
+		const rows = (await store.recent(id)).filter((r) => r.id !== own);
 		const day = Math.floor(now() / DAY_MS) * DAY_MS;
-		const today = rows.filter((r) => r.at >= day && r.kind === listed.kind && r.name === listed.name && (r.phase === "would" || r.phase === "started" || r.phase === "starting" || r.phase === "ended")).length;
-		return today >= listed.maxPerDay || (rows.length > 0 && rows.length >= 200 && rows.at(-1).at >= day);
+		const today = rows.filter((r) => (r.judgedAt ?? r.at) >= day && r.kind === listed.kind && r.name === listed.name && (r.phase === "would" || r.phase === "started" || r.phase === "starting" || r.phase === "ended")).length;
+		return today >= listed.maxPerDay || (rows.length >= STARTS_KEPT - 1 && rows.at(-1).at >= day);
 	}
 
 	/** Every check but the switch: `{ no }`, or what is needed to start it. */
@@ -141,7 +141,10 @@ export function makeDispatcherStarter({ store, workflows, triggersPath, readFile
 			if (pauseHold({ kind: "local", folder: asWritten(rule).run.folder })) return no("paused");
 			if (typeof record.event?.findingId !== "string") return no("no-event");
 			if (!(await readFinding(record.event.findingId))) return no("event-gone");
-			if (await overDay(dispatcher.id, listed)) return no("day-limit");
+			// Its cap was held when it was asked for: a rule that may cost more since would spend past what the workflow set aside.
+			const asked = (await workflows.read(dispatcher.id, record.wf))?.children?.find((c) => c.id === record.id);
+			if (!Number.isSafeInteger(asked?.capMicros) || capOf(doc, listed.name) > asked.capMicros) return no("cap-changed");
+			if (await overDay(dispatcher.id, listed, record.id)) return no("day-limit");
 			return { rule };
 		}
 		const named = automationNamed(doc, listed.name);
@@ -163,7 +166,7 @@ export function makeDispatcherStarter({ store, workflows, triggersPath, readFile
 		const row = (read?.repos ?? []).find((r) => r?.member === member);
 		// A repository not read whole may hold a pull request this did not see, and two people on one issue is what this check is for.
 		if (row?.state !== "read" || row.cut === true) return no("unread");
-		if (await overDay(dispatcher.id, listed)) return no("day-limit");
+		if (await overDay(dispatcher.id, listed, record.id)) return no("day-limit");
 		return { named, issue, scope, item };
 	}
 
@@ -184,10 +187,15 @@ export function makeDispatcherStarter({ store, workflows, triggersPath, readFile
 	});
 	// Only from where it was read: a second worker that finds the issue busy because the first one just started this writes nothing.
 	const refuse = async (record, reason) => {
-		const out = await store.update(record.dispatcher, record.id, (r) => (r.phase === record.phase && START_OPEN_PHASES.includes(r.phase) ? { ...r, phase: "not", reason } : null));
-		if (out !== null) await child(record, "not", { reason });
+		// The workflow first, so that a worker that stops in between leaves a start the next look refuses again, and never a hold nobody gives back.
+		if (!START_OPEN_PHASES.includes(record.phase) || (await store.read(record.dispatcher, record.id))?.phase !== record.phase) return { outcome: "settled" };
+		await child(record, "not", { reason });
+		await store.update(record.dispatcher, record.id, (r) => (r.phase === record.phase ? { ...r, phase: "not", reason } : null));
 		return { outcome: "not", reason };
 	};
+
+	/** The id its job has or would have, the same however often it is queued. */
+	const jobIdOf = (record) => (record.kind === "investigation" ? `watch-start-${record.id}` : forgeDeliveryJobId(record.ref.slice(0, record.ref.indexOf(":")), record.delivery));
 
 	/** Put the job of a start that is written down as `starting` in the queue: its id is the start's, so twice is once. */
 	async function queueIt(record, found) {
@@ -240,69 +248,83 @@ export function makeDispatcherStarter({ store, workflows, triggersPath, readFile
 		/** One start from where it stands: check, write down, queue. `{ outcome, reason?, jobId? }`; never throws. */
 		async go(dispatcherId, startId) {
 			let record = null;
+			let turn = null;
 			try {
 				record = await store.read(dispatcherId, startId);
 				if (record === null || !["asked", "starting"].includes(record.phase)) return { outcome: "settled" };
+				// Written down as starting by a worker that stopped before it said more: its job is asked for by its own id first. One that is
+				// there was started, whatever changed since, and only its end settles it. Only a start with no job is judged, and judged whole.
+				const again = record.phase === "starting";
+				if (again) {
+					const jobId = jobIdOf(record);
+					const state = await bounded(Promise.resolve(jobState(jobId, record.queue)));
+					if (typeof state !== "string" || state === "unknown") throw Object.assign(new Error("the job of a start could not be read"), { code: "job-unread" });
+					if (state !== "missing") return await this.started(record, jobId);
+				}
+				// One start of an automation at a time is judged and written, so two of one moment cannot both be the day's last.
+				if (!(await store.turn(dispatcherId, record.name, startId))) return { outcome: "later" };
+				turn = record.name;
+				// Read again now that nobody else judges it: another worker may have settled it since.
+				const phase = record.phase;
+				record = await store.read(dispatcherId, startId);
+				if (record?.phase !== phase) return { outcome: "settled" };
 				const doc = document();
 				const dispatcher = doc.dispatchers?.[dispatcherId];
 				const listed = dispatcher?.mode === "workflow" ? names(dispatcher).find((s) => s.name === record.name && s.kind === record.kind) : undefined;
 				if (listed === undefined) return await refuse(record, "not-listed");
-				if (record.phase === "asked") {
-					// A person who cancelled the workflow ended what it had only asked for.
-					if (["cancelled", "refused", "expired"].includes((await workflows.read(dispatcherId, record.wf))?.phase)) return await refuse(record, "workflow-ended");
-					const found = await checks(doc, dispatcher, listed, record);
-					if (found.no) return await refuse(record, found.no);
-					const digest = record.kind === "automation" ? startDigestOf(doc, dispatcher, record.name) : null;
-					const on = record.kind === "investigation" || (await store.switchOf(dispatcherId, record.name))?.digest === digest;
-					if (!on) {
-						// Shadow: every check held, and nothing is started. It is what a person calls right or wrong.
-						const out = await store.update(dispatcherId, startId, (r) => (r.phase === "asked" ? { ...r, phase: "would", digest } : null));
-						if (out !== null) await child(record, "would");
-						return { outcome: "would" };
-					}
-					const delivery = `dispatcher-${startId}`;
-					const placed = record.kind === "automation" ? await placement.place(forgeDeliveryJobId(found.scope.kind, delivery), driveRunFields(found.named.entry.run, found.named.entry.on, found.scope.repo)) : {};
-					if (await placement.away(placed.queue)) return await refuse(record, "paused");
-					// Two learning automations may follow the same event: the first to take the issue has it.
-					if (record.ref !== undefined && !(await store.claim(record.ref, startId))) return await refuse(record, "busy");
+				// A person who cancelled the workflow ended what it had only asked for.
+				if (["cancelled", "refused", "expired"].includes((await workflows.read(dispatcherId, record.wf))?.phase)) return await refuse(record, "workflow-ended");
+				const found = await checks(doc, dispatcher, listed, record);
+				if (found.no) return await refuse(record, found.no);
+				const digest = record.kind === "automation" ? startDigestOf(doc, dispatcher, record.name) : null;
+				const on = record.kind === "investigation" || (await store.switchOf(dispatcherId, record.name))?.digest === digest;
+				if (!on && again) return await refuse(record, "switched-off");
+				if (!on) {
+					// Shadow: every check held, and nothing is started. It is what a person calls right or wrong.
+					const out = await store.update(dispatcherId, startId, (r) => (r.phase === "asked" ? { ...r, phase: "would", digest, judgedAt: now() } : null));
+					if (out !== null) await child(record, "would");
+					return { outcome: "would" };
+				}
+				const delivery = `dispatcher-${startId}`;
+				const placed = again ? { queue: record.queue } : record.kind === "automation" ? await placement.place(forgeDeliveryJobId(found.scope.kind, delivery), driveRunFields(found.named.entry.run, found.named.entry.on, found.scope.repo)) : {};
+				if (await placement.away(placed.queue)) return await refuse(record, "paused");
+				// Two learning automations may follow the same event: the first to take the issue has it.
+				if (record.ref !== undefined && !(await store.claim(record.ref, startId))) return await refuse(record, "busy");
+				if (!again) {
 					try {
 						audit.append({ at: new Date(now()).toISOString(), outcome: "dispatcher-start", dispatcher: dispatcherId, workflow: record.wf, step: record.step, start: startId, kind: record.kind, name: record.name, ...(record.ref !== undefined ? { ref: record.ref } : {}), writer: { kind: DISPATCHER_STARTED_BY } });
 					} catch {
 						return await refuse(record, "unrecorded");
 					}
-					record = await store.update(dispatcherId, startId, (r) => (r.phase === "asked" ? { ...r, phase: "starting", ...(digest !== null ? { digest } : {}), delivery, ...placed } : null));
+					record = await store.update(dispatcherId, startId, (r) => (r.phase === "asked" ? { ...r, phase: "starting", judgedAt: now(), ...(digest !== null ? { digest } : {}), delivery, ...placed } : null));
 					// Another worker's sweep took it: that one starts it.
 					if (record === null) return { outcome: "settled" };
-					return await this.queue(record, found);
 				}
-				// Written down as starting by a worker that stopped before it said more: the same job again, by its id, after the checks that
-				// may have changed since; the ones on the issue itself would only find the job it may have queued.
-				if ((await store.stopped()) !== null) return await refuse(record, "stopped");
-				if (record.kind === "investigation") return await this.queue(record, {});
-				const named = automationNamed(doc, record.name);
-				if (named === null || isOff(named.entry) || (await store.switchOf(dispatcherId, record.name))?.digest !== startDigestOf(doc, dispatcher, record.name)) return await refuse(record, "switched-off");
-				const issue = await issueOf(doc, record.event);
-				if (issue.no || issue.ref !== record.ref) return await refuse(record, "no-issue");
-				const scope = await bounded(driveScopeOf({ member: `${issue.kind}:${issue.repo}`, ref: issue.ref, trigger: named.entry, projectIdOf }));
-				const item = scope ? await bounded(Promise.resolve(readItem(scope, issue.number))) : null;
-				if (item === null) return { outcome: "later" };
-				if (item.state !== "open") return await refuse(record, "not-open");
-				return await this.queue(record, { named, issue, scope, item });
+				return await this.queue(record, found);
 			} catch (error) {
 				log("dispatcher_start_unavailable", { dispatcher: dispatcherId, code: typeof error?.code === "string" ? error.code : "error" });
 				// Written down and not started: the next sweep looks again, and one nobody could read in a day ends there.
-				if (record !== null && now() - (record.at ?? 0) > DAY_MS) await refuse(record, "unread").catch(() => {});
+				// One that may have a job keeps its hold spent: nobody can say that it cost nothing.
+				if (record !== null && now() - (record.at ?? 0) > DAY_MS) await (record.phase === "starting" ? this.ended({ dispatcher: dispatcherId, id: startId }, { ran: true }) : refuse(record, "unread")).catch(() => {});
 				return { outcome: "later" };
+			} finally {
+				if (turn !== null) await store.turnOver(dispatcherId, turn, startId).catch(() => {});
 			}
 		},
 
 		/** The job, then the record of it. */
 		async queue(record, found) {
 			const jobId = await queueIt(record, found);
-			await store.update(record.dispatcher, record.id, (r) => (r.phase === "starting" ? { ...r, phase: "started", jobId, startedAt: now() } : null));
-			await child(record, "on", { jobId });
+			const out = await this.started(record, jobId);
 			log("dispatcher_started", { dispatcher: record.dispatcher, kind: record.kind, jobId });
 			if (record.kind === "automation") await Promise.resolve(note(found.scope, found.issue.number, `pi-dispatch's learning automation ${record.dispatcher} started a run on this issue. The watch rule ${record.event.ruleId} keeps this issue for the event the automation follows, and a person let it start this kind of run.`)).catch(() => {});
+			return out;
+		},
+
+		/** The record of a job that is in the queue, or was. */
+		async started(record, jobId) {
+			await store.update(record.dispatcher, record.id, (r) => (r.phase === "starting" ? { ...r, phase: "started", jobId, startedAt: now() } : null));
+			await child(record, "on", { jobId });
 			return { outcome: "started", jobId };
 		},
 

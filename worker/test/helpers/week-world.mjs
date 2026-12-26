@@ -59,12 +59,12 @@ export const RUNS = Object.freeze([
 	run(1, "2026-10-27T09:00:00Z", 70, { project: "other" }),
 ]);
 const at = (iso) => Date.parse(iso);
-export const issue = (n, more) => ({ v: 1, item: REF(n), type: "issue", project: PROJECT, pr: null, itemState: "open", closedAt: null, ...more });
+export const issue = (n, more) => ({ v: 1, item: REF(n), type: "issue", project: PROJECT, pr: null, itemState: "open", closedAt: null, lookedAt: NOW, ...more });
 const byPull = (n, number, iso) => issue(n, { pr: { number, state: "merged", closedAt: at(iso) }, itemState: "closed", closedAt: at(iso) });
 const closed = (n, iso, closedAs = "completed") => issue(n, { itemState: "closed", closedAt: at(iso), closedAs });
 /** The work records' facts as they were at the end of each week: #1's pull request is another by the third. */
 export const FACTS = (week) => [
-	byPull(1, 101, "2026-10-13T10:00:00Z"), closed(2, "2026-10-18T21:59:59Z"), byPull(3, 103, "2026-10-14T10:00:00Z"), issue(9),
+	byPull(1, 101, "2026-10-13T10:00:00Z"), closed(2, "2026-10-18T21:59:59Z"), byPull(3, 103, "2026-10-14T10:00:00Z"), issue(9), ...(week < 2 ? [issue(7)] : []),
 	...(week >= 1 ? [closed(4, "2026-10-22T10:00:00Z"), closed(5, "2026-10-25T22:30:00Z")] : []),
 	...(week >= 2 ? [byPull(1, 110, "2026-10-27T10:00:00Z"), closed(7, "2026-10-27T10:00:00Z", "not-planned"), closed(8, "2026-10-28T10:00:00Z"), byPull(10, 120, "2026-10-29T10:00:00Z"), byPull(11, 121, "2026-10-30T10:00:00Z"), byPull(12, 122, "2026-10-31T10:00:00Z")] : []),
 ];

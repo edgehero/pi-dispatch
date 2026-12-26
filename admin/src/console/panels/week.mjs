@@ -10,6 +10,7 @@ import { WEEK_KINDS } from "@edgehero/pi-dispatch/week-record";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { COST_SHORT, KIND_SHORT } from "../../week-view.mjs";
 import { projectTag } from "./runs.mjs";
 import { changesOffered, plural } from "./common.mjs";
 import { note, say, stats, usd, NOT_KNOWN } from "./spend-parts.mjs";
@@ -30,13 +31,9 @@ export const WEEK_WORDS = Object.freeze({
 /** Why a number may be too low, as the end of "At least, since". */
 const WHY = Object.freeze({
   "days-gone": "some of its runs are no longer kept", "earlier-runs-gone": "runs from before it are gone, and a task of theirs may have finished in it", "runs-unread": "some runs could not be read",
-  "costs-unknown": "a run could not say what it cost", "tasks-unread": "a newer release wrote what became of a task", "labels-unread": "the labels of a task were not read", "automations-unread": "the triggers file could not be read",
+  "costs-unknown": "a run could not say what it cost", "tasks-unread": "what became of a task could not be read", "labels-unread": "the labels of a task were not read", "automations-unread": "the triggers file could not be read",
   "plans-unread": "the plans file could not be read", "goal-unread": "how far the goal came could not be read",
 });
-/** Which reasons leave each number open: a task that may be missing, what it was for, what was paid, what plans carried. */
-const TASKS_SHORT = Object.freeze(["days-gone", "earlier-runs-gone", "runs-unread", "tasks-unread"]);
-const KIND_SHORT = Object.freeze([...TASKS_SHORT, "labels-unread", "automations-unread"]);
-const COST_SHORT = Object.freeze(["days-gone", "runs-unread", "costs-unknown", "plans-unread"]);
 
 const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
 const dayText = (date) => `${Number(date.slice(8))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
@@ -58,6 +55,16 @@ export function weekSentence(w) {
 const paidOf = (micros, w, floor) => (micros === null ? NOT_KNOWN : `${w.paid.estimated ? "about " : ""}${atLeast(floor || w.paid.floor || has(w, COST_SHORT), usd(micros))}`);
 const planOf = (micros, w) => (micros === null ? NOT_KNOWN : atLeast(w.plan.unknown || has(w, COST_SHORT), usd(micros)));
 const beforeText = (value) => (value === null ? null : `${value} the week before`);
+/**
+ * What each product task of a week cost, in words, or null where that is not known. A sum over a count: with the count short it is neither at
+ * least nor at most, so "about"; with the count whole and the sum short, at least.
+ */
+function eachText(r, key, { least = "at least ", about = "about " } = {}) {
+  const micros = r?.each?.[key] ?? null;
+  if (micros === null) return null;
+  if (r.tasksShort || (key === "paidMicros" && r.paid.estimated)) return `${about}${usd(micros)}`;
+  return `${r.costShort || (key === "paidMicros" ? r.paid.floor : r.plan.unknown) ? least : ""}${usd(micros)}`;
+}
 
 function numbers(w) {
   const b = w.before;
@@ -67,11 +74,11 @@ function numbers(w) {
   const open = each !== null && kindShort;
   const eachOf = (micros, text) => (open && micros !== null ? `about ${usd(micros)}` : text);
   return stats([
-    ["Product tasks finished", atLeast(kindShort, String(w.finished.product)), beforeText(b === null ? null : String(b.finished.product))],
+    ["Product tasks finished", atLeast(kindShort, String(w.finished.product)), beforeText(b === null ? null : atLeast(b.tasksShort, String(b.finished.product)))],
     ...(each === null
       ? [["Paid in all", paidOf(w.paid.micros, w), "no product task to divide it by"], ["Plan use in all", planOf(w.plan.micros, w), "at list price"]]
-      : [["Paid for each one", eachOf(each.paidMicros, paidOf(each.paidMicros, w)), beforeText(b?.each?.paidMicros === null || b?.each === null || b === null ? null : usd(b.each.paidMicros))],
-        ["Plan use for each one", eachOf(each.planMicros, planOf(each.planMicros, w)), `at list price${b?.each?.planMicros === null || b?.each === null || b === null ? "" : `; ${usd(b.each.planMicros)} the week before`}`]]),
+      : [["Paid for each one", eachOf(each.paidMicros, paidOf(each.paidMicros, w)), beforeText(eachText(b, "paidMicros"))],
+        ["Plan use for each one", eachOf(each.planMicros, planOf(each.planMicros, w)), `at list price${eachText(b, "planMicros") === null ? "" : `; ${eachText(b, "planMicros")} the week before`}`]]),
     ["The pipeline's own tasks", atLeast(kindShort, String(w.finished.self)), w.selfFrom?.[0] === undefined ? null : `${w.selfFrom[0].n} came from ${w.selfFrom[0].automation}`],
     ...(w.goal === null ? [] : [[`Toward ${w.goal.name ?? "the goal"}`, `${w.goal.done} of ${w.goal.of}`, w.isNow ? null : `${w.goal.done - w.goal.moved} the week before`]]),
   ]);
@@ -91,7 +98,7 @@ function bar(record, most) {
   });
   return html`<svg class="wkr-bar" width="100%" height="28" role="img" aria-label="${said}">${drawn}</svg>`;
 }
-const money = (r, key) => (r.each === null ? "none" : r.each[key] === null ? NOT_KNOWN : `${r.short ? "≥" : ""}${usd(r.each[key])}`);
+const money = (r, key) => (r.each === null ? "none" : eachText(r, key, { least: "≥", about: "≈" }) ?? NOT_KNOWN);
 
 /** The weeks as bars, the newest first, each with what a product task of it cost in the two currencies. */
 function bars(w) {
@@ -112,7 +119,7 @@ function suggestion(view, w, s) {
     return html`<li><b>Look at ${s.automation}</b><small>${s.n} of the pipeline's ${s.of} own tasks came from it.</small>${ui.btn({ href: row === null ? hrefOf("triggers") : hrefOf("trigger", { index: row.index }), kind: ["sm"], icon: "chev-r", label: row === null ? "Open Automations" : `Open ${s.automation}` })}</li>`;
   }
   const asked = (view.data?.weekDecisions ?? []).find((d) => d.id === s.id);
-  return html`<li><b>${asked?.question ?? "Decide what the goal waits for"}</b><small>${s.id} holds ${plural(s.holds, "task")}, on the goal's path.</small>${ui.btn({ href: hrefOf("project-roadmap", { id: w.project }), kind: ["sm"], icon: "flag", label: "Decide" })}</li>`;
+  return html`<li><b>${asked?.question ?? "Decide what these tasks wait for"}</b><small>${s.id} holds ${plural(s.holds, "task")}.</small>${ui.btn({ href: hrefOf("project-roadmap", { id: w.project }), kind: ["sm"], icon: "flag", label: "Decide" })}</li>`;
 }
 function change(view, w) {
   if (w.change === undefined) return null;
@@ -173,7 +180,7 @@ export const LEARN_WORDS = Object.freeze({
   waits: "The first outcomes are still to come.",
   "no-grant": "It has no merge grant, so a person merges its work already. There is nothing to change here.",
   person: "A person reviews changes there already, by its merge grant or this deployment's own floor.",
-  gone: "That automation is not in the triggers file any more.",
+  gone: "That automation is not there any more.",
   full: "Its merge grant leaves as many paths to a person as it may, so this one is a change of the file by hand.",
 });
 
@@ -214,8 +221,8 @@ export function lastWeekText(w) {
   if (w.record === null) return "Last week is not counted yet: a worker counts it within an hour or two of its end.";
   const r = w.record;
   const parts = WEEK_KINDS.filter((kind) => r.finished[kind] > 0).map((kind) => `${r.finished[kind]} ${{ product: "product", upkeep: "upkeep", self: "the pipeline itself", none: "not sorted" }[kind]}`);
-  const least = r.short ? "At least " : "";
-  if (parts.length === 0) return r.short ? "No finished task in what was read, and some of what ran may be missing." : "No task finished last week.";
-  const cost = r.each === null ? null : `Each product task: ${r.each.paidMicros === null ? "what was paid is not known" : `${usd(r.each.paidMicros)} paid`}, ${r.each.planMicros === null ? "plan use not known" : `${usd(r.each.planMicros)} on plans at list price`}.`;
+  const least = r.tasksShort ? "At least " : "";
+  if (parts.length === 0) return r.tasksShort ? "No finished task in what was read, and some of what ran may be missing." : "No task finished last week.";
+  const cost = r.each === null ? null : `Each product task: ${r.each.paidMicros === null ? "what was paid is not known" : `${eachText(r, "paidMicros")} paid`}, ${r.each.planMicros === null ? "plan use not known" : `${eachText(r, "planMicros")} on plans at list price`}.`;
   return `${least}${plural(r.total, "task")} finished: ${parts.join(", ")}.${cost === null ? "" : ` ${cost}`}`;
 }

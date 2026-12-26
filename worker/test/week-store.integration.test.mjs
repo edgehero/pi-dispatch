@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { makeRedisClient } from "../src/connection.mjs";
 import { WEEK_KEPT, makeWeekCloser, makeWeekReader, makeWeekStore, weekKey } from "../src/week-store.mjs";
 import { weekAfter } from "../src/week-record.mjs";
-import { BY_HAND, FOLDER_ROWS, NOW, PROJECT, REPO, ROWS, RULES, RUNS, WEEKS, ZONE, historyOf, writeWeekWorld } from "./helpers/week-world.mjs";
+import { workAliasKey, workFactsKey } from "../src/work-record.mjs";
+import { BY_HAND, FOLDER_ROWS, NOW, PROJECT, REF, REPO, ROWS, RULES, RUNS, WEEKS, ZONE, historyOf, issue, run, writeWeekWorld } from "./helpers/week-world.mjs";
 
 const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the week's tests REQUIRE VALKEY_TEST_URL");
@@ -54,6 +55,39 @@ test("issue #1572: closed in its own time, #1's second pull request counts in no
 	await w.closer().tick();
 	assert.deepEqual((await w.store.read(PROJECT, WEEKS)).map(shown), BY_HAND);
 	await clear();
+});
+
+test("issue #1572: a merge no look has seen yet holds its week open for a day at most, and one that is seen in time is counted", { skip }, async (t) => {
+	for (const seen of [true, false]) {
+		const w = await world(t, 0);
+		await w.redis.set(workFactsKey(REF(9)), JSON.stringify(issue(9, { lookedAt: Date.parse("2026-10-17T09:00:00Z") })), "PX", 600_000);
+		w.clock = Date.parse("2026-10-18T23:01:00Z");
+		await w.closer().tick();
+		assert.deepEqual(await w.store.read(PROJECT, [WEEKS[0]]), [null], "its machine was off: nobody says yet what became of #9");
+		if (seen) await w.redis.set(workFactsKey(REF(9)), JSON.stringify(issue(9, { itemState: "closed", closedAt: Date.parse("2026-10-18T20:00:00Z"), pr: { number: 109, state: "merged", closedAt: Date.parse("2026-10-18T20:00:00Z") }, lookedAt: Date.parse("2026-10-19T06:00:00Z") })), "PX", 600_000);
+		w.clock = Date.parse(seen ? "2026-10-19T06:10:00Z" : "2026-10-19T22:01:00Z");
+		await w.redis.del("week:claim");
+		await w.closer().tick();
+		const [first] = await w.store.read(PROJECT, [WEEKS[0]]);
+		assert.deepEqual([first.finished.product, first.short], seen ? [3, []] : [2, ["tasks-unread"]], seen ? "in its own week" : "and it never waits for ever");
+		await w.redis.del(weekKey(PROJECT));
+	}
+});
+
+test("issue #1572: a pull request's runs are its issue's task by the alias kept of it, and a task of half a year ago counts no second time", { skip }, async (t) => {
+	const w = await world(t, 0);
+	await w.redis.set(workAliasKey(REF(101)), REF(1), "PX", 600_000);
+	t.after(() => w.redis.del(workAliasKey(REF(101)), weekKey(PROJECT)).catch(() => {}));
+	w.records = historyOf([run(101, "2026-10-13T09:30:00Z", 0.25)]);
+	w.clock = Date.parse("2026-10-18T23:01:00Z");
+	const old = weekAfter(WEEKS[0], -26);
+	await w.closer().tick();
+	const [first] = await w.store.read(PROJECT, [WEEKS[0]]);
+	assert.deepEqual(first.tasks.map((x) => x.ref).filter((ref) => !ref.startsWith("local:")), [REF(1)]);
+	await w.redis.del(weekKey(PROJECT), "week:claim");
+	await w.store.keep(PROJECT, old, { ...first, week: old });
+	await w.closer().tick();
+	assert.deepEqual((await w.store.read(PROJECT, [WEEKS[0]]))[0].tasks.filter((x) => x.ref === REF(1)), []);
 });
 
 test("issue #1572: the console's zone is the week's, and a week nobody knows anything of is not one where nothing happened", { skip }, async (t) => {

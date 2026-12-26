@@ -46,6 +46,14 @@ test("#1572 a week that may be short says at least, why, and which days, and wha
   assert.match(part, /At least, since some of its runs are no longer kept\. And since runs from before it are gone[^.]*\. And since a run could not say what it cost\. Missing, whole or in part: 30 Nov, 1 Dec\./);
   const costs = said(await drawOutcomes("project=api", { week: weekGot({ short: ["costs-unknown"], paid: { micros: 11_100_000, floor: true, estimated: false } }) }), "p-wo-week");
   assert.match(costs, /Product tasks finished 3 .*Paid for each one at least \$3\.70/);
+  // The week before says how sure it is too, and no bar calls a count exact that is not.
+  const before = weekGot();
+  before.weeks[2] = { ...before.weeks[2], record: { ...before.weeks[2].record, short: ["tasks-unread"] } };
+  const was = panel(await drawOutcomes("project=api", { week: before }), "p-wo-week");
+  assert.match(text(was), /Product tasks finished 3 at least 4 the week before Paid for each one \$3\.70 about \$2\.20 the week before Plan use for each one \$4\.80 at list price; about \$3\.10 the week before/);
+  assert.match(text(was), /≈\$2\.20/);
+  before.weeks[2].record.short = ["costs-unknown"];
+  assert.match(said(await drawOutcomes("project=api", { week: before }), "p-wo-week"), /Product tasks finished 3 4 the week before Paid for each one \$3\.70 at least \$2\.20 the week before/);
   for (const word of WEEK_SHORT) {
     const one = said(await drawOutcomes("project=api", { week: weekGot({ short: [word] }) }), "p-wo-week");
     assert.doesNotMatch(one, /undefined/, word);
@@ -75,7 +83,7 @@ test("#1572 what to change is an operator's and has at most two lines, each with
   const doc = await WEEK_DRAW["outcomes-week.operator"]();
   const markup = panel(doc, "p-wo-week");
   assert.equal(markup.match(/<ul class="wkr-do">[\s\S]*?<\/ul>/)[0].match(/<li>/g).length, 2);
-  assert.match(said(doc, "p-wo-week"), /Look at Fix api issues 2 of the pipeline's 3 own tasks came from it\. Open Fix api issues Decide the price of exports D1 holds 1 task, on the goal's path\. Decide/);
+  assert.match(said(doc, "p-wo-week"), /Look at Fix api issues 2 of the pipeline's 3 own tasks came from it\. Open Fix api issues Decide the price of exports D1 holds 1 task\. Decide/);
   assert.match(markup, /href="[^"]*#p-wps-kinds"/);
   const viewer = await WEEK_DRAW["outcomes-week.viewer"]();
   assert.match(said(viewer, "p-wo-week"), /Product tasks finished 3/);

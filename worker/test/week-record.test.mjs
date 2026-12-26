@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseProjects, projectsVersionFor, storedTaskKinds } from "../src/projects.mjs";
 import { taskKindOf } from "../src/task-kinds.mjs";
-import { WEEK_SHORT, finishOf, parseWeek, weekAfter, weekAt, weekEach, weekGoalOf, weekOf, weekRecordOf, weekSuggestions } from "../src/week-record.mjs";
-import { BY_HAND, FACTS, FOLDER_REF, LABELS, NOW, PROJECT, REF, ROWS, RULES, RUNS, WEEKS, ZONE, issue, run } from "./helpers/week-world.mjs";
+import { WEEK_SHORT, finishOf, parseWeek, weekAfter, weekAt, weekEach, weekCountOf, weekGoalOf, weekOf, weekRecordOf, weekSuggestions } from "../src/week-record.mjs";
+import { BY_HAND, FACTS, FOLDER_REF, LABELS, NOW, PROJECT, REF, REPO, ROWS, RULES, RUNS, WEEKS, ZONE, issue, run } from "./helpers/week-world.mjs";
 
 const labels = new Map(Object.entries(LABELS).map(([n, l]) => [REF(n), l]));
 const kept = [{ ref: FOLDER_REF, at: Date.parse("2026-11-01T12:00:00Z") }];
@@ -66,6 +66,42 @@ test("issue #1572: unknown is never zero: a week says what is missing, and which
 	const third = counted(0, { labels: unlabelled });
 	assert.deepEqual([third.short, third.finished], [["labels-unread"], { product: 2, upkeep: 0, self: 0, none: 1 }], "a label a rule before its automation asks for may be on it, so its kind is not said");
 	assert.equal(new Set(WEEK_SHORT).size, WEEK_SHORT.length);
+});
+
+test("issue #1572: a week whose items were not looked at since it ended waits for the looks, and closed all the same it says so", () => {
+	const week = weekOf(WEEKS[0], ZONE);
+	const at = (own, more = {}) => weekCountOf({ project: PROJECT, week, nowMs: NOW, records: RUNS, rules: RULES, rows: ROWS, facts: factsOf(0).set(REF(9), own), labels, kept, ...more });
+	const words = (own, more) => { const { record, behind } = at(own, more); return [behind, record.short]; };
+	assert.deepEqual(words(issue(9, { lookedAt: week.toMs })), [false, []], "looked at since, and still open");
+	assert.deepEqual(words(issue(9, { lookedAt: week.toMs - 1 })), [true, ["tasks-unread"]], "it may have merged in the week's last minutes");
+	assert.deepEqual(words(issue(9, { lookedAt: null })), [true, ["tasks-unread"]]);
+	assert.deepEqual(words(issue(9, { lookedAt: week.toMs - 1 }), { nowMs: week.toMs - 1 }), [true, []], "a week that is not over is behind nobody");
+	// Its last run was 17 October, and a person's push on its pull request moved it after.
+	const old = RUNS.map((r) => (r.target === `${REPO}#9` ? { ...r, startedAt: "2026-10-11T08:00:00Z", endedAt: "2026-10-11T08:00:00Z" } : r));
+	const still = (more) => words(issue(9, { lookedAt: week.toMs - 1, ...more }), { records: old });
+	assert.deepEqual(still({}), [false, []], "nobody follows it any more, a week after it last moved");
+	assert.deepEqual(still({ pr: { number: 9, state: "open", closedAt: null, movedAt: Date.parse("2026-10-16T08:00:00Z") } }), [true, ["tasks-unread"]]);
+	// What no look will ever say is not waited for.
+	assert.deepEqual(words(null), [false, ["tasks-unread"]], "a job ran on it and nothing is kept of it");
+	assert.deepEqual(words(issue(9, { look: "capped", lookedAt: null })), [false, ["tasks-unread"]]);
+	assert.deepEqual(words(issue(9, { unreadable: true })), [false, ["tasks-unread"]]);
+	const refused = RUNS.map((r) => (r.target === `${REPO}#9` ? { ...r, budgetReserved: false } : r));
+	assert.deepEqual(words(null, { records: refused }), [false, []], "a job refused before it ran did no work on it");
+});
+
+test("issue #1572: a task's first merge is when it finished, and its pull request is it, also where only that one's runs are in reach", () => {
+	const first = Date.parse("2026-10-13T10:00:00Z");
+	const again = { ...factsOf(2).get(REF(1)), firstMergedAt: first };
+	assert.deepEqual(finishOf(again), { at: first });
+	assert.equal(counted(2, { facts: factsOf(2).set(REF(1), again) }).tasks.some((t) => t.ref === REF(1)), false, "its second pull request is no second task");
+	const records = [run(101, "2026-10-13T09:30:00Z", 0.25)];
+	const aliases = new Map([[REF(101), REF(1)]]);
+	assert.deepEqual(counted(0, { records, aliases, kept: [] }).tasks.map((t) => [t.ref, t.kind]), [[REF(1), "product"]]);
+	assert.deepEqual(counted(0, { records, aliases, kept: [], before: new Set([REF(1)]) }).tasks, []);
+	const early = run(2, "2026-09-22T08:00:00Z", 1);
+	assert.deepEqual(counted(0, { records: [early], kept: [] }).tasks.map((t) => t.ref), [REF(2)], "a run three weeks back is in reach");
+	assert.deepEqual(counted(0, { wholeFromMs: Date.parse("2026-09-20T22:00:00Z") }).short, []);
+	assert.deepEqual(counted(0, { wholeFromMs: Date.parse("2026-09-20T23:00:00Z") }).short, ["earlier-runs-gone"]);
 });
 
 test("issue #1572: an item finished when it merged or was closed as done, never as not planned", () => {

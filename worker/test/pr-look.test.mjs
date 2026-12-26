@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { checksSignature } from "../src/follow-up.mjs";
 import * as github from "../src/merge-gate-reads.mjs";
 import { WORK_CHECK_NAMES_KEPT, WORK_LOOK_BUSY_MS, WORK_LOOK_IDLE_MS, WORK_LOOK_STOP_MS, WORK_LOOK_UNREADABLE_MS, applyLookFacts, limitedWorkReads, lookAt, makeWorkLook, nextLookOf, parseWorkItem } from "../src/pr-look.mjs";
-import { WORK_DUE_MAX, WORK_DUE_PROJECT_MAX, emptyWorkRecord, makeWorkGateNote, makeWorkStore, parseWorkDueMember, workDueKey, workDueMember, workLabelsKey, workRecordKey, workTitleKey } from "../src/work-record.mjs";
+import { WORK_DUE_MAX, WORK_DUE_PROJECT_MAX, emptyWorkRecord, workFactsOf, makeWorkGateNote, makeWorkStore, parseWorkDueMember, workDueKey, workDueMember, workLabelsKey, workRecordKey, workTitleKey } from "../src/work-record.mjs";
 
 const LAB = JSON.parse(readFileSync(new URL("./fixtures/work-lab/github.json", import.meta.url), "utf8"));
 const call = (label) => {
@@ -566,6 +566,24 @@ test("issue #1308: the look keeps when a pull request was opened and merged and 
 	assert.deepEqual([facts.pr.openedAt, facts.pr.mergedAt, facts.pr.mergeCommit, facts.pr.changedFiles], [Date.parse(answer.created_at), Date.parse(answer.merged_at), answer.merge_commit_sha, answer.changed_files]);
 	await lookAt({ record: { ...record, pr: { ...pr, openedAt: 1, mergedAt: null, mergeCommit: null, changedFiles: null } }, forge, at: 6 });
 	assert.deepEqual(sent, [null, 'W/"old"'], "a record from before asks without its ETag, once; the next asks with it");
+});
+
+test("issue #1572: the first merge a look read stays the task's, whatever pull request takes its place", async () => {
+	const answer = JSON.parse(readFileSync(new URL("./fixtures/outcome-lab/github.json", import.meta.url), "utf8")).calls.find((c) => c.label === "merged-squash-at-once").answer;
+	const request = async (route) => {
+		if (route === PULL) return { headers: {}, data: answer };
+		if (route === REPO) return { headers: {}, data: { default_branch: "main" } };
+		throw Object.assign(new Error(`no answer for ${route}`), { status: 599 });
+	};
+	const forge = { kind: "github", reads: async () => ({ request }), selfId: () => answer.user.id, read: github };
+	const pr = { number: answer.number, state: "open", draft: false, head: answer.head.sha, baseHash: null, ours: true, closedAt: null, movedAt: 1 };
+	const record = { ...emptyWorkRecord(`github:edgehero/roadmap-lab-web#${answer.number}`, 1), type: "pull_request", pr };
+	const { facts } = await lookAt({ record, forge, at: 5 });
+	assert.equal(facts.firstMergedAt, facts.pr.closedAt);
+	assert.ok(Number.isSafeInteger(facts.firstMergedAt));
+	const again = await lookAt({ record: { ...record, firstMergedAt: 7 }, forge, at: 6 });
+	assert.equal(Object.hasOwn(again.facts, "firstMergedAt"), false);
+	assert.equal(workFactsOf({ ...record, firstMergedAt: 7 }).firstMergedAt, 7, "and the week reads it");
 });
 
 test("issue #1572: the labels a look read are kept apart from the record, and one that read none keeps the ones there are", { skip }, async () => {

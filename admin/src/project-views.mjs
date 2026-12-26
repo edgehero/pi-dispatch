@@ -48,7 +48,9 @@ export function makeProjectViewsService({ redis, logsDir, fs, host = "console", 
     /** The page the custom view `id` names now, by its hash: `{ text }`, `{ missing: true }`, or `{ unreadable }`. */
     page: guarded(async (project, id, sha256) => {
       // A project that turned custom views off gives no page of one, whatever address a page left open still has.
-      if ((projects().find((p) => p?.id === project)?.optOut ?? []).includes("custom-views")) return { off: true };
+      const rows = projects();
+      if (rows === null) return { unreadable: "projects" };
+      if ((rows.find((p) => p?.id === project)?.optOut ?? []).includes("custom-views")) return { off: true };
       const [stored, doc] = await Promise.all([store.read(project), store.files(project)]);
       const held = projectViewsPage(stored, doc).views.find((v) => v.id === id) ?? null;
       if (held?.spec?.page === undefined) return { missing: true };

@@ -38,11 +38,13 @@ export const PROPOSALS_KEPT_MAX = 50;
 export const START_PHASES = Object.freeze(["asked", "starting", "started", "would", "not", "ended"]);
 /** How long a start holds its issue against another's: longer than its job takes to show in the queue, where `busyRefs` sees it. */
 export const START_CLAIM_MS = 5 * 60 * 1000;
+/** How long one start may be judged before another may: longer than its reads can take together. */
+export const START_TURN_MS = 3 * 60 * 1000;
 export const START_OPEN_PHASES = Object.freeze(["asked", "starting", "started"]);
 /** Why a start did not happen, or a proposal was not kept: the closed words the console says in full. */
 export const START_REASONS = Object.freeze([
 	"not-listed", "already-asked", "stopped", "dispatcher-paused", "paused", "automation-gone", "automation-off", "no-event", "event-gone", "no-issue", "not-open", "busy", "open-pull-request",
-	"day-limit", "workflow-limit", "unread", "unrecorded", "not-asked", "workflow-ended", "switched-off", "refused-at-pickup", "job-lost",
+	"day-limit", "cap-changed", "workflow-limit", "unread", "unrecorded", "not-asked", "workflow-ended", "switched-off", "refused-at-pickup", "job-lost",
 ]);
 
 const START_ID_RE = /^[a-f0-9]{32}$/;
@@ -111,12 +113,17 @@ if waiting >= tonumber(ARGV[5]) or kept >= tonumber(ARGV[6]) then return "full" 
 redis.call("HSET", KEYS[1], ARGV[1], ARGV[2]); redis.call("PEXPIRE", KEYS[1], ttl)
 return "kept"`;
 
+/** Delete a key only while it holds what was read of it. */
+const DEL_IF_SAME = `if redis.call("GET", KEYS[1]) ~= ARGV[1] then return 0 end
+return redis.call("DEL", KEYS[1])`;
+
 /** `makeStartStore({ redis, now, prefix })` -> the store (`prefix` only for a test's own keys). */
 export function makeStartStore({ redis, now = Date.now, prefix = START_PREFIX } = {}) {
 	const recKey = (id, startId) => `${prefix}:start:rec:${id}:${startId}`;
 	const recentKey = (id) => `${prefix}:start:recent:${id}`;
 	const openKey = `${prefix}:start:open`;
 	const realKey = (id) => `${prefix}:start:real:${id}`;
+	const turnKey = (id, name) => `${prefix}:start:turn:${id}:${sha("name", name)}`;
 	const stopKey = `${prefix}:start:stop`;
 	const proposeKey = (id) => `${prefix}:propose:${id}`;
 	const readText = (id, startId) => redis.get(recKey(id, startId));
@@ -166,6 +173,15 @@ export function makeStartStore({ redis, now = Date.now, prefix = START_PREFIX } 
 			const key = `${prefix}:start:issue:${sha("issue", ref)}`;
 			return (await redis.set(key, startId, "PX", START_CLAIM_MS, "NX")) !== null || (await redis.get(key)) === startId;
 		},
+		/** One start of an automation is judged and written at a time, a minute at most: false while another one is. */
+		async turn(id, name, startId) {
+			checkStart(id, startId);
+			return (await redis.set(turnKey(id, name), startId, "PX", START_TURN_MS, "NX")) !== null;
+		},
+		async turnOver(id, name, startId) {
+			checkStart(id, startId);
+			await redis.eval(DEL_IF_SAME, 1, turnKey(id, name), startId);
+		},
 		/** A record that is gone, or a member nobody can read, leaves the open set. */
 		async forget(id, startId) {
 			await redis.zrem(openKey, `${id}:${startId}`);
@@ -192,10 +208,16 @@ export function makeStartStore({ redis, now = Date.now, prefix = START_PREFIX } 
 		/** `{ by, role, at }` while every start is stopped, or null. Any value at all is a stop, one that does not parse too. */
 		async stopped() {
 			const raw = await redis.get(stopKey);
-			return raw === null || raw === undefined ? null : parse(raw) ?? { malformed: true };
+			return raw === null || raw === undefined ? null : { ...(parse(raw) ?? { malformed: true }), seen: sha("stop", String(raw)) };
 		},
-		stop: (by, role) => redis.set(stopKey, JSON.stringify({ by, role, at: now() })),
-		resume: () => redis.del(stopKey),
+		/** The first stop stays, with who set it. */
+		stop: (by, role) => redis.set(stopKey, JSON.stringify({ by, role, at: now() }), "NX"),
+		/** Take back the stop a person saw (`seen`), and no other: false where it is another one now, or none. */
+		async resume(seen) {
+			const raw = await redis.get(stopKey);
+			if (raw === null || sha("stop", String(raw)) !== seen) return false;
+			return Number(await redis.eval(DEL_IF_SAME, 1, stopKey, raw)) === 1;
+		},
 		/** Keep a proposal: `kept`, `known`, `dismissed` or `full`. */
 		async propose(id, proposal) {
 			checkId(id);

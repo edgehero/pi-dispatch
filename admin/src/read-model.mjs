@@ -6125,6 +6125,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function createFleetReader(
   paths,
   {
+    // The price tables, for a week whose runs a plan carried: a reader without them says such a week's plan use is not known.
+    pricing = null,
     makeQueueFn = makeQueue,
     parseConnectionFn = parseConnection,
     redisFn = makeRedisClient,
@@ -7408,7 +7410,7 @@ export function createFleetReader(
     // Issue #1572: each project's weeks, and what the runs taught (epic #1327). The automations and the plans are read as the worker that
     // closes a week reads them, from this console's own files.
     weeks: makeWeekService({
-      redis, paths, envFn: dollarEnvFn, now: nowFn, plansFile: () => declaredPlans(paths.subscriptionsPath),
+      redis, paths, envFn: dollarEnvFn, now: nowFn, plansFile: () => declaredPlans(paths.subscriptionsPath, { loadPricing: async () => { if (!pricing) throw new Error("no price tables were handed in"); return pricing; } }),
       automations: () => { try { return automationRows(parseTriggers(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath)); } catch { return null; } },
     }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.
@@ -7516,7 +7518,7 @@ export function createFleetReader(
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: roadmapService,
     // Issue #1328: a project's own views and a person's changes to them (project-views.mjs).
-    projectViews: makeProjectViewsService({ redis, logsDir: paths.logsDir, fs, now: nowFn, projects: () => readProjects({ projectsPath: paths.projectsFile ?? null, fs }).projects ?? [] }),
+    projectViews: makeProjectViewsService({ redis, logsDir: paths.logsDir, fs, now: nowFn, projects: () => { const read = readProjects({ projectsPath: paths.projectsFile ?? null, fs }); return read.projects ?? (read.unset || read.missing ? [] : null); } }),
     // Issue #1316: the health targets, their states, issues and repair record (health-view.mjs). Never throws.
     health: (ask = {}) => withTimeout(healthReads.read(ask), FLEET_READ_TIMEOUT_MS, { unread: "store-unreadable" }),
     // Issue #1316: this machine's own probes with their paths, for its page and an operator alone. No other machine's paths are read.

@@ -9,6 +9,7 @@ import { controlWorkflow, makeWorkflowRuntime, prepareWorkflowStep } from "../sr
 import { makeStartStore, startBar, startIdOf, PROPOSALS_WAITING_MAX } from "../src/dispatcher-start-store.mjs";
 import { makeDispatcherStarter, makeProposer, makeStartAudit, startDigestOf } from "../src/dispatcher-start.mjs";
 import { parseTriggersDocument } from "../src/triggers.mjs";
+import { forgeDeliveryJobId } from "../src/queue.mjs";
 
 // Issue #1268: what a workflow's step may start, against a real Valkey: the model names one of a person's list, and everything else is
 // the host's. The hostile asks, the crashes between two writes and the switches turned in between are each a test of their own.
@@ -59,7 +60,7 @@ async function world(t, { workflow = {}, file: change = (doc) => doc, ...over } 
 	put(change(base));
 	let clock = T0;
 	const w = {
-		redis, prefix, path, base, put, dir, queued: [], steps: [], logs: [], notes: [], states: new Map(), findings: new Set([EVENT]),
+		redis, prefix, path, base, put, dir, queued: [], jobs: new Set(), steps: [], logs: [], notes: [], states: new Map(), findings: new Set([EVENT]),
 		issue: { state: "mapped", issueId: "7" }, item: { state: "open", title: "Checkout fails", body: "private body", labels: [] }, busy: new Set(), read: { items: [], repos: [{ member: "github:acme/web", state: "read" }] },
 		paused: new Set(), queuePaused: false, hold: false, asked: [],
 		tick: (ms) => { clock += ms; }, now: () => clock,
@@ -72,9 +73,9 @@ async function world(t, { workflow = {}, file: change = (doc) => doc, ...over } 
 		readWatchIssue: async (args) => { w.asked.push(args); return w.issue; }, readFinding: async (id) => (w.findings.has(id) ? { id } : null),
 		readItem: async (scope, number) => { w.itemRead = { scope, number }; return w.item; }, projectIdOf: async () => 12, closedBy: async () => w.read, busyRefs: async () => w.busy,
 		queuePaused: async () => w.queuePaused, pauseHold: () => w.hold, isPaused: async (id) => w.paused.has(id),
-		enqueueForge: async (kind, fields) => { w.queued.push({ kind, fields }); return { jobId: `job-${fields.dispatcherStart.id}` }; },
-		enqueueInvestigation: async (fields) => { w.queued.push({ kind: "watch", fields }); return `watch-start-${fields.start.id}`; },
-		jobState: async (id) => w.states.get(id) ?? "active", audit: makeStartAudit({ logsDir: w.auditDir }), note: async (_scope, number, text) => w.notes.push({ number, text }), now: w.now, log: (event, fields) => w.logs.push({ event, ...fields }),
+		enqueueForge: async (kind, fields) => { w.queued.push({ kind, fields }); const jobId = forgeDeliveryJobId(kind, fields.trigger.deliveryId); w.jobs.add(jobId); return { jobId }; },
+		enqueueInvestigation: async (fields) => { w.queued.push({ kind: "watch", fields }); w.jobs.add(`watch-start-${fields.start.id}`); return `watch-start-${fields.start.id}`; },
+		jobState: async (id) => w.states.get(id) ?? (w.jobs.has(id) ? "active" : "missing"), audit: makeStartAudit({ logsDir: w.auditDir }), note: async (_scope, number, text) => w.notes.push({ number, text }), now: w.now, log: (event, fields) => w.logs.push({ event, ...fields }),
 		...over,
 	};
 	w.starts = makeDispatcherStarter(w.deps);
@@ -265,9 +266,25 @@ test("issue #1268: a worker that stops between two writes leaves a start the nex
 	r.starts = { ...mine, go: async () => ({ outcome: "later" }) };
 	await (await step(r, wr, waits(["fix-it"]))).settle();
 	const rid = startIdOf({ dispatcherId: ID, wfId: wr, step: 1, name: "fix-it" });
-	const late = makeDispatcherStarter({ ...r.deps, busyRefs: async () => { await mine.go(ID, rid); return new Set([REF]); } });
+	const late = makeDispatcherStarter({ ...r.deps, busyRefs: async () => new Set([REF]), store: { ...r.store, turn: async (...a) => { await mine.go(ID, rid); return r.store.turn(...a); } } });
 	await late.go(ID, rid);
 	assert.deepEqual([(await one(r, wr)).phase, (await kids(r, wr))[0].state, r.queued.length], ["started", "on", 1]);
+
+	// The queue took it and the worker stopped before it said so. Its job is there, so it was started, whatever stands in the way by now.
+	const q = await world(t, { enqueueForge: async (kind, fields) => { q.queued.push({ kind, fields }); q.jobs.add(forgeDeliveryJobId(kind, fields.trigger.deliveryId)); throw new Error("connection lost"); } });
+	await q.on();
+	const wq = await admit(q);
+	await (await step(q, wq, waits(["fix-it"]))).settle();
+	q.tick(5 * 60_000);
+	q.queuePaused = true;
+	q.busy = new Set([REF]);
+	await q.store.turnOff(ID, "fix-it");
+	q.states.set([...q.jobs][0], "unknown");
+	await q.starts.sweep();
+	assert.equal((await one(q, wq)).phase, "starting", "a queue that does not answer settles nothing");
+	q.states.clear();
+	await q.starts.sweep();
+	assert.deepEqual([(await one(q, wq)).phase, (await one(q, wq)).jobId, q.queued.length], ["started", [...q.jobs][0], 1]);
 
 	// Taken off the list after it was asked for: the sweep says so.
 	const l = await world(t);
@@ -290,6 +307,70 @@ test("issue #1268: a worker that stops between two writes leaves a start the nex
 	d.tick(5 * 60_000);
 	await d.starts.sweep();
 	assert.equal((await one(d, wd)).reason, "switched-off");
+});
+
+test("issue #1268: a read-only job that ran is never refused after the fact, and its cost is settled once", { skip }, async (t) => {
+	const w = await world(t, { enqueueInvestigation: async (fields) => { w.queued.push(fields); w.jobs.add(`watch-start-${fields.start.id}`); throw new Error("connection lost"); } });
+	const wfId = await admit(w);
+	await (await step(w, wfId, waits(["deep-look"]))).settle();
+	const id = startIdOf({ dispatcherId: ID, wfId, step: 1, name: "deep-look" });
+	assert.equal((await one(w, wfId, "deep-look")).phase, "starting");
+	// Paused by now, and its job has ended with a cost.
+	w.queuePaused = true;
+	w.tick(5 * 60_000);
+	await w.starts.ended({ dispatcher: ID, id }, { ran: true, ok: true, costMicros: 120_000 });
+	await w.starts.sweep();
+	let r = await w.workflows.read(ID, wfId);
+	assert.deepEqual([(await one(w, wfId, "deep-look")).phase, r.heldMicros, r.spentMicros], ["ended", 0, 150_000]);
+
+	// Nobody can say for a day what became of one that may have run: the whole cap is spent, never nothing.
+	const u = await world(t, { enqueueInvestigation: async () => { throw new Error("connection lost"); }, jobState: async () => "unknown" });
+	const wu = await admit(u);
+	await (await step(u, wu, waits(["deep-look"]))).settle();
+	u.tick(25 * 60 * 60_000);
+	await u.starts.sweep();
+	r = await u.workflows.read(ID, wu);
+	assert.deepEqual([(await one(u, wu, "deep-look")).phase, r.heldMicros, r.spentMicros], ["ended", 0, 430_000]);
+
+	// The rule may cost more than the workflow set aside for it.
+	const c = await world(t);
+	const wc = await admit(c);
+	const real = c.starts;
+	c.starts = { ...real, go: async () => ({ outcome: "later" }) };
+	await (await step(c, wc, waits(["deep-look"]))).settle();
+	c.put({ ...c.base, triggers: c.base.triggers.map((x) => (x.on.id === "deep-look" ? { ...x, run: { ...x.run, maxCostUsd: "0.90" } } : x)) });
+	await real.go(ID, startIdOf({ dispatcherId: ID, wfId: wc, step: 1, name: "deep-look" }));
+	r = await c.workflows.read(ID, wc);
+	assert.deepEqual([(await one(c, wc, "deep-look")).reason, c.queued.length, r.heldMicros, r.spentMicros], ["cap-changed", 0, 0, 30_000]);
+});
+
+test("issue #1268: two starts of one moment are not both the day's last, a day counts from when it was started, and an old Resume leaves a newer stop", { skip }, async (t) => {
+	const w = await world(t, { workflow: { starts: [{ automation: "fix-it", maxPerDay: 1 }], limits: { maxUsdPerWorkflow: "1.00", maxActive: 4 }, wake: { minMinutes: 5, maxMinutes: 60, events: [] } }, readWatchIssue: async ({ fingerprint }) => ({ state: "mapped", issueId: fingerprint === FP ? "7" : "8" }) });
+	await w.on();
+	const real = w.starts;
+	w.starts = { ...real, go: async () => ({ outcome: "later" }) };
+	const ids = [];
+	for (const [event, fingerprint] of [[EVENT, FP], ["b".repeat(64), "e".repeat(64)]]) {
+		const wf = await admit(w, event, { fingerprint });
+		await (await step(w, wf, { next: "finish", start: ["fix-it"] })).settle();
+		ids.push(startIdOf({ dispatcherId: ID, wfId: wf, step: 1, name: "fix-it" }));
+	}
+	// Asked for at 12:00 on the 15th and judged on the 16th.
+	w.tick(20 * 60 * 60_000);
+	const got = await Promise.all(ids.map((id) => real.go(ID, id)));
+	assert.deepEqual(got.map((g) => g.reason ?? g.outcome).sort(), ["later", "started"]);
+	w.tick(5 * 60_000);
+	await real.sweep();
+	const after = await Promise.all(ids.map((id) => w.store.read(ID, id)));
+	assert.deepEqual([after.map((a) => a.reason ?? a.phase).sort(), w.queued.length], [["day-limit", "started"], 1]);
+
+	await w.store.stop("rob", "admin");
+	const read = (await w.store.stopped()).seen;
+	await w.store.resume(read);
+	assert.equal(await w.store.stopped(), null);
+	await w.store.stop("eve", "admin");
+	await w.store.resume(read);
+	assert.equal((await w.store.stopped()).by, "eve", "what a person saw is what they take off");
 });
 
 test("issue #1268: a switch, a stop or a change between the start and the pickup ends it there", { skip }, async (t) => {

@@ -129,7 +129,9 @@ export function makeNeedsPerson({ redis, fire, council = async () => null, open 
 				// Out of the shape, or under a name that is not its own: nothing wrote it that may say anything.
 				const answer = held === null || tokenOf(held) !== field ? false : await mine(held).catch((error) => (note("look", error), null));
 				if (answer === null) continue;
-				if ((await bounded(redis.hdel(NEEDS_HELD_KEY, field))) === 1 && answer) await tell(held);
+				// Told first, once by its own claim: a worker that stops in between leaves it held, and the next look finds it told.
+				if (answer) await tell(held);
+				await bounded(redis.hdel(NEEDS_HELD_KEY, field));
 			}
 		} catch (error) { note("look", error); }
 		finally { looking = false; }

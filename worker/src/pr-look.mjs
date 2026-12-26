@@ -201,6 +201,11 @@ export async function lookAt({ record, forge, at }) {
 			facts.mergeable = null;
 			facts.baseTip = null;
 		}
+		// Issue #1572: a task finished when its first pull request merged, which only the record can say once a newer one stands in its place.
+		if (!Number.isSafeInteger(record.firstMergedAt)) {
+			const first = [record.pr, pr].find((one) => one?.state === "merged" && Number.isSafeInteger(one.closedAt));
+			if (first !== undefined) facts.firstMergedAt = first.closedAt;
+		}
 		facts.pr = pr;
 	}
 	if (record.type === "pull_request") {
@@ -279,7 +284,7 @@ function trackRate(request, rate) {
 /** `current` with a look's facts written in, `lookedAt` set. */
 export function applyLookFacts(current, facts, at) {
 	const next = { ...current, lookedAt: at, updatedAt: at, etags: Object.fromEntries(Object.entries(facts.etags ?? {}).filter(([, v]) => typeof v === "string")) };
-	for (const key of ["pr", "prs", "checks", "review", "mergeable", "baseTip", "refusedSeen", "itemState", "closedAt", "closedAs", "measured"]) if (facts[key] !== undefined) next[key] = facts[key];
+	for (const key of ["pr", "prs", "checks", "review", "mergeable", "baseTip", "refusedSeen", "itemState", "closedAt", "closedAs", "firstMergedAt", "measured"]) if (facts[key] !== undefined) next[key] = facts[key];
 	next.unreadable = facts.unreadable === true;
 	return next;
 }

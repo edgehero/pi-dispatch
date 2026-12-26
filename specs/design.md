@@ -26310,9 +26310,12 @@ read the row as invalid).
   name. (2) The workflow's own record, in the step's one compare-and-set: `children`, which refuses a target asked for before and
   holds an investigation's cap. (3) The start moves to `starting` after its checks and its audit line, then the job is queued under
   the start's id, then `started`. A sweep every two minutes goes on from where a stopped worker left one: an ask the workflow's
-  record never named does not happen, a `starting` one is queued again under the same id, and a `started` one whose job is gone ends
+  record never named does not happen, a `starting` one is asked for by its job's id: there, it was started, whatever
+  changed since; missing, it is judged whole again and queued under the same id; unread, it waits, and after a day ends with its cap
+  spent. And a `started` one whose job is gone ends
   with its whole cap spent. A refusal is written only from the phase it was judged in, so a worker that finds the issue busy because
-  another just started this one writes nothing. An end settles the money first; the workflow settles a start once.
+  another just started this one writes nothing. An end and a refusal settle the money first; the workflow
+  settles a start once. An investigation whose rule may cost more now than its hold is refused.
 - **Shadow is the real path, stopped one line short**: `would` is written after every check held, so what a person judges is what
   would have run. A start a check refused is no record of the model's judgment and counts for nothing.
 - **An investigation is a watch job with the phase `start`**: it reads the finding and never takes it, so its own rule's findings,

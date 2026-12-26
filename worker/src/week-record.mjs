@@ -20,11 +20,10 @@
 import { recordInProject } from "./cost-fold.mjs";
 import { automationIndex, automationOfRun } from "./run-automation.mjs";
 import { isProjectId } from "./project-id.mjs";
-import { runItemOf } from "./portfolio-snapshot.mjs";
 import { targetSeparator } from "./forges.mjs";
 import { paidOf, recordInstant } from "./spend-money.mjs";
 import { TASK_KINDS, TASK_KIND_NONE, taskKindOf } from "./task-kinds.mjs";
-import { WORK_ITEM_RE, WORK_RECORD_VERSION } from "./work-record.mjs";
+import { WORK_ITEM_RE, WORK_RECORD_VERSION, runItemOf } from "./work-record.mjs";
 
 export const WEEK_RECORD_VERSION = 1;
 /** What a task is counted as, in the order the bars draw them. */
@@ -39,8 +38,13 @@ export const WEEK_SHORT = Object.freeze(["days-gone", "earlier-runs-gone", "runs
 export const WEEK_TASKS_MAX = 300;
 /** The most automations it names as where the pipeline's own tasks came from. */
 export const WEEK_FROM_MAX = 5;
-/** A look stops a week after an item last moved, so a task that finished in the week had a run at most this long before it (`WORK_LOOK_STOP_MS`). */
-export const WEEK_REACH_BEFORE_MS = 7 * 86_400_000;
+/**
+ * How long before the week its runs are read: a task that finished in it was worked on before, and a person's own pushes keep a pull request
+ * alive after its last run. Three weeks, so that a week that just ended still fits in the 30 days a deployment keeps by itself.
+ */
+export const WEEK_REACH_BEFORE_MS = 21 * 86_400_000;
+/** The looks follow an item this long after it last moved (`WORK_LOOK_STOP_MS`, pr-look.mjs). */
+const LOOKED_FOR_MS = 7 * 86_400_000;
 
 const DAY_MS = 86_400_000;
 const DATE_RE = /^20\d{2}-\d{2}-\d{2}$/;
@@ -103,6 +107,8 @@ const merged = (facts) => facts?.pr?.state === "merged" && count(facts.pr.closed
 export function finishOf(facts, done) {
 	const newer = plain(facts) && Number.isSafeInteger(facts.v) && facts.v > WORK_RECORD_VERSION;
 	const own = plain(facts) && !newer ? facts : null;
+	// The first merge counts: a later pull request of the same task is the one its facts name since.
+	if (count(own?.firstMergedAt)) return { at: own.firstMergedAt };
 	if (merged(own)) return { at: own.pr.closedAt ?? own.closedAt };
 	// How an item closed is the forge's to say: the roadmap's read keeps it, and since issue #1572 a look does.
 	if (done !== undefined && Number.isFinite(done.closedAt)) return done.reason === "not-planned" ? null : { at: done.closedAt };
@@ -114,14 +120,17 @@ export function finishOf(facts, done) {
 /**
  * The project's tasks that finished in the week: `{ tasks: [{ ref, at, kind, automation }], unread, unlabelled }`. `runs` every kept run of
  * the project, those before the week among them; `facts`, `done` and `labels` maps by item; `kept` its own tasks in a folder that a person
- * applied, `[{ ref, at }]`; `before` the references earlier weeks counted; `rows` the automations (`automationRows`).
+ * applied, `[{ ref, at }]`; `before` the references earlier weeks counted; `rows` the automations (`automationRows`); `aliases` which issue a
+ * job's own pull request belongs to. `behind` where an item is still followed and its last look was before the week's end: what became of it
+ * in the week is not known yet.
  */
-function tasksOf({ week, runs, facts, done, labels, kept, before, rules, rows }) {
+function tasksOf({ week, runs, facts, done, labels, kept, before, rules, rows, aliases }) {
 	const index = automationIndex(rows);
 	const byItem = new Map();
 	for (const record of runs) {
-		const item = runItemOf(record);
-		if (item === null) continue;
+		const own = runItemOf(record);
+		if (own === null) continue;
+		const item = aliases.get(own) ?? own;
 		if (!byItem.has(item)) byItem.set(item, []);
 		byItem.get(item).push(record);
 	}
@@ -135,7 +144,7 @@ function tasksOf({ week, runs, facts, done, labels, kept, before, rules, rows })
 		list.push(...byItem.get(pull));
 		byItem.delete(pull);
 	}
-	const out = { tasks: [], unread: false, unlabelled: false };
+	const out = { tasks: [], unread: false, unlabelled: false, behind: false };
 	const add = (ref, at, given) => {
 		const { kind, unsure } = taskKindOf(rules, given);
 		if (unsure) out.unlabelled = true;
@@ -144,8 +153,15 @@ function tasksOf({ week, runs, facts, done, labels, kept, before, rules, rows })
 	const inWeek = (at) => at >= week.fromMs && at < week.toMs;
 	for (const [item, list] of byItem) {
 		if (before.has(item)) continue;
-		const finish = finishOf(facts.get(item), done.get(item));
+		const own = facts.get(item);
+		const finish = finishOf(own, done.get(item));
 		if (finish?.newer) out.unread = true;
+		if (finish === null && done.get(item) === undefined) {
+			// Nobody could look: no record of an item a job did work on, one past the looks' bounds, or one its forge refused.
+			if (plain(own) ? own.look === "capped" || own.unreadable === true : list.some((record) => record.budgetReserved !== false)) out.unread = true;
+			const moved = Math.max(0, ...list.map(recordInstant), ...[own?.lastRunAt, own?.pr?.movedAt, own?.since].filter(count));
+			if (plain(own) && own.itemState !== "closed" && own.look !== "capped" && moved + LOOKED_FOR_MS >= week.toMs && (own.lookedAt ?? 0) < week.toMs) out.behind = true;
+		}
 		if (finish === null || finish.newer || !inWeek(finish.at)) continue;
 		const made = [...list].sort((a, b) => recordInstant(a) - recordInstant(b)).map((record) => automationOfRun(record, index)).find((row) => row) || null;
 		add(item, finish.at, { labels: labels.get(item) ?? null, automation: made });
@@ -171,10 +187,12 @@ export function weekGoalOf(plans, week) {
  * runs were read, `unread` whether some of them could not be, `subscriptions` and `pricing` as `paidOf` takes them, `plans` the goal's
  * plans or null where they were not read, `short` the caller's own reasons, `nowMs` the end of what is counted in a week that is not over.
  */
-export function weekRecordOf({ project, week, nowMs, records, wholeFromMs = 0, unread = false, subscriptions = [], pricing, rules = [], rows = null, facts = new Map(), done = new Map(), labels = new Map(), kept = [], before = new Set(), plans = [], short = [] }) {
+export const weekRecordOf = (given) => weekCountOf(given).record;
+/** The same with `behind`: whether the looks have still to catch up with the week's end, so that a week that is over can wait for them. */
+export function weekCountOf({ project, week, nowMs, records, wholeFromMs = 0, unread = false, subscriptions = [], pricing, rules = [], rows = null, facts = new Map(), done = new Map(), labels = new Map(), kept = [], before = new Set(), aliases = new Map(), plans = [], short = [] }) {
 	const own = records.filter((r) => recordInProject(r, project));
 	const inWeek = own.filter((r) => { const at = recordInstant(r); return at >= week.fromMs && at < week.toMs; });
-	const { tasks, unread: tasksUnread, unlabelled } = tasksOf({ week, runs: own.filter((r) => recordInstant(r) < week.toMs), facts, done, labels, kept, before, rules, rows: rows ?? [] });
+	const { tasks, unread: tasksUnread, unlabelled, behind } = tasksOf({ week, runs: own.filter((r) => recordInstant(r) < week.toMs), facts, done, labels, kept, before, rules, rows: rows ?? [], aliases });
 	const paid = paidOf(inWeek, { subscriptions, pricing });
 	const why = new Set(short);
 	// The days no kept run reaches, whole or in part, up to now.
@@ -183,13 +201,13 @@ export function weekRecordOf({ project, week, nowMs, records, wholeFromMs = 0, u
 	if (wholeFromMs > week.fromMs - WEEK_REACH_BEFORE_MS) why.add("earlier-runs-gone");
 	if (unread) why.add("runs-unread");
 	if (paid.paidUnpriced > 0) why.add("costs-unknown");
-	if (tasksUnread) why.add("tasks-unread");
+	if (tasksUnread || (behind && nowMs >= week.toMs)) why.add("tasks-unread");
 	if (unlabelled) why.add("labels-unread");
 	if (rows === null && rules.some((rule) => rule.automation !== undefined)) why.add("automations-unread");
 	if (plans === null) why.add("goal-unread");
 	const from = new Map();
 	for (const t of tasks) if (t.kind === "self" && t.automation !== null) from.set(t.automation, (from.get(t.automation) ?? 0) + 1);
-	return {
+	const record = {
 		v: WEEK_RECORD_VERSION, project, week: week.week, zone: week.zone, fromMs: week.fromMs, toMs: week.toMs, closedAt: nowMs,
 		finished: Object.fromEntries(WEEK_KINDS.map((kind) => [kind, tasks.filter((t) => t.kind === kind).length])),
 		selfFrom: [...from].map(([automation, n]) => ({ automation, n })).sort((a, b) => b.n - a.n || a.automation.localeCompare(b.automation)).slice(0, WEEK_FROM_MAX),
@@ -200,6 +218,7 @@ export function weekRecordOf({ project, week, nowMs, records, wholeFromMs = 0, u
 		goal: plans === null ? null : weekGoalOf(plans, week),
 		short: WEEK_SHORT.filter((word) => why.has(word)), days,
 	};
+	return { record, behind };
 }
 
 /** A stored week, checked field by field: null for one that does not read, `{ newer: true }` for a later release's. */

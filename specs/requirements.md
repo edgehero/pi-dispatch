@@ -15302,19 +15302,21 @@ instead of drifting.
   is not sorted, and never product. Where the labels a rule asks for were not read, the task is not sorted and the week says so.
 - **A task** is an item a job of the project worked on, with its own pull request as one, or one pi-dispatch keeps itself. It finished when its pull
   request merged, when it was closed as done, or when a person applied its change; never when it was closed as not planned. It counts
-  once, in the week it first finished.
+  once, in the week it first finished: at its first merge, whatever pull request follows.
 - **A week** is Monday 00:00 to the next in the console's time zone, over a change of the clock too.
 - **Two costs, never one sum**: what was paid and what plans carried at list price, each every job of the project that ended in the week, the pipeline's
   own too, over the product tasks. A week with none says its two totals, and nothing is divided by zero.
 - **A number that may be too low says "at least"**, with why, from a closed list, and which days are missing. A week nothing is known of is said to
   be so, never drawn as one in which nothing happened.
 - **What to change** comes from two fixed rules over the counts, each with the way to act, for an operator: the automation that two or more and more than
-  half of the pipeline's own tasks came from, and the open decision that holds up the most of the goal.
-- **Closed once.** One worker closes a week for every project an hour after it ended, whichever comes first, and never writes over one. A project
+  half of the pipeline's own tasks came from, and the open decision that holds up the most tasks of the roadmap.
+- **Closed once.** One worker closes a week for every project an hour after it ended, whichever comes first, and never writes over one. While a task
+  that is still followed was not looked at since the week ended, it waits up to a day; closed all the same, the week says "at least". A project
   without weeks gets its last four, as partial as the kept runs make them.
 - **Who reads what**: the counts and the two costs are every role's. A goal's name, an automation's name and what to change are an operator's;
   the agent's copy has none of them.
-- **Not here**: labels on GitLab and Azure DevOps, which a look does not read; a week of a task that finished more than a week after it last moved.
+- **Not here**: labels on GitLab and Azure DevOps, which a look does not read; an issue closed there without a merge request; a task whose last run was
+  more than three weeks before the week (`WEEK_REACH_BEFORE_MS`); a task that finished more than a week after it last moved.
 - **Acceptance**: three weeks against a count by hand, one without a product task, one with runs gone, both changes of the clock, and two workers at once
   (`worker/test/week-record.test.mjs`, `worker/test/week-store.integration.test.mjs`, `admin/test/console-week.test.mjs`, `admin/test/week-view.valkey.test.mjs`).
 

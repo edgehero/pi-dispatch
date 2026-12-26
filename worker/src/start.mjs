@@ -4330,7 +4330,7 @@ export async function startWorker(
 		reader: makeWeekReader({
 			redis, logsDir: config.logsDir, retentionDays: config.logRetentionDays, localHost: config.workerNameDeclared ? config.workerName : null, indexMax: config.runMirrorMaxRuns, now,
 			automations: () => { try { return automationRows(parseTriggers(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile)); } catch { return null; } },
-			plansFile: () => declaredPlans(resolvePath(env.PI_SUBSCRIPTIONS_FILE || "subscriptions.json")),
+			plansFile: () => declaredPlans(resolvePath(env.PI_SUBSCRIPTIONS_FILE || "subscriptions.json"), { loadPricing: () => import("./pricing.mjs") }),
 		}),
 		projects: () => projects.current ?? [], zone: Intl.DateTimeFormat().resolvedOptions().timeZone, now, log,
 	}).start());
