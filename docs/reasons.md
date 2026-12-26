@@ -2514,6 +2514,12 @@ A run the roadmap's drive queued was not started: by the time it was picked up, 
 
 What to do: Switch real starts on again on the project's Roadmap tab, or resume drive, if the run is still wanted; drive starts the item again at its next update.
 
+### dispatcher-start-off
+
+A run a learning automation asked for was not started: by the time it was picked up, a person had put that automation back in shadow or taken it off the list, every start was stopped, or what a person had let it start had changed. Nothing was spent.
+
+What to do: Open the learning automation: What it may start says where each one stands. It starts again once a person lets it, at the next event it follows.
+
 ### watch-config-invalid
 
 The job image refused its watch isolation marker or incompatible integrations.

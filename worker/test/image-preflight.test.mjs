@@ -693,6 +693,12 @@ test("issue #789 (#1226's read): a workflow step needs dispatcherWorkflow with w
 	}
 	const whole = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label("dispatcherWorkflow,watch,exitAuth")) });
 	assert.equal((await whole(step)).ok, true);
+	// Issue #1268: a workflow that may start or propose something needs a runner that reads the file which says so.
+	const more = { ...step, workflowStep: { ...step.workflowStep, workflowFile: { version: 2 } } };
+	assert.deepEqual(await whole(more), { dispatcherWorkflowUnsupported: "i", declared: ["dispatcherWorkflow", "watch", "exitAuth"] }, "an older image, refused before spend");
+	assert.equal((await whole({ ...step, workflowStep: { ...step.workflowStep, workflowFile: { version: 1 } } })).ok, true);
+	const newer = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label("dispatcherWorkflow,watch,exitAuth,dispatcherStarts")) });
+	assert.equal((await newer(more)).ok, true);
 });
 
 test("googleAiUltraAuth (#1397): a job or a resident on a bound Google AI Ultra plan needs it with subscriptionLease and credentialRefresh; a ChatGPT or Claude one asks what it asked before", async () => {

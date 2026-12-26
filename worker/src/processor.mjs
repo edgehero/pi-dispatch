@@ -59,7 +59,7 @@ import { readMainVerdict, tokenAskOf } from "./main-check.mjs";
 import { FOLLOW_UP_STALE_REASON } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { NEW_TASK_STARTED_BY, OWN_LABEL_REASON, TASK_NOT_STARTED_REASON } from "./new-task-job.mjs";
-import { isFollowUpByCouncil, isFollowUpStart, workItemOf } from "./work-record.mjs";
+import { isFollowUpByCouncil, isFollowUpStart, workItemOf, causeOf } from "./work-record.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { githubFailureFields } from "./octokit-log.mjs";
@@ -1185,6 +1185,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Issue #1254, drive's real starts: whether a job drive queued may still start, read fresh at pickup (its project's
 		// switch on, nothing stopped, the roadmap in drive mode), as `(job) => boolean`. Unwired, no drive job starts.
 		checkDriveStart = async () => false,
+		checkDispatcherStart = async () => false,
 		// Issue #1309 part 4: whether the job's issue or pull request closed after the job was asked for, as `(job, { answers }) =>
 		// { ok: true } | { closed }` (item-closed.mjs `makeItemClosedCheck`, the queue's own facts bound by index.mjs).
 		// Unwired, every job starts, as before it existed: this check only ever saves a run.
@@ -1888,6 +1889,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (job.startedBy === "roadmap-drive" && (await Promise.resolve(checkDriveStart(job)).catch(() => false)) !== true) {
 			log("refused_roadmap_drive_off", { project: job.roadmapDrive?.project ?? null });
 			return { outcome: "policy", reason: "roadmap-drive-off", budgetReserved: false };
+		}
+		// Issue #1268: a run a learning automation started, only while a person's switch for it stands and nothing stopped every start.
+		// Its start alone: one that goes on, by an answer or from its checkpoint, was started already, and stopping starts ends no run.
+		if (causeOf(job) === "dispatcher" && job.recoveryOf === undefined && (await Promise.resolve(checkDispatcherStart(job)).catch(() => false)) !== true) {
+			log("refused_dispatcher_start_off", { dispatcher: job.dispatcherStart?.dispatcher ?? null });
+			return { outcome: "policy", reason: "dispatcher-start-off", budgetReserved: false };
 		}
 		// Issue #1358 (`CONST-TRIGGER-AUTHOR-GATE` "AN OPERATOR START"): one press starts one run. The label New task puts on an
 		// issue is pi-dispatch's own event, which the receiver drops; where it signs in as another account it queues a job, and

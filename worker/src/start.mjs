@@ -256,11 +256,14 @@ import { askedEventOf, openedNeedOf } from "./needs-person-events.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeEveryJobQueue, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueMainCheckJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeEveryJobQueue, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueMainCheckJob, enqueueWatchJob, enqueueStartedInvestigation, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
 import { makeWorkflowRuntime } from "./dispatcher-workflow-runtime.mjs";
+import { START_SWEEP_AFTER_MS, makeDispatcherStarter, makeProposer, makeStartAudit } from "./dispatcher-start.mjs";
+import { startEndOf, startOfRun } from "./dispatcher-start-job.mjs";
+import { makeStartStore } from "./dispatcher-start-store.mjs";
 import { Octokit } from "@octokit/rest";
 import { octokitLogOptions } from "./octokit-log.mjs";
 import { heldAfter } from "./merge-bar.mjs";
@@ -2600,6 +2603,8 @@ export async function startWorker(
 	let mergeReview = null;
 	// Issue #1308: what became of a forge run's work, made with the forges' reads below.
 	let outcomes = null;
+	// Issue #1268: what learning automations started, built with the workflows below; a run's end is told to it.
+	let dispatcherStarts = null;
 	let taskDrafts = null;
 	let folderTasks = null;
 	// What holds a folder while a job or an Apply writes in it, over this host's workers (issue #1358).
@@ -2701,6 +2706,9 @@ export async function startWorker(
 		// Issue #1308: every run whose outcome is final, however it ended, has its work followed. After the record, which stays
 		// as it was written, and beside the gate, whose pinned tip it copies. Not awaited; `afterRun` never rejects.
 		if (isFinalOutcome({ job, result, error })) void outcomes?.afterRun({ job, record, gate });
+		// Issue #1268: a run a learning automation started, whose workflow holds an investigation's cap until it ends.
+		const learned = startOfRun(job.data);
+		if (learned !== null && isFinalOutcome({ job, result, error })) void dispatcherStarts?.ended(learned, startEndOf(record)).catch(() => log("dispatcher_start_unsettled", {}));
 		// Strictly AFTER the durable record: "fired" means "produced a run record", and the crash
 		// direction this ordering buys is the chosen one -- an armed one-shot with a record, never a
 		// disarm before writeRecord RETURNED. Returned, not succeeded: the record writer swallows fs
@@ -3142,7 +3150,24 @@ export async function startWorker(
 	// Issue #789: the workflow dispatchers. Their steps go on the shared queue as the decisions do; a minute's tick wakes
 	// the waiting workflows whose time came (no model), and the boot settles a running step with no job left for review.
 	const workflowStore = makeWorkflowStore({ redis, now });
-	const workflowRuntime = makeWorkflowRuntime({ store: workflowStore, triggersPath: onceTriggersFile, now, log, pauseHold: (at) => pauseHoldOfEverything(pauseWindows.current, at), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)), enqueue: (ref) => enqueueWorkflowStepJob(runtimeQueue, ref) });
+	// Issue #1268: what a workflow's step may start, and what it may propose (dispatcher-start.mjs). It is handed the reads a start is
+	// checked by and the queue, and nothing that merges.
+	const startStore = makeStartStore({ redis, now });
+	dispatcherStarts = makeDispatcherStarter({
+		store: startStore, workflows: workflowStore, triggersPath: onceTriggersFile,
+		readWatchIssue: (args) => watchStore.readIssue(args), readFinding: (id) => watchStore.readFinding(id),
+		readItem: (scope, number) => readItemNow({ ...scope, target: { type: "issue", number } }), projectIdOf: (path) => gitlabProjectIdOf(path),
+		closedBy: (member) => readOpenItemsNow([member]), busyRefs: () => busyRefs(),
+		queuePaused: () => ownQueuePaused(), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)),
+		pauseHold: (target) => (pauseUntilMs(pauseWindows.current, target, now()) ?? 0) > now(),
+		enqueueForge: (kind, fields, queue) => enqueueLateForgeJob(queueNamed(queue), kind, fields),
+		enqueueInvestigation: (fields) => enqueueStartedInvestigation(runtimeQueue, fields),
+		jobState: async (id, queue) => { const job = typeof id === "string" ? await queueNamed(queue).getJob(id) : null; return job ? job.getState() : "missing"; },
+		placement: ownPlacement, audit: makeStartAudit({ logsDir: config.logsDir }), note: (scope, number, text) => comment({ ...scope, target: { type: "issue", number } }, text), now, log,
+	});
+	const startSweeper = setInterval(() => void dispatcherStarts.sweep(), START_SWEEP_AFTER_MS);
+	startSweeper.unref?.();
+	const workflowRuntime = makeWorkflowRuntime({ starts: dispatcherStarts, propose: makeProposer({ store: startStore, log }), store: workflowStore, triggersPath: onceTriggersFile, now, log, pauseHold: (at) => pauseHoldOfEverything(pauseWindows.current, at), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)), enqueue: (ref) => enqueueWorkflowStepJob(runtimeQueue, ref) });
 	void workflowRuntime.reconcile({ jobState: async (wfId, step, attempt) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step, attempt)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_workflow_reconcile_unavailable", {}));
 	const workflowJobState = async (wfId, step, attempt) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step, attempt)); return job ? job.getState() : "missing"; };
 	let workflowTicks = 0;
@@ -3153,7 +3178,7 @@ export async function startWorker(
 		if (workflowTicks % 5 === 0) void workflowRuntime.reconcile({ jobState: workflowJobState, graceMs: 120_000 }).catch(() => {});
 	}, 60_000);
 	workflowTicker.unref?.();
-	const watchRuntime = makeWatchRuntime({ store: watchStore, triggersPath: onceTriggersFile, switchedOff, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher, dispatchers: { admitEvents: async (args) => { await dispatcherRuntime.admitEvents(args); await workflowRuntime.admitEvents(args); } } });
+	const watchRuntime = makeWatchRuntime({ checkStart: (job) => dispatcherStarts.checkStart(job), store: watchStore, triggersPath: onceTriggersFile, switchedOff, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher, dispatchers: { admitEvents: async (args) => { await dispatcherRuntime.admitEvents(args); await workflowRuntime.admitEvents(args); } } });
 	// Issue #1013: `providerKeyNames` is pi's variable list for a provider, the one the credential gate reads, so each builder
 	// hands a job the declared keys of its own providers and no other.
 	// Issue #1108: a paid model pool check, resolved at pickup against the triggers file (model-pool-check-runtime.mjs).
@@ -5539,6 +5564,7 @@ export async function startWorker(
 			roadmapEditOf,
 			applyRoadmapEdit,
 			checkDriveStart,
+			checkDispatcherStart: (job) => dispatcherStarts.checkStart(job),
 			// Issue #1309 part 3: a follow-up's own checks, all read again at pickup, before any spend (follow-up-start.mjs).
 			checkFollowUp: (job, facts) => followUps.checkPickup(job, facts),
 			noteFollowUpStart: (job, facts) => followUps.noteStarted(job, facts),

@@ -34,7 +34,7 @@ const foundAt = (record, reviews, head) => {
 };
 
 /** The runs that someone asked for anew: what they left is not the last round's. */
-const ASKED_ANEW = new Set(["start", "comment", "drive"]);
+const ASKED_ANEW = new Set(["start", "comment", "drive", "dispatcher"]);
 /**
  * What the review of a last round judges by, or null for any other review: a line for each finding that round was sent for. Only where
  * the head is what that round left, an answer to its own question among it, so a change someone asked for after it is reviewed as

@@ -44,6 +44,7 @@ test("issue #1309: a run's cause comes from the job's closed fields, an answer's
 		// A merge review refused before it resolves is recorded from its raw reference, with no purpose.
 		[{ kind: "merge-review", mergeReview: { pullRequest: 40 } }, "review"],
 		[{ startedBy: "roadmap-drive", trigger: { matched: { type: "label" } } }, "drive"],
+		[{ startedBy: "dispatcher", trigger: { matched: { type: "label" } } }, "dispatcher"],
 		[{}, "start"],
 		[null, "start"],
 	];

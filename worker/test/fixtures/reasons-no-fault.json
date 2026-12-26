@@ -89,6 +89,7 @@
 	"dispatcher-paused",
 	"dispatcher-reference-invalid",
 	"dispatcher-replay",
+	"dispatcher-start-off",
 	"dispatcher-unavailable",
 	"dollar-cap",
 	"duplicate-request",

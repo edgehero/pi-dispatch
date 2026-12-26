@@ -43,6 +43,7 @@ import { TASK_DRAFT_KIND, isTaskDraft } from "./task-draft-ref.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 import { recordedSkillSteps } from "./skill-steps.mjs";
 import { NEW_TASK_STARTED_BY, newTaskOfJob } from "./new-task-job.mjs";
+import { DISPATCHER_STARTED_BY, startOfRun } from "./dispatcher-start-job.mjs";
 
 export { EARLIER_MAX, recordedEarlier };
 
@@ -1621,6 +1622,9 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// it, and which of the run's options they chose for it alone. The operator's own names; none of the task's words. Absent
 		// on every other run.
 		...(data.startedBy === NEW_TASK_STARTED_BY && newTaskOfJob(data.newTask) !== null && { startedBy: NEW_TASK_STARTED_BY, newTask: newTaskOfJob(data.newTask) }),
+		// Issue #1268: a run a learning automation started: which one, its workflow, the step that asked and the start's own record. An
+		// investigation says the same from the reference its watch job carries. Absent on every other run.
+		...(startOfRun(data) !== null && { startedBy: DISPATCHER_STARTED_BY, dispatcherStart: startOfRun(data) }),
 		// Issue #1241: a run that goes on by what its project's council settled, and no person: off the decision in the request's own store,
 		// which the processor read at the pickup. It may have been drive's run first, which its `roadmapDrive` then still says.
 		...(source.approval?.actorKind === "council" || source.question?.by === "council" ? { startedBy: "council" } : {}),

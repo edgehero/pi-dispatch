@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { readWorkflowFile, waitRefusal } from "../src/dispatcher-wait.mjs";
+import { PROPOSAL_LIMITS, STARTS_MAX, proposalProblem, readWorkflowFile, waitRefusal } from "../src/dispatcher-wait.mjs";
 import { dispatcherWaitProof } from "./fixtures/dispatcher-wait-smoke.mjs";
 
 const WORKFLOW = { minutes: [5, 60], events: ["checkout-errors", "deploys"], checkpointMaxBytes: 512 };
@@ -47,9 +47,44 @@ test("issue #789: the workflow file is exactly the host's shape or the run refus
 		put(bad);
 		assert.throws(() => readWorkflowFile(job), /malformed/, JSON.stringify(bad));
 	}
-	put("x".repeat(5000));
+	put("x".repeat(9000));
 	assert.throws(() => readWorkflowFile(job), /small regular file/);
 	mkdirSync(join(dir, "dir-job"));
 	mkdirSync(join(dir, "dir-job", "workflow.json"));
 	assert.throws(() => readWorkflowFile(join(dir, "dir-job")), /small regular file/);
+});
+
+test("issue #1268: a step names starts of its list and one bounded proposal, by the host's own rules, and an older file offers neither", async () => {
+	const more = { ...WORKFLOW, starts: [{ name: "fix-it", kind: "automation" }, { name: "deep-look", kind: "investigation" }], propose: true };
+	const propose = { title: "Weekly check", why: "Three failures.", schedule: "0 6 * * 1", task: "List what is behind.\nOne line each.", maxTurns: 20 };
+	for (const good of [{ next: "wait", start: ["fix-it"] }, { next: "finish", start: ["deep-look", "fix-it"], propose }, { next: "review", propose }]) assert.equal(waitRefusal(good, more), null, JSON.stringify(good));
+	const cases = [
+		[{ next: "wait", start: ["other"] }, /start names some of fix-it, deep-look/],
+		[{ next: "wait", start: ["fix-it", "fix-it"] }, /each once/],
+		[{ next: "wait", start: "fix-it" }, /each once/],
+		[{ next: "wait", start: [{ name: "fix-it", issue: 8 }] }, /each once/],
+		[{ next: "wait", issue: 8 }, /only next, minutes, events, checkpoint, start and propose/],
+		[{ next: "wait", propose: { ...propose, folder: "/etc" } }, /propose is/],
+		[{ next: "wait", propose: { ...propose, schedule: "daily" } }, /five fields/],
+		[{ next: "wait", propose: { ...propose, task: "x".repeat(2001) } }, /1 to 2000/],
+	];
+	for (const [args, why] of cases) assert.match(waitRefusal(args, more), why, JSON.stringify(args));
+	assert.match(waitRefusal({ next: "wait", start: ["fix-it"] }, WORKFLOW), /only next, minutes, events and checkpoint/);
+
+	// The two copies of the rule, the runner's and the host's, judge the same proposals.
+	const host = await import("../../../worker/src/dispatcher-workflow-runtime.mjs");
+	const { START_LIMITS } = await import("../../../worker/src/dispatcher-contract.mjs");
+	assert.deepEqual([PROPOSAL_LIMITS, STARTS_MAX], [host.PROPOSAL_LIMITS, START_LIMITS.starts]);
+	for (const p of [propose, null, [], { ...propose, why: "a\nb" }, { ...propose, task: "a\u0007b" }, { ...propose, title: " " }, { ...propose, maxTurns: 0 }, { ...propose, maxTurns: 101 }, { title: "x" }]) assert.equal(proposalProblem(p), host.proposalProblem(p), JSON.stringify(p));
+
+	const job = join(tempDir("pi-dispatcher-starts-"), "job");
+	mkdirSync(job);
+	const good = { version: 2, minutes: [5, 60], events: [], checkpointMaxBytes: 512, starts: more.starts, propose: false };
+	const put = (doc) => writeFileSync(join(job, "workflow.json"), JSON.stringify(doc));
+	put(good);
+	assert.deepEqual(readWorkflowFile(job), { minutes: [5, 60], events: [], checkpointMaxBytes: 512, starts: more.starts, propose: false });
+	for (const bad of [{ ...good, version: 1 }, { ...good, starts: [] }, { ...good, starts: [{ name: "a" }] }, { ...good, starts: [{ name: "a", kind: "other" }] }, { ...good, starts: [more.starts[0], more.starts[0]] }, { ...good, propose: "yes" }]) {
+		put(bad);
+		assert.throws(() => readWorkflowFile(job), /malformed/, JSON.stringify(bad));
+	}
 });

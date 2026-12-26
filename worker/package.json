@@ -144,6 +144,8 @@
     "./follow-up-asks": "./src/follow-up-asks.mjs",
     "./merge-grant": "./src/merge-grant.mjs",
     "./merge-gate": "./src/merge-gate.mjs",
+    "./dispatcher-start": "./src/dispatcher-start.mjs",
+    "./dispatcher-start-store": "./src/dispatcher-start-store.mjs",
     "./dispatcher-workflow-store": "./src/dispatcher-workflow-store.mjs",
     "./dispatcher-workflow-runtime": "./src/dispatcher-workflow-runtime.mjs",
     "./model-ref": "./src/model-ref.mjs",

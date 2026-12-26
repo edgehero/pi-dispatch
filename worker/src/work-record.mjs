@@ -55,7 +55,7 @@ export const WORK_RUNS_KEPT = 50;
 export const WORK_ATTEMPTS_KEPT = 20;
 export const WORK_RECORD_MAX_BYTES = 32 * 1024;
 /** Why a run on the item started. `follow-up` is a job the worker sent back to its own red pull request (follow-up-start.mjs). */
-export const WORK_CAUSES = Object.freeze(["start", "answer", "expiry", "comment", "follow-up", "review", "drive", "council", "sent-back"]);
+export const WORK_CAUSES = Object.freeze(["start", "answer", "expiry", "comment", "follow-up", "review", "drive", "council", "sent-back", "dispatcher"]);
 /**
  * The internal purposes that run on no one's work: a run of one is never listed on an item. A council (issue #1240) among
  * them: it votes on a request of the item's and changes nothing there, and as the item's newest run it would read as the one
@@ -233,6 +233,7 @@ export function causeOf(data) {
 	// A merge review refused before it resolves is recorded from its raw reference, `kind: "merge-review"`, with no purpose.
 	if (data.purpose === "merge-review" || data.kind === "merge-review") return "review";
 	if (data.startedBy === "roadmap-drive") return "drive";
+	if (data.startedBy === "dispatcher") return "dispatcher";
 	if (data.followUp !== undefined) return "follow-up";
 	if (data.trigger?.matched?.type === "comment") return "comment";
 	return "start";

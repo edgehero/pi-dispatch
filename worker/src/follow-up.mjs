@@ -232,7 +232,7 @@ export function followUpsOf(record) {
  * One that a limit or a gate refused did no work, so it hands nothing back, and neither does an approval's deadline (`expiry`), which
  * is nobody's word.
  */
-const ASKED = new Set(["start", "answer", "comment", "drive"]);
+const ASKED = new Set(["start", "answer", "comment", "drive", "dispatcher"]);
 function lastAskedAt(record, { reviews }) {
 	return Math.max(0, ...(record.runs ?? []).filter((r) => ASKED.has(r.cause) && r.outcome !== "policy" && (reviews || !Number.isSafeInteger(r.reviewOf))).map((r) => r.endedAt ?? 0));
 }
@@ -241,7 +241,7 @@ function lastAskedAt(record, { reviews }) {
  * When someone last started the task anew and that run ended: its label put on, or the roadmap's start. Not an answer, a comment or a
  * review: those go on with the work there is, so they give it no new rounds (issue #1568).
  */
-const STARTED = new Set(["start", "drive"]);
+const STARTED = new Set(["start", "drive", "dispatcher"]);
 const lastStartedAt = (record) => Math.max(0, ...(record.runs ?? []).filter((r) => STARTED.has(r.cause) && r.outcome !== "policy").map((r) => r.endedAt ?? 0));
 
 /**

@@ -193,6 +193,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		"watch-unavailable": "a watch source's finding",
 		"watch-project-mismatch": "a watch source's finding",
 		"roadmap-drive-off": "a start by a roadmap's drive",
+		"dispatcher-start-off": "a start by a learning automation",
 		"local-event-unavailable": "a command a forge event starts",
 		"local-event-wrong-worker": "a command a forge event starts",
 		...Object.fromEntries(["council", "dispatcher-workflow", "model-pool-check", "package-canary", "question-grouping", "task-draft", "watch", "merge-review"].map((what) => [`job-image-${what}-unsupported`, "the deployment's own jobs, on an image from before them"])),
