@@ -1,4 +1,4 @@
-<!-- @dsCard group="System" height=2330 width=1440 subtitle="Zero touch: how often an attempt needed a person, and the fix" -->
+<!-- @dsCard group="System" height=2550 width=1440 subtitle="Zero touch: how often an attempt needed a person, and the fix" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -267,6 +267,11 @@ npm test skips them: they need the EXPORT_DB fixture.</code></pre>
   <article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>Partly covered</b><p>Counted from 18 Nov, when tracking started. Older runs are not counted as untouched.</p></div></article>
   <article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>2 actions wait to be settled</b><p>They ran and their touches were not recorded, so no rate shows until then.</p><div class="tk__acts"><a class="btn btn--sm" href="#">Preview settling</a></div></div></article>
   <article class="stt"><span class="mk" aria-hidden="true"></span><div><b>Tracking has not started</b><p>A worker turns it on when it starts. No rate, count or streak shows before that.</p></div></article>
+  <article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>A fix that made it worse</b><p>Asked in 6 of 12 runs in the 6 days after it, against 3 of 12 in the 6 days before. Undo removes the sentence.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Undo this fix</a></div></div></article>
+  <article class="stt"><span class="mk" aria-hidden="true"></span><div><b>A fix not known yet</b><p>A part of the days before or after it is not covered, so its counts are not compared.</p></div></article>
+  <article class="stt"><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span><div><b>Before pi drafts</b><p>One paid run on your cheap model, at most $0.20. It reads up to 8 of the group&#39;s questions and the automation&#39;s instructions, and writes one sentence. It changes nothing.</p><div class="tk__acts"><a class="btn btn--sm btn--primary" href="#">Confirm: draft a fix</a></div></div></article>
+  <article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>A draft that is not usable</b><p>The automation changed after pi drafted it, or its instructions have no room any more. It cost $0.04. Nothing asks again by itself.</p><div class="tk__acts"><a class="btn btn--sm" href="#">Draft again</a></div></div></article>
+  <article class="stt"><span class="mk" aria-hidden="true"></span><div><b>Questions and drafts</b><p>A form: keep the questions or not, the model that groups them, its cap, how sure it must be and its own keys; whether pi may draft, with which model and at most how much.</p></div></article>
 </div>
 </section>
 </main>

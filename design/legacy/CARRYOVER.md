@@ -324,9 +324,9 @@ No report found a gap on WorkNewTask.
 
 ### #1314: zero touch fixes
 
-- [ ] **Worse and unknown verdicts.** WorkZeroTouch: verdicts stop at no change. Draw worse and unknown, with Undo on worse showing both rates and spans. Source: #1314.
-- [ ] **Draft preview and unusable drafts.** WorkZeroTouch, WorkRuns: the paid draft preview (model, cap, inputs) before it runs, and the states where a draft is not usable. Source: #1314.
-- [ ] **Question capture settings.** WorkZeroTouch: a form for the zeroTouch section: capture on or off, the classifier model, its cap, its confidence and its own keys. Source: docs/zero-touch.md, docs/triggers.md.
+- [x] **Worse and unknown verdicts.** WorkZeroTouch: verdicts stop at no change. Draw worse and unknown, with Undo on worse showing both rates and spans. Source: #1314. Built: each with the runs before and after, and Undo on worse (#1314, `panels/zero-touch-observing.operator`).
+- [x] **Draft preview and unusable drafts.** WorkZeroTouch, WorkRuns: the paid draft preview (model, cap, inputs) before it runs, and the states where a draft is not usable. Source: #1314. Built: the preview names the model, the cap and what the draft reads; a draft that is waiting, running, stopped or not usable says so (#1314, `panels/zero-touch-drafts.operator`).
+- [x] **Question capture settings.** WorkZeroTouch: a form for the zeroTouch section: capture on or off, the classifier model, its cap, its confidence and its own keys. Source: docs/zero-touch.md, docs/triggers.md. Built: Questions and drafts, a form over the whole section (#1314, `panels/zero-touch-capture-off.operator`).
 
 ### #1315: merge grants
 

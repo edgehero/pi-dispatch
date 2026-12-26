@@ -1,7 +1,7 @@
 {
   "card": "WorkZeroTouch",
   "pr": 1360,
-  "words": "4826c5ab4b255b01ddb0552795b338852b3fa151ed94213a1b353ca76311156d",
+  "words": "7ba97c37d5d4a74004b68cb596970b11fab668cf94faa4022171159504af73de",
   "elements": [
     {"el":"p-wzt-numbers","kind":"panel","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchNumbers","golden":["zero-touch.operator","zero-touch.viewer","panels/zero-touch-populated.operator","panels/zero-touch-populated.viewer"]},
     {"el":"p-wzt-asks","kind":"panel","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchAsks","golden":["panels/zero-touch-populated.operator","panels/zero-touch-populated.viewer"],"shows":"A question runs keep asking"},

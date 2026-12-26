@@ -561,6 +561,11 @@ def zerotouch_page():
   {f'<article class="stt">{mark("fix")}<div><b>Partly covered</b><p>Counted from 18 Nov, when tracking started. Older runs are not counted as untouched.</p></div></article>'}
   {f'<article class="stt">{mark("fix")}<div><b>2 actions wait to be settled</b><p>They ran and their touches were not recorded, so no rate shows until then.</p><div class="tk__acts">{btn("Preview settling", "")}</div></div></article>'}
   {f'<article class="stt">{mark(None)}<div><b>Tracking has not started</b><p>A worker turns it on when it starts. No rate, count or streak shows before that.</p></div></article>'}
+  {f'<article class="stt">{mark("fix")}<div><b>A fix that made it worse</b><p>Asked in 6 of 12 runs in the 6 days after it, against 3 of 12 in the 6 days before. Undo removes the sentence.</p><div class="tk__acts">{btn("Undo this fix", "", "rerun")}</div></div></article>'}
+  {f'<article class="stt">{mark(None)}<div><b>A fix not known yet</b><p>A part of the days before or after it is not covered, so its counts are not compared.</p></div></article>'}
+  {f'<article class="stt">{mark("ask")}<div><b>Before pi drafts</b><p>One paid run on your cheap model, at most $0.20. It reads up to 8 of the group&#39;s questions and the automation&#39;s instructions, and writes one sentence. It changes nothing.</p><div class="tk__acts">{btn("Confirm: draft a fix", "primary")}</div></div></article>'}
+  {f'<article class="stt">{mark("fix")}<div><b>A draft that is not usable</b><p>The automation changed after pi drafted it, or its instructions have no room any more. It cost $0.04. Nothing asks again by itself.</p><div class="tk__acts">{btn("Draft again", "")}</div></div></article>'}
+  {f'<article class="stt">{mark(None)}<div><b>Questions and drafts</b><p>A form: keep the questions or not, the model that groups them, its cap, how sure it must be and its own keys; whether pi may draft, with which model and at most how much.</p></div></article>'}
 </div>""")
     inner = (head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Zero touch", "Runs views") + nums +
              f'<div class="wf-cols"><div class="wf-stack">{asks}{zt_projects()}</div><div class="wf-stack">{fixed}{rules}</div></div>' + states)
