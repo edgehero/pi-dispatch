@@ -523,6 +523,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "artifact-pin": "artifact-pin", "artifact-unpin": "artifact-unpin",
     "model-pool-check": "model-pool-check",
     "dispatcher-pause": "dispatcher-pause", "dispatcher-resume": "dispatcher-resume",
+    // Issue #1268: what a learning automation starts and proposes.
+    "dispatcher-start-mark": "dispatcher-start-mark", "dispatcher-start-on": "dispatcher-start-on", "dispatcher-start-off": "dispatcher-start-off", "dispatcher-starts-stop": "dispatcher-starts-stop", "dispatcher-starts-resume": "dispatcher-starts-resume", "dispatcher-proposal-dismiss": "dispatcher-proposal-dismiss",
     "workflow-pause": "workflow-pause", "workflow-resume": "workflow-resume", "workflow-cancel": "workflow-cancel",
     "resident-resume": "resident-resume",
     "resident-restart": "resident-restart",
@@ -559,7 +561,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "dispatcher-start-on", "dispatcher-starts-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "fleet-upgrade-rerun", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -608,6 +610,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
     "model-pool-check": ["index", "capUsd"],
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
+    "dispatcher-start-mark": ["id", "start", "word"], "dispatcher-start-on": ["id", "name"], "dispatcher-start-off": ["id", "name"], "dispatcher-starts-stop": [], "dispatcher-starts-resume": [], "dispatcher-proposal-dismiss": ["id", "proposal"],
     "merge-grant-on": ["index", "pageDigest", "class"], "merge-grant-shadow": ["index", "pageDigest", "grantDigest", "class"],
     "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "together", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
@@ -665,7 +668,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1580: one fault tried now, and its jobs let go on.
   // Issue #1329: whether a project shows custom views.
   // Issue #1572: what a label means for a project's tasks. Epic #1327: a folder more for a person, and Not now.
-  assert.equal(ACTIONS.length, 268 + SETUP_ACTION_NAMES.length);
+  // Issue #1268: a word on a start in shadow, its switch on and off, every start stopped and let go, and Not now.
+  assert.equal(ACTIONS.length, 274 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -1102,6 +1106,12 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["resident-resume", { payload: { name: "triage", expect: "{}" } }, twice("Pause triage again"), { action: "resident-pause", body: { name: "triage" } }, "Resume triage", "Resumed resident triage"],
     ["dispatcher-pause", { payload: { id: "infra-dispatch" } }, twice("Resume infra-dispatch, with Confirm"), { action: "dispatcher-resume", body: { id: "infra-dispatch" } }, "Pause infra-dispatch", "Paused dispatcher infra-dispatch"],
     ["dispatcher-resume", { payload: { id: "infra-dispatch", expect: "{}" } }, twice("Pause infra-dispatch again"), { action: "dispatcher-pause", body: { id: "infra-dispatch" } }, "Resume infra-dispatch", "Resumed dispatcher infra-dispatch"],
+    ["dispatcher-start-mark", { payload: { id: "release-watch", start: "b".repeat(32), word: "right", name: "upgrade", was: "wrong" } }, twice("Mark it wrong again"), { action: "dispatcher-start-mark", body: { id: "release-watch", start: "b".repeat(32), word: "wrong" } }, "Mark it right", "Marked a start of upgrade right"],
+    ["dispatcher-start-on", { payload: { id: "release-watch", name: "upgrade" } }, twice("Put upgrade back in shadow; a run it started keeps running"), { action: "dispatcher-start-off", body: { id: "release-watch", name: "upgrade" } }, "Let it start upgrade", "release-watch may start upgrade"],
+    ["dispatcher-start-off", { payload: { id: "release-watch", name: "upgrade" } }, twice("Let it start upgrade again, once its record in shadow meets its bar"), null, "Put upgrade back in shadow", "upgrade is in shadow for release-watch"],
+    ["dispatcher-starts-stop", { payload: {} }, twice("Let them start again, with Confirm"), { action: "dispatcher-starts-resume", body: {} }, "Stop every start", "Stopped every start of every learning automation"],
+    ["dispatcher-starts-resume", { payload: {} }, twice("Stop every start again"), { action: "dispatcher-starts-stop", body: {} }, "Let them start again", "Learning automations may start again"],
+    ["dispatcher-proposal-dismiss", { payload: { id: "release-watch", proposal: "c".repeat(32) } }, twice("it is not brought back; New automation makes one like it"), null, "Not now", "Put aside what release-watch proposed"],
     ["workflow-pause", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("Resume workflow wf-aaaaaa, with Confirm"), { action: "workflow-resume", body: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, "Pause workflow wf-aaaaaa", "Paused workflow wf-aaaaaa of release-watch"],
     ["workflow-resume", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("Pause it again, until its step starts"), { action: "workflow-pause", body: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, "Resume workflow wf-aaaaaa", "Resumed workflow wf-aaaaaa of release-watch"],
     ["workflow-cancel", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("a cancelled workflow cannot be brought back: its checkpoint is gone. The next event its watch rules admit starts a new workflow."), null, "Cancel workflow wf-aaaaaa", "Cancelled workflow wf-aaaaaa of release-watch"],
@@ -15856,6 +15866,37 @@ test("every paid preview that holds dollars asked what the limits have left for 
   }, "whose limits each action asked for");
   assert.deepEqual([...seen.leftOf].filter((n) => !NO_JOB_OF_ITS_OWN.includes(n) && !seen.leftWhole.has(n)), []);
   assert.ok(["rerun", "run-fork", "parked-answer", "question-answer", "retry-failed", "trigger-fire", "task-create"].every((n) => seen.leftOf.has(n)), [...seen.leftOf].join(", "));
+});
+
+test("what a learning automation starts, over its routes: a person's word, the switch, one stop and Not now; an agent is refused each (#1268)", async () => {
+  const { paths } = deployment();
+  const [start1, proposal, digest] = ["a".repeat(32), "b".repeat(32), "c".repeat(64)];
+  const did = [];
+  let stop = null;
+  const entry = { id: "release-watch", mode: "workflow", inputs: [{ watchRule: "deploys" }], workflow: {} };
+  const row = { name: "upgrade", kind: "automation", state: "shadow", capUsd: "2.00", maxPerDay: 4, issues: ["deploys"], bar: { compared: 10, same: 9, met: true } };
+  const dispatchers = {
+    block: () => ({ entries: { "release-watch": entry } }),
+    startsRead: async () => ({ list: [row], recent: [{ id: start1, name: "upgrade", phase: "would", ref: "github:acme/web#7" }], stopped: stop, digestOf: () => digest }),
+    markStart: async (...args) => { did.push(["mark", ...args.slice(0, 3)]); return { ok: true }; },
+    switchStart: async (id, name, { on }) => { did.push([on ? "on" : "off", id, name]); row.state = on ? "on" : "shadow"; return { ok: true }; },
+    startsStop: async () => ({ row: stop }), stopStarts: async (on, by) => { did.push([on ? "stop" : "resume"]); stop = on ? { by, at: T0 } : null; return { ok: true }; },
+    proposed: async () => ({ rows: [{ dispatcher: "release-watch", id: proposal }] }), dismissProposal: async (...args) => { did.push(["dismiss", ...args.slice(0, 2)]); return { ok: true }; },
+  };
+  const c = await start({ paths, a: { dispatchers } });
+  const bodies = [
+    ["dispatcher-start-mark", { id: "release-watch", start: start1, word: "right" }], ["dispatcher-start-on", { id: "release-watch", name: "upgrade" }], ["dispatcher-start-off", { id: "release-watch", name: "upgrade" }],
+    ["dispatcher-starts-stop", {}], ["dispatcher-starts-resume", {}], ["dispatcher-proposal-dismiss", { id: "release-watch", proposal }],
+  ];
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  for (const [name, body] of bodies) {
+    assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent`);
+    const got = await c.both(name, body);
+    assert.equal(got.confirm.status, 200, `${name}: ${got.confirm.text}`);
+    assert.deepEqual([got.preview.agent.mode, got.preview.summary.at(-1), got.preview.atOnce === true, got.preview.paid], ["person", `Audited as ${name}`, name === "dispatcher-start-mark", ["dispatcher-start-on", "dispatcher-starts-resume"].includes(name)], name);
+    assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], [name, "ok"]);
+  }
+  assert.deepEqual(did, [["mark", "release-watch", start1, true], ["on", "release-watch", "upgrade"], ["off", "release-watch", "upgrade"], ["stop"], ["resume"], ["dismiss", "release-watch", proposal]]);
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {

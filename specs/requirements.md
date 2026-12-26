@@ -15690,6 +15690,16 @@ says so in its own words.
   person with the step's whole cap spent; the dollar, step and age bounds hold; a step running when its worker died
   stops for a person with its hold kept and is never replayed; and the runner's and the host's judgments of a wait take
   and refuse the same calls.
+- **LANDED in part (2026-12-26, issue #1268): child jobs, proposals and matched wakes.** A workflow's step may ask for the starts a
+  person listed (`workflow.starts`), at most 8 of them: a watch rule's read-only investigation, real at once inside the workflow's
+  dollar limit, and a label automation on the issue its watch rule keeps, in shadow until nine of the newest ten were right by a
+  person's word and a person switched it on (`DES-DISPATCHER-STARTS`, `CONST-TRIGGER-AUTHOR-GATE` "Dispatcher exception"). It may
+  propose a schedule for a person to adopt (`workflow.proposes`), and wake for its own event only (`wake.sameFields`).
+  **Acceptance**, met by `worker/test/dispatcher-start.integration.test.mjs` on a live Valkey: a model that names another issue, an
+  automation off the list, or itself starts nothing; one event sent twice, one step settled twice and two dispatchers on one event
+  start one run; a worker that stops between any two writes leaves a start the next one finishes once or not at all; a switch, a stop
+  or a change made before the pickup ends it free; a start that cannot be recorded does not happen; and an older image is refused
+  before spend (`dispatcherStarts`). Inputs other than watch rules still wait for `OQ-055`.
 - **Status**: **PROPOSED, spec only** (2026-11-02, issue #776), LANDED in part above. Nothing else of this entry ships. It specifies the
   acceptance surface for later builds, not a new console tab, trigger kind, configuration key or doctor check.
   The cards were `design/legacy/components/DispatchersScreen` and `DispatcherScreen`, both Proposed, deleted by #1359, whose
@@ -16894,6 +16904,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-26 (#1268, what a learning automation starts) | **`REQ-DISPATCHERS` LANDED in part**: listed child jobs, a proposed schedule and matched wakes, with their acceptance. |
 | 2026-12-26 (#1326, a push when something waits for a person) | **`REQ-OPERATOR-FAILURE-NOTIFICATION` AMENDED**: a second command, `PI_ON_NEEDS_PERSON`, once for each request. |
 | 2026-12-26 (#1631) | **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**, clause (5): a command in a terminal sends the `.env`'s password to the Valkey that same `.env` names, on another machine too, where only this account and root can change the file. Every other refusal stands. |
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |

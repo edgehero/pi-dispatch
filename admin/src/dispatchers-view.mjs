@@ -20,6 +20,8 @@ import { FINDING_ID_RE, makeDispatcherStore, utcDay } from "@edgehero/pi-dispatc
 import { DISPATCHER_ID_RE } from "@edgehero/pi-dispatch/dispatcher-contract";
 import { makeWorkflowStore, workflowStepJobId } from "@edgehero/pi-dispatch/dispatcher-workflow-store";
 import { controlWorkflow, workflowConfigDigest } from "@edgehero/pi-dispatch/dispatcher-workflow-runtime";
+import { automationNamed, startDigestOf } from "@edgehero/pi-dispatch/dispatcher-start";
+import { START_PHASES, START_REASONS, makeStartStore, startBar } from "@edgehero/pi-dispatch/dispatcher-start-store";
 import { deploymentDollarCaps } from "./dollar-windows.mjs";
 
 /** A workflow id as a query names it: 32 lowercase hex characters. */
@@ -132,6 +134,55 @@ export function workflowResumeHold(record, declaration, now) {
   return null;
 }
 
+/** How many of a learning automation's starts its page lists, the newest first (issue #1268). */
+export const DISPATCHER_START_ROWS = 50;
+/** A start's id and a proposal's, as a body names one. */
+export const START_ID_RE = /^[a-f0-9]{32}$/;
+const WEEK_MS = 7 * DAY_MS;
+
+/**
+ * Issue #1268: what a learning automation may start, joined with what it started: `{ list, recent, stopped }`. An entry of the list
+ * says how it stands: `real` (an investigation), `on` (a person let it start, under what the file says now), `shadow`, `off` (the
+ * automation is switched off) or `gone`; with its record (`bar`), what one run may cost and the rules whose issue it works on.
+ */
+function startsFacts({ declaration, doc, starts, switches, stopped, now }) {
+  const issues = declaration.inputs.map((i) => i.watchRule).filter((rule) => doc.triggers.map(asWritten).some((t) => t.on.type === "watch" && t.on.id === rule && t.run.issue !== undefined));
+  const list = (declaration.workflow.starts ?? []).map((s) => {
+    const base = { name: s.name, kind: s.kind, maxPerDay: s.maxPerDay, week: starts.filter((r) => r.name === s.name && r.kind === s.kind && ["starting", "started", "ended"].includes(r.phase) && r.at >= now - WEEK_MS).length };
+    if (s.kind === "investigation") {
+      const rule = doc.triggers.find((t) => asWritten(t).on.type === "watch" && asWritten(t).on.id === s.name);
+      return { ...base, state: rule === undefined ? "gone" : isOff(rule) ? "off" : "real", capUsd: rule === undefined ? null : String(asWritten(rule).run.maxCostUsd) };
+    }
+    const named = automationNamed(doc, s.name);
+    if (named === null) return { ...base, state: "gone", capUsd: null };
+    const entry = asWritten(named.entry);
+    const digest = startDigestOf(doc, declaration, s.name);
+    const bar = startBar(starts, s.name, digest);
+    const labels = [entry.on.any, entry.on.all].flat().map((l) => (typeof l === "string" ? l : l?.name)).filter((l) => typeof l === "string");
+    return { ...base, state: isOff(named.entry) ? "off" : switches[s.name]?.digest === digest ? "on" : "shadow", capUsd: String(entry.run.maxCostUsd), index: named.index, labels, issues, bar, wasOn: switches[s.name] !== undefined && switches[s.name].digest !== digest, ...(switches[s.name] !== undefined ? { on: { by: switches[s.name].by ?? null, at: switches[s.name].at ?? null } } : {}) };
+  });
+  return { list, recent: starts.slice(0, DISPATCHER_START_ROWS), total: starts.length, stopped };
+}
+
+/** A learning automation's starts as `role` sees them: an operator who judged and who switched, a viewer that it was done. */
+function startsForRole(facts, role) {
+  const person = (p) => (p === null || p === undefined ? null : { by: role === "operator" && typeof p.by === "string" ? p.by : null, at: Number.isSafeInteger(p.at) ? p.at : null });
+  return {
+    stopped: facts.stopped === null ? null : person(facts.stopped),
+    list: facts.list.map(({ on, ...s }) => ({ ...s, ...(on !== undefined ? { on: person(on) } : {}) })),
+    total: facts.total,
+    recent: facts.recent.filter((r) => START_PHASES.includes(r.phase) && START_ID_RE.test(r.id ?? "")).map((r) => ({
+      id: r.id, at: r.at, wf: WORKFLOW_ID_RE.test(r.wf ?? "") ? r.wf : null, step: Number.isSafeInteger(r.step) ? r.step : null, name: r.name, kind: r.kind, phase: r.phase,
+      reason: START_REASONS.includes(r.reason) ? r.reason : null, ref: typeof r.ref === "string" ? r.ref : null, jobId: typeof r.jobId === "string" ? r.jobId : null,
+      ok: typeof r.ok === "boolean" ? r.ok : null, costMicros: Number.isSafeInteger(r.costMicros) ? r.costMicros : null,
+      mark: typeof r.mark?.right === "boolean" ? { right: r.mark.right, ...person(r.mark) } : null,
+    })),
+  };
+}
+
+/** What a learning automation proposed: its words are a model's, for an operator alone; a viewer reads how many wait. */
+const proposalsForRole = (rows, role) => (role === "operator" ? rows.map((p) => ({ id: p.id, at: p.at, title: p.title, why: p.why, pattern: p.pattern, task: p.task, maxTurns: Number.isSafeInteger(p.maxTurns) ? p.maxTurns : null, wf: WORKFLOW_ID_RE.test(p.from?.wf ?? "") ? p.from.wf : null, step: Number.isSafeInteger(p.from?.step) ? p.from.step : null })) : rows.map((p) => ({ id: p.id, at: p.at })));
+
 /** The watch rules a dispatcher reads, and which of them are switched off now (issue #1359) and so admit no event. */
 function inputsOf({ declaration, rulesOff = [] }) {
   const inputs = declaration.inputs.map((input) => input.watchRule);
@@ -154,11 +205,14 @@ function workflowDispatcherForRole(row, role) {
     workflow: {
       maxTurns: w.step.maxTurns,
       maxMinutes: w.step.maxMinutes,
-      wake: { minMinutes: w.wake.minMinutes, maxMinutes: w.wake.maxMinutes, events: [...w.wake.events] },
+      wake: { minMinutes: w.wake.minMinutes, maxMinutes: w.wake.maxMinutes, events: [...w.wake.events], ...(w.wake.sameFields ? { sameFields: [...w.wake.sameFields] } : {}) },
+      ...(w.proposes === true ? { proposes: true } : {}),
       checkpointMaxBytes: w.checkpoint.maxBytes,
       limits: { maxActive: w.limits.maxActive, maxSteps: w.limits.maxSteps, maxAgeHours: w.limits.maxAgeHours, maxWakesPerHour: w.limits.maxWakesPerHour, maxUsdPerWorkflow: w.limits.maxUsdPerWorkflow, maxUsdPerWorkflowMicros: w.limits.maxUsdPerWorkflowMicros },
     },
     ...(row.state ? { open: row.state.open, paused: row.state.paused ? (role === "operator" ? row.state.paused : { by: null, at: row.state.paused.at ?? null }) : null } : { unavailable: true }),
+    ...(row.starts ? { starts: startsForRole(row.starts, role) } : {}),
+    ...(row.proposals ? { proposals: proposalsForRole(row.proposals, role) } : {}),
     ...(row.workflows ? { workflows: row.workflows.map((record) => workflowForRole(record, role)) } : {}),
     ...(row.selected ? { selected: { ...workflowForRole(row.selected.record, role, { checkpointBytes: row.selected.checkpointBytes }), ...(row.selected.hold ? { resumeHold: row.selected.hold } : {}) } } : {}),
   };
@@ -257,9 +311,11 @@ function meetingsOfNamed(rows, since) {
  * actions, and the pause's reads and writes. `dayCap()` is the deployment's own day cap in dollars (`{ capMicros }`, or
  * `{ unset }`, `{ invalid }`), read from its settings and environment where the console reads every dollar window.
  */
-export function makeDispatchersService({ redis, triggersPath, now = Date.now, readFile = readFileSync, prefix = undefined, workflowPrefix = undefined, dayCap = () => ({ unread: true }) } = {}) {
+export function makeDispatchersService({ redis, triggersPath, now = Date.now, readFile = readFileSync, prefix = undefined, workflowPrefix = undefined, startPrefix = undefined, dayCap = () => ({ unread: true }) } = {}) {
   const store = redis ? makeDispatcherStore(redis, { now, ...(prefix ? { prefix } : {}) }) : null;
   const workflows = redis ? makeWorkflowStore({ redis, now, ...(workflowPrefix ? { prefix: workflowPrefix } : {}) }) : null;
+  // Issue #1268: what learning automations started, would have started and proposed.
+  const starts = redis ? makeStartStore({ redis, now, ...(startPrefix ? { prefix: startPrefix } : {}) }) : null;
   function block() {
     let text;
     try { text = readFile(triggersPath, "utf8"); } catch (error) {
@@ -268,7 +324,7 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
     }
     try {
       const doc = parseTriggersDocument(text, triggersPath);
-      return { entries: doc.dispatchers ?? {}, rulesOff: doc.triggers.filter(isOff).map(asWritten).filter((t) => t.on.type === "watch").map((t) => t.on.id) };
+      return { doc, entries: doc.dispatchers ?? {}, rulesOff: doc.triggers.filter(isOff).map(asWritten).filter((t) => t.on.type === "watch").map((t) => t.on.id) };
     }
     catch (error) { return { invalid: true, ...(error?.newer === true ? { newer: true } : {}) }; }
   }
@@ -291,6 +347,15 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
     try {
       const [today, open, paused] = await Promise.all([store.day(id, utcDay(now())), store.openCount(id), pausedOf(id)]);
       return { today, open, paused };
+    } catch { return null; }
+  }
+  /** Its starts and its proposals (issue #1268), each only where its file has them; null where Valkey did not answer. */
+  async function startsOf(declaration, doc) {
+    const w = declaration.workflow ?? {};
+    if (!starts || (w.starts === undefined && w.proposes !== true)) return {};
+    try {
+      const [recent, switches, stopped, proposals] = await Promise.all([starts.recent(declaration.id), starts.switches(declaration.id), starts.stopped(), starts.proposals(declaration.id)]);
+      return { ...(w.starts !== undefined ? { starts: startsFacts({ declaration, doc, starts: recent, switches, stopped, now: now() }) } : {}), proposals };
     } catch { return null; }
   }
   /** What one dispatcher did today, for the overview: a shadow one's newest events of today, a workflow one's last workflows. */
@@ -351,9 +416,9 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
       const read = block();
       if (!read.entries) return { ...read, rows: [] };
       const rows = await Promise.all(Object.values(read.entries).map(async (declaration) => {
-        const [state, today] = await Promise.all([stateOf(declaration.id, declaration.mode), todayOf(declaration)]);
-        const row = dispatcherForRole({ declaration, rulesOff: read.rulesOff, state, ...(today ?? {}) }, role);
-        return { ...row, ...(today === null ? { todayUnread: true } : {}), ...(today?.journalCut ? { journalCut: true } : {}) };
+        const [state, today, started] = await Promise.all([stateOf(declaration.id, declaration.mode), todayOf(declaration), declaration.mode === "workflow" ? startsOf(declaration, read.doc) : {}]);
+        const row = dispatcherForRole({ declaration, rulesOff: read.rulesOff, state, ...(today ?? {}), ...(started ?? {}) }, role);
+        return { ...row, ...(today === null ? { todayUnread: true } : {}), ...(today?.journalCut ? { journalCut: true } : {}), ...(started === null ? { startsUnavailable: true } : {}) };
       }));
       const { met, unnamed } = meetingsRead(rows, { now: now() });
       return { rows, dayCap: capOf(), meet: met, meetUnnamed: unnamed, now: now(), ...(store ? {} : { stateUnavailable: true }) };
@@ -381,7 +446,8 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
             }
           } catch { recent = null; selected = null; }
         }
-        return { row: dispatcherForRole({ declaration, rulesOff: read.rulesOff, state: await stateOf(id, "workflow"), workflows: recent, selected }, role), ...(recent === null ? { workflowsUnavailable: true } : {}), ...(wfMissing ? { wfMissing: true } : {}) };
+        const started = await startsOf(declaration, read.doc);
+        return { row: dispatcherForRole({ declaration, rulesOff: read.rulesOff, state: await stateOf(id, "workflow"), workflows: recent, selected, ...(started ?? {}) }, role), ...(started === null ? { startsUnavailable: true } : {}), ...(recent === null ? { workflowsUnavailable: true } : {}), ...(wfMissing ? { wfMissing: true } : {}) };
       }
       let journal = null;
       if (store) { try { journal = await store.journal(id, { limit: DISPATCHER_JOURNAL_ROWS }); } catch { journal = null; } }
@@ -401,6 +467,59 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
     async clearPause(id, { expect = null } = {}) {
       if (!store) return { unreadable: "no-valkey" };
       try { return { ok: await store.clearPause(id, { expect }) }; } catch { return { unreadable: "error" }; }
+    },
+    /**
+     * Issue #1268, Home's "pi suggests": every proposal that waits, `{ rows: [{ dispatcher, id, at, title, why, pattern, task,
+     * maxTurns, wf, step }] }` the newest first as `role` reads one; `{ none: true }` where no learning automation may propose.
+     */
+    async proposed(role) {
+      const read = block();
+      if (!read.entries) return { rows: [], unreadable: "file" };
+      const may = Object.values(read.entries).filter((d) => d.workflow?.proposes === true);
+      if (may.length === 0) return { none: true };
+      if (!starts) return { rows: [], unreadable: "no-valkey" };
+      try {
+        const rows = (await Promise.all(may.map(async (d) => proposalsForRole(await starts.proposals(d.id), role).map((p) => ({ dispatcher: d.id, ...p }))))).flat();
+        return { rows: rows.sort((a, b) => b.at - a.at) };
+      } catch { return { rows: [], unreadable: "valkey" }; }
+    },
+    /** The starts of one learning automation as an action judges them: the facts above with the digest its switch is set under. */
+    async startsRead(id) {
+      const read = block();
+      const declaration = read.entries && Object.hasOwn(read.entries, id) ? read.entries[id] : null;
+      if (declaration === null) return { missing: true };
+      if (declaration.workflow?.starts === undefined) return { none: true };
+      const got = await startsOf(declaration, read.doc);
+      if (got === null || !got.starts) return { unreadable: "valkey" };
+      return { ...got.starts, declaration, digestOf: (name) => startDigestOf(read.doc, declaration, name) };
+    },
+    /** One write of a person's on the starts, each `{ ok }`, `{ gone }` where it is no longer there to change, or `{ unreadable }`. */
+    async markStart(id, startId, right, by) {
+      if (!starts) return { unreadable: "no-valkey" };
+      try {
+        const out = await starts.update(id, startId, (r) => (r.phase === "would" ? { ...r, mark: { right, by, at: now() } } : null));
+        return out === null ? { gone: true } : { ok: true };
+      } catch { return { unreadable: "error" }; }
+    },
+    async switchStart(id, name, { on, by, digest }) {
+      if (!starts) return { unreadable: "no-valkey" };
+      try {
+        if (on) await starts.turnOn(id, name, { by, digest });
+        else await starts.turnOff(id, name);
+        return { ok: true };
+      } catch { return { unreadable: "error" }; }
+    },
+    async startsStop() {
+      if (!starts) return { unreadable: "no-valkey" };
+      try { return { row: await starts.stopped() }; } catch { return { unreadable: "error" }; }
+    },
+    async stopStarts(on, by) {
+      if (!starts) return { unreadable: "no-valkey" };
+      try { await (on ? starts.stop(by, "person") : starts.resume()); return { ok: true }; } catch { return { unreadable: "error" }; }
+    },
+    async dismissProposal(id, proposal, by) {
+      if (!starts) return { unreadable: "no-valkey" };
+      try { return (await starts.dismiss(id, proposal, by)) ? { ok: true } : { gone: true }; } catch { return { unreadable: "error" }; }
     },
     /** One workflow's record for an action's preview: `{ row }` (null when there is none) or `{ unreadable }`. */
     async workflowOf(id, wfId) {
@@ -444,6 +563,17 @@ function agentWorkflow(w) {
   return kept({ wfId: typeof w?.wfId === "string" && WORKFLOW_ID_RE.test(w.wfId) ? w.wfId : null, phase: word(w?.phase, WORKFLOW_PHASES), step: n(w?.step), startedAt: n(w?.startedAt), updatedAt: n(w?.updatedAt), wakeAt: n(w?.wakeAt), wokenBy: word(w?.wokenBy, ["event", "timer"]), reason: word(w?.reason), spentMicros: n(w?.spentMicros), heldMicros: n(w?.heldMicros), wakeEvents: ids(w?.wakeEvents), waiting: n(w?.waiting), steps, checkpointStep: n(w?.checkpointStep), checkpointBytes: n(w?.checkpointBytes), stepStartedAt: n(w?.stepStartedAt), startedBy: id(w?.startedBy), findingId: id(w?.findingId), wakes: (Array.isArray(w?.wakes) ? w.wakes : []).filter((t) => Number.isSafeInteger(t)), resumeHold: word(w?.resumeHold?.hold, WORKFLOW_RESUME_HOLDS) ? { hold: w.resumeHold.hold } : null });
 }
 
+/** What it may start and started, as an agent token reads it (issue #1268): names of the file, ids, numbers and closed words; nobody's name. */
+function agentStarts(s) {
+  if (s === null || typeof s !== "object") return null;
+  const bar = (b) => (b && typeof b === "object" ? { compared: n(b.compared) ?? 0, same: n(b.same) ?? 0, met: b.met === true } : null);
+  return kept({
+    stopped: s.stopped ? { at: n(s.stopped.at) } : null, total: n(s.total),
+    list: (Array.isArray(s.list) ? s.list : []).map((x) => kept({ name: id(x?.name), kind: word(x?.kind, ["investigation", "automation"]), state: word(x?.state, ["real", "on", "shadow", "off", "gone"]), maxPerDay: n(x?.maxPerDay), week: n(x?.week), capUsd: usd(x?.capUsd), bar: bar(x?.bar) })),
+    recent: (Array.isArray(s.recent) ? s.recent : []).map((r) => kept({ id: START_ID_RE.test(r?.id ?? "") ? r.id : null, at: n(r?.at), wf: WORKFLOW_ID_RE.test(r?.wf ?? "") ? r.wf : null, step: n(r?.step), name: id(r?.name), kind: word(r?.kind, ["investigation", "automation"]), phase: word(r?.phase, START_PHASES), reason: word(r?.reason, START_REASONS), ref: id(r?.ref), jobId: id(r?.jobId), costMicros: n(r?.costMicros), right: typeof r?.mark?.right === "boolean" ? r.mark.right : null })),
+  });
+}
+
 /** One dispatcher as an agent token reads it: its ids, numbers, amounts and closed words, never a person's or an event's words. */
 function agentRow(r) {
   if (r === null || typeof r !== "object") return null;
@@ -460,6 +590,7 @@ function agentRow(r) {
     unavailable: r.unavailable === true ? true : null, todayUnread: r.todayUnread === true ? true : null, journalCut: r.journalCut === true ? true : null,
     journal: Array.isArray(r.journal) ? r.journal.map(agentEvent) : null,
     workflows: Array.isArray(r.workflows) ? r.workflows.map(agentWorkflow) : null,
+    starts: agentStarts(r.starts), proposals: Array.isArray(r.proposals) ? r.proposals.length : null,
     selected: r.selected ? agentWorkflow(r.selected) : null,
   });
 }
@@ -493,6 +624,6 @@ export function agentDispatchers(value) {
     const at = n(value.list.now);
     return kept({ rows, unreadable: yes(value.list.unreadable), invalid: yes(value.list.invalid), newer: yes(value.list.newer), stateUnavailable: yes(value.list.stateUnavailable), now: at, dayCap: cap && typeof cap === "object" ? kept({ capMicros: n(cap.capMicros), unset: yes(cap.unset), invalid: yes(cap.invalid), unread: yes(cap.unread) }) : null, ...(Array.isArray(value.list.meet) && at !== null ? (() => { const { met, unnamed } = meetingsRead(rows, { now: at }); return { meet: met, meetUnnamed: unnamed }; })() : {}) });
   })() : null;
-  const one = value.one && typeof value.one === "object" ? kept({ row: agentRow(value.one.row), refusal: yes(value.one.refusal), missing: yes(value.one.missing), unreadable: yes(value.one.unreadable), invalid: yes(value.one.invalid), journalUnavailable: yes(value.one.journalUnavailable), workflowsUnavailable: yes(value.one.workflowsUnavailable), wfMissing: yes(value.one.wfMissing) }) : null;
+  const one = value.one && typeof value.one === "object" ? kept({ row: agentRow(value.one.row), refusal: yes(value.one.refusal), missing: yes(value.one.missing), startsUnavailable: yes(value.one.startsUnavailable), unreadable: yes(value.one.unreadable), invalid: yes(value.one.invalid), journalUnavailable: yes(value.one.journalUnavailable), workflowsUnavailable: yes(value.one.workflowsUnavailable), wfMissing: yes(value.one.wfMissing) }) : null;
   return kept({ unavailable: yes(value.unavailable), list, one });
 }

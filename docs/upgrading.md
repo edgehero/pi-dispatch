@@ -454,7 +454,7 @@ everyone's list by a rule of your own, since [the lists](egress.md#allow-and-blo
 | 5 | **Each machine's network proxy, made again** (`pi-dispatch up`, and yes to the new rules and the replacement) | Hosts of an automation or a project, everyone's blocklist, and the refused hosts on Fleet > Network | Jobs run as before. One with a list of its own is refused before it spends (`egress-lists-unenforced`), and so is every job there once everyone's blocklist names a host. Network says **Not recorded yet** |
 | 6 | **Every console and `/dispatch`** | The pages: Fleet, Spend, Models, Network, Outcomes, and Projects with every page of a project | An earlier console shows the earlier pages, and a set of questions as one question in words |
 | 7 | **`pi-dispatch doctor` on every machine, then resume** | | |
-| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.onlyWhenOff`, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, an answer added or adopted in the new console, and [merge classes, After a merge, `together` and follow-ups without a session](#merging-by-class-main-after-a-merge-a-change-in-several-repositories-and-follow-ups-beside-a-secret-1315-1581-1319-1569) | | An earlier release refuses such a file, triggers file version 24, 25 or 26 or `projects.json` version 5 or 6, and holds a job with data version 28 or 29 |
+| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.onlyWhenOff`, a dispatcher's `starts`, `proposes` and `wake.sameFields`, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, an answer added or adopted in the new console, and [merge classes, After a merge, `together` and follow-ups without a session](#merging-by-class-main-after-a-merge-a-change-in-several-repositories-and-follow-ups-beside-a-secret-1315-1581-1319-1569) | | An earlier release refuses such a file, triggers file version 24, 25 or 26 or `projects.json` version 5 or 6, and holds a job with data version 28 or 29 |
 
 Then, on a computer from which you open a sandbox with a port, install the opener again.
 
@@ -503,6 +503,7 @@ Do the first two while this release still runs.
    proposed changes to a protected file; the open To dos a review left; the questions of tasks on a folder and the To dos that ask for a photo ([both](#a-task-on-a-folder-asks-and-a-photo-in-a-report)). Let jobs that carry labels end, or cancel them.
 2. **Take the new fields out of the files, then lower `version`**: from the triggers file `run.requires`, `run.egress`, `run.memory`, `run.cpus`, a lock's
    `whilePaused`, the gate `protected-change`, a `maxTries` above 3, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, `run.healthRepair`, `run.onlyWhenOff`, a
+   dispatcher's `starts`, `proposes` and `wake.sameFields`, a
    resident's `proposeNotes`, `mergeFloor`, `classes`, `together` and a mode for each class of a merge grant, each `after_merge` automation, `run.followUp` where
    there is no `run.resume`, each health source with the rules on it, and from each standing answer `sources`, `adopted`, `reviewAfterDays` and `folder`;
    from `projects.json` each `egress`, each `optOut`, each `taskKinds`, each council that decides, each `goal`, and `into-now`, `out-of-now` and `drop` from what a roadmap may do alone; from
@@ -797,6 +798,16 @@ automation's page and a run's page.
 - **The first weeks say "at least".** One worker counts the last four at once, from the runs that are still kept. What it learned starts empty: folders
   are kept from the upgrade on.
 - **Going back**: take each `taskKinds` out of `projects.json`. The records of the weeks stay in Valkey, are not read, and go after 400 days.
+
+### A learning automation that starts jobs (#1268)
+
+**Off until you list what it may start** ([how](dispatchers.md#what-its-steps-may-start)). Nothing changes for a dispatcher you have.
+
+- **Every worker, receiver and console first, and the job image**, then the list: a file with `starts`, `proposes` or `sameFields` says
+  version 26. A step on an image without `dispatcherStarts` is refused before it costs anything.
+- **What changes code starts in shadow.** You mark each start right or wrong, and switch each automation on yourself.
+- **Going back**: press Stop every start, let the jobs it started end, then take the three fields out by hand. An earlier worker holds a
+  job of this kind that is still in line.
 
 ### Spend and Models are laid out anew
 
@@ -2127,6 +2138,22 @@ Release numbers come from the git tags.
 | Job image | NEW capabilities `mainVerdict` and `mergeVerdictPerson`. A test of main on an image without the first is refused before it spends; without the second a review approves or rejects as before. |
 | Audit log | NEW rows `main-test`, `main-let-go`, `main-set` and `merge-floor-add`. A project's switch is a `project-edit` row. |
 | Rolling back | Take the new fields out first ([how](#how-to-go-back-to-581)). A task that pi opened to fix main stays on the forge. In Valkey nothing is to be undone: an earlier worker reads none of the new keys. **Going back also ends the bar**: an earlier worker merges for every grant that says `merge`. Put a grant back in shadow first where you do not want that. |
+
+#### The week, a push for a person, pages of your own, and what a dispatcher starts (#1572, #1326, #1329, #1626, #1268)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | Version 26 for a file with `run.onlyWhenOff`, or a dispatcher with `starts`, `proposes` or `wake.sameFields`. Every other file keeps the version it has. |
+| `projects.json` | Version 7 for a project with `taskKinds`, or with `custom-views` in `optOut`. |
+| Job data | A label automation that a dispatcher started carries `dispatcherStart`, and is version 29, which an earlier worker holds (`newer-release`). A dispatcher's investigation is a watch job of the phase `start`, which an earlier worker refuses. |
+| Job input | `/job/workflow.json` is version 2 where the dispatcher lists starts or may propose. The image needs the capability `dispatcherStarts`. |
+| Valkey | NEW keys `week:*`, `needs:*`, `outcome:folders:*`, `outcome:later:*`, `project-views:*:pages`, `project-views:*:file-pages`, `project-views:*:opens`, `dispatcher:start:*`, `dispatcher:propose:*`, `hook:n:*` ([backup](backup.md)). An earlier release reads none of them. |
+| `dispatcher:wf:*` | A workflow's record gains `event`, `same` and `children`. One that was open at the upgrade has none until its next event, so its steps can start nothing before that. |
+| Run records, work records | `startedBy` may say `dispatcher`, with `dispatcherStart`, and a work record's cause may too. |
+| Files | NEW `<PI_LOGS_DIR>/dispatcher-starts/`, one file a month. |
+| Environment | NEW `PI_ON_NEEDS_PERSON`, `PI_ON_NEEDS_PERSON_TIMEOUT_MS` and `PI_CUSTOM_VIEWS`. |
+| Audit log | New kinds of `write` row, `project-custom-views`, `project-task-kinds`, `learned-later` and `merge-grant-person`, and six of dispatchers: `dispatcher-start-mark`, `dispatcher-start-on`, `dispatcher-start-off`, `dispatcher-starts-stop`, `dispatcher-starts-resume` and `dispatcher-proposal-dismiss`. |
+| Rolling back | Press Stop every start and let the jobs it started end. Take the new fields out of both files first, and their `version` with them if nothing else needs it. The keys go by themselves, except the pages people adopted, which an earlier release does not read. |
 
 #### Health targets (#1316)
 

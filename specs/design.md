@@ -26298,9 +26298,50 @@ read the row as invalid).
   judgeWaitFile, controlWorkflow, workflowConfigDigest; worker/src/queue.mjs -> enqueueWorkflowStepJob;
   worker/src/start.mjs; worker/src/processor.mjs; worker/test/dispatcher-workflow.integration.test.mjs.
 
+## DES-DISPATCHER-STARTS
+
+- **Status**: **LANDED** (2026-12-26, issue #1268). What a workflow dispatcher's step may start (`CONST-TRIGGER-AUTHOR-GATE`
+  "Dispatcher exception"): `worker/src/dispatcher-start.mjs`, `dispatcher-start-store.mjs`, `dispatcher-start-job.mjs`.
+- **The model chooses whether, never what on.** The step's one tool takes `start`, names of the reviewed list. Everything else
+  follows from the event the workflow has: the newest one that started or woke it, kept over a timer's wake. An investigation reads that
+  event under the listed rule's own run. A label automation works on the issue the event's rule keeps, looked up at the ask and
+  again before the start; one that moved since is refused.
+- **Three records, in an order a crash cannot break.** (1) The start, `asked`, under an id made of dispatcher, workflow, step and
+  name. (2) The workflow's own record, in the step's one compare-and-set: `children`, which refuses a target asked for before and
+  holds an investigation's cap. (3) The start moves to `starting` after its checks and its audit line, then the job is queued under
+  the start's id, then `started`. A sweep every two minutes goes on from where a stopped worker left one: an ask the workflow's
+  record never named does not happen, a `starting` one is queued again under the same id, and a `started` one whose job is gone ends
+  with its whole cap spent. A refusal is written only from the phase it was judged in, so a worker that finds the issue busy because
+  another just started this one writes nothing. An end settles the money first; the workflow settles a start once.
+- **Shadow is the real path, stopped one line short**: `would` is written after every check held, so what a person judges is what
+  would have run. A start a check refused is no record of the model's judgment and counts for nothing.
+- **An investigation is a watch job with the phase `start`**: it reads the finding and never takes it, so its own rule's findings,
+  board, issue and decision are untouched and no dispatcher hears of it (no loop). A worker of an earlier release refuses the phase.
+- **Matched wakes** (`wake.sameFields`): a workflow keeps those fields of its first event, and wakes only for an event with the same
+  values; another starts a workflow of its own. A field that is missing matches nothing. The list, the proposals and the limits are
+  no part of what a workflow is bound to (`workflowConfigDigest`): they are read fresh. `sameFields` is.
+- **Rejected**: a target the model names from the event's facts (text would steer what gets changed); a model's own word, or the
+  outcome of a run, as the mark (nothing ran in shadow); one switch for a whole dispatcher; starting pull request or comment
+  automations, whose target nothing derives.
+- **Traces**: `CONST-TRIGGER-AUTHOR-GATE`, `OQ-057`, `REQ-DISPATCHERS`, `INT-DISPATCHER-STARTS`, `INT-DISPATCHERS-BLOCK`,
+  `INT-DISPATCHER-WAIT-FILE`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-MERGE-NEVER-AUTOMATIC`.
+- **Code evidence**: worker/src/dispatcher-start.mjs -> makeDispatcherStarter, startDigestOf, makeProposer;
+  worker/src/dispatcher-start-store.mjs -> makeStartStore, startBar; worker/src/dispatcher-workflow-runtime.mjs -> judgeWaitFile,
+  updateWorkflow; worker/src/watch-runtime.mjs; admin/src/console/dispatcher-actions.mjs;
+  worker/test/dispatcher-start.integration.test.mjs; worker/test/dispatcher-start.test.mjs;
+  admin/test/dispatcher-starts-console.test.mjs.
+
 ## DES-DISPATCHER-TRIGGER-PROPOSALS
 
 - **Status**: **PROPOSED, spec only** (2026-11-02, issue #776). No proposal store or adoption action ships here.
+- **LANDED in part (2026-12-26, issue #1268)**: a schedule, proposed by a workflow's step where its block says `proposes: true`.
+  The step writes `{ title, why, schedule, task, maxTurns? }`, bounded by one rule the runner and the worker share
+  (`proposalProblem`); the worker takes out the secrets its run knew, refuses a character a reader does not see, and keeps it
+  30 days (`INT-DISPATCHER-STARTS`): at most 5 of one dispatcher wait, and past them a new one is refused. The same schedule, task
+  and turns are one proposal; one a person put aside is not made again for 30 days. Adopting is New automation's own `trigger-add`,
+  its form filled in from the proposal: folder, model, dollar limit and every other field stay the person's to give, and nothing is
+  made before they confirm. Not built: a proposed edit of an automation, a proposal from a classifier's template, and the
+  association of a hand-made change. The rest of this entry stays the obligation for those.
 - **Decision**: A separate capped private store retains inert trigger proposals, not active configuration.
   Content comes either from a reviewed classifier-selected template instantiated by the host with bounded
   validated substitutions, or from the inert output of a separately admitted LLM helper. Classifier answers
@@ -29310,6 +29351,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1604) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: the pickup's gate asks the windows over everything for the four purposes of `EVERYTHING_PURPOSES`, after their resolve and before a slot, and keeps the window's end with the job (`pause-marks.mjs`) for the clocks that start there. |
 | 2026-12-26 (#1474, a folder's task asks a person) | **`DES-FOLDER-TASK` AMENDED**: a question belongs to the task, the copy is not kept, no job carries the answer. **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: an item with no forge. **`DES-QUESTION-PAUSE` UNCHANGED, checked**: how a sandbox waits, sleeps and goes on is as it was; only where its hours come from is another. |
 | 2026-12-26 (#1475, a photo in a To do's report) | **NEW `DES-TODO-PHOTO`**: built again from the parts it needs, kept in Valkey beside its question. **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: an image whose own header says it fits pi's box counts its pixels' ceiling and not a token a byte, only where a provider reads an image. |
+| 2026-12-26 (#1268, what a learning automation starts) | **NEW `DES-DISPATCHER-STARTS`**: names of a list, a host-derived target, shadow first, three records in order, and what was rejected. **`DES-DISPATCHER-TRIGGER-PROPOSALS` LANDED in part**: a schedule, adopted through New automation. |
 | 2026-12-26 (#1362, the settings pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: Settings as one page with its sections beside it, one form at a time named by the address, and what was rejected. |
 | 2026-12-25 | Issue #1362, script folders. **NEW `DES-SCRIPT-ROOTS`**: `PI_SCRIPT_ROOTS`, how a machine judges its failure script and wait checks at the save and before each run, and what a refusal does. |
 | 2026-12-25 | Issue #1362, agent limits. **NEW `DES-AGENT-LIMITS`**: where the three limits live, what wins, who may change one and how a machine judges a folder. **AMENDED `DES-BROWSER-MANAGED-DEPLOYMENT`** and `DES-ADMIN-VIA-PI-EXTENSION` to match. |

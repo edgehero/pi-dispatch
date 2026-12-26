@@ -6,6 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 
 /**
  * The keys of a trigger's `run` a person sets on its page with `trigger-run-set`: every key the trigger page listed under
@@ -59,5 +60,7 @@ export function readFileFormEntries({ triggersPath, fs = nodeFs } = {}) {
     mainTests: triggers.flatMap((entry, index) => (entry?.on?.type === "after_merge" && typeof entry.on.id === "string" && Array.isArray(entry.on.paths) && plain(entry.run) ? [{ id: entry.on.id, index, entry, digest: fileFormValueDigest(entry) }] : [])),
     // Issue #1359: the learning automations, which New automation's learning form changes by the same digest.
     dispatchers: plain(doc.dispatchers) ? Object.entries(doc.dispatchers).map(([id, dispatcher]) => ({ id, dispatcher, digest: fileFormValueDigest(dispatcher) })) : [],
+    // Issue #1268: what one of them may start, by name: the label automations whose name is theirs alone, that run one paid job with a cap.
+    labelAutomations: triggers.filter((t) => t?.on?.type === "label" && typeof t.name === "string" && triggers.filter((x) => x?.name === t.name).length === 1 && t.run?.command === undefined && (t.run?.replicas ?? 1) === 1 && t.run?.maxCostUsd !== undefined && !isNoLimit(t.run.maxCostUsd)).map((t) => t.name),
   };
 }

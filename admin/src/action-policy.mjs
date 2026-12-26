@@ -67,6 +67,14 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "dispatcher-pause": rule("person", "A dispatcher is paused by a person, from its page."),
   "dispatcher-resume": rule("person", "A dispatcher's decisions, which spend, are resumed by a person, from its page."),
   // Issue #789: one workflow of a workflow dispatcher, from its page; its steps spend, and a cancel deletes its checkpoint.
+  // Issue #1268 (`CONST-TRIGGER-AUTHOR-GATE` "Dispatcher exception"): what a learning automation starts is a person's to judge, to let
+  // happen and to stop: the model's own word for its starts would be no bar at all.
+  "dispatcher-start-mark": rule("person", "Only a person says whether a start in shadow was right: it decides what may start by itself."),
+  "dispatcher-start-on": rule("person", "Only a person lets a learning automation start one that changes code."),
+  "dispatcher-start-off": rule("person", "A person puts an automation back in shadow, from the learning automation's page."),
+  "dispatcher-starts-stop": rule("person", "A person stops every start of every learning automation."),
+  "dispatcher-starts-resume": rule("person", "Only a person lets learning automations start again."),
+  "dispatcher-proposal-dismiss": rule("person", "A person answers what a learning automation proposes."),
   "workflow-pause": rule("person", "A workflow dispatcher's workflow is paused by a person, from its page."),
   "workflow-resume": rule("person", "A workflow's steps, which spend, are resumed by a person, from its page."),
   "workflow-cancel": rule("person", "A workflow is cancelled by a person, from its page: its checkpoint is deleted and cannot be brought back."),

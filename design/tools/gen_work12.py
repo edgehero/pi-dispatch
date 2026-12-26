@@ -700,11 +700,14 @@ def learning_form():
     one = f("eye", "It decides, in shadow", [("Reads", ticks("Watch rules", [("shop-5xx", 1), ("deploys", 1)])), ("Asks", inp("openrouter/typesafe/jev-1.13", "Decision model")),
                                              ("Answers", "investigate at 0.7, ignore at 0.9 " + btn("Change", "ghost", "edit")), ("It would", inp("start triage-incident, read-only", "Would")),
                                              ("Decisions a day", short("8", "Decisions")), ("Paid a day", short("$0.02", "Dollars"))], "It writes what it would do and starts nothing. No other mode loads.")
-    two_ = f("steer", "Or it follows something, step by step", [("Wakes on", ticks("Watch rules", [("deploys", 1), ("shop-5xx", 0)])), ("Each step", '<textarea class="textarea" rows="2" aria-label="Step">Look at the release. Wait if it is too early; finish when its errors have settled.</textarea>'),
+    two_ = f("steer", "Or it follows something, step by step", [("Wakes on", ticks("Watch rules", [("deploys", 1), ("shop-5xx", 0)])), ("Wakes only for the same", inp("service", "Fields that must match")), ("Each step", '<textarea class="textarea" rows="2" aria-label="Step">Look at the release. Wait if it is too early; finish when its errors have settled.</textarea>'),
                                                                 ("A step at most", short("$0.10", "Dollars a step")), ("Waits", inp("5 to 60 minutes", "Waits")), ("Hands on", inp("4,096 bytes", "Checkpoint")),
+                                                                ("May look with", ticks("Watch rules whose investigation it may start", [("shop-5xx", 0)])),
+                                                                ("May start", ticks("Label automations it may start", [("upgrade", 1), ("fix", 0)]) + '<small class="ae-why">One that changes code starts in shadow: it writes down what it would start until you let it, on its own page.</small>'),
+                                                                ("May propose", '<select class="select" aria-label="Whether it may propose an automation"><option>nothing</option><option selected>a scheduled automation, for you to adopt</option></select>'),
                                                                 ("One run in all", "6 steps, 24 hours, 6 wakes an hour, $1.00, 4 at once")], "Each step is a fresh job with an empty, read-only workspace.", more=wide("Model", "openrouter/deepseek/deepseek-v3.2"))
     return wcard("Learning", f'<div class="ae-forms">{one}{two_}</div>' + wide("Its name", "infra-dispatch") + wide("What it is for", "Say what each event would start; write it down only.") + acts(btn("Preview the change", "primary", "eye")), id_="p-wae-learn",
-                 help_=("Learning", "Reads events your watch rules already admit, and either says what it would do about each or follows one through in small steps. Its child jobs wait for #1268.", "docs/dispatchers.md"))
+                 help_=("Learning", "Reads events your watch rules already admit, and either says what it would do about each or follows one through in small steps. A person lists what its steps may start.", "docs/dispatchers.md"))
 
 
 # ---------------------------------------------------------------- the parts of the form, each a line and its body

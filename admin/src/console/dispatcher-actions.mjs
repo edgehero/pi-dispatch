@@ -24,11 +24,22 @@
  *                     step spends, so its preview is a paid one (issue #1359).
  *   workflow-cancel   ends it and deletes its checkpoint; it cannot be taken back.
  *
+ * Issue #1268, what a learning automation may start (`CONST-TRIGGER-AUTHOR-GATE` "Dispatcher exception"), each a person's:
+ *
+ *   dispatcher-start-mark        right or wrong, for one start in shadow: what counts to the bar. One press, taken back by another.
+ *   dispatcher-start-on          lets one listed automation that changes code start by itself, judged again at the Confirm: the bar met
+ *                                (nine of its newest ten), and the instruction, model, list and automation as the preview read them.
+ *   dispatcher-start-off         puts it back in shadow; a run in line for it is refused at its pickup.
+ *   dispatcher-starts-stop       stops every learning automation's starts at once, `dispatcher-starts-resume` takes that back.
+ *   dispatcher-proposal-dismiss  a person's Not now on what one proposed. Adopting one is New automation's own add.
+ *
  * Each is one compare-and-set on the workflow's record (the worker's `controlWorkflow`), so a race with a step or a wake
  * changes nothing and says so.
  */
 import { dispatcherIdRefusal, WORKFLOW_ID_RE, workflowResumeHold } from "../dispatchers-view.mjs";
 import { workflowConfigDigest } from "@edgehero/pi-dispatch/dispatcher-workflow-runtime";
+import { SHADOW_BAR } from "@edgehero/pi-dispatch/shadow-bar";
+import { START_ID_RE } from "../dispatchers-view.mjs";
 import { usdText, utcText } from "./panels/common.mjs";
 
 /** A preview whose read of the pause Valkey did not answer: nothing is written at a preview, so nothing was changed. */
@@ -104,6 +115,173 @@ function applyControl(action) {
     return { invalid: `${out?.refusal ?? "The workflow could not be changed."} Nothing was changed.` };
   };
 }
+
+/** The starts of the learning automation a body names, read for a preview: `{ id, facts }` or the refusal. */
+async function startsTarget(body, ctx) {
+  const named = idOf(body);
+  if (named.refusal) return named;
+  const { id } = named;
+  const found = entryOf(ctx, id);
+  if (found.refusal) return found;
+  const facts = await ctx.a.dispatchers.startsRead(id);
+  if (facts.missing || facts.none) return { refusal: `${id} has no list of what it may start; nothing was changed`, status: 409 };
+  if (facts.unreadable) return { refusal: STARTS_UNREAD, status: 503, state: "valkey" };
+  return { id, facts };
+}
+/** The entry of its list a body names, one that changes code: only those are ever in shadow. */
+async function listedTarget(body, ctx) {
+  const name = body?.name;
+  const t = await startsTarget(body, ctx);
+  if (t.refusal) return t;
+  const listed = typeof name === "string" ? t.facts.list.find((s) => s.name === name && s.kind === "automation") : undefined;
+  return listed === undefined ? { refusal: `${t.id} has no automation of that name on its list that changes code; nothing was changed`, status: 404 } : { ...t, listed };
+}
+const wroteOr = (out, what) => (out?.ok ? { ok: true } : { invalid: `Valkey did not answer (${codeOf(out?.unreadable)}), so ${what} may or may not have changed: look at its page before trying again`, partial: true });
+/** A read Valkey did not answer, before anything was written. */
+export const STARTS_UNREAD = "the deployment's Valkey did not answer the read of what it started, so this could not be previewed; nothing was changed; try again";
+const barSaid = (bar) => `${bar.same} of its last ${bar.compared} in shadow ${bar.same === 1 ? "was" : "were"} right`;
+
+/** Issue #1268: the actions on what a learning automation starts and proposes. */
+const START_ACTIONS = [
+  {
+    name: "dispatcher-start-mark",
+    kind: "dispatcher-start-mark",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    async preview(body, ctx) {
+      const { start, word } = body ?? {};
+      const named = idOf(body);
+      if (named.refusal) return named;
+      if (typeof start !== "string" || !START_ID_RE.test(start)) return { refusal: "a start's id is 32 lowercase hex characters; nothing was changed" };
+      if (!["right", "wrong"].includes(word)) return { refusal: "say whether it was right or wrong; nothing was changed" };
+      const t = await startsTarget(body, ctx);
+      if (t.refusal) return t;
+      const row = t.facts.recent.find((r) => r.id === start);
+      if (row === undefined) return { refusal: "that start is no longer kept; nothing was changed", status: 404 };
+      if (row.phase !== "would") return { refusal: "only a start in shadow is right or wrong: this one ran, or a check said no; nothing was changed", status: 409 };
+      if (row.mark?.right === (body.word === "right")) return { unchanged: `it is marked ${body.word} already; nothing was changed` };
+      const was = typeof row.mark?.right === "boolean" ? (row.mark.right ? "right" : "wrong") : null;
+      return {
+        target: `${t.id}/${row.name}`,
+        payload: { id: t.id, start: row.id, word: body.word, name: row.name, was },
+        summary: [`Mark this start of ${row.name} ${body.word}${row.ref ? `, on ${row.ref}` : ""}`, `It counts to whether ${row.name} may start by itself: ${SHADOW_BAR.same} right of its newest ${SHADOW_BAR.compared}`, "Audited as dispatcher-start-mark"],
+        extra: { atOnce: true },
+      };
+    },
+    async apply(entry, ctx) {
+      const { id, start, word } = entry.payload;
+      const out = await ctx.a.dispatchers.markStart(id, start, word === "right", byOf(ctx));
+      return out?.gone ? { invalid: "that start is no longer kept in shadow, so nothing was marked" } : wroteOr(out, "the mark");
+    },
+  },
+  {
+    name: "dispatcher-start-on",
+    kind: "dispatcher-start-on",
+    paid: true,
+    bulk: false,
+    needs: NEEDS,
+    async preview(body, ctx) {
+      const t = await listedTarget(body, ctx);
+      if (t.refusal) return t;
+      const { id, listed, facts } = t;
+      if (listed.state === "on") return { unchanged: `${id} starts ${listed.name} by itself already; nothing was changed` };
+      if (["gone", "off"].includes(listed.state)) return { refusal: `${listed.name} is ${listed.state === "off" ? "switched off" : "gone from the triggers file"}, so ${id} cannot start it; nothing was changed`, status: 409 };
+      if (!listed.bar.met) return { refusal: `${listed.bar.compared === 0 ? "No start of it was judged yet" : barSaid(listed.bar)}; it takes ${SHADOW_BAR.same} right of the newest ${SHADOW_BAR.compared}; nothing was changed`, status: 409 };
+      return {
+        target: `${id}/${listed.name}`,
+        payload: { id, name: listed.name, digest: facts.digestOf(listed.name), perDay: listed.maxPerDay },
+        confirmCost: `$${listed.capUsd}`,
+        summary: [
+          `Let ${id} start ${listed.name}`,
+          `${listed.name} changes code: each start is a job of at most $${listed.capUsd}, at most ${listed.maxPerDay} a day, on the issue that ${listed.issues.join(" or ")} keeps for the event`,
+          barSaid(listed.bar),
+          "Checked again before each start: this switch, the list, the issue is open, nothing else works on it, every budget and pause",
+          ...(facts.stopped ? ["Every learning automation's starts are stopped now: it starts nothing until a person resumes them"] : []),
+          "A change to its instruction, its model, its list or the automation puts it back in shadow and starts the count again",
+          "Audited as dispatcher-start-on",
+        ],
+      };
+    },
+    async apply(entry, ctx) {
+      // Judged again at the Confirm: the bar and what is set, as they are now.
+      const { id, name, digest } = entry.payload;
+      const t = await listedTarget({ id, name }, ctx);
+      if (t.refusal) return { invalid: t.refusal };
+      if (t.facts.digestOf(name) !== digest) return { invalid: `the instruction, the model, the list or ${name} itself changed since the preview; nothing was changed: preview it again` };
+      if (t.listed.state === "off" || !t.listed.bar.met) return { invalid: `${name} is switched off, or its record in shadow no longer meets its bar; nothing was changed` };
+      return wroteOr(await ctx.a.dispatchers.switchStart(id, name, { on: true, by: byOf(ctx), digest }), "the switch");
+    },
+  },
+  {
+    name: "dispatcher-start-off",
+    kind: "dispatcher-start-off",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    async preview(body, ctx) {
+      const t = await listedTarget(body, ctx);
+      if (t.refusal) return t;
+      if (t.listed.state !== "on") return { unchanged: `${t.listed.name} is in shadow for ${t.id} already; nothing was changed` };
+      return {
+        target: `${t.id}/${t.listed.name}`,
+        payload: { id: t.id, name: t.listed.name },
+        summary: [`Put ${t.listed.name} back in shadow for ${t.id}`, "A run in line for it and not started yet is refused at its pickup; one that runs finishes", "What it would start is written down again, for your word", "Audited as dispatcher-start-off"],
+      };
+    },
+    async apply(entry, ctx) {
+      return wroteOr(await ctx.a.dispatchers.switchStart(entry.payload.id, entry.payload.name, { on: false }), "the switch");
+    },
+  },
+  {
+    name: "dispatcher-starts-stop",
+    kind: "dispatcher-starts-stop",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    async preview(_body, ctx) {
+      const is = await ctx.a.dispatchers.startsStop();
+      if (is.unreadable) return { refusal: STARTS_UNREAD, status: 503, state: "valkey" };
+      if (is.row) return { unchanged: "every learning automation's starts are stopped already; nothing was changed" };
+      return { target: "dispatcher-starts", payload: {}, summary: ["Stop every start of every learning automation", "None starts a job, read-only ones too, until a person resumes them; one in line and not started yet is refused at its pickup, and one that runs finishes", "They go on reading, waiting and writing down", "Audited as dispatcher-starts-stop"] };
+    },
+    apply: async (_entry, ctx) => wroteOr(await ctx.a.dispatchers.stopStarts(true, byOf(ctx)), "the stop"),
+  },
+  {
+    name: "dispatcher-starts-resume",
+    kind: "dispatcher-starts-resume",
+    paid: true,
+    bulk: false,
+    needs: NEEDS,
+    async preview(_body, ctx) {
+      const is = await ctx.a.dispatchers.startsStop();
+      if (is.unreadable) return { refusal: STARTS_UNREAD, status: 503, state: "valkey" };
+      if (!is.row) return { unchanged: "no stop is set on the starts of learning automations; nothing was changed" };
+      return { target: "dispatcher-starts", payload: {}, summary: ["Let learning automations start again", `${is.row.by ? `Stopped by ${is.row.by} at ${utcText(is.row.at)}. ` : ""}Each starts what its list lets it, from its next step on: read-only investigations, and the automations a person let it start`, "What was asked for while they were stopped is not started now", "Audited as dispatcher-starts-resume"] };
+    },
+    apply: async (_entry, ctx) => wroteOr(await ctx.a.dispatchers.stopStarts(false, byOf(ctx)), "the stop"),
+  },
+  {
+    name: "dispatcher-proposal-dismiss",
+    kind: "dispatcher-proposal-dismiss",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    async preview(body, ctx) {
+      const named = idOf(body);
+      if (named.refusal) return named;
+      if (typeof body?.proposal !== "string" || !START_ID_RE.test(body.proposal)) return { refusal: "a proposal's id is 32 lowercase hex characters; nothing was changed" };
+      const read = await ctx.a.dispatchers.proposed("operator");
+      if (read.unreadable) return { refusal: STARTS_UNREAD, status: 503, state: "valkey" };
+      if (!(read.rows ?? []).some((p) => p.dispatcher === named.id && p.id === body.proposal)) return { unchanged: "that proposal no longer waits; nothing was changed" };
+      return { target: named.id, payload: { id: named.id, proposal: body.proposal }, summary: [`Put aside what ${named.id} proposed`, "The same one is not proposed again for 30 days", "Audited as dispatcher-proposal-dismiss"] };
+    },
+    async apply(entry, ctx) {
+      const out = await ctx.a.dispatchers.dismissProposal(entry.payload.id, entry.payload.proposal, byOf(ctx));
+      return out?.gone ? { invalid: "that proposal no longer waits; nothing was changed" } : wroteOr(out, "the proposal");
+    },
+  },
+];
 
 export const DISPATCHER_ACTIONS = [
   {
@@ -288,9 +466,58 @@ export const DISPATCHER_ACTIONS = [
     },
     apply: applyControl("cancel"),
   },
+  ...START_ACTIONS,
 ];
 
 export const DISPATCHER_WRITE_RULES = {
+  "dispatcher-start-mark": {
+    fields: ["id", "start", "word"],
+    danger: false,
+    undo: (out) => (out.payload.was === null ? `Mark it ${out.payload.word === "right" ? "wrong" : "right"} instead; a mark is not taken off again` : `Mark it ${out.payload.was} again`),
+    inverse: (out) => (out.payload.was === null ? null : { action: "dispatcher-start-mark", body: { id: out.payload.id, start: out.payload.start, word: out.payload.was } }),
+    confirmLabel: (out) => `Mark it ${out.payload.word}`,
+    done: (out) => `Marked a start of ${out.payload.name} ${out.payload.word}`,
+  },
+  "dispatcher-start-on": {
+    fields: ["id", "name"],
+    danger: false,
+    undo: (out) => `Put ${out.payload.name} back in shadow; a run it started keeps running`,
+    inverse: (out) => ({ action: "dispatcher-start-off", body: { id: out.payload.id, name: out.payload.name } }),
+    confirmLabel: (out) => `Let it start ${out.payload.name}`,
+    done: (out) => `${out.payload.id} may start ${out.payload.name}`,
+  },
+  "dispatcher-start-off": {
+    fields: ["id", "name"],
+    danger: false,
+    undo: (out) => `Let it start ${out.payload.name} again, once its record in shadow meets its bar`,
+    inverse: () => null,
+    confirmLabel: (out) => `Put ${out.payload.name} back in shadow`,
+    done: (out) => `${out.payload.name} is in shadow for ${out.payload.id}`,
+  },
+  "dispatcher-starts-stop": {
+    fields: [],
+    danger: false,
+    undo: () => "Let them start again, with Confirm",
+    inverse: () => ({ action: "dispatcher-starts-resume", body: {} }),
+    confirmLabel: () => "Stop every start",
+    done: () => "Stopped every start of every learning automation",
+  },
+  "dispatcher-starts-resume": {
+    fields: [],
+    danger: false,
+    undo: () => "Stop every start again",
+    inverse: () => ({ action: "dispatcher-starts-stop", body: {} }),
+    confirmLabel: () => "Let them start again",
+    done: () => "Learning automations may start again",
+  },
+  "dispatcher-proposal-dismiss": {
+    fields: ["id", "proposal"],
+    danger: false,
+    undo: () => "it is not brought back; New automation makes one like it",
+    inverse: () => null,
+    confirmLabel: () => "Not now",
+    done: (out) => `Put aside what ${out.payload.id} proposed`,
+  },
   "dispatcher-pause": {
     fields: ["id"],
     // Issue #1359: applied at once by its press (`atOnce`), so never a red preview a person waits on.

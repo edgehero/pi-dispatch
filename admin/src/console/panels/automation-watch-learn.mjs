@@ -47,12 +47,15 @@ export const WATCH_LEARN_WORDS = Object.freeze({
   sourceOnly: "A rule on it is yours to add: leave the rule's name empty to change the source alone.",
   taskWhy: "a finding has no issue to read, so this is the job's whole prompt; the finding is handed to it as data",
   learnTitle: "Learning",
-  learnHelp: Object.freeze({ what: "Learning", body: "Reads events your watch rules already admit, and either says what it would do about each or follows one through in small steps. Its child jobs wait for #1268.", docs: "docs/dispatchers.md#dispatchers" }),
+  learnHelp: Object.freeze({ what: "Learning", body: "Reads events your watch rules already admit, and either says what it would do about each or follows one through in small steps. A person lists what its steps may start.", docs: "docs/dispatchers.md#dispatchers" }),
   shadow: "It decides, in shadow",
   steps: "Or it follows something, step by step",
   // The card says "No other mode loads" beside steps, which loads: said true here.
   shadowNote: "It writes what it would do and starts nothing.",
   stepsNote: "Each step is a fresh job with an empty, read-only workspace.",
+  startsNote: "One that changes code starts in shadow: it writes down what it would start until you let it, on its own page.",
+  noStarts: "No other watch rule or label automation is in the file for it to start.",
+  sameWhy: "fields of the event, such as service: an event of another one starts its own run; empty wakes it on any",
   // The card's Change beside the answers' line: a fold the width of its part under them, so no box of an answer is out of sight.
   answersChange: "Change its answers",
   noWould: "nothing: it only writes down its answer",
@@ -223,14 +226,19 @@ export function newLearn(view, at) {
     row("Paid a day", field({ name: "paidPerDay", label: "Dollars", value: v.paidPerDay, short: true })),
   ])}<details class="wf-fold"${(mode === "shadow" && summary === "") || draftFor(view, "learning") !== null ? html` open` : null}><summary>${ui.icon("edit", { size: "sm" })}<b>${WATCH_LEARN_WORDS.answersChange}</b></summary><div class="wf-fold__b">${answerTable}</div></details>${note(WATCH_LEARN_WORDS.shadowNote)}</section>`;
   const W = WORKFLOW_LIMITS;
+  const looks = rules.filter((id) => !(v.wfReads ?? []).includes(id));
+  const lets = [...new Set([...(forms.labelAutomations ?? []), ...v.mayStart])];
+  const may = html`${row("May look with", looks.length === 0 ? WATCH_LEARN_WORDS.noStarts : chips("mayLook", "Watch rules whose investigation it may start", looks, v.mayLook))}${lets.length === 0 ? null : row("May start", html`${chips("mayStart", "Label automations it may start", lets, v.mayStart)}${why(WATCH_LEARN_WORDS.startsNote)}`)}${row("May propose", html`<select class="wf-box wf-box--sm" name="proposes" aria-label="Whether it may propose an automation">${[["no", "nothing"], ["yes", "a scheduled automation, for you to adopt"]].map(([value, words]) => html`<option value="${value}"${v.proposes === value ? html` selected` : null}>${words}</option>`)}</select>${errSlot("proposes")}`)}`;
   const n = (name, label, placeholder) => box({ name, label, value: v[name], placeholder, short: true });
   const steps = html`<section class="ae-form" data-with="workflow">${pick("workflow", "steer", WATCH_LEARN_WORDS.steps)}<div class="field"><span class="field__l">Model</span>${box({ name: "stepModel", label: "Model", value: v.stepModel, wide: true })}${errSlot("stepModel")}</div>${propsOf([
     row("Reads", chips("wfReads", "Watch rules it reads", rules, v.wfReads)),
     row("Wakes on", chips("wakes", "Watch rules", rules, v.wakes)),
+    row("Wakes only for the same", html`${field({ name: "sameFields", label: "Fields that must match", value: v.sameFields })}${why(WATCH_LEARN_WORDS.sameWhy)}`),
     row("Each step", area({ name: "task", label: "Step", value: v.task })),
     row("A step at most", html`${n("stepCap", "Dollars a step", null)} ${n("stepTurns", "Turns a step", "20")} turns ${n("stepMinutes", "Minutes a step", String(W.stepMinutesMax))} minutes${errSlot("stepCap")}${errSlot("stepTurns")}${errSlot("stepMinutes")}`),
     row("Waits, minutes", html`${n("waitMin", "Waits at least, minutes", String(W.wakeMinMinutes))} to ${n("waitMax", "Waits at most, minutes", String(W.wakeMaxMinutes))}${errSlot("waitMin")}${errSlot("waitMax")}`),
     row("Hands on", html`${n("handsOn", "Checkpoint", "4096")} bytes${errSlot("handsOn")}`),
+    may,
   ])}<div class="field"><span class="field__l">One run in all</span><span class="ae-lim">${n("maxSteps", "Steps", "12")} steps ${n("maxHours", "Hours", "72")} hours ${n("maxWakes", "Wakes an hour", "6")} wakes an hour ${n("maxUsd", "Dollars a run", null)} in all ${n("maxActive", "At once", "4")} at once</span>${["maxSteps", "maxHours", "maxWakes", "maxUsd", "maxActive"].map(errSlot)}</div>${note(WATCH_LEARN_WORDS.stepsNote)}</section>`;
   const hidden = drawn === null ? null : html`<input type="hidden" name="expectedDigest" value="${drawn.digest}">`;
   const form = html`<form class="act" data-action="dispatcher-set" data-field-exact data-slot-to="${at}" autocomplete="off">${hidden}<div class="ae-forms">${shadow}${steps}</div><div class="stack"><div class="field"><span class="field__l">Its name</span>${box({ name: "id", label: "Its name", value: v.id, wide: true, fixed: drawn !== null })}${errSlot("id")}</div><div class="field"><span class="field__l">What it is for</span><textarea class="wf-box wf-box--sm ae-w" name="purpose" rows="1" aria-label="What it is for" maxlength="240" spellcheck="false" data-sends-empty>${ui.textareaText(v.purpose)}</textarea>${errSlot("purpose")}</div><div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: WATCH_LEARN_WORDS.previewLearn })}</div></div></form>`;

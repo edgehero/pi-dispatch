@@ -429,10 +429,28 @@ function workflowBoundOf(id, entry, doc) {
   if (!plain(entry) || entry.mode !== "workflow") return null;
   try {
     const rules = new Set((Array.isArray(doc.triggers) ? doc.triggers : []).filter((t) => t?.on?.type === "watch" && typeof t.on.id === "string").map((t) => t.on.id));
-    return workflowConfigDigest(validateDispatchers({ [id]: entry }, "triggers.json", { watchRules: rules })[id]);
+    // What it may start and propose is no part of what a workflow is bound to (issue #1268), and is judged against the whole file elsewhere.
+    const { starts: _starts, proposes: _proposes, ...workflow } = plain(entry.workflow) ? entry.workflow : {};
+    return workflowConfigDigest(validateDispatchers({ [id]: { ...entry, workflow } }, "triggers.json", { watchRules: rules })[id]);
   } catch {
     return `unread:${fileFormValueDigest(entry)}`;
   }
+}
+
+/** What a learning automation may start (issue #1268), by the names its list has: `{ looks, codes }`. */
+function startsOf(d) {
+  const list = d?.mode === "workflow" && Array.isArray(d.workflow?.starts) ? d.workflow.starts : [];
+  const named = (key) => list.map((s) => s?.[key]).filter((x) => typeof x === "string");
+  return { looks: named("watchRule"), codes: named("automation") };
+}
+/** A dispatcher's lines on what it may start and propose, one for each kind; none where it may do neither. */
+function startsSaid(d) {
+  const { looks, codes } = startsOf(d);
+  return [
+    ...(looks.length > 0 ? [`A step may start the read-only investigation of ${listed(looks)} on its event, inside the run's own dollar limit`] : []),
+    ...(codes.length > 0 ? [`A step may ask for ${listed(codes)}, which changes code, on the issue its watch rule keeps: in shadow until 9 of its last 10 were right and a person lets it start`] : []),
+    ...(d?.mode === "workflow" && d.workflow?.proposes === true ? ["A step may propose a schedule, which a person adopts or not"] : []),
+  ];
 }
 
 /** A dispatcher's line in words: its mode, what it reads and what it may spend. */
@@ -456,6 +474,10 @@ function dispatcherWidenings(id, current, next) {
     return [next.mode === "workflow" ? `Starts: ${id} starts paid steps on the events its watch rules admit, up to $${w.step?.maxCostUsd ?? "?"} a step and $${w.limits?.maxUsdPerWorkflow ?? "?"} a run, ${w.limits?.maxActive ?? 4} at once.` : `Spend: ${id} makes a paid decision of each event its watch rules admit, up to $${next.decide?.maxCostUsd ?? "?"} each and $${next.limits?.maxUsdPerDay ?? "?"} a day.`];
   }
   const lines = [];
+  // Issue #1268: each name its list gains. One that changes code still starts nothing by this.
+  const [had, has] = [startsOf(current), startsOf(next)];
+  for (const name of has.looks.filter((x) => !had.looks.includes(x))) lines.push(`Starts: a step of ${id} may start the investigation of ${name}, which reads and is paid.`);
+  for (const name of has.codes.filter((x) => !had.codes.includes(x))) lines.push(`Asks for: a step of ${id} may ask for ${name}, which changes code. It starts in shadow.`);
   // Issue #1359 row 6: out of steps, it asks a paid decision of every event again, as a new one in shadow does.
   if (current.mode === "workflow" && next.mode !== "workflow") lines.push(`Spend: ${id} makes a paid decision of each event its watch rules admit, up to $${next.decide?.maxCostUsd ?? "?"} each and $${next.limits?.maxUsdPerDay ?? "?"} a day.`);
   if ((current.mode ?? "shadow") !== "workflow" && next.mode === "workflow") lines.push(`Starts: ${id} follows events in paid steps instead of writing down, in shadow, what it would do.`);
@@ -965,7 +987,7 @@ const PLANNERS = {
       lines: [
         ...(next === undefined
           ? [`Learning automation ${id} is removed: its journal and its workflows are kept until they expire, and no new event reaches it`]
-          : [`Learning automation ${id}: ${dispatcherSaid(next)}`, ...(next.mode === "workflow" ? ["Each step is a fresh read-only job of at most 30 minutes; between steps nothing runs"] : ["It writes down what it would have done, and starts no job"])]),
+          : [`Learning automation ${id}: ${dispatcherSaid(next)}`, ...(next.mode === "workflow" ? ["Each step is a fresh read-only job of at most 30 minutes; between steps nothing runs"] : ["It writes down what it would have done, and starts no job"]), ...startsSaid(next)]),
         ...(stopsWorkflows ? [WORKFLOWS_STOP_LINE] : []),
       ],
       stopsWorkflows,

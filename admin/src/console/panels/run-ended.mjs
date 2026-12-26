@@ -785,6 +785,7 @@ export function starterText(r, view) {
   if (EXPIRY_ID.test(r.jobId ?? "")) return under(answered);
   if (names(r.recoveryOf)) return under(html`a recovery of a run that was lost${run(r.recoveryOf)}`);
   if (answered === null && names(r.fork?.fromJob)) return under(html`a fork of another run${run(r.fork.fromJob)}`);
+  if (r.startedBy === "dispatcher" && names(r.dispatcherStart?.dispatcher)) return under(html`the learning automation <a class="link" href="${hrefOf("dispatchers", { id: r.dispatcherStart.dispatcher })}">${r.dispatcherStart.dispatcher}</a>, step ${String(r.dispatcherStart.step ?? "?")}`);
   const own = ownStarter(r);
   if (own !== null) return own;
   if (answered !== null) return under(answered);

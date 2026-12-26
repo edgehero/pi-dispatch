@@ -9216,8 +9216,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `worker/src/dispatcher-contract.mjs`). The id matches `^[a-z][a-z0-9-]{0,47}$` and is the dispatcher's stable
   identity: the journal and the day counts are keyed by it, and an edit of anything else keeps them.
   - `purpose`: one line of at most 240 bytes, no control or bidirectional character. Shown to every console role.
-  - `mode`: `"shadow"` or `"workflow"` (issue #789). Starting a child job and proposing a trigger come in later
-    issues; any other value refuses the file rather than loading as shadow.
+  - `mode`: `"shadow"` or `"workflow"` (issue #789). Any other value refuses the file rather than loading as shadow.
   - `workflow` (mode `"workflow"` only, which takes no `decide`, `would` or `limits`): exactly `{ step, wake,
     checkpoint?, limits }` (`WORKFLOW_LIMITS`). `step` is `{ task, model, maxCostUsd, maxTurns?, maxMinutes? }`: the
     task, text of at most 2,000 bytes with no control character but newline and tab; a `provider/model` reference
@@ -9227,6 +9226,14 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     `{ maxBytes? }`, 256 to 16,384 (4,096). `limits` is `{ maxActive?, maxSteps?, maxAgeHours?, maxWakesPerHour?,
     maxUsdPerWorkflow }`: open workflows 1 to 16 (4), steps 1 to 24 (12), age 1 to 168 hours (72), wakes an hour 1 to
     12, and a dollar bound of at most $100 that is at least one step's cap.
+  - `workflow`, AMENDED 2026-12-26 (issue #1268), three optional fields, each absent from the normalized entry where the file has
+    none: `starts`, 1 to 8 entries (`START_LIMITS`), each exactly `{ "watchRule": "<on.id>", "maxPerDay"? }` or
+    `{ "automation": "<name>", "maxPerDay"? }` (1 to 24 a UTC day, 4), each name once; `proposes`, a boolean; and
+    `wake.sameFields`, 1 to 4 field names of the event (never a sample, a text, a count or a time), which needs `wake.events`. A
+    list that could never start, or never stop, refuses the file: a watch rule that is unknown, files an issue itself, is one of
+    this dispatcher's inputs, or may cost more than `maxUsdPerWorkflow`; an automation whose name is unknown or not unique, that is
+    no label automation, has a command or replicas, or has no dollar cap (`"none"` is none); and a label automation on a forge where
+    none of the inputs keeps an issue (`run.issue`).
   - `inputs`: 1 to 8 entries, each exactly `{ "watchRule": "<on.id>" }` naming a watch rule of the same file, at most
     once. A watch source, a forge reader or any other input kind refuses the file, pointing at `OQ-055`.
   - `decide`: a decision policy with a watch rule's `decide` shape and admission (`validateDecisionPolicy`,
@@ -9253,7 +9260,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   block, so after a rollback it decides nothing and spends nothing; a decision queued by a newer worker is refused by
   an older one as a job kind it does not know. **AMENDED 2026-12-05 (#789)**: a block declaring a workflow dispatcher
   returns 17 from its `TRIGGERS_BLOCK_VALUE_VERSIONS` row (`dispatchersBlockVersion`), so a #1097 worker, which would
-  refuse `mode: "workflow"`, holds its jobs for the upgrade instead; a shadow-only block returns 1.
+  refuse `mode: "workflow"`, holds its jobs for the upgrade instead; a shadow-only block returns 1. **AMENDED 2026-12-26
+  (#1268)**: one with `starts`, `proposes` or `wake.sameFields` returns 26.
 - **Doctor**: one ok line per dispatcher (`dispatcherDoctorChecks`, id `dispatchers.<first 16 hex of sha256(id)>`): its
   mode, its watch rules, its model, its cap and its day limits. A broken block is the triggers file's parse error.
 - **Traces**: `REQ-DISPATCHERS`, `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE`, `INT-DISPATCHER-STATE`,
@@ -9981,6 +9989,12 @@ by a request that made no job of its own.
   `{ notes?, facts? }` (a string; at most 16 strings of 400 characters), at most `checkpointMaxBytes` as JSON, and a
   review carries none. A call outside these is refused with the reason, and the model may call again. The accepted
   call is written once as `/outbox/wait.json` (`0600`) and ends the run (`terminate`).
+- **Starts and one proposal** (AMENDED 2026-12-26, issue #1268; capability `dispatcherStarts`): where the workflow lists starts or may
+  propose, `/job/workflow.json` is `"version": 2` with two fields more, `"starts": [{ "name", "kind" }]` (`investigation` or
+  `automation`, at most 8) and `"propose"` (a boolean), of at most 8,192 bytes; every other workflow's file is version 1 as before.
+  The tool then also takes `start`, some of those names, each once, and `propose`, `{ title (80), why (400), schedule (a cron pattern
+  of five fields), task (2,000), maxTurns? (1 to 100) }`. The host refuses a step whose image lacks the capability before any spend
+  (`job-image-dispatcher-workflow-unsupported`). A name the list lost since is recorded `not-listed` and does not stop the workflow.
 - **Runner to host, extending `INT-RUNNER-EXIT-CODE-PROTOCOL`**: the signed exit line carries `waitDigest`, the
   lowercase sha256 hex of those exact bytes, whenever the tool wrote. The worker reads it only off a verified line of a
   workflow step's run, then reads the file only if its bytes match, and judges it again against the declaration
@@ -9989,6 +10003,37 @@ by a request that made no job of its own.
 - **Code evidence**: image/runner/src/dispatcher-wait.mjs -> createDispatcherWait, readWorkflowFile, waitRefusal;
   image/runner/run-job.mjs; image/runner/test/fixtures/dispatcher-wait-smoke.mjs; worker/src/run-history.mjs ->
   parseExitWaitDigest; worker/src/dispatcher-workflow-runtime.mjs -> judgeWaitFile, workflowFileOf.
+
+## INT-DISPATCHER-STARTS
+
+- **Status**: **LANDED** (2026-12-26, issue #1268). What dispatchers started, would have started and proposed
+  (`DES-DISPATCHER-STARTS`), in Valkey and in one file.
+- **Keys** (prefix `dispatcher:`):
+  - `dispatcher:start:rec:<id>:<startId>`: one start, JSON, at most 4 KiB, 180 days. `startId` is 32 hex of the dispatcher, the
+    workflow, the step and the name. `v` 1, `dispatcher`, `id`, `wf`, `step`, `name`, `kind`, `at`, `updatedAt`, `phase` (`asked`,
+    `starting`, `started`, `would`, `not`, `ended`), and as they come `event` (`ruleId`, `source`, `findingId`, `fingerprint`),
+    `ref` (`<kind>:<repo>#<n>`), `digest`, `reason` (`START_REASONS`), `delivery`, `queue`, `jobId`, `ok`, `costMicros`, and `mark`
+    (`right`, `by`, `at`: a person's). No title, no text, nothing a model wrote. Every write is a compare-and-set (`START_CAS`).
+  - `dispatcher:start:recent:<id>`: a sorted set of them by `at`, the newest 200; `dispatcher:start:open`: those not settled.
+  - `dispatcher:start:real:<id>`: a hash, an automation's name to `{ by, at, digest }`: the switch a person set, which holds only for
+    that digest. `dispatcher:start:stop`: `{ by, role, at }`, every start of every dispatcher stopped, no TTL.
+  - `dispatcher:start:issue:<sha>`: the start that took an issue, five minutes.
+  - `dispatcher:propose:<id>`: a hash of proposals, 30 days: `title`, `why`, `pattern`, `task`, `maxTurns?`, `from`, `at`, `state`
+    (`waiting`; `dismissed`, which keeps `by` and none of the words). At most 5 wait and 50 are kept.
+- **The workflow's record** (`INT-DISPATCHER-STATE` "Workflows") gains `event`, `same` and `children`: at most 48 of
+  `{ id, name, kind, step, key, state, reason?, jobId?, capMicros?, held?, ok? }`.
+- **The audit file**: `<PI_LOGS_DIR>/dispatcher-starts/<YYYY-MM>.jsonl`, one line before each job is queued: `at`, `outcome`
+  (`dispatcher-start`), `dispatcher`, `workflow`, `step`, `start`, `kind`, `name`, `ref?`, `writer`.
+- **The jobs**: a label automation's is its ordinary label job with `startedBy: "dispatcher"` and `dispatcherStart`
+  `{ dispatcher, workflow, step, id }` (job data version 29), its delivery `dispatcher-<startId>`. An investigation's is
+  `{ kind: "watch", watch: { findingId, ruleId, phase: "start", start: { dispatcher, workflow, id } } }`, id
+  `watch-start-<startId>`, one attempt. Both runs' records carry `startedBy` and `dispatcherStart`; a work record's cause is
+  `dispatcher`.
+- **The console**: `dispatcher-start-mark`, `-on`, `-off`, `dispatcher-starts-stop`, `-resume` and `dispatcher-proposal-dismiss`,
+  each a person's alone. A viewer and an agent read no name of a person and no word of a proposal.
+- **Traces**: `DES-DISPATCHER-STARTS`, `CONST-TRIGGER-AUTHOR-GATE`, `INT-DISPATCHERS-BLOCK`, `INT-DISPATCHER-STATE`.
+- **Code evidence**: worker/src/dispatcher-start-store.mjs -> makeStartStore, START_CAS, PROPOSE_SCRIPT;
+  worker/src/dispatcher-start-job.mjs; worker/src/queue.mjs -> enqueueStartedInvestigation, forgeJobOf.
 
 ## INT-DISPATCHER-STATE
 
@@ -25260,6 +25305,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-11-05 (#695, doctor's words) | **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: the fix of `settings.unknown-keys` says 5.0.0 where it said issue #761's release, now that the release has its number. |
 | 2026-11-15 (#903) | NEW INT-HISTORY-READ-TRANSPORT and extension to INT-CONSOLE-STATE-API for authenticated paged history markup and bounded worker file reads over ephemeral pub/sub. INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: JSON shape and retention stand. INT-CONSOLE-EVENT-STREAM UNCHANGED, checked: the browser holds its historical panel and no archive reads enter the shared live data key. |
 | 2026-12-25 (#1604) | **`INT-MODEL-POOL-CHECK-JOB`, the merge gate's step job and the council's job AMENDED**: each waits in a pause window over everything; NEW key `pause:held:<job id>`, the window's end, kept 24 hours past it; `check-deadline` and `council-late` count from it. |
+| 2026-12-26 (#1268, what a learning automation starts) | **NEW `INT-DISPATCHER-STARTS`**. **`INT-DISPATCHERS-BLOCK` AMENDED** (`starts`, `proposes`, `wake.sameFields`, version 26) and **`INT-DISPATCHER-WAIT-FILE` AMENDED** (version 2, `start`, `propose`, capability `dispatcherStarts`). |
 | 2026-12-25 | Issue #1362, script folders. **AMENDED `INT-ENV-REGISTRY`** (`PI_SCRIPT_ROOTS`, `scripts` on two keys), **`INT-HOST-REQUESTS`** (the transport of those two, four reasons), **`INT-WAIT-PROFILES-CONTRACT`** and **`INT-ON-FAILURE-HOOK-CONTRACT`** (judged before each run). |
 | 2026-12-25 | Issue #1362, agent limits. **AMENDED `INT-ENV-REGISTRY`**: NEW key `PI_DISPATCH_AGENT_WRITES`, `PI_DISPATCH_RUN_ROOTS` becomes `remote`, two reasons. |
 | 2026-12-25 (#1362, what a person manages on one machine) | **`INT-HOST-REQUESTS` AMENDED**: `settings-read`, `bundle-try`, `updates-look`, `global-files`, `global-write`, `endpoint-set` and `forge-connect`, their shapes, reasons and effects, and which answers are kept apart. `INT-HOST-SEAL-KEY` UNCHANGED, checked: a forge's pair is sealed as a secret's value is, under a key name of its own. No Valkey key is new. |

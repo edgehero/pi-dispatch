@@ -5,11 +5,16 @@ import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { PROPOSAL_LIMITS, STARTS_MAX, proposalProblem, readWorkflowFile, waitRefusal } from "../src/dispatcher-wait.mjs";
 import { dispatcherWaitProof } from "./fixtures/dispatcher-wait-smoke.mjs";
+import { dispatcherStartsProof } from "./fixtures/dispatcher-starts-smoke.mjs";
 
 const WORKFLOW = { minutes: [5, 60], events: ["checkout-errors", "deploys"], checkpointMaxBytes: 512 };
 
 test("issue #789: the image's dispatcherWorkflow proof holds against this runner", async () => {
 	assert.equal(await dispatcherWaitProof(), true);
+});
+
+test("issue #1268: the image's dispatcherStarts proof holds against this runner", async () => {
+	assert.equal(await dispatcherStartsProof(), true);
 });
 
 test("issue #789: dispatcher_wait holds a call to the reviewed waits and names why it refuses", () => {

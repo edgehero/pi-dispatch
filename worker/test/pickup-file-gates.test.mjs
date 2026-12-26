@@ -490,6 +490,8 @@ const FILE_READERS = {
 	makeCheckMergePolicy: { gate: "merge", call: ["processor.mjs", "checkMergePolicy(job,"] },
 	makeCheckPrivateEndpoints: { gate: "private-endpoints", call: ["processor.mjs", "checkPrivateEndpoints(job,"] },
 	makeCheckWaitSkew: { gate: "skew", call: ["processor.mjs", "checkWaitSkew(job)"] },
+	makeCheckOnlyWhenOff: { not: "whether the health target of a job's own schedule is off (issue #1626): what refuses it is the target being met when its hour came, which no edit of the file tells" },
+	makeDispatcherStarter: { after: "checkDispatcherStart(job)" },
 	makeCheckPortfolioFlag: { after: "checkPortfolioFlag(job)" },
 	makeCheckRoadmapFlag: { after: "checkRoadmapFlag(job)" },
 	makeDriveTriggers: { not: "a roadmap's drive trigger (issue #1254), read for its shadow's journal and comparisons only: nothing it reads starts, holds or changes a job in line" },
