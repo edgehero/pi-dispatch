@@ -1,14 +1,13 @@
 /**
  * Connections' logins (issue #1605, the WorkLogins card): each login of every subscription provider with its own limits, credit and the
- * work that uses it, then which work uses which. The panel keeps the id of the one it takes the place of (`p-subscription-auth`), which
- * other pages link to; every fact and button that one had stands in a login's fold, drawn by subscription-auth.mjs.
+ * work that uses it, then which work uses which. It is `p-wce-subs` of the WorkConnectionsEdit card (issue #1630),
+ * and a link to the panel of before it (`p-subscription-auth`) lands here. A login's facts and its sign-in are drawn by subscription-auth.mjs.
  *
  * `loginsOf` is read once a page, and `stateOf`, `loginMeters`, `loginName` and `usedBy` are parts for the pages after this one. Who may
  * read a name, a plan or an account is decided in logins-view.mjs: here a login without one is its id.
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { loginOn, loginsView, machineChangesLogins } from "../../logins-view.mjs";
-import { GOOGLE_TERMS } from "../../provider-help.mjs";
 import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
 import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -18,7 +17,7 @@ import { wfCard } from "./automation-page.mjs";
 import { canAct, clockHtml, deploymentUnread, hostRowOf, plural, timeHtml, upgradeButton, upgradeOfferOf } from "./common.mjs";
 import { addLoginForm, editLoginForm, nextLogins } from "./login-forms.mjs";
 import { creditLine } from "./plan-credit-parts.mjs";
-import { AUTH_ACTION_OF, STATES, authRowState, commands, connectionFacts, connectionNote, heldByReserve, readsUsage, signIn, subscriptionEmpty, subscriptionGuides, subscriptionPartial } from "./subscription-auth.mjs";
+import { AUTH_ACTION_OF, STATES, authRowState, commands, connectionFacts, connectionNote, googleTerms, heldByReserve, loginFacts, readsUsage, signIn, subscriptionEmpty, subscriptionGuides, subscriptionPartial, trialOffered, trialSaid } from "./subscription-auth.mjs";
 
 export const LOGIN_WORDS = Object.freeze({
   title: "Subscriptions",
@@ -82,8 +81,8 @@ const WINDOWS = Object.freeze({ "five-hour": "5 hours", "seven-day": "Week", mon
 /** A login's own windows as bars; one nobody read has an empty bar and says so, and a provider that reports no use has none. */
 export function loginMeters(m, login) {
   if (!readsUsage(login)) return html`<p class="lgn__n">${W.noUse}</p>`;
-  const rows = login.quota.windows.filter((w) => w.scope === "account" && Object.hasOwn(WINDOWS, w.window)).map((w) => {
-    const label = WINDOWS[w.window], known = w.usedPercent !== null;
+  const rows = login.quota.windows.filter((w) => ["account", "scoped"].includes(w.scope) && Object.hasOwn(WINDOWS, w.window)).map((w) => {
+    const label = w.scope === "account" ? WINDOWS[w.window] : `${WINDOWS[w.window]}, for some models`, known = w.usedPercent !== null;
     const bar = known ? ui.meter({ value: w.usedPercent, max: 100, label: `${label}: ${w.usedPercent}% used`, hold: login.reservePercent }) : html`<svg class="pbar tone-idle" height="10" role="img" aria-label="${label}: use not known"><rect class="pbar__bed" width="100%" height="10" rx="5"/></svg>`;
     return html`<div class="meterrow"><span class="meterrow__l">${label}${w.resetAt === null ? null : html`<small>resets ${clockHtml(w.resetAt, m.now)}</small>`}</span>${bar}<span class="meterrow__v">${known ? `${w.usedPercent}%` : "not known"}</span></div>`;
   });
@@ -128,11 +127,6 @@ function sameLine(m, login) {
   return ui.banner({ status: "attention", sm: true, title: html`This is the account of ${other ? loginName(other) : login.sameAccount.slice(8)}`, body: "Two logins of one account share one limit, so this one adds nothing. Sign in as someone else, or remove it." });
 }
 
-/** What a person reads before they press Sign in on a card: Google's terms, as its sign-in shows them too. */
-const beforeSignIn = (login) => (login.provider === "google-ai-ultra" && login.state !== "connected" ? html`<p class="lgn__n">${GOOGLE_TERMS.text} ${ui.outLink({ href: GOOGLE_TERMS.url, label: GOOGLE_TERMS.label })}</p>` : null);
-/** Google ends a sign-in after a week, which is an estimate here: a passed end is said on the card, whose state stays what it is. */
-const weekOver = (m, login) => (login.provider === "google-ai-ultra" && login.state === "connected" && login.estimatedGrantEndAt != null && login.estimatedGrantEndAt <= m.now ? html`<p class="lgn__n">Google's week is over by our count, so sign in again.</p>` : null);
-
 /** What a person can do with a login right on its card, and the words for a machine that cannot. `drawn` are the sign-in's own buttons there. */
 function actsOf(view, m, login, index) {
   if (!canAct(view) || login.host === null || deploymentUnread(view)) return { drawn: [], acts: null };
@@ -146,18 +140,23 @@ function actsOf(view, m, login, index) {
   }
   const first = login.active === true ? null : ui.actForm({ action: "host-auth-default", hidden, label: "Make it the default", kind: ["sm"] });
   const leave = login.state === "disconnected" ? null : ui.actForm({ action: AUTH_ACTION_OF.logout, hidden, label: "Sign out", kind: ["sm", "ghost"] });
+  const usage = !out && readsUsage(login) ? ui.actForm({ action: AUTH_ACTION_OF.usage, hidden, label: "Read usage", kind: ["sm", "ghost"] }) : null;
+  const trial = !out && trialOffered(login) ? ui.actForm({ action: AUTH_ACTION_OF.trial, hidden, label: "Authorize one quota trial", kind: ["sm"] }) : null;
   const remove = ui.actForm({ action: "host-auth-remove", hidden, label: "Remove", kind: ["sm", "ghost"] });
-  return { drawn: [...(out ? ["login"] : []), "logout"], acts: html`<div class="tk__acts">${sign}${first}${editLoginForm({ login, index, unread: m.namesUnread })}${leave}${remove}</div>` };
+  return { drawn: [...(out ? ["login"] : []), "logout", ...(out ? [] : ["usage", "trial"])], acts: html`<div class="tk__acts">${sign}${trial}${first}${editLoginForm({ login, index, unread: m.namesUnread })}${usage}${leave}${remove}</div>` };
 }
 
-/** One login. The fold holds the sign-in's facts, its note and the buttons that are not on the card; alone on the page it stands open. */
+/** Whether a login's machine can be asked nothing from here, so its fold, which says why and holds the commands, stands open. */
+const byHand = (view, m, login) => canAct(view) && login.host !== null && !deploymentUnread(view) && !awayOf(m, login) && !["ok", "unknown"].includes(authRowState(view, login.host));
+
+/** One login. The fold holds the rest of the sign-in's facts, its note and the commands. */
 function loginCard(view, m, login, index) {
   const [status, words, icon] = stateOf(m, login);
   const { drawn, acts } = actsOf(view, m, login, index);
   const where = login.host === null ? "its machine is not published" : html`kept on ${hostLink(login.host)}`;
   const line = [login.plan ?? login.label, ...(login.name === null ? [] : [html`<span class="code">${login.id}</span>`]), where];
   const waits = awayOf(m, login) ? html`<p class="lgn__n">${login.host} keeps it and does not answer, so its jobs wait for ${login.host}.</p>` : ["disconnected", "reauth-required"].includes(login.state) && !m.agent ? html`<p class="lgn__n">${W.signedOut}</p>` : null;
-  return html`<article class="lgn" data-slot-here><div class="lgn__h"><b>${loginName(login)}</b>${login.active === true ? ui.chip("Default") : null}${ui.badge(status, words, { icon })}</div><p class="lgn__p">${line.map((part, i) => html`${i === 0 ? null : " · "}${part}`)}</p>${waits}${weekOver(m, login)}${loginMeters(m, login)}${login.credit === null ? null : html`<p class="lgn__u"><b>Included credit</b> ${creditLine(login.credit, m.now)}</p>`}${usedBy(m, login)}${sameLine(m, login)}${acts === null ? null : beforeSignIn(login)}${acts}<details class="wf-fold"${m.logins.length === 1 ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>Sign-in and its details</b></summary><div class="wf-fold__b">${connectionFacts(login, m.now)}${connectionNote(login)}${commands(view, login, false, drawn)}</div></details></article>`;
+  return html`<article class="lgn" data-slot-here><div class="lgn__h"><b>${loginName(login)}</b>${login.active === true ? ui.chip("Default") : null}${ui.badge(status, words, { icon })}</div><p class="lgn__p">${line.map((part, i) => html`${i === 0 ? null : " · "}${part}`)}</p>${waits}${loginMeters(m, login)}${trialSaid(login, m.now)}${login.credit === null ? null : html`<p class="lgn__u"><b>Included credit</b> ${creditLine(login.credit, m.now)}</p>`}${usedBy(m, login)}${sameLine(m, login)}${loginFacts(view, login, m.now)}${googleTerms(login)}${acts}<details class="wf-fold"${byHand(view, m, login) ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>Sign-in and its details</b></summary><div class="wf-fold__b">${connectionFacts(login, m.now)}${connectionNote(login)}${commands(view, login, false, drawn)}</div></details></article>`;
 }
 
 /** The card's sub line: how many logins of how many providers, where there is more than one. */

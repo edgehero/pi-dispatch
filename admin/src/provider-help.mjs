@@ -39,7 +39,7 @@ export const providerHelpCatalogMatchesPin = () => Object.keys(PROVIDER_HELP).so
 
 export const GOOGLE_TERMS = LOGIN_NOTICES["google-unpaid-services"];
 export const PROVIDER_AUTH_GUIDES = Object.freeze({
-  openai: Object.freeze({ label: "Sign in with ChatGPT on the owning host", docsUrl: SUBSCRIPTION_AUTH_GUIDE, officialUrl: "https://developers.openai.com/siwc/token-sharing-open-source", command: "pi-dispatch auth login <connection-id>", steps: Object.freeze(["Configure an openai-chatgpt connection and explicit openai binding in the reviewed policy.", "Sign it in with its button below: its owning host's worker runs the login from this deployment with the worker's settings and Valkey context.", "Complete the provider browser authorization. A browser on another computer cannot reach that host's callback port 1455: paste the whole address it ended on when this page asks."]), notice: "The console never receives OAuth credentials. The sign-in runs on the owning host, which keeps them; what you paste here is sealed to that host's key and opened only there." }),
+  openai: Object.freeze({ label: "Sign in with ChatGPT on the owning host", docsUrl: SUBSCRIPTION_AUTH_GUIDE, officialUrl: "https://developers.openai.com/siwc/token-sharing-open-source", command: "pi-dispatch auth login <connection-id>", steps: Object.freeze(["Configure an openai-chatgpt connection and explicit openai binding in the reviewed policy.", "Sign it in with the button on its card: its owning host's worker runs the login from this deployment with the worker's settings and Valkey context.", "Complete the provider browser authorization. A browser on another computer cannot reach that host's callback port 1455: paste the whole address it ended on when this page asks."]), notice: "The sign-in runs on the owning host, which keeps the credentials: this console never gets them. What you paste here is sealed to that host's key." }),
   anthropic: Object.freeze({ label: "Claude subscription and community compatibility", docsUrl: SUBSCRIPTION_AUTH_GUIDE, officialUrl: "https://code.claude.com/docs/en/legal-and-compliance", command: null, steps: Object.freeze(["Read the vendor's current authentication restrictions before selecting a community route.", "The reviewed pi community adapters are pinned compatibility paths with their own host staging and login instructions.", "Official claude setup-token is for Claude Code; its token is not an API key to paste here."]), notice: "Compatibility with pinned community packages is not vendor endorsement. Follow the host guide rather than pasting a Claude login token." }),
   "google-ai-ultra": Object.freeze({
     // The link goes to Google's terms, not to a sign-in guide, so it says so.
@@ -47,7 +47,7 @@ export const PROVIDER_AUTH_GUIDES = Object.freeze({
     steps: Object.freeze([
       "Bind google-ai-ultra to a connection on its owning host. Choose your own Desktop app client or pi's client. pi says Google approved its client for pi only.",
       "Read Google's Unpaid Services terms. To accept, set acceptsGoogleUnpaidServicesTerms to true on the connection.",
-      "Select Sign in below. If the browser is on another computer, paste the whole address it ended on when asked. Sign in again every week.",
+      "Select Sign in on its card. If the browser is on another computer, paste the whole address it ended on when asked. Sign in again every week.",
     ]),
     notice: GOOGLE_TERMS.text,
   }),

@@ -355,7 +355,7 @@ const AT = Object.freeze({
   limits: { label: "Settings > Scoped limits", page: "config", anchor: "p-wse2-limits" },
   settings: { label: "Settings", page: "config", anchor: "p-wse2-settings" },
   models: { label: "Models", page: "models", anchor: "p-wm2-pools" },
-  subscriptions: { label: "Connections", page: "connections", anchor: "p-subscription-auth" },
+  subscriptions: { label: "Connections", page: "connections", anchor: "p-wce-subs" },
   endpoints: { label: "Connections", page: "connections", anchor: "p-endpoints" },
   privateEndpoints: { label: "Connections", page: "connections", anchor: "p-private-endpoints" },
   fleet: { label: "Fleet", page: "fleet" },

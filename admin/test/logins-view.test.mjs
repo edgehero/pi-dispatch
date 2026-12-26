@@ -16,7 +16,7 @@ import { drawLogins } from "./helpers/logins-goldens.mjs";
 const NOW = Date.UTC(2026, 6, 18, 15, 50);
 const text = (value) => String(value).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replaceAll("&#39;", "'").replace(/ ([.,;])/g, "$1");
 const part = (html, id) => new RegExp(`<section id="${id}" data-panel>([^]*?)</section>`).exec(html)?.[1] ?? null;
-const card = (html, title) => part(html, "p-subscription-auth").split('<article class="lgn"').slice(1).find((one) => one.includes(title)) ?? null;
+const card = (html, title) => part(html, "p-wce-subs").split('<article class="lgn"').slice(1).find((one) => one.includes(title)) ?? null;
 const view = ({ change, work = () => {}, operator = true, text: said } = {}) => {
   const { status, text: all } = loginsFixture(NOW, change), files = {};
   loginsWork(files);
@@ -87,7 +87,7 @@ test("the names are read for an operator's page alone, and a failed read leaves 
   assert.equal(asked.length, 0, "no other reader's page asks for them");
   const html = await drawLogins({ deps });
   assert.equal(asked.length, 1);
-  assert.match(text(part(html, "p-subscription-auth")), /could not be read just now, so they go by their ids/);
+  assert.match(text(part(html, "p-wce-subs")), /could not be read just now, so they go by their ids/);
   assert.doesNotMatch(html, /data-action="host-auth-edit"/, "no form that would take away a name nobody could show");
   assert.match(html, /claude-own/);
 });
@@ -104,18 +104,18 @@ test("the reader of the names gives them only where they are asked for", async (
 
 test("Connections: a card a login, its buttons for a person, its state before its limits, and nothing to press for anybody else", async () => {
   const html = await drawLogins();
-  assert.equal(part(html, "p-subscription-auth").match(/<article class="lgn"/g).length, 4);
+  assert.equal(part(html, "p-wce-subs").match(/<article class="lgn"/g).length, 4);
   assert.match(text(card(html, "claude-team")), /Default Full until 17:10/);
   assert.match(text(card(html, "claude-own")), /Used by project docs and Nightly tests/);
   assert.match(card(html, "claude-own"), /data-action="host-auth-default"[^>]*><input type="hidden" name="host" value="mini2"><input type="hidden" name="connection" value="claude-own">/);
   assert.doesNotMatch(card(html, "claude-team"), /data-action="host-auth-default"/);
   assert.match(text(card(html, "chatgpt-main")), /Reports no use\. A limit shows when it is met\./);
-  for (const more of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.doesNotMatch(part(await drawLogins(more), "p-subscription-auth"), /<form|data-action=/, JSON.stringify(more));
+  for (const more of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.doesNotMatch(part(await drawLogins(more), "p-wce-subs"), /<form|data-action=/, JSON.stringify(more));
   assert.equal(part(await drawLogins({ role: "agent" }), "p-wlg-who").trim(), "", "an agent token reads no choice of login");
 });
 
 test("Connections: a provider's logins stand together, whichever machine keeps them", async () => {
-  const page = part(await drawLogins({ logins: (s) => { const k = s.connections.findIndex((c) => c.id === "claude-own"); s.connections.push(...s.connections.splice(k, 1)); } }), "p-subscription-auth");
+  const page = part(await drawLogins({ logins: (s) => { const k = s.connections.findIndex((c) => c.id === "claude-own"); s.connections.push(...s.connections.splice(k, 1)); } }), "p-wce-subs");
   assert.deepEqual([...text(page).matchAll(/ · (\S+) · kept on/g)].map((m) => m[1]), ["claude-team", "claude-own", "chatgpt-main", "ultra-main"]);
 });
 
@@ -136,7 +136,7 @@ test("Connections: signed out, away and of an earlier release each say what its 
 const both = (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; };
 
 test("Add a login: a machine of an earlier release is not in the list and is said with its upgrade, and Google's terms are sent only for Google", async () => {
-  const html = part(await drawLogins({ work: (s) => { Object.assign(s.hostBudgets[1], { version: "5.8.1", caps: [] }); } }), "p-subscription-auth");
+  const html = part(await drawLogins({ work: (s) => { Object.assign(s.hostBudgets[1], { version: "5.8.1", caps: [] }); } }), "p-wce-subs");
   const form = /<form class="act" data-action="host-auth-add"[^]*?<\/form>/.exec(html)[0];
   assert.match(form, /<select id="lgn-add-host"[^>]*><option value="mini1"|<select id="lgn-add-host"[^>]*><option selected>mini1<\/option><\/select>/);
   assert.match(text(html), /mini2 is not in the list: its worker is of an earlier release/);
@@ -196,7 +196,7 @@ test("a limit whose time has passed reads the same on the card and in the list, 
   const next = part(html, "p-wlg-next");
   assert.match(text(next), /Claude, work signed in, and its limit has passed/);
   assert.doesNotMatch(text(next), /\bfull\b(?! goes on)/);
-  for (const page of [["p-subscription-auth", "p-wlg-next", "p-wpc-each"].map((id) => part(html, id)).join(""), loginPart(String(await edit("login.operator")))]) {
+  for (const page of [["p-wce-subs", "p-wlg-next", "p-wpc-each"].map((id) => part(html, id)).join(""), loginPart(String(await edit("login.operator")))]) {
     const names = [...page.matchAll(/<button[^>]*>([^]*?)<\/button>/g)].map(([, words]) => text(words).trim()).filter((words) => /^(Preview|Move up)\b/.test(words));
     assert.ok(names.length >= 3, names.join());
     assert.equal(new Set(names).size, names.length, `each its own name: ${names.join(" | ")}`);

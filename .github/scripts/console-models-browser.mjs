@@ -111,13 +111,13 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     const subscriptionClock = fixture.state.subscriptionAuth.now;
     // On Connections a login is a `.lgn` (issue #1605).
     const subscriptionPaint = async ({ page, role, width, theme, readOnly = false, name = "subscription" }) => {
-      const panel = page === "connections" ? "p-subscription-auth" : "p-wme-quota";
+      const panel = page === "connections" ? "p-wce-subs" : "p-wme-quota";
       stage = `${name} ${page} ${role} ${theme} ${width}`;
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
       await navigate(page === "connections" ? "/settings/connections" : "/spend/models/edit");
       await evaluate(`document.querySelectorAll('#${panel} details.wf-fold').forEach(e=>{e.open=true;})`);
-      const state = await evaluate(`(()=>{const panel=document.querySelector('#${panel}');if(!panel)throw Error('Missing subscription panel: '+location.pathname+' '+document.body.textContent.slice(-1600));const style=getComputedStyle(document.body),visible=e=>!!e.getClientRects().length;return{text:panel.textContent,width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,ink:style.getPropertyValue('--ink').trim(),css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),commands:panel.querySelectorAll('.sa-commands .cmd').length,forms:panel.querySelectorAll('form').length,formActions:[...panel.querySelectorAll('form')].map(f=>f.getAttribute('data-action')),csp:window.__modelsCsp,facts:[...panel.querySelectorAll('.sa-facts dd,.wf-props dd')].filter(visible).map(e=>({width:e.getBoundingClientRect().width,parent:e.parentElement.getBoundingClientRect().width,text:e.textContent,overflow:e.scrollWidth>e.clientWidth+1})),glyphs:[...panel.querySelectorAll('.badge')].every(e=>e.querySelector('svg use')),badges:[...panel.querySelectorAll('.badge')].map(e=>{const box=e.getBoundingClientRect(),lines=[...e.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).flatMap(n=>{const r=document.createRange();r.selectNodeContents(n);return[...r.getClientRects()]});return{word:e.textContent,inside:lines.every(r=>r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1)}}),links:[...panel.querySelectorAll('a')].map(e=>e.getAttribute('href'))};})()`);
+      const state = await evaluate(`(()=>{const panel=document.querySelector('#${panel}');if(!panel)throw Error('Missing subscription panel: '+location.pathname+' '+document.body.textContent.slice(-1600));const style=getComputedStyle(document.body),visible=e=>!!e.getClientRects().length;return{text:panel.textContent,width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,ink:style.getPropertyValue('--ink').trim(),css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),commands:[...panel.querySelectorAll('.fallback .cmd')].filter(e=>!e.closest('[data-subscription-help]')).length,forms:panel.querySelectorAll('form').length,formActions:[...panel.querySelectorAll('form')].map(f=>f.getAttribute('data-action')),csp:window.__modelsCsp,facts:[...panel.querySelectorAll('.wf-props dd')].filter(visible).map(e=>({width:e.getBoundingClientRect().width,parent:e.parentElement.getBoundingClientRect().width,text:e.textContent,overflow:e.scrollWidth>e.clientWidth+1})),glyphs:[...panel.querySelectorAll('.badge')].every(e=>e.querySelector('svg use')),badges:[...panel.querySelectorAll('.badge')].map(e=>{const box=e.getBoundingClientRect(),lines=[...e.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).flatMap(n=>{const r=document.createRange();r.selectNodeContents(n);return[...r.getClientRects()]});return{word:e.textContent,inside:lines.every(r=>r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1)}}),links:[...panel.querySelectorAll('a')].map(e=>e.getAttribute('href'))};})()`);
       assert.ok(state.width <= width + 1, `${name} ${page} ${width}: viewport width`);
       assert.equal(state.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(state.fonts, "loaded"); assert.equal(state.css, true); assert.deepEqual(state.csp, []); assert.equal(state.glyphs, true);
       for (const badge of state.badges) assert.equal(badge.inside, true, `${name}: ${badge.word} text must fit its complete badge`);
@@ -153,10 +153,10 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
       await navigate(page === "connections" ? "/settings/connections" : "/spend/models/edit");
-      const panel = page === "connections" ? "p-subscription-auth" : "p-wme-quota";
+      const panel = page === "connections" ? "p-wce-subs" : "p-wme-quota";
       // Its connection and machine are under More about, closed until a person opens it.
       await evaluate(`document.querySelectorAll('#${panel} details.wf-fold').forEach(e=>{e.open=true;})`);
-      const result = await evaluate(`(()=>{const panel=document.querySelector('#${panel}'),card=panel.querySelector('.card,.wf-card').getBoundingClientRect(),visible=e=>!!e.getClientRects().length;return{width:document.scrollingElement.scrollWidth,text:panel.textContent,commands:[...panel.querySelectorAll('.sa-commands .cmd code')].map(e=>e.textContent),owner:panel.querySelector('.sa-facts a[href^="/fleet/host?"],.wf-props a[href^="/fleet/host?"]')?.getAttribute('href'),ownerText:panel.querySelector('.sa-facts a[href^="/fleet/host?"],.wf-props a[href^="/fleet/host?"]')?.textContent,guides:[...panel.querySelectorAll('.pk-guide a')].map(e=>e.getAttribute('href')),csp:window.__modelsCsp,boxes:[...panel.querySelectorAll('.sa-title h3,.wf-props dd,.sa-facts dd,.sa-note,.sa-commands > div,.sa-commands .cmd,.sa-commands code')].filter(visible).map(e=>{const r=e.getBoundingClientRect(),walker=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),lines=[];while(walker.nextNode()){const node=walker.currentNode;if(!node.textContent.trim())continue;const range=document.createRange();range.selectNodeContents(node);for(const line of range.getClientRects())lines.push({left:line.left,right:line.right,top:line.top,bottom:line.bottom});}return{text:e.textContent,left:r.left,right:r.right,top:r.top,bottom:r.bottom,cardLeft:card.left,cardRight:card.right,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,ellipsis:getComputedStyle(e).textOverflow,lines};})}})()`);
+      const result = await evaluate(`(()=>{const panel=document.querySelector('#${panel}'),card=panel.querySelector('.card,.wf-card').getBoundingClientRect(),visible=e=>!!e.getClientRects().length;return{width:document.scrollingElement.scrollWidth,text:panel.textContent,commands:[...panel.querySelectorAll('.fallback .cmd code')].filter(e=>!e.closest('[data-subscription-help]')).map(e=>e.textContent),owner:panel.querySelector('.wf-props a[href^="/fleet/host?"]')?.getAttribute('href'),ownerText:panel.querySelector('.wf-props a[href^="/fleet/host?"]')?.textContent,guides:[...panel.querySelectorAll('[data-subscription-help] a')].map(e=>e.getAttribute('href')),csp:window.__modelsCsp,boxes:[...panel.querySelectorAll('.lgn__h > b,.wf-props dd,.lgn__p,.lgn__n,.lgn .wf-sys__l,.fallback .cmd,.fallback code')].filter(visible).map(e=>{const r=e.getBoundingClientRect(),walker=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),lines=[];while(walker.nextNode()){const node=walker.currentNode;if(!node.textContent.trim())continue;const range=document.createRange();range.selectNodeContents(node);for(const line of range.getClientRects())lines.push({left:line.left,right:line.right,top:line.top,bottom:line.bottom});}return{text:e.textContent,left:r.left,right:r.right,top:r.top,bottom:r.bottom,cardLeft:card.left,cardRight:card.right,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,ellipsis:getComputedStyle(e).textOverflow,lines};})}})()`);
       assert.ok(result.width <= width + 1, `${page} ${theme} ${width}: maximum valid names must fit the viewport`);
       assert.ok(result.text.includes(longId) && result.text.includes(longHost), "The complete accepted identifiers remain present");
       assert.equal(result.owner, `/fleet/host?name=${longHost}`);
@@ -181,10 +181,10 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     const originalSubscription = JSON.stringify(fixture.state.subscriptionAuth), originalReplies = await evaluate("window.__modelsReplies.length");
     await browser.send("Browser.grantPermissions", { origin: fixture.origin, permissions: ["clipboardSanitizedWrite"] });
     // Issue #1293: the command is folded below the host's own Sign in, so a person opens "Or on the host" first.
-    await evaluate("document.querySelector('#p-subscription-auth :is(.sa-account,.lgn) .sa-commands details.fallback').open=true");
-    await until("document.querySelector('#p-subscription-auth :is(.sa-account,.lgn) .sa-commands [data-copy]').getClientRects().length>0");
-    await evaluate("document.querySelector('#p-subscription-auth :is(.sa-account,.lgn) .sa-commands [data-copy]').focus()"); await key("Enter", "Enter", 13);
-    await until("document.querySelector('#p-subscription-auth :is(.sa-account,.lgn) .sa-commands [data-copy]').textContent==='Copied'");
+    await evaluate("document.querySelectorAll('#p-wce-subs .lgn details').forEach(e=>{e.open=true;})");
+    await until("document.querySelector('#p-wce-subs .lgn .fallback [data-copy]').getClientRects().length>0");
+    await evaluate("document.querySelector('#p-wce-subs .lgn .fallback [data-copy]').focus()"); await key("Enter", "Enter", 13);
+    await until("document.querySelector('#p-wce-subs .lgn .fallback [data-copy]').textContent==='Copied'");
     assert.equal(await evaluate("window.__modelsClipboard"), "pi-dispatch auth login claude-work");
     assert.equal(JSON.stringify(fixture.state.subscriptionAuth), originalSubscription, "Copying sign-in changes no credential or observation");
     assert.equal(await evaluate("window.__modelsReplies.length"), originalReplies, "Copy makes no authentication request");
@@ -238,7 +238,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     await capture("subscription-models-trial-authorized");
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock, value => { value.connections[0].quota = null; value.connections[0].state = "refresh-uncertain"; value.connections[0].compatibility = "conflicting"; });
     await navigate("/settings/connections");
-    assert.ok(await evaluate("document.querySelector('#p-subscription-auth').textContent.includes('Refresh outcome uncertain')&&document.querySelector('#p-subscription-auth').textContent.includes('Conflicting provider overrides')"));
+    assert.ok(await evaluate("document.querySelector('#p-wce-subs').textContent.includes('Refresh outcome uncertain')&&document.querySelector('#p-wce-subs').textContent.includes('Conflicting provider overrides')"));
     await capture("subscription-connections-refresh-conflict");
     await navigate("/spend/models/edit");
     assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-wme-quota').textContent;return t.includes('usage unknown')&&t.includes('Reset unknown')&&!t.includes('/ 100%')&&!t.includes('Quota observed available')})()"));
@@ -250,7 +250,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
         await navigate("/settings/connections");
-        const result = await evaluate("(()=>{const e=document.querySelector('#p-subscription-auth');return{text:e.textContent,width:document.scrollingElement.scrollWidth,fields:[...e.querySelectorAll('dd')].map(x=>({width:x.getBoundingClientRect().width,overflow:x.scrollWidth>x.clientWidth+1}))}})()");
+        const result = await evaluate("(()=>{const e=document.querySelector('#p-wce-subs');return{text:e.textContent,width:document.scrollingElement.scrollWidth,fields:[...e.querySelectorAll('dd')].map(x=>({width:x.getBoundingClientRect().width,overflow:x.scrollWidth>x.clientWidth+1}))}})()");
         assert.ok(result.text.includes(adapter) && result.text.includes(provider) && result.text.includes(kind));
         assert.ok(result.width <= width && result.fields.every(field => !field.overflow && (width > 600 || field.width >= 180)));
         await capture(`subscription-adapter-${provider}-${theme}-${width}`); paints++;
@@ -259,26 +259,26 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     for (const [compatibility, words] of [["disabled", "Extension disabled"], ["unstaged", "Extension not staged"], ["unpinned", "Exact version not pinned"], ["version-mismatch", "Adapter version mismatch"], ["unavailable", "Adapter unavailable"]]) {
       fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock, value => { Object.assign(value.connections[0], { compatibility, state: "adapter-unavailable" }); });
       await navigate("/settings/connections");
-      assert.ok(await evaluate(`document.querySelector('#p-subscription-auth').textContent.includes(${JSON.stringify(words)})`));
+      assert.ok(await evaluate(`document.querySelector('#p-wce-subs').textContent.includes(${JSON.stringify(words)})`));
     }
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock, value => { value.partial = true; });
     await navigate("/settings/connections");
-    assert.ok(await evaluate("document.querySelector('#p-subscription-auth').textContent.includes('Partial subscription observations')"));
+    assert.ok(await evaluate("document.querySelector('#p-wce-subs').textContent.includes('Partial subscription observations')"));
     await capture("subscription-connections-partial");
     fixture.state.subscriptionAuth = { state: "ready", partial: false, connections: [] };
     await navigate("/settings/connections");
-    assert.ok(await evaluate("document.querySelector('#p-subscription-auth').textContent.includes('No subscription connection is configured')"));
+    assert.ok(await evaluate("document.querySelector('#p-wce-subs').textContent.includes('No subscription connection is configured')"));
     // Issue #1073: null is a status nobody read (the reader returns it when the registry is unreachable or the read
     // throws), so the card says it is not known. Issue #1361: hosts that published nothing are no failure, and a status
     // that was damaged or cut may hide a connection; neither is "not published".
     fixture.state.subscriptionAuth = null;
     await navigate("/settings/connections");
-    assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-subscription-auth').textContent;return t.includes('Subscription status not known')&&!t.includes('Subscription status not published')&&!t.includes('No subscription connection is configured')})()"));
+    assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-wce-subs').textContent;return t.includes('Subscription status not known')&&!t.includes('Subscription status not published')&&!t.includes('No subscription connection is configured')})()"));
     await capture("subscription-connections-unread");
     for (const [status, words] of [[{ state: "partial", partial: true, missing: true, connections: [] }, "What a machine says of its plans was not read whole"], [{ state: "partial", partial: true, missing: false, silent: true, connections: [] }, "No machine reports a subscription connection"]]) {
       fixture.state.subscriptionAuth = status;
       await navigate("/settings/connections");
-      assert.ok(await evaluate(`(()=>{const t=document.querySelector('#p-subscription-auth').textContent;return t.includes(${JSON.stringify(words)})&&!t.includes('Subscription status not known')&&!t.includes('Subscription status not published')&&!t.includes('No subscription connection is configured')})()`), words);
+      assert.ok(await evaluate(`(()=>{const t=document.querySelector('#p-wce-subs').textContent;return t.includes(${JSON.stringify(words)})&&!t.includes('Subscription status not known')&&!t.includes('Subscription status not published')&&!t.includes('No subscription connection is configured')})()`), words);
     }
     await capture("subscription-connections-unpublished");
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock);
@@ -287,7 +287,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       await login(role); await tab.send("Emulation.setScriptExecutionDisabled", { value: true });
       for (const page of ["connections", "models"]) {
         await navigate(page === "connections" ? "/settings/connections" : "/spend/models/edit");
-        const panel = page === "connections" ? "p-subscription-auth" : "p-wme-quota";
+        const panel = page === "connections" ? "p-wce-subs" : "p-wme-quota";
         assert.ok(await evaluate(`(()=>{const e=document.querySelector('#${panel}');return e.textContent.includes('claude-work')&&e.textContent.includes('pi-dispatch auth')===${role === "operator"}&&[...e.querySelectorAll('[data-copy]')].every(b=>b.hidden)&&[...e.querySelectorAll('form')].every(f=>/^host-auth-(login|logout|usage|trial${page === "connections" ? "|add|edit|remove" : ""})$/.test(f.getAttribute('data-action')||''))&&(${role === "operator"}||!e.querySelector('form'))})()`));
         await capture(`subscription-${page}-${role}-no-javascript`);
       }

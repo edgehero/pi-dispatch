@@ -148,7 +148,7 @@ export const REASON_FAMILIES = Object.freeze([
   family("settings", "The deployment's settings", /^(config-refused|settings-overlay-invalid)$/, to("Open Settings", "config")),
   family("image", "The job image", /^job-image-/, to("Open Updates", "updates")),
   family("mcp", "An MCP server it uses, or the sign-in to one", /^mcp-/, to("Open the MCP servers", "connections", "p-mcp")),
-  family("subscription", "A subscription's sign-in", /^(auth-|subscription-|login-pin-|login-sign-in-|plan-credit-)/, to("Open the subscriptions", "connections", "p-subscription-auth")),
+  family("subscription", "A subscription's sign-in", /^(auth-|subscription-|login-pin-|login-sign-in-|plan-credit-)/, to("Open the subscriptions", "connections", "p-wce-subs")),
   family("provider", "The AI provider or its key", /^(provider-|credential-expired$)/, to("Open the provider keys", "connections", "p-provider-keys")),
   family("endpoint", "A private endpoint", /^private-endpoint-/, to("Open the private endpoints", "connections", "p-private-endpoints")),
   family("secrets", "Its secrets", /^secret-/, to("Open Secrets", "secrets")),

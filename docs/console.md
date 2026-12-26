@@ -5963,17 +5963,21 @@ these extra file/lease reads.
   Provider rows name the first candidate set in the `.env`, or say none is set there, with the configured
   source at the row's end. Actual per-host credentials remain unpublished.
 - **Subscriptions:** a card for every [login](subscription-auth.md#several-logins-of-one-provider) of a Claude, ChatGPT or Google plan: its name, plan, id and
-  machine, whether it is the default, its state, its own limits, the credit its plan includes and the work that uses it. An operator adds a login here,
-  makes one the default, edits its name and plan, signs it in or out and removes it. A viewer reads a login's id in place of its name and plan. An agent token reads the state
+  machine, whether it is the default, its state, its own limits (one that holds for some models apart), the credit its plan includes and the work that uses it.
+  Then when its sign-in ends, from what share its machine keeps a reserve, and whether a full plan may go on as paid extra usage, and up to what a job. An
+  operator adds a login here, makes one the default, edits its name and plan, signs it in or out, reads its usage where its provider reports it, authorizes
+  one trial of a full plan whose reset nobody knows, and removes it. **Change** beside the reserve opens that machine's setting. Paid extra usage is set in
+  the machine's [connections file](subscription-auth.md). A machine that takes no request from the console has the fold below open, with the commands. A viewer reads a login's id in place of its name and plan. An agent token reads the state
   of each login alone.
 - **Which work uses which login:** everything, then the projects, automations and always-on automations that chose one, each linked to its page. A choice
   that names a login no machine has says so. There only with a second login of a provider, or a choice.
 - **Go on with the next login:** [the ordered list](subscription-auth.md#going-on-with-the-next-login) of each machine and provider, off from the start.
 - **One amount for each login:** [the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan), what is left of it by our count, when it renews,
   whether its key is stored and who may use it. **Set the count**, **Change**, the key and **Stop using it** stand under each. Beside it: what pi-dispatch can't see.
-- **Sign-in and its details,** a fold on each login's card: selected adapter and exact version, owner host, compatibility, credential health, expiry and refresh time. Community adapters are labelled. A recognized package is not a verified installation, and connected means a credential record exists, not that a paid request succeeded. Credentials, profile details and private paths never reach this page.
+- **Sign-in and its details,** a fold on each login's card: selected adapter and exact version, owner machine, compatibility, credential health, token expiry, refresh time and what the provider says of extra usage. Community adapters are labelled. A recognized package is not a verified installation, and connected means a credential record exists, not that a paid request succeeded. Credentials, profile details and private paths never reach this page.
   A [Google AI Ultra](subscription-auth.md#the-weekly-sign-in) card shows pi's client or your own, acceptance of Google's
   Unpaid Services terms, Google's notice and the expected end of the weekly sign-in, separate from the short-lived token.
+  **How each provider signs in**, under the cards, folds the three guides.
   A writable operator can [sign in from the browser](subscription-auth.md#signing-in-from-the-browser) or copy
   `pi-dispatch auth login CONNECTION_ID`, `logout`, `usage` (only where the adapter reads usage, never for ChatGPT or
   Google AI Ultra) or an offered `trial` command to the owning host's terminal. Viewers, agents and read-only operators
@@ -5992,7 +5996,7 @@ these extra file/lease reads.
 With Valkey not answering, the page still shows what the deployment's files hold: the forges and the triggers that arm
 them, private endpoint grants, which triggers keep a status comment, the MCP servers and the staged packages. A banner
 says the host registry and doctor's records could not be read. The egress card says the hosts' doctor results could not
-be read, and Subscription authentication says "Subscription status not known" (it says "not published" only where the
+be read, and Subscriptions says "Subscription status not known" (it says "not published" only where the
 status was read and holds none). Models says the same of its subscription quota. The provider key card says a source of
 provider references "does not load" where a file that names them was read and is refused, and "could not be read" where
 nobody could read it.

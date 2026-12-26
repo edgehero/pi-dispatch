@@ -1042,7 +1042,7 @@ export const CONSOLE_SCRIPT = `"use strict";
         if (kind === "failed") live.appendChild(el("p", "The sign-in ended: " + f.code + "."));
       });
       if (state.ask) {
-        var form = el("form", null, "sa-login__ask");
+        var form = el("form", null, "lgn-in__ask");
         var label = el("label", state.ask.kind === "select" ? "Choose one" : state.ask.hint === "callback-url" ? "Paste the whole address the browser ended on, its page on this computer (127.0.0.1)" : "Paste the code the provider shows");
         var input;
         if (state.ask.kind === "select") {
@@ -1053,7 +1053,7 @@ export const CONSOLE_SCRIPT = `"use strict";
           input.className = "input input--code";
           input.autocomplete = "off";
         }
-        input.id = "sa-login-answer-" + connection;
+        input.id = "login-answer-" + connection;
         label.htmlFor = input.id;
         var send = el("button", "Send", "btn btn--sm");
         send.type = "submit";
@@ -1138,7 +1138,7 @@ export const CONSOLE_SCRIPT = `"use strict";
       if (state.state === "gone") live.appendChild(el("p", "The sign-in on " + host + " is no longer kept: it ended a while ago. Reload to see the connection's state."));
       if (state.state === "running" && state.ask) {
         var ask = state.ask;
-        var form = el("form", null, "sa-login__ask");
+        var form = el("form", null, "lgn-in__ask");
         var label = el("label", ask.kind === "select" ? "Choose one" : ask.hint === "callback-url" ? "Paste the whole address the browser ended on, the page on 127.0.0.1 that did not load" : ask.hint === "client-id" ? "Client id of the app you made" : ask.hint === "client-secret" ? "Client secret of that app, or a single - if it has none" : "Paste the code the provider shows");
         var input;
         if (ask.kind === "select") {
@@ -1151,7 +1151,7 @@ export const CONSOLE_SCRIPT = `"use strict";
           input.setAttribute("data-host-login-answer", "");
           if (ask.hint === "client-secret") { input.setAttribute("type", "password"); input.autocomplete = "new-password"; }
         }
-        input.id = "sa-host-login-answer-" + (mcp ? "mcp-" : "") + host + "-" + connection;
+        input.id = "host-login-answer-" + (mcp ? "mcp-" : "") + host + "-" + connection;
         label.htmlFor = input.id;
         var send = el("button", "Send", "btn btn--sm");
         send.setAttribute("type", "submit");

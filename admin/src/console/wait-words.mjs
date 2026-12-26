@@ -469,7 +469,7 @@ const models = page("See the models", "models", null, "p-wm2-pools");
 const cooldowns = page("Clear a cooldown", "models", null, "p-wm2-cool");
 /** Issue #1336: where a person starts a held job now: its own run page, which draws the button. */
 const startNowPage = (row) => (typeof row.jobId === "string" && row.jobId !== "" ? [page("Start it now", "run", { id: row.jobId })] : []);
-const subscriptions = page("See the subscription", "connections", null, "p-subscription-auth");
+const subscriptions = page("See the subscription", "connections", null, "p-wce-subs");
 
 /**
  * Each reason's entry: `short`, a phrase after a count on In line ("3 held on a wait check"); `selfClears`, whether the

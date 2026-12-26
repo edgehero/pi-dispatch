@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { SUBSCRIPTION_AUTH_CSS } from "../src/console/subscription-auth-css.mjs";
 import { loadPageData, renderPage } from "../src/console/pages.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -105,12 +103,6 @@ test("both actual readers use the injected published observation, and machine pr
   for (const value of [connections.subscriptionAuth, models.subscriptionAuth, modelConnections(connections).subscriptionAuth, modelsForAgent(models).subscriptionAuth]) assert.deepEqual(value, safe);
 });
 
-test("published card CSS and console paste stay identical, with full-width phone fields", () => {
-  const generator = readFileSync(new URL("../../design/tools/subscription_auth.py", import.meta.url), "utf8");
-  assert.equal(generator.match(/SUBSCRIPTION_AUTH_CSS = """([\s\S]*?)"""/)[1], SUBSCRIPTION_AUTH_CSS);
-  assert.match(SUBSCRIPTION_AUTH_CSS, /@media \(max-width: 600px\)[\s\S]*grid-template-columns: minmax\(0, 1fr\)/);
-});
-
 test("agent Connections renders safely from the actual page projection instead of a half-stripped DTO", async () => {
   const connections = await readConnections({ now: NOW, snapshot: { subscriptionAuth: consoleSubscriptionFixture(NOW), triggers: { triggers: [] } }, reads: { environment: () => ({ env: {} }), allowlist: () => [], endpoints: () => [] } });
   const data = await loadPageData("connections", {}, { now: () => NOW, fleet: { snapshot: async () => ({}) }, connections: async () => connections }, { role: "agent" });
@@ -213,7 +205,7 @@ test("issue #1293 PR 6b: the owner host's row decides the way in: its worker's b
   assert.match(text(unread), /The deployment could not be read, so this page asks no host for these\./); assert.ok(folded(unread));
 });
 
-// Test the connection itself, not the folded guide above every connection.
+// Test the login itself, not the folded guides under them all.
 const account = (value, role = "operator") => draw("connections", value, { role }).match(/<article class="lgn" data-slot-here>([\s\S]*?)<\/article>/)[1];
 
 test("#1397: Connections shows the Google client, terms and weekly estimate before sign-in, separately from access expiry", () => {
@@ -225,11 +217,11 @@ test("#1397: Connections shows the Google client, terms and weekly estimate befo
     const words = text(doc).replaceAll("&#39;", "'");
     assert.match(words, /Google client pi's client.*Google approved it for pi only/);
     // The notice and its link, as sign-in shows them, in the value: no label is a link.
-    assert.ok(words.includes(`Google terms Accepted. ${notice.text} ${notice.label}`));
+    assert.ok(words.includes(`A person accepted Google's terms. ${notice.text} ${notice.label}`));
     assert.ok(doc.includes(`href="${notice.url}" rel="noreferrer noopener" target="_blank"`));
     assert.doesNotMatch(doc, /<dt>(?:(?!<\/dt>)[^])*<a /);
-    assert.match(words, /Weekly sign-in Expected to end 2026-11-02 12:00 UTC/);
-    assert.match(doc, /<dt>Weekly sign-in<\/dt><dd>Expected to end /, "an end still ahead is not marked");
+    assert.match(words, /Sign-in ends Expected 2026-11-02 12:00 UTC 7 days after the sign-in\. Sign in again then/);
+    assert.match(doc, /<dt>Sign-in ends<\/dt><dd><span>Expected <time /, "an end still ahead is not marked");
     assert.match(words, /Access token expiry 2026-10-31 11:59 UTC \(access token expired, as expected/);
     if (role === "operator") assert.ok(doc.indexOf(notice.url) < doc.indexOf("data-host-login-box"));
     else assert.doesNotMatch(doc, /data-host-login-box|<form/);
@@ -237,13 +229,13 @@ test("#1397: Connections shows the Google client, terms and weekly estimate befo
   const ownDoc = account({ connections: [{ ...plan, googleClientKind: "own", estimatedGrantEndAt: NOW }] }), own = text(ownDoc);
   assert.match(own, /Google client Your own client/);
   assert.doesNotMatch(own, /approved it for pi only/);
-  assert.match(own, /Weekly sign-in Expected end reached at 2026-10-31 12:00 UTC\. Sign in again/);
+  assert.match(own, /Sign-in ends Expected end reached at 2026-10-31 12:00 UTC\. Sign in again/);
   // A passed end is marked for attention, and it stays an estimate: the card keeps its Signed in.
   // Its words are one item of the badge, so the time does not stand apart as a column of its own on a phone.
-  assert.match(ownDoc, /<dt>Weekly sign-in<\/dt><dd><span class="badge tone-attention"><svg(?:(?!<\/svg>)[^])*<\/svg><span>Expected end reached at <time(?:(?!<\/span>)[^])*<\/time>\. Sign in again\.<\/span><\/span><\/dd>/);
+  assert.match(ownDoc, /<dt>Sign-in ends<\/dt><dd><span class="badge tone-attention"><svg(?:(?!<\/svg>)[^])*<\/svg><span>Expected end reached at <time(?:(?!<\/span>)[^])*<\/time>\. Sign in again\.<\/span><\/span><\/dd>/);
   assert.match(ownDoc, /<div class="lgn__h">(?:(?!<\/div>)[^])*<span class="badge tone-ok">(?:(?!<\/span>)[^])*<\/svg>Signed in<\/span>/);
   assert.doesNotMatch(own, /Sign-in required/);
-  assert.doesNotMatch(account(consoleSubscriptionFixture(NOW)), /Google client|Weekly sign-in|Unpaid Services/);
+  assert.doesNotMatch(account(consoleSubscriptionFixture(NOW)), /Google client|Google ends it|Unpaid Services/);
 });
 
 test("#1397: a missing, foreign, malformed or obsolete observation is not evidence of a particular Google sign-in", () => {
@@ -259,7 +251,7 @@ test("#1397: a missing, foreign, malformed or obsolete observation is not eviden
     const value = { now: NOW, connections: [{ ...plan, ...fields, client: { id: "sentinel", secret: "sentinel" }, grantStartedAt: NOW, notice: "sentinel" }] };
     const doc = account(value);
     assert.doesNotMatch(JSON.stringify(subscriptionAuthForAgent(value)) + doc, /sentinel|grantStartedAt/);
-    assert.match(text(doc), /Google client Not published.*Google terms Acceptance not published.*Weekly sign-in End not published/);
+    assert.match(text(doc), /Sign-in ends End not published.*Google client Not published.*Whether Google(?:'|&#39;)s terms were accepted is not published/);
     assert.match(doc, /Google may log and review prompts and responses/);
   }
   // Only a connected grant's date is shown: the owner's other states publish the client and the terms, never a week
@@ -267,15 +259,53 @@ test("#1397: a missing, foreign, malformed or obsolete observation is not eviden
   for (const state of ["refresh-uncertain", "adapter-unavailable"]) {
     const value = { now: NOW, connections: [{ ...plan, ...facts, state, estimatedGrantEndAt: NOW + 86_400_000 }] };
     const words = text(account(value)).replaceAll("&#39;", "'");
-    assert.match(words, /Google client pi's client.*Google terms Accepted.*Weekly sign-in End not published/, state);
-    assert.doesNotMatch(words, /Expected to end|Expected end reached/, state);
+    assert.match(words, state === "refresh-uncertain" ? /Sign-in ends Not known nobody knows how its last renewal ended/ : /Sign-in ends End not published/, state);
+    assert.match(words, /Google client pi's client.*A person accepted Google's terms/, state);
+    assert.doesNotMatch(words, /Expected 2|Expected end reached/, state);
     assert.equal(subscriptionAuthForAgent(value).connections[0].estimatedGrantEndAt, null, state);
   }
   for (const state of ["disconnected", "reauth-required"]) {
     const words = text(account({ connections: [{ ...plan, state, estimatedGrantEndAt: NOW + 60_000, expiresAt: NOW - 1 }] }));
-    assert.match(words, /Weekly sign-in Not signed in/);
-    assert.doesNotMatch(words, /Expected to end|the host renews it/);
+    assert.match(words, /Sign-in ends Not signed in/);
+    assert.doesNotMatch(words, /Expected 2|the host renews it/);
   }
+});
+
+test("issue #1630: each login's card says when its sign-in ends, what is kept in reserve and whether a full plan goes on the bill", () => {
+  const said = (change = () => {}, options = {}) => text(draw("connections", consoleSubscriptionFixture(NOW, (v) => change(v.connections[0])), options)).replaceAll("&#39;", "'");
+  assert.match(said(), /Sign-in ends No end known mini1 renews it when a job needs it Keep in reserve None mini1 publishes none\. Set one Paid extra usage Off nothing goes on the provider's bill/);
+  for (const [state, words] of [["disconnected", /Sign-in ends Not signed in its jobs wait/], ["reauth-required", /Sign-in ends Not signed in its provider wants a new sign-in/], ["refresh-uncertain", /Sign-in ends Not known nobody knows/], ["unknown", /Sign-in ends Not known Credential status unknown/]]) assert.match(said((c) => { c.state = state; }), words, state);
+  // The reserve is a setting of its machine, so its Change opens that setting there, for a person who can change it.
+  const kept = (c) => { c.reservePercent = 90; };
+  assert.match(said(kept), /Keep in reserve From 90% used only work you marked for it starts\. Change/);
+  assert.match(draw("connections", consoleSubscriptionFixture(NOW, (v) => kept(v.connections[0]))), /href="\/settings\?host=mini1&amp;change=PI_QUOTA_RESERVE_PERCENT#p-wse2-change"/);
+  for (const options of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.match(said(kept, options), /From 90% used only work you marked for it starts\. Paid extra usage/, JSON.stringify(options));
+  // Paid extra usage is what a person allowed. Where the provider's own switch stops every job, that is said beside it.
+  assert.match(said((c) => { c.extraUsageCreditMicros = 250_000; }), /Paid extra usage Up to \$0\.25 a job on the provider's bill, once the plan is full/);
+  const room = (enabled) => (c) => { c.quota.state = "available"; c.quota.until = null; c.quota.windows = []; c.quota.extraUsage = { enabled }; c.extraUsage = "unknown"; };
+  assert.match(said(room(true)), /Paid extra usage Off but it is on at the provider, so no job starts on this plan/);
+  assert.match(said(room(null)), /Paid extra usage Off whether it is on at the provider is not known, so no job starts on this plan/);
+  // A provider with no reserve or no such thing to sell has no line of it.
+  const chatgpt = said((c) => { Object.assign(c, { id: "chatgpt-main", provider: "openai", adapter: "openai-chatgpt" }); });
+  assert.doesNotMatch(chatgpt, /Keep in reserve/); assert.match(chatgpt, /Paid extra usage Off/);
+  assert.doesNotMatch(said((c) => { Object.assign(c, { id: "ultra", provider: "google-ai-ultra", adapter: "google-ai-ultra" }); }), /Keep in reserve|Paid extra usage/);
+});
+
+test("issue #1630: a login's buttons are on its card: Read usage where its provider reports it, one trial where nobody knows the reset, and a limit of some models has its own bar", () => {
+  const drawn = (change = () => {}, options = {}) => draw("connections", consoleSubscriptionFixture(NOW, (v) => change(v.connections[0])), options);
+  const card = (doc) => doc.split('<details class="wf-fold"')[0];
+  const acts = (doc) => [...card(doc).matchAll(/data-action="host-auth-(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(acts(drawn()), ["edit", "usage", "logout", "remove"]);
+  const full = (c) => { Object.assign(c.quota, { blockedUnknownReset: true, trialAvailable: false, retestAt: NOW + 6 * 3_600_000, until: null }); };
+  assert.deepEqual(acts(drawn(full)), ["trial", "edit", "usage", "logout", "remove"]);
+  for (const options of [{}, { role: "viewer" }]) assert.match(text(card(drawn(full, options))), /One job retests the connection from 2026-10-31 18:00 UTC/);
+  assert.ok(!acts(drawn((c) => { full(c); c.quota.trialAvailable = true; })).includes("trial"), "one that waits already is no button");
+  assert.deepEqual(acts(drawn((c) => { full(c); c.state = "disconnected"; })), ["login", "edit", "remove"]);
+  assert.match(text(card(drawn((c) => { c.quota.windows.push({ id: "scoped", window: "seven-day", scope: "scoped", state: "exhausted", usedPercent: 100, resetAt: null }); }))), /Week, for some models 100%/);
+  // A machine that takes no request says so without a click: the fold with its commands stands open there, and nowhere else.
+  const fold = (row) => draw("connections", consoleSubscriptionFixture(NOW), { data: { now: NOW, connections: { subscriptionAuth: consoleSubscriptionFixture(NOW) }, snapshot: { hostBudgets: [{ name: "mini1", ...row }] } } });
+  assert.match(fold({ hostRequests: null, version: "5.6.1" }), /<details class="wf-fold" open><summary>(?:(?!<\/summary>)[^])*Sign-in and its details/);
+  assert.doesNotMatch(fold({ hostRequests: 1, sealKeyId: "0123456789abcdef" }), /<details class="wf-fold" open>/);
 });
 
 test("issue #1397: a Google AI Ultra connection shows the plan's monthly allowance its refusal wrote, and no five-hour or seven-day window it does not have", () => {

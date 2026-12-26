@@ -388,7 +388,7 @@ deferral handles quota or owner state that changed during selected preparation.
 
 ## Signing in from the browser
 
-Each connection on Connections' Subscription authentication card has its own buttons, run by the worker of the host that
+Each login on Connections has its own card under **Subscriptions**, with its own buttons, run by the worker of the host that
 owns it (its `ownerHost`, where its credentials are kept), whichever host the console runs on (#1293). Each is a preview
 and a Confirm, a person's alone (never an agent token, a viewer, the Assistant or a page a job wrote), audited under its
 own name with the host and the connection:
@@ -404,7 +404,7 @@ own name with the host and the connection:
 - **Authorize one quota trial** (where the quota is exhausted with an unknown reset and no trial waits) is
   `pi-dispatch auth trial` on the owner host.
 
-The commands stay folded below the buttons ("Or on the host"), for a host the console cannot ask. A host whose worker
+The commands stay folded under **Sign-in and its details** ("Or on the host"), which stands open for a host the console cannot ask. A host whose worker
 takes no requests from the console (from before them, or `PI_HOST_REQUESTS=0` in its own `.env`) gets the commands with
 its version named. A host whose worker publishes no seal key gets no Sign in: what the provider asks travels to the host
 sealed, and only its key opens it.

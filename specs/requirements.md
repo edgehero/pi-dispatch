@@ -3168,8 +3168,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - Acceptance: `admin/test/console-project-pages.test.mjs`, `console-addresses.test.mjs`, `console-live.test.mjs`,
     `project-view-draw.test.mjs`, the goldens of `helpers/project-page-goldens.mjs`, and the WorkProjects and WorkProject ledgers.
 - **AMENDED 2026-12-25 (#1605, #1606), several logins and a plan's credit** (the WorkLogins and WorkPlanCredit cards, in part). Connections shall
-  draw every login of every provider in `p-subscription-auth`: its name and plan, its id, the machine that keeps it, whether it is a default, its state,
-  its own limits, its credit in one line and the work that uses it, with what a person can do to it. `p-wlg-who` shall say which work uses which login, each
+  draw every login of every provider in `p-wce-subs` (its place in the WorkConnectionsEdit card, AMENDED 2026-12-26, #1630; a link to `p-subscription-auth` lands there): its name and plan, its id, the machine that keeps it, whether it is a default, its state,
+  its own limits, its credit in one line and the work that uses it, with what a person can do to it, and since #1630 when its sign-in ends (no
+  provider publishes an end; Google's week is an estimate and marked as one), its machine's quota reserve with its Change on Settings, paid extra usage with its limit a job or
+  what stops it (`planPaysOf`), Google's client, terms and notice, and the trial of a full plan with no known reset. The rest of its facts and the commands are in its fold,
+  open where its machine takes no request from the console. Which plans are signed in is counted on the page's first card. `p-wlg-who` shall say which work uses which login, each
   choice linked to its page and one that names no login said so; `p-wlg-next` the lists of next logins, off from the start, with the provider's terms and a
   person's word on them; `p-wpc-each` each credit with its amount, what is left, its renewal, its key's state and its forms; `p-wpc-cant` what cannot be
   seen. An automation's Edit tab shall have both choices, each its own preview, in one part after its one form. A viewer and an agent token shall read a
@@ -5653,7 +5656,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     which moved Notifications to a section of its own and the Deployment environment to General). It
     draws Forges, Egress, Model endpoints, Notifications, MCP servers, Deployment environment and Staged pi packages
     (`p-forges`, `p-egress`, `p-endpoints`, `p-notify`, `p-mcp`, `p-env`, `p-packages`), with
-    `p-connection-problems` first. **AMENDED 2026-12-19 (#1397)**: Subscription authentication (`p-subscription-auth`)
+    `p-connection-problems` first. **AMENDED 2026-12-19 (#1397)**: Subscriptions (`p-wce-subs`, before #1630 `p-subscription-auth`)
     includes Google AI Ultra alongside ChatGPT and Claude. Its guide and the Provider API keys help distinguish that
     plan's host sign-in from a Gemini API key. The connection's own card shows the safe facts below
     (`REQ-SUBSCRIPTION-AUTHENTICATION`) before any sign-in control, including for readers without controls.
@@ -16874,6 +16877,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | Date | Change |
 |---|---|
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |
+| 2026-12-26 (#1630, the subscriptions card) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Connections' subscriptions are `p-wce-subs` of the WorkConnectionsEdit card: beside each login's limits and credit, when its sign-in ends, its reserve, paid extra usage, Google's client and terms, usage and the trial, with the guides under them. The old id still lands there, and the old layout's styles are gone. |
 | 2026-12-26 (#1362, #1293, the settings pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings in nine sections, signing in and the error pages from their cards; (g5), (g6), (g8), (g9) and the settings page point at it. |
 | 2026-12-25 | Issue #1362, one machine managed from any console. `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED: six actions, a person's alone, and where a secret may stand. |
 | 2026-12-25 | Issue #1362, agent limits. **AMENDED `REQ-ADMIN-VIA-PI-EXTENSION`** and the settings clause of 2026-12-09: the folders, the hourly starts and headless writes are a person's settings in the machine's `.env`, from any console, never an agent's. |

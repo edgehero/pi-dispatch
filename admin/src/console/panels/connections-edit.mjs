@@ -17,6 +17,7 @@ import { props, wfCard } from "./automation-page.mjs";
 import { canAct, deploymentUnread, hostAskBlocked, plural, settingHosts, timeHtml } from "./common.mjs";
 import { acts, list, note, operatorOf, tableOf } from "./fleet-parts.mjs";
 import { fold, says } from "./machine-parts.mjs";
+import { loginsOf } from "./logins.mjs";
 
 /** What each forge calls the things its form asks for. `scopes` is what its guide in docs/ asks a token to have. */
 export const FORGE_FORMS = Object.freeze({
@@ -74,6 +75,13 @@ function deliveries(v) {
   return { hosts: list(read.hosts).length, taken, refused };
 }
 
+/** How many logins the machines keep, and how many of them wait for a person (issue #1630). A status that was not read is no count. */
+function subscriptionsSaid(view) {
+  const m = loginsOf(view), out = m.logins.filter((l) => ["disconnected", "reauth-required", "refresh-uncertain"].includes(l.state)).length;
+  if (m.logins.length === 0) return m.auth.state !== "ready" || m.auth.partial || m.auth.silent ? "Which plans are signed in is not known." : "No plan is signed in on a machine.";
+  return `${plural(m.logins.length, "login")} of ${plural(m.providers.length, "provider")}${m.auth.partial ? " that could be read" : ""}.${out === 0 ? "" : ` ${out} ${out === 1 ? "needs" : "need"} a sign-in.`}`;
+}
+
 export function connectionsOverview(view) {
   const v = view.data?.connections ?? null;
   if (v === null) return wfCard({ title: "Connections", body: says("attention", ui.mark("fix"), view.role === "agent" ? "What is connected is not in an agent's read." : "What is connected could not be read. Reload to try again.") });
@@ -93,6 +101,7 @@ export function connectionsOverview(view) {
     body: html`<ul class="setl">${forges}${[
       row("Folders", null, CONNECT_WORDS.folders, link(here(view, {}, "p-wce-folders"), "Manage")),
       row("Models", null, keys.state === "unknown" ? "Which keys are set could not be read." : set.length === 0 ? "No key is set on this console's machine." : `${plural(set.length, "key")} set on this console's machine.`, link(here(view, {}, "p-provider-keys"), "Manage")),
+      row("Subscriptions", null, subscriptionsSaid(view), link(here(view, {}, "p-wce-subs"), "Manage")),
       row("Webhooks", null, got === null ? "What the receivers took could not be read whole." : got.hosts === 0 ? "No receiver runs." : `${got.taken} taken and ${got.refused} refused in 24 hours, on ${plural(got.hosts, "receiver")}.`, link(here(view, {}, "p-forges"), "Deliveries")),
       row("Reach", null, "Which hosts a job may reach, for everyone, a project or one automation.", link(hrefOf("network"), "Manage")),
       row("MCP servers and pi packages", null, `${mcp === null ? "Servers not read" : plural(mcp, "server")}, ${packages === null ? "packages not read" : `${plural(packages, "staged package")}`}.`, link(here(view, {}, "p-mcp"), "Manage")),

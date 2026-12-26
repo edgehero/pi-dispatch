@@ -258,7 +258,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       await click('[data-provider-help="deepseek"] summary');
       await capture(`provider-keys-guide-${theme}-${width}`, "#p-provider-keys");
       for (const provider of ["openai", "anthropic"]) await click(`[data-subscription-help="${provider}"] summary`);
-      await capture(`provider-subscription-guides-${theme}-${width}`, "#p-subscription-auth");
+      await capture(`provider-subscription-guides-${theme}-${width}`, "#p-wce-subs");
       stage = `special authentication guidance ${theme} ${width}`;
       await click('#p-provider-keys .pk-guide:not([data-provider-help]) > summary');
       for (const provider of ["amazon-bedrock", "google-ai-ultra", "google-vertex", "openai-codex"]) {

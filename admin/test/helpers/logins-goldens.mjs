@@ -36,6 +36,13 @@ const twelve = (s, { row }) => {
     s.hosts.mini2.logins[id] = { provider: "anthropic", ownerHost: "mini2" };
   }
 };
+const details = (s, { row, now }) => {
+  Object.assign(row("claude-team"), { reservePercent: 90, extraUsageCreditMicros: 2_000_000 });
+  const own = row("claude-own");
+  Object.assign(own, { reservePercent: 80 });
+  Object.assign(own.quota, { state: "exhausted", until: null, blockedUnknownReset: true, retestAt: now + 6 * 3_600_000, windows: [...own.quota.windows, { id: "scoped", window: "seven-day", scope: "scoped", usedPercent: 84, resetAt: now + 86_400_000, state: "available" }] });
+  Object.assign(row("ultra-main"), { googleClientKind: "own", estimatedGrantEndAt: now - 3_600_000 });
+};
 // mini1's file also has the login mini2 keeps, as going on with it needs.
 const both = (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; };
 // Closed by the provider, closed for a moment, and a count nobody knows since a backup was put back.
@@ -63,5 +70,8 @@ export const LOGINS_DRAW = Object.freeze({
   "connections-credit-closed.viewer": () => drawLogins({ role: "viewer", logins: closed }),
   "connections-credit-key.operator": () => drawLogins({ logins: (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { key: "missing" }); row("claude-own").credit = creditFixture(now, { key: "shared" }); row("chatgpt-main").credit = creditFixture(now, { closed: "key-refused" }); } }),
   "connections-credit-edge.operator": () => drawLogins({ logins: (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { spent: 91_200_000, reserved: 0, left: 8_800_000, before: 91_200_000, start: now - 3_600_000, sure: now + 47 * 3_600_000 }); row("claude-own").credit = creditFixture(now, { spent: 100_000_000, reserved: 0, left: 0 }); row("chatgpt-main").credit = creditFixture(now, { closed: "refused-for-now", opens: null }); } }),
+  // Issue #1630: a reserve, paid extra usage, a full plan nobody knows the reset of with a limit of some models, and Google's week over.
+  "connections-logins-details.operator": () => drawLogins({ logins: details }),
+  "connections-logins-details.viewer": () => drawLogins({ logins: details, role: "viewer" }),
   "connections-logins-twelve.operator": () => drawLogins({ logins: twelve }),
 });
