@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { AWAIT_INPUT_CHOICE_DESCRIPTIONS, AWAIT_INPUT_REQUEST_DESCRIPTIONS, AWAIT_INPUT_SUMMARY_DESCRIPTIONS, AWAIT_INPUT_TOOL, createAwaitInput, parametersFor, writeQuestionFile } from "../src/await-input.mjs";
+import { AWAIT_INPUT_CHOICE_DESCRIPTIONS, AWAIT_INPUT_LOCAL_DESCRIPTION, AWAIT_INPUT_REQUEST_DESCRIPTIONS, AWAIT_INPUT_SUMMARY_DESCRIPTIONS, AWAIT_INPUT_TOOL, createAwaitInput, parametersFor, writeQuestionFile } from "../src/await-input.mjs";
 import { parseRunnerEnv } from "../src/config.mjs";
 import { createJobModelRuntime } from "../src/model-runtime.mjs";
 import { EXIT_POLICY } from "../src/outcome.mjs";
 import { askDigestOf, parseQuestionFile } from "../src/question-contract.mjs";
 import { APPROVAL_DESCRIPTION, APPROVAL_REQUEST_DESCRIPTION, APPROVAL_TOOL, approvalTerminal, createRequestApproval, writeApprovalFile } from "../src/request-approval.mjs";
 import { APPROVAL_FILE, parseApprovalFile } from "../src/request-contract.mjs";
-import { REQUEST_EGRESS_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
+import { REQUEST_EGRESS_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_PHOTO_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
 import { RESIDENT_REFUSED_ENV } from "../src/resident.mjs";
 import { readSettled, REQUEST_SETTLED_WORDS } from "../src/settled.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -337,6 +337,52 @@ test("PI_REQUEST_TODO: absent is off, 1 beside PI_REQUEST_FIELDS is on in both m
 	for (const bad of ["0", "true", "yes", " 1"]) refused({ ...armed, PI_REQUEST_TODO: bad }, /invalid PI_REQUEST_TODO/);
 	refused({ ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_TODO: "1" }, /PI_REQUEST_FIELDS is not/);
 	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_REQUEST_TODO"), "an always-on automation asks on its page, which takes no To do yet");
+});
+
+test("PI_REQUEST_PHOTO: absent is off, 1 beside PI_REQUEST_TODO is on, anything else is a config error (issue #1475)", () => {
+	const armed = { ...BASE, PI_AWAIT_INPUT: "fresh", PI_QUESTION_CHOICE: "1", PI_REQUEST_FIELDS: FLAG, PI_REQUEST_TODO: "1" };
+	assert.deepEqual([armed, { ...armed, PI_REQUEST_PHOTO: "" }, { ...armed, PI_REQUEST_PHOTO: "1" }].map((env) => parseRunnerEnv(env).requestPhoto), [false, false, true]);
+	const refused = (env, pattern) => assert.throws(() => parseRunnerEnv(env), (error) => error.piDispatchExit === EXIT_POLICY && pattern.test(error.message));
+	for (const bad of ["0", "true", " 1"]) refused({ ...armed, PI_REQUEST_PHOTO: bad }, /invalid PI_REQUEST_PHOTO/);
+	refused({ ...armed, PI_REQUEST_TODO: "", PI_REQUEST_PHOTO: "1" }, /PI_REQUEST_TODO is not/);
+	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_REQUEST_PHOTO"));
+});
+
+test("a photo is offered beside a To do and only there, and a To do without it is what it was, byte for byte (issue #1475)", async () => {
+	const registered = (over) => { const tool = createAwaitInput({ mode: "fresh", choice: true, request: FORGE, summary: true, ...over }); const api = fakeApi(); tool.factories[0].factory(api); return { tool, ask: api.tools[0] }; };
+	const call = { ...TODO_CALL, todo: { ...TODO_CALL.todo, report: { reference: true, photo: "the label on the old battery" } } };
+	const off = registered({ todo: true });
+	assert.doesNotMatch(JSON.stringify([off.ask.description, off.ask.parameters]), /photo/i);
+	assert.equal((await off.ask.execute("q", call)).content[0].text, requestRefusalText(["todo.report is { reference, date, note }."]), "an earlier worker would drop the whole ask");
+	const on = registered({ todo: true, photo: true });
+	assert.equal(on.ask.description, `${off.ask.description} ${REQUEST_PHOTO_WORDS}`);
+	assert.deepEqual(Object.keys(on.ask.parameters.properties.todo.properties.report.properties), ["reference", "date", "photo", "note"]);
+	assert.match(on.ask.parameters.properties.todo.description, /reference, date and photo, each true or what it is called/);
+	assert.equal((await on.ask.execute("q", call)).terminate, true);
+	assert.deepEqual(on.tool.state.ask.request.todo.report, { reference: true, photo: "the label on the old battery" });
+	assert.doesNotMatch(JSON.stringify(registered({ photo: true }).ask.parameters), /photo/i, "none without a To do");
+});
+
+test("a task on a folder is told of its own page and next copy, and never of an issue, a comment or a forge (issue #1474)", async () => {
+	const local = { kind: "local", base: null, repo: "ops" };
+	assert.deepEqual(parseRunnerEnv({ ...BASE, PI_AWAIT_INPUT: "fresh", PI_QUESTION_CHOICE: "1", PI_REQUEST_FIELDS: JSON.stringify(local) }).requestForge, local);
+	const tool = createAwaitInput({ mode: "fresh", choice: true, request: local, summary: true, images: true, todo: true, photo: true, questions: true, settled: [] });
+	const api = fakeApi();
+	for (const { factory } of tool.factories) factory(api);
+	const [ask, withdraw] = api.tools;
+	assert.ok(ask.description.startsWith(AWAIT_INPUT_LOCAL_DESCRIPTION));
+	const said = JSON.stringify(api.tools.map(({ name, description, promptSnippet, parameters }) => ({ name, description, promptSnippet, parameters })));
+	assert.doesNotMatch(said, /comment|pull request|merge request|\bissue\b|forge|repository|this flow/i);
+	assert.match(ask.description, /new copy of the folder that holds what you changed so far/);
+	assert.match(JSON.stringify(ask.parameters), /another task of this project \(ops-12\)/);
+	assert.equal(ask.parameters.properties.questionCommentId, undefined);
+	assert.ok(withdraw);
+	const parked = await ask.execute("q", { key: "battery", question: "Which battery is in it?", blocks: [{ ref: "ops-12", why: "it waits for the size" }] });
+	assert.equal(parked.terminate, true, parked.content[0].text);
+	assert.match(parked.content[0].text, /A new run of this task starts/);
+	const dir = tempDir("request-fields-local-");
+	writeQuestionFile({ sessionFile: join(dir, "current.jsonl"), state: tool.state, parked: true });
+	assert.equal(parseQuestionFile(readFileSync(join(dir, "question.json"), "utf8"), { forge: local }).ask.key, "battery");
 });
 
 const TODO_CALL = {

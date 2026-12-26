@@ -1,0 +1,188 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { test } from "node:test";
+import { crc32, deflateSync } from "node:zlib";
+import { exposedQuestion, makeQuestionStore, QUESTION_EXPIRY_MS, QUESTION_FINISHED_TTL_MS, questionKeys, questionTodoOf } from "../src/question-record.mjs";
+import { normalizeTodoReport, todoReportText } from "../src/question-todo.mjs";
+import { readTodoPhoto, TODO_PHOTO_MAX_BYTES, TODO_PHOTO_REFUSALS, TODO_PHOTO_UNREPORTED_MS, TODO_PHOTOS_TOTAL_MAX } from "../src/todo-photo.mjs";
+
+/**
+ * Issue #1475: the photo in a To do's report. The files below are 8 by 6 pixels and each holds a place, a device and a comment
+ * ("SECRET...") where its kind allows one, and says it lies on its side. The record's half drives the real script.
+ */
+const JPEG = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/4QA6RXhpZgAATU0AKgAAAAgAAgEQAAIAAAAMAAAAJgESAAMAAAABAAYAAAAAAABTRUNSRVRNT0RFTAD//gAPU0VDUkVUQ09NTUVOVP/bAEMADQkKCwoIDQsKCw4ODQ8TIBUTEhITJxweFyAuKTEwLiktLDM6Sj4zNkY3LC1AV0FGTE5SU1IyPlphWlBgSlFST//bAEMBDg4OExETJhUVJk81LTVPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT//AABEIAAYACAMBIgACEQEDEQH/xAAVAAEBAAAAAAAAAAAAAAAAAAAABf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAVAQEBAAAAAAAAAAAAAAAAAAAFBv/EABcRAQADAAAAAAAAAAAAAAAAAAEAAhH/2gAMAwEAAhEDEQA/AIQA9VdZXlSpgT//2Q==", "base64");
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAEXRFWHRBdXRob3IAU0VDUkVUVEVYVDbCnVUAAAAyZVhJZk1NACoAAAAIAAIBEAACAAAADAAAACYBEgADAAAAAQAGAAAAAAAAU0VDUkVUTU9ERUwAiNkGBQAAACFJREFUeJxjPCEnx4ANMIpEnYBzthwJQ0jg0sGEVZQsCQBbcQUWEbi2JAAAAABJRU5ErkJggg==", "base64");
+const WEBP = Buffer.from("UklGRqAAAABXRUJQVlA4WAoAAAAMAAAABwAABQAAVlA4IDYAAACQAQCdASoIAAYAAoBCJbACdLoAA5gA/u7/n7d3IXI4Bljt/+hx679adOKuf9Wh/6gz9PAAAABFWElGMgAAAE1NACoAAAAIAAIBEAACAAAADAAAACYBEgADAAAAAQAGAAAAAAAAU0VDUkVUTU9ERUwAWE1QIAkAAABTRUNSRVRYTVAA", "base64");
+const ALL = { "image/jpeg": JPEG, "image/png": PNG, "image/webp": WEBP };
+const chunk = (type, body) => { const out = Buffer.alloc(body.length + 12); out.writeUInt32BE(body.length, 0); out.write(type, 4, "latin1"); body.copy(out, 8); out.writeUInt32BE(crc32(out.subarray(4, body.length + 8)), body.length + 8); return out; };
+const png = ({ width = 8, height = 6, data, more = [] }) => { const head = Buffer.alloc(13); head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head[8] = 8; head[9] = 2; return Buffer.concat([PNG.subarray(0, 8), chunk("IHDR", head), ...more, chunk("IDAT", data ?? deflateSync(Buffer.alloc(height * (1 + width * 3)))), chunk("IEND", Buffer.alloc(0))]); };
+
+test("a photo is built again from what draws it: no place, device, comment or trailing data stays, and which way up it goes does", () => {
+	for (const [type, bytes] of Object.entries(ALL)) {
+		assert.ok(bytes.includes("SECRET"), `${type}: the fixture hides something`);
+		for (const given of [bytes, Buffer.concat([bytes, Buffer.from("SECRETTRAIL")])]) {
+			const { ok, photo } = readTodoPhoto(given);
+			assert.equal(ok, true, type);
+			assert.deepEqual([photo.type, photo.width, photo.height], [type, 8, 6]);
+			assert.equal(photo.bytes.includes("SECRET"), false, `${type}: nothing hidden stays`);
+			assert.ok(photo.bytes.includes(Buffer.from([0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6])), `${type}: it still lies on its side`);
+			assert.match(photo.digest, /^[a-f0-9]{64}$/);
+			assert.equal(readTodoPhoto(photo.bytes).photo.digest, photo.digest, `${type}: built again it is the same`);
+		}
+	}
+	const inside = readTodoPhoto(png({ data: Buffer.concat([deflateSync(Buffer.alloc(150)), Buffer.from("SECRETINSIDE")]) }));
+	assert.equal(inside.ok, true);
+	assert.equal(inside.photo.bytes.includes("SECRET"), false, "nor what stands behind the packed picture");
+});
+
+test("what is no photo is refused by its bytes, with a sentence, whatever it is called", () => {
+	const refused = (bytes) => readTodoPhoto(bytes).refused;
+	assert.equal(refused(Buffer.alloc(0)), "photo-empty");
+	assert.equal(refused(Buffer.concat([JPEG, Buffer.alloc(TODO_PHOTO_MAX_BYTES)])), "photo-too-large");
+	assert.equal(refused(Buffer.from("just words, named photo.jpg")), "photo-type");
+	assert.equal(refused(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>')), "photo-type");
+	assert.equal(refused(Buffer.from("GIF89a, a picture of another kind")), "photo-type");
+	assert.equal(refused(Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypheic, from a phone")])), "photo-heic");
+	assert.equal(refused(png({ width: 60000, height: 60000, data: deflateSync(Buffer.alloc(50)) })), "photo-too-wide", "read in the header, before anything is unpacked");
+	assert.equal(refused(png({ data: deflateSync(Buffer.alloc(5_000_000)) })), "photo-damaged", "it unpacks to its own size and no further");
+	assert.equal(refused(png({ more: [chunk("acTL", Buffer.alloc(8))] })), "photo-moving");
+	for (const [type, bytes] of Object.entries(ALL)) for (let cut = 3; cut < readTodoPhoto(bytes).photo.bytes.length - 1; cut += 5) assert.ok(refused(readTodoPhoto(bytes).photo.bytes.subarray(0, cut)), `${type} cut off at ${cut}`);
+	for (const sentence of Object.values(TODO_PHOTO_REFUSALS)) assert.match(sentence, /^[A-Z].*\.$/);
+});
+
+test("a broken file is refused or read, and never throws or leaks", () => {
+	for (const bytes of Object.values(ALL)) {
+		for (let i = 0; i < bytes.length; i++) {
+			const broken = Buffer.from(bytes);
+			broken[i] ^= 0xff;
+			const read = readTodoPhoto(broken);
+			assert.ok(read.ok ? !read.photo.bytes.includes("SECRETGPS") && !read.photo.bytes.includes("SECRETMODEL") : Object.hasOwn(TODO_PHOTO_REFUSALS, read.refused), `byte ${i}`);
+		}
+	}
+});
+
+test("a report names a photo by its digest, only when done, and its text tells the run where it is", () => {
+	const photo = "a".repeat(64);
+	assert.deepEqual(normalizeTodoReport({ outcome: "done", photo }), { outcome: "done", photo });
+	assert.equal(normalizeTodoReport({ outcome: "cannot", note: "Closed.", photo }), null);
+	assert.equal(normalizeTodoReport({ outcome: "done", photo: "/etc/passwd" }), null);
+	assert.match(todoReportText({ outcome: "done", photo }, { photo: "/job/photo.jpg" }), /^Done\.\nPhoto: \/job\/photo\.jpg\. Open it with the read tool\. If you cannot see images, say so/);
+	assert.match(todoReportText({ outcome: "done", photo }), /^Done\.\nPhoto: a person added one, and it is no longer kept\./);
+});
+
+const PREFIX = `run:todo-photo-${randomBytes(6).toString("hex")}:`;
+const AT = Date.parse("2026-12-26T10:00:00Z");
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("todo-photo tests REQUIRE VALKEY_TEST_URL");
+const skip = url ? false : "VALKEY_TEST_URL not set; atomic transitions need real Valkey";
+let redis;
+async function setup() {
+	if (!redis) {
+		const { makeRedisClient } = await import("../src/connection.mjs");
+		redis = makeRedisClient(url);
+		redis.on("error", () => {});
+	}
+	let at = AT;
+	const prefix = `${PREFIX}${randomBytes(4).toString("hex")}:`;
+	return { store: makeQuestionStore({ redis, now: () => at, prefix }), keys: questionKeys(prefix), prefix, repo: `org/photo-${randomBytes(6).toString("hex")}`, set: (value) => { at = value; } };
+}
+test.after(async () => {
+	if (!redis) return;
+	let cursor = "0";
+	do {
+		const [next, found] = await redis.scan(cursor, "MATCH", `${PREFIX}*`, "COUNT", 500);
+		if (found.length) await redis.del(...found);
+		cursor = next;
+	} while (cursor !== "0");
+	await redis.quit();
+});
+const ask = (repo, over = {}) => ({ kind: "github", repo, target: { type: "issue", number: 16 }, flow: "triage", key: "ups-battery", cue: "action", options: "todo", mode: "fresh", runId: "run-1", at: AT, text: "Can someone swap the batteries?", continueJob: { kind: "github", repo, flow: "triage" }, queue: "pi-jobs", request: { todo: { steps: ["Buy them", "Swap them"], report: { reference: true, photo: "the label on the old battery" } } }, ...over });
+const photo = readTodoPhoto(JPEG).ok ? readTodoPhoto(JPEG).photo : null;
+const other = readTodoPhoto(PNG).photo;
+const report = (id, over = {}) => ({ id, generation: 1, decisionId: `d-${randomBytes(4).toString("hex")}`, actor: { kind: "operator", id: "h".repeat(64) }, by: "ada", report: { outcome: "done", photo: photo.digest }, continuation: "c-1", ...over });
+
+test("a photo is kept for an open To do that asks for one, an hour unless its report names it, then as long as the record", { skip }, async () => {
+	const { store, keys, repo } = await setup();
+	const { record } = await store.publish(ask(repo));
+	assert.equal(record.version, 5, "a build that knows no photo leaves the record alone");
+	assert.deepEqual(questionTodoOf(record).report, { reference: true, photo: "the label on the old battery" });
+	assert.deepEqual(await store.photo(record.id), { ok: true, photo: null });
+	assert.equal((await store.answer(report(record.id))).refused, "question-photo-missing", "a report names no photo nobody added");
+	assert.equal((await store.addPhoto({ id: record.id, generation: 1, photo: other, by: "bo" })).ok, true);
+	assert.equal((await store.addPhoto({ id: record.id, generation: 1, photo, by: "ada" })).ok, true, "a second one takes the first one's place");
+	const kept = await store.photo(record.id);
+	assert.deepEqual({ ...kept.photo, bytes: null }, { type: "image/jpeg", width: 8, height: 6, digest: photo.digest, bytes: null, by: "ada", at: AT });
+	assert.ok(kept.photo.bytes.equals(photo.bytes), "byte for byte");
+	const left = await redis.pttl(keys.photo(record.id));
+	assert.ok(left > TODO_PHOTO_UNREPORTED_MS - 60_000 && left <= TODO_PHOTO_UNREPORTED_MS);
+	const answered = await store.answer(report(record.id));
+	assert.equal(answered.ok, true);
+	assert.equal(answered.record.answer.report.photo, photo.digest);
+	assert.ok(await redis.pttl(keys.photo(record.id)) > QUESTION_EXPIRY_MS);
+	assert.equal((await store.addPhoto({ id: record.id, generation: 1, photo: other, by: "bo" })).refused, "question-already-answered", "one that was reported is not replaced");
+	assert.equal((await store.claim({ id: record.id, generation: 1, jobId: "c-1" })).ok, true);
+	const [a, b] = [await redis.pttl(keys.photo(record.id)), await redis.pttl(keys.record(record.id))];
+	assert.ok(Math.abs(a - b) < 60_000 && a <= QUESTION_FINISHED_TTL_MS, "it goes when its record does");
+});
+
+test("a report that came back keeps its photo with the question, and another one or none may be sent", { skip }, async () => {
+	const { store, keys, repo } = await setup();
+	const { record: { id } } = await store.publish(ask(repo));
+	await store.addPhoto({ id, generation: 1, photo, by: "ada" });
+	await store.answer(report(id));
+	await store.claim({ id, generation: 1, jobId: "c-1" });
+	const back = await store.giveBack({ id, jobId: "c-1", reason: "over-budget" });
+	assert.equal(back.ok, true);
+	assert.equal(questionTodoOf(back.record).returned.photo, photo.digest);
+	assert.equal(await redis.pttl(keys.photo(id)), -1, "as long as the open question");
+	await store.addPhoto({ id, generation: 1, photo: other, by: "ada" });
+	assert.equal(await redis.pttl(keys.photo(id)), -1);
+	assert.equal((await store.answer(report(id, { continuation: "c-2" }))).refused, "question-photo-missing", "the first one was replaced");
+	assert.equal((await store.answer(report(id, { continuation: "c-2", report: { outcome: "done" } }))).ok, true);
+	assert.equal((await store.photo(id)).photo, null, "a report without it keeps none");
+});
+
+test("a photo goes with a To do that ends unreported or asks for something else, and none is taken where none was asked", { skip }, async () => {
+	const { store, repo } = await setup();
+	const { record: { id } } = await store.publish(ask(repo));
+	await store.addPhoto({ id, generation: 1, photo, by: "ada" });
+	const same = await store.publish(ask(repo, { runId: "run-2" }));
+	assert.equal(same.record.generation, 2);
+	assert.notEqual((await store.photo(id)).photo, null, "the same To do asked again keeps it");
+	await store.publish(ask(repo, { runId: "run-3", request: { todo: { steps: ["Something else"], report: { photo: true } } } }));
+	assert.equal((await store.photo(id)).photo, null);
+	await store.addPhoto({ id, generation: 3, photo, by: "ada" });
+	assert.equal((await store.addPhoto({ id, generation: 2, photo: other, by: "ada" })).refused, "question-stale");
+	assert.equal((await store.withdraw({ id, cause: "operator", by: "ada" })).ok, true);
+	assert.equal((await store.photo(id)).photo, null);
+	assert.equal((await store.addPhoto({ id, generation: 3, photo, by: "ada" })).refused, "question-closed", "one that was just closed takes none");
+	const plain = await store.publish(ask(repo, { key: "plain", request: { todo: { report: { reference: true } } } }));
+	assert.equal(plain.record.version, 3, "without a photo it stays at the version it had");
+	assert.equal((await store.addPhoto({ id: plain.record.id, generation: 1, photo, by: "ada" })).refused, "question-photo-unasked");
+	assert.equal((await store.answer(report(plain.record.id))).refused, "answer-invalid");
+	const question = await store.publish(ask(repo, { key: "words", cue: "input", options: "free-text", request: undefined }));
+	assert.equal((await store.addPhoto({ id: question.record.id, generation: 1, photo, by: "ada" })).refused, "question-options");
+});
+
+test("all photos together take a bounded part of the store, and one that lapsed counts no more", { skip }, async () => {
+	const { store, keys, repo } = await setup();
+	const { record: { id } } = await store.publish(ask(repo));
+	await redis.hset(keys.photos, "e".repeat(64), String(TODO_PHOTOS_TOTAL_MAX));
+	await redis.hset(keys.photo("e".repeat(64)), "digest", "x");
+	assert.equal((await store.addPhoto({ id, generation: 1, photo, by: "ada" })).refused, "question-photos-full");
+	assert.equal((await store.photo(id)).photo, null, "nothing of it is kept");
+	await redis.del(keys.photo("e".repeat(64)));
+	assert.equal((await store.addPhoto({ id, generation: 1, photo, by: "ada" })).ok, true);
+	assert.deepEqual(await redis.hkeys(keys.photos), [id]);
+});
+
+test("a photo that is not the one its report named is told as gone, and a build that knows none skips its record", { skip }, async () => {
+	const { store, keys, repo } = await setup();
+	const { record: { id } } = await store.publish(ask(repo));
+	await store.addPhoto({ id, generation: 1, photo, by: "ada" });
+	const raw = await redis.get(keys.record(id));
+	assert.deepEqual(exposedQuestion(raw, 4), { newer: true, id });
+	assert.equal(raw.includes(photo.bytes.toString("base64").slice(0, 40)), false, "the record itself never holds it");
+	await redis.hset(keys.photo(id), "data", "changed");
+	assert.deepEqual(await store.photo(id), { ok: true, photo: null });
+});

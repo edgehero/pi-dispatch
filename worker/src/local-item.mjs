@@ -47,6 +47,11 @@ export function itemOfFolderJob(jobId) {
 	return m === null ? null : localItemOf(m[1], Number(m[2]));
 }
 
+/** Which run of its task a job's id is, or null. */
+export function runOfFolderJob(jobId) {
+	return itemOfFolderJob(jobId) === null ? null : Number(String(jobId).slice(String(jobId).lastIndexOf("-") + 1));
+}
+
 /** The run of a task a job is, `{ item, n }`, or null: a local job that names one (folder-task-runtime.mjs). */
 export function folderTaskOfJob(data) {
 	const ref = data?.folderTask;

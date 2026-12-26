@@ -27,19 +27,26 @@ const SAID_READ_BYTES = 64 * 1024;
 const policy = (reason) => ({ outcome: "policy", reason, exitCode: null, turns: null, tokens: null, budgetReserved: false });
 const codeOf = (error) => (typeof error?.code === "string" ? error.code : "error");
 
+/** Where a run that may not ask, or an image that cannot, leaves what it needs to know. */
+const ASKS_IN_WORDS = "When you cannot go on without an answer, stop and write there what you need to know: the person reads it and can run the task again with their answer.";
+/** And where it may (issue #1474). */
+const ASKS = "When you cannot go on without an answer, or without something only a person can do, ask with await_human_input, and ask everything you need at once: the person answers on this task's own page, and the task goes on from what you changed so far.";
 /** What every such run is told before the person's own words. */
-const RULES = `You work on a copy of the person's folder. When you are done, the person sees what you changed and decides whether it goes into the folder itself. A commit is not needed, and there is no remote to push to.
+const rulesOf = (asks) => `You work on a copy of the person's folder. When you are done, the person sees what you changed and decides whether it goes into the folder itself. A commit is not needed, and there is no remote to push to.
 Change only what the task needs. A symbolic link, and anything below \`.git\`, cannot go back into the folder.
-Last of all, write to /outbox/${FOLDER_SAID_FILE}, in plain text of at most 1500 characters, what you did. When you cannot go on without an answer, stop and write there what you need to know: the person reads it and can run the task again with their answer.`;
+Last of all, write to /outbox/${FOLDER_SAID_FILE}, in plain text of at most 1500 characters, what you did. ${asks ? ASKS : ASKS_IN_WORDS}`;
 
-/** The prompt's own part for one run of a task: the rules, the task, and what the person added since. */
-export function folderTaskWords(task) {
+/** The prompt's own part for one run of a task: the rules, the task, and what the person added since. `asks`: whether this run may ask a question. */
+export function folderTaskWords(task, { asks = false } = {}) {
 	// What was too large to keep of the last change is not in the copy, and nobody should go on as if it were.
 	const gone = task.run.on !== "change" ? [] : (task.change?.blocked ?? []).filter((b) => ["too-large", "too-many"].includes(b.why));
 	const missing = gone.filter((b) => b.path !== ".").map((b) => JSON.stringify(b.path));
 	return [
-		RULES,
+		rulesOf(asks),
 		...(task.run.on === "change" ? ["The copy already holds what the last run of this task changed. Go on from there."] : []),
+		// Issue #1474: a run that goes on from an answer reads what the last one asked, and must not look for what it installed.
+		...(task.run.question && task.run.on === "change" ? ["What git ignores, such as installed packages, is not in it: install it again where you need it."] : []),
+		...(task.run.question && task.run.on !== "change" ? ["The copy is the folder as it is now, without anything an earlier run of this task changed."] : []),
 		...(gone.length === 0 ? [] : [`Part of that change was too much to keep, and is not in the copy: ${missing.length === 0 ? "look at what is there before you go on" : `${missing.join(", ")}${missing.length < gone.length || task.change.blockedMore > 0 ? " and more" : ""}`}. Make it again only where the task needs it, and smaller.`]),
 		...(task.uncommitted ? ["The copy holds work of the person's own that is not committed yet. Leave it as it is, unless the task is about it. What git ignores and files that hold secrets were left out of it."] : []),
 		"",
@@ -65,7 +72,7 @@ export function makeFolderTaskRuntime({ tasks, changesDir, host = "worker", reda
 
 	async function words(job) {
 		const task = await taskOf(job);
-		return task === null ? null : folderTaskWords(task);
+		return task === null ? null : folderTaskWords(task, { asks: job.awaitInput === true });
 	}
 
 	/** The copy, in place of the folder `prepared` names, or a refusal that costs nothing. Its scratch is this host's alone, never the job's. */

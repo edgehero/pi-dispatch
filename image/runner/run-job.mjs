@@ -750,7 +750,7 @@ async function main() {
 				},
 			})
 		: null;
-	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true, images: cfg.requestImages === true, todo: cfg.requestTodo === true, questions: cfg.requestQuestions === true, settled: settledAnswers, egress: cfg.requestEgress === true, pause: questionWait === null ? null : (call) => questionWait.wait(call) }) : null;
+	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true, images: cfg.requestImages === true, todo: cfg.requestTodo === true, photo: cfg.requestPhoto === true, questions: cfg.requestQuestions === true, settled: settledAnswers, egress: cfg.requestEgress === true, pause: questionWait === null ? null : (call) => questionWait.wait(call) }) : null;
 	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates, { request: cfg.requestForge ?? null, images: cfg.requestImages === true, floor: cfg.protectedFloor ?? [] }) : null;
 	// The tool a job armed with run.progress reports its phases with (issue #644), on the same terms.
 	// Issue #1355: the steps the job's skill declares, when the worker wrote them: the tool then takes a step's id, and the

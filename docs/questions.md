@@ -357,7 +357,7 @@ question says what is needed, and that is all a To do must have. The rest goes i
 | `steps` | What to do, in order | 1 to 8 lines, each at most 200 characters |
 | `neededBy` | The day it is needed by, and why | `date` written `YYYY-MM-DD`; `why` one line, at most 140 |
 | `outsideCost` | What it costs outside pi-dispatch, as the agent's estimate | `amount` digits with at most two decimals, such as `38` or `12.50`; `currency` a three letter code; `note` what the amount is, such as `a month, from batteries.example`, at most 60 |
-| `report` | What pi wants back once it is done | any of `reference`, `date` and `note`, each `true`. For `reference` and `date` it may be the name of the thing instead, such as `the order number`, at most 40 |
+| `report` | What pi wants back once it is done | any of `reference`, `date`, `photo` and `note`, each `true`. For `reference`, `date` and `photo` it may be the name of the thing instead, such as `the order number`, at most 40 |
 | `for` | The one person it is for | one line, at most 60; left out when anyone on the project can do it |
 | `effects` | What pi does next | `done`, once it is reported done, and `cannot`, once it is reported as something that cannot be done, each one line, at most 140 |
 
@@ -382,7 +382,7 @@ with the address of its issue or pull request, or the id of the run that asked, 
 |---|---|
 | ticks steps, or takes a tick back | Each step keeps who ticked it and when, and pi reads which were ticked. The To do stays open |
 | says it is ordered, until a day, or asks to be reminded on a day | The To do is held: see below |
-| reports it done | With the reference, the date and a note, as far as they have them. A new run goes on with the report |
+| reports it done | With the reference, the date, [a photo](#a-photo-in-the-report) and a note, as far as they have them. A new run goes on with the report |
 | reports that it cannot be done | With why. A new run goes on with their words and plans again |
 
 What a person writes may hold nothing they cannot see, such as a zero width space: it is refused with the name of the field.

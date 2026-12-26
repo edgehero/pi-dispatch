@@ -23,10 +23,12 @@ const wanted = { anyOf: [{ type: "boolean" }, { type: "string" }] };
  * question's `todo` when `todo` is offered (PI_REQUEST_TODO). Issue #1566: a set, `questions`, when `questions` is offered
  * (PI_REQUEST_QUESTIONS), first of all, since it is how a run asks everything it needs at once. Issue #1568: `changed` when
  * `settled` is offered (PI_REQUEST_SETTLED), on a question and on one of a set. Issue #1416: `egressHosts` when `egress` is offered
- * (PI_REQUEST_EGRESS).
+ * (PI_REQUEST_EGRESS). Issue #1475: a To do's report asks for a photo when `photo` is offered (PI_REQUEST_PHOTO). Issue #1474: `local` is
+ * the project of a task on a folder, whose tasks a block then names, or null.
  */
-export function requestProperties({ kind, summary = false, images = false, todo = false, questions = false, settled = false, egress = false }) {
+export function requestProperties({ kind, summary = false, images = false, todo = false, photo = false, local = null, questions = false, settled = false, egress = false }) {
 	const approval = kind === "approval";
+	const named = photo === true ? "reference, date and photo, each true or what it is called, such as the order number, the day they went in or the label on the old battery" : "reference and date, each true or what it is called, such as the order number or the day they went in";
 	const shown = images === true ? { images: { type: "array", items: { type: "object", properties: { file: text, caption: text } } } } : {};
 	return {
 		...(questions === true && !approval
@@ -54,18 +56,18 @@ export function requestProperties({ kind, summary = false, images = false, todo 
 			? { summary: { type: "string", description: `What you ask, in short: plain text a person reads first, before the question, ${n(REQUEST_SUMMARY_MAX)} characters at most.` } }
 			: {}),
 		...(settled === true && !approval
-			? { changed: { type: "string", description: `Only for a question a person settled already on this issue or pull request: which fact behind that answer changed, or what the answer left open, in one line, ${REQUEST_CHANGED_MAX} characters at most.` } }
+			? { changed: { type: "string", description: `Only for a question a person settled already on this ${local !== null ? "task" : "issue or pull request"}: which fact behind that answer changed, or what the answer left open, in one line, ${REQUEST_CHANGED_MAX} characters at most.` } }
 			: {}),
 		...(todo === true && !approval
 			? {
 					todo: {
 						type: "object",
-						description: `With options todo only, what a person needs to do it, every part optional: steps, what to do in order, at most ${REQUEST_TODO_STEPS_MAX} lines of ${REQUEST_TODO_STEP_MAX} characters; neededBy, a date written YYYY-MM-DD and one line why (${REQUEST_WHY_MAX} at most); outsideCost, your estimate of what it costs outside pi-dispatch, an amount in digits such as 38 or 12.50, a currency's three letter code and a note if it needs one, such as a month or the shop it is from (${REQUEST_TODO_COST_NOTE_MAX} at most); report, what you need back once it is done: reference and date, each true or what it is called, such as the order number or the day they went in (${REQUEST_TODO_REPORT_NAME_MAX} at most), and note, true; for, the one person it is for (${REQUEST_TODO_FOR_MAX} at most), left out when anyone on the project can do it; effects, what you do once it is done (done) and once it cannot be done (cannot), each one line (${REQUEST_EFFECT_MAX} at most).`,
+						description: `With options todo only, what a person needs to do it, every part optional: steps, what to do in order, at most ${REQUEST_TODO_STEPS_MAX} lines of ${REQUEST_TODO_STEP_MAX} characters; neededBy, a date written YYYY-MM-DD and one line why (${REQUEST_WHY_MAX} at most); outsideCost, your estimate of what it costs outside pi-dispatch, an amount in digits such as 38 or 12.50, a currency's three letter code and a note if it needs one, such as a month or the shop it is from (${REQUEST_TODO_COST_NOTE_MAX} at most); report, what you need back once it is done: ${named} (${REQUEST_TODO_REPORT_NAME_MAX} at most), and note, true; for, the one person it is for (${REQUEST_TODO_FOR_MAX} at most), left out when anyone on the project can do it; effects, what you do once it is done (done) and once it cannot be done (cannot), each one line (${REQUEST_EFFECT_MAX} at most).`,
 						properties: {
 							steps: { type: "array", items: text },
 							neededBy: { type: "object", properties: { date: text, why: text } },
 							outsideCost: { type: "object", properties: { amount: text, currency: text, note: text } },
-							report: { type: "object", properties: { reference: wanted, date: wanted, note: { type: "boolean" } } },
+							report: { type: "object", properties: { reference: wanted, date: wanted, ...(photo === true ? { photo: wanted } : {}), note: { type: "boolean" } } },
 							for: text,
 							effects: { type: "object", properties: { done: text, cannot: text } },
 						},
@@ -78,7 +80,7 @@ export function requestProperties({ kind, summary = false, images = false, todo 
 		priority: { type: "string", description: `How urgent the request is: ${REQUEST_PRIORITIES.join(", ")}. Normal when left out.` },
 		blocks: {
 			type: "array",
-			description: `What the request holds up, at most ${REQUEST_BLOCKS_MAX}: each a ref to an issue, a pull or merge request, or a CI run on this forge (#123, owner/repo#123, or its address) and one line why, ${REQUEST_WHY_MAX} characters at most.`,
+			description: `What the request holds up, at most ${REQUEST_BLOCKS_MAX}: each a ref to ${local === null ? "an issue, a pull or merge request, or a CI run on this forge (#123, owner/repo#123, or its address)" : `another task of this project (${local}-12)`} and one line why, ${REQUEST_WHY_MAX} characters at most.`,
 			items: { type: "object", properties: { ref: text, why: text } },
 		},
 		choices: {
@@ -123,6 +125,9 @@ export const REQUEST_QUESTIONS_WORDS = [
 	"questions as you list them here and name each choice's key, so one reply can answer them all.",
 ].join(" ");
 
+/** The same words for a task on a folder (issue #1474): it has no issue to read and no comment to post. */
+export const REQUEST_QUESTIONS_LOCAL_WORDS = REQUEST_QUESTIONS_WORDS.replace("the issue, the repository or an earlier answer", "the task, the folder or an earlier answer").replace(/ In the comment you post, .*$/, "");
+
 /**
  * The words await_human_input adds when a To do is offered (issue #1470): when one is right, that pi never buys, books or
  * asks how to pay, that nothing here can check the act, and that a comment does not settle it. A test pins them, word for word.
@@ -136,6 +141,18 @@ export const REQUEST_TODO_WORDS = [
 	"can check that it was done: what you get is the person's word. They tick the steps, say when an ordered thing arrives and",
 	"report it in the operator console or with pi-dispatch chat. A reply to your comment does not report it, so say that in the",
 	"comment.",
+].join(" ");
+
+/** The same words for a task on a folder (issue #1474), where no comment is posted. */
+export const REQUEST_TODO_LOCAL_WORDS = REQUEST_TODO_WORDS.replace(/ A reply to your comment .*$/, "");
+
+/**
+ * The words await_human_input adds when a To do may ask for a photo (issue #1475): what it is for, and that it may not come. A test
+ * pins them, word for word.
+ */
+export const REQUEST_PHOTO_WORDS = [
+	"Where one photo says it better than words, such as the label of a part or a meter's reading, ask for it with photo in the",
+	"report and say in a step what has to be readable on it. It is never required: a person can report without one.",
 ].join(" ");
 
 /**

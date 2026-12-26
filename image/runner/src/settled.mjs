@@ -82,3 +82,5 @@ export const REQUEST_SETTLED_WORDS = [
 	"What a person answered earlier on this issue or pull request, or for its whole project, is settled: it is in /job/event.json under settled. Work by it.",
 	"A question on it is refused, unless changed says in one line which fact behind the answer changed since, or what the answer left open.",
 ].join(" ");
+/** The same words for a task on a folder (issue #1474), which has no issue. */
+export const REQUEST_SETTLED_LOCAL_WORDS = REQUEST_SETTLED_WORDS.replace("on this issue or pull request, or for its whole project,", "on this task, or for its whole project,");

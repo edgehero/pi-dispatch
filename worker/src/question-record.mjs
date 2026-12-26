@@ -48,6 +48,15 @@
  * run it starts resumes the saved conversation. A hold moves `expiresAt` and the due index past its day, and a record with
  * one is never the question a cap sets aside. Every move on one names its generation.
  *
+ * A QUESTION OF A TASK ON A FOLDER (issue #1474): the same record, whose item is the task (`local`, its project, its number), always
+ * version 5 and always fresh. Nothing is posted and no comment answers it: an operator does, by name, on the task's page, and says with
+ * the answer where the next run starts (`answer.base`: the change so far, or the folder as it is). The run that goes on is the task's
+ * own next one, which its folder's host puts in line (folder-task-taker.mjs); the sweep queues nothing for it.
+ *
+ * A PHOTO (issue #1475) in a To do's report is kept beside its record, under its own key, and moves with it in this script: put there
+ * while the To do is open (`photo`), named by its digest in the report, kept as long as the record from then on, and gone with a To
+ * do that ends unreported or asks for something else.
+ *
  * Text, a choice's label (issue #1165) and the commented question's id are private: stored here, scrubbed, and never in
  * a run record, a log or an index.
  * `continueJob` (fresh mode) is the asking job's data, worker-authored, kept as a JSON string so the script's JSON codec
@@ -58,6 +67,7 @@
 import { createHash } from "node:crypto";
 import { JOB_FIELD, queueKey } from "./bullmq-internals.mjs";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
+import { folderTaskOfJob, localItemOf, parseLocalItem } from "./local-item.mjs";
 import { goesOf, LOST, WOKEN, WOKEN_TTL_MS, wokenKey } from "./question-pause-store.mjs";
 import { residentNameProblem } from "./container-names.mjs";
 import { isNoLimit } from "./no-limit.mjs";
@@ -67,13 +77,14 @@ import { questionSetOf } from "./question-set.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX, requestCounts } from "./request-contract.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
+import { TODO_PHOTO_MAX_BYTES, TODO_PHOTO_TYPES, TODO_PHOTO_UNREPORTED_MS, TODO_PHOTOS_TOTAL_MAX } from "./todo-photo.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
 /**
  * The highest record version this build reads (DES-STORE-VERSION-WHEN-NEEDED). A record is written at the LOWEST version
  * its content needs (`questionRecordVersionFor`), so a record of today's content stays at 1 and an older build reads it.
  */
-export const QUESTION_RECORD_VERSION = 4;
+export const QUESTION_RECORD_VERSION = 5;
 /**
  * The record version each answer option needs, beside 1 for the rest (issue #1165): an older build refuses an option it
  * does not know, and one unreadable record fails a console's whole read of the store, where a newer one is skipped.
@@ -107,11 +118,25 @@ export const QUESTION_RETURNED_VERSION = 3;
  */
 export const QUESTION_LIFTED_VERSION = 3;
 
-/** The version a record of these fields needs: the highest its options, its cue, its subject, a resident's To do, a returned answer and a kept job's lifted limit need, else 1. */
-export function questionRecordVersionFor({ options, cue, resident, sends, continueJob } = {}) {
+/**
+ * The version of a question of a task on a folder (issue #1474), whose item an older build cannot read: it would take the record for a
+ * broken one, and one broken record fails a console's whole read of the store.
+ */
+export const QUESTION_FOLDER_TASK_VERSION = 5;
+/**
+ * The version of a To do that asks for a photo (issue #1475): an older console shows no field for it, and its report would say nothing
+ * of the photo pi asked for.
+ */
+export const QUESTION_PHOTO_VERSION = 5;
+
+/** Whether a To do's object, or an ask's request that holds one, wants a photo back (issue #1475). */
+const asksPhoto = (todo) => todo?.report?.photo !== undefined;
+
+/** The version a record of these fields needs: the highest its item, its options, its cue, its subject, a resident's To do, a photo, a returned answer and a kept job's lifted limit need, else 1. */
+export function questionRecordVersionFor({ kind, options, cue, resident, sends, continueJob, todo, request } = {}) {
 	const of = (table, value) => (typeof value === "string" && Object.hasOwn(table, value) ? table[value] : 1);
 	const residentOf = resident !== undefined && resident !== null;
-	return Math.max(of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1);
+	return Math.max(of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1, kind === LOCAL_KIND ? QUESTION_FOLDER_TASK_VERSION : 1, options === QUESTION_TODO_OPTIONS && (asksPhoto(todo) || asksPhoto(request?.todo)) ? QUESTION_PHOTO_VERSION : 1);
 }
 /**
  * The record-only ask mode of a resident's question (issue #1166): no run parks and no continuation runs, so it is none
@@ -226,8 +251,29 @@ const hash = (value) => createHash("sha256").update(value).digest("hex");
 const sha1 = (text) => createHash("sha1").update(String(text)).digest("hex");
 const ITEM_TYPES = ["issue", "pull_request"];
 
-/** The item a job or record is about, normalized, or null. The repository is compared without case, as forges do. */
+/** What a record of a folder's own task calls its item (issue #1474), as a local job calls its kind. */
+const LOCAL_KIND = "local";
+const LOCAL_TARGET = "task";
+
+/** The task on a folder a record, an ask or a local job is about, as its reference (`local:ops#15`), or null (issue #1474). */
+export function questionTaskOf(source) {
+	if (source?.kind !== LOCAL_KIND) return null;
+	const own = folderTaskOfJob(source);
+	if (own !== null) return own.item;
+	return source.target?.type === LOCAL_TARGET && typeof source.repo === "string" && Number.isSafeInteger(source.target.number) ? localItemOf(source.repo, source.target.number) : null;
+}
+
+/**
+ * The item a job or record is about, normalized, or null. The repository is compared without case, as forges do. Issue #1474: a task on a
+ * folder is one too, `{ kind: "local", repo: <its project>, target: { type: "task", number } }`, from its record or from its run's job.
+ */
 export function questionItemOf(source) {
+	const task = questionTaskOf(source);
+	if (task !== null) {
+		const { project, number } = parseLocalItem(task);
+		return { kind: LOCAL_KIND, repo: project, target: { type: LOCAL_TARGET, number } };
+	}
+	if (source?.kind === LOCAL_KIND) return null;
 	if (!word(source?.kind, 32) || !word(source?.repo) || !ITEM_TYPES.includes(source?.target?.type) || !Number.isSafeInteger(source.target.number) || source.target.number <= 0) return null;
 	return { kind: source.kind, repo: source.repo, target: { type: source.target.type, number: source.target.number } };
 }
@@ -278,7 +324,7 @@ export function questionSubjectKey(source, prefix = QUESTION_PREFIX) {
  * records and its sweep's fleet-wide indexes are its own, never another suite's (the indexes are global by design).
  */
 export function questionKeys(prefix = QUESTION_PREFIX) {
-	return { prefix, recordPrefix: `${prefix}q:`, record: (id) => `${prefix}q:${id}`, item: (source) => questionSubjectKey(source, prefix), open: `${prefix}open`, due: `${prefix}due`, check: `${prefix}check`, decision: (decisionId) => `${prefix}decision:${hash(String(decisionId))}`, residentOpen: `${prefix}open:resident`, resident: (name) => `${prefix}resident:${hash(JSON.stringify(["resident", name]))}` };
+	return { prefix, recordPrefix: `${prefix}q:`, record: (id) => `${prefix}q:${id}`, item: (source) => questionSubjectKey(source, prefix), open: `${prefix}open`, due: `${prefix}due`, check: `${prefix}check`, decision: (decisionId) => `${prefix}decision:${hash(String(decisionId))}`, photo: (id) => `${prefix}photo:${id}`, photos: `${prefix}photos`, residentOpen: `${prefix}open:resident`, resident: (name) => `${prefix}resident:${hash(JSON.stringify(["resident", name]))}` };
 }
 
 /**
@@ -335,6 +381,8 @@ function normalizedPageAsk(ask) {
 function normalizedAsk(ask) {
 	if (ask?.mode === QUESTION_PAGE_MODE) return normalizedPageAsk(ask);
 	const item = questionItemOf(ask);
+	// Issue #1474: a task on a folder has no conversation to go back to and no comment that could answer it.
+	if (item?.kind === LOCAL_KIND && (ask.mode !== "fresh" || ask.commentId !== undefined)) return null;
 	if (!item || !word(ask?.flow, 200) || typeof ask.key !== "string" || !QUESTION_KEY_RE.test(ask.key) || !QUESTION_CUES.includes(ask.cue) || !QUESTION_OPTIONS.includes(ask.options) || !QUESTION_MODES.includes(ask.mode)) return null;
 	if (!RUN_ID.test(ask.runId ?? "") || !instant(ask.at) || (ask.text !== undefined && !questionTextValid(ask.text))) return null;
 	// Issue #1470: a To do is its cue and its options together.
@@ -450,11 +498,15 @@ function todoAsked(value) {
 /** Whether a question's answer starts a job of its own that the record names (`answer.continuation`): a fresh question's and, in either mode, a To do's (issue #1470). */
 const startsJob = (record) => record?.mode === "fresh" || record?.options === QUESTION_TODO_OPTIONS;
 
+/** A photo as `readTodoPhoto` hands it out (issue #1475). */
+const photoOk = (photo) => isObject(photo) && ID.test(photo.digest ?? "") && Object.hasOwn(TODO_PHOTO_TYPES, photo.type ?? "") && [photo.width, photo.height].every((side) => Number.isSafeInteger(side) && side > 0) && Buffer.isBuffer(photo.bytes) && photo.bytes.length > 0 && photo.bytes.length <= TODO_PHOTO_MAX_BYTES;
+
 const SCRIPT = `local op = ARGV[1]; local at = tonumber(ARGV[2]); local p = cjson.decode(ARGV[3])
 local prefix = ARGV[4]; local ttl = tonumber(ARGV[5]); local interval = tonumber(ARGV[6])
 local perFlow = tonumber(ARGV[7]); local perItem = tonumber(ARGV[8]); local expiry = tonumber(ARGV[9]); local keep = tonumber(ARGV[10])
 local perResident = tonumber(ARGV[11]); local droppedTtl = tonumber(ARGV[12]); local opensMax = tonumber(ARGV[13])
 local opensWindow = tonumber(ARGV[14]); local residentInterval = tonumber(ARGV[15]); local holdMax = tonumber(ARGV[16]); local returnedVersion = tonumber(ARGV[17])
+local photos = ARGV[18]
 -- Issue #1166: a resident's record comes with eight keys, KEYS[7] its resident's hash (\`v\` and the opens window) and
 -- KEYS[8] the residents' open index; KEYS[6] its holder's lease, or its own key where no lease is handed.
 -- Issue #1470: a move that asks for a run's job has the job's keys there instead, p.recovered of them its recoveries': no resident's.
@@ -481,14 +533,20 @@ end
 local function touch()
  if resident then redis.call('HINCRBY', KEYS[7], 'v', 1); redis.call('PEXPIRE', KEYS[7], expiry + ttl) end
 end
+-- Issue #1475: a photo is kept as long as the record that names it, which its report does. Any other goes.
+local function photoOf(rec)
+ local a = rec.answer
+ return type(a) == 'table' and type(a.report) == 'table' and a.report.photo or nil
+end
 local function terminal(rec, state, cause, by)
+ if rec.options == 'todo' and not photoOf(rec) then redis.call('DEL', photos .. rec.id) end
  rec.state = state; rec.closed = {cause = cause, at = at}
  if by and by ~= '' then rec.closed.by = by end
  unindex(rec.id)
 end
 local function save(key, rec, final)
  redis.call('SET', key, cjson.encode(rec))
- if final then redis.call('PEXPIRE', key, ttl) end
+ if final then redis.call('PEXPIRE', key, ttl); if photoOf(rec) then redis.call('PEXPIRE', photos .. rec.id, ttl) end end
 end
 local function claimBy(rec)
  local a = rec.answer or {}
@@ -606,7 +664,7 @@ if op == 'publish' then
  if r.version < needed then r.version = needed end
  for _, f in ipairs({'kind', 'repo', 'target', 'projectId', 'azure', 'flow', 'key', 'cue', 'options', 'choices', 'mode', 'text', 'commentId', 'triggerIndex', 'configDigest', 'sessionKey', 'host', 'continueJobJson', 'queue', 'resident', 'item', 'worker', 'request', 'todo', 'sessionUntil', 'asker'}) do r[f] = p[f] end
  r.askedRunId = p.runId; r.askedAt = at; r.expiresAt = at + expiry
- if not same then r.ticks = nil; r.hold = nil; r.returned = nil; r.same = nil
+ if not same then r.ticks = nil; r.hold = nil; r.returned = nil; r.same = nil; redis.call('DEL', photos .. r.id)
  else
   local from = type(r.same) == 'table' and r.same.to == r.generation - 1 and r.same.from or r.generation - 1
   r.same = {from = from, to = r.generation}
@@ -679,6 +737,11 @@ if op == 'answer' then
   if type(p.actor) ~= 'table' or p.actor.kind ~= 'operator' or type(p.by) ~= 'string' or p.by == '' then return {'refused', 'question-actor'} end
   if type(p.report) ~= 'table' then return {'refused', 'answer-invalid'} end
  elseif p.report ~= nil then return {'refused', 'answer-invalid'} end
+ -- Issue #1474: a person answers a task on a folder, on its own page and by name, and says where its next run starts.
+ if r.kind == 'local' then
+  if type(p.actor) ~= 'table' or p.actor.kind ~= 'operator' or type(p.by) ~= 'string' or p.by == '' then return {'refused', 'question-actor'} end
+  if type(p.base) ~= 'table' then return {'refused', 'answer-invalid'} end
+ elseif p.base ~= nil then return {'refused', 'answer-invalid'} end
  if r.mode == 'page' then
   -- Issue #1166: a person answers a resident's question on a console, and no tool, forge reply or panel does; it queues
   -- nothing. Who answered is kept by name for an operator's read. An approve-decline question takes a decision, a
@@ -707,10 +770,18 @@ if op == 'answer' then
   if redis.sha1hex(redis.call('GET', KEYS[1])) ~= p.seen or not besideStands() then return {'refused', 'question-moved'} end
   writeBeside()
  end
+ -- Issue #1475: a report names the photo that is kept for this To do, which it then keeps as long as itself. One it does not name goes.
+ if r.options == 'todo' then
+  local wants = type(r.todo) == 'table' and type(r.todo.report) == 'table' and r.todo.report.photo
+  if p.report.photo and not wants then return {'refused', 'answer-invalid'} end
+  if p.report.photo and redis.call('HGET', photos .. r.id, 'digest') ~= p.report.photo then return {'refused', 'question-photo-missing'} end
+  if p.report.photo then redis.call('PEXPIRE', photos .. r.id, expiry + ttl) else redis.call('DEL', photos .. r.id) end
+ end
  r.state = 'answered'; r.answer = {decisionId = p.decisionId, actor = p.actor, text = p.text, at = at, continuation = p.continuation, claimBy = at + expiry}
  if p.decision and p.decision ~= '' then r.answer.decision = p.decision end
  if chosen then r.answer.choice = chosen end
- if r.mode == 'page' or r.options == 'todo' then r.answer.by = p.by end
+ if r.mode == 'page' or r.options == 'todo' or r.kind == 'local' then r.answer.by = p.by end
+ if r.kind == 'local' then r.answer.base = p.base end
  if r.options == 'todo' then r.answer.report = p.report end
  r.returned = nil
  -- Waiting for its continuation: due at claimBy (then 'unclaimed'), and on the check schedule, where the sweep queues
@@ -750,6 +821,7 @@ elseif op == 'wake' then
   r.state = 'answered'; r.answer.continuation = p.continuation; r.answer.claimedAt = nil; r.answer.startedAt = nil
   redis.call('ZADD', KEYS[4], claimBy(r), r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
   save(KEYS[1], r, false); redis.call('PEXPIRE', KEYS[1], expiry + ttl)
+  if photoOf(r) then redis.call('PEXPIRE', photos .. r.id, expiry + ttl) end
   return {'ok', cjson.encode(r)}
  end
  if r.state ~= 'answered' then return {'refused', r.state == 'open' and 'question-not-answered' or 'question-closed'} end
@@ -819,11 +891,13 @@ elseif op == 'return' then
  r.returned = {at = at, reason = reason, continuation = p.jobId}
  if council then r.returned.council = true end
  if r.options == 'todo' then r.returned.report = a.report; r.returned.by = a.by; r.returned.text = a.text; r.returned.reportedAt = a.at end
+ -- Issue #1474: a folder task's answer was given nowhere else, so its words are kept beside the question, to be sent again.
+ if r.kind == 'local' and r.options ~= 'todo' then r.returned.said = {text = a.text, decision = a.decision, choice = a.choice}; r.returned.by = a.by; r.returned.reportedAt = a.at end
  r.state = 'open'; r.answer = nil; r.sends = (tonumber(r.sends) or 0) + 1
  if r.version < returnedVersion then r.version = returnedVersion end
  r.expiresAt = at + expiry
  if type(r.hold) == 'table' then r.expiresAt = math.max(r.expiresAt, tonumber(r.hold['until']) + expiry) end
- redis.call('PERSIST', KEYS[1])
+ redis.call('PERSIST', KEYS[1]); redis.call('PERSIST', photos .. r.id)
  redis.call('SADD', KEYS[2], r.id); redis.call('ZADD', KEYS[3], r.askedAt, r.id); redis.call('ZADD', KEYS[4], r.expiresAt, r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
  save(KEYS[1], r, false)
 elseif op == 'resumed' then
@@ -892,6 +966,28 @@ elseif op == 'expire' then
   if at < r.expiresAt then return {'refused', 'question-not-expired'} end
   terminal(r, 'expired', 'expiry'); save(KEYS[1], r, true)
  end
+elseif op == 'photo' then
+ -- Issue #1475: one photo for an open To do that asks for one, in place of the one before it. The index beside them says how much all
+ -- of them take; an entry whose photo lapsed is dropped here, where the sum is needed.
+ local why = todoRefused(r)
+ if why then return {'refused', why} end
+ if type(r.todo) ~= 'table' or type(r.todo.report) ~= 'table' or not r.todo.report.photo then return {'refused', 'question-photo-unasked'} end
+ local sum = #ARGV[19]
+ local held = redis.call('HGETALL', p.index)
+ for i = 1, #held, 2 do
+  if held[i] ~= r.id then
+   if redis.call('EXISTS', photos .. held[i]) == 1 then sum = sum + (tonumber(held[i + 1]) or 0) else redis.call('HDEL', p.index, held[i]) end
+  end
+ end
+ if sum > p.most then return {'refused', 'question-photos-full'} end
+ local key = photos .. r.id
+ redis.call('DEL', key)
+ redis.call('HSET', key, 'digest', p.digest, 'type', p.type, 'width', p.width, 'height', p.height, 'bytes', #ARGV[19], 'by', p.by, 'at', at, 'data', ARGV[19])
+ -- One nobody reports goes by itself. A To do whose report came back names one already, so it stays as long as the question.
+ local back = type(r.returned) == 'table' and type(r.returned.report) == 'table' and r.returned.report.photo
+ if not back then redis.call('PEXPIRE', key, p.unreported) end
+ redis.call('HSET', p.index, r.id, #ARGV[19]); redis.call('PEXPIRE', p.index, expiry + ttl)
+ return {'ok', cjson.encode(r)}
 elseif op == 'tick' then
  local why = todoRefused(r)
  if why then return {'refused', why} end
@@ -991,8 +1087,18 @@ function returnedOk(record) {
 	const r = record.returned;
 	if (r === undefined) return true;
 	if (!isObject(r) || !instant(r.at) || typeof r.reason !== "string" || !RECORD_REASON_RE.test(r.reason) || record.sends === undefined) return false;
-	if (record.options !== QUESTION_TODO_OPTIONS) return r.report === undefined && (r.council === undefined || r.council === true);
+	if (record.options !== QUESTION_TODO_OPTIONS) return r.report === undefined && (r.council === undefined || r.council === true) && (record.kind === LOCAL_KIND ? isObject(r.said) && typeof r.said.text === "string" && typeof r.by === "string" && BY.test(r.by) : r.said === undefined);
 	return isObject(r.report) && TODO_OUTCOMES.includes(r.report.outcome) && typeof r.by === "string" && BY.test(r.by);
+}
+
+/**
+ * Where a folder task's next run starts (issue #1474), as the person who answered was shown it: `on` the change so far (`change`) or the
+ * folder as it is (`folder`), and whether what they have there uncommitted goes along (`work` the digest of what they saw), or null.
+ */
+export function normalizedAnswerBase(base) {
+	if (!isObject(base) || !["change", "folder"].includes(base.on) || typeof base.uncommitted !== "boolean" || Object.keys(base).some((key) => !["on", "uncommitted", "work"].includes(key))) return null;
+	if (base.uncommitted ? !ID.test(base.work ?? "") : base.work !== undefined) return null;
+	return { on: base.on, uncommitted: base.uncommitted, ...(base.uncommitted ? { work: base.work } : {}) };
 }
 
 /**
@@ -1021,6 +1127,10 @@ export function exposedQuestion(raw, reads = QUESTION_RECORD_VERSION) {
 	if ((record.options === "choice") !== (choices !== null) || (record.options !== "choice" && record.choices !== undefined)) return null;
 	if (record.answer?.choice !== undefined && !choices?.some((c) => c.key === record.answer.choice)) return null;
 	if (!todoFieldsOk(record) || !returnedOk(record)) return null;
+	// Issue #1474: a folder task's answer says by whom and where its next run starts; no other record's does.
+	if (record.kind === LOCAL_KIND) {
+		if (record.mode !== "fresh" || (record.answer !== undefined && (normalizedAnswerBase(record.answer.base) === null || typeof record.answer.by !== "string" || !BY.test(record.answer.by)))) return null;
+	} else if (record.answer?.base !== undefined) return null;
 	const out = { ...record, runs: Array.isArray(record.runs) ? record.runs.filter((id) => RUN_ID.test(id ?? "")) : [] };
 	if (choices !== null) out.choices = choices;
 	delete out.continueJobJson;
@@ -1218,13 +1328,13 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 	// Issue #1166: a resident's holder hands its lease's fence (`fenceOf`), checked in the same script as the move. A
 	// resident's record (`item` a resident's ask or record) comes with eight keys: the lease's, or its own key where none is
 	// handed, then its resident's hash and the residents' open index.
-	const run = (op, id, item, payload, fence = null, job = null) => {
+	const run = (op, id, item, payload, fence = null, job = null, bytes = null) => {
 		const subject = questionResidentOf(item);
 		const list = [recordKey(id), keys.item(item), keys.open, keys.due, keys.check];
 		if (job !== null) list.push(...job);
 		else if (fence || subject) list.push(fence ? fence.key : recordKey(id));
 		if (subject) list.push(keys.resident(subject.resident), keys.residentOpen);
-		return redis.eval(SCRIPT, list.length, ...list, op, String(clock()), JSON.stringify({ ...(payload ?? {}), ...(fence ? { lease: fence.value } : {}) }), keys.recordPrefix, String(QUESTION_FINISHED_TTL_MS), String(QUESTION_CHECK_INTERVAL_MS), String(QUESTION_CAP_PER_FLOW), String(QUESTION_CAP_PER_ITEM), String(QUESTION_EXPIRY_MS), String(QUESTION_RUNS_KEPT), String(QUESTION_CAP_PER_RESIDENT), String(QUESTION_RESIDENT_DROPPED_TTL_MS), String(QUESTION_RESIDENT_OPENS_MAX), String(QUESTION_RESIDENT_OPENS_WINDOW_MS), String(QUESTION_RESIDENT_CHECK_INTERVAL_MS), String(TODO_HOLD_MAX_MS), String(QUESTION_RETURNED_VERSION));
+		return redis.eval(SCRIPT, list.length, ...list, op, String(clock()), JSON.stringify({ ...(payload ?? {}), ...(fence ? { lease: fence.value } : {}) }), keys.recordPrefix, String(QUESTION_FINISHED_TTL_MS), String(QUESTION_CHECK_INTERVAL_MS), String(QUESTION_CAP_PER_FLOW), String(QUESTION_CAP_PER_ITEM), String(QUESTION_EXPIRY_MS), String(QUESTION_RUNS_KEPT), String(QUESTION_CAP_PER_RESIDENT), String(QUESTION_RESIDENT_DROPPED_TTL_MS), String(QUESTION_RESIDENT_OPENS_MAX), String(QUESTION_RESIDENT_OPENS_WINDOW_MS), String(QUESTION_RESIDENT_CHECK_INTERVAL_MS), String(TODO_HOLD_MAX_MS), String(QUESTION_RETURNED_VERSION), keys.photo(""), ...(bytes === null ? [] : [bytes]));
 	};
 	const decode = (result) => {
 		if (!Array.isArray(result) || result[0] !== "ok") return { refused: typeof result?.[1] === "string" ? result[1] : "state-invalid" };
@@ -1242,14 +1352,14 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 	const besideOf = (list) => list.map(({ key, was, next }) => ({ key, was: sha1(was), ...(typeof next === "string" ? { next } : {}) }));
 	// Each move reads the record first, so the item set key comes from the record itself, never from the caller.
 	// `job` (issue #1357), a question's taker: KEYS[6] on are then its continuation's job, which the script asks for.
-	const move = (op, id, payload, fence = null, { job = false, beside = null } = {}) => safe(async () => {
+	const move = (op, id, payload, fence = null, { job = false, beside = null, bytes = null } = {}) => safe(async () => {
 		const got = await read(id);
 		if (!got.ok) return got;
 		if (got.newer) return { refused: "question-newer" };
 		if (!got.record) return { refused: "question-missing" };
 		if (clock() === null) return { refused: "clock-invalid" };
 		const taker = job && startsJob(got.record) ? takerKeys(got.record) : null;
-		const result = await run(op, id, got.record, { ...payload, ...(op === "return" ? { wokenKey: wokenKey(id, got.record.generation) } : {}), ...(job ? { recovered: taker?.recovered ?? 0 } : {}) }, fence, beside ?? taker?.all ?? null);
+		const result = await run(op, id, got.record, { ...payload, ...(op === "return" ? { wokenKey: wokenKey(id, got.record.generation) } : {}), ...(job ? { recovered: taker?.recovered ?? 0 } : {}) }, fence, beside ?? taker?.all ?? null, bytes);
 		const out = decode(result);
 		// A tick names the steps it changed, which its undo takes back and no other.
 		if (out.ok && op === "tick") return { ...out, changed: String(result[2] ?? "").split(",").filter((step) => step !== "").map(Number) };
@@ -1288,7 +1398,7 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		 * person's own words in `text` with no `choice` (issue #1566), a `report` on a To do
 		 * (issue #1470, an operator's with `by` alone; its note is kept as the answer's text), else text alone.
 		 */
-		answer: ({ id, generation, decisionId, actor, decision = null, choice = null, text = "", report = null, continuation = null, by = null } = {}) => {
+		answer: ({ id, generation, decisionId, actor, decision = null, choice = null, text = "", report = null, continuation = null, by = null, base = null } = {}) => {
 			const reported = report === null ? null : normalizeTodoReport(report);
 			// A job's report starts its run (`continuation`, which the script requires of it); a resident's (issue #1462) starts none.
 			if (report !== null && (reported === null || decision !== null || choice !== null || text !== "")) return Promise.resolve({ refused: "answer-invalid" });
@@ -1297,8 +1407,26 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			if (!Number.isSafeInteger(generation) || !RUN_ID.test(decisionId ?? "") || (continuation !== null && !RUN_ID.test(continuation)) || (by !== null && (typeof by !== "string" || !BY.test(by))) || !["forge", "operator", "panel"].includes(actor?.kind) || !word(actor?.id, 200) || (decision !== null && !["approved", "declined"].includes(decision)) || (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) || (decision !== null && choice !== null) || typeof text !== "string" || Buffer.byteLength(text) > ANSWER_TEXT_MAX_BYTES || (typeof text.isWellFormed === "function" && !text.isWellFormed())) return Promise.resolve({ refused: "answer-invalid" });
 			// Issue #1166: a resident's question takes `by` (the console token's name) and no continuation, and queues
 			// nothing; the script refuses a fresh record without a continuation and a resident's from anyone but an operator.
-			return move("answer", id, { generation, decisionId, actor: { kind: actor.kind, id: actor.id }, decision: decision ?? "", choice: choice ?? "", text: scrubAnswerText(text), ...(reported !== null ? { report: closed } : {}), ...(continuation !== null ? { continuation, decisionKey: keys.decision(decisionId) } : {}), ...(by !== null ? { by } : {}) });
+			return move("answer", id, { generation, decisionId, actor: { kind: actor.kind, id: actor.id }, decision: decision ?? "", choice: choice ?? "", text: scrubAnswerText(text), ...(reported !== null ? { report: closed } : {}), ...(continuation !== null ? { continuation, decisionKey: keys.decision(decisionId) } : {}), ...(by !== null ? { by } : {}), ...(base !== null ? { base: normalizedAnswerBase(base) } : {}) });
 		},
+		/**
+		 * Issue #1475: keep `photo` (`readTodoPhoto`'s, todo-photo.mjs) for an open To do that asks for one, in place of the one before it,
+		 * until its report names it (`report.photo`, its digest) or an hour went by. `{ ok, record }`, or `question-photo-unasked`,
+		 * `question-photos-full` (all of them together take `TODO_PHOTOS_TOTAL_MAX`) and what any move on a To do is refused for.
+		 */
+		addPhoto: ({ id, generation, photo, by } = {}) => {
+			if (!Number.isSafeInteger(generation) || typeof by !== "string" || !BY.test(by) || !photoOk(photo)) return Promise.resolve({ refused: "answer-invalid" });
+			return move("photo", id, { generation, by, digest: photo.digest, type: photo.type, width: photo.width, height: photo.height, index: keys.photos, most: TODO_PHOTOS_TOTAL_MAX, unreported: TODO_PHOTO_UNREPORTED_MS }, null, { bytes: photo.bytes });
+		},
+		/** The photo a To do has, `{ ok, photo: { digest, type, width, height, bytes, by, at } | null }`, `bytes` a Buffer. An operator's read, and the run's that goes on. */
+		photo: (id) => safe(async () => {
+			if (!ID.test(id ?? "")) return { refused: "question-invalid" };
+			const raw = await redis.hgetallBuffer(keys.photo(id));
+			const text = (field) => raw?.[field]?.toString("utf8") ?? "";
+			const photo = { digest: text("digest"), type: text("type"), width: Number(text("width")), height: Number(text("height")), bytes: raw?.data };
+			// Never a photo that is not the one its digest names: a run is told what its report said, or that it is gone.
+			return { ok: true, photo: photoOk(photo) && hash(photo.bytes) === photo.digest ? { ...photo, by: text("by"), at: Number(text("at")) } : null };
+		}),
 		/**
 		 * Issue #1470: a person ticks steps of an open To do (`done` true) or takes a tick back (false), `steps` their numbers
 		 * from 1, `by` the console token's name. `{ ok, record, changed }`, a step ticked already kept as it was and left out of

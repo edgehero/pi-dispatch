@@ -88,27 +88,30 @@ export function todoHoldProblem({ kind, until, note = "", now, sessionUntil = nu
 export const todoHoldNote = (note) => todoText(note, TODO_HOLD_NOTE_MAX, { line: true }) ?? "";
 
 /**
- * A report, held to its bounds and cleaned: `{ outcome, reference?, date?, note? }`, or null. `cannot` needs its words, since
- * pi plans again from them, and takes neither a reference nor a date; `done` needs nothing but itself.
+ * A report, held to its bounds and cleaned: `{ outcome, reference?, date?, photo?, note? }`, or null. `cannot` needs its words, since
+ * pi plans again from them, and takes neither a reference, a date nor a photo; `done` needs nothing but itself. `photo` is the digest
+ * of the one kept beside the To do (issue #1475).
  */
 export function normalizeTodoReport(report) {
-	if (!isObject(report) || Object.keys(report).some((key) => !["outcome", "reference", "date", "note"].includes(key)) || !TODO_OUTCOMES.includes(report.outcome)) return null;
+	if (!isObject(report) || Object.keys(report).some((key) => !["outcome", "reference", "date", "photo", "note"].includes(key)) || !TODO_OUTCOMES.includes(report.outcome)) return null;
 	const reference = todoText(report.reference, TODO_REFERENCE_MAX, { line: true });
 	const note = todoText(report.note, TODO_NOTE_MAX);
-	if (reference === null || note === null || (report.date !== undefined && !requestDayValid(report.date))) return null;
-	if (report.outcome === "cannot" && (note === "" || reference !== "" || report.date !== undefined)) return null;
-	return { outcome: report.outcome, ...(reference !== "" ? { reference } : {}), ...(report.date !== undefined ? { date: report.date } : {}), ...(note !== "" ? { note } : {}) };
+	if (reference === null || note === null || (report.date !== undefined && !requestDayValid(report.date)) || (report.photo !== undefined && !/^[a-f0-9]{64}$/.test(report.photo))) return null;
+	if (report.outcome === "cannot" && (note === "" || reference !== "" || report.date !== undefined || report.photo !== undefined)) return null;
+	return { outcome: report.outcome, ...(reference !== "" ? { reference } : {}), ...(report.date !== undefined ? { date: report.date } : {}), ...(report.photo !== undefined ? { photo: report.photo } : {}), ...(note !== "" ? { note } : {}) };
 }
 
 /**
  * The report as the run reads it, in place of the comment an answered question has: what came of it, what was sent back, and
- * each step with whether a person ticked it. `steps` are the To do's and `ticks` the record's (`[{ step }]`, from 1).
+ * each step with whether a person ticked it. `steps` are the To do's and `ticks` the record's (`[{ step }]`, from 1). `photo` (issue
+ * #1475) is where the run finds the report's photo, or null where it could not be put there.
  */
-export function todoReportText(report, { steps = [], ticks = [] } = {}) {
+export function todoReportText(report, { steps = [], ticks = [], photo = null } = {}) {
 	const done = new Set((Array.isArray(ticks) ? ticks : []).map((tick) => tick?.step));
 	const lines = [report.outcome === "done" ? "Done." : "This cannot be done."];
 	if (report.reference !== undefined) lines.push(`Reference: ${report.reference}`);
 	if (report.date !== undefined) lines.push(`Date: ${report.date}`);
+	if (report.photo !== undefined) lines.push(photo === null ? "Photo: a person added one, and it is no longer kept. Ask for it again where you need it." : `Photo: ${photo}. Open it with the read tool. If you cannot see images, say so and ask in words for what it shows.`);
 	if (report.note !== undefined) lines.push(report.outcome === "done" ? `Note: ${report.note}` : `Why: ${report.note}`);
 	const list = Array.isArray(steps) ? steps : [];
 	if (list.length > 0) lines.push("", `Steps, ${list.filter((_, i) => done.has(i + 1)).length} of ${list.length} ticked:`, ...list.map((step, i) => `${i + 1}. [${done.has(i + 1) ? "x" : " "}] ${step}`));
