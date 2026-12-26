@@ -179,11 +179,11 @@ export function refusedTokens(tokens, said) {
 }
 
 /**
- * The fields of work that never spends a credit, whoever it is for. A draft of a task and a dispatcher's decision are bought once and marked as
+ * The fields of work that never spends a credit, whoever it is for, and beside them a resident, which its kind names (the chat is one). A draft of a task and a dispatcher's decision are bought once and marked as
  * begun before their money is set aside, so one that then found the credit gone could not come back: they wait for the plan from the first.
  */
-const NEVER = Object.freeze(["canary", "packageCanary", "modelPoolCheck", "resident", "chat", "taskDraft", "dispatcherDecision"]);
-export const neverOnCredit = (job) => NEVER.some((field) => job?.[field] !== undefined && job[field] !== null && job[field] !== false);
+const NEVER = Object.freeze(["canary", "packageCanary", "modelPoolCheck", "taskDraft", "dispatcherDecision"]);
+export const neverOnCredit = (job) => job?.kind === "resident" || NEVER.some((field) => job?.[field] !== undefined && job[field] !== null && job[field] !== false);
 
 /**
  * Whether `micros` fit in what is left, for a look and for the reserve itself: `{ ok: true }`, or `{ ok: false, why, until }`. `view` is the

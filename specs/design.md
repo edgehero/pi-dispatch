@@ -25526,7 +25526,7 @@ read the row as invalid).
     exhausted or where the run is held to the credit. Every other answer of the check, a sign-in that is needed, a reserve, an unread
     usage, a due retest, comes before and stays as it was.
   - **Who pays is on the job a worker hands its own steps**, `payers`, dropped from queued data as `logins` is. A caller that does not pass it gets no
-    credit: canaries, pool checks, residents and the chat spend nothing by saying nothing, and are refused by name besides.
+    credit: canaries, pool checks, residents and the chat spend nothing by saying nothing, and are refused besides: by a field of the job, and a resident, the chat being one, by its kind.
   - **An attempt on the credit has no snapshot of a sign-in.** It runs as a job with a declared key of its own does (#967, #998): the key is
     read when the money is set aside, joins the job's secret values, so that everything that keeps those out of a log, a page or a
     checkpoint keeps it out too, and is handed to the one container by name.

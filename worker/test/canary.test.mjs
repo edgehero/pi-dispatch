@@ -11,6 +11,7 @@ import { createCanaryRuntime, canaryProxyPolicy, copyCanaryObjects, CANARY_PROXY
 import { builtinChatModels } from "../src/model-catalog.mjs";
 import { recordedCanary, buildRecord } from "../src/run-history.mjs";
 import { acquireCanaryLease, canaryQueueNames, readBusy, CANARY_LOCK_KEY } from "../src/canary-lock.mjs";
+import { neverOnCredit } from "../src/plan-credit.mjs";
 
 const instant = Date.parse("2026-10-28T12:00:00Z");
 const now = () => instant;
@@ -200,6 +201,7 @@ test("local runtime restores only base objects, passes only provider credentials
 			assert.throws(() => git(["-C", args.prepared.workspace, "remote", "get-url", "origin"]));
 			assert.ok(!existsSync(join(args.prepared.workspace, ".git", "hooks")));
 			assert.equal(args.home, "/home/pi");
+			assert.equal(neverOnCredit(args.job), true, "a plan's included credit pays for no replay");
 			assert.equal(args.prepared.outboxDir, undefined); assert.equal(args.token, null); assert.deepEqual(args.secrets, {});
 			// What the real container builder answers for a key in its host environment, which is all this container is handed:
 			// on its answer, or on the throw of a container that ran and then failed (a copying venue's collect, say).

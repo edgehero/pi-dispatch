@@ -13,6 +13,7 @@ import { EventEmitter } from "node:events";
 import { CREDENTIAL_STOP_BEFORE_MS } from "../src/credential-refresh.mjs";
 import { FIELD_SEP, declaredCapabilities, makeImagePreflight, missingCapabilities } from "../src/image-preflight.mjs";
 import { RESIDENT_REVOKE_BOUND_MS, makeResidentCredentials } from "../src/resident-credentials.mjs";
+import { creditVerdict } from "../src/plan-credit.mjs";
 
 // The resident supervisor (issue #1136, DES-RESIDENT-SUPERVISOR) driven through fakes with an ordered call log: the start
 // order, the one stop order, the self-fence that writes nothing, restarts with backoff, the crash loop, exit 2, the kill
@@ -2538,6 +2539,20 @@ test("a session on a Google AI Ultra plan holds its day as its allowance, as a C
 	assert.deepEqual([run.subscription.snapshots, run.subscription.adapters, run.subscription.allowanceMicros, run.maxCostMicros], [[plan], [], 1_500_000, 1_500_000], "the day hold's rest is its allowance");
 	assert.deepEqual(h.statusWrites.at(-1).login, { providers: ["google-ai-ultra"], notional: true });
 	assert.equal(h.sup.snapshot()[0].state, "running");
+});
+
+test("no resident ever spends its plan's included credit, a day's dollars or not: the job its supervisor builds is refused by its kind (issue #1606)", async () => {
+	const asked = [];
+	const seam = subscriptionSeam({ check: (job) => { asked.push(job); return { ok: true, managed: [{ provider: "anthropic", connectionId: "work", extraUsageCreditMicros: 0 }] }; }, prepare: (job) => { asked.push(job); return { ok: true, snapshots: [SNAPSHOT] }; } });
+	const h = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: seam });
+	await h.sup.boot();
+	assert.equal(asked.length, 2);
+	const open = { provider: "anthropic", routes: [{ provider: "anthropic" }], credit: { usedBy: "every" }, key: "ok", view: { amount: 20_000_000, left: 20_000_000, before: 0, sure: null, closed: null, end: T0 } };
+	for (const job of asked) {
+		const paid = { ...job, maxCostUsd: "1", maxCostMicros: 1_000_000 };
+		assert.equal(creditVerdict({ ...open, job: { ...paid, kind: "github" } }).ok, true, "a job with the same limit could");
+		assert.equal(creditVerdict({ ...open, job: paid }).why, "not-for-this-work");
+	}
 });
 
 test("a resident's lease is taken of the login its check admitted, whatever its host's default does behind the hold (issue #1605)", async () => {

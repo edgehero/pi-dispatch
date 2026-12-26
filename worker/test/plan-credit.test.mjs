@@ -188,7 +188,7 @@ test("each reason a credit stays closed, in the order they are asked, and only w
 	const ok = { job: { maxCostUsd: 2, maxCostMicros: 2_000_000 }, provider: "openai", routes: [{ provider: "openai" }], credit: creditOf(credit({ usedBy: "every" })), marked: false, key: "ok", view: { amount: 20_000_000, left: 2_000_000, closed: null, end: END } };
 	const steps = [
 		["other-provider", { routes: [{ provider: "openai" }, { provider: "anthropic" }] }],
-		["not-for-this-work", { job: { ...ok.job, resident: "chat" } }],
+		["not-for-this-work", { job: { ...ok.job, kind: "resident" } }],
 		["none", { credit: null }],
 		["not-marked", { credit: creditOf(credit()) }],
 		["no-limit", { job: { maxCostMicros: 2_000_000 } }],
@@ -217,6 +217,7 @@ test("each reason a credit stays closed, in the order they are asked, and only w
 	const edge = (left, before) => creditVerdict({ ...ok, view: { ...ok.view, left, before, sure: 4_000 } });
 	assert.deepEqual([edge(-1_000_000, 3_000_000).why, edge(0, 1_999_999).why, edge(1_000_000, 500_000).why, edge(2_000_000, 18_000_000).ok], ["renewal-pending", "used-up", "too-little-left", true], "only what the old cycle alone keeps closed waits for that moment");
 	assert.deepEqual(creditVerdict({ ...ok, job: { maxCostUsd: 30, maxCostMicros: 30_000_000 } }), { ok: false, why: "too-little-left", until: null }, "a limit above the whole amount fits in no cycle");
-	for (const field of ["canary", "packageCanary", "modelPoolCheck", "resident", "chat", "taskDraft", "dispatcherDecision"]) assert.equal(neverOnCredit({ [field]: true }), true, field);
-	assert.equal(neverOnCredit({ canary: undefined, chat: false }), false);
+	// What builds each of them is asked in its own test: a canary, a pool check, a draft, a dispatcher's decision and a resident, the chat being one.
+	for (const field of ["canary", "packageCanary", "modelPoolCheck", "taskDraft", "dispatcherDecision"]) assert.equal(neverOnCredit({ kind: "local", [field]: {} }), true, field);
+	assert.equal(neverOnCredit({ kind: "local", canary: undefined, taskDraft: null }), false);
 });

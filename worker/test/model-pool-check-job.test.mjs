@@ -16,6 +16,7 @@ import { isModelPoolCheck, modelPoolCheckRefOf, planPoolCheck, poolRowDigest } f
 import { buildRecord } from "../src/run-history.mjs";
 import { capFlag, planPools, runCheckPools } from "../src/model-pool-check-cli.mjs";
 import { TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
+import { neverOnCredit } from "../src/plan-credit.mjs";
 
 const RUNNER_METER = readFileSync(new URL("../../image/runner/src/usage-meter.mjs", import.meta.url), "utf8");
 
@@ -78,6 +79,7 @@ test("at pickup a check is rebuilt from the row as it stands: one model, one tur
 	const got = await runtime.resolve({ kind: "model-pool-check", modelPoolCheck: { ...ref, index: 1, rowDigest: poolRowDigest(raw[1]) } });
 	assert.deepEqual(JSON.parse(JSON.stringify(got.data)), { kind: "local", purpose: "model-pool-check", provider: "anthropic", model: "claude-opus-5-5", models: ["anthropic/claude-opus-5-5"], maxCostUsd: "0.05", maxTurns: 1, packages: false, github: false, image: "pi-job:custom", backend: "podman", secrets: { ANTHROPIC_API_KEY: "op://ci/anthropic" }, secretsProfile: "ci", modelPoolCheck: { ...ref, index: 1, rowDigest: poolRowDigest(raw[1]) } });
 	assert.equal(got.data.modelSelection, undefined, "no draw");
+	assert.equal(neverOnCredit(got.data), true, "a plan's included credit pays for no check");
 	assert.deepEqual(got.data.modelPoolCheck.input, { version: 1, model: { provider: "anthropic", id: "claude-opus-5-5" } });
 	// A deferral persists the resolved wrapper: rebuilt again from the narrow reference, the input never trusted from the queue.
 	const again = await runtime.resolve(JSON.parse(JSON.stringify(got.data)));
