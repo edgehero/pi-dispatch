@@ -94,6 +94,7 @@ const creditWhy = (c, now) => (c.creditUnsaid ? `Whether its plan's included cre
 export function canRun(c, m = {}) {
   const stop = stopOf(c);
   const until = c.stoppedUntil ?? (c.state === "cooling-down" ? list(m.cooldowns).find((row) => row.ref === c.ref)?.until : null);
+  if (c.onExtraUsage) return said(html`On paid extra usage${Number.isSafeInteger(c.upToMicros) ? html`, up to ${usd(c.upToMicros)} a job` : null}<small class="wt-n">The plan is full${Number.isSafeInteger(c.planUntil) ? html` until ${wholeTime(c.planUntil)}` : null}. What goes past it is on your bill, and its included credit is not used.</small>`);
   if (c.onCredit) return said(html`On its plan's included credit<small class="wt-n">The plan is full${Number.isSafeInteger(c.planUntil) ? html` until ${wholeTime(c.planUntil)}` : null}, and the model stays in the draw.</small>`);
   const credit = creditWhy(c, m.now);
   if (stop !== null) return said(html`${ui.mark("fix")} ${stop}${Number.isSafeInteger(until) ? html` until ${wholeTime(until)}` : null}${credit === null ? null : html`<small class="wt-n">${credit}</small>`}${c.check?.how && stop === c.check.text ? html`<small class="wt-n">${c.check.how}</small>` : null}`);
@@ -160,6 +161,7 @@ export function modelsPoolLogins(view) {
   if (apart.length === 0) return html``;
   const state = (c) => {
     const until = (at) => (Number.isSafeInteger(at) ? html` until ${wholeTime(at)}` : null);
+    if (c.onExtraUsage) return html`full${until(c.planUntil)}, on paid extra usage${Number.isSafeInteger(c.upToMicros) ? html` up to ${usd(c.upToMicros)} a job` : null}`;
     if (c.onCredit) return html`full${until(c.planUntil)}, on its included credit`;
     const stop = stopOf(c);
     if (stop !== null) return html`${c.stoppedCode === "plan-window-full" ? "full" : stop.charAt(0).toLowerCase() + stop.slice(1)}${until(c.stoppedUntil)}, left out`;

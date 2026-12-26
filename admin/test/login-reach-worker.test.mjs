@@ -49,12 +49,13 @@ const JOBS = {
   "no limit": { on: { type: "label" }, run: FORGE, cap: "none" },
 };
 
-/** The machines with every plan full but `room`'s. `only` leaves room in one login's credit alone: the worker then spends that one or none. */
-function published(credits, list, only = null, room = null) {
+/** The machines with every plan full but `room`'s. `only` leaves room in one login's credit alone: the worker then spends that one or none. `extra` goes past its plan on paid extra usage. */
+function published(credits, list, only = null, room = null, extra = null) {
   return loginsFixture(NOW, (s, { row }) => {
     IDS.forEach((id, i) => { row(id).credit = credits[i] === null ? null : creditFixture(NOW, { usedBy: credits[i], ...(only !== null && only !== id ? { left: 0, spent: 100_000_000, reserved: 0 } : {}) }); });
     for (const one of s.connections) if (one.id === room) one.quota = { ...one.quota, observedAt: NOW - 1000, fresh: true, state: "available", until: null, blockedUnknownReset: false, trialAvailable: false, retestAt: null, windows: [{ id: "five-hour", window: "five-hour", scope: "account", usedPercent: 10, resetAt: NOW + HOUR, state: "available" }] };
     else one.quota = { ...one.quota, observedAt: NOW - 1000, fresh: true, state: "exhausted", until: NOW + HOUR, blockedUnknownReset: false, trialAvailable: false, retestAt: null, windows: [{ id: "five-hour", window: "five-hour", scope: "account", usedPercent: 100, resetAt: NOW + HOUR, state: "exhausted" }] };
+    if (extra !== null) { row(extra).extraUsageCreditMicros = 5_000_000; row(extra).quota.extraUsage = { enabled: true }; }
     const at = (ownerHost) => ({ provider: "anthropic", ownerHost }), both = ["claude-own", "claude-team"];
     s.hosts.mini1.logins["claude-own"] = at("mini2"); s.hosts.mini2.logins["claude-team"] = at("mini1");
     if (list === "on one machine") { row("claude-own").ownerHost = "mini1"; s.hosts.mini1.logins["claude-own"] = at("mini1"); s.hosts.mini2.logins["claude-own"] = at("mini1"); }
@@ -99,8 +100,9 @@ function pageSays({ status, on, run, allowed, projects, marked }) {
   return new Set(IDS.filter((id) => told.includes(id)));
 }
 
-const casesOf = (credits) => Object.entries(MODELS).flatMap(([model, { run: models, allowed }]) => Object.entries(JOBS).flatMap(([job, { on, run: kind, cap = "2.00" }]) => LISTS.flatMap((list) => LOGINS.flatMap((login) => credits.map((credit) => (
-  { name: { model, job, list, login, credit }, on, allowed, list, credit, login, run: { ...kind, ...models, maxCostUsd: cap, ...(login.chosen ? { logins: { anthropic: login.chosen } } : {}) } }))))));
+const EXTRAS = [null, "claude-team", "claude-own"];
+const casesOf = (credits) => Object.entries(MODELS).flatMap(([model, { run: models, allowed }]) => Object.entries(JOBS).flatMap(([job, { on, run: kind, cap = "2.00" }]) => LISTS.flatMap((list) => LOGINS.flatMap((login) => EXTRAS.flatMap((extra) => credits.map((credit) => (
+  { name: { model, job, list, login, extra, credit }, on, allowed, list, credit, login, extra, run: { ...kind, ...models, maxCostUsd: cap, ...(login.chosen ? { logins: { anthropic: login.chosen } } : {}) } })))))));
 const apart = (name, page, worker) => { const silent = [...worker].filter((id) => !page.has(id)), untrue = [...page].filter((id) => !worker.has(id)); return silent.length + untrue.length === 0 ? [] : [JSON.stringify({ ...name, workerAlone: silent, pageAlone: untrue })]; };
 
 test("the credits a page says an automation spends are the ones the worker spends, in every case, and no other", async () => {
@@ -110,9 +112,9 @@ test("the credits a page says an automation spends are the ones the worker spend
     // An event may be of any repository, so of a project that chose a login or of none.
     const anywhere = one.login.project && one.on.type !== "cron" ? ["claude-team", one.login.project] : [one.login.chosen ?? one.login.project ?? "claude-team"];
     for (const marked of [false, true]) {
-      const page = pageSays({ ...one, status: published(one.credit, one.list), projects, marked }), worker = new Set();
+      const page = pageSays({ ...one, status: published(one.credit, one.list, null, null, one.extra), projects, marked }), worker = new Set();
       for (const only of IDS.filter((_id, i) => one.credit[i] !== null)) for (const anthropic of anywhere) {
-        for (const id of (await workerTakes({ ...one, status: published(one.credit, one.list, only), logins: { anthropic, openai: "chatgpt-main" }, marked })).spent) worker.add(id);
+        for (const id of (await workerTakes({ ...one, status: published(one.credit, one.list, only, null, one.extra), logins: { anthropic, openai: "chatgpt-main" }, marked })).spent) worker.add(id);
       }
       seen[worker.size > 0 ? "some" : "none"]++;
       wrong.push(...apart({ ...one.name, marked }, page, worker));
@@ -126,9 +128,9 @@ test("the next logins a preview promises are the ones the worker moves a job to,
   const cases = casesOf([[null, null, null]]).filter((one) => one.login.chosen), wrong = [], seen = { some: 0, none: 0 };
   for (const one of cases) {
     const login = one.login.chosen, ask = { provider: "anthropic", login, on: one.on, run: one.run, deployment: { ...main(CLAUDE), allowedModels: one.allowed ?? null } };
-    const told = takesItsPlaceLines(published(one.credit, one.list), ask).flatMap((line) => /new jobs go on with ([^.]+)/.exec(line)?.[1] ?? []).join(" ");
+    const told = takesItsPlaceLines(published(one.credit, one.list, null, null, one.extra), ask).flatMap((line) => /new jobs go on with ([^.]+)/.exec(line)?.[1] ?? []).join(" ");
     const worker = new Set();
-    for (const room of IDS) if (room !== login) for (const id of (await workerTakes({ ...one, status: published(one.credit, one.list, null, room), logins: { anthropic: login, openai: "chatgpt-main" } })).moved) worker.add(id);
+    for (const room of IDS) if (room !== login) for (const id of (await workerTakes({ ...one, status: published(one.credit, one.list, null, room, one.extra), logins: { anthropic: login, openai: "chatgpt-main" } })).moved) worker.add(id);
     seen[worker.size > 0 ? "some" : "none"]++;
     wrong.push(...apart(one.name, new Set(IDS.filter((id) => told.includes(id))), worker));
   }

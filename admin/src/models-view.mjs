@@ -25,7 +25,7 @@ import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failov
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { attributeRunsToTriggers, readModelDelivery, readSettingsView, readTriggers } from "./read-model.mjs";
-import { creditOfDraw, loginsOfWork, planStopOf } from "./login-reach.mjs";
+import { creditOfDraw, loginsOfWork, planPaysOf } from "./login-reach.mjs";
 import { COMPARISON_DAYS, compareModels, comparisonForAgent } from "./model-comparison.mjs";
 import { triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { dollarWindowSpecs } from "./dollar-windows.mjs";
@@ -216,6 +216,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   // Issue #1457: subscription connections as published on hosts, so each pool candidate knows its plan or key and
   // whether its plan stops it now (needs signing in again, window exhausted, reserve reached), and today's UTC draws.
   const subAuth = snapshot?.subscriptionAuth ? subscriptionAuthView(snapshot.subscriptionAuth, { now }) : null;
+  const rawConnections = Array.isArray(snapshot?.subscriptionAuth?.connections) ? snapshot.subscriptionAuth.connections : [];
   // Issue #1605: by the logins the automation's own jobs run on, which need not be a provider's default.
   const loginsFor = (entry, provider) => (subAuth === null || !SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) ? null : loginsOfWork({ status: snapshot.subscriptionAuth, on: entry.on, run: entry.run, projects: configUnknown ? null : projects, deployment }, provider));
   const todayUtcStart = now - (now % DAY);
@@ -240,12 +241,19 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
     // Each machine signs in for itself, and a list goes on with the next: a model is stopped only where none of its logins can use it.
     const { provider } = splitModelEntry(ref);
     const plans = work.logins.map((at) => {
-      const stop = planStopOf(subAuth.connections.find((conn) => conn.provider === provider && conn.id === at.id && conn.ownerHost === at.host), { now, marked }) ?? coolingOf(ref, at.id);
+      const mine = (conn) => conn?.provider === provider && conn.id === at.id && conn.ownerHost === at.host;
+      // The published reading itself: the view leaves out which window is one model's own.
+      const conn = subAuth.connections.find(mine), quota = rawConnections.find(mine)?.quota ?? conn?.quota;
+      const plan = planPaysOf(conn && { ...conn, quota }, { now, marked, next: at.next, modelRef: ref });
+      const stop = plan.stop ?? coolingOf(ref, at.id);
+      if (stop === null && plan.pays === "extra-usage") return { onExtraUsage: at, upToMicros: plan.upTo, planUntil: Number.isSafeInteger(quota?.until) ? quota.until : null };
       // Issue #1606: a login whose plan is full keeps its model in the draw while its credit could pay for the run.
       const credit = stop?.code !== "plan-window-full" ? null : creditOfDraw({ status: snapshot.subscriptionAuth, run: entry.run, deployment, at, provider, ref, capMicros, priced: status(ref).priced === true });
       return stop === null ? null : { ...stop, at, ...(credit === null ? {} : credit.ok ? { onCredit: true } : credit.unsaid ? { creditUnsaid: credit.unsaid } : credit.why === "none" ? {} : { creditWhy: credit.why, ...(Number.isSafeInteger(credit.until) ? { creditUntil: credit.until } : {}) }) };
     });
-    if (plans.some((stop) => stop === null)) return null;
+    // The first that takes a job: its plan, or paid extra usage past it, which only a login of its own has.
+    const start = plans.find((stop) => stop === null || stop.onExtraUsage);
+    if (start !== undefined) return start;
     // Every plan goes first, then the credits in the same order (login-next.mjs).
     const paid = plans.find((stop) => stop.onCredit);
     if (paid !== undefined) return { onCredit: paid.at, planUntil: paid.until ?? null };
@@ -264,7 +272,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
       const general = models.find(model => model.ref === ref)?.state ?? "unknown";
       const check = poolCheckOf(entry, ref, index);
       const stop = candidateBlockerOf(ref, work !== null && general === "cooling-down" ? stateWithout(ref) : general, check, entry, work, capMicros);
-      const { onCredit = null, planUntil = null } = stop ?? {}, blocker = onCredit === null ? stop : null;
+      const { onCredit = null, onExtraUsage = null, upToMicros = null, planUntil = null } = stop ?? {}, blocker = onCredit === null && onExtraUsage === null ? stop : null;
       const state = work === null ? general : blocker?.code === "cooling-down" ? "cooling-down" : general === "cooling-down" ? stateWithout(ref) : general;
       const planOrKey = providerPlanOrKey(parsed.provider, { subscription: work !== null && (work.logins.length > 0 || work.lost.length > 0) });
       // A recovery goes on with the model its run drew, so it is no draw of its own.
@@ -274,7 +282,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
         && atOf(r) >= todayUtcStart
         && (Number.isSafeInteger(r.triggerIndex) ? r.triggerIndex === index : !entry.run.flow || r.flow === entry.run.flow)
       ).length;
-      return { ref, state, ...(shares ? { share: shares.get(ref) } : {}), check, planOrKey, blocker, drawsToday, ...(work !== null && work.logins.length > 0 ? { logins: work.logins } : {}), ...(work?.unsure ? { loginsUnsure: true } : {}), ...(onCredit === null ? {} : { onCredit, ...(Number.isSafeInteger(planUntil) ? { planUntil } : {}) }) };
+      return { ref, state, ...(shares ? { share: shares.get(ref) } : {}), check, planOrKey, blocker, drawsToday, ...(work !== null && work.logins.length > 0 ? { logins: work.logins } : {}), ...(work?.unsure ? { loginsUnsure: true } : {}), ...(onCredit === null ? {} : { onCredit }), ...(onExtraUsage === null ? {} : { onExtraUsage, upToMicros }), ...(Number.isSafeInteger(planUntil) ? { planUntil } : {}) };
     });
     const eligibleRefs = prelim.filter(c => c.blocker === null).map(c => c.ref);
     const liveShares = eligibleRefs.length > 0
@@ -562,8 +570,8 @@ export function modelsForAgent(view) {
   return { subscriptionAuth: subscriptionAuthForAgent(view?.subscriptionAuth), scopes: (view?.scopes ?? []).filter(scope => safeId(scope)), state: view?.state === "ready" ? "ready" : "unreadable", partial: view?.partial !== false, now: integer(view?.now),
     // `share` (issue #996): a weighted pool's candidate's share of the whole pool in whole percent, null in a pool without weights.
     // `shareNow`, `stoppedCode`, `drawsToday` (issue #1457): live share after leaving out stopped candidates, and today's draws.
-    // `onCredit` (issue #1606): the login whose included credit keeps the model in the draw while its plan is full, by its id alone.
-    randomPools: (view?.randomPools ?? []).slice(0, MODELS_LIMITS.waits).map(pool => ({ index: integer(pool.index), weighted: pool.weighted === true, candidates: (pool.candidates ?? []).slice(0, 16).map(candidate => ({ ref: model(candidate.ref), state: ["cooling-down", "window-full", "unknown", "unknown-model", "unpriced", "policy-refused", "available"].includes(candidate.state) ? candidate.state : "unknown", share: pool.weighted === true && Number.isSafeInteger(candidate.share) && candidate.share >= 0 && candidate.share <= 100 ? candidate.share : null, ...(Number.isSafeInteger(candidate.shareNow) && candidate.shareNow >= 0 && candidate.shareNow <= 100 ? { shareNow: candidate.shareNow } : {}), ...(Number.isSafeInteger(candidate.drawsToday) && candidate.drawsToday >= 0 ? { drawsToday: candidate.drawsToday } : {}), ...(LOGIN_ID_RE.test(candidate.onCredit?.id ?? "") ? { onCredit: { id: candidate.onCredit.id }, planUntil: integer(candidate.planUntil) } : {}), check: { state: Object.hasOwn(POOL_CHECK_STATES, candidate.check?.state) ? candidate.check.state : "not-checked", host: safeId(candidate.check?.host) } })) })),
+    // `onExtraUsage`: the login that goes on past its full plan on paid extra usage, `upToMicros` a job. `onCredit` (issue #1606): the login whose included credit keeps the model in the draw while its plan is full, by its id alone.
+    randomPools: (view?.randomPools ?? []).slice(0, MODELS_LIMITS.waits).map(pool => ({ index: integer(pool.index), weighted: pool.weighted === true, candidates: (pool.candidates ?? []).slice(0, 16).map(candidate => ({ ref: model(candidate.ref), state: ["cooling-down", "window-full", "unknown", "unknown-model", "unpriced", "policy-refused", "available"].includes(candidate.state) ? candidate.state : "unknown", share: pool.weighted === true && Number.isSafeInteger(candidate.share) && candidate.share >= 0 && candidate.share <= 100 ? candidate.share : null, ...(Number.isSafeInteger(candidate.shareNow) && candidate.shareNow >= 0 && candidate.shareNow <= 100 ? { shareNow: candidate.shareNow } : {}), ...(Number.isSafeInteger(candidate.drawsToday) && candidate.drawsToday >= 0 ? { drawsToday: candidate.drawsToday } : {}), ...(LOGIN_ID_RE.test(candidate.onCredit?.id ?? "") ? { onCredit: { id: candidate.onCredit.id }, planUntil: integer(candidate.planUntil) } : {}), ...(LOGIN_ID_RE.test(candidate.onExtraUsage?.id ?? "") ? { onExtraUsage: { id: candidate.onExtraUsage.id }, upToMicros: integer(candidate.upToMicros), planUntil: integer(candidate.planUntil) } : {}), check: { state: Object.hasOwn(POOL_CHECK_STATES, candidate.check?.state) ? candidate.check.state : "not-checked", host: safeId(candidate.check?.host) } })) })),
     recentRandom: (view?.recentRandom ?? []).slice(0, 20).map(row => ({ jobId: runId(row.jobId), provider: providerIdProblem(row.provider) === null ? row.provider : null, model: modelIdProblem(row.model) === null ? row.model : null, modelWhy: ["random", "random-subscription-limit"].includes(row.modelWhy) ? row.modelWhy : null })),
     roles: (view?.roles ?? []).map(row => ({ scope: safeId(row.scope), role: roleValid(row.role) ? row.role : null, model: model(row.model),
       candidates: (row.candidates ?? []).slice(0, 8).map(item => ({ ref: model(item.ref), priced: typeof item.priced === "boolean" ? item.priced : null })),

@@ -7,8 +7,9 @@
  * WITH ONE LOGIN OF EACH PROVIDER AND NO CREDIT THERE IS NO PART: nothing is asked that has one answer. A choice that is in the file is
  * always shown, also one that names a login nobody has, so it can be taken away.
  */
+import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { creditMarkRefusal } from "../../login-plans.mjs";
-import { apartWords, automationOfRow, loginReach, MODELS_UNREAD, unsaidWords } from "../../login-reach.mjs";
+import { apartWords, automationOfRow, loginReach, MODELS_UNREAD, pastPlanWords, unsaidWords } from "../../login-reach.mjs";
 import { loginsNamed, planProviderName, titleNamed } from "../../logins-view.mjs";
 import { capText } from "../../no-limit-words.mjs";
 import { listed } from "../../words.mjs";
@@ -52,20 +53,28 @@ function creditsOf(view, m, t) {
   const deployment = typeof d?.provider === "string" ? { provider: d.provider, model: d.model, allowedModels: Array.isArray(d.models) ? d.models : null } : null;
   const reach = loginReach({ status: view.data?.snapshot?.subscriptionAuth, ...automationOfRow(t), projects, deployment });
   if (reach === null) return null;
-  const named = reach.credits.map((one) => ({ ...one, login: m.logins.find((l) => l.provider === one.provider && l.id === one.id && l.host === one.host) ?? { id: one.id, name: null, title: one.id }, twice: reach.credits.some((other) => other.id === one.id && other.host !== one.host) }));
+  const all = [...reach.credits, ...reach.extra], nameOne = (one) => ({ ...one, login: m.logins.find((l) => l.provider === one.provider && l.id === one.id && l.host === one.host) ?? { id: one.id, name: null, title: one.id }, twice: all.some((other) => other.id === one.id && other.host !== one.host) });
+  const named = reach.credits.map(nameOne), extra = reach.extra.map(nameOne);
   const set = named.filter((one) => one.credit !== null), unsaid = named.filter((one) => one.unsaid !== null);
-  return { ...reach, never: apartWords(reach), named, set, unsaid, open: set.filter((one) => one.open), doubt: unsaid.length > 0 || reach.lost.length > 0 || reach.projectsUnread || reach.modelsUnread };
+  return { ...reach, extra, never: apartWords(reach), named, set, unsaid, open: set.filter((one) => one.open), doubt: unsaid.length > 0 || reach.lost.length > 0 || reach.projectsUnread || reach.modelsUnread };
 }
 const nameHtml = ({ login, host, twice }) => html`${loginName(login)}${twice ? ` on ${host}` : null}`;
 const nameText = ({ login, host, twice }) => `${login.title}${twice ? ` on ${host}` : ""}`;
 /** Whether there is anything to say of a credit: one it can spend, its mark, or a login whose machine is away. */
-const saysCredit = (c, t) => c !== null && (c.set.length > 0 || c.never !== null || t.planCredit === true || c.unsaid.some((one) => one.unsaid === "away"));
+const saysCredit = (c, t) => c !== null && (c.set.length > 0 || c.extra.some((one) => one.credit !== null) || c.never !== null || t.planCredit === true || c.unsaid.some((one) => one.unsaid === "away"));
 
-/** The credit's state in one line, or null where there is nothing to say of one. */
+/** The credit's state in one line, or null where there is nothing to say of one; what goes past the plan before it is said first. */
 export function automationCreditLine(view, t) {
   if (view?.role !== "operator") return null;
   const c = creditsOf(view, loginsOf(view), t);
   if (!saysCredit(c, t)) return null;
+  if (c.extra.length > 0) {
+    const past = `goes past a full plan on paid extra usage of ${listed(c.extra.map(nameText))}, up to $${formatMicros(Math.max(...c.extra.map((one) => one.upTo)))} a job`;
+    return c.set.length + c.unsaid.length === 0 ? past : `${past}, and else ${creditWords(c, t) ?? "waits for the plan"}`;
+  }
+  return creditWords(c, t);
+}
+function creditWords(c, t) {
   if (creditMarkRefusal({ type: t.type }, t) !== null) return "can't use the included credit without dollars a run";
   if (c.never !== null && c.set.length === 0) return "can't use the included credit with models of more than one provider";
   if (c.open.length > 0 && c.open.length === c.set.length && !c.doubt && c.never === null) return "goes on with the included credit when the plan is full, as every automation may";
@@ -83,7 +92,8 @@ function creditRow(view, m, t, form) {
   const c = creditsOf(view, m, t);
   if (!saysCredit(c, t)) return null;
   const why = creditMarkRefusal({ type: t.type }, t), on = t.planCredit === true;
-  const row = (says, control) => html`<ul class="setl"><li class="setr"><span><b>${W.credit}</b><small>${says}</small></span>${control}</li></ul>`;
+  const past = c.extra.map((one) => note(html`<b>${nameHtml(one)}</b>: ${pastPlanWords(one)}.`));
+  const row = (says, control) => html`${past}<ul class="setl"><li class="setr"><span><b>${W.credit}</b><small>${says}</small></span>${control}</li></ul>`;
   const still = (is) => ui.switchHtml({ on: is, label: W.credit });
   // Without dollars a run nothing is set aside, so no credit is spent, whoever it is open to.
   if (why !== null) return row(why, still(false));
@@ -97,7 +107,7 @@ function creditRow(view, m, t, form) {
   const each = c.set.map((one) => line(one, c.open.length === 0 ? null : one.open ? ". Used with this off too: it is open to every automation" : ". Used only with this on"));
   const unknown = [...c.unsaid.map((one) => note(html`${nameHtml(one)}: not known, ${unsaidWords(one)}`)), ...c.lost.map(({ id }) => note(html`<span class="code">${id}</span>: not known, since not every machine could be read`)), ...(c.modelsUnread ? [note(`${MODELS_UNREAD}.`)] : []), ...(c.projectsUnread ? [note("Its project may have chosen another login: the projects could not be read.")] : [])];
   const change = c.open.length === 0 ? null : note(connections("Change who may use a credit"));
-  const none = c.set.length > 0 || c.doubt ? null : note(html`No login it can run on has an included credit, so there is none to use. ${connections("Included credit")}`);
+  const none = c.set.length > 0 || c.doubt || c.extra.length > 0 ? null : note(html`No login it can run on has an included credit, so there is none to use. ${connections("Included credit")}`);
   return html`${row(most, mark)}${each}${c.never === null ? null : note(`${c.never}.`)}${unknown}${orderNotes(c, on ? c.set : c.open)}${change}${none}`;
 }
 

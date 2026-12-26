@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { OPUS, POOL_A, POOL_B, comparisonWorld } from "./helpers/comparison-fixture.mjs";
 import { collectModelPolicies, modelsViewOf, readModelsView, modelsForAgent, readModelsHistory, canaryComparisonLines, MODELS_LIMITS } from "../src/models-view.mjs";
-import { modelsCooldowns, modelsPools } from "../src/console/panels/models.mjs";
+import { canRun, modelsCooldowns, modelsPools } from "../src/console/panels/models.mjs";
 import { modelsEditPools } from "../src/console/panels/models-edit.mjs";
 import { dayKey } from "@edgehero/pi-dispatch/budget";
 import { modelDollarKeyPrefix } from "@edgehero/pi-dispatch/scoped-limits";
@@ -448,7 +448,7 @@ test("a pool's candidate is out by the worker's own reserve rule, only where eve
   const H = 3_600_000;
   const plan = (host, usedPercent, { reservePercent = 80, resetAt = NOW + H, state = "available", exhausted = null } = {}) => ({
     id: `claude-${host}`, provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: host, active: true, state: "connected", compatibility: "verified", reservePercent,
-    quota: { observedAt: NOW - 60_000, fresh: true, state, ...(exhausted === null ? {} : { exhaustedUntil: exhausted }), windows: [{ id: "5h", window: "five-hour", scope: "account", usedPercent, resetAt, state }] },
+    quota: { observedAt: NOW - 60_000, fresh: true, extraUsage: { enabled: false }, state, ...(exhausted === null ? {} : { exhaustedUntil: exhausted }), windows: [{ id: "5h", window: "five-hour", scope: "account", usedPercent, resetAt, state }] },
   });
   const claude = (connections, run = {}) => {
     const pool = { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5"] };
@@ -470,7 +470,7 @@ test("a pool's candidate is out by the worker's own reserve rule, only where eve
 test("#1605 two automations with one pool, each on its own login: each is judged by its own, never by the provider's default", () => {
   const H = 3_600_000, pool = { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5"] };
   const login = (id, { full = null, active = false, ownerHost = "a", credit = null } = {}) => ({ id, provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost, active, state: "connected", compatibility: "verified", credit,
-    quota: { observedAt: NOW - 60_000, fresh: true, state: full === null ? "available" : "exhausted", until: full, windows: [] } });
+    quota: { observedAt: NOW - 60_000, fresh: true, extraUsage: { enabled: false }, state: full === null ? "available" : "exhausted", until: full, windows: [] } });
   const hosts = (more = {}) => ({ a: { bound: { anthropic: { id: "work", ownerHost: "a" } }, logins: { work: { provider: "anthropic", ownerHost: "a" }, own: { provider: "anthropic", ownerHost: "a" }, spare: { provider: "anthropic", ownerHost: "a" } }, ...more } });
   const claudeOf = ({ connections, runs = [{}], machines = hosts(), projects = [], cooldowns = [], partial = false, known = true }) => view({ projects, cooldowns, entries: runs.map((run) => ({ on: { type: "cron", pattern: "0 6 * * *" }, run: { kind: "github", repository: "acme/web", flow: "fix", modelSelection: pool, ...run } })), status: () => ({ known, priced: true }),
     snapshot: { ...snapshot, subscriptionAuth: { state: partial ? "partial" : "ready", partial, missing: partial, connections, hosts: machines } } }).randomPools.map((one) => one.candidates[0]);
@@ -504,9 +504,9 @@ test("#1605 two automations with one pool, each on its own login: each is judged
 test("#1606 a full plan's model stays in the draw while its login's credit could pay, and says why where it could not", () => {
   const H = 3_600_000, pool = { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5"] };
   const credit = (more = {}) => ({ usedBy: "marked", renews: "monthly", amount: 100_000_000, key: "ok", spent: 34_100_000, reserved: 5_000_000, left: 60_900_000, before: 0, sure: null, start: NOW - 9 * 86_400_000, end: NOW + 21 * 86_400_000, closed: null, opens: null, counted: null, ...more });
-  const draw = (set, run = {}, { priced = true } = {}) => view({ entries: [{ on: { type: "cron", pattern: "0 6 * * *" }, run: { kind: "github", repository: "acme/web", flow: "fix", modelSelection: pool, maxCostUsd: 5, planCredit: true, ...run } }], status: () => ({ known: true, priced }),
+  const draw = (set, run = {}, { priced = true, extra = null } = {}) => view({ entries: [{ on: { type: "cron", pattern: "0 6 * * *" }, run: { kind: "github", repository: "acme/web", flow: "fix", modelSelection: pool, maxCostUsd: 5, planCredit: true, ...run } }], status: () => ({ known: true, priced }),
     snapshot: { ...snapshot, subscriptionAuth: { state: "ready", partial: false, hosts: { a: { bound: { anthropic: { id: "work", ownerHost: "a" } }, logins: { work: { provider: "anthropic", ownerHost: "a" } } } },
-      connections: [{ id: "work", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "a", active: true, state: "connected", compatibility: "verified", credit: set, quota: { observedAt: NOW - 60_000, fresh: true, state: "exhausted", until: NOW + H, windows: [] } }] } } }).randomPools[0].candidates[0];
+      connections: [{ id: "work", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "a", active: true, state: "connected", compatibility: "verified", credit: set, ...(extra === null ? {} : { extraUsageCreditMicros: extra.upTo }), quota: { observedAt: NOW - 60_000, fresh: true, extraUsage: { enabled: extra !== null }, state: "exhausted", until: NOW + H, windows: [] } }] } } }).randomPools[0].candidates[0];
   const paid = draw(credit());
   assert.deepEqual([paid.stoppedCode, paid.onCredit, paid.planUntil], [null, { id: "work", host: "a", next: false }, NOW + H]);
   assert.ok(paid.shareNow > 0);
@@ -521,4 +521,12 @@ test("#1606 a full plan's model stays in the draw while its login's credit could
   assert.deepEqual(why(credit(), {}, { priced: false }), ["plan-window-full", "no-price", null]);
   // Not known is neither yes nor a reason.
   assert.deepEqual([...why(undefined), draw(undefined).creditUnsaid, "creditUnsaid" in draw(null)], ["plan-window-full", null, null, "silent", false]);
+  // A login whose owner lets its jobs go past the plan starts them there, on the bill: its credit is not used, and neither is it left out.
+  const past = draw(credit(), {}, { extra: { upTo: 5_000_000 } });
+  assert.deepEqual([past.stoppedCode, past.onCredit ?? null, past.onExtraUsage.id, past.upToMicros, past.planUntil, past.shareNow > 0], [null, null, "work", 5_000_000, NOW + H, true]);
+  assert.match(String(canRun(past, { now: NOW })), /On paid extra usage, up to \$5\.00 a job.*its included credit is not used/);
+  const agent = modelsForAgent({ randomPools: [{ index: 0, candidates: [past] }] }).randomPools[0].candidates[0];
+  assert.deepEqual([agent.onExtraUsage, agent.upToMicros], [{ id: "work" }, 5_000_000]);
+  // On at the provider with nobody here having allowed it, a job is refused, whatever the credit has.
+  assert.deepEqual(why(credit(), {}, { extra: { upTo: null } }), ["plan-extra-usage", null, null]);
 });

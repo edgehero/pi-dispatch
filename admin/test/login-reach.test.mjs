@@ -210,3 +210,17 @@ test("a job of one machine's own queue: that machine's default pays, and no logi
   assert.match(at("mini2").off, /still go on with the credit of claude-own when/);
   assert.deepEqual(at("mini1", { logins: { anthropic: "claude-own" } }).reach.credits, [], "chosen, and kept by a machine that never meets the job");
 });
+
+test("paid extra usage is said before any word of the credit, on the tab, its line and both previews, and no credit of that login or of its list is promised", () => {
+  const extra = (s, { row }) => { row("claude-team").extraUsageCreditMicros = 5_000_000; row("claude-team").quota.extraUsage = { enabled: true }; s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; s.hosts.mini1.next = { anthropic: ["claude-team", "claude-own"] }; };
+  const past = /paid extra usage pays when the plan is full, on your bill, up to \$5\.00 a job/;
+  const got = said({ change: extra, t: { models: ["anthropic/claude-opus-4-1"] } });
+  const tab = text(got.html), at = tab.indexOf("paid extra usage pays");
+  assert.ok(at > 0 && at < tab.indexOf("Use the included credit when the plan is full"), "it stands before the credit's switch");
+  for (const words of [tab.slice(at), got.on, got.off]) { assert.match(words, past); assert.ok(!/goe?s? on with the (included )?credit|jobs wait|claude-own|Claude, own/.test(words), words); }
+  assert.match(got.line, /^goes past a full plan on paid extra usage of Claude, work, up to \$5\.00 a job$/);
+  assert.deepEqual([got.reach.credits, got.reach.lists, got.reach.extra.map((one) => one.id)], [[], [], ["claude-team"]]);
+  // Allowed here and off at the provider: the plan is all there is, and then the credit.
+  const off = said({ change: (s, c) => { extra(s, c); c.row("claude-team").quota.extraUsage = { enabled: false }; }, t: { models: ["anthropic/claude-opus-4-1"] } });
+  assert.ok(off.reach.extra.length === 0 && off.reach.credits.length === 2 && !past.test(off.on));
+});

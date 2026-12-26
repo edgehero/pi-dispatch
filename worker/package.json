@@ -315,6 +315,8 @@
     "./sandbox-session-watch": "./src/sandbox-session-watch.mjs",
     "./subscriptions": "./src/subscriptions.mjs",
     "./subscription-status": "./src/subscription-status.mjs",
+    "./subscription-quota": "./src/subscription-quota.mjs",
+    "./subscription-runtime": "./src/subscription-runtime.mjs",
     "./budget": "./src/budget.mjs",
     "./pricing": "./src/pricing.mjs",
     "./money": "./src/money.mjs",
