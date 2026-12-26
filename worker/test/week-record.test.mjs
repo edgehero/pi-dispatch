@@ -59,7 +59,9 @@ test("issue #1572: unknown is never zero: a week says what is missing, and which
 	assert.deepEqual([unpriced.short, unpriced.paid.floor, unpriced.paid.micros], [["costs-unknown"], true, 4_000_000], "a run nobody could price makes the cost at least what the others say");
 	assert.deepEqual(counted(0, { rows: null }).short, ["automations-unread"]);
 	assert.deepEqual(counted(0, { plans: null }).short, ["goal-unread"]);
-	assert.deepEqual(counted(0, { short: ["plans-unread"] }).short, ["plans-unread"]);
+	const noPlans = counted(1, { short: ["plans-unread"] });
+	assert.deepEqual([noPlans.short, noPlans.paid.micros, parseWeek(JSON.stringify(noPlans))], [["plans-unread"], null, noPlans], "a plan's use would pass for money paid");
+	assert.equal(counted(1, { records: [], short: ["plans-unread"] }).paid.micros, 0, "nothing ran, so nothing was paid");
 	const newer = factsOf(0).set(REF(2), { ...issue(2), v: 99 });
 	assert.deepEqual([counted(0, { facts: newer }).short, counted(0, { facts: newer }).finished.product], [["tasks-unread"], 1]);
 	const unlabelled = new Map([...labels].filter(([ref]) => ref !== REF(3)));
@@ -70,21 +72,26 @@ test("issue #1572: unknown is never zero: a week says what is missing, and which
 
 test("issue #1572: a week whose items were not looked at since it ended waits for the looks, and closed all the same it says so", () => {
 	const week = weekOf(WEEKS[0], ZONE);
-	const at = (own, more = {}) => weekCountOf({ project: PROJECT, week, nowMs: NOW, records: RUNS, rules: RULES, rows: ROWS, facts: factsOf(0).set(REF(9), own), labels, kept, ...more });
-	const words = (own, more) => { const { record, behind } = at(own, more); return [behind, record.short]; };
-	assert.deepEqual(words(issue(9, { lookedAt: week.toMs })), [false, []], "looked at since, and still open");
-	assert.deepEqual(words(issue(9, { lookedAt: week.toMs - 1 })), [true, ["tasks-unread"]], "it may have merged in the week's last minutes");
-	assert.deepEqual(words(issue(9, { lookedAt: null })), [true, ["tasks-unread"]]);
-	assert.deepEqual(words(issue(9, { lookedAt: week.toMs - 1 }), { nowMs: week.toMs - 1 }), [true, []], "a week that is not over is behind nobody");
-	// Its last run was 17 October, and a person's push on its pull request moved it after.
-	const old = RUNS.map((r) => (r.target === `${REPO}#9` ? { ...r, startedAt: "2026-10-11T08:00:00Z", endedAt: "2026-10-11T08:00:00Z" } : r));
-	const still = (more) => words(issue(9, { lookedAt: week.toMs - 1, ...more }), { records: old });
-	assert.deepEqual(still({}), [false, []], "nobody follows it any more, a week after it last moved");
-	assert.deepEqual(still({ pr: { number: 9, state: "open", closedAt: null, movedAt: Date.parse("2026-10-16T08:00:00Z") } }), [true, ["tasks-unread"]]);
+	const at = (iso) => Date.parse(iso);
+	// #9 last ran on 17 October, so its looks end on the 24th.
+	const nine = (more) => issue(9, { lastRunAt: at("2026-10-17T08:00:00Z"), ...more });
+	const words = (own, more = {}) => { const { record, behind } = weekCountOf({ project: PROJECT, week, nowMs: NOW, records: RUNS, rules: RULES, rows: ROWS, facts: factsOf(0).set(REF(9), own), labels, kept, ...more }); return [behind, record.short]; };
+	const unsure = [true, ["tasks-unread"]];
+	assert.deepEqual(words(nine({ lookedAt: week.toMs })), [false, []], "looked at since, and still open");
+	assert.deepEqual(words(nine({ lookedAt: week.toMs - 1 })), unsure, "it may have merged in the week's last minutes");
+	assert.deepEqual(words(nine({ lookedAt: null })), unsure);
+	assert.deepEqual(words(nine({ lookedAt: week.toMs - 1 }), { nowMs: week.toMs - 1 }), [true, []], "a week that is not over is behind nobody");
+	// Its last run was 10 October: the look of the 17th is its last, inside the week.
+	const old = (more) => words(nine({ lastRunAt: at("2026-10-10T08:00:00Z"), ...more }));
+	assert.deepEqual(old({ lookedAt: at("2026-10-17T08:00:00Z"), look: "stopped" }), [false, []], "its looks ended as they do, and nobody follows it any more");
+	assert.deepEqual(old({ lookedAt: at("2026-10-14T08:00:00Z") }), unsure, "the machine was off from the 14th: whatever came of it by the 17th nobody saw");
+	assert.deepEqual(old({ lookedAt: at("2026-10-17T08:00:00Z"), pr: { number: 9, state: "open", closedAt: null, movedAt: at("2026-10-16T08:00:00Z") } }), unsure, "a person's push kept it alive");
 	// What no look will ever say is not waited for.
-	assert.deepEqual(words(null), [false, ["tasks-unread"]], "a job ran on it and nothing is kept of it");
-	assert.deepEqual(words(issue(9, { look: "capped", lookedAt: null })), [false, ["tasks-unread"]]);
-	assert.deepEqual(words(issue(9, { unreadable: true })), [false, ["tasks-unread"]]);
+	const never = [false, ["tasks-unread"]];
+	assert.deepEqual(words(null), never, "a job ran on it and nothing is kept of it");
+	assert.deepEqual(words(nine({ look: "capped", lookedAt: null })), never);
+	assert.deepEqual(words(nine({ unreadable: true })), never);
+	assert.deepEqual(words(nine({ itemUnread: true })), never, "its forge refused the issue");
 	const refused = RUNS.map((r) => (r.target === `${REPO}#9` ? { ...r, budgetReserved: false } : r));
 	assert.deepEqual(words(null, { records: refused }), [false, []], "a job refused before it ran did no work on it");
 });

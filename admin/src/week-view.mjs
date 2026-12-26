@@ -18,7 +18,7 @@ import { triggerEntryDigest } from "./trigger-edit-core.mjs";
 /** How many weeks the bars draw, the one shown among them. */
 export const WEEKS_DRAWN = 4;
 /** Which reasons leave each number open: a task that may be missing, what it was for, what was paid, what plans carried. */
-const TASKS_SHORT = Object.freeze(["days-gone", "earlier-runs-gone", "runs-unread", "tasks-unread"]);
+export const TASKS_SHORT = Object.freeze(["days-gone", "earlier-runs-gone", "runs-unread", "tasks-unread"]);
 export const KIND_SHORT = Object.freeze([...TASKS_SHORT, "labels-unread", "automations-unread"]);
 export const COST_SHORT = Object.freeze(["days-gone", "runs-unread", "costs-unknown", "plans-unread"]);
 /** `now` for the week that is not over. */
@@ -123,7 +123,7 @@ export function sayZoneOnce(weeks, { setIntervalFn = setInterval, clearIntervalF
 export const lastWeekShown = (got, id) => (got instanceof Map ? { record: got.get(id) === null || got.get(id) === undefined ? null : barOf({ week: null, record: got.get(id) }).record } : { unread: true });
 
 const total = (record) => Object.values(record.finished).reduce((a, b) => a + b, 0);
-const barOf = ({ week, record }) => (record === null || record.newer === true ? { week, record: null } : { week, record: { finished: record.finished, each: weekEach(record), paid: record.paid, plan: record.plan, tasksShort: record.short.some((word) => KIND_SHORT.includes(word)), costShort: record.short.some((word) => COST_SHORT.includes(word)), total: total(record) } });
+const barOf = ({ week, record }) => (record === null || record.newer === true ? { week, record: null } : { week, record: { finished: record.finished, each: weekEach(record), paid: record.paid, plan: record.plan, totalShort: record.short.some((word) => TASKS_SHORT.includes(word)), tasksShort: record.short.some((word) => KIND_SHORT.includes(word)), costShort: record.short.some((word) => COST_SHORT.includes(word)), total: total(record) } });
 
 /**
  * The week as `role` may read it, plain data for the panel: `{ state, project, week, ... }`, `state` `ready`, `none` (nothing known of it), `newer`

@@ -54,6 +54,9 @@ test("#1572 a week that may be short says at least, why, and which days, and wha
   assert.match(text(was), /≈\$2\.20/);
   before.weeks[2].record.short = ["costs-unknown"];
   assert.match(said(await drawOutcomes("project=api", { week: before }), "p-wo-week"), /Product tasks finished 3 4 the week before Paid for each one \$3\.70 at least \$2\.20 the week before/);
+  const last = (short) => lastWeekText(lastWeekShown(new Map([["api", { ...weekKept(WEEK_ROWS[3]), short }]]), "api"));
+  assert.match(last(["labels-unread"]), /^\d+ tasks finished: .* Each product task: about \$/, "what they were for is open, and how many is not");
+  assert.match(last(["tasks-unread"]), /^At least /);
   for (const word of WEEK_SHORT) {
     const one = said(await drawOutcomes("project=api", { week: weekGot({ short: [word] }) }), "p-wo-week");
     assert.doesNotMatch(one, /undefined/, word);

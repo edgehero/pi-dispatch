@@ -344,6 +344,44 @@ test("issue #1268: a read-only job that ran is never refused after the fact, and
 	assert.deepEqual([(await one(c, wc, "deep-look")).reason, c.queued.length, r.heldMicros, r.spentMicros], ["cap-changed", 0, 0, 30_000]);
 });
 
+test("issue #1268: a refusal that was cut off halfway stays one, a limit raised while a job is in line stops it there, and a start counts on the day it goes", { skip }, async (t) => {
+	// Written down as starting with no job, then refused by a pause, and the worker stopped after the workflow had its hold back.
+	let lost = true;
+	const w = await world(t, { enqueueInvestigation: async (fields) => { if (lost) throw new Error("connection lost"); w.queued.push(fields); return `watch-start-${fields.start.id}`; } });
+	const wfId = await admit(w);
+	await (await step(w, wfId, waits(["deep-look"]))).settle();
+	const id = startIdOf({ dispatcherId: ID, wfId, step: 1, name: "deep-look" });
+	w.queuePaused = true;
+	const stops = makeDispatcherStarter({ ...w.deps, now: w.now, store: { ...w.store, update: async () => { throw new Error("stopped"); } } });
+	await stops.go(ID, id);
+	assert.deepEqual([(await one(w, wfId, "deep-look")).phase, (await kids(w, wfId))[0].state], ["starting", "not"]);
+	w.queuePaused = false;
+	lost = false;
+	w.tick(5 * 60_000);
+	await w.starts.sweep();
+	const after = await w.workflows.read(ID, wfId);
+	assert.deepEqual([(await one(w, wfId, "deep-look")).phase, (await one(w, wfId, "deep-look")).reason, w.queued.length, after.heldMicros, after.spentMicros], ["not", "paused", 0, 0, 30_000]);
+
+	const c = await world(t);
+	const wc = await admit(c);
+	await (await step(c, wc, waits(["deep-look"]))).settle();
+	const job = { watch: { start: { dispatcher: ID, workflow: wc, id: startIdOf({ dispatcherId: ID, wfId: wc, step: 1, name: "deep-look" }) } } };
+	const costing = (maxCostUsd) => c.put({ ...c.base, triggers: c.base.triggers.map((x) => (x.on.id === "deep-look" ? { ...x, run: { ...x.run, maxCostUsd } } : x)) });
+	costing("0.30");
+	assert.equal(await c.starts.checkStart(job), true, "one that may cost less now fits what is held");
+	costing("0.95");
+	assert.equal(await c.starts.checkStart(job), false);
+
+	const d = await world(t, { enqueueForge: async (kind, fields) => { d.queued.push({ kind, fields }); if (d.queued.length === 1) throw new Error("connection lost"); return { jobId: "job-d" }; } });
+	await d.on();
+	const wd = await admit(d);
+	await (await step(d, wd, waits(["fix-it"]))).settle();
+	d.tick(13 * 60 * 60_000);
+	await d.starts.sweep();
+	const next = await one(d, wd);
+	assert.deepEqual([next.phase, new Date(next.judgedAt).toISOString().slice(0, 10)], ["started", "2030-01-16"]);
+});
+
 test("issue #1268: two starts of one moment are not both the day's last, a day counts from when it was started, and an old Resume leaves a newer stop", { skip }, async (t) => {
 	const w = await world(t, { workflow: { starts: [{ automation: "fix-it", maxPerDay: 1 }], limits: { maxUsdPerWorkflow: "1.00", maxActive: 4 }, wake: { minMinutes: 5, maxMinutes: 60, events: [] } }, readWatchIssue: async ({ fingerprint }) => ({ state: "mapped", issueId: fingerprint === FP ? "7" : "8" }) });
 	await w.on();

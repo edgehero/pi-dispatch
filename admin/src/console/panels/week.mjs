@@ -218,11 +218,11 @@ export function learnPanel(view) {
 /** One sentence of what last week was for and what each product task cost, or why there is none. `w` is `lastWeekOf`'s. */
 export function lastWeekText(w) {
   if (w === null || w === undefined || w.unread === true) return "Last week could not be read.";
-  if (w.record === null) return "Last week is not counted yet: a worker counts it within an hour or two of its end.";
+  if (w.record === null) return "Last week is not counted yet: a worker counts it within a day of its end.";
   const r = w.record;
   const parts = WEEK_KINDS.filter((kind) => r.finished[kind] > 0).map((kind) => `${r.finished[kind]} ${{ product: "product", upkeep: "upkeep", self: "the pipeline itself", none: "not sorted" }[kind]}`);
-  const least = r.tasksShort ? "At least " : "";
-  if (parts.length === 0) return r.tasksShort ? "No finished task in what was read, and some of what ran may be missing." : "No task finished last week.";
+  const least = r.totalShort ? "At least " : "";
+  if (parts.length === 0) return r.totalShort ? "No finished task in what was read, and some of what ran may be missing." : "No task finished last week.";
   const cost = r.each === null ? null : `Each product task: ${r.each.paidMicros === null ? "what was paid is not known" : `${eachText(r, "paidMicros")} paid`}, ${r.each.planMicros === null ? "plan use not known" : `${eachText(r, "planMicros")} on plans at list price`}.`;
   return `${least}${plural(r.total, "task")} finished: ${parts.join(", ")}.${cost === null ? "" : ` ${cost}`}`;
 }

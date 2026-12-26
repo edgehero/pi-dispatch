@@ -993,6 +993,7 @@ export function workFactsOf(record) {
 		...(["completed", "not-planned", "closed"].includes(record.closedAs) && record.itemState === "closed" ? { closedAs: record.closedAs } : {}),
 		...(Number.isSafeInteger(record.firstMergedAt) ? { firstMergedAt: record.firstMergedAt } : {}),
 		...(record.unreadable === true ? { unreadable: true } : {}),
+		...(record.itemUnread === true ? { itemUnread: true } : {}),
 		look: record.look ?? null,
 		runs: runs.length,
 		lastRunAt: last?.endedAt || null,

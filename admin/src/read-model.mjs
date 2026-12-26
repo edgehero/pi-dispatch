@@ -6125,7 +6125,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function createFleetReader(
   paths,
   {
-    // The price tables, for a week whose runs a plan carried: a reader without them says such a week's plan use is not known.
+    // The price tables, for a week whose runs a plan carried: without them the plans count as unread, and what such a week paid is not known.
     pricing = null,
     makeQueueFn = makeQueue,
     parseConnectionFn = parseConnection,

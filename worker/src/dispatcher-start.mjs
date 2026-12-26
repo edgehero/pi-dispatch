@@ -129,6 +129,12 @@ export function makeDispatcherStarter({ store, workflows, triggersPath, readFile
 		return today >= listed.maxPerDay || (rows.length >= STARTS_KEPT - 1 && rows.at(-1).at >= day);
 	}
 
+	/** Whether the workflow set aside what an investigation may cost now: its cap was held when it was asked for, and a person may have raised it since. */
+	async function capHeld(doc, record) {
+		const asked = (await workflows.read(record.dispatcher, record.wf))?.children?.find((c) => c.id === record.id);
+		return Number.isSafeInteger(asked?.capMicros) && watchRuleOf(doc, record.name) !== undefined && capOf(doc, record.name) <= asked.capMicros;
+	}
+
 	/** Every check but the switch: `{ no }`, or what is needed to start it. */
 	async function checks(doc, dispatcher, listed, record) {
 		if ((await store.stopped()) !== null) return no("stopped");
@@ -141,9 +147,7 @@ export function makeDispatcherStarter({ store, workflows, triggersPath, readFile
 			if (pauseHold({ kind: "local", folder: asWritten(rule).run.folder })) return no("paused");
 			if (typeof record.event?.findingId !== "string") return no("no-event");
 			if (!(await readFinding(record.event.findingId))) return no("event-gone");
-			// Its cap was held when it was asked for: a rule that may cost more since would spend past what the workflow set aside.
-			const asked = (await workflows.read(dispatcher.id, record.wf))?.children?.find((c) => c.id === record.id);
-			if (!Number.isSafeInteger(asked?.capMicros) || capOf(doc, listed.name) > asked.capMicros) return no("cap-changed");
+			if (!(await capHeld(doc, record))) return no("cap-changed");
 			if (await overDay(dispatcher.id, listed, record.id)) return no("day-limit");
 			return { rule };
 		}
@@ -271,9 +275,13 @@ export function makeDispatcherStarter({ store, workflows, triggersPath, readFile
 				const doc = document();
 				const dispatcher = doc.dispatchers?.[dispatcherId];
 				const listed = dispatcher?.mode === "workflow" ? names(dispatcher).find((s) => s.name === record.name && s.kind === record.kind) : undefined;
+				const flow = await workflows.read(dispatcherId, record.wf);
+				// A refusal a worker stopped halfway through: the workflow has its hold back, so it stays refused, whatever changed since.
+				const settled = flow?.children?.find((c) => c.id === startId && c.state === "not");
+				if (settled !== undefined) return await refuse(record, settled.reason);
 				if (listed === undefined) return await refuse(record, "not-listed");
 				// A person who cancelled the workflow ended what it had only asked for.
-				if (["cancelled", "refused", "expired"].includes((await workflows.read(dispatcherId, record.wf))?.phase)) return await refuse(record, "workflow-ended");
+				if (["cancelled", "refused", "expired"].includes(flow?.phase)) return await refuse(record, "workflow-ended");
 				const found = await checks(doc, dispatcher, listed, record);
 				if (found.no) return await refuse(record, found.no);
 				const digest = record.kind === "automation" ? startDigestOf(doc, dispatcher, record.name) : null;
@@ -298,6 +306,10 @@ export function makeDispatcherStarter({ store, workflows, triggersPath, readFile
 					}
 					record = await store.update(dispatcherId, startId, (r) => (r.phase === "asked" ? { ...r, phase: "starting", judgedAt: now(), ...(digest !== null ? { digest } : {}), delivery, ...placed } : null));
 					// Another worker's sweep took it: that one starts it.
+					if (record === null) return { outcome: "settled" };
+				} else {
+					// The day it is started on is the day it counts for.
+					record = await store.update(dispatcherId, startId, (r) => (r.phase === "starting" ? { ...r, judgedAt: now() } : null));
 					if (record === null) return { outcome: "settled" };
 				}
 				return await this.queue(record, found);
@@ -338,7 +350,7 @@ export function makeDispatcherStarter({ store, workflows, triggersPath, readFile
 			const doc = document();
 			const dispatcher = doc.dispatchers?.[ref.dispatcher];
 			if (!names(dispatcher).some((s) => s.name === record.name && s.kind === record.kind)) return false;
-			if (record.kind === "investigation") return true;
+			if (record.kind === "investigation") return capHeld(doc, record);
 			return (await store.switchOf(ref.dispatcher, record.name))?.digest === startDigestOf(doc, dispatcher, record.name);
 		},
 

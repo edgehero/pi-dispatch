@@ -213,6 +213,8 @@ export async function lookAt({ record, forge, at }) {
 		facts.closedAt = pr?.closedAt ?? null;
 	} else {
 		const state = await read.itemStateOf({ request, repo, number, etag: facts.etags.item ?? null });
+		// Said apart from `unreadable`, which is the pull request's and holds its follow-ups back. A forge whose looks read no issue is not refused.
+		facts.itemUnread = state === null && read.measured !== false;
 		if (state === null) delete facts.etags.item;
 		else if (!state.notModified) {
 			facts.itemState = state.state;
@@ -284,7 +286,7 @@ function trackRate(request, rate) {
 /** `current` with a look's facts written in, `lookedAt` set. */
 export function applyLookFacts(current, facts, at) {
 	const next = { ...current, lookedAt: at, updatedAt: at, etags: Object.fromEntries(Object.entries(facts.etags ?? {}).filter(([, v]) => typeof v === "string")) };
-	for (const key of ["pr", "prs", "checks", "review", "mergeable", "baseTip", "refusedSeen", "itemState", "closedAt", "closedAs", "firstMergedAt", "measured"]) if (facts[key] !== undefined) next[key] = facts[key];
+	for (const key of ["pr", "prs", "checks", "review", "mergeable", "baseTip", "refusedSeen", "itemState", "closedAt", "closedAs", "firstMergedAt", "itemUnread", "measured"]) if (facts[key] !== undefined) next[key] = facts[key];
 	next.unreadable = facts.unreadable === true;
 	return next;
 }

@@ -121,8 +121,8 @@ export function finishOf(facts, done) {
  * The project's tasks that finished in the week: `{ tasks: [{ ref, at, kind, automation }], unread, unlabelled }`. `runs` every kept run of
  * the project, those before the week among them; `facts`, `done` and `labels` maps by item; `kept` its own tasks in a folder that a person
  * applied, `[{ ref, at }]`; `before` the references earlier weeks counted; `rows` the automations (`automationRows`); `aliases` which issue a
- * job's own pull request belongs to. `behind` where an item is still followed and its last look was before the week's end: what became of it
- * in the week is not known yet.
+ * job's own pull request belongs to. `behind` where an item was still to be looked at in the week or after it, and was not: what became of
+ * it in the week is not known yet.
  */
 function tasksOf({ week, runs, facts, done, labels, kept, before, rules, rows, aliases }) {
 	const index = automationIndex(rows);
@@ -158,9 +158,10 @@ function tasksOf({ week, runs, facts, done, labels, kept, before, rules, rows, a
 		if (finish?.newer) out.unread = true;
 		if (finish === null && done.get(item) === undefined) {
 			// Nobody could look: no record of an item a job did work on, one past the looks' bounds, or one its forge refused.
-			if (plain(own) ? own.look === "capped" || own.unreadable === true : list.some((record) => record.budgetReserved !== false)) out.unread = true;
-			const moved = Math.max(0, ...list.map(recordInstant), ...[own?.lastRunAt, own?.pr?.movedAt, own?.since].filter(count));
-			if (plain(own) && own.itemState !== "closed" && own.look !== "capped" && moved + LOOKED_FOR_MS >= week.toMs && (own.lookedAt ?? 0) < week.toMs) out.behind = true;
+			if (plain(own) ? own.look === "capped" || own.unreadable === true || own.itemUnread === true : list.some((record) => record.budgetReserved !== false)) out.unread = true;
+			// The last look is the one that ends them, a week after the item moved (`nextLookOf`): with none that late, nobody saw what came of it.
+			const moved = Math.max(0, ...[own?.lastRunAt, own?.pr?.movedAt, own?.pr?.closedAt, own?.since].filter(count));
+			if (plain(own) && own.itemState !== "closed" && own.look !== "capped" && (own.lookedAt ?? 0) < Math.min(week.toMs, moved + LOOKED_FOR_MS)) out.behind = true;
 		}
 		if (finish === null || finish.newer || !inWeek(finish.at)) continue;
 		const made = [...list].sort((a, b) => recordInstant(a) - recordInstant(b)).map((record) => automationOfRun(record, index)).find((row) => row) || null;
@@ -193,8 +194,10 @@ export function weekCountOf({ project, week, nowMs, records, wholeFromMs = 0, un
 	const own = records.filter((r) => recordInProject(r, project));
 	const inWeek = own.filter((r) => { const at = recordInstant(r); return at >= week.fromMs && at < week.toMs; });
 	const { tasks, unread: tasksUnread, unlabelled, behind } = tasksOf({ week, runs: own.filter((r) => recordInstant(r) < week.toMs), facts, done, labels, kept, before, rules, rows: rows ?? [], aliases });
-	const paid = paidOf(inWeek, { subscriptions, pricing });
 	const why = new Set(short);
+	const paid = paidOf(inWeek, { subscriptions, pricing });
+	// Without the plans file a plan's use looks like money paid, so what was paid is not known.
+	if (why.has("plans-unread") && inWeek.length > 0) paid.paidMicros = null;
 	// The days no kept run reaches, whole or in part, up to now.
 	const days = week.days.filter((d) => d.fromMs < wholeFromMs && d.fromMs <= nowMs).map((d) => d.date);
 	if (days.length > 0) why.add("days-gone");

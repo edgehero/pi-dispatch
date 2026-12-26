@@ -58,20 +58,32 @@ test("issue #1572: closed in its own time, #1's second pull request counts in no
 });
 
 test("issue #1572: a merge no look has seen yet holds its week open for a day at most, and one that is seen in time is counted", { skip }, async (t) => {
+	const nine = (more) => JSON.stringify(issue(9, { lastRunAt: Date.parse("2026-10-17T08:00:00Z"), ...more }));
 	for (const seen of [true, false]) {
 		const w = await world(t, 0);
-		await w.redis.set(workFactsKey(REF(9)), JSON.stringify(issue(9, { lookedAt: Date.parse("2026-10-17T09:00:00Z") })), "PX", 600_000);
+		await w.redis.set(workFactsKey(REF(9)), nine({ lookedAt: Date.parse("2026-10-17T09:00:00Z") }), "PX", 600_000);
 		w.clock = Date.parse("2026-10-18T23:01:00Z");
-		await w.closer().tick();
+		const closer = w.closer();
+		await closer.tick();
 		assert.deepEqual(await w.store.read(PROJECT, [WEEKS[0]]), [null], "its machine was off: nobody says yet what became of #9");
-		if (seen) await w.redis.set(workFactsKey(REF(9)), JSON.stringify(issue(9, { itemState: "closed", closedAt: Date.parse("2026-10-18T20:00:00Z"), pr: { number: 109, state: "merged", closedAt: Date.parse("2026-10-18T20:00:00Z") }, lookedAt: Date.parse("2026-10-19T06:00:00Z") })), "PX", 600_000);
+		if (seen) await w.redis.set(workFactsKey(REF(9)), nine({ itemState: "closed", closedAt: Date.parse("2026-10-18T20:00:00Z"), pr: { number: 109, state: "merged", closedAt: Date.parse("2026-10-18T20:00:00Z") }, lookedAt: Date.parse("2026-10-19T06:00:00Z") }), "PX", 600_000);
 		w.clock = Date.parse(seen ? "2026-10-19T06:10:00Z" : "2026-10-19T22:01:00Z");
 		await w.redis.del("week:claim");
-		await w.closer().tick();
+		await closer.tick();
 		const [first] = await w.store.read(PROJECT, [WEEKS[0]]);
 		assert.deepEqual([first.finished.product, first.short], seen ? [3, []] : [2, ["tasks-unread"]], seen ? "in its own week" : "and it never waits for ever");
 		await w.redis.del(weekKey(PROJECT));
 	}
+	// Back after a day and a half: the looks get an hour of this worker's own, and a machine that was off for longer than a week does not hold it.
+	const w = await world(t, 0);
+	await w.redis.set(workFactsKey(REF(9)), nine({ lookedAt: Date.parse("2026-10-17T09:00:00Z") }), "PX", 600_000);
+	const shownAt = async (closer, iso) => { w.clock = Date.parse(iso); await w.redis.del("week:claim"); await closer.tick(); return (await w.store.read(PROJECT, [WEEKS[0]]))[0]?.short ?? null; };
+	w.clock = Date.parse("2026-10-20T07:00:00Z");
+	const back = w.closer();
+	assert.deepEqual([await shownAt(back, "2026-10-20T07:00:01Z"), await shownAt(back, "2026-10-20T08:00:01Z")], [null, ["tasks-unread"]]);
+	await w.redis.del(weekKey(PROJECT));
+	w.clock = Date.parse("2026-10-25T23:30:00Z");
+	assert.deepEqual(await shownAt(w.closer(), "2026-10-25T23:30:01Z"), ["tasks-unread"]);
 });
 
 test("issue #1572: a pull request's runs are its issue's task by the alias kept of it, and a task of half a year ago counts no second time", { skip }, async (t) => {

@@ -112,7 +112,7 @@ its two totals.
 **What to change** has at most two lines, each from a count: the automation that most of the pipeline's own tasks came from (two or more, and
 more than half), and the open decision that holds up the most tasks of the project's roadmap.
 
-**Who counts it.** An hour after a week is over, or up to a day later while a task was not looked at since, one worker counts it for every project and keeps a small record for a year. The first time, it does
+**Who counts it.** An hour after a week is over, or up to a day later while a task was not looked at since (a machine that was off gets an hour after it is back), one worker counts it for every project and keeps a small record for a year. The first time, it does
 so for the last four weeks, from the runs that are still kept. A kept week does not change afterwards: a new rule counts from the next week on.
 
 **"At least"** stands before a number that may be too low, with the reason: runs that are no longer kept (`PI_LOG_RETENTION_DAYS`), a run that
@@ -120,10 +120,11 @@ could not say what it cost, a task nobody could look at, or labels nobody read. 
 
 - **On GitLab and Azure DevOps labels are not read**, so there a rule on a label sorts nothing. Use a rule on an automation.
 - **On GitLab and Azure DevOps an issue closed without a merge request is not seen**, unless the project's roadmap lists it.
-- **The runs of the three weeks before it are read** for the tasks of a week. A task whose last run is older is not counted.
+- **The runs of the three weeks before it are read** for the tasks of a week. A task whose last run is older is not counted. So keep runs for
+  30 days or more: with `PI_LOG_RETENTION_DAYS` under 29, every week says "at least".
 - **pi-dispatch stops looking at a task a week after it last moved.** One that is finished later than that is not counted.
 - **The worker that counts reads its own `PI_SUBSCRIPTIONS_FILE`** (`subscriptions.json` in its folder where it is unset). Give every worker the same
-  file as the console. Without it a plan's use counts as paid.
+  file as the console. Without the file a plan's use counts as paid. With one that cannot be read, what was paid is "not known".
 
 ## What it learned
 

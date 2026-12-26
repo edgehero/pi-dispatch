@@ -15310,8 +15310,8 @@ instead of drifting.
   be so, never drawn as one in which nothing happened.
 - **What to change** comes from two fixed rules over the counts, each with the way to act, for an operator: the automation that two or more and more than
   half of the pipeline's own tasks came from, and the open decision that holds up the most tasks of the roadmap.
-- **Closed once.** One worker closes a week for every project an hour after it ended, whichever comes first, and never writes over one. While a task
-  that is still followed was not looked at since the week ended, it waits up to a day; closed all the same, the week says "at least". A project
+- **Closed once.** One worker closes a week for every project an hour after it ended, whichever comes first, and never writes over one. While a look
+  at a task is still owed, it waits up to a day, and a worker that just started gets an hour; closed all the same, the week says "at least". A project
   without weeks gets its last four, as partial as the kept runs make them.
 - **Who reads what**: the counts and the two costs are every role's. A goal's name, an automation's name and what to change are an operator's;
   the agent's copy has none of them.

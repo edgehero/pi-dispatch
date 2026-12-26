@@ -586,6 +586,23 @@ test("issue #1572: the first merge a look read stays the task's, whatever pull r
 	assert.equal(workFactsOf({ ...record, firstMergedAt: 7 }).firstMergedAt, 7, "and the week reads it");
 });
 
+test("issue #1572: an issue its forge refuses is said to be unread until it answers, and a forge whose looks read no issue is not", async () => {
+	let status = 403;
+	const request = async (route) => {
+		if (route === "GET /repos/{owner}/{repo}/issues/{issue_number}" && status === 200) return { headers: {}, data: { state: "open", labels: [] } };
+		throw Object.assign(new Error(`no answer for ${route}`), { status: 403 });
+	};
+	const forge = { kind: "github", reads: async () => ({ request }), selfId: () => 1, read: github };
+	const record = { ...emptyWorkRecord("github:acme/web#7", 1), type: "issue", pr: null };
+	const refused = applyLookFacts(record, (await lookAt({ record, forge, at: 5 })).facts, 5);
+	assert.deepEqual([refused.itemUnread, workFactsOf(refused).itemUnread], [true, true]);
+	status = 200;
+	const read = applyLookFacts(refused, (await lookAt({ record: refused, forge, at: 6 })).facts, 6);
+	assert.deepEqual([read.itemUnread, read.itemState, Object.hasOwn(workFactsOf(read), "itemUnread")], [false, "open", false]);
+	const never = await lookAt({ record, forge: { ...forge, read: { ...github, measured: false, itemStateOf: async () => null } }, at: 7 });
+	assert.equal(never.facts.itemUnread, false);
+});
+
 test("issue #1572: the labels a look read are kept apart from the record, and one that read none keeps the ones there are", { skip }, async () => {
 	const { store, prefix } = await setup();
 	const [a, b] = ["github:acme/labels#1", "github:acme/labels#2"];

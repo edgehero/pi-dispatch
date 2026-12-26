@@ -173,7 +173,7 @@ export function makeStartStore({ redis, now = Date.now, prefix = START_PREFIX } 
 			const key = `${prefix}:start:issue:${sha("issue", ref)}`;
 			return (await redis.set(key, startId, "PX", START_CLAIM_MS, "NX")) !== null || (await redis.get(key)) === startId;
 		},
-		/** One start of an automation is judged and written at a time, a minute at most: false while another one is. */
+		/** One start of an automation is judged and written at a time, for `START_TURN_MS` at most: false while another one is. */
 		async turn(id, name, startId) {
 			checkStart(id, startId);
 			return (await redis.set(turnKey(id, name), startId, "PX", START_TURN_MS, "NX")) !== null;

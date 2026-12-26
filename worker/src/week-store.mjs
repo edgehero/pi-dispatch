@@ -9,7 +9,7 @@
  * run history. A record is written where there is none and never over one, so a week is closed once however many look.
  *
  * WHEN. `WEEK_WAIT_MS` after the week ended, and up to `WEEK_LOOK_WAIT_MS` while an item of it was not looked at since (a machine that was off,
- * a forge that did not answer): past that it is closed as it is known, and says that what became of a task is not known. A project seen for the first time gets
+ * a forge that did not answer), or an hour after this worker started where that is later: past that it is closed as it is known, and says that what became of a task is not known. A project seen for the first time gets
  * the last `WEEK_BACK` weeks at once, each as partial as the kept runs make it; one that no run and no task reaches is marked as nothing
  * known (`-`), and no page draws it as a week in which nothing happened.
  *
@@ -38,6 +38,8 @@ export const WEEK_TICK_MS = 10 * 60_000;
 export const WEEK_CLAIM_MS = 10 * 60_000;
 export const WEEK_WAIT_MS = 60 * 60_000;
 export const WEEK_LOOK_WAIT_MS = 24 * 60 * 60_000;
+/** And never longer than this, for a worker that just started and has its looks still to make. */
+export const WEEK_LOOK_WAIT_MOST_MS = 7 * 86_400_000;
 export const WEEK_BACK = 4;
 /** A week nothing is known of. */
 const NOTHING = "-";
@@ -164,6 +166,9 @@ export const isNothingKnown = (record) => record.days.length === 7 && record.run
  */
 export function makeWeekCloser({ reader, projects, zone, now = Date.now, log = () => {}, token = randomUUID, setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
 	const { store } = reader;
+	const startedAt = now();
+	/** Until when a week waits for looks that are behind. */
+	const waitsUntil = (week) => Math.max(week.toMs + WEEK_LOOK_WAIT_MS, Math.min(startedAt + WEEK_WAIT_MS, week.toMs + WEEK_LOOK_WAIT_MOST_MS));
 	let timer = null;
 	let running = null;
 	async function closeAll() {
@@ -190,7 +195,7 @@ export function makeWeekCloser({ reader, projects, zone, now = Date.now, log = (
 					// All of them are counted before the first is kept: what an earlier one counted a later one does not.
 					const late = new Set();
 					const records = await reader.read({ project, weeks, given, late });
-					if (weeks.some((week) => late.has(week.week) && now() < week.toMs + WEEK_LOOK_WAIT_MS)) continue;
+					if (weeks.some((week) => late.has(week.week) && now() < waitsUntil(week))) continue;
 					for (const record of records) if (await store.keep(project.id, record.week, isNothingKnown(record) ? null : record)) closed += 1;
 				} catch (error) {
 					log("week_not_closed", { project: project.id, reason: typeof error?.code === "string" ? error.code : "error" });

@@ -9449,7 +9449,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     `WEEK_TTL_MS` (400 days) after the last write. A field is written where there is none and never over one.
   - `week:zone`, the console's IANA time zone, said by each writable console at its start. A worker without one uses its own.
   - `week:claim`, which worker closes now, 10 minutes. Each worker looks every 10 minutes (`WEEK_TICK_MS`); a week is due 1 hour after its end (`WEEK_WAIT_MS`), or 24 hours
-    (`WEEK_LOOK_WAIT_MS`) while an item still followed has no look since the end, the last 4
+    (`WEEK_LOOK_WAIT_MS`) while an item has a look still owed to it from before the end, or 1 hour after this worker started (at most 7 days after the end); the last 4
     at once for a project that has none (`WEEK_BACK`).
 - **The record**, `v` 1: `project`, `week`, `zone`, `fromMs`, `toMs`, `closedAt`, `finished` (`{ product, upkeep, self, none }`), `selfFrom` (at most 5 `{ automation, n }`), `tasks` (at most
   300 `{ ref, kind }`, so a later week counts none of them again), `runs`, `paid` (`{ micros, floor, estimated }`), `plan` (`{ micros, unknown }`), `goal` (`{ done, of, moved }` or null), `short`

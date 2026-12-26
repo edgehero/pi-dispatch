@@ -49,6 +49,7 @@
         "panels/needs-set-read-only",
         "panels/network-readonly",
         "panels/outcomes-readonly",
+        "panels/outcomes-week-readonly",
         "panels/overview-decisions-read-only",
         "panels/project-council-read-only",
         "panels/project-knowledge-read-only",
