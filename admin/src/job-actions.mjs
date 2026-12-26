@@ -3043,7 +3043,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
       console: { by: who },
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: bounded.text } },
     };
-    return { ask: askOf(record), settles: settlesOf(record, { words: bounded.text, choice: chosen, at: now() }), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(pause?.live === true && pause.generation === record.generation ? { waits: true } : {}), ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { ask: askOf(record), settles: settlesOf(record, { words: bounded.text, choice: chosen, at: now() }), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), ...(record.asker?.main !== undefined ? { aboutMain: true } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(pause?.live === true && pause.generation === record.generation ? { waits: true } : {}), ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the question (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued`, unread: true }));
@@ -3686,7 +3686,7 @@ function answerOfJob(data) {
  * decision, which is about the one thing it was asked of, and for a question on no item. Beside a plan, never in it.
  */
 function settlesOf(record, answer) {
-  const item = record === null || record.options === "approve-decline" ? null : workItemOf(record.kind, record.repo, record.target);
+  const item = record === null || record.options === "approve-decline" || record.asker?.main !== undefined ? null : workItemOf(record.kind, record.repo, record.target);
   return item === null ? null : { kind: record.kind, repo: record.repo, item, run: record.askedRunId, entries: settledEntries(record, { ...answer, by: "operator" }) };
 }
 

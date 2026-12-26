@@ -117,7 +117,7 @@ import { POOL_CHECK_ACTIONS, POOL_CHECK_WRITE_RULES } from "./pool-check-actions
 // Issue #1097: a dispatcher's pause and resume, a person's.
 import { DISPATCHER_ACTIONS, DISPATCHER_WRITE_RULES } from "./dispatcher-actions.mjs";
 import { MERGE_GATE_ACTIONS, MERGE_GATE_WRITE_RULES } from "./merge-gate-actions.mjs";
-import { mainCheckWriteRules, makeMainCheckActions } from "./main-check-actions.mjs";
+import { mainAnswerLine, mainCheckWriteRules, makeMainCheckActions } from "./main-check-actions.mjs";
 import { FILE_FORM_ACTIONS, FILE_FORM_ACTION_NAMES, FILE_FORM_WRITE_RULES, eachCostLabel, followUpCostHolds, withFollowUpCost } from "./file-form-actions.mjs";
 import { FOLLOW_UP_COST_MOVED } from "../follow-up-words.mjs";
 import { FOLLOW_UP_ASK_ACTIONS, FOLLOW_UP_ASK_ACTION_NAMES, FOLLOW_UP_ASK_WRITE_RULES } from "./follow-up-ask-actions.mjs";
@@ -2862,6 +2862,18 @@ const jobActions = [
         };
       }
       const answer = String(p.job?.trigger?.comment?.body ?? "");
+      // Issue #1581: a choice about main that the worker does itself starts no run of the automation that fixes it.
+      const own = p.aboutMain === true ? mainAnswerLine(p.choice?.key) : null;
+      if (own !== null) return {
+        target: p.id,
+        payload: { plan: p, keep: kept.keep, request },
+        about: askLine(got.ask, p),
+        reserve: null,
+        ...(own.free && { free: true }),
+        afterDigest: sha256(answer),
+        summary: [`Answer ${shortItem(p.target)}: ${p.choice.label}`, own.line, `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, ...kept.lines, "Audited as question-answer, with your name."],
+        diff: textHtml(answer),
+      };
       const summary = beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), p.waits === true ? GOES_ON : "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST, ...(p.waits === true ? [BACK_WHERE_IT_WAITS] : [])] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], [...kept.lines, ...(await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision)))]);
       return {
         target: p.id,
@@ -3702,7 +3714,7 @@ export const resumeManyUndo = (n) => {
 /** The write that takes an answer back: Withdraw of the one job its confirm queued (issue #1357), or null where none is named. */
 const answerBack = (result) => (typeof result?.jobIds?.[0] === "string" && typeof result?.queue === "string" && result.queue !== "" ? { action: "answer-withdraw", body: { jobId: result.jobIds[0], queue: result.queue } } : null);
 /** Whether an answer goes to an always-on automation's own file: no job is queued, so there is none to take back. */
-const toResident = (out) => out.free === true || typeof out.payload?.plan?.resident === "string";
+const toResident = (out) => (out.free === true && out.payload?.plan?.aboutMain !== true) || typeof out.payload?.plan?.resident === "string";
 /** Its Undo, in the bar and after: both end when the run starts, since then pi has the answer. */
 const answerUndo = (result, run = null) => (result !== undefined && answerBack(result) === null ? UNDO_SENTENCES.answer : `Withdraw, until ${run ?? "its run"} starts again: your answer is taken back, and the request waits for you again`);
 
@@ -4223,7 +4235,7 @@ const WRITE_RULES = {
     done: (out) => `Queued a re-run of ${out.target}`,
   },
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
-  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers", "keep"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
+  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers", "keep"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true || (out.payload?.plan?.aboutMain === true && out.reserve === null) ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   // Issue #1416: the answer can be taken back as any other; the list keeps the host, which its own Take off undoes.
   "egress-answer": { fields: ["questionId", "generation"], danger: false, atConfirm: true, undo: (out, body, result) => `${answerUndo(result).replace(/\.$/, "")}. ${out.payload.hosts.length === 1 ? "The host stays" : "The hosts stay"} on the automation's list until a person takes ${out.payload.hosts.length === 1 ? "it" : "them"} off on Fleet > Network`, inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel("Allow and answer", out.reserve), done: (out) => `Allowed ${out.payload.hosts.length === 1 ? "1 host" : `${out.payload.hosts.length} hosts`} and answered` },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },

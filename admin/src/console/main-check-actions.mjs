@@ -24,6 +24,14 @@ export const MAIN_CHECK_REFUSALS = Object.freeze({
   works: "main does not fail, so it holds no merge back",
   contended: "what is known of main changed at every try",
 });
+/** What a choice of the question about main does, where the worker does it itself: `{ line, free }`, or null for one that starts a run. */
+export function mainAnswerLine(key) {
+  if (/^take-\d+$/.test(key ?? "")) return { free: true, line: `The worker opens a pull request that puts the lines of #${key.slice(5)} back as they were, and you merge it. No run starts, so nothing is paid.` };
+  if (key === "let-go") return { free: true, line: "Merges of the same files go on, until a test of main passes. No run starts, so nothing is paid." };
+  // The cost of a test is its own automation's, and its checks may be the proof.
+  if (key === "test-again") return { free: false, line: "main is tested once more, by its After a merge automation and under that one's own cost cap. No other run starts." };
+  return null;
+}
 const TEST_SENT = Object.freeze({ what: "The test of main", done: "asked for", asked: "it", next: "Look at the page again before you ask once more." });
 const GO_SENT = Object.freeze({ what: "Whether merges go on", done: "changed", asked: "the change", next: "Look at the page again before you ask once more." });
 const NEEDS = Object.freeze(["mainCheck", "paths", "rm"]);

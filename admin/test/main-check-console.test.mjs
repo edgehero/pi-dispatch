@@ -1,4 +1,5 @@
 /** Whether main works after a merge, on the console (issue #1581, the WorkAfterMerge card): the read, its two buttons, and the words. */
+import { planQuestionAnswer } from "../src/job-actions.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as nodeFs from "node:fs";
@@ -316,4 +317,29 @@ test("both are a person's alone, and no page a job wrote may ask for them", () =
     assert.equal(PAGE_ASKABLE_ACTIONS.includes(name), false);
   }
   assert.equal(testAsked(seen(), { at: 1 }).want.sha, sha(1));
+});
+
+test("the preview of an answer about main says what that choice does: a merge taken out and merges let go on start no run and cost nothing", async () => {
+  const QID = "c".repeat(64), plans = [];
+  const choices = [["take-30", "Take #30 out"], ["test-again", "Test it again"], ["one-more", "Try once more"], ["let-go", "Let merges go on"]].map(([key, label]) => ({ key, label }));
+  const preview = async (choice, asker = { flow: "fix", main: "works" }) => {
+    const record = { version: 3, id: QID, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "issue", number: 31 }, flow: "fix", key: "main", cue: "decision", options: "choice", generation: 1, askCount: 1, askedRunId: "gh-ask", askedAt: NOW, expiresAt: NOW + 1, runs: ["gh-ask"], text: "What should happen?", choices, request: null, asker, continueJobJson: "{}" };
+    const redisFn = () => ({ on() {}, disconnect() {}, async get(key) { return String(key) === `run:question:q:${QID}` ? JSON.stringify(record) : null; }, async hgetall() { return {}; }, async smembers() { return []; }, async eval() { throw new Error("no write"); } });
+    const ctx = { session: { name: "rob", role: "operator" }, now: () => NOW, env: {}, fs: nodeFs, a: { paths: {}, rm: { estimateReserve, planQuestionAnswer: async (input) => { plans.push(await planQuestionAnswer({ ...input, url: "redis://unused", triggersPath: null, redisFn, random: () => Buffer.alloc(8, 1), now: () => NOW })); return plans.at(-1); } } } };
+    const out = await actionNamed("question-answer").preview({ questionId: QID, generation: 1, choice }, ctx);
+    assert.equal(out.refusal, undefined, out.refusal);
+    return { out, said: out.summary.join("\n"), label: actionNamed("question-answer").confirmLabel(out) };
+  };
+  const take = await preview("take-30");
+  assert.equal(plans.at(-1).settles, null, "it holds this one time, so it is kept for no other task");
+  assert.match(take.said, /^Answer web#31: Take #30 out\nThe worker opens a pull request that puts the lines of #30 back as they were, and you merge it\. No run starts, so nothing is paid\.\n/);
+  assert.deepEqual([take.out.free, take.out.reserve, take.label], [true, null, "Send the answer"]);
+  assert.match((await preview("let-go")).said, /Merges of the same files go on, until a test of main passes\. No run starts/);
+  const again = await preview("test-again");
+  assert.match(again.said, /main is tested once more, by its After a merge automation and under that one's own cost cap\. No other run starts\./);
+  assert.deepEqual([again.out.free, again.out.reserve, again.label], [undefined, null, "Send the answer"], "a test may cost, so it is not called free");
+  for (const paid of [await preview("one-more"), await preview("take-30", { flow: "fix" })]) {
+    assert.match(paid.said, /that run is the one that costs money/);
+    assert.notEqual(paid.out.reserve, null);
+  }
 });
