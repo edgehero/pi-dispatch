@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "13cdad1d3cc47c039616115c633e020385ab48adf2aaf1f48877335a738925eb";
+export const PULSE_CSS_SHA256 = "2b5bd838a2d118eaa2e241c0a350fe2a2d1ab0924a0613a1b3f8942d42effe15";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2459,6 +2459,20 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
   .wt-wrap--st td[data-l]::before { content: attr(data-l) ": "; color: var(--ink-muted); font-size: 12px; }
   .wt-wrap--st td.wt__go { grid-column: 2; grid-row: 1 / span 4; }
 }
+/* The other tables of these pages stack in a narrow card as they do on a phone, so no button stands past the edge of one. */
+.st .tbl-wrap:has(> .tbl--stack) { container: st-table / inline-size; }
+@container st-table (max-width: 860px) {
+  .st .tbl--stack thead { display: none; }
+  .st .tbl--stack, .st .tbl--stack tbody { display: block; min-width: 0 !important; }  /* past a page that keeps its table wide */
+  .st .tbl--stack tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .st .tbl--stack td { display: block; min-width: 0; padding: 0 !important; border: 0; }
+  .st .tbl--stack td[data-l]::before { content: attr(data-l) " "; color: var(--ink-faint); font-size: 11px; font-weight: 650; }
+  .st .tbl--stack .num { text-align: left; }
+  .st .tbl--stack .wide { grid-column: 1 / -1; }
+  .st .tbl--stack .when { white-space: normal; }
+}
+@media (max-width: 420px) { .st .wf-card .seg { flex-wrap: wrap; border-radius: 18px; } }  /* a choice of three on the narrowest phone, all of it in sight */
+.st .pk-row__title .badge { height: auto; white-space: normal; }  /* its longest words take two lines on the narrowest phone */
 .st__nav { display: grid; gap: 2px; padding: 8px; border-radius: var(--radius-lg); background: var(--surface); }
 .st__nav a { padding: 8px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
 .st__nav a:hover { color: var(--ink); }

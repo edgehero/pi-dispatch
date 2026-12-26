@@ -67,7 +67,7 @@ export async function checkConfigBrowser({
       if (target) await target.close().catch(() => {});
     }
   };
-  // Configuration's own page keeps the Pulse configuration cards.
+  // General is a page of Settings: its sections beside the open one, every card in the frame, and nothing wider than the window (issue #1362).
   for (const width of [390, 800, 1440])
     for (const theme of ["light", "dark"])
       await run(
@@ -76,9 +76,9 @@ export async function checkConfigBrowser({
         async ({ evaluate }) => {
           ensure(
             await evaluate(
-              `(()=>{const card=document.querySelector('.card'),select=document.querySelector('.config-form select');const outlineLinks=[...document.querySelectorAll('.config-sections>.btn')];const outlined=outlineLinks.length===5&&outlineLinks.every(e=>{const s=getComputedStyle(e);return s.borderTopStyle==='solid'&&parseFloat(s.borderTopWidth)>=1;});const main=document.querySelector('main'),ms=getComputedStyle(main),inner=main.clientWidth-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight);return outlined&&card&&(${width}>${windowWas(1100)}||card.getBoundingClientRect().width>=inner*.8)&&[...document.querySelectorAll('.facts dd')].every(e=>e.getBoundingClientRect().width>=60)&&parseFloat(getComputedStyle(card).borderRadius)>=10&&select&&getComputedStyle(select).fontFamily!=='Times New Roman'&&document.scrollingElement.scrollWidth<=${width};})()`,
+              `(()=>{const nav=[...document.querySelectorAll('.st__nav a')],cards=[...document.querySelectorAll('main .wf-card')],btn=document.querySelector('main .wf-card .btn');const main=document.querySelector('main'),ms=getComputedStyle(main),inner=main.clientWidth-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight);return nav.length===9&&nav.filter(e=>e.getAttribute('aria-current')==='page').length===1&&cards.length>=4&&cards.every(e=>parseFloat(getComputedStyle(e).borderRadius)>=10&&e.getBoundingClientRect().width>=(${width}<760?inner*.8:260))&&btn&&getComputedStyle(btn).fontFamily!=='Times New Roman'&&document.scrollingElement.scrollWidth<=${width};})()`,
             ),
-            "Pulse configuration styling or responsive layout is absent",
+            "The Settings sections, cards or responsive layout is absent",
           );
         },
         { width, theme },
@@ -140,14 +140,14 @@ export async function checkConfigBrowser({
   await run("watch-form-preview", "trigger-add", async ({ evaluate }) => {
     await evaluate(mockPosts);
     const shown = await evaluate(`(()=>{const f=document.querySelector('form[data-action="watch-set"]');f.querySelector('input[name="pull"][value="loki"]').click();return [...f.querySelectorAll('[data-shown-with]')].filter(e=>!e.hidden).map(e=>e.dataset.shownWith);})()`);
-    ensure(JSON.stringify(shown) === JSON.stringify(["loki", "investigate"]), `Loki and an investigation alone should show: ${JSON.stringify(shown)}`);
+    ensure(JSON.stringify(shown) === JSON.stringify(["finding", "loki", "investigate"]), `the kind of delivery, Loki and an investigation alone should show: ${JSON.stringify(shown)}`);
     await evaluate(`(()=>{const f=document.querySelector('form[data-action="watch-set"]'),set=(n,v)=>{const e=[...f.elements].find(x=>x.name===n&&!x.closest('[hidden]'));if(e)e.value=v;};set('sourceId','edge-logs');set('secretEnv','WATCH_EDGE_SECRET');set('url','https://loki.internal');set('query','{service="edge"}');set('says','service=edge');set('ruleId','edge-5xx');set('fingerprint','service');set('window','10m');set('cooldown','1h');set('perDay','6');f.requestSubmit();})()`);
     await evaluate(`new Promise(r=>setTimeout(r,60))`, true);
     const posted = await evaluate(`window.__configPosts.at(-1)`);
     ensure(posted?.url === "/api/act/watch-set/preview" && posted.body.pull === "loki" && posted.body.url === "https://loki.internal" && posted.body.sourceId === "edge-logs", `the watch form's boxes were not sent: ${JSON.stringify(posted)}`);
     ensure(!("path" in posted.body) && !("unit" in posted.body) && posted.body.maxBodyBytes === "" && posted.body.mode === "investigate" && "flow" in posted.body, `a way not picked was sent, or an empty box left out: ${JSON.stringify(posted.body)}`);
     const issue = await evaluate(`(()=>{const f=document.querySelector('form[data-action="watch-set"]');f.querySelector('input[name="mode"][value="issue"]').click();return [...f.querySelectorAll('[data-shown-with]')].filter(e=>!e.hidden).map(e=>e.dataset.shownWith);})()`);
-    ensure(JSON.stringify(issue) === JSON.stringify(["loki"]), `an issue rule hides an investigation's boxes: ${JSON.stringify(issue)}`);
+    ensure(JSON.stringify(issue) === JSON.stringify(["finding", "loki"]), `an issue rule hides an investigation's boxes: ${JSON.stringify(issue)}`);
   }, { docOverride: docs.find((d) => d.file.endsWith("automation-new-watch.operator.html")) });
   // The learning form sends a ticked watch rule in one list, and only the picked mode's boxes.
   await run("learn-form-preview", "trigger-add", async ({ evaluate }) => {
@@ -171,9 +171,9 @@ export async function checkConfigBrowser({
     async ({ evaluate }) => {
       ensure(
         await evaluate(
-          `!!document.querySelector('#cf-settings select')&&!!document.querySelector('#cf-triggers a[href^="/automation/triggers/"]')&&document.querySelector('[data-theme-toggle]').hidden&&[...document.querySelectorAll('.config-form button[type=submit]')].every(b=>b.matches(':disabled'))`,
+          `document.querySelectorAll('#p-wse2-settings tbody tr').length>=14&&!!document.querySelector('.st__nav a[href="/settings/notifications"]')&&document.querySelector('[data-theme-toggle]').hidden&&[...document.querySelectorAll('main form button[type=submit]')].every(b=>b.matches(':disabled'))`,
         ),
-        "Configuration facts/navigation do not survive without scripts",
+        "The settings, their sections or a form that needs a script do not hold without one",
       );
     },
     { noScript: true },

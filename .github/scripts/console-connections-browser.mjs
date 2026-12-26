@@ -122,7 +122,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
     const login = async role => {
       await tab.send("Network.clearBrowserCookies"); await navigate("/login");
       await until("document.querySelector('#token')&&!document.querySelector('#token').disabled");
-      await evaluate("document.querySelector('#token').focus()"); await tab.send("Input.insertText", { text: CONNECTIONS_BROWSER_TOKENS[role] });
+      await evaluate("document.querySelector('#token').closest('details').open=true;document.querySelector('#token').focus()"); await tab.send("Input.insertText", { text: CONNECTIONS_BROWSER_TOKENS[role] });
       await press("Tab", "Tab", 9); await press("Enter", "Enter", 13); await until("location.pathname==='/'");
     };
     const capture = async (name, selector = null) => {

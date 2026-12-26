@@ -48,6 +48,7 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
     const type = async (selector, text) => { await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.focus();e.select();})()`); await tab.send("Input.insertText", { text }); };
     const login = async (role) => {
       await navigate("/login"); await until("document.querySelector('#login-form') && !document.querySelector('#login-form').hidden");
+      await evaluate("document.querySelector('#login-form').closest('details').open = true"); // the token form is folded under the code's (issue #1362)
       await type("#token", SANDBOX_BROWSER_TOKENS[role]); await click("#login-form button"); await until("location.pathname === '/'");
     };
     const shot = async (name) => {

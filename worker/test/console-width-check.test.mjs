@@ -1935,10 +1935,10 @@ test("what the workflow's comment, the docs and the specs say the check does is 
 	}
 });
 
-test("an Updates button that is cut off or sits on its sentence fails the sweep, and one that fits does not (issue #796)", () => {
+test("a control of a settings table that is cut off or sits on its sentence fails the sweep, and one that fits does not (issue #796)", () => {
 	assert.deepEqual(updateActionProblems([{ text: "Adopt", clipped: false, overlaps: false }]), []);
 	assert.deepEqual(updateActionProblems(undefined), [], "any other page has none");
-	assert.match(updateActionProblems([{ text: "Undo", clipped: true, overlaps: false }])[0], /"Undo" button is cut off/);
+	assert.match(updateActionProblems([{ text: "Undo", clipped: true, overlaps: false }])[0], /"Undo" control is cut off/);
 	assert.match(updateActionProblems([{ text: "Run a canary", clipped: false, overlaps: true }])[0], /sits on its row's sentence/);
 });
 
