@@ -46,6 +46,8 @@ export function planProjectLogin({ params, paths, env, fs = nodeFs }) {
   const { cur } = at;
   const edit = chosen(cur.logins, params);
   if (edit === null) return same(cur.id, params);
+  // An Undo (`was`, what its own change chose) puts nothing back over a choice somebody made since.
+  if (params.was !== undefined && params.was !== edit.before) return { refusal: `${cur.id}'s ${planName(params.provider)} login was changed again since: it is ${edit.before ?? "no choice of its own"} now. This Undo would take that away. Nothing was changed.`, status: 409 };
   const { logins: _was, ...kept } = cur;
   const mutate = (rows) => rows.map((p) => (p.id === cur.id ? { ...kept, ...(edit.logins ? { logins: edit.logins } : {}) } : p));
   const judged = projectsPlanned(paths, env, mutate, fs);

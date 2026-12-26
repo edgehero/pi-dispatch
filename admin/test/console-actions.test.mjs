@@ -120,6 +120,7 @@ import { LOOK as FOLDER_LOOK } from "./helpers/new-task-goldens.mjs";
 
 const T0 = Date.UTC(2026, 9, 15, 12, 0, 0);
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
+const digestOf = (v) => sha256(JSON.stringify(v));
 const OP_TOKEN = `pdc_${"o".repeat(43)}`;
 const VIEW_TOKEN = `pdc_${"v".repeat(43)}`;
 const AGENT_TOKEN = `pdc_${"a".repeat(43)}`;
@@ -585,7 +586,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-settings-read": ["host"], "host-bundle-try": ["host", "bundle"], "host-updates-look": ["host"], "host-global-read": ["host"], "host-global-write": ["host", "file", "name", "was", "text", "remove"], "host-endpoint-set": ["host", "list", "id", "address", "slots", "keyless", "remove"], "host-forge-connect": ["host", "forge", "url", "botId", "value"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"],
-    "host-auth-add": ["host", "connection", "provider", "name", "plan", "client", "terms"], "host-auth-edit": ["host", "connection", "name", "plan"], "host-auth-default": ["host", "connection"], "host-auth-next": ["host", "provider", "logins", "terms"], "host-auth-credit": ["host", "connection", "usd", "renews", "nextBilling", "usedBy", "spent", "key", "confirmed"], "host-auth-credit-stop": ["host", "connection"], "host-auth-credit-count": ["host", "connection", "spent"], "host-auth-remove": ["host", "connection"], "login-choose": ["level", "project", "index", "pageDigest", "provider", "login"], "plan-credit-use": ["index", "pageDigest", "on"],
+    "host-auth-add": ["host", "connection", "provider", "name", "plan", "client", "terms"], "host-auth-edit": ["host", "connection", "name", "plan", "was"], "host-auth-default": ["host", "connection", "was"], "host-auth-next": ["host", "provider", "logins", "terms", "was"], "host-auth-credit": ["host", "connection", "usd", "renews", "nextBilling", "usedBy", "spent", "key", "confirmed"], "host-auth-credit-stop": ["host", "connection", "was"], "host-auth-credit-count": ["host", "connection", "spent"], "host-auth-remove": ["host", "connection"], "login-choose": ["level", "project", "index", "pageDigest", "provider", "login", "was"], "plan-credit-use": ["index", "pageDigest", "on"],
     "host-env-set": ["host", "key", "value", "restart", "seen"], "host-env-unset": ["host", "key", "restart", "seen"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "setting-everywhere": ["key", "value", "unset"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
@@ -883,18 +884,18 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["resident-log-read", { target: "triage@build3", payload: { host: "build3", input: { name: "triage", segment: null } } }, twice("A read changes nothing to take back."), null, "Read the log", "Read the end of triage's log on build3; its History tab shows it for ten minutes"],
     // Issue #1605: a machine's logins, and which one work runs on. A list that was there is written again by a person, never by one step.
     ["host-auth-add", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: {} } }, twice("Remove it again, signed out"), { action: "host-auth-remove", body: { host: "mini1", connection: "gpt-b" } }, "Add the login", "Added gpt-b on mini1; sign it in before work uses it"],
-    ["host-auth-edit", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { before: { name: "Old", plan: null }, after: { name: "New", plan: "Plus" } } } }, twice("Put its name and plan back"), { action: "host-auth-edit", body: { host: "mini1", connection: "gpt-b", name: "Old", plan: "" } }, "Change it", "Changed what people read of gpt-b on mini1"],
-    ["host-auth-default", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { defaultNow: "gpt-a" } } }, twice("Make gpt-a the default again"), { action: "host-auth-default", body: { host: "mini1", connection: "gpt-a" } }, "Make it the default", "Work on mini1 that chose no login runs on gpt-b from now on"],
+    ["host-auth-edit", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { before: { name: "Old", plan: null }, after: { name: "New", plan: "Plus" } } } }, twice("Put its name and plan back"), { action: "host-auth-edit", body: { host: "mini1", connection: "gpt-b", name: "Old", plan: "", was: digestOf({ name: "New", plan: "Plus" }) } }, "Change it", "Changed what people read of gpt-b on mini1"],
+    ["host-auth-default", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { defaultNow: "gpt-a" } } }, twice("Make gpt-a the default again"), { action: "host-auth-default", body: { host: "mini1", connection: "gpt-a", was: digestOf("gpt-b") } }, "Make it the default", "Work on mini1 that chose no login runs on gpt-b from now on"],
     ["host-auth-default", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { defaultNow: null } } }, twice("No page takes a default away: do that in the connections file on that machine"), null, "Make it the default", "Work on mini1 that chose no login runs on gpt-b from now on"],
-    ["host-auth-next", { payload: { host: "mini1", input: { provider: "openai" }, plan: { provider: "openai", before: null, after: ["a", "b"] } } }, twice("Take the list away again"), { action: "host-auth-next", body: { host: "mini1", provider: "openai", logins: "" } }, "Use the list", "New jobs on mini1 go on with the next login at a limit"],
+    ["host-auth-next", { payload: { host: "mini1", input: { provider: "openai" }, plan: { provider: "openai", before: null, after: ["a", "b"] } } }, twice("Take the list away again"), { action: "host-auth-next", body: { host: "mini1", provider: "openai", logins: "", was: digestOf(["a", "b"]) } }, "Use the list", "New jobs on mini1 go on with the next login at a limit"],
     ["host-auth-next", { payload: { host: "mini1", input: { provider: "openai" }, plan: { provider: "openai", before: ["a", "b"], after: null } } }, twice("Write the list again, and say again that the plans allow it"), null, "Take the list away", "Jobs on mini1 wait for their own login again"],
     // Issue #1606: the credit that comes with a plan. A set-up that was there is written again by a person, who says again what it rests on.
-    ["host-auth-credit", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { before: null } } }, twice("Stop using it again"), { action: "host-auth-credit-stop", body: { host: "mini1", connection: "gpt-b" } }, "Use this credit", "Set the included credit of gpt-b on mini1"],
+    ["host-auth-credit", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { before: null, after: { usd: 5 } } } }, twice("Stop using it again"), { action: "host-auth-credit-stop", body: { host: "mini1", connection: "gpt-b", was: digestOf({ usd: 5 }) } }, "Use this credit", "Set the included credit of gpt-b on mini1"],
     ["host-auth-credit", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { before: { usd: 5 } } } }, twice("Set it as it was, and say again that no credits were bought"), null, "Use this credit", "Set the included credit of gpt-b on mini1"],
     ["host-auth-credit-stop", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: {} } }, twice("Set it up again, and say again that no credits were bought"), null, "Stop using it", "gpt-b on mini1 no longer uses its included credit"],
     ["host-auth-credit-count", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: {} } }, twice("Set the count again"), null, "Set the count", "Set what was spent of gpt-b's included credit on mini1"],
     ["host-auth-remove", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: {} } }, twice("Add it again and sign it in"), null, "Remove the login", "Removed gpt-b from mini1"],
-    ["login-choose", { plan: { level: "project", project: "web", provider: "openai", login: "gpt-b", before: null } }, twice("Take the choice away again"), { action: "login-choose", body: { level: "project", project: "web", provider: "openai", login: "" } }, "Use this login", "web runs on gpt-b"],
+    ["login-choose", { plan: { level: "project", project: "web", provider: "openai", login: "gpt-b", before: null } }, twice("Take the choice away again"), { action: "login-choose", body: { level: "project", project: "web", was: "gpt-b", provider: "openai", login: "" } }, "Use this login", "web runs on gpt-b"],
     ["login-choose", { plan: { level: "automation", index: 2, row: "trigger row 3", after: "d".repeat(64), provider: "openai", login: null, before: "gpt-b" } }, twice("Choose gpt-b again"), { action: "login-choose", body: { level: "automation", index: 2, pageDigest: "d".repeat(64), provider: "openai", login: "gpt-b" } }, "Take it away", "trigger row 3 chooses no ChatGPT login any more"],
     ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: true, before: false, after: "d".repeat(64) } }, twice("Stop using the credit"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: false } }, "Use the credit", "trigger row 3 may use the included credit when its plan is full"],
     ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: false, before: true, after: "d".repeat(64) } }, twice("Let it use the credit again"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: true } }, "Stop using it", "trigger row 3 uses no credit that is for marked automations any more"],
@@ -10256,6 +10257,54 @@ test("a person chooses the login of a project and of an automation, one provider
   const before = [read(paths.triggersPath), read(paths.projectsFile)];
   for (const body of [{ provider: "nobody", login: "a" }, { provider: "openai", login: "../a" }, { provider: "openai", login: { a: 1 } }, { provider: "openai", login: "a", level: "host" }, { provider: "openai", login: "a", project: "nope" }]) assert.equal((await c.act("login-choose", { level: "project", project: "web", ...body })).status, 400, JSON.stringify(body));
   assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], before);
+});
+
+test("an Undo of a login's change puts nothing back over a later one: it says what stands there now, and changes nothing (#1605)", async () => {
+  const { paths } = deployment();
+  const chosen = () => JSON.parse(read(paths.projectsFile)).projects.find((p) => p.id === "web").logins;
+  const c = await start({ paths, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-b", "gpt-c"] }) } });
+  const choose = (login) => c.both("login-choose", { level: "project", project: "web", provider: "openai", login });
+  const undo = (await choose("gpt-b")).confirm.json().change.inverse;
+  assert.equal(undo.body.was, "gpt-b");
+  assert.equal((await choose("gpt-c")).confirm.status, 200);
+  const late = await c.act(undo.action, undo.body);
+  assert.equal(late.status, 409, late.text);
+  assert.match(late.json().error, /web's ChatGPT login was changed again since: it is gpt-c now\. This Undo would take that away\. Nothing was changed\./);
+  assert.deepEqual(chosen(), { openai: "gpt-c" });
+  // Back on what the change made, the same Undo works; a digest or an id that is none is refused as asked wrong.
+  assert.equal((await choose("gpt-b")).confirm.status, 200);
+  for (const was of ["../x", 1, null, {}]) assert.equal((await c.act(undo.action, { ...undo.body, was })).status, 400, JSON.stringify(was));
+  assert.equal((await c.act("login-choose", { level: "automation", index: 0, provider: "openai", login: "gpt-b", was: "" })).status, 400, "an automation's is its pageDigest");
+  assert.equal((await c.both(undo.action, undo.body)).confirm.status, 200);
+  assert.equal(chosen(), undefined);
+
+  // The same of what a machine writes, where one step puts it back: its plan says what stands there now.
+  const credit = (usd) => ({ usd, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_A", usedBy: "marked" });
+  const base = { connection: "gpt-b", provider: "openai" }, end = Date.UTC(2027, 0, 10), list = { provider: "openai", away: [], credits: [] };
+  const cases = {
+    "the default": ["host-auth-default", { connection: "gpt-b" }, { ...base, defaultNow: "gpt-a", state: "connected" }, "host-auth-default", (now) => ({ connection: "gpt-a", provider: "openai", defaultNow: now, state: "connected" }), "gpt-b", "gpt-c", /The default was changed again since: it is gpt-c now/],
+    "the list": ["host-auth-next", { provider: "openai", logins: "gpt-a gpt-b", terms: "true" }, { ...list, before: null, after: ["gpt-a", "gpt-b"] }, "host-auth-next", (now) => ({ ...list, before: now, after: null }), ["gpt-a", "gpt-b"], ["gpt-b", "gpt-c"], /list of next logins was changed again since: it is gpt-b, gpt-c now/],
+    "the credit": ["host-auth-credit", { connection: "gpt-b", usd: "100", renews: "monthly", nextBilling: "2027-01-10", usedBy: "marked", confirmed: "on" }, { ...base, before: null, after: credit(100), spent: 0, counted: false, keyState: "ok", end }, "host-auth-credit-stop", (now) => ({ ...base, before: now }), credit(100), credit(200), /included credit of gpt-b was set up again since/],
+    "the name": ["host-auth-edit", { connection: "gpt-b", name: "Ada's" }, { ...base, before: { name: null, plan: null }, after: { name: "Ada's", plan: null } }, "host-auth-edit", (now) => ({ ...base, before: now, after: { name: null, plan: now.plan } }), { name: "Ada's", plan: null }, { name: "Bo's", plan: null }, /What people read of gpt-b was changed again since/],
+  };
+  for (const [what, [action, body, first, back, plan, made, later, words]] of Object.entries(cases)) {
+    let now = null;
+    const op = (name) => name.slice("host-".length), answer = (got) => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { ...got, rewrites: false } });
+    const asks = elsewhereFake({ [`${op(back)}:plan`]: () => answer(now === null ? first : plan(now)), [`${op(action)}:plan`]: () => answer(now === null ? first : plan(now)), [`${op(action)}:apply`]: { state: "applied", reason: "ready" } });
+    const m = await start({ paths, a: { hostRequests: asks } });
+    const done = await m.both(action, { host: "mini1", ...body });
+    assert.equal(done.confirm.status, 200, `${what}: ${done.preview?.error ?? done.confirm.text}`);
+    const { inverse } = done.confirm.json().change;
+    assert.equal(inverse.action, back, what);
+    now = later;
+    const refused = await m.act(inverse.action, inverse.body);
+    assert.deepEqual([refused.status, words.test(refused.json().error), /Nothing was changed\.$/.test(refused.json().error)], [409, true, true], `${what}: ${refused.text}`);
+    now = made;
+    const ok = await m.act(inverse.action, inverse.body);
+    assert.equal(ok.status, 200, `${what}: ${ok.text}`);
+    assert.equal(asks.asked.some((r) => Object.hasOwn(r.input, "was")), false, `${what}: the machine is not asked with it`);
+    assert.equal((await m.act(inverse.action, { ...inverse.body, was: "x" })).status, 400, what);
+  }
 });
 
 test("a project's choice of a login names the automations that change, the ones that keep their own and the always-on ones, before anything is written (#1605)", async () => {

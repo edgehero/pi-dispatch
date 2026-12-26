@@ -11,6 +11,7 @@
  * or a plan a person typed. No tool, agent, chat card or kept page asks one.
  */
 import { createHash } from "node:crypto";
+import { LOGIN_ID_RE } from "@edgehero/pi-dispatch/login-choice";
 import { loginInputOf } from "@edgehero/pi-dispatch/login-contract";
 import { loginPlanLines, loginReasonWords } from "@edgehero/pi-dispatch/login-words";
 import { creditMarkRefusal, loginChoiceOf, planName, planProjectLogin, planTriggerCredit, planTriggerLogin } from "../login-plans.mjs";
@@ -30,11 +31,11 @@ export const PLAN_CREDIT_USE_ACTION = "plan-credit-use";
 export const LOGIN_ACTION_NAMES = Object.freeze([...HOST_LOGIN_ACTION_NAMES, LOGIN_CHOOSE_ACTION, PLAN_CREDIT_USE_ACTION]);
 const FIELDS = Object.freeze({
   "host-auth-add": Object.freeze(["host", "connection", "provider", "name", "plan", "client", "terms"]),
-  "host-auth-edit": Object.freeze(["host", "connection", "name", "plan"]),
-  "host-auth-default": Object.freeze(["host", "connection"]),
-  "host-auth-next": Object.freeze(["host", "provider", "logins", "terms"]),
+  "host-auth-edit": Object.freeze(["host", "connection", "name", "plan", "was"]),
+  "host-auth-default": Object.freeze(["host", "connection", "was"]),
+  "host-auth-next": Object.freeze(["host", "provider", "logins", "terms", "was"]),
   "host-auth-credit": Object.freeze(["host", "connection", "usd", "renews", "nextBilling", "usedBy", "spent", "key", "confirmed"]),
-  "host-auth-credit-stop": Object.freeze(["host", "connection"]),
+  "host-auth-credit-stop": Object.freeze(["host", "connection", "was"]),
   "host-auth-credit-count": Object.freeze(["host", "connection", "spent"]),
   "host-auth-remove": Object.freeze(["host", "connection"]),
 });
@@ -44,11 +45,23 @@ const DIGEST_RE = /^[a-f0-9]{64}$/;
 const NOTHING = "Nothing was changed.";
 const bad = (refusal) => ({ refusal: `${refusal} ${NOTHING}`, status: 400 });
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
+/**
+ * What an Undo puts back is only what its own change made: `was`, the digest of that, is in its body, and where the machine's plan finds another
+ * state somebody changed it since, so nothing is planned. A form on a page has no `was`. A choice in a file has the same of its own: an
+ * automation's the digest of its entry (`pageDigest`), a project's the login itself (`planProjectLogin`).
+ */
+const stateNow = Object.freeze({ "host-auth-edit": (plan) => plan.before, "host-auth-default": (plan) => plan.defaultNow, "host-auth-next": (plan) => plan.before, "host-auth-credit-stop": (plan) => plan.before });
+const CHANGED = Object.freeze({
+  "host-auth-edit": (plan) => `What people read of ${plan.connection} was changed again since`,
+  "host-auth-default": (plan) => `The default was changed again since: it is ${plan.defaultNow ?? "no login"} now`,
+  "host-auth-next": (plan) => `The list of next logins was changed again since${plan.before === null ? "" : `: it is ${plan.before.join(", ")} now`}`,
+  "host-auth-credit-stop": (plan) => `The included credit of ${plan.connection} was set up again since`,
+});
 
 /** A form's body as the host's input: an empty text is left out of a new login and takes away one that is there. */
 function inputOf(name, body) {
   const op = name.slice("host-".length);
-  const { host: _host, ...asked } = Object.fromEntries(FIELDS[name].map((field) => [field, body[field]]).filter(([, value]) => value !== undefined));
+  const { host: _host, was: _was, ...asked } = Object.fromEntries(FIELDS[name].map((field) => [field, body[field]]).filter(([, value]) => value !== undefined));
   for (const field of ["name", "plan", "client"]) if (asked[field] === "") { if (op === "auth-edit") asked[field] = null; else delete asked[field]; }
   // A tick is a person's word, so only a tick is one.
   if (asked.terms === "true" || asked.terms === "on") asked.terms = true;
@@ -76,11 +89,14 @@ const hostActions = HOST_LOGIN_ACTION_NAMES.map((name) => ({
     const { host } = body;
     if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) return bad("host must be a worker's name.");
     const { op, input } = inputOf(name, body);
+    const was = Object.hasOwn(stateNow, name) ? body.was : undefined;
+    if (was !== undefined && (typeof was !== "string" || !DIGEST_RE.test(was))) return bad("was must be what the change to undo made, as a 64-hex digest.");
     if (input === null) return bad("This is not a change the machine takes: look at the login's id, its provider and each text.");
     const got = await ctx.a.hostRequests.askHost({ host, op, phase: "plan", input, by: byOf(ctx.session) });
     if (got?.state === "unchanged") return { unchanged: `It is so already on ${host}; nothing was changed` };
     if (got?.state !== "planned" || !got.plan || !got.digest || got.transport === "child") return { refusal: words(got, { host, input, op }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
     if ((got.plan.connection ?? null) !== (input.connection ?? null) || (input.provider !== undefined && got.plan.provider !== input.provider)) return { refusal: `The login the machine planned is not the one asked for. ${NOTHING}`, status: 409 };
+    if (was !== undefined && sha(stateNow[name](got.plan)) !== was) return { refusal: `${CHANGED[name](got.plan)}. This Undo would take that away. ${NOTHING}`, status: 409 };
     const [title, ...rest] = loginPlanLines(op, got.plan, { host });
     return {
       target: `${host}/${input.connection ?? input.provider}`,
@@ -101,11 +117,16 @@ const hostActions = HOST_LOGIN_ACTION_NAMES.map((name) => ({
 }));
 
 function chooseAsk(body) {
-  const { level, project, index: row, pageDigest } = body;
+  const { level, project, index: row, pageDigest, was } = body;
   const choice = loginChoiceOf(body);
   if (choice.refusal) return choice;
-  if (level === "project") return typeof project === "string" && PROJECT_RE.test(project) ? { level, id: project, ...choice } : bad("project must be a project's id.");
+  if (level === "project") {
+    if (typeof project !== "string" || !PROJECT_RE.test(project)) return bad("project must be a project's id.");
+    if (was !== undefined && was !== "" && (typeof was !== "string" || !LOGIN_ID_RE.test(was))) return bad("was must be the login the change to undo chose, or empty for none.");
+    return { level, id: project, ...choice, ...(was === undefined ? {} : { was: was === "" ? null : was }) };
+  }
   if (level !== "automation") return bad("level must be project or automation.");
+  if (was !== undefined) return bad("An automation's Undo is held by its pageDigest, not by was.");
   const at = rowAsk(row, pageDigest);
   return at.refusal ? at : { level, ...at, ...choice };
 }
@@ -252,19 +273,19 @@ export function makeLoginActions({ fileAction, writeProjects, writeTriggers, job
 const at = (out) => out.payload.host;
 const id = (out) => out.payload.input.connection;
 const sameText = (before, after) => Object.fromEntries(["name", "plan"].filter((field) => before[field] !== after[field]).map((field) => [field, before[field] ?? ""]));
-const chooseBack = ({ plan: p }) => ({ action: LOGIN_CHOOSE_ACTION, body: { level: p.level, ...(p.level === "project" ? { project: p.project } : { index: p.index, pageDigest: p.after }), provider: p.provider, login: p.before ?? "" } });
+const chooseBack = ({ plan: p }) => ({ action: LOGIN_CHOOSE_ACTION, body: { level: p.level, ...(p.level === "project" ? { project: p.project, was: p.login ?? "" } : { index: p.index, pageDigest: p.after }), provider: p.provider, login: p.before ?? "" } });
 const whose = (p) => (p.level === "project" ? p.project : p.row);
 
 export const LOGIN_WRITE_RULES = Object.freeze({
   "host-auth-add": { fields: FIELDS["host-auth-add"], danger: false, undo: () => "Remove it again, signed out", inverse: (out) => ({ action: "host-auth-remove", body: { host: at(out), connection: id(out) } }), confirmLabel: () => "Add the login", done: (out) => `Added ${id(out)} on ${at(out)}; sign it in before work uses it` },
-  "host-auth-edit": { fields: FIELDS["host-auth-edit"], danger: false, undo: () => "Put its name and plan back", inverse: (out) => ({ action: "host-auth-edit", body: { host: at(out), connection: id(out), ...sameText(out.payload.plan.before, out.payload.plan.after) } }), confirmLabel: () => "Change it", done: (out) => `Changed what people read of ${id(out)} on ${at(out)}` },
-  "host-auth-default": { fields: FIELDS["host-auth-default"], danger: true, undo: (out) => (out.payload.plan.defaultNow === null ? "No page takes a default away: do that in the connections file on that machine" : `Make ${out.payload.plan.defaultNow} the default again`), inverse: (out) => (out.payload.plan.defaultNow === null ? null : { action: "host-auth-default", body: { host: at(out), connection: out.payload.plan.defaultNow } }), confirmLabel: () => "Make it the default", done: (out) => `Work on ${at(out)} that chose no login runs on ${id(out)} from now on` },
+  "host-auth-edit": { fields: FIELDS["host-auth-edit"], danger: false, undo: () => "Put its name and plan back", inverse: (out) => ({ action: "host-auth-edit", body: { host: at(out), connection: id(out), ...sameText(out.payload.plan.before, out.payload.plan.after), was: sha(out.payload.plan.after) } }), confirmLabel: () => "Change it", done: (out) => `Changed what people read of ${id(out)} on ${at(out)}` },
+  "host-auth-default": { fields: FIELDS["host-auth-default"], danger: true, undo: (out) => (out.payload.plan.defaultNow === null ? "No page takes a default away: do that in the connections file on that machine" : `Make ${out.payload.plan.defaultNow} the default again`), inverse: (out) => (out.payload.plan.defaultNow === null ? null : { action: "host-auth-default", body: { host: at(out), connection: out.payload.plan.defaultNow, was: sha(id(out)) } }), confirmLabel: () => "Make it the default", done: (out) => `Work on ${at(out)} that chose no login runs on ${id(out)} from now on` },
   // A list that was there is not put back by one step: a person says again that they read the terms.
-  "host-auth-next": { fields: FIELDS["host-auth-next"], danger: true, undo: (out) => (out.payload.plan.before === null ? "Take the list away again" : "Write the list again, and say again that the plans allow it"), inverse: (out) => (out.payload.plan.before === null ? { action: "host-auth-next", body: { host: at(out), provider: out.payload.plan.provider, logins: "" } } : null), confirmLabel: (out) => (out.payload.plan.after === null ? "Take the list away" : "Use the list"), done: (out) => (out.payload.plan.after === null ? `Jobs on ${at(out)} wait for their own login again` : `New jobs on ${at(out)} go on with the next login at a limit`) },
-  "host-auth-credit": { fields: FIELDS["host-auth-credit"], danger: true, undo: (out) => (out.payload.plan.before === null ? "Stop using it again" : "Set it as it was, and say again that no credits were bought"), inverse: (out) => (out.payload.plan.before === null ? { action: "host-auth-credit-stop", body: { host: at(out), connection: id(out) } } : null), confirmLabel: () => "Use this credit", done: (out) => `Set the included credit of ${id(out)} on ${at(out)}` },
+  "host-auth-next": { fields: FIELDS["host-auth-next"], danger: true, undo: (out) => (out.payload.plan.before === null ? "Take the list away again" : "Write the list again, and say again that the plans allow it"), inverse: (out) => (out.payload.plan.before === null ? { action: "host-auth-next", body: { host: at(out), provider: out.payload.plan.provider, logins: "", was: sha(out.payload.plan.after) } } : null), confirmLabel: (out) => (out.payload.plan.after === null ? "Take the list away" : "Use the list"), done: (out) => (out.payload.plan.after === null ? `Jobs on ${at(out)} wait for their own login again` : `New jobs on ${at(out)} go on with the next login at a limit`) },
+  "host-auth-credit": { fields: FIELDS["host-auth-credit"], danger: true, undo: (out) => (out.payload.plan.before === null ? "Stop using it again" : "Set it as it was, and say again that no credits were bought"), inverse: (out) => (out.payload.plan.before === null ? { action: "host-auth-credit-stop", body: { host: at(out), connection: id(out), was: sha(out.payload.plan.after) } } : null), confirmLabel: () => "Use this credit", done: (out) => `Set the included credit of ${id(out)} on ${at(out)}` },
   "host-auth-credit-stop": { fields: FIELDS["host-auth-credit-stop"], danger: true, undo: () => "Set it up again, and say again that no credits were bought", inverse: () => null, confirmLabel: () => "Stop using it", done: (out) => `${id(out)} on ${at(out)} no longer uses its included credit` },
   "host-auth-credit-count": { fields: FIELDS["host-auth-credit-count"], danger: true, undo: () => "Set the count again", inverse: () => null, confirmLabel: () => "Set the count", done: (out) => `Set what was spent of ${id(out)}'s included credit on ${at(out)}` },
   "host-auth-remove": { fields: FIELDS["host-auth-remove"], danger: true, undo: () => "Add it again and sign it in", inverse: () => null, confirmLabel: () => "Remove the login", done: (out) => `Removed ${id(out)} from ${at(out)}` },
-  [LOGIN_CHOOSE_ACTION]: { fields: Object.freeze(["level", "project", "index", "pageDigest", "provider", "login"]), danger: true, undo: ({ plan: p }) => (p.before === null ? "Take the choice away again" : `Choose ${p.before} again`), inverse: chooseBack, confirmLabel: ({ plan: p }) => (p.login === null ? "Take it away" : "Use this login"), done: ({ plan: p }) => (p.login === null ? `${whose(p)} chooses no ${planName(p.provider)} login any more` : `${whose(p)} runs on ${p.login}`) },
+  [LOGIN_CHOOSE_ACTION]: { fields: Object.freeze(["level", "project", "index", "pageDigest", "provider", "login", "was"]), danger: true, undo: ({ plan: p }) => (p.before === null ? "Take the choice away again" : `Choose ${p.before} again`), inverse: chooseBack, confirmLabel: ({ plan: p }) => (p.login === null ? "Take it away" : "Use this login"), done: ({ plan: p }) => (p.login === null ? `${whose(p)} chooses no ${planName(p.provider)} login any more` : `${whose(p)} runs on ${p.login}`) },
   [PLAN_CREDIT_USE_ACTION]: { fields: Object.freeze(["index", "pageDigest", "on"]), danger: true, undo: ({ plan: p }) => (p.on ? "Stop using the credit" : "Let it use the credit again"), inverse: ({ plan: p }) => ({ action: PLAN_CREDIT_USE_ACTION, body: { index: p.index, pageDigest: p.after, on: !p.on } }), confirmLabel: ({ plan: p }) => (p.on ? "Use the credit" : "Stop using it"), done: ({ plan: p }) => (p.on ? `${p.row} may use the included credit when its plan is full` : `${p.row} uses no credit that is for marked automations any more`) },
 });

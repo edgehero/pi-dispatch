@@ -6493,7 +6493,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-24 (#1605): the logins.** Six actions, a person's alone (no agent token, tool, fleet chat card or kept page):
   `host-auth-add` (`host`, `connection`, `provider`, `name`, `plan`, `client`, `terms`), `host-auth-edit` (`host`, `connection`,
   `name`, `plan`), `host-auth-default` and `host-auth-remove` (`host`, `connection`), `host-auth-next` (`host`, `provider`, `logins`,
-  `terms`), each asked of that machine's worker, and `login-choose` (`level` `project` or `automation`, `project`, `index`,
+  `terms`), each asked of that machine's worker (`was`, only in an Undo: the digest of what its own change made, and a plan that finds another state is refused with
+  409, nothing changed, AMENDED 2026-12-26), and `login-choose` (`level` `project` or `automation`, `project`, `was` in a project's Undo, the login it replaces, `index`,
   `pageDigest`, `provider`, `login`, empty for no choice), one write of projects.json or triggers.json. The default, a list, a removal
   and a choice are danger confirms and say who pays. A choice's preview names the jobs in line it reaches and the machine they go to, and says
   so where the line could not be read. AMENDED 2026-12-26: a project's names the automations that change (`projectStartsOf`, by the models each may call), which of them take the
@@ -16987,6 +16988,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | Date | Change |
 |---|---|
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |
+| 2026-12-26 (#1605, #1606, an Undo of a login's change) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the Undo of a project's `login-choose`, of `host-auth-edit`, `host-auth-default` and `host-auth-next`, and of a first `host-auth-credit` says what it replaces (`was`) and is refused where somebody changed that since. An automation's Undo has its entry's digest, as before. |
 | 2026-12-26 (#1605, #1606, work that starts by itself) | **`REQ-WORK-LOGINS` AMENDED**, NEW bullet of that name: the jobs of an After a merge automation, of the task that fixes main and of a person's answer about main. |
 | 2026-12-26 (#1605, a project's login) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a project's Settings has `p-wlg-set`, the WorkLogins card's Choose a login. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the preview of a project's `login-choose` names the automations it changes and the ones it does not. UNCHANGED, checked: the write itself, projects.json version 5, an agent's copy, which reads no choice. |
 | 2026-12-26 (#1630, the subscriptions card) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Connections' subscriptions are `p-wce-subs` of the WorkConnectionsEdit card: beside each login's limits and credit, when its sign-in ends, its reserve, paid extra usage, Google's client and terms, usage and the trial, with the guides under them. The old id still lands there, and the old layout's styles are gone. |
