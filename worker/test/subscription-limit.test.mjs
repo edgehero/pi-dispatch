@@ -147,7 +147,7 @@ test("a recovery that starts while the plan is still full waits for free, and it
 test("a job whose container runs no agent session has no tools to repeat, whatever its line leaves out", () => {
 	const line = refused({ toolsStarted: undefined });
 	assert.equal(limitMayRepeatTools({ kind: "github" }, line), true);
-	for (const field of ["council", "taskDraft", "modelPoolCheck"]) assert.equal(limitMayRepeatTools({ kind: "local", [field]: {} }, line), false, field);
+	for (const field of ["council", "taskDraft", "fixDraft", "modelPoolCheck"]) assert.equal(limitMayRepeatTools({ kind: "local", [field]: {} }, line), false, field);
 	assert.equal(limitMayRepeatTools({}, { ...line, toolsStarted: false }), false);
 	assert.equal(limitMayRepeatTools({}, { ...line, providerFailure: { kind: "unavailable" } }), false);
 	assert.equal(limitMayRepeatTools({}, { ...line, providerFailure: null }), false);

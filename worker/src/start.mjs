@@ -195,7 +195,7 @@ import { makePackageCanaryRuntime } from "./package-canary.mjs";
 const UPDATES_RECONCILE_EVERY_MS = 2 * 60 * 1000;
 const UPDATES_RECONCILE_TIMEOUT_MS = 15 * 60 * 1000;
 import { fileURLToPath } from "node:url";
-import { listSandboxes, sandboxDeadline, makeSandboxReaper } from "./sandbox-store.mjs";
+import { listSandboxes, readManifest, sandboxDeadline, sandboxManifestNewer, makeSandboxReaper } from "./sandbox-store.mjs";
 import { artifactLimitsOf, makeArtifactsReaper, makeArtifactsRuntime } from "./artifacts.mjs";
 import { makeResidentPagesReaper, makeResidentPagesRuntime } from "./resident-pages.mjs";
 import { makeResidentPinsSync } from "./resident-pins.mjs";
@@ -291,7 +291,9 @@ import { makeRoadmapRequests } from "./council-roadmap.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { makeTaskDrafts } from "./task-draft.mjs";
 import { makeTaskDraftRuntime } from "./task-draft-runtime.mjs";
-import { isTaskDraft } from "./task-draft-ref.mjs";
+import { makeFixDrafts } from "./fix-draft.mjs";
+import { makeFixDraftRuntime } from "./fix-draft-runtime.mjs";
+import { isDraftJob } from "./fix-draft-ref.mjs";
 import { readRepositorySkills } from "./repository-skills.mjs";
 import { makeSkillAskTaker, readHostSkills } from "./skill-ask-taker.mjs";
 import { makeNewTasks } from "./new-task.mjs";
@@ -2586,6 +2588,7 @@ export async function startWorker(
 	// Issue #1308: what became of a forge run's work, made with the forges' reads below.
 	let outcomes = null;
 	let taskDrafts = null;
+	let fixDrafts = null;
 	let folderTasks = null;
 	// What holds a folder while a job or an Apply writes in it, over this host's workers (issue #1358).
 	const folderSlots = makeInFlight();
@@ -2647,7 +2650,7 @@ export async function startWorker(
 				// A roadmap job's own end is never an event of its roadmap: it would make every update the cause of the next. Nor is
 				// a council's (issue #1240): the run that asked already ended parked, which is the event. A draft of a task (issue
 				// #1358) is a person's text being written, and nothing happened to the project.
-				if (projectId && roadmapCadence && job?.data?.roadmap === undefined && !isTaskDraft(job?.data) && job?.data?.council === undefined && (record.outcome === "failed" || RUNNER_COMPLETED_REASONS.has(record.reason))) void roadmapCadence.noteEvent(projectId, record.outcome === "failed" ? "run-failed" : "run-parked");
+				if (projectId && roadmapCadence && job?.data?.roadmap === undefined && !isDraftJob(job?.data) && job?.data?.council === undefined && (record.outcome === "failed" || RUNNER_COMPLETED_REASONS.has(record.reason))) void roadmapCadence.noteEvent(projectId, record.outcome === "failed" ? "run-failed" : "run-parked");
 				lifecycleFeed.write("ended", { jobId: record.jobId, outcome: record.outcome, reason: record.reason, budgetReservedMicros: record.dollars?.reservedMicros ?? null, costMicros: meteredMicros(record.tokens?.cost), settledMicros: record.dollars?.settledMicros ?? null, ...lifecycleJobFields(job?.data) });
 				markEnded(job);
 			}
@@ -2874,6 +2877,16 @@ export async function startWorker(
 		// And of a folder's last commit, on the host that has the folder.
 		folderOf: makeDraftFolder({ projects: () => projects.current, roots: config.dispatchRunRoots, perHour: config.dispatchRunPerHour }),
 		scratchRoot: join(config.artifactsDir, FOLDER_CHANGES_STORE),
+		redact: publishRedactor(secretValuesIn(env)),
+	});
+	// Issue #1314: a drafted fix, from a question group's kept questions. No token is made for it, on this host or in its container.
+	fixDrafts = makeFixDraftRuntime({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }),
+		drafts: makeFixDrafts({ redis }), groups: questionGroupStore, host: config.workerName ?? "worker", log,
+		projects: () => projects.current,
+		keptDir: (jobId) => {
+			const kept = readManifest({ sandboxDir: config.sandboxDir, jobId });
+			return kept && kept.jobId === jobId && !sandboxManifestNewer(kept) ? kept.dir : null;
+		},
 		redact: publishRedactor(secretValuesIn(env)),
 	});
 	// Issue #1231: one adapter per forge (merge-gate-forges.mjs). GitHub's: its reads, the jobs' App's identity, the merge
@@ -3652,7 +3665,7 @@ export async function startWorker(
 	const checkProviderCredential = (job, { modelEndpoints = null, secrets = null } = {}) => {
 		const legacy = () => {
 			try {
-				resolveProviderCredential({ provider: job.provider, hostEnv: secrets === null ? env : { ...env, ...secrets }, authFromPi: config.authFromPi, forwardEnv: job.answerDraft || job.taskDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.council ? [] : config.forwardEnv, modelEndpoints });
+				resolveProviderCredential({ provider: job.provider, hostEnv: secrets === null ? env : { ...env, ...secrets }, authFromPi: config.authFromPi, forwardEnv: job.answerDraft || job.taskDraft || job.fixDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.council ? [] : config.forwardEnv, modelEndpoints });
 				return { ok: true };
 			} catch (error) {
 				// Only OUR determinate refusal. Anything else (a bug here, an fs fault the module does not model)
@@ -4220,7 +4233,7 @@ export async function startWorker(
 	// It resolves false exactly when a forge job's comment was not posted, its post failing or its forge's auth not coming
 	// up (issue #1522: the receipt poster tries such a receipt again), true otherwise: a skip, or a local job's stdout line.
 	const comment = async (job, text) => {
-		if (job?.answerDraft || job?.purpose === "answer-draft" || isTaskDraft(job)) return true;
+		if (job?.answerDraft || job?.purpose === "answer-draft" || isDraftJob(job)) return true;
 		if (!await draftReplyMayPost(job)) return true;
 		// Best-effort: the processor awaits comment() inside its try, so a rejection here would
 		// corrupt the job outcome and could drive a wrong retry / second PR (CONST-RETRY-INFRA-ONLY).
@@ -4291,7 +4304,7 @@ export async function startWorker(
 	// the label must not flip an outcome. A local job has no forge and no marker. Issues only: a pull request's reply is
 	// routed on the phrase (parked.mjs).
 	const parkedLabel = async (job, on, approval = false) => {
-		if (job?.answerDraft || job?.purpose === "answer-draft" || isTaskDraft(job)) return;
+		if (job?.answerDraft || job?.purpose === "answer-draft" || isDraftJob(job)) return;
 		if (!await draftReplyMayPost(job)) return;
 		const forge = forgeFor(job);
 		if (!forge?.host?.setParkedLabel || job?.target?.type !== "issue") return;
@@ -5293,6 +5306,7 @@ export async function startWorker(
 			councilRuntime,
 			// Issue #1358: a draft of a task, resolved at pickup and collected after its container.
 			taskDrafts,
+			fixDrafts,
 			// And the run of a folder's task: whether it still stands, and what it changed.
 			folderTasks,
 			workflowRuntime,
@@ -5597,6 +5611,7 @@ export async function startWorker(
 				councilRuntime,
 				// Issue #1358: and a draft of a task its own (task-draft-runtime.mjs).
 				taskDrafts,
+				fixDrafts,
 				folderTasks,
 				// Issue #643: with PI_LIVE_TRANSCRIPTS=0 no live file is staged either, so a job without a resume transcript
 				// runs exactly as it did before the feature (its session in memory, no /session mount). Since issue #644 the

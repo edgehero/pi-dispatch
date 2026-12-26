@@ -29,6 +29,7 @@ import { questionTakes, readReply } from "./question-runtime.mjs";
 import { isTodo, normalizeTodoReport } from "./question-todo.mjs";
 import { JOB_DATA_FIELD_VERSIONS, JOB_DATA_VERSION_FIELD, withJobDataVersion } from "./job-data-version.mjs";
 import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S, WATCH_JOB_KEPT_S, finishedJobKept } from "./retention.mjs";
+import { fixDraftJobId, isFixDraftId } from "./fix-draft-ref.mjs";
 import { isTaskDraftId, taskDraftJobId } from "./task-draft-ref.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
 import { outcomeStepJobId } from "./outcome-record.mjs";
@@ -217,6 +218,17 @@ export async function enqueueTaskDraftJob(queue, { id }) {
 	if (!isTaskDraftId(id)) throw new Error("invalid task draft reference");
 	const jobId = taskDraftJobId(id);
 	await queue.add("task-draft", stampJobData({ kind: "task-draft", taskDraft: { id } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
+	return jobId;
+}
+
+/**
+ * A drafted fix (issue #1314, fix-draft-runtime.mjs): a reference to one kept draft, which the worker resolves at pickup.
+ * Its id is the draft's, so one confirm queues one job, and it has one attempt: a draft is never bought twice.
+ */
+export async function enqueueFixDraftJob(queue, { id }) {
+	if (!isFixDraftId(id)) throw new Error("invalid fix draft reference");
+	const jobId = fixDraftJobId(id);
+	await queue.add("fix-draft", stampJobData({ kind: "fix-draft", fixDraft: { id } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 

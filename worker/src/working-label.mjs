@@ -33,7 +33,7 @@
  * The log names keys, a forge kind and an HTTP status or an error code, never a forge's or Valkey's words.
  */
 import { WORKING_LABEL } from "./parked.mjs";
-import { isTaskDraft } from "./task-draft-ref.mjs";
+import { isDraftJob } from "./fix-draft-ref.mjs";
 import { workItemOf } from "./work-record.mjs";
 
 /** How long the read of the running jobs may take before it counts as failed. BullMQ queues a command forever. */
@@ -218,7 +218,7 @@ export function makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost = asy
 	// Answers whether the marker was put on (true only for an add the forge took), for the run's end to say `ran`.
 	return async (job, on, { queueJobId = null, ran = true } = {}) => {
 		try {
-			if (job?.answerDraft || job?.purpose === "answer-draft" || isTaskDraft(job)) return false;
+			if (job?.answerDraft || job?.purpose === "answer-draft" || isDraftJob(job)) return false;
 			if (job?.target?.type !== "issue") return false;
 			const forge = forgeFor(job);
 			if (!forge?.host?.setParkedLabel) return false;

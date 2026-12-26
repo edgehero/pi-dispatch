@@ -84,6 +84,7 @@ import { neededVersion, underDeclared, valueNeededVersion, valueUnderDeclared, v
 // how a file that loads clean starts holding for an instant nobody wrote. wait-for.mjs is pure and
 // fs-free, so importing it keeps parseTriggers pure.
 import { WAIT_CONDITION_KEYS, WAIT_CONDITION_MAX, afterInstantMs } from "./wait-for.mjs";
+import { INSTRUCTIONS_MAX } from "./instructions-max.mjs";
 import { JOB_LIMIT_FIELDS, validateJobLimits } from "./job-limit-rules.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
@@ -565,7 +566,8 @@ export const TRIGGERS_BLOCK_VALUE_VERSIONS = Object.freeze({
 	// Issue #1013: a declared provider key on an answer rule or on the zeroTouch block. An older loader refuses either
 	// field as undeclared, the whole file with it; the version makes it keep what it had and wait for an upgrade instead.
 	answerRules: (rules) => Array.isArray(rules) && rules.some(declaresKey) ? 12 : 1,
-	zeroTouch: (block) => declaresKey(block) ? 12 : 1,
+	// Issue #1314: and `fixDraft`, what a drafted fix is made with, at 24.
+	zeroTouch: (block) => block !== null && typeof block === "object" && Object.hasOwn(block, "fixDraft") ? 24 : declaresKey(block) ? 12 : 1,
 	// Issue #1163: an entry listing more than four models, which a loader of issue #1136 refuses as broken (its count was
 	// four), so the whole file with it; stamped 15, that loader holds and waits for an upgrade instead. Issue #1162: an
 	// entry with `pages`, a field that loader refuses by name, the same way. Later fields the same way again: `console`
@@ -1693,7 +1695,6 @@ function validateSkillsDir(run, at, path) {
  * flow's own SKILL.md (versioned, reviewed) or in the overlay persona (deploy-time, system prompt). The
  * refusal message names both destinations, so the cap teaches rather than merely blocks.
  */
-const INSTRUCTIONS_MAX = 2000;
 
 /** Explicit operator permission only on forge flow envelopes; false has the legacy meaning. */
 function validateMayMerge(run, onType, at, path) {

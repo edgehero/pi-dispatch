@@ -48,8 +48,9 @@ export const PROJECTS_VERSION = 5;
  * `goal` (issue #1363), at 5: an older admin would drop a project's goal on its next write, of any project, and its date with it.
  * `egress` (issue #1416), at 5: an older admin would drop a project's lists on its next write, and an older worker would run its jobs
  * without them, so a host the project blocks would open again with no word.
+ * `fixDrafts` (issue #1314), at 5: an older admin would drop a project's opt-out on its next write, and its paid drafts would be offered again.
  */
-export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, goal: 5, egress: 5 });
+export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, goal: 5, egress: 5, fixDrafts: 5 });
 
 /**
  * A project's roadmap settings (issue #1254): the modes, what the flow may be allowed to change alone, and what of that it may
@@ -74,7 +75,7 @@ export const ROADMAP_DEFAULTS = Object.freeze({ mode: "off", goals: null, hour: 
 export const roadmapVersionFor = (roadmap) => Math.max(PROJECTS_FIELD_VERSIONS.roadmap, ...(Array.isArray(roadmap?.alone) ? roadmap.alone : []).map((word) => ROADMAP_ALONE_VERSIONS[word] ?? 1));
 
 /**
- * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, goal?, egress? }`) needs: the LOWEST that expresses
+ * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, goal?, egress?, fixDrafts? }`) needs: the LOWEST that expresses
  * them, 1 while no field needs more, and never above `PROJECTS_VERSION` (a table above this build's version is its own
  * bug, held by the table test). `version` is required in this file, so the writer always writes the number this
  * returns; it is a function rather than the constant so the file keeps the lowest version when the constant rises.
@@ -212,6 +213,8 @@ function parseProjectsText(text, path, write) {
 	// Issue #1416: the same for a project's egress lists: a block an older build does not know is a host that opens again.
 	const listed = projects.findIndex((project) => project.egress !== undefined);
 	if (listed !== -1 && version < PROJECTS_FIELD_VERSIONS.egress) throw configError(`project at index ${listed} ("${projects[listed].id}"): egress needs "version": ${PROJECTS_FIELD_VERSIONS.egress} in this file, so that an older release refuses the file rather than run its jobs without the lists: ${path}`);
+	const undrafted = projects.findIndex((project) => project.fixDrafts === false);
+	if (undrafted !== -1 && version < PROJECTS_FIELD_VERSIONS.fixDrafts) throw configError(`project at index ${undrafted} ("${projects[undrafted].id}"): fixDrafts needs "version": ${PROJECTS_FIELD_VERSIONS.fixDrafts} in this file, so that an older console refuses the file rather than drop the field: ${path}`);
 	const ids = new Map();
 	const owners = new Map();
 	projects.forEach((project, index) => {
@@ -257,11 +260,12 @@ function normalizeProject(entry, index, path, write) {
 		members.push(member);
 	});
 	const roadmap = entry.roadmap === undefined ? null : parseRoadmapSettings(entry.roadmap, `${at} ("${id}") roadmap`, path, { write });
-	const followUps = parseFollowUpsOptOut(entry, `${at} ("${id}")`, path);
+	const followUps = parseOptOut(entry, "followUps", "Follow-ups are", `${at} ("${id}")`, path);
+	const fixDrafts = parseOptOut(entry, "fixDrafts", "Drafted fixes are", `${at} ("${id}")`, path);
 	const council = parseCouncil(entry, `${at} ("${id}")`, path);
 	const goal = parseProjectGoal(entry, `${at} ("${id}")`, path, { write });
 	const egress = parseEgress(entry, `${at} ("${id}")`, path);
-	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(goal !== null && { goal }), ...(egress !== null && { egress }) };
+	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(goal !== null && { goal }), ...(egress !== null && { egress }), ...(fixDrafts === false && { fixDrafts }) };
 }
 
 /**
@@ -275,18 +279,19 @@ function parseEgress(entry, at, path) {
 }
 
 /**
- * A project's opt-out of follow-ups (issue #1309 part 3): `followUps: false` turns them off for every trigger that runs on one
- * of its members, whatever the trigger says. They are on for every project that does not say so, so `true` is the same
- * as absent and is stored as absent. Any other value refuses the file, and so does a near miss of the key, which the
+ * What a project opts out of. `followUps: false` (issue #1309 part 3) turns follow-ups off for every trigger that runs on one
+ * of its members, whatever the trigger says; `fixDrafts: false` (issue #1314) the paid draft of a sentence for a question its runs
+ * keep asking. Each is on for every project that does not say so, so `true` is the same as absent and is stored as absent. Any other value refuses the file, and so does a near miss of the key, which the
  * operator-file policy would drop while the file reads as though nothing is paid for.
  */
-function parseFollowUpsOptOut(entry, at, path) {
+function parseOptOut(entry, name, are, at, path) {
 	for (const key of Object.keys(entry)) {
-		if (key !== "followUps" && ["followup", "followups"].includes(key.replace(/[^a-z0-9]/gi, "").toLowerCase())) throw configError(`${at}: ${key} is not a field: did you mean "followUps"? Follow-ups are on when that field is absent, so a near miss is refused rather than dropped: ${path}`);
+		const near = key.replace(/[^a-z0-9]/gi, "").toLowerCase();
+		if (key !== name && [name.toLowerCase(), name.toLowerCase().slice(0, -1)].includes(near)) throw configError(`${at}: ${key} is not a field: did you mean "${name}"? ${are} on when that field is absent, so a near miss is refused rather than dropped: ${path}`);
 	}
-	if (entry.followUps === undefined) return undefined;
-	if (typeof entry.followUps !== "boolean") throw configError(`${at}: followUps must be true or false: ${path}`);
-	return entry.followUps;
+	if (entry[name] === undefined) return undefined;
+	if (typeof entry[name] !== "boolean") throw configError(`${at}: ${name} must be true or false: ${path}`);
+	return entry[name];
 }
 
 /**

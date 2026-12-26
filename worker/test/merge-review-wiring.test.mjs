@@ -43,10 +43,10 @@ test("the review prepares its own folder, skips the folder project, runs read on
 	const processor = source("processor.mjs");
 	// Issue #1310: the job image's capabilities reach the review alone, so it asks for findings only of a runner that records them.
 	assert.match(processor, /prepareWorkspace\(knows === null \? stagedJob : deps\.knowledge\.named\(stagedJob, knows\.text\), token, \{ piVersion, \.\.\.\(settledFor !== null \? \{ settledFor \} : \{\}\), \.\.\.\(finishFor !== null \? \{ finishFor \} : \{\}\), \.\.\.\(job\.purpose === "merge-review" \? \{ capabilities: img\.capabilities \?\? \[\] \} : \{\}\),/);
-	assert.match(processor, /!job\.dispatcherDecision && job\.purpose !== "merge-review" && !job\.taskDraft && typeof folderProject === "function"/);
+	assert.match(processor, /!job\.dispatcherDecision && job\.purpose !== "merge-review" && !job\.taskDraft && !job\.fixDraft && typeof folderProject === "function"/);
 	assert.match(processor, /await deps\.mergeReview\?\.collect\(\{ job, prepared, completed: watchCompleted \}\)/);
-	assert.match(processor, /const chain = job\.answerDraft \|\| job\.council \|\| job\.purpose === "merge-review" \|\| job\.taskDraft \|\| folderTaskOfJob\(job\) !== null \? \{ enqueued: 0, refused: 0 \} : await collectChain/, "a review's outbox queues no child");
-	assert.match(processor, /const plan = job\.answerDraft \|\| job\.council \|\| job\.purpose === "merge-review" \|\| job\.taskDraft \? null : await collectPlan/, "and nothing else in its outbox is applied");
+	assert.match(processor, /const chain = job\.answerDraft \|\| job\.council \|\| job\.purpose === "merge-review" \|\| job\.taskDraft \|\| job\.fixDraft \|\| folderTaskOfJob\(job\) !== null \? \{ enqueued: 0, refused: 0 \} : await collectChain/, "a review's outbox queues no child");
+	assert.match(processor, /const plan = job\.answerDraft \|\| job\.council \|\| job\.purpose === "merge-review" \|\| job\.taskDraft \|\| job\.fixDraft \? null : await collectPlan/, "and nothing else in its outbox is applied");
 	const container = source("run-container.mjs");
 	for (const field of ["allowGlobalExtensions", "forwardEnv", "workspaceReadOnly"]) {
 		const line = container.split("\n").find((l) => l.trimStart().startsWith(`${field}:`) && l.includes("job.dispatcherDecision"));

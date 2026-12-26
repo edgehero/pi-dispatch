@@ -11,12 +11,12 @@ export const taskDraftJobId = (id) => `task-draft-${id}`;
 /** Whether queue data is a draft of a task, its reference or the local job it resolved to (a deferral may persist either). */
 export const isTaskDraft = (data) => data?.kind === TASK_DRAFT_KIND || (data?.kind === "local" && data?.purpose === TASK_DRAFT_KIND);
 /**
- * What a draft's resolved job reads, as a job on it names its own: `{ kind, repo }` of a repository, `{ kind: "local", folder }` of a folder, or
+ * What a draft's resolved job is about, a drafted fix (issue #1314) as a draft of a task, as a job on it names its own: `{ kind, repo }` of a repository, `{ kind: "local", folder }` of a folder, or
  * null for any other job. The draft runs in no folder and on no item, so this is what its pause windows and the limits of its repository or
  * folder and of its project are judged by.
  */
 export function draftRepository(data) {
-	const input = isTaskDraft(data) ? data.taskDraft?.input : null;
+	const input = isTaskDraft(data) ? data.taskDraft?.input : data?.purpose === "fix-draft" ? data.fixDraft?.input : null;
 	if (typeof input?.folder === "string") return { kind: "local", folder: input.folder };
 	const member = input?.member;
 	const at = typeof member === "string" ? member.indexOf(":") : -1;

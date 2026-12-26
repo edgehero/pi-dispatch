@@ -92,6 +92,7 @@
     "./finish-line": "./src/finish-line.mjs",
     "./question-pause": "./src/question-pause-store.mjs",
     "./new-task-job": "./src/new-task-job.mjs",
+    "./fix-draft": "./src/fix-draft.mjs",
     "./task-draft": "./src/task-draft.mjs",
     "./task-draft-cost": "./src/task-draft-cost.mjs",
     "./reserve-estimate": "./src/reserve-estimate.mjs",

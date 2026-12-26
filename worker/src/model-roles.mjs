@@ -256,6 +256,14 @@ export function modelPickedLater(job) {
 const takesNoRoles = (data) => Boolean(data.watch || data.answerDraft || data.workflowStep || data.council || data.modelPoolCheck || data.questionGrouping || data.dispatcherDecision);
 
 /**
+ * A drafted fix (issue #1314) may be made by a role, and takes that role's one model and no more: its runner starts nobody and
+ * refuses a map, and its cap is told to a person for the model named beside it.
+ */
+function onOneModel({ modelRoles: _map, roleChoice: _choice, fallbackModels: _next, ...job }) {
+	return { ...job, models: [`${job.provider}/${job.model}`] };
+}
+
+/**
  * The pickup's model role step (issue #1145): ONE function for the worker's model selection (index.mjs) and the console's
  * model role edit preview, which asks it about every job in line under the role map as it stands and as proposed, so the
  * jobs the preview names are the ones the worker refuses, by the reason it records. The effective job first
@@ -288,7 +296,8 @@ export async function pickupModelRoles(data, { settings, allowedModels = null, r
 			// window is judged against; queued job data carries only `maxCostUsd`.
 			choice = await resolveRoleCandidates({ entries, requested, own, holds: keeps ? stillHolds(holds) : holds, limited: keeps || typeof limited !== "function" ? null : (ref) => limited(ref, base) });
 		}
-		return { pass: true, job: resolveModelRoles(base, roles, project, { authoredProvider: data.provider, choice }), ...(choice?.moved?.length ? { moved: choice.moved } : {}) };
+		const job = resolveModelRoles(base, roles, project, { authoredProvider: data.provider, choice });
+		return { pass: true, job: data.fixDraft ? onOneModel(job) : job, ...(choice?.moved?.length ? { moved: choice.moved } : {}) };
 	} catch (error) {
 		if (typeof error?.modelSelectionReason === "string") return { refused: error.modelSelectionReason };
 		throw error;

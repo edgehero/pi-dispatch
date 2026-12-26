@@ -34,8 +34,8 @@ export async function proposeProjectView({ store, project, spec, by }) {
 }
 
 /** The jobs whose answer the worker acts on itself: a review before a merge, a council's vote, a draft, a watch's look, a dispatcher's choice. */
-const DECIDES = Object.freeze(["answerDraft", "council", "taskDraft", "watch", "questionGrouping", "modelPoolCheck", "dispatcherDecision"]);
-const DECIDING_PURPOSES = Object.freeze(["merge-review", "answer-draft", "council", "task-draft", "zero-touch-grouping", "model-pool-check", "dispatcher-decision"]);
+const DECIDES = Object.freeze(["answerDraft", "council", "taskDraft", "fixDraft", "watch", "questionGrouping", "modelPoolCheck", "dispatcherDecision"]);
+const DECIDING_PURPOSES = Object.freeze(["merge-review", "answer-draft", "council", "task-draft", "fix-draft", "zero-touch-grouping", "model-pool-check", "dispatcher-decision"]);
 /** Whether a job may propose a view: one its trigger lets, and never one that decides something. What it reads to decide is a stranger's, and what it leaves is that decision alone. */
 export const mayProposeView = (job) => job?.proposeViews === true && !DECIDES.some((field) => job[field]) && !DECIDING_PURPOSES.includes(job.purpose);
 

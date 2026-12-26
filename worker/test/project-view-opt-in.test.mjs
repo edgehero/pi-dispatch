@@ -60,11 +60,11 @@ test("a job that is not armed, of no project, or that decides something else is 
 test("the merge gate's review, a council's job and every other that decides something is offered nothing, whatever its trigger says", async () => {
 	const done = async () => ({});
 	const over = {
-		councilRuntime: { hold: async () => null, collect: done }, mergeReview: { collect: done }, taskDrafts: { begin: async () => true, collect: done }, answerDraftRuntime: { begin: async () => null, collect: done }, watchRuntime: { started: done, begin: async () => null }, collectWatch: done, dispatcherRuntime: { begin: async () => null, collect: done }, questionGroupRuntime: { collect: done },
+		councilRuntime: { hold: async () => null, collect: done }, mergeReview: { collect: done }, taskDrafts: { begin: async () => true, collect: done }, fixDrafts: { begin: async () => true, collect: done }, answerDraftRuntime: { begin: async () => null, collect: done }, watchRuntime: { started: done, begin: async () => null }, collectWatch: done, dispatcherRuntime: { begin: async () => null, collect: done }, questionGroupRuntime: { collect: done },
 		loadDeploymentKeys: () => ({}),
 	};
 	const ran = [];
-	for (const more of [{ council: { id: "q" } }, { purpose: "merge-review" }, { taskDraft: { id: "d" } }, { answerDraft: { id: "a" } }, { watch: { ruleId: "w", stage: "decision" } }, { dispatcherDecision: { id: "x" } }, { questionGrouping: { id: "g" } }, { modelPoolCheck: { id: "m" } }]) {
+	for (const more of [{ council: { id: "q" } }, { purpose: "merge-review" }, { taskDraft: { id: "d" } }, { fixDraft: { id: "f" } }, { answerDraft: { id: "a" } }, { watch: { ruleId: "w", stage: "decision" } }, { dispatcherDecision: { id: "x" } }, { questionGrouping: { id: "g" } }, { modelPoolCheck: { id: "m" } }]) {
 		const at = JSON.stringify(more);
 		assert.equal(mayProposeView({ ...JOB, ...more }), false, at);
 		const b = bench(over);
@@ -73,8 +73,8 @@ test("the merge gate's review, a council's job and every other that decides some
 		assert.deepEqual([b.asked, b.ran.map((r) => r.job.viewsOf)], [[], b.ran.map(() => undefined)], at);
 		if (b.ran.length > 0) ran.push(...Object.keys(more));
 	}
-	assert.deepEqual(ran, ["council", "purpose", "taskDraft", "watch", "questionGrouping", "modelPoolCheck"], "these ran, so the offer was reached and not made");
-	for (const purpose of ["merge-review", "council", "answer-draft", "task-draft", "zero-touch-grouping", "model-pool-check", "dispatcher-decision"]) assert.equal(mayProposeView({ ...JOB, purpose }), false, purpose);
+	assert.deepEqual(ran, ["council", "purpose", "taskDraft", "fixDraft", "watch", "questionGrouping", "modelPoolCheck"], "these ran, so the offer was reached and not made");
+	for (const purpose of ["merge-review", "council", "answer-draft", "task-draft", "fix-draft", "zero-touch-grouping", "model-pool-check", "dispatcher-decision"]) assert.equal(mayProposeView({ ...JOB, purpose }), false, purpose);
 	assert.equal(mayProposeView(JOB), true);
 });
 

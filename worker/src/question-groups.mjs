@@ -13,21 +13,47 @@ const own = (value, keys) => object(value) && Object.keys(value).every((key) => 
 const safeWord = (value, max = 200) => typeof value === "string" && value.length <= max && /^[A-Za-z0-9._:/ @!#-]+$/.test(value);
 export const questionDigest = (value) => sha(JSON.stringify(value));
 
+/**
+ * The drafted fix's settings (issue #1314): `zeroTouch.fixDraft`, on with these where the block does not say. A cap of 0 turns
+ * drafting off for the deployment; a project turns it off for itself in projects.json (`fixDrafts: false`).
+ */
+export const FIX_DRAFT_DEFAULTS = Object.freeze({ model: "role:strong", maxCostUsd: "0.20" });
+export const FIX_DRAFT_CAP_MAX_MICROS = 1_000_000;
+export const FIX_DRAFT_MODEL_RE = /^(?:role:[a-z][a-z0-9_-]{0,31}|[A-Za-z0-9_.-]+\/(?!role:)[A-Za-z0-9_./:@~+-]{1,128})$/;
+function validateFixDraft(value) {
+	if (!own(value, ["model", "maxCostUsd"])) throw new Error("zeroTouch.fixDraft may hold only model and maxCostUsd");
+	const out = { ...FIX_DRAFT_DEFAULTS, ...value };
+	if (typeof out.model !== "string" || !FIX_DRAFT_MODEL_RE.test(out.model)) throw new Error("zeroTouch.fixDraft.model must be provider/model or role:<name>");
+	if (typeof out.maxCostUsd !== "string" || !/^[0-9]+(?:\.[0-9]{1,6})?$/.test(out.maxCostUsd) || Math.round(Number(out.maxCostUsd) * 1e6) > FIX_DRAFT_CAP_MAX_MICROS) throw new Error('zeroTouch.fixDraft.maxCostUsd must be a dollar string of at most "1.00"; "0" turns drafting off');
+	return { ...value };
+}
+/**
+ * What one drafted fix is made with, from the block as `validateZeroTouchConfig` gives it: `{ model, capMicros, declared }`,
+ * `declared` where the file names the model itself, or null where none is made: no capture, so no question is kept, or a cap of 0.
+ */
+export function fixDraftTerms(config) {
+	if (!config?.capture) return null;
+	const said = { ...FIX_DRAFT_DEFAULTS, ...config.fixDraft };
+	const capMicros = Math.round(Number(said.maxCostUsd) * 1e6);
+	return capMicros > 0 ? { model: said.model, capMicros, declared: config.fixDraft?.model !== undefined } : null;
+}
+
 /** No model-owned names or prompts live here. Names are operator-owned and never sent as classification criteria.
  * `secrets` and `secretsProfile` (issue #1013) are the block's declared provider keys, judged by the triggers loader with
  * the code that judges `run.secrets` (triggers.mjs `validateDeclaredKeys`) and kept only when present, so the copy, and
  * the configuration digest a queued grouping is bound to, are unchanged for a block without them. */
 export function validateZeroTouchConfig(value) {
 	if (value === undefined || value === null) return null;
-	if (!own(value, ["capture", "model", "maxCostUsd", "confidence", "names", "secrets", "secretsProfile"]) || typeof value.capture !== "boolean") throw new Error("zeroTouch requires capture and only declared grouping settings");
+	if (!own(value, ["capture", "model", "maxCostUsd", "confidence", "names", "secrets", "secretsProfile", "fixDraft"]) || typeof value.capture !== "boolean") throw new Error("zeroTouch requires capture and only declared grouping settings");
 	if (typeof value.model !== "string" || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_./:@~+-]{1,128}$/.test(value.model)) throw new Error("zeroTouch.model requires an explicit provider/model");
 	if (typeof value.maxCostUsd !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(value.maxCostUsd) || !Number.isSafeInteger(Number(value.maxCostUsd) * 1e6)) throw new Error("zeroTouch.maxCostUsd must be a bounded dollar string");
 	const confidence = value.confidence ?? 0.9;
 	if (typeof confidence !== "number" || confidence <= 0.5 || confidence > 1) throw new Error("zeroTouch.confidence must be above 0.5 and at most 1");
+	const fixDraft = value.fixDraft === undefined ? undefined : validateFixDraft(value.fixDraft);
 	const names = value.names ?? {};
 	if (!object(names) || Object.keys(names).length > 1000) throw new Error("zeroTouch.names must hold at most 1000 human names");
 	for (const [id, name] of Object.entries(names)) if (!GROUP_ID_RE.test(id) || typeof name !== "string" || !name.trim() || [...name].length > 120 || /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(name)) throw new Error("zeroTouch group names must be human text of 1 to 120 characters without controls");
-	return { capture: value.capture, model: value.model, maxCostUsd: value.maxCostUsd, confidence, names: { ...names }, ...(value.secrets !== undefined ? { secrets: object(value.secrets) ? { ...value.secrets } : value.secrets } : {}), ...(value.secretsProfile !== undefined ? { secretsProfile: value.secretsProfile } : {}) };
+	return { capture: value.capture, model: value.model, maxCostUsd: value.maxCostUsd, confidence, names: { ...names }, ...(fixDraft !== undefined ? { fixDraft } : {}), ...(value.secrets !== undefined ? { secrets: object(value.secrets) ? { ...value.secrets } : value.secrets } : {}), ...(value.secretsProfile !== undefined ? { secretsProfile: value.secretsProfile } : {}) };
 }
 
 /** Redact before bounding; silently cutting before redaction can expose the head of a secret. */
@@ -156,6 +182,21 @@ export function makeQuestionGroupStore({ redis, now = Date.now, retentionDays = 
 			}
 			if (candidates.length > QUESTION_GROUP_LIMITS.candidates) return { status: "group-limit" };
 			return { status: "ready", meta, revision, excerpt: source.excerpt, candidates: candidates.sort((a, b) => a.id.localeCompare(b.id)) };
+		},
+		/**
+		 * The kept questions of one group, for the job that drafts a fix for it (issue #1314): `[{ runId, excerpt }]` in the order
+		 * of `runIds`, without those that expired or stand in another group now. Private, as `privateInput` is: no page reads it.
+		 */
+		async groupExcerpts({ groupId, scopeId, runIds }) {
+			const found = [];
+			for (const runId of runIds) {
+				const meta = await readMeta(runId);
+				if (meta?.groupId !== groupId || meta.scopeId !== scopeId) continue;
+				const raw = await command("get", privateKey(runId));
+				const source = typeof raw === "string" && Buffer.byteLength(raw) <= QUESTION_GROUP_LIMITS.excerptBytes + 1024 ? json(raw) : null;
+				if (object(source) && source.runId === runId && source.scopeId === scopeId && typeof source.excerpt === "string" && sha(source.excerpt) === meta.digest) found.push({ runId, excerpt: source.excerpt });
+			}
+			return found;
 		},
 		async assign({ runId, digest, revision, groupId = null } = {}) {
 			const meta = await readMeta(runId);

@@ -27,7 +27,7 @@ import { memberScopeOf } from "./projects.mjs";
 const NO_LOOKS = new Map();
 
 /** A kind of run neither switch is for, whatever its trigger says. Derived jobs are left out by the finder: they are no trigger's run. */
-const apart = (job) => job.answerDraft || job.council || job.taskDraft || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.workflowStep || job.mergeReview || job.mergeGate || job.purpose === "merge-review" || job.command || folderTaskOfJob(job) !== null;
+const apart = (job) => job.answerDraft || job.council || job.taskDraft || job.fixDraft || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.workflowStep || job.mergeReview || job.mergeGate || job.purpose === "merge-review" || job.command || folderTaskOfJob(job) !== null;
 
 /** The job's own repository or folder as a source names it: `{ repo }` or `{ folder }`, or null. */
 export function memberFields(job) {

@@ -145,6 +145,7 @@ test("the job data tables hold the rule", () => {
 	assert.deepEqual([JOB_DATA_VALUE_VERSIONS.startedBy("new-task"), JOB_DATA_VALUE_VERSIONS.startedBy("roadmap-drive")], [23, 1], "issue #1358: a person's start, beside drive's, which the field table stamps");
 	assert.equal(gateStep, 17, "issue #834: a merge gate step");
 	assert.equal(JOB_DATA_VALUE_VERSIONS.kind("task-draft"), 24, "issue #1358: a draft of a task");
+	assert.equal(JOB_DATA_VALUE_VERSIONS.kind("fix-draft"), 28, "issue #1314: a drafted fix");
 	assert.equal(JOB_DATA_FIELD_VERSIONS.folderTask, 25, "issue #1358: a run of a task on a folder");
 	assert.equal(JOB_DATA_VALUE_VERSIONS.kind("github"), 1, "every other kind keeps its stamp");
 	assert.equal(weightedPool, 13);

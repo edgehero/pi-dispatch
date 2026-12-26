@@ -76,6 +76,9 @@ test("issue #1358: a task draft's container gets its provider's key and nothing 
 	assert.deepEqual([got.seen, got.live, readdirSync(logsDir)], [[], [], []], "no word of it anywhere");
 	assert.equal(got.prepared.answerDraftDigest, digest);
 	assert.equal((await start(draft, body)).prepared.answerDraftDigest, undefined, "a line no key signed names no draft");
+	const fix = await start({ ...JOB, packages: false, purpose: "fix-draft", fixDraft: { id: "0123456789abcdef" } }, signed);
+	for (const key of ["VALKEY_URL", "GITHUB_TOKEN", "GH_TOKEN", "PRIVATE_DATABASE"]) assert.equal(fix.env[key], undefined, `issue #1314, a drafted fix: ${key}`);
+	assert.deepEqual([fix.env.PI_GLOBAL_ALLOW_EXTENSIONS, fix.seen, fix.live, fix.prepared.answerDraftDigest], ["0", [], [], digest]);
 	assert.equal((await start({ ...JOB }, signed)).live.length, 1, "an ordinary job has a live transcript, so the search above looks in the right place");
 });
 

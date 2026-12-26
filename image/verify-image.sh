@@ -281,6 +281,14 @@ else
 				[ "$td_code" = 0 ] && echo "$td_out" | grep -q '^task draft capability holds$' \
 					|| fail "the image declares 'taskDraft' but its offline draft proof failed (exit $td_code): $td_out"
 				;;
+			fixDraft)
+				# Issue #1314. The whole job again: the baked runner reads what a group of runs asked, asks one model once and writes one sentence
+				# with its digest signed. A question that tells it what to write stands in a fence, and a cap with no room is never spent.
+				fd_out=$(docker run --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/fix-draft-smoke.mjs 2>&1) && fd_code=0 || fd_code=$?
+				[ "$fd_code" = 0 ] && echo "$fd_out" | grep -q '^fix draft capability holds$' \
+					|| fail "the image declares 'fixDraft' but its offline draft proof failed (exit $fd_code): $fd_out"
+				;;
 			commands)
 				# The claim is about the RUNNER, so the evidence is the baked runner source: the reason string
 				# only the command classification emits. A runner without it would run a PI_COMMAND job to

@@ -71,7 +71,8 @@ import { semanticItemOf } from "./forges.mjs";
 import { cronJobId } from "./trigger-identity.mjs";
 import { isMergeReview } from "./merge-review.mjs";
 import { isCouncil } from "./council-runtime.mjs";
-import { draftRepository, isTaskDraft } from "./task-draft-ref.mjs";
+import { isDraftJob, isFixDraft } from "./fix-draft-ref.mjs";
+import { draftRepository } from "./task-draft-ref.mjs";
 import { reviewStepOf } from "./merge-gate.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { requestedFiles } from "./request-images.mjs";
@@ -583,6 +584,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		const steered = await settleInbox({ redis, job, result, log: deps?.log ?? (() => {}), lateContext: { heldResumed: Number(held?.resumed) > 0 }, ...(typeof deps?.onLateForge === "function" ? { onLateForge: deps.onLateForge } : {}), messagesTtlMs: deps?.messagesTtlMs ?? null });
 		if (steered) result.steered = steered;
 	};
+	/** The runtime of either draft a person asks for (task-draft-runtime.mjs, fix-draft-runtime.mjs). */
+	const draftsOf = (data) => (isFixDraft(data) ? deps?.fixDrafts : deps?.taskDrafts) ?? null;
 	const recordBeforePickup = makeBeforePickupRecorder({ projects, settleSteerBeforePickup, recordRun, now });
 	// THE ONE DEFERRAL (issue #737, `defer-write.mjs`): every gate below that puts the job back on the delayed set goes
 	// through `deferTo`, which records the gate's reason in `defer:job:<id>` (bounded, fail-open) and then makes the move
@@ -1762,7 +1765,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// its own folder slot does not: a folder path carries no identity across hosts, but a project id does (every
 		// host carries the same projects.json, INT-PROJECTS-FILE-CONTRACT). A deferral, never a refusal, like the repo's.
 		const projectRow = projectRowFor(limits, project);
-		if (projectRow && Number.isSafeInteger(projectRow.concurrent) && !isTaskDraft(job.data)) {
+		if (projectRow && Number.isSafeInteger(projectRow.concurrent) && !isDraftJob(job.data)) {
 			if (!inFlight.tryAcquire(projectRow.scope, projectRow.concurrent)) {
 				await deferScope("scope-project", { event: "scope_busy_deferred", extra: { ledger: "project" }, on: busyKey("slot", projectRow.scope), record: { scope: hash16(projectRow.scope), limit: projectRow.concurrent } });
 			}
@@ -3719,9 +3722,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		}
 		// Issue #1358: a draft of a task, a reference to a person's kept words, resolved into a local job of its own
 		// (task-draft-runtime.mjs). One that was bought, stopped or is over buys nothing.
-		if (isTaskDraft(job.data)) {
-			if (!deps.taskDrafts) return recordBeforePickup(job, { outcome: "policy", reason: "task-draft-invalid", exitCode: null, turns: null, tokens: null, budgetReserved: false });
-			const resolved = await deps.taskDrafts.resolve(job.data);
+		// Issue #1314: a drafted fix by the same steps (fix-draft-runtime.mjs).
+		if (isDraftJob(job.data)) {
+			const drafting = draftsOf(job.data);
+			if (!drafting) return recordBeforePickup(job, { outcome: "policy", reason: isFixDraft(job.data) ? "fix-draft-invalid" : "task-draft-invalid", exitCode: null, turns: null, tokens: null, budgetReserved: false });
+			const resolved = await drafting.resolve(job.data);
 			if (typeof resolved.newer === "string") {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
 				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf(resolved.newer) });
@@ -3798,7 +3803,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (isMergeReview(job.data) && result?.outcome !== "completed") await deps.mergeReview?.refused(job.data, result).catch(() => {});
 			if (isCouncil(job.data) && result?.outcome !== "completed") await deps.councilRuntime?.refused(job.data, result);
 			// Issue #1358: a draft that did not complete says why on its record, with what it cost where that is known.
-			if (isTaskDraft(job.data) && result?.outcome !== "completed") await deps.taskDrafts?.refused(job.data, result).catch(() => {});
+			if (isDraftJob(job.data) && result?.outcome !== "completed") await draftsOf(job.data)?.refused(job.data, result).catch(() => {});
 			return result;
 		}
 		// The pickup's TICKET: the ledger entry this pickup takes carries it, and only this pickup's release or
@@ -3815,7 +3820,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (isMergeReview(job.data) && result?.outcome !== "completed") await deps.mergeReview?.refused(job.data, result).catch(() => {});
 			if (isCouncil(job.data) && result?.outcome !== "completed") await deps.councilRuntime?.refused(job.data, result);
 			// Issue #1358: a draft that did not complete says why on its record, with what it cost where that is known.
-			if (isTaskDraft(job.data) && result?.outcome !== "completed") await deps.taskDrafts?.refused(job.data, result).catch(() => {});
+			if (isDraftJob(job.data) && result?.outcome !== "completed") await draftsOf(job.data)?.refused(job.data, result).catch(() => {});
 			hostBudget.forget(job.id);
 			return result;
 		} catch (error) {
@@ -3896,7 +3901,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (!deferred && isMergeReview(job.data)) await deps.mergeReview?.refused(job.data, null).catch(() => {});
 			// Issue #1240: a council has one attempt too. One whose container ran was ended by its own collect already.
 			if (!deferred && isCouncil(job.data)) await deps.councilRuntime?.refused(job.data, null);
-			if (!deferred && isTaskDraft(job.data)) await deps.taskDrafts?.refused(job.data, error).catch(() => {});
+			if (!deferred && isDraftJob(job.data)) await draftsOf(job.data)?.refused(job.data, error).catch(() => {});
 			throw error;
 		} finally {
 			// Issue #1580: the one try of a fault, which waits for something else now, or was refused before it could show anything: another job may
