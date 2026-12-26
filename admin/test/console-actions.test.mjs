@@ -602,7 +602,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
     "model-pool-check": ["index", "capUsd"],
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
-    "merge-grant-on": ["index", "pageDigest", "class"], "merge-grant-shadow": ["index", "pageDigest", "class"],
+    "merge-grant-on": ["index", "pageDigest", "class"], "merge-grant-shadow": ["index", "pageDigest", "grantDigest", "class"],
     "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "together", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "main-test": ["id"], "main-let-go": ["id", "on"], "main-set": [...MAIN_FORM_FIELDS, "id", "entry", "at", "expectedDigest"],

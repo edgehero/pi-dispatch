@@ -38,6 +38,11 @@ const github = {
 		const { data } = await request("GET /repos/{owner}/{repo}/pulls", { owner, repo: name, state, base: branch, sort: state === "open" ? "created" : "updated", direction: "desc", per_page: MAIN_PULLS_PAGE, ...bounded() });
 		return data;
 	},
+	async commits(request, repo, number) {
+		const { owner, name } = split(repo);
+		const { data } = await request("GET /repos/{owner}/{repo}/pulls/{pull_number}/commits", { owner, repo: name, pull_number: number, per_page: MAIN_PULLS_PAGE, ...bounded() });
+		return data;
+	},
 	async setStatus(request, repo, sha, body) {
 		const { owner, name } = split(repo);
 		await request("POST /repos/{owner}/{repo}/statuses/{sha}", { owner, repo: name, sha, ...body });
@@ -61,6 +66,7 @@ const forgejo = {
 		return request("GET", `${path(repo)}/pulls?state=${state}&sort=${state === "open" ? "newest" : "recentupdate"}&limit=${MAIN_PULLS_PAGE}`);
 	},
 	setStatus: (request, repo, sha, body) => request("POST", `${path(repo)}/statuses/${sha}`, body),
+	commits: (request, repo, number) => request("GET", `${path(repo)}/pulls/${number}/commits?limit=${MAIN_PULLS_PAGE}&stat=false&files=false&verification=false`),
 	comment: (request, repo, number, body) => request("POST", `${path(repo)}/issues/${number}/comments`, { body }),
 	setOpen: (request, repo, number, open) => request("PATCH", `${path(repo)}/issues/${number}`, { state: open ? "open" : "closed" }),
 	openPull: (request, repo, pull) => request("POST", `${path(repo)}/pulls`, pull),
@@ -97,18 +103,34 @@ export const setTaskOpen = ({ kind, request, repo, number, open }) => FORGES[kin
 /** The branch that takes a merge out: one a merge and a try, under the jobs' own `pi/`. */
 export const takeOutBranch = (number, sha) => `pi/take-out-${number}-${sha.slice(0, 7)}`;
 
+/** The commits of pull request `number`, `[{ sha, at, email }]` by who wrote each and when, or null where they could not be read or are more than one page. */
+export async function commitsOf({ kind, request, repo, number }) {
+	try {
+		const list = await FORGES[kind].commits(request, repo, number);
+		if (!Array.isArray(list) || list.length === 0 || list.length >= MAIN_PULLS_PAGE) return null;
+		return list.map((c) => ({ sha: c?.sha ?? null, at: Date.parse(c?.commit?.author?.date ?? ""), email: c?.commit?.author?.email ?? null }));
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}
+
 /**
  * Push a branch on which the merged change `merge` (`{ number, sha, files }`) is undone on `tip`, each of its files as it was before it:
  * `{ branch, commit }`, or `{ refused }` with why it is a person's to do: `changed-since` where a file changed again after the merge, and
- * `not-one-commit` where what that commit changed is not what the pull request changed (a rebase of several commits).
+ * `not-one-commit` where that commit is not known to be all the pull request changed. `commits` are the pull request's own (`commitsOf`): one of
+ * several that stands on main as it was written was rebased or moved there, so the others are commits of their own. A squash and a merge commit are
+ * written by the forge, at the merge.
  */
-export async function pushTakeOut({ remoteUrl, token, tip, merge, at, scratch = withScratchRepo }) {
-	if (!SHA.test(tip) || !SHA.test(merge.sha ?? "")) return { refused: "not-one-commit" };
+export async function pushTakeOut({ remoteUrl, token, tip, merge, commits, at, scratch = withScratchRepo }) {
+	if (!SHA.test(tip) || !SHA.test(merge.sha ?? "") || !Array.isArray(merge.files) || !Array.isArray(commits)) return { refused: "not-one-commit" };
 	return scratch({ remoteUrl, token }, async (repo) => {
 		await fetchCommits(repo, [merge.sha], { depth: 2 });
 		const parent = await repo.text(["rev-parse", "--verify", `${merge.sha}^1`]);
+		const [written, email] = (await repo.text(["show", "-s", "--format=%at%n%ae", merge.sha])).split("\n");
+		if (commits.length > 1 && commits.some((c) => c.sha === merge.sha || (c.at === Number(written) * 1000 && c.email === email))) return { refused: "not-one-commit" };
 		const files = parseTreeDiff(await repo.git(["diff-tree", "-r", "-z", "--raw", "--no-renames", "--no-abbrev", parent, merge.sha]));
-		if (files.length === 0 || (merge.files !== null && (files.length !== new Set(merge.files).size || files.some((f) => !merge.files.includes(f.path))))) return { refused: "not-one-commit" };
+		if (files.length === 0 || files.length !== new Set(merge.files).size || files.some((f) => !merge.files.includes(f.path))) return { refused: "not-one-commit" };
 		const tree = await takeBackTree(repo, { tip, parent, files });
 		if (tree === null) return { refused: "changed-since" };
 		const branch = takeOutBranch(merge.number, merge.sha);

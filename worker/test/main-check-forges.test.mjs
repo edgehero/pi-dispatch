@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAIN_STATUS_CONTEXT, commentOnTask, mergedSince, openInto, openTakeOut, pushTakeOut, setMainStatus, setTaskOpen, takeOutBranch, taskGone } from "../src/main-check-forges.mjs";
+import { MAIN_STATUS_CONTEXT, commentOnTask, commitsOf, mergedSince, openInto, openTakeOut, pushTakeOut, setMainStatus, setTaskOpen, takeOutBranch, taskGone } from "../src/main-check-forges.mjs";
 import { checkCountsOf as githubCounts, checksStateOf as githubState } from "../src/merge-gate-reads.mjs";
 import { checkCountsOf as forgejoCounts, checksStateOf as forgejoState } from "../src/merge-gate-forgejo-reads.mjs";
 import { protectedSite } from "./helpers/protected-site.mjs";
@@ -66,19 +66,55 @@ test("a merge is taken out on a branch of its own: its files as they were, the r
 	const site = await protectedSite({ files: { "src/a.js": "one\n", "src/gone.js": "old\n" }, branch: "main" });
 	try {
 		const merge = { number: 12, sha: site.commit({ "src/a.js": "two\n", "src/new.js": "n\n", "src/gone.js": null }, "merge"), files: ["src/a.js", "src/new.js", "src/gone.js"] };
+		const commits = [{ sha: "b".repeat(40), at: T, email: "sam@example.invalid" }];
 		const tip = site.commit({ "docs/later.md": "later\n" }, "later");
-		const out = await pushTakeOut({ remoteUrl: site.remoteUrl, token: site.token, tip, merge, at: T });
+		const out = await pushTakeOut({ remoteUrl: site.remoteUrl, token: site.token, tip, commits, merge, at: T });
 		assert.equal(out.branch, takeOutBranch(12, merge.sha));
 		const ref = `refs/heads/${out.branch}`;
 		assert.deepEqual([site.show("src/a.js", ref), site.show("src/gone.js", ref), site.show("docs/later.md", ref)], ["one\n", "old\n", "later\n"]);
 		assert.throws(() => site.show("src/new.js", ref));
 		assert.equal(site.tip(), tip, "main itself is not touched");
 		assert.match(site.body(ref), /^Take out a merged change/);
-		assert.deepEqual(await pushTakeOut({ remoteUrl: site.remoteUrl, token: site.token, tip, merge, at: T }), out, "asked twice, one commit");
-		assert.deepEqual(await pushTakeOut({ remoteUrl: site.remoteUrl, token: site.token, tip, merge: { ...merge, files: ["src/a.js", "other"] }, at: T }), { refused: "not-one-commit" });
-		assert.deepEqual(await pushTakeOut({ remoteUrl: site.remoteUrl, token: site.token, tip, merge: { ...merge, sha: null }, at: T }), { refused: "not-one-commit" });
+		assert.deepEqual(await pushTakeOut({ remoteUrl: site.remoteUrl, token: site.token, tip, commits, merge, at: T }), out, "asked twice, one commit");
+		assert.deepEqual(await pushTakeOut({ remoteUrl: site.remoteUrl, token: site.token, tip, commits, merge: { ...merge, files: ["src/a.js", "other"] }, at: T }), { refused: "not-one-commit" });
+		assert.deepEqual(await pushTakeOut({ remoteUrl: site.remoteUrl, token: site.token, tip, commits, merge: { ...merge, sha: null }, at: T }), { refused: "not-one-commit" });
+		for (const over of [{ merge: { ...merge, files: null } }, { commits: null }]) assert.deepEqual(await pushTakeOut({ remoteUrl: site.remoteUrl, token: site.token, tip, commits, merge, at: T, ...over }), { refused: "not-one-commit" }, "what is not known is not said to be all of it");
 		const later = site.commit({ "src/a.js": "three\n" }, "more");
-		assert.deepEqual(await pushTakeOut({ remoteUrl: site.remoteUrl, token: site.token, tip: later, merge, at: T }), { refused: "changed-since" });
+		assert.deepEqual(await pushTakeOut({ remoteUrl: site.remoteUrl, token: site.token, tip: later, commits, merge, at: T }), { refused: "changed-since" });
 		assert.ok(site.requests.every((r) => !r.url.includes(site.token)));
 	} finally { await site.close(); }
+});
+
+test("one of several commits that a rebase put on main is not the whole change, though it touches the same files", async () => {
+	const site = await protectedSite({ files: { "src/a.js": "works\n" }, branch: "main" });
+	try {
+		const first = site.commit({ "src/a.js": "breaks\n" }, "first"), last = site.commit({ "src/a.js": "breaks still\n" }, "last");
+		const [at, email] = site.git(site.bare, ["show", "-s", "--format=%at%n%ae", last]).trim().split("\n");
+		const written = { at: Number(at) * 1000, email };
+		const out = (commits) => pushTakeOut({ remoteUrl: site.remoteUrl, token: site.token, tip: last, merge: { number: 12, sha: last, files: ["src/a.js"] }, commits, at: T });
+		const branch = `refs/heads/${takeOutBranch(12, last)}`;
+		// As a rebase leaves it, with who wrote it and when, and as a move of the branch does, the commit itself.
+		assert.deepEqual(await out([{ sha: "b".repeat(40), at: 1, email }, { sha: "c".repeat(40), ...written }]), { refused: "not-one-commit" });
+		assert.deepEqual(await out([{ sha: first, at: 1, email }, { sha: last, at: 2, email: "other@example.invalid" }]), { refused: "not-one-commit" });
+		assert.throws(() => site.show("src/a.js", branch), "nothing was pushed");
+		// A change of one commit, however it was merged, and a squash of several, which the forge writes at the merge.
+		for (const commits of [[{ sha: "c".repeat(40), ...written }], [{ sha: "b".repeat(40), at: 1, email }, { sha: "c".repeat(40), at: 2, email }]]) assert.equal((await out(commits)).branch, takeOutBranch(12, last));
+		assert.equal(site.show("src/a.js", branch), "breaks\n");
+	} finally { await site.close(); }
+});
+
+test("a pull request's own commits, on both forges, or null where they are not all known", async () => {
+	const row = { sha: SHA, commit: { author: { email: "sam@example.invalid", date: "2026-12-20T10:00:00Z" } } };
+	let list = [row];
+	const asked = [];
+	const requests = { github: async (route, params) => (asked.push([route, params.pull_number]), { data: list }), forgejo: async (method, path) => (asked.push([method, path]), list) };
+	for (const kind of ["github", "forgejo"]) {
+		const read = (over = {}) => commitsOf({ kind, request: requests[kind], repo: "acme/web", number: 12, ...over });
+		list = [row];
+		assert.deepEqual(await read(), [{ sha: SHA, at: T, email: "sam@example.invalid" }]);
+		for (const none of [[], Array.from({ length: 50 }, () => row), null]) { list = none; assert.equal(await read(), null); }
+		assert.equal(await read({ request: async () => { throw Object.assign(new Error("no"), { status: 404 }); } }), null);
+		await assert.rejects(read({ request: async () => { throw Object.assign(new Error("down"), { status: 502 }); } }), /down/);
+	}
+	assert.deepEqual([asked[0], asked[4]], [["GET /repos/{owner}/{repo}/pulls/{pull_number}/commits", 12], ["GET", "/repos/acme/web/pulls/12/commits?limit=50&stat=false&files=false&verification=false"]]);
 });

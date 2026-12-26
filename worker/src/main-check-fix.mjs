@@ -177,5 +177,5 @@ export function mainAsk(state, why = "rounds") {
 export const makeMainAsk = ({ fixes, publish, log = () => {} }) => async (state, entry, why) => {
 	const job = await fixes.jobOf(state, entry, { action: "main-ask" });
 	if (job.not !== undefined) { log("main_ask_failed", { id: state.id, reason: job.not }); return false; }
-	return publish({ job: { kind: job.kind, ...job.fields }, runId: state.tested.runId ?? state.fix.jobId ?? `main-${state.id}`, entry: job.entry, main: state.id, ask: mainAsk(state, why) });
+	return publish({ job: { kind: job.kind, ...job.fields }, runId: state.tested.runId ?? state.fix.jobId ?? `main-${state.id}`, entry: job.entry, main: state.id, mainSince: state.since, ask: mainAsk(state, why) });
 };

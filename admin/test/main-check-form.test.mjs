@@ -79,7 +79,7 @@ test("setting one up says what starts, what it may cost and what waits, writes o
   assert.match(said, /merges of those files that a merge grant would make wait\. Yours on the forge never do/);
   assert.match(said, /Starts: each group of merges that changes those files starts one paid test, with nobody asking\./);
   assert.match(said, /Starts: each time main fails, one task starts with the label pi:frontend/);
-  assert.deepEqual([out.free, out.costNote], [false, "Up to $2.00 a test. Each round to fix main costs up to the fixing automation's own limit, 3 rounds at most"]);
+  assert.deepEqual([out.free, out.costNote], [false, "Up to $2.00 a test. Up to $8.00 a round to fix main, 3 rounds at most"]);
   assert.equal(w.action.confirmLabel(out), "Add Does the API still work, up to $2.00 a test");
   assert.deepEqual(w.read(), before, "a preview writes nothing");
   assert.equal((await w.apply(out)).invalid, undefined);
@@ -110,6 +110,34 @@ test("a change that starts nothing new is free; a higher limit, a new fix or a s
   const out = await checks.preview({ ...mainFormValues(checks.main()[0].entry), proof: "skill", flow: "smoke", task: "x", entryDigest: checks.main()[0].digest });
   assert.deepEqual([out.free, out.costNote], [false, "No dollar limit on a test: neither this automation nor the deployment has one"]);
   assert.deepEqual((await world([FIXER, { ...MAIN, off: true }]).preview({ ...mainFormValues(MAIN), maxCostUsd: "9.00", entryDigest: fileFormValueDigest({ ...MAIN, off: true }) })).free, true, "one that is off starts nothing");
+});
+
+test("whatever a change opens has a line of its own: other files, higher limits, and every field of an entry put back whole", async () => {
+  const w = world(DOC.triggers, { cap: "8.00" });
+  const [{ digest }] = w.main();
+  const drawn = { ...mainFormValues(MAIN), entryDigest: digest };
+  const said = async (over) => { const out = await w.preview({ ...drawn, ...over }); assert.equal(out.refusal, undefined, out.refusal); return [out.free, out.summary.join("\n")]; };
+  const [free, wider] = await said({ paths: "**" });
+  assert.equal(free, false, "more merges start a paid test");
+  assert.match(wider, /Starts: each group of merges that changes those files/);
+  assert.doesNotMatch(wider, /merges what changes only/, "every file covers the ones before");
+  const [same, narrower] = await said({ paths: "src/a/**" });
+  assert.equal(same, true);
+  assert.match(narrower, /Merging: while main fails, a merge grant merges what changes only src\/\*\*\./);
+  assert.equal((await said({ paths: `${drawn.paths}\nsrc/a/**` }))[0], true, "a folder named already");
+  const [paid, turns] = await said({ maxTurns: "900", maxSubscriptionUsd: "500" });
+  assert.equal(paid, false);
+  assert.match(turns, /Spend: one test may use more: turns from the deployment's own limit to 900 and its subscription from the deployment's own limit to \$500\./);
+  const limited = world([FIXER, { ...MAIN, run: { ...MAIN.run, maxTurns: 5 } }]);
+  const over = async (maxTurns) => { const out = await limited.preview({ ...mainFormValues(limited.main()[0].entry), entryDigest: limited.main()[0].digest, maxTurns }); return [out.free, /turns from 5 to (.+)\./.exec(out.summary.join("\n"))?.[1]]; };
+  assert.deepEqual([await over("900"), await over(""), await over("3")], [[false, "900"], [false, "the deployment's own limit"], [true, undefined]]);
+  // The checks as the proof start no run, and what only a run has is lost from the file: said, so nobody learns it later.
+  assert.match((await said({ proof: "checks" }))[1], /no run starts, so what only a run has leaves the file: run\.flow, run\.task/);
+  // An entry sent whole, as an Undo sends it, is judged as the form of each key judges it.
+  const entry = { ...MAIN, run: { ...MAIN.run, image: "ghcr.io/acme/job:1", secrets: { NPM_TOKEN: "op://a/b/c" } } };
+  const whole = await w.preview({ id: MAIN.on.id, entry, expectedDigest: digest });
+  assert.equal(whole.refusal, undefined, whole.refusal);
+  assert.match(whole.summary.join("\n"), /The job image: [\s\S]*Credentials: its jobs get NPM_TOKEN\./);
 });
 
 test("a page out of date, a value the loader refuses and a person without the role change nothing", async () => {

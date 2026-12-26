@@ -60,7 +60,7 @@ const who = (ctx) => ({ surface: "console", role: ctx.session?.role });
 const pick = (name, body) => Object.fromEntries(FIELDS[name].map((key) => [key, body?.[key]]).filter(([, value]) => value !== undefined));
 
 /** What each follow-up may cost under this deployment's limit as it is now: asked at the preview, and again at its Confirm. */
-const eachNow = (each, ctx) => eachUnder(each, deploymentCapOf({ rm: ctx.a.rm, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }));
+export const eachNow = (each, ctx) => eachUnder(each, deploymentCapOf({ rm: ctx.a.rm, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }));
 /**
  * Whether the cost a preview named still holds (`eachRose`): its payload keeps the trigger's own limit (`own`) and the amount it
  * said (`each`). The file is held to the preview's bytes by the funnel; this deployment's limit is in another place.
@@ -118,6 +118,8 @@ const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", 
 
 /** What one test may cost, on its preview and its Confirm, under this deployment's limit as it is now. */
 const testCostText = (each) => (each.unread ? "What one test may cost is not known: the deployment's limit could not be read" : each.micros === null ? "No dollar limit on a test: neither this automation nor the deployment has one" : `Up to $${formatMicros(each.micros)} a test`);
+/** And what each round of the fix may cost, by the automation its label starts. */
+const fixCostText = (each) => `${each.unread ? "What a round to fix main may cost is not known: the deployment's limit could not be read" : each.micros === null ? "No dollar limit on a round to fix main: neither its automation nor the deployment has one" : `Up to $${formatMicros(each.micros)} a round to fix main`}, ${MAIN_ROUNDS_MAX} rounds at most`;
 /** The loader's refusals a box of the test of main answers for. */
 const MAIN_LOADER_FIELDS = Object.freeze([[/on\.paths/, "paths"], [/run\.repository/, "repository"], [/run\.flow/, "flow"], [/run\.task/, "task"], [/run\.locks/, "locks"], [/run\.(?:model|provider)/, "model"], [/maxSubscriptionUsd/, "maxSubscriptionUsd"], [/maxCostUsd/, "maxCostUsd"], [/maxTurns/, "maxTurns"], [/run\.main\.fix/, "fix"], [/\bname\b/, "name"]]);
 /**
@@ -138,7 +140,7 @@ const mainSetAction = {
     const { tests } = out.plan;
     if (tests === undefined) return { ...got, free: true };
     const each = tests.cap === undefined ? null : eachNow(tests.cap, ctx);
-    return { ...got, free: false, costNote: [each === null ? null : testCostText(each), tests.fixes ? `Each round to fix main costs up to the fixing automation's own limit, ${MAIN_ROUNDS_MAX} rounds at most` : null].filter(Boolean).join(". "), plan: { ...out.plan, each }, payload: each === null ? out.payload : { ...out.payload, cost: { own: tests.cap, each } } };
+    return { ...got, free: false, costNote: [each === null ? null : testCostText(each), tests.fixes ? fixCostText(eachNow(tests.fixCap, ctx)) : null].filter(Boolean).join(". "), plan: { ...out.plan, each }, payload: each === null ? out.payload : { ...out.payload, cost: { own: tests.cap, each } } };
   },
   apply(entry, ctx) {
     return followUpCostHolds(entry?.payload?.cost, ctx) ? ctx.a.fileForms.apply(this.name, entry, who(ctx)) : { invalid: "what one test may cost is higher now than the preview said; preview it again. Nothing was changed" };

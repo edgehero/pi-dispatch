@@ -11,7 +11,9 @@ import { TASK_OPEN_REASONS } from "../../worker/src/merge-open.mjs";
 const ENTRY = { on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "tidy-docs", task: "t", mergeGrant: { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300, allowManifests: false, checksWaitMinutes: 120 } } };
 
 test("the display carries the grant as written, and nothing for a trigger without one", () => {
-	assert.deepEqual(normalizeTriggerForDisplay(ENTRY).mergeGrant, { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300, allowManifests: false, checksWaitMinutes: 120, modes: { normal: "shadow" } });
+	const { digest, ...grant } = normalizeTriggerForDisplay(ENTRY).mergeGrant;
+	assert.match(digest, /^[0-9a-f]{64}$/);
+	assert.deepEqual(grant, { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300, allowManifests: false, checksWaitMinutes: 120, modes: { normal: "shadow" } });
 	const sorted = (over) => normalizeTriggerForDisplay({ ...ENTRY, run: { ...ENTRY.run, mergeGrant: { ...ENTRY.run.mergeGrant, ...over } } }).mergeGrant;
 	const one = sorted({ classes: { low: ["docs/notes/**"] }, mode: { low: "merge" } });
 	assert.deepEqual([one.mode, one.classes, one.modes], ["merge", { low: ["docs/notes/**"] }, { low: "merge", normal: "shadow" }], "issue #1315: a grant that merges one class is never shown as one in shadow");

@@ -39,7 +39,7 @@ test("the question stands on the task, its words are said there, and its answer 
 	});
 	const entries = parseTriggers(file, "/triggers.json");
 	const fixes = makeMainFixes({ entriesNow: () => entries, projects: () => [{ id: "shop", members: [`github:${repo}`] }], readItem: async () => ({ title: "main does not work", body: "b", closedAt: 5 }), questionOf: (id) => store.read(id) });
-	const state = { id: "works", kind: "github", repo, branch: "main", merges: [{ number: 4, touches: true, test: "failed", sha: "4".repeat(40) }], tested: { sha: "9".repeat(40), runId: "main-works-1", failed: Array.from({ length: 10 }, (_, i) => `${i}${"é".repeat(199)}`) }, fix: { number: 77, round: 3 } };
+	const state = { id: "works", kind: "github", repo, branch: "main", since: 900, merges: [{ number: 4, touches: true, test: "failed", sha: "4".repeat(40) }], tested: { sha: "9".repeat(40), runId: "main-works-1", failed: Array.from({ length: 10 }, (_, i) => `${i}${"é".repeat(199)}`) }, fix: { number: 77, round: 3 } };
 	assert.equal(await makeMainAsk({ fixes, publish: (options) => runtime.askForReview(options) })(state, entries[1]), true);
 	const [record] = (await store.openOnItem({ kind: "github", repo, target: { type: "issue", number: 77 } })).records;
 	assert.equal(questionTextValid(record.text), true, "ten of the longest lines still make a question");
@@ -65,7 +65,7 @@ test("the question stands on the task, its words are said there, and its answer 
 		mintToken: async () => { ran.push("mint"); throw Object.assign(new Error("a run"), { piDispatchConfig: true }); },
 	});
 	const result = await pickUp(true);
-	assert.deepEqual([result.outcome, result.reason, result.budgetReserved, asked, ran], ["completed", "main-answered", false, [{ id: "works", choice: "take-4", jobId }], []]);
+	assert.deepEqual([result.outcome, result.reason, result.budgetReserved, asked, ran], ["completed", "main-answered", false, [{ id: "works", choice: "take-4", since: 900, jobId }], []]);
 	await pickUp(false).catch(() => {});
 	assert.equal(asked.length, 2, "one more round is a run like any other, which goes on past here");
 	// Its answer is at work, or came to nothing; then a person takes it back, or closes the task.

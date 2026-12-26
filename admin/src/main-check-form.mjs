@@ -5,11 +5,26 @@
  *
  * On its Edit tab the boxes are laid over the entry as the file holds it, so whatever the form has no box for stays as it is.
  */
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { AFTER_MERGE_FORGES, AFTER_MERGE_TYPE, MAIN_PATHS_MAX } from "@edgehero/pi-dispatch/triggers";
 import { FORGE_LABELS } from "./words.mjs";
 
 /** What an After a merge automation starts with nobody asking, said wherever one is written: by its form and by pasted lines. */
 export const MAIN_TESTS_START = "Starts: each group of merges that changes those files starts one paid test, with nobody asking.";
+/** Whether `files` covers what `path` names: the same words, every file, or a folder above it that is named whole. Any other glob is not known to. */
+const covers = (files, path) => files.some((f) => f === path || f === "**" || (f.endsWith("/**") && /^[\w./ -]+$/.test(f.slice(0, -2)) && path.startsWith(f.slice(0, -2))));
+/** The paths of `after` that `before` did not cover. */
+export const pathsAdded = (before, after) => after.filter((p) => !covers(before, p));
+const LIMITS = Object.freeze([["maxTurns", "turns", (v) => v], ["maxCostUsd", "dollars", (v) => `$${v}`], ["maxSubscriptionUsd", "its subscription", (v) => `$${v}`]]);
+const boundOf = (v) => (v === "" || isNoLimit(v) ? Infinity : Number(v));
+/**
+ * What one test may use more of than before, in words: a higher limit, or one taken away, where the deployment's own holds then. One set where there was
+ * none may be higher than the deployment's, but for the dollars, whose lower limit always holds.
+ */
+export function limitsRaised(before, after) {
+  const said = (v, say) => (v === "" ? "the deployment's own limit" : isNoLimit(v) ? "no limit" : say(v));
+  return LIMITS.filter(([key]) => boundOf(after[key]) > boundOf(before[key]) || (key !== "maxCostUsd" && before[key] === "" && after[key] !== "")).map(([key, what, say]) => `${what} from ${said(before[key], say)} to ${said(after[key], say)}`);
+}
 export const mainFixStarts = (label) => `Starts: each time main fails, one task starts with the label ${label}, with nobody asking, at that automation's own cap a round.`;
 
 /** The run fields a run of its own takes, which the checks on main have none of. */

@@ -631,8 +631,8 @@ async function runJobInner(job, deps) {
 			job = { ...job, trigger: { ...job.trigger, comment: { body: asked.continuation.commentBody } }, questionInput: asked.continuation.question };
 			deps = { ...deps, questionFact: fact(asked.continuation.record, "continue").question, questionTaken: { record: asked.continuation.record, jobId: asked.continuation.jobId } };
 			// Issue #1581: the answer about main that needs no run is done here: merges go on, or a pull request takes one out.
-			const { main } = asked.continuation.record.asker ?? {};
-			if (main !== undefined && (await deps.mainChecks?.answered({ id: main, choice: asked.continuation.record.answer?.choice ?? null, jobId: deps.queueJobId ?? null })) === true) return { outcome: "completed", reason: "main-answered", ...fact(asked.continuation.record, "continue"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
+			const { main, mainSince } = asked.continuation.record.asker ?? {};
+			if (main !== undefined && (await deps.mainChecks?.answered({ id: main, choice: asked.continuation.record.answer?.choice ?? null, since: mainSince, jobId: deps.queueJobId ?? null })) === true) return { outcome: "completed", reason: "main-answered", ...fact(asked.continuation.record, "continue"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
 			const council = settledBy(asked.continuation.record);
 			if (council !== null) {
 				job.byCouncil = true;

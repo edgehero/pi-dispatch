@@ -10,6 +10,7 @@ import { readMergeGrantFile } from "../src/merge-gate-view.mjs";
 import { grantRecordDigest } from "@edgehero/pi-dispatch/merge-grant";
 import { entriesAsWritten, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
+import { normalizeTriggerForDisplay } from "../src/read-model.mjs";
 
 // Issue #834: a person switches a merge grant between shadow and merging on its trigger's page; nothing else.
 const GRANT = { mode: "shadow", paths: ["docs/**"], maxFiles: 10, maxLines: 300 };
@@ -138,10 +139,19 @@ test("issue #1315: merging is switched on a class at a time, only once its recor
 test("an agent puts a grant or one class back in shadow without a page, never turns shadow off, and a project can keep it for a person", async () => {
 	const TOOL = { surface: "tool" }, AGENT = { surface: "console", role: "agent" };
 	const merging = { ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, mode: "merge" } } };
+	const read = { index: 0, grantDigest: normalizeTriggerForDisplay(merging).mergeGrant.digest };
+	// The rows moved since it read them, or somebody edited the grant: another one is never switched.
+	const two = { ...merging, name: "Another", on: { ...merging.on, id: "deps" } };
+	for (const now of [[two, merging], [{ ...merging, run: { ...merging.run, mergeGrant: { ...merging.run.mergeGrant, maxFiles: 3 } } }]]) {
+		const moved = setup(now);
+		assert.equal((await moved.actions.preview("merge-grant-shadow", read, TOOL)).status, 409);
+	}
+	assert.equal(normalizeTriggerForDisplay({ ...merging, run: { ...merging.run, secrets: { K: "op://a/b/c" } } }).mergeGrant.digest, read.grantDigest, "it covers nothing an agent may not read");
 	for (const who of [TOOL, AGENT]) {
 		const { triggersPath, actions } = setup([merging, PLAIN]);
 		assert.equal((await actions.preview("merge-grant-on", { index: 0 }, who)).status, 403, "never the other way");
-		const back = await actions.preview("merge-grant-shadow", { index: 0 }, who);
+		for (const digest of [{}, { grantDigest: "x" }]) assert.equal((await actions.preview("merge-grant-shadow", { index: 0, ...digest }, who)).status, 400, "it says which grant it read");
+		const back = await actions.preview("merge-grant-shadow", read, who);
 		assert.equal(back.refusal, undefined);
 		assert.equal(evaluateAgentAction("merge-grant-shadow", { ...back.policyEvidence, plan: back.plan, payload: back.payload }).mode, "unattended");
 		assert.ok((await actions.apply("merge-grant-shadow", back, who)).ok);
@@ -152,14 +162,14 @@ test("an agent puts a grant or one class back in shadow without a page, never tu
 	// A project that keeps it, one that does not, and a file nobody can read.
 	const web = { id: "shop", members: ["github:acme/web"] };
 	const kept = setup([merging], { projects: [{ ...web, optOut: ["merge-shadow"] }] });
-	const refused = await kept.actions.preview("merge-grant-shadow", { index: 0 }, TOOL);
+	const refused = await kept.actions.preview("merge-grant-shadow", read, TOOL);
 	assert.deepEqual([refused.status, /project shop keeps Back to shadow for a person/.test(refused.refusal)], [403, true]);
 	assert.equal((await kept.actions.preview("merge-grant-shadow", drawn(kept.triggersPath, 0), person)).refusal, undefined, "a person still does it");
-	assert.equal((await setup([merging], { projects: [web] }).actions.preview("merge-grant-shadow", { index: 0 }, TOOL)).refusal, undefined);
-	assert.equal((await setup([merging], { projects: "{" }).actions.preview("merge-grant-shadow", { index: 0 }, TOOL)).status, 503);
+	assert.equal((await setup([merging], { projects: [web] }).actions.preview("merge-grant-shadow", read, TOOL)).refusal, undefined);
+	assert.equal((await setup([merging], { projects: "{" }).actions.preview("merge-grant-shadow", read, TOOL)).status, 503);
 	// The switch set between the preview and the write refuses the write.
 	const late = setup([merging], { projects: [web] });
-	const asked = await late.actions.preview("merge-grant-shadow", { index: 0 }, TOOL);
+	const asked = await late.actions.preview("merge-grant-shadow", read, TOOL);
 	writeFileSync(late.projectsFile, JSON.stringify({ version: 6, projects: [{ ...web, optOut: ["merge-shadow"] }] }));
 	assert.notEqual((await late.actions.apply("merge-grant-shadow", asked, TOOL)).ok, true);
 	assert.equal(fileOf(late.triggersPath).triggers[0].run.mergeGrant.mode, "merge");
@@ -204,7 +214,7 @@ test("turning shadow off is a person's in the console's one table and the only d
 	assert.deepEqual([on.agent.mode, shadow.agent.mode, [...shadow.agent.tools]], ["person", "unattended", ["dispatch_merge_shadow"]]);
 	assert.deepEqual([on.danger, shadow.danger], [true, false]);
 	assert.deepEqual([...on.fields], ["index", "pageDigest", "class"]);
-	assert.deepEqual([...shadow.fields], ["index", "pageDigest", "class"]);
+	assert.deepEqual([...shadow.fields], ["index", "pageDigest", "grantDigest", "class"]);
 	assert.equal(PAGE_ASKABLE_ACTIONS.some((name) => name.startsWith("merge-grant-")), false, "a page a job wrote can ask for neither");
 	assert.equal(PAGE_ASKABLE_ACTIONS.includes("merge-gate-resume"), false, "nor for resuming merging (issue #1228)");
 	assert.equal(PAGE_ASKABLE_ACTIONS.includes("merge-gate-stop"), true, "stopping only prevents harm");

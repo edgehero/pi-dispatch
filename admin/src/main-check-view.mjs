@@ -145,7 +145,7 @@ export function makeMainCheckService({ redis }) {
     read: async (triggers) => (triggers === null ? { state: "unread" } : { state: "read", rows: await Promise.all(triggers.slice(0, 100).map(one)) }),
     /** Ask for a test of the newest commit. One that is asked for or runs already is that test. */
     testNow: (trigger, at) => write(trigger, (s) => (s === null || s.seen === null ? { refused: "not-seen" } : testComes(s, at) ? { refused: "asked" } : { state: testAsked(s, { at }) })),
-    /** Let the merges that wait go on until a test passes (`on`), or hold them again. */
-    mergesGo: (trigger, on) => write(trigger, (s) => (s === null || s.word !== "fails" ? { refused: "works" } : { state: mergesGo(s, { on }) })),
+    /** Let the merges that wait go on until a test passes (`on`), or hold them again, for the failure that began at `since`. */
+    mergesGo: (trigger, on, since) => write(trigger, (s) => (s === null || s.word !== "fails" ? { refused: "works" } : s.since !== since ? { refused: "since" } : { state: mergesGo(s, { on }) })),
   };
 }

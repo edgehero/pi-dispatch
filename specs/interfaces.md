@@ -22453,6 +22453,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `turnLimitOf` keeps it, since a person started this run, also where an agent started the one that asked (`agentStart` is taken
   out); a follow-up's continuation never holds it, and has the follow-up's own cap. A record whose `continueJob` holds the word is
   version 3 (`QUESTION_LIFTED_VERSION`): an older build would start the run with it, under no job data version.
+  A question about main (AMENDED 2026-12-26, #1581) has `asker.main`, its After a merge automation's id, and `asker.mainSince`, when the failure it asks about began.
   A To do a review left (AMENDED 2026-12-23, #1573; `askForReview`, key `review-test`) has `asker.review: true`: its entry is held by its review still being
   there (`reviewOfEntry`) and not by its `awaitInput`, and the public question says `review: true`.
   An automation that is switched off (#1359) is found, judged and read as the file has it (`entriesAsWritten`, inside

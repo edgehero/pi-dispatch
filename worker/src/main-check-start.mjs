@@ -75,7 +75,7 @@ export const takeOutWords = (state, merge) => ({
 export const worksWords = (state) => `The test after a merge passed: \`${state.branch}\` works again, at ${state.tested.sha}, so pi-dispatch closes this task.`;
 export const takenOutWords = (merge, done) => (done.refused === undefined
 	? `pi-dispatch opened #${done.pullRequest}, which takes #${merge.number} out again. Merge it to undo that change.`
-	: `pi-dispatch could not take #${merge.number} out by itself: ${done.refused === "changed-since" ? "its files changed again since" : "it was merged as more than one commit"}. Undo it by hand, or choose something else: it asks once more.`);
+	: `pi-dispatch could not take #${merge.number} out by itself: ${done.refused === "changed-since" ? "its files changed again since" : "it was merged as more than one commit, or what it changed could not be read"}. Undo it by hand, or choose something else: it asks once more.`);
 /** What still fails, in the test's own words, so nothing here calls it pi-dispatch's. */
 const stillWords = (state) => [`The test failed again, on \`${state.branch}\` at ${state.tested.sha}. What does not work now:`, "", failedBlock(state.tested.failed)].join("\n");
 
@@ -473,18 +473,19 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 		/**
 		 * The answer to the question about main, as its run `jobId` is picked up: true where it is done here and nothing runs. `let-go` lets merges
 		 * go on until a test passes, `take-<n>` opens the pull request that takes that merge out, `test-again` tests main once more, and any
-		 * other answer is one more round. One that comes when main works again, or after the automation is gone, starts nothing.
+		 * other answer is one more round. One that comes when main works again, or after the automation is gone, starts nothing. `since`: the start of the
+		 * failure the question was about, as its record holds it: an answer about an earlier failure is none about this one.
 		 */
-		async answered({ id, choice, jobId = null }) {
+		async answered({ id, choice, since, jobId = null }) {
 			const found = byId(id);
 			const taking = /^take-\d+$/.test(choice ?? "");
 			const done = taking || choice === "let-go" || choice === "test-again";
 			if (found === null) return done;
 			const { entry } = found;
 			const state = await store.read(id);
-			if (state === null || state.word !== "fails") return true;
+			if (state === null || state.word !== "fails" || state.since !== since) return true;
 			if (choice === "let-go") {
-				await change(entry, (s) => { const go = mergesGo(s, { on: true }); return go.word !== "fails" || !Number.isSafeInteger(go.fix?.number) ? go : { ...go, fix: { ...without(go.fix, "question"), left: "let-go" } }; });
+				await change(entry, (s) => { if (s.since !== since) return s; const go = mergesGo(s, { on: true }); return go.word !== "fails" || !Number.isSafeInteger(go.fix?.number) ? go : { ...go, fix: { ...without(go.fix, "question"), left: "let-go" } }; });
 				await wakeNext(id);
 				return true;
 			}

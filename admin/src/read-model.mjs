@@ -59,6 +59,7 @@ import { LOCK_HOLDER_JOB_RE, holderOf, lockClaimKey, lockFactsKey, lockQueueKey 
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { validateFollowUp } from "@edgehero/pi-dispatch/follow-up";
 import { classMode, grantMerges, modeClassesOf } from "@edgehero/pi-dispatch/merge-grant";
+import { grantDigestOf } from "./grant-digest.mjs";
 import { lastFollowUpNow, makeFollowUpAsks } from "@edgehero/pi-dispatch/follow-up-asks";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
@@ -4726,8 +4727,8 @@ export function normalizeTriggerForDisplay(entry) {
   const row = displayByKind(entry);
   // Issue #1359: the entry's own name, and that it is switched off. Both only where the file says so, so every other row
   // keeps exactly its keys. What an entry that is off says of itself is shown as the file has it: a person reads it to
-  // decide whether to switch it on. A name the loader would refuse is no name.
-  return row === null ? null : { ...row, ...(automationNameProblem(entry.name) === null && { name: entry.name.trim() }), ...(entry.off === true && { off: true }) };
+  // decide whether to switch it on. A name the loader would refuse is no name. A grant's `digest` is what an agent sends back (issue #1315).
+  return row === null ? null : { ...row, ...(row.mergeGrant && { mergeGrant: { ...row.mergeGrant, digest: grantDigestOf(entry) } }), ...(automationNameProblem(entry.name) === null && { name: entry.name.trim() }), ...(entry.off === true && { off: true }) };
 }
 
 /**

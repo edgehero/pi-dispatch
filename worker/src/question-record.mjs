@@ -410,13 +410,13 @@ function normalizedAsk(ask) {
 /** What a match says of the trigger it was on, the words `forgeTriggerMismatch` reads. */
 const ASKER_WORDS = Object.freeze(["type", "action", "label", "phrase"]);
 
-/** The asker as the record keeps it: `{ flow, matched?, run?, unsaved?, review?, main? }`, `flow` the trigger's own (`laneFlowOf`), `run` what its run was made of (`askerRunDigest`), or null. */
+/** The asker as the record keeps it: `{ flow, matched?, run?, unsaved?, review?, main?, mainSince? }`, `flow` the trigger's own (`laneFlowOf`), `run` what its run was made of (`askerRunDigest`), or null. */
 function normalizedAsker(asker) {
 	if (!isObject(asker) || !word(asker.flow, 200)) return null;
 	if (asker.run !== undefined && (typeof asker.run !== "string" || !/^[a-f0-9]{64}$/.test(asker.run))) return null;
 	const m = asker.matched;
 	if (m !== undefined && (!isObject(m) || !Number.isSafeInteger(m.index) || m.index < 0 || ASKER_WORDS.some((key) => m[key] !== undefined && !word(m[key], 400)))) return null;
-	return { flow: asker.flow, ...(m !== undefined ? { matched: { index: m.index, ...Object.fromEntries(ASKER_WORDS.filter((key) => m[key] !== undefined).map((key) => [key, m[key]])) } } : {}), ...(asker.run !== undefined ? { run: asker.run } : {}), ...(typeof asker.main === "string" && word(asker.main, 64) ? { main: asker.main } : {}), ...(asker.unsaved === true ? { unsaved: true } : {}), ...(asker.review === true ? { review: true } : {}) };
+	return { flow: asker.flow, ...(m !== undefined ? { matched: { index: m.index, ...Object.fromEntries(ASKER_WORDS.filter((key) => m[key] !== undefined).map((key) => [key, m[key]])) } } : {}), ...(asker.run !== undefined ? { run: asker.run } : {}), ...(typeof asker.main === "string" && word(asker.main, 64) ? { main: asker.main, ...(Number.isSafeInteger(asker.mainSince) ? { mainSince: asker.mainSince } : {}) } : {}), ...(asker.unsaved === true ? { unsaved: true } : {}), ...(asker.review === true ? { review: true } : {}) };
 }
 
 /**

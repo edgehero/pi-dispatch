@@ -827,12 +827,13 @@ function registerTools(pi: ExtensionAPI): void {
     name: "dispatch_merge_shadow",
     label: "pi-dispatch merge back to shadow",
     description:
-      "Puts one trigger's merge grant back in shadow (by array index from dispatch_triggers): from the gate's next look the " +
+      "Puts one trigger's merge grant back in shadow, by its array index and its mergeGrant.digest from dispatch_triggers (as " +
+      "grantDigest; refused where the rows moved since that read): from the gate's next look the " +
       "worker records what it would merge and merges nothing. class (low or normal) switches one class of changes alone. " +
       "Spends nothing and only makes it merge less, so a granted headless session may make it alone. Refused where a project " +
       "the grant serves keeps this for a person. Only a person turns shadow off again, once its record meets the bar.",
     executionMode: "sequential",
-    parameters: Type.Object({ index: Type.Integer({ minimum: 0 }), class: Type.Optional(Type.Union([Type.Literal("low"), Type.Literal("normal")])) }),
+    parameters: Type.Object({ index: Type.Integer({ minimum: 0 }), grantDigest: Type.String(), class: Type.Optional(Type.Union([Type.Literal("low"), Type.Literal("normal")])) }),
   });
 
   registerTool({
@@ -1362,7 +1363,7 @@ function registerTools(pi: ExtensionAPI): void {
       "Switches one trigger off in triggers.json (by array index from dispatch_triggers), live: no event, schedule, " +
       "watch finding or fire starts it, until a person switches it on. It keeps its row, and jobs it queued before " +
       "go on, with their questions, approvals and follow-ups. It only prevents starts, so a granted headless session may " +
-      "make it alone; an interactive operator confirms. Refused where a live host runs a release that cannot read it.",
+      "make it alone, but for an after_merge trigger that holds merges back, which a person confirms; an interactive operator confirms. Refused where a live host runs a release that cannot read it.",
     executionMode: "sequential",
     parameters: Type.Object({ index: Type.Integer({ minimum: 0 }) }),
   });

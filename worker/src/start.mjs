@@ -4243,9 +4243,10 @@ export async function startWorker(
 			const auth = await ensureAuth(kind);
 			if (!auth) throw new InfraRetry(`${kind} auth is unavailable`);
 			const token = await auth.mintToken({ kind, repo, ...(kind === "github" && { permissions }) });
-			const pushed = await mainForge.pushTakeOut({ remoteUrl: cloneUrlFor(repo, kind), token, tip: state.seen.sha, merge, at: state.tested.at });
+			const request = await forgeWriteRequest(kind, repo, permissions);
+			const pushed = await mainForge.pushTakeOut({ remoteUrl: cloneUrlFor(repo, kind), token, tip: state.seen.sha, merge, commits: await mainForge.commitsOf({ kind, request, repo, number: merge.number }), at: state.tested.at });
 			if (pushed.refused) return pushed;
-			const pullRequest = await mainForge.openTakeOut({ kind, request: await forgeWriteRequest(kind, repo, permissions), repo, head: pushed.branch, base: state.branch, ...takeOutWords(state, merge) });
+			const pullRequest = await mainForge.openTakeOut({ kind, request, repo, head: pushed.branch, base: state.branch, ...takeOutWords(state, merge) });
 			return { branch: pushed.branch, pullRequest };
 		},
 	});

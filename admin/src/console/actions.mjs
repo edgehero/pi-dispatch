@@ -2863,7 +2863,7 @@ const jobActions = [
       }
       const answer = String(p.job?.trigger?.comment?.body ?? "");
       // Issue #1581: a choice about main that the worker does itself starts no run of the automation that fixes it.
-      const own = p.aboutMain === true ? mainAnswerLine(p.choice?.key) : null;
+      const own = p.aboutMain !== undefined ? mainAnswerLine(p.choice?.key, p.aboutMain, ctx) : null;
       if (own !== null) return {
         target: p.id,
         payload: { plan: p, keep: kept.keep, request },
@@ -3714,7 +3714,7 @@ export const resumeManyUndo = (n) => {
 /** The write that takes an answer back: Withdraw of the one job its confirm queued (issue #1357), or null where none is named. */
 const answerBack = (result) => (typeof result?.jobIds?.[0] === "string" && typeof result?.queue === "string" && result.queue !== "" ? { action: "answer-withdraw", body: { jobId: result.jobIds[0], queue: result.queue } } : null);
 /** Whether an answer goes to an always-on automation's own file: no job is queued, so there is none to take back. */
-const toResident = (out) => (out.free === true && out.payload?.plan?.aboutMain !== true) || typeof out.payload?.plan?.resident === "string";
+const toResident = (out) => (out.free === true && out.payload?.plan?.aboutMain === undefined) || typeof out.payload?.plan?.resident === "string";
 /** Its Undo, in the bar and after: both end when the run starts, since then pi has the answer. */
 const answerUndo = (result, run = null) => (result !== undefined && answerBack(result) === null ? UNDO_SENTENCES.answer : `Withdraw, until ${run ?? "its run"} starts again: your answer is taken back, and the request waits for you again`);
 
@@ -4131,7 +4131,7 @@ const WRITE_RULES = {
     done: (out) => `Shadow is off for ${out.plan.of}: the worker merges; no run was started`,
   },
   "merge-grant-shadow": {
-    fields: ["index", "pageDigest", "class"], danger: false,
+    fields: ["index", "pageDigest", "grantDigest", "class"], danger: false,
     undo: (out) => `Turn shadow off for ${out.plan.of} again, once its record meets the bar`,
     inverse: (out) => ({ action: "merge-grant-on", body: { index: out.payload.index, pageDigest: out.plan.inverseDigest, ...(out.payload.class !== undefined && { class: out.payload.class }) } }),
     confirmLabel: (out) => `Back to shadow for ${out.plan.of}`,
@@ -4235,7 +4235,7 @@ const WRITE_RULES = {
     done: (out) => `Queued a re-run of ${out.target}`,
   },
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
-  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers", "keep"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true || (out.payload?.plan?.aboutMain === true && out.reserve === null) ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
+  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers", "keep"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true || (out.payload?.plan?.aboutMain !== undefined && out.reserve === null) ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   // Issue #1416: the answer can be taken back as any other; the list keeps the host, which its own Take off undoes.
   "egress-answer": { fields: ["questionId", "generation"], danger: false, atConfirm: true, undo: (out, body, result) => `${answerUndo(result).replace(/\.$/, "")}. ${out.payload.hosts.length === 1 ? "The host stays" : "The hosts stay"} on the automation's list until a person takes ${out.payload.hosts.length === 1 ? "it" : "them"} off on Fleet > Network`, inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel("Allow and answer", out.reserve), done: (out) => `Allowed ${out.payload.hosts.length === 1 ? "1 host" : `${out.payload.hosts.length} hosts`} and answered` },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
@@ -4574,7 +4574,7 @@ const mergeWho = (ctx) => ({ surface: ctx.surface === "tool" ? "tool" : "console
 const mergeGrantModeActions = ["merge-grant-on", "merge-grant-shadow"].map((name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["mergeGrantMode"],
   async preview(body, ctx) {
-    const out = await ctx.a.mergeGrantMode.preview(name, { index: index(body, "index"), ...(body?.pageDigest !== undefined && { pageDigest: str(body, "pageDigest", { max: 64 }) }), ...(body?.class !== undefined && { class: str(body, "class", { max: 16 }) }) }, mergeWho(ctx));
+    const out = await ctx.a.mergeGrantMode.preview(name, { index: index(body, "index"), ...(body?.pageDigest !== undefined && { pageDigest: str(body, "pageDigest", { max: 64 }) }), ...(name === "merge-grant-shadow" && body?.grantDigest !== undefined && { grantDigest: str(body, "grantDigest", { max: 64 }) }), ...(body?.class !== undefined && { class: str(body, "class", { max: 16 }) }) }, mergeWho(ctx));
     return out.beforeText !== undefined ? { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) } : out;
   },
   apply(entry, ctx) {

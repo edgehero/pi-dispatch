@@ -7,11 +7,15 @@
  *   main-let-go  lets the merges that main holds back go on until a test passes, or (`on: false`) holds them again. It spends nothing and merges
  *                nothing by itself: each merge is still judged by its own grant. A person's alone, as the hold is what a person set up.
  *
- * Both name the automation by its `id`, read from the triggers file as it is now, and write the state the worker keeps by compare and set.
+ * Both name the automation by its `id`, read from the triggers file as it is now, and are held at their Confirm to the entry the preview read: another
+ * proof, skill or limit is another test. Letting merges go on is for the failure it showed (`since`), never a later one. They write the state the worker keeps by compare and set.
  */
 import { writeUnanswered } from "../job-actions.mjs";
 import { testComes } from "@edgehero/pi-dispatch/main-check";
+import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { entriesAsWritten, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { fileFormValueDigest } from "../file-form-fields.mjs";
+import { eachNow, followUpCostHolds } from "./file-form-actions.mjs";
 import { reserveText } from "./reserve-words.mjs";
 
 export const MAIN_CHECK_REFUSALS = Object.freeze({
@@ -22,19 +26,24 @@ export const MAIN_CHECK_REFUSALS = Object.freeze({
   "not-seen": "the worker has not looked at that repository yet, so it knows no commit to test. It looks once a minute while it runs",
   asked: "a test of main is asked for already, or in line",
   works: "main does not fail, so it holds no merge back",
+  since: "main works again since then, or fails for another reason: look at it, and preview this again",
   contended: "what is known of main changed at every try",
 });
-/** What a choice of the question about main does, where the worker does it itself: `{ line, free }`, or null for one that starts a run. */
-export function mainAnswerLine(key) {
-  if (/^take-\d+$/.test(key ?? "")) return { free: true, line: `The worker opens a pull request that puts the lines of #${key.slice(5)} back as they were, and you merge it. No run starts, so nothing is paid.` };
+/** What a choice of the question about main does, where the worker does it itself: `{ line, free }`, or null for one that starts a run. `id` is the automation that asked. */
+export function mainAnswerLine(key, id, ctx) {
+  if (/^take-\d+$/.test(key ?? "")) return { free: true, line: `The worker opens a pull request that puts the lines of #${key.slice(5)} back as they were, and you merge it. Where it cannot be sure of them it opens none, says so on the task and asks again. No run starts, so nothing is paid.` };
   if (key === "let-go") return { free: true, line: "Merges of the same files go on, until a test of main passes. No run starts, so nothing is paid." };
   // The cost of a test is its own automation's, and its checks may be the proof.
-  if (key === "test-again") return { free: false, line: "main is tested once more, by its After a merge automation and under that one's own cost cap. No other run starts." };
+  if (key === "test-again") {
+    const { entry } = automationOf(id, ctx);
+    return entry?.run.main?.proof === "checks" ? { free: true, line: "The repository's own checks on main are read again. No run starts, so nothing is paid." } : { free: false, line: "main is tested once more, by its After a merge automation and under that one's own limits. No other run starts." };
+  }
   return null;
 }
 const TEST_SENT = Object.freeze({ what: "The test of main", done: "asked for", asked: "it", next: "Look at the page again before you ask once more." });
 const GO_SENT = Object.freeze({ what: "Whether merges go on", done: "changed", asked: "the change", next: "Look at the page again before you ask once more." });
 const NEEDS = Object.freeze(["mainCheck", "paths", "rm"]);
+const CHANGED = "that automation was changed since the preview; nothing was changed: preview it again";
 const refuse = (why, status = 409) => ({ refusal: `${MAIN_CHECK_REFUSALS[why]}.`, status });
 const short = (sha) => (typeof sha === "string" ? sha.slice(0, 7) : "its newest commit");
 
@@ -72,10 +81,11 @@ export const makeMainCheckActions = ({ reserveInputsLive }) => [
       if (s === null || s.seen === null) return refuse("not-seen");
       if (testComes(s, Date.now())) return { unchanged: `${MAIN_CHECK_REFUSALS.asked}; nothing was changed` };
       const checks = trigger.main.proof === "checks";
+      const own = { micros: entry.run.maxCostUsd === undefined ? null : parseUsdMicros(entry.run.maxCostUsd), from: "trigger" };
       const reserve = checks ? null : ctx.a.rm.estimateReserve(entry.run, await reserveInputsLive(ctx));
       return {
         target: `main:${trigger.id}`,
-        payload: { id: trigger.id, repo: trigger.repo, forge: trigger.forge },
+        payload: { id: trigger.id, entry: fileFormValueDigest(entry), ...(checks ? {} : { cost: { own, each: eachNow(own, ctx) } }) },
         plan: { id: trigger.id, repo: trigger.repo },
         ...(checks ? { free: true } : { reserve }),
         summary: [
@@ -88,10 +98,11 @@ export const makeMainCheckActions = ({ reserveInputsLive }) => [
       };
     },
     async apply(entry, ctx) {
-      const { id, repo, forge } = entry.payload ?? {};
+      const { id, entry: seen, cost } = entry.payload ?? {};
       const found = automationOf(id, ctx);
       if (found.refuse) return { invalid: found.refuse.refusal };
-      if (found.trigger.repo !== repo || found.trigger.forge !== forge) return { invalid: "that automation tests another repository now; nothing was changed: preview it again" };
+      if (fileFormValueDigest(found.entry) !== seen) return { invalid: CHANGED };
+      if (!followUpCostHolds(cost, ctx)) return { invalid: "what one test may cost is higher now than the preview said; preview it again. Nothing was changed" };
       return answered(await ctx.a.mainCheck.testNow(found.trigger, Date.now()), TEST_SENT);
     },
   },
@@ -102,20 +113,22 @@ export const makeMainCheckActions = ({ reserveInputsLive }) => [
       if (typeof on !== "boolean") return { refusal: "on must be true or false. Nothing was changed.", status: 400 };
       const found = automationOf(id, ctx);
       if (found.refuse) return found.refuse;
-      const { trigger } = found;
+      const { trigger, entry } = found;
       const read = await stateOf(trigger, ctx);
       if (read.refuse) return read.refuse;
       const { state: s, held } = read;
       if (s?.word !== "fails") return { unchanged: `${MAIN_CHECK_REFUSALS.works}; nothing was changed` };
       if (s.letGo === on) return { unchanged: `${on ? "Merges go on already" : "Merges wait already"}; nothing was changed` };
+      const failed = (Array.isArray(s.tested?.failed) ? s.tested.failed : []).filter((line) => typeof line === "string");
       const numbers = held.map((h) => h.number).filter(Number.isSafeInteger);
       return {
         target: `main:${trigger.id}`,
-        payload: { id: trigger.id, on, repo: trigger.repo, forge: trigger.forge },
+        payload: { id: trigger.id, on, entry: fileFormValueDigest(entry), since: s.since },
         plan: { id: trigger.id, repo: trigger.repo, on },
         summary: on
           ? [
               `Let merges into ${s.branch} of ${trigger.repo} go on, though it fails its test`,
+              ...(failed.length > 0 ? [`What fails: ${failed.slice(0, 3).join("; ")}${failed.length > 3 ? `; and ${failed.length - 3} more` : ""}`] : []),
               ...(numbers.length > 0 ? [`${numbers.length === 1 ? "One waits" : `${numbers.length} wait`} now: ${numbers.slice(0, 8).map((n) => `#${n}`).join(", ")}. ${numbers.length === 1 ? "It goes" : "They go"} on in the order they came, each still judged by its own grant`] : []),
               "The page keeps saying that it fails, and what fixes it goes on",
               "They wait again after its next good test, at its next failure",
@@ -125,11 +138,11 @@ export const makeMainCheckActions = ({ reserveInputsLive }) => [
       };
     },
     async apply(entry, ctx) {
-      const { id, on, repo, forge } = entry.payload ?? {};
+      const { id, on, entry: seen, since } = entry.payload ?? {};
       const found = automationOf(id, ctx);
       if (found.refuse) return { invalid: found.refuse.refusal };
-      if (found.trigger.repo !== repo || found.trigger.forge !== forge) return { invalid: "that automation tests another repository now; nothing was changed: preview it again" };
-      return answered(await ctx.a.mainCheck.mergesGo(found.trigger, on === true), GO_SENT);
+      if (fileFormValueDigest(found.entry) !== seen) return { invalid: CHANGED };
+      return answered(await ctx.a.mainCheck.mergesGo(found.trigger, on === true, since), GO_SENT);
     },
   },
 ];

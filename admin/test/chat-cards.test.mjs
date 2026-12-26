@@ -76,7 +76,7 @@ function filled(spec, path) {
  * Fields a card does not repeat, each with why. A new automation's card fills a form that shows every field; a starter's desk
  * command and starter are the console's own pair; the stop of every roadmap is about no one project.
  */
-const NOT_ON_CARD = { dispatch_trigger_add: null, dispatch_starter_apply: ["forge"], dispatch_resident_add: ["command", "starter"], dispatch_artifact_pin: ["host"], dispatch_roadmap_drive_stop: ["project"] };
+const NOT_ON_CARD = { dispatch_trigger_add: null, dispatch_starter_apply: ["forge"], dispatch_resident_add: ["command", "starter"], dispatch_artifact_pin: ["host"], dispatch_merge_shadow: ["grantDigest"], dispatch_roadmap_drive_stop: ["project"] };
 
 test("issue #1364: every tool has words a person reads, never its machine name", () => {
   assert.deepEqual(CHAT_TOOLS.filter((t) => !CHAT_TOOL_WORDS[t.name]).map((t) => t.name), []);

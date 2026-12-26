@@ -92,7 +92,7 @@ In the console both are on the trigger's page, under What starts it. **Switch of
 **Switch on** and a name show a preview and wait for your Confirm. `dispatch_trigger_off`, `dispatch_trigger_on` and
 `dispatch_trigger_name` do the same from pi, and the [Assistant](fleet-chat.md#what-it-changes) can switch one off when you
 ask it and propose the other two. An agent with the write grant may switch one off alone, as it may pause the fleet, and
-never on.
+never on. A [test of main](#after-a-merge) that holds merges back is the exception: they go on once it is off, so you confirm that.
 
 ## Editing and firing from the console
 
@@ -340,7 +340,7 @@ Checks that were skipped, cancelled or wait for you say nothing. While they fail
 2. If main still fails with the fix in it, or the run ended without a pull request, the same task gets another round. A new failure meanwhile is added to the same task: there is never a second one.
    A round that a [fault](reasons.md) stopped, such as a lost network, is not used up: it goes in line again after an hour, and the third time you are asked.
 3. After 3 rounds you get one question on that task: take one of the merges out, test main again, try once more, or let merges go on. *Test it again* is there where at most one merge can be taken out. You also get it when somebody stopped the run or closed its pull request, when no run could start, and when the fix is merged but its test gave no answer. **Nothing is taken out by itself.** If you choose a
-   merge, the worker opens a pull request that puts its files back, and you merge it. If those files changed again since, or the merge was more than one commit, it says that you have to undo it by hand, and asks again without that choice.
+   merge, the worker opens a pull request that puts its files back, and you merge it. If those files changed again since, or it cannot be sure that one commit holds the whole change (as after a rebase of several commits), it says that you have to undo it by hand, and asks again without that choice.
    If you close the task yourself, or take the question back, pi-dispatch opens and asks nothing more until main works again. A merge or a pushed commit that closes the task is no answer from you: if main still fails with it, you are asked. Merges still wait until then; set `run.main.hold` to `false` to let them go on.
 4. When a test passes, the task is closed, whoever fixed main.
 

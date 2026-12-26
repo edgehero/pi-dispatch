@@ -6069,7 +6069,7 @@ and none of them shows a zero, an empty list or good health for something that w
   which commit and since when, the newest merges with what each one's test said, and while it fails what does not work, which task fixes it, in
   which round, and which merges wait. An operator has **Test main now** (`main-test`, a paid preview that names what it may cost; with the
   repository's own checks as proof it is **Read its checks again**, and free; it is there too while a test that gave no answer waits half an hour
-  for its next try) and, while merges wait, **Let them go on** (`main-let-go`), whose way
+  for its next try) and, while merges wait, **Let them go on** (`main-let-go`, for this failure and no later one), whose way
   back is **Hold them again**. "Not tested" and "not known" are never drawn as working. The same card is on that automation's own Overview, and
   Home has one line for each main that fails. A viewer reads the state, commits, numbers and times, and never what failed or who opened a merge.
 - **Health**: each target against its bound, the ones that are off first, and what a repair would have started. Repairs are

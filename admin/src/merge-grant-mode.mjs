@@ -9,7 +9,8 @@
  * A TOOL reaches Back to shadow alone (`tool-actions.mjs`): `judge` refuses Turn shadow off to anyone but a person at the console. Of the
  * grant it changes `mode` and nothing else; every other field is written by hand in the reviewed file. A trigger with no
  * grant is refused: a grant is never created here. The page sends the digest of the entry it drew (`pageDigest`), so a
- * file reordered or edited since then is refused rather than switching whatever grant now sits at that position.
+ * file reordered or edited since then is refused rather than switching whatever grant now sits at that position. A tool sends the digest of
+ * the grant it read (`grantDigest`), for the same reason.
  *
  * A CLASS AT A TIME (issue #1315). Where a grant sorts its changes, `class` names the one that is switched and the others keep their mode;
  * without it, putting back means the whole grant. A class is turned on only once its record meets the bar, read at the preview and again at
@@ -24,6 +25,7 @@ import { GRANT_MODE_CLASSES, classMode, modeClassesOf } from "@edgehero/pi-dispa
 import { mergeShadowKeptBy, parseProjects } from "@edgehero/pi-dispatch/projects";
 import { barText } from "@edgehero/pi-dispatch/shadow-bar";
 import { dryRunFs } from "./console/actions.mjs";
+import { grantDigestOf } from "./grant-digest.mjs";
 import { writeInputs } from "./read-model.mjs";
 import { rowName, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
 
@@ -59,8 +61,10 @@ export function createMergeGrantModeActions({ paths, bars = null, fs = nodeFs, n
 		if (!person && !agent) return refuse(mode === "merge" ? "only a person signed in as an operator turns a merge grant's shadow off, on its trigger's page; nothing was changed" : "only a person signed in as an operator, or an agent, puts a merge grant back in shadow; nothing was changed", 403);
 		const index = params?.index;
 		if (!Number.isSafeInteger(index) || index < 0) return refuse("index must be a trigger's position in the triggers file");
-		// A page sends the digest of the entry it drew. A tool drew none: it names a row, and the bytes read here are held to at the write.
-		if (!(agent && params?.pageDigest === undefined) && !DIGEST_RE.test(params?.pageDigest ?? "")) return refuse("this switch carries no digest of the trigger its page drew; reload the trigger's page and try again", 400);
+		// A page sends the digest of the entry it drew, a tool the digest of the grant it read.
+		const read = agent && params?.pageDigest === undefined;
+		if (read && !DIGEST_RE.test(params?.grantDigest ?? "")) return refuse("grantDigest must be that automation's own, as the automations are read with it, so another grant is not switched if the rows moved; nothing was changed", 400);
+		if (!read && !DIGEST_RE.test(params?.pageDigest ?? "")) return refuse("this switch carries no digest of the trigger its page drew; reload the trigger's page and try again", 400);
 		const expect = writeInputs({ paths: [paths.triggersPath], fs });
 		const beforeText = expect[0]?.text;
 		let doc;
@@ -70,6 +74,7 @@ export function createMergeGrantModeActions({ paths, bars = null, fs = nodeFs, n
 		if (entry === undefined) return refuse(`there is no ${rowName("trigger", index, "console")}; nothing was changed`, 404);
 		const row = triggerRowName(entry, index, "console");
 		if (params.pageDigest !== undefined && triggerEntryDigest(entry) !== params.pageDigest) return refuse(`${row} changed since its page was drawn, or the file was reordered; reload the trigger's page and look again. Nothing was changed`, 409);
+		if (read && grantDigestOf(entry) !== params.grantDigest) return refuse(`${row} changed since you read it, or the file was reordered; read the automations again. Nothing was changed`, 409);
 		const grant = entry?.run?.mergeGrant;
 		if (grant === null || typeof grant !== "object" || Array.isArray(grant)) return refuse(`${row} holds no merge grant: a grant is written by hand in the reviewed triggers file; nothing was changed`, 404);
 		if (agent) {
@@ -138,7 +143,7 @@ export function createMergeGrantModeActions({ paths, bars = null, fs = nodeFs, n
 				];
 			return {
 				target: paths.triggersPath,
-				payload: { index, mode, ...(params.pageDigest !== undefined && { pageDigest: params.pageDigest }), ...(cls !== undefined && { class: cls }) },
+				payload: { index, mode, ...(params.pageDigest !== undefined ? { pageDigest: params.pageDigest } : { grantDigest: params.grantDigest }), ...(cls !== undefined && { class: cls }) },
 				expect: judged.expect,
 				beforeText: judged.beforeText,
 				afterText,

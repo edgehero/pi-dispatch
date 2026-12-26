@@ -50,6 +50,8 @@ async function deployment(t, main = { fix: "pi:fix" }) {
 	w.id = id;
 	w.store = store;
 	w.make = make;
+	// An answer to the question as it stands: about the failure of now, unless a test says another.
+	w.answered = async (answer) => w.checks0.answered({ since: (await store.read(id))?.since, ...answer });
 	w.tick = async (n = 1) => { for (let i = 0; i < n; i++) { w.at += MAIN_LOOK_MS; await w.checks0.tick(); } return store.read(id); };
 	w.push = (n, merges = [n], files = ["src/a.js"]) => { w.tip = sha(n); w.files = files; for (const number of merges) w.merged.push({ number, at: w.at, files }); };
 	/** The test in line runs and says `what` (null passes, undefined says nothing). */
@@ -194,21 +196,26 @@ test("three rounds and then one question; each round opens the task again and qu
 	assert.deepEqual(w.again.filter((r) => r > MAIN_ROUNDS_MAX), []);
 	assert.deepEqual(w.asks[0].choices.map((c) => c.key), ["test-again", "one-more", "let-go"], "a merge with no commit known cannot be taken out");
 	// One more round, by the person's word: the run goes on, and the next failure asks again.
-	assert.equal(await w.checks0.answered({ id: w.id, choice: "one-more", jobId: "answer-1" }), false);
+	assert.equal(await w.answered({ id: w.id, choice: "one-more", jobId: "answer-1" }), false);
 	w.jobs.set("answer-1", "live");
 	assert.equal((await w.tick(2)).fix.jobId, "answer-1", "its own run is the round");
 	state = await failRound(w, 6);
 	assert.equal(w.asks.length, 2);
-	assert.equal(await w.checks0.answered({ id: w.id, choice: "let-go" }), true);
+	const { since } = await w.store.read(w.id);
+	const stood = [await w.store.read(w.id), w.comments.length];
+	for (const other of [since - 1, undefined]) for (const choice of ["let-go", "take-2", "test-again", "one-more"]) assert.equal(await w.answered({ id: w.id, choice, since: other }), true, "nothing runs for it either");
+	assert.deepEqual([await w.store.read(w.id), w.comments.length], stood);
+	assert.equal((await w.checks0.holds(w.change()))?.why, "main-fails", "an answer about an earlier failure lets nothing go on");
+	assert.equal(await w.answered({ id: w.id, choice: "let-go" }), true);
 	assert.equal(await w.checks0.holds(w.change()), null);
 	assert.equal((await w.store.read(w.id)).word, "fails");
-	assert.equal(await w.checks0.answered({ id: w.id, choice: "take-2" }), true);
+	assert.equal(await w.answered({ id: w.id, choice: "take-2" }), true);
 	assert.match(w.comments.at(-1)[1], /opened #90, which takes #2 out/);
 	w.takeOut = { refused: "changed-since" };
-	assert.equal(await w.checks0.answered({ id: w.id, choice: "take-2" }), true);
+	assert.equal(await w.answered({ id: w.id, choice: "take-2" }), true);
 	assert.match(w.comments.at(-1)[1], /could not take #2 out by itself/);
-	assert.equal(await w.checks0.answered({ id: "gone", choice: "let-go" }), true, "nothing to let go, and nothing to run");
-	assert.equal(await w.checks0.answered({ id: "gone", choice: "one-more" }), false);
+	assert.equal(await w.answered({ id: "gone", choice: "let-go" }), true, "nothing to let go, and nothing to run");
+	assert.equal(await w.answered({ id: "gone", choice: "one-more" }), false);
 });
 
 test("the task closes though the forge was away, and though it was still being opened when main worked again", { skip }, async (t) => {
@@ -408,7 +415,7 @@ test("a fix that is merged and whose test says nothing three times: a person is 
 	assert.deepEqual([state.word, whys(w), state.fix.round], ["fails", ["no-word"], 1]);
 	assert.deepEqual(w.asks[0].choices.map((c) => c.key), ["test-again", "one-more", "let-go"]);
 	const before = w.added.length;
-	assert.equal(await w.checks0.answered({ id: w.id, choice: "test-again" }), true);
+	assert.equal(await w.answered({ id: w.id, choice: "test-again" }), true);
 	await w.tick(2);
 	assert.equal(w.added.length, before + 1);
 	await w.test(null);
@@ -473,7 +480,7 @@ test("a merge that could not be taken out: the question comes back without it; o
 	await w.tick(2);
 	assert.deepEqual(w.asks[0].choices.map((c) => c.key), ["take-2", "test-again", "one-more", "let-go"]);
 	w.takeOut = { refused: "changed-since" };
-	assert.equal(await w.checks0.answered({ id: w.id, choice: "take-2" }), true);
+	assert.equal(await w.answered({ id: w.id, choice: "take-2" }), true);
 	await w.tick(3);
 	assert.deepEqual([whys(w), w.asks[1].choices.map((c) => c.key)], [["stopped", "refused"], ["test-again", "one-more", "let-go"]]);
 	// Another one goes out, its pull request is merged, and main still fails.
@@ -481,7 +488,7 @@ test("a merge that could not be taken out: the question comes back without it; o
 	await w.tick();
 	await w.test(["Export answers 500"]);
 	w.takeOut = null;
-	assert.equal(await w.checks0.answered({ id: w.id, choice: "take-3" }), true);
+	assert.equal(await w.answered({ id: w.id, choice: "take-3" }), true);
 	w.take = { number: 90, state: "open", mergedAt: null };
 	await w.tick(100);
 	assert.equal(w.asks.length, 2, "a person has it");
@@ -587,7 +594,7 @@ test("an answer that comes when main works again starts nothing, whatever it say
 	await w.tick();
 	await w.test(null);
 	await w.tick(2);
-	for (const choice of ["let-go", "take-2", "test-again", "one-more", null]) assert.equal(await w.checks0.answered({ id: w.id, choice }), true, String(choice));
+	for (const choice of ["let-go", "take-2", "test-again", "one-more", null]) assert.equal(await w.answered({ id: w.id, choice }), true, String(choice));
 	assert.equal((await w.store.read(w.id)).letGo, false);
 });
 
@@ -618,8 +625,8 @@ test("an open pull request of the fix, and one that could not be read, use no ro
 	w.pr = { number: 9, state: "closed", mergedAt: null };
 	await w.tick(3);
 	assert.deepEqual(whys(w), ["stopped"]);
-	assert.equal(await w.checks0.answered({ id: w.id, choice: "one-more", jobId: "answer-1" }), false);
-	assert.equal(await w.checks0.answered({ id: w.id, choice: "one-more", jobId: "answer-1" }), false);
+	assert.equal(await w.answered({ id: w.id, choice: "one-more", jobId: "answer-1" }), false);
+	assert.equal(await w.answered({ id: w.id, choice: "one-more", jobId: "answer-1" }), false);
 	assert.equal((await w.store.read(w.id)).fix.round, 2, "the same answer, picked up twice, is one round");
 	w.jobs.set("answer-1", "live");
 	await w.tick(2);
@@ -656,7 +663,7 @@ test("a fault is no try: the same round goes in line an hour later, and the thir
 	w.jobs.set("again-1", "ended");
 	await w.tick(5);
 	assert.deepEqual([whys(w), (await w.store.read(w.id)).fix.round], [["fault"], 1]);
-	assert.equal(await w.checks0.answered({ id: w.id, choice: "one-more", jobId: "answer-1" }), false);
+	assert.equal(await w.answered({ id: w.id, choice: "one-more", jobId: "answer-1" }), false);
 	assert.equal((await w.store.read(w.id)).fix.fault, undefined, "a new round has its own");
 });
 
@@ -730,7 +737,7 @@ test("a test that a person asked for: nothing follows while it runs, and no word
 		const w = await stopped(t);
 		w.pr = pr;
 		w.end = "ended";
-		assert.equal(await w.checks0.answered({ id: w.id, choice: "test-again", jobId: "a1" }), true);
+		assert.equal(await w.answered({ id: w.id, choice: "test-again", jobId: "a1" }), true);
 		await w.tick(40);
 		assert.deepEqual([whys(w), w.again], [["stopped"], []], "its test is at work");
 		for (let i = 0; i < (said === undefined ? 3 : 1); i++) { await w.test(said); await w.tick(35); }
@@ -741,7 +748,7 @@ test("a test that a person asked for: nothing follows while it runs, and no word
 
 test("let merges go on ends the question; once they wait again it stands again", { skip }, async (t) => {
 	const w = await stopped(t);
-	assert.equal(await w.checks0.answered({ id: w.id, choice: "let-go", jobId: "a1" }), true);
+	assert.equal(await w.answered({ id: w.id, choice: "let-go", jobId: "a1" }), true);
 	w.asked = "gone";
 	let state = await w.tick(200);
 	assert.deepEqual([state.letGo, state.fix.left, whys(w)], [true, "let-go", ["stopped"]]);
@@ -797,13 +804,13 @@ test("a merge that closed the task is no person who said no: its test decides, a
 test("one more try after a take-out with no word leaves that take-out behind, and it is not offered again", { skip }, async (t) => {
 	const w = await stopped(t);
 	await w.store.update(w.id, (s) => ({ ...s, merges: s.merges.map((m) => ({ ...m, sha: sha(m.number) })) }));
-	assert.equal(await w.checks0.answered({ id: w.id, choice: "take-2", jobId: "a1" }), true);
+	assert.equal(await w.answered({ id: w.id, choice: "take-2", jobId: "a1" }), true);
 	w.take = { number: 90, state: "merged", mergedAt: w.at + 1 };
 	w.push(3, [90]);
 	for (let i = 0; i < 3; i++) { await w.tick(35); await w.test(undefined); }
 	await w.tick(5);
 	assert.deepEqual([whys(w), w.asks[1].choices.map((c) => c.key)], [["stopped", "no-word"], ["test-again", "one-more", "let-go"]]);
-	assert.equal(await w.checks0.answered({ id: w.id, choice: "one-more", jobId: "a2" }), false);
+	assert.equal(await w.answered({ id: w.id, choice: "one-more", jobId: "a2" }), false);
 	w.jobs.set("a2", "live");
 	const state = await w.tick(5);
 	assert.deepEqual([whys(w), state.fix.takeOut, state.fix.taken], [["stopped", "no-word"], undefined, [2]]);

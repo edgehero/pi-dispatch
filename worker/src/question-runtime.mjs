@@ -834,16 +834,16 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 		 * The To do a review leaves for a test only a person can do (issue #1573, review-todo.mjs): `job` the automation's own job on the
 		 * item, `runId` the run whose change was reviewed, `entry` its automation as the file has it, `ask` the To do. Whether it stands:
 		 * opened now, or open still from a review before. With `main`, an After a merge automation's id (issue #1581), it is that one's question
-		 * about how the default branch gets fixed (main-check-fix.mjs), whose comment holds its words, since no run posted them. The comment is the one it opens with, and none is posted while it stands.
+		 * about how the default branch gets fixed (main-check-fix.mjs), whose comment holds its words, since no run posted them, and `mainSince` when the failure it is about began. The comment is the one it opens with, and none is posted while it stands.
 		 */
-		async askForReview({ job, runId, entry, ask, at = now(), main = null }) {
+		async askForReview({ job, runId, entry, ask, at = now(), main = null, mainSince }) {
 			const { matched } = job.trigger;
 			const published = await store.publish({
 				...questionItemOf(job),
 				...(job.projectId !== undefined ? { projectId: job.projectId } : {}),
 				...(job.azure !== undefined ? { azure: job.azure } : {}),
 				flow: job.flow, ...ask, mode: "fresh", runId, at, triggerIndex: matched.index, configDigest: questionConfigDigest({ type: matchedEventType(job), kind: job.kind, flow: job.flow, mode: askModeOf(job) }),
-				asker: { flow: laneFlowOf(job), matched, run: askerRunDigest(entry), ...(main === null ? { review: true } : { main }) }, continueJob: job,
+				asker: { flow: laneFlowOf(job), matched, run: askerRunDigest(entry), ...(main === null ? { review: true } : { main, mainSince }) }, continueJob: job,
 			});
 			if (!published.ok) {
 				log("question_publish_failed", { code: published.error ?? published.refused ?? "unknown" });

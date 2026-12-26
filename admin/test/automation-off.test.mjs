@@ -422,6 +422,9 @@ test("off is judged by the two files: one entry's switch and the version alone i
   assert.equal(mode(doc([off(label({ flow: "other" })), label({ flow: "fix" })], 21)), "confirm", "another key of the entry");
   assert.equal(mode(doc([off(label()), label({ flow: "other" })], 21)), "confirm", "another entry");
   assert.equal(mode({ ...doc([off(label()), label({ flow: "fix" })], 21), modelRoles: {} }), "confirm", "another block");
+  // Issue #1581: with a test of main off, the merges it holds back go on. Where it holds none, off only stops its tests.
+  const tests = (main) => ({ on: { type: "after_merge", id: "works", paths: ["**"] }, run: { kind: "github", repository: "acme/api", flow: "smoke", task: "x", ...(main && { main }) } });
+  for (const [main, word] of [[undefined, "confirm"], [{ hold: true }, "confirm"], [{ hold: false }, "unattended"]]) assert.equal(mode(doc([off(tests(main))]), doc([tests(main)])), word, JSON.stringify(main));
   assert.equal(mode(before, doc([off(label()), label({ flow: "fix" })], 21)), "confirm", "the other way");
   assert.deepEqual(["trigger-on", "trigger-name"].map((name) => evaluateAgentAction(name, { before, after: before, plan: { index: 0 } }).mode), ["confirm", "confirm"]);
 });

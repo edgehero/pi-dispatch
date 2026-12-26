@@ -10,7 +10,7 @@ import { mainHeldKey, mainStateKey } from "@edgehero/pi-dispatch/main-check-stor
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { MAIN_HELD_LOST_MS, mainFacts, mainRowsFor, mainStepOf, mainTriggersOf, makeMainCheckService } from "../src/main-check-view.mjs";
 import { ACTIONS, PAGE_ASKABLE_ACTIONS, actionNamed } from "../src/console/actions.mjs";
-import { estimateReserve } from "../src/read-model.mjs";
+import { estimateReserve, readSettingsView } from "../src/read-model.mjs";
 import { homeMainLine, mainCard } from "../src/console/panels/main-check.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -263,11 +263,49 @@ test("a test is refused where the worker knows no commit, the automation is off,
   const w = world(seen());
   const out = await w.preview("main-test", { id: "works" });
   w.put({ ...ENTRY, run: { ...ENTRY.run, repository: "acme/api" } });
-  assert.match((await w.apply("main-test", out)).invalid, /tests another repository now/);
+  assert.match((await w.apply("main-test", out)).invalid, /was changed since the preview/);
   w.put(ENTRY);
   w.redis.down = true;
   assert.equal((await w.preview("main-test", { id: "works" })).status, 503);
   assert.deepEqual(await w.apply("main-test", out), { unreachable: true });
+});
+
+test("what the preview said is what the Confirm does: another proof, skill or limit since then is refused, and so is a higher limit of the deployment", async () => {
+  const w = world(seen(), { ...ENTRY, run: { kind: "github", repository: "acme/web", main: { proof: "checks" } } });
+  const free = await w.preview("main-test", { id: "works" });
+  assert.equal(free.free, true);
+  w.put(ENTRY);
+  assert.match((await w.apply("main-test", free)).invalid, /was changed since the preview/, "a free read never becomes a paid test");
+  for (const over of [{ maxCostUsd: "50.00" }, { flow: "other" }]) {
+    w.put(ENTRY);
+    const out = await w.preview("main-test", { id: "works" });
+    w.put({ ...ENTRY, run: { ...ENTRY.run, ...over } });
+    assert.match((await w.apply("main-test", out)).invalid, /was changed since the preview/);
+  }
+  const { maxCostUsd: _own, ...open } = ENTRY.run;
+  const under = world(seen(), { ...ENTRY, run: open });
+  under.ctx.a.paths.settingsFile = join(tempDir("main-cap-"), "settings.json");
+  under.ctx.a.rm = { estimateReserve, readSettingsView };
+  under.ctx.a.env = { PI_MAX_COST_USD: "2.00" };
+  const out = await under.preview("main-test", { id: "works" });
+  under.ctx.a.env = { PI_MAX_COST_USD: "9.00" };
+  assert.match((await under.apply("main-test", out)).invalid, /higher now than the preview said/);
+  for (const one of [w, under]) assert.equal(one.redis.state().want, null, "none of these asked for a test");
+});
+
+test("letting merges go on is for the failure it showed, which it names, and never for a later one", async () => {
+  const w = world(FAILS());
+  const go = await w.preview("main-let-go", { id: "works", on: true });
+  assert.match(go.summary.join("\n"), /What fails: \S/);
+  const later = { ...FAILS(), since: FAILS().since + 1 };
+  w.redis.values.set(mainStateKey("works"), JSON.stringify(later));
+  assert.match((await w.apply("main-let-go", go)).invalid, /works again since then, or fails for another reason/);
+  assert.equal(w.redis.state().letGo, false);
+  w.redis.values.set(mainStateKey("works"), JSON.stringify(FAILS()));
+  w.put({ ...ENTRY, run: { ...ENTRY.run, repository: "acme/api" } });
+  assert.match((await w.apply("main-let-go", go)).invalid, /was changed since the preview/);
+  w.put(ENTRY);
+  assert.deepEqual(await w.apply("main-let-go", go), { ok: true });
 });
 
 test("let them go on and hold them again: each the other's way back, on the state as it is at the confirm", async () => {
@@ -292,7 +330,7 @@ test("let them go on and hold them again: each the other's way back, on the stat
   // The state of the repository it tested before is none of this one's: neither read nor written.
   const other = world({ ...FAILS(), repo: "acme/old" });
   const service = other.ctx.a.mainCheck;
-  assert.deepEqual([await service.mergesGo(rowOf(), true), await service.testNow(rowOf(), NOW)], [{ refused: "works" }, { refused: "not-seen" }]);
+  assert.deepEqual([await service.mergesGo(rowOf(), true, FAILS().since), await service.testNow(rowOf(), NOW)], [{ refused: "works" }, { refused: "not-seen" }]);
   assert.equal(other.redis.state().letGo, false);
 });
 
@@ -332,11 +370,11 @@ test("the preview of an answer about main says what that choice does: a merge ta
   };
   const take = await preview("take-30");
   assert.equal(plans.at(-1).settles, null, "it holds this one time, so it is kept for no other task");
-  assert.match(take.said, /^Answer web#31: Take #30 out\nThe worker opens a pull request that puts the lines of #30 back as they were, and you merge it\. No run starts, so nothing is paid\.\n/);
+  assert.match(take.said, /^Answer web#31: Take #30 out\nThe worker opens a pull request that puts the lines of #30 back as they were, and you merge it\. Where it cannot be sure of them it opens none, says so on the task and asks again\. No run starts, so nothing is paid\.\n/);
   assert.deepEqual([take.out.free, take.out.reserve, take.label], [true, null, "Send the answer"]);
   assert.match((await preview("let-go")).said, /Merges of the same files go on, until a test of main passes\. No run starts/);
   const again = await preview("test-again");
-  assert.match(again.said, /main is tested once more, by its After a merge automation and under that one's own cost cap\. No other run starts\./);
+  assert.match(again.said, /main is tested once more, by its After a merge automation and under that one's own limits\. No other run starts\./);
   assert.deepEqual([again.out.free, again.out.reserve, again.label], [undefined, null, "Send the answer"], "a test may cost, so it is not called free");
   for (const paid of [await preview("one-more"), await preview("take-30", { flow: "fix" })]) {
     assert.match(paid.said, /that run is the one that costs money/);

@@ -34,7 +34,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1359: the switch of one automation. Off only stops new starts, as a pause does, and the evidence below holds it to
   // that; on lets its events start paid runs again, whoever switched it off, so a person confirms it. A name starts nothing
   // and is what a person reads on every later Confirm, so they confirm that too.
-  "trigger-off": rule("unattended", "Switching an automation off only prevents starts.", "dispatch_trigger_off"),
+  "trigger-off": rule("unattended", "Switching an automation off only prevents starts, but for a test of main that holds merges back.", "dispatch_trigger_off"),
   "trigger-on": rule("confirm", "Switching an automation on lets it start paid runs again, and a person may have switched it off.", "dispatch_trigger_on"),
   "trigger-name": rule("confirm", "A name is what a person reads on every later confirm.", "dispatch_trigger_name"),
   "pause-window-add": rule("unattended", "Adding a pause only prevents starts.", "dispatch_pause_add"),
@@ -464,6 +464,8 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
   if (name === "council-narrow" && !councilNarrowed(before, after)) return { ...base, mode: "confirm", reason: "This is not proved to narrow the council, so a person confirms it." };
   // What else it does is in no file: the planner read it (`quiet`, council-plans.mjs), and one that could not look says so by it.
   if (name === "council-narrow" && plan?.quiet !== true) return { ...base, mode: "confirm", reason: "It narrows the council, and it turns it off, starts its shadow record again or ends a council that waits or votes now, so a person confirms it." };
+  // Issue #1581: a test of main that holds merges back lets them go once it is off, which is a person's (`main-let-go`).
+  if (name === "trigger-off" && switchedOffAlone(before, after, index) && before.triggers[index].on?.type === "after_merge" && before.triggers[index].run?.main?.hold !== false) return { ...base, mode: "confirm", reason: "Merges wait while main fails, and they go on once this is off, so a person confirms it." };
   if (name === "trigger-off" && !switchedOffAlone(before, after, index)) return { ...base, mode: "confirm", reason: "This is not proved to switch one automation off and nothing else, so a person confirms it." };
   if (name === "merge-grant-shadow" && !backInShadowAlone(before, after, index)) return { ...base, mode: "person", reason: "This is not proved to put one merge grant back in shadow and nothing else, so a person does it on its page." };
   if (name === "trigger-edit" && onlyRowChanged(before, after, "triggers", index)) {
