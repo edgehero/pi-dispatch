@@ -59,12 +59,16 @@ function streak(ends, newest) {
 
 /**
  * A stopped run as its fault keeps it: `backAt` once it is in line again; `says` and `comment`, what its item reads now (`held` or `over`) and
- * where, which outlive a try that failed; and `quiet` where its end was seen as this fault's at once, so that nothing an end does was done.
+ * where, which outlive a try that failed; `first`, when it first stopped for this fault, and `times`, how often, since a try takes its
+ * job's place here (a run's id is its job's); and `quiet` where its end was seen as this fault's at once, so that nothing an end does was done.
  */
-const runOf = ({ run, job, queue, task, at, reason, began, cost, goes, born, attempts, work }, before = [], quiet = false) => {
-	const { says, comment } = before.find((one) => one.run === run) ?? {};
-	return { run, job, queue, task, at, reason, began, cost, goes, born, attempts, work: work ?? null, ...(quiet && goes && { quiet }), ...(says && { says }), ...(comment && { comment }), backAt: null };
+const runOf = ({ run, job, queue, task, at, reason, began, cost, goes, born, attempts, work }, before = [], { quiet = false, joins = false } = {}) => {
+	const was = before.find((one) => one.run === run) ?? {};
+	const { says, comment } = was;
+	return { run, job, queue, task, at, reason, began, cost, goes, born, attempts, work: work ?? null, first: (joins && was.first) || at, times: joins ? (was.times ?? 0) + 1 : 1, ...(quiet && goes && { quiet }), ...(says && { says }), ...(comment && { comment }), backAt: null };
 };
+/** What a fault's runs were and cost, its tries among them, which outlive the ends that say so. */
+const spentOf = (ends, was) => ({ runs: (was?.runs ?? 0) + ends.length, micros: ends.reduce((sum, { cost }) => sum + (Number.isSafeInteger(cost) && cost > 0 ? cost : 0), was?.micros ?? 0) });
 /** Whether `end` is a later run of the same work as the stopped `run`: its task, and all that `work` says was asked (fault-hold.mjs). */
 export const laterRun = (run, end) => end.task === run.task && end.run !== run.run && end.at > run.at && end.work === run.work;
 const saidOf = (end, before = null) => (typeof end.said === "string" && end.said !== "" ? { text: end.said, at: end.at } : before);
@@ -102,7 +106,7 @@ export function noteEnd(state, end, { runs: least, firstMs, everyMs, newId }) {
 		for (const fault of openFaults({ faults }).filter((one) => one.group === end.fault.group)) {
 			const shared = both(fault.shared, aboutFault(fault, end.facts));
 			if (none(shared)) continue;
-			swap({ ...fault, shared, said: saidOf(end, fault.said), runs: last([...fault.runs.filter((run) => run.run !== end.run), runOf(end, fault.runs, true)], FAULT_LIMITS.runs), idleSince: null });
+			swap({ ...fault, shared, spent: spentOf([end], fault.spent), said: saidOf(end, fault.said), runs: last([...fault.runs.filter((run) => run.run !== end.run), runOf(end, fault.runs, { quiet: true, joins: true })], FAULT_LIMITS.runs), idleSince: null });
 			end.of = did.joined = fault.id;
 			break;
 		}
@@ -113,7 +117,7 @@ export function noteEnd(state, end, { runs: least, firstMs, everyMs, newId }) {
 				const fault = {
 					id: before?.id ?? newId(), group: end.fault.group, cause: end.fault.cause, shared, cleared: {}, since: runs[0].at, openedAt: end.at, again: before === null ? 0 : before.again + 1,
 					goodAt: ends.filter((one) => one.good && one.at < runs[0].at && !none(both(one.facts, shared))).at(-1)?.at ?? null,
-					said: runs.reduce((said, run) => saidOf(run, said), null), runs: runs.map((run) => runOf(run, before?.runs, run === end)), tries: [], trying: null, idleSince: null, checking: null, checkedAt: 0, doctor: null, nextTryAt: end.at + firstMs, closedAt: null, closedBy: null,
+					firsts: last(runs.map((run) => run.at), FAULT_LIMITS.runs), spent: spentOf(runs), said: runs.reduce((said, run) => saidOf(run, said), null), runs: runs.map((run) => runOf(run, before?.runs, { quiet: run === end })), tries: [], trying: null, idleSince: null, checking: null, checkedAt: 0, doctor: null, nextTryAt: end.at + firstMs, closedAt: null, closedBy: null,
 				};
 				faults = last([...faults.filter((one) => one.id !== fault.id), fault], FAULT_LIMITS.faults);
 				for (const run of runs) run.of = fault.id;
@@ -121,6 +125,9 @@ export function noteEnd(state, end, { runs: least, firstMs, everyMs, newId }) {
 			}
 		}
 	}
+	// A try that ended any other way than by this fault was paid for too.
+	const paid = tried === null || end.of === tried.id ? undefined : faults.find((fault) => fault.id === tried.id);
+	if (paid !== undefined) swap({ ...paid, spent: spentOf([end], paid.spent) });
 	return { state: { ...state, ends, faults }, did };
 }
 

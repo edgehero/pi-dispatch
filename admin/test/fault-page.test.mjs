@@ -3,9 +3,13 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
+import { emptyFaults, noteEnd, takeTry } from "@edgehero/pi-dispatch/fault-judge";
 import { FAULTS_KEY, makeFaultStore } from "@edgehero/pi-dispatch/fault-store";
 import { agentReadProjection } from "../src/agent-read.mjs";
-import { FAULT_CHANGES_SHOWN, faultChangesOf } from "../src/console/fault-changes.mjs";
+import { parkedForChat } from "../src/chat-reads.mjs";
+import { ACTIONS } from "../src/console/actions.mjs";
+import { FAULT_CHANGE_KINDS, FAULT_CHANGES_SHOWN, faultChangesOf } from "../src/console/fault-changes.mjs";
+import { loadPageData } from "../src/console/pages.mjs";
 import { FAULT_OVER_SHOWN_MS, agentFaults, faultId, faultNoun, faultRows, faultSettingsOf, faultWaits } from "../src/faults-view.mjs";
 import { createFleetReader } from "../src/read-model.mjs";
 import { AUDIT, ENDS, FAULT_DRAW, FAULT_ID, WAITS, drawFault, faultOf, faultSnapshot } from "./helpers/fault-goldens.mjs";
@@ -23,7 +27,6 @@ test("the rows: open ones first, the oldest first; what a run cost and tried is 
   assert.deepEqual(rows.map((row) => row.id[0]), ["0", "b", "c", "a"]);
   const [one] = rows;
   assert.deepEqual([one.costMicros, one.attempts, one.elsewhere, one.parts.host], [310_000, 8, 4, "mini1"]);
-  assert.equal(rows[1].costMicros, 0, "another fault's runs are not its own");
   const both = only({ shared: { machine: "mini1", forge: "github" } });
   assert.equal(both.elsewhere, 0, "a run that used one of the two says nothing about it");
   const here = only({ cause: "forge", group: "forge", shared: { forgeHere: "mini1|github", providerHere: "mini1|openrouter", bundle: "mini1|vault" } });
@@ -34,7 +37,7 @@ test("what waits is counted once a job: a stopped one tried again is one task, o
   const fault = only({});
   const { stopped, held, count } = faultWaits(fault, WAITS);
   assert.deepEqual([stopped.length, held.length, count], [5, 3, 8]);
-  assert.deepEqual(faultWaits(only({ runs: faultOf().runs.map((run, i) => (i === 0 ? { ...run, gone: true } : i === 1 ? { ...run, goes: false } : run)) }), null).count, 5, "a later attempt of the same job still stands for it");
+  assert.deepEqual(faultWaits(only({ runs: faultOf().runs.map((run, i) => (i === 0 ? { ...run, gone: true } : i === 1 ? { ...run, goes: false } : run)) }), null).count, 3, "one that did not go and one that does not go again are no task that waits");
   assert.equal(faultWaits(fault, WAITS.map((row) => ({ ...row, fault: "f".repeat(16) }))).held.length, 0, "a job that waits for another fault is not here");
 });
 
@@ -104,11 +107,61 @@ test("Home and Needs you hold one item for one fault, blocking, whatever number 
 test("an agent's copy is rebuilt: ids, closed words, numbers and a machine's name, and nothing of what was said, found, or named by a person", () => {
   const odd = only({ said: { text: "SECRET-SAID", at: NOW }, doctor: { at: NOW, host: "mini1", finding: { id: "egress.x", label: "SECRET-FOUND" } }, shared: { machine: "mini1", provider: "SECRET-PROVIDER", payer: "secret|SECRET-HASH", image: "mini1|SECRET-IMAGE" }, closedAt: NOW, closedBy: { why: "person", by: "SECRET-WHO" } });
   const copy = agentFaults({ rows: [odd, { ...odd, cause: "no such cause" }, null, { id: "x" }], settings: { runs: 3, first: 30, every: 60 }, more: "SECRET-MORE" });
-  assert.deepEqual([copy.rows.length, copy.rows[0].parts.host, copy.rows[0].closedBy, copy.rows[0].runs.length, copy.rows[0].runs[0].goes], [1, "mini1", { why: "person" }, 8, true]);
+  assert.deepEqual([copy.rows.length, copy.rows[0].parts.host, copy.rows[0].closedBy, copy.rows[0].runs.length, copy.rows[0].runs[0].goes], [1, "mini1", { why: "person" }, 5, true]);
   assert.ok(!JSON.stringify(copy).includes("SECRET"), JSON.stringify(copy));
   assert.ok(!JSON.stringify(agentReadProjection({ faults: { rows: [odd] } })).includes("SECRET"));
   assert.equal(agentFaults("x"), undefined);
   assert.equal(faultNoun(odd, { viewer: true }), "A fault on a machine");
+});
+
+test("the night as the worker keeps it, after each task has tried: when each first stopped, how often it tried, and what all of it cost", async () => {
+  let state = emptyFaults();
+  const facts = { machine: "mini1", venue: "mini1|local", image: "mini1|job:1", forge: "github" };
+  const end = (n, at, over = {}) => { state = noteEnd(state, { at, startedAt: at - MIN, run: `gh-${n}`, job: `gh-${n}`, queue: "pi-jobs", task: `github:acme/web#${n}`, fault: { cause: "network", group: "network" }, reason: "egress-unavailable", good: false, facts, began: true, cost: 100_000, goes: true, born: at - HOUR, attempts: 1, ...over }, { runs: 3, firstMs: HOUR, everyMs: HOUR, newId: () => FAULT_ID }).state; };
+  const from = NOW - 7 * HOUR;
+  for (const n of [1, 2, 3]) end(n, from + n * MIN);
+  const attempt = (n, hour, over) => { state = takeTry(state, FAULT_ID, { run: `gh-${n}`, at: from + hour * HOUR, untilMs: HOUR, now: true }); end(n, from + hour * HOUR + MIN, over); };
+  for (const n of [1, 2, 3]) attempt(n, n);
+  attempt(1, 4, { fault: null, reason: "over-budget", cost: 900_000 });
+  const drawn = words(await drawFault({ snapshot: faultSnapshot({ faults: state.faults, ends: state.ends, waiting: [] }) }));
+  assert.match(drawn, /3 in a row: one fault\. No more jobs start on mini1\./);
+  assert.equal(drawn.match(/stopped at 08:4\d UTC ?, tried once since/g)?.length, 3, drawn);
+  assert.match(drawn, /\$1\.50 paid 7 runs, 4 of them tries/);
+});
+
+test("beside a doctor's finding no job is promised on the first day, and from the second on it is", async () => {
+  assert.match(words(await FAULT_DRAW["fault-doctor.operator"]()), /The doctor looks again at \d\d:\d\d UTC ?, and one job tries it once that finds nothing\. If that one gets through/);
+  const finding = { at: NOW, host: "mini1", finding: { id: "egress.proxy", label: "The proxy is down" } };
+  assert.match(words(await drawFault({ snapshot: faultSnapshot({ faults: [faultOf({ doctor: finding, openedAt: NOW - 25 * HOUR, since: NOW - 26 * HOUR, nextTryAt: NOW + HOUR })] }) })), /It tries one job by itself at/);
+});
+
+test("the chat says when the faults could not be read, and names one it read", async () => {
+  const ask = (snapshot) => parkedForChat({}, { pages: { loadPageData }, now: () => NOW, pageDeps: { now: () => NOW, env: {}, fleet: { snapshot: async () => snapshot, workTitles: async () => ({ titles: {} }) } } }, { role: "viewer" });
+  const [read, unread] = [await ask(faultSnapshot()), await ask(faultSnapshot({ unreadable: true }))];
+  assert.deepEqual([read.faults.map((fault) => [fault.id, fault.waits]), read.faultsUnread, unread.faults, unread.faultsUnread], [[[FAULT_ID, 8]], undefined, [], true]);
+});
+
+test("which jobs wait could not be read is said, beside the stopped ones that are known", async () => {
+  const snapshot = faultSnapshot({}); snapshot.waiting = { unreachable: true };
+  assert.match(words(await drawFault({ snapshot })), /Which jobs wait could not be read, so only the stopped ones are here\./);
+});
+
+test("a viewer's data holds no row of the audit log, and a list of waiting jobs names no machine to a viewer", async () => {
+  const asked = [];
+  const load = (role) => loadPageData("fault", { id: FAULT_ID }, { now: () => NOW, fleet: { snapshot: async () => faultSnapshot(), workTitles: async () => ({ titles: {} }) }, audit: async () => (asked.push(role), { rows: AUDIT, positions: [] }) }, { role });
+  assert.equal((await load("viewer")).faultChanges, undefined);
+  assert.deepEqual(asked, []);
+  assert.equal((await load("operator")).faultChanges.rows.length, 1);
+  assert.doesNotMatch(words(await drawFault({ page: "jobs", q: {}, role: "viewer" })), /fault on mini1/);
+  assert.match(words(await FAULT_DRAW["jobs-fault.operator"]()), /fault on mini1/);
+});
+
+test("every kind of write the console makes has a word on whether a job depends on what it changes, and one without is shown", () => {
+  const known = [...FAULT_CHANGE_KINDS.yes, ...FAULT_CHANGE_KINDS.no];
+  assert.deepEqual([...new Set(ACTIONS.map((action) => action.kind))].filter((kind) => !known.includes(kind)), []);
+  assert.equal(new Set(known).size, known.length, "one word each");
+  for (const kind of ["setting-set", "setup-provider-key-replace", "project-bundle-set", "sandbox-host-set", "valkey-listen"]) assert.ok(FAULT_CHANGE_KINDS.yes.includes(kind), kind);
+  for (const kind of ["host-log-read", "host-image-list", "host-auth-usage", "model-pool-check"]) assert.ok(FAULT_CHANGE_KINDS.no.includes(kind), kind);
 });
 
 test("what changed just before: the writes that landed between the last good run and the first that stopped, of what a job depends on; a log that cannot be read is said", async () => {
@@ -131,13 +184,17 @@ test("what changed just before: the writes that landed between the last good run
 
 const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("fault-page.test REQUIRES VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS=1");
-test("the console's own reader over a real Valkey: none is no field, one is read, tried now and let go once, and a value it cannot read is unread", { skip: url ? false : "needs VALKEY_TEST_URL", timeout: 60_000 }, async (t) => {
+test("the console's own reader over a real Valkey: none is no row, one is read, tried now and let go once, and a value it cannot read is unread", { skip: url ? false : "needs VALKEY_TEST_URL", timeout: 60_000 }, async (t) => {
   const at = Object.assign(new URL(url), { pathname: "/1" }).href;
   const redis = makeRedisClient(at, {});
   const reader = createFleetReader({ valkeyUrl: at, logsDir: tempDir("pd-1580-") });
   t.after(async () => { await redis.del(FAULTS_KEY); redis.disconnect(); await reader.dispose(); });
   await redis.del(FAULTS_KEY);
-  assert.equal((await reader.snapshot()).faults, undefined);
+  assert.deepEqual((await reader.snapshot()).faults, { rows: [], settings: { runs: 3, first: 30, every: 60 } });
+  // With no fault open the settings are still this deployment's, never the defaults.
+  const off = createFleetReader({ valkeyUrl: at, logsDir: tempDir("pd-1580-") }, { dollarEnvFn: () => ({ PI_FAULT_RUNS: "0" }) });
+  t.after(() => off.dispose());
+  assert.equal((await off.snapshot()).faults.settings.runs, 0);
   assert.deepEqual(await reader.faults.read(FAULT_ID), { fault: null });
   const store = makeFaultStore({ redis, settings: () => ({ runs: 3, firstMs: HOUR, everyMs: HOUR }), newId: () => randomBytes(8).toString("hex") });
   const now = Date.now();

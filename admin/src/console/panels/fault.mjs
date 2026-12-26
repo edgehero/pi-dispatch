@@ -6,6 +6,7 @@
  * Drawn from the snapshot's `faults` (`faults-view.mjs`) and its waiting rows; what changed is an operator's own read of the audit log. A
  * viewer reads that tasks wait, for what kind of fault, since when and what was tried: never what was said, found or changed, or by whom.
  */
+import { FAULT_WINDOW_MS } from "@edgehero/pi-dispatch/fault-judge";
 import { findingOf } from "@edgehero/pi-dispatch/fault-reasons";
 import { FAULT_OVER_SHOWN_MS, faultCauseNoun, faultId, faultJobs, faultNoun, faultOfId, faultPlace, faultSettingsOf, faultWaits, faultsUnread, openFaultsOf } from "../../faults-view.mjs";
 import { plural } from "../../words.mjs";
@@ -73,7 +74,13 @@ function actsOf(view, fault, { solid = false } = {}) {
   const host = fault.parts.host;
   return html`${fault.trying === null ? act(view, "fault-try", "Try one job now", [["fault", fault.id]], { kind: solid ? "answer" : null, icon: "rerun" }) : null}${host !== null && hostAskBlocked(view, host) === null ? act(view, "host-doctor", "Run the doctor", [["host", host]], { icon: "doctor" }) : null}${act(view, "fault-go-on", "Let jobs go on", [["fault", fault.id]], { kind: "ghost" })}`;
 }
-const nextWords = (view, fault, count) => (fault.trying !== null ? "One job is trying it now." : html`It tries one job by itself ${Number.isFinite(view.now) && fault.nextTryAt <= view.now ? "within minutes" : html`at ${clockHtml(fault.nextTryAt, view.now)}`}. If that one gets through, ${count === 1 ? "the task goes" : `all ${count} go`} on and this closes.`);
+const nextWords = (view, fault, count) => {
+  if (fault.trying !== null) return "One job is trying it now.";
+  const when = Number.isFinite(view.now) && fault.nextTryAt <= view.now ? "within minutes" : html`at ${clockHtml(fault.nextTryAt, view.now)}`;
+  // On the first day no job starts while the doctor finds something (fault-hold.mjs).
+  const found = fault.doctor?.finding && fault.nextTryAt - fault.openedAt < FAULT_WINDOW_MS;
+  return html`${found ? html`The doctor looks again ${when}, and one job tries it once that finds nothing` : html`It tries one job by itself ${when}`}. If that one gets through, ${count === 1 ? "the task goes" : `all ${count} go`} on and this closes.`;
+};
 
 /** The one item of a fault on Needs you and on Home (`needsItemsOf`). */
 export function faultNeedItem(view, fault) {
@@ -156,14 +163,13 @@ export function faultOverLines(view) {
 export function faultNight(view) {
   const fault = faultShown(view);
   if (fault === null) return empty(view, "What happened");
-  const first = fault.runs.filter((run) => run.at <= fault.openedAt).sort((a, b) => a.at - b.at);
   const line = (at, what, more, now = false) => html`<li${now ? html` class="wq-rounds__now"` : null}><time>${at === null ? "Now" : clockHtml(at, view.now)}</time><span><b>${what}</b> ${more}</span></li>`;
-  const others = first.slice(1);
+  const others = fault.firsts.slice(1);
   const tries = fault.tries.slice(-4), before = fault.tries.length - tries.length;
   const trying = fault.trying === null ? null : fault.runs.find((run) => fault.trying.run === run.run || String(fault.trying.run ?? "").startsWith(run.job)) ?? null;
   return wfCard({
     title: "What happened", sub: "what pi-dispatch did by itself",
-    body: html`<ol class="wq-rounds">${line(fault.since, "A run stops.", others.length === 0 ? "" : html`Then ${others.map((run, i) => html`${i === 0 ? null : i === others.length - 1 ? " and " : ", "}one at ${clockHtml(run.at, view.now)}`)}.`)}${line(fault.openedAt, `${first.length} in a row: one fault.`, `No more jobs start ${jobsWords(view, fault)}.`)}${before > 0 ? line(fault.tries[0].at, `${plural(before, "try", "tries")} before these.`, "Never more than one job at a time.") : null}${tries.map((one) => line(one.at, ...(TRY_SAID[one.said] ?? TRY_SAID.unclear)))}${fault.closedAt !== null
+    body: html`<ol class="wq-rounds">${line(fault.since, "A run stops.", others.length === 0 ? "" : html`Then ${others.map((at, i) => html`${i === 0 ? null : i === others.length - 1 ? " and " : ", "}one at ${clockHtml(at, view.now)}`)}.`)}${line(fault.openedAt, `${fault.firsts.length} in a row: one fault.`, `No more jobs start ${jobsWords(view, fault)}.`)}${before > 0 ? line(fault.tries[0].at, `${plural(before, "try", "tries")} before these.`, "Never more than one job at a time.") : null}${tries.map((one) => line(one.at, ...(TRY_SAID[one.said] ?? TRY_SAID.unclear)))}${fault.closedAt !== null
       ? line(fault.closedAt, CLOSED[closedWhy(fault)].night, "Its tasks go on, the oldest first.", true)
       : fault.trying !== null ? line(null, "One job is trying it.", html`${trying === null || itemOfTask(trying.task) === null ? null : html`${taskOf(view, { item: trying.task })}, `}${Number.isFinite(view.now) ? `for ${ageText(Math.max(0, view.now - fault.trying.at))}` : ""}. The others wait for how it ends.`, true)
         : line(fault.nextTryAt, "The next try.", "The doctor first, then one job.", true)}</ol>`,
@@ -187,12 +193,10 @@ export function faultTasks(view) {
   const fault = faultShown(view);
   if (fault === null) return empty(view, "What waits");
   const { stopped, held, count } = waitsOf(view, fault);
-  const attemptsOf = (job) => fault.runs.filter((run) => run.job === job).length;
-  const firstOf = (job) => fault.runs.reduce((at, run) => (run.job === job ? Math.min(at, run.at) : at), Infinity);
   const waitsFor = `waits for ${faultNoun(fault, { viewer: !operatorOf(view) }).replace(/^A/, "a")}`;
   // In the order they go again: by when each came in line.
   const rows = [
-    ...stopped.map(({ run, row }) => ({ born: run.born, cells: [ref(row === null ? (itemOfTask(run.task) === null ? runLink(run.job) : taskOf(view, { item: run.task })) : taskOf(view, row), row === null ? run.job : itemOf(row) ?? run.job), said(html`stopped at ${clockHtml(firstOf(run.job), view.now)}${attemptsOf(run.job) > 1 ? `, tried ${attemptsOf(run.job) === 2 ? "once" : `${attemptsOf(run.job) - 1} times`} since` : null}`), said(fault.closedAt !== null ? "it goes on" : run.backAt === null ? "goes back in line within a minute" : waitsFor)] })),
+    ...stopped.map(({ run, row }) => ({ born: run.born, cells: [ref(row === null ? (itemOfTask(run.task) === null ? runLink(run.job) : taskOf(view, { item: run.task })) : taskOf(view, row), row === null ? run.job : itemOf(row) ?? run.job), said(html`stopped at ${clockHtml(run.first, view.now)}${run.times > 1 ? `, tried ${run.times === 2 ? "once" : `${run.times - 1} times`} since` : null}`), said(fault.closedAt !== null ? "it goes on" : run.backAt === null ? "goes back in line within a minute" : waitsFor)] })),
     ...held.map((row) => ({ born: row.queuedAt, cells: [ref(taskOf(view, row), itemOf(row) ?? row.jobId), said(html`in line${Number.isSafeInteger(row.queuedAt) ? html` since ${clockHtml(row.queuedAt, view.now)}` : null}, never started`), said(waitsFor)] })),
   ].sort((a, b) => (a.born ?? 0) - (b.born ?? 0)).map(({ cells }, i) => [String(i + 1), ...cells]);
   const heads = [{ name: "Place" }, "Task", "What happened", "What its page says"];

@@ -211,6 +211,21 @@ test("one try at a time: not before its hour, the same run again is the same try
 	assert.deepEqual(w.state.faults[0].tries.map((t) => t.said), ["fault", "good"]);
 });
 
+test("what the night was outlives its tries: a run's id is its job's, so a try takes its row, and when each first stopped, how often, and what all of them cost stays", () => {
+	const w = night();
+	for (const n of [1, 2, 3]) w.stop({}, { run: `r${n}`, cost: 10 });
+	const id = w.open()[0].id;
+	const attempt = (run, as) => { w.at += HOUR; w.state = takeTry(w.state, id, { run, at: w.at, untilMs: MIN, now: true }); as({}, { run, cost: 100 }); };
+	for (const run of ["r1", "r2", "r1"]) attempt(run, w.stop);
+	attempt("r3", w.other);
+	const [fault] = w.open();
+	assert.deepEqual(fault.firsts, [T0 + MIN, T0 + 2 * MIN, T0 + 3 * MIN]);
+	assert.deepEqual(Object.fromEntries(fault.runs.map((run) => [run.run, [run.first - T0, run.times]])), { r1: [MIN, 3], r2: [2 * MIN, 2], r3: [3 * MIN, 1] });
+	assert.deepEqual(fault.spent, { runs: 7, micros: 430 }, "three stops, three tries it stopped, and one that ended another way");
+	attempt("r3", w.good);
+	assert.deepEqual([w.open().length, w.state.faults[0].spent], [0, { runs: 8, micros: 530 }], "and the one that got through");
+});
+
 test("a try refused at a limit says nothing, one that could not start gives its turn back, and after a day it is tried every six hours", () => {
 	const w = night();
 	for (let i = 0; i < 3; i++) w.stop();

@@ -7340,7 +7340,7 @@ export function createFleetReader(
     const settings = faultSettingsOf(dollarEnvFn() ?? {});
     const state = await faultStoreOf(redis).read().catch(() => null);
     if (state === null) return { rows: [], unreadable: "error", settings };
-    if (state.faults.length === 0) return null;
+    if (state.faults.length === 0) return { rows: [], settings };
     let entries = null;
     try { entries = queuedByEntries(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath); } catch { /* an automation then has no name here */ }
     return { rows: faultRows(state, { entries }), settings };
@@ -7431,7 +7431,7 @@ export function createFleetReader(
     faults: {
       async read(id) {
         const got = await faultsNow();
-        return got?.unreadable !== undefined ? { unread: true } : { fault: got?.rows.find((row) => row.id === id) ?? null };
+        return got.unreadable !== undefined ? { unread: true } : { fault: got.rows.find((row) => row.id === id) ?? null };
       },
       tryNow: (id) => faultWrite((store, open) => store.patch(id, (fault) => (open(fault) ? { nextTryAt: nowFn(), checkedAt: nowFn() } : null))),
       letGo: (id, by) => faultWrite((store) => store.letGo(id, by)),
@@ -7645,7 +7645,7 @@ export function createFleetReader(
       const residentsRead = readResidentsView({ triggersPath: paths.triggersPath, redis, fs, now: nowFn() }).catch(() => ({ state: "read", rows: [], unreadable: "error" }));
       // Issue #1359 (#1462): the workflows that stopped for a person, one need each, bounded on their own beside the residents'.
       const stoppedRead = withTimeout(dispatchersService.stopped(), FLEET_READ_TIMEOUT_MS, { rows: [], unreadable: "timeout" }).catch(() => ({ rows: [], unreadable: "error" }));
-      // Issue #1580: the faults behind several stopped runs, open and over (`faultRows`), one read of one value; absent where there is none.
+      // Issue #1580: the faults behind several stopped runs, open and over (`faultRows`), one read of one value, and this console's settings.
       const faultsRead = faultsNow();
       const preview = opts?.switchQueues === true ? await switchPreviewQueues(opts?.queue, { lookupBound: opts?.switchLookupBound === true, stopUnanswered: opts?.stopUnanswered === true }) : null;
       // The registry as THIS snapshot's own read saw it (`fleetRead`'s view, issue #1036), beside the queues that read
@@ -8057,7 +8057,7 @@ export function createFleetReader(
         // Issue #1359 (#1462): the workflows that stopped for a person (`stopped()`), Needs you's; absent where none is declared.
         ...(await stoppedRead.then((got) => (got?.none === true ? {} : { workflowsStopped: got }))),
         // Issue #1580: `{ rows, settings }`, or with `unreadable` where they were not read, and then no page says that there is none.
-        ...(await faultsRead.then((got) => (got === null ? {} : { faults: got }))),
+        faults: await faultsRead,
         // Issue #712: each host's last published doctor run, `{ hosts, more }` or `{ unreachable }`, through the worker's
         // own allowlist (`readDoctorResults`). Labels are another host's redacted text: every surface escapes them.
         doctor: await doctorResults(),

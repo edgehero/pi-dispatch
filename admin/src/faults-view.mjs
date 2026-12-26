@@ -28,6 +28,8 @@ function partsOf(fault, entries) {
   const secrets = fault.shared.secrets ?? fault.shared.bundle;
   const at = automation === undefined || entries === null ? -1 : entries.findIndex((entry) => entry?.on?.id === automation || automationDigest(entry) === automation);
   return {
+    // Every job has a venue, so what is with a whole machine shares that too, and it says nothing more.
+    whole: fault.shared.machine !== undefined,
     host: faultHost(fault) ?? (payer !== undefined && !payer.startsWith("secret|") ? payer.split("|")[0] : null), forge: text(forge), image: after(image), venue: after(venue), secrets: after(secrets),
     provider: text(provider) ?? (payer !== undefined && !payer.startsWith("secret|") ? after(payer) : null), key: payer !== undefined,
     automation: automation === undefined ? null : { index: at < 0 ? null : at, name: at < 0 ? null : text(entries[at].name) },
@@ -37,12 +39,11 @@ function partsOf(fault, entries) {
 /** The rows of a stored value: the open faults, the oldest first, then the ones that are over, the newest first. */
 export function faultRows(state, { entries = null } = {}) {
   const rows = state.faults.map((fault) => {
-    const mine = state.ends.filter((end) => end.of === fault.id);
     const elsewhere = state.ends.filter((end) => end.good && end.at > fault.since && Object.entries(fault.shared).every(([dim, value]) => end.facts?.[dim] !== value));
     return {
       id: fault.id, cause: fault.cause, reason: fault.runs.at(-1)?.reason ?? null, parts: partsOf(fault, entries), since: fault.since, openedAt: fault.openedAt, goodAt: fault.goodAt, again: fault.again,
-      said: fault.said, runs: fault.runs, tries: fault.tries, trying: fault.trying, nextTryAt: fault.nextTryAt, doctor: fault.doctor, closedAt: fault.closedAt, closedBy: fault.closedBy,
-      costMicros: mine.reduce((sum, end) => sum + (n(end.cost) ?? 0), 0), attempts: mine.length, elsewhere: elsewhere.length,
+      said: fault.said, runs: fault.runs, firsts: fault.firsts ?? [], tries: fault.tries, trying: fault.trying, nextTryAt: fault.nextTryAt, doctor: fault.doctor, closedAt: fault.closedAt, closedBy: fault.closedBy,
+      costMicros: n(fault.spent?.micros) ?? 0, attempts: n(fault.spent?.runs) ?? 0, elsewhere: elsewhere.length,
     };
   });
   const open = rows.filter((row) => row.closedAt === null).sort((a, b) => a.openedAt - b.openedAt);
@@ -91,7 +92,7 @@ export function faultJobs(fault) {
   return [
     ...(p.automation === null ? [] : [p.automation.name === null ? "of one automation" : `of ${p.automation.name}`]), ...(p.forge === null ? [] : [`for ${forgeLabel(p.forge)}`]),
     ...(p.provider === null ? (p.key ? ["with one of its keys"] : []) : [`with ${p.provider}`]), ...(p.image === null ? [] : [`with the image ${p.image}`]), ...(p.secrets === null ? [] : [`with the secrets profile ${p.secrets}`]),
-    ...(p.host === null ? [] : [`${p.venue !== null && p.image === null ? `in ${p.venue} ` : ""}on ${p.host}`]),
+    ...(p.host === null ? [] : [`${p.venue !== null && p.image === null && p.whole !== true ? `in ${p.venue} ` : ""}on ${p.host}`]),
   ].join(" ");
 }
 const CAUSE_NOUNS = Object.freeze({ runtime: "What runs the containers", network: "The network", image: "The job image", provider: "The model provider", secrets: "The secrets", forge: "The way to the forge", setup: "The setup", unknown: "An error the worker has no word for" });
@@ -106,7 +107,7 @@ export function agentFaults(value) {
     id: row.id, cause: row.cause, since: n(row.since), openedAt: n(row.openedAt), goodAt: n(row.goodAt), again: n(row.again) ?? 0, nextTryAt: n(row.nextTryAt), closedAt: n(row.closedAt), costMicros: n(row.costMicros) ?? 0,
     attempts: n(row.attempts) ?? 0, elsewhere: n(row.elsewhere) ?? 0, reason: /^[a-z0-9-]{1,64}$/.test(row.reason ?? "") ? row.reason : null, said: null, doctor: null, closedBy: row.closedBy ? { why: ["person", "gone", "off", "idle"].includes(row.closedBy.why) ? row.closedBy.why : "run" } : null,
     trying: row.trying ? { at: n(row.trying.at) } : null, tries: (Array.isArray(row.tries) ? row.tries : []).map((one) => ({ at: n(one?.at), endedAt: n(one?.endedAt), said: ["fault", "good", "unclear", "waited", "doctor"].includes(one?.said) ? one.said : "unclear" })),
-    runs: (Array.isArray(row.runs) ? row.runs : []).filter((run) => /^[A-Za-z0-9:._#-]{1,200}$/.test(run?.job ?? "")).map((run) => ({ run: run.job, job: run.job, queue: null, at: n(run.at), goes: run.goes !== false, gone: run.gone === true, backAt: n(run.backAt) })),
+    runs: (Array.isArray(row.runs) ? row.runs : []).filter((run) => /^[A-Za-z0-9:._#-]{1,200}$/.test(run?.job ?? "")).map((run) => ({ run: run.job, job: run.job, queue: null, at: n(run.at), first: n(run.first) ?? n(run.at), times: n(run.times) ?? 1, goes: run.goes !== false, gone: run.gone === true, backAt: n(run.backAt) })), firsts: (Array.isArray(row.firsts) ? row.firsts : []).map(n).filter((at) => at !== null),
     parts: { host: /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(row.parts?.host ?? "") ? row.parts.host : null, forge: Object.hasOwn(FORGE_LABELS, row.parts?.forge ?? "") ? row.parts.forge : null, provider: null, key: row.parts?.key === true, image: null, venue: null, secrets: null, automation: row.parts?.automation ? { index: n(row.parts.automation.index), name: null } : null },
   }));
   return { rows, ...(value.unreadable === undefined ? {} : { unreadable: "error" }), ...(value.settings ? { settings: { runs: n(value.settings.runs) ?? 0, first: n(value.settings.first) ?? 0, every: n(value.settings.every) ?? 0 } } : {}) };

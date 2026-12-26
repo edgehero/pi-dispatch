@@ -12315,11 +12315,12 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   reason, good, facts, began, cost, said, goes, born, attempts, work, of? }`, one per job's last attempt, `of` the fault it was counted to, `work` what it was
   asked, in 16 hex (`workOf`). `facts` holds
   the dimensions of `INT-FAULT-REASONS`, each a name or an id and never a value of a secret. `faults`, the
-  newest 20, a closed one for 7 days: `{ id, group, cause, shared, cleared, since, openedAt, goodAt, again, said, runs, tries, trying,
+  newest 20, a closed one for 7 days: `{ id, group, cause, shared, cleared, since, openedAt, goodAt, again, firsts, spent, said, runs, tries, trying,
   nextTryAt, checking, checkedAt, doctor, idleSince, closedAt, closedBy }`, `closedBy` `{ why, by | run }` with `why` one of `run`, `person`, `gone`
-  (its machine), `off` and `idle`, `idleSince` since when nothing waits for it. `checking` is the claim of one doctor run and `doctor` what it found, `{ at, host, finding: { id, label } |
-  null }`. A `runs` row is `{ run, job, queue, task, at, reason, began, cost, goes, born, attempts, work, quiet?, endingAt?, backAt, gone?,
-  says?, comment? }`: `goes` whether it
+  (its machine), `off` and `idle`, `idleSince` since when nothing waits for it, `firsts` when each run stopped that made it one
+  fault, and `spent` `{ runs, micros }`, its runs so far with every try among them. `checking` is the claim of one doctor run and `doctor` what it found, `{ at, host, finding: { id, label } |
+  null }`. A `runs` row is `{ run, job, queue, task, at, reason, began, cost, goes, born, attempts, work, first, times, quiet?, endingAt?, backAt, gone?,
+  says?, comment? }`: `run` is its job's id, so that a try takes its job's place, with `first` and `times` when it first stopped for this fault and how often; `goes` whether it
   goes again by itself, `born` and `attempts` the queue's own `timestamp` and `attemptsMade` that say it is still that run, `gone` that it did not go,
   `quiet` that its end said nothing yet, `endingAt` since when a worker is saying it, and `comment` and `says` (`held` or `over`) what its item was told, a `tries` row
   `{ run, at, endedAt, said }` with `said` one of `fault`, `good`, `unclear`, `waited`, `doctor`.
