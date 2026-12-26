@@ -58,6 +58,8 @@ test("which event a question is: a yes or no is an approval, a To do is one whoe
 	assert.deepEqual(askedEventOf({ cue: "action", options: "todo" }), { event: "todo", cue: "action" });
 	assert.deepEqual(askedEventOf({ cue: "action", options: "todo", resident: true }), { event: "todo", cue: "action" });
 	assert.deepEqual(askedEventOf({ cue: "decision", options: "choice", resident: true }), { event: "resident-question", cue: "page" });
+	assert.deepEqual(askedEventOf({ cue: "decision", options: "choice", asker: { flow: "fix", main: "main-shop" } }), { event: "main", cue: "question" });
+	assert.deepEqual(askedEventOf({ cue: "action", options: "todo", asker: { flow: "fix", review: true } }), { event: "todo", cue: "action" });
 });
 
 test("a script that cannot run, hangs or ends badly throws nothing and is one line with why", async () => {

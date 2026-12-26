@@ -30,10 +30,17 @@ export function needsPersonOf(fields) {
 	return { event, cue, priority: REQUEST_PRIORITIES.includes(priority) ? priority : null };
 }
 
-/** The event a question's record is, by what it asks for: `{ event, cue }`. `resident` one of an always-on automation. */
-export function askedEventOf({ cue, options, resident = false }) {
+/** The event a question's record is, by what it asks for: `{ event, cue }`. `resident` one of an always-on automation, `asker.main` one about main. */
+export function askedEventOf({ cue, options, resident = false, asker = null }) {
+	if (typeof asker?.main === "string") return { event: "main", cue: "question" };
 	if (options === "todo") return { event: "todo", cue: "action" };
 	if (resident) return { event: "resident-question", cue: "page" };
 	if (options === "approve-decline") return { event: "approval", cue: "approval" };
 	return { event: "question", cue: NEEDS_PERSON_EVENTS.question.includes(cue) ? cue : "input" };
 }
+
+/** What is told of a question the store opened itself: a review's To do, or an After a merge automation's question, whose id stands where a job's does. */
+export const openedNeedOf = (record) => ({
+	...askedEventOf(record), priority: record.request?.priority ?? null,
+	jobId: String(record.asker?.main ?? record.askedRunId ?? record.id), id: record.id, generation: record.generation,
+});

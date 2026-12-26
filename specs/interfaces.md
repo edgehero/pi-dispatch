@@ -18286,7 +18286,7 @@ its own.
 - **Argv**: `<jobId> <event> <cue> <host> [priority]`. `event` and `cue` come from the closed table `NEEDS_PERSON_EVENTS`
   (worker/src/needs-person-events.mjs); an event or a cue outside it runs nothing. `priority` is `blocking`, `high`, `normal` or `low`, and
   the fifth element exists only where the request has one. `jobId` is the asking job's id, a resident's name for `resident-question`, a
-  fault's id for `fault`. No word an agent, an issue or a person wrote is ever an element (`CONST-ISSUE-TEXT-IS-DATA`).
+  fault's id for `fault`, the After a merge automation's id for `main`. No word an agent, an issue or a person wrote is ever an element (`CONST-ISSUE-TEXT-IS-DATA`).
 
   | `event` | Told by | `cue` |
   |---|---|---|
@@ -18295,6 +18295,7 @@ its own.
   | `todo` | the same, for a step only a person can do | `action` |
   | `resident-question` | the resident supervisor, when its page opens a question | `page` |
   | `fault` | the fault store, when the fleet opens a fault (`REQ-ONE-FAULT-ONE-REQUEST`) | the fault's cause (`INT-FAULT-REASONS`) |
+  | `main` | the question store, when an After a merge automation asks how the default branch gets fixed (issue #1581); and that automation, once the pull request that takes a merge out is open | `question`, or `take-out` |
 
 - **Once per request**: `needs:told:<sha256 of [event, request id, generation]>` is claimed with `SET NX` for 35 days before the script
   runs. Whoever does not get the claim runs nothing. A run that asks again under a new generation is a new request. **Where the claim gets no

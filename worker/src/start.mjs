@@ -249,7 +249,7 @@ import { effectiveCostCapMicros, optionalUsdMicros } from "./money.mjs";
 import { turnsAsNumber } from "./no-limit.mjs";
 import { makeOnFailure } from "./on-failure.mjs";
 import { makeNeedsPerson, makeOnNeedsPerson } from "./needs-person.mjs";
-import { askedEventOf } from "./needs-person-events.mjs";
+import { askedEventOf, openedNeedOf } from "./needs-person-events.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
@@ -4243,9 +4243,12 @@ export async function startWorker(
 	});
 	// Issue #1580: whether a fault stopped a test and puts it back in line. No fault is watched before the workers are there.
 	let faultOwes = async () => false;
+	// Issue #1326: the pull request that takes a merge out waits for a person to merge it. Told once the script's side is built, below.
+	let mainNeeds = null;
 	mainChecks = makeMainChecks({
 		store: makeMainStore({ redis }), now, log, forge: mainForge, fixes: mainFixes, write: forgeWriteRequest,
 		entriesNow: () => (onceTriggersFile ? parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers : []),
+		onTakenOut: (id, pullRequest) => mainNeeds?.(id, pullRequest),
 		forges: Object.fromEntries(AFTER_MERGE_FORGES.filter((kind) => gateForges[kind] !== undefined).map((kind) => [kind, { reads: gateForges[kind].reads, read: { ...WORK_READS[kind], ...gateForges[kind].read } }])),
 		queue: {
 			add: (data, jobId) => enqueueMainCheckJob(data.worker === undefined ? runtimeQueue : queueNamed(hostQueueName(data.worker)), data, jobId),
@@ -4600,7 +4603,8 @@ export async function startWorker(
 		},
 	}) : null;
 	if (needsPerson) { needsPerson.start(); extraClosers.push(needsPerson); }
-	needsOpened = needsPerson === null ? null : (record) => needsPerson.tell({ ...askedEventOf(record), priority: record.request?.priority ?? null, jobId: String(record.askedRunId ?? record.id), id: record.id, generation: record.generation });
+	needsOpened = needsPerson === null ? null : (record) => needsPerson.tell(openedNeedOf(record));
+	mainNeeds = needsPerson === null ? null : (id, pullRequest) => needsPerson.tell({ event: "main", cue: "take-out", jobId: id, id: `take-out:${id}`, generation: pullRequest });
 	// Which POLICY reasons page the operator. Paid terminals only: worker-abort, runner-policy and every
 	// named runner reason cost a container and ended wrong. The runner's named reasons are SPREAD from
 	// RUNNER_POLICY_REASONS rather than listed, because each is an exit 2 that would have paged as

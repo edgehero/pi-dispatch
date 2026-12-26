@@ -183,6 +183,7 @@ The worker runs this script once each time something starts to wait for a person
 | `resident-question` | an always-on automation asks on its page | `page` | the automation's name |
 | `todo` | a step only a person can do | `action` | the job |
 | `fault` | several runs stopped for one fault, and work waits for it ([one fault](reasons.md#what-happens-when-several-runs-stop-for-one-fault)) | what broke, such as `provider` | the fault |
+| `main` | main stays broken after a merge and pi stops fixing it by itself, or it opened the pull request that takes a merge out ([after a merge](triggers.md#after-a-merge)) | `question`, or `take-out` for that pull request | the automation's id |
 
 - **`priority`** is there only when the request has one: `blocking`, `high`, `normal` or `low`. Your script decides what to do with it.
 - **Ids and fixed words only.** No question, title or answer is ever an argument. Your message says that something waits, and the
