@@ -496,6 +496,27 @@ test("a schedule keeps one run in line for a fault, its oldest, however long tha
 	assert.deepEqual(b.ran.slice(3).map(([, id]) => id), ["j1", "j2", "j3", "j4", "j10", "j11", "j12", "j13"]);
 });
 
+test("a test of main that waits is never thrown out for an earlier one: the look at main waits for the newest (#1581)", { skip, timeout: 60_000 }, async (t) => {
+	const b = await using(t);
+	b.broken = () => stopped();
+	const main = (head) => ({ cron: true, trigger: { id: "works" }, target: undefined, mainCheck: { head } });
+	// The first test is stopped before anybody knows of a fault, so the look at main asks for another once that is open.
+	await b.add("main1", main("a".repeat(40)));
+	for (const id of ["j2", "j3"]) await b.add(id);
+	b.start();
+	await b.still();
+	await b.sweep();
+	await b.add("main9", main("b".repeat(40)));
+	await b.still();
+	await b.sweep();
+	assert.deepEqual([await b.state("main1"), await b.state("main9")], ["delayed", "delayed"]);
+	b.broken = () => null;
+	b.at += 31 * MIN;
+	await b.sweep();
+	await b.sweep();
+	assert.deepEqual(b.ran.slice(3).map(([, id]) => id).sort(), ["j2", "j3", "main1", "main9"]);
+});
+
 test("a schedule whose run was stopped keeps that one, and none that never started beside it", { skip, timeout: 60_000 }, async (t) => {
 	const b = await using(t);
 	b.broken = () => stopped();

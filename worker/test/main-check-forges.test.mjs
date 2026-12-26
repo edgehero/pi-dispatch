@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAIN_STATUS_CONTEXT, commentOnTask, commitsOf, mergedSince, openInto, openTakeOut, pushTakeOut, setMainStatus, setTaskOpen, takeOutBranch, taskGone } from "../src/main-check-forges.mjs";
+import { MAIN_STATUS_CONTEXT, commentOnTask, commitsOf, mergedSince, openInto, openTakeOut, pushTakeOut, setMainStatus, setTaskOpen, takeOutBranch, takeOutMerge, taskGone } from "../src/main-check-forges.mjs";
 import { checkCountsOf as githubCounts, checksStateOf as githubState } from "../src/merge-gate-reads.mjs";
 import { checkCountsOf as forgejoCounts, checksStateOf as forgejoState } from "../src/merge-gate-forgejo-reads.mjs";
 import { protectedSite } from "./helpers/protected-site.mjs";
@@ -117,4 +117,27 @@ test("a pull request's own commits, on both forges, or null where they are not a
 		await assert.rejects(read({ request: async () => { throw Object.assign(new Error("down"), { status: 502 }); } }), /down/);
 	}
 	assert.deepEqual([asked[0], asked[4]], [["GET /repos/{owner}/{repo}/pulls/{pull_number}/commits", 12], ["GET", "/repos/acme/web/pulls/12/commits?limit=50&stat=false&files=false&verification=false"]]);
+});
+
+test("taking a merge out asks for its commits, pushes the branch and opens the pull request, or opens none", async () => {
+	const site = await protectedSite({ files: { "src/a.js": "works\n" }, branch: "main" });
+	try {
+		const last = site.commit({ "src/a.js": "breaks\n" }, "last");
+		const [at, email] = site.git(site.bare, ["show", "-s", "--format=%at%n%ae", last]).trim().split("\n");
+		const own = { sha: "c".repeat(40), commit: { author: { email, date: new Date(Number(at) * 1000).toISOString() } } };
+		let commits;
+		const made = [];
+		const request = async (method, path, body) => {
+			if (path.includes("/pulls/12/commits")) return commits;
+			if (method === "POST") { made.push(body); return { number: 40 }; }
+			return [];
+		};
+		const out = () => takeOutMerge({ kind: "forgejo", request, repo: "acme/web", remoteUrl: site.remoteUrl, token: site.token, state: { branch: "main", seen: { sha: last }, tested: { at: T } }, merge: { number: 12, sha: last, files: ["src/a.js"] }, words: { title: "Take #12 out", body: "b" } });
+		commits = [own, { ...own, sha: "d".repeat(40) }];
+		assert.deepEqual([await out(), made], [{ refused: "not-one-commit" }, []]);
+		commits = [own];
+		assert.deepEqual(await out(), { branch: takeOutBranch(12, last), pullRequest: 40 });
+		assert.deepEqual(made, [{ title: "Take #12 out", body: "b", head: takeOutBranch(12, last), base: "main" }]);
+		assert.equal(site.show("src/a.js", `refs/heads/${takeOutBranch(12, last)}`), "works\n");
+	} finally { await site.close(); }
 });

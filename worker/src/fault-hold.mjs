@@ -204,11 +204,12 @@ export function makeFaultHold({
 	/**
 	 * A schedule keeps one run in line, the oldest. Its next is made as one is picked up, and a job held here was: a night would else end in a
 	 * paid run for each hour of it. Those taken out never started, and the schedule itself goes on. A run that a person started from it is no such
-	 * run, and one of the schedule as it was before an edit is not the same.
+	 * run, and one of the schedule as it was before an edit is not the same. Nor is a test of main (issue #1581): the look at main waits for the one it
+	 * asked for last, and an earlier one ends by itself before it costs anything.
 	 */
 	async function oncePerSchedule(id) {
 		const seen = new Set();
-		const jobs = (await waiting(id)).filter((job) => cronJobId(job.data) !== null && job.data.enqueueNonce === undefined);
+		const jobs = (await waiting(id)).filter((job) => cronJobId(job.data) !== null && job.data.enqueueNonce === undefined && job.data.mainCheck === undefined);
 		const stopped = (job) => job.data.faultAgain !== undefined;
 		for (const job of [...jobs.filter(stopped), ...jobs.filter((one) => !stopped(one))]) {
 			const cron = cronJobId(job.data), key = JSON.stringify([cron, job.data.folder ?? job.data.repo, workOf(job.data)]);

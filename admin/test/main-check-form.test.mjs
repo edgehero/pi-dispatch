@@ -131,6 +131,21 @@ test("whatever a change opens has a line of its own: other files, higher limits,
   const limited = world([FIXER, { ...MAIN, run: { ...MAIN.run, maxTurns: 5 } }]);
   const over = async (maxTurns) => { const out = await limited.preview({ ...mainFormValues(limited.main()[0].entry), entryDigest: limited.main()[0].digest, maxTurns }); return [out.free, /turns from 5 to (.+)\./.exec(out.summary.join("\n"))?.[1]]; };
   assert.deepEqual([await over("900"), await over(""), await over("3")], [[false, "900"], [false, "the deployment's own limit"], [true, undefined]]);
+  const moved = await w.preview({ id: MAIN.on.id, entry: { ...MAIN, run: { ...MAIN.run, repository: "acme/other" } }, expectedDigest: digest });
+  assert.equal(moved.free, false, "of another repository it is another test");
+  assert.match(moved.summary.join("\n"), /Starts: each group of merges[\s\S]*Merging: no merge into acme\/web waits for main any more/);
+  // What stays as it is opens nothing, whatever it is.
+  const held = { ...MAIN, run: { ...MAIN.run, image: "ghcr.io/acme/job:1", worker: "mini1", maxCostUsd: "none" } };
+  const kept = world([{ ...FIXER, run: { ...FIXER.run, maxCostUsd: "none" } }, held]);
+  const renamed = await kept.preview({ ...mainFormValues(held), entryDigest: kept.main()[0].digest, name: "Another name" });
+  assert.equal(renamed.refusal, undefined, renamed.refusal);
+  assert.doesNotMatch(renamed.summary.join("\n"), /widens|job image|host that runs/);
+  // A round of the fix is held to what the preview said it may cost.
+  const fixes = world([{ ...FIXER, run: { ...FIXER.run, maxCostUsd: "none" } }], { cap: "2.00" });
+  const added = await fixes.preview({ ...BOXES, proof: "checks", flow: "", task: "", maxCostUsd: "", fix: "pi:frontend" });
+  assert.match(added.costNote, /^Up to \$2\.00 a round to fix main/);
+  fixes.setCap("90.00");
+  assert.match((await fixes.apply(added)).invalid, /round to fix main may cost is higher now/);
   // The checks as the proof start no run, and what only a run has is lost from the file: said, so nobody learns it later.
   assert.match((await said({ proof: "checks" }))[1], /no run starts, so what only a run has leaves the file: run\.flow, run\.task/);
   // An entry sent whole, as an Undo sends it, is judged as the form of each key judges it.

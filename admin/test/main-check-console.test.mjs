@@ -282,6 +282,8 @@ test("what the preview said is what the Confirm does: another proof, skill or li
     w.put({ ...ENTRY, run: { ...ENTRY.run, ...over } });
     assert.match((await w.apply("main-test", out)).invalid, /was changed since the preview/);
   }
+  const lifted = world(seen(), { ...ENTRY, run: { ...ENTRY.run, maxCostUsd: "none" } });
+  assert.deepEqual(await lifted.apply("main-test", await lifted.preview("main-test", { id: "works" })), { ok: true }, "no limit of its own is a limit it can say");
   const { maxCostUsd: _own, ...open } = ENTRY.run;
   const under = world(seen(), { ...ENTRY, run: open });
   under.ctx.a.paths.settingsFile = join(tempDir("main-cap-"), "settings.json");
@@ -299,7 +301,7 @@ test("letting merges go on is for the failure it showed, which it names, and nev
   assert.match(go.summary.join("\n"), /What fails: \S/);
   const later = { ...FAILS(), since: FAILS().since + 1 };
   w.redis.values.set(mainStateKey("works"), JSON.stringify(later));
-  assert.match((await w.apply("main-let-go", go)).invalid, /works again since then, or fails for another reason/);
+  assert.match((await w.apply("main-let-go", go)).invalid, /worked again in between, and fails anew/);
   assert.equal(w.redis.state().letGo, false);
   w.redis.values.set(mainStateKey("works"), JSON.stringify(FAILS()));
   w.put({ ...ENTRY, run: { ...ENTRY.run, repository: "acme/api" } });
@@ -358,12 +360,12 @@ test("both are a person's alone, and no page a job wrote may ask for them", () =
 });
 
 test("the preview of an answer about main says what that choice does: a merge taken out and merges let go on start no run and cost nothing", async () => {
-  const QID = "c".repeat(64), plans = [];
+  const QID = "c".repeat(64), plans = [], automation = world(null);
   const choices = [["take-30", "Take #30 out"], ["test-again", "Test it again"], ["one-more", "Try once more"], ["let-go", "Let merges go on"]].map(([key, label]) => ({ key, label }));
   const preview = async (choice, asker = { flow: "fix", main: "works" }) => {
     const record = { version: 3, id: QID, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "issue", number: 31 }, flow: "fix", key: "main", cue: "decision", options: "choice", generation: 1, askCount: 1, askedRunId: "gh-ask", askedAt: NOW, expiresAt: NOW + 1, runs: ["gh-ask"], text: "What should happen?", choices, request: null, asker, continueJobJson: "{}" };
     const redisFn = () => ({ on() {}, disconnect() {}, async get(key) { return String(key) === `run:question:q:${QID}` ? JSON.stringify(record) : null; }, async hgetall() { return {}; }, async smembers() { return []; }, async eval() { throw new Error("no write"); } });
-    const ctx = { session: { name: "rob", role: "operator" }, now: () => NOW, env: {}, fs: nodeFs, a: { paths: {}, rm: { estimateReserve, planQuestionAnswer: async (input) => { plans.push(await planQuestionAnswer({ ...input, url: "redis://unused", triggersPath: null, redisFn, random: () => Buffer.alloc(8, 1), now: () => NOW })); return plans.at(-1); } } } };
+    const ctx = { session: { name: "rob", role: "operator" }, now: () => NOW, env: {}, fs: nodeFs, a: { env: {}, paths: { triggersPath: automation.ctx.a.paths.triggersPath, settingsFile: join(tempDir("main-answer-"), "settings.json") }, rm: { estimateReserve, readSettingsView, planQuestionAnswer: async (input) => { plans.push(await planQuestionAnswer({ ...input, url: "redis://unused", triggersPath: null, redisFn, random: () => Buffer.alloc(8, 1), now: () => NOW })); return plans.at(-1); } } } };
     const out = await actionNamed("question-answer").preview({ questionId: QID, generation: 1, choice }, ctx);
     assert.equal(out.refusal, undefined, out.refusal);
     return { out, said: out.summary.join("\n"), label: actionNamed("question-answer").confirmLabel(out) };
@@ -374,8 +376,14 @@ test("the preview of an answer about main says what that choice does: a merge ta
   assert.deepEqual([take.out.free, take.out.reserve, take.label], [true, null, "Send the answer"]);
   assert.match((await preview("let-go")).said, /Merges of the same files go on, until a test of main passes\. No run starts/);
   const again = await preview("test-again");
-  assert.match(again.said, /main is tested once more, by its After a merge automation and under that one's own limits\. No other run starts\./);
+  assert.match(again.said, /main is tested once more, by its After a merge automation\. Up to \$1\.50 a test\. No other run starts\./);
   assert.deepEqual([again.out.free, again.out.reserve, again.label], [undefined, null, "Send the answer"], "a test may cost, so it is not called free");
+  automation.put({ ...ENTRY, run: { kind: "github", repository: "acme/web", main: { proof: "checks" } } });
+  assert.match((await preview("test-again")).said, /own checks on main are read again\. No run starts, so nothing is paid/);
+  for (const none of [null, { ...ENTRY, off: true }]) {
+    automation.put(none);
+    for (const choice of ["test-again", "take-30", "let-go"]) assert.match((await preview(choice)).said, /Nothing tests main: its After a merge automation is off, or gone\. This ends the question and nothing more\./, choice);
+  }
   for (const paid of [await preview("one-more"), await preview("take-30", { flow: "fix" })]) {
     assert.match(paid.said, /that run is the one that costs money/);
     assert.notEqual(paid.out.reserve, null);

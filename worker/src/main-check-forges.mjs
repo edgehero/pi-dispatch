@@ -153,3 +153,11 @@ export async function openTakeOut({ kind, request, repo, title, body, head, base
 	if (!Number.isSafeInteger(made?.number)) throw new Error("the forge named no pull request");
 	return made.number;
 }
+
+/** Take `merge` out of the branch as `state` last saw it: `{ branch, pullRequest }` for a person to merge, or `{ refused }` (`pushTakeOut`). */
+export async function takeOutMerge({ kind, request, repo, remoteUrl, token, state, merge, words }) {
+	const commits = await commitsOf({ kind, request, repo, number: merge.number });
+	const pushed = await pushTakeOut({ remoteUrl, token, tip: state.seen.sha, merge, commits, at: state.tested.at });
+	if (pushed.refused) return pushed;
+	return { branch: pushed.branch, pullRequest: await openTakeOut({ kind, request, repo, head: pushed.branch, base: state.branch, ...words }) };
+}

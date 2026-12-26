@@ -51,7 +51,7 @@ import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, WORKFLOWS_STOP_LINE, dispatc
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { dryRunFs } from "./console/actions.mjs";
 import { locksGivenBack, locksWritten, TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest } from "./file-form-fields.mjs";
-import { MAIN_FORM_FIELDS, MAIN_TESTS_START, fixLabelsOf, limitsRaised, mainFixStarts, mainFormValues, mainFromForm, pathsAdded } from "./main-check-form.mjs";
+import { MAIN_FORM_FIELDS, MAIN_TESTS_START, fixLabelsOf, limitsRaised, mainFixStarts, mainFormValues, mainFromForm, ownCapOf, pathsAdded } from "./main-check-form.mjs";
 import { MAIN_ROUNDS_MAX } from "@edgehero/pi-dispatch/main-check";
 import { HEALTH_FORM_FIELDS, healthFromForm } from "./health-forms.mjs";
 import { FOLLOW_UP_GOES_ON_TEXT, FOLLOW_UP_NONE_WORDS, followUpCausesText, followUpEachText, followUpItemText, followUpNoneFitsText, followUpTriesText } from "./follow-up-words.mjs";
@@ -750,8 +750,10 @@ const PLANNERS = {
     // What starts a paid run nobody asks for one by one, that did not: a test, one of other files, a fix, or either again once it is switched on. A lower
     // cap starts none, and a higher one is said beside it.
     const isOn = next !== undefined && next.off !== true;
-    const wasOn = current !== undefined && current.off !== true;
-    const cap = { micros: after?.maxCostUsd ? parseUsdMicros(after.maxCostUsd) : null, from: "trigger" };
+    // Of another repository it is another test, whatever its name.
+    const moved = next !== undefined && current !== undefined && (next.run?.kind !== current.run?.kind || next.run?.repository !== current.run?.repository);
+    const wasOn = current !== undefined && current.off !== true && !moved;
+    const cap = ownCapOf(after?.maxCostUsd);
     const [were, are] = [before, after].map((v) => (v === null ? [] : v.paths.split("\n").filter(Boolean)));
     const more = isOn && wasOn && before.proof === "skill" && after.proof === "skill" ? limitsRaised(before, after) : [];
     const wider = isOn && wasOn ? pathsAdded(were, are) : [];
@@ -783,13 +785,14 @@ const PLANNERS = {
         ...(testsNow ? [MAIN_TESTS_START] : []),
         ...(more.length > 0 ? [`Spend: one test may use more: ${listed(more)}.`] : []),
         // Of the run's other fields, what the form of a key says of each (`trigger-run-set`): an entry put back whole may hold any of them.
-        ...(next === undefined || after.proof === "checks" ? [] : Object.keys(WIDENS).map((key) => WIDENS[key](current?.run?.[key], next.run[key]) ?? null).filter((line) => line !== null)),
+        ...(next === undefined || after.proof === "checks" ? [] : Object.keys(WIDENS).filter((key) => !same(current?.run?.[key], next.run[key])).map((key) => WIDENS[key](current?.run?.[key], next.run[key]) ?? null).filter((line) => line !== null)),
         ...(fixesNow ? [mainFixStarts(after.fix)] : []),
-        ...(next !== undefined && after.status === "yes" && before?.status !== "yes" ? ["A forge write: a commit status on the open pull requests of that repository."] : []),
+        ...(next !== undefined && after.status === "yes" && (moved || before?.status !== "yes") ? ["A forge write: a commit status on the open pull requests of that repository."] : []),
         ...(isOn && wasOn && before.hold === "yes" && after.hold === "no" ? ["Merging: a merge grant merges while main fails."] : []),
+        ...(moved && current.off !== true && before.hold === "yes" ? [`Merging: no merge into ${current.run?.repository ?? "the repository it had"} waits for main any more.`] : []),
         ...(narrower.length > 0 ? [`Merging: while main fails, a merge grant merges what changes only ${listed(narrower.slice(0, 4))}${narrower.length > 4 ? " and more" : ""}.`] : []),
       ],
-      ...(testsNow || fixesNow ? { tests: { ...(testsNow ? { cap } : {}), fixes: fixesNow, ...(fixesNow ? { fixCap: { micros: fixer?.run?.maxCostUsd === undefined ? null : parseUsdMicros(String(fixer.run.maxCostUsd)), from: "trigger" } } : {}) } } : {}),
+      ...(testsNow || fixesNow ? { tests: { ...(testsNow ? { cap } : {}), fixes: fixesNow, ...(fixesNow ? { fixCap: ownCapOf(fixer?.run?.maxCostUsd) } : {}) } } : {}),
       inverseOf: (afterDoc) => {
         if (next === undefined) return { id, entry: structuredClone(current), at: index };
         const digest = fileFormValueDigest(afterDoc.triggers[rowOf(afterDoc.triggers, id)]);

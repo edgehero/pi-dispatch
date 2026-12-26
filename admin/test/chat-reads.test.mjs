@@ -1,3 +1,4 @@
+import { grantDigestOf } from "../src/grant-digest.mjs";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -392,6 +393,12 @@ test("dispatch_automation: triggers with their stalls, merge grants with their s
   const merge = await automationForChat({ section: "merge" }, fixture(), { role: "viewer" });
   assert.deepEqual(merge.grants.map((g) => [g.row, g.mode, g.decisions.counts]), [[2, "shadow", { "would-merge": 1 }]]);
   assert.equal(merge.stopped, false);
+  // Issue #1315: what putting a grant back in shadow has to name, so the Assistant can.
+  const granted = { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", mergeGrant: { paths: ["docs/**"], maxFiles: 3, maxLines: 30, mode: "merge" } } };
+  const merging = fixture();
+  merging.pageDeps.fleet.snapshot = async () => ({ ...structuredClone(snapshot({})), triggers: { triggers: [{ index: 0, ...normalizeTriggerForDisplay(granted) }] } });
+  assert.equal((await automationForChat({ section: "triggers" }, merging, { role: "operator" })).triggers[0].grantDigest, grantDigestOf(granted));
+  assert.equal((await automationForChat({ section: "merge" }, merging, { role: "operator" })).grants[0].grantDigest, grantDigestOf(granted));
   const held = await automationForChat({ section: "held" }, fixture(), { role: "operator" });
   assert.deepEqual(held.jobs.map((j) => [j.jobId, j.target, j.waitedMs, j.checks]), [["gh-h1", "acme/web#7", 60_000, 3]]);
   assert.match(held.jobs[0].waitsOn, /^waits for /, "an operator reads what a held job waits on, the Held card's words");

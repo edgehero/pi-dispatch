@@ -330,7 +330,7 @@ gives its answer once, with the tool `main_verdict`: `passed`, or `failed` with 
 image must declare [`mainVerdict`](job-image.md).
 
 **No answer is not "it works".** A test that stops, or ends without an answer, leaves main as *not tested*, and holds nothing by itself. It is tried 3 times, half an hour
-apart, and then waits for the next merge. With `"proof": "checks"` a pass counts once two looks in a row see it, and a commit whose checks say nothing for 2 hours is not tested.
+apart, and then waits for the next merge. While a [fault](reasons.md) holds jobs back, a test waits in line with them, and that uses no try. With `"proof": "checks"` a pass counts once two looks in a row see it, and a commit whose checks say nothing for 2 hours is not tested.
 Checks that were skipped, cancelled or wait for you say nothing. While they fail they are read again, so a check that you run again and that passes counts. A test that you cancel is not started again by itself.
 
 **When it fails and `fix` names an automation:**

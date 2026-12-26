@@ -5,6 +5,7 @@
  *
  * On its Edit tab the boxes are laid over the entry as the file holds it, so whatever the form has no box for stays as it is.
  */
+import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { AFTER_MERGE_FORGES, AFTER_MERGE_TYPE, MAIN_PATHS_MAX } from "@edgehero/pi-dispatch/triggers";
 import { FORGE_LABELS } from "./words.mjs";
@@ -15,6 +16,8 @@ export const MAIN_TESTS_START = "Starts: each group of merges that changes those
 const covers = (files, path) => files.some((f) => f === path || f === "**" || (f.endsWith("/**") && /^[\w./ -]+$/.test(f.slice(0, -2)) && path.startsWith(f.slice(0, -2))));
 /** The paths of `after` that `before` did not cover. */
 export const pathsAdded = (before, after) => after.filter((p) => !covers(before, p));
+/** An automation's own dollar limit, null for none: `"none"` lifts its own and never the deployment's. */
+export const ownCapOf = (usd) => ({ micros: usd === undefined || usd === null || usd === "" || isNoLimit(usd) ? null : parseUsdMicros(String(usd), "maxCostUsd"), from: "trigger" });
 const LIMITS = Object.freeze([["maxTurns", "turns", (v) => v], ["maxCostUsd", "dollars", (v) => `$${v}`], ["maxSubscriptionUsd", "its subscription", (v) => `$${v}`]]);
 const boundOf = (v) => (v === "" || isNoLimit(v) ? Infinity : Number(v));
 /**

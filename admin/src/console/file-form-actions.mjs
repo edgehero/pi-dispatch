@@ -117,7 +117,7 @@ const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", 
 }));
 
 /** What one test may cost, on its preview and its Confirm, under this deployment's limit as it is now. */
-const testCostText = (each) => (each.unread ? "What one test may cost is not known: the deployment's limit could not be read" : each.micros === null ? "No dollar limit on a test: neither this automation nor the deployment has one" : `Up to $${formatMicros(each.micros)} a test`);
+export const testCostText = (each) => (each.unread ? "What one test may cost is not known: the deployment's limit could not be read" : each.micros === null ? "No dollar limit on a test: neither this automation nor the deployment has one" : `Up to $${formatMicros(each.micros)} a test`);
 /** And what each round of the fix may cost, by the automation its label starts. */
 const fixCostText = (each) => `${each.unread ? "What a round to fix main may cost is not known: the deployment's limit could not be read" : each.micros === null ? "No dollar limit on a round to fix main: neither its automation nor the deployment has one" : `Up to $${formatMicros(each.micros)} a round to fix main`}, ${MAIN_ROUNDS_MAX} rounds at most`;
 /** The loader's refusals a box of the test of main answers for. */
@@ -140,10 +140,11 @@ const mainSetAction = {
     const { tests } = out.plan;
     if (tests === undefined) return { ...got, free: true };
     const each = tests.cap === undefined ? null : eachNow(tests.cap, ctx);
-    return { ...got, free: false, costNote: [each === null ? null : testCostText(each), tests.fixes ? fixCostText(eachNow(tests.fixCap, ctx)) : null].filter(Boolean).join(". "), plan: { ...out.plan, each }, payload: each === null ? out.payload : { ...out.payload, cost: { own: tests.cap, each } } };
+    const round = tests.fixes ? eachNow(tests.fixCap, ctx) : null;
+    return { ...got, free: false, costNote: [each === null ? null : testCostText(each), round === null ? null : fixCostText(round)].filter(Boolean).join(". "), plan: { ...out.plan, each }, payload: { ...out.payload, ...(each === null ? {} : { cost: { own: tests.cap, each } }), ...(round === null ? {} : { fixCost: { own: tests.fixCap, each: round } }) } };
   },
   apply(entry, ctx) {
-    return followUpCostHolds(entry?.payload?.cost, ctx) ? ctx.a.fileForms.apply(this.name, entry, who(ctx)) : { invalid: "what one test may cost is higher now than the preview said; preview it again. Nothing was changed" };
+    return followUpCostHolds(entry?.payload?.cost, ctx) && followUpCostHolds(entry?.payload?.fixCost, ctx) ? ctx.a.fileForms.apply(this.name, entry, who(ctx)) : { invalid: "what a test or a round to fix main may cost is higher now than the preview said; preview it again. Nothing was changed" };
   },
 };
 

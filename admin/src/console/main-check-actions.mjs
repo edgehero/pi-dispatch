@@ -12,10 +12,10 @@
  */
 import { writeUnanswered } from "../job-actions.mjs";
 import { testComes } from "@edgehero/pi-dispatch/main-check";
-import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { entriesAsWritten, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { fileFormValueDigest } from "../file-form-fields.mjs";
-import { eachNow, followUpCostHolds } from "./file-form-actions.mjs";
+import { ownCapOf } from "../main-check-form.mjs";
+import { eachNow, followUpCostHolds, testCostText } from "./file-form-actions.mjs";
 import { reserveText } from "./reserve-words.mjs";
 
 export const MAIN_CHECK_REFUSALS = Object.freeze({
@@ -26,19 +26,21 @@ export const MAIN_CHECK_REFUSALS = Object.freeze({
   "not-seen": "the worker has not looked at that repository yet, so it knows no commit to test. It looks once a minute while it runs",
   asked: "a test of main is asked for already, or in line",
   works: "main does not fail, so it holds no merge back",
-  since: "main works again since then, or fails for another reason: look at it, and preview this again",
+  since: "main worked again in between, and fails anew: look at what fails now, and preview this again",
   contended: "what is known of main changed at every try",
 });
 /** What a choice of the question about main does, where the worker does it itself: `{ line, free }`, or null for one that starts a run. `id` is the automation that asked. */
 export function mainAnswerLine(key, id, ctx) {
+  const own = /^take-\d+$/.test(key ?? "") || key === "let-go" || key === "test-again";
+  if (!own) return null;
+  const { entry, refuse: no } = automationOf(id, ctx);
+  // Off or gone, the worker does nothing with it. A file that this console cannot read says nothing of that.
+  if (no !== undefined && no.status !== 503) return { free: true, line: "Nothing tests main: its After a merge automation is off, or gone. This ends the question and nothing more." };
   if (/^take-\d+$/.test(key ?? "")) return { free: true, line: `The worker opens a pull request that puts the lines of #${key.slice(5)} back as they were, and you merge it. Where it cannot be sure of them it opens none, says so on the task and asks again. No run starts, so nothing is paid.` };
   if (key === "let-go") return { free: true, line: "Merges of the same files go on, until a test of main passes. No run starts, so nothing is paid." };
   // The cost of a test is its own automation's, and its checks may be the proof.
-  if (key === "test-again") {
-    const { entry } = automationOf(id, ctx);
-    return entry?.run.main?.proof === "checks" ? { free: true, line: "The repository's own checks on main are read again. No run starts, so nothing is paid." } : { free: false, line: "main is tested once more, by its After a merge automation and under that one's own limits. No other run starts." };
-  }
-  return null;
+  const cost = entry === undefined ? "It runs under that one's own limits" : testCostText(eachNow(ownCapOf(entry.run.maxCostUsd), ctx));
+  return entry?.run.main?.proof === "checks" ? { free: true, line: "The repository's own checks on main are read again. No run starts, so nothing is paid." } : { free: false, line: `main is tested once more, by its After a merge automation. ${cost}. No other run starts.` };
 }
 const TEST_SENT = Object.freeze({ what: "The test of main", done: "asked for", asked: "it", next: "Look at the page again before you ask once more." });
 const GO_SENT = Object.freeze({ what: "Whether merges go on", done: "changed", asked: "the change", next: "Look at the page again before you ask once more." });
@@ -81,7 +83,7 @@ export const makeMainCheckActions = ({ reserveInputsLive }) => [
       if (s === null || s.seen === null) return refuse("not-seen");
       if (testComes(s, Date.now())) return { unchanged: `${MAIN_CHECK_REFUSALS.asked}; nothing was changed` };
       const checks = trigger.main.proof === "checks";
-      const own = { micros: entry.run.maxCostUsd === undefined ? null : parseUsdMicros(entry.run.maxCostUsd), from: "trigger" };
+      const own = ownCapOf(entry.run.maxCostUsd);
       const reserve = checks ? null : ctx.a.rm.estimateReserve(entry.run, await reserveInputsLive(ctx));
       return {
         target: `main:${trigger.id}`,
