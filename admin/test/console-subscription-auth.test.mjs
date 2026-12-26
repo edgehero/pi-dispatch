@@ -310,6 +310,12 @@ test("issue #1630: a login's buttons are on its card: Read usage where its provi
   for (const options of [{}, { role: "viewer" }]) assert.match(text(card(drawn(full, options))), /One job retests the connection from 2026-10-31 18:00 UTC/);
   assert.ok(!acts(drawn((c) => { full(c); c.quota.trialAvailable = true; })).includes("trial"), "one that waits already is no button");
   assert.deepEqual(acts(drawn((c) => { full(c); c.state = "disconnected"; })), ["login", "edit", "remove"]);
+  // Google's week over: the card says to sign in again, so the button is there too and not in the closed fold, once.
+  const google = (end) => (c) => { Object.assign(c, { id: "ultra", provider: "google-ai-ultra", adapter: "google-ai-ultra", estimatedGrantEndAt: end }); };
+  const over = drawn(google(NOW));
+  assert.match(text(card(over)), /Sign in again\./);
+  assert.deepEqual([acts(over), over.match(/data-action="host-auth-login"/g).length], [["login", "edit", "logout", "remove"], 1]);
+  assert.deepEqual(acts(drawn(google(NOW + 1))), ["edit", "logout", "remove"]);
   assert.match(text(card(drawn((c) => { c.quota.windows.push({ id: "scoped", window: "seven-day", scope: "scoped", state: "exhausted", usedPercent: 100, resetAt: null }); }))), /Week, for some models 100%/);
   // A machine that takes no request says so without a click: the fold with its commands stands open there, and nowhere else.
   const fold = (row) => draw("connections", consoleSubscriptionFixture(NOW), { data: { now: NOW, connections: { subscriptionAuth: consoleSubscriptionFixture(NOW) }, snapshot: { hostBudgets: [{ name: "mini1", ...row }] } } });

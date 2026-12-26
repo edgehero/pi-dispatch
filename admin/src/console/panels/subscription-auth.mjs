@@ -152,6 +152,8 @@ function expiredWords(row) {
 
 const said = (value, hint) => html`<span>${value}</span><small class="wf-hint">${hint}</small>`;
 const googleOwn = row => row.provider === "google-ai-ultra";
+/** Whether Google's week since the sign-in is over, so that its card says to sign in again. */
+export const weekIsOver = (row, now) => googleOwn(row) && row.estimatedGrantEndAt != null && row.estimatedGrantEndAt <= now;
 /**
  * When a login's sign-in ends (issue #1630). No provider publishes an end but by refusing: the machine renews the sign-in when a job needs it.
  * Google ends one after a week (issue #1397), which is an estimate and no credential check, so a passed end marks this one value and the
@@ -164,7 +166,7 @@ function signInEnds(row, now) {
   if (googleOwn(row)) {
     if (row.estimatedGrantEndAt == null) return said("End not published", "Google ends it 7 days after the sign-in");
     const end = exactTimeHtml(row.estimatedGrantEndAt);
-    return row.estimatedGrantEndAt <= now
+    return weekIsOver(row, now)
       ? ui.badge("attention", html`<span>Expected end reached at ${end}. Sign in again.</span>`)
       : said(html`Expected ${end}`, "7 days after the sign-in. Sign in again then");
   }

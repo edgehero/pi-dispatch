@@ -17,7 +17,7 @@ import { wfCard } from "./automation-page.mjs";
 import { canAct, clockHtml, deploymentUnread, hostRowOf, plural, timeHtml, upgradeButton, upgradeOfferOf } from "./common.mjs";
 import { addLoginForm, editLoginForm, nextLogins } from "./login-forms.mjs";
 import { creditLine } from "./plan-credit-parts.mjs";
-import { AUTH_ACTION_OF, STATES, authRowState, commands, connectionFacts, connectionNote, googleTerms, heldByReserve, loginFacts, readsUsage, signIn, subscriptionEmpty, subscriptionGuides, subscriptionPartial, trialOffered, trialSaid } from "./subscription-auth.mjs";
+import { AUTH_ACTION_OF, STATES, authRowState, commands, connectionFacts, connectionNote, googleTerms, heldByReserve, loginFacts, readsUsage, signIn, subscriptionEmpty, subscriptionGuides, subscriptionPartial, trialOffered, trialSaid, weekIsOver } from "./subscription-auth.mjs";
 
 export const LOGIN_WORDS = Object.freeze({
   title: "Subscriptions",
@@ -132,18 +132,19 @@ function actsOf(view, m, login, index) {
   if (!canAct(view) || login.host === null || deploymentUnread(view)) return { drawn: [], acts: null };
   if (!["ok", "unknown"].includes(authRowState(view, login.host)) || awayOf(m, login)) return { drawn: [], acts: null };
   const row = hostRowOf(view, login.host), hidden = [["host", login.host], ["connection", login.id]];
-  const out = login.state !== "connected";
-  const sign = out ? signIn(view, login, login.host) : null;
+  // A button stands beside the words that ask for it: also where Google's week is over and the login still works.
+  const out = login.state !== "connected", asks = out || weekIsOver(login, m.now);
+  const sign = asks ? signIn(view, login, login.host) : null;
   if (machineChangesLogins(row) === false) {
     const offer = upgradeOfferOf(view, row);
-    return { drawn: out ? ["login"] : [], acts: html`${sign === null ? null : html`<div class="tk__acts">${sign}</div>`}<p class="lgn__n">${login.host}'s worker is of an earlier release, which changes no login from here.</p>${offer ? upgradeButton(view, login.host, offer.to, { cls: "lgn__n" }) : null}` };
+    return { drawn: asks ? ["login"] : [], acts: html`${sign === null ? null : html`<div class="tk__acts">${sign}</div>`}<p class="lgn__n">${login.host}'s worker is of an earlier release, which changes no login from here.</p>${offer ? upgradeButton(view, login.host, offer.to, { cls: "lgn__n" }) : null}` };
   }
   const first = login.active === true ? null : ui.actForm({ action: "host-auth-default", hidden, label: "Make it the default", kind: ["sm"] });
   const leave = login.state === "disconnected" ? null : ui.actForm({ action: AUTH_ACTION_OF.logout, hidden, label: "Sign out", kind: ["sm", "ghost"] });
   const usage = !out && readsUsage(login) ? ui.actForm({ action: AUTH_ACTION_OF.usage, hidden, label: "Read usage", kind: ["sm", "ghost"] }) : null;
   const trial = !out && trialOffered(login) ? ui.actForm({ action: AUTH_ACTION_OF.trial, hidden, label: "Authorize one quota trial", kind: ["sm"] }) : null;
   const remove = ui.actForm({ action: "host-auth-remove", hidden, label: "Remove", kind: ["sm", "ghost"] });
-  return { drawn: [...(out ? ["login"] : []), "logout", ...(out ? [] : ["usage", "trial"])], acts: html`<div class="tk__acts">${sign}${trial}${first}${editLoginForm({ login, index, unread: m.namesUnread })}${usage}${leave}${remove}</div>` };
+  return { drawn: [...(asks ? ["login"] : []), "logout", ...(out ? [] : ["usage", "trial"])], acts: html`<div class="tk__acts">${sign}${trial}${first}${editLoginForm({ login, index, unread: m.namesUnread })}${usage}${leave}${remove}</div>` };
 }
 
 /** Whether a login's machine can be asked nothing from here, so its fold, which says why and holds the commands, stands open. */
