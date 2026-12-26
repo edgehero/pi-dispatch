@@ -2207,6 +2207,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-26 (#1475), the first file a person sends.** `POST /api/todo-photo` takes one picture for an open To do that asks for one, as JSON with the file in base64, from an
+  operator's session alone: a viewer, an agent token, another origin, a form post and a read-only console are refused before the body is read. It has a body bound of its own (about 3 MB); every other route keeps 64 KB. The bytes are judged and written anew
+  (`DES-TODO-PHOTO`) before anything is kept, its declared type and its name are never read, and all photos together hold at most 100 MB. `GET /api/todo-photo` hands the kept one to an operator alone, under a sandboxed policy that allows no script, load or form, with
+  its own type and `nosniff`. No byte of it, and no word of a question, is in a log line, an audit row, a comment, `/api/state`, a stream or an agent's document. Acceptance: `admin/test/console-todo-photo.test.mjs` (who may), `worker/test/todo-photo.test.mjs`, `admin/test/folder-question.integration.test.mjs`.
 - **AMENDED 2026-12-24 (#1363), a goal's name.** It is a person's words: an OPERATOR'S, escaped wherever drawn. A viewer reads "the
   goal", its day, its slack, and the references, projects and forecast days of its path. An agent's copy of a page and its read of
   a project hold the day alone, and no path; `/api/state`, a log line and a run record hold neither. Only `project-goal` sets it, a
@@ -10437,8 +10441,17 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **What each reader gets**: an operator signed in to the console the task whole. A viewer, an agent token, `dispatch_work`, `/api/state` and a log line its number, its
   project, where it stands in closed words, its runs, their cost and their times, and how many files were kept: no title, no word of the person's or of pi's, no path of the folder and no file name.
 - **pi's draft** of one is `REQ-TASK-DRAFT`'s, over the folder's last commit on its own machine.
-- **Out of it**: follow-ups, merge grants and the roadmap's drive, which need a forge; and a question in the middle of a run: pi
-  ends and says what it needs, and the person answers with Run it again.
+- **pi may ask (AMENDED 2026-12-26, #1474)**: a run on such a task asks a question, one with choices or for a yes or no, a set of questions or a To do, as a run on an issue does
+  (`REQ-QUESTION-LIFECYCLE`). It is posted nowhere, and an operator answers it on the task's page, in Needs you or with `pi-dispatch chat`.
+  - **Its sandbox waits** (`REQ-QUESTION-PAUSE`) as many hours as the person picked for this task, none or 1 to 24, 1 at first; a task made before this waits none. A To do never holds a sandbox.
+  - **Once the sandbox is closed** the answer starts one more run, on a new copy, with what pi changed so far on top or from the folder as it is, as the person picks and the preview shows.
+    What git ignores and what was too large to keep is gone, which the preview and pi are told.
+  - **One answer, one run, and no answer lost.** Two presses, two machines with the folder and a stop at any step give one run. A run that never starts (no machine with the folder in 5 minutes, a refusal) gives the
+    answer back: the question is open again, says why, and offers it again as it was. So does an answer over a change that is not the one its person was shown.
+  - **Meanwhile** the change so far is shown and may be dropped, and is applied only once the question is answered or withdrawn. Dropping the task closes its question. A change that no longer fits the folder is named before the answer is sent.
+  - No council, answer rule or draft answers one: a person does.
+- **Out of it**: follow-ups, merge grants and the roadmap's drive, which need a forge; and a question of a run that a schedule or a local event
+  starts on a folder, which has no task to ask it on: `run.awaitInput` there is refused, and the refusal says to add a task on the folder instead (AMENDED 2026-12-26, #1474).
 - **Who**: as Create task (`CONST-TRIGGER-AUTHOR-GATE`): a signed-in operator on a console that takes changes, refused at the route for a viewer, an agent
   token, a kept page and the fleet chat.
 - **Rationale**: The card keeps a task where its project is kept, and a project may have no forge (#1358). In the folder itself a run has no undo; on a copy a
@@ -10459,7 +10472,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   Given each list git leaves files out by and each name that holds secrets, none of them is in the copy (`worker/test/folder-work.test.mjs`).
   Given a file that came, went or changed after the preview, the run starts with none of it (the same test, `worker/test/folder-task-run.integration.test.mjs`).
   Given every golden of its pages, no word only an operator may read in a viewer's or an agent's (`admin/test/console-folder-task.test.mjs`).
-- **Traces to**: `REQ-NEW-TASK`, `DES-FOLDER-TASK`, `INT-FOLDER-TASKS`, `INT-FOLDER-CHANGES`, `INT-WORK-RECORD`, `DES-AI-TRIGGER-FLOW-GATE`, `CONST-TRIGGER-AUTHOR-GATE`,
+  Given a question that is answered while its sandbox waits, the same run goes on; given one answered after that, twice at once, by two machines, over a change that was dropped or lost since, or with a machine that stops between any two
+  steps, one run starts from what the person was shown or the answer is back (`worker/test/folder-questions.integration.test.mjs`, `admin/test/folder-question.integration.test.mjs`).
+- **Traces to**: `REQ-NEW-TASK`, `REQ-QUESTION-LIFECYCLE`, `REQ-QUESTION-PAUSE`, `DES-FOLDER-TASK`, `INT-FOLDER-TASKS`, `INT-FOLDER-CHANGES`, `INT-WORK-RECORD`, `DES-AI-TRIGGER-FLOW-GATE`, `CONST-TRIGGER-AUTHOR-GATE`,
   `CONST-ISOLATION-CONTAINER-PER-JOB`, `REQ-OPERATOR-CONSOLE-ACTIONS`
 
 ## REQ-PER-TRIGGER-SKILLS
@@ -11917,7 +11932,12 @@ Everything that follows a park is UNCHANGED, checked.
     cost outside is two strings beside the words that it is an estimate: no sum, cap or budget ever holds it.
   - **An always-on automation's (AMENDED 2026-12-20, issue #1462)**: its page of version 2 asks for one with the same fields,
     ticked, held and reported by a person on its page; the report reaches its `/inbox` as an answer does and starts no run,
-    and the record is of version 4, which an earlier release reads as newer. A run on a folder still asks nothing.
+    and the record is of version 4, which an earlier release reads as newer.
+  - **A folder's task (AMENDED 2026-12-26, issue #1474)** asks for one as an issue does (`REQ-FOLDER-TASK`), and a report of it is posted nowhere.
+  - **A photo (AMENDED 2026-12-26, issue #1475)**: a To do of a task may ask for one photo in its report, by a name, and never as something Done needs. An operator adds it in the console, from a phone's camera or a file: a JPEG,
+    PNG or WebP picture of at most 2 MB and 2048 pixels on a side, judged by its bytes. Anything else is refused with its reason, and nothing of it is kept. What the file says of its place, its device and its time, and every other part no
+    reader needs to draw it, is not in what is kept (`DES-TODO-PHOTO`). The next run reads it as a file its report names, and is told where it is gone. It lives as long as its question's record, an hour where it is
+    never reported. Operators alone see it; a viewer, an agent and the forge read at most that there was one. An always-on automation cannot ask for one.
   - **Where a person does it**: in the console (`REQ-OPERATOR-CONSOLE-SCREENS`), with `pi-dispatch chat`, or by telling the fleet
     chat, whose card writes the report or the day down and which the person confirms in their own session (`REQ-FLEET-CHAT`). All three take
     one report at a time.
@@ -12114,7 +12134,7 @@ What became of a run's work is followed on its forge and counted (issue #1308, 2
 
 The sandbox of a run that asked a person waits, paused, for the answer (issue #1567, 2026-12-23).
 
-- **Statement**: Where a trigger sets `run.pauseHours` (1 to 24) beside `run.awaitInput`, a run that asks a question shall keep its container frozen for that long, and the answer
+- **Statement**: Where a trigger sets `run.pauseHours` (1 to 24) beside `run.awaitInput`, or a person picked the hours of a task on a folder (`REQ-FOLDER-TASK`, AMENDED 2026-12-26, #1474), a run that asks a question shall keep its container frozen for that long, and the answer
   shall go to that run, in the same conversation, with its files as they were. Without the field nothing changes.
 - **While it waits** no process of the job runs. The job holds no job slot, no slot of its repository, project or models, and only what it spent of its
   reservation. It keeps its memory in the host budget, its files, its token and its secrets. Its idle limit, its stall limit and its time limit stand still.
@@ -12122,7 +12142,7 @@ The sandbox of a run that asked a person waits, paused, for the answer (issue #1
   (`whilePaused: "give-back"`, every `run.repositoryLock`) is free at once and taken again before the run goes on. A run with both follows the first rule.
 - **Memory.** When a job is refused for memory, the machine's or its project's share (that project's sandboxes then), the sandbox that waited longest is put to sleep: its container is gone, its files and its conversation stay on that host, and the answer goes on in
   a new container under what is left of every limit. One that keeps something shared is closed instead. While the machine starts no job for a full disk (`REQ-DISK-KEEPS-ITSELF-FREE`) every one is closed (AMENDED 2026-12-24, #1422).
-- **Before it goes on**, in this order: the trigger is there, on and the same; its locks; its slots and its room; what is left of its cap, reserved; a new forge token, and the current token of each MCP server its host is signed in to (#1264); the answer, taken once.
+- **Before it goes on**, in this order: the trigger is there, on and the same (of a folder's task: the task is open and this is its run); its locks; its slots and its room; what is left of its cap, reserved; a new forge token, and the current token of each MCP server its host is signed in to (#1264); the answer, taken once.
   What is taken by others is waited for, and so is a paused fleet, with the reason on the page. Limits are the ones that hold now. What refuses closes the sandbox. The run is told how long it waited, what the default branch got, and each commit pi-dispatch itself put on the run's own branch for a person (AMENDED 2026-12-24, `REQ-PROTECTED-CHANGE`).
 - **An answer is used once, and never lost**: by the run that waited, once it says that it read it, or by the run queued for it. Where a run was lost as it went on, its question opens again. Nothing that ends a wait gives the answer, a lock or a slot away before the container is gone. It is settled once, uses no round, and a wake is no second job in the day's count.
 - **Every other end** (the time, a person's Free it now, a stop, restart or crash of its worker, a full disk, a refusal) is the end of a run on its question: completed, its money settled by what it used,
@@ -17663,6 +17683,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1317, which run an adopted answer came from) | **`REQ-PROJECT-KNOWLEDGE` AMENDED**: NEW bullet "An answer kept for the whole project says which run asked". **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a ticked answer's preview names the Knowledge page, and `standing-answer-add` takes `kept`. **`REQ-SETTLED-ANSWERS` UNCHANGED, checked**: who may keep an answer, what is kept and what a run is told are as they were. Tests: `admin/test/console-actions.test.mjs`, `worker/test/settled.test.mjs`. |
 | 2026-12-25 (#1316, a machine with a probe, read by an agent) | **`REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked**: an agent's copy of a machine keeps the names of its health probes and none of its labels and profiles, and the machine's page says "not in an agent's read" of those whether it declares a probe or not. Test: `admin/test/console-values-said.test.mjs`. |
 | 2026-12-25 (#1363, pi 1.12.0) | `REQ-UPSTREAM-CONTRACT-TESTS` records the review. `REQ-SUBSCRIPTION-AUTHENTICATION` UNCHANGED, checked: a Google AI Ultra sign-in, its renewal and its closed codes are the same. |
+| 2026-12-26 (#1474, a folder's task asks a person) | **`REQ-FOLDER-TASK` AMENDED**: pi may ask, its sandbox waits the hours picked per task, an answer after that starts one more run with the change so far; a schedule's run on a folder stays refused, with where to ask instead. **`REQ-QUESTION-LIFECYCLE` and `REQ-QUESTION-PAUSE` AMENDED** by the same. |
+| 2026-12-26 (#1475, a photo in a To do's report) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: one photo, what it may be, who sees it and how long. **`REQ-CONSOLE-SECURITY` AMENDED**: the first file a person sends. |
 | 2026-12-26 (#1315, #1581, #1319, #1569, their pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: classes and their bar on Merging; main on a project's Overview, Home and as a task's sixth step; a change across repositories as one card on Tasks, its tasks' pages and Projects; follow-ups without a session on an automation; a change's class and the reviewer's reason on a run. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW `main-test`, `main-let-go` and `main-set`; `together` on `trigger-run-set`. **`REQ-FLEET-CHAT` AMENDED**: `dispatch_merge_shadow`. |
 | 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`REQ-STEER-RUNNING-JOB` AMENDED**: a run that waits paused for an answer takes no message. A comment on its issue or pull request is the answer to its question, and the console, the panel and the command line refuse a message to it and name the question. |
 | 2026-12-25 (#1542, a job of a deleted automation) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: an automation's Delete holds each job in line to what the job says queued it. |

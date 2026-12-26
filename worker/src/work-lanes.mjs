@@ -118,7 +118,8 @@ function folderLane({ state, since, closed }, now) {
 	const at = Number.isSafeInteger(since) ? since : null;
 	if (state === "closed") return closed !== null && now - closed.at < WORK_DONE_MS ? { lane: "done", since: closed.at } : null;
 	// A run in line or at work that no queue shows yet, or any more: the machine that has it says how it ends.
-	if (state === "asked" || state === "queued") return { lane: "line", since: at };
+	// Issue #1474: and so is one whose question nobody is asked any more: answered a moment ago, its machine goes on with it.
+	if (state === "asked" || state === "queued" || state === "question") return { lane: "line", since: at };
 	return { lane: state === "change" ? "review" : "you", since: at };
 }
 

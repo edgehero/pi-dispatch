@@ -772,6 +772,84 @@ test("an image block counts at least its api's per-image ceiling, not its base64
 	assert.equal(callCostBound("streamSimple", zeroOut("anthropic-messages"), huge, {}, NO_ENV), Buffer.byteLength(JSON.stringify(huge)) + 8192);
 });
 
+/** The head of a picture of `width` by `height`, and `length` bytes of it in all. */
+const pictureOf = (type, width, height, length = 400_000) => {
+	const out = Buffer.alloc(length, 0x41);
+	if (type === "jpeg") {
+		// A camera's own blocks stand before the frame that says the size.
+		Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff]).copy(out);
+		const at = 4 + 0xffff;
+		Buffer.from([0xff, 0xc0, 0, 17, 8]).copy(out, at);
+		out.writeUInt16BE(height, at + 5);
+		out.writeUInt16BE(width, at + 7);
+	} else if (type === "png") {
+		Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").copy(out);
+		out.writeUInt32BE(width, 16);
+		out.writeUInt32BE(height, 20);
+	} else {
+		out.write("RIFF....WEBPVP8X", "latin1");
+		out.writeUIntLE(Math.max(0, width - 1), 24, 3);
+		out.writeUIntLE(Math.max(0, height - 1), 27, 3);
+	}
+	return out;
+};
+
+test("issue #1475: a picture whose own header says it fits pi's box counts its pixels' ceiling, in every form a request carries it, and any other its bytes", () => {
+	const model = { ...FLAT, api: "anthropic-messages", maxTokens: 1, cost: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 } };
+	const boundOf = (block) => callCostBound("streamSimple", model, { messages: [{ role: "user", content: [block] }] }, {}, NO_ENV);
+	// Above 200,000 tokens an Anthropic input is priced twice over.
+	const bytesOf = (block) => { const n = Buffer.byteLength(JSON.stringify({ messages: [{ role: "user", content: [block] }] })) + 8192; return n > 200_000 ? 2 * n : n; };
+	const forms = {
+		pi: (data) => ({ type: "image", data: data.toString("base64"), mimeType: "image/jpeg" }),
+		anthropic: (data) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: data.toString("base64") } }),
+		completions: (data) => ({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${data.toString("base64")}` } }),
+		responses: (data) => ({ type: "input_image", image_url: `data:image/jpeg;base64,${data.toString("base64")}` }),
+		google: (data) => ({ inlineData: { mimeType: "image/jpeg", data: data.toString("base64") } }),
+		bedrock: (data) => ({ image: { format: "jpeg", source: { bytes: new Uint8Array(data) } } }),
+	};
+	for (const [name, form] of Object.entries(forms)) {
+		for (const type of ["jpeg", "png", "webp"]) {
+			const block = form(pictureOf(type, 2000, 1500));
+			const empty = bytesOf(form(Buffer.alloc(0)));
+			assert.ok(boundOf(block) >= 5334 + 8192 && boundOf(block) <= 5334 + empty, `${name}, ${type}: ${boundOf(block)}`);
+			for (const [why, other] of [["a side too long", pictureOf(type, 2001, 100)], ["no size", pictureOf(type, 0xffff, 0)], ["cut off", Buffer.alloc(400_000, 0xff)]]) {
+				assert.equal(boundOf(form(other)), bytesOf(form(other)), `${name}, ${type}, ${why}`);
+			}
+		}
+	}
+	// Where a provider reads text it is text, whatever it looks like: what a tool was called with, in pi's context and in each request, what a
+	// tool is declared by, and what a result keeps for the console. In a result itself it is an image again.
+	const image = forms.pi(pictureOf("jpeg", 100, 100));
+	const of = (context) => callCostBound("streamSimple", model, context, {}, NO_ENV);
+	const text = (context) => { const n = Buffer.byteLength(JSON.stringify(context)) + 8192; return n > 200_000 ? 2 * n : n; };
+	for (const [name, content] of Object.entries({
+		"pi's call": { type: "toolCall", id: "c", name: "show", arguments: image }, "in a list of it": { type: "toolCall", id: "c", name: "show", arguments: { content: [image] } },
+		anthropic: { type: "tool_use", id: "c", name: "show", input: { content: [image] } }, bedrock: { toolUse: { toolUseId: "c", name: "show", input: image } },
+		google: { functionCall: { name: "show", args: { parts: [forms.google(pictureOf("jpeg", 100, 100))] } } }, "a result's own words": { functionResponse: { name: "show", response: { output: [image] } } },
+	})) {
+		const context = { messages: [{ role: "assistant", content: [content] }] };
+		assert.equal(of(context), text(context), name);
+	}
+	for (const context of [{ messages: [], tools: [{ name: "show", parameters: { content: [image] } }] }, { messages: [{ role: "toolResult", content: [], details: { content: [image] } }] }, { messages: [image] }]) assert.equal(of(context), text(context));
+	for (const context of [
+		{ messages: [{ role: "toolResult", toolName: "read", content: [image] }] }, { messages: [{ role: "user", content: [{ type: "tool_result", content: [forms.anthropic(pictureOf("jpeg", 100, 100))] }] }] },
+		{ input: [{ type: "function_call_output", output: [forms.responses(pictureOf("jpeg", 100, 100))] }] }, { input: [{ role: "user", content: [forms.responses(pictureOf("jpeg", 100, 100))] }] },
+		{ contents: [{ role: "user", parts: [{ functionResponse: { name: "read", response: { output: "" }, parts: [forms.google(pictureOf("jpeg", 100, 100))] } }] }] },
+		{ steps: [{ type: "function_result", name: "read", result: [{ type: "image", mime_type: "image/jpeg", data: image.data }] }] },
+		{ messages: [{ role: "user", content: [{ toolResult: { content: [forms.bedrock(pictureOf("jpeg", 100, 100))] } }] }] },
+	]) assert.ok(of(context) < 5334 + 8192 + 1000, JSON.stringify(context).slice(0, 90));
+	// What stands beside the picture is text, and so is what is no base64.
+	const named = { ...forms.pi(pictureOf("jpeg", 100, 100)), note: "n".repeat(50_000) };
+	assert.ok(boundOf(named) > 50_000 + 5334);
+	const junk = { type: "image", data: `${pictureOf("jpeg", 100, 100).toString("base64").slice(0, 200_000)}${" words".repeat(9_000)}`, mimeType: "image/jpeg" };
+	assert.equal(boundOf(junk), bytesOf(junk));
+	// Ten of them count ten times, and a model with a larger box its own ceiling.
+	const block = forms.pi(pictureOf("jpeg", 2000, 2000));
+	assert.ok(callCostBound("streamSimple", model, { messages: [{ role: "user", content: Array.from({ length: 10 }, () => block) }] }, {}, NO_ENV) >= 10 * 5334);
+	const big = { ...model, inputLimits: { images: { resize: { maxWidth: 4000, maxHeight: 4000 } } } };
+	assert.ok(callCostBound("streamSimple", big, { messages: [{ role: "user", content: [forms.pi(pictureOf("jpeg", 4000, 3000))] }] }, {}, NO_ENV) >= 4 * 5334);
+});
+
 test("samplingParams that override the output cap widen the bound, n multiplies it, a bad value is Infinity", () => {
 	const ctx = inputOf(10_000);
 	const base = 10_000 + 1000 * 2;

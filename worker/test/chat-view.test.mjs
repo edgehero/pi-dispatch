@@ -788,6 +788,13 @@ test("#1201: a skill entry is drawn as a skill, not as a note", () => {
 	assert.equal(entryView({ kind: "skill", text: "used skill fix, from the repository", ts: 0, skill: "fix", tier: "repository" }).header, "skill  00:00:00 UTC");
 });
 
+test("#1475: a To do that asks for a photo says in the terminal that one is added in the console, and a returned report says it had one", () => {
+	const said = todoLines({ steps: [], report: { reference: "order number", photo: "the label on the new batteries" }, returned: { by: "ops", outcome: "done", photo: "a".repeat(64), reason: "dollar-cap" } });
+	assert.match(said, /pi wants back: order number, the label on the new batteries\nA photo is added in the console, on the task's page\./);
+	assert.match(said, /ops reported it done, with a photo\n/);
+	assert.doesNotMatch(todoLines({ steps: [], report: { reference: true } }), /photo/);
+});
+
 test("a note under an order is of who wrote it in the terminal too, whoever gave the day (#1470)", () => {
 	const hold = { kind: "ordered", until: Date.parse("2026-12-20T00:00:00Z"), at: 1, by: "ops", note: "order BX-2207" };
 	const said = (over) => /^Ordered .*$/m.exec(todoLines({ steps: [], hold: { ...hold, ...over } }))[0];

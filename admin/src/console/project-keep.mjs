@@ -13,6 +13,7 @@
  * decision is about the one thing it was asked of, and taking the answer back takes it off the project again. The run that asked is kept beside
  * it (issue #1317), so that a standing answer made of it on the project's Knowledge page says where it came from (`knowledge-data.mjs`).
  */
+import { parseLocalItem } from "@edgehero/pi-dispatch/local-item";
 import { isProjectId, projectOf } from "@edgehero/pi-dispatch/projects";
 import { projectEntries, replacedBy } from "@edgehero/pi-dispatch/settled";
 import { hrefOf } from "./addresses.mjs";
@@ -36,6 +37,9 @@ const refuse = (refusal, status = 409) => ({ refusal, status });
 
 /** The project a task's own reference is in, or null: compared without case, since a reference is kept in lower case and a member as it was written. */
 export function projectOfItem(item, projects) {
+  // Issue #1474: a task on a folder is named by its project.
+  const own = parseLocalItem(item)?.project;
+  if (own !== undefined) return (Array.isArray(projects) ? projects : []).find((p) => p?.id === own)?.id ?? null;
   const scope = String(item).split(/[#!]/)[0].toLowerCase();
   return (Array.isArray(projects) ? projects : []).find((p) => (Array.isArray(p?.members) ? p.members : []).some((m) => String(m).toLowerCase() === scope))?.id ?? null;
 }
@@ -43,7 +47,7 @@ export function projectOfItem(item, projects) {
 /** The project `scope` (`{ kind, repo }`) is in now, by the projects file this console reads: an id, null for none, or undefined where it was not read. */
 function projectNow(scope, ctx) {
   const got = ctx.a.rm.readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs });
-  return Array.isArray(got?.projects) && !got.unreadable && !got.invalid ? projectOf(scope, got.projects) : undefined;
+  return Array.isArray(got?.projects) && !got.unreadable && !got.invalid ? (scope.kind === "local" ? projectOfItem(scope.item, got.projects) : projectOf(scope, got.projects)) : undefined;
 }
 
 const QUOTED = 160;

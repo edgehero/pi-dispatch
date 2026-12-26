@@ -104,7 +104,7 @@ test("a project's Settings list what is kept for all its tasks, with the task ea
   // On a task: how many more hold there, for a viewer too, leading to that list.
   assert.match(part(await SETTLED_DRAW["task-settled-project.operator"](), "p-wt-settled"), /3 answers for <a class="link" href="\/projects\/web\/settings"|3 answers for <a class="link" href="[^"]*web[^"]*">the whole project web<\/a> hold here too\./);
   assert.equal(text(part(await SETTLED_DRAW["task-settled-project-only.viewer"](), "p-wt-settled")), "What is settled 1 answer for the whole project web holds here too.");
-  assert.deepEqual([projectOfItem("github:acme/api#1", [{ id: "api", members: ["github:Acme/API"] }]), projectOfItem("gitlab:a/b!2", [{ id: "x", members: ["gitlab:a/b"] }]), projectOfItem("local:ops#1", [{ id: "ops", members: ["/srv/ops"] }]), projectOfItem("github:acme/ap#1", undefined)], ["api", "x", null, null]);
+  assert.deepEqual([projectOfItem("github:acme/api#1", [{ id: "api", members: ["github:Acme/API"] }]), projectOfItem("gitlab:a/b!2", [{ id: "x", members: ["gitlab:a/b"] }]), projectOfItem("local:ops#1", [{ id: "ops", members: ["/srv/ops"] }]), projectOfItem("local:gone#1", [{ id: "ops", members: ["/srv/ops"] }]), projectOfItem("github:acme/ap#1", undefined)], ["api", "x", "ops", null, null]);
 });
 
 const url = process.env.VALKEY_TEST_URL;

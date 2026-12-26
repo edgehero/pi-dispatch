@@ -47,8 +47,18 @@ export function itemOfFolderJob(jobId) {
 	return m === null ? null : localItemOf(m[1], Number(m[2]));
 }
 
+/** Which run of its task a job's id is, or null. */
+export function runOfFolderJob(jobId) {
+	return itemOfFolderJob(jobId) === null ? null : Number(String(jobId).slice(String(jobId).lastIndexOf("-") + 1));
+}
+
 /** The run of a task a job is, `{ item, n }`, or null: a local job that names one (folder-task-runtime.mjs). */
 export function folderTaskOfJob(data) {
 	const ref = data?.folderTask;
 	return data?.kind === "local" && ref !== null && typeof ref === "object" && LOCAL_ITEM_RE.test(ref.item ?? "") && Number.isSafeInteger(ref.n) && ref.n > 0 ? { item: ref.item, n: ref.n } : null;
+}
+
+/** The task on a folder a question's record is about (issue #1474), as its reference: `{ kind: "local", repo: <its project>, target: { type: "task", number } }`; null for any other. */
+export function localItemOfRecord(record) {
+	return record?.kind === "local" && record.target?.type === "task" && typeof record.repo === "string" && Number.isSafeInteger(record.target.number) ? localItemOf(record.repo, record.target.number) : null;
 }

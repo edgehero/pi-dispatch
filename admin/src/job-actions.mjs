@@ -41,7 +41,7 @@ import { takeCouncilOver } from "@edgehero/pi-dispatch/council-end";
 import { councilCounts } from "@edgehero/pi-dispatch/council-count";
 import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { RUN_ASKS_TEXT, makeQuestionPauseStore, runAsks } from "@edgehero/pi-dispatch/question-pause";
-import { askStands, makeQuestionStore, questionAskerOf, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
+import { askStands, makeQuestionStore, questionAskerOf, questionChoicesOf, questionRequestOf, questionReturnedOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
 import { ownWordsIn, questionSetOf, setAnswerOf, setAnswerSaid } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoHoldStands, todoRecordHeld, todoReportText, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
 import { settledEntries } from "@edgehero/pi-dispatch/settled";
@@ -59,7 +59,7 @@ import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { mergeRuns, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
 import { CHANGES_NOT_KNOWN, gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
-import { folderTaskOfJob, localShort } from "@edgehero/pi-dispatch/local-item";
+import { folderTaskOfJob, localItemOfRecord, localShort } from "@edgehero/pi-dispatch/local-item";
 import { canonicalJson } from "@edgehero/pi-dispatch/priorities";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { boundAnswerText, consoleAnswerBy, consoleDraftOf, consoleQuestionOf, PANEL_ANSWER_BY } from "@edgehero/pi-dispatch/console-answer";
@@ -72,6 +72,9 @@ import { identityForModelSelection, keepModelSelection } from "@edgehero/pi-disp
 import { keepModelAttempt, modelAttemptIdOf } from "@edgehero/pi-dispatch/model-attempts";
 import { jobKey, START_NOW_TTL_MS, startNowKey, startNowValue } from "@edgehero/pi-dispatch/wait-state";
 import { afterMs, waitLabel, waitProfileNames } from "@edgehero/pi-dispatch/wait-for";
+import { planFolderAnswer, sentAgainFrom, writeFolderAnswer } from "./folder-question.mjs";
+import { FOLDER_CHANGE_READ_MS, FOLDER_LOOK_EXACT_MS } from "@edgehero/pi-dispatch/folder-changes";
+import { readTodoPhoto, TODO_PHOTO_REFUSALS } from "@edgehero/pi-dispatch/todo-photo";
 import { HELD_CHANGE_WHYS, HELD_CHECK_KEEP, heldChangeOf, heldChangeRefusal } from "./held-change.mjs";
 import { DEFER_MODEL_REF_RE } from "@edgehero/pi-dispatch/defer-reasons";
 import { modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
@@ -2976,6 +2979,15 @@ export function nextRunOf(record, triggersPath, fs = undefined) {
   return { refusal: "the automation that asked this changed or is gone from the triggers file, so no run could go on with it. Put the automation back, or withdraw the " + (isTodo(record) ? "To do" : "question") + ". Nothing was queued" };
 }
 
+/** The plan of an answer to a folder's task (issue #1474), `{ ask, plan, folder }` or `{ refusal }`: `answer` as it was judged, `body` its words as a forge's would be, for what is said of it. */
+async function folderPlan(record, { redis, who, folder, now, timeoutMs, random, inputs, answer, body, more }) {
+  const pause = await within(makeQuestionPauseStore({ redis, now }).read(record.id), timeoutMs, () => null);
+  const got = await planFolderAnswer(record, { who, answer, folder, waits: pause?.live === true && pause.generation === record.generation, decisionId: consoleDeliveryId(random), reserveOf: (data) => estimateReserve(data, inputs) });
+  if (got.refusal) return got;
+  const said = answerSaid({ what: "question", data: { trigger: { comment: { body } }, ...(answer.report ? { todoReport: answer.report } : {}) } }, record);
+  return { ask: askOf(record), ...(answer.report ? {} : { settles: settlesOf(record, { words: body, choice: answer.choice, at: now() }) }), folder: { task: got.task, look: got.look, seen: got.seen }, plan: { kind: "question-answer", id: record.id, generation: record.generation, cue: record.cue, options: record.options, askedRunId: record.askedRunId, said, ...more, ...got.plan } };
+}
+
 /**
  * Plan an operator's answer to a fresh-mode question (issue #917, REQ-QUESTION-LIFECYCLE): `{ plan }` or `{ refusal }`.
  * The record is read from the question store and must be open, fresh-mode and of the `generation` the page showed (a
@@ -2988,8 +3000,11 @@ export function nextRunOf(record, triggersPath, fs = undefined) {
  * window (`enqueueLateForgeJob`), since an answer must never be taken for a duplicate of the run it answers. Its
  * reserve is the asking trigger's (the continuation's, `estimateReserve` over the record's asking job): the answer job
  * itself spends nothing.
+ *
+ * Issue #1474: a task on a folder has no forge and no automation, so its answer queues nothing: it is judged here as any other and written on its
+ * record at Confirm (folder-question.mjs), with where pi goes on, which came with it (`folder`). `again` sends one that came back as it was.
  */
-export async function planQuestionAnswer({ url, id, generation, text = "", decision = null, choice = null, answers = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, triggersPath = null, redisFn = makeRedisClient, random = randomBytes, now = () => Date.now(), timeoutMs = 2500, planTimeoutMs = PAID_PLAN_TIMEOUT_MS } = {}) {
+export async function planQuestionAnswer({ url, id, generation, text = "", decision = null, choice = null, answers = null, again = false, folder = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, triggersPath = null, redisFn = makeRedisClient, random = randomBytes, now = () => Date.now(), timeoutMs = 2500, planTimeoutMs = PAID_PLAN_TIMEOUT_MS } = {}) {
   const who = consoleAnswerBy({ by });
   if (who === null || who === PANEL_ANSWER_BY) return { refusal: "the answer needs a console token's name (lowercase letters, digits, . _ -) other than the panel's" };
   if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id) || !Number.isSafeInteger(generation) || generation < 1) return { refusal: "a question is named by its record's id and the generation the page showed" };
@@ -3011,9 +3026,17 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     if (record.mode !== "fresh") return { refusal: "this question continues a saved conversation; answer its parked run instead" };
     if (record.state !== "open") return { refusal: `this question is no longer open (${record.state}); nothing was queued` };
     if (!askStands(record, generation)) return { refusal: "this question was asked again since the page was drawn; reload it and answer the question as it stands now" };
-    const next = nextRunOf(record, triggersPath);
+    const local = record.kind === "local";
+    const inFolder = async (answer, body, more = {}, from = folder) => folderPlan(record, { redis, who, folder: from, now, timeoutMs, random, inputs: { overlay, env, modelEndpoints, builtinModel, notional }, answer, body, more });
+    if (again === true) {
+      const back = questionReturnedOf(record);
+      if (back === null) return { refusal: "no answer to this question came back, so there is none to send again; nothing was sent" };
+      const kept = (questionChoicesOf(record) ?? []).find((c) => c.key === back.choice) ?? null;
+      return inFolder({ decision: back.decision, choice: kept, text: back.text }, kept ? `/choose ${kept.key}` : back.decision === "approved" ? "/approve" : back.decision === "declined" ? `/decline ${back.text}`.trim() : back.text, { again: true }, sentAgainFrom(folder, back.start));
+    }
+    const next = local ? { job: null } : nextRunOf(record, triggersPath);
     if (next.refusal) return { refusal: next.refusal };
-    const first = await answerFirstOf(redis, record, next.job, { now, timeoutMs });
+    const first = local ? null : await answerFirstOf(redis, record, next.job, { now, timeoutMs });
     if (first !== null) return { refusal: first.refusal };
     const decides = record.options === "approve-decline";
     const chooses = record.options === "choice";
@@ -3030,6 +3053,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     const body = set !== null ? set.text : chosen ? `/choose ${chosen.key}` : decision === "approve" ? "/approve" : decision === "decline" ? `/decline${String(text ?? "").trim() ? ` ${String(text).trim()}` : ""}` : String(text ?? "");
     const bounded = boundAnswerText(body);
     if (bounded.refusal) return { refusal: bounded.refusal };
+    if (local) return inFolder({ decision: decides ? (decision === "approve" ? "approved" : "declined") : null, choice: chosen, text: decides ? String(text ?? "").trim() : chosen ? "" : bounded.text }, bounded.text);
     // Issue #1567: whether the sandbox that asked still waits, which the preview says; the worker judges it again when it takes the answer.
     const pause = await within(makeQuestionPauseStore({ redis, now }).read(record.id), timeoutMs, () => null);
     const deliveryId = consoleDeliveryId(random);
@@ -3046,7 +3070,9 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     return { ask: askOf(record), settles: settlesOf(record, { words: bounded.text, choice: chosen, at: now() }), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), ...(record.asker?.main !== undefined ? { aboutMain: record.asker.main } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(pause?.live === true && pause.generation === record.generation ? { waits: true } : {}), ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
-    return await within(work, planTimeoutMs, () => ({ refusal: `could not read the question (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued`, unread: true }));
+    // Issue #1474: a folder's machine is asked how the folder stands, by bounds of its own: one that is away is said in the preview, and refuses no answer.
+    const bound = planTimeoutMs + (folder === null ? 0 : FOLDER_CHANGE_READ_MS + (folder.uncommitted === true ? FOLDER_LOOK_EXACT_MS : 0));
+    return await within(work, bound, () => ({ refusal: `could not read the question (no answer within ${bound / 1000} seconds); nothing was queued`, unread: true }));
   } catch (err) {
     return { refusal: `could not read the question (${boundedText(err?.message ?? String(err))}); nothing was queued`, unread: true };
   } finally {
@@ -3082,6 +3108,18 @@ async function answerStillStands(plan, again) {
   return null;
 }
 
+/** Issue #1474: write the answer to a folder's task's question on its record, as `answerResidentQuestion` writes a resident's. */
+export async function answerFolderQuestion(plan, { url, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+  if (plan?.folder !== true || !/^[a-f0-9]{64}$/.test(plan.id ?? "") || consoleAnswerBy({ by: plan.by }) === null) return { refusal: "not an answer to a folder's task" };
+  const redis = boundedClient(redisFn, url);
+  try {
+    const unsure = { what: plan.report === undefined ? "The answer" : "The report", done: "taken", asked: "keeping it", next: "Look at its task again before you send it once more." };
+    return await writeFolderAnswer(plan, { redis, now, write: (fn) => storeWrite(redis, timeoutMs, unsure, fn) });
+  } finally {
+    dropClient(redis);
+  }
+}
+
 /**
  * Queue an answer `planQuestionAnswer` planned (issue #917): exactly one job, under its own console delivery id, with no
  * semantic window. `{ ok: true, jobIds: [id], queue }`, `{ refusal }` for a plan that is not one, `{ unreachable }`;
@@ -3094,6 +3132,8 @@ async function answerStillStands(plan, again) {
 export async function enqueueQuestionAnswer(plan, { url, again = null, queueFn = makeQueue, parseConnectionFn = parseConnection, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS, redisFn = makeRedisClient, now = () => Date.now() } = {}) {
   // Issue #1166: a resident's question is answered on its record, and nothing is queued.
   if (plan?.kind === "question-answer" && typeof plan.resident === "string") return answerResidentQuestion(plan, { url, redisFn, now });
+  // Issue #1474: and so is a folder's task, whose own machine makes the run.
+  if (plan?.kind === "question-answer" && plan.folder === true) return answerFolderQuestion(plan, { url, redisFn, now });
   if (plan?.kind !== "question-answer" || !/^[a-f0-9]{64}$/.test(plan.job?.questionAnswer?.id ?? "") || !isForgeKind(plan.forge) || plan.queue !== QUEUE) return { refusal: "not a question-answer plan" };
   const moved = await answerStillStands(plan, again);
   if (moved !== null) return moved;
@@ -3202,6 +3242,62 @@ export async function questionAnswerInLine(record, { url, queueFn = makeQueue, p
 const previewQuestion = (plan) => ({ kind: plan.forge, id: plan.id, generation: plan.generation, same: plan.same });
 const reportOf = (found, target) => (found.jobId ? { refusal: `${found.by ?? "somebody"} reported this To do already: ${found.jobId} is in line with the report on ${target}. Nothing was changed. To send another one, withdraw that first` } : found.jobId === null ? {} : { unread: true });
 
+/** What pi asked to have back that a report of its To do done leaves out, by what pi calls each. */
+const leftOutOf = (record, report) => (report.outcome === "done" ? Object.entries(questionTodoOf(record).report).filter(([part]) => report[part] === undefined).map(([part, name]) => (name === true ? `a ${part}` : name)) : []);
+
+/** A report as the person who wrote it reads it back: that it has a photo, where pi's own copy says at which path (issue #1475). */
+export const reportShown = ({ photo, ...report }) => `${todoReportText(report)}${photo === undefined ? "" : "\nPhoto: the one you added"}`;
+
+/** Why the store kept no photo, by its reason. What is not here is said in the words any answer is refused with. */
+const PHOTO_KEEP_REFUSALS = Object.freeze({
+  "question-photo-unasked": "This To do asks for no photo, so none was kept.",
+  "question-photos-full": "The photos of all To dos together take the most that is kept. Report this one without a photo, or try again after others are gone.",
+  "question-already-answered": "This To do is reported already, so the photo was not kept. Reload the page.",
+  "question-stale": "pi asked again since this page was drawn, so the photo was not kept. Reload the page.",
+});
+
+/**
+ * Issue #1475: keep the photo a person adds to an open To do that asks for one, checked and stripped first (`readTodoPhoto`), so a refused
+ * file never reaches the store. `{ photo: { digest, type, width, height, size } }`, `{ refusal }`, or `{ unreachable }` where Valkey did not answer.
+ */
+export async function keepTodoPhoto({ url, id, generation, bytes, by, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 5000 }) {
+  const who = consoleAnswerBy({ by });
+  if (!/^[a-f0-9]{64}$/.test(id ?? "") || !Number.isSafeInteger(generation) || who === null) return { refusal: "That is not a To do of this console." };
+  const read = readTodoPhoto(bytes);
+  if (read.refused) return { refusal: TODO_PHOTO_REFUSALS[read.refused] ?? "The photo could not be read." };
+  const redis = boundedClient(redisFn, url);
+  try {
+    const got = await within(makeQuestionStore({ redis, now }).addPhoto({ id, generation, photo: read.photo, by: who }), timeoutMs, () => ({ error: "timeout" }));
+    if (got.error) return { unreachable: "Valkey did not answer, so whether the photo was kept is not known. Add it again." };
+    if (!got.ok) return { refusal: PHOTO_KEEP_REFUSALS[got.refused] ?? "This To do does not take a photo any more. Reload the page." };
+    const { digest, type, width, height } = read.photo;
+    return { photo: { digest, type, width, height, size: read.photo.bytes.length } };
+  } finally {
+    dropClient(redis);
+  }
+}
+
+/** The photo kept for a To do, `{ photo }` (null for none), or `{ unreachable }`. For an operator alone. */
+export async function todoPhotoOf({ url, id, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 5000 }) {
+  if (!/^[a-f0-9]{64}$/.test(id ?? "")) return { photo: null };
+  const redis = boundedClient(redisFn, url);
+  try {
+    const got = await within(makeQuestionStore({ redis, now }).photo(id), timeoutMs, () => ({ error: "timeout" }));
+    return got.ok ? { photo: got.photo } : { unreachable: "the photo could not be read; try again" };
+  } finally {
+    dropClient(redis);
+  }
+}
+
+/** Issue #1475: why a report cannot name its photo, or null: the To do did not ask for one, or it is not the one kept for it. */
+async function photoRefusal(redis, record, report, { now, timeoutMs }) {
+  if (report.photo === undefined) return null;
+  if (questionTodoOf(record)?.report?.photo === undefined) return "this To do asks for no photo; nothing was queued";
+  const got = await within(makeQuestionStore({ redis, now }).photo(record.id), timeoutMs, () => ({ error: "timeout" }));
+  if (!got.ok) return QUESTION_UNREAD;
+  return got.photo?.digest === report.photo ? null : "the photo is not kept any more, since one that is not reported goes after an hour, or somebody added another; add it again. Nothing was queued";
+}
+
 /** Why a day past a saved conversation's end is refused: which day that is, and the settings that say so. */
 const sessionEndRefusal = (record) => `pi goes on in the conversation it saved, which can be resumed until ${todoDayOf(record.sessionUntil)} (PI_SESSIONS_TTL_DAYS and PI_SESSION_MAX_AGE_DAYS), so pick a day up to then. Nothing was changed`;
 
@@ -3216,13 +3312,13 @@ const sessionEndRefusal = (record) => `pi goes on in the conversation it saved, 
  * `plan.leftOut` names what pi asked to have back and the report does not hold, by what pi calls it where it named it, for the
  * preview to say: the person may not have it, so it is never refused for that.
  */
-export async function planTodoReport({ url, id, generation, outcome, reference, date, note, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, triggersPath = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, random = randomBytes, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+export async function planTodoReport({ url, id, generation, outcome, reference, date, note, photo, folder = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, triggersPath = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, random = randomBytes, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   const who = consoleAnswerBy({ by });
   if (who === null || who === PANEL_ANSWER_BY) return { refusal: "the report needs a console token's name (lowercase letters, digits, . _ -) other than the panel's" };
   const unseen = todoUnseen({ reference, note });
   if (unseen !== null) return { refusal: `the ${unseen.field} holds ${unseen.why}. Nothing was queued` };
   const given = (text) => typeof text === "string" && text.trim() !== "";
-  const report = normalizeTodoReport({ outcome, ...(given(reference) ? { reference } : {}), ...(given(date) ? { date: date.trim() } : {}), ...(given(note) ? { note } : {}) });
+  const report = normalizeTodoReport({ outcome, ...(given(reference) ? { reference } : {}), ...(given(date) ? { date: date.trim() } : {}), ...(given(note) ? { note } : {}), ...(given(photo) ? { photo } : {}) });
   if (report === null) return { refusal: outcome === "cannot" ? `say why it cannot be done, in at most ${TODO_NOTE_MAX} characters: pi plans again from your words, and takes no reference or date with them. Nothing was queued` : `a report is done or cannot, with a reference of one line (${TODO_REFERENCE_MAX} characters at most), a date written YYYY-MM-DD and a note (${TODO_NOTE_MAX} at most); nothing was queued` };
   const redis = boundedClient(redisFn, url);
   try {
@@ -3231,6 +3327,13 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     const { record } = got;
     // Issue #1462: a resident's To do is settled on its record alone: the report reaches its /inbox, and no job is queued.
     if (record.mode === "page") return planResidentReport(record, { who, report, random });
+    const photoNo = await photoRefusal(redis, record, report, { now, timeoutMs });
+    if (photoNo !== null) return { refusal: photoNo };
+    // Issue #1474: a folder's task: its record alone too, and its machine makes the run.
+    if (record.kind === "local") {
+      const leftOut = leftOutOf(record, report);
+      return folderPlan(record, { redis, who, folder, now, timeoutMs, random, inputs: { overlay, env, modelEndpoints, builtinModel, notional }, answer: { report }, body: reportShown(report), more: { todo: true, leftOut, steps: record.todo?.steps?.length ?? 0, ticked: record.ticks?.length ?? 0, ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }) } });
+    }
     const inLine = await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
     if (inLine.refusal) return { refusal: inLine.refusal };
     const next = nextRunOf(record, triggersPath);
@@ -3247,9 +3350,9 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
       questionAnswer: { id: record.id, generation: record.generation },
       todoReport: report,
       console: { by: who },
-      trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: todoReportText(report) } },
+      trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: reportShown(report) } },
     };
-    const leftOut = report.outcome === "done" ? Object.entries(questionTodoOf(record).report).filter(([part]) => report[part] === undefined).map(([part, name]) => (name === true ? `a ${part}` : name)) : [];
+    const leftOut = leftOutOf(record, report);
     const steps = record.todo?.steps?.length ?? 0;
     // Issue #1573: what a report does for the merge, in pi-dispatch's own words, where a review asked.
     const reviewSays = questionAskerOf(record)?.review === true ? questionTodoOf(record).effects?.[report.outcome] : undefined;
@@ -3314,7 +3417,7 @@ export async function planTodoChange({ url, id, generation, change, steps = null
     const unseen = todoUnseen({ note });
     if (unseen !== null) return { refusal: `the note holds ${unseen.why}. Nothing was changed` };
     const until = todoDayMs(day);
-    const inLine = resident !== null ? {} : await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
+    const inLine = resident !== null || record.kind === "local" ? {} : await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
     if (inLine.refusal) return { refusal: inLine.refusal };
     const why = todoHoldProblem({ kind: TODO_HOLD_KINDS.includes(holdKind) ? holdKind : null, until, note, now: now(), sessionUntil: record.sessionUntil ?? null });
     if (why !== null) return { refusal: why === "question-hold-session" ? sessionEndRefusal(record) : TODO_REFUSED[why] };
@@ -3345,7 +3448,7 @@ export async function changeTodo(plan, { url, by, redisFn = makeRedisClient, que
       const got = await openTodo({ redis, id: plan.id, generation: plan.generation, now, timeoutMs });
       if (got.refusal && got.refusal !== QUESTION_UNREAD) return { invalid: got.refusal };
       // Issue #1535: where the record cannot be read, against the question the preview showed. A resident's has no line.
-      if (got.record ? got.record.mode !== "page" : plan.resident === undefined) {
+      if (got.record ? got.record.mode !== "page" && got.record.kind !== "local" : plan.resident === undefined && plan.forge !== "local") {
         const inLine = await reportInLine(got.record ?? previewQuestion(plan), { url, queueFn, parseConnectionFn, timeoutMs, target: plan.target });
         if (inLine.refusal) return { invalid: inLine.refusal };
       }
@@ -3456,10 +3559,10 @@ export async function withdrawQuestion(plan, { url, by, redisFn = makeRedisClien
   if (plan?.kind !== "question-withdraw" || typeof by !== "string" || by === "") return { refusal: "not a question-withdraw plan" };
   const redis = boundedClient(redisFn, url);
   try {
-    const out = await storeWrite(redis, timeoutMs, { what: "The question", done: "withdrawn", asked: "the withdrawal", next: "Look at it again before you withdraw it once more." }, (client) => makeQuestionStore({ redis: client, now }).withdraw({ id: plan.id, cause: "operator", by: createHash("sha256").update(by).digest("hex"), generation: plan.generation, ...(typeof plan.lost === "string" ? { lost: plan.lost } : {}) }));
+    const out = await storeWrite(redis, timeoutMs, { what: "The question", done: "withdrawn", asked: "the withdrawal", next: "Look at it again before you withdraw it once more." }, (client) => makeQuestionStore({ redis: client, now }).withdraw({ id: plan.id, cause: "operator", by: createHash("sha256").update(by).digest("hex"), generation: plan.generation, ...(typeof plan.lost === "string" ? { lost: plan.lost } : {}), ...(plan.open === true ? { open: true } : {}) }));
     if (out.ok) return { ok: true };
     if (out.silent) return out.silent;
-    return { invalid: "the question changed since the preview (answered, asked again or closed); reload it" };
+    return { invalid: "the question changed since the preview (answered, asked again or closed); reload it", refused: out.refused };
   } finally {
     try {
       redis.disconnect?.();
@@ -3686,7 +3789,7 @@ function answerOfJob(data) {
  * decision, which is about the one thing it was asked of, and for a question on no item. Beside a plan, never in it.
  */
 function settlesOf(record, answer) {
-  const item = record === null || record.options === "approve-decline" || record.asker?.main !== undefined ? null : workItemOf(record.kind, record.repo, record.target);
+  const item = record === null || record.options === "approve-decline" || record.asker?.main !== undefined ? null : localItemOfRecord(record) ?? workItemOf(record.kind, record.repo, record.target);
   return item === null ? null : { kind: record.kind, repo: record.repo, item, run: record.askedRunId, entries: settledEntries(record, { ...answer, by: "operator" }) };
 }
 

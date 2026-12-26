@@ -1,3 +1,4 @@
+import { TODO_PHOTO_MAX_BYTES, TODO_PHOTO_MAX_SIDE, TODO_PHOTO_REFUSALS } from "@edgehero/pi-dispatch/todo-photo";
 import { TIMELINE_ZOOMS } from "./timeline.mjs";
 import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
 import { timeWords } from "./when.mjs";
@@ -3248,6 +3249,87 @@ ${FIT_JS}
     var form = ev.target;
     if (form && typeof form.querySelectorAll === "function" && form.querySelector("[data-shown-with]")) later(function () { shownWith(form); }, 0);
   });
+  // Issue #1475: the photo of a To do's report. The file goes to the server on its own, smaller where it is large, and the report's form
+  // carries the digest the server answered with: a file that is refused leaves nothing in the form, and nothing on the server.
+  var PHOTO = ${JSON.stringify({ side: TODO_PHOTO_MAX_SIDE, bytes: TODO_PHOTO_MAX_BYTES, large: TODO_PHOTO_REFUSALS["photo-too-large"], between: "The photo could not be sent: something in front of this console refuses a request of this size. It has to let 3 MB through.", path: "/api/todo-photo" })};
+  var photoTurn = 0;
+  function photoPart(el, name) { return el.querySelector("[data-photo-" + name + "]"); }
+  function photoSays(box, words) { var said = photoPart(box, "said"); if (said) said.textContent = words; }
+  function photoSend(form, off) { var b = form ? form.querySelector("button[type=submit]") : null; if (b) b.disabled = off; }
+  function photoOff(box) {
+    box.querySelector('input[name="photo"]').value = "";
+    photoPart(box, "file").value = "";
+    photoPart(box, "got").hidden = true;
+    var img = photoPart(box, "got").querySelector("img");
+    if (img) img.removeAttribute("src");
+  }
+  // The picture as it is sent: drawn again at most PHOTO.side on its long side, as a JPEG. One this browser cannot draw goes as it is,
+  // and the server says what it is.
+  function photoSmaller(file) {
+    if (typeof createImageBitmap !== "function") return Promise.resolve(file);
+    return createImageBitmap(file, { imageOrientation: "from-image" }).then(function (map) {
+      var scale = Math.min(1, PHOTO.side / Math.max(map.width, map.height));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(map.width * scale));
+      canvas.height = Math.max(1, Math.round(map.height * scale));
+      var pen = canvas.getContext("2d");
+      // A JPEG has no see-through parts: without this they turn black.
+      pen.fillStyle = "#fff";
+      pen.fillRect(0, 0, canvas.width, canvas.height);
+      pen.drawImage(map, 0, 0, canvas.width, canvas.height);
+      if (typeof map.close === "function") map.close();
+      var at = function (quality) { return new Promise(function (done) { canvas.toBlob(done, "image/jpeg", quality); }); };
+      return at(0.85).then(function (blob) { return blob && blob.size > PHOTO.bytes ? at(0.6) : blob; });
+    }).then(function (blob) { return blob || file; }, function () { return file; });
+  }
+  function photoText(blob) {
+    return new Promise(function (done, failed) {
+      var reader = new FileReader();
+      reader.onload = function () { var text = String(reader.result); done(text.slice(text.indexOf(",") + 1)); };
+      reader.onerror = failed;
+      reader.readAsDataURL(blob);
+    });
+  }
+  document.addEventListener("change", function (ev) {
+    var pick = ev.target;
+    var box = pick && typeof pick.hasAttribute === "function" && pick.hasAttribute("data-photo-file") ? pick.closest("[data-photo]") : null;
+    var file = box && pick.files ? pick.files[0] : null;
+    if (!file) return;
+    var turn = String(++photoTurn);
+    box.setAttribute("data-photo-turn", turn);
+    box.querySelector('input[name="photo"]').value = "";
+    photoPart(box, "got").hidden = true;
+    photoSays(box, "Adding the photo…");
+    photoSend(pick.form, true);
+    var mine = function () { return box.getAttribute("data-photo-turn") === turn; };
+    var no = function (words) { if (!mine()) return; photoOff(box); photoSays(box, words); photoSend(pick.form, false); };
+    photoSmaller(file).then(function (blob) {
+      if (blob.size > PHOTO.bytes) { no(PHOTO.large); return null; }
+      return photoText(blob).then(function (data) {
+        return post(PHOTO.path, { questionId: box.getAttribute("data-photo"), generation: Number(box.getAttribute("data-generation")), data: data }, true);
+      }).then(function (r) {
+        if (!mine() || signedOut(r)) return;
+        var kept = r.ok && r.body ? r.body.photo : null;
+        if (!kept || !/^[a-f0-9]{64}$/.test(String(kept.digest))) { no(r.status !== 413 ? errorOf(r) : r.body && typeof r.body.error === "string" ? PHOTO.large : PHOTO.between); return; }
+        box.querySelector('input[name="photo"]').value = kept.digest;
+        var got = photoPart(box, "got"), img = got.querySelector("img");
+        if (img) img.src = PHOTO.path + "?id=" + box.getAttribute("data-photo") + "&digest=" + kept.digest;
+        got.hidden = false;
+        photoSays(box, "Added, " + Math.max(1, Math.round(kept.size / 1024)) + " KB. It goes with your report, and is gone after an hour without one.");
+        photoSend(pick.form, false);
+      });
+    }).catch(function () { no("The photo could not be sent. Add it again."); });
+  });
+  document.addEventListener("click", function (ev) {
+    var off = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-photo-off]") : null;
+    var box = off ? off.closest("[data-photo]") : null;
+    if (!box) return;
+    box.setAttribute("data-photo-turn", String(++photoTurn));
+    photoOff(box);
+    photoSays(box, "Your report goes without a photo.");
+    photoSend(photoPart(box, "file").form, false);
+    photoPart(box, "file").focus();
+  });
   // \`opener\` is the button that was pressed: of a form's named buttons only that one says anything (New task's Only open
   // the issue beside Create task), where every one of them stands in the form's elements.
   function bodyOf(form, opener) {
@@ -3268,7 +3350,8 @@ ${FIT_JS}
         continue;
       }
       // Issue #1456: a tick that sends a word of its own (\`data-sends\`), as No limit beside a number sends "none" over it.
-      if (el.type === "checkbox") { if (el.checked) out[el.name] = el.getAttribute("data-sends") || true; continue; }
+      // Issue #1474: of a part one choice draws, a tick is sent while that choice is picked, as its other boxes are.
+      if (el.type === "checkbox") { if (el.checked && withPicked(el, els)) out[el.name] = el.getAttribute("data-sends") || true; continue; }
       // A request's rows (issue #1357): the picked one is sent under its own key, and a row's words only while it is picked.
       // Of a part one choice draws (\`data-with\`) that is not picked, a radio is sent no more than a box is (issue #1316).
       if (el.type === "radio") { if (el.checked && el.getAttribute("data-key") && withPicked(el, els)) out[el.getAttribute("data-key")] = el.getAttribute("data-posts") || el.value; continue; }

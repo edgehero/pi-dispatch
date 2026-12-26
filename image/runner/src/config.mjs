@@ -111,6 +111,9 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// Issue #1470: whether await_human_input also offers a To do (cue `action` with options `todo`), which only a worker
 		// that reads one writes beside PI_REQUEST_FIELDS. `false` keeps the tool's schema and words byte for byte what they were.
 		requestTodo: parseRequestTodo(env, "PI_REQUEST_TODO", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
+		// Whether a To do's report may ask for a photo (issue #1475), which only a worker that reads one writes beside
+		// PI_REQUEST_TODO. `false` keeps the tool's schema and words byte for byte what they were.
+		requestPhoto: parseRequestPhoto(env, "PI_REQUEST_PHOTO", env.PI_REQUEST_TODO === "1"),
 		// Issue #1566: whether await_human_input also offers a set, several questions asked in one call and answered together,
 		// which only a worker that reads one writes beside PI_REQUEST_FIELDS. `false` keeps the tool's schema and words byte for
 		// byte what they were.
@@ -386,6 +389,17 @@ function parseRequestTodo(env, name, requestFields) {
 	if (raw === undefined || raw === "") return false;
 	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer a To do, or leave it unset)`);
 	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads a To do reads a question's request fields too`);
+	return true;
+}
+
+// env-internal PI_REQUEST_PHOTO: the worker's own per-job input (issue #1475), "1" or absent. A runner offers a photo in a To do's
+// report only then: a worker of an earlier release refuses a report with a part it does not know, so a To do sent to it would be
+// one nobody sees. Strict and refused alone for parseRequestSummary's reasons.
+function parseRequestPhoto(env, name, requestTodo) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return false;
+	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer a photo in a To do's report, or leave it unset)`);
+	if (!requestTodo) throw configError(`${name} is set but PI_REQUEST_TODO is not: a worker that reads a photo reads a To do too`);
 	return true;
 }
 

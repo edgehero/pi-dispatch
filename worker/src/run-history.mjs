@@ -18,7 +18,7 @@ import { basename, join } from "node:path";
 import { resolveBackendName } from "./backend-registry.mjs";
 import { reservedInOf } from "./dollar-budget.mjs";
 import { isForgeKind, targetSeparator } from "./forges.mjs";
-import { folderTaskOfJob, localFolderTarget } from "./local-item.mjs";
+import { folderTaskOfJob, localFolderTarget, localItemOfRecord } from "./local-item.mjs";
 import { MODEL_REF_PATTERN as USAGE_ID_PATTERN } from "./model-ref.mjs";
 import { modelListProblem } from "./model-ref.mjs";
 import { NO_LIMIT, isNoLimit, isTurnLimit } from "./no-limit.mjs";
@@ -2242,7 +2242,8 @@ export function targetFor(kind, data) {
 	// Issue #1358: a draft of a task has no folder and is on no item yet.
 	if (isTaskDraft(data)) return null;
 	// Issue #1358: a run of a task pi-dispatch keeps itself is on that task; every other local run on its folder.
-	if (kind === "local") return folderTaskOfJob(data)?.item ?? localFolderTarget(basename(data.folder ?? ""));
+	// Issue #1474: and so is a question that run asked, whose record names the task itself.
+	if (kind === "local") return folderTaskOfJob(data)?.item ?? localItemOfRecord(data) ?? localFolderTarget(basename(data.folder ?? ""));
 	// Issue #834: a cron run on a repository has no issue or pull request, so its target is the repository alone.
 	if (isForgeKind(kind) && data.cron === true) return typeof data.repo === "string" ? data.repo : null;
 	if (isForgeKind(kind)) return `${data.repo}${targetSeparator(kind, data.target?.type)}${data.target?.number}`;

@@ -16,7 +16,7 @@ import { createSandboxPinHandler } from "../src/sandbox-prepare.mjs";
 import { SANDBOX_MANIFEST, SANDBOX_MANIFEST_FIELD_VERSIONS, SANDBOX_MANIFEST_VERSION, makeSandboxReaper, pinSandbox, retainJobDir, sandboxManifestNewer, sandboxManifestVersionFor, withManifestVersion } from "../src/sandbox-store.mjs";
 import { BUNDLE_FORMATS } from "../src/secret-profiles.mjs";
 import { QUESTION_CHOICE_KEY_RE, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN, QUESTION_CUES, QUESTION_FILE_VERSION, QUESTION_OPTIONS } from "../src/question-contract.mjs";
-import { QUESTION_CUE_VERSIONS, QUESTION_OPTION_VERSIONS, QUESTION_RECORD_VERSION, QUESTION_RESIDENT_TODO_VERSION, QUESTION_SUBJECT_VERSIONS, questionRecordVersionFor } from "../src/question-record.mjs";
+import { QUESTION_CUE_VERSIONS, QUESTION_FOLDER_TASK_VERSION, QUESTION_OPTION_VERSIONS, QUESTION_PHOTO_VERSION, QUESTION_RECORD_VERSION, QUESTION_RESIDENT_TODO_VERSION, QUESTION_SUBJECT_VERSIONS, questionRecordVersionFor } from "../src/question-record.mjs";
 import { TODO_HOLD_KINDS, TODO_OUTCOMES } from "../src/question-todo.mjs";
 import { REQUEST_TODO_STEPS_MAX } from "../src/request-contract.mjs";
 import { valueNeededVersion, valueTableProblems, versionTableProblems } from "../src/store-version.mjs";
@@ -392,10 +392,14 @@ test("closed domains: a question option added after issue #917 needs a record ve
 	assert.deepEqual(questionOptionProblems([...QUESTION_OPTIONS, "ranked"]), ['the question option "ranked" is newer than issue #917\'s list: an older build refuses a question record holding it, and a console\'s whole read of the store with it, so QUESTION_OPTION_VERSIONS needs a version of 2 or more for it']);
 	assert.deepEqual(questionOptionProblems([...QUESTION_OPTIONS, "ranked"], { versionFor: ({ options }) => (options === "ranked" ? 3 : questionRecordVersionFor({ options })) }), []);
 	// The highest version a rule answers is the one this build reads, and a record of the baseline's content stays at 1.
-	assert.equal(QUESTION_RECORD_VERSION, Math.max(1, QUESTION_RESIDENT_TODO_VERSION, ...[QUESTION_OPTION_VERSIONS, QUESTION_CUE_VERSIONS, QUESTION_SUBJECT_VERSIONS].flatMap((table) => Object.values(table))));
+	assert.equal(QUESTION_RECORD_VERSION, Math.max(1, QUESTION_RESIDENT_TODO_VERSION, QUESTION_FOLDER_TASK_VERSION, QUESTION_PHOTO_VERSION, ...[QUESTION_OPTION_VERSIONS, QUESTION_CUE_VERSIONS, QUESTION_SUBJECT_VERSIONS].flatMap((table) => Object.values(table))));
 	// Issue #1462: a resident's To do is its subject and its option together, newer than either alone for a reader of #1470.
 	assert.equal(questionRecordVersionFor({ options: "todo", cue: "action", resident: "triage" }), QUESTION_RESIDENT_TODO_VERSION);
 	assert.equal(questionRecordVersionFor({ options: "choice", cue: "decision", resident: "triage" }), 2);
+	// Issue #1474: a task on a folder is an item no reader of 4 knows. Issue #1475: nor does one offer a photo a To do asks for.
+	assert.equal(questionRecordVersionFor({ kind: "local", options: "free-text", cue: "input" }), QUESTION_FOLDER_TASK_VERSION);
+	const photo = { report: { photo: true } };
+	assert.deepEqual([{ todo: photo }, { request: { todo: photo } }, { todo: { report: { reference: true } } }].map((more) => questionRecordVersionFor({ options: "todo", cue: "action", ...more })), [QUESTION_PHOTO_VERSION, QUESTION_PHOTO_VERSION, 3]);
 	for (const options of QUESTION_OPTIONS_BASELINE) assert.equal(questionRecordVersionFor({ options }), 1, options);
 	// The choice bounds as issue #1165 shipped them: a record with more choices, a longer label or a longer key is one a
 	// version 2 reader refuses, so widening any of them needs its own rule (a version 3), never an edit here alone.
@@ -403,7 +407,7 @@ test("closed domains: a question option added after issue #917 needs a record ve
 	// The runner's question file stays at 1: a runner offers `choice` only where its worker wrote PI_QUESTION_CHOICE,
 	// which a worker that reads it alone writes, so no older worker meets the option there. Issue #1238's `request` in an
 	// ask follows the same rule: a runner sends it only where its worker wrote PI_REQUEST_FIELDS, and issue #1470's cue, option
-	// and `todo` only under PI_REQUEST_TODO, and issue #1566's `questions` only under PI_REQUEST_QUESTIONS. That one needs no
+	// and `todo` only under PI_REQUEST_TODO, issue #1475's photo in it only under PI_REQUEST_PHOTO, and issue #1566's `questions` only under PI_REQUEST_QUESTIONS. That one needs no
 	// record version either: it stands in the record's private request beside a free-text question's whole text, and a reader of
 	// an earlier release takes no more of a request than the fields it knows. Issue #1568's `changed`, under PI_REQUEST_SETTLED, is the same,
 	// and issue #1416's `egressHosts`, under PI_REQUEST_EGRESS: an earlier console draws the question without them, and no answer opens one.

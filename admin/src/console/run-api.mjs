@@ -504,7 +504,7 @@ async function questionFactOf(fleet, record) {
   // Issue #1470: a To do's counts, its day and its hold, and what came of it once reported (`done` or `cannot`), for every role; its
   // words are an operator's (`todoOf`). `returned` is an answer whose run did not start.
   // Issue #1165: a choice question's keys (never its labels), so the panel's reply view names what `/choose` takes.
-  return { question: { id: q.id, role: asked.role, mode: q.mode, cue: q.cue, options: q.options, ...(Array.isArray(q.choiceKeys) ? { choiceKeys: [...q.choiceKeys] } : {}), state: questionStateForRun(q, asked), generation: q.generation, askCount: q.askCount, ...(q.todo ? { todo: { ...q.todo } } : {}), ...(q.returned ? { returned: { ...q.returned } } : {}), ...(q.answer?.outcome ? { answer: { outcome: q.answer.outcome, at: q.answer.at } } : {}) } };
+  return { question: { id: q.id, role: asked.role, mode: q.mode, cue: q.cue, options: q.options, ...(Array.isArray(q.choiceKeys) ? { choiceKeys: [...q.choiceKeys] } : {}), state: questionStateForRun(q, asked), generation: q.generation, askCount: q.askCount, ...(q.todo ? { todo: { ...q.todo } } : {}), ...(q.returned ? { returned: { ...q.returned } } : {}), ...(q.answer?.outcome ? { answer: { outcome: q.answer.outcome, at: q.answer.at, ...(q.answer.photo ? { photo: true } : {}) } } : {}) } };
 }
 
 /** The query: `{ id }`, `{ url }` or `{ refusal }`. Exactly one of the two, once, and nothing else. */

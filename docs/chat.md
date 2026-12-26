@@ -181,6 +181,9 @@ any newer run on it. It takes commands, each with its preview and your `y`:
 | `/cannot The shop stopped selling them` | reports that it cannot be done, with why |
 | `/again` | sends the last report once more, where its run did not start |
 
+Where pi asked for [a photo](questions.md#a-photo-in-the-report), the view says that one is added in the console; from here the report goes without it. A question or a To do on a
+[task on a folder](questions.md#on-a-task-on-a-folder) opens by its run's id, and goes on from what pi changed so far: to start from the folder as it is, answer it in the console.
+
 A tick and a hold leave the To do open, and the view shows it as it then is. A report ends the chat and prints the job that
 carries it; the run it starts is on the run page. Anything else you type is refused and reports nothing.
 

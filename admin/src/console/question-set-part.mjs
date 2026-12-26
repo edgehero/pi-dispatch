@@ -98,14 +98,14 @@ ${single ? acts : html`<div class="ny__acts"><button class="btn btn--primary" ty
  * the record and its generation), `run` the run whose kept files its images are, `after` what follows the Send button and `id` the
  * form's fields' id, `project` the project whose other tasks the answers can be kept for (`project-keep.mjs`), or null. `beside` is what the project's council said of each question, by its key (`councilBeside`): words to read, which pick nothing. A set of one question has no steps and no Submit of its own: the question, its choices and Send answer.
  */
-export function questionSetForm(questions, { action, hidden, id, run = null, after = null, beside = null, project = null } = {}) {
+export function questionSetForm(questions, { action, hidden, id, run = null, after = null, beside = null, project = null, extra = null } = {}) {
   const single = questions.length === 1;
   const send = (label) => html`<div class="ny__acts">${ui.btn({ type: "submit", kind: ["answer"], icon: "comment", label: html`<span data-set-send-said>${label}</span>`, scripted: true })}${after === null ? null : html`<span class="ny__after">${after}</span>`}</div>`;
   const suggests = questions.some((q) => suggestedOf(q) !== null);
   const take = suggests ? html`<button class="btn" type="button" data-set-take>${SET_WORDS.take}</button>` : null;
-  const parts = questions.map((q, i) => questionHtml(q, i, { fid: id, run, single, beside: beside !== null && Object.hasOwn(beside, q.key) ? beside[q.key] : undefined, acts: single ? html`${project === null ? null : keepBox(project, false)}${send(SET_WORDS.sendOne)}` : take }));
+  const parts = questions.map((q, i) => questionHtml(q, i, { fid: id, run, single, beside: beside !== null && Object.hasOwn(beside, q.key) ? beside[q.key] : undefined, acts: single ? html`${project === null ? null : keepBox(project, false)}${extra}${send(SET_WORDS.sendOne)}` : take }));
   const last = single
     ? null
-    : html`<div class="wq-one" role="group" id="${id}-send" data-set-last aria-labelledby="${id}-send-t"><h3 class="wq-q" id="${id}-send-t" tabindex="-1">${SET_WORDS.check}</h3><ul class="wq-check">${questions.map((q, i) => html`<li><span>${q.question}</span><b data-set-answer>${SET_WORDS.open}</b><button class="btn btn--ghost" type="button" data-set-change="${String(i)}" aria-label="${SET_WORDS.change}: ${q.name}">${SET_WORDS.change}</button></li>`)}</ul><div class="wq-why wq-why--wide"><h3>${SET_WORDS.settled}</h3><p>${SET_WORDS.settledDoes}</p>${project === null ? null : keepBox(project, true)}</div>${send(setSendLabel(questions.length))}</div>`;
+    : html`<div class="wq-one" role="group" id="${id}-send" data-set-last aria-labelledby="${id}-send-t"><h3 class="wq-q" id="${id}-send-t" tabindex="-1">${SET_WORDS.check}</h3><ul class="wq-check">${questions.map((q, i) => html`<li><span>${q.question}</span><b data-set-answer>${SET_WORDS.open}</b><button class="btn btn--ghost" type="button" data-set-change="${String(i)}" aria-label="${SET_WORDS.change}: ${q.name}">${SET_WORDS.change}</button></li>`)}</ul><div class="wq-why wq-why--wide"><h3>${SET_WORDS.settled}</h3><p>${SET_WORDS.settledDoes}</p>${project === null ? null : keepBox(project, true)}</div>${extra}${send(setSendLabel(questions.length))}</div>`;
   return html`<form class="act ny ny--full wq" data-action="${action}" data-structured="question-set" data-set="${id}" autocomplete="off" data-slot-here>${ui.hiddenFields(hidden)}${single ? null : stepsHtml(questions, id)}${parts}${last}<noscript><p>${SET_WORDS.unscripted}</p></noscript></form>`;
 }
