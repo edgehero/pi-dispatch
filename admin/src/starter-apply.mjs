@@ -42,6 +42,9 @@ import { defaultFolderOf, defaultImageOf, defaultEgressOf } from "./resident-pla
 import { fetchGithubStarter, parseStarterSource } from "./starter-sources.mjs";
 import { PREVIOUS_DIR, PREVIOUS_NEXT_DIR, STARTER_ROLLBACK_FIELDS, STARTER_UPGRADE_FIELDS, appliedStateOf, createStarterChanges, limitRowAsWritten } from "./starter-upgrade.mjs";
 
+/** Why an Undo keeps a project that opted out of agents putting merging back in shadow (issue #1315). */
+const KEEPS_SHADOW = "it keeps Back to shadow for a person, and without it an agent may press that by itself";
+
 export { STARTER_ROLLBACK_FIELDS, STARTER_UPGRADE_FIELDS };
 /** Issue #1324: an applied starter's upgrade and its roll back, one step, beside the apply and the undo. */
 export const STARTER_ACTIONS = Object.freeze(["starter-apply", "starter-undo", "starter-upgrade", "starter-rollback"]);
@@ -467,9 +470,11 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       const optedOut = projects.find((x) => x.id === projectId)?.followUps === false;
       // Issue #1363: nor one a person gave a goal since, whose name and date are nowhere else.
       const hasGoal = Boolean(projects.find((x) => x.id === projectId)?.goal);
-      const inUse = siblings.length > 0 || residentsUse || optedOut || hasGoal;
+      // Issue #1315: nor one that keeps Back to shadow for a person since, which its removal would hand to an agent again.
+      const keepsShadow = projects.find((x) => x.id === projectId)?.optOut?.includes("merge-shadow") === true;
+      const inUse = siblings.length > 0 || residentsUse || optedOut || hasGoal || keepsShadow;
       // The row as the file holds it, never as parsed: the parser fills in what the row leaves out.
-      if (ledger.limit && inUse) kept.push(siblings.length === 0 && !residentsUse ? `the project ${projectId} and its day cap, since ${optedOut ? "it opted out of follow-ups and without it they would be on again" : "a person gave it a goal"}` : `the project ${projectId} and its day cap, which ${siblings.length > 0 ? siblings.join(", ") : "a desk"} still run${siblings.length === 1 ? "s" : ""} under`);
+      if (ledger.limit && inUse) kept.push(siblings.length === 0 && !residentsUse ? `the project ${projectId} and its day cap, since ${optedOut ? "it opted out of follow-ups and without it they would be on again" : hasGoal ? "a person gave it a goal" : KEEPS_SHADOW}` : `the project ${projectId} and its day cap, which ${siblings.length > 0 ? siblings.join(", ") : "a desk"} still run${siblings.length === 1 ? "s" : ""} under`);
       // Issue #1324: by its amount, not its spelling: the writer spells every row's amount again when another starter adds one.
       else if (ledger.limit && rawLimits.some((l) => l?.scope === ledger.limit.scope && limitRowAsWritten(l, ledger.limit.digest))) dropLimits.push(ledger.limit.scope);
       // A cap no longer in the file is not kept: a person took it out, or an Undo that stopped half way did.
@@ -478,7 +483,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
         const p = projects.find((x) => x.id === ledger.project.id);
         const limitStays = limits.some((l) => l.scope === `project:${ledger.project.id}` && !dropLimits.includes(l.scope));
         if (p && starterEntryDigestOf({ id: p.id, name: p.name ?? null, members: p.members }) === ledger.project.digest && !inUse && !limitStays) dropProjects.push(p.id);
-        else if (p && !(ledger.limit && inUse)) kept.push(optedOut ? `the project ${p.id}, since it opted out of follow-ups and without it they would be on again` : hasGoal ? `the project ${p.id}, since a person gave it a goal` : `the project ${p.id} (changed since, or still in use)`);
+        else if (p && !(ledger.limit && inUse)) kept.push(optedOut ? `the project ${p.id}, since it opted out of follow-ups and without it they would be on again` : hasGoal ? `the project ${p.id}, since a person gave it a goal` : keepsShadow ? `the project ${p.id}, since ${KEEPS_SHADOW}` : `the project ${p.id} (changed since, or still in use)`);
       }
     }
     if (removeTriggers.size === 0 && removeResidents.length === 0 && dropProjects.length === 0 && dropLimits.length === 0 && dropFolders.length === 0) return { unchanged: `Nothing of ${body.names.join(", ")} is left to undo.` };

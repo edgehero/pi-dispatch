@@ -25,7 +25,7 @@ export const REVIEW_WORDS = Object.freeze({
   older: "It named no finding: the job image that ran it is from before them. Nothing says what to fix, so nothing is sent back and the pull request waits for a person.",
   none: "It named no finding, so nothing says what to fix: nothing is sent back.",
   notReviewed: "That is no rejection: the pull request waits for a person, as with no review.",
-  backToPi: "went back to the job in the same session, as a follow-up with the cause review",
+  backToPi: "went back to pi, as a follow-up with the cause review",
   backTitle: "Rejected: back to pi",
   twiceTitle: "The same findings twice: to you",
   twiceTitleViewer: "The same findings twice: to a person",

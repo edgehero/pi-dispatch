@@ -9,6 +9,7 @@
       "pages": [
         "panels/answerer-readonly",
         "panels/artifact-readonly",
+        "panels/automation-classes-read-only",
         "panels/automation-edit-reach-read-only",
         "panels/automation-edit-read-only",
         "panels/automation-edit-watch-read-only",
@@ -39,6 +40,7 @@
         "panels/jobs-read-only",
         "panels/kept-pages-readonly",
         "panels/lists-read-only",
+        "panels/main-fails-read-only",
         "panels/models-edit-readonly",
         "panels/models-readonly",
         "panels/needs-change-read-only",

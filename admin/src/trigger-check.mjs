@@ -275,6 +275,7 @@ export function matchTriggerEvent({ input, triggersPath, fs = nodeFs } = {}) {
     if (raw.off === true) return { ...base, status: "off", reason: "switched-off", sentence: ordinaryMatched?.index === index
       ? "This automation is switched off, so this comment starts nothing. The receiver still brings it to a run that takes comments, and to what pi asked on the item."
       : "This automation is switched off, so no event starts it until a person switches it on." };
+    if (raw.on.type === "after_merge") return { ...base, status: "not-applicable", reason: "different-source", sentence: "The worker starts this rule itself, once a merge changes a file it names, not a forge event." };
     if (raw.on.type === "cron" || raw.on.type === "watch") return { ...base, status: "not-applicable", reason: "different-source", sentence: "This rule is started by its own schedule or watch source, not a forge event." };
     if (sourceForgeOf(raw) !== event.forge) return { ...base, status: "not-applicable", reason: "different-forge", sentence: "This rule listens to a different forge." };
     if (raw.run.kind === "local") {

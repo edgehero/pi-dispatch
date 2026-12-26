@@ -21,7 +21,7 @@ test("each reason none can be drafted, by what the files say, and each in words"
   const full = { ...label, run: { ...label.run, instructions: "x".repeat(2000 - FIX_DRAFT_ROOM_MIN) } };
   const said = {
     off: ask({ config: { capture: true, fixDraft: { maxCostUsd: "0" } } }),
-    project: ask({ projects: [{ id: "web", fixDrafts: false }] }),
+    project: ask({ projects: [{ id: "web", optOut: ["merge-shadow", "fix-drafts"] }] }),
     projects: ask({ projects: null }),
     trigger: ask({ group: { ...group, triggerIndex: 0 } }),
     room: ask({ entries: [cron, full] }),
@@ -30,9 +30,9 @@ test("each reason none can be drafted, by what the files say, and each in words"
   assert.deepEqual(Object.keys(said).sort(), Object.keys(FIX_DRAFT_NOT).sort(), "every reason has a case");
   for (const [why, got] of Object.entries(said)) assert.deepEqual(got, { not: why });
   // Another project's opt-out is its own, and an automation that is gone or was never read takes none.
-  assert.ok(ask({ projects: [{ id: "api", fixDrafts: false }, { id: "web" }] }).fields);
+  assert.ok(ask({ projects: [{ id: "api", optOut: ["fix-drafts"] }, { id: "web", optOut: ["merge-shadow"] }] }).fields);
   for (const entries of [null, [], [cron]]) assert.deepEqual(ask({ entries }), { not: "trigger" });
-  assert.deepEqual([label, cron, { on: { type: "watch" } }, null].map(takesInstructions), [true, false, false, false]);
+  assert.deepEqual([label, cron, { on: { type: "watch" } }, { on: { type: "after_merge" } }, null].map(takesInstructions), [true, false, false, false, false]);
 });
 
 test("the preview names the model the worker would take: the file's own, a role's, or the deployment's where only the default names the role", () => {

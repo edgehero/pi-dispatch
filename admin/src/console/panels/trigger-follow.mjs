@@ -26,14 +26,19 @@ export const FOLLOW_WORDS = Object.freeze({
   titleEdit: "Change follow-ups",
   what: "When a pull request it opened goes red or stops merging, pi goes back to it in the same session.",
   whatEdit: "When a pull request it opened goes red or stops merging, pi goes back to it in the same session, then asks you once how the task ends.",
+  whatFresh: "When a pull request it opened goes red or stops merging, a new run goes back to it on the same branch, told what failed. It keeps no session, so the new run has no memory of the earlier one.",
+  whatEditFresh: "When a pull request it opened goes red or stops merging, a new run goes back to it on the same branch, told what failed, then it asks you once how the task ends.",
+  unset: " until a person turns them on: nothing of it goes back to a pull request that goes red.",
   on: ", as in every project that has not opted out.",
   shadow: ": what it would send is recorded, and nothing is sent.",
   off: ": a pull request that goes red waits for a person.",
   forges: "On GitHub and Forgejo. On GitLab and Azure DevOps follow-ups stay in shadow until their checks are measured: they record what they would send and start nothing.",
+  forgesEditFresh: "Off until a person turns it on here, and in a project that opts out. On GitLab and Azure DevOps it stays in shadow for now.",
   forgesEdit: "On unless the project opts out. On GitLab and Azure DevOps it stays in shadow for now.",
   stops: "When it stops and comes to you",
   stopsViewer: "When it stops and goes to a person",
   session: "kept, which follow-ups need",
+  sessionFresh: "not kept: each is a new run, without the earlier conversation",
   rounds: "Rounds a task",
   roundsDo: `1 to ${FOLLOW_UP_TRIES_MAX}. Checks, conflicts and a review's findings share them; then you say how the task ends.`,
   change: "Change",
@@ -80,17 +85,17 @@ function optedOutHtml(v) {
 /** The first line: whether they go, in a word, and what that means. A forge that only records says so, whatever its trigger says. */
 function sayHtml(s, t) {
   const word = MODE_WORD[s.mode];
-  const rest = s.why === "forge-not-measured" ? ` on ${FORGE_LABELS[t.forge] ?? t.forge}, whatever this automation says: what it would send is recorded, and nothing is sent.` : FOLLOW_WORDS[s.mode];
+  const rest = s.why === "forge-not-measured" ? ` on ${FORGE_LABELS[t.forge] ?? t.forge}, whatever this automation says: what it would send is recorded, and nothing is sent.` : FOLLOW_WORDS[s.unset === true ? "unset" : s.mode];
   // What on means for a person who never opened the form: paid runs nobody starts, how many and for how much at most.
   const most = followUpMostText(s);
-  return html`<p class="wf-say"><span>${FOLLOW_WORDS.what} <b>${word}</b>${rest}${most === null ? null : ` ${most}`}</span></p>`;
+  return html`<p class="wf-say"><span>${s.fresh === true ? FOLLOW_WORDS.whatFresh : FOLLOW_WORDS.what} <b>${word}</b>${rest}${most === null ? null : ` ${most}`}</span></p>`;
 }
 
 /**
  * What Follow-ups means, behind the ? of its head. The card's ? also says which presses apply at once; here that is said under the
  * presses, where they are drawn, so a viewer's ? names none.
  */
-export const FOLLOW_HELP = Object.freeze({ what: "Follow-ups", body: "Each is a run that starts by itself, in the same session and on the model its task drew, within the rounds and the limits below. A start lost to a crash may be paid for again.", docs: "docs/follow-ups.md#what-it-does" });
+export const FOLLOW_HELP = Object.freeze({ what: "Follow-ups", body: "Each is a run that starts by itself, in the same session where its automation keeps one, and on the model its task drew, within the rounds and the limits below. A start lost to a crash may be paid for again.", docs: "docs/follow-ups.md#what-it-does" });
 
 /** The card's frame: its head with the ? and its body. */
 const wfCard = (title, body) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${ui.tip(FOLLOW_HELP)}</div>${body}</div>`;
@@ -131,8 +136,8 @@ export function triggerFollowUps(v) {
       ["At most", followUpTriesText(s.maxTries)],
       ["Each may cost", followUpEachText(s.each)],
       ["One task in all", followUpItemText(s.itemMicros)],
-      ["Last 30 days", followUpLastText(totals)],
-      [viewer ? "Came to a person" : "Came to you", cameHtml(v, totals)],
+      // Never on, so there is nothing to count, and nothing was read.
+      ...(s.unset === true ? [] : [["Last 30 days", followUpLastText(totals)], [viewer ? "Came to a person" : "Came to you", cameHtml(v, totals)]]),
     ])}${warning === null ? null : html`<p class="tk__say tone-attention">${ui.icon("attention", { size: "sm" })}<span>${warning}</span></p>`}${stopsHtml(s, viewer, true)}${acts}${quick === null ? null : html`<p class="wf-sys__l">${quick} ${said === "on" ? FOLLOW_WORDS.cost : FOLLOW_WORDS.costOn}</p>`}<p class="wf-sys__l">${FOLLOW_WORDS.forges}</p></div>`);
 }
 
@@ -154,15 +159,15 @@ export function triggerFollowUpForm(v) {
   const amount = (name, label, value, held) => html`<input class="wf-box wf-box--sm" type="text" name="${name}" inputmode="decimal" maxlength="16" autocomplete="off" aria-label="${label}, in dollars" placeholder="${held}" value="${value === null ? "" : `$${value}`}">`;
   // What holds while a box is empty: the automation's own limit, or this deployment's, or that there is none.
   const eachHeld = followUpEachText(followUpSettingsOf({ ...rowOf(v), followUp: { ...rowOf(v).followUp, mode: "on", on: s.on, maxTries: s.maxTries, maxCostUsd: undefined, maxItemUsd: undefined } }, { deployment: v.data?.followUps?.deployment }).each);
-  return html`<div class="wf-set"><p class="wf-say"><span>${FOLLOW_WORDS.whatEdit}</span></p>${ui.actForm({
+  return html`<div class="wf-set"><p class="wf-say"><span>${s.fresh === true ? FOLLOW_WORDS.whatEditFresh : FOLLOW_WORDS.whatEdit}</span></p>${ui.actForm({
       action: "trigger-follow-up", hidden: hiddenOf(v, [["form", true, "json"]]), label: "Preview the change", kind: ["sm"],
       fields: html`<div class="wf-set"><div class="tk__acts"><div class="seg" role="group" aria-label="Follow-ups">${choice("on", "On")}${choice("shadow", "Shadow")}${choice("off", "Off")}</div>${cause("checks", "Failed checks")}${cause("conflict", "Merge conflicts")}</div>${props([
         [FOLLOW_WORDS.rounds, html`<input class="wf-box wf-box--sm" type="number" name="maxTries" data-type="int" min="1" max="${FOLLOW_UP_TRIES_MAX}" aria-label="${FOLLOW_WORDS.rounds}" value="${s.maxTries}"><small class="ae-why">${FOLLOW_WORDS.roundsDo}</small>`],
         ["Each may cost", amount("maxCostUsd", "What each may cost", s.said.maxCostUsd, eachHeld)],
         ["One task in all", amount("maxItemUsd", "What one task may cost in all", s.said.maxItemUsd, followUpItemText(null))],
-        ["Its session", FOLLOW_WORDS.session],
+        ["Its session", s.fresh === true ? FOLLOW_WORDS.sessionFresh : FOLLOW_WORDS.session],
       ])}${stopsHtml(s, false, false)}</div>`,
-    })}<p class="wf-sys__l">${FOLLOW_WORDS.forgesEdit}</p></div>`;
+    })}<p class="wf-sys__l">${s.fresh === true ? FOLLOW_WORDS.forgesEditFresh : FOLLOW_WORDS.forgesEdit}</p></div>`;
 }
 
 /** Its follow-ups in a line, for the Edit tab's Follow-ups part (issue #1359): on, in shadow or off, for what, and what they may cost. */

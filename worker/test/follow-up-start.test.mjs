@@ -43,6 +43,50 @@ test("a red check on the job's own pull request queues one follow-up: its trigge
 	assert.deepEqual([w.state(), w.followUps().state.try], ["held in-flight", 1], "the try under way, not the next one");
 });
 
+test("beside a secret a red pull request goes back to a new run on its branch: with the secret, without a session, and with the same rounds and stops (#1569)", async () => {
+	const secret = { resume: undefined, secrets: { NPM_TOKEN: "npm" } };
+	const run = { kind: "forgejo", repo: "acme/web", flow: "fix", secrets: { NPM_TOKEN: "npm" }, target: { type: "issue", number: 12 }, trigger: { matched: { index: 0, type: "label", label: "pi:fix" } } };
+	const redOf = async (followUp) => {
+		const w = followUpWorld({ run: { ...secret, ...(followUp && { followUp }) } });
+		await w.endRun({ data: run });
+		w.openPr();
+		w.fail("test");
+		await w.wait(5 * MIN).look();
+		return w;
+	};
+	const w = await redOf({ mode: "on" });
+	const { id, data } = w.queued[0];
+	assert.deepEqual([data.followUp.fresh, data.followUp.try, data.resume, data.secrets], [true, 1, undefined, { NPM_TOKEN: "npm" }]);
+	assert.equal(data.dataVersion, 29, "an older worker would tell it that it opened the pull request itself");
+	assert.deepEqual(await w.pickup(w.queued[0]), { ok: true });
+	// It counts and stops as one that keeps its session: the next failure is round 2, and the same one again is a person's.
+	await w.runFollowUp(w.queued[0], { after: () => w.fail("lint") });
+	await w.wait(5 * MIN).look();
+	assert.deepEqual([w.queued.length, w.queued[1].data.followUp.try, w.queued[1].data.followUp.fresh, w.queued[1].id === id], [2, 2, true, false]);
+	await w.runFollowUp(w.queued[1]);
+	await w.wait(5 * MIN).look();
+	assert.deepEqual([w.queued.length, w.state()], [2, "stopped follow-up-repeat"]);
+
+	for (const followUp of [undefined, { mode: "off" }]) {
+		const none = await redOf(followUp);
+		assert.deepEqual([none.queued.length, none.followUps()?.made ?? null], [0, null], "nothing goes back, and nothing is noted");
+	}
+	const shadow = await redOf({ mode: "shadow" });
+	assert.deepEqual([shadow.queued.length, shadow.comments.length, shadow.followUps().shadow.length], [0, 0, 1]);
+
+	// Turned off, or its session switched on, while one waits: the first ends it, the second changes nothing for it.
+	const waits = await redOf({ mode: "on" });
+	waits.file[0].run.followUp = undefined;
+	assert.deepEqual(await waits.pickup(waits.queued[0]), { refused: "follow-up-off" });
+	const now = await redOf({ mode: "on" });
+	now.file[0].run = { ...now.file[0].run, secrets: undefined, resume: true };
+	assert.deepEqual(await now.pickup(now.queued[0]), { ok: true });
+	// A run made without a session, under a trigger that keeps one by the time it ends, is not said to have one to go back to.
+	const mixed = followUpWorld({});
+	await mixed.endRun({ data: run });
+	assert.equal(mixed.followUps()?.made ?? null, null);
+});
+
 test("a follow-up says whether a person started the run it goes back to, however many tries later, and an older record that does not say it is nobody's (#1241)", async () => {
 	const first = { kind: "forgejo", repo: "acme/web", flow: "fix", resume: true, target: { type: "issue", number: 12 }, trigger: { sender: { id: 7 }, matched: { index: 0, type: "label", label: "pi:fix" } } };
 	const drive = { startedBy: "roadmap-drive", roadmapDrive: { project: "web", roadmap: "a".repeat(64) } };

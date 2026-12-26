@@ -15,7 +15,7 @@ export const questionDigest = (value) => sha(JSON.stringify(value));
 
 /**
  * The drafted fix's settings (issue #1314): `zeroTouch.fixDraft`, on with these where the block does not say. A cap of 0 turns
- * drafting off for the deployment; a project turns it off for itself in projects.json (`fixDrafts: false`).
+ * drafting off for the deployment; a project turns it off for itself in projects.json (`optOut: ["fix-drafts"]`).
  */
 export const FIX_DRAFT_DEFAULTS = Object.freeze({ model: "role:strong", maxCostUsd: "0.20" });
 export const FIX_DRAFT_CAP_MAX_MICROS = 1_000_000;

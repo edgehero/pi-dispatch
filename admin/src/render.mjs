@@ -456,6 +456,8 @@ function triggerLine(t) {
   switch (t?.type) {
     case "cron":
       return `${named}cron  ${t.id ?? "-"}  ${t.pattern ?? "-"} → ${t.folder ?? "-"}/${flow}${forge}${pkgs}${img}${skl}${ins}${res}${rep}${sec}${mcp}${pol}${pfo}${off}`;
+    case "after_merge":
+      return `${named}after_merge  ${t.id ?? "-"}  ${(t.paths ?? []).join(", ")} → ${t.repository ?? "-"}/${t.main?.proof === "checks" ? "its own checks" : flow}${forge}${pkgs}${img}${skl}${ins}${sec}${mcp}${pol}${off}`;
     case "label":
       return `${named}label  ${ruleClauses(t) || "(no selector)"} → ${flow}${forge}${pkgs}${img}${skl}${ins}${res}${rep}${sec}${mcp}${pol}${off}`;
     case "comment":

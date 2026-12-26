@@ -15,10 +15,12 @@ import { FORGE_LABELS } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
+import { mainStepOf } from "../../main-check-view.mjs";
 import { rejectionStays, reviewOfAutomation, testsSaid } from "../review-part.mjs";
 import { cardQuestions, raisedKindOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { ageText, clockHtml, moneyHtml, plural } from "./common.mjs";
+import { mainFactsOf } from "./main-check.mjs";
 import { hrefTo } from "./overview.mjs";
 import { TASK_WORDS, activeRow, automationRowFor, currentVerdict, doingWords, endedHtml, itemParts, mergeActs, progressOf, pullRequestOf, stepLead, stepWords, taskStepOf, waitLine } from "./tasks.mjs";
 
@@ -29,6 +31,10 @@ export const CHAIN_WORDS = Object.freeze({
   theirs: "It waits for a person.",
   noRound: "It uses no round.",
   stays: "The reviewer said no, and it stays here.",
+  notDone: "Merged, and not done yet.",
+  notDoneText: "The task is done once main works with it.",
+  broke: "Main fails with it.",
+  brokeText: "The fix is a task of its own, so this one never opens again.",
 });
 
 /** What each step is, behind the ? of the card's head (`p-wtc-words`). */
@@ -38,12 +44,15 @@ export const CHAIN_HELP = Object.freeze({
   docs: "docs/console.md#where-a-task-is",
 });
 
+/** The same where main is tested after a merge (issue #1581), which adds the sixth step. */
+export const CHAIN_HELP_MAIN = Object.freeze({ ...CHAIN_HELP, body: CHAIN_HELP.body.replace(" A dashed step", " On main: main is tested after the merge, and the task is done once it works. A dashed step") });
+
 /** Each state's glyph, its tone and what a screen reader hears before its words. */
 const DRAWN = Object.freeze({ done: ["done", "ok", "done"], now: ["running", "running", "now"], you: ["parked", "parked", "waits for you"], back: ["rerun", "attention", "sent it back"], later: ["", "idle", "later"], skip: ["", "idle", "not needed"] });
 
-/** The five steps as the card draws them. */
+/** The steps as the card draws them: five, or six where main is tested after a merge (issue #1581). */
 export function chainHtml(steps, { now, viewer = false, label = CHAIN_WORDS.title } = {}) {
-  return html`<ol class="tc" aria-label="${label}">${steps.map(({ step, state, text, since = null, when = null }) => {
+  return html`<ol class="${steps.length > 5 ? "tc tc--6" : "tc"}" aria-label="${label}">${steps.map(({ step, state, text, since = null, when = null }) => {
     const [glyph, tone, word] = DRAWN[state];
     const age = Number.isSafeInteger(since) && Number.isFinite(now) && now >= since ? `, ${ageText(now - since)}` : "";
     return html`<li class="tc__s tc__s--${state} tone-${tone}"${state === "now" || state === "you" ? html` aria-current="step"` : null}><span class="tc__m">${glyph === "" ? null : ui.icon(glyph, { size: "sm" })}</span><b>${CHAIN_NAMES[step]}</b><span class="sr">${state === "you" && viewer ? "waits for a person" : word}:</span><small>${text}${age}${Number.isSafeInteger(when) ? html`, ${clockHtml(when, now)}` : null}</small></li>`;
@@ -108,8 +117,11 @@ export function chainInput({ s, item, card, record, requests }, view) {
     held: at.lane === "line" && (at.holds ?? []).length > 0 && at.waits.length === 0 ? heldFrom(requests, view) : null, queued: at.waits.length > 0,
     reviewing: reviewingOf(s, record?.pr ?? pr), round: at.lane === null ? null : roundOf(at, view), rounds: record?.rounds ?? [],
     runs: at.runs ?? (Array.isArray(record?.runs) ? record.runs.length : null), pr, checks: at.checks ?? null, verdict: pr?.state === "open" ? currentVerdict(at) : at.verdict ?? null,
-    forgeReview: at.review ?? record?.review ?? null, mergeable: pr?.state === "open" ? at.mergeable ?? null : null, measured: (at.measured ?? record?.measured) !== false, gate: at.gate ?? null, grant: row?.mergeGrant?.mode === "merge",
+    forgeReview: at.review ?? record?.review ?? null, mergeable: pr?.state === "open" ? at.mergeable ?? null : null, measured: (at.measured ?? record?.measured) !== false, gate: at.gate ?? null,
+    // What the gate said of this change is of its own class (issue #1315): one in shadow is a person's, whatever another class of the grant does.
+    grant: row?.mergeGrant?.mode === "merge" && at.gate?.mode !== "shadow",
     reviews: row === null ? null : reviewOfAutomation(row) !== null, end: at.followUp?.word === "stopped" ? at.followUp.end ?? null : null, itemState: at.itemState ?? record?.itemState ?? null,
+    main: mainStepOf(mainFactsOf(view), { repo: `${itemParts(item)?.kind}:${itemParts(item)?.repo}`, pr: record?.pr ?? pr, now: view.now }),
     of: at.followUp?.of ?? (row === null ? null : row.followUp?.maxTries ?? FOLLOW_UP_TRIES), viewer: view.role !== "operator", forge: FORGE_LABELS[itemParts(item)?.kind] ?? "its forge",
   };
 }
@@ -134,6 +146,9 @@ function standsText(task, t, steps, view) {
     const lead = step?.name ? stepLead(step) : operator ? doingWords(p, step) : null;
     return lead === null || lead === "Working" ? null : { lead, text: null };
   }
+  const main = steps.find((x) => x.step === "main")?.state;
+  if (card.lane === "done" && main === "now") return { lead: CHAIN_WORDS.notDone, text: CHAIN_WORDS.notDoneText };
+  if (card.lane === "done" && main === "back") return { lead: CHAIN_WORDS.broke, text: CHAIN_WORDS.brokeText };
   if (card.lane === "done") return { lead: endedHtml(card, view, true), text: null };
   const stands = steps.find((x) => x.state === "you");
   if (card.lane !== "you" || stands === undefined) return card.lane === "merge" && card.followUp?.end?.choice === "merge" ? { lead: capitalised(TASK_WORDS.asItIs), text: null } : null;
@@ -177,5 +192,5 @@ export function chainCard(task, view, wfCard, { asksEnd = false, acts = null } =
   const pr = card === null ? null : pullRequestOf(card, view);
   // What holds it goes on from the sentence, with its own full stop between (`waitMoreHtml`).
   const lead = why === null ? null : why.more ? why.lead : typeof why.lead === "string" ? why.lead.replace(/([^.?!…])$/u, "$1.") : html`${why.lead}.`;
-  return wfCard(CHAIN_WORDS.title, view.role === "operator" && pr !== null ? pr.label : null, html`${chainHtml(steps, { now: view.now, viewer: view.role !== "operator" })}${why === null && spent === null ? null : html`<p class="tc-why">${lead === null ? null : html`<b>${lead}</b>`}${why?.more ? html`${why.more}.` : null}${why?.text ? ` ${why.text}` : null}${also === null ? null : ` ${also.lead}${also.text === null ? "" : ` ${also.text}`}`}${spent === null ? null : ` ${spent}`}</p>`}${asksEnd ? null : roundsFold(t.rounds, kept)}${card?.lane === "merge" ? mergeActs(card, view) : acts}`, CHAIN_HELP);
+  return wfCard(CHAIN_WORDS.title, view.role === "operator" && pr !== null ? pr.label : null, html`${chainHtml(steps, { now: view.now, viewer: view.role !== "operator" })}${why === null && spent === null ? null : html`<p class="tc-why">${lead === null ? null : html`<b>${lead}</b>`}${why?.more ? html`${why.more}.` : null}${why?.text ? ` ${why.text}` : null}${also === null ? null : ` ${also.lead}${also.text === null ? "" : ` ${also.text}`}`}${spent === null ? null : ` ${spent}`}</p>`}${asksEnd ? null : roundsFold(t.rounds, kept)}${card?.lane === "merge" ? mergeActs(card, view) : acts}`, steps.length > 5 ? CHAIN_HELP_MAIN : CHAIN_HELP);
 }

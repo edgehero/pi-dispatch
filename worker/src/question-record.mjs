@@ -410,13 +410,13 @@ function normalizedAsk(ask) {
 /** What a match says of the trigger it was on, the words `forgeTriggerMismatch` reads. */
 const ASKER_WORDS = Object.freeze(["type", "action", "label", "phrase"]);
 
-/** The asker as the record keeps it: `{ flow, matched?, run?, unsaved?, review? }`, `flow` the trigger's own (`laneFlowOf`), `run` what its run was made of (`askerRunDigest`), or null. */
+/** The asker as the record keeps it: `{ flow, matched?, run?, unsaved?, review?, main?, mainSince? }`, `flow` the trigger's own (`laneFlowOf`), `run` what its run was made of (`askerRunDigest`), or null. */
 function normalizedAsker(asker) {
 	if (!isObject(asker) || !word(asker.flow, 200)) return null;
 	if (asker.run !== undefined && (typeof asker.run !== "string" || !/^[a-f0-9]{64}$/.test(asker.run))) return null;
 	const m = asker.matched;
 	if (m !== undefined && (!isObject(m) || !Number.isSafeInteger(m.index) || m.index < 0 || ASKER_WORDS.some((key) => m[key] !== undefined && !word(m[key], 400)))) return null;
-	return { flow: asker.flow, ...(m !== undefined ? { matched: { index: m.index, ...Object.fromEntries(ASKER_WORDS.filter((key) => m[key] !== undefined).map((key) => [key, m[key]])) } } : {}), ...(asker.run !== undefined ? { run: asker.run } : {}), ...(asker.unsaved === true ? { unsaved: true } : {}), ...(asker.review === true ? { review: true } : {}) };
+	return { flow: asker.flow, ...(m !== undefined ? { matched: { index: m.index, ...Object.fromEntries(ASKER_WORDS.filter((key) => m[key] !== undefined).map((key) => [key, m[key]])) } } : {}), ...(asker.run !== undefined ? { run: asker.run } : {}), ...(typeof asker.main === "string" && word(asker.main, 64) ? { main: asker.main, ...(Number.isSafeInteger(asker.mainSince) ? { mainSince: asker.mainSince } : {}) } : {}), ...(asker.unsaved === true ? { unsaved: true } : {}), ...(asker.review === true ? { review: true } : {}) };
 }
 
 /**
@@ -1092,6 +1092,8 @@ export function publicQuestion(record) {
 		// run an answer starts begins without the conversation, which could not be saved.
 		...(record.state === "open" && record.returned ? { returned: { at: record.returned.at, reason: record.returned.reason, ...(record.returned.council === true ? { council: true } : {}) } } : {}),
 		...(questionAskerOf(record)?.unsaved === true ? { unsaved: true } : {}),
+		// Issue #1581: that the test of main asked it, and which automation that is.
+		...(questionAskerOf(record)?.main !== undefined ? { main: questionAskerOf(record).main } : {}),
 		// Issue #1573: that a review asked it, and not the run.
 		...(questionAskerOf(record)?.review === true ? { review: true } : {}),
 		// Issue #1461: when it opened under its key, as a resident's question carries it: a flow that asks the same question again

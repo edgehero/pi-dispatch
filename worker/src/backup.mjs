@@ -2382,7 +2382,7 @@ async function restoreCheckFacts({ manifest, sha256, findings, valkey, archive, 
 	const rows = findings.rows;
 	const release = manifest.versions?.["pi-dispatch"];
 	const flowOk = (v) => typeof v === "string" && /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/.test(v);
-	const typeOk = (v) => ["cron", "label", "comment", "pull_request", "issue", "watch"].includes(v);
+	const typeOk = (v) => ["cron", "label", "comment", "pull_request", "issue", "watch", "after_merge"].includes(v);
 	const held = rows.held.map((id) => publishedJobId(String(id))).filter(Boolean);
 	const revokedRows = (rows.revoked ?? []).filter((t) => typeof t?.name === "string" && /^[a-z0-9][a-z0-9._-]{0,31}$/.test(t.name) && typeof t?.role === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(t.role)).map((t) => ({ name: t.name, role: t.role }));
 	const at = Date.parse(manifest.at);

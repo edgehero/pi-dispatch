@@ -160,7 +160,7 @@ test("what is refused before it starts costs nothing and says why", { skip }, as
 	await end((w) => { w.file.triggers.pop(); }, { why: "changed" });
 	await end((w) => { w.file.zeroTouch.fixDraft = { model: "openai/gpt-y" }; }, { why: "changed" });
 	await end((w) => { w.file.zeroTouch.fixDraft = { maxCostUsd: "0" }; }, { why: "off" });
-	await end((w) => { w.projects[0].fixDrafts = false; }, { why: "off" });
+	await end((w) => { w.projects[0].optOut = ["fix-drafts"]; }, { why: "off" });
 	await end((w) => { w.at += 0; }, { ask: { runs: ["run-9"] }, why: "gone" });
 	await end((w) => { w.at += 0; }, { ask: { groupId: "b".repeat(32) }, why: "gone" });
 	await end((w) => { w.file.modelRoles = {}; w.file.zeroTouch.fixDraft = { model: "role:strong" }; }, { why: "model" });

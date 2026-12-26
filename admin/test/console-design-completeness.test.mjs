@@ -19,8 +19,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SandboxGatewayStates: "#754 standalone gateway states, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   WorkLogins: "Planned by #1605, in the one layout of #1352: several logins of one provider; a part of WorkConnectionsEdit, WorkProjectSettings and WorkAutomationEdit, whose ledgers take it.",
   WorkPlanCredit: "Planned by #1606, in the one layout of #1352: the credit a plan includes; a part of WorkSpend and WorkConnectionsEdit, whose ledgers take it.",
-  WorkAfterMerge: "Planned by #1581, in the one layout of #1352: main after a merge; a part of WorkProject, WorkTask and WorkAutomationEdit, whose ledgers take it.",
-  WorkMerging: "Planned by #1315: merge grants by risk class in the one layout; its ledger arrives when it is built.",
   WorkCredentials: "Planned by #1311: what jobs hold; its ledger arrives when it is built.",
   WorkWeek: "Planned by #1572, with #1327: the week's result and what it learned, two panels of Runs > Outcomes that WorkOutcomes keeps a tile for; its ledger arrives when they are built.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
@@ -73,8 +71,8 @@ test("the design holds one layout: no card draws the old bar, and no old card is
 });
 
 test("a future-card owner cannot drift to a prerequisite or disappear while the card inventory stays the same", () => {
-  // Issue #1580 built WorkFault, the example before this one: WorkAfterMerge names #1352 beside its owner, #1581.
-  for (const [card, prerequisite] of [["WorkAfterMerge", "#1352"]]) {
+  // Issues #1580, #1581 and #1365 built the examples before this one: WorkWeek names #1327 beside its owner, #1572.
+  for (const [card, prerequisite] of [["WorkWeek", "#1327"]]) {
     const preview = readFileSync(new URL(`${card}/preview.html`, COMPONENTS), "utf8");
     assertDispositionOwner(card, OUTSIDE_LEDGERS[card], preview);
     assert.ok(OUTSIDE_LEDGERS[card].includes(prerequisite), "the prerequisite is a real counterexample to a substring check");

@@ -25,6 +25,7 @@ import { FIX_DRAFT_KIND, isFixDraft, isFixDraftId } from "./fix-draft-ref.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
 import { roleEntriesFor } from "./model-roles.mjs";
 import { formatMicros } from "./money.mjs";
+import { optedOutOf } from "./projects.mjs";
 import { fixDraftTerms } from "./question-groups.mjs";
 import { draftCostOf, draftNeverRan, draftWhyOf } from "./task-draft-runtime.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
@@ -92,7 +93,7 @@ export function makeFixDraftRuntime({ drafts, groups, projects, readTriggers, ke
 			return error?.newer === true ? { newer: "the triggers file" } : refuse(draft, "changed");
 		}
 		const terms = fixDraftTerms(doc.zeroTouch);
-		if (terms === null || (projects() ?? []).some((p) => p?.id === draft.project && p.fixDrafts === false)) return refuse(draft, "off");
+		if (terms === null || (projects() ?? []).some((p) => p?.id === draft.project && optedOutOf(p, "fix-drafts"))) return refuse(draft, "off");
 		// The words the person saw are the ones it is drafted beside: another trigger there now has no use for it.
 		if (!entry || triggerDigestOf(entry) !== draft.triggerDigest || draft.model !== terms.model) return refuse(draft, "changed");
 		const room = roomLeft(entry.run?.instructions);

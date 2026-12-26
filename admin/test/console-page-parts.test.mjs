@@ -375,6 +375,8 @@ const LONG_SUBS = [
   [/^Not authorized for paid overage: its calls bill nothing, /, "what a plan's calls count against without a paid credit, in the fold of that plan: Connections says it in the same words"],
   // Issue #1360: the WorkRunActions card's parts.
   [/^The run is not accepting messages: /, "a refusal's sentence"],
+  // Issue #1315: a grant with classes needs version 25 of the triggers file, on the WorkMerging card's pages.
+  [/ reads? this file only below version \d+, so /, "which machines hold the file's jobs until they are upgraded, by name"],
   [/^One of openrouter\/a-model-with-a-long-name-/, "the names of the models a fork may take, as long as a deployment may give them"],
 ];
 

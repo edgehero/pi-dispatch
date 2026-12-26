@@ -111,6 +111,7 @@ export function triggerWords(view, index) {
   // Its own name first (issue #1359), as everywhere a person reads of it.
   if (typeof t?.name === "string") return t.name;
   if (t?.type === "cron" && typeof t.id === "string") return `${t.id}, on a schedule`;
+  if (t?.type === "after_merge" && typeof t.id === "string") return `${t.id}, after a merge`;
   if (t?.type === "label" && said(t.any, t.all) !== "") return `label ${said(t.any, t.all)}`;
   if (t?.type === "comment" && typeof t.phrase === "string") return `comment ${t.phrase}`;
   if (t?.type === "issue") return `issue ${said(t.action) || "event"}`;

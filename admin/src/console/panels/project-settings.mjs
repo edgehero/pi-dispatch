@@ -21,6 +21,7 @@ import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { parseMemory } from "@edgehero/pi-dispatch/job-size";
 import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
+import { optedOutOf } from "@edgehero/pi-dispatch/projects";
 import { LOADED_WORDS } from "../../loaded-words.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
 import { bundleDeclaredText } from "../../read-model.mjs";
@@ -154,25 +155,26 @@ export function projectRunsHere(v) {
   });
 }
 
-/** The card's words for the one default that is built, and a tile each for those that wait for their own issue. */
+/** The card's words for the defaults that are built, and a tile each for those that wait for their own issue. */
 export const PROJECT_DEFAULTS_WORDS = Object.freeze({
   title: "Defaults this project opts out of",
   followUps: "Follow-ups",
   followUpsWhat: "pi fixes its own failed checks and conflicts, a few rounds a task",
+  shadow: "Merging back to shadow",
+  shadowWhat: "the Assistant or an agent may switch it back; only a person turns merging on",
   fixDrafts: "Draft a fix",
   fixDraftsWhat: "A run drafts a sentence for an automation's instructions, and a person adds it",
   foot: "On for every project unless it opts out here. Turning it off applies at once; turning it back on needs Confirm. Kept in projects.json, so losing Valkey never turns it back on.",
   later: Object.freeze([
     Object.freeze({ issue: 1311, title: "The model relay", text: "A job holds a token of its own, never the key." }),
     Object.freeze({ issue: 1329, title: "Numbers for an own view", text: "A view the Assistant drew gets the project's numbers in its sealed frame." }),
-    Object.freeze({ issue: 1315, title: "Merging back to shadow", text: "The Assistant may switch it back; a person turns it on." }),
   ]),
 });
 
 /**
- * What a project opts out of (`p-wps-defaults`): its follow-ups (issue #1309) and its drafted fixes (#1314), each on unless it says
- * otherwise, which wins over whatever an automation or the deployment says. A person's switches; a viewer reads its state. An agent's copy of a project carries no such field, so its
- * page draws no card.
+ * What a project opts out of (`p-wps-defaults`): its follow-ups (issue #1309), its drafted fixes (#1314) and an agent putting its merging back in
+ * shadow (#1315), each on unless it says otherwise, which wins over whatever an automation or the deployment says. A person's switches; a viewer
+ * reads their state. An agent's copy of a project carries no such field, so its page draws no card.
  */
 export function projectDefaults(v) {
   const p = projectOf(v);
@@ -182,7 +184,7 @@ export function projectDefaults(v) {
     const sw = changesOffered(v) ? ui.switchHtml({ action, hidden: [["project", p.id], ["on", !on, "json"]], on, label }) : ui.switchHtml({ on, label });
     return html`<li class="setr"><span><b>${label}</b><small>${what}</small></span>${sw}</li>`;
   };
-  return card({ title: w.title, body: html`<ul class="setl">${row("project-follow-ups", p.followUps !== false, w.followUps, w.followUpsWhat)}${row("project-fix-drafts", p.fixDrafts !== false, w.fixDrafts, w.fixDraftsWhat)}</ul>${note(w.foot)}<div class="stts wps-later">${w.later.map((part) => tile(part.title, `${part.text} Comes with #${part.issue}.`))}</div>${note(link(`${hrefOf("project-roadmap", { id: p.id })}#p-wrm-keep`, PROJECT_SETTINGS_WORDS.elsewhere))}` });
+  return card({ title: w.title, body: html`<ul class="setl">${row("project-follow-ups", p.followUps !== false, w.followUps, w.followUpsWhat)}${row("project-fix-drafts", !optedOutOf(p, "fix-drafts"), w.fixDrafts, w.fixDraftsWhat)}${row("project-merge-shadow", !optedOutOf(p, "merge-shadow"), w.shadow, w.shadowWhat)}</ul>${note(w.foot)}<div class="stts wps-later">${w.later.map((part) => tile(part.title, `${part.text} Comes with #${part.issue}.`))}</div>${note(link(`${hrefOf("project-roadmap", { id: p.id })}#p-wrm-keep`, PROJECT_SETTINGS_WORDS.elsewhere))}` });
 }
 
 /** The words of the answers a person kept for the whole project (issue #1568), `p-wps-settled`. */

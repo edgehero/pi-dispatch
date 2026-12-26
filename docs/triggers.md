@@ -92,7 +92,7 @@ In the console both are on the trigger's page, under What starts it. **Switch of
 **Switch on** and a name show a preview and wait for your Confirm. `dispatch_trigger_off`, `dispatch_trigger_on` and
 `dispatch_trigger_name` do the same from pi, and the [Assistant](fleet-chat.md#what-it-changes) can switch one off when you
 ask it and propose the other two. An agent with the write grant may switch one off alone, as it may pause the fleet, and
-never on.
+never on. A [test of main](#after-a-merge) that holds merges back is the exception: they go on once it is off, so you confirm that.
 
 ## Editing and firing from the console
 
@@ -171,6 +171,7 @@ staging a workflow extension).
 | `label` | a label on an **issue** (or an Azure work item), never a pull request | at least one positive selector, `any` or `all` | the label **predicate**: `any` (any of these) · `all` (all of them) · `none` (suppress-only, it can prevent a fire but never cause one) | the issue title and body |
 | `comment` | a comment containing your phrase | `phrase`, for example `@pi` | the phrase, and **one comment trigger per forge** | the comment body plus the issue title and body |
 | `pull_request` | a PR or MR event, including a submitted GitHub review, and including its close (the close word rides **alone**, never mixed with other actions; on GitHub and Forgejo a merged PR counts as closed, on GitLab only an explicit close fires it) | `action`, a non-empty array in your forge's own words | `action`, plus the same label predicate; where the forge has a label action and you name it, a positive selector becomes **required**; on a GitHub review, also `reviewState`; on a close-only rule, `number` and `once` instead of the predicate | the PR title and body, plus the review body when a review fired it |
+| `after_merge` | a merge into the default branch that changes a file you name, whoever merged it ([After a merge](#after-a-merge)) | `id` · `paths` | nothing else: the worker looks once a minute, and needs no webhook | `run.task`, written in the file |
 | `issue` | an issue closing, and only that (labels have `label`, phrases have `comment`) | `action`, the close word in your forge's own words | `number` pins it to one issue (on GitLab, the iid); `once: true` makes it a one-shot and requires `number` | the issue title and body |
 
 One variation changes that last column for every type. A trigger that names `run.command` instead of
@@ -296,6 +297,57 @@ repository like any forge job, does the task, and opens one pull or merge reques
 - **Its runs.** The run record's target is the repository, and the job's `/job/event.json` is
   `{ "event": "schedule", "repository": { "full_name": "acme/web" }, "schedule": { "id": "docs", "pattern": "0 3 * * *" } }`.
 - **Version.** A file holding one needs version 17, which the writers stamp for you.
+
+## After a merge
+
+An `after_merge` automation tests the default branch (here called main) after each merge that changes a file you name (issue #1581). While
+main does not work, a [merge grant](merge-grant.md#when-main-stops-working) merges nothing that changes the same files, and pi can fix it:
+
+```json
+{ "on": { "type": "after_merge", "id": "web-works", "paths": ["src/**", "package.json"] },
+  "run": { "kind": "github", "repository": "acme/web", "flow": "smoke-test", "task": "Start the app and test the login and the export.",
+           "maxCostUsd": "2.00", "main": { "fix": "pi:fix", "status": true } } }
+```
+
+| Field | What it does |
+|---|---|
+| `on.id` | Names it: 1 to 64 letters, digits, dash or underscore, and no other schedule or After a merge automation has it. One automation a repository can be on: name every path in it |
+| `on.paths` | 1 to 32 paths, written like a grant's. A merge that changes one of them asks for a test; `["**"]` means every merge |
+| `run.main.proof` | `skill` (the default): a run of `run.flow` says whether main works. `checks`: the repository's own checks on main's newest commit say it, and no run starts |
+| `run.main.hold` | `true` (the default): a merge grant's merges of the same files wait while main fails. `false`: they do not |
+| `run.main.fix` | The label of the automation that fixes main. Without it nothing is fixed by itself |
+| `run.main.status` | `true`: write a status, `pi-dispatch/main`, on every open pull request into main. Off when absent |
+
+It works on GitHub and Forgejo. The file needs [version 25](#the-files-version).
+
+**What starts a test.** The worker looks at main itself, once a minute, so it also sees a merge that you make and a push. What was merged before you
+added the automation is not tested. One test runs at a time: when more is merged meanwhile, one more test follows, of the newest commit.
+
+**What the run gets.** The repository at that commit, `run.task`, and a token that only reads (a Forgejo token cannot be narrowed, so there it is the job's usual one). It
+gives its answer once, with the tool `main_verdict`: `passed`, or `failed` with 1 to 10 lines of what does not work. It opens no pull request. It takes the
+[limits, secrets and venue](#optional-run-fields) that a [schedule on a repository](#a-cron-trigger-on-a-repository) takes, and refuses the same fields. The job
+image must declare [`mainVerdict`](job-image.md).
+
+**No answer is not "it works".** A test that stops, or ends without an answer, leaves main as *not tested*, and holds nothing by itself. It is tried 3 times, half an hour
+apart, and then waits for the next merge. While a [fault](reasons.md) holds jobs back, a test waits in line with them, and that uses no try. With `"proof": "checks"` a pass counts once two looks in a row see it, and a commit whose checks say nothing for 2 hours is not tested.
+Checks that were skipped, cancelled or wait for you say nothing. While they fail they are read again, so a check that you run again and that passes counts. A test that you cancel is not started again by itself.
+
+**When it fails and `fix` names an automation:**
+
+1. pi-dispatch opens one task that says what does not work and what was merged since it last worked. It goes first in line. This is that automation's normal
+   run, with its own cost cap and its own grant, so the repository must be in a [project](projects.md), as for any [new task](work.md).
+2. If main still fails with the fix in it, or the run ended without a pull request, the same task gets another round. A new failure meanwhile is added to the same task: there is never a second one.
+   A round that a [fault](reasons.md) stopped, such as a lost network, is not used up: it goes in line again after an hour, and the third time you are asked.
+3. After 3 rounds you get one question on that task: take one of the merges out, test main again, try once more, or let merges go on. *Test it again* is there where at most one merge can be taken out. You also get it when somebody stopped the run or closed its pull request, when no run could start, and when the fix is merged but its test gave no answer. **Nothing is taken out by itself.** If you choose a
+   merge, the worker opens a pull request that puts its files back, and you merge it. If those files changed again since, or it cannot be sure that one commit holds the whole change (as after a rebase of several commits), it says that you have to undo it by hand, and asks again without that choice.
+   If you close the task yourself, or take the question back, pi-dispatch opens and asks nothing more until main works again. A merge or a pushed commit that closes the task is no answer from you: if main still fails with it, you are asked. Merges still wait until then; set `run.main.hold` to `false` to let them go on.
+4. When a test passes, the task is closed, whoever fixed main.
+
+Every test costs money (`run.maxCostUsd` caps it), and so does every round, up to 3 for each failure, with nobody asking for them one by one.
+
+**The status on pull requests** says whether main works for the files that the pull request changes. It fails only while main fails, so if you make it a
+required check it holds your own merges back too. The jobs' GitHub App needs *Commit statuses: Read and write* for it; without that right everything else works, and `pi-dispatch
+doctor` says so. A merge grant never counts this status as one of the pull request's checks.
 
 ## A forge event running a local command
 
@@ -702,6 +754,8 @@ writes, needs no version: every loader ignores a trigger's keys other than `on` 
 a lock written as an object ([while a question waits](locks.md#while-a-question-waits)) and the gate `protected-change`
 ([changes to protected files](merge-grant.md#changes-to-protected-files)).
 `knowledge`, `proposeNotes`, and `sources`, `adopted`, `reviewAfterDays` or `folder` on a standing answer ([what a project knows](knowledge.md#in-the-triggers-file)) need version 24.
+`run.followUp` without `run.resume` ([a new run](follow-ups.md#without-a-session)), an [`after_merge`](#after-a-merge) automation, `mergeFloor`, and `classes`, `together` or a mode for each class on a
+[merge grant](merge-grant.md) need version 25.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
@@ -1101,7 +1155,7 @@ checks passed (issue #1310):
   `reviewFinishLine`: those lines and nothing else, whatever the review's skill asks beside them. What it finds beside them becomes an issue of its own and
   holds nothing back, unless it breaks something that works or affects security or safety. Without a list, or on an older image,
   the review judges the whole change by its skill, as before.
-- **A rejection.** Where follow-ups are on (a label trigger with `"resume": true`), a rejection with findings goes back to the job
+- **A rejection.** Where follow-ups are on (a label trigger with `"resume": true`, or [without it](follow-ups.md#without-a-session) once you turn them on), a rejection with findings goes back to the job
   as one [follow-up](follow-ups.md) of the cause `review`, counting toward the same rounds. The same findings twice (the same
   keys) are never sent again: the task asks a person [how it should end](follow-ups.md#how-a-task-ends). A rejection that names no finding sends nothing back.
 - **The same change once.** A new commit that only brought the default branch in is the change the review judged already, and

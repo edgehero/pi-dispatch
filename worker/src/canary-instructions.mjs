@@ -47,7 +47,7 @@ export const instructionsDigest = (text) => createHash("sha256").update(text).di
 /** The instructions as they would stand with the sentence, as Add to instructions writes them: `{ text, digest }`, or a refusal. */
 export function candidateInstructions(entry, sentence) {
 	if (entry === null || typeof entry !== "object") return { refusal: "canary found no such trigger in the reviewed triggers file" };
-	if (["cron", "watch"].includes(entry.on?.type)) return { refusal: "canary tries no instruction on a schedule or a watch rule; their instructions belong in the task" };
+	if (["cron", "watch", "after_merge"].includes(entry.on?.type)) return { refusal: "canary tries no instruction on a schedule, a watch rule or a test after a merge; it takes none" };
 	if (entry.run?.command !== undefined) return { refusal: "canary tries no instruction on a trigger that runs a command; its prompt has none" };
 	const before = entry.run?.instructions;
 	const text = `${before ? `${before}\n` : ""}${sentence}`;

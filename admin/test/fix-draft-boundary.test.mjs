@@ -22,7 +22,7 @@ function fixture() {
   const dir = tempDir("pd-1314-boundary-");
   const paths = { triggersPath: join(dir, "triggers.json"), projectsFile: join(dir, "projects.json"), settingsFile: join(dir, "settings.json"), logsDir: dir, valkeyUrl: "redis://unit.invalid" };
   writeFileSync(paths.settingsFile, "{}");
-  writeFileSync(paths.projectsFile, JSON.stringify({ projects: [{ id: "api", members: ["github:acme/api"], fixDrafts: false }] }));
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 6, projects: [{ id: "api", members: ["github:acme/api"], optOut: ["fix-drafts"] }] }));
   writeFileSync(paths.triggersPath, JSON.stringify({ triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", instructions: KEPT } }] }));
   const options = { paths, env: {}, granted: true, fleet: { snapshot: async () => ({}), dispose: async () => {} }, audit: { append: () => ({ seq: 1 }) }, actor: { name: "agent", role: "agent", session: null } };
   return { options, triggers: () => JSON.parse(readFileSync(paths.triggersPath, "utf8")).triggers, projects: () => readFileSync(paths.projectsFile, "utf8") };
@@ -57,9 +57,9 @@ test("no registered tool takes instructions, and no action a tool reaches has a 
   const tools = await registeredTools();
   assert.ok(tools.length > 40, "the tools were read");
   assert.ok(namesIn(tools.find((t) => t.name === "dispatch_trigger_edit").parameters).includes("flow"), "and the walk sees a tool's fields");
-  for (const tool of tools) assert.deepEqual(namesIn(tool.parameters).filter((key) => /instruction|sentence|fixDrafts/i.test(key)), [], tool.name);
+  for (const tool of tools) assert.deepEqual(namesIn(tool.parameters).filter((key) => /instruction|sentence|optOut/i.test(key)), [], tool.name);
   const reached = new Set(Object.values(TOOL_ACTIONS));
-  for (const action of ACTIONS.filter((a) => reached.has(a.name))) assert.deepEqual((action.fields ?? []).filter((key) => /instruction|sentence|fixDrafts/i.test(key)), [], action.name);
+  for (const action of ACTIONS.filter((a) => reached.has(a.name))) assert.deepEqual((action.fields ?? []).filter((key) => /instruction|sentence|optOut/i.test(key)), [], action.name);
 });
 
 test("a tool that sends instructions anyway changes none, though a person confirms its card", async () => {
@@ -70,7 +70,7 @@ test("a tool that sends instructions anyway changes none, though a person confir
     await executeToolAction("dispatch_trigger_add", { kind: "comment", phrase: "@fix", flow: "fix", forge: "github", ...extra }, yes, f.options).catch(() => null);
     assert.ok(!JSON.stringify(f.triggers()).includes(MINE), `add, ${JSON.stringify(extra)}`);
     const before = f.projects();
-    await executeToolAction("dispatch_project_edit", { project: "api", fixDrafts: true }, yes, f.options).catch(() => null);
+    await executeToolAction("dispatch_project_edit", { id: "api", optOut: [] }, yes, f.options).catch(() => null);
     assert.equal(f.projects(), before, "nor does a tool take back a project's opt-out");
   }
   // The control: the same calls without it do write, so the refusals above are not a call that never reached the file.

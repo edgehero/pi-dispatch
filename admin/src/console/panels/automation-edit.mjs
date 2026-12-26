@@ -57,6 +57,8 @@ import { triggerBundleOf } from "../../read-model.mjs";
 import { wordsHtml } from "./loaded-parts.mjs";
 import { FORM_DRAFT_KEYS, formDraftRefusal } from "../../watch-learn-forms.mjs";
 import { WATCH_LEARN_WORDS } from "./automation-watch-learn.mjs";
+import { MAIN_FORM_WORDS } from "./automation-main.mjs";
+import { grantPart } from "./automation-merging.mjs";
 
 /** The card's own words, for the ledger, the docs and the tests. */
 export const EDIT_WORDS = Object.freeze({
@@ -151,8 +153,10 @@ export const EDIT_WORDS = Object.freeze({
   changeLine: "Change it in its form; you see the change before it is saved.",
 });
 
+/** The kinds with a form of their own below the choice of what starts it (`p-wae-watch`, `p-wae-learn`, `p-wae-main`), each with its own preview. */
+const OWN_FORMS = Object.freeze(["watch", "learning", "merge"]);
 /** The kinds New automation starts from, each at its own address (`?starts=`). */
-export const NEW_KINDS = Object.freeze([["forge", "On the forge"], ["schedule", "On a schedule"], ["always", "Always on"], ["watch", "Watch something"], ["learning", "Learning"]]);
+export const NEW_KINDS = Object.freeze([["forge", "On the forge"], ["schedule", "On a schedule"], ["merge", "After a merge"], ["always", "Always on"], ["watch", "Watch something"], ["learning", "Learning"]]);
 /**
  * What a draft may fill (issue #1359, the owner's decision 2): the fields the add takes (`TRIGGER_ADD_FIELDS`, every kind's, which a
  * test holds this to). The Assistant's proposal of a new automation opens this page with them (`?draft=`, the card's `fillHrefOf`);
@@ -361,12 +365,13 @@ function startsBody(t, view) {
     : t.type === "comment" ? [["Phrase", code(t.phrase ?? "")], ["On", "an issue or a pull request"]]
     : t.type === "pull_request" ? [["Actions", code((t.action ?? []).join(", "))], ...(Array.isArray(t.reviewState) ? [["Review says", code(t.reviewState.join(", "))]] : []), ...(Array.isArray(t.any) ? [["Labels, any of", code(t.any.join(", "))]] : [])]
     : t.type === "issue" ? [["Its number", t.number ? `#${t.number}` : "any"], ["How often", t.once ? "once" : "every time"]]
+    : t.type === "after_merge" ? [["Its name in the file", code(t.id ?? "")], ["Repository", code(t.repository ?? "")], ["Files", code((t.paths ?? []).join(", "))]]
     : [];
-  return html`${props([...rows, ["Who may start it", operator || t.type === "cron" ? triggerWhoMayFire(t) : "as its forge says"]])}${note(EDIT_WORDS.startsStay)}`;
+  return html`${props([...rows, ["Who may start it", operator || ["cron", "after_merge"].includes(t.type) ? triggerWhoMayFire(t) : "as its forge says"]])}${note(EDIT_WORDS.startsStay)}`;
 }
 
 /** How its chain lands a change, in a few words. */
-const landLine = (t) => (t.mergeGrant ? `a merge grant, ${t.mergeGrant.mode === "merge" ? "on" : "in shadow"}` : t.mayMerge === true ? "it may merge through the forge's checks" : "you merge");
+const landLine = (t) => (t.mergeGrant ? `a merge grant, ${t.mergeGrant.mode !== "merge" ? "in shadow" : grantPart(t.mergeGrant) === null ? "in merge mode" : `in merge mode for ${grantPart(t.mergeGrant)} changes`}` : t.mayMerge === true ? "it may merge through the forge's checks" : "you merge");
 
 /**
  * Why this automation can have no review of its own (`run.review`, issue #1310), in words, or null where it can: only a run that
@@ -412,7 +417,7 @@ function chainStages(t, { review, reviewSmall, reviewOff, repair, repairOff, men
     stageRow({ mark: ui.icon("done"), name: "Checks", small: "the repository's own CI" }),
     stageRow({ mark: review ?? ui.icon("eye"), name: "Review", small: reviewSmall, off: reviewOff }),
     stageRow({ mark: mends ?? ui.icon("rerun"), name: "Repair", small: repair, off: repairOff }),
-    stageRow({ mark: ui.icon("pr"), name: "Land", small: t.mergeGrant ? `its merge grant, ${t.mergeGrant.mode === "merge" ? "which merges" : "in shadow: a person merges"}, on its Merging tab` : t.mayMerge === true ? "its agent may merge, through the forge's checks and approvals" : "a person merges; a merge grant is on its Merging tab" }),
+    stageRow({ mark: ui.icon("pr"), name: "Land", small: t.mergeGrant ? `its merge grant, ${t.mergeGrant.mode !== "merge" ? "in shadow: a person merges" : grantPart(t.mergeGrant) === null ? "in merge mode" : `in merge mode for ${grantPart(t.mergeGrant)} changes: a person merges the rest`}, on its Merging tab` : t.mayMerge === true ? "its agent may merge, through the forge's checks and approvals" : "a person merges; a merge grant is on its Merging tab" }),
   ]}</ul>`;
 }
 
@@ -514,8 +519,9 @@ export function editParts(view) {
   // A page that could not read the deployment offers no change (issue #988), and still says what the file holds: each part's line,
   // and its project's keys, from the files where the snapshot was not read.
   if (!changesOffered(view)) return wfCard({ title, help: EDIT_WORDS.help, body: html`${say(noChangeText(view), "attention")}${readBack(t, view)}` });
-  // Issue #1359 row 6: a watch rule's tab is its watch form (`p-wae-watch`), its source and itself in one preview.
-  if (t.type === "watch") return null;
+  // Issue #1359 row 6: a watch rule's tab is its watch form (`p-wae-watch`), its source and itself in one preview. Issue #1581: so is that of a test
+  // of main the checks prove (`p-wae-main`), since it starts no run; one a skill proves has the parts of its runs beside it.
+  if (t.type === "watch" || (t.type === "after_merge" && t.main?.proof === "checks")) return null;
   if (!mayEdit(view)) return wfCard({ title, help: EDIT_WORDS.help, body: say("This row could not be read whole, so it cannot be changed here. Reload the page.", "attention") });
   const got = getsOf(view);
   const gets = got?.gets ?? null;
@@ -532,7 +538,8 @@ export function editParts(view) {
   // The parts with forms of their own, each its own preview, after the one form: a form holds no other.
   const own = [
     // Issue #1310: its own review is a person's field with its own preview, so Its chain stands with the parts that have forms.
-    part({ key: "chain", icon: "chain", title: "Its chain", id: "p-wae-chain", says: chainLine(t), body: chainEditBody(view, t) }),
+    // A test of main (issue #1581) opens no pull request, so it has no chain; what follows it is on its own form.
+    t.type === "after_merge" ? null : part({ key: "chain", icon: "chain", title: "Its chain", id: "p-wae-chain", says: chainLine(t), body: chainEditBody(view, t) }),
     follow === null ? null : part({ key: "follow", icon: "rerun", title: "Follow-ups", id: "p-wae-follow", says: followUpLine(view) ?? "", body: follow }),
     part({ key: "knows", icon: "info", title: EDIT_WORDS.knowsTitle, id: "p-wae-knows", says: knowsLine(t), body: knowsBody(view, t) }),
     council === null ? null : part({ key: "council", icon: "fleet", title: "When it asks", says: council.line, body: council.body }),
@@ -575,7 +582,8 @@ function personBody(view, t) {
 
 /** `p-wae-change`: where the change's preview opens, beside the parts, and its one Confirm. */
 export function editChange(view) {
-  const watch = automationOf(view)?.type === "watch";
+  const t = automationOf(view);
+  const watch = t?.type === "watch" || t?.type === "after_merge";
   if (watch ? !(canAct(view) && changesOffered(view) && !automationRowMissing(view)) : !mayEdit(view)) return null;
   return wfCard({ title: EDIT_WORDS.changeTitle, sub: EDIT_WORDS.changeSub, body: html`${note(EDIT_WORDS.changeHere)}<div id="${EDIT_CHANGE_AT}"></div>` });
 }
@@ -657,6 +665,7 @@ function newStarts(view, kind) {
   // Issue #1359 row 6: their forms stand below this part, each a preview of its own (`p-wae-watch`, `p-wae-learn`).
   if (kind === "watch") return html`${kinds}${note(WATCH_LEARN_WORDS.belowWatch)}`;
   if (kind === "learning") return html`${kinds}${note(WATCH_LEARN_WORDS.belowLearn)}`;
+  if (kind === "merge") return html`${kinds}${note(MAIN_FORM_WORDS.below)}`;
   if (kind === "schedule") {
     return html`${kinds}<input type="hidden" name="kind" value="cron">${props([
       ["Its name in the file", newBox({ name: "id", label: "Its name in the file", placeholder: "docs-links", value: shown(pre.id) })],
@@ -686,8 +695,8 @@ export function newParts(view) {
   if (changing(view)) return null;
   // Issue #1359 row 6: a watch and a learning automation are forms of their own below this (`p-wae-watch`, `p-wae-learn`), so
   // this card only says what starts it and offers the other kinds.
-  if (kind === "watch" || kind === "learning") return wfCard({ title: "Starts when", sub: NEW_KINDS.find(([k]) => k === kind)[1], body: html`${draftIn(view) === null ? null : say(view.data?.draftFromCard === true ? EDIT_WORDS.drafted : EDIT_WORDS.linked)}${newStarts(view, kind)}` });
-  const elsewhere = ["always", "watch", "learning"].includes(kind);
+  if (OWN_FORMS.includes(kind)) return wfCard({ title: "Starts when", sub: NEW_KINDS.find(([k]) => k === kind)[1], body: html`${draftIn(view) === null ? null : say(view.data?.draftFromCard === true ? EDIT_WORDS.drafted : EDIT_WORDS.linked)}${newStarts(view, kind)}` });
+  const elsewhere = kind === "always" || OWN_FORMS.includes(kind);
   const editor = view?.data?.triggerEditor ?? {};
   const blessed = (Array.isArray(editor.backends) ? editor.backends : []).map((b) => (typeof b === "string" ? b : b?.name)).filter((n) => typeof n === "string");
   const dflt = editor.defaults ?? {};
@@ -734,7 +743,7 @@ export function newParts(view) {
 /** `p-wae-preview`: where Save's preview opens, with what it says. */
 export function newChange(view) {
   if (!mayAdd(view) || kindOf(view) === "always") return null;
-  return wfCard({ title: EDIT_WORDS.newChangeTitle, sub: shownPath("triggers.json"), body: html`${note(["watch", "learning"].includes(kindOf(view)) ? EDIT_WORDS.newFormFoot : EDIT_WORDS.newChangeFoot)}<div id="${NEW_CHANGE_AT}"></div>` });
+  return wfCard({ title: EDIT_WORDS.newChangeTitle, sub: shownPath("triggers.json"), body: html`${note(OWN_FORMS.includes(kindOf(view)) ? EDIT_WORDS.newFormFoot : EDIT_WORDS.newChangeFoot)}<div id="${NEW_CHANGE_AT}"></div>` });
 }
 
 /** `p-wae-paste`: lines pasted as JSON, previewed as they are. */

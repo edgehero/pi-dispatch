@@ -72,7 +72,7 @@ test("a rule on a health source that could never do anything is refused", () => 
 });
 
 test("a file with a health source needs version 24, so an older build waits instead of refusing it as broken", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 24);
+	assert.ok(TRIGGERS_FILE_VERSION >= 24);
 	assert.throws(() => parse(doc({ "web-health": source() }, [rule()], 23)), /"watchSources" holds a value that needs triggers file version 24/);
 	assert.throws(() => parse(doc({ "web-health": source() }, [rule()], null)), /needs triggers file version 24/);
 	const signed = { prod: { verify: "hmac-sha256", secretEnv: "WATCH_PROD" } };

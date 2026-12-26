@@ -162,6 +162,16 @@ export function strictestRequirements(a, b) {
 }
 
 const PASSED = new Set(["success", "neutral", "skipped"]);
+/** A Forgejo Actions job that was skipped passes as a status, and says so in its note alone. */
+const SKIPPED_NOTE = /^(?:has been )?skipped\.?$/iu;
+
+/**
+ * The status an After a merge automation puts on an open pull request (issue #1581), which says whether the default branch works. It is a
+ * word about another commit and no check of this one, so no reader counts it: counted, it would send the job back to a pull request
+ * nothing is wrong with, and leave a change the gate only holds for a while. A rule of the branch that asks for it is the forge's to hold.
+ */
+export const MAIN_STATUS_CONTEXT = "pi-dispatch/main";
+export const withoutMain = (required) => (Array.isArray(required) ? required.filter((name) => name !== MAIN_STATUS_CONTEXT) : required);
 
 /**
  * The head commit's checks: `{ state, names }`, `state` one of `passed`, `pending`, `failed`, `none` (nothing reported)
@@ -191,6 +201,7 @@ export async function checksStateOf({ request, repo, sha, required = null }) {
  * the gate reads only the state and the names, as it always has.
  */
 export function tallyChecks(runs, statuses, required = null) {
+	required = withoutMain(required);
 	const list = Array.isArray(runs?.check_runs) ? runs.check_runs : [];
 	const said = Array.isArray(statuses?.statuses) ? statuses.statuses : [];
 	// A page that does not hold every check run, or every commit status (issue #1431), is not every check: the rest are
@@ -204,23 +215,26 @@ export function tallyChecks(runs, statuses, required = null) {
 	// Issue #1309 part 3: each failed check with its conclusion, link and own note, what a follow-up is judged and told by.
 	// One entry per run that failed, not per name: two failures of one name may have ended in two ways.
 	const failing = [];
-	const note = (name, state, failed) => {
+	// Issue #1581: the names that only ever said they had nothing to judge (skipped, neutral). They pass, and prove nothing.
+	const proved = new Set();
+	const note = (name, state, failed, judged = true) => {
+		if (state === "passed" && judged) proved.add(name);
 		seen.set(name, seen.has(name) ? worse(seen.get(name), state) : state);
 		if (state === "failed") failing.push({ name, ...failed });
 	};
 	for (const run of list) {
 		if (typeof run?.name !== "string") continue;
-		note(run.name, run.status !== "completed" ? "pending" : PASSED.has(run.conclusion) ? "passed" : "failed", { conclusion: typeof run.conclusion === "string" ? run.conclusion : "unknown", url: run.details_url ?? run.html_url ?? null, summary: [run.output?.title, run.output?.summary].filter((t) => typeof t === "string" && t.trim() !== "").join("\n") || null });
+		note(run.name, run.status !== "completed" ? "pending" : PASSED.has(run.conclusion) ? "passed" : "failed", { conclusion: typeof run.conclusion === "string" ? run.conclusion : "unknown", url: run.details_url ?? run.html_url ?? null, summary: [run.output?.title, run.output?.summary].filter((t) => typeof t === "string" && t.trim() !== "").join("\n") || null }, run.conclusion === "success");
 	}
 	for (const status of said) {
-		if (typeof status?.context !== "string") continue;
-		note(status.context, status.state === "success" ? "passed" : status.state === "pending" ? "pending" : "failed", { conclusion: typeof status.state === "string" ? status.state : "unknown", url: status.target_url ?? null, summary: status.description ?? null });
+		if (typeof status?.context !== "string" || status.context === MAIN_STATUS_CONTEXT) continue;
+		note(status.context, status.state === "success" ? "passed" : status.state === "pending" ? "pending" : "failed", { conclusion: typeof status.state === "string" ? status.state : "unknown", url: status.target_url ?? null, summary: status.description ?? null }, !SKIPPED_NOTE.test(status.description ?? ""));
 	}
 	const names = Array.isArray(required) ? [...required] : [...seen.keys()].sort();
 	const counted = names.map((context) => seen.get(context) ?? "pending");
 	const state = counted.length === 0 ? "none" : counted.includes("failed") ? "failed" : counted.includes("pending") ? "pending" : "passed";
 	const count = (word) => counted.filter((c) => c === word).length;
-	return { state, names, passed: count("passed"), failed: count("failed"), pending: count("pending"), failing };
+	return { state, names, passed: count("passed"), failed: count("failed"), pending: count("pending"), failing, ...(state === "passed" && names.some((name) => !proved.has(name)) && { unproved: names.filter((name) => !proved.has(name)) }) };
 }
 
 /** Whether issue `number`'s author may write to the repository (admin, maintain or write), or null when unread. */
@@ -352,13 +366,13 @@ const timeOf = (text) => (typeof text === "string" && Number.isFinite(Date.parse
  * `findJobPullRequest` lists open ones only, so a pull request merged before the look would never be found), as `{ number,
  * state, draft, head, base, authorId, openedAt, mergedAt, mergeCommit, changedFiles }`, `state` open, closed or merged; an open one before any closed. Null when none.
  */
-export async function findWorkPullRequest({ request, repo, branch }) {
+export async function findWorkPullRequest({ request, repo, branch, unread = null }) {
 	const [owner, name] = split(repo);
 	let data;
 	try {
 		({ data } = await request("GET /repos/{owner}/{repo}/pulls", { owner, repo: name, head: `${owner}:${branch}`, state: "all", per_page: 10, ...bounded() }));
 	} catch (error) {
-		if (unreadable(error)) return null;
+		if (unreadable(error)) return unread;
 		throw error;
 	}
 	const own = (Array.isArray(data) ? data : []).filter((pr) => pr?.head?.ref === branch && pr?.head?.repo?.full_name?.toLowerCase() === String(repo).toLowerCase() && Number.isSafeInteger(pr.number) && SHA.test(pr.head?.sha ?? ""));

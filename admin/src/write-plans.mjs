@@ -32,7 +32,7 @@ import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { modelIdProblem, providerIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { SIZE_LIMIT_FIELDS, USD_LIMIT_FIELDS } from "@edgehero/pi-dispatch/scoped-limits";
-import { RESERVED_PROJECT_IDS, ROADMAP_ALONE_DEFAULT, ROADMAP_DEFAULTS, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { RESERVED_PROJECT_IDS, ROADMAP_ALONE_DEFAULT, ROADMAP_DEFAULTS, optedOutOf, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { formatCpus, formatMemory, parseCpus, parseMemory } from "@edgehero/pi-dispatch/job-size";
 import {
   BUNDLE_FORMATS,
@@ -643,6 +643,7 @@ const SWITCH_WORDS = Object.freeze({
   comment: ["Its phrase starts nothing new. A comment still reaches a run that takes comments and still answers what pi asked, on issues and pull requests, as it did while it was on", "Its phrase starts a run again"],
   pull_request: ["No pull request starts it", "A pull request it matches starts a run again"],
   issue: ["No issue starts it", "An issue it matches starts a run again"],
+  after_merge: ["No merge asks for a test of main, and nothing waits for main any more: a merge that main held goes on at its next look", "The next merge that changes one of its files asks for a test of main. What was merged while it was off is not tested"],
 });
 
 /**
@@ -1284,15 +1285,19 @@ export function currentProject(paths, id, fs = nodeFs) {
  * no tool may confirm it (`evaluateAgentAction`).
  */
 export function projectPlan({ paths, env, mutate, planned, title, message, extra, optOutEnds = [], fs }) {
+  // Issue #1315: said wherever it happens, but by the switch that does just this.
+  const ends = planned.shadowFreed ?? [];
+  const freed = extra?.shadow === true ? [] : ends;
   return {
     plan: {
       ...extra,
       mutate,
       target: paths.projectsFile,
       expect: planned.inputs,
-      writeArgs: { projectsPath: paths.projectsFile, scopedLimitsPath: paths.scopedLimitsPath, triggersPath: paths.triggersPath ?? null, mutate, expect: planned.inputs, envelope: envelopeGuard(paths, env, fs), ...(optOutEnds.length > 0 ? { optOutEnds } : {}) },
+      writeArgs: { projectsPath: paths.projectsFile, scopedLimitsPath: paths.scopedLimitsPath, triggersPath: paths.triggersPath ?? null, mutate, expect: planned.inputs, envelope: envelopeGuard(paths, env, fs), ...(optOutEnds.length > 0 ? { optOutEnds } : {}), ...(ends.length > 0 ? { shadowFreed: ends } : {}) },
       ...(optOutEnds.length > 0 ? { optOutEnds } : {}),
-      ...confirmOf(title, message),
+      ...(freed.length > 0 ? { shadowFreed: freed } : {}),
+      ...confirmOf(title, `${message}${freed.length > 0 ? `\nAn agent may put merging back in shadow by itself again for ${freed.map((m) => escapeInterpreted(m)).join(", ")}: the project kept that for a person` : ""}`),
     },
   };
 }
@@ -1363,8 +1368,8 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     ...(cur.goal ? { goal: cur.goal } : {}),
     // Issue #1416: nor its egress lists, whose loss would open a host the project blocks.
     ...(cur.egress ? { egress: cur.egress } : {}),
-    // Issue #1314: nor its opt-out of drafted fixes.
-    ...(cur.fixDrafts === false ? { fixDrafts: false } : {}),
+    // Issue #1315: nor what it keeps for a person, that a person alone switches.
+    ...(cur.optOut ? { optOut: cur.optOut } : {}),
   };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
@@ -1447,18 +1452,19 @@ export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
 }
 
 /**
- * Turn one of a project's defaults off, or on again, a person's switch in its Settings. Off is the one thing the file says (`field:
- * false`); on takes it out, since absent is on. `words` names it in the plan's title and says what each way means.
+ * Issue #1309 part 3: turn a project's follow-ups off, or on again (`project-follow-ups`, a person's alone). Off is the one
+ * thing the file says (`followUps: false`); on takes it out, since absent is on. Which automations it starts, and what they may
+ * cost, the action adds (`console/project-follow-ups.mjs`).
  */
-function planProjectOptOut({ params, paths, env, fs }, field, words) {
+export function planProjectFollowUps({ params, paths, env, fs = nodeFs }) {
   const at = projectAt(paths, params.id, fs);
   if (at.refusal) return { refusal: at.refusal };
   const cur = at.cur;
-  if ((cur[field] !== false) === params.on) return { unchanged: `${words.name} are ${params.on ? "on" : "off"} for ${cur.id} already; nothing was changed` };
+  if ((cur.followUps !== false) === params.on) return { unchanged: `Follow-ups are ${params.on ? "on" : "off"} for ${cur.id} already; nothing was changed` };
   // The one field, and everything else the project holds as it is: named one by one, what a later release adds to a project
   // (its council did) would go with a press of this switch.
-  const { [field]: _was, ...kept } = cur;
-  const merged = { ...kept, ...(params.on ? {} : { [field]: false }) };
+  const { followUps: _was, ...kept } = cur;
+  const merged = { ...kept, ...(params.on ? {} : { followUps: false }) };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
   if (judged.refusal) return judged;
@@ -1467,8 +1473,10 @@ function planProjectOptOut({ params, paths, env, fs }, field, words) {
     env,
     mutate,
     planned: judged.planned,
-    title: `Turn ${words.name[0].toLowerCase()}${words.name.slice(1)} ${params.on ? "on" : "off"} for ${cur.id}`,
-    message: params.on ? words.on : words.off,
+    title: `Turn follow-ups ${params.on ? "on" : "off"} for ${cur.id}`,
+    message: params.on
+      ? "A pull request its jobs open that goes red or stops merging goes back to its job again, as each automation says"
+      : "No follow-up starts for its repositories, whatever an automation says: a pull request that goes red waits for a person\nOne that runs now goes on; one that waits in line ends when it is picked up, free",
     extra: { project: cur.id, on: params.on, members: cur.members },
     optOutEnds: judged.planned.optOutEnds,
     fs,
@@ -1476,23 +1484,50 @@ function planProjectOptOut({ params, paths, env, fs }, field, words) {
 }
 
 /**
- * Issue #1309 part 3: a project's follow-ups (`project-follow-ups`, a person's alone). Which automations on starts, and what they may
- * cost, the action adds (`console/project-follow-ups.mjs`).
+ * Turn one of a project's defaults off, or on again, a person's switch in its Settings: off is its `word` in the project's `optOut`, and on takes it
+ * out, since absent is on. Everything else the project holds stays as it is. `said` is `{ already, title, message, extra }`, for the way `on` goes.
  */
-export function planProjectFollowUps({ params, paths, env, fs = nodeFs }) {
-  return planProjectOptOut({ params, paths, env, fs }, "followUps", {
-    name: "Follow-ups",
-    on: "A pull request its jobs open that goes red or stops merging goes back to its job again, as each automation says",
-    off: "No follow-up starts for its repositories, whatever an automation says: a pull request that goes red waits for a person\nOne that runs now goes on; one that waits in line ends when it is picked up, free",
+function planOptOutWord({ params, paths, env, fs }, word, said) {
+  const at = projectAt(paths, params.id, fs);
+  if (at.refusal) return { refusal: at.refusal };
+  const cur = at.cur;
+  if (!optedOutOf(cur, word) === params.on) return { unchanged: `${said.already(cur.id)}; nothing was changed` };
+  const { optOut: was = [], ...kept } = cur;
+  const optOut = params.on ? was.filter((w) => w !== word) : [...was, word];
+  const mutate = (list) => list.map((p) => (p.id === cur.id ? { ...kept, ...(optOut.length > 0 && { optOut }) } : p));
+  const judged = projectsPlanned(paths, env, mutate, fs);
+  if (judged.refusal) return judged;
+  return projectPlan({
+    paths, env, mutate, planned: judged.planned,
+    title: said.title(cur.id), message: said.message,
+    extra: { project: cur.id, on: params.on, ...said.extra },
+    fs,
   });
 }
 
 /** Issue #1314: a project's drafted fixes (`project-fix-drafts`, a person's alone). On starts nothing: each draft is a person's paid press. */
 export function planProjectFixDrafts({ params, paths, env, fs = nodeFs }) {
-  return planProjectOptOut({ params, paths, env, fs }, "fixDrafts", {
-    name: "Drafted fixes",
-    on: "Zero touch offers Draft a fix for a question its runs keep asking: a paid run, which a person confirms each time",
-    off: "Zero touch offers no Draft a fix for its questions, so none of them is read for one\nOne that runs now goes on; one that waits in line ends when it is picked up, free",
+  return planOptOutWord({ params, paths, env, fs }, "fix-drafts", {
+    already: (id) => `Drafted fixes are ${params.on ? "on" : "off"} for ${id} already`,
+    title: (id) => `Turn drafted fixes ${params.on ? "on" : "off"} for ${id}`,
+    message: params.on
+      ? "Zero touch offers Draft a fix for a question its runs keep asking: a paid run, which a person confirms each time"
+      : "Zero touch offers no Draft a fix for its questions, so none of them is read for one\nOne that runs now goes on; one that waits in line ends when it is picked up, free",
+  });
+}
+
+/**
+ * Issue #1315: whether an agent may put this project's merge grants back in shadow by itself (`project-merge-shadow`, a person's alone). Off is one
+ * word of the project's `optOut`; on takes it out, since absent is on.
+ */
+export function planProjectMergeShadow({ params, paths, env, fs = nodeFs }) {
+  return planOptOutWord({ params, paths, env, fs }, "merge-shadow", {
+    already: (id) => `An agent ${params.on ? "may already" : "already may not"} put merging back in shadow for ${id}`,
+    title: (id) => `${params.on ? "Let agents put merging back in shadow" : "Keep Back to shadow for a person"} for ${id}`,
+    message: params.on
+      ? "The Assistant and agent tokens may put a merge grant that serves this project back in shadow without asking. It only makes the gate merge less"
+      : "Only a person puts a merge grant that serves this project back in shadow. Stop all merging stays open to an agent",
+    extra: { shadow: true },
   });
 }
 

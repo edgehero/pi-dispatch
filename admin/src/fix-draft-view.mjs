@@ -9,6 +9,7 @@
 import { FIX_DRAFT_EXCERPTS, FIX_DRAFT_ROOM_MIN, FIX_DRAFT_STATES, FIX_DRAFT_WHY, fixDraftJobId, fixDraftUnusable, isFixDraftId, roomLeft, triggerDigestOf } from "@edgehero/pi-dispatch/fix-draft";
 import { roleMapFor } from "@edgehero/pi-dispatch/model-roles";
 import { fixDraftTerms } from "@edgehero/pi-dispatch/question-groups";
+import { optedOutOf } from "@edgehero/pi-dispatch/projects";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 
 /** Why a group can have none drafted, a word each, and the sentence a person reads. */
@@ -22,7 +23,7 @@ export const FIX_DRAFT_NOT = Object.freeze({
 });
 
 /** An entry of the triggers file whose `run.instructions` can take a sentence. */
-export const takesInstructions = (entry) => entry !== null && typeof entry === "object" && !["cron", "watch"].includes(entry.on?.type);
+export const takesInstructions = (entry) => entry !== null && typeof entry === "object" && !["cron", "watch", "after_merge"].includes(entry.on?.type);
 
 /**
  * What a draft for `group` would be asked with, `{ fields, terms }` without its runs, or `{ not }`, a key of `FIX_DRAFT_NOT`. `config` the
@@ -32,7 +33,7 @@ export function fixDraftAsk({ group, config, entries, projects }) {
   const terms = fixDraftTerms(config);
   if (terms === null) return { not: "off" };
   if (projects === null) return { not: "projects" };
-  if (projects.some((p) => p.id === group.project && p.fixDrafts === false)) return { not: "project" };
+  if (projects.some((p) => p.id === group.project && optedOutOf(p, "fix-drafts"))) return { not: "project" };
   const entry = entries?.[group.triggerIndex];
   if (!takesInstructions(entry)) return { not: "trigger" };
   const member = `${entry.run?.kind}:${group.repo}`;

@@ -495,6 +495,7 @@ test("GitHub's links as drive reads them on github.com (#1310): both ways, acros
 	assert.deepEqual((await one("b")).item.blocks, [ref("a")]);
 	assert.deepEqual((await one("c")).item.blocks, [ref("a")], "what it blocks, read from the other repository");
 	assert.deepEqual(await one("e"), { closed: true });
+	assert.deepEqual(await readRoadmapItem({ member: "github:Acme/api", ref: "github:acme/api#2", readerFor: () => async () => ({ item: { number: 2, kind: "issue" } }) }).then((got) => got.item?.ref ?? got), "github:Acme/api#2", "a member spelled another way is the same one");
 	assert.deepEqual((await one("f")).item.blockedBy, [ref("e")], "GitHub still lists a blocker that is closed");
 	assert.equal(alone.left.length, 0);
 	// The update's read of both repositories, and drive's judgement on it: a waits for b and c, both open; f's blocker is closed,

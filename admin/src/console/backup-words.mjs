@@ -157,7 +157,7 @@ export function backupLines(host, plan, { self = false, now = Date.now() } = {})
   ];
 }
 
-const ONE_SHOT_TYPE = Object.freeze({ issue: "issue", pull_request: "pull request", comment: "comment", label: "label", cron: "cron", watch: "watch" });
+const ONE_SHOT_TYPE = Object.freeze({ issue: "issue", pull_request: "pull request", comment: "comment", label: "label", cron: "cron", watch: "watch", after_merge: "after-merge" });
 const WINDOW_WORDS = Object.freeze({ day: "the day's", week: "the week's", month: "the month's" });
 
 /** Restore's preview: the backup, what it brings back (restore --check's list), what stops, and that it is not undone here. */

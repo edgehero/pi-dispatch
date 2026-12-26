@@ -130,7 +130,7 @@ Drafting is on wherever questions are kept. To choose its model or cap, add `fix
 ```
 
 `model` is a `provider/model` or a role (`role:strong` unless you set it, and the deployment's default model where no such role is set). The cap is at most $1.00, and
-`"0"` turns drafting off everywhere. To turn it off for one project, set `"fixDrafts": false` on it in `projects.json`, or use its Settings.
+`"0"` turns drafting off everywhere. To turn it off for one project, put `"fix-drafts"` in its `optOut` in `projects.json`, or use its Settings.
 
 ### Try it on kept runs
 

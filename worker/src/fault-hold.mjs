@@ -204,11 +204,12 @@ export function makeFaultHold({
 	/**
 	 * A schedule keeps one run in line, the oldest. Its next is made as one is picked up, and a job held here was: a night would else end in a
 	 * paid run for each hour of it. Those taken out never started, and the schedule itself goes on. A run that a person started from it is no such
-	 * run, and one of the schedule as it was before an edit is not the same.
+	 * run, and one of the schedule as it was before an edit is not the same. Nor is a test of main (issue #1581): the look at main waits for the one it
+	 * asked for last, and an earlier one ends by itself before it costs anything.
 	 */
 	async function oncePerSchedule(id) {
 		const seen = new Set();
-		const jobs = (await waiting(id)).filter((job) => cronJobId(job.data) !== null && job.data.enqueueNonce === undefined);
+		const jobs = (await waiting(id)).filter((job) => cronJobId(job.data) !== null && job.data.enqueueNonce === undefined && job.data.mainCheck === undefined);
 		const stopped = (job) => job.data.faultAgain !== undefined;
 		for (const job of [...jobs.filter(stopped), ...jobs.filter((one) => !stopped(one))]) {
 			const cron = cronJobId(job.data), key = JSON.stringify([cron, job.data.folder ?? job.data.repo, workOf(job.data)]);
@@ -376,11 +377,17 @@ export function makeFaultHold({
 		}
 		soon();
 	}
+	/** Whether job `id`, which the queue says ended, goes back in line in a moment. A store that does not answer cannot say no. */
+	async function owes(id) {
+		if (!(settings().runs > 0)) return false;
+		const state = await store.read();
+		return state === null || state.faults.some((fault) => fault.runs.some((run) => run.job === id && run.goes && run.backAt === null && now() - run.at < CHECKING_MS));
+	}
 	const soon = () => void setTimeout(() => void sweep(), 1_000).unref?.();
 	return {
 		/** What the job uses, or null for one that neither counts nor waits here. */
 		facts: (job, effective = null) => (settings().runs > 0 && faultTaskOf(job) !== null ? factsOf(job, { host, ...defaults, bundle: bundleOf(job), effective }) : null),
-		holds, isTry, ended, waited, renew, sweep, soon, waiting, wellAgain,
+		holds, isTry, ended, waited, renew, sweep, soon, waiting, wellAgain, owes,
 		start() {
 			timer = setInterval(() => void sweep(), FAULT_SWEEP_MS);
 			timer.unref?.();

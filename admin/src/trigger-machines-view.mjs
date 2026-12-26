@@ -166,7 +166,7 @@ function fileCell(rowKey, { trigger, defaults, viewer, defaultBackend }) {
   if (rowKey === "skill") {
     if (typeof trigger.command === "string") return { says: [code(trigger.command), ", a command, not a skill"] };
     if (typeof trigger.flow !== "string") return { says: ["the deployment's flow"] };
-    const where = trigger.type === "cron" && typeof trigger.repository !== "string" ? ", in its folder" : trigger.runKind === "local" ? "" : ", from the issue's repository";
+    const where = trigger.type === "cron" && typeof trigger.repository !== "string" ? ", in its folder" : trigger.runKind === "local" ? "" : trigger.type === "after_merge" ? ", from the repository at that commit" : ", from the issue's repository";
     return { says: [code(trigger.flow), where], sub: typeof trigger.skillsDir === "string" ? "and its skills folder" : null };
   }
   if (rowKey === "extensions") {

@@ -17,6 +17,7 @@ import { duplicateRequestComment } from "../src/duplicate-notice.mjs";
 import { FOLLOW_UP_HELD } from "../src/follow-up.mjs";
 import { conflictComment } from "../src/follow-up-start.mjs";
 import { closeComment } from "../src/task-end.mjs";
+import { takenOutWords, worksWords } from "../src/main-check-start.mjs";
 import { HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY } from "../src/held-settle.mjs";
 import { CAPABILITY_GATES } from "../src/image-preflight.mjs";
 import { STEER_LATE_REPLY } from "../src/inbox-settle.mjs";
@@ -92,12 +93,16 @@ const NAMED = {
 	"index.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT, tables.COUNCIL_GIVEN_BACK_COMMENT],
 	"question-runtime.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT, tables.COUNCIL_GIVEN_BACK_COMMENT],
 	// The trail of a console's answer holds a person's words; a To do's report holds a name and fixed words, and is told apart from it.
+	// Issue #1581: the question about main quotes the test that failed, and no council settles it.
+	"question-runtime.mjs: mainAskComment(published.record)": PERSON,
 	"processor.mjs: trail": TODO_OUTCOMES.map((outcome) => todoTrailComment("ops", outcome)),
 	"processor.mjs: changeAsked === \"asked\" ? PROTECTED_CHANGE_COMMENT : approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS[\"awaiting-approval\"]) : taken?.taken === \"here\" || taken?.taken === \"other\" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target, { set: askedSet })": [tables.PROTECTED_CHANGE_COMMENT, tables.APPROVAL_CHOICE_COMMENT, tables.APPROVAL_COMMENTS["awaiting-approval"], tables.HELD_TAKEN_COMMENT, ...["issue", "pull_request"].flatMap((type) => [false, true].map((set) => tables.parkedComment({ type }, { set })))],
 	"council-settle.mjs: request, councilSettledComment({ project: record.project, ...said, label, choices, kind: request.kind, way: wayTo(kind, request), no: councilNoWords(record.request.choices, record.would) })": ["approve", "decline", "per-key"].flatMap((choice) => ["steer", "reply", null].flatMap((way) => ["/decline", "/approve", "/choose"].map((no) => councilSettledComment({ kind: "forgejo", project: "billing", choice, label: choice === "per-key" ? "Per `API` key. Not run. (1 of 2)" : null, agreed: 3, of: 3, runId: "gh-council-0123456789ab", way, no })))).concat(["steer", "reply", null].map((way) => councilSettledComment({ kind: "forgejo", project: "billing", choices: [{ choice: "per-key", label: "Per `API` key. Not run." }, { choice: "gradual" }], agreed: 3, of: 3, runId: "gh-council-0123456789ab", way, no: "/decline" }))),
 	"processor.mjs: after.text": COUNCIL_AFTER.map((how) => councilAfterComment({ project: "billing", choice: "per-key", how })),
 	"follow-up-start.mjs: conflictComment({ tip: record.baseTip, verdict, waits, sent })": conflicts,
 	"task-end.mjs: closeComment(number)": [closeComment(131)],
+	// Issue #1581: what still fails is the test's own words, so neither is known.
+	"main-check-forges.mjs: repo, number, body": [worksWords({ branch: "main", tested: { sha: "a".repeat(40) } }), ...[{ pullRequest: 90 }, { refused: "changed-since" }, { refused: "not-one-commit" }].map((done) => takenOutWords({ number: 12 }, done))],
 	"held-settle.mjs: text": [HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY],
 	"inbox-settle.mjs: STEER_LATE_REPLY": [STEER_LATE_REPLY],
 	"index.mjs: sentence": [DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, deferredStartBeyondMaxComment(9e9), deferredStartJoinedComment(jobId)],

@@ -42,9 +42,6 @@ and the worker logs `projects_reload_invalid`.
   project that does not say so. The file then needs `"version": 3`, so that an older console refuses it rather than drop
   the line; the console writes the version itself, with the switch in the project's [Settings](console.md#one-project). A near miss of the
   name (`followups`) refuses the file.
-- `fixDrafts`: optional, `false` to keep pi from [drafting fixes](zero-touch.md#let-pi-draft-the-fix) from this project's questions. Drafting is on for
-  every project that does not say so, and nothing is drafted until someone asks for it. The file then needs `"version": 5`, which the console writes
-  itself. A near miss of the name (`fixDraft`) refuses the file.
 - `council`: optional, a panel of AI models that looks at what the project's runs ask before a person does
   ([councils](council.md)). A project without one has none. The file then needs `"version": 4`, and `5` once
   its `mode` is `decide`. Change it on the project's
@@ -57,6 +54,12 @@ and the worker logs `projects_reload_invalid`.
   appears in a run record or a log line, and a viewer of the console does not see it.
 - `roadmap`: optional, how a flow keeps the project's roadmap ([roadmaps](roadmaps.md#turn-it-on)). The file then needs
   `"version": 2`, or 5 where its `alone` holds `into-now`, `out-of-now` or `drop`.
+- `optOut`: optional, a list of what is on for every project and off for this one. The console writes it from the switches in the project's
+  Settings, and the file then needs version 6. It takes two words:
+  - `merge-shadow` (**Merging back to shadow**): the Assistant and other agents may not put a [merge grant](merge-grant.md) of this project back in
+    shadow. Without it they may, since that only makes the worker merge less.
+  - `fix-drafts` (**Draft a fix**): pi drafts no [fixes](zero-touch.md#let-pi-draft-the-fix) from this project's questions. Without it nothing is
+    drafted either until a person asks for it.
 - `egress`: optional, `{ "allow": [...], "block": [...] }`, the hosts this project's jobs may reach beside everyone's and the ones they
   may not, at most 32 of each ([allow and block a host](egress.md#allow-and-block-a-host)). A block wins over every allow. The
   file then needs `"version": 5`. Only a person changes it. An edit of the project's name keeps it. A change of its members
@@ -156,6 +159,11 @@ Where any text is still shown as it came (the panel, a console page, a confirm, 
 character is written out as `\u{202E}` instead, so you can see it is there and it moves nothing. The panel puts the
 name last on its line, and the console draws it in its own isolated span, so a right-to-left name cannot
 reorder the id beside it. A name never goes into a run record, a log line or the host registry.
+
+## A change in several repositories
+
+Issues in two or more of a project's repositories that share a parent issue, or that came from one confirmed goal, belong together. A merge grant can
+[merge them as one](merge-grant.md#merging-a-change-in-several-repositories-together): nothing merges until every part is ready, and then they merge in order.
 
 ## Capping a project
 

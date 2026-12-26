@@ -23,13 +23,37 @@ export const TRUST_ROOTS = Object.freeze([".pi", ".agents", "agents.override.md"
 /** The two directories that are protected at any depth. */
 export const TRUST_DIRS = Object.freeze([".pi", ".agents"]);
 
-/** Which part of the list holds `path`: `trust-root` (what every later job reads), `ci`, or null for a file a job changes itself. */
-export function protectedWord(path) {
+/** `glob` as an anchored regular expression over a repository-relative path. */
+function globRegex(glob) {
+	const segments = glob.split("/");
+	let out = "";
+	segments.forEach((segment, i) => {
+		const last = i === segments.length - 1;
+		if (segment === "**") {
+			out += last ? ".*" : "(?:[^/]+/)*";
+			return;
+		}
+		out += segment.replace(/[.+^${}()|[\]\\=,~@ ]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]");
+		if (!last) out += "/";
+	});
+	return new RegExp(`^${out}$`);
+}
+
+/** Whether repository-relative `path` matches any of `globs`. Case-sensitive, as git and GitHub are. */
+export function pathAllowed(path, globs) {
+	return typeof path === "string" && globs.some((glob) => globRegex(glob).test(path));
+}
+
+/**
+ * Which part of the list holds `path`: `trust-root` (what every later job reads), `ci`, `floor` for one of the deployment's own
+ * (`mergeFloor` in the triggers file, issue #1315, handed in as `floor`), or null for a file a job changes itself.
+ */
+export function protectedWord(path, floor = []) {
 	if (typeof path !== "string" || path === "") return "trust-root";
 	const segments = path.split("/");
 	if (TRUST_ROOTS.includes(segments[0].toLowerCase())) return "trust-root";
 	if (segments.slice(0, -1).some((s) => TRUST_DIRS.includes(s))) return "trust-root";
-	return CI_PREFIXES.some((prefix) => path.startsWith(prefix)) || CI_FILES.includes(path) || CI_NAMES_ANYWHERE.includes(segments[segments.length - 1]) ? "ci" : null;
+	return CI_PREFIXES.some((prefix) => path.startsWith(prefix)) || CI_FILES.includes(path) || CI_NAMES_ANYWHERE.includes(segments[segments.length - 1]) ? "ci" : pathAllowed(path, floor) ? "floor" : null;
 }
 
 /** One proposal's bounds: a person reads every line of it. */
@@ -40,9 +64,9 @@ export const PROTECTED_PATCH_MAX_BYTES = 65_536;
 
 /**
  * What is wrong with a patch before anything reads the branch, as a sentence pi can act on, or null: its size, that it is
- * text, and the files it names. A first look alone: the worker judges the files the patch really changes.
+ * text, and the files it names; `floor` as `protectedWord` takes it. A first look alone: the worker judges the files the patch really changes.
  */
-export function patchProblem(patch) {
+export function patchProblem(patch, floor = []) {
 	if (typeof patch !== "string" || patch.trim() === "") return "The patch is empty. Write it with git diff.";
 	if (new TextEncoder().encode(patch).length > PROTECTED_PATCH_MAX_BYTES) return `The patch is larger than ${PROTECTED_PATCH_MAX_BYTES / 1024} KB. Propose less at a time.`;
 	if (patch.includes("\0") || /^(?:GIT binary patch|Binary files )/m.test(patch)) return "The patch holds a binary file. Only text can be proposed.";
@@ -53,7 +77,7 @@ export function patchProblem(patch) {
 	for (const head of heads) {
 		const m = /^a\/(.+) b\/(.+)$/.exec(head);
 		if (m === null || m[1] !== m[2]) return "The patch renames a file, or names one in quotes. Propose a change under the file's own plain name.";
-		if (protectedWord(m[1]) === null) return `${JSON.stringify(m[1])} is not a protected file, so change it on the branch yourself. A proposal holds protected files only.`;
+		if (protectedWord(m[1], floor) === null) return `${JSON.stringify(m[1])} is not a protected file, so change it on the branch yourself. A proposal holds protected files only.`;
 	}
 	return null;
 }

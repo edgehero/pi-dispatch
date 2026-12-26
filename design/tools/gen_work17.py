@@ -11,8 +11,8 @@ from gen_work12 import swrow
 PFLT = ("**Built (#1580)**, at `/parked/fault`, behind its request on Needs you and on Home (`admin/src/console/panels/fault.mjs`). Decided by "
         "the owner on 25 Dec: three stopped runs of two tasks or more are one fault, refusals of the deployment's own setup count too, and a "
         "run that had begun goes again and is told so.")
-PAFT = ("**Planned (#1581).** Not built. Today pi-dispatch follows a change up to its merge. An automation can start when a pull request "
-        "closes, and nothing reads whether main still works.")
+PAFT = ("**Built (#1581).** main on a project's page and on its automation's, the step On main of a task's line, the question on the fix's task, its form, and one line on "
+        "Home (`admin/src/console/panels/main-check.mjs`, `automation-main.mjs`). On GitHub and Forgejo.")
 
 
 def fact(k, v, s):
@@ -104,7 +104,7 @@ def chain6(rows, small=False, label="Where it is"):
 
 def after_page():
     main = wcard("main", '<p class="wdk-n"><b>Works</b> with 9c1e4d2, tested at 14:51</p><ul class="wq-lines">' +
-                 pline("running", "Testing", "#523 Sort exports by date", "Merged 15:21 by sam. On staging, 12 of 31 tests done.") +
+                 pline("running", "Testing", "#523 Sort exports by date", "Opened by sam, merged 15:21. On staging, 12 of 31 tests done.") +
                  pline("ok", "Works", "#519 Pay with a saved card, and #518 A faster CSV", "Merged 14:02 and 14:09, tested together.") +
                  pline("idle", "Not needed", "#517 A typo in the readme", "Merged 13:30. It changed no file the test looks at.") +
                  pline("ok", "Works again", "#514 Prices with three decimals", "It broke main at 11:40. pi fixed it by 12:16, in one round.") + "</ul>",
