@@ -15,7 +15,7 @@ import { boundInValkey, failedOn, hostChangingKey } from "@edgehero/pi-dispatch/
 import { hostRetiredKey, parseRetired } from "@edgehero/pi-dispatch/machine-journal";
 import { machineName } from "@edgehero/pi-dispatch/setup-contract";
 
-/** How long Fleet says how a retirement ended; the machine's own page says it for the record's 30 days. */
+/** How long Fleet says how a retirement ended; the machine's own page says it for as long as the record is kept. */
 export const ENDED_SHOWN_MS = 24 * 3_600_000;
 const SCAN_EVERY_MS = 60_000;
 const NAMES_MAX = 512;
@@ -81,7 +81,9 @@ export function makeFleetChangeReads({ redis = null, gone = null, upgrade = () =
       do {
         const [next, keys] = await redis.scan(cursor, "MATCH", of("*"), "COUNT", 1000);
         cursor = next;
-        for (const key of keys) note(key.slice(of("").length));
+        // A retirement that is done is kept until a machine takes the name (machine-journal.mjs), so only one of the last day is a name to ask for.
+        const said = of === hostRetiredKey && keys.length > 0 ? await redis.mget(...keys) : null;
+        keys.forEach((key, i) => { if (said === null || Number(now()) - (parseRetired(said[i])?.at ?? -Infinity) < ENDED_SHOWN_MS) note(key.slice(of("").length)); });
       } while (cursor !== "0");
     }
   }

@@ -10,7 +10,9 @@
  * itself. `waits` is what its worker waits for since, so doctor can say it.
  *
  * Private, written whole, on the disk and then renamed into place. One that does not read is said and stops both, never guessed at: a person
- * looks at it. How a retirement went is `host:retired:<name>`, kept 30 days, since the machine that did it is gone.
+ * looks at it. How a retirement went is `host:retired:<name>`, since the machine that did it is gone. One that is done, and where a machine
+ * went by a rename, is kept until a machine takes the name (`nameInUseAgain`): a file may name that machine at any time later, and a job
+ * whose login it kept would wait for it for ever (`nameNowOf`). One that was called off or is under way is kept 30 days.
  */
 import { randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
@@ -94,7 +96,7 @@ export function parseRetired(raw) {
 	if (v.off !== undefined && (v.done || !RETIRE_OFF.includes(v.off))) return null;
 	return { v: 1, host: v.host, at: v.at, by: v.by, from: v.from, done: v.done, steps: v.steps.map(({ step, state }) => ({ step, state })), ...(v.off === undefined ? {} : { off: v.off }) };
 }
-export const writeRetired = (redis, record) => redis.set(hostRetiredKey(record.host), JSON.stringify(record), "EX", RETIRED_TTL_S);
+export const writeRetired = (redis, record) => redis.set(hostRetiredKey(record.host), JSON.stringify(record), ...(record.done === true ? [] : ["EX", RETIRED_TTL_S]));
 export const readRetired = async (redis, host) => parseRetired(await redis.get(hostRetiredKey(host)));
 const RENAMED_MAX = 8;
 /** `{ v, went: [{ to, at }], taken }`, the oldest first; `taken` where a machine goes by the name again. */
@@ -109,13 +111,15 @@ const renamedOf = async (redis, host) => parseRenamed(await redis.get(hostRename
 export async function writeRenamed(redis, { from, to, at }) {
 	const was = await renamedOf(redis, from);
 	const went = was !== null && !was.taken && was.went.at(-1).to === to ? was.went : [...(was?.went ?? []), { to, at }].slice(-RENAMED_MAX);
-	await redis.set(hostRenamedKey(from), JSON.stringify({ v: 1, went }), "EX", RETIRED_TTL_S);
+	await redis.set(hostRenamedKey(from), JSON.stringify({ v: 1, went }));
 }
 /**
- * A machine goes by `host` now, so its page no longer says that it went. Marked and not deleted: the names that led here before still
- * need where their machine went, and would else name this one.
+ * A machine goes by `host` now, so its page no longer says that it went. A rename is marked and not deleted: the names that led here before
+ * still need where their machine went, and would else name this one. What a machine that retired here left is deleted: a retirement that
+ * goes on after a start writes its own again.
  */
 export async function nameInUseAgain(redis, host) {
+	await redis.del(hostRetiredKey(host));
 	const was = await renamedOf(redis, host);
 	if (was !== null && !was.taken) await redis.set(hostRenamedKey(host), JSON.stringify({ v: 1, went: was.went, taken: true }), "KEEPTTL");
 }
