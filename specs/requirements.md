@@ -6841,7 +6841,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   (`host` and `session`, or `host` and `connection` to pick a session up again after a reload) reads its frames, `POST
   /api/host/login/answer` (`host`, `session`, `ask`, `text`) sends the answer to its open question sealed to the host's key
   (`REQ-CONSOLE-SECURITY`), and `POST /api/host/login/cancel` ends it, each write audited as `host-auth-login-answer` or
-  `host-auth-login-cancel` with no answer in it. The controls are on Connections' Subscription authentication card, per
+  `host-auth-login-cancel` with no answer in it. The controls are on Connections' Subscriptions card, per
   connection on its owner host (Sign in with the box the page follows the session in: the provider's link, a code, a paste
   box, Cancel; Sign out; Read usage where its adapter reads usage; Authorize one quota trial where one is needed) and on
   Models' Subscription quota card (Read usage, the trial), every `pi-dispatch auth` command folded below them

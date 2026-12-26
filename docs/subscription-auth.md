@@ -786,13 +786,13 @@ the plan's scope (`auth-permission-missing` otherwise). It keeps no account name
 
 ### The weekly sign-in
 
-Under **Settings > Connections > Subscription authentication**, the Google AI Ultra card shows which client the owner
+Under **Settings > Connections > Subscriptions**, the login's card shows which client the owner
 host uses (pi's or your own, never its id or secret), whether the connection accepts Google's terms, and the same notice
-and link as sign-in. **Weekly sign-in** gives the expected end in your time zone: 7 days after the person signed in,
+and link as sign-in. **Sign-in ends** gives the expected end in your time zone: 7 days after the person signed in,
 not after the last token refresh. Sign in again then. An older worker or a missing owner report leaves these facts
 unpublished. The console never guesses the date from **Access token expiry**.
 
-The date is a reminder, not a check with Google. Once it has passed, **Weekly sign-in** is marked for attention and
+The date is a reminder, not a check with Google. Once it has passed, **Sign-in ends** is marked for attention and
 reads "Expected end reached", while the card stays **Connected**: only Google's refusal of a renewal ends the grant on
 this page. Within the week the owner host renews the access token whenever a
 job needs a fresh one, signing every renewal with a key made at sign-in that never leaves the host's store (DPoP). The
