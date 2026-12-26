@@ -7,7 +7,7 @@
  * (`numbersOf(v).byCredit`). A deployment with neither draws nothing of it, so Spend is the page it always was there.
  */
 import { creditShut } from "@edgehero/pi-dispatch/plan-credit";
-import { planStopOf, unsaidWords } from "../../login-reach.mjs";
+import { planPaysOf, unsaidWords } from "../../login-reach.mjs";
 import { loginOn } from "../../logins-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -15,7 +15,7 @@ import { clockHtml } from "../when.mjs";
 import { plural } from "./common.mjs";
 import { loginsOf, planOf } from "./logins.mjs";
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
-import { creditLine, creditMeter, leftText, spentText } from "./plan-credit-parts.mjs";
+import { creditLine, creditMeter, creditUntilOf, leftText, spentText } from "./plan-credit-parts.mjs";
 import { NOT_KNOWN, card, facts, fold, listText, note, numbersOf, rangeShort, runsWord, say, table, usd } from "./spend-parts.mjs";
 
 const SMALL_CHAINS = 5, METERS = 6;
@@ -78,8 +78,12 @@ export function spendCredit(v) {
   const now = v.now;
   const unsaid = m === null ? [] : m.logins.filter((l) => l.creditUnsaid !== null);
   const paid = ran.length === 0 ? null : html`<h3 class="wf-h3">What it paid, ${rangeShort(v)}</h3>${facts(ran.map((r) => [nameOf(m, ran, r), `${creditText({ ...r, creditRuns: r.runs })}, ${runsWord(r.runs)}`]))}`;
-  const idle = (l) => creditShut(l.credit) === null && planStopOf(l, { now }) === null;
-  const meter = (l) => creditMeter({ name: planOf(m, l), plan: l.plan, credit: l.credit, now, after: !idle(l) ? null : usedOf(l) === null ? "not used before the plan is full" : "not needed now, the plan has room" });
+  const after = (l) => {
+    const { stop, pays } = planPaysOf(l, { now });
+    if (creditShut(l.credit) !== null || stop !== null || pays === "trial") return null;
+    return pays === "extra-usage" ? "not needed now, paid extra usage pays" : usedOf(l) === null ? "not used before the plan is full" : "not needed now, the plan has room";
+  };
+  const meter = (l) => creditMeter({ name: planOf(m, l), plan: l.plan, credit: l.credit, now, after: after(l) });
   const live = m === null ? say(v.role === "agent" ? `What is left of it is ${LEFT_OUT_TEXT}.` : "What is left of it could not be read.")
     : own.length === 0 ? say("No login has one now.")
       : html`${own.slice(0, METERS).map(meter)}${own.length > METERS ? fold(`${own.length - METERS} more`, own.slice(METERS).map(meter)) : null}`;
@@ -106,34 +110,50 @@ const STOPS = Object.freeze({
   "plan-refresh": ["its sign-in could not be renewed for certain", "until that is put right on Connections"], "plan-adapter": ["its adapter is not there", "until that is put right on Connections"],
 });
 
+/** What the credit of `login` does for the job that would take it, by whom it is open to. */
+const takes = (credit) => `The next job ${credit.usedBy === "every" ? "" : "marked for it "}takes`;
 /**
- * What pays for the next job on a login that has a credit, `{ steps, title, text }`: exactly one step is now. The plan's stop is the pickup's
- * own rule (`planStopOf`) and so is what shuts a credit (`creditShut`); the job itself may still not fit, which its own page says.
+ * What pays for the next job on a login that has a credit, `{ by, credits, steps, title, text }`: exactly one step is now. `by` is `{ id, pays }`, the login the
+ * job runs on and what pays there, null for a wait, and `credits` the logins whose credit it may take, in their order. In the pickup's own order and by its
+ * own rules (login-next.mjs, plan-credit.mjs): the login's plan, its paid extra usage where a person allowed that (`planPaysOf`), every other plan of its
+ * list, then the credits, its own first (`creditShut`), then the wait. The job itself may still not fit, which its own page says.
  */
 export function orderOf(m, login, now) {
-  const name = planOf(m, login), { credit } = login, shut = creditShut(credit), stop = planStopOf(login, { now });
-  const kept = creditLine(credit, now, { whole: false }), free = "not needed";
-  const until = Number.isSafeInteger(stop?.until) ? stop.until : null;
-  if (stop === null) {
-    const used = usedOf(login);
-    return { steps: [["now", used ?? "how much is used is not known"], ["later", kept], ["later", free]], title: used === null ? `${name} is not known to be full.` : `${name} has room.`, text: used === null ? "The next job goes on the plan, and its credit is kept." : "Its credit is kept." };
+  const name = planOf(m, login), { credit } = login, { stop, pays, upTo } = planPaysOf(login, { now });
+  const kept = creditLine(credit, now, { whole: false }), free = "not needed", used = usedOf(login);
+  const until = Number.isSafeInteger(login.quota.until) && login.quota.state === "exhausted" ? login.quota.until : null;
+  const said = (by, rest, credits = []) => ({ by, credits, ...rest }), here = (what) => ({ id: login.id, pays: what });
+  const full = until === null ? "full, its reset is not known" : html`full until ${clockHtml(until, now)}`;
+  const bill = upTo === null ? null : html`on your bill, up to ${usd(upTo)} a job. A job that may spend more is refused`;
+  if (pays === "extra-usage") return said(here("extra-usage"), { steps: [["now", html`${full}, and paid extra usage pays`], ["later", "not used while extra usage is on"], ["later", free]], title: `${name} is full, and paid extra usage pays.`, text: html`The next job goes on past the plan, ${bill}.` });
+  if (pays === "trial") return said(here("trial"), { steps: [["now", html`${full}, and one job tries it`], ["later", kept], ["later", free]], title: `${name} is full, and one job tries it.`, text: `The next job starts on the plan, to see whether it has room again. ${creditShut(credit) === null ? "Any other goes by its credit" : "Any other waits"} until that is known.` });
+  if (stop === null && until !== null) return said(here("plan"), { steps: [["now", html`reset at ${clockHtml(until, now)}`], ["later", kept], ["later", free]], title: `${name} has reset.`, text: "The next job is on the plan again." });
+  if (stop === null) return said(here("plan"), { steps: [["now", used ?? "how much is used is not known"], ["later", kept], ["later", free]], title: used === null ? `${name} is not known to be full.` : `${name} has room.`, text: used === null ? "The next job goes on the plan, and its credit is kept." : "Its credit is kept." });
+  if (stop.code === "plan-reserve") {
+    const ends = Number.isSafeInteger(stop.until) ? html` until ${clockHtml(stop.until, now)}` : null;
+    return said(null, { steps: [["now", `at its reserve of ${login.reservePercent}%`], ["later", bill === null ? kept : "not used while extra usage is on"], ["later", free]], title: `${name} is at its reserve.`, text: html`Only work that may use the reserve starts${bill === null ? null : html`, past the full plan and ${bill}`}, and other jobs wait${ends}.${bill === null ? " The credit is kept until the plan is full." : null}` });
   }
-  if (stop.code === "plan-reserve") return { steps: [["now", `at its reserve of ${login.reservePercent}%`], ["later", kept], ["later", free]], title: `${name} is at its reserve.`, text: html`Only work that may use the reserve starts, and other jobs wait${until === null ? null : html` until ${clockHtml(until, now)}`}. The credit is kept until the plan is full.` };
+  if (stop.code === "plan-extra-usage") return said(null, { steps: [["full", "extra usage is not known to be off"], ["later", "not used for it"], ["wait", "until that is put right"]], title: `${name} can't be used now.`, text: `${stop.text}, so its jobs are refused and nothing is billed. Its credit does not take the place of that.` });
   if (stop.code !== "plan-window-full") {
     const [why, end] = STOPS[stop.code];
-    return { steps: [["full", why], ["later", "not used for a plan that is not signed in"], ["wait", end]], title: `${name} can't be used now.`, text: "Its credit does not take the place of a sign-in." };
+    return said(null, { steps: [["full", why], ["later", "not used for a plan that is not signed in"], ["wait", end]], title: `${name} can't be used now.`, text: "Its credit does not take the place of a sign-in." });
   }
-  if (until !== null && until <= now) return { steps: [["now", html`reset at ${clockHtml(until, now)}`], ["later", kept], ["later", free]], title: `${name} has reset.`, text: "The next job is on the plan again." };
-  const full = until === null ? "full, its reset is not known" : html`full until ${clockHtml(until, now)}`;
   const list = m.next.find((n) => n.host === login.host && n.provider === login.provider && n.ids.includes(login.id));
-  const next = list?.ids.map((id) => loginOn(m, list.host, list.provider, id)).find((l) => l !== undefined && l !== login && l.state === "connected" && planStopOf(l, { now }) === null);
-  if (next !== undefined) return { steps: [["now", html`${full}, so ${planOf(m, next)} is next`], ["later", kept], ["later", free]], title: `${name} is full, and its list goes on with ${planOf(m, next)}.`, text: "Every plan in the list goes first, then their credits." };
-  if (shut === null) return { steps: [["full", full], ["now", html`${leftText(credit.left)} left, on the same model`], ["later", free]], title: `${name} is full, and work goes on.`,
-    text: `The next job ${credit.usedBy === "every" ? "" : "marked for it "}takes the credit the plan came with, where its own dollar limit fits in what is left. Any other waits for the plan.` };
-  // What opens first: the plan, or the credit where its machine says when it is tried again or renewed.
-  const opens = credit.closed === "refused-for-now" ? credit.opens : ["used-up", "provider-closed"].includes(shut) ? credit.end : null;
-  const first = [until, opens].filter((at) => Number.isSafeInteger(at) && at > now).sort((a, b) => a - b)[0];
-  return { steps: [["full", full], ["full", kept], ["wait", first === undefined ? "until the plan resets" : html`until ${clockHtml(first, now)}`]], title: `${name} is full, and its credit can't be used.`, text: "Its jobs wait, and nothing is billed." };
+  const others = [...new Set(list?.ids.map((id) => loginOn(m, list.host, list.provider, id)))].filter((l) => l !== undefined && l !== login && l.state === "connected").map((l) => ({ l, at: planPaysOf(l, { now, next: true }) }));
+  const next = others.find(({ at }) => at.stop === null && at.pays === "plan")?.l;
+  if (next !== undefined) return said({ id: next.id, pays: "plan" }, { steps: [["now", html`${full}, so ${planOf(m, next)} is next`], ["later", kept], ["later", free]], title: `${name} is full, and its list goes on with ${planOf(m, next)}.`, text: "Every plan in the list goes first, then their credits." });
+  // Every plan is full, so the credits, its own first and then the others' in the list's order.
+  const listed = [login, ...others.filter(({ at }) => at.stop?.code === "plan-window-full").map(({ l }) => l)];
+  const [first, ...more] = listed.filter((l) => l.credit !== null && creditShut(l.credit) === null);
+  const credits = first === undefined ? [] : [first, ...more], paid = { id: first?.id, pays: "credit" };
+  const rest = more.length === 0 ? "Any other waits for the plan." : `Any other goes on with the credit of ${more.map((l) => planOf(m, l)).join(" or ")}, where it may, or waits.`;
+  if (first === login) return said(paid, { steps: [["full", full], ["now", html`${leftText(credit.left)} left, on the same model`], ["later", free]], title: `${name} is full, and work goes on.`,
+    text: `${takes(credit)} the credit the plan came with, where its own dollar limit fits in what is left. ${rest}` }, credits);
+  if (first !== undefined) return said(paid, { steps: [["full", full], ["now", html`${planOf(m, first)}'s: ${leftText(first.credit.left)} left, on the same model`], ["later", free]], title: `${name} is full, and work goes on with the credit of ${planOf(m, first)}.`,
+    text: html`Its own credit: ${kept}. ${takes(first.credit)} the credit of the next login in its list, where its own dollar limit fits in what is left. ${rest}` }, credits);
+  // What opens first: a plan of the list, or a credit where its machine says when it is tried again or counts anew.
+  const ends = listed.flatMap((l) => [l.quota.until, l.credit === null ? null : creditUntilOf(creditShut(l.credit), l.credit)]).filter((at) => Number.isSafeInteger(at) && at > now).sort((a, b) => a - b)[0];
+  return said(null, { steps: [["full", full], ["full", kept], ["wait", ends === undefined ? "until the plan resets" : html`until ${clockHtml(ends, now)}`]], title: `${name} is full, and ${listed.length > 1 ? "no credit of its list" : "its credit"} can${listed.length > 1 ? "" : "'t"} be used.`, text: "Its jobs wait, and nothing is billed." });
 }
 
 /** `p-wpc-order`: which of the three pays for the next job, for each login that has a credit. */

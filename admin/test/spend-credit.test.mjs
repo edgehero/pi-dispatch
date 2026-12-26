@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { creditOfDraw, planStopOf } from "../src/login-reach.mjs";
+import { modelsAsked, nextPublished, publishedCheck } from "@edgehero/pi-dispatch/login-next";
 import { creditsNow, spendApi, spendNumbers } from "../src/spend-view.mjs";
 import { orderOf } from "../src/console/panels/spend-credit.mjs";
 import { loginsOf } from "../src/console/panels/logins.mjs";
@@ -60,7 +60,7 @@ test("the plan, then its credit, then wait: exactly one is now, whatever the pla
     ["chatgpt-main", undefined, PLAN, /not known to be full.*how much is used is not known/],
     ["claude-team", undefined, CREDIT, /The next job marked for it takes the credit.*\$61\.90 left, on the same model \/ not needed/],
     ["claude-own", full, CREDIT, /The next job takes the credit/],
-    ["claude-team", (s, { row, now }) => { row("claude-team").quota.until = now - 1; }, PLAN, /has reset\. The next job is on the plan again/],
+    ["claude-team", (s, { row, now }) => { const q = row("claude-team").quota; q.until = now - 1; q.windows[0].resetAt = now - 1; }, PLAN, /has reset\. The next job is on the plan again/],
     ["claude-team", (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { spent: 100e6, reserved: 0, left: 0 }); }, WAIT, /nothing is billed.*used up until/],
     ["claude-team", (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { closed: "key-refused" }); row("claude-team").quota.until = null; }, WAIT, /full, its reset is not known.*until the plan resets/],
     ["claude-own", (s, { row }) => { row("claude-own").reservePercent = 20; }, PLAN, /Only work that may use the reserve starts.*at its reserve of 20%/],
@@ -76,13 +76,74 @@ test("the plan, then its credit, then wait: exactly one is now, whatever the pla
   assert.match(String(soon.steps[2][1]), new RegExp(new Date(NOW + 20 * 60_000).toISOString().slice(0, 16)));
 });
 
-test("the page's order is the engine's own answer for a job whose limit fits", () => {
-  for (const change of [undefined, full, (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { closed: "provider-closed" }); }, (s, { row }) => { row("claude-team").credit.key = "missing"; }]) for (const id of ["claude-team", "claude-own"]) {
-    const { now, login, status } = order(id, change);
-    const stop = planStopOf(login, { now: NOW });
-    const could = creditOfDraw({ status, run: { provider: "anthropic", model: "claude-opus-5-5", models: ["anthropic/claude-opus-5-5"], maxCostUsd: "1", planCredit: true }, at: { id, host: login.host }, provider: "anthropic", ref: "anthropic/claude-opus-5-5", capMicros: 1e6, priced: true });
-    assert.equal(now, stop === null ? 0 : could.ok ? 1 : 2, `${id}: ${JSON.stringify(could)}`);
+/** What a login's plan and its credit may say, each a change of the published row. */
+const resets = (q, at) => q.windows.map((w) => (w.state === "exhausted" ? { ...w, resetAt: at } : w));
+const fullPlan = (row, more = {}) => Object.assign(row.quota, { fresh: true, state: "exhausted", until: NOW + 80 * 60_000, windows: [{ id: "five-hour", window: "five-hour", scope: "account", usedPercent: 100, resetAt: NOW + 80 * 60_000, state: "exhausted" }, { id: "seven-day", window: "seven-day", scope: "account", usedPercent: 20, resetAt: NOW + 72 * HOUR, state: "available" }], ...more });
+const roomy = (row, five = 22) => Object.assign(row.quota, { fresh: true, state: "available", until: null, windows: [{ id: "five-hour", window: "five-hour", scope: "account", usedPercent: five, resetAt: NOW + 80 * 60_000, state: "available" }, { id: "seven-day", window: "seven-day", scope: "account", usedPercent: 20, resetAt: NOW + 72 * HOUR, state: "available" }] });
+const PLANS = {
+  room: (row) => roomy(row), full: (row) => fullPlan(row), stale: (row) => Object.assign(roomy(row), { fresh: false, observedAt: NOW - 3 * HOUR }),
+  reserve: (row) => { roomy(row, 90); row.reservePercent = 20; }, "full, with a reserve": (row) => { fullPlan(row); row.reservePercent = 20; },
+  "extra usage allowed": (row) => { fullPlan(row, { extraUsage: { enabled: true } }); row.extraUsageCreditMicros = 5e6; },
+  "extra usage allowed, with a reserve": (row) => { fullPlan(row, { extraUsage: { enabled: true } }); row.extraUsageCreditMicros = 5e6; row.reservePercent = 20; },
+  "extra usage allowed and off there": (row) => { fullPlan(row); row.extraUsageCreditMicros = 5e6; },
+  "extra usage on and not allowed": (row) => fullPlan(row, { extraUsage: { enabled: true } }),
+  "extra usage not read": (row) => fullPlan(row, { extraUsage: {} }),
+  "a trial": (row) => { fullPlan(row, { until: null, trialAvailable: true, blockedUnknownReset: true }); row.quota.windows = resets(row.quota, null); },
+  "a trial that is taken": (row) => { fullPlan(row, { until: null, trialClaimedAt: NOW - 1000, blockedUnknownReset: true }); row.quota.windows = resets(row.quota, null); },
+  "a retest that is due": (row) => { fullPlan(row, { until: null, observedAt: NOW - 24 * HOUR, blockedUnknownReset: true, retestAt: NOW - 1 }); row.quota.windows = resets(row.quota, null); },
+  "signed out": (row) => { row.state = "reauth-required"; },
+};
+const CREDITS = {
+  every: { usedBy: "every" }, marked: { usedBy: "marked" }, "used up": { spent: 100e6, reserved: 0, left: 0 }, "a new cycle": { spent: 0, reserved: 0, left: 0, before: 100e6, sure: NOW + 30 * HOUR }, refused: { closed: "refused-for-now", opens: NOW + 20 * 60_000 }, none: null,
+};
+const REF = "anthropic/claude-opus-4-1";
+const JOB = { provider: "anthropic", model: "claude-opus-4-1", models: [REF], maxCostUsd: "1", maxCostMicros: 1e6, backend: "local" };
+const lookup = (provider, id) => ({ provider, id, api: "anthropic-messages", baseUrl: "https://api.anthropic.com", cost: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 } });
+
+/** What the engine does with one new job of claude-team: `{ id, pays }`, or null where it waits or is refused. */
+async function engine(status, marked) {
+  const facts = { now: () => NOW, lookup, reserveGranted: async () => false, creditMarked: async () => marked };
+  const at = (await nextPublished({ logins: { anthropic: "claude-team" }, status, host: "mini1", base: JOB, asked: modelsAsked(JOB), ...facts })).anthropic;
+  const answer = await publishedCheck(status, at === "claude-team" ? "mini1" : "mini2", facts)({ ...JOB, logins: { anthropic: at }, payers: {}, planOnly: at === "claude-team" ? [] : ["anthropic"] });
+  if (!answer.ok) return null;
+  const [row] = answer.managed, quota = status.connections.find((one) => one.id === at).quota;
+  return { id: at, pays: row.onCredit ? "credit" : row.trial ? "trial" : quota.state === "exhausted" ? "extra-usage" : "plan" };
+}
+
+test("the page's order is the engine's own answer: over a list or none, every plan, paid extra usage, a trial and every credit", async () => {
+  const wrong = [], seen = new Map();
+  for (const list of [false, true]) for (const own of Object.keys(PLANS)) for (const ownCredit of Object.keys(CREDITS)) for (const next of list ? Object.keys(PLANS) : ["room"]) for (const nextCredit of list ? Object.keys(CREDITS) : ["every"]) {
+    if (CREDITS[ownCredit] === null) continue;
+    const said = order("claude-team", (s, { row }) => {
+      if (list) { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; s.hosts.mini1.next = { anthropic: ["claude-team", "claude-own"] }; }
+      for (const [id, plan, credit] of [["claude-team", own, ownCredit], ["claude-own", next, nextCredit]]) { PLANS[plan](row(id)); row(id).credit = CREDITS[credit] === null ? null : creditFixture(NOW, CREDITS[credit]); }
+    });
+    for (const marked of [true, false]) {
+      // Work without the mark takes the first credit that is open to every automation, or waits.
+      const open = said.credits.find((l) => marked || l.credit.usedBy === "every");
+      const page = said.by?.pays === "credit" ? (open === undefined ? null : { id: open.id, pays: "credit" }) : said.by;
+      const does = await engine(said.status, marked), key = does === null ? "wait" : `${does.id === "claude-team" ? "own" : "next"} ${does.pays}`;
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+      if (JSON.stringify(page) !== JSON.stringify(does)) wrong.push(`${list ? `${own}, ${ownCredit}; then ${next}, ${nextCredit}` : `${own}, ${ownCredit}`}; ${marked ? "marked" : "not marked"}: page ${JSON.stringify(page)}, engine ${JSON.stringify(does)}`);
+    }
   }
+  assert.deepEqual([...seen.keys()].sort(), ["next credit", "next plan", "own credit", "own extra-usage", "own plan", "own trial", "wait"], "every answer is among the cases");
+  assert.deepEqual(wrong.slice(0, 12), [], `${wrong.length} are told wrong`);
+});
+
+test("a page names who pays and up to what: extra usage before any word of the credit, the next login's credit, and the moment a new cycle is certain", () => {
+  const listed = (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; s.hosts.mini1.next = { anthropic: ["claude-team", "claude-own"] }; };
+  const extra = order("claude-team", (s, { row }) => PLANS["extra usage allowed"](row("claude-team"))).words;
+  assert.match(extra, /^Claude, work is full, and paid extra usage pays\. The next job goes on past the plan, on your bill, up to \$5\.00 a job\. A job that may spend more is refused\./);
+  assert.ok(!/takes the credit|nothing is billed/.test(extra), extra);
+  const next = order("claude-team", (s, { row }) => { listed(s); PLANS.full(row("claude-own")); row("claude-team").credit = creditFixture(NOW, CREDITS["used up"]); }).words;
+  assert.match(next, /goes on with the credit of Claude, own\. Its own credit: used up until .*\. The next job takes the credit of the next login in its list/);
+  // With nothing left anywhere, the wait ends when the first plan of the list is free, whosever it is.
+  const first = order("claude-team", (s, { row }) => { listed(s); PLANS.full(row("claude-own")); row("claude-own").quota.until = row("claude-own").quota.windows[0].resetAt = NOW + HOUR / 2; for (const id of ["claude-team", "claude-own"]) row(id).credit = creditFixture(NOW, CREDITS["used up"]); });
+  assert.match(String(first.steps[2][1]), new RegExp(new Date(NOW + HOUR / 2).toISOString().slice(0, 16))); assert.match(first.words, /no credit of its list can be used/);
+  const fresh = order("claude-team", (s, { row }) => { row("claude-team").quota.until = NOW + 5 * 24 * HOUR; row("claude-team").quota.windows[0].resetAt = NOW + 5 * 24 * HOUR; row("claude-team").credit = creditFixture(NOW, CREDITS["a new cycle"]); });
+  const sure = new RegExp(new Date(NOW + 30 * HOUR).toISOString().slice(0, 16));
+  assert.match(String(fresh.steps[1][1]), sure, "not used up until the end of the new cycle"); assert.match(String(fresh.steps[2][1]), sure, "and the wait ends there, before the plan's own");
 });
 
 test("no credit and one login: no panel, no number and no column of it", async () => {
