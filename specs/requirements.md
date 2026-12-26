@@ -3924,7 +3924,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   said by the Timeline page's own rule), What should pi do next (`p-wh-new`, AMENDED 2026-12-13: the composer of #1358, which takes a sentence and its project
   to New task, an operator's on a console that takes changes), Needs you (`p-wh-you`), pi is working on (`p-wh-work`: each running job's project,
   reference, step, age and limit, the hold its run reserved, and "spent: shown when the run ends"), pi suggests
-  (`p-wh-suggest`, the tile of #1314 and #1268, an operator's), Pinned (`p-wh-pins`), What pi did
+  (`p-wh-suggest`, an operator's: since 2026-12-26 the question runs asked most this week, with where its drafted fix stands (#1314), over the tile of
+  #1268), Pinned (`p-wh-pins`), What pi did
   (`p-wh-activity`: today's runs as sentences, then Always on and an operator's agent writes today), Last 7 days
   (`p-wh-week`: each of the last 7 UTC days' settled spend, Spend's own read; Today, `?week=today`, the day's spend by
   UTC hour; AMENDED 2026-12-24: the pull requests merged each day as bars, over the day's spend) and Coming up (`p-wh-next`: the jobs in line, each roadmap's first Next and
@@ -8311,6 +8312,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 - **Status**: Implemented in issue #770. Its design is `DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT`; its card is
   `WorkZeroTouch`, which took the place of `ZeroTouchScreen`, `ZeroTouchViewer` and `ZeroTouchPhone` (#1360).
+- **AMENDED 2026-12-26 (#1314), a fix that is drafted, tried and judged**: a person shall be able to have pi draft the sentence that answers a group, as one paid
+  job a group and trigger, and shall read, may change and confirms it in Add to instructions. No model, tool or job shall write `run.instructions`. The page
+  shall say where a draft stands, why one came to nothing, the room left for it, and what trying that exact text on kept runs said; the command that
+  tries it is copied, never run by the console. A fix shall be judged by how often its own automation's runs asked, before and after over equal spans:
+  nothing under 10 runs, then helping (at most half as often), no change or worse, and unknown where a day is not covered. Undo shall say both rates. A deployment
+  turns drafting off by a cap of 0 and a project by `fixDrafts: false`. A drafted fix, a grouping and every canary's replay shall be in history and
+  spend and in no rate, and a replay's record, which has no touch tracking, shall not end the covered window. Acceptance: `worker/test/zero-touch.test.mjs`,
+  `worker/test/fix-draft.test.mjs`, `admin/test/console-zero-touch.test.mjs`, and the "#1314" tests of `admin/test/console-actions.test.mjs`.
 - **AMENDED 2026-12-23 (#1360), the page from its card**: `/runs/zero-touch` shall draw five panels in the card's order: the
   numbers (`p-wzt-numbers`: the window's choice, its cover, touches per 10 attempts with the change, the weekly line over the
   5% goal and a word, attempts with no person, questions, approvals, the streak, the wait for a person, the drafts); the
@@ -8319,8 +8328,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   since the last touch, its most common cause, its repositories, Open as runs); the fixes (`p-wzt-fixed`: each before and
   after over equal spans, and its undo); and what counts as a touch (`p-wzt-rules`: the six causes on one scale, each with a
   link to its fix, and by project in a fold, each project's counts in words under its bar). Under Goal is below 5%, High is from 30%. Why a window is covered in part shall be said in words, never
-  as the report's code. With nothing to count the numbers panel shall stand alone and say why once. What #1314 adds shall be a
-  tile that names it, never a number. The counting rules, the actions and what each role reads are UNCHANGED. Acceptance:
+  as the report's code. With nothing to count the numbers panel shall stand alone and say why once. The counting rules, the actions and what each role reads are UNCHANGED. Acceptance:
   `admin/test/console-zero-touch.test.mjs`, the goldens and the WorkZeroTouch ledger.
 - **Statement**: Runs has a second, Zero touch tab over 7, 30 or 90 days, per project and repository or local folder.
   It shows the share of ended workload runs that needed a person, the weekly trend, zero-touch streaks, hours waiting
@@ -15102,6 +15110,16 @@ instead of drifting.
 
 ## REQ-MODEL-PROPOSALS-AND-CANARY
 
+- **AMENDED 2026-12-26 (#1314): a canary of an instruction.** `pi-dispatch canary --instructions --trigger <n> [--group <id>] --candidate <base64url> --cap-usd <amount>
+  [--count <1..5>]` shall replay retained runs of one trigger with one more sentence of `run.instructions`, under every refusal, bound, lease and boundary of the
+  model canary, and shall change no file.
+  - Its sources are the trigger's completed runs and, with a group, the runs that parked on it, of one provider and the last seven days.
+  - The instructions region of the retained prompt, and no other byte, is replaced; a prompt where that region is not certain is refused.
+  - A replay that asks ends there: nothing is posted, parked or paused. With a group its question is compared once by the group's own classifier, in a container of
+    its own that reaches that provider's host alone. Where that cannot be done the question is counted and the report says why.
+  - The experiment cap covers the replays and the comparisons, split before the first container.
+  - A record's lineage is the source run, a digest of the whole instructions, the trigger, the group and one closed word. The sentence and the question are in none.
+  - Acceptance: `worker/test/canary-instructions.test.mjs`.
 - **AMENDED 2026-12-24 (#1361, #1313): compared by what they delivered.** Models shall compare models only on the same work, over 30 days
   or 90: the candidates of one random pool, for the runs that drew from the candidates it has now, marked randomized; and the models that
   filled one role for one skill in one scope of the role map, marked not randomized.
@@ -17559,3 +17577,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1542, a job of a deleted automation) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: an automation's Delete holds each job in line to what the job says queued it. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `REQ-ONE-FAULT-ONE-REQUEST`**. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: "once" is for one lost job. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a follow-up that a fault stopped gives its round back, as one that did not run does. |
 | 2026-12-26 (#1633, the unused drawing code) | **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-TOPOLOGY-GRAPH` UNCHANGED, checked**: what a person sees is the same to the byte. The tests they name moved with the code: `spend-slices`, `capacity-chart`, `graph-slice` and `text-fit` (`admin/test/*.test.mjs`) hold what `insights-html` and `graph-html` held of the pages that are there. |
+| 2026-12-26 (#1314, a fix pi drafts, tries and is judged by) | **`REQ-ZERO-TOUCH-RATE` AMENDED**: a drafted sentence, trying it, a fix's word by rate, and no replay in a rate or at the end of a window. **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**: a canary of an instruction. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Home's pi suggests leads to the most asked question. |

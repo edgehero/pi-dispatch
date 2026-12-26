@@ -10316,6 +10316,12 @@ validator rather than a second copy of it.
 
 ## INT-RUN-HISTORY-FILE-CONTRACT
 
+- **AMENDED 2026-12-26 (#1314): `canary` has two shapes.** `{ sourceJobId, role, candidate }` is the model canary's (#717). `{ sourceJobId, instructions,
+  triggerIndex, group?, asked? }` is a replay with a candidate sentence: `instructions` the sha256 of the whole instructions it ran with, `triggerIndex` from 0,
+  `group` a question group's id, and `asked` one of `none`, `same`, `other` and `unknown`. `asked` is absent where the replay did not complete, and is written as
+  `unknown` before the question is compared, then replaced. A reader takes a shape whole or not at all (`recordedCanary`); one of an earlier release knows only the
+  first and shows such a run as an ordinary local one.
+
 **Thinking level (AMENDED 2026-12-11, #1409).** A run whose job asked for a thinking level (its trigger's
 `run.thinkingLevel`, or a managed fork's chosen one) carries `thinking: { requested, effective }`, after `forkSource`,
 rebuilt by `recordedThinking`: `requested` the job data's `thinkingLevel`, `effective` the level the session started at
@@ -23167,6 +23173,8 @@ kept asking, for a week. `worker/src/fix-draft.mjs` over the store of `INT-TASK-
 
 **Confirmed operator write → fleet telemetry and on-demand console**, issue #770.
 
+- **AMENDED 2026-12-26 (#1314)**: a fix of an instruction may hold `draftRun`, the id of the run that drafted its sentence (`fix-draft-<16 hex>`), and nothing of the
+  sentence. A console of an earlier release does not know the field, drops that fix's row and counts it as a missing one.
 - `zero-touch:fixes:meta:*` stores safe typed fix facts: opaque id, `instructions` or `config` kind, time, source run,
   scope/project, one refusal reason or group id, optional trigger index, state and optional undone time. Bounded
   private Undo/proof state is separate. Index entries expire with history retention, with a finite 365-day/5,000-row
@@ -25368,3 +25376,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1542, a job of a deleted automation) | **NEW `INT-JOB-QUEUED-BY`**. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `automation-gone`. **`INT-REASON-CATALOG` AMENDED** by the same. `JOB_DATA_VERSION` UNCHANGED, checked: an older worker takes the job as it did. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason `fault`, and the fields `fault` and `faultCause`. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: the word `held` and its sentence. **`INT-FAULTS-KEY` AMENDED**: the venue, the doctor's look and what a run was told. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: a stopped run's record says how that attempt ended, and its job's state says that it waits. |
 | 2026-12-26 (#1314, a fix pi drafts) | **NEW `INT-FIX-DRAFTS`**: `zero-touch:drafts`, a draft's fields, states and times, its job, what the runner gets and gives back. **`INT-QUESTION-GROUPS` AMENDED**: `zeroTouch.fixDraft` at triggers file version 24. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `fixDrafts: false`, version 5. **`INT-RUN-HISTORY-FILE-CONTRACT` and `INT-REASON-CATALOG` AMENDED**: the purpose `fix-draft` and three reasons. `JOB_DATA_VERSION` UNCHANGED at 28, checked: no release has written 28 yet. |
+| 2026-12-26 (#1314, trying a drafted fix) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the second shape of `canary`. **`INT-ZERO-TOUCH-FIXES` AMENDED**: `draftRun`. |

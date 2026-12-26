@@ -1288,7 +1288,7 @@ def home_page():
         ("Coming up", "references and their states; a plan as how many of its tasks are done, without its words or its date")]) +
         '<p class="wf-sys__l">The composer, pi suggests and every write are an operator&#39;s.</p>', id_="p-wh-viewer")
     clear = wcard("Needs you", state_tile("ready", "All clear", "No questions, failures or refusals in the last 24 hours."), sub="0, nothing needs you", id_="p-wh-clear")
-    waiting = waiting_panel("pi suggests", "#1314 and #1268", "Suggestions come from what runs keep asking, what you start by hand and what models cost. They show here once those land.", id_="p-wh-waiting")
+    waiting = waiting_panel("pi suggests", "#1268", "Suggestions from what you start by hand and from what models cost show here once it lands.", id_="p-wh-waiting")
     states = wcard("Home in every state", f"""<div class="stts">{"".join([
         state_tile("ready", "All clear", "The headline: All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m. Needs you says so, as drawn beside; every panel keeps its place."),
         state_tile(None, "As a viewer", "References, counts and states, panel by panel, as drawn beside."),
@@ -1310,7 +1310,7 @@ def home_page():
         state_tile("ready", "A council settled something", "Councils settled 2 requests in the last 24 hours, with nobody asked: api#118, api#120. One line under Needs you, which leads to Settled there; it is drawn only where a council decides."),
         state_tile(None, "Waits only a person can clear", "Used up, sign in again and a wait check unread join Needs you by age, each with the jobs that wait and Open (WorkNeedsYou)."),
         state_tile(None, "What should pi do next?", "The composer takes a sentence to New task, where a person writes the rest or lets pi draft it. Hidden to a viewer and on a read-only console."),
-        state_tile(None, "pi suggests", "Waits for #1314 and #1268, as drawn beside."),
+        state_tile(None, "pi suggests", "What runs keep asking leads here since #1314: Read the draft, or Draft a fix, opens the group on Zero touch. The rest waits for #1268, as drawn beside."),
         state_tile("fix", "Last 7 days, in part", "A day since a run nobody followed has no bar and no 0: its merges are not known, and one seen is at least. Not read, not followed yet and switched off draw the spend alone and say why."),
         state_tile(None, "Kept pages", "Waits for #1271: until then Pinned has no Kept pages link."),
         state_tile(None, "Coming up&#39;s plan", "Waits for #1310: of the open plans (WorkGoal) the one with the nearest date: its words, its date, how many of its tasks are done, its slack from the roadmap&#39;s forecasts, and its first task that is not done. No open plan with a date, no line: one that closed before its date is no longer named."),
@@ -2404,7 +2404,7 @@ README = {
 
 **What a viewer sees.** References, counts and states, panel by panel (`p-wh-viewer`): each Needs you item's kind, project, reference, priority, wait and how the council decided; each task's reference, step, time and limit; each pin with its frame or image and Open; Always on with each state and count; roadmap references and their states. Titles, a request's or a page's words, a plan's words and date, agent writes, the composer, pi suggests and every write are an operator's.
 
-**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: pi suggests waits for #1314 and #1268, the Kept pages link for #1271 and a plan's line for #1310 (`p-wh-waiting`, `p-wh-states`).
+**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: pi suggests names #1268 under what runs keep asking, the Kept pages link for #1271 and a plan's line for #1310 (`p-wh-waiting`, `p-wh-states`).
 
 **All clear.** The headline says what still waits ("All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m."), Needs you says No questions, failures or refusals in the last 24 hours, and every panel keeps its place (`p-wh-clear`).
 

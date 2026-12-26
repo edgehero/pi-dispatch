@@ -278,7 +278,7 @@ def runs_page():
                       note("Of the 31 pull requests that runs of these days worked on."), id_="p-wrs-delivered", end='<a class="link" href="#">Outcomes</a>')
     ask = lambda n, small, runs: f'<li><div class="wzt-q__h"><span><b>{n}</b><small>{small}</small></span></div><p>{" ".join(f"<a class={chr(34)}link code{chr(34)} href={chr(34)}#{chr(34)}>{r}</a>" for r in runs)}</p></li>'
     asks = wcard("Questions runs keep asking", '<ol class="wzt-qs">' + ask("Export tests command", "api · 4 runs, 6 questions", ["gh-2f6a", "gh-e911", "gh-77aa"]) + ask("Which package manager", "web · 2 runs, 2 questions", ["gh-1b9d", "gh-0c4e"]) + "</ol>" +
-                 later("Waits for #1314", "pi drafts the sentence that answers a group, and tries it on kept runs before you add it.") +
+                 '<p class="wf-sys__l">pi drafted a fix: read it on Zero touch.</p>' +
                  '<p class="wf-sys__l">Groups show a name, counts and run links, never the question text: read that on a run&#39;s page. Each question of a set counts on its own.</p>', sub="operators only, last 7 days", id_="p-wrs-asks", end='<a class="link" href="#">Zero touch</a>')
     states = wcard("The page in its other states", '<div class="stts">' + "".join(f'<article class="stt">{mark(m)}<div><b>{a}</b><p>{b}</p></div></article>' for m, a, b in [
         (None, "The run mirror is off", "The list says it shows this host&#39;s runs."),
@@ -755,7 +755,7 @@ README2 = {
 """,
 "WorkRuns": f"""System > Runs: every attempt with one status mark, what was delivered, and the questions runs keep asking.
 
-**Built by #1360, part of #1352.** Delivered and the Outcomes tab by #1308. The drafted sentence waits for #1314: a tile names it, and no number stands in for it.
+**Built by #1360, part of #1352.** Delivered and the Outcomes tab by #1308. A group whose fix pi drafted says so and leads to it on Zero touch (#1314).
 
 **How a person uses it.**
 - **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (WorkKeptPages), Sandboxes for an operator.
@@ -768,7 +768,7 @@ README2 = {
 
 **Panels.** `p-wrs-find`, `p-wrs-list`, `p-wrs-delivered`, `p-wrs-asks`.
 
-**The server provides.** The run history of this host and the fleet's mirror, the last 24 hours by outcome and project, each run's place in Needs you, Zero touch's question groups, the outcome records (#1308). Later: a drafted sentence (#1314).
+**The server provides.** The run history of this host and the fleet's mirror, the last 24 hours by outcome and project, each run's place in Needs you, Zero touch's question groups, the outcome records (#1308), and where a drafted fix stands (#1314).
 
 **Why it works this way.** Runs is the log for when you want it. Each task's own story is where its attempts usually get read.
 

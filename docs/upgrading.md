@@ -880,6 +880,21 @@ project and the fixes in the same layout ([Zero touch](console.md#zero-touch)). 
 had, and a link to one of the old cards by its anchor lands on what took its part. Nothing is stored differently, and nothing
 needs doing.
 
+### pi drafts a fix for a question your runs keep asking (#1314)
+
+- **What is new.** Zero touch offers [Draft a fix](zero-touch.md#let-pi-draft-the-fix) on a question group: a paid job, at most $0.20 unless you change it, that
+  writes one sentence for the automation's instructions. You read it and confirm it, or leave it.
+  [Try on kept runs](zero-touch.md#try-it-on-kept-runs) is a command that replays kept runs with a sentence before you add it. Each fix now
+  says [whether it helps](zero-touch.md#see-whether-a-fix-helps).
+- **It is on where you keep questions** (`zeroTouch.capture`). Nothing is drafted or paid without a person's Confirm. To turn it off, set the cap of a draft to
+  `"0"` under Questions and drafts, or opt a project out in its Settings.
+- **The order.** The job image and every worker first, then every console. An older job image is refused before it spends anything (`job-image-fix-draft-unsupported`).
+  An older worker does not take a draft's job. The settings of drafts (`zeroTouch.fixDraft`) need triggers file version 24, so an older worker or
+  receiver refuses a file that has them.
+- **An older console** counts a fix that names the run that drafted it as a missing row, and says its fix history is incomplete.
+- **Zero touch's rates can change once.** A canary's replays no longer count as history from before touch tracking began. If you ran a model canary, the page showed no
+  days before it; now it does.
+
 ### Runs and a kept page in the one layout, and a list of every kept page
 
 **Runs** has its filters, the last 24 hours and the list in the same layout, with the questions runs keep asking beside them for

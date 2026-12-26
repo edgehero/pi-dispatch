@@ -1385,7 +1385,8 @@ card). Its heading greets you by the console's clock, which is UTC on every page
 - **pi is working on**: each running job, the oldest first, with its project and reference, for an operator the tool
   it runs now, its step, how long it has run, its limit (what its run reserved) and that its spend is shown when the
   run ends. A list of running jobs that was not read whole says so. **On the board** opens [Tasks](#tasks).
-- **pi suggests**: #1314 and #1268 fill it; until then its tile says so. An operator's alone.
+- **pi suggests**: the question your runs asked most this week, where pi [drafted a fix](zero-touch.md#let-pi-draft-the-fix) or can. **Read the draft** or
+  **Draft a fix** opens it on Zero touch. The rest waits for #1268, and a tile says so. An operator's alone.
 - **Pinned**: the pins ([Pinned](#pinned)).
 - **What pi did**: today's runs (UTC), newest first, as sentences of how each ended; under them **Always on**, one chip
   per automation that runs all the time (its state, its open questions, one line and its machine), waiting on a person
@@ -6118,11 +6119,11 @@ The main column:
 
 The side column:
 
-- **Defaults this project opts out of** holds what is on for every project unless this one says otherwise: today its
-  [follow-ups](follow-ups.md) (issue #1309). Turning the switch off applies at once, with an Undo. Turning it back on previews first: which
-  triggers send them on the project's forges, and what each may cost. It is kept in projects.json (`followUps: false`), and a fleet
-  whose hosts keep their own copies needs it on each. Four more wait for their issues (#1311, #1314, #1315 and #1329) and have no
-  switch. A viewer reads its state.
+- **Defaults this project opts out of** holds what is on for every project unless this one says otherwise: its
+  [follow-ups](follow-ups.md) (issue #1309) and its [drafted fixes](zero-touch.md#let-pi-draft-the-fix) (issue #1314). Turning a switch off applies at once, with an
+  Undo. Turning it back on previews first; for follow-ups that says which triggers send them on the project's forges, and what each may cost. They are kept in
+  projects.json (`followUps: false`, `fixDrafts: false`), and a fleet whose hosts keep their own copies needs them on each. Three more wait for their issues
+  (#1311, #1315 and #1329) and have no switch. A viewer reads the state.
 - **Settled for the whole project**, [below](#what-is-settled-for-a-project).
 - **Network**: the hosts this project allows and blocks beyond everyone's list (`egress` in projects.json), and what its jobs were
   refused in the last 7 days, with the hosts. A machine that records no refusals, or whose row did not answer, is named or said, so
@@ -6369,16 +6370,18 @@ days, against a goal of 5%, and what would lower it. Its panels, in order:
 - **A question runs keep asking**, for operators: each group of similar questions with its runs, **Name this group**, and **Add
   to instructions**, whose preview is the exact change to the triggers file. A fixed group stays, with "none since" where no
   question came back. **Preview grouping job** starts the small paid job that groups a question. The page never quotes one.
+  **Draft a fix** has pi write the sentence, as a paid job you confirm ([how](zero-touch.md#let-pi-draft-the-fix)). A ready one shows with why, the room left and what it
+  was tried on, and with **Add to instructions**, **Edit first** and **Try on kept runs**, which holds
+  [a command to copy](zero-touch.md#try-it-on-kept-runs). **Questions and drafts** sets what is kept, which model groups and drafts, and what each may cost.
 - **By project**: a meter with the goal's tick, the change against the interval before, the days since the last touch and the
   most common cause. A project opens to its repositories and folders, and **Open as runs** lists the touched runs.
-- **Fixes and how they do**: each fix with its count before and after over equal spans, and **Preview removing the sentence**.
+- **Fixes and how they do**: each fix with its count before and after over equal spans, [a word for how it does](zero-touch.md#see-whether-a-fix-helps), and **Undo**.
 - **What counts as a touch**: the six causes as one bar for every project, each with its count and a link to its fix, and by
   project in a fold, with each project's counts in words under its bar.
 
 A viewer reads the numbers, projects, causes and fixes, with no question groups, no person and no instruction text, and no
-Sandboxes tab. Until tracking has started, or when the report could not be read, only the first panel stands, and says so. A
-sentence pi drafts, tried on kept runs, and a verdict by how often a run still asks wait for #1314, and a tile says so. All
-writes are for operators, and grouping is a capped job a person confirms, not a page-load model call. Read
+Sandboxes tab. Until tracking has started, or when the report could not be read, only the first panel stands, and says so. All
+writes are for operators, and grouping and drafting are capped jobs a person confirms, not a page-load model call. Read
 [Zero touch](zero-touch.md) for counting rules, opt-in private capture, retention, source-linked fixes and settling
 incomplete accounting.
 
