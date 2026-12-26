@@ -9,6 +9,7 @@
  *   trigger-arm       a spent one-shot armed again: `on.disarmed` removed, the entry kept at its place, so its raw index,
  *                     every run record's identity, stays (`INT-TRIGGERS-FILE-CONTRACT`, the sentinel). With `disarmed`,
  *                     the mark written back: the Undo, a person marking it spent as the contract allows.
+ *   main-set          a test of main after a merge (issue #1581), added or changed by its form's boxes, or as its Undo puts it back.
  *   watch-rule-set    a watch rule added, changed or deleted (`rule` null), by its id, on Watch.
  *   watch-source-set  a watch source added, changed or deleted, by its id, on Watch.
  *   answer-rule-set   an answer rule (`answerRules`) added, changed or deleted, by its id, on the answer rules' page.
@@ -50,6 +51,8 @@ import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, WORKFLOWS_STOP_LINE, FORMAT_
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { dryRunFs } from "./console/actions.mjs";
 import { locksGivenBack, locksWritten, TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest } from "./file-form-fields.mjs";
+import { MAIN_FORM_FIELDS, MAIN_TESTS_START, fixLabelsOf, limitsRaised, mainFixStarts, mainFormValues, mainFromForm, ownCapOf, pathsAdded } from "./main-check-form.mjs";
+import { MAIN_ROUNDS_MAX } from "@edgehero/pi-dispatch/main-check";
 import { HEALTH_FORM_FIELDS, healthFromForm } from "./health-forms.mjs";
 import { FOLLOW_UP_GOES_ON_TEXT, FOLLOW_UP_NONE_WORDS, followUpCausesText, followUpEachText, followUpItemText, followUpNoneFitsText, followUpTriesText } from "./follow-up-words.mjs";
 import { followUpSettingsOf, followUpsStart } from "./follow-up-view.mjs";
@@ -60,7 +63,7 @@ import { automationName } from "@edgehero/pi-dispatch/automation-name";
 
 /** The triggers-file actions this module plans. `envelope-rebase` is the other of issue #1293's forms, a Valkey write. */
 export { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest };
-export const FILE_FORM_ACTIONS = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "watch-set", "dispatcher-set", "health-set"]);
+export const FILE_FORM_ACTIONS = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "main-set", "watch-set", "dispatcher-set", "health-set"]);
 
 /** The keys whose values are secret references: said by name, never shown, never carried by an Undo. */
 const SECRET_KEYS = Object.freeze(["secrets", "secretFiles"]);
@@ -96,6 +99,25 @@ const grew = (before, after) => (num(after) !== null && (num(before) === null ||
 /** pi's thinking levels in order (`FORK_THINKING_LEVELS`), for whether a change of `run.thinkingLevel` raises it. */
 const THINKING_ORDER = FORK_THINKING_LEVELS;
 
+/**
+ * What an edit of a merge grant opens (issue #834), a sentence for each: what it covers now, where that changed; and what a class or the parts
+ * of a change no longer keep back (issues #1315 and #1319). Null where it only narrows a switch, which merges less.
+ */
+function mergeGrantWidens(was, is) {
+  if (!plain(is) || same(is, was)) return null;
+  const rest = ({ classes: _classes, together: _together, ...grant }) => grant;
+  const sorted = (grant, cls) => (Array.isArray(grant?.classes?.[cls]) ? grant.classes[cls] : []);
+  const low = added(sorted(was, "low"), sorted(is, "low"));
+  const person = was === null ? [] : added(sorted(is, "person"), sorted(was, "person"));
+  const lines = [
+    was === null || !same(rest(was), rest(is)) ? `Merging: its grant covers ${Array.isArray(is.paths) ? is.paths.join(", ") : "its paths"}, at most ${is.maxFiles ?? "?"} files and ${is.maxLines ?? "?"} lines${is.allowManifests ? ", manifests and lockfiles included" : ""}.` : null,
+    low.length > 0 ? `Merging: a change of ${low.join(", ")} alone is low, which ${plain(is.review) ? "asks no second agent" : "has a record and a mode of its own"}.` : null,
+    person.length > 0 ? `Merging: ${person.join(", ")} ${person.length === 1 ? "is" : "are"} no longer always a person's.` : null,
+    was?.together === true && is.together !== true ? "Merging: a part of a change across repositories merges without waiting for the others." : null,
+  ].filter((line) => line !== null);
+  return lines.length === 0 ? null : lines.join(" ");
+}
+
 const WIDENS = Object.freeze({
   image: (b, a) => `The job image: what its jobs run, with their credentials inside, is ${a === undefined ? "each host's own job image" : a}${b === undefined ? ", where it was each host's own" : `, where it was ${b}`}.`,
   command: (b, a) => (a !== undefined ? `What runs: the command ${short(String(a))}, inside its job's container.` : null),
@@ -103,7 +125,7 @@ const WIDENS = Object.freeze({
   skillsDir: (b, a) => (a !== undefined ? `The skills its jobs load: the folder ${a} on each host that runs them.` : null),
   worker: (b, a) => (a !== undefined ? `The host that runs it: ${a}.` : null),
   mayMerge: (b, a) => (a === true && b !== true ? "Merging: its jobs may merge a pull request through the forge's checks and approvals." : null),
-  mergeGrant: (b, a) => (plain(a) && !same(a, b) ? `Merging: its grant covers ${Array.isArray(a.paths) ? a.paths.join(", ") : "its paths"}, at most ${a.maxFiles ?? "?"} files and ${a.maxLines ?? "?"} lines${a.allowManifests ? ", manifests and lockfiles included" : ""}.` : null),
+  mergeGrant: (b, a) => mergeGrantWidens(plain(b) ? b : null, a),
   privateEndpoints: (b, a) => (added(b, a).length ? `Private endpoints: its jobs may reach ${listed(added(b, a))}.` : null),
   // Issue #1394: a lock taken away lets its jobs run beside the jobs of every other trigger that names it.
   // Issue #1567: and one given back while a question waits lets another job change what it guards before this one goes on.
@@ -218,11 +240,11 @@ const above = (after, before) => before !== null && (after === null || after > b
  * The next `run.followUp`: the old one with what the form changed, and a field this does not change left as the file has it
  * (absent included), so a save says only what a person said. `{ refusal }` for a body no form sends.
  */
-function followUpNext(before, body) {
+function followUpNext(before, body, unsaid) {
   const said = plain(before) ? { ...before } : {};
   if (body.mode !== undefined) {
     if (!FOLLOW_UP_MODES.includes(body.mode)) return refuse(`mode must be one of ${FOLLOW_UP_MODES.join(", ")}`);
-    if (body.mode !== (said.mode ?? "on")) said.mode = body.mode;
+    if (body.mode !== (said.mode ?? unsaid)) said.mode = body.mode;
   }
   if (body.form === true) {
     const on = ["checks", "conflict"].filter((cause) => body[cause] === true);
@@ -260,7 +282,7 @@ function amountsRefusal(run, after) {
 function followUpLines(before, after) {
   if (before.said.mode !== after.said.mode) {
     const from = `From ${before.said.mode} to ${after.said.mode}`;
-    if (after.said.mode === "on") return [`${from}, for ${followUpCausesText(after.on)}, at most ${followUpTriesText(after.maxTries)}`];
+    if (after.said.mode === "on") return [`${from}, for ${followUpCausesText(after.on)}, at most ${followUpTriesText(after.maxTries)}`, ...(after.fresh === true ? ["Each is a new run on the same branch, told what failed, without the earlier conversation: this automation keeps no session"] : [])];
     const then = after.said.mode === "off" ? "a pull request that goes red waits for a person" : "what it would send is recorded, and nothing is sent";
     return [`${from}: ${then}`, ...(before.mode === "on" ? [FOLLOW_UP_GOES_ON_TEXT.charAt(0).toUpperCase() + FOLLOW_UP_GOES_ON_TEXT.slice(1)] : [])];
   }
@@ -480,6 +502,22 @@ const PLANNERS = {
     const before = run[key];
     // Issue #1394: a lock box left empty, or a list with no name, takes the locks away (the loader refuses an empty list).
     // Issue #1321: and a labels box, the same way.
+    // Issue #1319: a grant's one switch, whether the parts of a change across repositories merge together, set on the grant as the file has it.
+    if (body.together !== undefined) {
+      if (key !== "mergeGrant" || body.value !== undefined || typeof body.together !== "boolean") return refuse("together is true or false, of run.mergeGrant alone, and never beside its value");
+      if (!plain(before)) return refuse(`${row} has no merge grant, so nothing of it merges by itself; nothing was changed`, 409);
+      if ((before.together === true) === body.together) return { unchanged: `${row} already ${body.together ? "merges the parts of a change together" : "merges each part by itself"}; nothing was changed` };
+      const { together: _was, ...rest } = before;
+      const out = PLANNERS["trigger-run-set"]({ ...body, together: undefined, value: body.together ? { ...before, together: true } : rest }, doc);
+      return out.edit === undefined ? out : {
+        ...out,
+        title: body.together ? `Merge the parts of a change of ${row} together` : `Let each part of a change of ${row} merge by itself`,
+        lines: [body.together
+          ? "Where a change needs more than one repository, each part waits until every part is ready, and they merge in their order. A part whose own grant is in shadow, or that has none, is a person's to merge, so the others wait for that"
+          : "Where a change needs more than one repository, each part merges once its own conditions hold"],
+        done: `${row} ${body.together ? "merges the parts of a change together" : "merges each part of a change by itself"}; no run was started`,
+      };
+    }
     let after = body.value === null || (["locks", "requires"].includes(key) && Array.isArray(body.value) && body.value.length === 0) ? undefined : body.value;
     // Issue #1567: a box holds names; what the file says of each while a question waits stays, or is what the box beside it says.
     if (body.giveBack !== undefined && (key !== "locks" || !Array.isArray(body.giveBack) || body.giveBack.some((name) => typeof name !== "string"))) return refuse("giveBack must be a list of lock names, beside run.locks");
@@ -490,7 +528,7 @@ const PLANNERS = {
     if (typeof after === "string" && after.trim() === "") return refuse(`run.${key} cannot be blank: leave it empty to remove it`);
     // A grant's mode is switched by its own two actions, each with its own Confirm (merge-grant-on is a danger confirm):
     // this form writes the grant's other fields, and a new grant starts in shadow.
-    if (key === "mergeGrant" && plain(after) && (after.mode ?? "shadow") !== (plain(before) ? before.mode ?? "shadow" : "shadow")) return refuse(`a merge grant's mode is switched on its card, with Turn shadow off or Back to shadow; write the grant with its mode as it is (${plain(before) ? before.mode ?? "shadow" : "shadow, for a new grant"})`);
+    if (key === "mergeGrant" && plain(after) && !same(after.mode ?? "shadow", plain(before) ? before.mode ?? "shadow" : "shadow")) return refuse(`a merge grant's mode is switched on its card, with Turn shadow off or Back to shadow; write the grant with its mode as it is (${plain(before) ? (plain(before.mode) ? JSON.stringify(before.mode) : before.mode ?? "shadow") : "shadow, for a new grant"})`);
     if (same(before, after) && keyOrder === undefined) return { unchanged: `${row} already says this of run.${key}; nothing was changed` };
     const order = keyOrder === undefined ? null : keyOrder;
     if (order !== null) {
@@ -515,7 +553,7 @@ const PLANNERS = {
       row,
       title: `Change run.${key} of ${row}`,
       edit,
-      lines: [changeLine(key, before, after), RUN_NEEDS[key]?.(after)].filter(Boolean),
+      lines: [changeLine(key, before, after), RUN_NEEDS[key]?.(after), followUpsStart(had) && has?.unset === true ? "Its follow-ups go off with its session: a pull request that goes red waits for a person, until they are turned on again under Follow-ups" : null].filter(Boolean),
       widenings: [widening, starts].filter((line) => line !== null),
       // What each of those may cost, the action adds, behind a paid Confirm (`file-form-actions.mjs`).
       ...(follows && { follows: has }),
@@ -541,7 +579,7 @@ const PLANNERS = {
     if (now === null) return refuse(`${row} can have no follow-ups: only a label's runs push to the branch of their own open issue; nothing was changed`, 409);
     if (now.none) return refuse(`${row} can have no follow-ups. ${FOLLOW_UP_NONE_WORDS[now.none]}`, 409);
     const before = run.followUp;
-    const next = Object.hasOwn(body, "followUp") ? { after: body.followUp === null ? undefined : body.followUp } : followUpNext(before, body);
+    const next = Object.hasOwn(body, "followUp") ? { after: body.followUp === null ? undefined : body.followUp } : followUpNext(before, body, run.resume === true ? "on" : null);
     if (next.refusal) return next;
     const { after } = next;
     const tooMuch = amountsRefusal(run, after);
@@ -681,6 +719,90 @@ const PLANNERS = {
       },
       undoWords: next === undefined ? `Add watch rule ${id} back, at its row` : current === undefined ? `Delete watch rule ${id} again` : `Put watch rule ${id} back as it was`,
       done: next === undefined ? `Deleted watch rule ${id}` : current === undefined ? `Added watch rule ${id}` : `Changed watch rule ${id}`,
+    };
+  },
+
+  "main-set"(body, doc) {
+    const triggers = Array.isArray(doc.triggers) ? doc.triggers : [];
+    const rowOf = (list, name) => list.findIndex((t) => t?.on?.type === "after_merge" && t.on.id === name);
+    let { id, entry: next, expectedDigest } = body;
+    if (next === undefined) {
+      const drawn = body.entryDigest;
+      const at = rowOf(triggers, typeof body.mainId === "string" ? body.mainId.trim() : "");
+      if (drawn !== undefined && at < 0) return refuse(`the test ${body.mainId ?? ""} is gone since its page was drawn; reload the page and look again. Nothing was changed`, 409);
+      const got = mainFromForm(boxesOf(body, MAIN_FORM_FIELDS.filter((k) => k !== "entryDigest")), doc, drawn === undefined ? null : triggers[at]);
+      if (got.refusal) return { refusal: got.refusal, field: got.field, status: 400 };
+      ({ id, entry: next } = got);
+      expectedDigest = drawn;
+    }
+    if (typeof id !== "string") return refuse("id must be the name of an After a merge automation");
+    const index = rowOf(triggers, id);
+    const current = index < 0 ? undefined : triggers[index];
+    if (next === null) next = undefined;
+    const guard = guardOf("test of main", id, current, expectedDigest, next);
+    if (guard) return guard;
+    if (next !== undefined && (!plain(next) || next.on?.type !== "after_merge" || next.on.id !== id)) return refuse(`the entry must be an After a merge automation whose on.id is ${id}`);
+    const { at } = body;
+    if (at !== undefined && (!Number.isSafeInteger(at) || at < 0 || at > triggers.length || current !== undefined)) return refuse("at places a new automation at a row of the file, 0 to its length");
+    const place = current !== undefined ? index : at ?? triggers.length;
+    const row = rowName("trigger", place, "console");
+    const before = current === undefined ? null : mainFormValues(current);
+    const after = next === undefined ? null : mainFormValues(next);
+    const called = automationName(next ?? current, place);
+    const repo = (next ?? current).run?.repository ?? "its repository";
+    // What starts a paid run nobody asks for one by one, that did not: a test, one of other files, a fix, or either again once it is switched on. A lower
+    // cap starts none, and a higher one is said beside it.
+    const isOn = next !== undefined && next.off !== true;
+    // Of another repository it is another test, whatever its name.
+    const moved = next !== undefined && current !== undefined && (next.run?.kind !== current.run?.kind || next.run?.repository !== current.run?.repository);
+    const wasOn = current !== undefined && current.off !== true && !moved;
+    const cap = ownCapOf(after?.maxCostUsd);
+    const [were, are] = [before, after].map((v) => (v === null ? [] : v.paths.split("\n").filter(Boolean)));
+    const more = isOn && wasOn && before.proof === "skill" && after.proof === "skill" ? limitsRaised(before, after) : [];
+    const wider = isOn && wasOn ? pathsAdded(were, are) : [];
+    const narrower = isOn && wasOn && before.hold === "yes" && after.hold === "yes" ? pathsAdded(are, were) : [];
+    const testsNow = isOn && after.proof === "skill" && (!wasOn || before.proof !== "skill" || wider.length > 0 || more.length > 0);
+    const fixesNow = isOn && after.fix !== "" && (!wasOn || before.fix !== after.fix);
+    const fixer = fixesNow ? fixLabelsOf(triggers, next.run?.kind).get(after.fix) : undefined;
+    const gone = next !== undefined && before?.proof === "skill" && after.proof === "checks" ? Object.keys(current.run).filter((key) => !["kind", "repository", "main"].includes(key)).map((key) => `run.${key}`) : [];
+    const files = after === null ? "" : `${listed(after.paths.split("\n").slice(0, 4))}${after.paths.split("\n").length > 4 ? " and more" : ""}`;
+    return {
+      row, title: next === undefined ? `Delete ${called}` : current === undefined ? `Add ${called}` : `Change ${called}`,
+      edit: (d) => {
+        const list = Array.isArray(d.triggers) ? [...d.triggers] : [];
+        const where = rowOf(list, id);
+        if (next === undefined) list.splice(where, 1);
+        else if (where >= 0) list[where] = structuredClone(next);
+        else list.splice(place, 0, structuredClone(next));
+        return withTriggers(d, list);
+      },
+      lines: next === undefined ? [`${called} (${row}) is removed: main of ${repo} is tested no more, and no merge waits for it`, "The rows after it move up by one"] : [
+        `${current === undefined ? `It is ${row}. ` : ""}After a merge into the default branch of ${repo} that changes ${files}, ${after.proof === "checks" ? "pi-dispatch reads the checks on main. No run, and nothing paid" : `pi runs ${after.flow} on the newest commit to test it`}`,
+        after.hold === "yes" ? "While main fails, the merges of those files that a merge grant would make wait. Yours on the forge never do" : "While main fails, merges go on as they do now",
+        after.fix === "" ? "Nothing fixes main by itself: a person does" : `While main fails, one task with the label ${after.fix} fixes it first, for at most ${MAIN_ROUNDS_MAX} rounds. Then you are asked. The repository must be in a project: without one no task is made`,
+        ...(after.status === "yes" ? ["Open pull requests say that main fails, as a commit status. On GitHub the App needs the right to write commit statuses"] : []),
+        ...(gone.length > 0 ? [`With the checks as the proof no run starts, so what only a run has leaves the file: ${gone.join(", ")}`] : []),
+        ...(next.off === true ? ["It is switched off: nothing is tested and nothing waits until it is switched on"] : []),
+      ],
+      widenings: [
+        ...(testsNow ? [MAIN_TESTS_START] : []),
+        ...(more.length > 0 ? [`Spend: one test may use more: ${listed(more)}.`] : []),
+        // Of the run's other fields, what the form of a key says of each (`trigger-run-set`): an entry put back whole may hold any of them.
+        ...(next === undefined || after.proof === "checks" ? [] : Object.keys(WIDENS).filter((key) => !same(current?.run?.[key], next.run[key])).map((key) => WIDENS[key](current?.run?.[key], next.run[key]) ?? null).filter((line) => line !== null)),
+        ...(fixesNow ? [mainFixStarts(after.fix)] : []),
+        ...(next !== undefined && after.status === "yes" && (moved || before?.status !== "yes") ? ["A forge write: a commit status on the open pull requests of that repository."] : []),
+        ...(isOn && wasOn && before.hold === "yes" && after.hold === "no" ? ["Merging: a merge grant merges while main fails."] : []),
+        ...(moved && current.off !== true && before.hold === "yes" ? [`Merging: no merge into ${current.run?.repository ?? "the repository it had"} waits for main any more.`] : []),
+        ...(narrower.length > 0 ? [`Merging: while main fails, a merge grant merges what changes only ${listed(narrower.slice(0, 4))}${narrower.length > 4 ? " and more" : ""}.`] : []),
+      ],
+      ...(testsNow || fixesNow ? { tests: { ...(testsNow ? { cap } : {}), fixes: fixesNow, ...(fixesNow ? { fixCap: ownCapOf(fixer?.run?.maxCostUsd) } : {}) } } : {}),
+      inverseOf: (afterDoc) => {
+        if (next === undefined) return { id, entry: structuredClone(current), at: index };
+        const digest = fileFormValueDigest(afterDoc.triggers[rowOf(afterDoc.triggers, id)]);
+        return { id, entry: current === undefined ? null : structuredClone(current), expectedDigest: digest };
+      },
+      undoWords: next === undefined ? `Add ${called} back, at its row` : current === undefined ? `Delete ${called} again` : `Put ${called} back as it was`,
+      done: next === undefined ? `Deleted ${called}` : current === undefined ? `Added ${called}` : `Changed ${called}`,
     };
   },
 
@@ -962,7 +1084,7 @@ export function createFileFormActions({ paths, fs = nodeFs, now = Date.now, vers
         expect: plan.expect,
         beforeText: plan.beforeText ?? "",
         afterText,
-        plan: { row: plan.row, title: plan.title, undo, inverse: inverse === null ? null : { action: name, body: inverse }, done: plan.done, widenings: plan.widenings, ...(plan.followUp === undefined ? {} : { followUp: plan.followUp }), ...(plan.follows === undefined ? {} : { follows: plan.follows }), ...(plan.stopsWorkflows ? { stopsWorkflows: true } : {}) },
+        plan: { row: plan.row, title: plan.title, undo, inverse: inverse === null ? null : { action: name, body: inverse }, done: plan.done, widenings: plan.widenings, ...(plan.followUp === undefined ? {} : { followUp: plan.followUp }), ...(plan.follows === undefined ? {} : { follows: plan.follows }), ...(plan.tests === undefined ? {} : { tests: plan.tests }), ...(plan.stopsWorkflows ? { stopsWorkflows: true } : {}) },
         summary,
         // The file's own digests, for the audit row (INT-CONSOLE-AUDIT-LOG), as a trigger edit's are.
         beforeDigest: sha(plan.beforeText ?? ""),

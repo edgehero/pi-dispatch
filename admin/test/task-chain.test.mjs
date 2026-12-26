@@ -91,3 +91,12 @@ test("why it came back: how often, the newest reason and its round, and one that
   assert.match(cameBackText({ rounds: had("checks", "checks", "checks", "checks"), of: 3 }).text, /in round 4\.$/, "one a person asked for past the rounds is never one of three");
   assert.equal(wentWrongText({ cause: "checks", n: null }), "A check failed");
 });
+
+test("a sixth step only where main is tested after a merge, and it is where the task stands only when nothing else is (issue #1581)", () => {
+  const done = { lane: "done", pr: { ...OPEN, state: "merged", closedAt: 9 }, checks: PASSED };
+  assert.equal(taskChain({ ...GITHUB, ...done }).length, 5);
+  const last = (t) => { const s = taskChain({ ...GITHUB, ...t }); assert.equal(s.length, 6); return [s[5].step, s[5].state, s[5].text]; };
+  assert.deepEqual(last({ ...done, main: { state: "now", text: "being tested" } }), ["main", "now", "being tested"]);
+  assert.deepEqual(last({ ...done, main: { state: "back", text: "web#549 fixes it" } }), ["main", "back", "web#549 fixes it"]);
+  assert.deepEqual(last({ lane: "review", pr: OPEN, checks: PASSED, main: { state: "now", text: "is next" } }), ["main", "later", ""], "its follow-up goes on, and it stands there");
+});

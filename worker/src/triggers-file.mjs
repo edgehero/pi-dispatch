@@ -49,7 +49,7 @@ import { triggerSizeOf } from "./trigger-size.mjs";
 
 import nodeFs from "node:fs";
 import { basename, dirname } from "node:path";
-import { declaredRunLocks, lockPauseRules, selectedLocks, asWritten, entriesAsWritten, isOff, isRequiresList, parseTriggers, parseTriggersDocument, triggerAt, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
+import { OWN_START_TYPES, PAUSE_HOURS_MAX, declaredRunLocks, lockPauseRules, selectedLocks, asWritten, entriesAsWritten, isOff, isRequiresList, parseTriggers, parseTriggersDocument, triggerAt, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
 import { automationMark, cronJobId, isCronTriggerOf, isForgeTriggerOf, queuedByRows } from "./trigger-identity.mjs";
 import { scheduledForMillis } from "./bullmq-internals.mjs";
 import { causeOf } from "./work-record.mjs";
@@ -689,7 +689,7 @@ export function makeCheckSwitchedOff({ since }) {
 		// A watch rule's and a local event's ids are other namespaces, and their own runtimes judge them.
 		const cronId = job.localEvent === undefined && job.watch === undefined ? cronJobId(job) : null;
 		if (cronId !== null) {
-			const row = entries?.findIndex((entry) => isOff(entry) && asWritten(entry).on.type === "cron" && asWritten(entry).on.id === cronId) ?? -1;
+			const row = entries?.findIndex((entry) => isOff(entry) && OWN_START_TYPES.includes(asWritten(entry).on.type) && asWritten(entry).on.id === cronId) ?? -1;
 			if (row === -1) return { ok: true };
 			const due = scheduledForMillis(queueJobId);
 			return since.after(asWritten(entries[row]), due ?? queuedAt, row, due === null ? SWITCHED_OFF_GRACE_MS : 0) ? { refused: true } : { ok: true };
@@ -1313,7 +1313,7 @@ export function makeCheckCouncilOff({ triggersPath, fs = nodeFs } = {}) {
 		if (entries === null) return false;
 		if (roadmap !== null) return entries.some((t) => t?.run?.roadmap?.project === roadmap && t.run.council === false);
 		const index = triggerIndex ?? job?.trigger?.matched?.index;
-		const entry = Number.isSafeInteger(index) ? entries[index] : entries.find((t) => t?.on?.type === "cron" && typeof t.on.id === "string" && t.on.id === job?.trigger?.id);
+		const entry = Number.isSafeInteger(index) ? entries[index] : entries.find((t) => OWN_START_TYPES.includes(t?.on?.type) && typeof t.on.id === "string" && t.on.id === job?.trigger?.id);
 		return entry?.run?.council === false;
 	};
 }
@@ -1490,10 +1490,13 @@ export function makeFindLocks({ triggersPath, fs = nodeFs, log = () => {} } = {}
  * job that is no trigger's run or a copy of one (`LOCK_EXEMPT_FIELDS`), a trigger the file no longer holds as it was, and a file that
  * cannot be read: a pause is an offer, and no host makes one on a guess. A lock the job carries and its trigger no longer names is in
  * no rule here, and counts as a shared one (question-pause.mjs `lockKept`). Never throws.
+ *
+ * A folder's task (issue #1474) has no trigger: a person set how long it waits, and its job says it (`pauseHours`).
  */
 export function makeFindQuestionPause({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
 	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "question_pause_last_good" });
 	return function findQuestionPause(job) {
+		if (folderTaskOfJob(job) !== null) return Number.isSafeInteger(job.pauseHours) && job.pauseHours >= 1 && job.pauseHours <= PAUSE_HOURS_MAX ? { hours: job.pauseHours, locks: [] } : null;
 		if (job?.awaitInput !== true || LOCK_EXEMPT_FIELDS.some((key) => job?.[key] !== undefined) || triggerIdentityOf(job) !== "forge") return null;
 		const doc = read();
 		const run = doc.unreadable === undefined ? rawEntryOfJob(doc.entries, job)?.run : undefined;
@@ -1711,7 +1714,7 @@ export function readDisarmState({ triggersPath, index, number, flow, command, fs
 // ---- Issue #1359 (row 11): a triggers file copied from another machine --------------------------------------------------
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
-const ROW_TYPES = Object.freeze(["cron", "label", "comment", "pull_request", "issue", "watch"]);
+const ROW_TYPES = Object.freeze(["cron", "label", "comment", "pull_request", "issue", "watch", "after_merge"]);
 
 /**
  * What a copy of a triggers file is compared by, on both sides of it (`INT-HOST-REQUESTS`, `triggers-copy`): its sha256
@@ -1733,7 +1736,7 @@ export function triggersFileFacts(text) {
 	const rows = entries.map((t, i) => {
 		const on = t !== null && typeof t === "object" ? t.on : null;
 		const type = ROW_TYPES.includes(on?.type) ? on.type : null;
-		const id = type === "cron" && typeof on.id === "string" && /^[A-Za-z0-9._-]{1,176}$/.test(on.id) ? on.id : null;
+		const id = OWN_START_TYPES.includes(type) && typeof on.id === "string" && /^[A-Za-z0-9._-]{1,176}$/.test(on.id) ? on.id : null;
 		const name = typeof t?.name === "string" && automationNameProblem(t.name) === null ? t.name : null;
 		return { row: i + 1, key: sha256(JSON.stringify(t ?? null)).slice(0, 16), type, id, name };
 	});

@@ -116,7 +116,10 @@ export function changeOf({ before, tip, head, openedDuring = false, listed = tru
 	return "unknown";
 }
 
-export function makeOutcomeFollower({ store, forges, gates = null, work = null, enqueue, paused = async () => false, enabled = true, now = Date.now, log = () => {}, tipMs = OUTCOME_TIP_MS }) {
+/** The words that say what a merge came to: it held for a week, or it did not. */
+const AFTER_SETTLED = Object.freeze(["stable", "reverted", "checks-failed"]);
+
+export function makeOutcomeFollower({ store, forges, gates = null, work = null, enqueue, paused = async () => false, enabled = true, now = Date.now, log = () => {}, tipMs = OUTCOME_TIP_MS, onAfter = async () => {} }) {
 	const codeOf = (error) => (Number.isSafeInteger(error?.status) ? `status-${error.status}` : typeof error?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(error.code) ? error.code : "error");
 
 	/**
@@ -464,6 +467,15 @@ export function makeOutcomeFollower({ store, forges, gates = null, work = null, 
 			if (record === null) {
 				await taken();
 				return { why: "gone" };
+			}
+		}
+		// Issue #1315: what a merge came to, told to whoever counts it, as often as a look says so: the same answer changes nothing there.
+		// A failure is the step's own, tried again, and gone past on its last try, since the next look matters more.
+		if (AFTER_SETTLED.includes(record.after)) {
+			try { await onAfter({ runId: subject.runId, after: record.after }); }
+			catch (error) {
+				if (!last) throw error;
+				log("outcome_after_untold", { forge: subject.kind, step: name, reason: codeOf(error) });
 			}
 		}
 		const next = dueOf(record);

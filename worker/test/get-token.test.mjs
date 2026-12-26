@@ -259,6 +259,19 @@ test("app mint passes a caller's permissions narrowing through to the installati
 	assert.deepEqual(calls[0].repositoryNames, ["widgets"], "narrowing never loosens the repo scope");
 });
 
+test("a read of the links between repositories names several, of one owner, and only for reading (issue #1319)", async () => {
+	const calls = [];
+	const auth = await makeGitHubAuth(
+		{ source: "app", appId: "123", installationId: "456", privateKeyPath: "/keys/app.pem" },
+		{ Octokit: FakeOctokit(APP_ROUTES), createAppAuth: fakeCreateAppAuth({ result: { token: "ghs_x" }, calls }), readFile: async () => "PEM" },
+	);
+	const repos = ["acme-corp/widgets", "Acme-Corp/api", "someone/else"];
+	await auth.mintToken({ repo: "acme-corp/widgets", repos, permissions: { issues: "read", metadata: "read" } });
+	assert.deepEqual(calls[0].repositoryNames, ["widgets", "api"]);
+	for (const permissions of [undefined, {}, { issues: "write" }, { issues: "read", contents: "write" }]) await assert.rejects(auth.mintToken({ repo: "acme-corp/widgets", repos, permissions }), /for reading alone/, JSON.stringify(permissions));
+	assert.equal(calls.length, 1, "nothing was asked of GitHub for those");
+});
+
 // -- the installation's grant, said at boot (issue #876) ------------------------------------------------------------
 
 /** A fake Octokit whose clients share one record of every (route, params), so the boot reads can be counted. */

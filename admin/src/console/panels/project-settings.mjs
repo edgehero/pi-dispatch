@@ -159,12 +159,13 @@ export const PROJECT_DEFAULTS_WORDS = Object.freeze({
   title: "Defaults this project opts out of",
   followUps: "Follow-ups",
   followUpsWhat: "pi fixes its own failed checks and conflicts, a few rounds a task",
+  shadow: "Merging back to shadow",
+  shadowWhat: "the Assistant or an agent may switch it back; only a person turns merging on",
   foot: "On for every project unless it opts out here. Turning it off applies at once; turning it back on needs Confirm. Kept in projects.json, so losing Valkey never turns it back on.",
   later: Object.freeze([
     Object.freeze({ issue: 1311, title: "The model relay", text: "A job holds a token of its own, never the key." }),
     Object.freeze({ issue: 1314, title: "Draft a fix", text: "A run drafts a sentence for an automation's instructions, and a person adds it." }),
     Object.freeze({ issue: 1329, title: "Numbers for an own view", text: "A view the Assistant drew gets the project's numbers in its sealed frame." }),
-    Object.freeze({ issue: 1315, title: "Merging back to shadow", text: "The Assistant may switch it back; a person turns it on." }),
   ]),
 });
 
@@ -179,7 +180,10 @@ export function projectDefaults(v) {
   const w = PROJECT_DEFAULTS_WORDS;
   const on = p.followUps !== false;
   const sw = changesOffered(v) ? ui.switchHtml({ action: "project-follow-ups", hidden: [["project", p.id], ["on", !on, "json"]], on, label: w.followUps }) : ui.switchHtml({ on, label: w.followUps });
-  return card({ title: w.title, body: html`<ul class="setl"><li class="setr"><span><b>${w.followUps}</b><small>${w.followUpsWhat}</small></span>${sw}</li></ul>${note(w.foot)}<div class="stts wps-later">${w.later.map((part) => tile(part.title, `${part.text} Comes with #${part.issue}.`))}</div>${note(link(`${hrefOf("project-roadmap", { id: p.id })}#p-wrm-keep`, PROJECT_SETTINGS_WORDS.elsewhere))}` });
+  // Issue #1315: whether an agent may put its merge grants back in shadow by itself.
+  const back = !(p.optOut ?? []).includes("merge-shadow");
+  const shadow = changesOffered(v) ? ui.switchHtml({ action: "project-merge-shadow", hidden: [["project", p.id], ["on", !back, "json"]], on: back, label: w.shadow }) : ui.switchHtml({ on: back, label: w.shadow });
+  return card({ title: w.title, body: html`<ul class="setl"><li class="setr"><span><b>${w.followUps}</b><small>${w.followUpsWhat}</small></span>${sw}</li><li class="setr"><span><b>${w.shadow}</b><small>${w.shadowWhat}</small></span>${shadow}</li></ul>${note(w.foot)}<div class="stts wps-later">${w.later.map((part) => tile(part.title, `${part.text} Comes with #${part.issue}.`))}</div>${note(link(`${hrefOf("project-roadmap", { id: p.id })}#p-wrm-keep`, PROJECT_SETTINGS_WORDS.elsewhere))}` });
 }
 
 /** The words of the answers a person kept for the whole project (issue #1568), `p-wps-settled`. */

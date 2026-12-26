@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { parseConnection } from "../src/connection.mjs";
-import { FOLDER_KEPT_MS, FOLDER_SIZE_SAID_BYTES, FOLDER_WRITING_MS, askPutBackStep, folderTaskPending, keptStaysStep, putBackStep, puttingBackStep, FOLDER_NOTE_BYTES, FOLDER_TASKS_PROJECT_MAX, FOLDER_TASK_SAME_MS, FOLDER_APPLY_ASK_MS, FOLDER_TASK_ASK_MS, againStep, appliedStep, applyingStep, askApplyStep, changeStep, dropStep, endedStep, folderNoteOf, folderTaskCountKey, folderRunEnd, folderTaskFacts, folderTaskFields, folderTaskJobId, folderTaskOf, folderTaskOfJob, folderTaskState, makeFolderTasks, queuedStep, undoneStep } from "../src/folder-tasks.mjs";
+import { FOLDER_KEPT_MS, FOLDER_SIZE_SAID_BYTES, FOLDER_WRITING_MS, askPutBackStep, folderTaskPending, keptStaysStep, putBackStep, puttingBackStep, FOLDER_NOTE_BYTES, FOLDER_TASKS_PROJECT_MAX, FOLDER_TASK_SAME_MS, FOLDER_APPLY_ASK_MS, FOLDER_TASK_ASK_MS, againStep, appliedStep, applyingStep, askApplyStep, changeStep, dropStep, endedStep, folderNoteOf, folderTaskCountKey, folderRunEnd, folderTaskFacts, folderTaskFields, folderTaskJobId, folderTaskOf, folderTaskOfJob, folderTaskState, makeFolderTasks, queuedStep, undoneStep , answeredStep, folderPauseOf, folderTaskAsks, questionOverStep, questionStep } from "../src/folder-tasks.mjs";
 import { LOCAL_ITEM_RE, localItemOf, localShort, parseLocalItem } from "../src/local-item.mjs";
 import { makeQueue } from "../src/queue.mjs";
 import { WORK_KEPT_MS } from "../src/retention.mjs";
@@ -61,7 +61,7 @@ test("a task with no turn limit is a record of version 2, so an older release le
 	assert.deepEqual([(await stored(item)).v, (await stored(item)).options], [2, { ...options, maxTurns: "none" }], "and every later write keeps both");
 	const { item: number } = await w.tasks.add({ ...FIELDS, title: "Another", options: { ...options, maxTurns: 40 } });
 	assert.equal((await stored(number)).v, 1, "a number stays what every release reads");
-	assert.equal(folderTaskOf(JSON.stringify({ ...(await stored(number)), v: 3 })), null, "a later release's is nobody's here");
+	assert.equal(folderTaskOf(JSON.stringify({ ...(await stored(number)), v: 4 })), null, "a later release's is nobody's here");
 });
 
 test("what a person asks for is judged: words, a skill's name, and options of this task alone", () => {
@@ -270,7 +270,7 @@ test("what anyone may read of a task holds no word of the person's or of pi's, n
 	const ended = (run, change = null) => ({ run: { n: 1, state: "ended", ...run }, change, closed: null });
 	assert.deepEqual([{ outcome: "completed", ran: true }, { outcome: "completed", ran: true, unkept: true }, { outcome: "failed", ran: true }, { outcome: "policy" }, { why: "no-host" }, { state: "queued" }].map((run) => folderRunEnd(ended(run))), ["unchanged", "unkept", "unfinished", "unstarted", "unstarted", null]);
 	assert.equal(folderRunEnd(ended({ outcome: "failed", ran: true }, CHANGE)), null, "one that left a change says that, and not how it ended");
-	assert.deepEqual(Object.keys(facts).sort(), ["at", "back", "change", "closed", "end", "jobId", "kept", "n", "since", "state", "why"]);
+	assert.deepEqual(Object.keys(facts).sort(), ["asks", "at", "back", "change", "closed", "end", "jobId", "kept", "n", "since", "state", "why"]);
 	assert.deepEqual(facts.change, { state: "waiting", blocked: true, partial: false, undone: false });
 	assert.ok(!/Secret|srv|img|hidden|shrank|tidy/.test(JSON.stringify(facts)));
 });
@@ -281,7 +281,7 @@ test("a stored task is rebuilt from its own fields, and one out of shape is acte
 	const raw = JSON.parse(await w.redis.hget(w.key, item));
 	const back = (over) => folderTaskOf(JSON.stringify({ ...raw, ...over }));
 	assert.deepEqual(back({ extra: 1 }), folderTaskOf(JSON.stringify(raw)));
-	for (const over of [{ v: 3 }, { item: "github:acme/web#1" }, { project: "web" }, { folder: "srv" }, { folder: "/a\nb" }, { title: "" }, { flow: "a b" }, { run: null }, { run: { ...raw.run, state: "done" } }, { change: { ...CHANGE, digest: "x" } }, { change: { ...CHANGE, host: "a b" } }, { closed: { how: "sold", at: raw.at } }]) assert.equal(back(over), null, JSON.stringify(over).slice(0, 80));
+	for (const over of [{ v: 4 }, { question: { id: "x", generation: 1 } }, { pauseHours: 25 }, { run: { ...raw.run, question: { id: DIGEST, generation: 0 } } }, { item: "github:acme/web#1" }, { project: "web" }, { folder: "srv" }, { folder: "/a\nb" }, { title: "" }, { flow: "a b" }, { run: null }, { run: { ...raw.run, state: "done" } }, { change: { ...CHANGE, digest: "x" } }, { change: { ...CHANGE, host: "a b" } }, { closed: { how: "sold", at: raw.at } }]) assert.equal(back(over), null, JSON.stringify(over).slice(0, 80));
 	// Words taken by a release that let a hidden character in are still a task, with its words and its run's.
 	const old = back({ title: "Shrink\u200b", body: "a\u2060b", run: { ...raw.run, note: "still\u200b" } });
 	assert.deepEqual([old.title, old.body, old.run.note], ["Shrink\u200b", "a\u2060b", "still\u200b"]);
@@ -297,4 +297,61 @@ test("a stored task is rebuilt from its own fields, and one out of shape is acte
 	await w.redis.hset(w.key, item, "{");
 	assert.equal(await w.tasks.read(item), null);
 	assert.equal(await w.tasks.step(item, () => assert.fail("never asked")), null);
+});
+
+// Issue #1474: a task waits on a question, and its answer makes one run.
+const Q = { id: "a".repeat(64), generation: 1 };
+const FROM = { on: "change", uncommitted: false };
+
+test("a task with a wait or a question is a record of version 3, which an older release leaves alone, and is a plain one again once neither is on it (#1474)", { skip }, async (t) => {
+	const w = await world(t);
+	const version = async (item) => JSON.parse(await w.redis.hget(w.key, item)).v;
+	const { item } = await w.tasks.add({ ...FIELDS, pauseHours: 1 });
+	assert.deepEqual([await version(item), (await w.tasks.read(item)).pauseHours], [3, 1]);
+	const plain = await w.waiting();
+	assert.equal(await version(plain), 1, "a task that asks nothing is what every release reads");
+	await w.tasks.step(plain, (task) => questionStep(task, 1, Q));
+	assert.deepEqual([await version(plain), (await w.tasks.read(plain)).question], [3, Q]);
+	assert.equal(await w.tasks.step(plain, (task) => questionStep(task, 1, Q)), null, "said twice is one word");
+	await w.tasks.step(plain, (task) => questionOverStep(task, Q));
+	assert.deepEqual([await version(plain), folderTaskState(await w.tasks.read(plain))], [1, "change"]);
+	await w.redis.hset(w.key, "local:ops#9", JSON.stringify({ v: 4, item: "local:ops#9" }));
+	assert.deepEqual([await w.tasks.look("local:ops#9"), await w.tasks.look("local:ops#8"), (await w.tasks.look(plain)).task.item], [{ newer: true }, { task: null }, plain]);
+});
+
+test("how long its sandbox waits is 1 to 24 whole hours, or not at all", () => {
+	for (const none of [undefined, null, "", 0, "0"]) assert.deepEqual(folderPauseOf(none), { hours: null });
+	for (const [raw, hours] of [[1, 1], ["24", 24]]) assert.deepEqual(folderPauseOf(raw), { hours });
+	for (const bad of [25, "25", -1, 1.5, "1.5", "x", true, {}]) assert.match(folderPauseOf(bad).refusal ?? "", /from 1 to 24, or not at all/, String(bad));
+	assert.equal(folderTaskFields({ ...FIELDS, pauseHours: "2" }).fields.pauseHours, 2);
+	assert.equal("pauseHours" in folderTaskFields(FIELDS).fields, false);
+});
+
+test("while a question waits nothing else is done with the task but its Drop, and the answer makes one run however many look (#1474)", { skip }, async (t) => {
+	const w = await world(t);
+	const item = await w.waiting();
+	await w.tasks.step(item, (task) => questionStep(task, 1, Q));
+	const waits = await w.tasks.read(item);
+	assert.deepEqual([folderTaskState(waits), folderTaskAsks(waits), folderTaskFacts(waits).asks], ["question", Q, true]);
+	const at = w.at;
+	assert.ok(!againStep(waits, 1, { by: "ops", on: "folder", at }), "Run it again");
+	assert.ok(!askApplyStep(waits, { digest: DIGEST, expected: EXPECTED, by: "ops", at }), "Apply");
+	assert.ok(againStep(waits, 1, { by: "ops", on: "folder", over: Q, at }), "a question its reader knows to be over holds nothing back");
+	assert.ok(dropStep(waits, { by: "ops", at }).closed);
+	const answer = (tasks) => tasks.step(item, (task, now) => answeredStep(task, 1, { question: Q, base: FROM, by: "kim", at: now }));
+	const both = await Promise.all([answer(w.tasks), answer(w.other)]);
+	assert.equal(both.filter((b) => b !== null).length, 1);
+	const next = await w.tasks.read(item);
+	assert.deepEqual([next.run.n, next.run.state, next.run.by, next.run.on, next.run.question, folderTaskState(next), folderTaskAsks(next)], [2, "asked", "kim", "change", Q, "asked", null]);
+	// It never started: the task waits on the question as before. It ran: nothing waits.
+	const ended = (over) => ({ ...next, run: { ...next.run, state: "ended", ...over } });
+	assert.deepEqual([folderTaskAsks(ended({ why: "no-host" })), folderTaskAsks(ended({ outcome: "completed", ran: true }))], [Q, null]);
+	assert.equal(answeredStep(waits, 1, { question: { ...Q, generation: 2 }, base: FROM, by: "kim", at }), undefined, "another ask than the one answered");
+	// Answered while the sandbox still waited, "what it changed" was not known: a run that ended well and changed nothing goes on from the folder, and one whose change was lost starts nothing.
+	assert.equal(answeredStep({ ...waits, change: null }, 1, { question: Q, base: FROM, by: "kim", at }).run.on, "folder");
+	for (const lost of [{ outcome: "failed" }, { unkept: true }]) assert.equal(answeredStep({ ...waits, change: null, run: { ...waits.run, ...lost } }, 1, { question: Q, base: FROM, by: "kim", at }), undefined, "on a change that is lost");
+	// Paused in its sandbox its run is still in line, and a Drop ends it too.
+	const paused = { ...waits, change: null, run: { ...waits.run, state: "queued" } };
+	assert.ok(dropStep(paused, { by: "ops", at })?.closed);
+	assert.ok(!dropStep({ ...paused, question: undefined }, { by: "ops", at }), "a run that works is not dropped");
 });

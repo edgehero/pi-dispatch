@@ -34,6 +34,7 @@ export const FOLDER_CHANGE_REQUEST_MAX = 256;
 /** The view's own bound and the room its names and the look take beside it. */
 export const FOLDER_CHANGE_REPLY_MAX = 4 * FOLDER_VIEW_LIMITS.bytes;
 export const FOLDER_CHANGE_READ_MS = 10_000;
+export { FOLDER_LOOK_EXACT_MS };
 export const FOLDER_CHANGE_CONCURRENCY = 2;
 const MISFITS_SAID = 100;
 const NONCE = /^[a-f0-9]{32}$/;

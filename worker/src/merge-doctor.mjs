@@ -8,6 +8,7 @@
  * Forgejo grant is judged by Forgejo's identity, `FORGEJO_MERGE_TOKEN` (`forgejoMergeNetworkChecks`): its account, its
  * admin role on each repository a merge-mode grant names, and that default branch.
  */
+import { memberRepo } from "./roadmap-items.mjs";
 import { Octokit } from "@octokit/rest";
 import { loadForgejoMergeIdentity, loadMergeIdentity } from "./config.mjs";
 import { forgejoBranchWord } from "./merge-gate-forges.mjs";
@@ -17,6 +18,7 @@ import { octokitLogOptions } from "./octokit-log.mjs";
 import { branchWord } from "./merge-gate.mjs";
 import * as gateReads from "./merge-gate-reads.mjs";
 import { gitHubChangeLacks } from "./protected-change-forges.mjs";
+import { classMode, modeClassesOf } from "./merge-grant.mjs";
 import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 
 export const MERGE_DOCTOR_LIMIT = 5;
@@ -32,10 +34,48 @@ const BRANCH_LINE = Object.freeze({
 	unknown: "could not be read",
 });
 
-/** The grants doctor judges, from parsed triggers: `{ label, mode, repo }`. */
+/** The grants doctor judges, from parsed triggers: `{ label, mode, only, repo }`, `mode` `merge` where any class asks for it and `only` those that do where not all. */
 export function mergeGrantsOf(triggers, labelOf) {
 	return triggers.map((t, index) => ({ t, index })).filter(({ t }) => t.run?.mergeGrant !== undefined)
-		.map(({ t, index }) => ({ label: labelOf(t, index), kind: t.run.kind, mode: t.run.mergeGrant.mode, from: t.run.mergeGrant.from ?? ["cron"], repo: t.run.repository ?? t.on?.repo ?? null }));
+		.map(({ t, index }) => ({ label: labelOf(t, index), kind: t.run.kind, ...modeSaid(t.run.mergeGrant), paths: t.run.mergeGrant.paths, classes: t.run.mergeGrant.classes ?? null, ...(t.run.mergeGrant.together === true && { together: true }), from: t.run.mergeGrant.from ?? ["cron"], repo: t.run.repository ?? t.on?.repo ?? null }));
+}
+
+/** Which classes, where not all of them are. */
+const onlyFor = (g) => (Array.isArray(g.only) ? ` for its ${g.only.join(" and ")} changes` : "");
+
+function modeSaid(grant) {
+	const merging = modeClassesOf(grant).filter((cls) => classMode(grant, cls) === "merge");
+	return { mode: merging.length > 0 ? "merge" : "shadow", only: merging.length > 0 && merging.length < modeClassesOf(grant).length ? merging : null };
+}
+
+/** What a path pattern starts with before its first wildcard: two patterns can only meet where one's start is the other's too. */
+const startOf = (glob) => glob.split(/[*?]/, 1)[0];
+const canMeet = (a, b) => startOf(a).startsWith(startOf(b)) || startOf(b).startsWith(startOf(a));
+
+/**
+ * Issue #1315: the deployment's own floor in words, and each class path that no path of its grant can ever meet, so a person who mistyped one
+ * learns that it sorts nothing. Whether two patterns meet is judged on their plain start alone, so only a sure miss is named.
+ */
+export function mergeClassChecks({ grants, floor = [] }) {
+	const checks = [];
+	if (floor.length > 0) checks.push({ ok: true, label: `merge floor: ${floor.length} path${floor.length === 1 ? "" : "s"} no grant merges (${floor.slice(0, 5).join(", ")}${floor.length > 5 ? `, and ${floor.length - 5} more` : ""}), beside what pi-dispatch itself leaves to a person` });
+	for (const g of grants) {
+		for (const [cls, globs] of Object.entries(g.classes ?? {})) {
+			const dead = globs.filter((glob) => !g.paths.some((path) => canMeet(glob, path)));
+			if (dead.length > 0) checks.push({ ok: false, warn: true, label: `${g.label}: its merge grant's class ${cls} lists ${dead.join(", ")}, which none of the grant's paths reaches, so it sorts nothing`, fix: "correct the path, or add it to the grant's paths too: a class only sorts what the paths let through (docs/merge-grant.md, Low, normal and person)" });
+		}
+	}
+	return checks;
+}
+
+/**
+ * Issue #1319: a grant that merges the parts of a change together, in a deployment with no project such a change could span. A warning: each change
+ * then merges alone, as without it. `projects` as loaded, or null where they could not be read and nothing is said of them.
+ */
+export function mergeTogetherChecks({ grants, projects }) {
+	const holds = grants.filter((g) => g.together);
+	if (holds.length === 0 || projects === null || projects.some((p) => p.members.filter((m) => memberRepo(m) !== null).length > 1)) return [];
+	return holds.map((g) => ({ ok: false, warn: true, label: `${g.label}: its merge grant holds the parts of a change together, but no project has two repositories, so each change merges alone`, fix: "put the repositories that change together in one project (docs/projects.md), or take together off the grant (docs/merge-grant.md)" }));
 }
 
 /**
@@ -64,7 +104,7 @@ export function mergeGrantChecks({ env, grants, fileExists, modeOf = () => null 
 	for (const g of merging) {
 		if (refused === null && identity === null) checks.push({ ok: false, label: `${g.label}: its merge grant is in merge mode, and no merge identity is set up -- every run is left merge-identity-missing`, fix });
 		else if ((env.GITHUB_AUTH_SOURCE ?? "gh") !== "app") checks.push({ ok: false, label: `${g.label}: its merge grant is in merge mode, and the jobs do not run as a GitHub App (GITHUB_AUTH_SOURCE is not app) -- every run is left merge-identity-missing`, fix: "set GITHUB_AUTH_SOURCE=app (`pi-dispatch setup github`), so a pull request is the jobs' App's and the merge identity's approval is another identity's" });
-		else checks.push({ ok: true, label: `${g.label}: merge grant in merge mode${g.repo ? ` on ${g.repo}` : ""}; the gate reads the identity's installation and the branch's requirements before every merge` });
+		else checks.push({ ok: true, label: `${g.label}: merge grant in merge mode${onlyFor(g)}${g.repo ? ` on ${g.repo}` : ""}; the gate reads the identity's installation and the branch's requirements before every merge` });
 	}
 	checks.push(...forgejoGrantChecks({ env, grants: grants.filter((g) => g.kind === "forgejo") }));
 	const shadow = grants.filter((g) => g.mode !== "merge").length;
@@ -85,7 +125,7 @@ function forgejoGrantChecks({ env, grants }) {
 		if (g.mode === "merge") {
 			checks.push(identity === null
 				? { ok: false, label: `${g.label}: its Forgejo merge grant is in merge mode, and FORGEJO_MERGE_TOKEN is unset -- every run is left merge-identity-missing`, fix: FORGEJO_FIX }
-				: { ok: true, label: `${g.label}: Forgejo merge grant in merge mode${g.repo ? ` on ${g.repo}` : ""}; the gate reads the identity's account, its admin role and the branch before every merge` });
+				: { ok: true, label: `${g.label}: Forgejo merge grant in merge mode${onlyFor(g)}${g.repo ? ` on ${g.repo}` : ""}; the gate reads the identity's account, its admin role and the branch before every merge` });
 		} else if (identity === null && g.from.some((t) => t !== "cron")) {
 			checks.push({ ok: false, warn: true, label: `${g.label}: a Forgejo ${g.from.join("/")} grant reads its issue author's permission with FORGEJO_MERGE_TOKEN, which is unset -- every run is left unknown`, fix: FORGEJO_FIX });
 		}

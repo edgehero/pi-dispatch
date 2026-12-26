@@ -7,7 +7,7 @@
 const kinds = (text) => text.split(/\s+/).filter(Boolean);
 export const FAULT_CHANGE_KINDS = Object.freeze({
   yes: Object.freeze(kinds(`
-    trigger-add trigger-edit trigger-delete trigger-off trigger-on trigger-run-set trigger-arm triggers-copy triggers-put-back answer-rule-set watch-set watch-rule-set watch-source-set dispatcher-set
+    trigger-add trigger-edit trigger-delete trigger-off trigger-on trigger-run-set trigger-arm main-set triggers-copy triggers-put-back answer-rule-set watch-set watch-rule-set watch-source-set dispatcher-set
     setting-set setting-unset host-env-set host-env-unset host-setting-set host-setting-unset project-add project-edit project-delete project-bundle-set project-bundle-unset
     secret-profile-add secret-profile-remove secret-bundle-add secret-bundle-remove host-secret-add host-secret-replace host-webhook-secret setup-provider-key setup-provider-key-replace host-auth-login host-auth-logout host-mcp-login host-mcp-logout
     github-app-write github-app-installation github-app-share github-app-end package-canary package-adopt package-undo model-role-edit starter-apply starter-undo starter-upgrade starter-rollback
@@ -25,7 +25,7 @@ export const FAULT_CHANGE_KINDS = Object.freeze({
     project-view-dismiss project-view-repository task-create plan-create plan-close plan-task-again task-draft task-draft-stop folder-task-create folder-task-again folder-task-apply folder-task-put-back folder-task-drop
     pause-windows-set trigger-name pause-window-add pause-window-edit pause-window-delete limit-add limit-edit limit-delete roadmap-settings council-settings council-undo council-mandate council-notes council-narrow
     council-decide-on council-decide-off envelope-set priorities-set allocation-revert board-freeze board-unfreeze board-clear board-revert board-adopt zero-touch-group zero-touch-name zero-touch-instruction zero-touch-undo
-    zero-touch-settle sandbox-end device-remove sessions-end-all resident-add resident-edit resident-delete fleet-chat-declare merge-grant-on merge-grant-shadow envelope-rebase health-set task-end follow-up-stop
+    zero-touch-settle sandbox-end device-remove sessions-end-all resident-add resident-edit resident-delete main-test main-let-go merge-floor-add fleet-chat-declare merge-grant-on merge-grant-shadow envelope-rebase health-set task-end follow-up-stop
     follow-up-resume settled-drop settled-project-drop decision-answer decision-undo question-keep question-free fault-try fault-go-on finish-set answer-draft-drop standing-answer-add knowledge-adopt knowledge-dismiss
     knowledge-reconfirm setup-doctor setup-viewer-add setup-viewer-revoke host-doctor host-backup host-log-read host-venue-check host-metrics-timer host-retire-gone host-image-list dollar-counter-restore
     portfolio-manager-setup split-remove plan-save plan-remove model-checks-save trigger-fire-elsewhere resident-log-read host-auth-usage host-auth-trial github-app-create github-app-callback console-restart change-applied

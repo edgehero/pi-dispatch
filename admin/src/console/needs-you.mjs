@@ -125,7 +125,7 @@ export const NEED_WHY = Object.freeze({
   fault: "several runs stopped for the same cause, so pi-dispatch starts no more jobs that would hit it",
   "workflow-stopped": "a workflow that stopped for a person starts no step until one resumes or cancels it",
   roadmap: "only a person makes this change to a roadmap",
-  "merge-left": "its trigger's merge grant does not cover this change, so merging it is a person's",
+  "merge-left": "its merge gate left it, and nothing merges it until a person acts",
   // Issue #1309: in place of the stop's own reason (`followUpStopWhyText`), where a later release's is not known here.
   "follow-ups-stopped": "pi went back as often as it may, and the rest is a person's",
   "task-end": "pi went back as often as it may, and only a person says how it ends",
@@ -599,7 +599,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
   const cameBack = todo === null || item.answered === true ? null : todoReturnedHtml(todo.question, todo.words, now);
   const came = todo === null || item.answered === true ? null : cameBack ?? todoBackText(todo.question, todo.words, now);
   const back = came === null ? null : html`<p class="ny__lead">${came}</p>${cameBack === null ? todoHoldNoteHtml(todo.words) : null}`;
-  const after = item.readOnly ? null : links !== null ? todoAfterText(item.ref, todo.words, { resident: todo.resident ?? null }) : item.after;
+  const after = item.readOnly ? null : links !== null ? todoAfterText(item.ref, todo.words, { resident: todo.resident ?? null, folder: todo.folder === true }) : item.after;
   // In full, an Answer that leads elsewhere is the one thing to press there, so it may be the solid one.
   const own = size === "full" && solid && !answer && !item.readOnly && typeof item.answerHref === "string" ? ui.btn({ href: item.answerHref, kind: ["sm", "answer"], icon: "comment", label: "Answer" }) : links ?? item.acts ?? null;
   const acts = answer || own || after ? html`<div class="ny__acts">${answer}${own}${after ? html`<span class="ny__after">${after}</span>` : null}</div>` : null;

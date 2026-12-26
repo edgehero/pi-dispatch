@@ -22,7 +22,8 @@
  * (`/job/merge-review.json` version 2) and its `merge_verdict` returns them; an older image gets version 1 and its verdict carries
  * none, which nothing reads as a rejection with findings. Issue #1568: an image that declares `reviewFinishLine` is handed the task's
  * finish line, where it has one, and judges by it (version 3). After a task's last round that list is what the round was sent for and
- * nothing else (task-end.mjs). Issue #1573: an image that declares `reviewMissingTest` gets version 4, whose findings may say that a test is
+ * nothing else (task-end.mjs). Issue #1315: a grant's review on an image that declares `mergeVerdictPerson` gets version 5, whose tool may say that a
+ * person should look, and why: that leaves the pull request `review-person`, and the reason is for operators alone. Issue #1573: an image that declares `reviewMissingTest` gets version 4, whose findings may say that a test is
  * missing and whose it is; what only a person can do is handed to `onYours` once nothing goes back to pi (review-todo.mjs).
  *
  * THE SAME CHANGE IS REVIEWED ONCE (issue #1568, `sameChange`). A round that only brought the default branch in leaves a head no review
@@ -40,7 +41,7 @@ import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnviro
 import { materializePiDir } from "./materialize.mjs";
 import { grantEntryOf, stageEntryOf } from "./merge-gate.mjs";
 import { isNoLimit } from "./no-limit.mjs";
-import { REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, REVIEW_TESTS_CAPABILITY, reviewFindingsOf, reviewJudgedOf, reviewIdentityOf, reviewMissOf, reviewRan, reviewTestedOf, stageReviewKey } from "./review-stage.mjs";
+import { REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, REVIEW_PERSON_CAPABILITY, REVIEW_TESTS_CAPABILITY, reviewFindingsOf, reviewJudgedOf, reviewIdentityOf, reviewMissOf, reviewPersonNoteOf, reviewRan, reviewTestedOf, stageReviewKey } from "./review-stage.mjs";
 import { settledForRun } from "./settled.mjs";
 import { QUEUE } from "./queue.mjs";
 import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
@@ -141,7 +142,7 @@ export const reviewJobIdOf = (ref) => {
  * for none and for an image that cannot judge by one, and `found` how many findings beside it earlier reviews reported. `tests` whether the
  * image's tool takes the word for a missing test (issue #1573), and `persons` how many of its tests are a person's, open or done.
  */
-export function reviewPrompt({ flow, base, head, pullRequest, settled = 0, wide = false, lines = 0, found = 0, tests = false, persons = 0 }) {
+export function reviewPrompt({ flow, base, head, pullRequest, settled = 0, wide = false, lines = 0, found = 0, tests = false, persons = 0, person = false }) {
 	return [
 		`Use the "${flow}" skill for this task.`,
 		"",
@@ -161,6 +162,7 @@ export function reviewPrompt({ flow, base, head, pullRequest, settled = 0, wide 
 					"- `approve` only when the change does what its task asked, inside your skill's rules, and you would merge it as it is;",
 					"- `reject` for anything else, including when you are unsure.",
 				]),
+		...(person ? ["- `person`, with your reason, when nothing is wrong and a person should look all the same: it changes something people outside this repository notice, or something that cannot easily be taken back."] : []),
 		...(tests ? ["- where the change needs a test that nobody ran, say in that finding's `test` whether the `pipeline` can run it or only a `person` can."] : []),
 		...(persons > 0
 			? [
@@ -282,6 +284,9 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		const lines = finish.lines.length;
 		// Issue #1573: whether its findings may say that a test is missing. An older image names none, and its review goes as it did.
 		const tests = findings && can(REVIEW_TESTS_CAPABILITY);
+		// Issue #1315: whether it may say that a person should look. Asked of a grant's review alone: an automation's own merges nothing, so its
+		// change is a person's to look at as it is.
+		const person = tests && can(REVIEW_FINISH_CAPABILITY) && can(REVIEW_PERSON_CAPABILITY) && ref.subject.stage !== true;
 		const { tests: persons, read } = tests && item !== null ? await personTests.forReview(item, ref.pullRequest) : { tests: [], read: [] };
 		const by = reviewedBy({ settled, lines: finish.lines });
 		const token = await mint(ref.subject.repo, forge);
@@ -301,15 +306,15 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		}
 		if (same !== null) {
 			const judged = lines === 0 || same.findings === undefined ? null : { digest: finish.digest, holds: same.holds ?? {}, outside: [] };
-			await settle(ref, same.verdict, null, same.findings, judged, by, { missing: same.missing ?? [], yours: same.yours ?? [], was: same.head });
+			await settle(ref, same.verdict, null, same.findings, judged, by, { missing: same.missing ?? [], yours: same.yours ?? [], was: same.head, note: same.note ?? null });
 			return policy("merge-review-same-change");
 		}
 		const pi = await materialize({ gitDir: workspace, sha: ref.base, destDir: jobDir });
 		if (pi?.outcome === "policy") return pi;
-		fs.writeFileSync(join(jobDir, "prompt.md"), reviewPrompt({ ...ref, flow: job.flow, settled: settled.length, wide: settled.some((e) => e.for === "project"), lines, found: finish.found.length, tests, persons: persons.length }), { mode: 0o444 });
+		fs.writeFileSync(join(jobDir, "prompt.md"), reviewPrompt({ ...ref, flow: job.flow, settled: settled.length, wide: settled.some((e) => e.for === "project"), lines, found: finish.found.length, tests, persons: persons.length, person }), { mode: 0o444 });
 		fs.writeFileSync(join(jobDir, "event.json"), JSON.stringify({ source: MERGE_REVIEW_KIND, repository: { full_name: ref.subject.repo }, pullRequest: ref.pullRequest, head: ref.head, base: ref.base, ...(settled.length > 0 ? { settled } : {}), ...(persons.length > 0 ? { personTests: persons } : {}), ...(lines > 0 ? { doneMeans: finish.lines, ...(finish.found.length > 0 ? { found: finish.found } : {}) } : {}) }), { mode: 0o444 });
-		fs.writeFileSync(join(jobDir, "merge-review.json"), `${JSON.stringify({ version: tests ? 4 : lines > 0 ? 3 : findings ? 2 : 1, head: ref.head, ...(lines > 0 || tests ? { lines } : {}) })}\n`, { mode: 0o444 });
-		return { workspace, jobDir, outboxDir, sha: ref.head, materialised: pi.written ?? [], workspaceReadOnly: true, findings, tests, read, by, ...(lines > 0 ? { finish: { lines, digest: finish.digest } } : {}) };
+		fs.writeFileSync(join(jobDir, "merge-review.json"), `${JSON.stringify({ version: person ? 5 : tests ? 4 : lines > 0 ? 3 : findings ? 2 : 1, head: ref.head, ...(lines > 0 || tests ? { lines } : {}) })}\n`, { mode: 0o444 });
+		return { workspace, jobDir, outboxDir, sha: ref.head, materialised: pi.written ?? [], workspaceReadOnly: true, findings, tests, person, read, by, ...(lines > 0 ? { finish: { lines, digest: finish.digest } } : {}) };
 	}
 
 	/**
@@ -324,6 +329,8 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		let findings;
 		// Issue #1568: what each finding holds the change back for, and what is beside the finish line, of a review that judged by one.
 		let judged = null;
+		// Issue #1315: why a person should look, of a review that said so.
+		let note = null;
 		// Issue #1573: which of what it found are tests the pipeline can run, by key, and which only a person can do.
 		let tests;
 		if (completed === true) try {
@@ -338,7 +345,11 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 			} else if (keys === "findings,head,v,verdict" && raw.v === 3 && raw.head === ref.head && VERDICTS.includes(raw.verdict) && prepared.finish && prepared.tests !== true) {
 				const got = reviewJudgedOf(raw.findings, { lines: prepared.finish.lines, verdict: raw.verdict, redact });
 				if (got !== null) { verdict = raw.verdict; findings = got.findings; judged = { digest: prepared.finish.digest, holds: got.holds, outside: got.outside }; }
-			} else if (keys === "findings,head,v,verdict" && raw.v === 4 && raw.head === ref.head && VERDICTS.includes(raw.verdict) && prepared.tests === true) {
+			} else if (keys === "findings,head,reason,v,verdict" && raw.v === 5 && raw.head === ref.head && raw.verdict === "person" && prepared.person === true && Array.isArray(raw.findings) && raw.findings.length === 0) {
+				// Kept as a rejection that names no finding, so a gate that does not know the word leaves the pull request too, and nothing goes back to pi.
+				note = reviewPersonNoteOf(raw.reason, redact);
+				if (note !== null) { verdict = "reject"; findings = []; }
+			} else if (keys === "findings,head,v,verdict" && raw.v === (prepared.person === true ? 5 : 4) && raw.head === ref.head && VERDICTS.includes(raw.verdict) && prepared.tests === true) {
 				const got = reviewTestedOf(raw.findings, { lines: prepared.finish?.lines ?? 0, verdict: raw.verdict, redact });
 				if (got !== null) {
 					({ verdict } = raw);
@@ -348,7 +359,7 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 				}
 			}
 		} catch {}
-		const settled = await settle(ref, verdict, verdict === null ? (completed === true ? "no-verdict" : "not-completed") : null, findings, judged, prepared.by, { ...tests, read: prepared.read });
+		const settled = await settle(ref, verdict, verdict === null ? (completed === true ? "no-verdict" : "not-completed") : null, findings, judged, prepared.by, { ...tests, read: prepared.read, note });
 		return { verdict: settled, ...(findings !== undefined && { findings: findings.length }) };
 	}
 
@@ -364,12 +375,14 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 			const review = await store.reviewOf(`${key.slice(0, -ref.head.length)}${was.head}`);
 			if (review === null || review.verdict === null || review.verdict !== was.verdict || review.by !== by || !SHA.test(review.base ?? "")) continue;
 			// A rejection is its findings: one whose words are gone, or that an older image never had, is asked for again.
-			if (was.verdict === "reject" && !(Array.isArray(was.findings) && was.findings.length + (was.yours?.length ?? 0) > 0)) continue;
+			// One that wanted a person to see it names none: its reason is with the verdict, and goes on with it.
+			const person = review.person === true && typeof review.note === "string";
+			if (was.verdict === "reject" && !person && !(Array.isArray(was.findings) && was.findings.length + (was.yours?.length ?? 0) > 0)) continue;
 			try {
 				await run(["fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", "origin", review.base, was.head], true);
 				const tree = (await run(["rev-parse", "--verify", `${ref.head}^{tree}`])).trim();
 				const merged = (await run(["merge-tree", "--write-tree", "--no-messages", `--merge-base=${review.base}`, was.head, ref.base])).trim();
-				if (SHA.test(tree) && merged === tree) return was;
+				if (SHA.test(tree) && merged === tree) return { ...was, ...(person && { note: review.note }) };
 			} catch {}
 		}
 		return null;
@@ -385,9 +398,9 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 	// Only the settle whose verdict was stored queues the look: a later one (a refused hook after collect, a review that
 	// ended after its deadline) would judge the run again over a decision already made. An automation's own review has no
 	// look to queue. Either goes on the item's work record, once, with what it found (issue #1310).
-	async function settle(ref, verdict, reason, findings = undefined, judged = null, by = undefined, { missing = [], yours: named = [], was = null, read = [] } = {}) {
+	async function settle(ref, verdict, reason, findings = undefined, judged = null, by = undefined, { missing = [], yours: named = [], was = null, read = [], note = null } = {}) {
 		const at = now();
-		const review = { v: 1, head: ref.head, verdict, reason, at, ...(verdict !== null && by !== undefined && { base: ref.base, by }) };
+		const review = { v: 1, head: ref.head, verdict, reason, at, ...(note !== null && { person: true, note }), ...(verdict !== null && by !== undefined && { base: ref.base, by }) };
 		const ran = reviewRan(verdict, reason);
 		const key = headKeyOf(ref);
 		const stage = ref.subject.stage === true;
@@ -415,13 +428,13 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 			// what the person tries. The record then says whether it was asked, and why not, so a page never says that nobody was.
 			const asked = theirs.asks.length > 0 ? await Promise.resolve().then(() => onYours({ subject: ref.subject, head: ref.head, verdict, pullRequest: ref.pullRequest, runId: reviewJobIdOf(ref), at, yours: theirs.asks })).catch(() => false) : false;
 			try {
-				await onReview({ ...(missing.length > 0 || yours.length > 0 ? { tests: { missing, yours, asked: asked === true, ...(theirs.why !== null && { unasked: theirs.why }) } } : {}), subject: ref.subject, head: ref.head, pullRequest: ref.pullRequest, verdict, reason, findings, runId: reviewJobIdOf(ref), at, ...(judged !== null ? { judged } : {}) });
+				await onReview({ ...(missing.length > 0 || yours.length > 0 ? { tests: { missing, yours, asked: asked === true, ...(theirs.why !== null && { unasked: theirs.why }) } } : {}), subject: ref.subject, head: ref.head, pullRequest: ref.pullRequest, verdict, reason: note !== null ? "person" : reason, findings, runId: reviewJobIdOf(ref), at, ...(judged !== null ? { judged } : {}) });
 			} catch {}
 			if (ref.subject.stage !== true) await enqueueStep("check-review", { ...ref.subject, head: ref.head });
 			// Issue #1568: last, since it asks the forge for an issue for each finding beside the finish line, and nothing waits for that.
 			if (judged !== null) try { await onJudged({ subject: ref.subject, head: ref.head, pullRequest: ref.pullRequest, verdict, runId: reviewJobIdOf(ref), at, judged }); } catch {}
 		}
-		log("merge_review_settled", { runId: ref.subject.runId, verdict, reason, stored, ...(findings !== undefined && { findings: findings.length }), ...(judged !== null && { outside: judged.outside.length }), ...(missing.length + yours.length > 0 && { missingTests: missing.length, yours: yours.length }) });
+		log("merge_review_settled", { runId: ref.subject.runId, verdict, reason: note !== null ? "person" : reason, stored, ...(findings !== undefined && { findings: findings.length }), ...(judged !== null && { outside: judged.outside.length }), ...(missing.length + yours.length > 0 && { missingTests: missing.length, yours: yours.length }) });
 		return verdict;
 	}
 

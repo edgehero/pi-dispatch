@@ -800,6 +800,9 @@ const MERGE_GATE_OUTCOME_WORDS = Object.freeze({
   waiting: "Waiting for the checks; the gate looks again",
 });
 
+/** A change's class, as the Merging tab sorts them (issue #1315). */
+const CLASS_WORDS = Object.freeze({ low: "low: no review is bought", normal: "normal", person: "person: always a person's to merge" });
+
 /** What the person did with a pull request the gate left, by the decision's own agreement. */
 const PERSON_WORDS = Object.freeze({ merged: "merged", closed: "closed without merging", open: "still open", moved: "merged at a later head, so no verdict on this one" });
 
@@ -821,6 +824,10 @@ export function runMergeGate(view) {
     body: html`${say(html`<b>${MERGE_GATE_OUTCOME_WORDS[d.outcome] ?? bannerCut(String(d.outcome))}</b>${d.reason ? html`: ${MERGE_GATE_REASON_WORDS[d.reason] ?? bannerCut(String(d.reason))}` : null}.`)}${props([
       ["Head commit", typeof d.head === "string" ? html`<span class="code">${d.head.slice(0, 12)}</span>` : "none"],
       ["Pull request", pull],
+      // Issue #1315: the class of its riskiest file, where the gate read the files.
+      ["Class", ["low", "normal", "person"].includes(d.facts?.files?.class) ? CLASS_WORDS[d.facts.files.class] : null],
+      // What the second agent wrote, so an operator's alone: `mergeNotes` is no part of another's load, and is not drawn for one.
+      ["Why it asks for a person", view.role === "operator" && typeof view.data?.mergeNotes?.[d.runId] === "string" ? view.data.mergeNotes[d.runId] : null],
       ["Checked", Number.isFinite(d.at) ? timeHtml(d.at, view.now) : null],
       // A merged run has no person's verdict to read back: nothing is left to merge or close.
       ["What the person did", d.outcome === "merged" ? null : PERSON_WORDS[d.agreement?.person] ?? "not known yet"],

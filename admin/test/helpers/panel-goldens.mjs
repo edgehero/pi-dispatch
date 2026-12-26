@@ -78,6 +78,8 @@ import { FINISH, FINISH_DRAW, FINISH_ITEM, finishGot } from "./finish-goldens.mj
 import { PAUSE_DRAW, PAUSE_Q, paused } from "./pause-goldens.mjs";
 import { END_DRAW } from "./end-goldens.mjs";
 import { CHAIN_DRAW } from "./chain-goldens.mjs";
+import { MAIN_DRAW } from "./main-check-goldens.mjs";
+import { WORK_SET_DRAW } from "./work-set-goldens.mjs";
 import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
 import { PROJECT_SETTINGS_CONFIRM } from "./project-settings-previews.mjs";
 import { PROJECT_SETTINGS_DRAW } from "./project-settings-goldens.mjs";
@@ -2071,6 +2073,9 @@ const DRAW = {
   ...FINISH_DRAW,
   ...END_DRAW,
   ...CHAIN_DRAW,
+  // Issue #1581: whether main works after a merge, on a project's page, on Home and on a task.
+  ...MAIN_DRAW,
+  ...WORK_SET_DRAW,
   "task-finish-preview.operator": async () => {
     const got = finishGot(FINISH);
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { finishLine: { read: async () => got } }).preview("finish-set", { item: FINISH_ITEM, was: got.digest, lines: [...FINISH.lines.slice(0, 2), "The mail to customers went out before it starts"].join("\n") });
@@ -2206,8 +2211,8 @@ const DRAW = {
   "automation-grant-on.operator": async () => {
     const triggersPath = await automationTriggersPath();
     const entry = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).triggers[1];
-    const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, now: () => NOW }) }).preview("merge-grant-on", { index: 1, pageDigest: triggerEntryDigest(entry) });
-    return openSlotAfter(await AUTOMATION_DRAW["automation-merging.operator"](), "p-wa1-grant", { inner: answerHtml(answer, 200, "its grant's shadow turned off") });
+    const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, bars: { barOf: async () => ({ compared: 10, same: 10, met: true }), endBefore: async () => {} }, now: () => NOW }) }).preview("merge-grant-on", { index: 1, pageDigest: triggerEntryDigest(entry), class: "normal" });
+    return openSlotAfter(await AUTOMATION_DRAW["automation-merging.operator"](), "p-wmg-classes", { inner: answerHtml(answer, 200, "its grant's shadow turned off") });
   },
   // Issue #1359, #1324: the starters pages (the WorkAutomations card's), and what each of their buttons previews, from the real
   // planner over the world the goldens draw.
@@ -2219,7 +2224,7 @@ const DRAW = {
     const file = { grant: { ...GRANT, mode: "merge" } };
     const triggersPath = await automationTriggersPath(file);
     const entry = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).triggers[1];
-    const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, now: () => NOW }) }).preview("merge-grant-shadow", { index: 1, pageDigest: triggerEntryDigest(entry) });
+    const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, bars: { barOf: async () => ({ compared: 10, same: 10, met: true }), endBefore: async () => {} }, now: () => NOW }) }).preview("merge-grant-shadow", { index: 1, pageDigest: triggerEntryDigest(entry) });
     assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 400));
     return openSlotAfter(await drawAutomation({ page: "trigger-merging", file }), "p-wa1-grant", { inner: answerHtml(answer, 200, "its grant back to shadow") });
   },

@@ -268,7 +268,8 @@ test("the trigger check says one is off, and that a reply to a run that waits st
 
 test("the switch has words of its own for every kind of automation the file may hold", () => {
   const watch = { on: { type: "watch", id: "disk", source: "prod", fingerprint: ["service"], minCount: 1, window: "1s", cooldown: "1m", maxPerDay: 1 }, run: { kind: "local", folder: "/srv/ops", flow: "triage", task: "Look", maxCostUsd: "0.40" } };
-  const kinds = { cron: cron(), label: label(), watch, comment: { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }, pull_request: { on: { type: "pull_request", action: ["opened"] }, run: { kind: "github", flow: "review" } }, issue: { on: { type: "issue", action: ["closed"] }, run: { kind: "github", flow: "after" } } };
+  const afterMerge = { on: { type: "after_merge", id: "e2e", paths: ["**"] }, run: { kind: "github", repository: "acme/web", main: { proof: "checks" } } };
+  const kinds = { after_merge: afterMerge, cron: cron(), label: label(), watch, comment: { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }, pull_request: { on: { type: "pull_request", action: ["opened"] }, run: { kind: "github", flow: "review" } }, issue: { on: { type: "issue", action: ["closed"] }, run: { kind: "github", flow: "after" } } };
   assert.deepEqual(Object.keys(kinds).sort(), [...ON_TYPES].sort());
   for (const off of [true, false]) {
     const first = Object.values(kinds).map((entry) => planTriggerSwitch({ index: 0, off, paths: { triggersPath: fileOf([off ? entry : { ...entry, off: true }]) }, surface: "console" }).plan.summary[0]);
@@ -416,6 +417,9 @@ test("off is judged by the two files: one entry's switch and the version alone i
   assert.equal(mode(doc([off(label({ flow: "other" })), label({ flow: "fix" })], 21)), "confirm", "another key of the entry");
   assert.equal(mode(doc([off(label()), label({ flow: "other" })], 21)), "confirm", "another entry");
   assert.equal(mode({ ...doc([off(label()), label({ flow: "fix" })], 21), modelRoles: {} }), "confirm", "another block");
+  // Issue #1581: with a test of main off, the merges it holds back go on. Where it holds none, off only stops its tests.
+  const tests = (main) => ({ on: { type: "after_merge", id: "works", paths: ["**"] }, run: { kind: "github", repository: "acme/api", flow: "smoke", task: "x", ...(main && { main }) } });
+  for (const [main, word] of [[undefined, "confirm"], [{ hold: true }, "confirm"], [{ hold: false }, "unattended"]]) assert.equal(mode(doc([off(tests(main))]), doc([tests(main)])), word, JSON.stringify(main));
   assert.equal(mode(before, doc([off(label()), label({ flow: "fix" })], 21)), "confirm", "the other way");
   assert.deepEqual(["trigger-on", "trigger-name"].map((name) => evaluateAgentAction(name, { before, after: before, plan: { index: 0 } }).mode), ["confirm", "confirm"]);
 });

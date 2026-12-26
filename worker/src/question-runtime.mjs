@@ -34,19 +34,21 @@ import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { approvalActor } from "./approval-policy.mjs";
-import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, REVIEW_TODO_COMMENT, QUESTION_LOST_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
+import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, REVIEW_TODO_COMMENT, mainAskComment, QUESTION_LOST_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
 import { ANSWER_TEXT_MAX_BYTES, consoleAnswerBy, consoleQuestionOf, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
 import { followUpPolicyOf } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { RECOVERY_FIELDS } from "./job-data-version.mjs";
+import { folderTaskJobId, localItemOfRecord, runOfFolderJob } from "./local-item.mjs";
 import { laneFlowOf } from "./new-task-job.mjs";
 import { isNoLimit } from "./no-limit.mjs";
-import { askStands, QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionAskerOf, questionId, questionItemOf } from "./question-record.mjs";
+import { askStands, QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionAskerOf, questionId, questionItemOf, questionTaskOf } from "./question-record.mjs";
 import { ownWordsIn } from "./question-set.mjs";
 import { isTodo, normalizeTodoReport, todoDayOf, todoRecordHeld, todoReportText } from "./question-todo.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
+import { todoPhotoPath } from "./todo-photo.mjs";
 import { questionSetText } from "./request-contract.mjs";
 import { scrubModelText, scrubRequest } from "./request-fields.mjs";
 import { reviewOfEntry } from "./review-stage.mjs";
@@ -136,7 +138,7 @@ export function askerEntryOf(record, loaded) {
 		const asked = { kind: record.kind, flow: asker?.flow ?? laneFlowOf(job), target: record.target, trigger: { matched } };
 		// The trigger's own way of asking, which a question whose conversation could not be saved no longer shows in its mode.
 		const mode = job ? askModeOf(job) : record.mode;
-		const found = entries.flatMap((entry, index) => ((asker?.review === true ? reviewOfEntry(entry) !== undefined : entryAskMode(entry) === mode) && isForgeTriggerOf(entries, entry, asked) ? [{ entry, index }] : []));
+		const found = entries.flatMap((entry, index) => ((asker?.main !== undefined ? true : asker?.review === true ? reviewOfEntry(entry) !== undefined : entryAskMode(entry) === mode) && isForgeTriggerOf(entries, entry, asked) ? [{ entry, index }] : []));
 		if (found.length === 1 && found[0].index === at) return found[0];
 		const proven = found.filter(({ entry }) => same(entry));
 		if (found.length > 0) return proven.find(({ index }) => index === at) ?? proven[0] ?? null;
@@ -201,8 +203,15 @@ export function questionContinuationDeliveryId(id, generation, sends = undefined
 /** Whose answer a record holds: a project's council's (issue #1241), else a person's. */
 const answeredBy = (record) => (record.answer?.actor?.kind === "council" ? "council" : "person");
 
-/** The continuation's queue id, which the record keeps beside the answer and the continuation claims with. */
+/**
+ * The continuation's queue id, which the record keeps beside the answer and the continuation claims with. Of a task on a folder (issue
+ * #1474) it is the task's next run's, as the one who answered read it, or, where the run that asked has the answer itself, the one after that run.
+ */
 export function questionContinuationJobId(record, by = answeredBy(record)) {
+	if (record.kind === "local") {
+		const named = record.answer?.continuation;
+		return typeof named === "string" && named !== record.askedRunId ? named : folderTaskJobId(questionTaskOf(record), (runOfFolderJob(record.askedRunId) ?? 0) + 1);
+	}
 	return forgeDeliveryJobId(record.kind, questionContinuationDeliveryId(record.id, record.generation, record.sends, by));
 }
 
@@ -283,26 +292,28 @@ const listedChoice = (record, key) => record?.options === "choice" && typeof key
  * choice question the choice taken with its label (issue #1165), or none where the person wrote their own words (issue #1566), which
  * are the comment. Issue #1470: on a To do what was asked, each step with
  * whether a person ticked it, the day an ordered thing was due, and the report. Never who ticked or reported: the comment on
- * the item says who reported, and a name is of no use to pi. `by: "council"` where no person answered (issue #1241).
+ * the item says who reported, and a name is of no use to pi. `by: "council"` where no person answered (issue #1241). `photo` (issue
+ * #1475) is the report's own, `{ type }`, which is said as the path the run reads it at; one that is no longer kept is not named here.
  */
-export function questionEventBlock(record) {
+export function questionEventBlock(record, photo = null) {
 	const chosen = chosenOf(record);
-	return { key: record.key, cue: record.cue, options: record.options, text: record.text ?? "", ...(record.answer?.decision ? { decision: record.answer.decision } : {}), ...(chosen ? { choice: chosen } : {}), ...(answeredBy(record) === "council" ? { by: "council" } : {}), ...(isTodo(record) ? todoEventFields(record) : {}), askedRunId: record.askedRunId };
+	return { key: record.key, cue: record.cue, options: record.options, text: record.text ?? "", ...(record.answer?.decision ? { decision: record.answer.decision } : {}), ...(chosen ? { choice: chosen } : {}), ...(answeredBy(record) === "council" ? { by: "council" } : {}), ...(isTodo(record) ? todoEventFields(record, photo) : {}), askedRunId: record.askedRunId };
 }
 
 /** What a To do's continuation reads of it (issue #1470): `{ todo, report? }`. */
-function todoEventFields(record) {
+function todoEventFields(record, photo) {
 	const { steps = [], ...asked } = record.todo ?? {};
 	const ticked = new Set((record.ticks ?? []).map((tick) => tick.step));
 	const hold = record.hold?.kind === "ordered" ? { ordered: { until: todoDayOf(record.hold.until), ...(record.hold.note ? { note: record.hold.note } : {}) } } : {};
-	const report = record.answer?.report ? { report: { ...record.answer.report, ...(record.answer.text ? { note: record.answer.text } : {}) } } : {};
+	const { photo: _digest, ...reported } = record.answer?.report ?? {};
+	const report = record.answer?.report ? { report: { ...reported, ...(photo !== null ? { photo: todoPhotoPath(photo.type) } : {}), ...(record.answer.text ? { note: record.answer.text } : {}) } } : {};
 	return { todo: { ...(steps.length > 0 ? { steps: steps.map((text, i) => ({ text, done: ticked.has(i + 1) })) } : {}), ...asked, ...hold }, ...report };
 }
 
 /** The words a continuation reads as the comment that answered its question: the answer's, or a To do's report in words (issue #1470). */
-function answerWords(record) {
+function answerWords(record, photo = null) {
 	if (!record.answer?.report) return record.answer?.text ?? "";
-	return todoReportText({ ...record.answer.report, ...(record.answer.text ? { note: record.answer.text } : {}) }, { steps: record.todo?.steps, ticks: record.ticks });
+	return todoReportText({ ...record.answer.report, ...(record.answer.text ? { note: record.answer.text } : {}) }, { steps: record.todo?.steps, ticks: record.ticks, photo: photo === null ? null : todoPhotoPath(photo.type) });
 }
 
 /**
@@ -557,8 +568,14 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
  * fixed sentence on the record's item and never throws; `councilBack({ council, id, runId, reason, settled })` gives back what a project's
  * council answered (issue #1241, council-settle.mjs `giveBack`), answering as `store.giveBack` does. `comesFirst(record, job)` (issue #1571) says what has
  * to be over on the item before `job` can start (approval-first.mjs `before`).
+ *
+ * A TASK ON A FOLDER (issue #1474) has no forge: `comment` and `readItem` are never asked for one, and `enqueueContinuation` neither, since its
+ * folder's host makes the next run from the answer (folder-task-taker.mjs). `onAsked({ job, record })` writes on the task which question it waits on,
+ * and `onRead({ item, record })` that its paused run read the answer.
  */
-export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, councilBack = null, pauses = null, comesFirst = null, readItem = null, comment = async () => {}, log = () => {} } = {}) {
+export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, councilBack = null, pauses = null, comesFirst = null, readItem = null, comment: post = async () => {}, onAsked = async () => {}, onRead = async () => {}, log = () => {} } = {}) {
+	/** A fixed sentence on the question's item; a folder's task has nowhere to post one. */
+	const comment = async (job, text) => (job.kind === "local" ? undefined : post(job, text));
 	if (!store || typeof checkPolicy !== "function" || typeof enqueueContinuation !== "function") throw new TypeError("question runtime needs store, checkPolicy and enqueueContinuation");
 	/**
 	 * The digest of the run `record` is being asked under (`askerRunDigest`), or undefined where the live file does not hold it: the
@@ -718,7 +735,11 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 				const claimed = await store.claim({ id: record.id, generation: decided.generation, jobId: decided.jobId });
 				if (claimed.error) return { error: claimed.error };
 				if (!claimed.ok) return claimed.refused === "question-newer" ? { newer: true } : { refused: "question-superseded", record };
-				return { continuation: { record: claimed.record, jobId: decided.jobId, question: questionEventBlock(claimed.record), commentBody: answerWords(claimed.record) } };
+				// Issue #1475: the photo the report names, for this run's own folder. One that lapsed is said as gone; a store that did not answer is asked again.
+				const kept = claimed.record.answer?.report?.photo === undefined ? { ok: true, photo: null } : await store.photo(record.id);
+				if (kept.ok !== true) return { error: kept.error ?? "question-state-unavailable" };
+				const photo = kept.photo?.digest === claimed.record.answer?.report?.photo ? kept.photo : null;
+				return { continuation: { record: claimed.record, jobId: decided.jobId, question: questionEventBlock(claimed.record, photo), commentBody: answerWords(claimed.record, photo), ...(photo !== null ? { photo: { type: photo.type, bytes: photo.bytes } } : {}) } };
 			}
 			return decided;
 		},
@@ -813,6 +834,7 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 					log("question_publish_failed", { code: published.error ?? published.refused ?? "unknown" });
 					out.failed = "question-state-unavailable";
 				} else {
+					if (item.kind === "local") await Promise.resolve(onAsked({ job, record: published.record })).catch(() => log("question_task_untold", { id: published.record.id }));
 					out.question = { id: published.record.id, generation: published.record.generation, role: "ask", mode, cue: published.record.cue };
 					if (published.role === "opened" || published.role === "reopened") out.opened = published.record;
 					out.superseded = published.superseded;
@@ -833,22 +855,26 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 		/**
 		 * The To do a review leaves for a test only a person can do (issue #1573, review-todo.mjs): `job` the automation's own job on the
 		 * item, `runId` the run whose change was reviewed, `entry` its automation as the file has it, `ask` the To do. Whether it stands:
-		 * opened now, or open still from a review before. The comment is the one it opens with, and none is posted while it stands.
+		 * opened now, or open still from a review before. With `main`, an After a merge automation's id (issue #1581), it is that one's question
+		 * about how the default branch gets fixed (main-check-fix.mjs), whose comment holds its words, since no run posted them, and `mainSince` when the failure it is about began. The comment is the one it opens with, and none is posted while it stands.
 		 */
-		async askForReview({ job, runId, entry, ask, at = now() }) {
+		async askForReview({ job, runId, entry, ask, at = now(), main = null, mainSince }) {
 			const { matched } = job.trigger;
 			const published = await store.publish({
 				...questionItemOf(job),
 				...(job.projectId !== undefined ? { projectId: job.projectId } : {}),
 				...(job.azure !== undefined ? { azure: job.azure } : {}),
 				flow: job.flow, ...ask, mode: "fresh", runId, at, triggerIndex: matched.index, configDigest: questionConfigDigest({ type: matchedEventType(job), kind: job.kind, flow: job.flow, mode: askModeOf(job) }),
-				asker: { flow: laneFlowOf(job), matched, run: askerRunDigest(entry), review: true }, continueJob: job,
+				asker: { flow: laneFlowOf(job), matched, run: askerRunDigest(entry), ...(main === null ? { review: true } : { main, mainSince }) }, continueJob: job,
 			});
 			if (!published.ok) {
 				log("question_publish_failed", { code: published.error ?? published.refused ?? "unknown" });
 				return false;
 			}
-			if (published.role === "opened" || published.role === "reopened") await Promise.resolve(comment(itemJob(published.record), REVIEW_TODO_COMMENT)).catch(() => {});
+			if (published.role === "opened" || published.role === "reopened") {
+				const said = main === null ? comment(itemJob(published.record), REVIEW_TODO_COMMENT) : comment(itemJob(published.record), mainAskComment(published.record));
+				await Promise.resolve(said).catch(() => {});
+			}
 			return true;
 		},
 
@@ -888,6 +914,8 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 			const asked = record.asker?.run;
 			const policy = await policyOf(checkPolicy, record);
 			if (policy.newer || policy.unavailable) return { wait: true };
+			// Issue #1474: a folder's task has no automation that could have changed: it goes on while it is open and still waits on this.
+			if (record.kind === "local") return policy.ok ? { ok: true } : { why: "changed" };
 			return policy.ok && policy.entry && asked !== undefined && askerRunDigest(policy.entry) === asked ? { ok: true } : { why: "changed" };
 		},
 
@@ -903,6 +931,10 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 			if (taken.ok !== true) return null;
 			const { startedAt } = taken.record.answer;
 			return {
+				// Issue #1474: the sandbox read it, which a folder's task is told. Told late or never, the question's own state still says it.
+				async read() {
+					if (record.kind === "local") await onRead({ item: localItemOfRecord(record), record: taken.record }).catch(() => log("question_task_untold", { id: record.id }));
+				},
 				goes: async (job) => (await store.wake({ ...at, goes: { at: startedAt, job } })).ok === true,
 				async undo() {
 					const back = await store.wake({ ...at, undo: startedAt, continuation });
@@ -994,6 +1026,8 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 					if (left.woken === true) await store.checked(id);
 					continue;
 				}
+				// Issue #1474: a folder task's next run is its folder's host's to make and to give the answer back for; here only its task is asked after.
+				if (record.kind === "local" && record.state !== "open") continue;
 				// Issue #1470: an answer taken by a run that ended and never gave it back, since the store did not answer then, or nobody
 				// was there to say it: judged by its job, in the store's own step, and never while that job waits or runs.
 				if (record.state === "answered" || record.state === "claimed") {
@@ -1034,7 +1068,7 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 					}
 					continue;
 				}
-				if (typeof readItem !== "function" || (record.kind === "azure" && record.target.type === "issue")) continue;
+				if (typeof readItem !== "function" || record.kind === "local" || (record.kind === "azure" && record.target.type === "issue")) continue;
 				let state = null;
 				try {
 					state = (await readItem(itemJob(record)))?.state ?? null;

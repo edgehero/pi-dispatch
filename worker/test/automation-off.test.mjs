@@ -80,7 +80,7 @@ test("an entry that is off is validated in full, and holds its id and its forge'
 });
 
 test("a file with an automation that is off is version 21, so an older build waits instead of running it; off: false and a name move nothing", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 24);
+	assert.equal(TRIGGERS_FILE_VERSION, 25);
 	assert.equal(triggersFileVersionFor({ triggers: [off(LABEL)] }), 21);
 	for (const same of [{ ...LABEL, off: false }, { ...LABEL, name: "Morning triage" }, LABEL]) assert.equal(triggersFileVersionFor({ triggers: [same] }), 1);
 	assert.throws(() => parseTriggers(JSON.stringify({ version: 20, triggers: [off(LABEL)] }), "/t.json"), /trigger row 1 \(index 0\): off holds a value that needs triggers file version 21, and the file declares 20/);

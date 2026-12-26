@@ -163,6 +163,8 @@ export function startsOn(n) {
       const said = acts.length > 0 ? either(acts, "or") : "changes";
       return m.number ? `#${m.number} ${said}` : said;
     }
+    case "after_merge":
+      return "a merge into the default branch";
     case "watch":
       return m.id ? `watch ${m.id}` : "a watch rule";
     default:

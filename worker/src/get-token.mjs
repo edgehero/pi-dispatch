@@ -137,6 +137,14 @@ export async function makeGitHubAuth(cfg, deps = {}) {
 				);
 			}
 			const repositoryNames = [repoNameOf(repo)]; // scope to the ONE repo; owner stripped
+			// Issue #1319: the host's own read of the links between a project's repositories, which one repository's token does not show. Never
+			// for a job: only a mint whose every permission is read may name more repositories, all of the same owner.
+			if (Array.isArray(job.repos)) {
+				const asked = Object.values(job.permissions ?? {});
+				if (asked.length === 0 || asked.some((level) => level !== "read")) throw configError("a token for several repositories is for reading alone");
+				const owner = String(repo).split("/")[0].toLowerCase();
+				for (const other of job.repos) if (String(other).split("/")[0].toLowerCase() === owner && !repositoryNames.includes(repoNameOf(other))) repositoryNames.push(repoNameOf(other));
+			}
 			// An optional PERMISSIONS narrowing (issue #231): the receiver's closer-permission lookup asks
 			// for `{ metadata: "read" }`, so the token it holds for that one question cannot write anything
 			// even if leaked. Job mints never pass this and keep the installation's full grant -- narrowing

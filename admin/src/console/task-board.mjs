@@ -58,6 +58,10 @@ export const withCouncilText = (own, held) => (held === 0 ? null : own === 0 ? `
  * Every lane is oldest first, as the lanes read gives it ("the longest waiting first"), but two: Needs you keeps the order
  * every Needs you list has (Blocking, then High, then the oldest), and Done, where nothing waits, has what ended last
  * first. Done is folded: it draws none until it is opened, or until a search (`q`, issue #1449) looks for what may be in it.
+ *
+ * Issue #1319: with `sets` (`setsOnBoard`), a change across repositories is one card in its own lane (`lanes[lane].sets`), drawn once however many of
+ * its tasks the filters keep, and its tasks have none of their own. A lane's number stays the number of tasks that stand in it, as Home, the sidebar
+ * and Needs you count them, so a lane whose tasks are on such a card in another lane names it (`apart`: `[{ lane, n }]`).
  */
 export function boardOf(snapshot, query = {}) {
   const block = snapshot?.work ?? null;
@@ -74,6 +78,8 @@ export function boardOf(snapshot, query = {}) {
   const lanes = {};
   let total = 0;
   let of = 0;
+  const sets = (Array.isArray(query?.sets) ? query.sets : []).filter((set) => set.cards.some(keeps));
+  const setLane = new Map(sets.flatMap((set) => set.cards.filter((card) => !set.asks.includes(card.item)).map((card) => [card.item, set.lane])));
   for (const lane of WORK_LANES) {
     const all = Array.isArray(block.cards[lane]) ? block.cards[lane] : [];
     const kept = all.filter(keeps);
@@ -82,7 +88,11 @@ export function boardOf(snapshot, query = {}) {
     const shown = query?.all === lane ? TASK_LANE_ALL : lane === "done" && typeof query?.q !== "string" ? 0 : TASK_LANE_SHOWN;
     // Issue #1358: `own`, how many have no forge, drawn or not, for what the lane says of itself.
     const own = kept.filter((card) => card.folder).length;
-    lanes[lane] = { total: kept.length, cards: kept.slice(0, shown), more: Math.max(0, kept.length - shown), ...(own > 0 && { own }), ...(lane === "you" ? { council: kept.filter(held).length } : {}) };
+    const alone = kept.filter((card) => !setLane.has(card.item));
+    const its = shown === 0 ? [] : sets.filter((set) => set.lane === lane);
+    const apart = WORK_LANES.map((other) => ({ lane: other, n: other === lane ? 0 : kept.filter((card) => setLane.get(card.item) === other).length })).filter((a) => a.n > 0);
+    // A lane that draws none says how many it has, whatever card they are on.
+    lanes[lane] = { total: kept.length, cards: alone.slice(0, shown), more: shown === 0 ? kept.length - apart.reduce((n, a) => n + a.n, 0) : Math.max(0, alone.length - shown), ...(its.length > 0 && { sets: its }), ...(apart.length > 0 && { apart }), ...(own > 0 && { own }), ...(lane === "you" ? { council: kept.filter(held).length } : {}) };
     total += kept.length;
     of += all.length;
   }
@@ -120,8 +130,8 @@ export function openTasksOf(snapshot) {
   return { read: snapshot.work.read, of };
 }
 
-/** Every card the board draws, lane by lane. */
-export const drawnCards = (board) => (board === null ? [] : WORK_LANES.flatMap((lane) => board.lanes[lane].cards));
+/** Every card the board draws, lane by lane, each once: a part that asks a person stands beside its set's card as well. */
+export const drawnCards = (board) => (board === null ? [] : [...new Set(WORK_LANES.flatMap((lane) => [...(board.lanes[lane].sets ?? []).flatMap((set) => set.cards), ...board.lanes[lane].cards]))]);
 
 /** The card of `item` wherever it stands, filtered out or past its lane's cards alike, or null. */
 export function cardOf(snapshot, item) {

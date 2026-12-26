@@ -2634,7 +2634,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// Issue #1567 (DES-QUESTION-PAUSE): what a question of this job may do with its sandbox, read once, here, from the live automation.
 			// Only where the host budget counts what runs: without it the slot a paused job gives back is the only bound there is, and it could never
 			// ask for it again. `why` is what the page then says.
-			const pauseRule = deps?.questionPauses && job.data?.awaitInput === true ? deps.questionPauses.find(job.data) : null;
+			// A folder's task (issue #1474) says on its job how long it may wait; whether it may ask is known once its image is.
+			const pauseRule = deps?.questionPauses && (job.data?.awaitInput === true || job.data?.kind === "local") ? deps.questionPauses.find(job.data) : null;
 			const moneyKey = (inputs, now) => JSON.stringify([inputs, now.dailyTokenCap ?? null]);
 			const questionPause = pauseRule === null ? null : (() => {
 				const moneyAtStart = moneyKey(dollarInputs, settings);
@@ -2706,7 +2707,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					},
 				});
 				let left = null;
-				const placedNow = async (over) => (deps.protectedChanges?.placed ? deps.protectedChanges.placed(effectiveJob, over) : []);
+				const placedNow = async (over) => (deps.protectedChanges?.placed && job.data?.kind !== "local" ? deps.protectedChanges.placed(effectiveJob, over) : []);
 				let placedThen = placedNow({ sure: true });
 				return {
 					why: hostBudget && leaveSlot !== null ? null : "host",
@@ -3692,6 +3693,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				return resolved.result;
 			}
 			job.data = resolved.data;
+		}
+		// Issue #1581: a test of main, whose commit is chosen here: the newest one seen, so that merges made while it waited are tested too. One a
+		// later look replaced, or whose automation changed or went off, ends free.
+		if (job.data?.mainCheck !== undefined) {
+			const head = (await deps.mainChecks?.begin(job.data, job.id)) ?? null;
+			if (head === null) return recordBeforePickup(job, { outcome: "policy", reason: "main-check-not-needed", exitCode: null, turns: null, tokens: null, budgetReserved: false });
+			job.data = { ...job.data, mainCheck: { head } };
 		}
 		// Issue #834: a merge grant's review, a reference resolved against the triggers file as it stands now into a local job
 		// of its own (merge-review.mjs). A grant that changed ends it with no verdict, which the gate reads as missing.

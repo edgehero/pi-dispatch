@@ -82,6 +82,9 @@ test("the box that keeps the answers for the whole project is on Submit and on a
   const yes = await drawTask(gh("api", 131), only(ASK, { question: { ...ASK.question, options: "approve-decline", choiceKeys: undefined } }));
   assert.match(part(yes, "p-wt-ask"), /Your answer/);
   assert.doesNotMatch(yes, /name="keep"/, "and so is an approve or a decline");
+  const main = await drawTask(gh("api", 131), only(ASK, { question: { ...ASK.question, main: "works" } }));
+  assert.match(part(main, "p-wt-ask"), /Your answer/);
+  assert.doesNotMatch(main, /name="keep"/, "and what to do about main, which holds for this one time (#1581)");
   assert.doesNotMatch(await drawTask(gh("api", 131), only(ASK, { project: null })), /name="keep"/);
 });
 
@@ -101,7 +104,7 @@ test("a project's Settings list what is kept for all its tasks, with the task ea
   // On a task: how many more hold there, for a viewer too, leading to that list.
   assert.match(part(await SETTLED_DRAW["task-settled-project.operator"](), "p-wt-settled"), /3 answers for <a class="link" href="\/projects\/web\/settings"|3 answers for <a class="link" href="[^"]*web[^"]*">the whole project web<\/a> hold here too\./);
   assert.equal(text(part(await SETTLED_DRAW["task-settled-project-only.viewer"](), "p-wt-settled")), "What is settled 1 answer for the whole project web holds here too.");
-  assert.deepEqual([projectOfItem("github:acme/api#1", [{ id: "api", members: ["github:Acme/API"] }]), projectOfItem("gitlab:a/b!2", [{ id: "x", members: ["gitlab:a/b"] }]), projectOfItem("local:ops#1", [{ id: "ops", members: ["/srv/ops"] }]), projectOfItem("github:acme/ap#1", undefined)], ["api", "x", null, null]);
+  assert.deepEqual([projectOfItem("github:acme/api#1", [{ id: "api", members: ["github:Acme/API"] }]), projectOfItem("gitlab:a/b!2", [{ id: "x", members: ["gitlab:a/b"] }]), projectOfItem("local:ops#1", [{ id: "ops", members: ["/srv/ops"] }]), projectOfItem("local:gone#1", [{ id: "ops", members: ["/srv/ops"] }]), projectOfItem("github:acme/ap#1", undefined)], ["api", "x", "ops", null, null]);
 });
 
 const url = process.env.VALKEY_TEST_URL;

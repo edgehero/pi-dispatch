@@ -25,6 +25,7 @@
  * fleet reader's held client) -- both reach the overlay alone, never `snapshot`, never a shared renderer,
  * never a message.
  */
+import { OWN_START_TYPES } from "@edgehero/pi-dispatch/triggers";
 import { windowState } from "@edgehero/pi-dispatch/budget";
 import { isTodo, todoDayOf, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { recordedProgress } from "@edgehero/pi-dispatch/run-history";
@@ -2851,6 +2852,8 @@ function matchColored(t: any, styler: any): string {
   switch (t?.type) {
     case "cron": return styler.fg("text", `${t.id ?? "-"}  ${t.pattern ?? "-"}`);
     case "comment": return styler.fg("text", `"${t.phrase ?? "-"}"`);
+    // Issue #1581: the files whose change asks for a test, as a label rule shows its labels.
+    case "after_merge": return styler.fg("text", `${t.id ?? "-"}  ${(t.paths ?? []).join(" ")}`);
     case "issue": {
       // The pull_request idiom below -- muted [action] first -- then the one narrowing an issue rule can
       // carry: the item number, in `success` because it is the positive match term, exactly what a green
@@ -3887,6 +3890,10 @@ function renderTriggerDetail(raw: any, inner: number, styler: any, sched: any = 
       const drift = sched.overdueMs ? formatDuration(sched.overdueMs) : "0s";
       out.push(kv("health", `drift ${drift} · stalls ${sched.stalls}/${sched.stallMax}`, sched.overdueMs ? "warning" : "success"));
     }
+  } else if (t.type === "after_merge") {
+    out.push(kv("a merge of", (t.paths ?? []).join(" · ") || "-", "success"));
+    out.push(kv("proof", t.main?.proof === "checks" ? "the repository's own checks; nothing runs" : "a run of its flow"));
+    out.push(kv("while it fails", `${t.main?.hold === false ? "merges go on" : "merges of those files wait"}; ${t.main?.fix ? `the automation of ${t.main.fix} fixes it` : "nothing fixes it by itself"}`));
   } else if (t.type === "label" || t.type === "pull_request") {
     if (t.type === "pull_request") out.push(kv("PR actions", (t.action ?? []).join(", ") || "-"));
     // A close-only rule's narrowing and one-shot state render here too (issue #231): the list row
@@ -3910,7 +3917,7 @@ function renderTriggerDetail(raw: any, inner: number, styler: any, sched: any = 
   // RUNS — what it produces when it fires. One fact per row.
   blank();
   section("runs");
-  if (t.type === "cron" && t.repository) {
+  if (OWN_START_TYPES.includes(t.type) && t.repository) {
     // Issue #834: a cron run on a repository: its forge and repository, never a folder.
     out.push(kv("job", `${t.forge}`, "success"));
     out.push(kv("repository", `${t.repository ?? "-"}`, "success"));

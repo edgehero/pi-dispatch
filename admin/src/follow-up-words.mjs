@@ -394,7 +394,6 @@ export const followUpStopsList = (maxTries) => FOLLOW_UP_STOPS.map((why) => ({ w
 
 /** Why an automation that could have follow-ups has none (`followUpSettingsOf`'s `none`). */
 export const FOLLOW_UP_NONE_WORDS = Object.freeze({
-  session: "None: a follow-up goes on in the run's own session, and this automation keeps none. Turn on resume under Set by a person here, and they are on.",
   command: "None: this automation runs a command, and a command has no session to go back to.",
   replicas: "None: each event starts several runs, and each opens a pull request of its own.",
   flow: "None: this automation names no flow.",

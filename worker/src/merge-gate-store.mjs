@@ -6,9 +6,15 @@
  *   merge-gate:trigger:<key>       the trigger's runs, a sorted set by decision time, the newest `MERGE_GATE_JOURNAL_MAX`;
  *   merge-gate:review:<run id>     the review verdict for the head it was asked about (the grant's `review`);
  *   merge-gate:placed:<job id>     the queue a review's job was put on (issue #1321), written once, before the job is added;
- * `<key>` is `cron:<id>` or `rule:<row>`. All expire `MERGE_GATE_KEPT_MS` after their last write, so a trigger that
+ *   merge-gate:compared:<digest>:<class>  a grant's record for one class (issue #1315, merge-bar.mjs), the newest 50 rows, no expiry;
+ *   merge-gate:before-bar:<digest>  a grant that merged when the bar came and goes on doing so until it is changed, no expiry;
+ *   merge-gate:bar-started         written once a deployment, when those were marked, no expiry.
+ * `<key>` is `cron:<id>` or `rule:<row>`, `<digest>` a grant's own (`grantRecordDigest`). Every other one expires `MERGE_GATE_KEPT_MS` after its last write, so a trigger that
  * stops running leaves nothing behind.
  */
+import { MERGE_COMPARED_MAX } from "./merge-bar.mjs";
+import { GRANT_MODE_CLASSES } from "./merge-grant.mjs";
+
 export const MERGE_GATE_JOURNAL_MAX = 200;
 export const MERGE_GATE_KEPT_MS = 35 * 24 * 3_600_000;
 export const MERGE_GATE_PREFIX = "merge-gate";
@@ -72,6 +78,42 @@ if n ~= tonumber(ARGV[2]) then return 0 end
 redis.call('SET', KEYS[2], string.sub(ARGV[1], 1, -2) .. ',"n":' .. (n + 1) .. '}', 'PX', ARGV[3])
 return n + 1`;
 
+/** One grant's record for one class, and the mark of a grant from before the bar (issue #1315). */
+export const comparedKey = (digest, cls, prefix = MERGE_GATE_PREFIX) => `${prefix}:compared:${digest}:${cls}`;
+export const beforeBarKey = (digest, prefix = MERGE_GATE_PREFIX) => `${prefix}:before-bar:${digest}`;
+export const barStartedKey = (prefix = MERGE_GATE_PREFIX) => `${prefix}:bar-started`;
+const DIGEST_RE = /^[0-9a-f]{64}$/;
+
+// One row a run, newest decision first: a second reading of the same pull request (a week after the first) replaces its row, and a list
+// that is not one starts again, since a record nobody can read must not hold a class open.
+const COMPARE = `-- merge-gate-compare
+local rows = {}
+local raw = redis.call('GET', KEYS[1])
+if raw then
+  local ok, kept = pcall(cjson.decode, raw)
+  if ok and type(kept) == 'table' then rows = kept end
+end
+local row = cjson.decode(ARGV[1])
+local out = {}
+local placed = false
+-- One row a pull request: what the gate merged says more of it than what a person did with an earlier run's.
+for _, r in ipairs(rows) do
+  if type(r) == 'table' and row.change and r.change == row.change and r.merged and not row.merged then return #rows end
+end
+for _, r in ipairs(rows) do
+  if type(r) == 'table' and r.run ~= row.run and not (row.change and r.change == row.change) and type(r.at) == 'number' then
+    if not placed and row.at >= r.at then
+      table.insert(out, row)
+      placed = true
+    end
+    table.insert(out, r)
+  end
+end
+if not placed then table.insert(out, row) end
+while #out > tonumber(ARGV[2]) do table.remove(out) end
+redis.call('SET', KEYS[1], cjson.encode(out))
+return #out`;
+
 export function makeMergeGateStore({ redis, prefix = MERGE_GATE_PREFIX }) {
 	return {
 		async record({ key, runId, decision }) {
@@ -110,6 +152,32 @@ export function makeMergeGateStore({ redis, prefix = MERGE_GATE_PREFIX }) {
 			if (typeof placed !== "string" || placed === "") throw new Error("the review's queue was not kept");
 			return placed;
 		},
+		/** One comparison on a grant's record for a class (merge-bar.mjs `comparedRowOf`): one row a pull request, the newest 50. */
+		async compare({ digest, cls, row }) {
+			if (!DIGEST_RE.test(digest) || !GRANT_MODE_CLASSES.includes(cls) || !RUN_ID_RE.test(row?.run ?? "") || !Number.isFinite(row.at) || typeof row.same !== "boolean") throw new TypeError("merge gate comparison out of range");
+			return redis.eval(COMPARE, 1, comparedKey(digest, cls, prefix), JSON.stringify({ run: row.run, at: row.at, same: row.same, ...(row.merged === true && { merged: true }), ...(typeof row.change === "string" && { change: row.change }) }), MERGE_COMPARED_MAX);
+		},
+		/** That record, newest first. A Valkey error throws. */
+		async comparedOf(digest, cls) {
+			return readMergeCompared(redis, digest, cls, { prefix });
+		},
+		async journal(key) {
+			return readMergeGateJournal(redis, key, { prefix });
+		},
+		async barStarted() {
+			return (await redis.exists(barStartedKey(prefix))) === 1;
+		},
+		/** Mark the grants that merged before there was a bar, then say it was done: a stop in between marks them again, never another set as done. */
+		async startBar(digests) {
+			for (const digest of digests) await redis.set(beforeBarKey(digest, prefix), "1");
+			await redis.set(barStartedKey(prefix), "1", "NX");
+		},
+		async fromBefore(digest) {
+			return DIGEST_RE.test(digest) && (await redis.exists(beforeBarKey(digest, prefix))) === 1;
+		},
+		async endBefore(digest) {
+			return (await redis.del(beforeBarKey(digest, prefix))) === 1;
+		},
 		/** The stop, `{ by, at }`, or null. A Valkey error throws, so a reader fails closed by its own rule. */
 		async stopOf() {
 			const raw = await redis.get(stopKey(prefix));
@@ -140,6 +208,14 @@ export function makeMergeGateStore({ redis, prefix = MERGE_GATE_PREFIX }) {
 	};
 }
 
+/** A grant's record for one class, newest first (issue #1315); a list that is not one is empty, which opens nothing. A Valkey error throws. */
+export async function readMergeCompared(redis, digest, cls, { prefix = MERGE_GATE_PREFIX } = {}) {
+	if (!DIGEST_RE.test(digest ?? "") || !GRANT_MODE_CLASSES.includes(cls)) return [];
+	let rows = null;
+	try { rows = JSON.parse(await redis.get(comparedKey(digest, cls, prefix))); } catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+	return (Array.isArray(rows) ? rows : []).filter((row) => row !== null && typeof row === "object" && Number.isFinite(row.at) && typeof row.same === "boolean");
+}
+
 /** A decision read back, or null: held to the shape the gate writes, so a page draws only words it knows. */
 export function decisionOf(raw) {
 	let d;
@@ -148,13 +224,17 @@ export function decisionOf(raw) {
 	return d;
 }
 
+const PERSONS_REASONS = Object.freeze(["class-person", "review-person", "main-fails", "parts-not-ready", "set-partly-merged"]);
+
 /**
  * How a person's verdict reads against the gate's: `agreed`, `disagreed`, or `pending` while the pull request is open, or
- * when it was merged at another head than the one judged (`moved`), which is no verdict on this decision.
+ * when it was merged at another head than the one judged (`moved`), which is no verdict on this decision. `none` where the gate had no
+ * opinion a person could share: it left the change to one because the grant, the deployment or the reviewer says a person has to look, or because of main (issue #1581) or the other parts of its set (#1319).
  */
 export function agreementWord(decision) {
 	const person = decision?.agreement?.person;
 	if (person !== "merged" && person !== "closed") return "pending";
+	if (decision.outcome === "left" && PERSONS_REASONS.includes(decision.reason)) return "none";
 	if (decision.outcome === "would-merge") return person === "merged" ? "agreed" : "disagreed";
 	if (decision.outcome === "left") return person === "closed" ? "agreed" : "disagreed";
 	return "pending";
@@ -184,7 +264,8 @@ export function countsOf(decisions) {
 		else if (d.outcome === "left") counts.left++;
 		else counts.waiting++;
 		// A merged pull request has no person's verdict to read (issue #834): it is in no agreement count.
-		if (d.outcome !== "waiting" && d.outcome !== "merged") counts[agreementWord(d)]++;
+		const word = d.outcome === "waiting" || d.outcome === "merged" ? "none" : agreementWord(d);
+		if (word !== "none") counts[word]++;
 	}
 	return counts;
 }

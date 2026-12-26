@@ -1,3 +1,4 @@
+import { OWN_START_TYPES } from "@edgehero/pi-dispatch/triggers";
 import { TRIGGER_RECIPES } from "../../trigger-recipes.mjs";
 /** Trigger pages keep prompt text private and use the same add/edit contracts as the tools (#750). */
 import { triggerWhoMayFire } from "../../trigger-policy.mjs";
@@ -68,7 +69,7 @@ export const FORGE_RESTART_NOTE = "A first GitHub trigger takes GitHub webhooks 
 const isAgent = (v) => v.role === "agent";
 const gateText = triggerWhoMayFire;
 /** Who may fire it, where this view can say. Its forge decides that for all but a schedule, and with none to read the rule would read as GitHub's. */
-const whoMayFire = (v, t) => (isAgent(v) && t.type !== "cron" ? null : gateText(t));
+const whoMayFire = (v, t) => (isAgent(v) && !OWN_START_TYPES.includes(t.type) ? null : gateText(t));
 export function triggerTitle(v) {
   const t = trigger(v);
   // Its own name is the title (issue #1359), with its row, which every other page links it by.

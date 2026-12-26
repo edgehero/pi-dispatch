@@ -211,6 +211,10 @@ export async function prepareLocalWorkspace({ folder: named, task, jobDir, git =
 		folder: basename(named),
 		sha,
 		...(event.source === "cron" ? { scheduledFor: event.scheduledFor ?? null, previousRunAt: event.previousRunAt ?? null } : {}),
+		// Issue #1474: the question a folder's task goes on from, as a forge job's event.json has it.
+		...(event.question ? { question: event.question } : {}),
+		// Issue #1568: what is settled for it, which its prompt says is here, and which its runner asks no person again.
+		...(event.settled ? { settled: event.settled } : {}),
 		...(event.source === "watch" ? { fingerprint: event.fingerprint, severity: event.severity, count: event.count, firstSeen: event.firstSeen, lastSeen: event.lastSeen } : {}),
 	};
 	fs.writeFileSync(join(jobDir, "event.json"), JSON.stringify(eventBody, null, 2), { mode: 0o444 });

@@ -52,7 +52,7 @@ test("a file with one of the new fields is stamped 24, and one without keeps its
 	const folder = { ...answer(), folder: "/srv/shop" };
 	delete folder.repo;
 	assert.equal(triggersFileVersionFor({ triggers: [], standingAnswers: [folder] }), 24);
-	assert.equal(TRIGGERS_FILE_VERSION, 24);
+	assert.ok(TRIGGERS_FILE_VERSION >= 24);
 	for (const key of ["knowledge", "proposeNotes"]) assert.equal(triggersFileVersionFor({ triggers: [{ on: { type: "label", any: ["x"] }, run: { kind: "github", flow: "fix", [key]: true } }] }), 24, key);
 });
 

@@ -12,7 +12,7 @@ import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
 import { makePauseBoard } from "../src/question-pause.mjs";
 import { tokenDayKey } from "../src/budget.mjs";
 import { makeQuestionPauseStore } from "../src/question-pause-store.mjs";
-import { exposedQuestion, makeQuestionStore, questionId, questionRequestOf } from "../src/question-record.mjs";
+import { exposedQuestion, makeQuestionStore, questionId, questionItemOf, questionRequestOf } from "../src/question-record.mjs";
 import { continuationFields, makeQuestionRuntime, questionContinuationJobId, savedAnswerQuestion } from "../src/question-runtime.mjs";
 import { setAnswerOf } from "../src/question-set.mjs";
 import { questionSetText } from "../src/request-contract.mjs";
@@ -1363,4 +1363,68 @@ test("issue #1571: an answer whose run a change on the item holds back is said o
 		assert.equal(got.question.role, "ask");
 		assert.deepEqual(councils, held === null ? ["question"] : []);
 	}
+});
+
+// Issue #1474: a task on a folder, whose queued job never says that it may ask.
+const FOLDER_CAPS = ["exitAuth", "awaitInput", "questions", "folderQuestions", "questionPause"];
+const folderJob = () => ({ kind: "local", folder: "/srv/site", flow: "tidy", provider: "anthropic", model: "m", maxTurns: 20, folderTask: { item: `local:ops-${randomBytes(4).toString("hex")}#3`, n: 1 } });
+const folderDeps = (d, over = {}) => ({ folderTasks: { stands: async () => true, collect: async () => {} }, imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: FOLDER_CAPS }), councilRuntime: { afterPark: async () => assert.fail("no council is asked") }, answerDraftRuntime: { afterPark: async () => assert.fail("no answer is drafted") }, ...over });
+
+test("issue #1474: a folder's task is armed by its worker and its image alone, asks in its project's name, and posts, labels and drafts nothing", { skip }, async () => {
+	const d = await deployment();
+	d.setExit({ reason: "awaiting-input", file: { ask: { key: "which", cue: "input", options: "free-text", question: "Which one?" }, withdraw: [] } });
+	const job = folderJob();
+	const out = await runJob(job, d.deps(folderDeps(d, { queueJobId: "folder-task-ops-3-1" })));
+	assert.deepEqual([out.outcome, out.reason, out.question?.role, out.question?.mode], ["completed", undefined, "ask", "fresh"]);
+	assert.equal(d.seen().awaitInput, true);
+	assert.deepEqual(d.calls.filter(([name]) => ["comment", "label", "release-window", "take-held", "mint"].includes(name)), []);
+	const { record } = await d.store.read(out.question.id);
+	assert.deepEqual([record.version, record.kind, record.state, record.askedRunId], [5, "local", "open", "folder-task-ops-3-1"]);
+	// An image, or a worker, that knows of no such question: it runs as it did, and no claim of the queue's changes that.
+	for (const over of [{ imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: FOLDER_CAPS.filter((c) => c !== "folderQuestions") }) }, { questionRuntime: undefined }]) {
+		const old = await deployment();
+		const got = await runJob({ ...folderJob(), awaitInput: true }, old.deps(folderDeps(old, over)));
+		assert.deepEqual([got.outcome, got.question, old.seen().awaitInput], ["completed", undefined, undefined]);
+	}
+	// And a run in the folder itself, a schedule's, never asks.
+	const cron = await deployment();
+	const { folderTask: _task, ...inPlace } = folderJob();
+	await runJob(inPlace, cron.deps(folderDeps(cron)));
+	assert.equal(cron.seen().awaitInput, undefined);
+});
+
+test("issue #1474: the run that goes on with a folder's answer is no automation's: it gets the answer and no trigger", { skip }, async () => {
+	const d = await deployment();
+	d.setExit({ reason: "awaiting-input", file: { ask: { key: "which", cue: "input", options: "free-text", question: "Which one?" }, withdraw: [] } });
+	const job = folderJob();
+	const { question } = await runJob(job, d.deps(folderDeps(d, { queueJobId: "folder-task-ops-3-1" })));
+	assert.equal((await d.store.answer({ id: question.id, generation: 1, decisionId: "console-1", actor: { kind: "operator", id: "h" }, by: "kim", base: { on: "change", of: 1, uncommitted: false }, continuation: "folder-task-ops-3-2", text: "go left" })).ok, true);
+	d.setExit({});
+	const got = {};
+	const deps = d.deps(folderDeps(d, { queueJobId: "folder-task-ops-3-2", findSecretBundle: (of) => ((got.bundle = of.trigger), { none: true }) }));
+	const prepare = deps.prepareWorkspace;
+	const out = await runJob({ ...job, folderTask: { ...job.folderTask, n: 2 }, questionContinuation: { id: question.id, generation: 1 } }, { ...deps, prepareWorkspace: async (of, _token, options) => (Object.assign(got, { trigger: of.trigger, asked: of.questionInput?.text, words: options.answerWords }), prepare()) });
+	assert.deepEqual([out.outcome, out.reason, out.question?.role], ["completed", undefined, "continue"]);
+	assert.deepEqual(got, { bundle: undefined, trigger: undefined, asked: "Which one?", words: "go left" });
+});
+
+test("issue #1474: a folder's task waits paused and goes on with its person's answer, told of its copy and of no branch; a To do of one never waits", { skip }, async () => {
+	const seams = { folderTasks: { stands: async () => true, collect: async () => {} }, imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: FOLDER_CAPS }) };
+	const job = { ...folderJob(), repo: undefined, target: undefined, trigger: undefined, awaitInput: undefined };
+	let w;
+	const idOf = (j) => questionId({ ...questionItemOf(j), flow: j.flow, key: "way" });
+	w = await waiting({ job, over: seams, policy: () => ({ ok: true }), during: async () => {
+		w.id = idOf(w.job);
+		const { record } = await w.store.read(w.id);
+		if (record?.state === "open") assert.equal((await w.store.answer({ id: w.id, generation: 1, decisionId: "console-1", actor: { kind: "operator", id: "h" }, by: "kim", base: { on: "change", uncommitted: false }, continuation: "folder-task-ops-3-2", text: "go left" })).ok, true);
+	} });
+	const out = await w.go();
+	assert.equal(out.outcome, "completed");
+	assert.deepEqual(w.did.map(([name]) => name), ["start", "freeze", "thaw"]);
+	assert.match(w.told, /Your copy of the folder is as you left it\.[^]*go left/);
+	assert.doesNotMatch(w.told, /branch/);
+	assert.deepEqual([(await w.store.read(w.id)).record.state, comments(w.calls)], ["claimed", []]);
+	const todo = await waiting({ job: { ...job, folderTask: folderJob().folderTask }, over: seams, policy: () => ({ ok: true }), asks: { ask: { key: "way", cue: "action", options: "todo", question: "Buy it" }, withdraw: [] } });
+	await todo.go();
+	assert.deepEqual([todo.did.map(([name]) => name), todo.none.map(([, why]) => why)], [["start", "freeze", "kill"], ["todo"]]);
 });

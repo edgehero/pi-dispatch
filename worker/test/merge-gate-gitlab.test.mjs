@@ -8,6 +8,7 @@ import { accessLevelOf, branchRequirementsOf, branchTipOf, checksStateOf, findJo
 import { mergeGrantedGitLabMergeRequest } from "../src/merge-gate-gitlab.mjs";
 import { makeMergeGate } from "../src/merge-gate.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { barStandIn } from "./helpers/merge-bar.mjs";
 
 // Issue #1231: merge grants on GitLab, shadow mode until its lab (#1250). The answers faked here follow GitLab's
 // documented API v4; nothing here reaches a network.
@@ -222,7 +223,7 @@ test("a GitLab cron run in shadow mode would merge, read with the jobs' token al
 	const fetched = [];
 	const gate = makeMergeGate({
 		triggersPath, now: () => Date.parse("2026-12-05T03:12:00Z"), stopped: () => false,
-		store: { record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, decisionOf: async () => null },
+		store: { ...barStandIn(), record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, decisionOf: async () => null },
 		enqueue: async (step, subject, opts) => queued.push({ step, subject, ...opts }),
 		forges: { gitlab: gitlabGateAdapter({ reads: async () => ({ request: jobs, token: "jobs-token" }), read: { ...gitlabReads, readChangeSet: async (args) => (fetched.push(args), { changes: [{ status: "M", srcMode: "100644", dstMode: "100644", path: "docs/a.md" }], lines: 4 }) }, selfId: () => 2, merge: async () => { throw new Error("shadow never merges"); }, remoteUrl: (repo) => `https://gitlab.test/${repo}.git` }) },
 	});

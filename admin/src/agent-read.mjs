@@ -31,6 +31,8 @@ import { isTodo, TODO_HOLD_KINDS, TODO_OUTCOMES } from "@edgehero/pi-dispatch/qu
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { GRAPH_FLAGS } from "./graph-model.mjs";
 import { agentCouncil, councilStateOf } from "./council-view.mjs";
+import { mainFacts } from "./main-check-view.mjs";
+import { setFacts } from "./work-set-view.mjs";
 import { councilFacts, deliveredFacts, healthFacts, knowledgeFacts, splitFacts } from "./project-facts.mjs";
 import { OUTCOME_AFTERS, OUTCOME_CHANGES, OUTCOME_DELIVERIES } from "@edgehero/pi-dispatch/outcome-record";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
@@ -283,13 +285,13 @@ function agentFollowUpSettings(f) {
 /**
  * Issue #1470: of a question's view an agent is handed nothing, but of a To do where it stands: its state, how many steps it has
  * and how many are ticked, the day it is needed by, the day a person holds it until, what came of it once one reported it (`done`
- * or `cannot`), and why the run of a report did not start. Without the hold an agent counted a held one as waiting for a person,
+ * or `cannot`) and whether a photo came with it (issue #1475), and why the run of a report did not start. Without the hold an agent counted a held one as waiting for a person,
  * where every other reader counts it in line. Rebuilt from closed words, counts and days: never who, and never what they wrote.
  */
 function agentTodo(view) {
   const t = view.todo ?? {};
   const hold = TODO_HOLD_KINDS.includes(t.hold?.kind) && count(t.hold.until) !== null ? { kind: t.hold.kind, until: t.hold.until, at: count(t.hold.at) } : null;
-  return { state: word(QUESTION_STATE_WORDS, view.state), options: "todo", cue: "action", cueWords: questionCueWords("action"), todo: { steps: count(t.steps) ?? 0, ticked: count(t.ticked) ?? 0, neededBy: /^\d{4}-\d{2}-\d{2}$/.test(t.neededBy ?? "") ? t.neededBy : null, hold }, ...(TODO_OUTCOMES.includes(view.answer?.outcome) ? { answer: { outcome: view.answer.outcome, at: count(view.answer.at) } } : {}), ...(count(view.returned?.at) !== null ? { returned: { at: view.returned.at, reason: agentReasonToken(view.returned.reason) } } : {}) };
+  return { state: word(QUESTION_STATE_WORDS, view.state), options: "todo", cue: "action", cueWords: questionCueWords("action"), todo: { steps: count(t.steps) ?? 0, ticked: count(t.ticked) ?? 0, neededBy: /^\d{4}-\d{2}-\d{2}$/.test(t.neededBy ?? "") ? t.neededBy : null, hold }, ...(TODO_OUTCOMES.includes(view.answer?.outcome) ? { answer: { outcome: view.answer.outcome, at: count(view.answer.at), ...(view.answer.photo === true ? { photo: true } : {}) } } : {}), ...(count(view.returned?.at) !== null ? { returned: { at: view.returned.at, reason: agentReasonToken(view.returned.reason) } } : {}) };
 }
 
 /**
@@ -427,6 +429,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "work") return agentWork(value);
   // Issue #1310: what a review found is a second agent's own words, an operator's alone: an agent reads the counts on `work`.
   if (key === "workFindings" || key === "boardFindings") return undefined;
+  // Issue #1315: nor why it asked for a person to look, which is its own words too: an agent reads the reason's word alone.
+  if (key === "mergeNotes") return undefined;
   // Issue #1568: what people settled on a task, or keep for a whole project, is their own words, read by its runs and reviews and by no
   // agent of a console.
   if (key === "settled" || key === "projectSettled") return undefined;
@@ -471,6 +475,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "projectsDelivered") return deliveredFacts(value);
   if (key === "projectSplit") return splitFacts(value);
   if (key === "healthByProject") return healthFacts(value);
+  if (key === "mainChecks") return mainFacts(value);
+  if (key === "workSets") return setFacts(value);
   // Issue #1316: of what a machine's row says it can do, the names of its health probes, which every reader has. The rest stays out, as before.
   if (key === "caps" && Array.isArray(value)) return value.filter((cap) => typeof cap === "string" && cap.startsWith("h:") && HEALTH_PROBE_RE.test(cap.slice(2)));
   if (key === "projectKnowledge") return knowledgeFacts(value);

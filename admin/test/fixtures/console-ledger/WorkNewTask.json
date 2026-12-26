@@ -1,7 +1,7 @@
 {
   "card": "WorkNewTask",
   "pr": 1358,
-  "words": "db32b7cd5c050c4b3fabe82eb377ceef4cd6435c5c4896e455e9ef80082a02f1",
+  "words": "cd8bf7fcb1b922594f23103c7386de6b4082d2ab0e096652755952547677f2c1",
   "elements": [
     {"el":"p-wn-dialog","kind":"panel","as":"p-wn-next","status":"new","source":"admin/src/console/panels/new-task.mjs#newTaskDialog","golden":["panels/task-new.operator","panels/task-new-started.operator"],"shows":["role=\"dialog\"","id=\"p-wn-dialog\""],"reason":"drawn once with the page, so that a live update never takes a field a person is writing in: the page's one live panel is What happens, which stands inside it"},
     {"el":"p-wn-kept","kind":"panel","as":"p-wn-next","status":"new","source":"admin/src/console/panels/new-task.mjs#newTaskDialog","golden":["panels/task-new.operator","panels/task-new-long.operator"],"shows":["id=\"p-wn-kept\"","Where the task is kept follows its project"],"reason":"drawn once with the page, so that a live update never takes a field a person is writing in: the page's one live panel is What happens, which stands inside it; the chosen project first and five at most, and a project with folders says its tasks are kept here"},
@@ -32,6 +32,7 @@
     {"el":"The draft stopped at its cap, its model needs a larger one, its machine could not read the repository or has an old image, or nobody knows how it ended","kind":"state","status":"new","source":"admin/src/console/panels/task-draft.mjs#taskDraftPanel","golden":["panels/task-draft-failed-cap.operator","panels/task-draft-failed-repository.operator","panels/task-draft-failed-image.operator","panels/task-draft-lost.operator"],"shows":"Draft again, up to $0.05","reason":"and every other end in its own words: no machine, no room, the model, a call billed past its bound, a key, no draft, stopped, no longer kept; that the model needs a larger cap is said under the words, where the button would be (`draftOffer`, the golden `task-draft-short`)"},
     {"el":"Its automation has No limit: the deployment's cap for one run still applies wherever it is set","kind":"state","status":"illustrative","reason":"#1456"},
     {"el":"Not a git folder","kind":"state","status":"new","source":"admin/src/folder-task-view.mjs#folderLookRefusal","golden":["panels/task-new-folder-no-repo.operator"],"shows":"Not a git folder","reason":"and every other reason no run would start there, each in its own words, with no button that could not work (`task-new-folder-no-commit`, `-roots`, `-no-skill`)"},
+    {"el":"If pi asks: how long the sandbox of a folder's task waits (#1474)","kind":"readme","status":"new","panel":"p-wn-next","source":"admin/src/console/panels/folder-task.mjs#FOLDER_TASK_WORDS","golden":["panels/task-new-folder.operator"],"shows":["If pi asks","name=\"pauseHours\""]},
     {"el":"The projects and their repositories","kind":"provides","status":"new","source":"admin/src/new-task-view.mjs#taskPlaces"},
     {"el":"pi's draft, from a small job with the words and the code and no token of a forge","kind":"provides","status":"new","source":"worker/src/task-draft-runtime.mjs#makeTaskDraftRuntime"},
     {"el":"The label triggers of each repository and their limits","kind":"provides","status":"new","source":"worker/src/new-task.mjs#taskAutomationsOf"},

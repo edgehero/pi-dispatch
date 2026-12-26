@@ -294,6 +294,8 @@ export const NON_SECRET_ENV_KEYS = new Set([
 	"PI_REQUEST_IMAGES",
 	// Issue #1470: `1`, never a secret; on openshell it rides the exec's --env beside PI_REQUEST_FIELDS.
 	"PI_REQUEST_TODO",
+	// Issue #1475: `1`, never a secret; on openshell it rides the exec's --env beside PI_REQUEST_FIELDS.
+	"PI_REQUEST_PHOTO",
 	// Issue #1566: `1`, never a secret; on openshell it rides the exec's --env beside PI_REQUEST_FIELDS.
 	"PI_REQUEST_QUESTIONS",
 	// Issue #1568: `1`, never a secret; on openshell it rides the exec's --env beside PI_REQUEST_FIELDS.
@@ -301,12 +303,15 @@ export const NON_SECRET_ENV_KEYS = new Set([
 	"PI_REQUEST_EGRESS",
 	// Approval env holds declared actions and decision identifiers only; human text stays in event.json.
 	"PI_APPROVAL_GATES",
+	// Issue #1315: path patterns of the reviewed triggers file, never a secret.
+	"PI_PROTECTED_FLOOR",
 	"PI_APPROVAL_DECISION",
 	"PI_REPORT_PROGRESS",
 	"PI_PROPOSE_NOTES",
 	"PI_PROPOSE_VIEWS",
 	// Issue #1568: `1`, never a secret; on openshell it rides the exec's --env as PI_REPORT_PROGRESS does.
 	"PI_DONE_MEANS",
+	"PI_MAIN_CHECK",
 	"PI_ROADMAP_EDIT",
 	"PI_ROADMAP_BOARD",
 	"PI_ROADMAP_LISTS",

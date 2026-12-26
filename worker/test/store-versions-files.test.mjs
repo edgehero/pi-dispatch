@@ -16,7 +16,7 @@ import { createSandboxPinHandler } from "../src/sandbox-prepare.mjs";
 import { SANDBOX_MANIFEST, SANDBOX_MANIFEST_FIELD_VERSIONS, SANDBOX_MANIFEST_VERSION, makeSandboxReaper, pinSandbox, retainJobDir, sandboxManifestNewer, sandboxManifestVersionFor, withManifestVersion } from "../src/sandbox-store.mjs";
 import { BUNDLE_FORMATS } from "../src/secret-profiles.mjs";
 import { QUESTION_CHOICE_KEY_RE, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN, QUESTION_CUES, QUESTION_FILE_VERSION, QUESTION_OPTIONS } from "../src/question-contract.mjs";
-import { QUESTION_CUE_VERSIONS, QUESTION_OPTION_VERSIONS, QUESTION_RECORD_VERSION, QUESTION_RESIDENT_TODO_VERSION, QUESTION_SUBJECT_VERSIONS, questionRecordVersionFor } from "../src/question-record.mjs";
+import { QUESTION_CUE_VERSIONS, QUESTION_FOLDER_TASK_VERSION, QUESTION_OPTION_VERSIONS, QUESTION_PHOTO_VERSION, QUESTION_RECORD_VERSION, QUESTION_RESIDENT_TODO_VERSION, QUESTION_SUBJECT_VERSIONS, questionRecordVersionFor } from "../src/question-record.mjs";
 import { TODO_HOLD_KINDS, TODO_OUTCOMES } from "../src/question-todo.mjs";
 import { REQUEST_TODO_STEPS_MAX } from "../src/request-contract.mjs";
 import { valueNeededVersion, valueTableProblems, versionTableProblems } from "../src/store-version.mjs";
@@ -200,10 +200,11 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	// Issue #1567: how long a question's sandbox waits needs none, since an older loader ends the run at its question; a lock given back meanwhile does.
 	assert.equal(TRIGGER_RUN_FIELD_VERSIONS.pauseHours, undefined);
 	assert.deepEqual([["staging"], [{ name: "staging", whilePaused: "give-back" }], [{ name: "staging" }], undefined].map(TRIGGER_RUN_VALUE_VERSIONS.locks), [1, 24, 24, 1]);
-	assert.equal(TRIGGERS_FILE_VERSION, 24, "a follow-up of more than three rounds (issue #1568) at 24, run.repositoryLock at 23. no limit, the word in run.maxTurns or run.maxCostUsd (issue #1456), and an automation that is off (issue #1359), at 21; run.thinkingLevel (issue #1409) at 20; run.locks (issue #1394) at 19; a resident entry with messages or forgeRead (issues #1266, #1263) at 18; a cron run on a repository (issue #834) and a model role listing candidates (issue #1193) at 17; a resident entry with console (issue #1191) at 16; a resident entry listing more than four models (issue #1163) at 15; the residents block (issue #1136) at 14; a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
-	// Issue #1136: the first block row, and the only one: a file holding the block, even an empty one, needs 14. Issue
+	assert.equal(TRIGGERS_FILE_VERSION, 25, "run.followUp without run.resume (issue #1569) at 25, a follow-up of more than three rounds (issue #1568) at 24, run.repositoryLock at 23. no limit, the word in run.maxTurns or run.maxCostUsd (issue #1456), and an automation that is off (issue #1359), at 21; run.thinkingLevel (issue #1409) at 20; run.locks (issue #1394) at 19; a resident entry with messages or forgeRead (issues #1266, #1263) at 18; a cron run on a repository (issue #834) and a model role listing candidates (issue #1193) at 17; a resident entry with console (issue #1191) at 16; a resident entry listing more than four models (issue #1163) at 15; the residents block (issue #1136) at 14; a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
+	// Issue #1136: the first block row: a file holding the block, even an empty one, needs 14. Issue
 	// #1163: its value rule, more than four models in an entry, needs 15.
-	assert.deepEqual({ ...TRIGGERS_BLOCK_VERSIONS }, { residents: 14 });
+	// Issue #1315: the deployment's own floor at 25, or an older gate would merge what the file keeps for a person.
+	assert.deepEqual({ ...TRIGGERS_BLOCK_VERSIONS }, { residents: 14, mergeFloor: 25 });
 	// Issue #1191: and an entry with console, the fleet chat, needs 16; issue #1193 an entry with starter 17; issues #1266
 	// and #1263 an entry with messages or forgeRead 18, the newest of the block's values and of the file's.
 	const residentsPool = Math.max(TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ triage: { models: ["a/1", "a/2", "a/3", "a/4", "a/5"] } }), TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ chat: { console: true } }), TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ desk: { starter: "dev-team" } }), TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ triage: { messages: { people: true } } }));
@@ -240,7 +241,7 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	const sourced = TRIGGERS_BLOCK_VALUE_VERSIONS.standingAnswers([{ id: "a", sources: [] }]);
 	assert.deepEqual([sourced, TRIGGERS_BLOCK_VALUE_VERSIONS.standingAnswers([{ id: "a", adoptedAt: "2026-12-01T10:00:00.000Z" }]), TRIGGER_RUN_FIELD_VERSIONS.knowledge, TRIGGER_RUN_FIELD_VERSIONS.proposeNotes], [24, 1, 24, 24]);
 	// Issue #1013: and a block value, a declared key on the zeroTouch block, needs the newest reader of all.
-	assert.deepEqual(versionTableProblems(Object.freeze({ ...TRIGGER_RUN_FIELD_VERSIONS, ...TRIGGERS_BLOCK_VERSIONS, followUp: TRIGGER_RUN_VALUE_VERSIONS.followUp({ maxTries: 4 }), on: TRIGGER_VALUE_VERSIONS.on({ closeActors: ["closer-app[bot]"] }), modelSelection: Math.max(TRIGGER_RUN_FIELD_VERSIONS.modelSelection, weightedPool), run: Math.max(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), TRIGGER_VALUE_VERSIONS.run({ kind: "github", repository: "acme/web", flow: "tidy", task: "t" })), zeroTouch: TRIGGERS_BLOCK_VALUE_VERSIONS.zeroTouch({ capture: true, secrets: { OPENAI_API_KEY: "op://ci/openai" } }), watchSources: healthSources, residents: Math.max(TRIGGERS_BLOCK_VERSIONS.residents, residentsPool), modelRoles: candidateRoles, dispatchers: workflowDispatchers, maxTurns: TRIGGER_RUN_VALUE_VERSIONS.maxTurns("none"), maxCostUsd: TRIGGER_RUN_VALUE_VERSIONS.maxCostUsd("none"), off: TRIGGER_VALUE_VERSIONS.off(true), gates: TRIGGER_RUN_VALUE_VERSIONS.gates(["protected-change"]) }), { known: [...runKeys, ...blocks, "on", "run", "off"], version: TRIGGERS_FILE_VERSION }), []);
+	assert.deepEqual(versionTableProblems(Object.freeze({ ...TRIGGER_RUN_FIELD_VERSIONS, ...TRIGGERS_BLOCK_VERSIONS, followUp: TRIGGER_RUN_VALUE_VERSIONS.followUp({ maxTries: 4 }), on: TRIGGER_VALUE_VERSIONS.on({ closeActors: ["closer-app[bot]"] }), modelSelection: Math.max(TRIGGER_RUN_FIELD_VERSIONS.modelSelection, weightedPool), run: Math.max(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), TRIGGER_VALUE_VERSIONS.run({ kind: "github", repository: "acme/web", flow: "tidy", task: "t" }), TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "fix", followUp: { mode: "on" } })), zeroTouch: TRIGGERS_BLOCK_VALUE_VERSIONS.zeroTouch({ capture: true, secrets: { OPENAI_API_KEY: "op://ci/openai" } }), watchSources: healthSources, residents: Math.max(TRIGGERS_BLOCK_VERSIONS.residents, residentsPool), modelRoles: candidateRoles, dispatchers: workflowDispatchers, maxTurns: TRIGGER_RUN_VALUE_VERSIONS.maxTurns("none"), maxCostUsd: TRIGGER_RUN_VALUE_VERSIONS.maxCostUsd("none"), off: TRIGGER_VALUE_VERSIONS.off(true), gates: TRIGGER_RUN_VALUE_VERSIONS.gates(["protected-change"]) }), { known: [...runKeys, ...blocks, "on", "run", "off"], version: TRIGGERS_FILE_VERSION }), []);
 	assert.deepEqual(valueTableProblems(TRIGGERS_BLOCK_VALUE_VERSIONS, { known: blocks, version: TRIGGERS_FILE_VERSION }), []);
 	// The value tables: an entry's own fields (every `entry.<key>` the loader reads), and the same `run` keys as above.
 	const entryKeys = [...new Set([...src("triggers.mjs").matchAll(/\bentry\??\.(\w+)/g)].map((m) => m[1]))];
@@ -248,13 +249,17 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	assert.deepEqual(valueTableProblems(TRIGGER_VALUE_VERSIONS, { known: entryKeys, version: TRIGGERS_FILE_VERSION }), []);
 	assert.deepEqual(valueTableProblems(TRIGGER_RUN_VALUE_VERSIONS, { known: [...runKeys], version: TRIGGERS_FILE_VERSION }), []);
 	// Every value rule is named and probed; the close-actor probe above also participates in the maximum.
-	assert.deepEqual([...Object.keys(TRIGGER_VALUE_VERSIONS), ...Object.keys(TRIGGER_RUN_VALUE_VERSIONS), ...Object.keys(TRIGGERS_BLOCK_VALUE_VERSIONS)], ["off", "on", "run", "modelSelection", "maxTurns", "maxCostUsd", "followUp", "gates", "locks", "secretBundles", "answerRules", "zeroTouch", "residents", "dispatchers", "watchSources", "standingAnswers", "modelRoles"]);
+	assert.deepEqual([...Object.keys(TRIGGER_VALUE_VERSIONS), ...Object.keys(TRIGGER_RUN_VALUE_VERSIONS), ...Object.keys(TRIGGERS_BLOCK_VALUE_VERSIONS)], ["off", "on", "run", "modelSelection", "maxTurns", "maxCostUsd", "followUp", "gates", "mergeGrant", "locks", "secretBundles", "answerRules", "zeroTouch", "residents", "dispatchers", "watchSources", "standingAnswers", "modelRoles"]);
 	// Issue #1359: an automation that is off needs 21, since every older loader drops the key and goes on starting it.
 	assert.deepEqual([true, false, null, "true"].map(TRIGGER_VALUE_VERSIONS.off), [21, 1, 1, 1]);
 	// Issue #917: a fresh-mode trigger (`run.awaitInput` without `run.resume`) needs 13; resume mode moves no file.
 	assert.equal(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), 13);
 	assert.equal(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true, resume: true }), 1);
 	assert.equal(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review" }), 1);
+	// Issue #1569: follow-ups without a session, which an older loader refuses as broken; with one they move no file.
+	// Issue #1315: a grant's classes, and a mode for each of them, which an older loader refuses with the whole file.
+	assert.deepEqual([{}, { mode: "merge" }, { classes: { low: ["docs/**"] } }, { mode: { normal: "merge" } }].map(TRIGGER_RUN_VALUE_VERSIONS.mergeGrant), [1, 1, 25, 25]);
+	assert.deepEqual([{ mode: "on" }, { mode: "off" }].flatMap((followUp) => [undefined, true].map((resume) => TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "fix", resume, followUp }))), [25, 1, 25, 1]);
 	assert.equal(TRIGGER_VALUE_VERSIONS.run(null), 1);
 	assert.equal(weightedPool, 12);
 	// Issue #1456: only the word needs 21; every number a file of today holds keeps its version, and a value the loader refuses
@@ -387,10 +392,14 @@ test("closed domains: a question option added after issue #917 needs a record ve
 	assert.deepEqual(questionOptionProblems([...QUESTION_OPTIONS, "ranked"]), ['the question option "ranked" is newer than issue #917\'s list: an older build refuses a question record holding it, and a console\'s whole read of the store with it, so QUESTION_OPTION_VERSIONS needs a version of 2 or more for it']);
 	assert.deepEqual(questionOptionProblems([...QUESTION_OPTIONS, "ranked"], { versionFor: ({ options }) => (options === "ranked" ? 3 : questionRecordVersionFor({ options })) }), []);
 	// The highest version a rule answers is the one this build reads, and a record of the baseline's content stays at 1.
-	assert.equal(QUESTION_RECORD_VERSION, Math.max(1, QUESTION_RESIDENT_TODO_VERSION, ...[QUESTION_OPTION_VERSIONS, QUESTION_CUE_VERSIONS, QUESTION_SUBJECT_VERSIONS].flatMap((table) => Object.values(table))));
+	assert.equal(QUESTION_RECORD_VERSION, Math.max(1, QUESTION_RESIDENT_TODO_VERSION, QUESTION_FOLDER_TASK_VERSION, QUESTION_PHOTO_VERSION, ...[QUESTION_OPTION_VERSIONS, QUESTION_CUE_VERSIONS, QUESTION_SUBJECT_VERSIONS].flatMap((table) => Object.values(table))));
 	// Issue #1462: a resident's To do is its subject and its option together, newer than either alone for a reader of #1470.
 	assert.equal(questionRecordVersionFor({ options: "todo", cue: "action", resident: "triage" }), QUESTION_RESIDENT_TODO_VERSION);
 	assert.equal(questionRecordVersionFor({ options: "choice", cue: "decision", resident: "triage" }), 2);
+	// Issue #1474: a task on a folder is an item no reader of 4 knows. Issue #1475: nor does one offer a photo a To do asks for.
+	assert.equal(questionRecordVersionFor({ kind: "local", options: "free-text", cue: "input" }), QUESTION_FOLDER_TASK_VERSION);
+	const photo = { report: { photo: true } };
+	assert.deepEqual([{ todo: photo }, { request: { todo: photo } }, { todo: { report: { reference: true } } }].map((more) => questionRecordVersionFor({ options: "todo", cue: "action", ...more })), [QUESTION_PHOTO_VERSION, QUESTION_PHOTO_VERSION, 3]);
 	for (const options of QUESTION_OPTIONS_BASELINE) assert.equal(questionRecordVersionFor({ options }), 1, options);
 	// The choice bounds as issue #1165 shipped them: a record with more choices, a longer label or a longer key is one a
 	// version 2 reader refuses, so widening any of them needs its own rule (a version 3), never an edit here alone.
@@ -398,7 +407,7 @@ test("closed domains: a question option added after issue #917 needs a record ve
 	// The runner's question file stays at 1: a runner offers `choice` only where its worker wrote PI_QUESTION_CHOICE,
 	// which a worker that reads it alone writes, so no older worker meets the option there. Issue #1238's `request` in an
 	// ask follows the same rule: a runner sends it only where its worker wrote PI_REQUEST_FIELDS, and issue #1470's cue, option
-	// and `todo` only under PI_REQUEST_TODO, and issue #1566's `questions` only under PI_REQUEST_QUESTIONS. That one needs no
+	// and `todo` only under PI_REQUEST_TODO, issue #1475's photo in it only under PI_REQUEST_PHOTO, and issue #1566's `questions` only under PI_REQUEST_QUESTIONS. That one needs no
 	// record version either: it stands in the record's private request beside a free-text question's whole text, and a reader of
 	// an earlier release takes no more of a request than the fields it knows. Issue #1568's `changed`, under PI_REQUEST_SETTLED, is the same,
 	// and issue #1416's `egressHosts`, under PI_REQUEST_EGRESS: an earlier console draws the question without them, and no answer opens one.
@@ -437,7 +446,7 @@ test("closed domains: the check refuses a widened list without a rule, and accep
 	assert.equal(runKindProblems([...RUN_KINDS, "bitbucket"], { runTable: kindRule }).length, 1, "the triggers file and the job data both carry the kind, so both need the rule");
 	assert.deepEqual(runKindProblems([...RUN_KINDS, "bitbucket"], { runTable: kindRule, jobTable: kindRule }), []);
 	assert.equal(onProblems([...ON_TYPES, "release"]).length, 1);
-	assert.deepEqual(onProblems([...ON_TYPES, "release"], { table: Object.freeze({ on: (on) => (on?.type === "release" ? 2 : 1) }) }), []);
+	assert.deepEqual(onProblems([...ON_TYPES, "release"], { table: Object.freeze({ on: (on) => (on?.type === "release" ? 2 : TRIGGER_VALUE_VERSIONS.on(on)) }) }), []);
 	assert.deepEqual(bundleFormatProblems([...BUNDLE_FORMATS, "yaml"]), [
 		'the bundle format "yaml" is newer than issue #761\'s list: an older build refuses the whole settings overlay holding a secretBundles entry of that format as broken (every job settings-overlay-invalid), so SETTINGS_VALUE_VERSIONS.secretBundles needs a rule answering 2 or more for it',
 	]);

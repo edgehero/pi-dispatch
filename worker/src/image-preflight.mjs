@@ -516,6 +516,15 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		event: "refused_image_view_propose_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare support for proposing a project's view (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would ignore \`run.proposeViews\`. Rebuild the image from a version that has this feature. Not run.`,
 	}),
+	// Issue #1581: a runner that predates it offers no `main_verdict`, so a test of main would run, cost money and say nothing.
+	Object.freeze({
+		token: "mainVerdict",
+		needed: (job) => job?.mainCheck !== undefined,
+		result: "mainVerdictUnsupported",
+		reason: "job-image-main-check-unsupported",
+		event: "refused_image_main_check_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare support for a test of main (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not say whether the test passed. Rebuild the image from a version that has this feature. Not run.`,
+	}),
 ]);
 
 /**
@@ -614,6 +623,12 @@ export const MCP_SIGN_IN_CAPABILITY = "mcpSignIn";
  * question on an image without it ends its run as it always did, and the page says why.
  */
 export const QUESTION_PAUSE_CAPABILITY = "questionPause";
+/**
+ * The capability an image declares when its runner takes a project's folder task in place of a forge in PI_REQUEST_FIELDS (issue #1474), and tells the
+ * agent of its page and its next copy. NOT a gate: on an image without it the task is not offered the tool, and pi writes down what it needs to
+ * know, as it did before.
+ */
+export const FOLDER_QUESTIONS_CAPABILITY = "folderQuestions";
 /** The runner accepts renewable subscription leases with a one-minute expiry floor (#895). */
 export const SUBSCRIPTION_LEASE_CAPABILITY = "subscriptionLease";
 

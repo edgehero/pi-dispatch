@@ -430,8 +430,10 @@ export async function answerTargetForChat(input, d, who) {
     // One report of it in line already: a second one would be refused, with a comment on its item that everybody reads.
     if (typeof row.answering === "string") return { refusal: `${row.answeringBy ?? "somebody"} reported this To do already, and ${row.answering} is in line with it, so nothing was drafted; the person may withdraw that report on its task first` };
     if (row.first !== undefined) return { refusal: `this To do cannot be reported yet, so nothing was drafted. ${answerFirstText(row.first, { report: true })}` };
-    const until = data.requestTexts?.texts?.[q.id]?.todo?.sessionUntil;
-    return { target: { ...where, kind: "todo", cue: null, action: "todo-report", names: { questionId: q.id, generation: q.generation }, takes: "todo", choices: [], approval: false, sessionUntil: Number.isSafeInteger(until) ? until : null } };
+    const asked = data.requestTexts?.texts?.[q.id]?.todo;
+    const until = asked?.sessionUntil;
+    // Issue #1475: a photo is added on a page alone, and the card says so.
+    return { target: { ...where, kind: "todo", cue: null, action: "todo-report", names: { questionId: q.id, generation: q.generation }, takes: "todo", choices: [], approval: false, sessionUntil: Number.isSafeInteger(until) ? until : null, ...(asked?.report?.photo ? { photo: true } : {}) } };
   }
   // Issue #1566, #1364: a set is answered whole: one card holds an answer for each of its questions.
   const texts = data.requestTexts?.texts;
@@ -642,7 +644,7 @@ function triggerRow(t, position, s) {
     // `runsCommand`, never `command`: a field of that name is text from outside to the chat's marks.
     ...(typeof t?.command === "string" ? { runsCommand: id(t.command) } : {}),
     ...(project(t?.roadmap) ? { roadmap: t.roadmap } : {}),
-    ...(typeof t?.mergeGrant?.mode === "string" ? { mergeGrant: id(t.mergeGrant.mode) } : {}),
+    ...(typeof t?.mergeGrant?.mode === "string" ? { mergeGrant: id(t.mergeGrant.mode), ...(typeof t.mergeGrant.digest === "string" ? { grantDigest: id(t.mergeGrant.digest) } : {}) } : {}),
     ...(t?.disarmed ? { disarmed: true } : {}),
     // Issue #1359: what a person calls it, and that it is switched off and starts nothing.
     ...(typeof t?.name === "string" ? { name: line(t.name) } : {}),
@@ -748,7 +750,7 @@ async function automationSection(section, input, d, who, load) {
   const out = grants.map(({ row }, i) => {
     const journal = journals[i];
     const decisions = journal === null ? null : unreadOf(journal) ? { unread: unreadOf(journal) } : journal.unread ? { unread: "unread" } : agentReadProjection({ counts: journal.counts, total: journal.total, decisions: journal.decisions });
-    return { index: row.index, row: row.row, mode: row.mergeGrant, flow: row.flow, decisions, page: row.page };
+    return { index: row.index, row: row.row, mode: row.mergeGrant, ...(row.grantDigest === undefined ? {} : { grantDigest: row.grantDigest }), flow: row.flow, decisions, page: row.page };
   });
   return { grants: out, stopped: stop === null ? null : unreadOf(stop) ?? (stop.unreadable ? "unread" : Boolean(stop.row)), page };
 }

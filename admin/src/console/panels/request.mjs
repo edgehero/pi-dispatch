@@ -33,7 +33,8 @@ import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
 import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
 import { comesFirst, runPauseOf, waitsPaused } from "../pause-part.mjs";
 import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
-import { html } from "../html.mjs";
+import { FOLDER_ASK_WORDS, inFolder, nothingSoFar, startFold } from "../folder-question-part.mjs";
+import { html, linesOf } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEED_WHY, approvalEndForm, askerWord, byAgent, endWords, endsOf, foldHtml, heldHostsText, needItemHtml, requestDetailsOf } from "../needs-you.mjs";
 import { councilBeside, councilFold, councilHref, councilOutcomeText } from "../council-part.mjs";
@@ -214,8 +215,8 @@ function setForm(p, item, view, { drew = {}, ...base }) {
   return questionSetForm(drawn, { ...base, run: p.jobId, project: keepFor(p), beside: councilBeside(item.council, item.asked.labelOf) });
 }
 
-/** The project an answer to question `p` can be kept for (issue #1568), or null: its item is in one, and its question is on record. */
-const keepFor = (p) => (typeof p.project === "string" && typeof p.target === "string" && typeof p.question?.id === "string" && p.question.options !== "approve-decline" ? p.project : null);
+/** The project an answer to question `p` can be kept for (issue #1568), or null: its item is in one, and its question is on record. What to do about main (issue #1581) holds for this one time. */
+const keepFor = (p) => (typeof p.project === "string" && typeof p.target === "string" && typeof p.question?.id === "string" && p.question.options !== "approve-decline" && p.question.main === undefined ? p.project : null);
 /** The box that keeps it, for the form of one question. */
 const keepOne = (p) => (keepFor(p) === null ? null : keepBox(p.project, false));
 
@@ -253,18 +254,20 @@ function freshForm(p, item, view, id, drew) {
   const q = p.question;
   const hidden = [["questionId", q.id], ["generation", q.generation, "int"]];
   const waits = waitsPaused(p, view);
-  const base = { action: "question-answer", id, hidden, after: waits ? REQUEST_WORDS.waits : REQUEST_WORDS.fresh };
-  const extra = keepOne(p);
+  const folder = inFolder(p);
+  const start = folder ? startFold(view, waits) : null;
+  const base = { action: "question-answer", id, hidden, after: waits ? REQUEST_WORDS.waits : folder ? (nothingSoFar(view) ? FOLDER_ASK_WORDS.freshFolder : FOLDER_ASK_WORDS.fresh) : REQUEST_WORDS.fresh };
+  const extra = start === null ? keepOne(p) : html`${keepOne(p)}${start}`;
   if (q.options === "choice") {
     const rows = optionsOf(p, item, view, null);
-    if (rows.length === 0) return html`<p class="ny__s">${REQUEST_WORDS.choicesUnread}</p>${ui.requestForm({ ...base, extra, submit: REQUEST_WORDS.send, words: [{ label: REQUEST_WORDS.answer, placeholder: "Write your answer", rows: 3, required: true }] })}`;
+    if (rows.length === 0) return html`<p class="ny__s">${REQUEST_WORDS.choicesUnread}</p>${ui.requestForm({ ...base, extra, submit: REQUEST_WORDS.send, words: [{ label: folder ? FOLDER_ASK_WORDS.own : REQUEST_WORDS.answer, placeholder: "Write your answer", rows: 3, required: true }] })}`;
     return choicesForm(rows, item, { ...base, extra });
   }
   if (q.options === "approve-decline") {
     const pis = (key) => { const effect = own(item.asked.text?.request?.effects, key); return effect === null ? null : byAgent(effect); };
-    return ui.requestForm({ ...base, submit: REQUEST_WORDS.decide, suggested: item.asked.suggested, suggestedBy: suggestedBy(item), options: [{ value: "approve", send: "decision", label: "Approve", effect: pis("approve") ?? (waits ? REQUEST_WORDS.waitsYes : "A new run of its flow starts with your yes.") }, { value: "decline", send: "decision", label: "Decline", effect: pis("decline") ?? (waits ? REQUEST_WORDS.waitsNo : "A new run of its flow starts with your no.") }], words: [{ with: "decline", label: REQUEST_WORDS.why, placeholder: "Why not?" }] });
+    return ui.requestForm({ ...base, extra: start, submit: REQUEST_WORDS.decide, suggested: item.asked.suggested, suggestedBy: suggestedBy(item), options: [{ value: "approve", send: "decision", label: "Approve", effect: pis("approve") ?? (waits ? REQUEST_WORDS.waitsYes : folder ? FOLDER_ASK_WORDS.freshYes : "A new run of its flow starts with your yes.") }, { value: "decline", send: "decision", label: "Decline", effect: pis("decline") ?? (waits ? REQUEST_WORDS.waitsNo : "A new run of its flow starts with your no.") }], words: [{ with: "decline", label: REQUEST_WORDS.why, placeholder: "Why not?" }] });
   }
-  const set = setForm(p, item, view, { ...base, drew });
+  const set = setForm(p, item, view, { ...base, extra: start, drew });
   if (set !== null) return set;
   return ui.requestForm({ ...base, extra, submit: REQUEST_WORDS.send, words: [{ label: "Your answer", placeholder: "Write your answer", rows: 3, required: true }] });
 }
@@ -282,6 +285,15 @@ function hostsHtml(p, item, view) {
   const q = p.question;
   if (!changesOffered(view) || q?.state !== "open" || !ID_RE.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return null;
   return html`<div class="wnet-add" data-slot-here><h3 class="wf-h4">${REQUEST_WORDS.hosts}</h3><ul class="wnet-list">${hosts.map((host) => html`<li><span class="code wnet-host">${host}</span>${host.startsWith(".") ? html` <small>and every name under it</small>` : null}</li>`)}</ul>${leftHtml}${ui.actForm({ action: "egress-answer", hidden: [["questionId", q.id], ["generation", q.generation, "int"]], label: REQUEST_WORDS.hostsSend, kind: ["sm"], icon: "plus" })}${REQUEST_WORDS.hostsDoes.map((words) => html`<p class="wf-sys__l">${words}</p>`)}</div>`;
+}
+
+/** Issue #1474: the answer of a folder's task whose run did not start, kept with its question, and one press that sends it as it was. */
+function sendAgainHtml(p, view) {
+  const read = inFolder(p) && p.question?.returned ? own(view.data?.requestTexts?.texts, p.question.id) : null;
+  const said = read?.returned ?? null;
+  if (said === null) return null;
+  const words = (read.request?.choices ?? []).find((c) => c.key === said.choice)?.label ?? said.choice ?? (said.decision === "approved" ? "Yes" : said.decision === "declined" ? "No" : null);
+  return html`<div class="wf-stack" data-slot-here><p class="wf-say">${words === null ? null : html`<b>${words}</b>${said.text ? ": " : null}`}${said.text ? html`<span class="ny__body">${linesOf(said.text)}</span>` : null}</p>${ui.actForm({ action: "question-answer", hidden: [["questionId", p.question.id], ["generation", p.question.generation, "int"], ["again", "true", "json"]], label: FOLDER_ASK_WORDS.again, kind: ["sm"], icon: "rerun" })}<p class="wf-sys__l">${FOLDER_ASK_WORDS.againSays}</p></div>`;
 }
 
 /** Withdraw a question (#917, `question-withdraw`): a person says its item needs it no more. For any with an open record. */
@@ -399,7 +411,7 @@ export function answeredHtml(p, view) {
   const todo = isTodo(p.question);
   if (answer !== null || chat || operator && active?.console === true) {
     // What was sent, an operator's: each part under the name pi asked for it by.
-    const sentParts = todo ? todoReportFacts(answer?.report ?? null, todoWordsOf(view, p.question.id)?.report ?? p.question.todoWords?.report) : [];
+    const sentParts = todo ? todoReportFacts(answer?.report ?? null, todoWordsOf(view, p.question.id)?.report ?? p.question.todoWords?.report, p.question) : [];
     const report = sentParts.length === 0 ? null : html`<dl class="wf-props">${sentParts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
     const title = todo && answer !== null ? `Reported ${item} as ${answer.said?.label === "Done" ? "done" : "something that cannot be done"}` : answeredWords({ item: p.target, said: answer?.said ?? null, amount: Number.isSafeInteger(got?.raiseMicros) ? `$${formatMicros(got.raiseMicros)}` : null });
     const by = chat ? html`${given.by} confirmed it on the Assistant's card, ${exactTimeHtml(given.at)}: the Assistant drafted it. Only operators read this. ` : answer === null ? null : html`Sent by ${answer.by}. `;
@@ -464,7 +476,7 @@ function waysOf(p, item, view, { id, at, drew }) {
   if (comesFirst(p, view) !== null) return html`<h3 class="wf-h4">${REQUEST_WORDS.later}</h3><p class="wf-say">${ui.icon("clock", { size: "sm" })} <span>${answerFirstText(comesFirst(p, view))}</span></p>${withdraw}`;
   if (p.question?.mode === "fresh") {
     if (p.question.state !== "open" || !ID_RE.test(p.question.id ?? "") || !Number.isSafeInteger(p.question.generation)) return html`<p class="ny__s">Its question's state could not be read, so it may be answered already. The next refresh tries again.</p>`;
-    return html`${freshForm(p, item, view, id, drew)}${withdraw}`;
+    return html`${sendAgainHtml(p, view)}${freshForm(p, item, view, id, drew)}${withdraw}`;
   }
   const verdict = parkedVerdictOf(p.pendingScan);
   if (verdict.mode !== "reply") return html`<p class="ny__s">${verdict.says}</p>${withdraw}`;
@@ -494,7 +506,7 @@ function checkedOf(p, view, facts) {
     ? (Number.isSafeInteger(until) ? [["Open until", html`${clockHtml(until, view.now)}; then it counts as declined`]] : until === null ? [["Open until", "a person decides: it has no deadline"]] : [])
     : Number.isSafeInteger(until) ? [["Open until", html`${clockHtml(until, view.now)}${expiryFromText(p.question)}; then it expires, and the flow may ask again`]] : [];
   // Issue #1470: what a report does, where it goes and that nobody can check it, as the card says them.
-  const mine = !isTodo(p.question) || !canAct(view) ? [] : [["Your report", `goes to pi and to operators: a number and a note never stand in a comment on ${shortItem(p.target)}`], ["Cannot check", "that it was done: Done is your word"]];
+  const mine = !isTodo(p.question) || !canAct(view) ? [] : [["Your report", inFolder(p) ? FOLDER_ASK_WORDS.goes : `goes to pi and to operators: a number and a note never stand in a comment on ${shortItem(p.target)}`], ["Cannot check", "that it was done: Done is your word"]];
   const holds = limits?.ok !== true ? [] : isTodo(p.question) ? [["A report holds", html`${slot(limits.limitMicros, false)}${Number.isSafeInteger(limits.limitMicros) ? ", its limit" : null}`]] : p.reason === "awaiting-approval"
     ? [["Approving holds", isProtectedChange(p) ? html`nothing until the checks of its commit are over, then ${slot(limits.limitMicros, true)}` : slot(limits.raiseMicros ?? limits.limitMicros, true)], ["Declining holds", html`${slot(limits.limitMicros, true)}${Number.isSafeInteger(limits.limitMicros) ? ", its usual limit" : null}`]]
     : [["Answering holds", html`${slot(limits.limitMicros, false)}${Number.isSafeInteger(limits.limitMicros) ? ", its limit" : null}`]];

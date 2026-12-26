@@ -1881,7 +1881,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   from the overlay (add / edit-flow / delete, writing `triggers.json`, validated by the shared
   `parseTriggers` and atomic, and reloaded **live** by both services and by the receiver's poller (since issue #947), `OQ-008`; one exception, issue #879: a GitHub rule
   added where the receiver started without a GitHub route takes webhooks from its next start, and the receiver says so). The model-callable tools are
-  the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_work` (issue #1309, an item's work record by its reference, or with none the lanes of work in flight), `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_merge_stop` (issue #1228), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_trigger_off`, `dispatch_trigger_on`, `dispatch_trigger_name` (issue #1359), `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
+  the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_work` (issue #1309, an item's work record by its reference, or with none the lanes of work in flight), `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_merge_stop` (issue #1228), `dispatch_merge_shadow` (issue #1315), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_trigger_off`, `dispatch_trigger_on`, `dispatch_trigger_name` (issue #1359), `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
   **This list is the pin**: `admin/test/wiring.test.mjs` compares it with the registrations both ways.
   No count is maintained separately. All model writes use the console action table and its normalized
   transition policy. Every interactive write asks a human to confirm, including pauses, paid starts and
@@ -2207,6 +2207,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-26 (#1475), the first file a person sends.** `POST /api/todo-photo` takes one picture for an open To do that asks for one, as JSON with the file in base64, from an
+  operator's session alone: a viewer, an agent token, another origin, a form post and a read-only console are refused before the body is read. It has a body bound of its own (about 3 MB); every other route keeps 64 KB. The bytes are judged and written anew
+  (`DES-TODO-PHOTO`) before anything is kept, its declared type and its name are never read, and all photos together hold at most 100 MB. `GET /api/todo-photo` hands the kept one to an operator alone, under a sandboxed policy that allows no script, load or form, with
+  its own type and `nosniff`. No byte of it, and no word of a question, is in a log line, an audit row, a comment, `/api/state`, a stream or an agent's document. Acceptance: `admin/test/console-todo-photo.test.mjs` (who may), `worker/test/todo-photo.test.mjs`, `admin/test/folder-question.integration.test.mjs`.
 - **AMENDED 2026-12-24 (#1363), a goal's name.** It is a person's words: an OPERATOR'S, escaped wherever drawn. A viewer reads "the
   goal", its day, its slack, and the references, projects and forecast days of its path. An agent's copy of a page and its read of
   a project hold the day alone, and no path; `/api/state`, a log line and a run record hold neither. Only `project-goal` sets it, a
@@ -3485,10 +3489,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   not reached, a bound not read never read as free (#1325); its follow-ups (#1309); and its merging in short. Tasks shall
   draw the board's lanes kept to the tasks this automation's runs worked on. Merging shall draw its merge grant, with doctor's
   merge identity per machine while it is in shadow, the gate's decisions against a person's, Stop all merging and Resume, the
-  branch rules and the floor; an agent token reads the grant's mode and the gate's counts and sets nothing. Edit and History
+  branch rules and the floor; an agent token reads the grant's mode and the gate's counts, and may only put it back in shadow (#1315). Edit and History
   shall hold the trigger page's cards until their own cards are built, Edit with every run field and the trust model at its
   foot. What waits on other issues (the chain's counts, #1310; Copy the triggers file; what a job
-  holds, #1311 and #1320; merge classes, #1315) shall be a tile that names its issue, never a number.
+  holds, #1311 and #1320) shall be a tile that names its issue, never a number.
 
 - **AMENDED 2026-12-20 (#1359, row 4), an automation's History tab.** History shall be drawn from the WorkAutomationHistory
   card: the last 24 hours as the sum of the runs listed under them, and a history not read said as not known, never none; its
@@ -6548,7 +6552,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   each changing one key of one entry and held to the entry the page drew (`pageDigest`, 409 for another), which a tool leaves out:
   - `trigger-off` (fields `index`, `pageDigest`) writes `off: true`. It only stops new starts, so the page applies it at once, with
     its Undo (`atOnce`), and an agent token or a granted headless session may make it alone (`unattended`), which the two files prove:
-    that one entry's `off` and the file's `version` moved and nothing else. Its preview says what stops for that kind of automation,
+    that one entry's `off` and the file's `version` moved and nothing else. An After a merge automation that holds merges back is a person's to confirm (#1581): once it is off they go on. Its preview says what stops for that kind of automation,
     that jobs it queued before go on with their questions, approvals and follow-ups, and that a machine with its own copy of the file
     needs the same. It is refused, 409 with the host named, where it raises the file's version and a live host reads less, since that
     host would hold every job, and where a live receiver or poller that takes this automation's events in does not say it reads the
@@ -7077,6 +7081,27 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `run.mergeGrant.mode` of that trigger and nothing else of it, through `writeTriggers` against the bytes the preview
   read, the Confirm showing the file's diff and the audit row its digests; a trigger with no grant is refused, so a
   grant is never created here, and one switched since the preview writes nothing. Each is the other's Undo.
+- **AMENDED 2026-12-26 (#1315), what narrows a grant.** `merge-grant-on` and `merge-grant-shadow` take a `class` (`low` or
+  `normal`) beside `index`, and switch that class alone. `merge-grant-shadow` is unattended, tool `dispatch_merge_shadow`,
+  because it only makes the worker merge less. The policy takes it as that only when the file differs in the mode of that one
+  grant and no class merges that did not; any other difference is a person's. A tool names a row and sends the `grantDigest`
+  it read with it (`mergeGrant.digest` of `dispatch_triggers`), over what every reader sees of that grant and never a secret reference: a call without one is
+  refused, and so is one after the rows moved.
+  It is refused where a project the grant serves holds `optOut: ["merge-shadow"]`, and where the projects file is there and
+  cannot be read. `project-merge-shadow` (`project`, `on`) writes that switch and `merge-floor-add` (`path`) adds one path to
+  `mergeFloor`: both a person's alone, neither paid nor destructive, neither askable from a kept page. The floor's has no
+  Undo: a path leaves the floor by hand.
+- **AMENDED 2026-12-26 (#1319), a grant's parts.** `trigger-run-set` takes `together` (true or false) beside the key `mergeGrant` and never beside a value: it
+  sets that one field of the grant as the file has it. Its preview names what the parts then do, and taking it off is a widening line. What an edit of a grant opens is said
+  for what changed: what it covers, paths that are `low` from now on, paths no longer always a person's, and parts that no longer wait. A mode for each class is
+  compared as a value, so a grant that has one is edited like any other.
+- **AMENDED 2026-12-26 (#1581), main after a merge.** Three actions, each a person's alone and none askable from a kept page. `main-test` (`id`) asks for one test of the
+  newest commit, paid with what it may cost, free where the proof is the repository's checks; it is refused beside one in line, where the automation is off or gone, and
+  where no commit is known. Its Confirm is refused where the automation was changed since the preview, or where the deployment's limit is higher by then. `main-let-go` (`id`, `on`) lets the merges that wait go on, or holds them again; each is the other's Undo, judged on the state as it is at the
+  Confirm, and for the failure the preview named: a later one is refused. `main-set` adds or changes an After a merge automation from its form, through the loader and the triggers file's own write funnel, paid only where it
+  starts runs that did not start before, or lets one use more. Its preview has a line for each thing it opens: other files, a higher limit, files that no longer wait, and each field of the run that `trigger-run-set` has a line for. A write that Valkey was sent and did not answer is said as one that may stand.
+- **AMENDED 2026-12-26 (#1569), follow-ups without a session.** `trigger-follow-up` is offered on a label trigger that keeps no session, off until its mode is
+  written; its preview says that each is a new run without the earlier conversation. `trigger-run-set` says that follow-ups go off where it takes `resume` away.
 - **Starters (2026-12-05, #1193)**: `starter-apply` and `starter-undo`, marked confirm with their tools for the fleet
   chat's card (`REQ-STARTERS`). One diff per file the Confirm writes; Undo's inverse is the apply again with the same
   answers, for a built-in starter; a kept page asks for neither. **AMENDED 2026-12-20 (#1324)**: two more,
@@ -9856,6 +9881,16 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **A protected file a person approved (AMENDED 2026-12-23, #1571, the owner's decision)**: the floor passes CI, review rules and trust roots for exactly what a person approved under `REQ-PROTECTED-CHANGE`: the file's blob and mode at the judged head are the approved
   ones, on that repository, pull request and path, and so down to the base's own file. Any other line in it, a mode, a rename, a link and a manifest stay on the floor, and so does everything where the record cannot be read. `facts.files.approved` says how many passed so. Every other
   condition is judged as before, on the head as it then stands. Where the default branch wants its last push approved by somebody else than who pushed it, and the merge identity made that push, its own approval may not count: the branch is not ready, `last-push`, and the merge is a person's.
+- **Classes and the deployment's floor (NEW 2026-12-25, #1315; the owner's decision of 10 Dec)**: a grant may list the paths of two classes, `classes.low` and `classes.person`; a
+  file in neither is `normal`, and a change is as risky as its riskiest file. `low` buys no review and is held to every other condition. `person` is left as `class-person` before a
+  review is paid for. The code's floor and the grant's paths are judged first, so a class can take no file off either. `mergeFloor`, at the top of the triggers file, is the deployment's
+  own list: every grant leaves its files to a person whatever the grant says, and a proposal under `REQ-PROTECTED-CHANGE` may change them as every other protected file. It is one list for both, and it only adds.
+- **A reviewer may ask for a person (NEW 2026-12-25, #1315)**: where the job image declares `mergeVerdictPerson`, a grant's review has a third word, `person`, with a reason and no finding:
+  nothing is wrong, and a person should look. It is left as `review-person`, sends nothing back to the job, and can only hold a merge back. The reason is for operators, on the review alone, and in no log or decision.
+- **The bar (NEW 2026-12-25, #1315; the owner's decision)**: `mode` may name each class, `{ low, normal }`, and one it leaves out is in shadow. A class merges only where the file says `merge` AND its record meets
+  the bar roadmap drive and a council are held to (`worker/src/shadow-bar.mjs`): of the newest ten that count, nine agreed. What counts: a pull request the gate would have merged that a person merged or closed, and one the
+  gate merged, once it is known whether it held a week, was taken back or turned its checks red. What the gate left never counts, so asking for a person can open nothing. Below the bar the class goes on in shadow and says so
+  (`facts.bar`). A changed grant starts a new record; its mode is no part of it. A grant that merged when this rule came goes on until it is changed or put back in shadow.
 - **Authority**: Only the reviewed triggers file holds a grant: no model-callable tool can write it, and nothing in a
   repository or an event is read for it. The gate reads the file when it runs and finds the run's trigger by the
   identity every pre-spend check shares; a trigger that changed or stopped granting leaves the run `grant-changed`.
@@ -9901,8 +9936,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   `change-open`, `todo-open` and `end-open` leave it to a person at once, and another run of the task that waits or works is looked at again every five minutes, at most as long as the grant waits for checks, then `run-open`. What cannot be read is
   `unknown`. No run waits for a merge, so neither can hold the other for good.
 - **Agreement**: A day and a week after each decision, the pull request's state is read back; a person merging a
-  would-merge or closing a left one agrees, the opposite disagrees. The trigger page shows the counts; nothing enforces
-  them.
+  would-merge or closing a left one agrees, the opposite disagrees. The trigger page shows the counts. AMENDED 2026-12-25 (#1315): those of
+  a would-merge are the class's record, which the bar reads; one left for a person by `class-person` or `review-person` says nothing about the gate and is no agreement either way.
 - **Traces to**: `CONST-MERGE-NEVER-AUTOMATIC` (AMENDED: the delegated merge exception, one file),
   `CONST-TOKEN-SCOPED-PER-JOB`, `REQ-BRANCH-PROTECTION-PRECONDITION`,
   `CONST-ISSUE-TEXT-IS-DATA`, `DES-DELEGATED-MERGE`, `INT-MERGE-GATE-STATE`, `INT-TRIGGERS-FILE-CONTRACT`,
@@ -10041,8 +10076,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   `maxItemUsd` is set, the next follow-up's cap and the review of the head it pushes, at the review's cap, are what is added to the
   item's spend; a review with no cap of its own or the automation's is added at the deployment's per-job cap it runs under, and
   with none there it has no bound and no follow-up starts.
-- **Scope**: Runs of a label trigger with `run.resume: true` on GitHub, Forgejo, GitLab or Azure DevOps, whose jobs push to
-  `pi/issue-<n>`. **Not an issue trigger's, a departure from #1309**, which names both: an issue trigger fires when an issue
+- **Scope**: Runs of a label trigger with `run.resume: true`, or (AMENDED 2026-12-25, #1569) without it where `run.followUp.mode` is
+  written, on GitHub, Forgejo, GitLab or Azure DevOps, whose jobs push to `pi/issue-<n>`. **Not an issue trigger's, a departure from #1309**, which names both: an issue trigger fires when an issue
   closes and a closed issue gets no follow-up, so one there could never go out, and the field on one is refused at load
   with that sentence rather than accepted and silent. Not comment, pull_request or cron runs, commands, replicas, forks or local runs.
 - **A number of its own (AMENDED 2026-12-15, #1456)**: a follow-up starts with nobody asking, so it never takes its trigger's
@@ -10051,7 +10086,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   stop loading when a forge starts to act. Turns lifted on the trigger or the deployment are the deployment's number or 30 here.
   Rejected: capping it at the deployment's alone, which is absent on many; and an amount of our own choosing, which the file would
   never show.
-- **On by default**, read from the live files before each start: a trigger says `run.followUp.mode` `off`, `shadow` or `on`, and
+- **On by default** where the trigger resumes (without a session only where the mode is written, #1569), read from the live files before each start: a trigger says `run.followUp.mode` `off`, `shadow` or `on`, and
   a project turns them off for its repositories with `followUps: false`, which wins. A trigger in shadow records what would
   go (cause, signature, try) and starts and posts nothing.
 - **The rules**, each read again before the claim and again at pickup:
@@ -10060,6 +10095,12 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   - **The same session on its branch.** The job is the trigger's that made the change, on the same issue, resuming the
     session of `pi/issue-<n>`. Where the host that keeps it is not the one that takes the job, it starts cold with the issue and
     what failed, as every resuming job does.
+  - **Without a session, a new run on the same branch (NEW 2026-12-25, #1569).** A trigger that keeps no session, as one that holds a
+    secret must not, sends a follow-up as a new run (`followUp.fresh` on the job). It is told that an earlier run of the task opened the pull
+    request, that it starts without that run's conversation, and to read the pull request, its comments, the branch's commits and any notes
+    kept there first, all of it data. What failed, the finish line and the settled answers it gets as every run does. Each rule here
+    holds for it unchanged. **Off when absent**: the mode has to be written, and a file with the field and no mode is refused, so no
+    deployment pays for one after an upgrade. A job carries `resume` or `fresh`, one of the two and never both.
   - **Never after someone else's push.** The head is the commit the last run on the item left on the branch, and the forge says
     this worker's identity pushed it. **AMENDED 2026-12-23 (#1571)**: or it is the commit the worker itself put there for a person, or that took it back (`REQ-PROTECTED-CHANGE`), by its own record; the run that goes on after one uses no round.
   - **Never the same failures twice.** A signature is the sha256 of the cause and the sorted, distinct failed (name,
@@ -10140,7 +10181,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   `admin/test/console-follow-up-asks.test.mjs`, `console-follow-again-walk.test.mjs` (both sentences held against the worker's own engine, the
   world moving on at random), `console-actions.test.mjs`, `worker/test/follow-up.test.mjs`, `worker/test/work-lanes.test.mjs`.
 - **Rationale**: After a job opened its pull request nothing followed it: a red check or a conflict waited until a person noticed
-  and wrote a comment (#1309).
+  and wrote a comment (#1309). An automation with a secret keeps no session, so it had none of this, and its operator built the loop outside with labels (#1569).
 - **Acceptance**: Given a red check on a job's own pull request, in mode on, one job is queued that resumes the session on
   `pi/issue-<n>` and is told which checks failed, names fenced; a second look, a second worker and a crash after the claim
   queue no other. Given the same failure after it, nothing starts and the record says `follow-up-repeat`; given three
@@ -10148,7 +10189,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   starts. Given an open question on the issue, it waits and a conflict is still said. Given a forge, a store or a file that
   does not answer, nothing starts. Given any of these between the claim and the pickup, the job ends with nothing checked,
   minted, reserved or posted, and the same failure may be sent again, 20 follow-ups an item at most. Given any of these
-  after a first attempt that died before its container, the second ends the same. Given another job of the item at the
+  after a first attempt that died before its container, the second ends the same. Given a trigger with `run.secrets`, no `run.resume` and
+  the mode on, one job is queued with the secret, without a session and marked `fresh`; given no mode, none. Given another job of the item at the
   pickup, it waits and then goes. Given its own recovery or a run still unwritten, its push is never said to be another's. Given mode shadow, or a forge not measured, the record says what would go and nothing starts.
 - **Traces to**: `DES-FOLLOW-UPS`, `INT-WORK-RECORD`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-PROJECTS-FILE-CONTRACT`,
   `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`, `REQ-WORK-ITEMS`, `REQ-RESUMABLE-SESSION`,
@@ -10399,8 +10441,17 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **What each reader gets**: an operator signed in to the console the task whole. A viewer, an agent token, `dispatch_work`, `/api/state` and a log line its number, its
   project, where it stands in closed words, its runs, their cost and their times, and how many files were kept: no title, no word of the person's or of pi's, no path of the folder and no file name.
 - **pi's draft** of one is `REQ-TASK-DRAFT`'s, over the folder's last commit on its own machine.
-- **Out of it**: follow-ups, merge grants and the roadmap's drive, which need a forge; and a question in the middle of a run: pi
-  ends and says what it needs, and the person answers with Run it again.
+- **pi may ask (AMENDED 2026-12-26, #1474)**: a run on such a task asks a question, one with choices or for a yes or no, a set of questions or a To do, as a run on an issue does
+  (`REQ-QUESTION-LIFECYCLE`). It is posted nowhere, and an operator answers it on the task's page, in Needs you or with `pi-dispatch chat`.
+  - **Its sandbox waits** (`REQ-QUESTION-PAUSE`) as many hours as the person picked for this task, none or 1 to 24, 1 at first; a task made before this waits none. A To do never holds a sandbox.
+  - **Once the sandbox is closed** the answer starts one more run, on a new copy, with what pi changed so far on top or from the folder as it is, as the person picks and the preview shows.
+    What git ignores and what was too large to keep is gone, which the preview and pi are told.
+  - **One answer, one run, and no answer lost.** Two presses, two machines with the folder and a stop at any step give one run. A run that never starts (no machine with the folder in 5 minutes, a refusal) gives the
+    answer back: the question is open again, says why, and offers it again as it was. So does an answer over a change that is not the one its person was shown.
+  - **Meanwhile** the change so far is shown and may be dropped, and is applied only once the question is answered or withdrawn. Dropping the task closes its question. A change that no longer fits the folder is named before the answer is sent.
+  - No council, answer rule or draft answers one: a person does.
+- **Out of it**: follow-ups, merge grants and the roadmap's drive, which need a forge; and a question of a run that a schedule or a local event
+  starts on a folder, which has no task to ask it on: `run.awaitInput` there is refused, and the refusal says to add a task on the folder instead (AMENDED 2026-12-26, #1474).
 - **Who**: as Create task (`CONST-TRIGGER-AUTHOR-GATE`): a signed-in operator on a console that takes changes, refused at the route for a viewer, an agent
   token, a kept page and the fleet chat.
 - **Rationale**: The card keeps a task where its project is kept, and a project may have no forge (#1358). In the folder itself a run has no undo; on a copy a
@@ -10421,7 +10472,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   Given each list git leaves files out by and each name that holds secrets, none of them is in the copy (`worker/test/folder-work.test.mjs`).
   Given a file that came, went or changed after the preview, the run starts with none of it (the same test, `worker/test/folder-task-run.integration.test.mjs`).
   Given every golden of its pages, no word only an operator may read in a viewer's or an agent's (`admin/test/console-folder-task.test.mjs`).
-- **Traces to**: `REQ-NEW-TASK`, `DES-FOLDER-TASK`, `INT-FOLDER-TASKS`, `INT-FOLDER-CHANGES`, `INT-WORK-RECORD`, `DES-AI-TRIGGER-FLOW-GATE`, `CONST-TRIGGER-AUTHOR-GATE`,
+  Given a question that is answered while its sandbox waits, the same run goes on; given one answered after that, twice at once, by two machines, over a change that was dropped or lost since, or with a machine that stops between any two
+  steps, one run starts from what the person was shown or the answer is back (`worker/test/folder-questions.integration.test.mjs`, `admin/test/folder-question.integration.test.mjs`).
+- **Traces to**: `REQ-NEW-TASK`, `REQ-QUESTION-LIFECYCLE`, `REQ-QUESTION-PAUSE`, `DES-FOLDER-TASK`, `INT-FOLDER-TASKS`, `INT-FOLDER-CHANGES`, `INT-WORK-RECORD`, `DES-AI-TRIGGER-FLOW-GATE`, `CONST-TRIGGER-AUTHOR-GATE`,
   `CONST-ISOLATION-CONTAINER-PER-JOB`, `REQ-OPERATOR-CONSOLE-ACTIONS`
 
 ## REQ-PER-TRIGGER-SKILLS
@@ -11879,7 +11932,12 @@ Everything that follows a park is UNCHANGED, checked.
     cost outside is two strings beside the words that it is an estimate: no sum, cap or budget ever holds it.
   - **An always-on automation's (AMENDED 2026-12-20, issue #1462)**: its page of version 2 asks for one with the same fields,
     ticked, held and reported by a person on its page; the report reaches its `/inbox` as an answer does and starts no run,
-    and the record is of version 4, which an earlier release reads as newer. A run on a folder still asks nothing.
+    and the record is of version 4, which an earlier release reads as newer.
+  - **A folder's task (AMENDED 2026-12-26, issue #1474)** asks for one as an issue does (`REQ-FOLDER-TASK`), and a report of it is posted nowhere.
+  - **A photo (AMENDED 2026-12-26, issue #1475)**: a To do of a task may ask for one photo in its report, by a name, and never as something Done needs. An operator adds it in the console, from a phone's camera or a file: a JPEG,
+    PNG or WebP picture of at most 2 MB and 2048 pixels on a side, judged by its bytes. Anything else is refused with its reason, and nothing of it is kept. What the file says of its place, its device and its time, and every other part no
+    reader needs to draw it, is not in what is kept (`DES-TODO-PHOTO`). The next run reads it as a file its report names, and is told where it is gone. It lives as long as its question's record, an hour where it is
+    never reported. Operators alone see it; a viewer, an agent and the forge read at most that there was one. An always-on automation cannot ask for one.
   - **Where a person does it**: in the console (`REQ-OPERATOR-CONSOLE-SCREENS`), with `pi-dispatch chat`, or by telling the fleet
     chat, whose card writes the report or the day down and which the person confirms in their own session (`REQ-FLEET-CHAT`). All three take
     one report at a time.
@@ -12076,7 +12134,7 @@ What became of a run's work is followed on its forge and counted (issue #1308, 2
 
 The sandbox of a run that asked a person waits, paused, for the answer (issue #1567, 2026-12-23).
 
-- **Statement**: Where a trigger sets `run.pauseHours` (1 to 24) beside `run.awaitInput`, a run that asks a question shall keep its container frozen for that long, and the answer
+- **Statement**: Where a trigger sets `run.pauseHours` (1 to 24) beside `run.awaitInput`, or a person picked the hours of a task on a folder (`REQ-FOLDER-TASK`, AMENDED 2026-12-26, #1474), a run that asks a question shall keep its container frozen for that long, and the answer
   shall go to that run, in the same conversation, with its files as they were. Without the field nothing changes.
 - **While it waits** no process of the job runs. The job holds no job slot, no slot of its repository, project or models, and only what it spent of its
   reservation. It keeps its memory in the host budget, its files and its secrets (AMENDED 2026-12-26, #1311: a GitHub App token is revoked as the wait begins, `DES-FORGE-TOKEN-END`; one that is the operator's stays). Its idle limit, its stall limit and its time limit stand still.
@@ -12084,7 +12142,7 @@ The sandbox of a run that asked a person waits, paused, for the answer (issue #1
   (`whilePaused: "give-back"`, every `run.repositoryLock`) is free at once and taken again before the run goes on. A run with both follows the first rule.
 - **Memory.** When a job is refused for memory, the machine's or its project's share (that project's sandboxes then), the sandbox that waited longest is put to sleep: its container is gone, its files and its conversation stay on that host, and the answer goes on in
   a new container under what is left of every limit. One that keeps something shared is closed instead. While the machine starts no job for a full disk (`REQ-DISK-KEEPS-ITSELF-FREE`) every one is closed (AMENDED 2026-12-24, #1422).
-- **Before it goes on**, in this order: the trigger is there, on and the same; its locks; its slots and its room; what is left of its cap, reserved; a new forge token, and the current token of each MCP server its host is signed in to (#1264); the answer, taken once.
+- **Before it goes on**, in this order: the trigger is there, on and the same (of a folder's task: the task is open and this is its run); its locks; its slots and its room; what is left of its cap, reserved; a new forge token, and the current token of each MCP server its host is signed in to (#1264); the answer, taken once.
   What is taken by others is waited for, and so is a paused fleet, with the reason on the page. Limits are the ones that hold now. What refuses closes the sandbox. The run is told how long it waited, what the default branch got, and each commit pi-dispatch itself put on the run's own branch for a person (AMENDED 2026-12-24, `REQ-PROTECTED-CHANGE`).
 - **An answer is used once, and never lost**: by the run that waited, once it says that it read it, or by the run queued for it. Where a run was lost as it went on, its question opens again. Nothing that ends a wait gives the answer, a lock or a slot away before the container is gone. It is settled once, uses no round, and a wake is no second job in the day's count.
 - **Every other end** (the time, a person's Free it now, a stop, restart or crash of its worker, a full disk, a refusal) is the end of a run on its question: completed, its money settled by what it used,
@@ -12139,6 +12197,71 @@ A task goes back to pi a few times at most, then asks a person once how it shoul
   `worker/test/new-task-forges.test.mjs`, `admin/test/console-task-end.test.mjs`, `admin/test/console-actions.test.mjs`).
 - **Traces to**: `REQ-FOLLOW-UPS`, `REQ-FINISH-LINE`, `REQ-DELEGATED-MERGE`, `INT-WORK-RECORD`, `INT-MERGE-GATE-STATE`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `DES-TASK-ENDS`, `CONST-TRIGGER-AUTHOR-GATE`,
   `CONST-MERGE-NEVER-AUTOMATIC`
+
+## REQ-MAIN-AFTER-MERGE
+
+The default branch is tested after a merge, and while it fails nothing the test covers is merged on top of it (issue #1581, 2026-12-25).
+
+- **Statement**: For each automation with the start `after_merge` (`INT-TRIGGERS-FILE-CONTRACT`), at most one that is on for a repository, the worker shall find out whether the default branch of its repository works at the newest
+  commit after a change to a file the automation names; keep the answer (`INT-MAIN-CHECK-STATE`); hold back every merge a grant would make of those files while it fails; and, where a
+  person named the automation for it, have one task fix it.
+- **What it sees**: the branch, looked at once a minute by one worker at a time. So a merge by a person and a push count too, and no webhook is needed. The first look only remembers where the branch stands.
+- **One test at a time**, of the newest commit when the job begins, and at most one more after it however many merges came meanwhile.
+- **The proof** is a run's own word, once, `passed` or `failed` with 1 to 10 lines (`main_verdict`, `INT-CONTAINER-JOB-INPUTS`), or the repository's own checks on that commit. **No word is never a
+  pass**: the branch keeps the word it had, a commit is tried 3 times, 30 minutes apart, and checks that say nothing for 2 hours are none. A pass by checks needs two looks in a row, and one
+  check that succeeded: checks that were all skipped or neutral say nothing, and nor do ones that were cancelled or wait for a person. While they fail they are read again, so a check that is run again and passes counts.
+  A test that a person takes out of line or stops is not started again by itself; the next merge asks for the next one.
+- **The run** holds a token that reads contents and nothing else where the forge can narrow one, works on no branch, opens nothing, and is covered by no merge grant.
+- **The hold** (`REQ-DELEGATED-MERGE`): in merge mode alone, the last question before the merge and asked again inside it. It names its reason, waits 15 minutes a look and 7 days in all, then is left as
+  `main-fails`. It holds a change to a file the automation names, or one whose files could not all be read. It never holds the task's own fix, nor the pull request that takes a merge out. While it fails, a change it does not hold waits for none of those before it: the task's own fix would else wait for what waits for it. Once the branch works, those that waited go on one at a time, the one that waited longest first. A
+  state that cannot be read is an error of the step and never "works".
+- **The fix**: one task for one stretch of failure, opened as New task opens one (`REQ-NEW-TASK`), its job first in its queue, on the label automation `run.main.fix` names, with that automation's limits and grant. A later failure is
+  said on the same task. A round is used by a test that failed with the fix in it, however the fix got there, or by a run that ended with no pull request; not by a run that waits for a person. At most 3.
+  A run that ended with no pull request has 2 minutes for one to show; one whose end nobody knows after 30 minutes is a person's. A round that a fault stopped is not used: it goes in line again after an hour, and the third time a person is asked. An open pull request of the fix, or one that could not be read, uses no round. Only a branch of the repository itself is the fix's own, never a fork's of the same name. A fix that is merged and touched none of the
+  named files is tested all the same, once. The task closes when a test passes, and one that somebody deleted counts as closed.
+- **What is owed is kept until it is done**: a next round's job, an open task and the question are written down before the forge is asked, so a call that fails is made again at the next look and none is made twice.
+- **The question** stands on that task, once, for a person, wherever the fix goes no further by itself: after the last round, and also where its run or its pull request was stopped by a person, no run started, the test of a merged fix
+  gave no word 3 times, or a merge could not be taken out or was taken out in vain. The choices: take one of the 2 newest merges it can be out (never one that was chosen before), one more round, or let merges go on until the next pass; and test again where fewer than 2 merges are offered, or where the test gave no word, which then offers 1.
+  Nothing follows while a test runs that a person asked for there: it uses no round, and where it does not pass the question comes back. Letting merges go on ends the question, and it stands again once somebody makes them wait again. An answer that comes once the branch works starts nothing, and neither does one about an earlier failure: the question holds when its failure began. A question that ended with no answer is asked again. Where a person closed the task or took the question back, nothing is opened or asked again until the branch works; the hold stays, and can be ended. A task that closed within 2 minutes of a merge, or of a commit pushed to the branch, was closed by it and by nobody who said no: it is tested, and where the branch still fails the question is asked. A task that was refused is asked for again after an hour, and so is one that may have been made, because the forge never answered: after 3 of those once a day. Such a one has no label and no run, and an answer that comes late is taken over. No council settles it. **Nothing is taken out without a person**: the choice makes a
+  branch with one commit that puts the files of that merge back, and a pull request that a person merges. It is refused where a file changed since, and where that merge's commit is not known to be the whole change: a pull request of several commits that a rebase or a move of the branch put there, or one whose files or commits could not all be read.
+- **The status** `pi-dispatch/main` on open pull requests is written only where `run.main.status` is true, only when it changes, and is never one of the checks a grant or a review waits for. A missing right stops nothing else.
+- **Without such an automation nothing changes**: no call, no key, and every decision of the gate is what it was.
+- **Not here**: GitLab and Azure DevOps; deploying; a person's own merge, which only the status can hold back; a test of a pull request before it merges.
+- **Rationale**: checks judge each pull request against the branch as it was. Two changes that are each fine can break it together, and every merge on top makes the cause harder to find.
+- **Acceptance**: Given three merges during a test, one more test runs, of the newest commit, and a merge of other files starts none. Given a failure, a grant's merge of those files waits and one of other files does not, one task is opened, and a second
+  failure is a comment on it. Given a pass, the task closes and the merges that waited go on in the order they came. Given three rounds that did not help, or a fix that a person stopped, one question is asked, though the forge refused the first try, and the branch is changed by nobody but a person. Given a test with no word, nothing is held and
+  nothing is opened. Given two workers, one test starts (`worker/test/main-check.test.mjs`, `worker/test/main-check.integration.test.mjs`, `worker/test/main-check-forges.test.mjs`, `worker/test/main-question.test.mjs`, `worker/test/main-check-doctor.test.mjs`,
+  `worker/test/merge-gate.test.mjs`, `image/runner/test/main-verdict.test.mjs`, `image/runner/test/main-verdict.integration.test.mjs`).
+- **Traces to**: `INT-MAIN-CHECK-STATE`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `INT-MERGE-GATE-STATE`, `DES-MAIN-AFTER-MERGE`, `REQ-DELEGATED-MERGE`, `CONST-TRIGGER-AUTHOR-GATE`,
+  `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-TOKEN-SCOPED-PER-JOB`
+
+## REQ-WORK-SETS
+
+A change that spans repositories is one set of tasks, and a merge grant can hold its parts back until every one is ready (issue #1319, 2026-12-26).
+
+- **Statement**: Where a grant says `together` (`INT-TRIGGERS-FILE-CONTRACT`), the worker shall merge a change of a set only when every other part of the set is merged or ready, one part after the other in the order they
+  need each other, each by every condition of its own grant at its exact head right before its own merge; and shall stop the set where a part is refused after another one merged.
+- **A set** is the tasks of one confirmed goal (`REQ-NEW-TASK`), or the children the forge links under one parent issue: 2 to 8 parts, in 2 to 5 repositories, all members of one project. A task is in one set, its goal's
+  first. Never from an issue's text (`CONST-ISSUE-TEXT-IS-DATA`). Tasks in one repository are no set.
+- **Ready** is what a part's own gate says at a look of its own, and holds for 30 minutes, or until a later look at the forge says it was closed, is a draft or conflicts. A part of an automation that holds no such grant is ready once its pull request is open and no draft, its checks passed, nothing
+  conflicts, and its gate would merge it or, without one, somebody approved it.
+- **Unknown is not ready**: a link that was not read whole, a part the read does not show, a goal's task whose issue nobody knows, a parent only the project's last read knows, a goal's plan that names the task, or a stored set, that this release cannot read. A plan that went away leaves its parts
+  together. A repository is found in its project whatever case either is spelled in.
+- **The order** follows the blocked-by links among the parts, else the order they are listed in. The links are read again right before the first merge.
+- **Waiting** is `parts-not-ready`, a look every 10 minutes for at most 7 days. A set over its bounds, with a part outside the project, with parts that block each other in a circle, whose parent is closed, or with a part that was closed and never merged, is left at once. Whether a part waits is its
+  grant's to say at each look: one that lost `together` goes on by itself.
+- **By a person**: with one part left that no gate may merge, nothing of the set is merged. Each part's record is `would-merge` in shadow with the whole order.
+- **Refused half way**: `set-partly-merged`, with the parts that merged, the part that was refused and why. No further part merges by itself, a later run's neither, and no review is bought for one. Nothing is reverted. A part that a person merged is a part that merged, and stops nothing.
+- **A set that merged** holds nothing: a new change of one of its parts starts it afresh.
+- **The order of the holds in the gate**: the deployment's stop, then main (`REQ-MAIN-AFTER-MERGE`), then the set. A hold asks nothing of the ones after it, and a part held by main is not ready for its set.
+- **Without `together` nothing changes**: no call, no key, and every decision of the gate is what it was.
+- **Not here**: starting anything; a job that changes two repositories (`CONST-TOKEN-SCOPED-PER-JOB`); a set across projects; taking a merge back.
+- **Rationale**: a grant that judges each pull request alone can merge the half that needs the other half first, and leave one repository broken until a person sees it.
+- **Acceptance**: Given two parts, the first to be ready waits, and once both are, they merge in blocked-by order, whichever of two workers looks. Given a second merge that the forge refuses, the third part does not merge and
+  all say what merged. Given a stop pressed after the first merge, the second does not. Given a worker that dies at the forge, the merge is found and the next part goes, once. Given one part in shadow, nothing merges and each
+  record holds the order. Given a hidden link, nothing merges (`worker/test/work-sets.test.mjs`, `worker/test/work-set-start.integration.test.mjs`, `worker/test/merge-gate.test.mjs`).
+- **Traces to**: `INT-WORK-SET-STATE`, `DES-WORK-SETS`, `REQ-DELEGATED-MERGE`, `INT-MERGE-GATE-STATE`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-ROADMAP-ITEMS`, `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-ISSUE-TEXT-IS-DATA`,
+  `CONST-TOKEN-SCOPED-PER-JOB`
 
 ## REQ-FINISH-LINE
 
@@ -16049,7 +16172,7 @@ says so in its own words.
   the row holds another by then. A card the console refused says so and offers to ask again. **Nine more changes**, each always a proposal whatever its action's policy says
   (`CHAT_ALWAYS_ASKS`; the owner's decision of 2026-12-10): `dispatch_run`, `dispatch_rerun`, `dispatch_retry_failed`,
   `dispatch_remove_failed`, `dispatch_wait_cancel`, `dispatch_set`, `dispatch_envelope_set`, `dispatch_priorities_set` and
-  `dispatch_allocation_revert`: 75 tools, 77 with the two of a project's views (#1328), under the job image's 96. What else it makes at once stays as it was (the owner's
+  `dispatch_allocation_revert`: 75 tools, 77 with the two of a project's views (#1328), 78 with `dispatch_merge_shadow` (#1315), under the job image's 96. What else it makes at once stays as it was (the owner's
   answer of 2026-12-24), so in a clean conversation `dispatch_cancel` takes a held job away at once while `dispatch_wait_cancel` always
   asks. **Words from outside**: an item `dispatch_answer` read is outside text from the moment it is found, a refused draft's too. **Suggestions and links** are the console's: the questions it offers are fixed for the page the person is on, and
   the buttons under an answer are made from what its reads returned, never from the model's text. A change to a protected file
@@ -17550,12 +17673,19 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1312, Outcomes as JSON) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: For your dashboards names `/api/outcomes` too. `REQ-RUN-OUTCOMES` and `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the numbers are the page's, an agent's session still reads no repository, and the route takes a session alone. |
 | 2026-12-25 (#1416, the Network page after its review) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `egress-answer` looks again at its Confirm, takes the hosts off again where its answer is then refused for certain, and draws as a danger. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a refusal follows its automation, and a host left out as a possible secret is counted. **`REQ-EGRESS-ALLOWLIST` AMENDED**: how long an opened host stays open. |
 | 2026-12-25 (#1361, after the review of the whole) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a job for a machine that is gone is said as that on every page that says why a job waits. A plan is said to be unread only where a machine's word of it was damaged, cut or not read; a machine that published nothing is "No machine says that a plan is signed in". A job that waits for a machine's budget says that it asks again about every 9 seconds and keeps its place, and Change the limit leads to that machine's settings. |
+| 2026-12-25 (#1569, a follow-up beside a secret) | **`REQ-FOLLOW-UPS` AMENDED**: its scope takes a label trigger without a session where `run.followUp.mode` is written, NEW bullet "Without a session, a new run on the same branch", off when absent. `REQ-RESUMABLE-SESSION` UNCHANGED, checked: such a run stages no transcript and leaves none. |
+| 2026-12-25 (#1315, merge classes, a floor and a bar) | **`REQ-DELEGATED-MERGE` AMENDED**: classes, the deployment's floor, a reviewer who asks for a person, and a bar each class meets before it merges. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: each of these only leaves more to a person. |
+| 2026-12-25 (#1581, main after a merge) | **`REQ-MAIN-AFTER-MERGE` NEW**: what is tested, what counts as proof, what waits, the one task, its rounds and the question. **`REQ-DELEGATED-MERGE` AMENDED by it**: one more thing the gate waits for, last, in merge mode alone. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: this only delays a merge or leaves it to a person, and what takes a merge out is a pull request a person merges. |
+| 2026-12-26 (#1319, a change across repositories) | **`REQ-WORK-SETS` NEW**: what a set is, when a part is ready, the order, what stops it, and the order of the holds in the merge gate. **`REQ-DELEGATED-MERGE` UNCHANGED, checked**: every merge passes its own grant; `together` only delays one. |
 | 2026-12-25 (#1363, one report of what was delivered) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the Projects list, a project's Overview and its views draw the read of Outcomes, with its rule of when a count is "at least" and from when the records are whole, and lead to it. **`REQ-RUN-OUTCOMES` AMENDED**: what an agent's token is not shown of a project's view. Tests: `admin/test/console-project-pages.test.mjs`, `project-view-draw.test.mjs`. |
 | 2026-12-25 (#1363, one meaning of paid) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: without an envelope a project's amount is what Spend counts as paid, on the list, the Overview, its Settings and its recent runs, and a plan's use at list price is said apart. Test: `admin/test/project-view.test.mjs` (the test that names #1361). |
 | 2026-12-25 (#1363, jobs that wait and jobs for a machine that is gone) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a roadmap item whose run waits paused for an answer is not said to be worked on as well, and the Projects list says how many jobs in line are for a machine that is gone. Whose a request is stays `needsOf`'s one rule. Tests: `admin/test/console-council-first.test.mjs`. |
 | 2026-12-25 (#1317, which run an adopted answer came from) | **`REQ-PROJECT-KNOWLEDGE` AMENDED**: NEW bullet "An answer kept for the whole project says which run asked". **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a ticked answer's preview names the Knowledge page, and `standing-answer-add` takes `kept`. **`REQ-SETTLED-ANSWERS` UNCHANGED, checked**: who may keep an answer, what is kept and what a run is told are as they were. Tests: `admin/test/console-actions.test.mjs`, `worker/test/settled.test.mjs`. |
 | 2026-12-25 (#1316, a machine with a probe, read by an agent) | **`REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked**: an agent's copy of a machine keeps the names of its health probes and none of its labels and profiles, and the machine's page says "not in an agent's read" of those whether it declares a probe or not. Test: `admin/test/console-values-said.test.mjs`. |
 | 2026-12-25 (#1363, pi 1.12.0) | `REQ-UPSTREAM-CONTRACT-TESTS` records the review. `REQ-SUBSCRIPTION-AUTHENTICATION` UNCHANGED, checked: a Google AI Ultra sign-in, its renewal and its closed codes are the same. |
+| 2026-12-26 (#1474, a folder's task asks a person) | **`REQ-FOLDER-TASK` AMENDED**: pi may ask, its sandbox waits the hours picked per task, an answer after that starts one more run with the change so far; a schedule's run on a folder stays refused, with where to ask instead. **`REQ-QUESTION-LIFECYCLE` and `REQ-QUESTION-PAUSE` AMENDED** by the same. |
+| 2026-12-26 (#1475, a photo in a To do's report) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: one photo, what it may be, who sees it and how long. **`REQ-CONSOLE-SECURITY` AMENDED**: the first file a person sends. |
+| 2026-12-26 (#1315, #1581, #1319, #1569, their pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: classes and their bar on Merging; main on a project's Overview, Home and as a task's sixth step; a change across repositories as one card on Tasks, its tasks' pages and Projects; follow-ups without a session on an automation; a change's class and the reviewer's reason on a run. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW `main-test`, `main-let-go` and `main-set`; `together` on `trigger-run-set`. **`REQ-FLEET-CHAT` AMENDED**: `dispatch_merge_shadow`. |
 | 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`REQ-STEER-RUNNING-JOB` AMENDED**: a run that waits paused for an answer takes no message. A comment on its issue or pull request is the answer to its question, and the console, the panel and the command line refuse a message to it and name the question. |
 | 2026-12-25 (#1542, a job of a deleted automation) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: an automation's Delete holds each job in line to what the job says queued it. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `REQ-ONE-FAULT-ONE-REQUEST`**. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: "once" is for one lost job. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a follow-up that a fault stopped gives its round back, as one that did not run does. |

@@ -272,6 +272,27 @@ else
 				[ "$rm_code" = 0 ] && echo "$rm_out" | grep -q '^review missing test capability holds$' \
 					|| fail "the image declares 'reviewMissingTest' but its offline missing test proof failed (exit $rm_code): $rm_out"
 				;;
+			mergeVerdictPerson)
+				# Issue #1315. The claim is that the baked runner arms merge_verdict from the worker's version 5 input, records that a person
+				# should look with why, and refuses that word without a reason or beside a finding.
+				rp_job=$(mktemp -d)
+				chmod a+rx "$rp_job"
+				printf '%s\n' '{"version":5,"head":"0123456789abcdef0123456789abcdef01234567","lines":0}' >"$rp_job/merge-review.json"
+				chmod a+r "$rp_job/merge-review.json"
+				rp_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$rp_job:/job:ro" \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/review-person-smoke.mjs 2>&1) && rp_code=0 || rp_code=$?
+				rm -rf "$rp_job"
+				[ "$rp_code" = 0 ] && echo "$rp_out" | grep -q '^review person capability holds$' \
+					|| fail "the image declares 'mergeVerdictPerson' but its offline proof failed (exit $rp_code): $rp_out"
+				;;
+			mainVerdict)
+				# Issue #1581. The claim is that the baked runner reads the commit a test of main is on, arms main_verdict, takes one word, a failure only
+				# with what failed, and writes it with its commit.
+				mv_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -e PI_MAIN_CHECK=0123456789abcdef0123456789abcdef01234567 \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/main-verdict-smoke.mjs 2>&1) && mv_code=0 || mv_code=$?
+				[ "$mv_code" = 0 ] && echo "$mv_out" | grep -q '^main verdict capability holds$' \
+					|| fail "the image declares 'mainVerdict' but its offline proof failed (exit $mv_code): $mv_out"
+				;;
 			taskDraft)
 				# Issue #1358. The claim is the whole job's: at the default model's real price and the five cents a draft ships with, the baked
 				# runner asks which files it wants, reads two and writes one draft with its digest signed, over a repository that tries every
@@ -622,6 +643,18 @@ console.log("protected change capability holds");
 					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "createResidentNotes()" /app/image/runner/run-job.mjs 2>/dev/null \
 					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "proposeResidentNote" /app/image/runner/src/desk.mjs 2>/dev/null \
 					|| fail "the image declares 'notePropose' but its baked runner offers a resident none"
+				;;
+			folderQuestions)
+				# The baked contract judges a request by a folder's task and by nothing on a forge, and the baked tool says so.
+				docker run --rm --entrypoint node "$IMAGE_REF" --input-type=module -e '
+					const { requestForge, forgeRefKind } = await import("/app/image/runner/src/request-contract.mjs");
+					const { createAwaitInput, AWAIT_INPUT_LOCAL_DESCRIPTION } = await import("/app/image/runner/src/await-input.mjs");
+					const local = requestForge({ kind: "local", base: null, repo: "ops" });
+					const tools = [];
+					for (const { factory } of createAwaitInput({ mode: "fresh", choice: true, request: local, todo: true, photo: true }).factories) factory({ registerTool: (t) => tools.push(t), on() {} });
+					if (forgeRefKind("ops-12", local) !== "task" || !tools[0].description.startsWith(AWAIT_INPUT_LOCAL_DESCRIPTION)) process.exit(1);
+				' 2>/dev/null \
+					|| fail "the image declares 'folderQuestions' but its baked runner does not take a folder's task as what a request is judged by"
 				;;
 			viewPropose)
 				# Same evidence style as 'reportProgress': the baked runner reads the variable and carries the tool.

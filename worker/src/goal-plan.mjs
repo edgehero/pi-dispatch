@@ -410,7 +410,7 @@ export function planNeedsOf(plans) {
 
 /** Whether `ref` is one of a plan's issues, and which plan: the open or newest one that holds it, by `rows`. */
 export function planOfRef(plans, ref) {
-	const holding = (Array.isArray(plans) ? plans : []).filter((p) => p !== null && p.tasks.some((t) => t.ref === ref));
+	const holding = (Array.isArray(plans) ? plans : []).filter((p) => p !== null && p.tasks.some((t) => typeof t.ref === "string" && t.ref.toLowerCase() === String(ref).toLowerCase()));
 	return holding.find((p) => !PLAN_ENDED.includes(p.state)) ?? holding[0] ?? null;
 }
 

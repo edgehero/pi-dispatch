@@ -192,6 +192,11 @@ export async function runChat(argv, { env = process.env, out = (l) => process.st
 					return 0;
 				}
 				const jobs = Array.isArray(got.result?.jobIds) ? got.result.jobIds.map(String) : [];
+				// Issue #1474: an answer on a folder's task is on the task itself, and the machine with the folder goes on with it.
+				if (info.run?.kind === "local" && (todo || freshQuestion)) {
+					out(`${todo ? "reported" : "answered"}: the machine that has the folder goes on with it; the task's page in the console says when, and what pi made of it`);
+					return 0;
+				}
 				if (todo) {
 					out(`reported: the worker takes the report${jobs.length > 0 ? ` as ${await safe(jobs.join(", "))}` : ""} and starts a new run of the flow that asked; its run page says which`);
 					return 0;

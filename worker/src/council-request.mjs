@@ -110,7 +110,7 @@ export function councilRequestOf(kind, record) {
 		// its record learns of it after, so nothing here could say who was first. Nor one on a pull request, where a person may have said no
 		// in a review that nothing here reads, nor on an Azure DevOps work item, whose state is a template's own word. Nor one of a run that stands on
 		// no person's say-so, whatever its kind. Nor a set with a question in it that no member votes on. Nor one whose asker's conversation could not be saved (issue #1310), which only a person knows how to go on from.
-		settles: never === null && (set === null || set.every((q) => q.vote)) && record.asker?.unsaved !== true && (kind === "approval" ? COUNCIL_ENFORCED_GATES.includes(record.action) : record.mode === "fresh") && source.target.type === "issue" && source.kind !== "azure" && standsOnPerson(kind === "approval" ? record.resumeJob : record.continueJob),
+		settles: never === null && (set === null || set.every((q) => q.vote)) && record.asker?.unsaved !== true && record.asker?.main === undefined && (kind === "approval" ? COUNCIL_ENFORCED_GATES.includes(record.action) : record.mode === "fresh") && source.target.type === "issue" && source.kind !== "azure" && standsOnPerson(kind === "approval" ? record.resumeJob : record.continueJob),
 	};
 }
 
