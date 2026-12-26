@@ -79,6 +79,25 @@ test("a table with something of its own in it is no photo's: a JPEG's three, and
 	assert.deepEqual([[0, 0, 0, 1, 0, 2], [...more]].map((body) => readTodoPhoto(png({ data, more: [chunk("tRNS", Buffer.from(body))] })).ok), [true, undefined]);
 });
 
+test("only the tables and colours a picture is drawn with are kept, each once, where the scan that needs it finds it", () => {
+	const segment = (marker, ...parts) => { const body = Buffer.concat(parts.map((p) => Buffer.from(p))); const head = Buffer.from([0xff, marker, 0, 0]); head.writeUInt16BE(body.length + 2, 2); return Buffer.concat([head, body]); };
+	const secret = (length) => Buffer.concat([Buffer.from("SECRETBYTES"), Buffer.alloc(length - 11, 1)]);
+	const start = (more) => readTodoPhoto(Buffer.concat([JPEG.subarray(0, 2), more, JPEG.subarray(2)]));
+	const plain = readTodoPhoto(JPEG).photo;
+	const values = Buffer.alloc(16);
+	values[15] = 11;
+	for (const [name, more] of Object.entries({
+		"a table no part has": segment(0xdb, [3], secret(64)), "one the next takes the place of": segment(0xdb, [0], secret(64)),
+		"thousands of them": Buffer.concat(Array.from({ length: 9000 }, () => segment(0xdb, [3], secret(64)))), "a Huffman table no scan names": segment(0xc4, [0x13], values, "SECRETBYTES"),
+	})) assert.equal(start(more).photo?.digest, plain.digest, name);
+	// The same picture in two scans, each with the table that stood before it: the second one's stays, in its own place.
+	const scan = JPEG.indexOf(Buffer.from([0xff, 0xda]));
+	const twice = readTodoPhoto(Buffer.concat([JPEG.subarray(0, JPEG.length - 2), segment(0xdb, [0], Buffer.alloc(64, 7)), JPEG.subarray(scan)])).photo.bytes;
+	assert.equal(twice.indexOf(segment(0xdb, [0], Buffer.alloc(64, 7))) > twice.indexOf(Buffer.from([0xff, 0xda])), true);
+	const data = deflateSync(Buffer.alloc(6 * 25));
+	assert.equal(readTodoPhoto(png({ data, more: [chunk("PLTE", secret(12))] })).photo.digest, readTodoPhoto(png({ data })).photo.digest, "a true colour PNG has no use for one");
+});
+
 test("a report names a photo by its digest, only when done, and its text tells the run where it is", () => {
 	const photo = "a".repeat(64);
 	assert.deepEqual(normalizeTodoReport({ outcome: "done", photo }), { outcome: "done", photo });

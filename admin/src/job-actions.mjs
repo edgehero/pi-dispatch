@@ -3559,10 +3559,10 @@ export async function withdrawQuestion(plan, { url, by, redisFn = makeRedisClien
   if (plan?.kind !== "question-withdraw" || typeof by !== "string" || by === "") return { refusal: "not a question-withdraw plan" };
   const redis = boundedClient(redisFn, url);
   try {
-    const out = await storeWrite(redis, timeoutMs, { what: "The question", done: "withdrawn", asked: "the withdrawal", next: "Look at it again before you withdraw it once more." }, (client) => makeQuestionStore({ redis: client, now }).withdraw({ id: plan.id, cause: "operator", by: createHash("sha256").update(by).digest("hex"), generation: plan.generation, ...(typeof plan.lost === "string" ? { lost: plan.lost } : {}) }));
+    const out = await storeWrite(redis, timeoutMs, { what: "The question", done: "withdrawn", asked: "the withdrawal", next: "Look at it again before you withdraw it once more." }, (client) => makeQuestionStore({ redis: client, now }).withdraw({ id: plan.id, cause: "operator", by: createHash("sha256").update(by).digest("hex"), generation: plan.generation, ...(typeof plan.lost === "string" ? { lost: plan.lost } : {}), ...(plan.open === true ? { open: true } : {}) }));
     if (out.ok) return { ok: true };
     if (out.silent) return out.silent;
-    return { invalid: "the question changed since the preview (answered, asked again or closed); reload it" };
+    return { invalid: "the question changed since the preview (answered, asked again or closed); reload it", refused: out.refused };
   } finally {
     try {
       redis.disconnect?.();

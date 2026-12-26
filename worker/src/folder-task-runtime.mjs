@@ -22,6 +22,9 @@ import { FOLDER_TASK_MOVED_REASON, localItemOf, runOfFolderJob } from "./local-i
 import { cutBytes } from "./follow-up.mjs";
 import { redactAsRead } from "./unseen.mjs";
 
+/** A run whose container was never handed control: its exit code is the runtime's own, so pi did nothing in it and an answer it was to take is unused. */
+const NEVER_STARTED = "container-never-started";
+
 /**
  * Whether a folder task's question may stand (issue #1474), as `checkPolicy` answers for one an automation asked: while its task is open and
  * waits on it. `(record) => { ok } | { refused } | { newer } | { unavailable }`. A task that was never told of its question, since Valkey was away
@@ -204,7 +207,7 @@ export function makeFolderTaskRuntime({ tasks, changesDir, host = "worker", reda
 		const question = record.question?.role === "ask" ? record.question : null;
 		try {
 			await tasks.step(own.item, (t, at) => {
-				const over = endedStep(t, own.n, { at, outcome: record.outcome, reason: record.reason, ran: Number.isSafeInteger(record.exitCode) });
+				const over = endedStep(t, own.n, { at, outcome: record.outcome, reason: record.reason, ran: Number.isSafeInteger(record.exitCode) && record.reason !== NEVER_STARTED });
 				return question === null ? over : questionStep(over ?? t, own.n, question) ?? over;
 			});
 		} catch (error) {

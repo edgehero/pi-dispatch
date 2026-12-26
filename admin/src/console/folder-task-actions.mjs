@@ -25,6 +25,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const UNREAD = { refusal: "the deployment's Valkey did not answer, so nothing was changed", status: 503, state: "valkey" };
 const LOST = "Valkey did not answer, so this may or may not have been done: reload the task's page before you ask again";
 const MOVED = "the task moved on since the preview: look at it as it is now. Nothing was changed";
+const ANSWERED = "pi was answered since the preview, or its question changed, so its run may be at work: look at the task, and cancel its run first. Nothing was dropped";
 /** What a preview lists of the files of a change; the task's page shows all of them. */
 const LISTED = 12;
 const KEPT_DAYS = FOLDER_KEPT_MS / (24 * 60 * 60_000);
@@ -254,21 +255,21 @@ export const FOLDER_TASK_ACTIONS = [
         ...(asks === null ? [] : [line("What pi asked is withdrawn with it: nobody can answer it any more, and a sandbox that waits for the answer is closed")]),
         line("The task stays to be read, with its runs and what they cost"),
       ];
-      return { ...said({ summary: `Drop ${localShort(task.item)}`, lines }), target: task.item, payload: { item: task.item, ...(asks !== null && { asks, waits: task.run.state !== "ended" }) } };
+      return { ...said({ summary: `Drop ${localShort(task.item)}`, lines }), target: task.item, payload: { item: task.item, n: task.run.n, ...(asks !== null && { asks, waits: task.run.state !== "ended" }) } };
     }),
     async apply(entry, ctx) {
-      const { asks, waits } = entry.payload;
-      const withdraw = () => Promise.resolve().then(() => ctx.a.rm.withdrawQuestion?.({ kind: "question-withdraw", ...asks }, { url: ctx.a.paths?.valkeyUrl, by: byOf(ctx), now: ctx.now }));
-      // A run whose sandbox waits may take an answer at any moment, and is not dropped while it works: who comes first is the question's own to say.
-      if (waits) {
-        const gone = await withdraw();
-        if (gone?.ok !== true) return gone?.partial || gone?.unreachable ? gone : { invalid: "pi was answered a moment ago, or its question closed, so its run may be at work again: look at the task, and cancel its run first. Nothing was dropped" };
+      const { asks, waits, n } = entry.payload;
+      // Its question goes first, and only one nobody answered: who comes first is the question's own to say, so a task is never dropped
+      // under a run an answer woke, nor an answer thrown away that somebody was told pi goes on with. One that is over by itself holds nothing
+      // up, unless its run is still there, which may then be at work.
+      if (asks) {
+        const gone = await ctx.a.rm.withdrawQuestion({ kind: "question-withdraw", open: true, ...asks }, { url: ctx.a.paths?.valkeyUrl, by: byOf(ctx), now: ctx.now });
+        if (gone.partial || gone.unreachable) return gone;
+        if (gone.ok !== true && (waits || !["question-closed", "question-missing"].includes(gone.refused))) return { invalid: ANSWERED };
       }
-      const out = await ctx.a.folderTasks.drop(entry.payload.item, byOf(ctx));
+      const out = await ctx.a.folderTasks.drop(entry.payload.item, { n, question: asks ?? null, by: byOf(ctx) });
       if (out.unreadable) return { invalid: LOST, partial: true };
       if (out.task === null) return { invalid: MOVED };
-      // Its worker withdraws a question whose task is over by itself (`makeFolderQuestionPolicy`): this only spares everybody the wait.
-      if (asks && !waits) await withdraw().catch(() => {});
       return { ok: true, folderTask: entry.payload.item };
     },
   },

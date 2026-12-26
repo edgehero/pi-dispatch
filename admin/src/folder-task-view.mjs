@@ -56,7 +56,7 @@ export function makeFolderTaskService({ redis, tasks = makeFolderTasks({ redis }
     again: (item, n, fields) => guarded(async () => ({ task: await tasks.step(item, (t, at) => againStep(t, n, { ...fields, at })) })),
     apply: (item, fields) => guarded(async () => ({ task: await tasks.step(item, (t, at) => askApplyStep(t, { ...fields, at })) })),
     putBack: (item, fields) => guarded(async () => ({ task: await tasks.step(item, (t, at) => askPutBackStep(t, { ...fields, at })) })),
-    drop: (item, by) => guarded(async () => ({ task: await tasks.step(item, (t, at) => dropStep(t, { by, at })) })),
+    drop: (item, { n, question, by }) => guarded(async () => ({ task: await tasks.step(item, (t, at) => dropStep(t, { n, question, by, at })) })),
   };
 }
 

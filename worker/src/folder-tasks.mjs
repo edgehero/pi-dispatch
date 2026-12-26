@@ -387,6 +387,8 @@ export const answeredStep = (t, n, { question, base, by, at }) => {
 	const { uncommitted: _before, work: _shown, ...rest } = t;
 	return { ...rest, ...(base.uncommitted && { uncommitted: true, work: base.work }), run: { n: n + 1, state: "asked", at: iso(at), by, on: nothing ? "folder" : base.on, question } };
 };
+/** Whether an answer goes back since what it was to go on from (`base`, as `answeredStep`'s) is not kept: its worker died, or a later change took its place. */
+export const answerBaseGone = (t, n, base) => t.run.n === n && t.run.state === "ended" && base.on === "change" && t.change?.n !== (base.of ?? n);
 /** Another run of the task, for a person who saw run `n` end, with the folder's uncommitted work as they were shown it now (`work`, its digest), or without it. */
 export const againStep = (t, n, { by, note, on, uncommitted = false, work, pauseHours, over = null, at }) => {
 	if (t.closed || waitsBeside(t, over) || t.run.n !== n || t.run.state !== "ended" || (t.change !== null && t.change.state !== "waiting") || (on === "change" && t.change === null)) return undefined;
@@ -454,7 +456,7 @@ export function keptStaysStep(t, { id, at, why, path, left, since = at }) {
  * A person ends the task: its change, where there is one, is dropped. Not while a run is on its way, or an Apply is; one that waits for an
  * answer in its paused sandbox (issue #1474) is no such run, and ends with the question.
  */
-export const dropStep = (t, { by, at }) => (t.closed || (t.run.state !== "ended" && folderTaskAsks(t) === null) || (t.change !== null && t.change.state !== "waiting") ? undefined : { ...t, change: t.change === null ? null : { ...t.change, state: "dropped", by, stateAt: iso(at) }, closed: { how: "dropped", at: iso(at), by } });
+export const dropStep = (t, { n = t.run.n, question, by, at }) => (t.closed || t.run.n !== n || (question !== undefined && waitsBeside(t, question)) || (t.run.state !== "ended" && folderTaskAsks(t) === null) || (t.change !== null && t.change.state !== "waiting") ? undefined : { ...t, change: t.change === null ? null : { ...t.change, state: "dropped", by, stateAt: iso(at) }, closed: { how: "dropped", at: iso(at), by } });
 
 // ---- the store ------------------------------------------------------------------------------------------------------------------
 

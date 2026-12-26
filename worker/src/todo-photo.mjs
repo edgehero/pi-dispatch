@@ -6,7 +6,8 @@
  * an editor adds its own. So nothing is taken out by name: the file is read part by part and written anew from the few parts a
  * reader needs to draw it, each held to its form, and whatever else it held is not in what comes out. One hidden fact stays, which
  * way up it goes, since without it a phone's photo lies on its side: it is written anew too, alone. What stands inside the packed picture
- * data itself is kept as it is: only a reader that decodes it could tell bytes that draw nothing, and no camera writes there.
+ * data itself, and in the tables and colours it is drawn with, is kept as it is: only a reader that decodes it could tell values that draw
+ * nothing, and no camera writes there. A table or a colour list no part of the picture is drawn with is left out.
  *
  * WHAT IT IS, ITS BYTES SAY. Its name and what the browser calls it are never asked. JPEG, PNG and WebP, one still picture each;
  * its size in pixels is read from its header, before anybody decodes it, so a small file cannot unpack into a huge one.
@@ -102,23 +103,44 @@ function exifOf(orientation) {
 const EXIF_HEAD = Buffer.from("Exif\0\0", "latin1");
 const ADOBE_HEAD = Buffer.from("Adobe", "latin1");
 
-/** Whether a JPEG's table segment is tables from end to end: quantization (0xdb), Huffman (0xc4), or its restart interval (0xdd). */
-function jpegTable(marker, body) {
-	if (marker === 0xdd) return body.length === 2;
+/**
+ * The tables of a JPEG's table segment, `[[name, bytes]]`, each by what a scan calls it: quantization `q0` to `q3` (0xdb), Huffman `d0` to
+ * `d3` and `a0` to `a3` (0xc4), its restart interval `r` (0xdd). Null where it is not tables from end to end.
+ */
+function jpegTables(marker, body) {
+	if (marker === 0xdd) return body.length === 2 ? [["r", body]] : null;
+	const tables = [];
 	let at = 0;
 	while (at < body.length) {
+		const from = at;
 		const head = body[at++];
-		if (marker === 0xdb) {
-			if (head >> 4 > 1 || (head & 15) > 3) return false;
-			at += head >> 4 === 1 ? 128 : 64;
-		} else {
-			if (head >> 4 > 1 || (head & 15) > 3 || at + 16 > body.length) return false;
+		if (head >> 4 > 1 || (head & 15) > 3) return null;
+		if (marker === 0xdb) at += head >> 4 === 1 ? 128 : 64;
+		else {
+			if (at + 16 > body.length) return null;
 			const values = body.subarray(at, at + 16).reduce((sum, n) => sum + n, 0);
-			if (values > 256) return false;
+			if (values > 256) return null;
 			at += 16 + values;
 		}
+		if (at > body.length) return null;
+		tables.push([`${marker === 0xdb ? "q" : head >> 4 === 0 ? "d" : "a"}${head & 15}`, body.subarray(from, at)]);
 	}
-	return at === body.length && at > 0;
+	return tables.length > 0 ? tables : null;
+}
+
+/** The names of the tables a scan is drawn with, by its own header and the quantization each part of the picture has (`quant`), or null where it names a part the picture has not. */
+function jpegScanTables(body, quant) {
+	const count = body[0];
+	const [start, end] = [body[1 + count * 2], body[2 + count * 2]];
+	const names = new Set(["r"]);
+	for (let i = 0; i < count; i++) {
+		const [part, tables] = [body[1 + i * 2], body[2 + i * 2]];
+		if (!quant.has(part)) return null;
+		names.add(`q${quant.get(part)}`);
+		if (start === 0) names.add(`d${tables >> 4}`);
+		if (end > 0) names.add(`a${tables & 15}`);
+	}
+	return names;
 }
 
 /** A JPEG segment: its marker, its length and its body. */
@@ -134,10 +156,14 @@ function segment(marker, body) {
  * A JPEG: its tables, its one frame and its scans, up to the end it says itself. Every application segment and comment is left out:
  * the EXIF block (rebuilt with its orientation alone), its thumbnail, XMP, IPTC, the colour profile and a maker's own; and what
  * comes after the end, where phones keep a second picture or a video. Adobe's segment holds how the colours are written, without
- * which some files come out in false colours: it is written anew with that one byte.
+ * which some files come out in false colours: it is written anew with that one byte. A table is written right before the first scan
+ * that is drawn with it, the last of its name that stood before that scan, so one that draws nothing is not written.
  */
 function jpegOf(bytes) {
 	const parts = [];
+	// The tables read and not written yet, by name, and which quantization each part of the picture has.
+	const tables = new Map();
+	const quant = new Map();
 	let size = null;
 	let orientation = null;
 	let adobe = null;
@@ -172,11 +198,17 @@ function jpegOf(bytes) {
 			if (marker > 0xc2 || size !== null || body.length < 6 || body.length !== 6 + body[5] * 3) damaged();
 			size = sized(body.readUInt16BE(3), body.readUInt16BE(1));
 			if (body[5] !== 1 && body[5] !== 3 && body[5] !== 4) damaged();
+			for (let i = 6; i < body.length; i += 3) quant.set(body[i], body[i + 2]);
 			parts.push(segment(marker, body));
 			continue;
 		}
 		if (marker === 0xda) {
 			if (size === null || body.length < 1 || body.length !== 4 + body[0] * 2) damaged();
+			for (const name of jpegScanTables(body, quant) ?? damaged()) {
+				if (!tables.has(name)) continue;
+				parts.push(segment({ q: 0xdb, r: 0xdd }[name[0]] ?? 0xc4, tables.get(name)));
+				tables.delete(name);
+			}
 			// Its picture data, up to the next marker that is no restart and no escaped 0xff.
 			const from = at;
 			while (at + 1 < bytes.length && !(bytes[at] === 0xff && bytes[at + 1] !== 0 && bytes[at + 1] !== 0xff && !(bytes[at + 1] >= 0xd0 && bytes[at + 1] <= 0xd7))) at++;
@@ -186,8 +218,8 @@ function jpegOf(bytes) {
 			continue;
 		}
 		// Its tables (Huffman, quantization) and its restart interval. Anything else is no part of a photo anybody here reads.
-		if ((marker !== 0xc4 && marker !== 0xdb && marker !== 0xdd) || !jpegTable(marker, body)) damaged();
-		parts.push(segment(marker, body));
+		if (marker !== 0xc4 && marker !== 0xdb && marker !== 0xdd) damaged();
+		for (const [name, table] of jpegTables(marker, body) ?? damaged()) tables.set(name, table);
 	}
 	if (size === null || scans === 0) damaged();
 	const head = [Buffer.from([0xff, 0xd8])];
@@ -272,6 +304,8 @@ function pngOf(bytes) {
 	}
 	const { width, height } = header;
 	const out = [PNG_SIGNATURE, pngChunk("IHDR", header.body)];
+	// The colours of any other kind of picture are a hint for screens with few of them, which draws nothing here.
+	if (header.colour !== 3) before.delete("PLTE");
 	for (const type of ["gAMA", "sRGB", "PLTE", "tRNS"]) if (before.has(type)) out.push(pngChunk(type, before.get(type)));
 	if (orientation !== null) out.push(pngChunk("eXIf", exifOf(orientation)));
 	out.push(pngChunk("IDAT", data.subarray(0, used)), pngChunk("IEND", Buffer.alloc(0)));

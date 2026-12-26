@@ -60,7 +60,7 @@ async function world(t) {
     read: async (item) => ({ task: await tasks.read(item) }),
     look: async () => ({ host: "mini1", git: "ok", work: { count: 1, files: [{ path: "notes.md" }], filesMore: 0, left: [], leftMore: 0, digest: DIGEST } }),
     change: async () => ({ change: { digest: DIGEST, misfits: w.misfits ?? [], misfitsMore: 0, files: [] } }),
-    drop: async (item, by) => ({ task: await tasks.step(item, (task, at) => dropStep(task, { by, at })) }),
+    drop: async (item, { n, question, by }) => ({ task: await tasks.step(item, (task, at) => dropStep(task, { n, question, by, at })) }),
   };
   w.ctx = { a: { rm: RM, folderTasks, paths: { valkeyUrl: url, projectsFile: null }, env: {} }, session: { name: "kim", role: "operator" }, now: () => Date.now(), reserveInputs: () => ({}), asked: null, fs: null };
   w.act = (name) => ACTIONS.find((a) => a.name === name);
@@ -157,9 +157,37 @@ test("a task whose sandbox waits is dropped with its question, and never under a
     }
     const got = await w.confirm("folder-task-drop", drop);
     const task = await w.tasks.read(item);
-    if (taken) { assert.match(got.invalid, /its run may be at work again[^]*Nothing was dropped/); assert.equal(task.closed, null); }
+    if (taken) { assert.match(got.invalid, /its run may be at work[^]*Nothing was dropped/); assert.equal(task.closed, null); }
     else assert.deepEqual([got.ok, task.closed.how, (await w.store.read(id)).record.state], [true, "dropped", "withdrawn"]);
   }
+});
+
+test("a Drop does what its preview said or nothing: not an answer given since away, not a later run, and one whose question ended by itself goes through", { skip }, async (t) => {
+  for (const since of ["answered", "again", "expired"]) {
+    const w = await world(t);
+    const { item, id, generation } = await w.asked(SET);
+    const drop = await w.preview("folder-task-drop", { item });
+    const base = { on: "change", of: 1, uncommitted: false };
+    if (since === "expired") assert.equal((await w.store.close({ id, cause: "gone" })).ok, true);
+    else assert.equal((await w.store.answer({ id, generation, decisionId: "console-1", actor: { kind: "operator", id: "h" }, by: "ada", base, continuation: folderTaskJobId(item, 2), choice: "left", text: "" })).ok, true);
+    if (since === "again") {
+      const question = { id, generation };
+      assert.ok(await w.tasks.step(item, (task, at) => answeredStep(task, 1, { question, base, by: "ada", at })));
+      assert.ok(await w.tasks.step(item, (task, at) => endedStep(task, 2, { at, outcome: "completed", ran: true })));
+    }
+    const got = await w.confirm("folder-task-drop", drop);
+    const [task, record] = [await w.tasks.read(item), (await w.store.read(id)).record];
+    if (since === "expired") assert.deepEqual([got.ok, task.closed.how], [true, "dropped"]);
+    else assert.deepEqual([/pi was answered since the preview[^]*Nothing was dropped/.test(got.invalid), task.closed, record.state], [true, null, "answered"], since);
+  }
+});
+
+test("an answer says that what pi changed is lost where its worker died before it could say so, and not of a run that never started", { skip }, async (t) => {
+  const w = await world(t);
+  const { item, id, generation } = await w.asked(SET, { ended: false });
+  assert.ok(await w.tasks.step(item, (task, at) => endedStep(task, 1, { at, why: "gone", outcome: "failed" })));
+  const out = await w.preview("question-answer", { questionId: id, generation, choice: "left" });
+  assert.match(out.summary.join("\n"), /as it is[^]*What the last run changed could not be kept/);
 });
 
 test("the question is a row with its project, its task as the item and nothing of its words, and an answer to a task that is over is refused", { skip }, async (t) => {

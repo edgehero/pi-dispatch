@@ -164,6 +164,22 @@ test("an answer is never lost: its run that cannot start gives it back, whatever
 	});
 });
 
+test("an answer whose run's container the runtime never started is unused, whatever exit code that left: it comes back and starts another", { skip }, async (t) => {
+	const w = await world(t);
+	const { item } = await w.asked(SET);
+	assert.equal((await w.answer(item)).ok, true);
+	for (let i = 0; i < 2; i += 1) await w.takerOf().tick();
+	const { id } = (await w.tasks.read(item)).question;
+	const next = { questionContinuation: { id, generation: 1 } };
+	assert.equal((await w.questions.giveBack(next, folderTaskJobId(item, 2), "container-never-started")).ok, true);
+	await w.folder.ended({ job: { data: { ...(await w.queue.getJob(folderTaskJobId(item, 2))).data } }, record: { outcome: "failed", reason: "container-never-started", exitCode: 125 }, final: true });
+	const task = await w.tasks.read(item);
+	assert.deepEqual([task.run.n, task.run.ran, folderTaskState(task)], [2, undefined, "question"]);
+	assert.equal((await w.answer(item)).ok, true);
+	for (let i = 0; i < 2; i += 1) await w.takerOf().tick();
+	assert.deepEqual([(await w.tasks.read(item)).run.n, (await w.tasks.read(item)).run.state], [3, "queued"]);
+});
+
 test("a host that stops between any two steps loses nothing: a run nobody made, a question its task was never told of, an answer of a run that lost its change", { skip }, async (t) => {
 	const w = await world(t);
 	// Told of nothing: neither at the ask, nor at the end. The question's own check says it.
@@ -230,7 +246,8 @@ test("a worker that dies while the sandbox waits loses what pi changed, and nobo
 		const n = older ? 2 : 1;
 		for (let i = 0; i < 3; i += 1) await w.takerOf().tick();
 		const task = await w.tasks.read(item);
-		assert.deepEqual([task.run.n, task.run.unkept, folderTaskState(task), (await w.store.read(wait.question.id)).record.state], [n, true, "question", "open"]);
+		const { record } = await w.store.read(wait.question.id);
+		assert.deepEqual([task.run.n, task.run.unkept, folderTaskState(task), record.state, record.returned.reason], [n, true, "question", "open", "folder-change-misfit"], "back with why: that change is no longer kept");
 		// Told that, a person may still take the older one, or the folder.
 		assert.equal((await w.answer(item, older ? {} : { base: { on: "folder", uncommitted: false } })).ok, true);
 		await w.takerOf().tick();
