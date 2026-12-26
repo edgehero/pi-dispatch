@@ -52,7 +52,7 @@ import { workItemOfRun } from "../work-view.mjs";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { OUTCOME_KINDS, OUTCOME_REPO_RE } from "@edgehero/pi-dispatch/outcome-record";
 import { automationHistoryForAgent, historyBefore, historyDay, historyDelete, historyElsewhere, historyFireNow, historyGets, historyLine, historyOther, historyRuns, historySchedule, historyStart } from "./panels/automation-history.mjs";
-import { opensNoPullRequest, outcomeKeyOf, automationApplies, automationBranch, automationChain, automationClasses, automationMain, automationMergingStates, automationReviewer, automationWho, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
+import { opensNoPullRequest, outcomeKeyOf, automationApplies, automationBranch, automationChain, automationClasses, automationMain, automationMergingStates, automationReviewer, automationWho, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeNow, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
 import { automationSettings, automationTrust } from "./panels/automation-fields.mjs";
 import { DRAFT_FIELDS, draftOf, EDIT_CHANGE_AT, editChange, editParts, editWho, NEW_CHANGE_AT, newChange, newLabels, newParts, newPaste, newReach, newSentence, newSentenceOff, newTitleLine, NEW_KINDS } from "./panels/automation-edit.mjs";
 import { editMain, newMain } from "./panels/automation-main.mjs";
@@ -530,7 +530,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1359: the WorkAutomationHistory card: the day and its runs, what waits, how it starts (a schedule's hours and Fire now),
   // a one-shot or a command, what its jobs get on each machine, and Delete at the foot. A row past the file's end is said as the
   // other tabs say it, and nothing else is drawn.
-  "trigger-history": [["p-wah-day", historyDay], ["p-wah-runs", historyRuns], ["p-wah-other", historyOther], ["p-wah-line", historyLine], ["p-wah-before", historyBefore], ["p-wah-fire", historyStart], ["p-wah-schedule", historySchedule], ["p-wah-fire-now", historyFireNow], ["p-wah-elsewhere", historyElsewhere], ["p-wah-gets", historyGets], ["p-wah-delete", historyDelete]],
+  "trigger-history": [["p-wah-day", historyDay], ["p-wah-runs", historyRuns], ["p-wah-other", historyOther], ["p-wah-line", historyLine], ["p-wah-before", historyBefore], ["p-wah-merge", automationMergeNow], ["p-wah-fire", historyStart], ["p-wah-schedule", historySchedule], ["p-wah-fire-now", historyFireNow], ["p-wah-elsewhere", historyElsewhere], ["p-wah-gets", historyGets], ["p-wah-delete", historyDelete]],
   // Issue #1359 (row 5): the WorkAutomationEdit card. Its Edit tab: every part as a line that opens in place, one form and one
   // Confirm beside them, an agent token's Who may, then Every field and Who and what it trusts; a viewer and a read-only console read
   // the last two alone, as Settings. A row past the file's end is said as the other tabs say it.
@@ -606,7 +606,7 @@ const PAGE_LAYOUT = Object.freeze({
   "trigger-merging": ["p-wmg-classes", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wa1-grant", "p-wa1-decisions"] }, { cls: "wf-stack", items: ["p-wa1-floor", "p-wmg-review", "p-wmg-who", "p-wa1-stop", "p-wa1-branch"] }] }, "p-wmg-states"],
   // Issue #1359, the WorkAutomationHistory card: the day, then its runs beside what waits and how it starts, then what its jobs get
   // and Delete, each the width of the page.
-  "trigger-history": ["p-wah-day", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wah-runs", "p-wah-other"] }, { cls: "wf-stack", items: ["p-wah-line", "p-wah-fire", "p-wah-schedule", "p-wah-fire-now", "p-wah-elsewhere", "p-wah-before"] }] }, "p-wah-gets", "p-wah-delete"],
+  "trigger-history": ["p-wah-day", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wah-runs", "p-wah-other"] }, { cls: "wf-stack", items: ["p-wah-line", "p-wah-fire", "p-wah-schedule", "p-wah-fire-now", "p-wah-elsewhere", "p-wah-before", "p-wah-merge"] }] }, "p-wah-gets", "p-wah-delete"],
   "trigger-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-main", "p-wae-it", "p-wae-watch", "p-wae-who"] }, { cls: "wf-stack", items: ["p-wae-change"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-reach", "p-wae-trust"] }] }],
   // Issue #1364: the WorkAssistantPage card's three columns (the conversations, the conversation, then about it), and under them its rules.
   chat: [{ cls: "as-full", items: ["p-wap-list", "p-wap-chat", { cls: "wf-stack as-side", items: ["p-wap-about", "p-wap-state"] }] }, "p-wap-on", "p-wac-marks", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wap-never"] }, { cls: "wf-stack", items: ["p-wap-who"] }] }, "p-wac-all", "p-wap-built"],
@@ -2797,7 +2797,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         },
         // Issue #1315: each class's record and this deployment's own floor. The digest a record is kept under covers the entry's prompt, so it stays here.
         async () => {
-          if (name !== "trigger-merging" || gateKey === null || who?.role === "agent" || !deps.paths?.triggersPath) return;
+          if (!["trigger", "trigger-merging", "trigger-history"].includes(name) || gateKey === null || who?.role === "agent" || !deps.paths?.triggersPath) return;
           const file = readMergeGrantFile({ triggersPath: deps.paths.triggersPath, projectsFile: deps.paths.projectsFile, index: q.index, fs: deps.fs });
           data.mergeShadowKept = file?.kept ?? null;
           data.mergeFloor = file?.floor ?? null;

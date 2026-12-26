@@ -453,6 +453,9 @@ export const HISTORY_DRAW = Object.freeze({
   "automation-history-read-only.operator": () => drawHistory({ readOnly: true }),
   "automation-history-refused.operator": () => drawHistory({ hostLoads: historyHostLoads({ sentryOnMini2: false }) }),
   "automation-history-skew.operator": () => drawHistory({ skew: historySkew([{ jobId: "gh-d4f0", queue: "pi-jobs", field: "mcp" }, { jobId: "gh-e1a2", queue: "pi-jobs", conditions: true }, { jobId: "gh-f3b4", queue: "pi-jobs", reason: "model-selection-policy-changed" }]) }),
+  // Issue #1315: a line for each class of the grant, and one that is below its bar never said to merge.
+  "automation-history-merging.operator": () => drawHistory({ file: { grant: CLASSED }, merging: { classed: true } }),
+  "automation-merging-below.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: { ...CLASSED, mode: "merge" } }, merging: { classed: true, record: { before: false, classes: { low: { compared: 3, same: 3, met: false, wrong: [], counted: [] }, normal: { compared: 3, same: 3, met: false, wrong: [], counted: [] } } } } }),
   "automation-history-never.operator": () => drawHistory({ index: 3, skew: { rows: [], queued: [], incomplete: false } }),
   "automation-history-unread.viewer": () => drawHistory({ role: "viewer", state: { history: false, records: [] } }),
   "automation-history-schedule.operator": () => drawHistory({ index: 0, state: { installed: true }, zone: { zone: "Europe/Amsterdam", hosts: ["mini1"] }, fire: { plan: { index: 0, schedulerId: "tidy-site", queue: "pi-jobs", reserve: { dollarsMicros: 1_000_000 } } } }),

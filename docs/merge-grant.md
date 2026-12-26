@@ -35,7 +35,9 @@ the worker's own code at the pull request's exact head commit. No model decides 
   a [cron trigger on a repository](triggers.md#a-cron-trigger-on-a-repository), a label trigger or an issue trigger. It
   is refused on a comment or pull request trigger, beside `mayMerge`, and beside `command` or `replicas`.
 - **Who can write it.** Only a person, in the reviewed file. No `dispatch_*` tool and nothing in a repository can set
-  it. The console offers a person one switch, its mode ([below](#merging-for-real)); every other field is the file's.
+  it. The console offers a person its mode, for all of it or for one class ([below](#merging-for-real)), whether the parts of
+  a change [merge together](#merging-a-change-in-several-repositories-together), and a path to add to the deployment's
+  floor; every other field is the file's.
 
 ## The floor: never merged, whatever the paths say
 

@@ -71,7 +71,7 @@ function valueOf(view, t, k) {
   if (k === "secrets") return Array.isArray(t.secrets) && t.secrets.length > 0 ? `${count(t.secrets.length)} by name` : Number.isSafeInteger(t.secrets) && t.secrets > 0 ? `${count(t.secrets)} by name` : "none";
   if (k === "locks" && t.lockByRepository) return "one lock by repository";
   // A field that is a whole object says what it comes to, the way its own card says it, never its JSON.
-  if (k === "mergeGrant" && t.mergeGrant && typeof t.mergeGrant === "object") return `${t.mergeGrant.mode !== "merge" ? "in shadow" : grantPart(t.mergeGrant) === null ? "merges" : `merges ${grantPart(t.mergeGrant)} changes`}, under Merging`;
+  if (k === "mergeGrant" && t.mergeGrant && typeof t.mergeGrant === "object") return `${t.mergeGrant.mode !== "merge" ? "in shadow" : grantPart(t.mergeGrant) === null ? "in merge mode" : `in merge mode for ${grantPart(t.mergeGrant)} changes`}, under Merging`;
   if (k === "followUp" && t.followUp && typeof t.followUp === "object") return `${t.followUp.mode ?? "on"}${Number.isSafeInteger(t.followUp.maxTries) ? `, ${count(t.followUp.maxTries)} ${t.followUp.maxTries === 1 ? "try" : "tries"}` : ""}`;
   if (k === "modelSelection" && t.modelSelection && typeof t.modelSelection === "object") { const n = (t.modelSelection.candidates ?? t.modelSelection.models ?? []).length; return `${t.modelSelection.strategy ?? t.modelSelection.kind ?? "a pool"} from ${count(n)}`; }
   if (k === "egress") return Number.isSafeInteger(t.egress?.allow) && t.egress.allow > 0 ? `${count(t.egress.allow)} ${t.egress.allow === 1 ? "host" : "hosts"} of its own` : "none";

@@ -439,7 +439,12 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 				if (entry.run.kind !== kind || !same(entry.run.repository, repo) || entry.run.main.hold !== true) continue;
 				const state = await store.read(entry.on.id);
 				if (state === null) continue;
-				if (state.word === "fails" && !state.letGo && holdsBack(state, { paths: entry.on.paths, main: entry.run.main }, { number, branch, files: await files() })) return { why: "main-fails", id: entry.on.id };
+				if (state.word === "fails" && !state.letGo) {
+					if (holdsBack(state, { paths: entry.on.paths, main: entry.run.main }, { number, branch, files: await files() })) return { why: "main-fails", id: entry.on.id };
+					// What main does not hold back has no turn to wait for: those before it wait for main, and its own fix may stand in their line,
+					// from a look before its pull request was known here. Behind them it would wait for what waits for it.
+					continue;
+				}
 				const line = (await store.held(entry.on.id)).filter((row) => now() - row.at <= HELD_LOST_MS);
 				const place = line.findIndex((row) => row.runId === runId);
 				if (place > 0 && answer === null) answer = { why: "main-turn", id: entry.on.id };

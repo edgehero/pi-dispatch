@@ -14,7 +14,7 @@ from gen_work7 import *
 P61 = "**Built (#1361, part of #1352).**"
 
 P8L = "**Built (#1394, in the one layout by #1361).** `/fleet/locks`. A waiting run says its lock where every wait is said, and One at a time with is a box on an automation's Edit tab. A lock kept by a run that waits for an answer (#1567) says so, with the way to its question and Free it now."
-P8M = "**Planned (#1315).** Not built. Merge grants with risk classes, a deployment floor, the reviewer's `person` word and a bar per class, in the one layout of #1352. The owner accepted every suggested answer on 9 Dec."
+P8M = "**Built (#1315).** An automation's Merging tab (`admin/src/console/panels/automation-merging.mjs`, with the parts `automation-page.mjs` held already): merge grants with risk classes, a deployment floor, the reviewer's `person` word and a bar per class, in the one layout of #1352. The owner accepted every suggested answer on 9 Dec.\n\n**Built otherwise than drawn.** `p-wmg-decisions`, `p-wmg-grant` and `p-wmg-floor` are the WorkAutomation card's `p-wa1-decisions`, `p-wa1-grant` and `p-wa1-floor`. The grant is said in words, not as JSON. `p-wmg-states` draws only what is so of this grant now."
 
 
 # The line under a question, as the WorkQuestions card draws it (gen_work14): Held now has it where its job waits for an answer.
@@ -158,7 +158,7 @@ def merging_page():
         state_tile(None, "Shadow only on this forge", "On GitLab and Azure DevOps classes run in shadow until their labs pass (#1250, #1253).", ""),
         state_tile("fix", "Stopped", "ops stopped all merging at 14:20. Every grant records, none merges.", btn("Resume merging", "", "play")),
         state_tile(None, "Record started again", "The classes changed on 9 Dec, so each class counts from 0. The floor never resets it.", ""),
-        state_tile("fix", "A merge went wrong", "Later, with #1315: #498, merged as low, was reverted. Back to shadow for low.", btn("Back to shadow", "ghost", "pause"))), id_="p-wmg-states")
+        state_tile("fix", "A merge went wrong", "#498, merged as low, was taken back. It counts against low, and Back to shadow stops the next one.", btn("Back to shadow", "ghost", "pause"))), id_="p-wmg-states")
     inner = (head("Fix frontend issues", f'When an issue gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request. Has run in {ptag("web")}',
                   end=onoff("Fix frontend issues")) +
              views(AUTO_TABS, "Merging", "Automation views") + classes +

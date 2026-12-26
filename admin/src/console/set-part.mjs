@@ -30,6 +30,7 @@ const over = (p) => p.word === "merged" || p.word === "closed";
 export function setSay(set, { operator = false } = {}) {
   const left = set.parts.filter((p) => !over(p));
   const order = left.map(refOf);
+  if (set.why === "too-many") return { tone: "attention", icon: "attention", text: SET_WORDS.why[set.why] };
   if (set.parts.every((p) => p.word === "merged")) return { tone: "ok", icon: "done", text: `All ${count(set.parts.length)} parts merged` };
   if (left.length === 0) return { tone: "idle", icon: "done", text: "Every part is over, and not every one merged" };
   if (set.state === "partly") {

@@ -82,7 +82,9 @@ test("a part is a person's to merge once its checks passed and its gate or someb
 	assert.equal(partWordOf(facts()), "person");
 	assert.equal(partWordOf(facts({ review: "none", gate: { outcome: "would-merge" } })), "person");
 	for (const [more, word] of [
-		[{ review: "none" }, "not-approved"], [{ gate: { outcome: "left" } }, "not-approved"], [{ gate: { outcome: "waiting" } }, "not-approved"],
+		[{ review: "none" }, "not-approved"], [{ review: "none", gate: { outcome: "left" } }, "not-approved"], [{ gate: { outcome: "waiting" } }, "not-approved"], [{ review: "none", gate: { outcome: "waiting", reason: "parts-not-ready" } }, "not-approved"],
+		// Somebody approved what its gate left, or its gate left it for its set alone.
+		[{ gate: { outcome: "left" } }, "person"], [{ review: "none", gate: { outcome: "left", reason: "parts-not-ready" } }, "person"], [{ review: "none", gate: { outcome: "left", reason: "set-partly-merged" } }, "person"],
 		[{ checks: { state: "pending" } }, "checks"], [{ checks: null }, "checks"], [{ mergeable: "conflict" }, "conflict"],
 		[{ pr: { state: "open", draft: true } }, "draft"], [{ pr: { state: "closed" } }, "closed"], [{ pr: { state: "merged" } }, "merged"],
 		[{ pr: null }, "no-pull-request"], [{ pr: null, itemState: "closed" }, "closed"], [{ pr: { state: "merged" }, itemState: "closed" }, "merged"],
@@ -100,6 +102,13 @@ test("a part said ready stays so for half an hour, and one that a person alone m
 	assert.deepEqual(at({ ...record, marks: { ...record.marks, [`${API}#2`]: { at: now, merges: false } } }).byGate, false);
 	assert.deepEqual(at({ ...record, merged: { [`${API}#2`]: { by: "gate" } } }), { ready: true, byGate: true, next: `${WEB}#3`, words: ["merged", "ready"] });
 	assert.equal(setStands({ ...s, why: "outside" }, { record, now }).ready, false);
+	// A look at the forge after the gate's own says otherwise; one before it says nothing. What its checks say then is a page's to take, not the gate's.
+	const seen = (more, lookedAt) => (ref) => (ref === `${WEB}#3` ? { itemState: "open", pr: { state: "open", draft: false }, checks: { state: "passed" }, review: "approved", gate: null, mergeable: "clean", lookedAt, ...more } : null);
+	for (const [more, word] of [[{ pr: { state: "closed" } }, "closed"], [{ pr: { state: "open", draft: true } }, "draft"], [{ mergeable: "conflict" }, "conflict"], [{ pr: { state: "merged" } }, "merged"]]) {
+		assert.deepEqual([at(record, seen(more, now + 1)).words[1], at(record, seen(more, now)).words[1]], [word, "ready"], word);
+	}
+	const pending = seen({ checks: { state: "pending" } }, now + 1);
+	assert.deepEqual([at(record, pending).words[1], setStands(s, { record, now, factsOf: pending, checks: true }).parts[1].word], ["ready", "checks"]);
 });
 
 test("a stored set this release can not read is none", () => {

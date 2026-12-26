@@ -330,7 +330,7 @@ No report found a gap on WorkNewTask.
 
 ### #1315: merge grants
 
-- [ ] **Reviewer's person verdict.** WorkRun: on an attempt's merge gate card, its class, the reviewer's `person` verdict with its reason (operators only), `review-skipped-low` and `class-person`; WorkMerging draws them in its decisions. Source: #1315.
+- [x] **Reviewer's person verdict.** WorkRun: on an attempt's merge gate card, its class, the reviewer's `person` verdict with its reason (operators only), `review-skipped-low` and `class-person`; WorkMerging draws them in its decisions. Source: #1315. Built: a run's merge gate card and an automation's Merging tab (#1315).
 
 ### #1316: health targets
 
@@ -352,8 +352,8 @@ No report found a gap on WorkNewTask.
 
 ### #1319: changes across repositories
 
-- [ ] **Held-together merging.** WorkAutomationHistory, WorkBoard: the `together` switch on a merge grant; `parts-not-ready`; the shadow record "the set would merge, in this order"; `set-partly-merged` in Needs you naming what merged; "every part is ready; merge them in this order" for a GitLab or no-grant set; an `unknown` part blocking the set. Source: #1319.
-- [ ] **An opened set.** WorkBoard, WorkProjects: one line per part (repository, pull request, checks, lane), the set's total spend, and the set in Needs you when any part needs a person. Source: #1319.
+- [x] **Held-together merging.** WorkAutomationHistory, WorkBoard: the `together` switch on a merge grant; `parts-not-ready`; the shadow record "the set would merge, in this order"; `set-partly-merged` in Needs you naming what merged; "every part is ready; merge them in this order" for a GitLab or no-grant set; an `unknown` part blocking the set. Source: #1319. Built: the switch and its decisions on an automation's Merging tab, the rest on the board, a task's page and Needs you (#1319).
+- [x] **An opened set.** WorkBoard, WorkProjects: one line per part (repository, pull request, checks, lane), the set's total spend, and the set in Needs you when any part needs a person. Source: #1319. Built: one card on the board, a line a set on Projects, and the part's own request on Needs you (#1319).
 
 ### #1320: agents other than pi
 

@@ -379,6 +379,16 @@ test("a part that merged and changes again while the rest still waits goes first
 	assert.deepEqual([s.merges, s.decided.get("run-again").outcome], [[`${API}#2`], "merged"]);
 });
 
+test("a part that closed after the gate said it was ready stops the one before it from merging", { skip }, async (t) => {
+	const w = await world(t);
+	w.end(`${WEB}#3`);
+	await w.run(1);
+	w.facts.set(`${WEB}#3`, { itemState: "open", pr: { number: 50, state: "closed" }, lookedAt: w.at + 1 });
+	w.end(`${API}#2`);
+	await w.run(1);
+	assert.deepEqual([w.merges, w.set(`${API}#2`).waits], [[], [{ ref: `${WEB}#3`, word: "closed" }]]);
+});
+
 test("a part whose looks give up is not ready, so the first one does not go ahead of it", { skip }, async (t) => {
 	const w = await world(t);
 	const id = w.end(`${WEB}#3`);
@@ -460,6 +470,12 @@ test("a closed parent leaves its open parts to a person at once", { skip }, asyn
 	w.end(`${API}#2`);
 	await w.run(1);
 	assert.deepEqual([w.said(`${API}#2`), w.set(`${API}#2`), w.queue], [["left", "parts-not-ready"], { word: "parent-closed" }, []]);
+	assert.deepEqual([(await w.stored()).why, (await w.stored()).state], ["parent-closed", "open"], "kept, so that a page can say so");
+	// Opened again: its parts are as the links say now, and the reason is gone.
+	w.issues.set(PARENT, { ref: PARENT, blockedBy: [], children: [`${API}#2`, `${WEB}#3`], parent: null });
+	w.end(`${API}#2`); w.end(`${WEB}#3`);
+	await w.run(15);
+	assert.deepEqual([w.merges, (await w.stored()).why], [[`${API}#2`, `${WEB}#3`], null]);
 });
 
 test("a part that was closed and never merged leaves the rest to a person at once; one that was merged is a part that merged", { skip }, async (t) => {
@@ -468,6 +484,16 @@ test("a part that was closed and never merged leaves the rest to a person at onc
 	w.end(`${WEB}#3`);
 	await w.run(1);
 	assert.deepEqual([w.said(`${WEB}#3`), w.set(`${WEB}#3`), w.queue], [["left", "parts-not-ready"], { word: "part-closed" }, []]);
+	assert.deepEqual([(await w.stored()).why, (await w.stored()).parts.map((p) => p.ref)], ["part-closed", [`${API}#2`, `${WEB}#3`]]);
+	// A plan's part is one whose own record says so; one nobody has a record of has not ended.
+	const plan = { id: "0123456789abcdef", state: "open", tasks: [{ n: 1, member: API, needs: [], state: "made", ref: `${API}#2` }, { n: 2, member: WEB, needs: [1], state: "made", ref: `${WEB}#3` }] };
+	const planned = await world(t, { parent: null, plans: [plan] });
+	planned.end(`${WEB}#3`);
+	await planned.run(5);
+	assert.equal(planned.set(`${WEB}#3`).word, "parts");
+	planned.facts.set(`${API}#2`, { itemState: "closed", pr: { number: 9, state: "closed" } });
+	await planned.run(40);
+	assert.deepEqual([planned.said(`${WEB}#3`), planned.set(`${WEB}#3`), planned.merges], [["left", "parts-not-ready"], { word: "part-closed" }, []]);
 	// A person merges the pull request, which closes its issue: the record hears of it minutes later.
 	const late = await world(t);
 	late.issues.set(`${API}#2`, "closed");

@@ -49,6 +49,9 @@ test("a new one is the shortest entry that says it, and the worker's loader take
 });
 
 test("an edit keeps every field the form has no box for, in one direction and back", () => {
+  const spaced = { ...MAIN, on: { ...MAIN.on, paths: ["docs/my file/**", "src/**"] } };
+  assert.deepEqual(mainFromForm({ ...mainFormValues(spaced), status: "yes" }, { triggers: [FIXER, spaced] }, spaced).entry.on.paths, ["docs/my file/**", "src/**"], "a space is a letter of a name, and only a line ends one");
+  assert.deepEqual(mainFromForm({ ...mainFormValues(MAIN), paths: " a b/** \r\n\n c.md" }, DOC, MAIN).entry.on.paths, ["a b/**", "c.md"]);
   const checks = mainFromForm({ ...mainFormValues(MAIN), proof: "checks" }, DOC, MAIN).entry;
   assert.deepEqual(checks, { name: MAIN.name, on: MAIN.on, run: { kind: "github", repository: "acme/web", main: { fix: "pi:frontend", proof: "checks" } } });
   const shorter = mainFromForm({ proof: "skill", flow: "other", task: MAIN.run.task }, DOC, MAIN).entry;
@@ -59,7 +62,7 @@ test("an edit keeps every field the form has no box for, in one direction and ba
 test("each box that does not hold one is said under it", () => {
   const cases = [
     [{ mainId: "no good" }, "mainId"], [{ mainId: "nightly" }, "mainId", /already/], [{ forge: "gitlab" }, "forge", /GitHub or Forgejo/], [{ repository: "acme" }, "repository"], [{ repository: "ACME/web" }, "repository", /tests main of ACME\/web already/],
-    [{ paths: " " }, "paths"], [{ paths: Array.from({ length: 33 }, (_, i) => `a${i}`).join(" ") }, "paths"], [{ proof: "luck" }, "proof"], [{ flow: "" }, "flow"], [{ task: "" }, "task"], [{ maxTurns: "ten" }, "maxTurns"], [{ maxCostUsd: "0" }, "maxCostUsd"], [{ maxSubscriptionUsd: "$5" }, "maxSubscriptionUsd"], [{ fix: "pi:gone" }, "fix", /nothing would fix main/],
+    [{ paths: " " }, "paths"], [{ paths: Array.from({ length: 33 }, (_, i) => `a${i}`).join("\n") }, "paths"], [{ proof: "luck" }, "proof"], [{ flow: "" }, "flow"], [{ task: "" }, "task"], [{ maxTurns: "ten" }, "maxTurns"], [{ maxCostUsd: "0" }, "maxCostUsd"], [{ maxSubscriptionUsd: "$5" }, "maxSubscriptionUsd"], [{ fix: "pi:gone" }, "fix", /nothing would fix main/],
   ];
   for (const [over, field, words] of cases) { const got = mainFromForm({ ...BOXES, ...over }, DOC); assert.equal(got.field, field, JSON.stringify(over)); if (words) assert.match(got.refusal, words); }
   assert.equal(mainFromForm(mainFormValues(MAIN), { triggers: [{ ...FIXER, off: true }, MAIN] }, MAIN).refusal, undefined, "a label nothing starts on any more is kept where the form did not change it");

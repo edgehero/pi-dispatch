@@ -60,7 +60,8 @@ export function mainFromForm(form, doc, current = null) {
   const repository = current === null ? said("repository") ?? "" : current.run.repository;
   if (!/^[^/\s]+\/[^/\s]+$/.test(repository)) return no("repository", "Write the repository as owner/name");
   if (current === null && triggers.some((t) => t?.on?.type === AFTER_MERGE_TYPE && t.run?.kind === forge && String(t.run.repository).toLowerCase() === repository.toLowerCase())) return no("repository", `An automation tests main of ${repository} already. Change that one`);
-  const paths = words(said("paths") ?? current?.on.paths.join(" "));
+  // One a line, as the box says: a folder's name may have a space in it.
+  const paths = said("paths") === undefined ? current?.on.paths ?? [] : said("paths").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (paths.length === 0) return no("paths", "Name at least one file or folder, such as src/**. ** is every file");
   if (paths.length > MAIN_PATHS_MAX) return no("paths", `At most ${MAIN_PATHS_MAX} files and folders`);
   const proof = said("proof") ?? mainFormValues(current).proof;

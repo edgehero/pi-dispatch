@@ -751,7 +751,7 @@ function setCard(set, view) {
   const since = Math.min(...set.cards.map((card) => at(card.since) ?? Infinity));
   const runs = set.cards.reduce((n, card) => n + (Number.isSafeInteger(card.runs) ? card.runs : 0), 0);
   const spent = setSpent(set);
-  const meta = [Number.isFinite(since) && Number.isFinite(view.now) && view.now >= since ? ageText(view.now - since) : null, runs > 0 ? plural(runs, "run") : null, spent === null || spent.micros === 0 ? null : html`${spent.whole ? "" : "at least "}${moneyHtml(spent.micros, { spent: true })}`];
+  const meta = [Number.isFinite(since) && Number.isFinite(view.now) && view.now >= since ? ageText(view.now - since) : null, runs > 0 ? `${set.cards.length < set.parts.length ? "at least " : ""}${plural(runs, "run")}` : null, spent === null || spent.micros === 0 ? null : html`${spent.whole ? "" : "at least "}${moneyHtml(spent.micros, { spent: true })}`];
   const open = set.cards.some((card) => card.item === view.query?.open);
   const name = title === null ? setName(set) : `${title}, in ${listed(setRepos(set))}`;
   return html`<article class="tk${open ? " tk--open" : ""}"><div class="tk__top">${say.tone === "failed" ? FIX_MARK : say.tone === "ok" ? READY_MARK : NO_MARK}${ptagOf(set.project, s)}<span class="tk__ref">${plural(set.parts.length, "part")}</span></div><b class="tk__t">${name}</b><p class="tk__say tone-${say.tone}">${ui.icon(say.icon, { size: "sm" })}<span>${say.text}</span></p>${setParts(set, { asks: set.asks, operator, hrefOf: (item) => openHref(view, item) })}${metaHtml(meta)}</article>`;

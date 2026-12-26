@@ -50,7 +50,11 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 		const plans = rows.map((r) => r.plan);
 		const plan = planOfRef(plans, ref);
 		const planned = setOfPlan(plan, home.members);
-		if (planned !== null) return planned;
+		if (planned !== null) {
+			// The forge says nothing of a plan's parts here, and their work records say when one ended without a merge.
+			const others = planned.why === null ? planned.parts.filter((p) => p.ref !== null && !sameRef(p.ref, ref) && keyOf(kept?.merged, p.ref) === null) : [];
+			return (await Promise.all(others.map((p) => factsOf(p.ref)))).some((facts) => facts !== null && leftOut(facts)) ? { ...planned, why: "part-closed" } : planned;
+		}
 		if (plan === null) {
 			// A plan this release cannot read, and that names this task: a goal's parts have no link on the forge that would say so.
 			if (rows.some((r) => r.plan === null && namesRef(r.raw, ref))) return { unknown: true };
@@ -71,7 +75,7 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 		}
 		const above = await one(own.item.parent);
 		// A closed parent lists no parts any more, and its open ones may still belong together: a person says what goes.
-		if (above?.closed === true) return { id: own.item.parent, why: "parent-closed" };
+		if (above?.closed === true) return { id: own.item.parent, parent: own.item.parent, plan: null, parts: kept?.id === own.item.parent ? kept.parts : [{ ref, needs: [] }], why: "parent-closed" };
 		if (!above?.item || above.item.familyUnread === true) return { unknown: true };
 		const needs = new Map([[ref.toLowerCase(), own.item.blockedBy]]);
 		const children = above.item.children.some((child) => sameRef(child, ref)) ? above.item.children : [...above.item.children, ref];
@@ -87,7 +91,7 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 			}
 		}
 		const set = setOfParent({ parent: above.item.ref, children, more, members: home.members, needsOf: (child) => needs.get(child.toLowerCase()) ?? [] });
-		if (set?.why === null) for (const child of shut) if (keyOf(kept?.merged, child) === null && leftOut(await factsOf(child))) return { id: set.id, why: "part-closed" };
+		if (set?.why === null) for (const child of shut) if (keyOf(kept?.merged, child) === null && leftOut(await factsOf(child))) return { ...set, why: "part-closed" };
 		return set;
 	}
 
@@ -140,7 +144,10 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 				await read();
 				if (links?.unknown) return { hold: "unknown", id: kept?.id ?? null };
 				if (links === null) return null;
-				return links.why === null ? undefined : { hold: links.why, id: links.id };
+				if (links.why === null) return undefined;
+				// Kept, so that a page can say why nothing merges. A set that merged is over, and this is a new change.
+				await store.update(home.id, links.id, (before) => (["merging", "partly"].includes(before?.state) ? before : { ...(before === null || before.state === "merged" ? blank(links, at) : before), parts: links.parts, why: links.why, readAt: at, state: "open" }));
+				return { hold: links.why, id: links.id };
 			};
 			if (!fixedParts(kept) && (kept === null || at - kept.readAt > SET_LINKS_MS || kept.why !== null)) {
 				const said = await fresh();

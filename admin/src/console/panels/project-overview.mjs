@@ -44,7 +44,7 @@ import { OUTCOME_STATES } from "./outcome-parts.mjs";
 import { goalOf } from "./roadmap-tab.mjs";
 import { roadmapModel } from "./roadmap.mjs";
 import { projectBoard, titleOf } from "./tasks.mjs";
-import { grantPart } from "./automation-merging.mjs";
+import { grantNow, grantPart } from "./automation-merging.mjs";
 
 /** The page's own words, for the ledger, the docs and the tests. */
 export const PROJECT_OVERVIEW_WORDS = Object.freeze({
@@ -224,7 +224,7 @@ function stepsOf(view, name) {
 function chainOf(view, t) {
   const flow = typeof t.flow === "string" ? t.flow : null;
   const steps = flow === null ? null : stepsOf(view, flow);
-  const first = flow === null ? (typeof t.command === "string" || t.hasCommand === true ? "a command" : "the deployment's skill") : steps.n > 0 ? `${flow}: ${plural(steps.n, "step")}` : flow;
+  const first = t.type === "after_merge" && t.main?.proof === "checks" ? "the repository's own checks" : flow === null ? (typeof t.command === "string" || t.hasCommand === true ? "a command" : "the deployment's skill") : steps.n > 0 ? `${flow}: ${plural(steps.n, "step")}` : flow;
   const grant = t.mergeGrant !== null && typeof t.mergeGrant === "object" ? t.mergeGrant : null;
   const follow = agentOf(view) ? null : followUpSettingsOf(t, { deployment: null });
   const repairs = follow !== null && follow.none === undefined && follow.unset !== true;
@@ -233,7 +233,7 @@ function chainOf(view, t) {
   if (grant !== null || review || repairs || t.mayMerge === true) {
     boxes.push("checks");
     if (review) boxes.push("review");
-    boxes.push(grant?.mode === "merge" ? `its merge grant merges${grantPart(grant) === null ? "" : ` ${grantPart(grant)} changes`}` : t.mayMerge === true ? "its agent may merge" : operatorOf(view) ? "you merge" : "a person merges");
+    boxes.push(["merges", "unknown"].includes(grantNow(grant, { kind: t.forge ?? t.runKind }).state) ? `its merge grant merges${grantPart(grant) === null ? "" : ` ${grantPart(grant)} changes`}, once its record allows it` : t.mayMerge === true ? "its agent may merge" : operatorOf(view) ? "you merge" : "a person merges");
   }
   return { boxes, steps: steps?.words ?? null };
 }

@@ -1,6 +1,6 @@
 After a merge: does main still work, what waits while it does not, and who fixes it.
 
-**Planned (#1581).** Not built. Today pi-dispatch follows a change up to its merge. An automation can start when a pull request closes, and nothing reads whether main still works.
+**Built (#1581).** main on a project's page and on its automation's, the step On main of a task's line, the question on the fix's task, its form, and one line on Home (`admin/src/console/panels/main-check.mjs`, `automation-main.mjs`). On GitHub and Forgejo.
 
 **How a person uses it.**
 - **main on the project's page**: works or fails, since when, and each merge with its result. Merges that land together are tested together.

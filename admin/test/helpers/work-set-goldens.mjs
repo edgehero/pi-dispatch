@@ -23,13 +23,13 @@ export const markAt = (n, over = {}) => ({ runId: `gh-${n}`, pr: n + 4, head: "a
 export const PARTLY = Object.freeze(recordAs({ state: "partly", merged: { [gh("api", 168)]: { pr: 172, at: TASKS_NOW - 20 * MIN, by: "gate" } }, stopped: { ref: gh("web", 527), reason: "checks-failed", runId: "gh-527", at: TASKS_NOW - 10 * MIN } }));
 
 /** The console's own read over a stand-in for Valkey: `records` the gate's, `parts` the work records' facts, `items` the roadmap's last read. */
-export function setsService({ records = [], parts = PARTS(), items = ITEMS, plans = [], down = false, now = () => TASKS_NOW, seen = [] } = {}) {
+export function setsService({ records = [], parts = PARTS(), items = ITEMS, plans = [], down = false, corrupt = false, now = () => TASKS_NOW, seen = [] } = {}) {
   const at = new Map(parts.map((f) => [`work:f:${f.item}`, JSON.stringify(f)]));
   const answer = (name, v) => { seen.push(name); if (down) throw new Error("ECONNREFUSED"); return v; };
   return makeWorkSetService({
     now,
     redis: { hgetall: async (key) => answer("records", key === workSetKey("api") ? Object.fromEntries(records.map((r) => [r.id, JSON.stringify(r)])) : {}), mget: async (...keys) => answer("facts", keys.map((k) => at.get(k) ?? null)) },
-    roadmap: { plansOf: async () => (down ? { unreadable: "timeout" } : { plans }), store: { items: async (id) => (id === "api" ? { items } : null) } },
+    roadmap: { plansOf: async () => (down ? { unreadable: "timeout" } : { plans }), store: { items: async (id) => (corrupt ? { corrupt: true, items: [] } : id === "api" ? { items } : null) } },
   });
 }
 const others = () => facts(521, "web", 529, { checks: checks("pending", 4, 0, 5) });

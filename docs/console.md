@@ -1906,9 +1906,9 @@ what is so now:
 - **Done**: what merged or closed in the last 24 hours, folded to a count; **Show** opens it.
 
 **A change in several repositories** (issue #1319) is one card, with its parts on it in the order they merge: each part's
-repository, its task and how it stands ("ready", "its checks have not passed", "merged"). The card stands in Needs you where a person has to
-merge a part or where it stopped after another part merged, else in the lane of its slowest part, and in Done once nothing
-is left. The lanes still count the tasks. A part that asks you something of its own keeps its own card beside it. What makes tasks one change is in
+repository, its task and how it stands ("ready", "its checks have not passed", "merged"). The card stands in Ready to merge where every part is
+ready and a person merges them, in Needs you where it stopped after another part merged or a part needs a person first, else in the
+lane of its slowest part, and in Done once nothing is left. The lanes still count the tasks. A part that asks you something of its own keeps its own card beside it. What makes tasks one change is in
 [merge grants](merge-grant.md#merging-a-change-in-several-repositories-together). A task's own page has the same card,
 and the [Projects list](#the-projects-list) lists the open ones. Where pi-dispatch could not read which tasks belong together, the page says so.
 
@@ -2160,7 +2160,7 @@ The first card of a task's page says where the task is in five steps (issue #156
 | Review | a second agent reads the change and judges it by [Done means](#when-a-task-is-done) | its automation has no review |
 | You | only what a person must decide: a protected file, an approval, how the task should end | nothing is yours to decide |
 | Merge | you merge on the forge, or its [merge grant](merge-grant.md) does | it was closed, or it has no pull request |
-| Main | what the [test of main](triggers.md#after-a-merge) said after this merge: it works, it fails, or it is not tested yet | not there at all where no automation tests main |
+| On main | what the [test of main](triggers.md#after-a-merge) said after this merge: it works, it fails, or it is not tested yet | not there at all where no automation tests main |
 
 - A failed check, a rejected review and a pull request that does not merge send the task back to Build, never to you, while it has rounds left.
 - A question stands at the step it came from, and uses no round. A [test only a person can do](follow-ups.md#a-test-nobody-ran) stands at Review, also while you hold it until a day.
@@ -5221,6 +5221,9 @@ would get, with Delete at its foot. In order:
   follow-up that waits for its quiet, which an operator can cancel.
 - **When a change would refuse a job in line**, while something of it is in line: the three words above, the jobs in line,
   and what holds a queued job to its automation as it stands (merge permission, a random pool, a question, its gates).
+- **Merging**, where it holds a [merge grant](merge-grant.md) (issue #1315): what the grant does now, with a line for each class of
+  change, its record against the bar, and the way to its Merging tab. A class below its bar is said to be in shadow, whatever the file
+  asks for. The Overview says the same, with how often a person agreed.
 - **What its jobs get, on each machine**: one line, a machine that would refuse its jobs first (`mcp-server-unknown` for a
   server it names that is not on, `backend-unblessed` for a venue a machine does not run), else one that differs and how,
   else the same on all of them; opened, a row per kind (pi and the image, the model with its pool's kind, cap and allowance,
@@ -5355,9 +5358,9 @@ shows the change before it is saved.
   phrase, a pull request in its forge's own words with review states, or a close with its number, once or every time); on a
   schedule, its name in the file, its 5 or 6 field pattern, its folder and its task. Always on leads to New always-on automation,
   and Watch something and Learning draw their own forms, below. A recipe Setup offers (`?recipe=`) fills the fields.
-- **After a merge** (`?starts=merge`, issue #1581) has a form of its own, which reads as a sentence: the repository, the files, what proves
+- **After a merge** (`?starts=merge`, issue #1581) has a form of its own, which reads as a sentence: the repository, the files (one a line), what proves
   that main works (a skill's run or the repository's own checks), whether merges of the same files wait, which automation fixes main, and the status on open
-  pull requests. **Save** previews it (`main-set`, a person's): what starts by itself, what each test and each round may cost, and what waits. It is
+  pull requests. **Preview the change** says what it does (`main-set`, a person's): what starts by itself, what each test and each round may cost, and what waits. It is
   a paid Confirm where it starts runs that did not start before, and free otherwise. The same form changes one on its Edit tab, with an Undo.
 - **When it asks** says whether it may stop and ask a person, how many hours its sandbox then
   [waits for the answer](questions.md#a-sandbox-that-waits) (1 to 24, empty for none), its locks, and which of them it gives back

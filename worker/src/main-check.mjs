@@ -109,8 +109,8 @@ export function mainTurn(before, after) {
 	return before.word === "fails" ? "mended" : null;
 }
 
-/** The merges a failure can come from: what the failed test covered and no earlier one passed, newest first. */
-export const suspectsOf = (state) => state.merges.filter((m) => m.touches && m.test === "failed");
+/** The merges a failure can come from: what the failed test covered, no earlier one passed and was not merged since it broke (its own fix is), newest first. */
+export const suspectsOf = (state) => state.merges.filter((m) => m.touches && m.test === "failed" && !(Number.isFinite(m.at) && Number.isFinite(state.since) && m.at > state.since));
 
 /** Whether the last test that answered had merge `number` in it, by what it covered, else by when the forge merged it. */
 export function inTested(state, number, mergedAt) {

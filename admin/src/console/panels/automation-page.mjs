@@ -11,7 +11,7 @@
  *   p-wa1-chain      its chain (#1310), each stage set or the field that would set it, and the steps its skill declares;
  *   p-wa1-applies    what applies to its jobs (#1325), in the order the worker checks them, the first that stops a job marked;
  *   p-wa1-follow     its follow-ups (#1309), `trigger-follow.mjs`;
- *   p-wa1-merge      its merging in short, with the Merging tab;
+ *   p-wa1-merge      its merging in short, with the Merging tab; `p-wah-merge` on History, without its decisions;
  *   p-wa1-delivered  what its runs of 30 days delivered, beside what they paid (#1308);   p-wa1-hold  a tile until #1311 and #1320;
  *   p-wa1-tasks      the Tasks tab: the board's lanes, its tasks alone;
  *   p-wa1-grant, p-wa1-decisions, p-wa1-stop, p-wa1-branch, p-wa1-floor   the Merging tab, with the classes, the reviewer, who may switch
@@ -39,7 +39,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml, needItemHtml } from "../needs-you.mjs";
-import { grantPart, classesCard, countsCell, floorForm, ownFloor, reviewCard, statesCard, togetherText, whoCard } from "./automation-merging.mjs";
+import { classLines, classesCard, countsCell, grantBadge, grantNow, floorForm, ownFloor, reviewCard, statesCard, togetherText, whoCard } from "./automation-merging.mjs";
 import { boardOf } from "../task-board.mjs";
 import { canAct, changesOffered, count, exactTimeHtml, noChangeText, plural, runCost, schedulesShort, shownPath, snapshotMissingText } from "./common.mjs";
 import { ELSEWHERE_WORDS, copyActs, putBackActs } from "./elsewhere-parts.mjs";
@@ -465,10 +465,11 @@ export function automationChain(view) {
     : settings !== null && settings.none === undefined && settings.mode === "shadow"
       ? box({ icon: "rerun", name: "Repair", small: "follow-ups in shadow: what they would send is recorded, and nothing is sent", under: span("run.followUp"), off: true })
       : box({ icon: "rerun", name: "Repair", small: "Not set: no follow-up goes back to a pull request", under: span("run.followUp"), off: true });
-  const land = grant?.mode === "merge"
-    ? box({ icon: "pr", name: "Land", small: grantPart(grant) === null ? "its merge grant merges, once every condition holds" : `its merge grant merges ${grantPart(grant)} changes, once every condition holds; ${you === "you" ? "you merge" : "a person merges"} the rest`, under: chainUnder(view, t, "land") })
+  const lands = grantNow(grant, { kind: t.forge ?? t.runKind, record: view.data?.mergeRecord ?? null });
+  const land = ["merges", "unknown"].includes(lands.state)
+    ? box({ icon: "pr", name: "Land", small: `its merge grant merges${lands.part === null ? "" : ` ${lands.part} changes`}, once ${lands.state === "unknown" ? "its record allows it and " : ""}every condition holds${lands.part === null ? "" : `; ${you === "you" ? "you merge" : "a person merges"} the rest`}`, under: chainUnder(view, t, "land") })
     : grant !== null
-      ? box({ icon: "pr", name: "Land", small: `${you === "you" ? "you merge" : "a person merges"}; the merge grant is in shadow`, under: chainUnder(view, t, "land") })
+      ? box({ icon: "pr", name: "Land", small: `${you === "you" ? "you merge" : "a person merges"}; the merge grant is in shadow${lands.state === "bar" ? " until its bar" : ""}`, under: chainUnder(view, t, "land") })
       : t.mayMerge === true
         ? box({ icon: "pr", name: "Land", small: "its agent may merge, through the forge's checks and approvals", under: chainUnder(view, t, "land") })
         : box({ icon: "pr", name: "Land", small: `Not set: ${you} merge${you === "you" ? "" : "s"}, on the forge`, under: html`${span("run.mergeGrant")}${chainUnder(view, t, "land") === null ? null : html` · ${chainUnder(view, t, "land")}`}`, off: true });
@@ -609,6 +610,31 @@ export function automationApplies(view) {
 /** Whether an automation's jobs open no pull request of their own: a schedule in a folder, a command a forge event starts, or a test of main. */
 export const opensNoPullRequest = (t) => t.type === "after_merge" || t.runKind === "local" || (t.type === "cron" && typeof t.repository !== "string");
 
+/** What its grant does now, then a line for each class where it sorts its changes (issue #1315): the Overview's card and History's say the same. */
+function grantLines(view, t, grant, line) {
+  const person = operatorOf(view) ? "you" : "a person";
+  const kind = t.forge ?? t.runKind;
+  const now = grantNow(grant, { kind, record: view.data?.mergeRecord ?? null });
+  const theirs = person === "you" ? "you still merge" : "a person still merges";
+  const says = {
+    shadow: ["eye", "In shadow", `the gate records what it would do, and ${theirs}`],
+    forge: ["eye", "In shadow, on this forge", `a grant cannot merge there yet, so ${theirs}`],
+    bar: ["eye", "In shadow, until its bar", `it asks to merge, and its record does not allow it yet, so ${theirs}`],
+    unknown: ["pr", `Merges${now.part === null ? "" : ` ${now.part} changes`} once its record allows it`, "its record against the bar is not known here"],
+    merges: now.part === null ? ["pr", "Merges", "the worker merges once every condition holds"] : ["pr", `Merges ${now.part} changes`, `once every condition holds; the rest is in shadow, so ${person === "you" ? "you merge" : "a person merges"} it`],
+  }[now.state];
+  return [line(...says), ...(agentOf(view) ? [] : classLines({ grant, kind, record: view.data?.mergeRecord ?? null })).map(([cls, mode, record]) => line("layers", `${cls}: ${mode}`, record))];
+}
+
+/** `p-wah-merge`: on History, how its pull requests merge as of now, with the tab that has every decision; null where it holds no grant. */
+export function automationMergeNow(view) {
+  const t = automationOf(view);
+  const grant = grantOf(view);
+  if (t === null || grant === null) return null;
+  const line = (icon, b, small) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${b}</b><small>${small}</small></span></li>`;
+  return wfCard({ title: AUTOMATION_WORDS.mergeTitle, end: html`<a class="link" href="${automationTabHref(view, "trigger-merging")}">${AUTOMATION_WORDS.mergeTab}</a>`, body: html`<ul class="wf-next">${grantLines(view, t, grant, line)}</ul>` });
+}
+
 /** `p-wa1-merge`: its merging in short, with the Merging tab: the grant's mode, and how often a person agreed with the gate. */
 export function automationMergeShort(view) {
   const t = automationOf(view);
@@ -622,10 +648,10 @@ export function automationMergeShort(view) {
   const stop = view.data?.mergeGateStop;
   const c = view.data?.mergeGateJournal?.counts;
   const decided = c ? c.agreed + c.disagreed : 0;
+  const how = grantLines(view, t, grant, line);
   const lines = [
     stop?.row ? line(ui.mark("fix"), "All merging is stopped", "on every worker, until a person resumes it") : null,
-    grant.mode === "merge" && grantPart(grant) !== null ? line("pr", `Merges ${grantPart(grant)} changes`, `once every condition holds; the rest is in shadow, so ${person === "you" ? "you merge" : "a person merges"} it`)
-      : grant.mode === "merge" ? line("pr", "Merges", "the worker merges once every condition holds") : line("eye", "In shadow", `the gate records what it would do, and ${person === "you" ? "a person" : "a person"} still merges`),
+    ...how,
     view.data?.mergeGateJournal?.unread ? line("info", "Its decisions are not known", "Valkey did not answer") : c && decided > 0 ? line("done", `${count(c.agreed)} of the last ${count(decided)} agreed`, `what it would have merged against what ${person === "you" ? "you" : "a person"} did`) : line("info", "No decision yet", "no run of it has been through the gate"),
   ];
   return wfCard({ title: AUTOMATION_WORDS.mergeTitle, end, body: html`<ul class="wf-next">${lines}</ul>` });
@@ -881,7 +907,7 @@ export function automationGrant(view) {
   if (g === null) {
     return wfCard({ ...head, body: html`${tile(AUTOMATION_WORDS.grantNone, `${operatorOf(view) ? "You merge" : "A person merges"} each pull request it opens, on the forge. A grant lets the worker merge them under conditions it checks itself; a person writes one in its fields (run.mergeGrant), in shadow first.`)}${change === null ? null : html`<div class="tk__acts">${change}</div>`}` });
   }
-  const mode = g.mode === "merge" ? ui.badge("ok", grantPart(g) === null ? "Merges" : `Merges ${grantPart(g)}, the rest in shadow`, { icon: "pr" }) : ui.badge("idle", "In shadow", { icon: "clock" });
+  const mode = grantBadge(grantNow(g, { kind: t.forge ?? t.runKind, record: view.data?.mergeRecord ?? null }));
   if (agentOf(view)) return wfCard({ ...head, body: props([["Mode", mode], ["Covers", Array.isArray(g.from) ? g.from.join(", ") : "not in an agent's read"]]) });
   // Issue #1315: shadow is turned off a class at a time, in the classes' own table; here the whole grant goes back at once.
   const press = mayGrant(view) && g.mode === "merge"

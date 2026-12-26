@@ -11,9 +11,10 @@
  */
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { workFactsKey } from "@edgehero/pi-dispatch/work-record";
-import { PART_WORDS, SET_PARTS_MAX, SET_WHY, gateMerged, isSetId, keyOf, knownSets, partOf, sameRef, setStands } from "@edgehero/pi-dispatch/work-sets";
+import { PART_WORDS, SET_GATE_REASONS, SET_PARTS_MAX, SET_WHY, gateMerged, isSetId, keyOf, knownSets, partOf, partWordOf, sameRef, setStands } from "@edgehero/pi-dispatch/work-sets";
 import { readWorkSets } from "@edgehero/pi-dispatch/work-set-store";
 
+export { SET_GATE_REASONS };
 /** The most projects one page reads for, and the sets it holds of each. */
 export const SET_PROJECTS_MAX = 100;
 export const SETS_SHOWN = 100;
@@ -21,8 +22,6 @@ export const SETS_SHOWN = 100;
 export const SET_KEPT_MS = 10_000;
 /** The most children one item's read lists, the worker's own bound (`work-set-start.mjs`): a full list may be a cut one. */
 const LINKS_LISTED = 20;
-/** The reasons of the merge gate that are about a part's set: what a person is told names its parts. */
-export const SET_GATE_REASONS = Object.freeze(["parts-not-ready", "set-partly-merged"]);
 const REF_RE = /^(?:github|gitlab|forgejo|azure):[^#!\s\p{Cc}\p{Cf}]{1,250}#[1-9][0-9]{0,9}$/u;
 
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -38,6 +37,16 @@ export function setProjectsOf(snapshot) {
   return rows.filter((p) => typeof p?.id === "string").map((p) => ({ id: p.id, members: list(p.members).map((m) => (typeof m === "string" ? m : m?.label)).filter((m) => /^(?:github|gitlab|forgejo|azure):/.test(m ?? "")) })).filter((p) => p.members.length > 1).slice(0, SET_PROJECTS_MAX);
 }
 
+/**
+ * Why a set the links still name can't merge as one: a part that ended without a merge, as its work record says, or a parent that closed. The last read lists
+ * open items alone, so that one is the gate's word, for as long as the read has not seen the parent open again.
+ */
+function leftWhy(set, { record, items, factsOf }) {
+  const shut = (p) => { const facts = p.ref === null || keyOf(record?.merged, p.ref) !== null ? null : factsOf(p.ref); return facts?.itemState === "closed" && partWordOf(facts) !== "merged"; };
+  if (record?.state !== "merged" && set.parts.some(shut)) return "part-closed";
+  return record?.why === "parent-closed" && !items.some((i) => sameRef(i.ref, set.parent)) ? "parent-closed" : null;
+}
+
 /** The sets of one project as they stand at `now`: what the stored reads name, with what the gate keeps of each laid over it. */
 export function setsOf({ project, members, plans, items, records, factsOf, now }) {
   // A set under way keeps the parts it started with; one that is not is what the links and the plan say now.
@@ -47,10 +56,11 @@ export function setsOf({ project, members, plans, items, records, factsOf, now }
   const rest = named.filter((set) => !taken(set));
   // One the gate holds whose links the last read did not have: the gate read them itself.
   const only = records.filter((r) => ["open", "ready", "merged"].includes(r.state) && !under.includes(r) && !named.some((set) => set.id === r.id) && !r.parts.some((p) => p.ref !== null && [...rest, ...under].some((set) => partOf(set, p.ref) !== null)));
-  return [...under, ...rest, ...only].map((set) => {
-    const record = records.find((r) => r.id === set.id) ?? null;
+  return [...under, ...rest, ...only].map((found) => {
+    const record = records.find((r) => r.id === found.id) ?? null;
+    const set = { ...found, why: found.why ?? leftWhy(found, { record, items, factsOf }) };
     // A set that merged holds nothing any more: a part that is asked about again is a new change, and its own record says how it stands.
-    const stands = setStands(set, { record: record?.state === "merged" ? { ...record, marks: {} } : record, factsOf, now });
+    const stands = setStands(set, { record: record?.state === "merged" ? { ...record, marks: {} } : record, factsOf, now, checks: true });
     const parts = set.parts.map((p, i) => {
       const facts = p.ref === null ? null : factsOf(p.ref);
       return { ref: p.ref, n: p.ref === null ? int(p.n) : null, word: stands.parts[i].word, pr: int(facts?.pr?.number) ?? (p.ref === null ? null : int(keyOf(record?.merged, p.ref)?.pr)), spentMicros: int(facts?.spentMicros) };
@@ -93,6 +103,8 @@ export function setsOnBoard(facts, snapshot) {
     const cards = set.parts.map((p) => (p.ref === null ? null : at.get(p.ref.toLowerCase()) ?? null)).filter((card) => card !== null);
     if (cards.length === 0) return [];
     const left = set.parts.filter((p) => !["merged", "closed"].includes(p.word));
+    // More parts than it lists: what the others do is not known here, so its tasks stand as they are and it is never said to be done.
+    if (set.why === "too-many" && left.length === 0) return [];
     const its = cards.filter((card) => card.lane !== "done").map((card) => card.lane);
     const lane = set.state === "partly" && left.length > 0 ? "you" : its.includes("you") ? "you" : its.length > 0 ? WORK_LANES.find((l) => its.includes(l) && l !== "you") : left.length > 0 ? "line" : "done";
     const asks = cards.filter((card) => card.lane === "you" && !(card.gate?.outcome === "left" && SET_GATE_REASONS.includes(card.gate.reason))).map((card) => card.item);

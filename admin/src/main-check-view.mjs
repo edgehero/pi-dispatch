@@ -8,7 +8,7 @@
  * NOT KNOWN IS SAID. A state that Valkey did not answer for is `unread`, never "works", and one that no test answered for is `untested`.
  */
 import { trackedWrite } from "./job-actions.mjs";
-import { MAIN_TRIES_MAX, MAIN_ROUNDS_MAX, MAIN_WORDS, mergesGo, testAsked } from "@edgehero/pi-dispatch/main-check";
+import { MAIN_TRIES_MAX, MAIN_ROUNDS_MAX, MAIN_WORDS, mergesGo, suspectsOf, testAsked } from "@edgehero/pi-dispatch/main-check";
 import { makeMainStore } from "@edgehero/pi-dispatch/main-check-store";
 
 /** The merges a page lists, newest first, and the waiting ones it names. */
@@ -16,6 +16,8 @@ export const MAIN_ROWS = 8;
 export const MAIN_HELD_ROWS = 6;
 /** A merge that waits and has not looked for this long is no longer waiting, the worker's own rule (`HELD_LOST_MS`, held equal by a test). */
 export const MAIN_HELD_LOST_MS = 20 * 60_000;
+/** A merge the worker has not listed for this long, where it looks once a minute, is not known, never next. */
+export const MAIN_UNSEEN_MS = 15 * 60_000;
 /** The words of a merge's test, and where a fix stands. */
 export const MAIN_MERGE_TESTS = Object.freeze(["waiting", "passed", "failed", "mended", "not-needed"]);
 export const MAIN_FIX_WORDS = Object.freeze(["opening", "works", "asks", "left", "take-out", "not"]);
@@ -65,8 +67,8 @@ function factsOf({ trigger: t, state: s, held }, { words, now }) {
   return again({
     ...base, word: own === null || own.seen === null ? "new" : own.word, branch: own?.branch, since: own?.since, seen: own?.seen,
     tested: own?.tested ? { ...own.tested, count: list(own.tested.failed).length, more: own.tested.more } : null, failed: own?.tested?.failed,
-    run: own?.run ? { jobId: own.run.jobId, at: own.run.at, began: own.run.began === true, sha: own.run.sha } : null, wanted: own?.want !== null && own?.want !== undefined, tries: own?.tries, notBefore: own?.notBefore, letGo: own?.letGo,
-    merges: list(own?.merges).slice(0, MAIN_ROWS), more: Math.max(0, list(own?.merges).length - MAIN_ROWS), numbers: Object.fromEntries(list(own?.merges).map((m) => [m.number, m.test])),
+    run: own?.run ? { jobId: own.run.jobId, at: own.run.at, began: own.run.began === true, sha: own.run.sha, covers: own.run.covers } : null, wanted: own?.want !== null && own?.want !== undefined, tries: own?.tries, notBefore: own?.notBefore, letGo: own?.letGo,
+    merges: list(own?.merges).slice(0, MAIN_ROWS), more: Math.max(0, list(own?.merges).length - MAIN_ROWS), came: own === null ? [] : suspectsOf({ ...own, merges: list(own.merges) }).map((m) => m.number), numbers: Object.fromEntries(list(own?.merges).map((m) => [m.number, m.test])),
     fix: fixOf(own?.fix ?? null), lacks: own?.statusLacks !== null && own?.statusLacks !== undefined,
     waits: waits.slice(0, MAIN_HELD_ROWS).map((h) => ({ number: h.number, run: h.runId, since: h.since })), waiting: waits.length,
   }, words);
@@ -79,8 +81,8 @@ function again(r, words) {
     ...base, word, branch: token(r.branch), since: time(r.since), seen: plain(r.seen) ? { sha: token(r.seen.sha), at: time(r.seen.at) } : null,
     tested: plain(r.tested) ? { sha: token(r.tested.sha), at: time(r.tested.at), runId: token(r.tested.runId), count: int(r.tested.count) ?? 0, more: r.tested.more === true } : null,
     failed: words ? list(r.failed).slice(0, 10).map((line) => text(line, 200)).filter((line) => line !== null) : null,
-    run: plain(r.run) ? { jobId: token(r.run.jobId), at: time(r.run.at), began: r.run.began === true, sha: token(r.run.sha) } : null, wanted: r.wanted === true, tries: int(r.tries) ?? 0, notBefore: time(r.notBefore), letGo: r.letGo === true,
-    merges: list(r.merges).slice(0, MAIN_ROWS).filter((m) => int(m?.number) !== null).map((m) => ({ number: m.number, at: time(m.at), test: one(MAIN_MERGE_TESTS, m.test, "waiting"), title: words ? text(m.title, 200) : null, by: words ? text(m.by, 100) : null })), more: int(r.more) ?? 0,
+    run: plain(r.run) ? { jobId: token(r.run.jobId), at: time(r.run.at), began: r.run.began === true, sha: token(r.run.sha), covers: list(r.run.covers).filter((n) => int(n) !== null).slice(0, 40) } : null, wanted: r.wanted === true, tries: int(r.tries) ?? 0, notBefore: time(r.notBefore), letGo: r.letGo === true,
+    merges: list(r.merges).slice(0, MAIN_ROWS).filter((m) => int(m?.number) !== null).map((m) => ({ number: m.number, at: time(m.at), test: one(MAIN_MERGE_TESTS, m.test, "waiting"), title: words ? text(m.title, 200) : null, by: words ? text(m.by, 100) : null })), more: int(r.more) ?? 0, came: list(r.came).filter((n) => int(n) !== null).slice(0, 40),
     numbers: Object.fromEntries(Object.entries(plain(r.numbers) ? r.numbers : {}).filter(([n, test]) => /^[1-9][0-9]{0,8}$/.test(n) && MAIN_MERGE_TESTS.includes(test)).slice(0, 40)),
     fix: plain(r.fix) ? { word: one(MAIN_FIX_WORDS, r.fix.word, "works"), number: int(r.fix.number), round: int(r.fix.round), of: int(r.fix.of), at: time(r.fix.at), jobId: token(r.fix.jobId), pullRequest: int(r.fix.pullRequest), takes: int(r.fix.takes), why: reason(r.fix.why), fault: plain(r.fix.fault) ? { n: int(r.fix.fault.n), reason: reason(r.fix.fault.reason) } : null, unsure: r.fix.unsure === true, retest: r.fix.retest === true } : null,
     lacks: r.lacks === true, waits: list(r.waits).slice(0, MAIN_HELD_ROWS).map((h) => ({ number: int(h?.number), run: token(h?.run), since: time(h?.since) })), waiting: int(r.waiting) ?? 0,
@@ -89,36 +91,41 @@ function again(r, words) {
 
 /** Whether no test of main can answer any more until something new asks for one: every try is used. */
 export const mainGaveUp = (r) => r.tries >= MAIN_TRIES_MAX && r.run === null && !r.wanted;
-/** The rows of these members (`forge:owner/name`), in their order. */
+/** Whether the test that runs has this merge in it: one that landed after it began waits for the next. */
+export const mainTests = (r, number) => r.run?.began === true && r.run.covers.includes(number);
+/** The rows of these members (`forge:owner/name`), in their order: of one repository's, only those that are on, unless none is. */
 export function mainRowsFor(facts, members) {
   const at = list(members).map((m) => (typeof m === "string" ? m : m?.label)).filter((m) => typeof m === "string").map((m) => m.toLowerCase());
-  return list(facts?.rows).filter((r) => at.includes(`${r.forge}:${r.repo}`.toLowerCase())).sort((a, b) => at.indexOf(`${a.forge}:${a.repo}`.toLowerCase()) - at.indexOf(`${b.forge}:${b.repo}`.toLowerCase()));
+  const of = (r) => `${r.forge}:${r.repo}`.toLowerCase();
+  const on = new Set(list(facts?.rows).filter((r) => !r.off).map(of));
+  return list(facts?.rows).filter((r) => at.includes(of(r)) && !(r.off && on.has(of(r)))).sort((a, b) => at.indexOf(`${a.forge}:${a.repo}`.toLowerCase()) - at.indexOf(`${b.forge}:${b.repo}`.toLowerCase()));
 }
 
 /**
  * How a pull request stands with main, for the sixth step of its task (`taskChain`'s `main`): `{ state, text }`, or null where nothing tests main for it: no
  * automation of its repository, one that is off, one nobody could read, or a merge from before it was set up. `pr` the task's own, `repo` `forge:owner/name`.
  */
-export function mainStepOf(facts, { repo, pr }) {
+export function mainStepOf(facts, { repo, pr, now = null }) {
   const r = mainRowsFor(facts, [repo])[0] ?? null;
   if (r === null || r.off || r.word === "new") return null;
   if (pr === null || pr === undefined || pr.state === "open") return { state: "later", text: "" };
   if (pr.state !== "merged") return { state: "skip", text: "not merged" };
   if (r.word === "unread") return { state: "later", text: "not known" };
   const test = Object.hasOwn(r.numbers, String(pr.number)) ? r.numbers[String(pr.number)] : null;
-  if (test === null) return Number.isFinite(pr.closedAt) && r.seen?.at !== null && pr.closedAt > r.seen?.at ? { state: "now", text: "is next" } : null;
+  // Merged after the last move of main: its look comes within a minute. One it never lists was merged elsewhere, or is not known.
+  if (test === null) return !Number.isFinite(pr.closedAt) || !Number.isFinite(r.seen?.at) || pr.closedAt <= r.seen.at ? null : now !== null && now - pr.closedAt > MAIN_UNSEEN_MS ? { state: "later", text: "not known" } : { state: "now", text: "is next" };
   if (test === "passed") return { state: "done", text: "works with it" };
   if (test === "mended") return { state: "done", text: "works again" };
   if (test === "not-needed") return { state: "skip", text: "not needed" };
   if (test === "failed") return { state: "back", text: r.fix !== null && r.fix.number !== null && !["left", "asks"].includes(r.fix.word) ? `${r.repo.split("/").at(-1)}#${r.fix.number} fixes it` : `${r.branch ?? "main"} fails` };
-  return r.run?.began === true ? { state: "now", text: "being tested" } : mainGaveUp(r) ? { state: "later", text: "not known" } : { state: "now", text: r.run !== null ? "in line" : "is next" };
+  return mainTests(r, pr.number) ? { state: "now", text: "being tested" } : mainGaveUp(r) ? { state: "later", text: "not known" } : { state: "now", text: r.run !== null && !r.run.began ? "in line" : "is next" };
 }
 
 /** The console's read and its two writes. `read(rows)` answers `{ state, rows }` for `mainFacts`; a Valkey that did not answer is `unread` a row. */
 export function makeMainCheckService({ redis }) {
   const store = makeMainStore({ redis });
   const one = async (trigger) => {
-    try { const [state, held] = await Promise.all([store.read(trigger.id), store.held(trigger.id)]); return { trigger, state, held }; } catch { return { trigger, state: { unread: true }, held: [] }; }
+    try { const [state, held] = await Promise.all([store.shown(trigger.id), store.held(trigger.id)]); return { trigger, state, held }; } catch { return { trigger, state: { unread: true }, held: [] }; }
   };
   /** Change the state as it stands: `{ ok, state }`, `{ refused }` in the words of `step`, or `{ unread: true }`, with `mayStand` where the change was sent and not answered (`trackedWrite`). A state of another repository is none. */
   const write = async (trigger, step) => {

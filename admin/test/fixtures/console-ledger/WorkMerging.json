@@ -1,7 +1,7 @@
 {
   "card": "WorkMerging",
   "pr": 1315,
-  "words": "96d3dbb10007c0baf9dd5ee9bf568224f93d95af910e10b111dcc5d32a39130d",
+  "words": "5db0830bc2c412fc704a52c509595e4ee545b6f472ef22430b22b36fea851d17",
   "elements": [
     {"el":"p-wmg-classes","kind":"panel","status":"new","source":"admin/src/console/panels/automation-page.mjs#automationClasses","golden":["panels/automation-classes.operator","panels/automation-classes.viewer"],"shows":"Classes, by what a change touches"},
     {"el":"p-wmg-decisions","kind":"panel","status":"new","as":"p-wa1-decisions","source":"admin/src/console/panels/automation-page.mjs#automationDecisions","golden":["panels/automation-classes.operator","panels/automation-classes.viewer"],"shows":"Its decisions","reason":"the WorkAutomation card's panel, which this card draws again: it keeps one id"},

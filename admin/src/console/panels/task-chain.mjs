@@ -121,7 +121,7 @@ export function chainInput({ s, item, card, record, requests }, view) {
     // What the gate said of this change is of its own class (issue #1315): one in shadow is a person's, whatever another class of the grant does.
     grant: row?.mergeGrant?.mode === "merge" && at.gate?.mode !== "shadow",
     reviews: row === null ? null : reviewOfAutomation(row) !== null, end: at.followUp?.word === "stopped" ? at.followUp.end ?? null : null, itemState: at.itemState ?? record?.itemState ?? null,
-    main: mainStepOf(mainFactsOf(view), { repo: `${itemParts(item)?.kind}:${itemParts(item)?.repo}`, pr: record?.pr ?? pr }),
+    main: mainStepOf(mainFactsOf(view), { repo: `${itemParts(item)?.kind}:${itemParts(item)?.repo}`, pr: record?.pr ?? pr, now: view.now }),
     of: at.followUp?.of ?? (row === null ? null : row.followUp?.maxTries ?? FOLLOW_UP_TRIES), viewer: view.role !== "operator", forge: FORGE_LABELS[itemParts(item)?.kind] ?? "its forge",
   };
 }

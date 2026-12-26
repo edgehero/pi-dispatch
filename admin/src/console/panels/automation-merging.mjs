@@ -9,7 +9,7 @@
  *
  * The switches only spare a person a press that does nothing: the gate holds a class to its bar itself, whatever a page offers.
  */
-import { GRANT_LIMITS, GRANT_SHADOW_ONLY } from "@edgehero/pi-dispatch/merge-grant";
+import { GRANT_LIMITS, GRANT_MODE_CLASSES, GRANT_SHADOW_ONLY } from "@edgehero/pi-dispatch/merge-grant";
 import { SHADOW_BAR, barText } from "@edgehero/pi-dispatch/shadow-bar";
 import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -86,11 +86,36 @@ export function grantPart(g) {
   return on.length > 0 && on.length < modes.length ? listed(on) : null;
 }
 
+/**
+ * What a grant does now, past what its file asks: `{ state, part }`. `shadow` where it asks for no merge, `forge` where this forge can't yet, `unknown` where
+ * its record was not read, `bar` where no class met it yet, and `merges`; `part` the classes that merge while others don't, or null for all of them.
+ */
+export function grantNow(g, { kind = null, record = null } = {}) {
+  if (g?.mode !== "merge") return { state: "shadow", part: null };
+  if (Object.hasOwn(GRANT_SHADOW_ONLY, kind ?? "")) return { state: "forge", part: null };
+  if (record === null || record === undefined || record.unread) return { state: "unknown", part: grantPart(g) };
+  const has = GRANT_MODE_CLASSES.filter((cls) => Object.hasOwn(g.modes ?? { normal: g.mode }, cls));
+  const on = has.filter((cls) => (g.modes ?? { normal: g.mode })[cls] === "merge" && (record.before || record.classes[cls].met));
+  return on.length === 0 ? { state: "bar", part: null } : { state: "merges", part: on.length < has.length ? listed(on) : null };
+}
+/** That, as the grant's own badge. */
+export function grantBadge(now) {
+  if (now.state === "merges") return ui.badge("ok", now.part === null ? "Merges" : `Merges ${now.part}, the rest in shadow`, { icon: "pr" });
+  if (now.state === "unknown") return ui.badge("idle", `Merges${now.part === null ? "" : ` ${now.part}`} once its record allows it`, { icon: "clock" });
+  return ui.badge("idle", now.state === "bar" ? "In shadow, until its bar" : now.state === "forge" ? "In shadow, on this forge" : "In shadow", { icon: "clock" });
+}
+/** A line for each class it sorts, `[class, its mode now, its record]`, or none where the grant has one mode for all. */
+export function classLines({ grant: g, kind, record }) {
+  const modes = Object.keys(g?.modes ?? {});
+  const only = Object.hasOwn(GRANT_SHADOW_ONLY, kind ?? "");
+  return modes.length < 2 ? [] : GRANT_MODE_CLASSES.filter((cls) => modes.includes(cls)).map((cls) => [cls, modeText(g, cls, record, only), recordText(record, cls)]);
+}
+
 /** `p-wmg-review`: the grant's own reviewer, what it costs and what it may answer. */
 export function reviewCard({ grant: g }) {
   if (!g.review) return card(MERGING_WORDS.reviewTitle, html`<p class="wf-sys__l">${MERGING_WORDS.reviewNone}</p>`);
   const rows = [
-    ["Skill", html`${span(g.review.flow)}, from the default branch, so a pull request cannot edit its own judge`],
+    ["Skill", html`<span>${span(g.review.flow)}, from the default branch, so a pull request cannot edit its own judge</span>`],
     ["At most", g.review.maxCostUsd ? `$${g.review.maxCostUsd} a review` : "the automation's own cap"],
     ["Runs on", "the automation's own model, read only and with no packages"],
     ["It answers", "approve, reject, or person: nothing is wrong, and somebody should look"],

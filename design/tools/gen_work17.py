@@ -10,8 +10,8 @@ from gen_work12 import swrow
 
 PFLT = ("**Planned (#1580).** Not built. Today each job that stops for a fault is tried again and then fails for good, each on its own "
         "task, and the next jobs in line still start.")
-PAFT = ("**Planned (#1581).** Not built. Today pi-dispatch follows a change up to its merge. An automation can start when a pull request "
-        "closes, and nothing reads whether main still works.")
+PAFT = ("**Built (#1581).** main on a project's page and on its automation's, the step On main of a task's line, the question on the fix's task, its form, and one line on "
+        "Home (`admin/src/console/panels/main-check.mjs`, `automation-main.mjs`). On GitHub and Forgejo.")
 
 
 def fact(k, v, s):

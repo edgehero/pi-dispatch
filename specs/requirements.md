@@ -12128,7 +12128,7 @@ The default branch is tested after a merge, and while it fails nothing the test 
   A test that a person takes out of line or stops is not started again by itself; the next merge asks for the next one.
 - **The run** holds a token that reads contents and nothing else where the forge can narrow one, works on no branch, opens nothing, and is covered by no merge grant.
 - **The hold** (`REQ-DELEGATED-MERGE`): in merge mode alone, the last question before the merge and asked again inside it. It names its reason, waits 15 minutes a look and 7 days in all, then is left as
-  `main-fails`. It holds a change to a file the automation names, or one whose files could not all be read. It never holds the task's own fix, nor the pull request that takes a merge out. Once the branch works, those that waited go on one at a time, the one that waited longest first. A
+  `main-fails`. It holds a change to a file the automation names, or one whose files could not all be read. It never holds the task's own fix, nor the pull request that takes a merge out. While it fails, a change it does not hold waits for none of those before it: the task's own fix would else wait for what waits for it. Once the branch works, those that waited go on one at a time, the one that waited longest first. A
   state that cannot be read is an error of the step and never "works".
 - **The fix**: one task for one stretch of failure, opened as New task opens one (`REQ-NEW-TASK`), its job first in its queue, on the label automation `run.main.fix` names, with that automation's limits and grant. A later failure is
   said on the same task. A round is used by a test that failed with the fix in it, however the fix got there, or by a run that ended with no pull request; not by a run that waits for a person. At most 3.
@@ -12158,7 +12158,7 @@ A change that spans repositories is one set of tasks, and a merge grant can hold
   need each other, each by every condition of its own grant at its exact head right before its own merge; and shall stop the set where a part is refused after another one merged.
 - **A set** is the tasks of one confirmed goal (`REQ-NEW-TASK`), or the children the forge links under one parent issue: 2 to 8 parts, in 2 to 5 repositories, all members of one project. A task is in one set, its goal's
   first. Never from an issue's text (`CONST-ISSUE-TEXT-IS-DATA`). Tasks in one repository are no set.
-- **Ready** is what a part's own gate says at a look of its own, and holds for 30 minutes. A part of an automation that holds no such grant is ready once its pull request is open and no draft, its checks passed, nothing
+- **Ready** is what a part's own gate says at a look of its own, and holds for 30 minutes, or until a later look at the forge says it was closed, is a draft or conflicts. A part of an automation that holds no such grant is ready once its pull request is open and no draft, its checks passed, nothing
   conflicts, and its gate would merge it or, without one, somebody approved it.
 - **Unknown is not ready**: a link that was not read whole, a part the read does not show, a goal's task whose issue nobody knows, a parent only the project's last read knows, a goal's plan that names the task, or a stored set, that this release cannot read. A plan that went away leaves its parts
   together. A repository is found in its project whatever case either is spelled in.

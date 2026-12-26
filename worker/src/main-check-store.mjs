@@ -39,6 +39,8 @@ export async function readMainState(redis, id) {
 export function makeMainStore({ redis }) {
 	return {
 		read: (id) => readMainState(redis, id),
+		/** The same for a page: `{ unread: true }` for one that is there and that this release does not read, which is not none. */
+		async shown(id) { const raw = await redis.get(mainStateKey(id)); return raw === null ? null : mainStateOf(raw) ?? { unread: true }; },
 		/** `change(state or null)` answers the next state, or the same or null to leave it. The state as it stands after. A Valkey error throws. */
 		async update(id, change) {
 			for (let tries = 0; tries < TRIES; tries++) {

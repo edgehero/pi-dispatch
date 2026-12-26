@@ -123,6 +123,11 @@ test("a failure holds merges of those files and opens one task; a later one adds
 	const jobs = { r1: "gate-r1", r2: "gate-r2", r3: "gate-r3" };
 	for (const runId of ["r2", "r1", "r3"]) { w.at += 1000; await w.checks0.hold(w.id, runId, { at: w.at, jobId: jobs[runId], number: 7 }); }
 	assert.deepEqual((await w.store.held(w.id)).map((row) => [row.runId, row.number]), [["r2", 7], ["r1", 7], ["r3", 7]], "a page names the pull requests that wait");
+	// Its fix looked before its pull request was known here, so it stands in their line. They wait for main, and main waits for it.
+	await w.checks0.hold(w.id, "fix-run", { at: w.at + 1, jobId: "gate-fix", number: 78 });
+	assert.equal(await w.checks0.holds(w.change({ runId: "fix-run", branch: "pi/issue-77" })), null, "the fix never waits its turn while main fails");
+	assert.equal((await w.checks0.holds(w.change({ runId: "r3" }))).why, "main-fails");
+	assert.equal(await w.store.letGo(w.id, "fix-run"), true);
 	w.push(3);
 	await w.tick();
 	await w.test(["Export answers 500", "Login too"]);
@@ -490,6 +495,9 @@ test("a pass clears what failed before it, so a later failure names only what ca
 	await w.test(["Login"]);
 	const state = await w.tick(2);
 	assert.deepEqual(suspectsOf(state).map((m) => m.number), [4]);
+	// One that came in after it broke, such as its own fix, is no cause of it and is never offered to be taken out.
+	const later = { ...state, merges: [{ ...state.merges.find((m) => m.number === 4), number: 9, at: state.since + 1 }, ...state.merges] };
+	assert.deepEqual(suspectsOf(later).map((m) => m.number), [4]);
 });
 
 test("a test that a person takes out of line, or stops, is not started again by itself", { skip }, async (t) => {

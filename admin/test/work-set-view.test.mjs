@@ -49,6 +49,45 @@ test("a set is read from the links, what the gate keeps and each part's record, 
   assert.deepEqual((await read({ items: [], records: [recordAs()] })).sets.map((s) => s.id), [PARENT], "the gate read links the last read did not have");
 });
 
+test("the gate's word that a part is ready ends where a later look at the forge says otherwise", async () => {
+  const marked = recordAs({ marks: { [API]: markAt(168), [WEB]: markAt(527) } });
+  const at = TASKS_NOW - 60_000;
+  const after = async (web) => { const set = await one({ records: [marked], parts: PARTS({ web: { ...BOTH.web, lookedAt: at, ...web } }) }); return [set.parts[1].word, set.all, setSay(set).text]; };
+  assert.deepEqual((await after({})).slice(0, 2), ["ready", true]);
+  for (const [web, word] of [[{ checks: { state: "pending", passed: 4, failed: 0, pending: 5 } }, "checks"], [{ checks: { state: "failed", passed: 4, failed: 1, pending: 0 } }, "checks"], [{ pr: { number: 531, state: "closed", draft: false } }, "closed"], [{ pr: { number: 531, state: "open", draft: true } }, "draft"], [{ mergeable: "conflict" }, "conflict"]]) {
+    const [said, all, text] = await after(web);
+    assert.deepEqual([said, all], [word, false], word);
+    assert.doesNotMatch(text, /Every part is ready/, word);
+  }
+});
+
+test("one that can never merge as it is says why, on the board and on Needs you", async () => {
+  const closed = { itemState: "closed", pr: { number: 531, state: "closed", draft: false } };
+  const shut = await one({ parts: PARTS({ web: closed }) });
+  assert.deepEqual([shut.why, setSay(shut).text], ["part-closed", SET_WORDS.why["part-closed"]]);
+  assert.match(await board({ parts: PARTS({ web: closed }) }), /A part was closed without a merge/);
+  assert.equal((await one({ parts: PARTS({ web: { ...closed, pr: { ...closed.pr, state: "merged" } } }) })).why, null, "one that merged is no such part");
+  // A closed parent is no open item of the last read: the gate's own word, until that read has it open again.
+  const kept = recordAs({ why: "parent-closed" });
+  assert.equal((await one({ records: [kept], items: ITEMS.slice(1) })).why, "parent-closed");
+  assert.equal((await one({ records: [kept] })).why, null);
+  // Approved and left by its own gate, for its set or for a person: ready for a person, never "not approved yet".
+  for (const gate of [{ outcome: "left", reason: "class-person" }, { outcome: "left", reason: "parts-not-ready" }]) assert.equal((await one({ parts: PARTS({ web: { ...BOTH.web, gate } }) })).parts[1].word, "person", gate.reason);
+});
+
+test("more parts than one set lists are never said to be all of them, nor done", async () => {
+  const facts = await read({ parts: PARTS({ api: MERGED, web: { ...MERGED, pr: { ...MERGED.pr, number: 531 } } }) });
+  const cut = { ...facts, sets: facts.sets.map((set) => ({ ...set, why: "too-many" })) };
+  assert.match(setSay(cut.sets[0]).text, /more than 8 parts/);
+  const cards = { done: [{ item: API, lane: "done" }, { item: WEB, lane: "done" }] };
+  assert.deepEqual([setsOnBoard(cut, { work: { cards } }), setsOnBoard(facts, { work: { cards } }).length], [[], 1]);
+});
+
+test("the runs of a set are a floor where a part has left the board", async () => {
+  const runs = async (parts) => /class="tk__meta".*?((?:at least )?\d+ runs?)\b/s.exec((await drawBoard({ parts, sets: { parts: PARTS() } })).split(`<span class="tk__ref">2 parts</span>`)[1])?.[1];
+  assert.deepEqual([await runs(PARTS()), await runs(PARTS().slice(1))], ["2 runs", "at least 1 run"]);
+});
+
 test("one that is under way keeps the parts it started with, and a new one of the same task is not drawn beside it", async () => {
   const more = [...ITEMS.slice(1), { ref: PARENT, parent: null, children: [API, WEB, gh("web", 528)], blockedBy: [] }, { ref: gh("web", 528), parent: PARENT, children: [], blockedBy: [] }];
   assert.equal((await one({ items: more })).parts.length, 3);
@@ -70,6 +109,9 @@ test("a repository spelled with capitals is found by its record, and by its task
 });
 
 test("a Valkey that does not answer is unread, never no set; and one read serves for a few seconds", async () => {
+  // A list of items that is there and cannot be read says nothing of the links: not known, never "no set".
+  assert.notEqual(setFacts(await setsService({ corrupt: true }).read(PROJECT)).state, "read");
+  assert.match(await board({ sets: { corrupt: true } }), /not read|could not be read/);
   assert.deepEqual(await read({ down: true }), { state: "unread", sets: [] });
   assert.deepEqual(setFacts(null), { state: "unread", sets: [] });
   assert.deepEqual(await setsService().read(null), { state: "unread" });
