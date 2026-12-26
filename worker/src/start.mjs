@@ -4491,6 +4491,7 @@ export async function startWorker(
 		store: questionStore,
 		checkPolicy: checkQuestionPolicy,
 		onAsked: (asked) => folderTasks.asked(asked),
+		onRead: (read) => folderTasks.read(read),
 		checkResidentPolicy: makeCheckResidentQuestionPolicy({ entries: () => residentBlockForQuestions(), workerName: config.workerName }),
 		now,
 		host: durableHost,
@@ -6243,7 +6244,7 @@ export async function startWorker(
 		// gone), and the failure comment and on_failure are SUPPRESSED, because the run is continuing. Anything short of an
 		// enqueued recovery (no pointer, the cap, an enqueue that failed) answers false, and the caller runs today's path:
 		// the comment and the page, loudly, never a run that silently stops.
-		const endLostPause = makeEndLostPause({ store: pauseStore, questions: questionStore, runtime: questionRuntime, recordRun, now, log });
+		const endLostPause = makeEndLostPause({ store: pauseStore, questions: questionStore, runtime: questionRuntime, recordRun, lost: (job) => folderTasks.lost(job), now, log });
 		const recoverStall = async (job) => {
 			if (!isRecoveryArmed(job?.data)) return false;
 			const runId = runIdOf(job);

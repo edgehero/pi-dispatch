@@ -7,9 +7,11 @@ import { parseConnection } from "../src/connection.mjs";
 import { lookAtFolder } from "../src/folder-look.mjs";
 import { FOLDER_TASK_AGREE_MS, folderTaskJobFields, makeFolderTaskTaker } from "../src/folder-task-taker.mjs";
 import { makeFolderQuestionPolicy, makeFolderTaskRuntime } from "../src/folder-task-runtime.mjs";
-import { FOLDER_TASK_ASK_MS, dropStep, folderTaskAsks, folderTaskJobId, folderTaskState, makeFolderTasks } from "../src/folder-tasks.mjs";
+import { FOLDER_TASK_ASK_MS, againStep, dropStep, folderTaskAsks, folderTaskJobId, folderTaskState, makeFolderTasks } from "../src/folder-tasks.mjs";
 import { prepareLocalWorkspace } from "../src/prepare-local.mjs";
 import { makePrepareWorkspace } from "../src/prepare.mjs";
+import { makeEndLostPause } from "../src/question-pause-ends.mjs";
+import { makeQuestionPauseStore } from "../src/question-pause-store.mjs";
 import { makeQuestionStore, QUESTION_CHECK_INTERVAL_MS } from "../src/question-record.mjs";
 import { makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
 import { enqueueFolderTaskJob, makeQueue } from "../src/queue.mjs";
@@ -49,7 +51,7 @@ async function world(t) {
 	w.store = makeQuestionStore({ redis, now: () => w.at, prefix: `${key}:q:` });
 	w.told = (asked) => w.folder.asked(asked);
 	w.questions = makeQuestionRuntime({
-		store: w.store, now: () => w.at, host: "mini1", checkPolicy: makeFolderQuestionPolicy({ tasks: w.tasks }), onAsked: (asked) => w.told(asked), log,
+		store: w.store, now: () => w.at, host: "mini1", checkPolicy: makeFolderQuestionPolicy({ tasks: w.tasks }), onAsked: (asked) => w.told(asked), onRead: (read) => w.folder.read(read), log,
 		enqueueContinuation: async () => assert.fail("a folder's next run is its task's to make"), readItem: async () => assert.fail("no forge is asked"), comment: async (...args) => w.posted.push(args),
 	});
 	w.takerOf = (over = {}) => makeFolderTaskTaker({
@@ -96,7 +98,7 @@ async function world(t) {
 	w.answer = async (item, over = {}) => {
 		const task = await w.tasks.read(item);
 		const { record } = await w.store.read(task.question.id);
-		return w.store.answer({ id: record.id, generation: record.generation, decisionId: `console-${randomUUID()}`, actor: ME, by: "kim", base: FROM, continuation: folderTaskJobId(item, task.run.n + 1), text: "The left one", ...over });
+		return w.store.answer({ id: record.id, generation: record.generation, decisionId: `console-${randomUUID()}`, actor: ME, by: "kim", base: task.run.state === "ended" && task.change ? { ...FROM, of: task.change.n } : FROM, continuation: folderTaskJobId(item, task.run.n + 1), text: "The left one", ...over });
 	};
 	return w;
 }
@@ -190,6 +192,63 @@ test("a host that stops between any two steps loses nothing: a run nobody made, 
 	assert.equal((await w.answer(lost, { base: { on: "folder", uncommitted: false } })).ok, true);
 	await w.takerOf().tick();
 	assert.equal((await w.tasks.read(lost)).run.n, 2);
+});
+
+/** A run of `item` that asked and waits in its paused sandbox. */
+const paused = async (w, item) => {
+	await w.takerOf().tick();
+	const run = await w.start(item);
+	put(run.prepared.workspace, "index.html", "<h1>Newer</h1>\n");
+	const { question } = await w.questions.afterRun({ job: run.job.data, runId: run.job.id, startedAt: w.at - 1000, handoff: { ask: SET, withdraw: [] }, parked: true, verified: true, waits: true, queue: w.queue.name });
+	return { run, question };
+};
+/** Its worker dies there, and what finds it ends its run. */
+const died = async (w, { run, question }) => {
+	const store = makeQuestionPauseStore({ redis: w.redis, now: () => w.at });
+	const startedAt = new Date(w.at).toISOString();
+	assert.equal(await store.mark(w.queue.name, run.job.id, { question, exitCode: 0, budgetReserved: true, turns: 3, tokens: null, startedAt }), true);
+	let told = null;
+	const end = makeEndLostPause({ store, questions: w.store, runtime: w.questions, lost: (job) => w.folder.lost(job), now: () => w.at, recordRun: ({ job, result }) => { told = w.folder.ended({ job, record: { outcome: result.outcome, exitCode: result.exitCode, question: result.question }, final: true }); } });
+	assert.equal(await end({ job: run.job, queue: w.queue.name }), true);
+	await told;
+};
+
+test("a worker that dies while the sandbox waits loses what pi changed, and nobody is given something else for it: not the folder, not an older change", { skip }, async (t) => {
+	for (const older of [false, true]) {
+		const w = await world(t);
+		const item = await w.add({ pauseHours: 1 });
+		if (older) {
+			await w.takerOf().tick();
+			const one = await w.start(item);
+			put(one.prepared.workspace, "index.html", "<h1>One</h1>\n");
+			await w.end(item, one);
+			assert.ok(await w.tasks.step(item, (x, at) => againStep(x, 1, { by: "kim", on: "change", at })));
+		}
+		const wait = await paused(w, item);
+		assert.equal((await w.answer(item)).ok, true, "answered while it waited, from what it changed so far");
+		await died(w, wait);
+		const n = older ? 2 : 1;
+		for (let i = 0; i < 3; i += 1) await w.takerOf().tick();
+		const task = await w.tasks.read(item);
+		assert.deepEqual([task.run.n, task.run.unkept, folderTaskState(task), (await w.store.read(wait.question.id)).record.state], [n, true, "question", "open"]);
+		// Told that, a person may still take the older one, or the folder.
+		assert.equal((await w.answer(item, older ? {} : { base: { on: "folder", uncommitted: false } })).ok, true);
+		await w.takerOf().tick();
+		const next = await w.tasks.read(item);
+		assert.deepEqual([next.run.n, next.run.on], [n + 1, older ? "change" : "folder"]);
+	}
+});
+
+test("once its paused run read the answer, the task waits on nothing: it is not to be dropped under a run that works", { skip }, async (t) => {
+	const w = await world(t);
+	const item = await w.add({ pauseHours: 1 });
+	const { run, question } = await paused(w, item);
+	assert.equal((await w.answer(item)).ok, true);
+	const claim = await w.questions.wake({ record: (await w.store.read(question.id)).record, runId: run.job.id });
+	assert.equal(await claim.goes("k"), true);
+	await claim.read();
+	assert.equal(folderTaskAsks(await w.tasks.read(item)), null);
+	assert.equal(await w.tasks.step(item, (task, at) => dropStep(task, { by: "ops", at })), null);
 });
 
 test("a task that is dropped takes its question with it, and an answer that comes after says so", { skip }, async (t) => {

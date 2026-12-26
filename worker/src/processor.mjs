@@ -628,7 +628,9 @@ async function runJobInner(job, deps) {
 		if (asked.continuation) {
 			// The answer, as the comment this run answers, and the question, for event.json and the prompt's data region
 			// (each fenced as data by the four prompt builders, CONST-ISSUE-TEXT-IS-DATA). Then every normal gate.
-			job = { ...job, trigger: { ...job.trigger, comment: { body: asked.continuation.commentBody } }, questionInput: asked.continuation.question };
+			// A folder's task (issue #1474) has no trigger and gets none here: with one it would be read as an automation's run, in its event file and
+			// by its project's secret bundle. Its prompt has the answer from `questionTaken`.
+			job = { ...job, ...(job.kind === "local" ? {} : { trigger: { ...job.trigger, comment: { body: asked.continuation.commentBody } } }), questionInput: asked.continuation.question };
 			deps = { ...deps, questionFact: fact(asked.continuation.record, "continue").question, questionTaken: { record: asked.continuation.record, jobId: asked.continuation.jobId, words: asked.continuation.commentBody, photo: asked.continuation.photo ?? null } };
 			// Issue #1581: the answer about main that needs no run is done here: merges go on, or a pull request takes one out.
 			const { main, mainSince } = asked.continuation.record.asker ?? {};

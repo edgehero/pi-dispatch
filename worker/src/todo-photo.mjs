@@ -5,7 +5,8 @@
  * BUILT AGAIN, NOT CLEANED. A camera writes the place, the device and the time into a photo, in more spots than anybody lists, and
  * an editor adds its own. So nothing is taken out by name: the file is read part by part and written anew from the few parts a
  * reader needs to draw it, each held to its form, and whatever else it held is not in what comes out. One hidden fact stays, which
- * way up it goes, since without it a phone's photo lies on its side: it is written anew too, alone.
+ * way up it goes, since without it a phone's photo lies on its side: it is written anew too, alone. What stands inside the packed picture
+ * data itself is kept as it is: only a reader that decodes it could tell bytes that draw nothing, and no camera writes there.
  *
  * WHAT IT IS, ITS BYTES SAY. Its name and what the browser calls it are never asked. JPEG, PNG and WebP, one still picture each;
  * its size in pixels is read from its header, before anybody decodes it, so a small file cannot unpack into a huge one.
@@ -101,6 +102,25 @@ function exifOf(orientation) {
 const EXIF_HEAD = Buffer.from("Exif\0\0", "latin1");
 const ADOBE_HEAD = Buffer.from("Adobe", "latin1");
 
+/** Whether a JPEG's table segment is tables from end to end: quantization (0xdb), Huffman (0xc4), or its restart interval (0xdd). */
+function jpegTable(marker, body) {
+	if (marker === 0xdd) return body.length === 2;
+	let at = 0;
+	while (at < body.length) {
+		const head = body[at++];
+		if (marker === 0xdb) {
+			if (head >> 4 > 1 || (head & 15) > 3) return false;
+			at += head >> 4 === 1 ? 128 : 64;
+		} else {
+			if (head >> 4 > 1 || (head & 15) > 3 || at + 16 > body.length) return false;
+			const values = body.subarray(at, at + 16).reduce((sum, n) => sum + n, 0);
+			if (values > 256) return false;
+			at += 16 + values;
+		}
+	}
+	return at === body.length && at > 0;
+}
+
 /** A JPEG segment: its marker, its length and its body. */
 function segment(marker, body) {
 	const head = Buffer.alloc(4);
@@ -166,7 +186,7 @@ function jpegOf(bytes) {
 			continue;
 		}
 		// Its tables (Huffman, quantization) and its restart interval. Anything else is no part of a photo anybody here reads.
-		if (marker !== 0xc4 && marker !== 0xdb && marker !== 0xdd) damaged();
+		if ((marker !== 0xc4 && marker !== 0xdb && marker !== 0xdd) || !jpegTable(marker, body)) damaged();
 		parts.push(segment(marker, body));
 	}
 	if (size === null || scans === 0) damaged();
@@ -231,7 +251,9 @@ function pngOf(bytes) {
 			if (packed.length > 0 || before.has(type) || length === 0 || length > 768 || length % 3 !== 0) damaged();
 			before.set(type, body);
 		} else if (type === "tRNS") {
-			if (packed.length > 0 || length > 256) damaged();
+			// One value a palette entry at most, else one colour, by its colour type; a picture with its own transparency has none.
+			const fits = header.colour === 3 ? length >= 1 && length <= (before.get("PLTE")?.length ?? 0) / 3 : length === { 0: 2, 2: 6 }[header.colour];
+			if (packed.length > 0 || !fits) damaged();
 			before.set(type, body);
 		} else if ((type === "gAMA" && length === 4) || (type === "sRGB" && length === 1)) before.set(type, body);
 		// A chunk a reader must know to draw it (its first letter a capital) and that is none of the above.

@@ -41,7 +41,7 @@ import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_
 import { followUpPolicyOf } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { RECOVERY_FIELDS } from "./job-data-version.mjs";
-import { folderTaskJobId, runOfFolderJob } from "./local-item.mjs";
+import { folderTaskJobId, localItemOfRecord, runOfFolderJob } from "./local-item.mjs";
 import { laneFlowOf } from "./new-task-job.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { askStands, QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionAskerOf, questionId, questionItemOf, questionTaskOf } from "./question-record.mjs";
@@ -570,9 +570,10 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
  * to be over on the item before `job` can start (approval-first.mjs `before`).
  *
  * A TASK ON A FOLDER (issue #1474) has no forge: `comment` and `readItem` are never asked for one, and `enqueueContinuation` neither, since its
- * folder's host makes the next run from the answer (folder-task-taker.mjs). `onAsked({ job, record })` writes on the task which question it waits on.
+ * folder's host makes the next run from the answer (folder-task-taker.mjs). `onAsked({ job, record })` writes on the task which question it waits on,
+ * and `onRead({ item, record })` that its paused run read the answer.
  */
-export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, councilBack = null, pauses = null, comesFirst = null, readItem = null, comment: post = async () => {}, onAsked = async () => {}, log = () => {} } = {}) {
+export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, councilBack = null, pauses = null, comesFirst = null, readItem = null, comment: post = async () => {}, onAsked = async () => {}, onRead = async () => {}, log = () => {} } = {}) {
 	/** A fixed sentence on the question's item; a folder's task has nowhere to post one. */
 	const comment = async (job, text) => (job.kind === "local" ? undefined : post(job, text));
 	if (!store || typeof checkPolicy !== "function" || typeof enqueueContinuation !== "function") throw new TypeError("question runtime needs store, checkPolicy and enqueueContinuation");
@@ -930,6 +931,10 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 			if (taken.ok !== true) return null;
 			const { startedAt } = taken.record.answer;
 			return {
+				// Issue #1474: the sandbox read it, which a folder's task is told. Told late or never, the question's own state still says it.
+				async read() {
+					if (record.kind === "local") await onRead({ item: localItemOfRecord(record), record: taken.record }).catch(() => log("question_task_untold", { id: record.id }));
+				},
 				goes: async (job) => (await store.wake({ ...at, goes: { at: startedAt, job } })).ok === true,
 				async undo() {
 					const back = await store.wake({ ...at, undo: startedAt, continuation });

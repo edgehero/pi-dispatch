@@ -254,15 +254,21 @@ export const FOLDER_TASK_ACTIONS = [
         ...(asks === null ? [] : [line("What pi asked is withdrawn with it: nobody can answer it any more, and a sandbox that waits for the answer is closed")]),
         line("The task stays to be read, with its runs and what they cost"),
       ];
-      return { ...said({ summary: `Drop ${localShort(task.item)}`, lines }), target: task.item, payload: { item: task.item, ...(asks !== null && { asks }) } };
+      return { ...said({ summary: `Drop ${localShort(task.item)}`, lines }), target: task.item, payload: { item: task.item, ...(asks !== null && { asks, waits: task.run.state !== "ended" }) } };
     }),
     async apply(entry, ctx) {
+      const { asks, waits } = entry.payload;
+      const withdraw = () => Promise.resolve().then(() => ctx.a.rm.withdrawQuestion?.({ kind: "question-withdraw", ...asks }, { url: ctx.a.paths?.valkeyUrl, by: byOf(ctx), now: ctx.now }));
+      // A run whose sandbox waits may take an answer at any moment, and is not dropped while it works: who comes first is the question's own to say.
+      if (waits) {
+        const gone = await withdraw();
+        if (gone?.ok !== true) return gone?.partial || gone?.unreachable ? gone : { invalid: "pi was answered a moment ago, or its question closed, so its run may be at work again: look at the task, and cancel its run first. Nothing was dropped" };
+      }
       const out = await ctx.a.folderTasks.drop(entry.payload.item, byOf(ctx));
       if (out.unreadable) return { invalid: LOST, partial: true };
       if (out.task === null) return { invalid: MOVED };
       // Its worker withdraws a question whose task is over by itself (`makeFolderQuestionPolicy`): this only spares everybody the wait.
-      const { asks } = entry.payload;
-      if (asks) await Promise.resolve().then(() => ctx.a.rm.withdrawQuestion?.({ kind: "question-withdraw", ...asks }, { url: ctx.a.paths?.valkeyUrl, by: byOf(ctx), now: ctx.now })).catch(() => {});
+      if (asks && !waits) await withdraw().catch(() => {});
       return { ok: true, folderTask: entry.payload.item };
     },
   },

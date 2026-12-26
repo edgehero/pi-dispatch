@@ -8,7 +8,7 @@
  * once the sandbox that asked is closed; one that still waits goes on in itself, whatever was said.
  */
 import { createHash } from "node:crypto";
-import { makeFolderTasks, folderTaskJobId, questionStep } from "@edgehero/pi-dispatch/folder-tasks";
+import { folderTaskAsks, makeFolderTasks, folderTaskJobId, questionStep } from "@edgehero/pi-dispatch/folder-tasks";
 import { localItemOfRecord, localShort, runOfFolderJob } from "@edgehero/pi-dispatch/local-item";
 import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
 import { folderWorkRefusal } from "./folder-task-view.mjs";
@@ -16,12 +16,15 @@ import { folderWorkRefusal } from "./folder-task-view.mjs";
 const NOTHING = "Nothing was sent";
 const UNREAD = `the deployment's Valkey did not answer, so where this task stands is not known. ${NOTHING}`;
 
+/** Whether the task waits on this question: by its own word, whatever runs were made of an answer that came back; or its last run asked it, and its worker could not say so yet. */
+const waitsOn = (task, record) => { const asks = folderTaskAsks(task); return (asks?.id === record.id && asks.generation === record.generation) || runOfFolderJob(record.askedRunId) === task.run.n; };
+
 /** Why an answer to `record` starts nothing on its task as it stands, a sentence, or null. `task` null where there is none. */
 export function folderAnswerRefusal(record, task) {
   const name = localShort(localItemOfRecord(record)) ?? "this task";
   if (task === null) return "this question's task is gone, or a newer release keeps it";
   if (task.closed) return `${name} is over: its change was ${task.closed.how === "applied" ? "applied" : "dropped"}, and its question goes with it`;
-  if (runOfFolderJob(record.askedRunId) !== task.run.n) return `${name} has run again since pi asked this, so nothing would go on with an answer`;
+  if (!waitsOn(task, record)) return `${name} has run again since pi asked this, so nothing would go on with an answer`;
   if (task.change !== null && task.change.state !== "waiting") return `the change of ${name} is being applied to the folder`;
   return null;
 }
@@ -47,7 +50,8 @@ export async function planFolderAnswer(record, { who, answer, folder, waits, dec
   if (stays !== null) return { refusal: `${stays}. ${NOTHING}` };
   // What the folder holds now against what pi changed: a run on top of it has pi's version of a file both changed.
   const seen = on === "change" && task.change !== null ? await folder.tasks.change(task) : null;
-  const base = { on, uncommitted: look !== null, ...(look === null ? {} : { work: look.work.digest }) };
+  // The very change they are shown: a later one, or an older one where this is lost, is not what they answered for.
+  const base = { on, ...(over && on === "change" ? { of: task.change.n } : {}), uncommitted: look !== null, ...(look === null ? {} : { work: look.work.digest }) };
   return { task, look, seen, plan: {
     folder: true, forge: "local", target: item, n: task.run.n, continuation: folderTaskJobId(item, task.run.n + 1), decisionId, by: who, base, over, unkept: over && task.run.unkept === true, ...(waits ? { waits: true } : {}), ...answer,
     reserve: reserveOf({ ...task.options, kind: "local", folder: task.folder, flow: task.flow }),

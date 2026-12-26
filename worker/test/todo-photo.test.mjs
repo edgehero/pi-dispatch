@@ -61,6 +61,24 @@ test("a broken file is refused or read, and never throws or leaks", () => {
 	}
 });
 
+test("a table with something of its own in it is no photo's: a JPEG's three, and a PNG's transparency beside its colour type", () => {
+	const more = Buffer.from("SECRETBYTES");
+	// Each table segment before the picture data, made longer by what no reader looks at.
+	let tried = 0;
+	for (let at = 2; JPEG[at + 1] !== 0xda; at += 2 + JPEG.readUInt16BE(at + 2)) {
+		if (![0xdb, 0xc4].includes(JPEG[at + 1])) continue;
+		const [length, head] = [JPEG.readUInt16BE(at + 2), Buffer.from(JPEG.subarray(at, at + 4))];
+		head.writeUInt16BE(length + more.length, 2);
+		assert.equal(readTodoPhoto(Buffer.concat([JPEG.subarray(0, at), head, JPEG.subarray(at + 4, at + 2 + length), more, JPEG.subarray(at + 2 + length)])).ok, undefined);
+		tried += 1;
+	}
+	assert.ok(tried >= 2);
+	const restart = (body) => { const head = Buffer.from([0xff, 0xdd, 0, 2 + body.length]); return readTodoPhoto(Buffer.concat([JPEG.subarray(0, 2), head, body, JPEG.subarray(2)])); };
+	assert.deepEqual([restart(Buffer.from([0, 0])).ok, restart(more).ok], [true, undefined]);
+	const data = deflateSync(Buffer.alloc(6 * 25));
+	assert.deepEqual([[0, 0, 0, 1, 0, 2], [...more]].map((body) => readTodoPhoto(png({ data, more: [chunk("tRNS", Buffer.from(body))] })).ok), [true, undefined]);
+});
+
 test("a report names a photo by its digest, only when done, and its text tells the run where it is", () => {
 	const photo = "a".repeat(64);
 	assert.deepEqual(normalizeTodoReport({ outcome: "done", photo }), { outcome: "done", photo });

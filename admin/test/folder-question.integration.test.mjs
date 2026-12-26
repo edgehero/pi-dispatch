@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
-import { changeStep, dropStep, endedStep, FOLDER_TASKS_KEY, folderTaskAsks, folderTaskCountKey, folderTaskJobId, makeFolderTasks, questionStep, queuedStep } from "@edgehero/pi-dispatch/folder-tasks";
+import { answeredStep, changeStep, dropStep, endedStep, FOLDER_TASKS_KEY, folderTaskAsks, folderTaskCountKey, folderTaskJobId, makeFolderTasks, questionStep, queuedStep } from "@edgehero/pi-dispatch/folder-tasks";
 import { makeFolderQuestionPolicy } from "../../worker/src/folder-task-runtime.mjs";
 import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
 import { makeQuestionRuntime } from "../../worker/src/question-runtime.mjs";
@@ -39,18 +39,20 @@ async function world(t) {
   });
   const runtime = makeQuestionRuntime({ store, host: "mini1", checkPolicy: makeFolderQuestionPolicy({ tasks }), log: () => {}, enqueueContinuation: async () => assert.fail("no queue"), readItem: async () => assert.fail("no forge"), comment: async () => assert.fail("no forge"),
     onAsked: ({ runId, question }) => tasks.step(w.items.at(-1), (task) => questionStep(task, task.run.n, question ?? runId)) });
+  w.runtime = runtime;
   /** A task whose first run changed a page and asked `ask`. */
-  w.asked = async (ask, { change = true } = {}) => {
+  w.asked = async (ask, { change = true, ended = true } = {}) => {
     const { item } = await tasks.add({ project, folder: "/srv/site", by: "ops", title: `Swap ${randomBytes(4).toString("hex")}`, flow: "tidy" });
     w.items.push(item);
     const jobId = `ft-${randomBytes(6).toString("hex")}`;
     await tasks.step(item, (task, at) => queuedStep(task, { host: "mini1", jobId, queue: "pi-jobs", at }));
     const runId = folderTaskJobId(item, 1);
-    const facts = await runtime.afterRun({ job: { kind: "local", folder: "/srv/site", flow: "tidy", folderTask: { item, n: 1 }, awaitInput: true }, runId, startedAt: Date.now() - 1000, handoff: { ask, withdraw: [] }, parked: true, verified: true, waits: false, queue: "pi-jobs" });
+    const facts = await runtime.afterRun({ job: { kind: "local", folder: "/srv/site", flow: "tidy", folderTask: { item, n: 1 }, awaitInput: true }, runId, startedAt: Date.now() - 1000, handoff: { ask, withdraw: [] }, parked: true, verified: true, waits: !ended, queue: "pi-jobs" });
+    if (!ended) change = false;
     assert.equal(facts.failed, null);
     w.ids.push(facts.question.id);
     if (change) await tasks.step(item, (task, at) => changeStep(task, 1, { change: { n: 1, host: "mini1", digest: DIGEST, files: 1, added: 1, removed: 1, bytes: 10, was: 12, list: [{ path: "index.html", how: "changed" }], at: new Date(at).toISOString(), state: "waiting", blocked: [] } }));
-    await tasks.step(item, (task, at) => endedStep(task, 1, { at, outcome: "completed", ran: true }));
+    if (ended) await tasks.step(item, (task, at) => endedStep(task, 1, { at, outcome: "completed", ran: true }));
     await tasks.step(item, (task) => questionStep(task, 1, facts.question));
     return { item, id: facts.question.id, generation: facts.question.generation };
   };
@@ -92,7 +94,7 @@ test("a person answers a folder's task: the preview says where pi goes on and wh
 
   assert.equal((await w.confirm("question-answer", out)).ok, true);
   const { record } = await w.store.read(id);
-  assert.deepEqual([record.state, record.answer.choice, record.answer.by, record.answer.base], ["answered", "left", "kim", { on: "change", uncommitted: false }]);
+  assert.deepEqual([record.state, record.answer.choice, record.answer.by, record.answer.base], ["answered", "left", "kim", { on: "change", of: 1, uncommitted: false }]);
   assert.match((await w.confirm("question-answer", again)).invalid, /answered already/);
   assert.equal((await w.store.read(id)).record.answer.choice, "left");
   assert.equal((await w.tasks.read(item)).run.n, 1, "its machine makes the run, never the console");
@@ -108,6 +110,46 @@ test("while pi asks, neither another run nor an Apply is taken; a drop is, and w
   assert.equal((await w.confirm("folder-task-drop", drop)).ok, true);
   assert.equal((await w.store.read(id)).record.state, "withdrawn");
   assert.equal(folderTaskAsks(await w.tasks.read(item)), null);
+});
+
+test("an answer whose run never started comes back and is sent again, from the same change: a question's and a To do's", { skip }, async (t) => {
+  for (const [ask, name, body] of [[SET, "question-answer", { choice: "left" }], [TODO, "todo-report", { outcome: "done", reference: "4711" }]]) {
+    const w = await world(t);
+    const { item, id, generation } = await w.asked(ask);
+    const first = await w.preview(name, { questionId: id, generation, ...body });
+    assert.equal((await w.confirm(name, first)).ok, true, first.refusal);
+    const { record } = await w.store.read(id);
+    const question = { id, generation: record.generation };
+    assert.ok(await w.tasks.step(item, (task, at) => answeredStep(task, 1, { question, base: record.answer.base, by: "kim", at })));
+    assert.ok(await w.tasks.step(item, (task, at) => endedStep(task, 2, { at, why: "allowance" })));
+    assert.equal((await w.runtime.giveBack({ questionContinuation: question }, folderTaskJobId(item, 2), "allowance")).ok, true);
+    const back = (await w.store.read(id)).record;
+    assert.equal(back.state, "open");
+    assert.ok(folderTaskAsks(await w.tasks.read(item)));
+    const again = await w.preview(name, { questionId: id, generation: back.generation, ...body });
+    assert.equal(again.refusal, undefined, again.refusal);
+    assert.equal((await w.confirm(name, again)).ok, true);
+    const sent = (await w.store.read(id)).record;
+    assert.deepEqual([sent.state, sent.answer.base, sent.answer.continuation], ["answered", { on: "change", of: 1, uncommitted: false }, folderTaskJobId(item, 3)]);
+    assert.ok(await w.tasks.step(item, (task, at) => answeredStep(task, 2, { question, base: sent.answer.base, by: "kim", at })), "and its machine makes the run");
+  }
+});
+
+test("a task whose sandbox waits is dropped with its question, and never under a run that took the answer in between", { skip }, async (t) => {
+  for (const taken of [false, true]) {
+    const w = await world(t);
+    const { item, id, generation } = await w.asked(SET, { ended: false });
+    const drop = await w.preview("folder-task-drop", { item });
+    assert.equal(drop.refusal, undefined, drop.refusal);
+    if (taken) {
+      assert.equal((await w.store.answer({ id, generation, decisionId: "console-1", actor: { kind: "operator", id: "h" }, by: "ada", base: { on: "change", uncommitted: false }, continuation: folderTaskJobId(item, 2), choice: "left", text: "" })).ok, true);
+      assert.equal((await w.store.wake({ id, generation, runId: folderTaskJobId(item, 1) })).ok, true);
+    }
+    const got = await w.confirm("folder-task-drop", drop);
+    const task = await w.tasks.read(item);
+    if (taken) { assert.match(got.invalid, /its run may be at work again[^]*Nothing was dropped/); assert.equal(task.closed, null); }
+    else assert.deepEqual([got.ok, task.closed.how, (await w.store.read(id)).record.state], [true, "dropped", "withdrawn"]);
+  }
 });
 
 test("the question is a row with its project, its task as the item and nothing of its words, and an answer to a task that is over is refused", { skip }, async (t) => {

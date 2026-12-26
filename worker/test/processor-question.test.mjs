@@ -1386,6 +1386,21 @@ test("issue #1474: a folder's task is armed by its worker and its image alone, a
 	assert.equal(cron.seen().awaitInput, undefined);
 });
 
+test("issue #1474: the run that goes on with a folder's answer is no automation's: it gets the answer and no trigger", { skip }, async () => {
+	const d = await deployment();
+	d.setExit({ reason: "awaiting-input", file: { ask: { key: "which", cue: "input", options: "free-text", question: "Which one?" }, withdraw: [] } });
+	const job = folderJob();
+	const { question } = await runJob(job, d.deps(folderDeps(d, { queueJobId: "folder-task-ops-3-1" })));
+	assert.equal((await d.store.answer({ id: question.id, generation: 1, decisionId: "console-1", actor: { kind: "operator", id: "h" }, by: "kim", base: { on: "change", of: 1, uncommitted: false }, continuation: "folder-task-ops-3-2", text: "go left" })).ok, true);
+	d.setExit({});
+	const got = {};
+	const deps = d.deps(folderDeps(d, { queueJobId: "folder-task-ops-3-2", findSecretBundle: (of) => ((got.bundle = of.trigger), { none: true }) }));
+	const prepare = deps.prepareWorkspace;
+	const out = await runJob({ ...job, folderTask: { ...job.folderTask, n: 2 }, questionContinuation: { id: question.id, generation: 1 } }, { ...deps, prepareWorkspace: async (of, _token, options) => (Object.assign(got, { trigger: of.trigger, asked: of.questionInput?.text, words: options.answerWords }), prepare()) });
+	assert.deepEqual([out.outcome, out.reason, out.question?.role], ["completed", undefined, "continue"]);
+	assert.deepEqual(got, { bundle: undefined, trigger: undefined, asked: "Which one?", words: "go left" });
+});
+
 test("issue #1474: a folder's task waits paused and goes on with its person's answer, told of its copy and of no branch; a To do of one never waits", { skip }, async () => {
 	const seams = { folderTasks: { stands: async () => true, collect: async () => {} }, imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: FOLDER_CAPS }) };
 	const job = { ...folderJob(), repo: undefined, target: undefined, trigger: undefined, awaitInput: undefined };

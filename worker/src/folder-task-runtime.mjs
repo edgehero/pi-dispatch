@@ -16,7 +16,7 @@ import * as nodeFsp from "node:fs/promises";
 import { join } from "node:path";
 import { gitOver, keepChange } from "./folder-change.mjs";
 import { cloneFolder } from "./folder-clone.mjs";
-import { FOLDER_SAID_BYTES, changeStep, endedStep, folderTaskOfJob, questionStep } from "./folder-tasks.mjs";
+import { FOLDER_SAID_BYTES, changeStep, endedStep, folderTaskOfJob, lostStep, questionOverStep, questionStep } from "./folder-tasks.mjs";
 import { openPlain } from "./folder-tree.mjs";
 import { FOLDER_TASK_MOVED_REASON, localItemOf, runOfFolderJob } from "./local-item.mjs";
 import { cutBytes } from "./follow-up.mjs";
@@ -180,13 +180,24 @@ export function makeFolderTaskRuntime({ tasks, changesDir, host = "worker", reda
 		}
 	}
 
-	/** The run's record is written. Only the last one ends it: an attempt the queue tries again is not the end. Never throws. */
-	/** Throws where Valkey did not answer; `ended` and the question's own check say it again. */
+	/** Pi asked: the task waits on it. Throws where Valkey did not answer; `ended` and the question's own check say it again. */
 	async function asked({ job, record }) {
 		const own = folderTaskOfJob(job);
 		if (own !== null) await tasks.step(own.item, (t) => questionStep(t, own.n, { id: record.id, generation: record.generation }));
 	}
 
+	/** Its paused run read the answer and goes on: the task waits on nothing, and is not to be dropped under it. Throws as `asked`. */
+	async function read({ item, record }) {
+		await tasks.step(item, (t) => questionOverStep(t, { id: record.id, generation: record.generation }));
+	}
+
+	/** Its worker died while its sandbox waited, so what it changed was never looked at. Throws where Valkey did not answer. */
+	async function lost({ job }) {
+		const own = folderTaskOfJob(job);
+		if (own !== null) await tasks.step(own.item, (t) => lostStep(t, own.n));
+	}
+
+	/** The run's record is written. Only the last one ends it: an attempt the queue tries again is not the end. Never throws. */
 	async function ended({ job, record, final }) {
 		const own = folderTaskOfJob(job?.data);
 		if (own === null || final !== true) return;
@@ -202,5 +213,5 @@ export function makeFolderTaskRuntime({ tasks, changesDir, host = "worker", reda
 		}
 	}
 
-	return { stands, words, copy, collect, asked, ended };
+	return { stands, words, copy, collect, asked, read, lost, ended };
 }

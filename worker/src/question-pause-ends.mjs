@@ -34,13 +34,16 @@ export function makeDefaultBranchLook({ forges }) {
  * `endLostPause({ job, queue })` for a job whose worker died: true where its sandbox was paused at that moment (`store.mark`). Its record is then
  * the run that ended on its question, with what it had used. An answer the dead worker had taken for a sandbox that never went on goes back
  * to the run queued for it, or, where that one has ended meanwhile, to the person, by the question sweep (issue #1470). One it was going on with
- * goes to the person: whether the sandbox read it died with the worker, so no run may have it by itself.
+ * goes to the person: whether the sandbox read it died with the worker, so no run may have it by itself. `lost({ job })` says it on a folder's task.
  */
-export function makeEndLostPause({ store, questions, runtime, recordRun, now = () => Date.now(), log = () => {} }) {
+export function makeEndLostPause({ store, questions, runtime, recordRun, lost = async () => {}, now = () => Date.now(), log = () => {} }) {
 	return async function endLostPause({ job, queue }) {
 		// A folder's task (issue #1474) may ask whatever its job says: that is decided at its pickup, by its image.
 		const left = job.data?.awaitInput === true || folderTaskOfJob(job.data) !== null ? await store.marked(queue, job.id) : null;
 		if (left === null) return false;
+		// What a folder's task had changed went with its worker, which its task says before anything reads its end (issue #1474). Where that
+		// cannot be written, this throws, and the job ends as one that failed, which starts nothing from a guess either.
+		await lost({ job: job.data });
 		const runId = runIdOf(job);
 		const { id, generation } = left.question ?? {};
 		const got = await questions.read(id);

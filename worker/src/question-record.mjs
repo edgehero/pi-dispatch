@@ -1096,9 +1096,10 @@ function returnedOk(record) {
  * folder as it is (`folder`), and whether what they have there uncommitted goes along (`work` the digest of what they saw), or null.
  */
 export function normalizedAnswerBase(base) {
-	if (!isObject(base) || !["change", "folder"].includes(base.on) || typeof base.uncommitted !== "boolean" || Object.keys(base).some((key) => !["on", "uncommitted", "work"].includes(key))) return null;
+	if (!isObject(base) || !["change", "folder"].includes(base.on) || typeof base.uncommitted !== "boolean" || Object.keys(base).some((key) => !["on", "of", "uncommitted", "work"].includes(key))) return null;
 	if (base.uncommitted ? !ID.test(base.work ?? "") : base.work !== undefined) return null;
-	return { on: base.on, uncommitted: base.uncommitted, ...(base.uncommitted ? { work: base.work } : {}) };
+	if (base.of !== undefined && (base.on !== "change" || !Number.isSafeInteger(base.of) || base.of < 1)) return null;
+	return { on: base.on, ...(base.of !== undefined && { of: base.of }), uncommitted: base.uncommitted, ...(base.uncommitted ? { work: base.work } : {}) };
 }
 
 /**
