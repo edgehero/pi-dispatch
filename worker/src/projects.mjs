@@ -354,6 +354,16 @@ export function followUpsBackOn(before, after) {
 }
 
 /**
+ * The members whose project kept Back to shadow for a person (issue #1315, `optOut`) in `before` and that no project keeps it for in `after`: a member moved out,
+ * a project deleted. An agent may then put their merging back in shadow by itself.
+ */
+export function mergeShadowFreed(before, after) {
+	const kept = (projects) => (Array.isArray(projects) ? projects : []).filter((p) => p?.optOut?.includes("merge-shadow") && Array.isArray(p.members)).flatMap((p) => p.members.map(String));
+	const still = new Set(kept(after).map((member) => member.toLowerCase()));
+	return kept(before).filter((member) => !still.has(member.toLowerCase()));
+}
+
+/**
  * A project's roadmap settings (issue #1254, `INT-PROJECTS-FILE-CONTRACT`): `mode` (off, advise, keep or drive),
  * `goals` (the person's own words, at most 600 characters, new lines allowed and no other control character), `hour`
  * (the daily update's UTC hour), `nowLimit` (1 to 10, default 2), `movesPerUpdate` (0 to 20 moves from one lane to

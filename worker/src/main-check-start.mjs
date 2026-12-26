@@ -24,15 +24,25 @@ export const MAIN_CHECKS_WAIT_MS = 2 * 3_600_000;
 export const MAIN_UNREAD_LOOKS = 10;
 /** How long a merge may be in before a look that does not know it asks for a test of it. */
 export const MAIN_SETTLE_MS = 5 * 60_000;
-/** How long a job of the fix that is gone and left no record is waited for, and how long before a task that was not made is asked for again. */
+/**
+ * The fix's last job is gone: how long its record, or the job an answer starts, may take to be there before the round counts as over, and how
+ * long before a job that left no end of its own counts as stopped. Then how long before a task that was not made is asked for again.
+ */
+export const MAIN_FIX_SETTLE_MS = 2 * 60_000;
 export const MAIN_FIX_LOST_MS = 30 * 60_000;
 export const MAIN_REOPEN_MS = 60 * 60_000;
+/** A round that a fault, or a limit, stopped is no try: how long before its job is queued once more, and how often before a person is asked. */
+export const MAIN_FAULT_MS = 60 * 60_000;
+export const MAIN_FAULTS_MAX = 3;
 export const MAIN_BY = "pi-dispatch";
 
 const same = (a, b) => String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase();
 const short = (sha) => sha.slice(0, 7);
 const without = (object, ...keys) => Object.fromEntries(Object.entries(object).filter(([key]) => !keys.includes(key)));
 const cut = (line, max) => { const chars = [...line]; return chars.length <= max ? line : `${chars.slice(0, max - 1).join("").trimEnd()}…`; };
+
+/** A check's name as the state keeps it. */
+const checkLine = (name) => cut(String(name).replace(/\s+/gu, " ").trim(), 200);
 
 /** The After a merge automations of the file as it is, each with its index; one that is off is none. */
 export const mainEntriesOf = (entries) => entries.flatMap((entry, index) => (entry?.on?.type === AFTER_MERGE_TYPE ? [{ entry, index }] : []));
@@ -128,21 +138,24 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 	/** Start the next test, or read the checks of the newest commit where they are the proof. */
 	async function test(entry, state, request) {
 		const at = now();
-		// Checks may be run again on the same commit, so while they fail they are read again.
-		const again = entry.run.main.proof === "checks" && state.word === "fails" && state.want === null && state.run === null && state.seen?.sha === state.tested.sha;
+		// Checks may be run again on the same commit, or pass on a later one that touched no named file, so while they fail they are read again.
+		const again = entry.run.main.proof === "checks" && state.word === "fails" && state.want === null && state.run === null && state.seen !== null;
 		const sha = again ? state.seen.sha : testDue(state, at);
 		if (sha === null) return state;
 		if (entry.run.main.proof === "checks") {
-			const { state: said, names = [], failing = [], unproved = false } = await forges[entry.run.kind].read.checkCountsOf({ request, repo: entry.run.repository, sha });
+			const { state: said, names = [], failing = [], unproved = [] } = await forges[entry.run.kind].read.checkCountsOf({ request, repo: entry.run.repository, sha });
 			// Checks that were cancelled, or that wait for a person, say nothing of main; and skipped ones prove nothing.
-			const word = said === "failed" ? (isFixable(failing) ? "failed" : null) : said === "passed" && !unproved ? "passed" : null;
+			const word = said === "failed" ? (isFixable(failing) ? "failed" : null) : said === "passed" && names.some((name) => !unproved.includes(name)) ? "passed" : null;
 			if (again && word !== "passed") return state;
+			// Of a later commit, whose checks may be fewer, only the ones that failed say that main works again.
+			const proves = new Set(names.filter((name) => !unproved.includes(name)).map(checkLine));
+			if (again && sha !== state.tested.sha && !state.tested.failed.every((line) => proves.has(line))) return state;
 			const waited = again ? 0 : at - state.want.at;
 			// A pass counts when a second look sees the same checks passed: a job that waits on another may not have reported yet.
 			const seen = names.join("\n");
 			if (word === "passed" && state.checksSeen !== `${sha}\n${seen}`) return change(entry, (s) => ({ ...s, checksSeen: `${sha}\n${seen}` }));
 			const covers = state.merges.filter((m) => m.test === "waiting").map((m) => m.number);
-			const failed = [...new Set(failing.filter((f) => isFixable([f])).map((f) => cut(String(f.name).replace(/\s+/gu, " ").trim(), 200)))].filter((n) => n !== "").slice(0, 10);
+			const failed = [...new Set(failing.filter((f) => isFixable([f])).map((f) => checkLine(f.name)))].filter((n) => n !== "").slice(0, 10);
 			if (word === "passed" || word === "failed") return change(entry, (s) => ((!again && s.want === null) || s.seen.sha !== sha ? s : resultOf({ ...s, want: null }, { sha, covers, said: { result: word, what: word === "failed" ? (failed.length > 0 ? failed : ["a check failed"]) : [] }, at })));
 			// No checks, checks nobody may read, or checks that never end: not tested, never works.
 			return waited > MAIN_CHECKS_WAIT_MS ? change(entry, (s) => ({ ...s, want: null, tries: MAIN_TRIES_MAX })) : state;
@@ -185,9 +198,13 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 		const { fix } = state;
 		const at = now();
 		const taking = fix.takeOut?.pullRequest !== undefined;
+		if (pr !== null) {
+			// One that could not be read says nothing, and one that is open is somebody's to merge, whatever became of it before.
+			if (pr.unread || pr.ambiguous) return null;
+			if (pr.state === "open") return pr.number === fix.judged ? without(fix, "judged") : null;
+		}
 		const settled = pr !== null && pr.number === fix.judged && !(pr.mergedAt > fix.at);
 		if (pr !== null && !settled) {
-			if (pr.ambiguous || pr.state === "open") return null;
 			if (pr.state === "merged") {
 				if (inTested(state, pr.number, pr.mergedAt)) return taking ? asksPerson(tookOut(fix), "taken") : roundUsed(fix, { at, number: pr.number });
 				// Its test is in line, at work or owed; or this look has not seen the merge yet.
@@ -201,11 +218,25 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 		}
 		if (taking) return null;
 		if (fix.why !== undefined) return asksPerson(fix, "not-started");
-		if (fix.jobId !== undefined && (await queue.stateOf(fix.jobId)) === "live") return null;
+		// A job of the task that waits or runs, whoever started it, or a question on it: its round is not over.
+		if ((fix.jobId !== undefined && (await queue.stateOf(fix.jobId)) === "live") || (await fixes.atWork(state, pr?.number ?? null))) return fix.gone === undefined ? null : without(fix, "gone");
 		const end = await fixes.lastEnd(state, fix.at);
-		if (end === "works" || end === "waits") return null;
-		if (end === "ended") return roundUsed(fix, { at });
-		return end === "cancelled" || at - fix.at > MAIN_FIX_LOST_MS ? asksPerson(fix, "stopped") : null;
+		if (end.word === "unread") return null;
+		if (end.word === "cancelled") return asksPerson(fix, "stopped");
+		// A person closed the task: they know, and nothing opens it again.
+		if (end.word === "closed") return { ...fix, left: "closed" };
+		// Its record is written a moment after the job ended, and a job may be gone with none.
+		const job = fix.jobId ?? null;
+		if (fix.gone?.job !== job) return { ...fix, gone: { job, at } };
+		const gone = at - fix.gone.at;
+		if (end.word === "fault") {
+			const n = (fix.fault?.n ?? 0) + 1;
+			if (n >= MAIN_FAULTS_MAX) return asksPerson({ ...fix, fault: { n, reason: end.reason } }, "fault");
+			return gone < MAIN_FAULT_MS ? null : { ...fix, due: fix.round, at, fault: { n, reason: end.reason } };
+		}
+		if (end.word === "ended") return gone < MAIN_FIX_SETTLE_MS ? null : roundUsed(fix, { at });
+		// Stopped between two tries, taken out of line, or its question ended with no answer.
+		return gone < MAIN_FIX_LOST_MS ? null : asksPerson(fix, "stopped");
 	}
 	const tookOut = ({ takeOut, ...fix }) => ({ ...fix, taken: [...(fix.taken ?? []), takeOut.number] });
 
@@ -220,21 +251,30 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 			return change(entry, (s) => ({ ...s, fix: opened.not !== undefined ? { not: opened.not } : { ask: opened.ask, round: 1, at: now(), heard: s.tested.at } }));
 		}
 		if (!Number.isSafeInteger(state.fix.number)) {
-			// Refused, or nobody knows whether it was made: a person looks, and an hour later it is asked for again. The same words are one ask, so no second task.
-			if (state.fix.why !== undefined && now() - state.fix.at > MAIN_REOPEN_MS) return change(entry, (s) => ({ ...s, fix: null }));
+			// Refused: a person looks, and an hour later it is asked for again. One that may have been made all the same is never asked for twice.
+			if (state.fix.why !== undefined && state.fix.unsure !== true && now() - state.fix.at > MAIN_REOPEN_MS) return change(entry, (s) => ({ ...s, fix: null }));
 			const ask = await fixes.read(state.fix.ask);
 			if (Number.isSafeInteger(ask?.number)) return change(entry, (s) => ({ ...s, fix: { ...s.fix, number: ask.number, branch: issueBranch(ask.number), ...(ask.jobId && { jobId: ask.jobId }), ...(ask.over !== undefined && { why: ask.over }) } }));
-			if (ask?.over !== undefined && state.fix.why !== ask.over) return change(entry, (s) => ({ ...s, fix: { ...s.fix, why: ask.over, at: now() } }));
+			if (ask?.over !== undefined && state.fix.why !== ask.over) return change(entry, (s) => ({ ...s, fix: { ...s.fix, why: ask.over, at: now(), ...(ask.unsure === true && { unsure: true }) } }));
 			return state;
 		}
-		const pullOf = (branch) => forges[kind].read.findWorkPullRequest({ request, repo, branch });
+		const pullOf = (branch) => forges[kind].read.findWorkPullRequest({ request, repo, branch, unread: { unread: true } });
 		const pr = await pullOf(state.fix.branch);
 		let next = state;
-		if (pr !== null && !pr.ambiguous && state.fix.pullRequest !== pr.number) next = await change(entry, (s) => ({ ...s, fix: { ...s.fix, pullRequest: pr.number } }));
+		if (pr !== null && !pr.unread && !pr.ambiguous && state.fix.pullRequest !== pr.number) next = await change(entry, (s) => ({ ...s, fix: { ...s.fix, pullRequest: pr.number } }));
 		// A later failure, said once on the task. Marked before it is said, so a stop in between costs a comment and never doubles one.
 		if (next.fix.heard !== next.tested.at) {
 			next = await change(entry, (s) => ({ ...s, fix: { ...s.fix, heard: s.tested.at } }));
 			await tellTask(entry, next.fix.number, stillWords(next));
+		}
+		// A person closed the task, or took the question back: they know, so nothing follows until main works or they say so on its page.
+		if (next.fix.left !== undefined) return next;
+		if (next.fix.asked !== undefined && next.fix.question === undefined) {
+			const stands = await fixes.asked(next, entry, queue.stateOf);
+			if (stands === "left") return change(entry, (s) => (s.fix === null ? s : { ...s, fix: { ...s.fix, left: "withdrawn" } }));
+			if (stands === "closed") return change(entry, (s) => (s.fix === null ? s : { ...s, fix: { ...s.fix, left: "closed" } }));
+			// It ended with no answer: it is owed again.
+			if (stands === "gone") next = await change(entry, (s) => (s.fix?.asked === undefined ? s : { ...s, fix: asksPerson(without(s.fix, "asked"), s.fix.asked) }));
 		}
 		// What has to follow is written down first and stays owed until it is done: a call that fails is made again at the next look.
 		if (next.fix.due === undefined && next.fix.question === undefined && next.fix.asked === undefined) {
@@ -249,7 +289,7 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 			next = await change(entry, (s) => (s.fix === null ? s : { ...s, fix: without(s.fix, "open") }));
 		}
 		if (next.fix?.due !== undefined) {
-			const got = await fixes.again(next, entry, { round: next.fix.due, words: stillWords(next) });
+			const got = await fixes.again(next, entry, { round: next.fix.due, fault: next.fix.fault?.n ?? 0, words: stillWords(next) });
 			if (got.later === true || (got.not !== undefined && got.not === next.fix.why)) return next;
 			return change(entry, (s) => (s.fix === null ? s : { ...s, fix: got.jobId ? { ...without(s.fix, "due", "why"), jobId: got.jobId, at: now() } : { ...s.fix, why: got.not } }));
 		}
@@ -282,8 +322,8 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 				line = `${state.branch} fails at ${short(state.tested.sha)}, and this changes none of its files`;
 				const got = state.letGo ? null : await forges[kind].read.pullRequestPathsOf({ request, repo, number: pr.number, changedFiles: pr.changedFiles }).catch(() => null);
 				if (state.letGo) line = `${state.branch} fails at ${short(state.tested.sha)}; a person let merges go on`;
-				else if (holdsBack({ ...state }, { paths: entry.on.paths, main: { hold: true } }, { number: pr.number, branch: pr.branch, files: got?.whole === true ? got.paths : null })) { word = "failure"; line = `${state.branch} fails at ${short(state.tested.sha)}, and this changes the same files`; }
-				else if (state.fix?.branch === pr.branch) line = `this is to fix ${state.branch}`;
+				else if (holdsBack({ ...state }, { paths: entry.on.paths, main: { hold: true } }, { number: pr.number, branch: pr.own ? pr.branch : null, files: got?.whole === true ? got.paths : null })) { word = "failure"; line = `${state.branch} fails at ${short(state.tested.sha)}, and this changes the same files`; }
+				else if (pr.own && state.fix?.branch === pr.branch) line = `this is to fix ${state.branch}`;
 			}
 			wanted[pr.head] = `${word}:${line}`;
 		}
@@ -410,7 +450,9 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 				await tellTask(entry, state.fix.number, takenOutWords({ number }, out));
 				return true;
 			}
-			await change(entry, (s) => (s.fix === null ? s : { ...s, fix: { ...without(s.fix, "asked", "question", "why"), more: (s.fix.more ?? 0) + 1, round: s.fix.round + 1, at: now(), judged: s.fix.pullRequest, ...(jobId !== null && { jobId }) } }));
+			// Asked again of the same job, after a stop: its round is counted.
+			if (jobId !== null && state.fix.jobId === jobId) return false;
+			await change(entry, (s) => (s.fix === null ? s : { ...s, fix: { ...without(s.fix, "asked", "question", "why", "fault", "gone"), more: (s.fix.more ?? 0) + 1, round: s.fix.round + 1, at: now(), judged: s.fix.pullRequest, ...(jobId !== null && { jobId }) } }));
 			return false;
 		},
 		touches: touchesMain,

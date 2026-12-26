@@ -6066,7 +6066,7 @@ The side column:
   [follow-ups](follow-ups.md) (issue #1309). Turning the switch off applies at once, with an Undo. Turning it back on previews first: which
   triggers send them on the project's forges, and what each may cost. It is kept in projects.json (`followUps: false`), and a fleet
   whose hosts keep their own copies needs it on each. **Merging back to shadow** works the same way (issue #1315, `optOut: ["merge-shadow"]`): it says whether the Assistant
-  and other agents may put a merge grant of this project back in shadow. Three more wait for their issues (#1311, #1314 and
+  and other agents may put a merge grant of this project back in shadow. Taking a repository out of such a project, or deleting the project, ends that for it: the preview says so, and only a person can do it. Three more wait for their issues (#1311, #1314 and
   #1329) and have no switch. A viewer reads their state.
 - **Settled for the whole project**, [below](#what-is-settled-for-a-project).
 - **Network**: the hosts this project allows and blocks beyond everyone's list (`egress` in projects.json), and what its jobs were

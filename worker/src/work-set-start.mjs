@@ -12,7 +12,7 @@
 import { memberRepo, refParts } from "./roadmap-items.mjs";
 import { issueBranch } from "./branch.mjs";
 import { memberScopeOf, projectOf } from "./projects.mjs";
-import { gateMerged, keyOf, knownSets, partOf, sameRef, setOfParent, setOfPlan, setStands } from "./work-sets.mjs";
+import { gateMerged, keyOf, knownSets, namesRef, partOf, partWordOf, sameRef, setOfParent, setOfPlan, setStands } from "./work-sets.mjs";
 import { planOfRef } from "./goal-plan.mjs";
 
 /** The most children one item's read lists (`ROADMAP_LINKS_MAX`): a full list may be a cut one. */
@@ -29,7 +29,7 @@ const memberOf = (ref, members) => {
 const omit = (map, ref) => Object.fromEntries(Object.entries(map).filter(([key]) => !sameRef(key, ref)));
 
 /**
- * `projects()` the live projects.json, `plansOf(project)` its goals' plans, `itemsOf(project)` the facts of the last read of its items,
+ * `projects()` the live projects.json, `plansOf(project)` its goals' plans, `{ plan, raw }` with `plan` null for one that cannot be read, `itemsOf(project)` the facts of the last read of its items,
  * `readerFor(members)` answers `read(member, ref)`, one item read alone with a token that sees every one of `members`, `factsOf(ref)` a part's
  * work facts, `wake(jobId)` lets a delayed look go now.
  */
@@ -44,13 +44,14 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 
 	/** The set of `ref` as its plan or the forge says now, `kept` the stored one: null for none, `{ unknown: true }` where that could not be read. */
 	async function linksOf(ref, home, kept) {
-		const plans = await plansOf(home.id);
+		const rows = await plansOf(home.id);
+		const plans = rows.map((r) => r.plan);
 		const plan = planOfRef(plans, ref);
 		const planned = setOfPlan(plan, home.members);
 		if (planned !== null) return planned;
 		if (plan === null) {
-			// A plan this release cannot read may hold this task: a goal's parts have no link on the forge that would say so.
-			if (plans.some((p) => p === null)) return { unknown: true };
+			// A plan this release cannot read, and that names this task: a goal's parts have no link on the forge that would say so.
+			if (rows.some((r) => r.plan === null && namesRef(r.raw, ref))) return { unknown: true };
 			// The plan went away while its parts wait: they belong together as they did.
 			if (kept?.plan && !plans.some((p) => p.id === kept.plan)) return { id: kept.id, parent: kept.parent, plan: kept.plan, parts: kept.parts, why: kept.why };
 		}
@@ -73,21 +74,26 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 		const needs = new Map([[ref.toLowerCase(), own.item.blockedBy]]);
 		const children = above.item.children.some((child) => sameRef(child, ref)) ? above.item.children : [...above.item.children, ref];
 		const more = above.item.children.length >= LINKS_LISTED;
+		const shut = [];
 		if (!more) {
 			const others = await Promise.all(children.filter((child) => !sameRef(child, ref)).map(async (child) => [child, await one(child)]));
 			for (const [child, got] of others) {
 				// A closed one blocks nothing and is blocked by nothing that still matters; how it ended is its work record's to say.
 				if (got?.item && got.item.linksUnread !== true) needs.set(child.toLowerCase(), got.item.blockedBy);
-				else if (got?.closed !== true && memberOf(child, home.members) !== null) return { unknown: true };
+				else if (got?.closed === true) shut.push(child);
+				else if (memberOf(child, home.members) !== null) return { unknown: true };
 			}
 		}
-		return setOfParent({ parent: above.item.ref, children, more, members: home.members, needsOf: (child) => needs.get(child.toLowerCase()) ?? [] });
+		const set = setOfParent({ parent: above.item.ref, children, more, members: home.members, needsOf: (child) => needs.get(child.toLowerCase()) ?? [] });
+		// Closed and never merged: what it was to bring may be not wanted, or done elsewhere. A person says whether the rest may go without it.
+		if (set?.why === null) for (const child of shut) if (keyOf(kept?.merged, child) === null && partWordOf(await factsOf(child)) !== "merged") return { id: set.id, why: "part-closed" };
+		return set;
 	}
 
 	/** What the project's stored reads know of its sets, those the gate keeps first. Reads no forge. */
 	async function known(home) {
 		const [plans, facts] = await Promise.all([plansOf(home.id), itemsOf(home.id)]);
-		return knownSets({ members: home.members, plans, items: Array.isArray(facts?.items) ? facts.items : [], linksMax: LINKS_LISTED });
+		return knownSets({ members: home.members, plans: plans.map((r) => r.plan), items: Array.isArray(facts?.items) ? facts.items : [], linksMax: LINKS_LISTED });
 	}
 
 	const factsMap = async (set) => {
@@ -142,8 +148,8 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 					const base = before === null || before.state === "merged" ? blank(set, at) : before;
 					if (base.state === "partly") return base;
 					const parts = links !== null && !fixedParts(base) ? links.parts : base.parts;
-					// This part has an open pull request, or it would not be asked about: what of it merged before is another change.
-					const merged = omit(base.merged, ref);
+					// This part has an open pull request, or it would not be asked about: what of it merged before is another change. A look that began before its own pull request merged is not.
+					const merged = keyOf(base.merged, ref)?.pr === change.pr ? { ...base.merged } : omit(base.merged, ref);
 					// What a person merged by hand counts as merged, and is no merge of the gate's.
 					for (const p of parts) if (p.ref !== null && keyOf(merged, p.ref) === null && facts(p.ref)?.pr?.state === "merged" && !sameRef(p.ref, ref)) merged[p.ref] = { pr: facts(p.ref).pr.number ?? null, at, by: "person" };
 					const next = { ...base, parts, why: null, ...(links !== null && { readAt: at }), merged, marks: { ...omit(base.marks, ref), [ref]: { ...mark, since: keyOf(base.marks, ref)?.since ?? at } } };

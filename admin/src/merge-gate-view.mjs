@@ -8,7 +8,7 @@ import { MERGE_GATE_JOURNAL_MAX, makeMergeGateStore, readMergeGateDecision, read
 import { SHADOW_BAR, shadowBar } from "@edgehero/pi-dispatch/shadow-bar";
 import { CI_FILES, CI_NAMES_ANYWHERE, CI_PREFIXES, GRANT_MODE_CLASSES, grantRecordDigest } from "@edgehero/pi-dispatch/merge-grant";
 import { mergeShadowKeptBy, parseProjects } from "@edgehero/pi-dispatch/projects";
-import { triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
+import { entriesAsWritten, parseTriggersDocument, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
 
 /** How many of a trigger's decisions its page lists, newest first. */
 export const MERGE_GATE_ROWS = 20;
@@ -26,17 +26,28 @@ function keepsShadow(entry, projectsFile, fs) {
 }
 
 /**
+ * The digest the gate keeps the record of the grant at `index` under, from the file's own text, or null where it has none or the worker's loader refuses the file. The
+ * worker digests the entry as LOADED, with what the file leaves out filled in, so the entry as written would name another record.
+ */
+export function loadedGrantDigest(text, triggersPath, index) {
+  try {
+    const entry = entriesAsWritten(parseTriggersDocument(text, triggersPath).triggers)[index];
+    return entry?.run?.mergeGrant === undefined ? null : grantRecordDigest(entry);
+  } catch { return null; }
+}
+
+/**
  * What the triggers file says of the grant at `index` that its page needs beside the trigger itself: the digest its records are kept under,
  * for the server alone (it covers the entry's prompt), this deployment's own floor, and whether a project keeps Back to shadow for a person. Null where the file cannot be read or a newer release wrote it.
  */
 export function readMergeGrantFile({ triggersPath, projectsFile, index, fs = nodeFs }) {
   try {
-    const doc = JSON.parse(fs.readFileSync(triggersPath, "utf8"));
+    const text = fs.readFileSync(triggersPath, "utf8");
+    const doc = JSON.parse(text);
     if (triggersFileVersionProblem(doc)?.newer === true) return null;
     const entry = doc?.triggers?.[index];
-    const grant = entry?.run?.mergeGrant;
     return {
-      digest: grant !== null && typeof grant === "object" ? grantRecordDigest(entry) : null,
+      digest: loadedGrantDigest(text, triggersPath, index),
       floor: Array.isArray(doc?.mergeFloor) ? doc.mergeFloor.filter((p) => typeof p === "string") : [],
       kept: keepsShadow(entry, projectsFile, fs),
     };
@@ -176,6 +187,7 @@ export const MERGE_SET_WORDS = Object.freeze({
   outside: "No: a part is in a repository its project does not hold",
   cycle: "No: its parts wait for each other",
   "parent-closed": "No: the item it belongs to is closed, so a person says what still merges",
+  "part-closed": "No: a part was closed without a merge, so a person says whether the rest goes without it",
   ready: "Every part is ready, and a person merges them in this order",
   merging: "Yes: they merge one after the other",
 });

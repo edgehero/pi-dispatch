@@ -19,7 +19,8 @@
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
-import { GRANT_MODE_CLASSES, classMode, grantRecordDigest, modeClassesOf } from "@edgehero/pi-dispatch/merge-grant";
+import { loadedGrantDigest } from "./merge-gate-view.mjs";
+import { GRANT_MODE_CLASSES, classMode, modeClassesOf } from "@edgehero/pi-dispatch/merge-grant";
 import { mergeShadowKeptBy, parseProjects } from "@edgehero/pi-dispatch/projects";
 import { barText } from "@edgehero/pi-dispatch/shadow-bar";
 import { dryRunFs } from "./console/actions.mjs";
@@ -83,14 +84,14 @@ export function createMergeGrantModeActions({ paths, bars = null, fs = nodeFs, n
 		const of = cls !== undefined && has.length > 1 ? `the ${cls} changes of ${row}` : row;
 		const written = modeAfter(grant, classes, mode);
 		const mutate = (raw) => raw.map((tr, i) => (i === index ? { ...tr, run: { ...tr.run, mergeGrant: { ...tr.run.mergeGrant, mode: written } } } : tr));
-		return { index, mode, cls, classes, of, digest: grantRecordDigest(entry), before: grant.mode ?? "shadow", row, grant, doc, beforeText, expect, mutate, unchanged: classes.every((c) => classMode(grant, c) === mode) };
+		return { index, mode, cls, classes, of, digest: loadedGrantDigest(String(beforeText), paths.triggersPath, index), before: grant.mode ?? "shadow", row, grant, doc, beforeText, expect, mutate, unchanged: classes.every((c) => classMode(grant, c) === mode) };
 	}
 
 	/** Why the classes may not merge yet, by their records as they stand, or null (issue #1315). */
 	async function belowBar({ classes, digest, of, grant }) {
 		for (const cls of classes) {
 			if (classMode(grant, cls) === "merge") continue;
-			const bar = bars === null ? { unread: true } : await bars.barOf(digest, cls);
+			const bar = bars === null || digest === null ? { unread: true } : await bars.barOf(digest, cls);
 			if (bar.unread) return refuse(`how often a person agreed with ${of} could not be read, so whether it may merge is not known; nothing was changed: try again`, 503);
 			if (!bar.met) return refuse(`${classes.length > 1 ? `the ${cls} changes of ${of}` : of} cannot merge yet: ${barText(bar, "pull request")}. Until then it stays in shadow; nothing was changed`, 409);
 		}

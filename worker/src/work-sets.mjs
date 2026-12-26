@@ -19,7 +19,7 @@ export const SET_READY_MS = 30 * 60_000;
 /** How a set stands: parts still to come, all ready for a person, merging, stopped half way, or merged. */
 export const SET_STATES = Object.freeze(["open", "ready", "merging", "partly", "merged"]);
 /** Why a set can never merge as it is, whatever its parts do: a person merges them, or changes the links. */
-export const SET_WHY = Object.freeze(["too-many", "too-many-repositories", "outside", "cycle", "parent-closed"]);
+export const SET_WHY = Object.freeze(["too-many", "too-many-repositories", "outside", "cycle", "parent-closed", "part-closed"]);
 /** How one part stands: merged, ready (`person`: only a person can merge it), or why it is not. */
 export const PART_WORDS = Object.freeze(["merged", "ready", "person", "unknown", "not-made", "no-pull-request", "draft", "conflict", "checks", "not-approved", "closed"]);
 
@@ -168,6 +168,9 @@ export function setStands(set, { record = null, factsOf = () => null, now = Date
 	});
 	return { parts, ready: set.why === null && parts.every((p) => ["merged", "ready", "person"].includes(p.word)), byGate, next: parts.find((p) => p.word !== "merged")?.ref ?? null };
 }
+
+/** Whether a stored value nobody can read holds `ref`, a whole JSON string of it, in any case. */
+export const namesRef = (raw, ref) => typeof raw === "string" && raw.toLowerCase().includes(JSON.stringify(ref).toLowerCase());
 
 /** The value kept for `ref` in a map by reference, whatever case either is spelled in, or null. */
 export function keyOf(map, ref) {

@@ -30,7 +30,7 @@ const mergedOf = (list, { branch, since }) => list
 	.filter((pr) => Number.isSafeInteger(pr?.number) && pr.base?.ref === branch && timeOf(pr.merged_at) !== null && timeOf(pr.merged_at) >= since)
 	.map((pr) => ({ number: pr.number, title: String(pr.title ?? "").replace(/\s+/gu, " ").trim().slice(0, 200), by: typeof pr.user?.login === "string" ? pr.user.login.slice(0, 100) : null, at: timeOf(pr.merged_at), sha: SHA.test(pr.merge_commit_sha ?? "") ? pr.merge_commit_sha : null, changedFiles: Number.isSafeInteger(pr.changed_files) ? pr.changed_files : null }))
 	.sort((a, b) => b.at - a.at);
-const openOf = (list, branch) => list.filter((pr) => Number.isSafeInteger(pr?.number) && pr.base?.ref === branch && SHA.test(pr.head?.sha ?? "")).map((pr) => ({ number: pr.number, head: pr.head.sha, branch: pr.head.ref ?? null, changedFiles: Number.isSafeInteger(pr.changed_files) ? pr.changed_files : null }));
+const openOf = (list, branch, repo) => list.filter((pr) => Number.isSafeInteger(pr?.number) && pr.base?.ref === branch && SHA.test(pr.head?.sha ?? "")).map((pr) => ({ number: pr.number, head: pr.head.sha, branch: pr.head.ref ?? null, own: String(pr.head.repo?.full_name ?? "").toLowerCase() === String(repo).toLowerCase(), changedFiles: Number.isSafeInteger(pr.changed_files) ? pr.changed_files : null }));
 
 const github = {
 	async pulls(request, repo, state, branch) {
@@ -78,11 +78,11 @@ export async function mergedSince({ kind, request, repo, branch, since }) {
 	}
 }
 
-/** The open pull requests into `branch`, the newest page, `[{ number, head, branch }]`, or null when unread. */
+/** The open pull requests into `branch`, the newest page, `[{ number, head, branch, own }]`, or null when unread. `own`: its branch is in this repository. A fork may name its branch as ours. */
 export async function openInto({ kind, request, repo, branch }) {
 	try {
 		const list = await FORGES[kind].pulls(request, repo, "open", branch);
-		return Array.isArray(list) ? openOf(list, branch) : null;
+		return Array.isArray(list) ? openOf(list, branch, repo) : null;
 	} catch (error) {
 		if (unreadable(error)) return null;
 		throw error;
@@ -125,7 +125,7 @@ export const taskGone = (error) => error?.status === 404 || error?.status === 41
 
 /** Open the pull request a person merges, its number: the one an earlier try opened from that branch, where it is open still. */
 export async function openTakeOut({ kind, request, repo, title, body, head, base }) {
-	const there = (await openInto({ kind, request, repo, branch: base }))?.find((pr) => pr.branch === head);
+	const there = (await openInto({ kind, request, repo, branch: base }))?.find((pr) => pr.own && pr.branch === head);
 	if (there !== undefined) return there.number;
 	const made = await FORGES[kind].openPull(request, repo, { title, body, head, base });
 	if (!Number.isSafeInteger(made?.number)) throw new Error("the forge named no pull request");

@@ -38,12 +38,15 @@ test("the question stands on the task, its words are said there, and its answer 
 		enqueueContinuation: async (record, fields) => { queued.push({ fields, jobId: questionContinuationJobId(record) }); return { jobId: questionContinuationJobId(record) }; },
 	});
 	const entries = parseTriggers(file, "/triggers.json");
-	const fixes = makeMainFixes({ entriesNow: () => entries, projects: () => [{ id: "shop", members: [`github:${repo}`] }], readItem: async () => ({ title: "main does not work", body: "b" }) });
+	const fixes = makeMainFixes({ entriesNow: () => entries, projects: () => [{ id: "shop", members: [`github:${repo}`] }], readItem: async () => ({ title: "main does not work", body: "b" }), questionOf: (id) => store.read(id) });
 	const state = { id: "works", kind: "github", repo, branch: "main", merges: [{ number: 4, touches: true, test: "failed", sha: "4".repeat(40) }], tested: { sha: "9".repeat(40), runId: "main-works-1", failed: Array.from({ length: 10 }, (_, i) => `${i}${"é".repeat(199)}`) }, fix: { number: 77, round: 3 } };
 	assert.equal(await makeMainAsk({ fixes, publish: (options) => runtime.askForReview(options) })(state, entries[1]), true);
 	const [record] = (await store.openOnItem({ kind: "github", repo, target: { type: "issue", number: 77 } })).records;
 	assert.equal(questionTextValid(record.text), true, "ten of the longest lines still make a question");
-	assert.deepEqual([record.options, record.mode, record.asker.main, record.choices.map((c) => c.key)], ["choice", "fresh", "works", ["take-4", "one-more", "let-go"]]);
+	assert.deepEqual([record.options, record.mode, record.asker.main, record.choices.map((c) => c.key)], ["choice", "fresh", "works", ["take-4", "test-again", "one-more", "let-go"]]);
+	// What the look at main reads of it later, for as long as it stands.
+	const stands = (live = false) => fixes.asked(state, entries[1], async () => (live ? "live" : "ended"));
+	assert.equal(await stands(), "stands");
 	assert.equal(councilRequestOf("question", record).settles, false, "never a council's to settle");
 	const shown = publicQuestion(record);
 	assert.deepEqual([shown.main, shown.review], ["works", undefined]);
@@ -65,4 +68,19 @@ test("the question stands on the task, its words are said there, and its answer 
 	assert.deepEqual([result.outcome, result.reason, result.budgetReserved, asked, ran], ["completed", "main-answered", false, [{ id: "works", choice: "take-4", jobId }], []]);
 	await pickUp(false).catch(() => {});
 	assert.equal(asked.length, 2, "one more round is a run like any other, which goes on past here");
+	// Its answer is at work, or came to nothing; then a person takes it back, or closes the task.
+	assert.equal(await stands(true), "stands");
+	assert.equal(await stands(), "gone");
+	const ask = async () => { at += 1000; assert.equal(await makeMainAsk({ fixes, publish: (options) => runtime.askForReview(options) })(state, entries[1]), true); const got = (await store.read(record.id)).record; assert.equal(got.state, "open"); return got; };
+	const back = await ask();
+	assert.equal((await store.withdraw({ id: back.id, cause: "operator", by: "panel", generation: back.generation })).ok, true);
+	assert.equal(await stands(), "left");
+	await ask();
+	assert.equal((await store.close({ id: record.id, cause: "closed" })).ok, true);
+	assert.equal(await stands(), "closed");
+	await ask();
+	assert.equal((await store.close({ id: record.id, cause: "gone" })).ok, true);
+	assert.equal(await stands(), "gone", "the task was deleted: another is opened");
+	assert.equal(await fixes.asked({ ...state, fix: { number: 78 } }, entries[1], async () => "live"), "gone", "none was ever there");
+	assert.equal(await makeMainFixes({ entriesNow: () => entries, projects: () => [{ id: "shop", members: [`github:${repo}`] }], questionOf: async () => ({ error: "down" }) }).asked(state, entries[1], async () => "ended"), "stands", "what could not be read stands");
 });

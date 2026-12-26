@@ -351,6 +351,26 @@ test("where no automation sends them, or the triggers file does not load, an opt
   }
 });
 
+test("issue #1315: a change that ends a project's keeping Back to shadow for a person says so, and no tool and no Assistant makes it", async () => {
+  const w = world(FOLLOW_ENTRY, { projects: [{ id: "web", members: ["github:acme/web", "github:acme/api"], optOut: ["merge-shadow"] }, { id: "ops", members: ["github:acme/ops"], optOut: ["merge-shadow"] }], version: 6 });
+  const said = /An agent may put merging back in shadow by itself again for github:acme\/api: the project kept that for a person/;
+  for (const [name, body, freed] of [
+    ["project-edit", { id: "web", members: ["github:acme/web"] }, ["github:acme/api"]],
+    ["project-delete", { id: "web" }, ["github:acme/web", "github:acme/api"]],
+    ["project-edit", { id: "web", name: "Web" }, undefined],
+    ["project-edit", { id: "web", members: ["github:Acme/Web", "github:acme/api"] }, undefined],
+  ]) {
+    const out = await actionNamed(name).preview(body, w.ctx);
+    assert.deepEqual(out.plan.shadowFreed, freed, JSON.stringify(body));
+    assert.equal(/An agent may put merging back in shadow/.test(out.summary.join("\n")), freed !== undefined);
+    if (freed?.length === 1) assert.match(out.summary.join("\n"), said);
+    assert.equal(evaluateAgentAction(name, { plan: out.plan }).mode, freed === undefined ? "confirm" : "person");
+    const asked = await actionNamed(name).preview(body, { ...w.ctx, asked: { chat: "c1" } });
+    assert.equal(asked.status, freed === undefined ? undefined : 403);
+  }
+  assert.equal((await actionNamed("project-merge-shadow").preview({ project: "web", on: true }, w.ctx)).plan.shadowFreed, undefined, "the switch says it in its own words");
+});
+
 test("the projects funnel refuses any writer that would end an opt-out and does not say so", () => {
   const w = world(FOLLOW_ENTRY, { projects: [{ id: "web", members: ["github:acme/web", "github:acme/api"], followUps: false }] });
   const before = fs.readFileSync(w.paths.projectsFile, "utf8");

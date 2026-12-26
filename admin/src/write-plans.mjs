@@ -643,6 +643,7 @@ const SWITCH_WORDS = Object.freeze({
   comment: ["Its phrase starts nothing new. A comment still reaches a run that takes comments and still answers what pi asked, on issues and pull requests, as it did while it was on", "Its phrase starts a run again"],
   pull_request: ["No pull request starts it", "A pull request it matches starts a run again"],
   issue: ["No issue starts it", "An issue it matches starts a run again"],
+  after_merge: ["No merge asks for a test of main, and nothing waits for main any more: a merge that main held goes on at its next look", "The next merge that changes one of its files asks for a test of main. What was merged while it was off is not tested"],
 });
 
 /**
@@ -1288,6 +1289,8 @@ export function currentProject(paths, id, fs = nodeFs) {
  * no tool may confirm it (`evaluateAgentAction`).
  */
 export function projectPlan({ paths, env, mutate, planned, title, message, extra, optOutEnds = [], fs }) {
+  // Issue #1315: said wherever it happens, but by the switch that does just this.
+  const freed = extra?.shadow === true ? [] : planned.shadowFreed ?? [];
   return {
     plan: {
       ...extra,
@@ -1296,7 +1299,8 @@ export function projectPlan({ paths, env, mutate, planned, title, message, extra
       expect: planned.inputs,
       writeArgs: { projectsPath: paths.projectsFile, scopedLimitsPath: paths.scopedLimitsPath, triggersPath: paths.triggersPath ?? null, mutate, expect: planned.inputs, envelope: envelopeGuard(paths, env, fs), ...(optOutEnds.length > 0 ? { optOutEnds } : {}) },
       ...(optOutEnds.length > 0 ? { optOutEnds } : {}),
-      ...confirmOf(title, message),
+      ...(freed.length > 0 ? { shadowFreed: freed } : {}),
+      ...confirmOf(title, `${message}${freed.length > 0 ? `\nAn agent may put merging back in shadow by itself again for ${freed.map((m) => escapeInterpreted(m)).join(", ")}: the project kept that for a person` : ""}`),
     },
   };
 }
@@ -1504,7 +1508,7 @@ export function planProjectMergeShadow({ params, paths, env, fs = nodeFs }) {
     message: params.on
       ? "The Assistant and agent tokens may put a merge grant that serves this project back in shadow without asking. It only makes the gate merge less"
       : "Only a person puts a merge grant that serves this project back in shadow. Stop all merging stays open to an agent",
-    extra: { project: cur.id, on: params.on },
+    extra: { project: cur.id, on: params.on, shadow: true },
     fs,
   });
 }

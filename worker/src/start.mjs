@@ -3269,7 +3269,7 @@ export async function startWorker(
 	// project; where it cannot be minted the links are not known, and nothing of the set merges.
 	workSets = makeWorkSets({
 		store: makeWorkSetStore({ redis, now }), projects: () => projects.current, now, log,
-		plansOf: async (project) => (await goalPlans.rows(project)).map((r) => r.plan),
+		plansOf: (project) => goalPlans.rows(project),
 		itemsOf: (project) => roadmapStore.items(project),
 		factsOf: async (ref) => { const record = await workRecordAt(ref, { older: true }); return record === null ? null : workFactsOf(record); },
 		readerFor: (members) => {
@@ -4217,6 +4217,7 @@ export async function startWorker(
 	const mainFixes = makeMainFixes({
 		tasks: makeNewTasks({ redis }), projects: () => projects.current, readItem: (job) => readItemNow(job), ...newTaskQueue,
 		runsOf: async (item) => { const got = await workStore.read(item); return got.error !== undefined || got.newer === true ? null : got.record?.runs ?? []; },
+		questionOf: (id) => questionStore.read(id), waits: makeItemAsked(waitStores), busy: makeItemBusy({ queues: everyJobQueue }),
 		// As loaded, never as written: only there does an automation say that it is off.
 		entriesNow: () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers,
 	});

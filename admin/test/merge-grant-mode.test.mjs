@@ -6,6 +6,9 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
 import { ACTIONS, PAGE_ASKABLE_ACTIONS } from "../src/console/actions.mjs";
 import { evaluateAgentAction } from "../src/action-policy.mjs";
+import { readMergeGrantFile } from "../src/merge-gate-view.mjs";
+import { grantRecordDigest } from "@edgehero/pi-dispatch/merge-grant";
+import { entriesAsWritten, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 
 // Issue #834: a person switches a merge grant between shadow and merging on its trigger's page; nothing else.
@@ -178,6 +181,21 @@ test("the policy takes an agent's Back to shadow for what it is: any other diffe
 		["the wrong row", was, doc({ mode: "shadow" }), 1],
 		["nothing to judge by", undefined, undefined],
 	]) assert.equal(mode(before, after, index), "person", why);
+});
+
+test("the record is read under the digest the worker writes it under, whatever the file leaves out", async () => {
+	const asked = [];
+	const bars = { ended: [], async barOf(digest) { asked.push(digest); return MET; }, async endBefore(digest) { this.ended.push(digest); } };
+	for (const entry of [CRON, { ...CRON, name: "Docs", off: true }, { on: { type: "label", any: ["pi:docs"] }, run: { kind: "github", flow: "docs", mergeGrant: { ...GRANT, from: ["label"] } } }]) {
+		const { triggersPath, actions } = setup([entry], { bars, version: 25 });
+		const written = grantRecordDigest(entriesAsWritten(parseTriggersDocument(readFileSync(triggersPath, "utf8"), triggersPath).triggers)[0]);
+		assert.notEqual(written, grantRecordDigest(entry), "the loader fills in what the file leaves out");
+		assert.equal((await actions.preview("merge-grant-on", drawn(triggersPath, 0), person)).refusal, undefined);
+		assert.equal(asked.pop(), written);
+		assert.equal(readMergeGrantFile({ triggersPath, index: 0 }).digest, written, "and the Merging tab reads the same one");
+	}
+	const broken = setup([CRON, { on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: {} }], { bars });
+	assert.match((await broken.actions.preview("merge-grant-on", drawn(broken.triggersPath, 0), person)).refusal, /could not be read/, "a file the worker refuses has no record to read");
 });
 
 test("turning shadow off is a person's in the console's one table and the only destructive one; back to shadow an agent may do (#1315)", () => {

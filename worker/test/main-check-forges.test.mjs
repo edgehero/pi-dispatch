@@ -7,7 +7,7 @@ import { protectedSite } from "./helpers/protected-site.mjs";
 
 // Issue #1581: what a test of main asks of a forge.
 const SHA = "a".repeat(40);
-const pull = (number, over = {}) => ({ number, title: ` Change\n${number} `, user: { login: "sam" }, base: { ref: "main" }, head: { sha: SHA, ref: `b${number}` }, merged_at: "2026-12-20T10:00:00Z", merge_commit_sha: SHA, ...over });
+const pull = (number, over = {}) => ({ number, title: ` Change\n${number} `, user: { login: "sam" }, base: { ref: "main" }, head: { sha: SHA, ref: `b${number}`, repo: { full_name: "Acme/Web" } }, merged_at: "2026-12-20T10:00:00Z", merge_commit_sha: SHA, ...over });
 const T = Date.parse("2026-12-20T10:00:00Z");
 
 test("the merged and the open changes, on both forges, of this branch alone", async () => {
@@ -40,7 +40,7 @@ test("the writes: a status, a comment, a task closed and opened, a pull request"
 		assert.deepEqual([sent[2][2].state, sent[3][2].state], ["closed", "open"]);
 	}
 	// An earlier try opened it, and stopped before that was kept: it is that one, and none is opened beside it.
-	for (const [kind, request] of [["github", async (route) => { assert.match(route, /^GET /); return { data: [pull(8), pull(9, { head: { sha: SHA, ref: "pi/x" } })] }; }], ["forgejo", async (method) => { assert.equal(method, "GET"); return [pull(9, { head: { sha: SHA, ref: "pi/x" } })]; }]]) {
+	for (const [kind, request] of [["github", async (route) => { assert.match(route, /^GET /); return { data: [pull(8), pull(666, { head: { sha: SHA, ref: "pi/x", repo: { full_name: "mallory/web" } } }), pull(9, { head: { sha: SHA, ref: "pi/x", repo: { full_name: "A/B" } } })] }; }], ["forgejo", async (method) => { assert.equal(method, "GET"); return [pull(666, { head: { sha: SHA, ref: "pi/x", repo: { full_name: "mallory/web" } } }), pull(9, { head: { sha: SHA, ref: "pi/x", repo: { full_name: "A/B" } } })]; }]]) {
 		assert.equal(await openTakeOut({ kind, request, repo: "a/b", title: "t", body: "b", head: "pi/x", base: "main" }), 9, kind);
 	}
 	assert.deepEqual([404, 410, 403, 500].map((status) => taskGone({ status })), [true, true, false, false]);

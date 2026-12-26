@@ -234,7 +234,7 @@ export function tallyChecks(runs, statuses, required = null) {
 	const counted = names.map((context) => seen.get(context) ?? "pending");
 	const state = counted.length === 0 ? "none" : counted.includes("failed") ? "failed" : counted.includes("pending") ? "pending" : "passed";
 	const count = (word) => counted.filter((c) => c === word).length;
-	return { state, names, passed: count("passed"), failed: count("failed"), pending: count("pending"), failing, ...(state === "passed" && !names.some((name) => proved.has(name)) && { unproved: true }) };
+	return { state, names, passed: count("passed"), failed: count("failed"), pending: count("pending"), failing, ...(state === "passed" && names.some((name) => !proved.has(name)) && { unproved: names.filter((name) => !proved.has(name)) }) };
 }
 
 /** Whether issue `number`'s author may write to the repository (admin, maintain or write), or null when unread. */
@@ -366,13 +366,13 @@ const timeOf = (text) => (typeof text === "string" && Number.isFinite(Date.parse
  * `findJobPullRequest` lists open ones only, so a pull request merged before the look would never be found), as `{ number,
  * state, draft, head, base, authorId, openedAt, mergedAt, mergeCommit, changedFiles }`, `state` open, closed or merged; an open one before any closed. Null when none.
  */
-export async function findWorkPullRequest({ request, repo, branch }) {
+export async function findWorkPullRequest({ request, repo, branch, unread = null }) {
 	const [owner, name] = split(repo);
 	let data;
 	try {
 		({ data } = await request("GET /repos/{owner}/{repo}/pulls", { owner, repo: name, head: `${owner}:${branch}`, state: "all", per_page: 10, ...bounded() }));
 	} catch (error) {
-		if (unreadable(error)) return null;
+		if (unreadable(error)) return unread;
 		throw error;
 	}
 	const own = (Array.isArray(data) ? data : []).filter((pr) => pr?.head?.ref === branch && pr?.head?.repo?.full_name?.toLowerCase() === String(repo).toLowerCase() && Number.isSafeInteger(pr.number) && SHA.test(pr.head?.sha ?? ""));

@@ -3,7 +3,7 @@
  * and set of that set's whole record. References, run ids, pull request numbers, times and closed words; no text of an issue.
  */
 import { isProjectId } from "./project-id.mjs";
-import { SET_V, partOf, setRecordOf } from "./work-sets.mjs";
+import { SET_V, namesRef, partOf, setRecordOf } from "./work-sets.mjs";
 
 export const WORK_SET_PREFIX = "workset:";
 export const workSetKey = (project) => `${WORK_SET_PREFIX}${project}`;
@@ -14,7 +14,6 @@ const TRIES = 8;
 
 /** A value this release cannot read, a newer one's or a damaged one: it may say that its set stopped, so nobody takes it for no set, and nobody writes over it. */
 const unreadable = (raw) => raw !== null && raw !== undefined && setRecordOf(raw) === null;
-const mentions = (raw, ref) => raw.toLowerCase().includes(JSON.stringify(ref).toLowerCase());
 function timeOf(raw, now) {
 	try { const at = JSON.parse(raw)?.at; return Number.isSafeInteger(at) ? at : now; } catch { return now; }
 }
@@ -48,7 +47,7 @@ export function makeWorkSetStore({ redis, now = Date.now }) {
 		 * where a value that names the part cannot be read.
 		 */
 		async ofPart(project, ref) {
-			const closed = Object.entries((await redis.hgetall(key(project))) ?? {}).find(([, raw]) => unreadable(raw) && now() - timeOf(raw, now()) <= WORK_SET_KEPT_MS && mentions(raw, ref));
+			const closed = Object.entries((await redis.hgetall(key(project))) ?? {}).find(([, raw]) => unreadable(raw) && now() - timeOf(raw, now()) <= WORK_SET_KEPT_MS && namesRef(raw, ref));
 			if (closed !== undefined) return { unreadable: true, id: closed[0] };
 			const held = (await readWorkSets(redis, project, { now: now() })).filter((r) => partOf(r, ref) !== null);
 			return held.find((r) => r.state !== "merged") ?? held[0] ?? null;

@@ -371,7 +371,7 @@ With `"together": true` it waits until every part is ready, and then the parts m
 - **When a part is refused after another one merged**, nothing more of the set merges. Its parts are left as `set-partly-merged`, with what merged and what stopped it. pi-dispatch takes nothing back: you decide.
 - **When a person has to merge one part**, because its grant is in shadow, its automation has no grant, or its forge has no merge mode, nothing of the set is merged for you. Each run records that the set would merge,
   and in which order.
-- **A set that can not merge as one** (more than 8 parts, more than 5 repositories, a part outside the project, parts that block each other in a circle, or a parent that is closed) is left to you at once.
+- **A set that can not merge as one** (more than 8 parts, more than 5 repositories, a part outside the project, parts that block each other in a circle, a parent that is closed, or a part that was closed without being merged) is left to you at once.
 - **A part that you merge yourself** counts as merged, and the rest goes on.
 
 Every part's trigger needs a grant of its own with `together`. It only ever delays a merge. On GitHub the worker reads the links with a token that sees all the project's repositories and can only read. The App has

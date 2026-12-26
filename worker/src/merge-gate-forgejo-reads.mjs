@@ -77,7 +77,7 @@ export async function findJobPullRequest(args) {
 }
 
 /** That pull request as Forgejo lists it, `{ ambiguous: true }` where it is not one, or null. */
-async function openPullRequestOf({ request, repo, branch }) {
+async function openPullRequestOf({ request, repo, branch, unread = null }) {
 	const own = [];
 	let complete = false;
 	try {
@@ -91,7 +91,7 @@ async function openPullRequestOf({ request, repo, branch }) {
 			own.push(...list.filter((pr) => pr?.head?.ref === branch && pr?.head?.repo?.full_name?.toLowerCase() === String(repo).toLowerCase()));
 		}
 	} catch (error) {
-		if (unreadable(error)) return null;
+		if (unreadable(error)) return unread;
 		throw error;
 	}
 	// More open pull requests than the pages read: the run's may be on a page never read, so it is not known to be absent.
@@ -305,17 +305,17 @@ const lifeOf = (pr) => ({ openedAt: timeOf(pr.created_at), mergedAt: pr.merged =
  * older merged one while a new one is open, so the open list is always asked first (`findJobPullRequest`). `{ ambiguous: true }`
  * where that list did not say: more open pull requests than are read, or two on the branch.
  */
-export async function findWorkPullRequest({ request, repo, branch }) {
-	const open = await openPullRequestOf({ request, repo, branch });
-	if (open?.ambiguous) return open;
+export async function findWorkPullRequest({ request, repo, branch, unread = null }) {
+	const open = await openPullRequestOf({ request, repo, branch, unread });
+	if (open?.ambiguous || (open !== null && open === unread)) return open;
 	if (open !== null) return { number: open.number, state: "open", draft: open.draft === true, head: open.head.sha, base: open.base?.ref ?? null, authorId: idOf(open.user), ...lifeOf(open) };
 	const base = await defaultBranchOf({ request, repo });
-	if (base === null) return null;
+	if (base === null) return unread;
 	let pr;
 	try {
 		pr = await request("GET", `${repoPath(repo)}/pulls/${branchPath(base)}/${branchPath(branch)}`);
 	} catch (error) {
-		if (unreadable(error)) return null;
+		if (unreadable(error)) return error.status === 404 ? null : unread;
 		throw error;
 	}
 	if (pr?.head?.ref !== branch || pr.head.repo?.full_name?.toLowerCase() !== String(repo).toLowerCase() || !Number.isSafeInteger(pr.number) || !SHA.test(pr.head.sha ?? "")) return null;

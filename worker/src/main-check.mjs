@@ -122,15 +122,15 @@ export function inTested(state, number, mergedAt) {
 export const testAsked = (state, { number = null, at }) => ({ ...state, want: { sha: state.seen.sha, at }, tries: 0, notBefore: null, merges: state.merges.map((m) => (m.number === number && m.test === "not-needed" ? { ...m, touches: true, test: "waiting" } : m)) });
 
 /** What a person is asked, by why the fix goes no further by itself (`mainAsk`, main-check-fix.mjs). */
-export const MAIN_ASKS = Object.freeze(["rounds", "no-word", "stopped", "not-started", "refused", "taken", "take-closed"]);
+export const MAIN_ASKS = Object.freeze(["rounds", "no-word", "stopped", "not-started", "refused", "taken", "take-closed", "fault"]);
 /** One round of the fix is used up: the next one, whose job is owed, or after the last one the question. `number` its pull request. */
-export function roundUsed(fix, { at, number = null }) {
+export function roundUsed({ fault: _fault, gone: _gone, ...fix }, { at, number = null }) {
 	const round = fix.round + 1;
 	const judged = number === null ? {} : { judged: number };
 	return round > MAIN_ROUNDS_MAX + (fix.more ?? 0) ? asksPerson({ ...fix, ...judged }, "rounds") : { ...fix, ...judged, round, due: round, open: true, at };
 }
 /** The fix waits for a person: the task is open and `ask` is owed until it stands there. */
-export const asksPerson = ({ due: _due, ...fix }, ask) => ({ ...fix, question: ask, open: true });
+export const asksPerson = ({ due: _due, gone: _gone, ...fix }, ask) => ({ ...fix, question: ask, open: true });
 
 /**
  * Whether main holds a change to `files` back: only while it fails, only where the automation holds, only for files it names, and never its

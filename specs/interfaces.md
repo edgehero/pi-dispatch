@@ -12302,8 +12302,9 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   - `main:check:<id>`: `{ v: 1, id, kind, repo, branch, seen, word, since, tested, want, run, tries, notBefore, merges, fix, letGo }`. `word` is `untested`, `works` or `fails`; `seen` `{ sha, at }` the branch at
     the last look; `tested` `{ sha, at, runId, failed, seenAt }`, `seenAt` when the branch was last looked at before that test; `want` a test that is owed and `run` the one in line or at work, with `added` once its job is in the queue. `merges` holds at most 40, newest first, `{ number, title, by, at, sha, files, touches, test }`, `files`
     at most 300 or null where not all could be read, which counts as touching every file; `test` is `waiting`, `passed`, `failed`, `mended` (failed, and a later test passed) or `not-needed`. `fix` is null or `{ ask, number, branch, pullRequest, jobId, round, at, heard, more, judged, testFor, takeOut, taken }`, or `{ not }` with why no task could be opened.
-    What it still owes is `due` (a round whose job is not queued), `open` (its task is to be opened again) and `question`, why a person is asked: `rounds`, `no-word`, `stopped`, `not-started`, `refused`, `taken` or `take-closed`. `asked` holds that word once the question stands. Written by compare
-    and set of the whole value. A value of another `v`, or of another repository than the automation's, is read as none.
+    What it still owes is `due` (a round whose job is not queued), `open` (its task is to be opened again) and `question`, why a person is asked: `rounds`, `no-word`, `stopped`, `not-started`, `refused`, `taken` or `take-closed`. `asked` holds that word once the question stands.
+    `gone` `{ job, at }` is a run that ended with no pull request, and since when; `fault` `{ n, reason }` a round a fault stopped, and how often; `judged` a pull request whose round is used; `left` `closed` or `withdrawn`, a task that a person closed or a question they took back; `unsure` true
+    where the forge never answered whether the task was made. Written by compare and set of the whole value. A value of another `v`, or of another repository than the automation's, is read as none.
   - `main:held:<id>`: a hash of the merges that wait, a run id to `{ since, at, jobId }`: since when it waits, its last look and the job of its next one.
   - `main:lock:<id>`: the look's lock, 5 minutes, taken away only by who set it.
 - **The job** (`enqueueMainCheckJob`): id `main-<id>-<sha7>-<time in base 36>`, one attempt, the data of a schedule on a repository plus `mainCheck: { head }`, on `run.worker`'s queue where that is set. Job data version 29. A job the state does not
@@ -12320,7 +12321,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   (all ready, for a person), `merging`, `partly` or `merged`. `marks` a part's reference to `{ runId, pr, head, merges, at, since, jobId }`, `at` 0 once it stopped being ready. `merged` a reference to `{ pr, at, by }`, `by` `gate` or `person`. `stopped` null or
   `{ ref, reason, runId, at }`, `reason` the gate's word, or `shadow` where a part became a person's. Every change is a compare and set of the field. A value of another `v`, or a damaged one, holds the parts it names as `unknown`, is never written over, and goes with its age as any other does. No text of an issue.
 - **On a decision** (`INT-MERGE-GATE-STATE`): `facts.set` `{ word }`: `parts` (with `waits`, `[{ ref, word }]`, `PART_WORDS`), `turn` (with `next`), `unknown`, `merging` or `ready` (with `order`), `partly` (with `merged`, `why`, `of`), or `too-many`, `too-many-repositories`,
-  `outside`, `cycle`, `parent-closed`. The reasons `parts-not-ready` and `set-partly-merged`. A decision that waits for its set carries `parts-not-ready` as its reason too. Neither reason, nor `main-fails`, counts for or against a class's record.
+  `outside`, `cycle`, `parent-closed`, `part-closed`. The reasons `parts-not-ready` and `set-partly-merged`. A decision that waits for its set carries `parts-not-ready` as its reason too. Neither reason, nor `main-fails`, counts for or against a class's record.
 - **In a run** (`INT-CONTAINER-JOB-INPUTS`): `parts` in `event.json`, `[{ ref, branch }]`, on a run of an issue in a known set: the other parts and the branch each one's own run pushes to. Read from this key, the project's plans and its last read of items; no forge is asked.
 - **Traces to**: `REQ-WORK-SETS`, `INT-MERGE-GATE-STATE`, `INT-ROADMAP-ITEMS`, `INT-CONTAINER-JOB-INPUTS`
 
@@ -14367,7 +14368,8 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   before its confirm), a change refusing the write. Residual: two writes landing between that re-check and the rename can still race (no lock
   across the two files). A write after which a member whose project opted out of follow-ups (`followUps: false`) is in no project that does
   is REFUSED unless its caller names that member (`optOutEnds`, judged by `followUpsBackOn` over the list before and after, #1309): the
-  console's two actions and its switch do, for a person, behind a paid confirm; both tools and the fleet chat are refused it. The admin also reads it for the
+  console's two actions and its switch do, for a person, behind a paid confirm; both tools and the fleet chat are refused it. A write that ends a project's `optOut: ["merge-shadow"]` for a member that is
+  then in no project that has it (`shadowFreed`, `mergeShadowFreed`, #1315) says so in its confirm, and is a person's too. The admin also reads it for the
   `dispatch_projects` tool, the panel's projects view and the insights page's project names. The worker reads it at boot, refusing to start on a file that does not load, and holds it in a
   watched ref: a live edit that loads replaces it (`projects_reloaded`), one that does not keeps the last good copy
   (`projects_reload_invalid`). The receiver does not read it. Those log events are telemetry, not contract. They name

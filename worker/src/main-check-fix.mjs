@@ -9,10 +9,12 @@ import { driveRunFields, driveScopeOf, LABEL_EVENT } from "./roadmap-drive-start
 import { MAIN_ASKS, suspectsOf } from "./main-check.mjs";
 import { MAIN_BY, fixWords } from "./main-check-start.mjs";
 import { fenceBlock } from "./prompt-fence.mjs";
+import { isFaultReason } from "./fault-reasons.mjs";
+import { QUESTION_CHOICES_MAX } from "./question-contract.mjs";
+import { questionId } from "./question-record.mjs";
+import { workItemOf } from "./work-record.mjs";
 
 export const MAIN_ASK_KEY = "main-fails";
-/** The merges the question offers to take out, newest first. */
-export const MAIN_TAKE_MAX = 3;
 
 const memberOf = (state) => `${state.kind}:${state.repo}`;
 const refNumber = (ref) => { const m = /#([1-9][0-9]*)$/.exec(ref ?? ""); return m === null ? null : Number(m[1]); };
@@ -31,9 +33,12 @@ export function fixerOf({ state, entry, entries, projects }) {
 /** The ends of a run that wait for a person, and those a person made. */
 const WAITS = new Set(["awaiting-input", "awaiting-approval"]);
 const CANCELLED = new Set(["operator-cancel", "agent-cancel"]);
+/** An end that says nothing of the work: something it needed was broken, or it was refused before it began, by a limit for one. */
+const isFault = (run) => isFaultReason(run.reason) || (run.outcome === "policy" && run.ran !== true);
 
 /** `runsOf(item)` the task's work record's runs, newest first; null where they could not be read. */
-export function makeMainFixes({ tasks, entriesNow, projects, readItem, queueFor, enqueue, runsOf = async () => null }) {
+export function makeMainFixes({ tasks, entriesNow, projects, readItem, queueFor, enqueue, runsOf = async () => null, questionOf = async () => ({ ok: false }), waits = async () => false, busy = async () => false }) {
+	const itemOf = (state) => `${state.kind}:${state.repo}#${state.fix.number}`;
 	return {
 		/** Ask for the task: `{ ask }`, or `{ not }` with why nothing can be asked now. The same words asked twice are one ask. */
 		async open(state, entry) {
@@ -46,26 +51,57 @@ export function makeMainFixes({ tasks, entriesNow, projects, readItem, queueFor,
 		/** Where that ask is: `{ number, jobId }` once the issue is there, `{ over }` where it ended without one, null while it is in hand. */
 		async read(id) {
 			const ask = await tasks.read(id);
-			if (ask === null) return { over: "not-kept" };
+			// Nobody knows what became of it, so it may have been made.
+			if (ask === null) return { over: "not-kept", unsure: true };
 			const number = refNumber(ask.ref);
 			// The number only once the ask is settled: until then New task's own machinery still queues its job.
 			if (["started", "unstarted", "opened"].includes(ask.state) && number !== null) return { number, ...(ask.jobId && { jobId: ask.jobId }), ...(ask.state !== "started" && { over: ask.why ?? ask.state }) };
-			return ["refused", "unknown", "expired"].includes(ask.state) ? { over: ask.why ?? ask.state } : null;
+			return ["refused", "unknown", "expired"].includes(ask.state) ? { over: ask.why ?? ask.state, ...(ask.state === "unknown" && { unsure: true }) } : null;
 		},
-		/** How the newest run on the task since `since` ended: `ended`, `waits` for a person, `cancelled` by one, `works` still, or null for none. */
+		/** Whether a job of the task or of `pullRequest`, its own, waits or runs, or one of its runs waits for a person's answer. Throws where that could not be read. */
+		async atWork(state, pullRequest = null) {
+			const { kind, repo, fix: { number } } = state;
+			if ((await waits({ kind, repo, number, pullRequest })) !== false) return true;
+			return busy(new Set([workItemOf(kind, repo, { type: "issue", number }), pullRequest === null ? null : workItemOf(kind, repo, { type: "pull_request", number: pullRequest })].filter((item) => item !== null)));
+		},
+		/**
+		 * How the newest run on the task since `since` ended, `{ word, reason }`: `ended`, `fault` where it said nothing of the work, `cancelled` by a person,
+		 * `closed` where a person closed the task, `open` for one that has no last end (stopped between two tries, or it waited for an answer), `none`, or `unread`.
+		 */
 		async lastEnd(state, since) {
-			const runs = await runsOf(`${state.kind}:${state.repo}#${state.fix.number}`);
-			if (runs === null) return "works";
-			const run = runs.filter((r) => Number.isFinite(r.endedAt) && r.endedAt >= since).sort((a, b) => b.endedAt - a.endedAt)[0];
-			if (run === undefined) return null;
-			return run.final !== true ? "works" : WAITS.has(run.reason) ? "waits" : CANCELLED.has(run.reason) ? "cancelled" : "ended";
+			const runs = await runsOf(itemOf(state));
+			if (runs === null) return { word: "unread" };
+			// A review of its change is a run on the task too, and says nothing of the fix.
+			const run = runs.filter((r) => Number.isFinite(r.endedAt) && r.endedAt >= since && r.reviewOf === undefined).sort((a, b) => b.endedAt - a.endedAt)[0];
+			if (run === undefined) return { word: "none" };
+			const word = CANCELLED.has(run.reason) ? "cancelled" : run.reason === "item-closed" ? "closed" : run.final !== true || WAITS.has(run.reason) ? "open" : isFault(run) ? "fault" : "ended";
+			return { word, reason: run.reason ?? null };
+		},
+		/**
+		 * What became of the question about main: `stands` while a person may answer it or its answer is at work, `left` where a person took it back, `closed`
+		 * where the task was closed, `gone` where it ended with no answer. `stateOf(jobId)` the queue's. An answer that was done is no question any more.
+		 */
+		async asked(state, entry, stateOf) {
+			const fixer = fixerOf({ state, entry, entries: entriesNow(), projects: projects() });
+			// Nobody could be asked now, so there is nothing to say of it.
+			if (fixer.not !== undefined) return "stands";
+			const { kind, ...scope } = await driveScopeOf({ member: fixer.member, ref: itemOf(state), trigger: fixer.found.entry });
+			const got = await questionOf(questionId({ kind, repo: scope.repo, target: { type: "issue", number: state.fix.number }, flow: fixer.found.entry.run.flow, key: MAIN_ASK_KEY }));
+			if (got?.ok !== true || got.newer) return "stands";
+			const record = got.record ?? null;
+			if (record === null) return "gone";
+			if (record.state === "open" || record.state === "answered") return "stands";
+			if (record.state === "claimed") return (await stateOf(record.answer?.continuation)) === "live" ? "stands" : "gone";
+			const cause = record.closed?.cause;
+			if (record.state === "closed" && cause !== "gone") return "closed";
+			return record.state === "withdrawn" && (cause === "operator" || cause === "cancel") ? "left" : "gone";
 		},
 		/** One more round on the same issue, first in line: `{ jobId }`, `{ later: true }` to ask again, or `{ not }`. */
-		async again(state, entry, { round, words }) {
+		async again(state, entry, { round, fault = 0, words }) {
 			const job = await this.jobOf(state, entry, { action: "main-fails", words });
 			if (job.not !== undefined) return job;
 			const { fields, kind } = job;
-			fields.trigger.deliveryId = `main-${state.id}-${state.fix.number}-r${round}`;
+			fields.trigger.deliveryId = `main-${state.id}-${state.fix.number}-r${round}${fault > 0 ? `-f${fault}` : ""}`;
 			const queued = await enqueue(kind, fields, await queueFor(kind, fields), { first: true });
 			// The window of the last round's job still stands: nothing was added, and the next look asks again.
 			return queued?.deduplicated === true ? { later: true } : { jobId: queued.jobId };
@@ -101,12 +137,16 @@ const ASK_LEADS = Object.freeze({
 	"not-started": (s) => `\`${s.branch}\` does not work, and no run started to fix it.`,
 	refused: (s) => `\`${s.branch}\` does not work, and the merge you chose could not be taken out by itself.`,
 	taken: (s) => `\`${s.branch}\` still does not work, though the merge you chose was taken out.`,
+	fault: (s) => `\`${s.branch}\` does not work, and each run to fix it was stopped before it could: \`${s.fix.fault?.reason ?? "unknown"}\`.`,
 	"take-closed": (s) => `\`${s.branch}\` does not work, and the pull request that takes your merge out was closed without a merge.`,
 });
 /** The question where the fix goes no further by itself, `why` one of `MAIN_ASKS`: what still fails, and what a person can choose. */
 export function mainAsk(state, why = "rounds") {
 	const taken = state.fix.taken ?? [];
-	const suspects = suspectsOf(state).filter((m) => m.sha !== null && !taken.includes(m.number)).slice(0, MAIN_TAKE_MAX);
+	const suspects = suspectsOf(state).filter((m) => m.sha !== null && !taken.includes(m.number));
+	const again = { key: "test-again", label: "Test it again" };
+	// A question holds so many choices and no more. The newest merges first; testing once more is offered where the test gave no answer, and wherever there is room.
+	const takes = suspects.slice(0, QUESTION_CHOICES_MAX - (why === "no-word" ? 3 : 2));
 	return {
 		key: MAIN_ASK_KEY, cue: "decision", options: "choice",
 		text: [
@@ -115,8 +155,9 @@ export function mainAsk(state, why = "rounds") {
 			"Merges of the same files wait until it works, or until you let them go on. What should happen?",
 		].join("\n"),
 		choices: [
-			...(why === "no-word" ? [{ key: "test-again", label: "Test it again" }] : []),
-			...suspects.map((m) => ({ key: `take-${m.number}`, label: `Take #${m.number} out` })),
+			...(why === "no-word" ? [again] : []),
+			...takes.map((m) => ({ key: `take-${m.number}`, label: `Take #${m.number} out` })),
+			...(why !== "no-word" && takes.length < QUESTION_CHOICES_MAX - 2 ? [again] : []),
 			{ key: "one-more", label: "Try once more" },
 			{ key: "let-go", label: "Let merges go on" },
 		],

@@ -44,7 +44,7 @@ async function world(t, { parts = [[`${API}#2`], [`${WEB}#3`, `${API}#2`]], gran
 	const worker = () => {
 		const sets = makeWorkSets({
 			store: makeWorkSetStore({ redis, now: () => w.at }), projects: () => [{ id: project, members }], now: () => w.at, wake, log: (...e) => w.logs.push(e),
-			plansOf: async () => w.plans, itemsOf: async () => w.items, factsOf: async (ref) => w.facts.get(ref) ?? null,
+			plansOf: async () => w.plans.map((p) => (p.tasks === undefined ? p : { plan: p, raw: JSON.stringify(p) })), itemsOf: async () => w.items, factsOf: async (ref) => w.facts.get(ref) ?? null,
 			readerFor: () => async (_member, ref) => { w.reads += 1; const got = w.issues.get(ref); if (got instanceof Error) throw got; return got === undefined ? { missing: true } : got === "closed" ? { closed: true } : { item: got }; },
 		});
 		const read = {
@@ -419,10 +419,14 @@ test("a stored set this release cannot read holds its parts and is never written
 
 test("a goal's plan that cannot be read holds its parts, and one that went away leaves them together", { skip }, async (t) => {
 	const plan = { id: "0123456789abcdef", state: "open", tasks: [{ n: 1, member: API, needs: [], state: "made", ref: `${API}#2` }, { n: 2, member: WEB, needs: [1], state: "made", ref: `${WEB}#3` }] };
-	const unread = await world(t, { parent: null, plans: [null] });
+	const unread = await world(t, { parent: null, plans: [{ plan: null, raw: JSON.stringify({ v: 9, tasks: [{ ref: `github:Acme/web#3` }] }) }] });
 	unread.end(`${WEB}#3`);
 	await unread.run(30);
 	assert.deepEqual([unread.merges, unread.set(`${WEB}#3`).word], [[], "unknown"]);
+	const other = await world(t, { parent: null, plans: [{ plan: null, raw: JSON.stringify({ v: 9, tasks: [{ ref: `${WEB}#31` }] }) }] });
+	other.end(`${WEB}#3`);
+	await other.run(5);
+	assert.deepEqual(other.merges, [`${WEB}#3`], "a damaged plan of other tasks holds nothing");
 	const gone = await world(t, { parent: null, plans: [plan] });
 	gone.end(`${WEB}#3`);
 	await gone.run(5);
@@ -447,6 +451,34 @@ test("a closed parent leaves its open parts to a person at once", { skip }, asyn
 	w.end(`${API}#2`);
 	await w.run(1);
 	assert.deepEqual([w.said(`${API}#2`), w.set(`${API}#2`), w.queue], [["left", "parts-not-ready"], { word: "parent-closed" }, []]);
+});
+
+test("a part that was closed and never merged leaves the rest to a person at once; one that was merged is a part that merged", { skip }, async (t) => {
+	const w = await world(t);
+	w.issues.set(`${API}#2`, "closed");
+	w.end(`${WEB}#3`);
+	await w.run(1);
+	assert.deepEqual([w.said(`${WEB}#3`), w.set(`${WEB}#3`), w.queue], [["left", "parts-not-ready"], { word: "part-closed" }, []]);
+	const done = await world(t);
+	done.issues.set(`${API}#2`, "closed");
+	done.facts.set(`${API}#2`, { itemState: "closed", pr: { number: 9, state: "merged" } });
+	done.end(`${WEB}#3`);
+	await done.run(5);
+	assert.deepEqual(done.merges, [`${WEB}#3`]);
+});
+
+test("a second look at a pull request the gate merged leaves the merge the gate's", { skip }, async (t) => {
+	const w = await world(t, { parts: [[`${API}#2`], [`${WEB}#3`, `${API}#2`], [`${OPS}#4`, `${WEB}#3`]] });
+	const parts = [{ ref: `${API}#2`, needs: [] }, { ref: `${WEB}#3`, needs: [`${API}#2`] }, { ref: `${OPS}#4`, needs: [`${WEB}#3`] }];
+	const kept = () => ({ parent: PARENT, plan: null, why: null, parts, state: "merging", since: 1, readAt: w.at, marks: {}, merged: { [`${API}#2`]: { pr: 50, at: 1, by: "gate" } }, stopped: null });
+	const store = makeWorkSetStore({ redis: w.redis, now: () => w.at });
+	await store.update(w.project, PARENT, kept);
+	const { sets } = w.workers[0];
+	const look = (pr) => sets.look({ kind: "github", repo: "acme/api", number: 2, runId: "run-late", pr, head: sha(API), merges: true, jobId: "j" });
+	await look(50);
+	assert.equal((await w.stored()).merged[`${API}#2`]?.by, "gate");
+	await look(51);
+	assert.equal((await w.stored()).merged[`${API}#2`], undefined, "another pull request of the same task is another change");
 });
 
 test("a set that stopped half way buys no review for a new run of its parts", { skip }, async (t) => {
