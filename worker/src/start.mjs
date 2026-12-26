@@ -4508,6 +4508,7 @@ export async function startWorker(
 		checkPolicy: checkQuestionPolicy,
 		onAsked: (asked) => folderTasks.asked(asked),
 		onRead: (read) => folderTasks.read(read),
+		keepLogins: (runId) => keepLoginPin(redis, runId),
 		checkResidentPolicy: makeCheckResidentQuestionPolicy({ entries: () => residentBlockForQuestions(), workerName: config.workerName }),
 		now,
 		host: durableHost,

@@ -97,8 +97,11 @@ export async function writeLoginPin(redis, { runId, queuedAt, logins, why = {}, 
 	await redis.set(loginPinKey(runId), raw, "PX", LOGIN_PIN_TTL_MS);
 }
 
-/** Whether a run of `data` can be gone on with after it ended: it asks a person, waits for an approval, or keeps its conversation. */
-export const loginPinOutlives = (data) => data?.awaitInput === true || data?.resume === true || (Array.isArray(data?.gates) && data.gates.length > 0);
+/**
+ * Whether a run of `data`, as its queue has it, can be gone on with after it ended: it asks a person, waits for an approval, or keeps its conversation.
+ * A task on a folder may always ask, which its data does not say (processor.mjs arms it at the pickup), and its question can stand for months.
+ */
+export const loginPinOutlives = (data) => data?.awaitInput === true || data?.folderTask !== undefined || data?.resume === true || (Array.isArray(data?.gates) && data.gates.length > 0);
 
 /** The job ended, on the queue's own word: its pin keeps what a retry can still need. Creates nothing for a job that has none. */
 export async function finishLoginPin(redis, job) {

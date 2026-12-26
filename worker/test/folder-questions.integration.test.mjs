@@ -8,7 +8,7 @@ import { lookAtFolder } from "../src/folder-look.mjs";
 import { FOLDER_TASK_AGREE_MS, FOLDER_TASK_LOGIN_MS, folderTaskJobFields, makeFolderTaskTaker } from "../src/folder-task-taker.mjs";
 import { makeFolderQuestionPolicy, makeFolderTaskRuntime } from "../src/folder-task-runtime.mjs";
 import { FOLDER_TASK_ASK_MS, againStep, answeredStep, changeSetAside, dropStep, folderTaskAsks, folderTaskJobId, folderTaskState, makeFolderTasks } from "../src/folder-tasks.mjs";
-import { loginPinKey, writeLoginPin } from "../src/login-pins.mjs";
+import { finishLoginPin, loginPinKey, writeLoginPin } from "../src/login-pins.mjs";
 import { makeFolderLoginHere, makeLoginDeps } from "../src/login-runs.mjs";
 import { makeLoginUses } from "../src/login-uses.mjs";
 import { prepareLocalWorkspace } from "../src/prepare-local.mjs";
@@ -406,6 +406,55 @@ test("the run that goes on with an answer keeps the login and the payer of the r
 		const job = await w.jobOf(item);
 		const got = await here.loginSource(job, { project: "ops" });
 		assert.deepEqual([got.logins, got.payers, got.pinned, got.from, got.ran], [{ openai: "gpt-b", anthropic: null }, { openai: paid }, true, run.job.id, undefined]);
+	});
+});
+
+test("a task's question is answered after more than a month: the run goes on with the login and the payer of the run that asked, which is in use all that time", { skip }, async (t) => {
+	const DAY = 86_400_000;
+	for (const paid of ["credit", "plan"]) for (const late of ["put off", "sent back"]) await t.test(`${late}, on the ${paid}`, async (st) => {
+		const w = await world(st);
+		const item = await w.add();
+		await w.takerOf().tick();
+		// As its queue has it, which is what the worker is told of once it finished: nothing there says that the run may ask.
+		const queued = await w.jobOf(item);
+		const run = await w.start(item);
+		put(run.prepared.workspace, "index.html", "<h1>Half</h1>\n");
+		await writeLoginPin(w.redis, { runId: queued.id, queuedAt: w.at, logins: { openai: "gpt-b" }, host: "mini1", payers: { openai: paid }, ran: true });
+		w.pins.push(loginPinKey(queued.id));
+		await w.end(item, run, { ask: late === "put off" ? TODO : SET });
+		await finishLoginPin(w.redis, { id: queued.id, data: queued.data });
+		w.projects = [{ id: "ops", members: [w.site.folder], logins: { openai: "gpt-a" } }];
+		const later = async (days) => {
+			w.at += days * DAY;
+			const left = (await w.redis.pttl(w.pins[0])) - days * DAY;
+			await (left > 0 ? w.redis.pexpire(w.pins[0], left) : w.redis.del(w.pins[0]));
+		};
+		const inUse = async (when) => assert.deepEqual((await makeLoginUses({ redis: w.redis, now: () => w.at, queues: async () => [], machines: async () => [], questions: () => w.store, folderTasks: () => w.tasks })({ provider: "openai", id: "gpt-b" }, { bindings: {} })).uses, [{ kind: "run", name: queued.id }], when);
+		const here = loginsOf(w, "mini1", ["gpt-a", "gpt-b"]);
+		const goesOn = async (n) => {
+			for (let i = 0; i < 2; i += 1) await w.takerOf({ loginHere: here.loginHere }).tick();
+			const got = await here.loginSource(await w.jobOf(item), { project: "ops" });
+			assert.deepEqual([(await w.tasks.read(item)).run.n, got.logins, got.payers, got.pinned, got.from], [n, { openai: "gpt-b" }, { openai: paid }, true, queued.id]);
+		};
+		if (late === "put off") {
+			const { record } = await w.store.read((await w.tasks.read(item)).question.id);
+			assert.ok((await w.store.hold({ id: record.id, generation: record.generation, kind: "ordered", until: w.at + 38 * DAY, by: "kim" })).ok);
+			await later(40);
+			await inUse("day 40");
+			assert.equal((await w.answer(item, { text: "", report: { outcome: "done", reference: "A-1" } })).ok, true);
+			await goesOn(2);
+			return;
+		}
+		await later(29);
+		assert.equal((await w.answer(item)).ok, true);
+		await goesOn(2);
+		await w.folder.ended({ job: await w.jobOf(item), record: { outcome: "policy", reason: "folder-copy-unsettled", exitCode: null }, final: true });
+		await w.takerOf().tick();
+		assert.equal(folderTaskState(await w.tasks.read(item)), "question", "sent back");
+		await later(6);
+		await inUse("day 35");
+		assert.equal((await w.answer(item)).ok, true);
+		await goesOn(3);
 	});
 });
 
