@@ -2,7 +2,7 @@
  * Learning (issue #1359, the WorkWatchLearn card's dispatchers): `/automation/dispatchers` draws every dispatcher, with none
  * chosen: their numbers, a lane each for today, one card each with Pause and a Resume that previews what it may spend, how to
  * add one, and where they meet. `?id=` draws one: a dispatcher in shadow its journal, how it decides, its day and what it may
- * do (its proposals in pi suggests' place, a tile naming #1268 until they exist, #1462); one in steps its workflows, and with
+ * do; one in steps its workflows, what it may start, what it started and what it suggests (#1268, `dispatcher-starts.mjs`), and with
  * `&wf=` one workflow's steps and waits, how it runs, its totals against its limits, its checkpoint (where it came from, never
  * its words) and Pause, Resume and Cancel. These pages are not live: Reload reads them again.
  *
@@ -21,6 +21,7 @@ import { hrefOf } from "../addresses.mjs";
 import { DISPATCHER_JOURNAL_ROWS, DISPATCHER_WORKFLOW_ROWS, dayStartOf } from "../../dispatchers-view.mjs";
 import { providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { shortWorkflowId } from "../dispatcher-actions.mjs";
+import { startedLine } from "./dispatcher-starts.mjs";
 import { NEED_WHY, needItemHtml } from "../needs-you.mjs";
 
 /** The words of the card the pages draw, in one place: the ledger cites them, and a test holds the pages to them. */
@@ -31,9 +32,7 @@ export const DISPATCHER_WORDS = Object.freeze({
   steps: "Steps today",
   all: "All of it",
   proposals: "Proposals",
-  // #1462: no dispatcher may propose before #1268, so the number is not "none", which would be a fact about proposals.
-  proposalsNone: "waits for #1268",
-  proposalsWait: "what a dispatcher would change",
+  proposalsNone: "none of them may suggest one",
   today: "Today",
   keyNext: "would have started something",
   keyTick: "did nothing",
@@ -46,8 +45,6 @@ export const DISPATCHER_WORDS = Object.freeze({
   addButton: "Add a learning automation",
   meet: "Where they meet",
   reads: "What each reads",
-  merged: "Proposals they both make: waits for #1268",
-  mergedWords: "Once they may propose, two that propose the same change show as one, with both reasons.",
   journal: "Its journal",
   proofHelp: "is the id the provider gave the call: with one, the call was answered; without one nothing proves it was not made or billed",
   proof: "Answered has the provider's id as its proof. Uncertain has none, so its hold stays spent for the day and no second call is made.",
@@ -58,14 +55,10 @@ export const DISPATCHER_WORDS = Object.freeze({
   hold: "Each call holds one decision and its cap before it is made. The deployment's own windows count too.",
   shadow: "Shadow mode",
   shadowWords: "It decides each event its watch rules admit and writes down what it would have done. It starts no job and proposes nothing.",
-  // #1462 (the owner, 15 Dec): a learning automation's proposals wait for #1268, and its page says so in pi suggests' place.
-  wouldChange: "What it would change: waits for #1268",
-  wouldChangeWords: "Once it may propose a change, it shows here and on Home as pi suggests.",
   pausedWords: "New events are written down as paused, and nothing is called until a person resumes it.",
   workflowHelp: "is one thing followed in steps: each step is a fresh job of at most 30 minutes, and ends by saying when it wants to look again",
   workflows: "An event starts a workflow, or wakes one that waits for it. Between its steps nothing runs: the host does the waiting.",
   how: "How it runs",
-  wakeOwn: "Wake only its own workflow: waits for #1268",
   totals: "Its totals, against its limits",
   totalsNote: "Waiting resets none of them. Each step also counts against the deployment's day.",
   checkpoint: "Its checkpoint",
@@ -83,8 +76,8 @@ export const DISPATCHER_WORDS = Object.freeze({
   file: "Its watch rules, sources and dispatchers are not shown. This is not an empty list.",
   fileUnreadTitle: "The triggers file could not be read",
   viewer: "You read what each dispatcher decided and what its workflows did. The words of its file, of an event and of a job are an operator's.",
-  stays: "every count; the journal's rule, the option it answered, its proof and cost; a workflow's steps, waits and totals",
-  held: "its purpose and its file's words for each option, what the decision model saw, an event's fields, response ids, who paused it, what waits for a step, and every button",
+  stays: "every count; the journal's rule, the option it answered, its proof and cost; a workflow's steps, waits and totals; what one may start, and what became of each start",
+  held: "its purpose and its file's words for each option, what the decision model saw, an event's fields, response ids, who paused it, what waits for a step, who judged a start, the words of a suggestion, and every button",
   agent: "An agent token reads ids and counts only: each dispatcher's id, its rules, models, numbers and phases. Its purpose, what it would do in its file's words and who paused it are held back. Pause, Resume and Cancel are a person's.",
 });
 
@@ -225,6 +218,15 @@ function pausedWords(view, row, { whole = false } = {}) {
 
 // ---- /automation/dispatchers ---------------------------------------------------------------------------------------------
 
+/** What waits for a person of what they suggested (issue #1268): the number, and whose. */
+function proposalsSaid(flows) {
+  if (flows.some((r) => r.startsUnavailable)) return ["not known", "they could not be read"];
+  const waits = flows.map((r) => ({ id: r.id, count: Array.isArray(r.proposals) ? r.proposals.length : n(r.proposals) })).filter((r) => r.count > 0);
+  const total = waits.reduce((sum, r) => sum + r.count, 0);
+  if (total === 0) return ["none", flows.some((r) => r.workflow?.proposes === true) ? null : DISPATCHER_WORDS.proposalsNone];
+  return [total === 1 ? "1 waits" : `${num(total)} wait`, `${total === 1 ? "an automation" : "automations"} ${andList(waits.map((r) => r.id))} ${waits.length === 1 ? "suggests" : "suggest"}`];
+}
+
 /** `p-wwl-count`: the dispatchers in numbers: by engine; now; decided and steps today; all of it against the deployment's day; proposals. */
 export function dispatchersCount(view) {
   if (rowOf(view) !== null || oneOf(view)) return null;
@@ -269,7 +271,7 @@ export function dispatchersCount(view) {
     decided,
     steps,
     [DISPATCHER_WORDS.all, known ? usdText(sum) : `at least ${usdText(sum)}`, against],
-    [DISPATCHER_WORDS.proposals, DISPATCHER_WORDS.proposalsNone, DISPATCHER_WORDS.proposalsWait],
+    [DISPATCHER_WORDS.proposals, ...proposalsSaid(flows)],
   ]);
 }
 
@@ -404,7 +406,7 @@ function lastWords(row, view) {
   return html`${clockHtml(s.endedAt, view.now)}: ${workflowName(w.wfId)}'s step ${s.n} ${chose}`;
 }
 
-/** `p-wwl-meet`: what each reads, the events several of them acted on today, and the proposals they would merge (#1268). */
+/** `p-wwl-meet`: what each reads, and the events several of them acted on today. */
 export function dispatchersMeet(view) {
   if (rowOf(view) !== null || oneOf(view) || emptyTile(view) !== null) return null;
   const list = listOf(view);
@@ -443,7 +445,7 @@ export function dispatchersMeet(view) {
       : unnamed > 0 && met.length === 0
         ? html`<h4 class="wf-h4">Events ${several} acted on today</h4>${say("Not known yet.")}${older}`
     : html`<h4 class="wf-h4">Events ${several} acted on today: ${num(met.length)}</h4>${met.length ? html`<ol class="wf-act">${items}</ol>${met.length > 8 ? note(`The newest 8 of ${num(met.length)}.`) : null}` : say("None yet today.")}${older}${note("An event that only woke a workflow is not counted: a workflow keeps what woke it until its next step.")}`;
-  return cardHtml({ title: DISPATCHER_WORDS.meet, body: html`<div class="wf-two"><div><h4 class="wf-h4">${DISPATCHER_WORDS.reads}</h4>${table}</div><div>${right}</div></div>${tile(null, DISPATCHER_WORDS.merged, DISPATCHER_WORDS.mergedWords)}` });
+  return cardHtml({ title: DISPATCHER_WORDS.meet, body: html`<div class="wf-two"><div><h4 class="wf-h4">${DISPATCHER_WORDS.reads}</h4>${table}</div><div>${right}</div></div>` });
 }
 
 // ---- /automation/dispatchers?id=, one in shadow ---------------------------------------------------------------------------
@@ -561,7 +563,7 @@ export function dispatcherLearn(view) {
     ["Would have started", would === null ? "not known" : num(would), "in shadow"],
     ["Answered", t ? `${num(n(t.answered))} of ${num(decided)}` : "not known", t ? [n(t.uncertain) ? `${num(n(t.uncertain))} uncertain` : null, n(t.reviewNeeded) ? `${num(n(t.reviewNeeded))} left for a person` : null].filter(Boolean).join(", ") || "all with proof" : null],
     ["Spent", t ? usdText(n(t.heldMicros) + n(t.settledMicros)) : "not known", `of its $${row.limits?.maxUsdPerDay} a day`],
-  ])}${row.paused ? ui.banner({ status: "attention", icon: "pause", title: "Paused", body: pausedWords(view, row, { whole: true }), sm: true }) : null}${ui.banner({ status: "idle", icon: "eye", title: DISPATCHER_WORDS.shadow, body: DISPATCHER_WORDS.shadowWords, sm: true })}${nexts([["eye", "Reads", reads], ["bolt", "May start", may]])}${tile(null, DISPATCHER_WORDS.wouldChange, DISPATCHER_WORDS.wouldChangeWords)}` });
+  ])}${row.paused ? ui.banner({ status: "attention", icon: "pause", title: "Paused", body: pausedWords(view, row, { whole: true }), sm: true }) : null}${ui.banner({ status: "idle", icon: "eye", title: DISPATCHER_WORDS.shadow, body: DISPATCHER_WORDS.shadowWords, sm: true })}${nexts([["eye", "Reads", reads], ["bolt", "May start", may]])}` });
 }
 
 // ---- /automation/dispatchers?id=, one in steps ---------------------------------------------------------------------------
@@ -730,8 +732,9 @@ export function dispatcherHow(view) {
     ["Reads", andList(rows(row.inputs))],
     ["Checkpoint", `at most ${bytes(n(w.checkpointMaxBytes))} of notes, handed to the next step as data`],
     ["Bounds", `at most ${num(n(L.maxActive))} open at once; each at most ${plural(n(L.maxSteps), "step")}, $${L.maxUsdPerWorkflow}, ${num(n(L.maxAgeHours))} hours and ${plural(n(L.maxWakesPerHour), "wake")} an hour`],
-    ["Jobs it started", "none: a step only reads"],
-  ])}${events.length ? tile(null, DISPATCHER_WORDS.wakeOwn, `Today a new event of ${andList(events)} wakes every workflow that waits for it.`) : null}${tile(null, DISPATCHER_WORDS.wouldChange, DISPATCHER_WORDS.wouldChangeWords)}` });
+    ...(events.length ? [["Wakes only for", rows(w.wake?.sameFields).length ? `the same ${andList(rows(w.wake.sameFields))}: an event of another one starts a workflow of its own` : `any event of ${andList(events)}: it wakes every workflow that waits for it`]] : []),
+    ["Jobs it started", startedLine(view, row)],
+  ])}` });
 }
 
 /** `p-wwl-totals`: one workflow's steps, age, spend, wakes and checkpoint against its limits, and its Pause, Resume and Cancel. */

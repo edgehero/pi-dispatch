@@ -95,6 +95,7 @@ import { triggerListOf } from "../trigger-list.mjs";
 import { WATCH_WORDS, loadWatchData, parseWatchQuery, watchBoard, watchFinding, watchFindings, watchIssue, watchModels, watchRules, watchSources, watchViewer } from "./watch.mjs";
 import { readFileFormEntries } from "../file-form-fields.mjs";
 // Issue #1359: Learning, the WorkWatchLearn card's dispatchers: every dispatcher, one in shadow, and one in steps.
+import { dispatcherMay, dispatcherStarted, dispatcherSuggests, suggestsHere } from "./panels/dispatcher-starts.mjs";
 import { dispatcherCheckpoint, dispatcherEngine, dispatcherHow, dispatcherJournal, dispatcherLearn, dispatcherLimits, dispatcherPhases, dispatcherSteps, dispatcherTotals, dispatcherWorkflows, dispatchersCount, dispatchersEach, dispatchersMeet, dispatchersPageKind, dispatchersToday, dispatchersViewer } from "./panels/dispatchers.mjs";
 import { readForkPoints } from "../run-fork.mjs";
 import { folderMember } from "@edgehero/pi-dispatch/folder-tasks";
@@ -552,7 +553,7 @@ const PAGE_PANELS = Object.freeze({
   "watch-board": [["p-wwl-finding", watchFinding], ["p-wwl-board", watchBoard], ["p-wwl-issue", watchIssue], ["p-wwl-models", watchModels], ["p-wwl-viewer", watchViewer]],
   // Issue #1359: the WorkWatchLearn card's dispatchers (`panels/dispatchers.mjs`): every dispatcher, one in shadow and one in steps.
   // Each panel draws on its own page alone (`dispatchersPageKind`), and the others are empty there.
-  dispatchers: [["p-wwl-count", dispatchersCount], ["p-wwl-today", dispatchersToday], ["p-wwl-each", dispatchersEach], ["p-wwl-meet", dispatchersMeet], ["p-wwl-journal", dispatcherJournal], ["p-wwl-engine", dispatcherEngine], ["p-wwl-limits", dispatcherLimits], ["p-wwl-learn", dispatcherLearn], ["p-wwl-workflows", dispatcherWorkflows], ["p-wwl-steps", dispatcherSteps], ["p-wwl-checkpoint", dispatcherCheckpoint], ["p-wwl-how", dispatcherHow], ["p-wwl-totals", dispatcherTotals], ["p-wwl-phases", dispatcherPhases], ["p-wwl-viewer", dispatchersViewer]],
+  dispatchers: [["p-wwl-count", dispatchersCount], ["p-wwl-today", dispatchersToday], ["p-wwl-each", dispatchersEach], ["p-wwl-meet", dispatchersMeet], ["p-wwl-journal", dispatcherJournal], ["p-wwl-engine", dispatcherEngine], ["p-wwl-limits", dispatcherLimits], ["p-wwl-learn", dispatcherLearn], ["p-wwl-workflows", dispatcherWorkflows], ["p-wwl-steps", dispatcherSteps], ["p-wwl-checkpoint", dispatcherCheckpoint], ["p-wwl-how", dispatcherHow], ["p-wwl-totals", dispatcherTotals], ["p-wwl-may", dispatcherMay], ["p-wwl-started", dispatcherStarted], ["p-wwl-suggests", dispatcherSuggests], ["p-wwl-phases", dispatcherPhases], ["p-wwl-viewer", dispatchersViewer]],
   chat: CHAT_PANELS,
   starters: STARTERS_PANELS,
   starter: STARTER_PANELS,
@@ -595,7 +596,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1359: the WorkWatchLearn card's `/automation/dispatchers`, with none chosen: the numbers, today's lanes, a card each and
   // where they meet. One in shadow and one in steps lay out their own (`DISPATCHER_LAYOUTS`); each page places the others' empty
   // panels last, so every panel the page sends is one of its sections.
-  dispatchers: [{ cls: "wf-stack", items: ["p-wwl-count", "p-wwl-today", "p-wwl-each", "p-wwl-meet", "p-wwl-viewer"] }, { cls: "wf-stack", items: ["p-wwl-journal", "p-wwl-engine", "p-wwl-limits", "p-wwl-learn", "p-wwl-workflows", "p-wwl-steps", "p-wwl-checkpoint", "p-wwl-how", "p-wwl-totals", "p-wwl-phases"] }],
+  dispatchers: [{ cls: "wf-stack", items: ["p-wwl-count", "p-wwl-today", "p-wwl-each", "p-wwl-meet", "p-wwl-viewer"] }, { cls: "wf-stack", items: ["p-wwl-journal", "p-wwl-engine", "p-wwl-limits", "p-wwl-learn", "p-wwl-workflows", "p-wwl-steps", "p-wwl-checkpoint", "p-wwl-how", "p-wwl-totals", "p-wwl-may", "p-wwl-started", "p-wwl-suggests", "p-wwl-phases"] }],
   // Issue #1360: the WorkZeroTouch card's layout: the numbers, then what runs keep asking and the projects beside the fixes and the rules.
   runs: [{ cls: "wf-stack", items: ["p-wrs-find"] }, { cls: "wf-cols wf-cols--list", items: [{ cls: "wf-stack", items: ["p-wrs-list"] }, { cls: "wf-stack", items: ["p-wrs-delivered", "p-wrs-asks"] }] }],
   artifact: [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wkp-page", "p-wkp-ask"] }, "p-wkp-side"] }, "p-wkp-states"],
@@ -2380,6 +2381,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const operatorRead = who?.role === "operator" || who?.live === true && who?.role === undefined;
       try { data.answerer = await drawn(() => deps.answerer.read({ role: operatorRead ? "operator" : who?.role ?? "viewer", ...(name === "run" && operatorRead ? { runId: q.id } : {}), within })); }
       catch { data.answerer = { state: "unavailable", partial: true, rows: [] }; }
+    }
+  };
+  // Issue #1268: what learning automations suggest, for Home's pi suggests: a model's words, an operator's alone.
+  const suggestionsRead = async () => {
+    if (name === "overview" && (who?.role === "operator" || who?.live === true && who?.role === undefined) && typeof deps.dispatchers?.proposed === "function") {
+      data.suggestions = await askedOr(() => deps.dispatchers.proposed("operator"), { rows: [], unreadable: "valkey" });
     }
   };
   const agentWritesRead = async () => {
@@ -4317,7 +4324,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     }
   };
   await together([
-    councilsRead, watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, pausedSandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, outcomesRead, questionGroupsRead, snapshotReads,
+    councilsRead, watchRead, dispatchersRead, answererRead, agentWritesRead, suggestionsRead, gatewayRead, sandboxesRead, pausedSandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, outcomesRead, questionGroupsRead, snapshotReads,
     updatesRead, fireCheckRead, mergeStopRead, editorRead, hostHistoryRead, hostProbesRead, machineRead, fleetChangeReads, hostCapacityRead, locksRead, networkRead, projectRefusedRead, refusalsRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
     transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, keptFilesRead, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead, draftCardRead,
   ]);
@@ -4435,21 +4442,25 @@ function runLayoutOf(view) {
 }
 
 /** A layout's markup (`PAGE_LAYOUT`): its wrappers in order, each panel's section where the layout names it. */
+/** The page of a learning automation in steps, with `starts` (what it may start, started and suggests) under its workflows. */
+const workflowLayout = (starts) => Object.freeze([{ cls: "wf-stack", items: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wwl-workflows", "p-wwl-steps", "p-wwl-checkpoint"] }, { cls: "wf-stack", items: ["p-wwl-how", "p-wwl-totals"] }] }, ...starts, "p-wwl-phases", "p-wwl-viewer"] }, { cls: "wf-stack", items: ["p-wwl-count", "p-wwl-today", "p-wwl-each", "p-wwl-meet", "p-wwl-journal", "p-wwl-engine", "p-wwl-limits", "p-wwl-learn"] }]);
 /**
  * Issue #1359: the WorkWatchLearn card's two pages of one dispatcher. One in shadow: its journal across the page, then how it
  * decides and its day beside what it is and may do (`p-wwl-learn`). One in steps: its workflows, the chosen one's steps and its
- * checkpoint beside how it runs and its totals, then what a workflow can be. Every dispatcher, with none chosen, is
+ * checkpoint beside how it runs and its totals, what it may start, started and suggests (#1268), then what a workflow can be. Every dispatcher, with none chosen, is
  * `PAGE_LAYOUT.dispatchers`. The panels of the other pages, empty here and hidden, are placed last, so every panel the page
  * sends is one of its sections.
  */
 export const DISPATCHER_LAYOUTS = Object.freeze({
   all: PAGE_LAYOUT.dispatchers,
-  shadow: Object.freeze([{ cls: "wf-stack", items: ["p-wwl-journal", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wwl-engine", "p-wwl-limits"] }, { cls: "wf-stack", items: ["p-wwl-learn"] }] }, "p-wwl-viewer"] }, { cls: "wf-stack", items: ["p-wwl-count", "p-wwl-today", "p-wwl-each", "p-wwl-meet", "p-wwl-workflows", "p-wwl-steps", "p-wwl-checkpoint", "p-wwl-how", "p-wwl-totals", "p-wwl-phases"] }]),
-  workflow: Object.freeze([{ cls: "wf-stack", items: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wwl-workflows", "p-wwl-steps", "p-wwl-checkpoint"] }, { cls: "wf-stack", items: ["p-wwl-how", "p-wwl-totals"] }] }, "p-wwl-phases", "p-wwl-viewer"] }, { cls: "wf-stack", items: ["p-wwl-count", "p-wwl-today", "p-wwl-each", "p-wwl-meet", "p-wwl-journal", "p-wwl-engine", "p-wwl-limits", "p-wwl-learn"] }]),
+  shadow: Object.freeze([{ cls: "wf-stack", items: ["p-wwl-journal", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wwl-engine", "p-wwl-limits"] }, { cls: "wf-stack", items: ["p-wwl-learn"] }] }, "p-wwl-viewer"] }, { cls: "wf-stack", items: ["p-wwl-count", "p-wwl-today", "p-wwl-each", "p-wwl-meet", "p-wwl-workflows", "p-wwl-steps", "p-wwl-checkpoint", "p-wwl-how", "p-wwl-totals", "p-wwl-may", "p-wwl-started", "p-wwl-suggests", "p-wwl-phases"] }]),
+  workflow: workflowLayout(["p-wwl-may", "p-wwl-started", "p-wwl-suggests"]),
+  // Issue #1268: one that may suggest an automation has what it suggested beside what it may start.
+  suggests: workflowLayout([{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wwl-may", "p-wwl-started"] }, { cls: "wf-stack", items: ["p-wwl-suggests"] }] }]),
 });
 /** Issue #1360: the page the browser gateway sends a person to draws the open shells alone, so they stand first and wide, not beside an empty column. */
 export const SANDBOX_CHOOSE_LAYOUT = Object.freeze([{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wsb-open"] }, { cls: "wf-stack", items: ["p-wsb-one", "p-wsb-kept", "p-wsb-fresh", "p-wsb-paused", "p-wsb-how"] }] }]);
-const dispatchersLayout = (view) => DISPATCHER_LAYOUTS[dispatchersPageKind(view)];
+const dispatchersLayout = (view) => DISPATCHER_LAYOUTS[suggestsHere(view) ? "suggests" : dispatchersPageKind(view)];
 /**
  * Issue #1359 row 6: the watch and learning forms are as wide as the page, as the WorkAutomationEdit card draws them, with the change
  * they preview under them: New automation of those kinds, and a watch rule's Edit tab.

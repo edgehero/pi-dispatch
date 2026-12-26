@@ -36,6 +36,7 @@ import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overv
 import { parkedResidentIds } from "./parked.mjs";
 import { planWindowSummary, providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
+import { START_WORDS, suggestionItem, suggestsTitle } from "./dispatcher-starts.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -69,9 +70,9 @@ export const HOME_WORDS = Object.freeze({
   workBoard: "On the board",
   flowBoard: "Open the board",
   spentLater: "spent: shown when the run ends",
-  suggestTitle: "pi suggests",
-  suggestWaits: "Waits for #1314 and #1268",
-  suggestText: "Suggestions come from what runs keep asking, what you start yourself and what models cost. They show here once those land.",
+  suggestWaits: "Waits for #1314",
+  suggestText: "Suggestions from what runs keep asking, what you start yourself and what models cost show here once that lands. What a learning automation suggests shows here now.",
+  suggestUnread: "What learning automations suggest could not be read, so whether one waits is not known. The next refresh tries again.",
   pinsTitle: "Pinned",
   activityTitle: "What pi did",
   activitySub: "newest first",
@@ -321,10 +322,18 @@ export const homeWork = homePanel(HOME_WORDS.workTitle, (s, view) => {
   return wfCard({ title: HOME_WORDS.workTitle, sub, end, body: html`${list}${unread === null ? null : html`<p class="wf-sys__l">${unread}</p>`}` });
 });
 
-/** pi suggests: #1314 and #1268 fill it; until then its tile, to an operator (pi suggests is an operator's). */
+/** How many suggestions Home draws; the rest are on their own automations' pages. */
+export const HOME_SUGGESTIONS = 3;
+/** pi suggests, an operator's: the automations a learning automation suggested (#1268), the newest first; the other sources are #1314's, its tile until then. */
 export function homeSuggest(view) {
   if (view?.role !== "operator") return html``;
-  return wfCard({ title: HOME_WORDS.suggestTitle, body: stateTile(HOME_WORDS.suggestWaits, HOME_WORDS.suggestText) });
+  const got = view.data?.suggestions ?? null;
+  const list = Array.isArray(got?.rows) ? got.rows : [];
+  const waits = stateTile(HOME_WORDS.suggestWaits, HOME_WORDS.suggestText);
+  if (got?.unreadable) return wfCard({ title: suggestsTitle(), body: html`<p class="wf-sys__l">${HOME_WORDS.suggestUnread}</p>` });
+  if (list.length === 0) return wfCard({ title: suggestsTitle(), body: waits });
+  const more = list.length > HOME_SUGGESTIONS ? html`<p class="wf-sys__l">${count(list.length - HOME_SUGGESTIONS)} more on <a class="link" href="${hrefOf("dispatchers")}">Dispatchers</a>.</p>` : null;
+  return wfCard({ title: suggestsTitle(), sub: count(list.length), body: html`<ul class="sgs">${list.slice(0, HOME_SUGGESTIONS).map((p) => suggestionItem(view, p.dispatcher, p))}</ul>${more}${canAct(view) ? html`<p class="wf-sys__l">${START_WORDS.suggestsNote}</p>` : null}` });
 }
 
 /**

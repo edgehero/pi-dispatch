@@ -1449,7 +1449,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1329: the page a custom view names, read as anyone may open it, and what this console draws of one.
     readViewPage: (page, of) => m.viewPageFile.readViewPage(fleet, page, of),
     artifactSettings: pageDeps.artifactSettings,
-    drawProjectView: (project, entry) => m.projectViewPages.drawProjectViewPreview(pageDeps, project, entry, { pages: m.pages.PAGES }),
+    drawProjectView: (project, entry, { words, kept } = {}) => m.projectViewPages.drawProjectViewPreview(pageDeps, project, entry, { pages: m.pages.PAGES, words, kept }),
     // The same for a view the Assistant proposed, in its answer (chat-proposed-view.mjs), with the project's own proposals read.
     drawProposedView: (ask, { readOnly }) => m.chatProposedView.drawProposedView(pageDeps, ask, { pages: m.pages.PAGES, readOnly, projects: m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })?.projects?.map((p) => p.id) ?? null }),
     // Issue #1358: a new task's ask, kept for a worker that serves its repository (new-task-actions.mjs).
@@ -1673,7 +1673,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       }
     }
     // Issue #1572: a week starts and ends in this console's time zone, which the worker that closes one reads. A read-only console says none.
-    if (!config.readOnly && typeof fleet.weeks?.sayZone === "function") stopZone = m.weekView.sayZoneOnce(fleet.weeks);
+    if (!config.readOnly && typeof fleet.weeks?.sayZone === "function") stopZone = m.weekView?.sayZoneOnce(fleet.weeks) ?? stopZone;
     if (io.onListening) io.onListening(server);
     const restarting = await Promise.race([(io.until ?? untilSignal()).then(() => false), restartRequested]);
     servedUntilStopped = true;

@@ -226,12 +226,14 @@ against their own limits and the deployment's day, a lane each for today, a card
 watch rules each reads, and the events two or more of them took today). Each card opens its page.
 
 A shadow dispatcher's page shows its journal, newest first, how it decides, its day against its limits, and what it is and
-may do. What it would propose waits for issue #1268: until then its page says so where its proposals will stand. Viewers see
+may do. Viewers see
 the counts and what each event's outcome was, the option by its id; operators also see its purpose, what the file says each
 option would do, the event's fields and a shortened response id to find the call in the provider's records. An agent token
 reads ids and counts only.
 
-A workflow dispatcher's page shows its last 50 workflows, how its steps run and what a workflow can be; for the one you open,
+A workflow dispatcher's page shows what its steps may start, what they started or would have, and what they suggest. There you mark
+each start in shadow right or wrong, let an automation start once it was right often enough, and stop every start. It also shows its
+last 50 workflows, how its steps run and what a workflow can be; for the one you open,
 its steps, each with its run, its waits, its totals against its limits and its checkpoint's size and the step that wrote it.
 The checkpoint's words are never shown: a model wrote them. Operators also see the events waiting for the next step, and
 Pause, Resume and Cancel. A workflow that stops for a person is listed in **Needs you** on Home and the Tasks board, as the
