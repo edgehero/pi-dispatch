@@ -40,6 +40,9 @@ import { makeWatchDrainer } from "./watch-drainer.mjs";
 import { makeWatchClosePolicy, makeWatchIssuePublisher } from "./watch-issue.mjs";
 import { makeHealthIssues } from "./health-issue.mjs";
 import { makeHealthMeasurer } from "./health-measurer.mjs";
+import { declaredPlans } from "./declared-plans.mjs";
+import { automationRows } from "./run-automation.mjs";
+import { makeWeekCloser, makeWeekReader } from "./week-store.mjs";
 import { makeProbeRunner, realProbePath } from "./health-probe.mjs";
 import { makeHealthRepair, makeHealthRepairStore } from "./health-repair.mjs";
 import { makeHealthStore } from "./health-state.mjs";
@@ -4296,6 +4299,16 @@ export async function startWorker(
 	// draining must already exist then, even when the initial source registry was empty.
 	extraClosers.push(makeWatchDrainer({ runtime: watchRuntime, log }));
 	extraClosers.push(healthMeasurer.start());
+	// Issue #1572: each project's weeks that are over, closed once over all workers, from the run history every machine mirrors. The rules
+	// and the automations are read as they stand when a week closes; the plans' file is the one this machine's reports read.
+	extraClosers.push(makeWeekCloser({
+		reader: makeWeekReader({
+			redis, logsDir: config.logsDir, retentionDays: config.logRetentionDays, localHost: config.workerNameDeclared ? config.workerName : null, indexMax: config.runMirrorMaxRuns, now,
+			automations: () => { try { return automationRows(parseTriggers(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile)); } catch { return null; } },
+			plansFile: () => declaredPlans(resolvePath(env.PI_SUBSCRIPTIONS_FILE || "subscriptions.json")),
+		}),
+		projects: () => projects.current ?? [], zone: Intl.DateTimeFormat().resolvedOptions().timeZone, now, log,
+	}).start());
 	extraClosers.push(residentNotes);
 	extraClosers.push(makeKnowledgeCheck({
 		looks: knowledgeLooks, host: config.workerName ?? "worker", answers: () => (onceTriggersFile ? liveStandingAnswers() : []), projects: () => projects.current,

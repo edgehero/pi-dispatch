@@ -16,6 +16,7 @@ import { PROJECT_VIEW_DEFAULT_ID } from "@edgehero/pi-dispatch/project-view";
 import { agentProjectViews } from "../agent-read.mjs";
 import { councilDayOf, councilFacts, healthFacts, knowledgeFacts, splitFacts } from "../project-facts.mjs";
 import { deliveredOf } from "../project-outcomes.mjs";
+import { lastWeekShown } from "../week-view.mjs";
 import { mainFacts, mainTriggersOf } from "../main-check-view.mjs";
 import { setFacts, setProjectsOf } from "../work-set-view.mjs";
 import { projectStartsOf, triggerMembers } from "../skills-view.mjs";
@@ -107,6 +108,8 @@ export async function loadProjectHome(deps, { data, query, who, now, askedOr: as
     views,
     async () => loadMainChecks(deps, { data, who, now, askedOr }),
     async () => { data.projectsDelivered = await deliveredOfDeps(deps, askedOr); },
+    // Issue #1572: last week in one sentence, from the record a worker kept of it: nothing is counted for this page.
+    async () => { if (project !== null) data.lastWeek = lastWeekShown(typeof deps.weeks?.lastOf !== "function" ? null : await askedOr(() => deps.weeks.lastOf([project.id]), null), project.id); },
     async () => { data.healthByProject = await healthOfDeps(deps, query.id, askedOr); },
     async () => { data.projectKnowledge = knowledgeFacts(typeof deps.knowledge?.read !== "function" ? null : await askedOr(() => deps.knowledge.read({ role: wordsLoad(who) ? "operator" : "viewer", project: query.id, within }), null), { project: query.id, words: wordsLoad(who) }); },
     async () => { if (project !== null) data.councilTallies = await talliesOf(deps, [project], askedOr, async (p) => (typeof councils.ofProject !== "function" ? null : askedOr(() => councils.ofProject(p.id).then((got) => councilDayOf(got.rows, now)), null))); },

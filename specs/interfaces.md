@@ -9414,6 +9414,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   - `outcome:index`, a sorted set of run ids by the run's end, at most `OUTCOME_MAX_RUNS` (30,000), the oldest cut first with its record.
   - `outcome:epoch`, a hash: `since` (when following began), `newest` (the latest run end) and `horizon` (the latest end the count cut).
   - `outcome:before:<run id>`, `{ at, read, tip, requests }`, the branch as the run's container started, 7 days at most. Written once, so a retry and a recovery keep the first one's.
+  - `outcome:folders:<run id>`, NEW 2026-12-26 (epic #1327): the folders of the files its pull request changed, a JSON list of at most 40, 30 days. Apart from the record, which names nothing of a
+    repository; an operator's to read (`REQ-LEARNED-PATTERN`). Written as a look reads the changed files; a write that fails is logged and holds up no look.
+  - `outcome:later:<pattern id>`, NEW 2026-12-26: a person said Not now to a pattern, 30 days.
   - `outcome:due`, a sorted set of `{ step, subject }` by when each look is due, one a run.
 - **The record**, `v` 1, rebuilt whole by every writer and reader (`cleanOutcome`): `runId`, `repo` (`<forge>:<path>`, lower case), `kind` (`github`, `forgejo`), `branch` (`issue`, `schedule`, `pull-request`: which branch was read, never its name), `endedAt`, `before` and `head` (40 or 64 hex, or null), `change` (`none`, `pushed`, `unknown`), `pullRequest`,
   `openedAt`, `checks` and `afterChecks` (`{ state, passed, failed, pending, at }`, `state` one of `passed`, `failed`, `pending`, `none`, `unreadable`), `checksEditable` (true, false, or null where not every changed file was read), `review` (`approve`, `reject`, `missing`, `none`), `delivery` (`open`, `merged`, `closed`, `moved`, `none`, `unknown`),
@@ -9428,6 +9431,23 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   AMENDED 2026-12-24 (#1361): `groups` splits by `forge` too. `coverage.elsewhere` is `[{ forge, runs }]`, the window's runs on a forge nobody follows, which are in no number and no reason. A row has `reason`, its run record's, `forge`, and `pending`, whether a look at it is still to come (`outcomePending`: one more than a day late is not waited for), which tells "not read yet" from "not known". `completed` and `noChange` leave out a run that stopped to ask a person (`RUNNER_COMPLETED_REASONS`), in `outcomes30dOf` too.
   AMENDED 2026-12-25 (#1308, its review): a row and a group have `recorded`, false where the run's own record is gone. The outcome alone names a repository and a forge; project, trigger, flow and model are the run record's. So a report narrowed by one of those four gives `run-records-missing` where such a run ended in the window and passes the repository and forge asked for, and each split by one of them has these runs in a group of its own, `{ key: null, recorded: false }`, with that reason on every group of it.
 - **The console** answers it as `/api/run`'s `outcome` (`INT-CONSOLE-STATE-API`).
+
+## INT-WEEK-RECORD
+
+**Worker → the console**, issue #1572 (`REQ-WEEK-RESULT`). **LANDED** 2026-12-26 in `worker/src/week-record.mjs` (the record, pure) and `worker/src/week-store.mjs` (the keys, the reader and the closer).
+
+- **Keys**, all under `week:`:
+  - `week:p:<project>`, a hash of the week's Monday (`YYYY-MM-DD`) to its record, JSON, or `-` for a week no run and no task reaches. The newest `WEEK_KEPT` (53), gone
+    `WEEK_TTL_MS` (400 days) after the last write. A field is written where there is none and never over one.
+  - `week:zone`, the console's IANA time zone, said by each writable console at its start. A worker without one uses its own.
+  - `week:claim`, which worker closes now, 10 minutes. Each worker looks every 10 minutes (`WEEK_TICK_MS`); a week is due 1 hour after its end (`WEEK_WAIT_MS`), the last 4
+    at once for a project that has none (`WEEK_BACK`).
+- **The record**, `v` 1: `project`, `week`, `zone`, `fromMs`, `toMs`, `closedAt`, `finished` (`{ product, upkeep, self, none }`), `selfFrom` (at most 5 `{ automation, n }`), `tasks` (at most
+  300 `{ ref, kind }`, so a later week counts none of them again), `runs`, `paid` (`{ micros, floor, estimated }`), `plan` (`{ micros, unknown }`), `goal` (`{ done, of, moved }` or null), `short`
+  (words of `WEEK_SHORT`) and `days` (the days no kept run reaches). References, counts, amounts and closed words, and an automation's name; no title, label or goal's name. A record of a later `v` is said to
+  be newer, and is not read.
+- **From**: every machine's run records (`readCapacityRecords`), the work records' lane facts and labels (`INT-WORK-RECORD`), the roadmap's last read, the goal's plans, the triggers file,
+  `projects.json` and the worker's own `PI_SUBSCRIPTIONS_FILE`. A read that fails writes nothing, and the next look tries again.
 
 ## INT-PROTECTED-CHANGE-STATE
 
@@ -9473,6 +9493,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `spentEarlierMicros`, the runs past the newest 50.
 - **No string a stranger chose.** References, run ids, integers, closed words and times; `flow` is the triggers file's
   own name, and a flow or reason out of its shape is stored as null. No title, no text, no branch name.
+- **The labels beside it (NEW 2026-12-26, #1572)**: `work:lb:<item>` (`workLabelsKey`), the labels a look read on the item and on its pull request on GitHub and Forgejo, a JSON list in
+  lower case, `WORK_KEPT_MS` after its last write. Read by the week's rules alone (`REQ-WEEK-RESULT`). The lane facts have `closedAs`, how the forge says an issue closed (`completed`, `closed`, `not-planned`).
 - **The title beside it (NEW 2026-12-13, #1357)**: `work:t:<item>` (`workTitleKey`), a STRING, the title of the issue or
   pull request as its forge last gave it, `WORK_KEPT_MS` after its last write. It is a key of its own, never a field of
   the record, its lane facts or any answer read from them, since it is text a stranger may have written.
@@ -14387,6 +14409,8 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   agent and no tool puts a merge grant that serves this project back in shadow (`REQ-DELEGATED-MERGE`). Absent, one may. An unknown word, one
   written twice and a near miss of the key refuse the file; an empty list is the same as none. `PROJECTS_VERSION` is 6 and `PROJECTS_FIELD_VERSIONS.optOut` is 6, since an older admin would
   drop the list on its next write; a file without it keeps the version it has. Its writer is `project-merge-shadow`, a person's alone, audited as such.
+- **AMENDED 2026-12-26 (#1572)**: a project may hold `taskKinds`, at most 50 rules `{ kind, label }` or `{ kind, automation }`, `kind` `product`, `upkeep` or `self` (`REQ-WEEK-RESULT`),
+  which version 7 has too. Two rules on one label or one automation refuse the file. Its writer is `project-task-kinds`, a person's alone, one rule at a time; every other writer keeps the list.
 - **AMENDED 2026-12-26 (#1329)**: `optOut` takes a second word, `custom-views` (`INT-PROJECT-VIEW`, "A custom view"), and `PROJECTS_VERSION` is 7. An older build
   refuses a whole file over a word it does not know, so a file with this word says 7 (`PROJECT_OPT_OUT_VERSIONS`), and one with `merge-shadow` alone stays 6.
   Its writer is `project-custom-views`, a person's alone.
@@ -25525,3 +25549,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-26 (#1326, a push when something waits for a person) | **NEW `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`**: `PI_ON_NEEDS_PERSON`, its closed events, the keys `needs:told:*` and `needs:held`. **`INT-HOOK-RUNS-KEY` AMENDED**: its history under `hook:n:*`. **`INT-ENV-REGISTRY` AMENDED**: `PI_ON_NEEDS_PERSON`, which carries `scripts`, and `PI_ON_NEEDS_PERSON_TIMEOUT_MS`. `INT-ON-FAILURE-HOOK-CONTRACT` UNCHANGED, checked: its runner is shared code now, with the same argv, timers, log line and history. |
 | 2026-12-26 (#1329, a custom view) | **`INT-PROJECT-VIEW` AMENDED**: the layout `custom`, its page, its gates and its numbers. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `custom-views` in `optOut`, version 7. **`REQ-CONSOLE-SECURITY` AMENDED** in requirements.md: the one thing the console posts into a frame. |
 | 2026-12-26 (#1626, the maintenance starter measures) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: version 26, `run.onlyWhenOff`. **`INT-STARTER-FORMAT` AMENDED**: `health`, and a schedule's `onlyWhenOff`. **`INT-STARTER-LEDGER` AMENDED**: `sources` and `entries.sources`. **`INT-HEALTH-TARGETS` AMENDED**: a target's state is read at pickup too. |
+| 2026-12-26 (#1572 and epic #1327, the week and what the runs taught) | **NEW `INT-WEEK-RECORD`**. **`INT-WORK-RECORD` AMENDED**: `work:lb:*` and `closedAs`. **`INT-RUN-OUTCOME` AMENDED**: `outcome:folders:*` and `outcome:later:*`. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `taskKinds`, version 7. **`INT-ENV-REGISTRY` AMENDED**: a worker reads `PI_SUBSCRIPTIONS_FILE` too. |

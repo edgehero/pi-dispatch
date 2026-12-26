@@ -1,5 +1,5 @@
 import { WATCH_FILE, watchStoreFixture } from "./watch-fixture.mjs";
-import { cannedOutcomes } from "./outcome-goldens.mjs";
+import { cannedOutcomes, LEARNED, weekGot } from "./outcome-goldens.mjs";
 import { dispatchersFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
 import { readFileFormEntries } from "../../src/file-form-fields.mjs";
 import { readStaged, readTriggersDocument, readUpdates } from "../../src/updates-view.mjs";
@@ -722,6 +722,9 @@ async function renderInChild() {
       // Issue #1359: the card's two dispatchers through the console's own read over the card's day (`dispatcher-fixture.mjs`).
       dispatchers: dispatchersFixture(NOW).service,
       outcomes: async (asked) => cannedOutcomes(asked),
+      // Issue #1572: the WorkWeek card's week and what the runs taught, as the week's service answers them.
+      weeks: { read: async ({ project }) => weekGot({}, { project: project.id }), lastOf: async (ids) => new Map(ids.map((id) => [id, null])) },
+      learned: async () => LEARNED,
       insights: (window, opts) => assembleInsightsView(fleetPaths, window, { ...opts, pricing: { ...pricing, piAiVersion: () => "0.99.1" }, nowMs: NOW, envFn: () => env }),
       // A canned catalog of two ids and a rate of $1 in and $5 out per million tokens: the what-if's own arithmetic over
       // the fixture's real records, with nothing a pi bump can move.

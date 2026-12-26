@@ -119,7 +119,8 @@ an explicit `PI_SUBSCRIPTIONS_FILE`, and the deployment pointer at
 `~/.pi/agent/pi-dispatch-deployment.json`, whose env allowlist includes `PI_SUBSCRIPTIONS_FILE` so a
 deployment built in some other folder is found from any cwd. `/dispatch setup` takes the third route for
 you: it scaffolds the file and writes that pointer entry (a variable you exported yourself always wins
-over the pointer). The file feeds arithmetic only — it never touches execution, routing, or auth
+over the pointer). Since the week of a project ([outcomes](outcomes.md#what-a-week-came-to)) a worker reads it too, its own
+`PI_SUBSCRIPTIONS_FILE` or `subscriptions.json` in its folder, so give every worker the same file. The file feeds arithmetic only — it never touches execution, routing, or auth
 (`DES-SUBSCRIPTIONS-ARE-COUNTERFACTUAL-ONLY`).
 
 - `counterfactualModel` names a *priced* pi-ai model used for the "this month at API rates" comparison —

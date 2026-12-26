@@ -597,6 +597,8 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
     const settingsFile = join(dir, "settings.json");
     writeFileSync(settingsFile, JSON.stringify({ maxCostUsd: "2" }));
     const alloc = { ...paths, projectsFile, envelopeFile, settingsFile, scopedLimitsPath: join(dir, "none.json") };
+    const ruled = { ...alloc, projectsFile: join(dir, "ruled-projects.json") };
+    writeFileSync(ruled.projectsFile, JSON.stringify({ version: 7, projects: [{ id: "ruled", members: ["github:acme/ruled"], taskKinds: Array.from({ length: 50 }, (_, i) => ({ kind: "product", label: `l${i}` })) }] }));
     const badProjects = join(dir, "bad-projects.json");
     const watchTriggers = join(dir, "watch-triggers.json");
     writeFileSync(watchTriggers, JSON.stringify({ watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_SECRET" } }, triggers: [{ on: { type: "watch", id: "errors", source: "prod", fingerprint: ["service"], minCount: 1, window: "1s", cooldown: "1m", maxPerDay: 1 }, run: { kind: "local", folder: "/srv/w", flow: "triage", task: "look" } }] }));
@@ -664,6 +666,12 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
       ["no such project, thrown", thrown(() => plans.currentProject(alloc, "nope")), "no project with id \"nope\" (dispatch_projects lists them)"],
       ["project merge shadow unchanged", plans.planProjectMergeShadow({ params: { id: "shop", on: true }, paths: alloc, env }).unchanged, "An agent may already put merging back in shadow for shop; nothing was changed"],
       ["project custom views unchanged", plans.planProjectCustomViews({ params: { id: "shop", on: true }, paths: alloc, env }).unchanged, "Custom views are on for shop already; nothing was changed"],
+      ["project task kinds unchanged", plans.planProjectTaskKinds({ params: { id: "shop", kind: "none", by: { label: "x" } }, paths: alloc, env }).unchanged, "shop has no rule for this label; nothing was changed"],
+      ["project task kinds by two", plans.planProjectTaskKinds({ params: { id: "shop", kind: "product", by: { label: "x", automation: "y" } }, paths: alloc, env }).refusal, "name a label or an automation, one of the two; nothing was changed"],
+      ["project task kinds of another word", plans.planProjectTaskKinds({ params: { id: "shop", kind: "feature", by: { label: "x" } }, paths: alloc, env }).refusal, "kind must be product, upkeep, self, or none to take the rule out; nothing was changed"],
+      ["project task kinds by no label", plans.planProjectTaskKinds({ params: { id: "shop", kind: "product", by: { label: " " } }, paths: alloc, env }).refusal, "the label must be a label of 1 to 255 characters; nothing was changed"],
+      ["project task kinds as they are", plans.planProjectTaskKinds({ params: { id: "ruled", kind: "product", by: { label: "l0" } }, paths: ruled, env }).unchanged, "This label says that already for ruled; nothing was changed"],
+      ["project task kinds full", plans.planProjectTaskKinds({ params: { id: "ruled", kind: "product", by: { label: "x" } }, paths: ruled, env }).refusal, "ruled has 50 rules, the most it may; nothing was changed"],
       ["project follow-ups unchanged", plans.planProjectFollowUps({ params: { id: "shop", on: true }, paths: alloc, env }).unchanged, "Follow-ups are on for shop already; nothing was changed"],
       ["project add refused", plans.planProjectAdd({ params: { id: "BAD", members: ["github:acme/web"] }, paths, env }).refusal, { prefix: "rejected: " }],
       ["project id timeline", plans.planProjectAdd({ params: { id: "timeline", members: ["github:acme/web"] }, paths, env }).refusal, "timeline is the address of the Projects section's Timeline tab (/projects/timeline); give the project another id"],
@@ -798,6 +806,9 @@ test("every write of the projects file keeps a project's council whole, its note
       [() => plans.planProjectEdit({ params: { id: "shop", name: "The shop" }, paths, env: {} }), 6, ["merge-shadow"]],
       [() => plans.planProjectCustomViews({ params: { id: "shop", on: false }, paths, env: {} }), 7, ["merge-shadow", "custom-views"]],
       [() => plans.planProjectCustomViews({ params: { id: "shop", on: true }, paths, env: {} }), 6, ["merge-shadow"]],
+      [() => plans.planProjectTaskKinds({ params: { id: "shop", kind: "product", by: { label: "customer" } }, paths, env: {} }), 7, ["merge-shadow"]],
+      [() => plans.planProjectEdit({ params: { id: "shop", name: "Our shop" }, paths, env: {} }), 7, ["merge-shadow"]],
+      [() => plans.planProjectTaskKinds({ params: { id: "shop", kind: "none", by: { label: "customer" } }, paths, env: {} }), 6, ["merge-shadow"]],
       [() => plans.planProjectMergeShadow({ params: { id: "shop", on: true }, paths, env: {} }), 4, undefined],
     ]) {
       const made = step();
@@ -962,6 +973,7 @@ test("no confirm a planner builds says a change or a mapping with an arrow, on t
       planRoadmapSettings: () => [plans.planRoadmapSettings({ params: { id: "shop", mode: "keep", goals: "Ship the checkout", alone: ["reorder"] }, paths, env })],
       planProjectMergeShadow: () => [false].map((on) => plans.planProjectMergeShadow({ params: { id: "shop", on }, paths, env })),
       planProjectCustomViews: () => [false].map((on) => plans.planProjectCustomViews({ params: { id: "shop", on }, paths, env })),
+      planProjectTaskKinds: () => [plans.planProjectTaskKinds({ params: { id: "shop", kind: "upkeep", by: { label: "deps" } }, paths, env })],
       planProjectFollowUps: () => [plans.planProjectFollowUps({ params: { id: "shop", on: false }, paths, env })],
       planEnvelope: () => [plans.planEnvelope({ params: { minIntervalHours: 0, totalUsd: "120" }, paths, env })],
       // A priorities plan has no confirm: the worker applies it with no keypress (REQ-DELEGATED-ALLOCATION).

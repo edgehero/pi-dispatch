@@ -5,7 +5,9 @@
  *   outcome:index             a sorted set of run ids by when the run ended, at most `OUTCOME_MAX_RUNS`;
  *   outcome:epoch             `since` (when following began), `newest` (the latest run end), `horizon` (the latest the count cut);
  *   outcome:before:<run id>   the branch's tip as the run's container started, kept a week at most (`OUTCOME_BEFORE_MS`);
- *   outcome:due               the looks still to come, each `{ step, subject }`, by when it is due.
+ *   outcome:due               the looks still to come, each `{ step, subject }`, by when it is due;
+ *   outcome:folders:<run id>  which folders its change touched, for 30 days and an operator's page alone (learned.mjs): the record names no path;
+ *   outcome:later:<id>        a pattern of theirs a person said Not now to, for as long.
  *
  * Kept in Valkey and nowhere else, as the owner decided: a look runs on any worker, so a file would land on whichever host
  * took it. So a lost index, a record that is gone before its time and a run cut by the count are each a NAMED gap in what the
@@ -15,6 +17,7 @@
  * in line and several readers scan up to a bound. A run is looked at for up to 14 days, so a busy fleet would keep hundreds
  * there and push real waiting jobs out of those reads. A look waits here instead and becomes a job when it is due.
  */
+import { LEARNED_FOLDERS_MAX, LEARNED_KEPT_MS, folderOk } from "./learned.mjs";
 import { OUTCOME_RUN_ID_RE, cleanOutcome, parseOutcome } from "./outcome-record.mjs";
 
 const DAY = 86_400_000;
@@ -30,6 +33,9 @@ export const OUTCOME_GAPS = Object.freeze(["outcomes-not-started", "outcomes-ind
 
 export const outcomeKey = (runId, prefix = OUTCOME_PREFIX) => `${prefix}:run:${runId}`;
 export const outcomeBeforeKey = (runId, prefix = OUTCOME_PREFIX) => `${prefix}:before:${runId}`;
+export const outcomeFoldersKey = (runId, prefix = OUTCOME_PREFIX) => `${prefix}:folders:${runId}`;
+export const outcomeLaterKey = (id, prefix = OUTCOME_PREFIX) => `${prefix}:later:${id}`;
+const LEARNED_ID_RE = /^[0-9a-f]{16}$/;
 export const outcomeTtlMs = (retentionDays = 30) => (Number(retentionDays) > 0 ? Math.min(Number(retentionDays), OUTCOME_MAX_RETENTION_DAYS) : OUTCOME_MAX_RETENTION_DAYS) * DAY;
 
 const INIT = `-- outcome-init
@@ -147,6 +153,39 @@ export function makeOutcomeStore({ redis, now = Date.now, retentionDays = 30, ti
 				const v = JSON.parse(raw);
 				return v !== null && typeof v === "object" && ["tip", "absent", "unread"].includes(v.read) ? { at: Number.isSafeInteger(v.at) ? v.at : null, read: v.read, tip: v.read === "tip" && typeof v.tip === "string" ? v.tip : null, requests: Number.isSafeInteger(v.requests) ? v.requests : 0 } : null;
 			} catch { return null; }
+		},
+		/** Keep which folders a run's change touched (epic #1327). */
+		async keepFolders(runId, folders) {
+			if (idOk(runId)) await ask(() => redis.set(outcomeFoldersKey(runId, prefix), JSON.stringify(folders.filter(folderOk).slice(0, LEARNED_FOLDERS_MAX)), "PX", LEARNED_KEPT_MS));
+		},
+		/** The folders of several runs' changes, a map with a run nobody kept any of left out. */
+		async foldersOf(runIds) {
+			const ids = runIds.filter(idOk);
+			const out = new Map();
+			for (let from = 0; from < ids.length; from += 500) {
+				const part = ids.slice(from, from + 500);
+				const rows = await ask(() => redis.mget(...part.map((id) => outcomeFoldersKey(id, prefix))));
+				part.forEach((id, i) => {
+					try { const list = JSON.parse(rows[i]); if (Array.isArray(list)) out.set(id, list.filter(folderOk).slice(0, LEARNED_FOLDERS_MAX)); } catch { /* one that does not read is one nobody kept */ }
+				});
+			}
+			return out;
+		},
+		/** A person said Not now to a pattern, for as long as one is counted: whether it is one's id. */
+		async sayLater(id) {
+			if (!LEARNED_ID_RE.test(id ?? "")) return false;
+			await ask(() => redis.set(outcomeLaterKey(id, prefix), String(now()), "PX", LEARNED_KEPT_MS));
+			return true;
+		},
+		async unsayLater(id) {
+			if (LEARNED_ID_RE.test(id ?? "")) await ask(() => redis.del(outcomeLaterKey(id, prefix)));
+		},
+		/** Which of the patterns `ids` a person said Not now to. */
+		async laterOf(ids) {
+			const asked = ids.filter((id) => LEARNED_ID_RE.test(id));
+			if (asked.length === 0) return new Set();
+			const rows = await ask(() => redis.mget(...asked.map((id) => outcomeLaterKey(id, prefix))));
+			return new Set(asked.filter((_id, i) => rows[i] !== null && rows[i] !== undefined));
 		},
 		/** A look to come. Its member is the look itself, so asking for one look twice keeps one. */
 		async addDue(look, at) {

@@ -23,6 +23,8 @@ import { DAY_MARK_MAX, markUnchanged, outcomeFactOf } from "../outcome-view.mjs"
 import { OUTCOME_UNFOLLOWED_PURPOSES } from "@edgehero/pi-dispatch/outcome-record";
 import { OUTCOME_DAYS, OUTCOME_SHOWS, OUTCOME_SPLITS, outcomesView, outcomesWithheld } from "../outcomes-view.mjs";
 import { OUTCOMES_DESCRIPTION, OUTCOME_PANELS } from "./panels/outcomes.mjs";
+import { weekOf } from "@edgehero/pi-dispatch/week-record";
+import { WEEK_NOW, weekShown } from "../week-view.mjs";
 /**
  * The console's screens (issue #641, REQ-OPERATOR-CONSOLE-SCREENS): which screens exist, what each one's query may say,
  * what each one reads, and how each one is drawn from its panels.
@@ -600,7 +602,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1360, #1271: the WorkKeptPages card.
   "kept-pages": [{ cls: "wf-cols wf-cols--list", items: [{ cls: "wf-stack", items: ["p-wkl-list"] }, { cls: "wf-stack", items: ["p-wkl-hosts"] }] }],
   // Issue #1308: the WorkOutcomes card.
-  outcomes: [{ cls: "wf-stack", items: ["p-wo-numbers", "p-wo-states", "p-wo-by", "p-wo-list", { cls: "cards-2", items: ["p-wo-week", "p-wo-learn"] }] }],
+  outcomes: [{ cls: "wf-stack", items: ["p-wo-numbers", "p-wo-states", "p-wo-by", "p-wo-list", "p-wo-week", "p-wo-learn"] }],
   "zero-touch": [{ cls: "wf-stack", items: ["p-wzt-numbers"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wzt-asks", "p-wzt-projects"] }, { cls: "wf-stack", items: ["p-wzt-fixed", "p-wzt-rules"] }] }],
   updates: [{ cls: "wf-stack", items: ["p-up-problems"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-up-jobs", "p-up-hosts"] }, { cls: "wf-stack", items: ["p-up-how", "p-up-recent"] }] }],
   devices: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wse-access", "p-wse-agents"] }, { cls: "wf-stack", items: ["p-dev-this", "p-dev-invite", "p-dev-all"] }] }, { cls: "wf-stack", items: ["p-dev-list"] }],
@@ -791,7 +793,7 @@ const PAGE_PARAMS = Object.freeze({
   system: [],
   timeline: [...TIMELINE_QUERY_KEYS],
   runs: [...RUN_FILTER_FIELDS, "before", "touched", "days", "scope"],
-  outcomes: ["days", "by", "show", "part", ...OUTCOME_SPLITS.map(([key]) => key)],
+  outcomes: ["days", "by", "show", "part", "week", "of", ...OUTCOME_SPLITS.map(([key]) => key)],
   "zero-touch": ["days", "project", "scope"],
   run: ["id", "historyHost"],
   // Issue #1271: the last entry of the page before, which the list goes on from: all of it, or nothing.
@@ -1169,6 +1171,10 @@ export function parsePageQuery(name, searchParams) {
       if (show !== null && !Object.hasOwn(OUTCOME_SHOWS, show)) return { refusal: `show must be one of ${Object.keys(OUTCOME_SHOWS).join(", ")}` };
       const part = one("part");
       if (part !== null && !/^[1-9][0-9]{0,4}$/.test(part)) return { refusal: "part must be a page of the list, from 1" };
+      // Issue #1572: whose week, where the page is narrowed to no project, and which: a Monday, or the one that is not over.
+      const week = one("week"), of = one("of");
+      if (week !== null && week !== WEEK_NOW && weekOf(week, "UTC") === null) return { refusal: `week must be ${WEEK_NOW}, or a Monday as a date` };
+      if (of !== null && !PROJECT_ID_RE.test(of)) return { refusal: "of must be a project id" };
       const narrowed = {};
       for (const [key] of OUTCOME_SPLITS) {
         const value = one(key);
@@ -1176,7 +1182,7 @@ export function parsePageQuery(name, searchParams) {
         if (!OUTCOME_VALUES[key][0](value)) return { refusal: `${key} must be ${OUTCOME_VALUES[key][1]}` };
         narrowed[key] = value;
       }
-      return { query: Object.freeze({ days: Number(days ?? OUTCOME_DAYS[0]), ...(by === null ? {} : { by }), ...(show === null ? {} : { show }), ...(part === null || part === "1" ? {} : { part: Number(part) }), ...narrowed }) };
+      return { query: Object.freeze({ days: Number(days ?? OUTCOME_DAYS[0]), ...(by === null ? {} : { by }), ...(week === null ? {} : { week }), ...(of === null ? {} : { of }), ...(show === null ? {} : { show }), ...(part === null || part === "1" ? {} : { part: Number(part) }), ...narrowed }) };
     }
     case "zero-touch": {
       const days = one("days") ?? "30";
@@ -1731,7 +1737,7 @@ export const PAGE_READS = Object.freeze({
   "models-edit": ["snapshot", "models", "modelChecks"],
   sandboxes: ["parkedCount", "hostLoads"],
   // Issue #1308: the snapshot for the projects' colours and the machines the setting's form may name.
-  outcomes: ["snapshot", "outcomes"],
+  outcomes: ["snapshot", "outcomes", "week"],
   "zero-touch": ["parkedCount"],
   overview: ["snapshot", "waiting", "workCards", "workTitles", "activeHolds", "weekSpend", "pins", "roadmapNow", "roadmapWaiting", "goalDecisions", "parkedChecks", "questionChoices", "requestTexts"],
   system: ["snapshot", "waiting"],
@@ -2464,6 +2470,32 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (who?.role !== "operator" || who?.chat === true || typeof deps.fleet?.workTitles !== "function") return;
     const items = [...new Set((data.outcomes.list?.rows ?? []).map((r) => workItemOfRun(r)).filter((item) => typeof item === "string"))];
     if (items.length > 0) data.workTitles = await askedOr(() => titlesInParts(deps.fleet, items), { unreachable: true });
+  };
+  // Issue #1572: one project's week and, for an operator's own load, what the runs taught (epic #1327): the project the page is
+  // narrowed to, else the one it was asked of, else the file's first. Its folder names and decisions are read for nobody else.
+  const weekRead = async () => {
+    if (!reads.includes("week") || who?.dashboard === true) return;
+    const projects = Array.isArray(data.snapshot?.projects?.projects) ? data.snapshot.projects.projects : [];
+    const asked = typeof q.project === "string" && q.project !== "~" ? q.project : q.of ?? null;
+    const project = projects.find((p) => p?.id === asked) ?? (asked === null ? projects[0] : undefined);
+    const operator = who?.role === "operator" && who?.chat !== true;
+    const quiet = (fn, fallback) => askedOr(() => Promise.resolve().then(fn).catch(() => fallback), fallback);
+    const learned = async () => {
+      if (!operator) return;
+      data.learned = typeof deps.learned !== "function" ? { state: "unread", list: [] } : await quiet(() => deps.learned({ project: asked }), { state: "unread", list: [] });
+    };
+    const weekly = async () => {
+      if (project === undefined) { data.week = { state: data.snapshot === undefined || asked !== null ? "unread" : "no-project" }; return; }
+      const [got, decided] = await Promise.all([
+        typeof deps.weeks?.read !== "function" ? null : quiet(() => deps.weeks.read({ project, week: q.week ?? null }), null),
+        operator && typeof deps.roadmap?.decisions === "function" ? quiet(() => deps.roadmap.decisions([project.id], { words: true }), null) : null,
+      ]);
+      const open = (Array.isArray(decided?.rows) ? decided.rows : []).find((r) => r.project === project.id)?.open;
+      const decisions = Array.isArray(open) ? open : [];
+      if (operator) data.weekDecisions = decisions.map(({ id, question }) => ({ id, question }));
+      data.week = weekShown(got, { role: operator ? "operator" : "viewer", goalName: operator ? project.goal?.name ?? null : null, decisions });
+    };
+    await Promise.all([learned(), weekly()]);
   };
   const zeroTouchRead = async () => {
     if (reads.includes("projectColours")) projectColoursRead();
@@ -3793,6 +3825,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   const snapshotReads = async () => {
     await snapshotRead();
+    await weekRead();
     if (["fleet", "upgrade"].includes(name) && deps.fleetChanges && who?.role !== "agent" && who?.chat !== true) data.changes = await askedOr(() => deps.fleetChanges.changes(data.snapshot?.hostBudgets ?? [], { live: who?.live === true }), { unread: true });
     // Issue #1580: what changed just before the fault, off this console's own audit log: an operator's, and never a live tick's own read
     // where the page is of a fault that is over.
@@ -4297,7 +4330,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1359: what applies on an automation's Overview is already the agent's (`appliesForRole`), the same view
   // `dispatch_automation` hands an agent, so it is kept whole beside the copy, which keeps only the names it knows; and which of
   // the runs and tasks it names are this automation's, judged here over the records the copy does not keep (`automationRunsOf`).
-  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(name === "host" && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(data.needsUnread === true ? { needsUnread: true } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "trigger" && Object.hasOwn(data, "applies") ? { applies: data.applies } : {}), ...(["trigger", "trigger-tasks"].includes(name) && data.snapshot && data.triggerDetail ? automationRunsOf({ query: q, now, data }, data.triggerDetail.trigger ?? null) : {}), ...(name === "trigger-history" && data.triggerDetail ? { automationHistory: automationHistoryForAgent(data.triggerDetail) } : {}), ...(name === "models" || name === "models-edit" ? { models: modelsForAgent(data.models) } : {}), ...(data.outcomes ? { outcomes: data.outcomes } : {}), ...(name === "run" && Object.hasOwn(data, "outcome") ? { outcome: data.outcome, outcomeShort: data.outcomeShort } : {}), ...(data.delivered ? { delivered: data.delivered } : {}), ...(name === "models-edit" ? { modelChecks: data.modelChecks } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
+  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "outcomes" ? { week: data.week } : {}), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(name === "host" && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(data.needsUnread === true ? { needsUnread: true } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "trigger" && Object.hasOwn(data, "applies") ? { applies: data.applies } : {}), ...(["trigger", "trigger-tasks"].includes(name) && data.snapshot && data.triggerDetail ? automationRunsOf({ query: q, now, data }, data.triggerDetail.trigger ?? null) : {}), ...(name === "trigger-history" && data.triggerDetail ? { automationHistory: automationHistoryForAgent(data.triggerDetail) } : {}), ...(name === "models" || name === "models-edit" ? { models: modelsForAgent(data.models) } : {}), ...(data.outcomes ? { outcomes: data.outcomes } : {}), ...(name === "run" && Object.hasOwn(data, "outcome") ? { outcome: data.outcome, outcomeShort: data.outcomeShort } : {}), ...(data.delivered ? { delivered: data.delivered } : {}), ...(name === "models-edit" ? { modelChecks: data.modelChecks } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
 }
 
 /** The pages an agent's token reads whose figures its copy holds only in part, and the line that says so on each (issue #1361). */

@@ -107,7 +107,7 @@ def project_page():
     board_ = wcard("Board", f'<div class="minis">{cols}</div>', sub="5 in flight", id_="p-wp-board", end='<a class="link" href="#">Open the board</a>')
     delivered = wcard("Delivered, last 30 days", "<div>" + stats([("Merged", "23", "of 27 pull requests"), ("First pass", "78%", "merged as pi first pushed it"),
                                                          ("To merge", "5h", "median"), ("Per merged change", "$1.40", "all its runs"), ("Reverted", "0", "")]) + "</div>" +
-                      f'<p class="wf-sys__l">Of 27 pull requests, 3 are still open and 1 was closed unmerged. The cost of 2 merged ones is not known.</p><div class="stts stts--2">{state_tile(None, "What last week was for", "One sentence on what each finished task was for, and what it cost. Not built yet: #1572.")}</div>',
+                      f'<p class="wf-sys__l">Of 27 pull requests, 3 are still open and 1 was closed unmerged. The cost of 2 merged ones is not known.</p><div class="stts stts--2">{state_tile(None, "What last week was for", "8 tasks finished: 3 product, 1 upkeep, 3 the pipeline itself, 1 not sorted. Each product task: $3.70 paid, $4.80 on plans at list price. <a class=&#34;link&#34; href=&#34;#&#34;>The week</a>".replace("&#34;", chr(34)))}</div>',
                       id_="p-wp-delivered")
     health = wcard("Health", f"""<ul class="htl">
   <li class="tone-attention"><span class="dot"></span><span><b>CI on main is red for 6h</b><small>target: at most 4h · since 09:10 · filed as api#171, open since 09:30</small></span></li>
@@ -727,7 +727,7 @@ README2 = {
 """,
 "WorkProject": f"""One project's Overview: the goal and its path, the board in short, what was delivered, what waits for you, health, what the project knows, its council, its views, its runs and its settings in short.
 
-**Built by #1363, part of #1352.** What last week was for waits for #1572 and a view pi draws itself for #1329: the page draws a tile for each. The Knowledge tab and New view's form come with their own pages (WorkKnowledge, WorkViews).
+**Built by #1363, part of #1352.** What last week was for is one sentence (#1572), and opens the week on Runs > Outcomes. A view pi draws itself waits for #1329, a tile. The Knowledge tab and New view's form come with their own pages (WorkKnowledge, WorkViews).
 
 **How a person uses it.**
 - **Tabs**: Overview, Board, Roadmap, Timeline, each view the project adopted (Exports migration), Runs, Skills (WorkSkills), Settings. A view's tab draws that one view.

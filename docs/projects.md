@@ -59,6 +59,10 @@ and the worker logs `projects_reload_invalid`.
     since that only makes the worker merge less. The file then needs version 6.
   - `custom-views`: no [page of your own](project-views.md#a-page-of-your-own) is drawn as a view of this project, and none gets its numbers. The
     file then needs version 7.
+- `taskKinds`: optional, what this project's tasks are for, at most 50 rules, each `{ "kind": "product", "label": "customer" }` or
+  `{ "kind": "upkeep", "automation": "Update dependencies" }`. `kind` is `product`, `upkeep` or `self` (the pipeline itself). The first that fits
+  decides, and [the week](outcomes.md#what-a-week-came-to) counts by it. An automation is named by its name, or by its id. The file then needs
+  version 7. It is **What tasks were for** in the project's Settings, a person's to change.
 - `egress`: optional, `{ "allow": [...], "block": [...] }`, the hosts this project's jobs may reach beside everyone's and the ones they
   may not, at most 32 of each ([allow and block a host](egress.md#allow-and-block-a-host)). A block wins over every allow. The
   file then needs `"version": 5`. Only a person changes it. An edit of the project's name keeps it. A change of its members

@@ -91,7 +91,7 @@ class Refusal extends Error {}
 
 /** Load the real collaborators. Dynamic so `--help` and the tests never need them; static strings so esbuild inlines them. */
 export async function loadModules() {
-  const [agentStarts, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, fileFormPlans, setupActions, setupHostClient, consoleActions] = await Promise.all([
+  const [agentStarts, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, mergePersonPlans, weekView, fileFormPlans, setupActions, setupHostClient, consoleActions] = await Promise.all([
     import("../agent-starts.mjs"),
     import("../updates-view.mjs"),
     import("@edgehero/pi-dispatch/updates"),
@@ -132,6 +132,8 @@ export async function loadModules() {
     import("../trigger-environment-plans.mjs"),
     import("../merge-grant-mode.mjs"),
     import("../merge-floor.mjs"),
+    import("../merge-person.mjs"),
+    import("../week-view.mjs"),
     import("../file-forms.mjs"),
     import("../setup-actions.mjs"),
     import("../setup-host-client.mjs"),
@@ -169,7 +171,7 @@ export async function loadModules() {
   const portfolioManager = await import("../portfolio-manager.mjs");
   const modelChecksFile = await import("../model-checks-file.mjs");
   const machineManage = await import("@edgehero/pi-dispatch/machine-manage");
-  return { machineManage, agentStarts, machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, projectViewPages, viewPageFile, chatProposedView, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  return { machineManage, agentStarts, machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, projectViewPages, viewPageFile, chatProposedView, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, mergePersonPlans, weekView, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -867,6 +869,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
   let server = null;
   let redis = null;
   let fleet = null;
+  let stopZone = null;
   let hub = null;
   let setup = null;
   let privateInputs = null;
@@ -1298,6 +1301,13 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1363: what every project's work delivered, the one report Outcomes' page of the same days draws; the budget's split as its own counters
       // have it; and a project's Overview, over one scan of the runs that every Overview shares.
       projectOutcomes: async () => (await deliveredIn(DELIVERED_DAYS)).report,
+      // Issue #1572: a project's week; and epic #1327: what the runs of the same 30 days taught, beside the triggers file as it reads now.
+      weeks: fleet.weeks,
+      learned: async ({ project = null } = {}) => {
+        let doc = null;
+        try { doc = JSON.parse(fs.readFileSync(side.paths.triggersPath, "utf8")); } catch { /* each pattern then says its automation is not there */ }
+        return fleet.weeks.learned({ got: await deliveredIn(DELIVERED_DAYS), doc, project });
+      },
       projectsSpend: (ids, snapshot, { within } = {}) => m.projectView.readProjectsSpend({ ids, snapshot, paths: side.paths, env: side.env, pricing, fleet, fs, now: now(), within, reads: overviewReads ? { scan: overviewReads.scan } : {} }),
       ...(overviewReads ? { projectOverview: (id, snapshot, { within } = {}) => m.projectView.readProjectView({ id, snapshot, paths: side.paths, env: side.env, deploymentDir: config.dir, pricing, fleet, fs, now: now(), platform: io.platform ?? process.platform, uid, within, reads: overviewReads }) } : {}),
       // Issue #1363: a roadmap item's page reads its project's measured item cost, what the last portfolio snapshot kept
@@ -1398,6 +1408,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #834: a merge grant's mode, a person's; built here alone, as the trigger environment's actions are.
     const mergeGrantMode = m.mergeGrantModePlans?.createMergeGrantModeActions({ paths: side.paths, bars: fleet.mergeGate, fs, now });
     const mergeFloor = m.mergeFloorPlans?.createMergeFloorActions({ paths: side.paths, fs, now });
+    const mergePerson = m.mergePersonPlans?.createMergePersonActions({ paths: side.paths, fs, now });
     // Issue #1293 (PR 7): the triggers file's person-only forms, built here alone, as the merge grant's are.
     const fileForms = m.fileFormPlans?.createFileFormActions({ paths: side.paths, fs, now }) ?? null;
     // Issue #1293 (PR 5, PR 6b): the seal key id this console saw first per host, shared by a secret's write and a sign-in,
@@ -1422,6 +1433,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     triggerEnvironment,
     mergeGrantMode,
     mergeFloor,
+    mergePerson,
+    weeks: fleet.weeks,
     fileForms,
     watch: fleet.watch,
     // Issue #1097: a dispatcher's pause and resume (dispatcher-actions.mjs).
@@ -1659,6 +1672,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         }
       }
     }
+    // Issue #1572: a week starts and ends in this console's time zone, which the worker that closes one reads. A read-only console says none.
+    if (!config.readOnly && typeof fleet.weeks?.sayZone === "function") stopZone = m.weekView.sayZoneOnce(fleet.weeks);
     if (io.onListening) io.onListening(server);
     const restarting = await Promise.race([(io.until ?? untilSignal()).then(() => false), restartRequested]);
     servedUntilStopped = true;
@@ -1672,6 +1687,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       writes.stop();
       await writes.idle();
       announcer?.stop();
+      stopZone?.();
       if (lanServer?.listening) {
         await new Promise((resolve) => {
           lanServer.close(() => resolve());

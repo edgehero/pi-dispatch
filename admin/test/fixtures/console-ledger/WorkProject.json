@@ -1,7 +1,7 @@
 {
   "card": "WorkProject",
   "pr": 1363,
-  "words": "3b642869c4ce200e4030cad31a21369a93bc78734edff76fed2c7a52efe79644",
+  "words": "f705aa41d74278d61460dd43c91f0944b3174ff08eca4aec00c39f0391031640",
   "elements": [
     {
       "el": "p-wp-goal",
@@ -290,8 +290,16 @@
     {
       "el": "What last week was for",
       "kind": "readme",
-      "status": "illustrative",
-      "reason": "waits for #1572: the panel draws a tile that names the issue, and no sentence"
+      "status": "new",
+      "panel": "p-wp-delivered",
+      "source": "admin/src/console/panels/project-overview.mjs#overviewDelivered",
+      "golden": [
+        "panels/project-overview.operator"
+      ],
+      "shows": [
+        "8 tasks finished: 3 product, 1 upkeep, 3 the pipeline itself, 1 not sorted.",
+        "$3.70 paid"
+      ]
     },
     {
       "el": "Views (#1328): the board and each view the project adopted, who made it, and Open with it. A proposed view is looked at before it is adopted or dismissed",

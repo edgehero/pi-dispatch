@@ -12134,7 +12134,7 @@ What became of a run's work is followed on its forge and counted (issue #1308, 2
 - **Settings**: `PI_OUTCOMES`, on by default, `0` off for one worker's own runs; any other word refuses to boot.
 - **On the pages (NEW 2026-12-24)** (`REQ-OPERATOR-CONSOLE-SCREENS`, "what became of the work"): `/runs/outcomes`, the Outcome of an ended run's page, and what was delivered on Runs, Home, an automation's page and Spend, every number of the one reader. The records hold no text, so an operator and a viewer shall read the same numbers and rows; an agent token reads
   the numbers and the runs, and no repository, target or split by repository there, and a page it narrows to a repository has no number and does not name it (2026-12-25). So it is on the Projects list, a project's Overview and a project's own view of `outcomes` (AMENDED 2026-12-25, #1363): a view's row says "not in an agent's read" for its task, pull request and repository, never "none", and an agent's view of one repository has nothing to show and says why.
-- **Not here**: GitLab and Azure DevOps, whose runs are in no number and no share, which the page says with their count; the week (#1572) and what it learned (#1327).
+- **Not here**: GitLab and Azure DevOps, whose runs are in no number and no share, which the page says with their count. The week is `REQ-WEEK-RESULT` and what it learned `REQ-LEARNED-PATTERN` (2026-12-26).
 - **Rationale**: an exit code says that the agent finished. Whether its work was merged, and stayed, is what decides which skill, model and trigger is worth its money, and nobody counted it.
 - **Acceptance**: Given 20 runs on 12 pull requests over two hosts, every number equals a count made by hand in the test. Given a run whose forge answers nothing, no field of its record reads as passed, merged or none. Given a merge and its revert as each forge wrote them in the lab, the record reads `reverted`. Given a pull request with every
   look due and each read failing twice, no more than 8 looks and 24 requests are made. Given the follower on and off, the run's own record is the same to the byte (`worker/test/outcome-follow.test.mjs`, `worker/test/outcome-record.test.mjs`, `worker/test/outcome-store.integration.test.mjs`, `worker/test/outcomes.test.mjs`,
@@ -15293,6 +15293,45 @@ instead of drifting.
 - **A vendor's own alerts (AMENDED 2026-12-25, #1323):** a source shall be able to take an Alertmanager or Grafana webhook and a Sentry alert as their vendors send them, each alert judged as a finding of its own by the rules, caps and cooldowns above. Which format a source takes, and so which check, is the source's to say: a wrong token, a wrong signature and another check's valid header are each refused before the body is parsed. A delivery sent twice starts nothing twice, a delivery of 150 alerts is read for 100 and says how many it left out, and changing a source to the weaker check is said on a line of its own. Tests: `receiver/test/watch-vendors.test.mjs`, `worker/test/watch-formats.test.mjs`, `admin/test/watch-learn-forms.test.mjs`.
 - **Traces:** `CONST-TRIGGER-AUTHOR-GATE`, `CONST-BUDGET-BEFORE-TOKENS`, `INT-WATCH-EVENT-CONTRACT`, `DES-WATCH-DETERMINISTIC-PRODUCER`.
 
+## REQ-WEEK-RESULT
+
+- **Statement** (NEW 2026-12-26, #1572): A person shall be able to read, for one project and one week, how many tasks finished by what
+  they were for, what each product task cost, how far the goal came, and at most two things to change (`INT-WEEK-RECORD`).
+- **What a task was for is a person's rule** (`taskKinds`, `INT-PROJECTS-FILE-CONTRACT`): a label, or the automation of the first run on it,
+  means `product`, `upkeep` or `self`, the pipeline itself. The first rule that fits wins. No model and no title is read. A task no rule fits
+  is not sorted, and never product. Where the labels a rule asks for were not read, the task is not sorted and the week says so.
+- **A task** is an item a job of the project worked on, with its own pull request as one, or one pi-dispatch keeps itself. It finished when its pull
+  request merged, when it was closed as done, or when a person applied its change; never when it was closed as not planned. It counts
+  once, in the week it first finished.
+- **A week** is Monday 00:00 to the next in the console's time zone, over a change of the clock too.
+- **Two costs, never one sum**: what was paid and what plans carried at list price, each every job of the project that ended in the week, the pipeline's
+  own too, over the product tasks. A week with none says its two totals, and nothing is divided by zero.
+- **A number that may be too low says "at least"**, with why, from a closed list, and which days are missing. A week nothing is known of is said to
+  be so, never drawn as one in which nothing happened.
+- **What to change** comes from two fixed rules over the counts, each with the way to act, for an operator: the automation that two or more and more than
+  half of the pipeline's own tasks came from, and the open decision that holds up the most of the goal.
+- **Closed once.** One worker closes a week for every project an hour after it ended, whichever comes first, and never writes over one. A project
+  without weeks gets its last four, as partial as the kept runs make them.
+- **Who reads what**: the counts and the two costs are every role's. A goal's name, an automation's name and what to change are an operator's;
+  the agent's copy has none of them.
+- **Not here**: labels on GitLab and Azure DevOps, which a look does not read; a week of a task that finished more than a week after it last moved.
+- **Acceptance**: three weeks against a count by hand, one without a product task, one with runs gone, both changes of the clock, and two workers at once
+  (`worker/test/week-record.test.mjs`, `worker/test/week-store.integration.test.mjs`, `admin/test/console-week.test.mjs`, `admin/test/week-view.valkey.test.mjs`).
+
+## REQ-LEARNED-PATTERN
+
+- **Statement** (NEW 2026-12-26, epic #1327): Where two or more merged pull requests of one automation that changed the same folder were reverted, or
+  left the default branch red, within 30 days, Outcomes shall say so to an operator and propose the one change that prevents it: that
+  folder joins `person` in that automation's merge grant (`REQ-DELEGATED-MERGE`).
+- **A person's change alone** (`merge-grant-person`): previewed as the file's lines, confirmed, on that one grant. The grant's record starts again, as with every
+  change to it. Nothing applies it by itself, no agent reaches it, and the console never takes a folder off.
+- **No button where there is nothing to change**: an automation without a merge grant (a person merges its work already), a folder a person has already by
+  the grant's classes, the floor or since the grant does not cover it, a full list, an automation that is gone. Each says which.
+- **Counted, never judged by a model.** Several folders the same pull requests share are one pattern. **Not now** hides one for 30 days.
+- **Folder names are a repository's words.** They are kept apart from the outcome record (`outcome:folders:*`), 30 days, for an operator, and are in no
+  log, no run record, no viewer's page and nothing an agent reads. A name that cannot be a grant's pattern, or lies under the floor's fixed list, is not kept.
+- **Acceptance**: `worker/test/learned.test.mjs`, `worker/test/outcome-follow.test.mjs`, `admin/test/week-view.valkey.test.mjs`, `admin/test/console-actions.test.mjs`.
+
 ## REQ-ONLY-WHEN-OFF
 
 - **Statement** (NEW 2026-12-26, #1626): A person shall be able to say that a schedule runs only while one of the file's own health
@@ -17735,3 +17774,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1542, a job of a deleted automation) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: an automation's Delete holds each job in line to what the job says queued it. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `REQ-ONE-FAULT-ONE-REQUEST`**. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: "once" is for one lost job. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a follow-up that a fault stopped gives its round back, as one that did not run does. |
 | 2026-12-26 (#1626, the maintenance starter measures) | **NEW `REQ-ONLY-WHEN-OFF`**: a schedule that runs only while a health target is off, judged at pickup, where only a met target stops a run. **`REQ-STARTERS` AMENDED**: NEW bullet "What a starter measures"; the vulnerability check stays daily. **`REQ-HEALTH-TARGETS` UNCHANGED, checked**: what is measured and when. |
+| 2026-12-26 (#1572 and epic #1327, the week and what the runs taught) | **NEW `REQ-WEEK-RESULT`**, **NEW `REQ-LEARNED-PATTERN`**. **`REQ-RUN-OUTCOMES` AMENDED**: the two are no longer named as not here. **`REQ-DELEGATED-MERGE` UNCHANGED, checked**: `merge-grant-person` only adds to `person`, which merges less. |

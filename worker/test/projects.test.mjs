@@ -246,3 +246,17 @@ test("followUpsBackOn: the members no project opts out any more, read without ca
 	assert.deepEqual(followUpsBackOn([{ id: "web", members: ["github:acme/web"] }], []), [], "a project that never opted out ends nothing");
 	for (const nothing of [null, undefined, [{}], [{ followUps: false }]]) assert.deepEqual(followUpsBackOn(nothing, nothing), []);
 });
+
+test("taskKinds: a person's own rules on what the tasks are for, in their order, and every other shape refuses the file (#1572)", () => {
+	const shop = (taskKinds, more = {}) => ({ id: "shop", members: ["github:acme/web"], taskKinds, ...more });
+	assert.deepEqual(parse([shop([{ kind: "product", label: " Customer " }, { kind: "self", automation: "Repair main" }])], 7)[0].taskKinds, [{ kind: "product", label: "Customer" }, { kind: "self", automation: "Repair main" }]);
+	assert.equal(Object.hasOwn(parse([{ id: "shop", members: ["github:acme/web"] }], 7)[0], "taskKinds"), false, "absent stays absent");
+	refused([shop([{ kind: "product", label: "customer" }])], /taskKinds[^]*version|version[^]*taskKinds/, 6);
+	for (const [rules, re] of [
+		[{ product: ["customer"] }, /must be a list/], [[{ kind: "feature", label: "a" }], /kind must be product, upkeep, self/], [[{ kind: "none", label: "a" }], /kind must be/],
+		[[{ kind: "product" }], /needs a label or an automation/], [[{ kind: "product", label: "a", automation: "b" }], /one of the two/], [[{ kind: "product", label: "a", title: "x" }], /nothing else/],
+		[[{ kind: "product", label: "a" }, { kind: "upkeep", label: "A" }], /would never be used/], [[{ kind: "product", label: "a\u202eb" }], /its label/], [["product"], /must be an object/],
+		[Array.from({ length: 51 }, (_, i) => ({ kind: "product", label: `l${i}` })), /at most 50/],
+	]) refused([shop(rules)], re, 7);
+	refused([{ id: "shop", members: ["github:acme/web"], taskkinds: [] }], /did you mean "taskKinds"/, 7);
+});

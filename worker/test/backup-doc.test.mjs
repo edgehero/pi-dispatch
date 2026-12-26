@@ -312,6 +312,7 @@ const KEY_FAMILIES = new Map([
 	["main:*", [["worker/src/main-check-store.mjs", 'MAIN_PREFIX = "main:"']]],
 	["workset:*", [["worker/src/work-set-store.mjs", 'WORK_SET_PREFIX = "workset:"']]],
 	["work:*", [["worker/src/work-record.mjs", 'WORK_PREFIX = "work:"']]],
+	["week:*", [["worker/src/week-store.mjs", 'WEEK_ZONE_KEY = "week:zone"'], ["worker/src/week-store.mjs", 'WEEK_CLAIM_KEY = "week:claim"']]],
 	// Issue #1355: what the workers read of a project's skills, and the asks for it.
 	// Issue #1358: a person's new tasks, and pi's drafts of one.
 	["tasks:drafts*", [["worker/src/task-draft.mjs", 'TASK_DRAFTS_KEY = "tasks:drafts"']]],

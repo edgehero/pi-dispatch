@@ -42,6 +42,7 @@ import { knowledgeFormHref, originHtml, PROJECT_KNOWLEDGE_WORDS } from "./projec
 import { mainCard, mainWaits } from "./main-check.mjs";
 import { listedResidentsOf } from "./residents.mjs";
 import { OUTCOME_STATES } from "./outcome-parts.mjs";
+import { lastWeekText } from "./week.mjs";
 import { goalOf } from "./roadmap-tab.mjs";
 import { roadmapModel } from "./roadmap.mjs";
 import { projectBoard, titleOf } from "./tasks.mjs";
@@ -69,7 +70,7 @@ export const PROJECT_OVERVIEW_WORDS = Object.freeze({
   deliveredNone: "No pull request of its runs in that time.",
   deliveredPart: "Some of what ran may be missing, so each number is at least that much.",
   forTitle: "What last week was for",
-  forTile: "One sentence on what each finished task was for, and what it cost. Not built yet: #1572.",
+  forMore: "The week",
   viewsTitle: "Views",
   sealedTitle: "A view pi draws itself",
   sealedTile: "In a sealed frame, from its numbers; it cannot fetch or act. Not built yet: #1329.",
@@ -272,7 +273,7 @@ const stat = (label, value, small = null) => html`<div class="wf-stat"><span>${l
 /** `p-wp-delivered`: what became of its pull requests, from the outcomes report. */
 export const overviewDelivered = (view) => {
   const got = view.data?.projectsDelivered ?? null;
-  const tile = html`<div class="stts stts--2"><article class="stt">${ui.mark()}<div><b>${W.forTitle}</b><p>${W.forTile}</p></div></article></div>`;
+  const tile = html`<div class="stts stts--2"><article class="stt">${ui.mark()}<div><b>${W.forTitle}</b><p>${lastWeekText(view.data?.lastWeek)} ${link(`${hrefOf("outcomes", { of: idOf(view) })}#p-wo-week`, W.forMore)}</p></div></article></div>`;
   const end = html`<a class="link" href="${hrefOf("outcomes", { days: String(DELIVERED_DAYS), project: idOf(view) })}">Outcomes</a>`;
   const say = (words) => card({ title: W.deliveredTitle, end, body: html`${line(words)}${tile}` });
   if (got === null || got.state === "unread") return say(W.deliveredUnread);

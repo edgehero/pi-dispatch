@@ -183,6 +183,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
   // Issue #1315: narrowing alone, so an agent makes it at once, where no project keeps it for a person (merge-grant-mode.mjs refuses there).
   "merge-grant-shadow": rule("unattended", "Back to shadow only makes the worker merge less.", "dispatch_merge_shadow"),
+  "merge-grant-person": rule("person", "What a merge grant leaves to a person is a person's to say; What it learned only proposes it."),
+  "learned-later": rule("person", "Whether a pattern pi saw is put aside is the person's it was shown to."),
+  "project-task-kinds": rule("person", "What a project's tasks were for is counted by a person's own rules, in its Settings."),
   "merge-floor-add": rule("person", "What no grant merges and no job changes by itself is a person's to say, on an automation's Merging tab."),
   "project-merge-shadow": rule("person", "Whether an agent may put a project's merging back in shadow is a person's to say, in its Settings."),
   "project-custom-views": rule("person", "Whether a page somebody drew is given a project's numbers is a person's to say, in its Settings."),

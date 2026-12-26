@@ -36,6 +36,9 @@ import { makeMergeGateService } from "./merge-gate-view.mjs";
 import { makeMainCheckService } from "./main-check-view.mjs";
 import { makeWorkSetService } from "./work-set-view.mjs";
 import { makeOutcomeService } from "./outcome-view.mjs";
+import { makeWeekService } from "./week-view.mjs";
+import { declaredPlans } from "@edgehero/pi-dispatch/declared-plans";
+import { automationRows } from "@edgehero/pi-dispatch/run-automation";
 import { activeFollowUpOf } from "./follow-up-words.mjs";
 import { makeWorkService, readWorkLanes } from "./work-view.mjs";
 import { makeFollowUpTotals } from "./follow-up-view.mjs";
@@ -98,9 +101,10 @@ import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, 
 // The projects parser, for the same anti-drift reason: a `project:<id>` row is written only when the id is a project the
 // worker would load (issue #499 part B).
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
-import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, mergeShadowFreed, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedGoal, storedEgress, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, mergeShadowFreed, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedGoal, storedEgress, storedTaskKinds, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
+import { automationIndex, automationOfRun } from "@edgehero/pi-dispatch/run-automation";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
 import { readLocalEventStatus } from "@edgehero/pi-dispatch/local-event-store";
 import { everyoneListsOf, listsOf, makeRefusedRead, refusedCountsOf, refusedFloorOf, refusedFor } from "./egress-view.mjs";
@@ -1907,9 +1911,10 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   // Issue #1416: and its egress lists, whose loss would open a blocked host again (`storedEgress`).
   // Issue #1309 part 3: its opt-out of follow-ups too, stored only when it opts out: dropped, the paid jobs it stops start.
   // Issue #1315: and what it keeps for a person (`optOut`).
+  // Issue #1572: and the rules that say what its tasks were for (`taskKinds`).
   // Issue #1363: and its goal, as the writer in front of this one hands it on: one that says none takes it away, which is refused by
   // no version, so every writer that rebuilds an entry keeps it (write-plans.mjs, project-goal-plan.mjs).
-  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}), ...(p?.goal ? { goal: storedGoal(p.goal) } : {}), ...(storedEgress(p?.egress) ? { egress: storedEgress(p.egress) } : {}), ...(p?.optOut?.length > 0 ? { optOut: p.optOut } : {}) }));
+  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}), ...(p?.goal ? { goal: storedGoal(p.goal) } : {}), ...(storedEgress(p?.egress) ? { egress: storedEgress(p.egress) } : {}), ...(p?.optOut?.length > 0 ? { optOut: p.optOut } : {}), ...(p?.taskKinds?.length > 0 ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}) }));
   // The LOWEST version the rows need (issue #761, `projectsVersionFor`), never a literal: both are 1 today, and a literal
   // would either stamp every file with a version older builds refuse or fail to stamp the field that needs it.
   const text = `${JSON.stringify({ version: projectsVersionFor(rows), projects: rows }, null, 2)}\n`;
@@ -1921,7 +1926,7 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   }
   // Written in the STORED spelling the loader just produced (members resolved and qualified as `projectOf` matches
   // them, the name trimmed), so the file says what the worker will read rather than what was typed.
-  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}), ...(p.council ? { council: storedCouncil(p.council) } : {}), ...(p.goal ? { goal: storedGoal(p.goal) } : {}), ...(p.egress ? { egress: storedEgress(p.egress) } : {}), ...(p.optOut ? { optOut: p.optOut } : {}) }));
+  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}), ...(p.council ? { council: storedCouncil(p.council) } : {}), ...(p.goal ? { goal: storedGoal(p.goal) } : {}), ...(p.egress ? { egress: storedEgress(p.egress) } : {}), ...(p.optOut ? { optOut: p.optOut } : {}), ...(p.taskKinds ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}) }));
   const finalText = `${JSON.stringify({ version: projectsVersionFor(stored), projects: stored }, null, 2)}\n`;
   const kept = new Set(written.map((p) => p.id));
   const removed = current.map((p) => p.id).filter((id) => !kept.has(id));
@@ -5245,10 +5250,11 @@ export function joinRunsToTriggers({ records, triggerCount, triggerTypes, trigge
   records = readableRecords(records).records; // issue #761: its trigger fields are past the stable core
   const count = Number.isInteger(triggerCount) && triggerCount >= 0 ? triggerCount : 0;
   const types = triggerTypes && typeof triggerTypes === "object" ? triggerTypes : null;
+  const own = automationIndex(triggers);
   for (const record of records) {
     const local = record?.kind === "local" && record.localEvent;
     if (!local && !isForgeKind(record?.kind)) continue;
-    const idx = local ? localEventTriggerOf(record, triggers)?.index : record?.triggerIndex;
+    const idx = local ? (automationOfRun(record, own) || null)?.index : record?.triggerIndex;
     if (!Number.isInteger(idx) || idx < 0 || idx >= count) {
       unattributed++;
       continue;
@@ -5284,50 +5290,15 @@ export function joinRunsToTriggers({ records, triggerCount, triggerTypes, trigge
  * "manual". Records that match nothing get no entry; the fold classifies the remainder
  * (chained/manual) from record facts it already holds.
  */
-function localEventTriggerOf(record, triggers) {
-  const event = record?.localEvent;
-  return record?.kind === "local" && event && triggers.find((t) => t.runKind === "local" && t.id === event.id && t.forge === event.forge && t.type === event.type && t.localEventDigest === event.digest);
-}
 export function attributeRunsToTriggers({ records, triggers } = {}) {
   const byJobId = {};
   if (!Array.isArray(records) || !Array.isArray(triggers)) return { byJobId };
-  records = readableRecords(records).records; // issue #761: its trigger fields are past the stable core
-  // `manual:<id>:<millis>` too: a hand-fired run of the trigger (issue #505) is its run, so its cost is the trigger's.
-  const crons = triggers.filter((t) => t?.type === "cron" && typeof t.id === "string" && t.id !== "" && Number.isInteger(t.index));
-  const mains = triggers.filter((t) => t?.type === "after_merge" && typeof t.id === "string" && Number.isInteger(t.index));
-  const byIndex = new Map(triggers.filter((t) => Number.isInteger(t?.index)).map((t) => [t.index, t]));
-  for (const record of records) {
-    const jobId = typeof record?.jobId === "string" && record.jobId !== "" ? record.jobId : null;
-    if (jobId === null) continue;
-    if (record?.kind === "local" && record.localEvent) {
-      const t = localEventTriggerOf(record, triggers);
-      byJobId[jobId] = t ? { key: `trigger:${t.index}`, index: t.index, type: t.type, label: triggerMatchLabel(t) } : { key: "unattributed", index: null, type: null, label: null };
-      continue;
-    }
-    // Cron first: the raw cron jobId names its scheduler outright (`cronRunOf`, any id length).
-    const run = cronRunOf(jobId);
-    const cron = run === null ? undefined : crons.find((t) => t.id === run.id);
-    if (cron) {
-      byJobId[jobId] = { key: `trigger:${cron.index}`, index: cron.index, type: "cron", label: triggerMatchLabel(cron) };
-      continue;
-    }
-    if (!isForgeKind(record?.kind)) continue;
-    const test = mainRunOf(jobId);
-    if (test !== null) {
-      const main = mains.find((t) => t.id === test.id && t.forge === record.kind);
-      byJobId[jobId] = main ? { key: `trigger:${main.index}`, index: main.index, type: "after_merge", label: triggerMatchLabel(main) } : { key: "unattributed", index: null, type: null, label: null };
-      continue;
-    }
-    const idx = record?.triggerIndex;
-    // A forge record with no persisted index (pre-#54) or a disagreeing index+type pair is
-    // UNATTRIBUTED, never silent: it was forge-triggered, so letting the fold default it to
-    // "manual" would misfile it -- the same accounting joinRunsToTriggers keeps for the graph.
-    const t = Number.isInteger(idx) ? byIndex.get(idx) : undefined;
-    if (!t || !recordTypeMatches(record, t.type)) {
-      byJobId[jobId] = { key: "unattributed", index: null, type: null, label: null };
-      continue;
-    }
-    byJobId[jobId] = { key: `trigger:${idx}`, index: idx, type: t.type, label: triggerMatchLabel(t) };
+  // The rule itself is the worker's (`automationOfRun`, issue #1572), so the week's record and every page here agree on whose a run is.
+  const index = automationIndex(triggers);
+  for (const record of readableRecords(records).records) { // issue #761: its trigger fields are past the stable core
+    const row = automationOfRun(record, index);
+    if (row === null) continue;
+    byJobId[record.jobId] = row === false ? { key: "unattributed", index: null, type: null, label: null } : { key: `trigger:${row.index}`, index: row.index, type: row.type, label: triggerMatchLabel(row) };
   }
   return { byJobId };
 }
@@ -7434,6 +7405,12 @@ export function createFleetReader(
     workSets: makeWorkSetService({ redis, roadmap: roadmapService }),
     // Issue #1308: what became of a run's work, for `/api/run`.
     outcome: makeOutcomeService({ redis }),
+    // Issue #1572: each project's weeks, and what the runs taught (epic #1327). The automations and the plans are read as the worker that
+    // closes a week reads them, from this console's own files.
+    weeks: makeWeekService({
+      redis, paths, envFn: dollarEnvFn, now: nowFn, plansFile: () => declaredPlans(paths.subscriptionsPath),
+      automations: () => { try { return automationRows(parseTriggers(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath)); } catch { return null; } },
+    }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.
     work: makeWorkService({ redis, folderTask: async (item) => { const got = await folderTaskService.read(item); if (got.unreadable) throw new Error("the task could not be read"); return got.task; } }),
     // Issue #1309 part 3: what a person asks of a task's follow-ups, the worker's own operations over its record, and that record

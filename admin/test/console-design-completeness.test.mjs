@@ -21,7 +21,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkLogins: "Planned by #1605, in the one layout of #1352: several logins of one provider; a part of WorkConnectionsEdit, WorkProjectSettings and WorkAutomationEdit, whose ledgers take it.",
   WorkPlanCredit: "Planned by #1606, in the one layout of #1352: the credit a plan includes; a part of WorkSpend and WorkConnectionsEdit, whose ledgers take it.",
   WorkCredentials: "Planned by #1311: what jobs hold; its ledger arrives when it is built.",
-  WorkWeek: "Planned by #1572, with #1327: the week's result and what it learned, two panels of Runs > Outcomes that WorkOutcomes keeps a tile for; its ledger arrives when they are built.",
   WorkSetup: "Planned by #1365, part of #1352: setup as a live checklist with buttons; its ledger arrives when it is built.",
   WorkFirstRun: "Planned by #1365, part of #1352: Home before the first task; its ledger arrives when it is built.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",

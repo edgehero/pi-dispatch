@@ -29,6 +29,7 @@ import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId } from "./project-id.m
 import { parseScopeString, qualifiedScopeOf } from "./pause-windows.mjs";
 import { canonicalScope } from "./scoped-limits.mjs";
 import { neededVersion } from "./store-version.mjs";
+import { parseTaskKinds } from "./task-kinds.mjs";
 import { hiddenCharacter, outOfSight, SHAPING, withoutHidden } from "./unseen.mjs";
 
 /** The highest schema version this build reads. A file declaring a higher one is refused loudly. */
@@ -49,8 +50,9 @@ export const PROJECTS_VERSION = 7;
  * `egress` (issue #1416), at 5: an older admin would drop a project's lists on its next write, and an older worker would run its jobs
  * without them, so a host the project blocks would open again with no word.
  * `optOut` (issue #1315), at 6: an older admin would drop the list on its next write, and an agent could do again what the project keeps for a person.
+ * `taskKinds` (issue #1572), at 7: an older admin would drop the rules on its next write, of any project, and every task after it would be not sorted.
  */
-export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, goal: 5, egress: 5, optOut: 6 });
+export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, goal: 5, egress: 5, optOut: 6, taskKinds: 7 });
 
 /**
  * What a project may turn off that is on for every other one, each a word of `optOut` (issue #1315): `merge-shadow`, an agent putting a
@@ -85,7 +87,7 @@ export const ROADMAP_DEFAULTS = Object.freeze({ mode: "off", goals: null, hour: 
 export const roadmapVersionFor = (roadmap) => Math.max(PROJECTS_FIELD_VERSIONS.roadmap, ...(Array.isArray(roadmap?.alone) ? roadmap.alone : []).map((word) => ROADMAP_ALONE_VERSIONS[word] ?? 1));
 
 /**
- * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, goal?, egress?, optOut? }`) needs: the LOWEST that expresses
+ * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, goal?, egress?, optOut?, taskKinds? }`) needs: the LOWEST that expresses
  * them, 1 while no field needs more, and never above `PROJECTS_VERSION` (a table above this build's version is its own
  * bug, held by the table test). `version` is required in this file, so the writer always writes the number this
  * returns; it is a function rather than the constant so the file keeps the lowest version when the constant rises.
@@ -110,6 +112,8 @@ export { storedCouncil } from "./council-settings.mjs";
 export { storedGoal } from "./project-goal.mjs";
 // Issue #1416: and of a project's own egress lists.
 export { storedEgress } from "./egress-names.mjs";
+// Issue #1572: and of the rules that say what its tasks are for.
+export { storedTaskKinds } from "./task-kinds.mjs";
 
 // The id rule lives in an import-free module, so the run record can check an id without this module's graph.
 export { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId };
@@ -227,6 +231,8 @@ function parseProjectsText(text, path, write) {
 	if (listed !== -1 && version < PROJECTS_FIELD_VERSIONS.egress) throw configError(`project at index ${listed} ("${projects[listed].id}"): egress needs "version": ${PROJECTS_FIELD_VERSIONS.egress} in this file, so that an older release refuses the file rather than run its jobs without the lists: ${path}`);
 	const kept = projects.findIndex((project) => project.optOut !== undefined && version < optOutVersionFor(project.optOut));
 	if (kept !== -1) throw configError(`project at index ${kept} ("${projects[kept].id}"): optOut needs "version": ${optOutVersionFor(projects[kept].optOut)} in this file, so that an older console refuses the file rather than drop the field: ${path}`);
+	const sorted = projects.findIndex((project) => project.taskKinds !== undefined);
+	if (sorted !== -1 && version < PROJECTS_FIELD_VERSIONS.taskKinds) throw configError(`project at index ${sorted} ("${projects[sorted].id}"): taskKinds needs "version": ${PROJECTS_FIELD_VERSIONS.taskKinds} in this file, so that an older console refuses the file rather than dropping the rules on its next write: ${path}`);
 	const ids = new Map();
 	const owners = new Map();
 	projects.forEach((project, index) => {
@@ -277,7 +283,8 @@ function normalizeProject(entry, index, path, write) {
 	const goal = parseProjectGoal(entry, `${at} ("${id}")`, path, { write });
 	const egress = parseEgress(entry, `${at} ("${id}")`, path);
 	const optOut = parseOptOut(entry, `${at} ("${id}")`, path);
-	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(goal !== null && { goal }), ...(egress !== null && { egress }), ...(optOut.length > 0 && { optOut }) };
+	const taskKinds = parseTaskKinds(entry, `${at} ("${id}")`, path);
+	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(goal !== null && { goal }), ...(egress !== null && { egress }), ...(optOut.length > 0 && { optOut }), ...(taskKinds.length > 0 && { taskKinds }) };
 }
 
 /**

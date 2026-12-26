@@ -117,6 +117,7 @@ import { POOL_CHECK_ACTIONS, POOL_CHECK_WRITE_RULES } from "./pool-check-actions
 // Issue #1097: a dispatcher's pause and resume, a person's.
 import { DISPATCHER_ACTIONS, DISPATCHER_WRITE_RULES } from "./dispatcher-actions.mjs";
 import { MERGE_GATE_ACTIONS, MERGE_GATE_WRITE_RULES } from "./merge-gate-actions.mjs";
+import { WEEK_WRITE_RULES, makeWeekActions } from "./week-actions.mjs";
 import { mainAnswerLine, mainCheckWriteRules, makeMainCheckActions } from "./main-check-actions.mjs";
 import { FILE_FORM_ACTIONS, FILE_FORM_ACTION_NAMES, FILE_FORM_WRITE_RULES, eachCostLabel, followUpCostHolds, withFollowUpCost } from "./file-form-actions.mjs";
 import { FOLLOW_UP_COST_MOVED } from "../follow-up-words.mjs";
@@ -1628,6 +1629,19 @@ const configActions = [
       const id = str(body, "project", { required: true, max: 64 });
       if (typeof body.on !== "boolean") throw new BadRequest("on must be true or false");
       return ctx.a.plans.planProjectCustomViews({ params: { id, on: body.on }, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs });
+    },
+    target: (ctx) => ctx.a.paths.projectsFile,
+    write: writeProjectsOf,
+  }),
+  // Issue #1572: what a label or an automation says a project's tasks were for, one rule at a time, `none` taking it out.
+  fileAction({
+    name: "project-task-kinds", kind: "project-edit",
+    build: (body, ctx) => {
+      const id = str(body, "project", { required: true, max: 64 });
+      const kind = str(body, "kind", { required: true, max: 16 });
+      const by = Object.fromEntries(["label", "automation"].filter((key) => body[key] !== undefined && body[key] !== "").map((key) => [key, str(body, key, { max: 300 })]));
+      if (body.at !== undefined && !Number.isSafeInteger(body.at)) throw new BadRequest("at must be a rule's place");
+      return ctx.a.plans.planProjectTaskKinds({ params: { id, kind, by, at: body.at }, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs });
     },
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
@@ -4019,6 +4033,7 @@ const WRITE_RULES = {
   ...POOL_CHECK_WRITE_RULES,
   ...DISPATCHER_WRITE_RULES,
   ...MERGE_GATE_WRITE_RULES,
+  ...WEEK_WRITE_RULES,
   // Issue #1581: one test of main now, and the merges it holds back let go on.
   ...mainCheckWriteRules({ paidLabel }),
   // Issue #1293 (PR 7): the triggers file's person-only forms and the budget split's Re-base (file-form-actions.mjs).
@@ -4158,6 +4173,22 @@ const WRITE_RULES = {
     inverse: (out) => ({ action: "merge-grant-on", body: { index: out.payload.index, pageDigest: out.plan.inverseDigest, ...(out.payload.class !== undefined && { class: out.payload.class }) } }),
     confirmLabel: (out) => `Back to shadow for ${out.plan.of}`,
     done: (out) => `Back to shadow for ${out.plan.of}: nothing merges`,
+  },
+  // Epic #1327: one folder more a grant leaves to a person, what What it learned proposes (merge-person.mjs).
+  "merge-grant-person": {
+    fields: ["index", "pageDigest", "folder"], danger: false,
+    undo: () => "take it off by hand in the triggers file: this only adds",
+    inverse: () => null,
+    confirmLabel: (out) => `Leave ${out.plan.folder} to a person`,
+    done: (out) => `A person merges every change under ${out.plan.folder} for ${out.plan.row}`,
+  },
+  // Issue #1572: one rule of what a project's tasks were for (`planProjectTaskKinds`).
+  "project-task-kinds": {
+    fields: ["project", "kind", "label", "automation", "at"], danger: false,
+    undo: (out) => (out.plan.was === null ? "Take the rule out again" : "Put the rule back as it was"),
+    inverse: (out) => ({ action: "project-task-kinds", body: { project: out.plan.project, ...out.plan.by, kind: out.plan.was?.kind ?? "none", ...(out.plan.was !== null && { at: out.plan.was.at }) } }),
+    confirmLabel: (out) => (out.plan.kind === "none" ? "Take the rule out" : "Save the rule"),
+    done: (out) => (out.plan.kind === "none" ? `Took the rule out for ${out.plan.project}` : `Saved the rule for ${out.plan.project}`),
   },
   "merge-floor-add": {
     fields: ["path"], danger: false,
@@ -4610,6 +4641,15 @@ const mergeGrantModeActions = ["merge-grant-on", "merge-grant-shadow"].map((name
     return ctx.a.mergeGrantMode.apply(name, entry, mergeWho(ctx));
   },
 }));
+/** Epic #1327: one folder more a merge grant leaves to a person (merge-person.mjs), a person's at the console. */
+const mergePersonAction = {
+  name: "merge-grant-person", kind: "merge-grant-person", paid: false, bulk: false, needs: ["mergePerson"],
+  async preview(body, ctx) {
+    const out = await ctx.a.mergePerson.preview({ index: index(body, "index"), pageDigest: str(body, "pageDigest", { required: true, max: 64 }), folder: str(body, "folder", { required: true, max: 200 }) }, mergeWho(ctx));
+    return out.beforeText !== undefined ? { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) } : out;
+  },
+  apply(entry, ctx) { return ctx.a.mergePerson.apply(entry, mergeWho(ctx)); },
+};
 /** Issue #1315: one path more on this deployment's own floor (merge-floor.mjs), a person's at the console. */
 const mergeFloorAction = {
   name: "merge-floor-add", kind: "merge-floor-add", paid: false, bulk: false, needs: ["mergeFloor"],
@@ -4971,7 +5011,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -5009,7 +5049,7 @@ export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned,
 // Issue #1361: nor what Spend changes, a counter raised among them: a page a job wrote never moves what holds that job's money back.
 // Issue #1581: nor a paid test of main, nor the merges that wait for it let go on.
 // Issue #1329: nor that a page may be given a project's numbers.
-export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
+export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

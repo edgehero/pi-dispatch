@@ -11,11 +11,12 @@
  * It runs from a timer with no shell around it, so everything it needs of the deployment comes from the `.env` in the
  * working folder, by the rule every other command reads it by (`cliDeploymentEnv`).
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { CAPACITY_ENV_KEYS, deploymentFacts } from "./capacity-cli.mjs";
 import { readCapacityRecords } from "./capacity-records.mjs";
+import { declaredPlans } from "./declared-plans.mjs";
 import { METRIC_QUEUE_STATES, METRIC_REPORT_DAYS, METRIC_RUN_WINDOWS, metricsOf, metricsText } from "./metrics.mjs";
 import { DOLLAR_ENV_NAMES } from "./money.mjs";
 
@@ -137,22 +138,5 @@ async function deploymentCaps({ env, settingsFile, DOLLAR_SETTING_KEYS, dollarWi
 		return { caps: dollarWindowCaps(Object.fromEntries(DOLLAR_SETTING_KEYS.map((key) => [key, resolved[key] ?? null]))), capsUnread: false };
 	} catch {
 		return { caps: null, capsUnread: true };
-	}
-}
-
-/** The declared plans, and the rate tables only where there is a plan to price: loading them costs more than the rest. */
-async function declaredPlans(path) {
-	let text;
-	try {
-		text = readFileSync(path, "utf8");
-	} catch (error) {
-		return { subscriptions: [], unread: error?.code !== "ENOENT" };
-	}
-	try {
-		const { parseSubscriptions } = await import("./subscriptions.mjs");
-		const { subscriptions } = parseSubscriptions(text, path);
-		return { subscriptions, unread: false, ...(subscriptions.length > 0 ? { pricing: await import("./pricing.mjs") } : {}) };
-	} catch {
-		return { subscriptions: [], unread: true };
 	}
 }

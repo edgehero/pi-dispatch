@@ -244,7 +244,7 @@ const ENTRIES = {
 	PI_SCOPED_LIMITS_FILE: key(W, "The file of caps per repository, folder and project.", { parse: path, ...local(PATH_READ) }),
 	PI_PROJECTS_FILE: key(W, "The file of named groups of repositories and folders.", { parse: path, ...local(PATH_READ) }),
 	PI_ENVELOPE_FILE: key(W, "The allocation envelope's file.", { parse: path, ...local(PATH_READ) }),
-	PI_SUBSCRIPTIONS_FILE: key(CLI, "The file of subscription plan prices, for cost reports only.", { parse: path, ...local(PATH_READ) }),
+	PI_SUBSCRIPTIONS_FILE: key([...W, ...CLI], "The file of subscription plan prices, for cost reports only.", { parse: path, ...local(PATH_READ) }),
 	PI_SETTINGS_FILE: key([...W, "console"], "The runtime settings file the worker reads at each job.", { parse: path, ...local(PATH_READ) }),
 	PI_DISPATCH_DEPLOYMENT_FILE: key(CLI, "The deployment pointer the /dispatch panel reads.", { parse: path, ...local(PATH_READ) }),
 	PI_GLOBAL_PI_DIR: key(W, "The folder of this host's pi setup mounted into every job.", { parse: path, ...local("a folder mounted into every job; from another host it could hand jobs any folder there") }),

@@ -505,8 +505,8 @@ Do the first two while this release still runs.
    `whilePaused`, the gate `protected-change`, a `maxTries` above 3, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, `run.healthRepair`, `run.onlyWhenOff`, a
    resident's `proposeNotes`, `mergeFloor`, `classes`, `together` and a mode for each class of a merge grant, each `after_merge` automation, `run.followUp` where
    there is no `run.resume`, each health source with the rules on it, and from each standing answer `sources`, `adopted`, `reviewAfterDays` and `folder`;
-   from `projects.json` each `egress`, each `optOut`, each council that decides, each `goal`, and `into-now`, `out-of-now` and `drop` from what a roadmap may do alone; from
-   `mcp.json` each `signIn`. 5.8.1 refuses a triggers file that still says 24, 25 or 26 and a `projects.json` that still says 5 or 6 ([the
+   from `projects.json` each `egress`, each `optOut`, each `taskKinds`, each council that decides, each `goal`, and `into-now`, `out-of-now` and `drop` from what a roadmap may do alone; from
+   `mcp.json` each `signIn`. 5.8.1 refuses a triggers file that still says 24, 25 or 26 and a `projects.json` that still says 5, 6 or 7 ([the
    versions](triggers.md#the-files-version)). The hosts, labels and sizes you take out are gone, so keep a copy.
 3. **Pause, wait until no job runs, and stop every worker with this release.** That closes the sandboxes that wait for an answer; their questions stay open.
 4. **Install 5.8.1's packages and image**, and start the workers, the receivers and the consoles.
@@ -785,6 +785,18 @@ Machines (`/fleet`), Jobs (`/fleet/jobs`), Venues (`/fleet/venues`), Locks (`/fl
 GitHub and Forgejo runs for up to two weeks: was its pull request merged, did its checks pass, did it hold. It only reads, at most
 24 requests a run. `PI_OUTCOMES=0` turns it off for a worker. The numbers start at the upgrade, on Runs > Outcomes, Home, Spend, an
 automation's page and a run's page.
+
+### The week of a project, and what the runs taught (#1572, #1327)
+
+**On after the upgrade**, on Runs > Outcomes ([a week](outcomes.md#what-a-week-came-to), [what it learned](outcomes.md#what-it-learned)).
+
+- **Say what your tasks are for**, in each project's Settings, under What tasks were for. Until then every task is "not sorted". The rules
+  put `projects.json` at version 7, which an earlier release refuses. So upgrade every machine first.
+- **Give each worker the plans' file.** The worker that counts a week reads `PI_SUBSCRIPTIONS_FILE`, or `subscriptions.json` in its folder. Without it, use of
+  a plan counts as paid.
+- **The first weeks say "at least".** One worker counts the last four at once, from the runs that are still kept. What it learned starts empty: folders
+  are kept from the upgrade on.
+- **Going back**: take each `taskKinds` out of `projects.json`. The records of the weeks stay in Valkey, are not read, and go after 400 days.
 
 ### Spend and Models are laid out anew
 

@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { checksSignature } from "../src/follow-up.mjs";
 import * as github from "../src/merge-gate-reads.mjs";
 import { WORK_CHECK_NAMES_KEPT, WORK_LOOK_BUSY_MS, WORK_LOOK_IDLE_MS, WORK_LOOK_STOP_MS, WORK_LOOK_UNREADABLE_MS, applyLookFacts, limitedWorkReads, lookAt, makeWorkLook, nextLookOf, parseWorkItem } from "../src/pr-look.mjs";
-import { WORK_DUE_MAX, WORK_DUE_PROJECT_MAX, emptyWorkRecord, makeWorkGateNote, makeWorkStore, parseWorkDueMember, workDueKey, workDueMember, workRecordKey, workTitleKey } from "../src/work-record.mjs";
+import { WORK_DUE_MAX, WORK_DUE_PROJECT_MAX, emptyWorkRecord, makeWorkGateNote, makeWorkStore, parseWorkDueMember, workDueKey, workDueMember, workLabelsKey, workRecordKey, workTitleKey } from "../src/work-record.mjs";
 
 const LAB = JSON.parse(readFileSync(new URL("./fixtures/work-lab/github.json", import.meta.url), "utf8"));
 const call = (label) => {
@@ -566,4 +566,20 @@ test("issue #1308: the look keeps when a pull request was opened and merged and 
 	assert.deepEqual([facts.pr.openedAt, facts.pr.mergedAt, facts.pr.mergeCommit, facts.pr.changedFiles], [Date.parse(answer.created_at), Date.parse(answer.merged_at), answer.merge_commit_sha, answer.changed_files]);
 	await lookAt({ record: { ...record, pr: { ...pr, openedAt: 1, mergedAt: null, mergeCommit: null, changedFiles: null } }, forge, at: 6 });
 	assert.deepEqual(sent, [null, 'W/"old"'], "a record from before asks without its ETag, once; the next asks with it");
+});
+
+test("issue #1572: the labels a look read are kept apart from the record, and one that read none keeps the ones there are", { skip }, async () => {
+	const { store, prefix } = await setup();
+	const [a, b] = ["github:acme/labels#1", "github:acme/labels#2"];
+	assert.equal(await store.noteLabels(a, null), "none", "nothing is kept of a look that read none");
+	assert.deepEqual(await store.labelsOf([a]), { labels: {} }, "not read is not the same as no label");
+	assert.equal(await store.noteLabels(a, ["Customer", "pi"]), "ok");
+	assert.equal(await store.noteLabels(b, []), "ok");
+	assert.deepEqual(await store.labelsOf([a, b, "nonsense"]), { labels: { [a]: ["customer", "pi"], [b]: [] } });
+	await redis.pexpire(workLabelsKey(a, prefix), 1000);
+	assert.equal(await store.noteLabels(a, null), "ok");
+	assert.ok(await redis.pttl(workLabelsKey(a, prefix)) > 86_400_000, "a 304 carries no label, and they are still the item's");
+	assert.deepEqual((await store.labelsOf([a])).labels[a], ["customer", "pi"]);
+	assert.deepEqual(await store.noteLabels("nonsense", ["x"]), { error: "item-invalid" });
+	assert.equal(JSON.stringify(await store.read?.(a) ?? null).includes("customer"), false);
 });

@@ -89,7 +89,7 @@ export function mergeableSettled({ seen = null, head, tip, at }) {
 const CHECK_UNITS = Object.freeze({ github: "check", forgejo: "check", gitlab: "pipeline", azure: "policy" });
 
 /**
- * One look at `record`'s item: `{ facts, join, rate, title, openedBy }`. `facts` is what `applyLookFacts` writes; `join` the pull
+ * One look at `record`'s item: `{ facts, join, rate, title, openedBy, labels }`. `facts` is what `applyLookFacts` writes; `join` the pull
  * request reference to join to the issue (`ours` held); `rate` the forge's budget the answers carried; `title` the item's
  * own title where this look read it (issue #1357; the issue's, or the pull request's for work that began on one), never a
  * fact, since the record holds no title, and null for an unchanged item or a forge whose look reads none; `openedBy` who opened
@@ -100,9 +100,11 @@ const CHECK_UNITS = Object.freeze({ github: "check", forgejo: "check", gitlab: "
  */
 export async function lookAt({ record, forge, at }) {
 	const item = parseWorkItem(record.item);
-	if (item === null) return { facts: { unreadable: true }, join: null, rate: null, title: null, openedBy: null };
+	if (item === null) return { facts: { unreadable: true }, join: null, rate: null, title: null, openedBy: null, labels: null };
 	let title = null;
 	let openedBy = null;
+	// Issue #1572: the same item's labels, never a fact either: null where this look read none (a 304, or a forge whose look reads no label).
+	let labels = null;
 	const { repo, number } = item;
 	const rate = { remaining: null, resetAt: null };
 	const { request: raw } = await forge.reads(repo);
@@ -149,6 +151,7 @@ export async function lookAt({ record, forge, at }) {
 			facts.mergeable = got.mergeable;
 			facts.etags.pr = got.etag ?? undefined;
 			if (record.type === "pull_request" && typeof got.title === "string") [title, openedBy] = [got.title, got.openedBy ?? null];
+			if (record.type === "pull_request") labels = got.labels ?? (read.measured === false ? null : []);
 			authorId = got.authorId ?? authorId;
 			headRepo = got.headRepo;
 			base = got.base;
@@ -209,12 +212,14 @@ export async function lookAt({ record, forge, at }) {
 		else if (!state.notModified) {
 			facts.itemState = state.state;
 			facts.closedAt = state.closedAt ?? (state.state === "closed" ? record.closedAt ?? at : null);
+			facts.closedAs = state.state === "closed" ? state.closedAs ?? null : null;
 			facts.etags.item = state.etag ?? undefined;
+			labels = state.labels ?? [];
 			if (typeof state.title === "string") [title, openedBy] = [state.title, state.openedBy ?? null];
 		}
 	}
 	const join = record.type !== "pull_request" && pr?.ours === true ? workItemOf(forge.kind, repo, { type: "pull_request", number: pr.number }) : null;
-	return { facts, join, rate: rate.remaining === null ? null : rate, title, openedBy };
+	return { facts, join, rate: rate.remaining === null ? null : rate, title, openedBy, labels };
 }
 
 /**
@@ -274,7 +279,7 @@ function trackRate(request, rate) {
 /** `current` with a look's facts written in, `lookedAt` set. */
 export function applyLookFacts(current, facts, at) {
 	const next = { ...current, lookedAt: at, updatedAt: at, etags: Object.fromEntries(Object.entries(facts.etags ?? {}).filter(([, v]) => typeof v === "string")) };
-	for (const key of ["pr", "prs", "checks", "review", "mergeable", "baseTip", "refusedSeen", "itemState", "closedAt", "measured"]) if (facts[key] !== undefined) next[key] = facts[key];
+	for (const key of ["pr", "prs", "checks", "review", "mergeable", "baseTip", "refusedSeen", "itemState", "closedAt", "closedAs", "measured"]) if (facts[key] !== undefined) next[key] = facts[key];
 	next.unreadable = facts.unreadable === true;
 	return next;
 }
@@ -377,9 +382,12 @@ export function makeWorkLook({ store, forges, onLook = null, now = Date.now, log
 		// words and nothing else: the log says that it happened, never which item or what it read.
 		const titled = result.title !== null ? await store.noteTitle(item, result.title, { openedBy: result.openedBy }) : await store.keepTitle(item);
 		if (titled?.error !== undefined) log("work_title_skipped", { forge: kind, reason: `valkey-${titled.error}` });
-		// An unchanged item with no title kept is read in full the next time, rather than never for as long as nobody edits it.
+		// Issue #1572: its labels go to a key of their own in the same way.
+		const labelled = await store.noteLabels(item, result.labels);
+		if (labelled?.error !== undefined) log("work_labels_skipped", { forge: kind, reason: `valkey-${labelled.error}` });
+		// An unchanged item with no title kept is read in full the next time, rather than never for as long as nobody edits it. The same for its labels.
 		const etag = record.type === "pull_request" ? "pr" : "item";
-		if (titled === "none") await store.update(item, (current) => (current.etags?.[etag] === undefined ? current : { ...current, etags: { ...current.etags, [etag]: undefined } }));
+		if (titled === "none" || labelled === "none") await store.update(item, (current) => (current.etags?.[etag] === undefined ? current : { ...current, etags: { ...current.etags, [etag]: undefined } }));
 		const next = nextLookOf(written, now());
 		if (next === null) await stop(kind, claimed);
 		// A run that ended during this look set the item's time to now: that stands, rather than this look's later time.

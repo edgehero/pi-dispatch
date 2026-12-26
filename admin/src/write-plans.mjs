@@ -32,6 +32,8 @@ import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { modelIdProblem, providerIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { SIZE_LIMIT_FIELDS, USD_LIMIT_FIELDS } from "@edgehero/pi-dispatch/scoped-limits";
+import { TASK_KINDS, TASK_KIND_NONE, TASK_KIND_RULES_MAX, taskAutomationProblem, taskLabelProblem } from "@edgehero/pi-dispatch/task-kinds";
+import { workLabelOf } from "@edgehero/pi-dispatch/work-record";
 import { RESERVED_PROJECT_IDS, ROADMAP_ALONE_DEFAULT, ROADMAP_DEFAULTS, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { formatCpus, formatMemory, parseCpus, parseMemory } from "@edgehero/pi-dispatch/job-size";
 import {
@@ -1370,6 +1372,8 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     ...(cur.egress ? { egress: cur.egress } : {}),
     // Issue #1315: nor what it keeps for a person, that a person alone switches.
     ...(cur.optOut ? { optOut: cur.optOut } : {}),
+    // Issue #1572: nor the rules that say what its tasks were for, an action of their own.
+    ...(cur.taskKinds ? { taskKinds: cur.taskKinds } : {}),
   };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
@@ -1533,6 +1537,45 @@ export function planProjectCustomViews({ params, paths, env, fs = nodeFs }) {
       ? "A page that an always-on automation, a run or the repository keeps may show as a view, once a person adopted it. It gets ids, numbers, fixed words and times, never a title"
       : "A view that is a page draws nothing on any console, and no page gets this project's numbers. The views stay kept",
     extra: { project: cur.id, on: params.on },
+    fs,
+  });
+}
+
+/**
+ * Issue #1572: one rule of what a project's tasks were for (`project-task-kinds`, a person's alone). `by` is `{ label }` or `{ automation }`, what the
+ * rule looks for, and names it: a second one for the same takes the first one's place. `kind` `none` takes it out. `at` is where a rule that was
+ * taken out stood, for its Undo; a new one goes last, since the first that fits wins.
+ */
+export function planProjectTaskKinds({ params, paths, env, fs = nodeFs }) {
+  const at = projectAt(paths, params.id, fs);
+  if (at.refusal) return { refusal: at.refusal };
+  const cur = at.cur;
+  const [key, ...more] = Object.keys(params.by);
+  if (key === undefined || more.length > 0) return { refusal: "name a label or an automation, one of the two; nothing was changed" };
+  if (![...TASK_KINDS, TASK_KIND_NONE].includes(params.kind)) return { refusal: `kind must be ${TASK_KINDS.join(", ")}, or ${TASK_KIND_NONE} to take the rule out; nothing was changed` };
+  const problem = key === "label" ? taskLabelProblem(params.by.label) : taskAutomationProblem(params.by.automation);
+  if (problem !== null) return { refusal: `the ${key} ${problem}; nothing was changed` };
+  const by = { [key]: params.by[key].trim() };
+  const same = (rule) => (key === "label" ? rule.label !== undefined && workLabelOf(rule.label) === workLabelOf(by.label) : rule.automation === by.automation);
+  const rules = cur.taskKinds ?? [];
+  const place = rules.findIndex(same);
+  const was = place === -1 ? null : { kind: rules[place].kind, at: place };
+  if (params.kind === (was?.kind ?? TASK_KIND_NONE)) return { unchanged: was === null ? `${cur.id} has no rule for this ${key}; nothing was changed` : `This ${key} says that already for ${cur.id}; nothing was changed` };
+  if (was === null && rules.length >= TASK_KIND_RULES_MAX) return { refusal: `${cur.id} has ${TASK_KIND_RULES_MAX} rules, the most it may; nothing was changed` };
+  const rule = { kind: params.kind, ...by };
+  const next = params.kind === TASK_KIND_NONE ? rules.filter((_rule, i) => i !== place)
+    : was !== null ? rules.map((r, i) => (i === place ? rule : r))
+      : rules.toSpliced(Number.isSafeInteger(params.at) ? Math.min(Math.max(params.at, 0), rules.length) : rules.length, 0, rule);
+  const { taskKinds: _was, ...kept } = cur;
+  const mutate = (list) => list.map((p) => (p.id === cur.id ? { ...kept, ...(next.length > 0 && { taskKinds: next }) } : p));
+  const judged = projectsPlanned(paths, env, mutate, fs);
+  if (judged.refusal) return judged;
+  const means = { product: "product", upkeep: "upkeep", self: "the pipeline itself" };
+  return projectPlan({
+    paths, env, mutate, planned: judged.planned,
+    title: params.kind === TASK_KIND_NONE ? `Take out what ${key} ${by[key]} says for ${cur.id}` : `Count a task ${key === "label" ? `with label ${by[key]}` : `from ${by[key]}`} as ${means[params.kind]} in ${cur.id}`,
+    message: `The first rule that fits wins, in their order, and a task no rule fits is not sorted. It counts from this week on: a week that is closed keeps its numbers${key === "label" ? ". Labels are read on GitHub and Forgejo" : ""}`,
+    extra: { project: cur.id, kind: params.kind, by, was },
     fs,
   });
 }

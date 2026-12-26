@@ -82,6 +82,62 @@ DevOps runs are not followed yet.
 A repository on GitHub that writes the pull request's own text into a squash can lose the commit's name in the same way: a revert
 made by hand and merged like that is not seen.
 
+## What a week came to
+
+**Outcomes** shows one project's week: how many product tasks finished, what each one cost, and what to change. A project's Overview says it in
+one sentence. Nothing is asked of a model, and no title is read: you say once what counts, and the rest is counting.
+
+**What a task was for** is a list of rules in the project's Settings, **What tasks were for**
+([`taskKinds`](projects.md#the-file)). A rule names a label, or the automation that did the first run on the task, and one of three kinds:
+
+| Kind | Meant for |
+|---|---|
+| product | what your users get |
+| upkeep | dependencies, security updates, tidying |
+| the pipeline itself | tasks that exist because something the agents made had to be repaired |
+
+The first rule that fits decides. A task without one is **not sorted**, and never counted as product.
+
+**What counts as a task** is an issue or pull request that a job of the project worked on (an issue and its pull request are one task), or a task
+pi-dispatch keeps itself. It finished when its pull request was merged, when it was closed as done, or when you applied its change. One closed
+as not planned did not finish. It counts once, in the week it first finished.
+
+**A week** starts on Monday at 00:00 in the time zone of the machine the console runs on, so all your machines close the same week. With a panel
+only, each worker uses its own zone.
+
+**The cost** is every job of the project that ended in that week, the pipeline's own too, divided by the product tasks. What you paid
+and what your plans carried at list price stand beside each other and are never one sum ([costs](costs.md)). A week without a product task shows
+its two totals.
+
+**What to change** has at most two lines, each from a count: the automation that most of the pipeline's own tasks came from (two or more, and
+more than half), and the open decision that holds up the most of the project's goal.
+
+**Who counts it.** An hour after a week is over, one worker counts it for every project and keeps a small record for a year. The first time, it does
+so for the last four weeks, from the runs that are still kept. A kept week does not change afterwards: a new rule counts from the next week on.
+
+**"At least"** stands before a number that may be too low, with the reason: runs that are no longer kept (`PI_LOG_RETENTION_DAYS`), a run that
+could not say what it cost, or labels nobody read. Some of this is always so:
+
+- **On GitLab and Azure DevOps labels are not read**, so there a rule on a label sorts nothing. Use a rule on an automation.
+- **pi-dispatch stops looking at a task a week after it last moved.** One that is finished later than that is not counted.
+- **The worker that counts reads its own `PI_SUBSCRIPTIONS_FILE`** (`subscriptions.json` in its folder where it is unset). Give every worker the same
+  file as the console. Without it a plan's use counts as paid.
+
+## What it learned
+
+When two or more pull requests of one automation in the same folder were reverted, or left main red, within 30 days, **Outcomes** says so
+under **What it learned**, with the pull requests. It then proposes that a person merges every change in that folder.
+
+- **Preview the change** adds the folder to `person` in that automation's [merge grant](merge-grant.md#low-normal-and-person), and to no other. You
+  see the change of the file and confirm it. As after every change of a grant, its record starts again, so it merges nothing by itself until you
+  agreed with it often enough ([the bar](merge-grant.md#the-bar)).
+- **Not now** hides it for 30 days.
+- **An automation without a merge grant** shows the pattern with no button: a person merges its work already.
+- It proposes nothing for a folder that a person merges already (by `person`, by the floor, or since the grant does not cover it), and never by itself takes a folder off.
+
+Folder names come from your repositories, so they are kept apart from the rest: for 30 days, for an operator only, never in a log, a run record or
+what an agent reads. At most 40 folders of a pull request are kept.
+
 ## Limits
 
 - **Somebody has to be able to read it.** The follower reads with the jobs' own credential. Where that may not read checks or
@@ -91,10 +147,10 @@ made by hand and merged like that is not seen.
   the numbers say that a cost is not known.
 - **Another host's short history.** The runs of your other hosts are read from Valkey, which may reach back less far than the files
   here. Where it begins after what you are shown, the numbers say that the run history is partial.
-- **Losing Valkey loses it.** The records are kept nowhere else. What is lost is said as a gap, never as fewer runs.
+- **Losing Valkey loses it.** The records of runs and weeks are kept nowhere else. What is lost is said as a gap, never as fewer runs.
 
 ## Turning it off
 
-`PI_OUTCOMES=0` on a worker stops it for that worker's runs. Looks already asked for are still taken.
+`PI_OUTCOMES=0` on a worker stops it for that worker's runs. The week is still counted, since it needs only the tasks and what the runs cost; What it learned needs the outcomes. Looks already asked for are still taken.
 Each machine has its own setting, so what the others followed, and what was followed before, still shows. Where nothing is kept and the
 console's own machine is off, Outcomes and Models say so. Wherever that machine is off, both offer an operator each machine's own setting to turn it on again.

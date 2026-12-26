@@ -8,6 +8,7 @@ import { answer, keptOf, listOf, skillMd } from "./skills-goldens.mjs";
 import { active, tasksFleet, tasksSnapshot, TASKS_NOW, TESTS_MISSING } from "./task-goldens.mjs";
 import { needsSnapshot } from "./needs-goldens.mjs";
 import { pricing, run, spec } from "./project-view-goldens.mjs";
+import { WEEK_ROWS, weekKept } from "./outcome-goldens.mjs";
 import { spendPartOf } from "../../src/spend-data.mjs";
 import { readProjectsSpend } from "../../src/project-view.mjs";
 
@@ -152,6 +153,8 @@ export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, ta
       councils: { tallyOf: async (entry) => { if (tally === null) throw new Error("no answer"); return entry.id === "api" ? tally : { would: 0, agreed: 0 }; }, standingOf: async () => null, ofProject: async () => { if (day === null) throw new Error("no answer"); return { rows: day.map((outcomes_) => ({ outcomes: outcomes_, endedAt: now - HOUR })) }; }, ofRows: async () => new Map(), ofRoadmap: async () => new Map() },
     },
     knowledge: { read: async (ask) => { if (knowledge === null) throw new Error("no answer"); return typeof knowledge === "function" ? knowledge(ask) : knowledge; } },
+    // Issue #1572: last week as the WorkWeek card has it for api, and a week nobody counted yet for the others.
+    ...(outcomes !== null && { weeks: { lastOf: async (ids) => new Map(ids.map((id) => [id, id === "api" ? weekKept(WEEK_ROWS[3]) : null])) } }),
     projectOutcomes: async () => outcomes, projectsSpend: async (ids, seen) => spendOf(ids, seen),
     projectSpend: async (id) => ({ parts: [1, 2].map((n) => spendPartOf(run(n, { project: id }), { subscriptions: [], pricing })), newer: 0 }),
     projectViews: { read: async () => (views === null ? { unread: true } : views) },
