@@ -102,15 +102,17 @@ export function queuedByRows(entries, job) {
 	const same = rows((entry) => automationDigest(entry) === by.digest);
 	if (same.length > 0) return { same, edited: [] };
 	const named = by.name === undefined ? [] : rows((entry) => entry.name === by.name);
-	if (named.length > 0) return { same, edited: named };
+	if (named.length > 0) return { same, edited: named, sure: true };
 	const row = job.trigger?.matched?.index;
 	const alike = (entry, at) => {
 		if (onMark(entry) === by.on || forgeTriggerMismatch(all, entry, job) === null) return true;
 		return at === row && entry.run?.kind === job.kind && entryTypeMatches(entry, job) && runMark(entry.run) === by.run;
 	};
 	const edited = rows(alike);
-	const stands = edited.length === 0 && by.beside !== undefined && all[row] !== undefined && besideOf(all, row) === by.beside && all[row].run?.kind === job.kind && entryTypeMatches(all[row], job);
-	return { same, edited: stands ? [row] : edited };
+	// Every other entry as it was: then the one on its row is what this one became.
+	const alone = by.beside !== undefined && all[row] !== undefined && besideOf(all, row) === by.beside;
+	const stands = edited.length === 0 && alone && all[row].run?.kind === job.kind && entryTypeMatches(all[row], job);
+	return { same, edited: stands ? [row] : edited, sure: alone && (stands || edited.includes(row)) };
 }
 
 /**

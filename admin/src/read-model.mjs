@@ -4436,12 +4436,12 @@ async function entrysJob(data, { entries, written, index, cronId, approvalStore 
   const claims = (d) => {
     const m = d?.trigger?.matched;
     if (m === null || typeof m !== "object" || !Number.isSafeInteger(m.index)) return false;
-    // Issue #1542: a job that says what queued it is found by that. Its entry as it stands, on any row, or as it was edited; one
-    // whose entry is gone is no other's, and the worker refuses it.
+    // Issue #1542: a job that says what queued it is found by that. Its entry as it stands, on any row, or as it was edited, which is
+    // sure by its name or with every other entry as it was; one whose entry is gone is no other's, and the worker refuses it.
     const by = written === null ? null : queuedByRows(written, d);
     if (by !== null) {
       const rows = by.same.length > 0 ? by.same : by.edited;
-      return !rows.includes(index) ? false : rows.length === 1 ? "own" : { alike: rows };
+      return !rows.includes(index) ? false : rows.length === 1 && (by.same.length > 0 || by.sure) ? "own" : { alike: rows };
     }
     const owners = entries.flatMap((e, i) => (owns(e, d) ? [i] : []));
     if (owners.length === 0) return "orphan";

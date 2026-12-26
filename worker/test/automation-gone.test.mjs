@@ -84,7 +84,7 @@ test("two alike: the job of the one that stays is found by its own entry, and th
 	const [one, two] = [jobOf(rows, 0), jobOf(rows, 1)];
 	assert.deepEqual([queuedByRows(load(rows), one), queuedByRows(load(rows), two)], [{ same: [0], edited: [] }, { same: [1], edited: [] }]);
 	const edited = [label("pi:fix", "fix", { maxTurns: 40 }), second];
-	assert.deepEqual([queuedByRows(load(edited), one), queuedByRows(load(edited), two)], [{ same: [], edited: [0, 1] }, { same: [1], edited: [] }], "its own was edited: it may be either's, and is never taken for the other's alone");
+	assert.deepEqual([queuedByRows(load(edited), one), queuedByRows(load(edited), two)], [{ same: [], edited: [0, 1], sure: true }, { same: [1], edited: [] }], "its own was edited: it may be either's, and is never taken for the other's alone");
 });
 
 test("a spent one-shot's own job goes on, and a job that says nothing of its entry is as before", async () => {

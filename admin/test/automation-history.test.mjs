@@ -208,6 +208,22 @@ test("Delete's read finds a job by the entry that queued it: its own alone, one 
   assert.deepEqual(await read(1, [first, second, third]), { "gh-2": "own", "gh-old": "alike" }, "two alike: its own job alone, and the one an older release queued is named");
   assert.deepEqual(await read(1, [fix({ maxTurns: 40 }), second, third]), { "gh-1": "alike", "gh-2": "own", "gh-old": "alike" }, "the other was edited since: its job may be either's, so it is named and stays");
   assert.deepEqual(await read(0, [third, second]), { "gh-3": "own" }, "a row that moved is still its own, and the first one's job, whose entry is gone, falls to the one alike");
+  // Two alike and the job's own entry edited beyond likeness: the other one is the only match, and is not what queued it.
+  const far = { on: { type: "label", any: ["pi:other"] }, run: { kind: "github", flow: "fix", maxTurns: 40 } };
+  delete jobs["gh-old"];
+  assert.deepEqual(await read(1, [far, second, third]), { "gh-1": "alike", "gh-2": "own" }, "named, never cancelled with the other");
+  const [top, a, b] = [third, fix(), fix({ maxTurns: 9 })];
+  const was = parseTriggers(JSON.stringify({ triggers: [top, a, b] }), "/t.json");
+  for (const id of Object.keys(jobs)) delete jobs[id];
+  jobs["gh-a"] = { ...job(0, "pi:fix"), queuedBy: queuedByOf(was[1]), trigger: { matched: { index: 1, type: "label", label: "pi:fix" } } };
+  assert.deepEqual(await read(1, [far, b]), { "gh-a": "alike" }, "nor where the row above went first, which puts the other on its row");
+  assert.deepEqual(await read(1, [top, fix({ maxTurns: 40 }), far]), { "gh-a": "alike" }, "one on its row beside another change may be it");
+  assert.deepEqual(await read(1, [top, fix({ maxTurns: 40 }), b]), { "gh-a": "alike" }, "nor while the look-alike is there");
+  const alone = parseTriggers(JSON.stringify({ triggers: [top, a] }), "/t.json");
+  jobs["gh-a"].queuedBy = queuedByOf(alone[1]);
+  assert.deepEqual(await read(1, [top, fix({ maxTurns: 40 })]), { "gh-a": "own" }, "with every other entry as it was, the one on its row is what it became");
+  for (const id of Object.keys(jobs)) delete jobs[id];
+  Object.assign(jobs, { "gh-3": job(2, "pi:c"), "gh-old": older });
   assert.deepEqual(await read(0, [third]), { "gh-3": "own", "gh-old": "orphan" }, "a job whose entry is gone is the worker's to refuse, and in no other's line");
 });
 
