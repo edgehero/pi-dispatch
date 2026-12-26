@@ -6,6 +6,7 @@ import { MAIN_ASKS, MAIN_ROUNDS_MAX, mergesGo, suspectsOf } from "../src/main-ch
 import { tallyChecks } from "../src/merge-gate-reads.mjs";
 import { QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN } from "../src/question-contract.mjs";
 import { mainHeldKey, mainLockKey, mainStateKey, makeMainStore } from "../src/main-check-store.mjs";
+import { DIED, runOfTries } from "./helpers/run-tries.mjs";
 import { parseTriggersDocument } from "../src/triggers.mjs";
 
 // Issue #1581: the worker's look at main against a real Valkey, with a forge, a queue and New task of the test's own.
@@ -858,9 +859,10 @@ test("how the fix's last run ended, from the task's own record", async () => {
 	assert.equal(await at(run({ outcome: "policy", reason: "over-budget", ran: false })), "fault");
 	assert.equal(await at(run({ outcome: "policy", reason: "job-image-missing", ran: false })), "fault");
 	for (const reason of ["login-sign-in-expired", "plan-credit-closed"]) {
-		assert.equal(await at(run({ outcome: "failed", reason, ran: false })), "fault", `${reason}: it waited for its login until the time was up, and never began`);
-		assert.equal(await at(run({ outcome: "failed", reason, ran: true })), "ended", `${reason}, after a container of it ran`);
+		assert.equal(await at(runOfTries([{ outcome: "failed", reason, budgetReserved: false }], { at: 20 })), "fault", `${reason}: it waited for its login until the time was up, and never began`);
+		assert.equal(await at(runOfTries([DIED, { outcome: "failed", reason, budgetReserved: false }], { at: 20 })), "ended", `${reason}, after a try of it ran`);
 	}
+	assert.equal(await at(runOfTries([DIED, { outcome: "policy", reason: "over-budget", budgetReserved: true }], { at: 20 })), "ended", "a limit refused its second try");
 	assert.equal(await at(run({ outcome: "policy", reason: "item-closed", ran: false })), "closed");
 	assert.equal(await at(run({ outcome: "policy", reason: "operator-cancel" })), "cancelled");
 	assert.equal(await at(run({ outcome: "failed", final: false })), "open");

@@ -358,6 +358,8 @@ export const folderTaskStands = (t, at) => {
 export const queuedStep = (t, { host, jobId, queue, at }) => (t.closed || t.run.state !== "asked" ? undefined : { ...t, host, run: { ...t.run, state: "queued", jobId, ...(queue && { queue }), queuedAt: iso(at) } });
 /** A run that is over: refused before it started (`why`), or as its run record has it. */
 export const endedStep = (t, n, { at, why, outcome, reason, ran }) => (t.run.n !== n || t.run.state === "ended" ? undefined : { ...t, run: { ...t.run, state: "ended", endedAt: iso(at), ...(why && { why }), ...(outcome && { outcome }), ...(reason && { reason }), ...(ran && { ran }) } });
+/** An attempt of run `n` ran, and the queue tries it again: whatever ends the run, it did start. */
+export const ranStep = (t, n) => (t.closed || t.run.n !== n || t.run.state === "ended" || t.run.ran ? undefined : { ...t, run: { ...t.run, ran: true } });
 /**
  * What a run made, in place of what the one before it made: only while that one waits, so nothing that is being written is replaced.
  * `change` null for a run that left nothing: an earlier run's change still waits, its own does not, and neither does one that this run was

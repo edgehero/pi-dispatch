@@ -257,6 +257,12 @@ export function runCreditMicros(record) {
 }
 
 /**
+ * Whether a container of the attempt `record` tells of ran (issue #1357): some reasons are said before a start and by the runner alike. It left an
+ * exit, or it failed and kept its place in the budget, which one that never started gives back: a time limit or a lost machine leaves no exit.
+ */
+const containerRan = (record) => record.reason !== "container-never-started" && (Number.isSafeInteger(record.exitCode) || (record.outcome === "failed" && record.budgetReserved === true));
+
+/**
  * What a run record adds to its item, or null when it is on no item: `{ item, pullRequest, run, attempt, micros, creditMicros?, final }`.
  * `runId` is the run's, `runIdOf(job)`, so a recovery's `.rN` record lands on the run it continues.
  * `final` is the caller's (`isFinalOutcome`): an attempt the queue retries or a recovery continues is not, and adds its
@@ -302,8 +308,7 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 			triggerIndex: Number.isSafeInteger(record.triggerIndex) && record.triggerIndex >= 0 ? record.triggerIndex : null,
 			outcome: OUTCOMES.has(record.outcome) ? record.outcome : null,
 			reason: typeof record.reason === "string" && REASON_RE.test(record.reason) ? record.reason : null,
-			// Whether its container ran to an exit (issue #1357): some reasons are said before a start and by the runner alike.
-			ran: Number.isSafeInteger(record.exitCode),
+			ran: containerRan(record),
 			cause: record.startedBy === "council" ? "council" : causeOf(data),
 			...(reviewOf(data) !== null && { reviewOf: reviewOf(data) }),
 			...(typeof record.provider === "string" && typeof record.model === "string" && splitModelEntry(`${record.provider}/${record.model}`) !== null
@@ -354,7 +359,12 @@ export function mergeWorkRun(current, { run, attempt, micros, creditMicros = 0, 
 	// The latest record of a run says how it stands: a retried attempt's outcome until the final record ends it. A final
 	// run is never reopened by an attempt's record written after it (a lost lock's late copy), but a later attempt that is final too
 	// is how it stands now: the job went again after a fault (issue #1580), or a person retried it.
-	if (!entry.final || (final && !counted && run.endedAt > entry.endedAt)) Object.assign(entry, { outcome: run.outcome, reason: run.reason, ran: run.ran, endedAt: run.endedAt, final });
+	if (!entry.final || (final && !counted && run.endedAt > entry.endedAt)) {
+		// Issue #1605: `ran` is the run's, so it stays once an attempt ran: one that then waited for its login or its credit until its time was up did
+		// work and cost money. That the attempt it ended with started none is said beside it, for what is told by that attempt alone.
+		delete entry.endedUnstarted;
+		Object.assign(entry, { outcome: run.outcome, reason: run.reason, endedAt: run.endedAt, final, ran: entry.ran === true || run.ran, ...(entry.ran === true && !run.ran ? { endedUnstarted: true } : {}) });
+	} else if (run.ran) entry.ran = true;
 	runs.sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
 	let spentEarlierMicros = current.spentEarlierMicros;
 	for (const dropped of runs.splice(WORK_RUNS_KEPT)) spentEarlierMicros += dropped.settledMicros;
@@ -946,7 +956,7 @@ export function workFactsOf(record) {
 		look: record.look ?? null,
 		runs: runs.length,
 		lastRunAt: last?.endedAt || null,
-		last: last === null ? null : { runId: last.runId ?? null, flow: last.flow ?? null, triggerIndex: last.triggerIndex ?? null, cause: last.cause ?? null, outcome: last.outcome ?? null, reason: last.reason ?? null, final: last.final === true, ran: typeof last.ran === "boolean" ? last.ran : null },
+		last: last === null ? null : { runId: last.runId ?? null, flow: last.flow ?? null, triggerIndex: last.triggerIndex ?? null, cause: last.cause ?? null, outcome: last.outcome ?? null, reason: last.reason ?? null, final: last.final === true, ran: last.endedUnstarted === true ? false : typeof last.ran === "boolean" ? last.ran : null },
 		// Issue #1309 part 3: whether a failed check or a conflict goes back to its job or waits for a person (`laneOf`), and
 		// since issue #1357 for what and which round of how many, which the board says; how many went, what one task may cost, and
 		// when a person asked for one more. Closed words, numbers and a time, no signature and no check.

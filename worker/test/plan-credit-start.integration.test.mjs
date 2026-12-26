@@ -19,6 +19,9 @@ import { CHATGPT, HOUR, MODEL, NOW, refOf } from "./helpers/login-world.mjs";
 import { deploymentSecretValues, makeRedactor } from "../src/redact-secrets.mjs";
 import { makeRunContainer } from "../src/run-container.mjs";
 import { buildRecord, makeLogSink } from "../src/run-history.mjs";
+import { isFinalOutcome } from "../src/inbox-settle.mjs";
+import { neverBegan } from "../src/setup-reasons.mjs";
+import { emptyWorkRecord, mergeWorkRun, workRunOf } from "../src/work-record.mjs";
 import { createExitWriter } from "../../image/runner/src/exit-line.mjs";
 import { readModelCooldown } from "../src/model-cooldowns.mjs";
 import { markModelCooldown } from "../src/model-failover.mjs";
@@ -181,6 +184,27 @@ it("a run held to a credit that only a person opens ends after seven days of loo
 	w.write([entryNow]);
 	const open = await w.start({ container: ranFor(1), attemptsMade: 1, data: held.job.data });
 	assert.deepEqual([open.end.outcome, open.job.data.loginSignInHeldMs], ["completed", undefined]);
+});
+
+it("a run whose try ran on the credit and that then waited its time out did begin: it used its round, and its spend stays", async () => {
+	const w = await credited();
+	let work = emptyWorkRecord("github:org/repo#1", NOW);
+	const recordRun = (args) => { work = mergeWorkRun(work, workRunOf({ job: args.job, record: buildRecord(args), final: isFinalOutcome(args), runId: "gh-1" }), w.clock.at); };
+	const ran = await w.start({ options: { recordRun }, container: async (args) => {
+		w.write([entry({ provider: "openai", maxCostUsd: 3 })]);
+		return ranFor(0.5, 3, { code: 1, exitLineCode: 1, toolsStarted: false, replaySafe: true, providerFailure: { kind: "overloaded" } })(args);
+	} });
+	assert.deepEqual([ran.end?.name, ran.handed.length, ran.deferred.credit], ["DelayedError", 1, "not-marked"]);
+	assert.deepEqual([work.runs[0].ran, work.runs[0].final], [true, false]);
+	const out = await w.start({ options: { recordRun }, container: ranFor(1), attemptsMade: 1, data: { loginSignInHeldMs: 7 * 24 * HOUR - 60_000, loginSignInLastMs: w.clock.at - 60_000 } });
+	assert.deepEqual([out.end?.reason, out.handed.length], ["plan-credit-closed", 0]);
+	const [run] = work.runs;
+	assert.deepEqual([run.outcome, run.reason, run.final, run.creditMicros, neverBegan(run)], ["failed", "plan-credit-closed", true, 0.5 * M, false]);
+	// A run that never got so far as a container is told from it by the same record.
+	const never = await credited();
+	work = emptyWorkRecord("github:org/repo#1", NOW);
+	await never.start({ options: { recordRun }, container: boom, attempts: 1 });
+	assert.equal(work.runs[0].ran, false, JSON.stringify(work.runs[0]));
 });
 
 it("the provider says the credit is used up: it closes until its next cycle with our count, and the run waits for it and never goes to the plan", async () => {

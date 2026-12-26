@@ -437,3 +437,18 @@ test("where no machine has the folder and the login, the run that goes on is ove
 	await taker.tick();
 	assert.equal((await w.tasks.read(chosen)).run.state, "queued");
 });
+
+test("a run whose first try ran and whose second never started did start: its answer was read, and the task says it did not finish", { skip }, async (t) => {
+	const w = await world(t);
+	const { item } = await w.asked(SET);
+	assert.equal((await w.answer(item)).ok, true);
+	for (let i = 0; i < 2; i += 1) await w.takerOf().tick();
+	const { job } = await w.start(item);
+	await w.folder.ended({ job, record: { outcome: "failed", reason: "container-never-started", exitCode: 125 }, final: false });
+	assert.equal((await w.tasks.read(item)).run.ran, undefined);
+	await w.folder.ended({ job, record: { outcome: "failed", reason: "container-infra-exit", exitCode: 1 }, final: false });
+	assert.deepEqual((({ state, ran }) => [state, ran])((await w.tasks.read(item)).run), ["queued", true]);
+	await w.folder.ended({ job, record: { outcome: "failed", reason: "plan-credit-closed", exitCode: null }, final: true });
+	const task = await w.tasks.read(item);
+	assert.deepEqual([task.run.state, task.run.reason, task.run.ran, folderTaskAsks(task)], ["ended", "plan-credit-closed", true, null]);
+});

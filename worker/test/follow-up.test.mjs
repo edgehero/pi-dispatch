@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { FOLLOW_AGAIN_NONE, FOLLOW_AGAIN_NOW, FOLLOW_UPS_KEPT, FOLLOW_UP_ACTS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_STOPS, FOLLOW_UP_STOP_WORDS, FOLLOW_UP_SUMMARY_BYTES, FOLLOW_UP_TRIES_MAX, FOLLOW_UP_UNABLE, TASK_ENDS, TASK_END_REFUSALS, TASK_END_ROUNDS, TASK_END_STOPS, checksSignature, conflictSignature, cutBytes, followAgainNow, followUpChecksOf, followUpDeliveryId, followUpOfJob, followUpPolicyOf, followUpTries, isFixable, judgeFollowUp, mayEndTask, taskEndOf, taskEndsOffered, validateFollowUp } from "../src/follow-up.mjs";
+import { DIED, runOfTries } from "./helpers/run-tries.mjs";
 import { parseTriggers, triggersFileVersionFor } from "../src/triggers.mjs";
 import { followUpsOptedOut, parseProjects, projectsFingerprint, projectsVersionFor } from "../src/projects.mjs";
 
@@ -226,8 +227,8 @@ test("at most three rounds a task, all causes together, the runs of a review tri
 	assert.equal(says(record({ runs: [...base, review(1), review(2)], followUps: { sent: [sent(1)] } })), "stopped follow-up-cap", "two reviews and one follow-up");
 	assert.equal(says(record({ runs: [...base, review(1), review(2, { outcome: "policy" })], followUps: { sent: [sent(1)] } })), "send", "a review run refused before it started used no try");
 	for (const reason of ["login-sign-in-expired", "plan-credit-closed"]) {
-		assert.equal(says(record({ runs: [...base, review(1), review(2, { outcome: "failed", reason, ran: false })], followUps: { sent: [sent(1)] } })), "send", `${reason}: a review that waited for its login and never began used no try`);
-		assert.equal(says(record({ runs: [...base, review(1), review(2, { outcome: "failed", reason, ran: true })], followUps: { sent: [sent(1)] } })), "stopped follow-up-cap", `${reason}, after a container of it ran`);
+		assert.equal(says(record({ runs: [...base, review(1), review(2, runOfTries([{ outcome: "failed", reason, budgetReserved: false }], { runId: "v2", cause: "start", at: AT - 400_000 }))], followUps: { sent: [sent(1)] } })), "send", `${reason}: a review that waited for its login and never began used no try`);
+		assert.equal(says(record({ runs: [...base, review(1), review(2, runOfTries([DIED, { outcome: "failed", reason, budgetReserved: false }], { runId: "v2", cause: "start", at: AT - 400_000 }))], followUps: { sent: [sent(1)] } })), "stopped follow-up-cap", `${reason}, after a try of it ran`);
 	}
 	assert.equal(says(record({ runs: [...base, review(1, { reviewOf: 39 }), review(2, { reviewOf: 39 })], followUps: { sent: [sent(1)] } })), "send", "reviews of another pull request");
 	assert.equal(says(record({ followUps: { sent: [sent(1)] } }), { ...ON, maxTries: 1 }), "stopped follow-up-cap");
