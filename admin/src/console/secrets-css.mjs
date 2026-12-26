@@ -26,6 +26,7 @@ body[data-page="secrets"] #p-secret-add .config-form { max-width: 640px; }
 body[data-page="secrets"] .field__err { color: var(--failed-ink); font-size: 13px; }
 body[data-page="secrets"] .field--err .input { box-shadow: inset 0 0 0 1.5px var(--failed); }
 body[data-page="secrets"] #p-secret-profiles .tbl td:last-child { min-width: 84px; white-space: normal; overflow-wrap: anywhere; }
+body[data-page="secrets"] #p-secret-profiles .tbl th { white-space: normal; }
 body[data-page="secrets"] #p-secret-profiles .tbl td:nth-child(3) .secret-state { max-width: 190px; overflow-wrap: anywhere; }
 body[data-page="secrets"] .secret-help { display: grid; gap: 16px; margin: 0 0 16px; }
 body[data-page="secrets"] .secret-help dt { font-weight: 650; margin-bottom: 4px; }

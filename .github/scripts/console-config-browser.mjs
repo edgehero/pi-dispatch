@@ -171,9 +171,9 @@ export async function checkConfigBrowser({
     async ({ evaluate }) => {
       ensure(
         await evaluate(
-          `document.querySelectorAll('#p-wse2-settings tbody tr').length>=14&&!!document.querySelector('.st__nav a[href="/settings/notifications"]')&&document.querySelector('[data-theme-toggle]').hidden&&[...document.querySelectorAll('main form button[type=submit]')].every(b=>b.matches(':disabled'))`,
+          `document.querySelectorAll('#p-wse2-settings tbody tr').length>=14&&!!document.querySelector('.st__nav a[href="/settings/notifications"]')&&document.querySelector('[data-theme-toggle]').hidden&&[...document.querySelectorAll('main form[data-action]')].every(f=>!f.hasAttribute('action')&&!f.hasAttribute('method'))`,
         ),
-        "The settings, their sections or a form that needs a script do not hold without one",
+        "Without a script the settings or their sections are gone, or a form would send something",
       );
     },
     { noScript: true },
