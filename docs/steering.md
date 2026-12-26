@@ -72,7 +72,9 @@ message 9f2c...e1 for 1234 (steer): written. The run holds it, and the agent rea
 The command refuses, and sends nothing, when the job is not running (a queued job has no run to steer yet), when
 the run is not accepting messages (its trigger has no `steer`, its container is not running yet or stopped more than
 15 minutes ago, or its venue cannot deliver: the command cannot tell these apart, so it names all three), when the run finished a moment
-ago (`closed`) or stopped refreshing (`gone`), when the run's inbox is full, and when the text is empty or too long.
+ago (`closed`) or stopped refreshing (`gone`), when the run waits for an answer to its question in
+[a sandbox that waits](questions.md#a-sandbox-that-waits) (answer the question instead), when the run's inbox is full, and when the
+text is empty or too long.
 
 ### Taking a message back
 
@@ -168,6 +170,8 @@ decides what happens to a comment that arrives too late (see [Late messages](#la
   its phrase still reaches a running job, as before. It starts none: where no job is running, and for a comment sent since the
   switch that came late (below), pi goes on only with a run that waits for an answer, and otherwise replies that the automation
   was switched off. A comment sent before the switch is handled as it was.
+- **While a run waits for an answer** in [a sandbox that waits](questions.md#a-sandbox-that-waits), a comment on its issue or pull
+  request is the answer to its question, with the phrase or without. It steers no run there, another running job's included.
 - **What does not steer.** A comment without the phrase (including a plain reply to a [parked](triggers.md) issue),
   a comment on a trigger that runs a `command`, and anything that is not a new comment.
 - **What you see.** Nothing is posted when a comment steers a run: the run's own work, its live transcript and its

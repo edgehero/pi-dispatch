@@ -255,6 +255,9 @@ test("a flow job's prompt composition is byte-identical when the command feature
 	try {
 		const arg = await dispatchLocal(jobsDir, { kind: "local", folder: "/some/folder", flow: "tidy", task: "clean up" }, {});
 		assert.equal(arg.task, 'Use the "tidy" skill for this task.\n\nContext about this run -- its trigger and schedule -- is in /job/event.json.\n\nclean up');
+		const again = await dispatchLocal(jobsDir, { kind: "local", folder: "/some/folder", flow: "tidy", task: "clean up", faultAgain: { id: "f", began: true, at: 1 } }, {});
+		assert.equal(again.task.split("\n\n").slice(1).join("\n\n"), arg.task);
+		assert.match(again.task, /^An earlier run of this task was cut off .* in this folder first/, "issue #1580");
 	} finally {
 		cleanup();
 	}

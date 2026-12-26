@@ -89,6 +89,16 @@ it says the job, or the hold, may or may not be gone, and that `pi-dispatch canc
 answers removes the job if it is still queued and says so if it is gone. A job's state it could not read before
 sending anything is said as that, with nothing changed.
 
+### One machine's fault does not stop the others
+
+When runs stop for something that only one machine has, such as its network, its jobs wait and the other machines take what they can
+([how](reasons.md#what-happens-when-several-runs-stop-for-one-fault), #1580). The fault is kept in Valkey, so every worker knows it, and only one job tries
+at a time across the whole fleet. For a fault of one machine, that machine does the trying. If it does not look for a day, nothing
+waits for it any more.
+
+`PI_FAULT_RUNS`, `PI_FAULT_FIRST_TRY_MINUTES` and `PI_FAULT_TRY_EVERY_MINUTES` are read from each machine's own `.env`. Set them the same everywhere. A worker
+from before this holds nothing, and takes a waiting job as any other, so upgrade every machine.
+
 ### Not shared, on purpose
 
 A job's raw log (`PI_CAPTURE_JOB_LOGS`) stays on the host that wrote it. It holds everything the container
@@ -855,6 +865,36 @@ queue whatever asks.
 
 The registry row also carries `restartNeeded`, the names of the `.env` keys this worker reads differently now from
 when it started (read every minute, file to file, names only), so Fleet can mark a host that still runs older settings.
+
+## A machine's own scripts, from any console
+
+Three settings name programs a machine runs outside every sandbox, as its worker's own account: the failure script
+(`PI_ON_FAILURE`, [notifications](notifications.md)), the wait checks (`PI_WAIT_PROFILES`, [waiting for something](wait-for.md))
+and the health probes (`PI_HEALTH_PROBES`, [health targets](watch.md#health-targets)).
+They are changed on that machine alone, until it says where its scripts live:
+
+```sh
+# .env, on the machine itself
+PI_SCRIPT_ROOTS=/opt/pi
+```
+
+After a restart of its worker a person can choose each from any console. The machine takes a script only when all of this holds:
+
+- its real path is inside one of the folders (a link that leads out of them does not count);
+- it is an executable file;
+- it and every folder above it belong to the worker's account or root, and nobody else can write to them;
+- no job can write where it lies: not in the jobs, sandbox, residents, artifacts, logs or sessions folders, and not in a
+  folder that a trigger or an agent's run uses.
+
+It looks when the change is saved and again before each run, so a script that somebody swaps later does not run. `doctor` names a
+script in use that would not run, and why. Several folders are separated by `:` (`;` on Windows), at most 8.
+
+- **Set it on the machine.** No other console can change `PI_SCRIPT_ROOTS`.
+- **Give the scripts a folder of their own**, one that no job has ever worked in. A job whose folder holds the scripts, or lies among
+  them, is refused before it starts (`local-folder-holds-scripts`): with `PI_SCRIPT_ROOTS=/srv/scripts`, one on `/srv` too. `doctor` counts
+  the automations' folders this is so for.
+- **Not set**: everything is as it was.
+- **Secret resolvers are not part of this.** They are handed secrets, so they keep `PI_SECRET_RESOLVER_ROOTS` and their own machine.
 
 ## Inspecting a host in the console
 

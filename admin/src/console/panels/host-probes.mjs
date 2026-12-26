@@ -5,8 +5,8 @@
  * what is added, changed or removed, and refuses where the file moved since (`probe-change.mjs`).
  *
  * WHO SEES WHAT. A name is a closed word every reader has: the machine's row advertises it. A path is a path of that machine: an
- * operator's, and this machine's only (`fleet.healthProbes`). Another machine's paths are asked of nobody, and no
- * other machine's request changes them: the key names scripts its host runs, so `env-registry.mjs` keeps it to that host, as PI_WAIT_PROFILES.
+ * operator's, and this machine's only (`fleet.healthProbes`). Another machine's paths are asked of nobody here. Its probes are changed
+ * from another console only where that machine names the folders its scripts live in (`PI_SCRIPT_ROOTS`, `DES-SCRIPT-ROOTS`), on its Settings.
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";

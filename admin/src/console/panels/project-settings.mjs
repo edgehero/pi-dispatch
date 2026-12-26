@@ -312,7 +312,7 @@ export function projectLimits(v) {
   const add = opens("wps-limit-add", "Add a limit", ui.actForm({ action: "limit-add", label: "Preview the add", kind: ["sm", "primary"], icon: "eye", fields: area("wps-limit-add-json", "The row, as JSON", { scope: `project:${p.id}`, day: 10 }) }));
   const forms = changesOffered(v) && !p.limitsUnreadable ? acts(...p.limits.map(change), add) : null;
   const none = p.limitsUnreadable ? note(`The scoped-limits file ${p.limitsFile ?? "could not be read"}. Its limits are not known.`) : note("No scoped-limits row names this project, so it has no cap of its own; a local folder still runs one job at a time.");
-  return card({ title: PROJECT_SETTINGS_WORDS.limitsTitle, end: link(`${hrefOf("config")}#cf-scoped-limits`, "Every limit"), body: html`${rows.length > 0 ? rows : none}${rows.length > 0 && p.limitsUnreadable ? none : null}${forms}` });
+  return card({ title: PROJECT_SETTINGS_WORDS.limitsTitle, end: link(`${hrefOf("config")}#p-wse2-limits`, "Every limit"), body: html`${rows.length > 0 ? rows : none}${rows.length > 0 && p.limitsUnreadable ? none : null}${forms}` });
 }
 
 /** `p-wps-bundle`: its secret bundle by name, what its newest run received by name, and the person's form to bind it. */

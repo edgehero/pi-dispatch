@@ -550,8 +550,8 @@ test("the route table: every route declares auth and write, writes are POST, and
   // A Cancel route for each setup action and each action that holds private input (issue #1293 PR 5: a host's secret).
   assert.equal(ROUTES.filter((r) => r.path.startsWith("/api/act/")).length, 2 * ACTIONS.length + ACTIONS.filter(action => action.name.startsWith("setup-") || action.private === true).length);
   // Issue #1265: and the GitHub App's pasted callback, which carries a one-time code.
-  assert.deepEqual(ACTIONS.filter((action) => action.private === true).map((action) => action.name), ["host-secret-add", "host-secret-replace", "github-app-callback"]);
-  for (const name of ["host-secret-add", "host-secret-replace", "github-app-callback"]) assert.equal(lookupRoute("POST", `/api/act/${name}/cancel`)?.route?.action, name);
+  assert.deepEqual(ACTIONS.filter((action) => action.private === true).map((action) => action.name), ["host-secret-add", "host-secret-replace", "host-forge-connect", "github-app-callback"]);
+  for (const name of ["host-secret-add", "host-secret-replace", "host-forge-connect", "github-app-callback"]) assert.equal(lookupRoute("POST", `/api/act/${name}/cancel`)?.route?.action, name);
   assert.equal(STREAMS_TOTAL_MAX, 32);
   assert.ok(STREAMS_TOTAL_MAX < SERVER_LIMITS.maxConnections, "streams can never take every connection");
 });
@@ -1842,7 +1842,7 @@ test("the sign-in footer follows how the console listens: loopback, a unix socke
   assert.ok(!/loopback|unix socket only/.test(pub), "a public bind is never called loopback");
 });
 
-// ---- the error pages (issue #737, the ErrorPage card) ----
+// ---- the error pages (issue #737, the WorkSignIn card) ----
 
 test("wantsHtml: GET or HEAD, outside /api/ and /static/, with text/html in Accept in any case", () => {
   const req = (method, accept) => ({ method, headers: accept === undefined ? {} : { accept } });

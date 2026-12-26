@@ -242,7 +242,7 @@ test("createWorker hands pauseHold to the processor, and start.mjs hands it to c
 	assert.match(create.slice(0, create.indexOf("\n")), /\bpauseHold = null,/, "createWorker takes it");
 	assert.match(create, /\n\t+pauseHold,\n/, "and passes it on to makeProcessor");
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	assert.match(start, /pauseHold: \(job, now\) => pauseHoldOf\(pauseWindows\.current, job, now\),/);
+	assert.match(start, /pauseHold: \(job, now\) => \(heldByEverything\(job\) \? pauseHoldOfEverything\(pauseWindows\.current, now\) : pauseHoldOf\(pauseWindows\.current, job, now\)\),/);
 });
 
 test("start.mjs hands both dispatcher runtimes the windows over everything, from the live-reloaded file (issue #1586)", () => {

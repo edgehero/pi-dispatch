@@ -196,6 +196,14 @@ export function makeQuestionPauseStore({ redis, now = () => Date.now(), log = ()
 	};
 }
 
+/** Whether the run `runId` waits paused for an answer now, so that it reads no message (issue #1622). A store that does not answer says no. */
+export async function runAsks({ redis, runId }) {
+	const view = await makeQuestionPauseStore({ redis }).ofRun(runId);
+	return view?.live === true && view.state !== "waking";
+}
+/** Why it takes no message, for the console, the panel and the command line. */
+export const RUN_ASKS_TEXT = "the run waits for an answer to its question, and reads no message until it has one: answer the question instead";
+
 /**
  * Which active jobs of the BullMQ `queue`, named `name`, only wait in a paused sandbox (`resting`), as a Set of ids. For everybody who waits until
  * no job works: a drain, the canary, `pi-dispatch status`. An active job is one the queue gave to a worker, and one that waits is still that.

@@ -73,6 +73,10 @@ Settings stops it.
 - **A one-shot that is off is still armed.** Switch it on and the next matching event fires it. One that was spent stays
   spent.
 - **Switching it on** starts nothing by itself, and nothing that happened meanwhile is made up for.
+
+**Deleting** one is different: the jobs it queued that did not start yet are refused when a worker takes them, before they
+spend ([`automation-gone`](reasons.md#automation-gone)). Editing one changes nothing for them: they go on with the settings
+they were queued with. A name helps here too, since an automation with a name is known again however much of it you rewrite.
 - **A watch rule that is off** leaves the issues it opened open: [quiet closure](watch.md#issue-escalation-and-quiet-closure)
   waits, since with nothing reported a quiet spell says nothing. Once the rule is on, each issue's whole spell starts again.
 - **A roadmap's keeper that is off** updates nothing, and neither its `hour` nor an event of that time starts an update once it
@@ -92,8 +96,7 @@ never on.
 
 ## Editing and firing from the console
 
-The [Configuration page](console.md#configuration-and-trigger-pages) has Edit and Delete on each row,
-a page per trigger and a structured add editor. Delete opens the automation's [History tab](console.md#its-history-tab), the one
+[Automations](console.md#the-automations-list) has a page per trigger and a structured add editor. Delete opens the automation's [History tab](console.md#its-history-tab), the one
 place an automation is deleted: its preview names the tasks in line it cancels, and `dispatch_trigger_delete` says where it is. Human row labels count from 1; tool indexes remain zero-based.
 The add editor and its JSON fallback write the add tool's entry, including `run.secretBundle: false`.
 

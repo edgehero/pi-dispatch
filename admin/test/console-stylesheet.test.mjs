@@ -43,7 +43,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "1200bfec4af6fb5c90c05dc8fe053aa26f96550158130105d29271092a8a9d94", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "e0f8c74343be0fe31ad315ea6eb4d734b3e9c4ced43905d45c61ad676174ae66", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -118,7 +118,7 @@ test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR
   assert.equal(scopeCss('body[data-page="runs"]', ".x .y{color:var(--ink)}\nbody{gap:0}"), 'body[data-page="runs"] .x .y{color:var(--ink)}\nbody[data-page="runs"]{gap:0}');
 });
 
-test("the run-id 404's search is the ErrorPage card's: 420 px at most, on the inset's ground on the card, ringed when its field has the focus", () => {
+test("the run-id 404's search is the WorkSignIn card's: 420 px at most, on the inset's ground on the card, ringed when its field has the focus", () => {
   const E = rulesOf(PAGE_CSS.error);
   assert.deepEqual(E.top[".er-search"], { width: "420px", "max-width": "100%", "margin-top": "var(--space-2)" });
   assert.deepEqual(E.top[".er-search .search"], { background: "var(--surface-2)" });

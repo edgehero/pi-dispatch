@@ -213,6 +213,9 @@ export function filterAzure(subset, triggers, knownFlows, selfId, authorized, de
 			// reasons filter.mjs states in full: receiver.mjs reads this to decide how many times to enqueue, and an
 			// unflagged job's data must stay byte-identical to today's.
 			...(resolved.replicas !== undefined ? { replicas: resolved.replicas } : {}),
+			// Issue #1542: the entry that queued it, so the worker can tell at pickup that it was deleted. At JOB level, never inside
+			// `trigger`, which the agent reads.
+			...(triggers.queuedBy?.[resolved.matched?.index] !== undefined ? { queuedBy: triggers.queuedBy[resolved.matched.index] } : {}),
 			trigger: {
 				event,
 				action: resolved.action,

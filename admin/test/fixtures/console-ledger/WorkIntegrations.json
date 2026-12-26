@@ -1,0 +1,14 @@
+{
+  "card": "WorkIntegrations",
+  "pr": 1362,
+  "words": "3dc395bd9d5f7e0fab03a20d3b07cddac0e46f584fcfde41e4f27baf8c4b7266",
+  "elements": [
+    {"el":"p-wi2-dialog","kind":"panel","status":"new","source":"admin/src/console/panels/integrations.mjs#integrationDialog","golden":["panels/settings-integrations-add.operator","panels/settings-integrations-manage.operator"],"shows":["sentry"]},
+    {"el":"What it adds: what it reads and writes, and no package is installed","kind":"readme","status":"new","panel":"p-wi2-dialog","source":"admin/src/console/panels/integrations.mjs#integrationDialog","golden":["panels/settings-integrations-add.operator"],"shows":["Sentry"]},
+    {"el":"Tokens: a read token by name and where it is set; its value never passes through this form","kind":"readme","status":"new","panel":"p-wi2-dialog","source":"admin/src/console/panels/integrations.mjs#integrationDialog","golden":["panels/settings-integrations-add.operator"],"shows":["TOKEN"]},
+    {"el":"The change: the entry, the egress line, a widening for every host, off for every automation, and Undo","kind":"readme","status":"new","panel":"p-wi2-dialog","source":"admin/src/console/panels/integrations.mjs#integrationDialog","golden":["panels/settings-integrations-manage.operator"],"shows":["linear"],"reason":"The preview draws the two files' lines in the one confirm slot, as every preview is."},
+    {"el":"The catalogue of known tools, and the file the console alone writes","kind":"provides","status":"new","source":"worker/src/integrations.mjs#BUILTIN_INTEGRATIONS_DIR"},
+    {"el":"linear-write beside linear","kind":"readme","status":"illustrative","reason":"no tool of the catalogue ships a writing entry: the vendors' documentation does not name which of their tools write, so only what reads is offered"},
+    {"el":"Card sample names, dates, amounts and counts","kind":"sample","status":"illustrative","reason":"the card draws the December story; the console draws its own fixture, whose facts the goldens show"}
+  ]
+}

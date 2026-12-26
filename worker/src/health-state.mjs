@@ -157,7 +157,7 @@ export function makeHealthStore(redis, { ttlMs = HEALTH_STATE_TTL_MS } = {}) {
 		},
 		async write(source, id, state) {
 			const key = healthStateKey(source);
-			await redis.multi().hset(key, id, JSON.stringify(state)).pexpire(key, ttlMs).exec();
+			await redis.multi().hset(key, { [id]: JSON.stringify(state) }).pexpire(key, ttlMs).exec();
 		},
 		/** Drops the state of every target of `source` that `keep` does not name. */
 		async prune(source, keep) {

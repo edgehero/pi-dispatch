@@ -77,12 +77,25 @@ export const SILENT_REFUSALS = Object.freeze({
  * posts that succeeded: the adapter swallows a failed POST and logs it, and a second post after it would put the same
  * refusal on the item twice. `comment` is null when there is no adapter, so `if (said.comment)` reads as `if (deps.comment)`
  * did. Never shared between jobs: the processor's deps are, so the count must not live on them.
+ *
+ * With `wait` (issue #1580) what the attempt says before its container starts is kept until `go`, or left unsaid by `drop`: one that a fault
+ * stopped goes back in line, and its item hears that instead of a refusal at every try. After `go` each text is posted at once.
  */
-export function attemptComment(comment) {
+export function attemptComment(comment, { wait = false } = {}) {
 	let count = 0;
+	let kept = wait ? [] : null;
 	return {
-		comment: typeof comment === "function" ? (data, text) => { count += 1; return comment(data, text); } : null,
+		comment: typeof comment === "function" ? (data, text) => {
+			count += 1;
+			return kept === null ? comment(data, text) : void kept.push([data, text]);
+		} : null,
 		posted: () => count,
+		async go() {
+			const texts = kept ?? [];
+			kept = null;
+			for (const [data, text] of texts) await Promise.resolve().then(() => comment(data, text)).catch(() => {});
+		},
+		drop: () => { kept = null; },
 	};
 }
 

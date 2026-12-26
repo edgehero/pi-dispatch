@@ -13,7 +13,6 @@ import { SECRETS_CELL_UNREAD, SECRETS_FILES_ONLY_TEXT, SECRETS_FILES_ONLY_TITLE,
 import { BUNDLE_UNREAD, FORGE_NONE_HINT, FORGE_UNREAD_HINT, SCHEDULE_UNREAD, STALL_CAP_UNREAD } from "../src/console/panels/trigger.mjs";
 import { HOST_UNREAD_WORDS, RECENT_UNREAD_TEXT } from "../src/console/panels/updates.mjs";
 import { GRANTS_REFUSED, GRANTS_UNREAD } from "../src/console/panels/connections.mjs";
-import { PACKAGES_MALFORMED_TEXT, PACKAGES_UNREAD_TEXT } from "../src/console/panels/config.mjs";
 import { readConsoleAudit, CONSOLE_AUDIT_DIR } from "@edgehero/pi-dispatch/console-audit";
 import { readDeploymentUpdates, readTriggersFile, HOST_ADOPT_STATES } from "../src/updates-view.mjs";
 import { CANARY_TRIGGERS_UNREAD, RECENT_GAPS_TEXT } from "../src/console/panels/updates.mjs";
@@ -128,31 +127,6 @@ test("/settings/secrets counts: a triggers file that could not be read is not kn
   const unreadable = await withSettings({ invalid: "settings file unreadable (EACCES)" }, { ...none, PI_SECRET_PROFILES: "default:/opt/default" });
   assert.ok(unreadable.includes("at least 1 in view · names only") && unreadable.includes("The settings overlay could not be read; its profile declarations are unknown."));
   assert.ok((await withSettings({ overlay: {} }, none)).includes("0 in view · names only"));
-});
-
-test("/config: the secret cards and the staged-packages card say not known of a file that could not be read, and keep a read zero", async () => {
-  const cards = async (over) => {
-    const snapshot = { settings: { overlay: {} }, triggers: { triggers: [] }, projects: { projects: [] }, stagedPackages: { stagedAt: null, packages: [] }, secretProfiles: null, secretBundles: null, ...over };
-    const panels = await pagePanels("config", { query: {}, session: OP, data: { page: "config", now: NOW, env: {}, snapshot }, readOnly: false });
-    return wordsOf(panels.map((p) => p.html).join(" "));
-  };
-  const read = await cards({});
-  assert.ok(read.includes("0 profiles in view.") && read.includes("0 project bundles in view.") && read.includes("0 packages staged."), read);
-  assert.ok((await cards({ triggers: { missing: true } })).includes("0 project bundles in view."), "a file that is not there binds none");
-  const unread = await cards({ triggers: { unreadable: "EACCES" }, stagedPackages: { stagedAt: null, packages: [], unreadable: true } });
-  for (const never of ["0 profiles in view", "0 project bundles in view", "0 packages staged"]) assert.ok(!unread.includes(never), never);
-  assert.ok(unread.includes("Profiles not known: the triggers file could not be read.") && unread.includes("Project bundles not known: the triggers file could not be read."), unread);
-  assert.ok(unread.includes(PACKAGES_UNREAD_TEXT) && !unread.includes(PACKAGES_MALFORMED_TEXT));
-  // A file that was read and is refused "does not load", the Triggers card's own word; what the other sources still name is a floor.
-  const refused = await cards({ triggers: { invalid: "x" }, secretProfiles: { profiles: [{ name: "default" }] }, stagedPackages: { stagedAt: null, packages: [], unreadable: true, malformed: true } });
-  assert.ok(refused.includes("At least 1 profiles in view; the rest is not known: the triggers file does not load.") && refused.includes("Project bundles not known: the triggers file does not load."), refused);
-  assert.ok(refused.includes(PACKAGES_MALFORMED_TEXT) && !refused.includes(PACKAGES_UNREAD_TEXT));
-  // The settings overlay names profiles too, and binds no bundle: the same rule as the Secrets page.
-  const settings = await cards({ settings: { invalid: "settings file is not valid JSON" }, secretProfiles: { profiles: [{ name: "default" }, { name: "prod" }] } });
-  assert.ok(settings.includes("At least 2 profiles in view; the rest is not known: the settings overlay does not load.") && !settings.includes("2 profiles in view."), settings);
-  assert.ok(settings.includes("0 project bundles in view."), "the triggers file was read");
-  const both = await cards({ settings: { invalid: "settings file unreadable (EACCES)" }, triggers: { invalid: "x" } });
-  assert.ok(both.includes("Profiles not known: the settings overlay could not be read and the triggers file does not load.") && !both.includes("0 profiles in view"), both);
 });
 
 test("the staged packages read tells a manifest that is not there from one that is there and gave no list", () => {
@@ -427,20 +401,20 @@ test("the Secrets page's own read takes the file views and the console's env whe
   assert.deepEqual(data.secrets.profiles.map((p) => `${p.name}:${p.source}`), ["default:env", "prod:overlay"], "the overlay's from the files, the .env's from the env");
 });
 
-test("/config/connections: Notifications says which triggers keep a status comment is not known where the triggers were not read, and nothing of it where they were", async () => {
+test("/settings/notifications says which automations keep a status comment is not known where the triggers were not read, and nothing of it where they were", async () => {
   const page = async (triggers) => {
-    const parsed = parsePageQuery("connections", "");
+    const parsed = parsePageQuery("settings-notifications", "");
     const connections = await consoleConnectionsFixture(NOW, { change: (snapshot) => { snapshot.triggers = triggers; } });
-    const data = await loadPageData("connections", parsed.query, { now: () => NOW, env: {}, fleet: { snapshot: async () => ({ parked: [] }), parkedCount: async () => 0 }, connections: async () => connections }, { role: "operator" });
-    return wordsOf((await pagePanels("connections", { query: parsed.query, session: OP, data, readOnly: false })).map((p) => p.html).join(" "));
+    const data = await loadPageData("settings-notifications", parsed.query, { now: () => NOW, env: {}, fleet: { snapshot: async () => ({ parked: [] }), parkedCount: async () => 0 }, connections: async () => connections }, { role: "operator" });
+    return wordsOf((await pagePanels("settings-notifications", { query: parsed.query, session: OP, data, readOnly: false })).map((p) => p.html).join(" "));
   };
-  const note = `Which triggers also keep a status comment is ${GRANTS_UNREAD}.`;
+  const note = `Which automations also keep a status comment up to date is ${GRANTS_UNREAD}.`;
   assert.ok((await page({ unreadable: "EACCES" })).includes(note));
   // One word per case (issue #988): the same of a file that was read and is refused.
   const refused = await page({ invalid: "triggers file is not valid JSON" });
-  assert.ok(refused.includes(`Which triggers also keep a status comment is ${GRANTS_REFUSED}.`) && !refused.includes(note));
+  assert.ok(refused.includes(`Which automations also keep a status comment up to date is ${GRANTS_REFUSED}.`) && !refused.includes(note));
   for (const triggers of [{ missing: true }, { triggers: [] }]) {
     const read = await page(triggers);
-    assert.ok(read.includes("Forge comments: on; paid failures and requests for input.") && !read.includes(note), JSON.stringify(triggers));
+    assert.ok(read.includes("On a forge, pi writes a comment on the task when a paid run fails or needs you.") && !read.includes(note), JSON.stringify(triggers));
   }
 });

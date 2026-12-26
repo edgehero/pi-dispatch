@@ -411,8 +411,8 @@ test("every anchor of the old Fleet and venue pages opens what took its part, on
   const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
   const { runConsoleScript } = await import("./helpers/script-dom.mjs");
   const drawn = Object.fromEntries([["fleet", "/fleet"], ["jobs", "/fleet/jobs"], ["venues", "/fleet/venues"], ["host", "/fleet/host"], ["host-settings", "/fleet/host/settings"]].map(([shot, at]) => [at, readFileSync(new URL(`./fixtures/console/${shot}.operator.html`, import.meta.url), "utf8")]));
-  // Models' own are held with its two pages (`console-models.test.mjs`), the Assistant's by the walk over release 5.8.1 below.
-  const { "/spend/models": _models, "/chat": _chat, ...anchorsOfFleet } = OLD_PAGE_ANCHORS;
+  // Models' own are held with its two pages (`console-models.test.mjs`), the Assistant's and Settings' by the walk over release 5.8.1 below.
+  const anchorsOfFleet = Object.fromEntries(Object.entries(OLD_PAGE_ANCHORS).filter(([at]) => at !== "/spend/models" && at !== "/chat" && !at.startsWith("/settings")));
   assert.deepEqual(anchorsOfFleet, Object.fromEntries(Object.entries(OLD_FLEET_ANCHORS).map(([from, anchors]) => {
     const at = new URL(landOf(from).at, "http://x").pathname;
     return [at, Object.fromEntries(Object.entries(anchors).map(([id, to]) => { const url = new URL(to, "http://x"); return [id, url.pathname === at ? url.hash : to.replace(/\?name=build3#/, "?#")]; }))];

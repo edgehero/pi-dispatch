@@ -220,23 +220,21 @@ test("the trigger list marks what only Valkey says of a schedule as unread, and 
   assert.ok(triggerListOf({ snapshot: null, now: NOW }).problems.includes("The triggers file could not be read; rule facts are unknown."));
 });
 
-test("/settings with no snapshot: counts and read-only cards from the files, no number above a card that could not be read", async () => {
+test("/settings with no snapshot: what the files hold, once why no change is offered, and no value of a file that could not be read (#1362)", async () => {
   const page = await CONFIGURATION_DRAW["config-no-snapshot.operator"]();
   const words = wordsOf(page);
-  assert.match(words, /Settings 2 Triggers 2 Pause windows 1 Scoped limits 1 Projects 1 Files 2 Unset 0 MCP servers 0 /);
-  assert.match(words, /cron nightly/);
-  assert.match(words, /Allocation envelope not set/);
-  // Issue #1073: the two secret cards count from the files too, so every card is drawn from them.
-  assert.equal(words.split("Valkey could not be read, so this shows what the file holds and offers no change.").length - 1, 11);
-  assert.equal(words.split("The deployment's Valkey could not be read. Reload to try again.").length - 1, 0, "no card says the deployment could not be read over what the files hold");
-  assert.ok(words.includes("0 profiles in view.") && words.includes("0 project bundles in view."), "the files declare and bind none");
-  assert.ok(!page.includes('data-action="') && !words.includes("Add a trigger"), "no change is offered");
-  // No file views at all: every card says it could not be read, and no tab draws a count.
+  assert.match(words, /Dollars a run at most maxCostUsd \$2 settings/);
+  assert.match(words, /01:00 to 02:00 UTC, every day everything/);
+  assert.match(words, /acme\/web 10 jobs a day/);
+  // Issue #1073: why, in the words of the cause, above everything it holds for.
+  assert.equal(words.split("Valkey could not be read, so this shows what the file holds and offers no change.").length - 1, 1);
+  assert.ok(page.indexOf("offers no change") < page.indexOf('id="p-wse2-settings"'));
+  assert.ok(!page.includes('data-action="') && !/[?&](?:change|window|limit)=/.test(page), "no change is offered");
+  // No file views at all: each card says it could not be read, and none is called empty or given a default.
   const data = await loadPageData("config", {}, { now: () => NOW, fleet: { snapshot: async () => { throw new Error("down"); } } });
-  const bare = String((await renderPage("config", { query: {}, session: { name: "ops", role: "operator" }, data, theme: null })).html);
-  const nav = bare.slice(bare.indexOf('aria-label="Settings sections"'), bare.indexOf("config-divider"));
-  assert.ok(nav.includes("Triggers") && !/<b>\d+<\/b>/.test(nav), "no count on any tab");
-  assert.equal(wordsOf(bare).split("The deployment's Valkey could not be read. Reload to try again.").length - 1, 11);
+  const bare = wordsOf((await renderPage("config", { query: {}, session: { name: "ops", role: "operator" }, data, theme: null })).html);
+  for (const said of ["The pause-windows file could not be read.", "The scoped-limits file could not be read."]) assert.ok(bare.includes(said), said);
+  for (const never of ["No pause window is set", "has a limit of its own", " 25 default ", " not set "]) assert.ok(!bare.includes(never), never);
 });
 
 test("/parked/rules: unread answer results draw no zero, and an unlisted standing list says it was not read", async () => {
@@ -336,27 +334,22 @@ test("a host operation under way on a step that could not be read says its own w
  * absent (a file that does not exist, a host with no history kept) says so, and is never "could not be read".
  */
 
-test("/settings over a read snapshot: the tab of a file that cannot be read or does not load draws no count, and a file that is not there counts none", async () => {
-  const nav = async (over) => {
-    const snapshot = { queue: { counts: {} }, hostBudgets: [], ...fileViewsFixture(), ...over };
-    const page = String((await renderPage("config", { query: {}, session: { name: "ops", role: "operator" }, data: { now: NOW, snapshot }, theme: null })).html);
-    return wordsOf(page.slice(page.indexOf('aria-label="Settings sections"'), page.indexOf('<span class="config-divider"'))).replace(/^.*?sections">\s*/, "").trim();
-  };
-  assert.equal(await nav({}), "Settings 2 Triggers 2 Pause windows 1 Scoped limits 1 Projects 1 Files 2 Unset 0 MCP servers 0", "the control: every file read");
-  const broken = await nav({ settings: { path: "/srv/deployment/settings.json", invalid: "not JSON" }, triggers: { unreadable: "EACCES" }, pauseWindows: { invalid: "bad zone" }, scopedLimits: { invalid: "newer", newer: true }, projects: { unreadable: true }, overlayMcp: { servers: [], refused: [], unreadable: "EACCES" } });
-  assert.equal(broken, "Settings Triggers Pause windows Scoped limits Projects Files 2 Unset 0 MCP servers");
-  // A read that showed there is no file, or none configured: none, said as the number it is.
-  const absent = await nav({ triggers: { missing: true }, pauseWindows: { missing: true }, scopedLimits: { missing: true }, projects: { unset: true }, settings: { path: "/srv/deployment/settings.json", overlay: {} } });
-  assert.equal(absent, "Settings 0 Triggers 0 Pause windows 0 Scoped limits 0 Projects 0 Files 2 Unset 0 MCP servers 0");
-  // The MCP card under its tab does not count an overlay it could not read either.
-  const card = async (overlayMcp) => wordsOf((await renderPage("config", { query: {}, session: { name: "ops", role: "operator" }, data: { now: NOW, snapshot: { queue: { counts: {} }, hostBudgets: [], ...fileViewsFixture(), overlayMcp } }, theme: null })).html);
-  assert.match(await card({ servers: [], refused: [], unreadable: "EACCES" }), /Overlay servers not known: the overlay's MCP file cannot be read \(EACCES\)\. Open Connections/);
-  assert.match(await card({ servers: [], refused: [], unreadable: "invalid" }), /Overlay servers not known: the overlay's MCP file does not load\. Open Connections/);
-  assert.match(await card({ servers: [], refused: [], unreadable: "unreadable" }), /Overlay servers not known: the overlay's MCP file cannot be read\. Open Connections/);
-  for (const u of ["EACCES", "invalid"]) assert.ok(!(await card({ servers: [], refused: [], unreadable: u })).includes("0 overlay servers"), u);
-  const mcpRead = await card({ servers: [], refused: [], unreadable: null });
-  assert.match(mcpRead, /0 overlay servers\. Open Connections/);
-  assert.ok(!mcpRead.includes("not known: the overlay"));
+test("/settings over a read snapshot: a file that cannot be read or does not load is said as that, and one that is not there holds none (#1362)", async () => {
+  const general = async (over) => wordsOf((await renderPage("config", { query: {}, session: { name: "ops", role: "operator" }, data: { now: NOW, snapshot: { queue: { counts: {} }, hostBudgets: [], ...fileViewsFixture(), ...over } }, theme: null })).html);
+  const NONE = ["No pause window is set", "No project, repository or folder has a limit of its own."];
+  const broken = await general({ settings: { path: "/srv/deployment/settings.json", invalid: "not JSON" }, pauseWindows: { invalid: "bad zone" }, scopedLimits: { invalid: "newer", newer: true } });
+  assert.match(broken, /The settings overlay does not load/);
+  assert.match(broken, /The pause-windows file does not load/);
+  assert.match(broken, /The scoped-limits file/);
+  for (const never of [...NONE, "bad zone", "not JSON", " 25 default "]) assert.ok(!broken.includes(never), never);
+  // A read that showed there is no file, or none configured: none, said as that.
+  const absent = await general({ pauseWindows: { missing: true }, scopedLimits: { missing: true }, settings: { path: "/srv/deployment/settings.json", overlay: {} } });
+  for (const said of NONE) assert.ok(absent.includes(said), said);
+  assert.ok(!/cannot be read|does not load|could not be read/.test(absent), absent.slice(0, 900));
+  // Integrations and Connections do not count an overlay they could not read either.
+  const servers = async (mcp) => wordsOf((await renderPage("settings-integrations", { query: {}, session: { name: "ops", role: "operator" }, data: { now: NOW, snapshot: { queue: { counts: {} }, hostBudgets: [] }, connections: { mcp } }, theme: null })).html);
+  for (const unreadable of ["EACCES", "invalid", "unreadable"]) assert.match(await servers({ servers: [], refused: [], unreadable }), /Which tools are added here could not be read/, unreadable);
+  assert.doesNotMatch(await servers({ servers: [], refused: [], unreadable: null }), /could not be read/);
   // The scoped-limits file through its own reader: only a file that is not there is missing, and the card says which.
   const dir = tempDir("pd-962-limits-");
   assert.ok(dir.startsWith(tmpdir()), "a temp folder, checked before anything is written");
@@ -365,12 +358,10 @@ test("/settings over a read snapshot: the tab of a file that cannot be read or d
   mkdirSync(join(dir, "folder.json"));
   const unreadable = readScopedLimits({ scopedLimitsPath: join(dir, "folder.json") });
   assert.deepEqual(unreadable, { unreadable: "EISDIR" });
-  assert.equal(await nav({ scopedLimits: unreadable }), "Settings 2 Triggers 2 Pause windows 1 Scoped limits Projects 1 Files 2 Unset 0 MCP servers 0");
-  const limitsCard = async (scopedLimits) => wordsOf((await renderPage("config", { query: {}, session: { name: "ops", role: "operator" }, data: { now: NOW, snapshot: { queue: { counts: {} }, hostBudgets: [], ...fileViewsFixture(), scopedLimits } }, theme: null })).html);
-  const unreadCard = await limitsCard(unreadable);
-  assert.ok(unreadCard.includes("The scoped-limits file cannot be read (EISDIR).") && !unreadCard.includes("The scoped-limits file does not exist."));
-  const absentCard = await limitsCard(readScopedLimits({ scopedLimitsPath: join(dir, "none.json") }));
-  assert.ok(absentCard.includes("The scoped-limits file does not exist.") && !absentCard.includes("The scoped-limits file cannot be read"));
+  const unreadCard = await general({ scopedLimits: unreadable });
+  assert.ok(unreadCard.includes("The scoped-limits file cannot be read (EISDIR).") && !unreadCard.includes(NONE[1]));
+  const absentCard = await general({ scopedLimits: readScopedLimits({ scopedLimitsPath: join(dir, "none.json") }) });
+  assert.ok(absentCard.includes(NONE[1]) && !absentCard.includes("The scoped-limits file cannot be read"));
 });
 
 test("/setup over a read snapshot: an unreadable triggers file makes the trigger and forge steps not known; a read file keeps to do and optional", async () => {

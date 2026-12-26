@@ -9294,7 +9294,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `merge-gate-<32 hex of sha256(run id)>-<step>`, `step` `check-<n>`, `check-review`, `check-deadline` or
   `agreement-0`/`agreement-1`, two attempts. `check-review` (queued by the review that stored its verdict) and
   `check-deadline` (queued with the review, 6 hours later) look again from the subject's `reviewStep`, the look that
-  asked. The deadline stores a null verdict (`timed-out`) and looks; when a verdict was stored first, it looks only while
+  asked. AMENDED 2026-12-25 (#1604): where a pause window over everything held the review (`pause:held:<job id>`, the window's end as
+  epoch milliseconds, kept 24 hours past it), the deadline goes back to its delay until 6 hours after that end. Otherwise the deadline stores a null verdict (`timed-out`) and looks; when a verdict was stored first, it looks only while
   the decision still waits on the review. A step's last failed attempt records `unknown` only over no decision or a
   waiting one. The
   subject holds the run's id, type (`cron`, `label` or `issue`), forge, repository, flow, a cron run's task and id or a
@@ -9438,7 +9439,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   recovery's `.rN` record lands on its run), `outcome` and `reason` the run record's words, `cause` one of
   `WORK_CAUSES` (`start`, `answer`, `expiry`, `comment`, `follow-up`, `review`, `drive`), `attempts` the attempts whose spend
   is counted (at most 20), each its attempt number, a recovery job's prefixed with its `rN/` (every recovery's first
-  record is attempt 1 again), `final` whether the run ended. `settledMicros` is the record's `dollars.settledMicros`, or its
+  record is attempt 1 again), `final` whether the run ended. A run that ended and then went again under
+  its own id, after a fault (#1580) or a person's retry, stands as its later final attempt ended. `settledMicros` is the record's `dollars.settledMicros`, or its
   metered cost rounded up (`meteredMicros`) where no dollar window settled it. `spentMicros` is every kept run's plus
   `spentEarlierMicros`, the runs past the newest 50. AMENDED 2026-12-25 (#1606): `creditMicros`, on a run and on the record, is what the credit that
   comes with a plan paid (the run record's `planCredit.settledMicros`), counted once an attempt as the spend is and never part of `settledMicros` or
@@ -10169,6 +10171,11 @@ validator rather than a second copy of it.
     either would let one server's tool name read as another's), holding no `dispatch`, and not `forge`, which names
     the worker's own forge server (`DES-FORGE-MCP`); an entry by that name is refused like any per-server problem.
 
+  **AMENDED 2026-12-25 (#1323), a second file**: `<PI_GLOBAL_PI_DIR>/mcp.integrations.json`, optional, by the same rules, an object of `mcpServers` and
+  no other top-level key. A console writes it (`mcp-servers`, `INT-HOST-REQUESTS`) and `import-pi` never does. `readOverlayMcp` answers the two
+  as one list, so every reader has both: a name in both is refused in both, and either file that does not read refuses the whole. What
+  `mcp.json` says of codemode holds for all. A header's scheme word may be `Sentry-Bearer`.
+
   A server is streamable HTTP (`url`) or stdio (`command`), never both:
   - **both**: `description` (required, at most 250 characters with no control, format or line-separator character;
     pi puts it in the job's prompt and cuts it at 250 where it lists the server, AMENDED 2026-12-10 for pi 1.9.0), `type` (`http`, `streamable-http` or `stdio`, matching the transport),
@@ -10508,7 +10515,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
     "flow":    "<flow name>" | null,
     "startedAt": "<ISO-8601>", "endedAt": "<ISO-8601>",
     "outcome":   "completed" | "policy" | "failed",
-    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|job-image-merge-review-unsupported|job-image-task-draft-unsupported|task-draft-invalid|task-draft-not-needed|task-draft-repository-unread|folder-task-moved-on|folder-copy-too-large|folder-copy-unsettled|folder-work-changed|folder-change-misfit|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|egress-lists-unenforced|egress-helper-outdated|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|roadmap-no-project|roadmap-off|roadmap-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-holds-mcp-sign-ins|local-folder-is-sandbox|resident-folder|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-role-unheld|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|thinking-level-unsupported|once-already-spent|automation-off|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|lock-wait-expired|lock-invalid|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|repository-altered|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|host-requirement-unmet|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-mcp-sign-in-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-sign-in-needed|mcp-sign-in-ended|mcp-sign-in-changed|mcp-sign-in-unconfirmed|mcp-sign-in-other-host|mcp-sign-in-split|mcp-sign-in-venue|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|question-answered|question-already-answered|question-superseded|question-policy-changed|question-state-unavailable|job-image-questions-unsupported|report-progress-shadowed|note-propose-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-notes-unsupported|job-image-view-propose-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-run-thinking-level-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|subscription-limit-after-tools|plan-credit-after-tools|subscription-usage-unread|login-sign-in-expired|plan-credit-closed|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-target-pending|approval-change-console|protected-change-refused|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|model-pool-check-unavailable|model-pool-check-stale|model-pool-check-refused|council-unavailable|council-not-needed|council-taken-over|council-decided|council-overruled|council-word-late|council-uncapped|council-request-changed|council-trigger-changed|council-no-files|council-no-class|council-day-cap|council-late|council-refused|council-over-cap|job-image-council-unsupported|job-image-model-pool-check-unsupported|dispatcher-unavailable|dispatcher-config-changed|dispatcher-paused|dispatcher-day-limit|dispatcher-replay|dispatcher-reference-invalid|merge-review-invalid|merge-review-grant-changed|merge-review-not-needed|merge-review-same-change|dispatcher-backlog-full|workflow-replay|workflow-expired|workflow-steps-spent|workflow-spend-bound|workflow-wakes-bound|workflow-step-failed|workflow-wait-unproven|workflow-wait-invalid|workflow-cancelled|workflow-reference-invalid|workflow-job-lost|job-image-dispatcher-workflow-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|roadmap-drive-off|item-closed|task-already-started|task-not-started|follow-up-cap|follow-up-repeat|follow-up-item-spend|follow-up-head-taken|follow-up-off|follow-up-stale|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-policy-google-client|auth-policy-unpaid-terms|auth-policy-next-terms|auth-policy-credit|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-model-not-offered|auth-reauth-required|auth-connection-missing|login-automation-changed|login-project-unknown|login-pin-missing|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
+    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|job-image-merge-review-unsupported|job-image-task-draft-unsupported|task-draft-invalid|task-draft-not-needed|task-draft-repository-unread|folder-task-moved-on|folder-copy-too-large|folder-copy-unsettled|folder-work-changed|folder-change-misfit|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|egress-lists-unenforced|egress-helper-outdated|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|roadmap-no-project|roadmap-off|roadmap-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-holds-mcp-sign-ins|local-folder-holds-scripts|local-folder-is-sandbox|resident-folder|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-role-unheld|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|thinking-level-unsupported|once-already-spent|automation-gone|automation-off|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|lock-wait-expired|lock-invalid|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|repository-altered|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|host-requirement-unmet|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-mcp-sign-in-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-sign-in-needed|mcp-sign-in-ended|mcp-sign-in-changed|mcp-sign-in-unconfirmed|mcp-sign-in-other-host|mcp-sign-in-split|mcp-sign-in-venue|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|question-answered|question-already-answered|question-superseded|question-policy-changed|question-state-unavailable|job-image-questions-unsupported|report-progress-shadowed|note-propose-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-notes-unsupported|job-image-view-propose-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-run-thinking-level-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|subscription-limit-after-tools|plan-credit-after-tools|subscription-usage-unread|login-sign-in-expired|plan-credit-closed|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-target-pending|approval-change-console|protected-change-refused|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|model-pool-check-unavailable|model-pool-check-stale|model-pool-check-refused|council-unavailable|council-not-needed|council-taken-over|council-decided|council-overruled|council-word-late|council-uncapped|council-request-changed|council-trigger-changed|council-no-files|council-no-class|council-day-cap|council-late|council-refused|council-over-cap|job-image-council-unsupported|job-image-model-pool-check-unsupported|dispatcher-unavailable|dispatcher-config-changed|dispatcher-paused|dispatcher-day-limit|dispatcher-replay|dispatcher-reference-invalid|merge-review-invalid|merge-review-grant-changed|merge-review-not-needed|merge-review-same-change|dispatcher-backlog-full|workflow-replay|workflow-expired|workflow-steps-spent|workflow-spend-bound|workflow-wakes-bound|workflow-step-failed|workflow-wait-unproven|workflow-wait-invalid|workflow-cancelled|workflow-reference-invalid|workflow-job-lost|job-image-dispatcher-workflow-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|roadmap-drive-off|item-closed|task-already-started|task-not-started|follow-up-cap|follow-up-repeat|follow-up-item-spend|follow-up-head-taken|follow-up-off|follow-up-stale|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-policy-google-client|auth-policy-unpaid-terms|auth-policy-next-terms|auth-policy-credit|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-model-not-offered|auth-reauth-required|auth-connection-missing|login-automation-changed|login-project-unknown|login-pin-missing|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
     "exitCode":  <int> | null,
     "turns":     <int> | null,
     "tokens":    { "input": <int>, "output": <int>, "total": <int>, "cost": <number>,          // per-job usage totals; null when the container died before the exit line
@@ -12310,6 +12317,73 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
 - **Consumers**: none yet in this PR; the console and the panel read it from #710's later parts.
 - **Location**: worker/src/reason-catalog.mjs -> REASONS, explainReason, and the nested tables;
   worker/src/comment-tables.mjs -> the comment tables it reads.
+
+## INT-JOB-QUEUED-BY
+
+- **Status**: issue #1542 (2026-12-25).
+- **Contract** (`worker/src/trigger-identity.mjs`): a forge job made from an entry of triggers.json carries `queuedBy`, `{ digest, on, run,
+  name?, beside? }`: `digest` the entry's event and run as the loader reads them (sha256, `automationDigest`, the value the previews hold an entry
+  to), `on` and `run` 16 hex each over what starts it (its event, forge and repository) and what it runs, and its name, or for one with
+  none `beside`, 16 hex over every other entry of the file in its place (`fileOfEntry`, which the loader fills). It stands at job
+  level, never inside `trigger`, which `/job/event.json` copies. `forgeJobOf` rebuilds it from its closed fields and refuses a malformed one.
+- **Who writes it**: the receiver and the poller, for every route, from the matched row (`group.queuedBy`, `trigger-groups.mjs`); a
+  roadmap drive's start, a follow-up, a new task, a To do a review asks for, a question that goes on, and the console's Run again and answers.
+- **Who reads it**: `queuedByRows(entries, job)` answers `{ same, edited, sure? }`, `same` where the digest is still that. First what says for sure
+  which entry it is, since a twin has the same digest: the one with its name, and for one without a name the entry on its row, of its forge and
+  kind of event, while `beside` is what it was, however it was rewritten (`sure`). Else the rows with that digest, and else those the job's data
+  still fits, that start on exactly the same, or that stand on its row and run exactly the same. Both empty: it is gone. The pickup's check (`makeCheckAutomationGone`) and the console's Delete
+  ask it. A schedule's job is its id's and carries none.
+- **No version moves**: a worker that does not know the field takes the job as it did, and a job without it is judged as before. In `beside` a
+  one-time automation that fired counts as it was before it did.
+- **Three limits**: a deleted automation that leaves a look-alike reads as edited; so does one with no name in whose place another of the same kind of
+  event was written in the same edit; one with no name whose event and run were both rewritten,
+  while another entry was added, removed or changed too, reads as gone.
+- **Traces to**: `INT-TRIGGERS-FILE-CONTRACT`, `DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES`.
+
+## INT-FAULT-REASONS
+
+- **Status**: issue #1580 (2026-12-25).
+- **Contract** (`worker/src/fault-reasons.mjs`, exported as `@edgehero/pi-dispatch/fault-reasons`; it imports nothing): which reasons of
+  `INT-REASON-CATALOG` are a fault. `isFaultReason(reason)` answers for the reason alone. `faultOf({ reason, cause, providerFailure })`
+  answers `{ cause, group }`, or null for an end that is no fault, which `container-infra-exit` with a `context-overflow` is too: that is
+  about the one request.
+- **The causes** (`FAULT_CAUSES`) are closed: `runtime`, `network`, `image`, `provider`, `secrets`, `forge`, `setup`, `unknown`. Each names
+  what it can be about, so that nothing is held for something that cannot be behind it: `machine`, `venue` (a venue on one machine), `image` (a tag on one machine),
+  `provider`, `payer` (a plan or a key), `secrets` (a profile on one machine), `bundle` (the profile its project gives it, on one machine), `forge` and
+  `automation`; and `automationHere`, `providerHere` and `forgeHere`, each of the three from one machine, so that a provider that works from another
+  machine, on a machine that reaches another provider, is still told apart. `aboutFault(fault, facts)` answers those of a job, and none for a
+  `provider` or `forge` fault where the job uses no provider or no forge: such a job is not held, and how it ends says nothing of it. A place that ends a run may give a
+  more exact cause than its reason has by itself. A word that is not one of these is read as none.
+- **The group** is what may be one fault: the cause, and for `setup` the reason too. A setup refusal is about what an automation asks for on
+  its machine (`automationHere`), so it is never blamed on the machine: a job that asks for nothing of it is not held for it. The few that
+  every job meets are about the machine (`settings-overlay-invalid`) or the venue there (`SETUP_ABOUT`). `secrets` is never about the machine either.
+- **Every reason is decided**: a reason of the catalogue that is neither in `FAULT_REASONS` nor in `worker/test/fixtures/reasons-no-fault.json`
+  fails `worker/test/fault-reasons.test.mjs`, which also holds the table of `docs/reasons.md` to the code.
+- **Traces to**: `INT-REASON-CATALOG`, `CONST-RETRY-INFRA-ONLY`.
+
+## INT-FAULTS-KEY
+
+- **Status**: issue #1580 (2026-12-25).
+- **Contract** (`worker/src/fault-store.mjs`, the steps in `worker/src/fault-judge.mjs`): one hash `faults` for the whole fleet, `n` its
+  revision and `body` its value as JSON, `PEXPIRE` 30 days at every change. A change reads both, takes one pure step and writes only while
+  `n` is still the one read, so that of two workers one writes and the other takes its step again.
+- **The value** is `{ v: 1, ends, faults }`. `ends`, the newest 200: `{ at, startedAt, run, job, queue, task, fault: { cause, group } | null,
+  reason, good, facts, began, cost, said, goes, born, attempts, work, of? }`, one per job's last attempt, `of` the fault it was counted to, `work` what it was
+  asked, in 16 hex (`workOf`). `facts` holds
+  the dimensions of `INT-FAULT-REASONS`, each a name or an id and never a value of a secret. `faults`, the
+  newest 20, a closed one for 7 days: `{ id, group, cause, shared, cleared, since, openedAt, goodAt, again, firsts, spent, said, runs, tries, trying,
+  nextTryAt, checking, checkedAt, doctor, idleSince, closedAt, closedBy }`, `closedBy` `{ why, by | run }` with `why` one of `run`, `person`, `gone`
+  (its machine), `off` and `idle`, `idleSince` since when nothing waits for it, `firsts` when each run stopped that made it one
+  fault, and `spent` `{ runs, micros }`, its runs so far with every try among them. `checking` is the claim of one doctor run and `doctor` what it found, `{ at, host, finding: { id, label } |
+  null }`. A `runs` row is `{ run, job, queue, task, at, reason, began, cost, goes, born, attempts, work, first, times, quiet?, endingAt?, backAt, gone?,
+  says?, comment? }`: `run` is its job's id, so that a try takes its job's place, with `first` and `times` when it first stopped for this fault and how often; `goes` whether it
+  goes again by itself, `born` and `attempts` the queue's own `timestamp` and `attemptsMade` that say it is still that run, `gone` that it did not go,
+  `quiet` that its end said nothing yet, `endingAt` since when a worker is saying it, and `comment` and `says` (`held` or `over`) what its item was told, a `tries` row
+  `{ run, at, endedAt, said }` with `said` one of `fault`, `good`, `unclear`, `waited`, `doctor`.
+- **`said`**, what a provider or a machine said, is data: cleaned of secrets, at most 500 characters, for an operator's page alone.
+- **On the job** (`faultAgain`, optional, no version moves): `{ id, began, at }`, set as it goes back in line, for the new run's prompt.
+- **A reader that cannot read it** (Valkey does not answer in 2 seconds, or another `v`) holds nothing, starts no try and writes nothing.
+- **Traces to**: `INT-FAULT-REASONS`, `INT-DEFER-REASON-KEY`.
 
 ## INT-CAPACITY-REPORT
 
@@ -15841,9 +15915,13 @@ that only the jobs of the triggers naming them may reach through the egress prox
   a promoted job holds to its date or asks its check again, as before. The run record names what was skipped
   (`INT-RUN-HISTORY-FILE-CONTRACT`, `startedNow`).
 
+- **AMENDED 2026-12-25 (#1362), a profile chosen in a console.** With `PI_SCRIPT_ROOTS` set on the machine, `PI_WAIT_PROFILES` is
+  written into its `.env` from any console by `env-set` (`INT-HOST-REQUESTS`), and every script of it is judged by
+  `DES-SCRIPT-ROOTS` at the save and before each check. One that does not pass answers `profileUnknown`, so the job is refused
+  pre-spend as `wait-profile-unknown`, and `script_refused` is logged with the reason. There is still no overlay half.
+
 - **Status**: LANDED in full, including the running of a check. What remains deferred is stated where it
-  belongs rather than here: declaring a profile from the panel (there is no overlay half, and the Why below
-  says why there cannot be one), and letting a check return a reason string worth showing on a held row.
+  belongs rather than here: letting a check return a reason string worth showing on a held row.
 - **Producer/Consumer**: operator → worker, through the environment. The receiver carries `run.waitFor`
   into job data and evaluates nothing. The admin extension declares no profile, and READS the `wait:`
   keyspace: the panel's held section and both wait tools take their rows from it.
@@ -15856,11 +15934,10 @@ that only the jobs of the triggers naming them may reach through the egress prox
   different questions (one fetches a value, one says whether to go), they grow different bounds, and one
   merged list would make a resolver reachable as a gate and a gate reachable as a resolver. The duplication
   is the cheaper of the two mistakes.
-- **Why there is no `PI_WAIT_RESOLVER_ROOTS` twin.** `PI_SECRET_RESOLVER_ROOTS` exists to bound paths
-  arriving from the settings OVERLAY, which is not a reviewed artifact. A wait profile has no overlay half
-  to bound, and cannot: the pickup gate runs ABOVE the per-job settings read, so a profile can only ever be
-  declared in the environment, beside the forge tokens. A bound with nothing to bound would be theatre.
-  Declaring profiles from the panel is deferred, and the roots variable arrives with it if it ever does.
+- **The folders** (AMENDED 2026-12-25, #1362; this said there was no such variable, as no console could declare a profile).
+  `PI_SCRIPT_ROOTS` bounds the wait checks and the failure script together. `PI_SECRET_RESOLVER_ROOTS` stays its own: it bounds
+  paths arriving from the settings OVERLAY. A wait profile has no overlay half and cannot, since the pickup gate runs ABOVE the
+  per-job settings read: it is declared in the environment alone, by hand or by `env-set`.
 - **Invocation**: the worker spawns the named path with the job's **id-only target** as `argv[1]`
   (`run-history.mjs`'s `targetFor` shape — `owner/repo#12`, or `local:<basename>`), never a title, a body,
   or any payload text. `shell: false`, an argv array, stdin `ignore` so a check that prompts dies at once
@@ -16242,7 +16319,7 @@ recorded repair is re-running `/dispatch setup` (or editing the pointer by hand)
 - **What it may never carry, enforced by the read-side allowlist**: credentials of any kind, and
   capability grants — `PI_DISPATCH_RUN_ROOTS` in this file has **no effect**, because a pointer that
   could widen the AI-run allowlist would be a second, unreviewed door to a capability the panel
-  deliberately gates. The pointer resolves paths, full stop.
+  deliberately gates (a person sets it in the deployment's `.env`, `DES-AGENT-LIMITS`). The pointer resolves paths, full stop.
 - **Validation**: unknown top-level fields and unknown/disallowed env keys are silently dropped
   (the operator-file policy); an unparseable file, a non-object, a missing/invalid `version`, or
   `version` **higher** than the build's ⇒ the whole file is **ignored** and a one-line notice is
@@ -17296,6 +17373,8 @@ panel read (part 3): never the text.
                                      <hex32> = the first 32 hex of sha256("<kind>\0<repo>\0<targetType>\0<number>"),
                                      number a positive safe integer (a decimal string is accepted), targetType
                                      "pull_request" or "issue". Only a forge job has one; null for a local or cron job.
+  run:steer:asks:<hex32>       ZSET  the same digest and member, score: when the word ends (`STEER_ASKS_TTL_MS`, 5 min): a run of the
+                                     target that waits paused for an answer (`askLive`, read by `targetAsks`; #1622).
   run:steer:open:<runId>       STRING the host name (1..255 chars), PX 30 s. The ONE authority on whether a run
                                      takes messages.
   run:inbox:<runId>            LIST   entry JSON, append only (RPUSH), in acceptance order.
@@ -18109,7 +18188,9 @@ this project never grows one.
   byte counters, and with no pipes the backgrounded-grandchild EOF hazard cannot arise (the listener is
   still `exit`). It runs on the HOST as the worker, with the worker's environment: this is not a weaker
   blast radius than `--env-setup`, it is the same one at a different time, and what bounds it is that
-  the operator named the script in a file only they can write.
+  the operator named the script in a file only they can write. AMENDED 2026-12-25 (#1362): or that a person chose it in a console
+  and it lies in a folder that file names (`PI_SCRIPT_ROOTS`, `DES-SCRIPT-ROOTS`); one that does not pass there is not spawned,
+  its detail is `unresolvable`, and `script_refused` is logged with the reason.
 - **The reason is shape-guarded at the spawn**, the single normalizing door: a value that is not a record reason
   token (`RECORD_REASON_RE`, `^[a-z0-9][a-z0-9-]{0,63}$`, the run record's own rule from the worker's leaf
   `record-reason.mjs`; AMENDED 2026-10-26, #737 PR 4a, where it was `^[a-z0-9-]{1,40}$`, which flattened a reason of
@@ -19004,6 +19085,33 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   - `metrics-timer` `{ on, everyMin? }` (1, 5, 15 or 60); plan `{ before, after, manager }`. It runs `pi-dispatch metrics --out
     <deployment>/metrics/pi-dispatch.prom` by a unit of its own. Reasons `no-metrics-command`, `foreign-service`. Effects `write-timer`,
     `remove-timer`.
+  - **AMENDED 2026-12-25 (#1362), what a person manages on one machine** (`DES-MACHINE-MANAGED`; `machine-manage.mjs`, `forge-connect.mjs`), six more:
+    - `settings-read` `{}`; plan `{ shown }`, null in a plan and in the apply `{ env, set, pending, overlay }`: the registry's keys in that machine's
+      `.env` with their values, the names of those that are set and not shown (a secret, a key no browser writes, a value that looks like one or holds a password),
+      the names its worker does not run with yet, and its settings.json as JSON texts by key (null where it does not read). Reason `env-unsafe`. Effect `read-settings`.
+    - `bundle-try` `{ bundle }`; plan `{ bundle, shown }`, `shown` in the apply `{ state, names, more }`, `state` one of `ok`, `reserved`, `resolver-unknown`,
+      `resolver-twice`, `unreachable`, `refused`: the names a bundle's resolver gives there, at most 256, never a value. Reasons `bundle-unknown`, `bundles-unread`. Effect `try-bundle`.
+    - `updates-look` `{}`; plan `{ running }`. The worker's own look, one at a time, published as the daily one's is. Reason `look-off` where `PI_UPDATES_LOOK` is not on. Effect `start-look`.
+    - `global-files` `{}`; plan `{ shown }`, in the apply `{ persona, models, skills, more }`, each file `{ bytes, digest, text, why }` (a skill its `name` too), `text` null with
+      `why` `large`, `secret` or `unsafe`. Reason `no-overlay-dir`. Effect `read-global`.
+    - `global-write` `{ file: "persona" | "models" | "skill", name?, was, becomes }`, `was` and `becomes` SHA-256 digests or null for a file that is not there; the apply carries
+      `text`, at most 48 KiB, whose digest is `becomes`. Plan `{ file, name, before, after: "written" | "gone" }`. Reasons `plan-stale` (another text than `was`), `global-secret`,
+      `global-invalid`, `global-unsafe`, `skill-holds-more`, `no-overlay-dir`. Effect `write-global`.
+    - `forge-connect` `{ forge: "gitlab" | "forgejo" | "azure", url, botId? }`, `botId` Forgejo's alone; the apply carries `sealed`, one sealed JSON `{ token, hook }`, bound as a secret's
+      value is with `forge/<forge>` as its key. Plan `{ forge, url: { before, after }, token, hook, receiver, managed, account }`, `token` and `hook` whether each was set,
+      `account` the token's own name, in the answer alone. Reasons `forge-refused`, `forge-scope`, `forge-bot-id`, `forge-unreachable`, and a secret's. Effects `write-env`,
+      `restart-receiver`, `restart-scheduled`.
+    - **AMENDED 2026-12-25 (#1323)**: `mcp-servers` `{ set, remove }`: entries by name (at most 4, 24 KiB) put in that machine's `mcp.integrations.json`
+      (`INT-OVERLAY-MCP-CONFIG`) and at most 4 names taken out, merged there with what the file holds. Plan `{ added, changed, removed, before }`, `before` the entries it
+      replaces or takes out. Judged by the overlay's own rules. `unchanged` where it is so already. Reasons `no-overlay-dir`, `mcp-name-taken` (the machine's `mcp.json`
+      has it), `mcp-list-unread`, `global-invalid`, `global-secret`, `global-unsafe`, `plan-stale`. Effect `write-mcp-list`.
+    - **AMENDED 2026-12-26 (#1362)**: `endpoint-set` `{ list: "model" | "private", id, endpoint }`, `endpoint` `{ host, port, slots, keyless }` or null to take it away
+      (`machine-endpoints.mjs`): one row of that machine's `model-endpoints.json` or `private-endpoints.json`, by the file's own rules and the rule across the two, and then the
+      proxy's rules made by `pi-dispatch egress render` and read by the proxies that run. Plan `{ list, id, before, after }`. `unchanged` where it is so already. Rules that cannot be
+      made put the file back. Reasons `endpoints-unread`, `endpoint-invalid`, `endpoint-taken`, `endpoint-not-rendered`, `egress-reload-failed` (partial: the old rules still hold),
+      `plan-stale`. Effects `write-endpoints`, `reload-egress`.
+    - The applies of the first two, `global-files`, `global-write` and `forge-connect` are kept apart: their jobs go when they end, and a `shown` is never in the events stream.
+      A look (`settings-read`, `bundle-try`, `global-files`, as `service-log`) goes on beside whatever else runs there.
   - **A person's Confirm**: each apply carries `confirm: { at, name }`, when it was confirmed and the machine as the person saw it. A plan with one is
     `invalid-request`; an apply without one, for another machine, older than 120 seconds or ahead of the host's clock by more than
     30 is `not-confirmed`. It is no signature (`OQ-063`).
@@ -19665,7 +19773,11 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     worker from before the keys refuses the key as one it does not know, and nothing is written.
   - **The transport for a `local` key**: `hostTransport`'s `local` flag (`localKeyOp`, from the registry) sends an
     `env-set` or `env-unset` of a `local` key to the console's own setup child on its own host under the grant,
-    whatever the row says, and refuses it `key-local` on every other host before anything is asked. The overlay
+    whatever the row says, and refuses it `key-local` on every other host before anything is asked. AMENDED 2026-12-25 (#1362): a
+    `local` key that holds scripts (`PI_ON_FAILURE`, `PI_WAIT_PROFILES`, `PI_HEALTH_PROBES`; `scriptKeyOp`) is put to the machine over the queue
+    where the child does not serve it. The machine takes it only where its own `PI_SCRIPT_ROOTS` names folders, else it answers
+    `key-local`, as a worker from before this does; a script that does not pass is refused `script-outside`,
+    `script-not-runnable`, `script-writable` or `script-job-reach` (`DES-SCRIPT-ROOTS`). The overlay
     operations have no child operation: the console's own settings.json is its own `setting-set`'s to write.
 - **What it is**: one request and result contract for a host operation the console asks of a host's worker, carried
   two ways. On the console's own host it is `INT-CONSOLE-SETUP-HOST`'s fixed child, under its grant and bounds. On every
@@ -19845,7 +19957,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   type, the registry refuses; an `exact` key refuses nothing more. A rule across keys or files (a dollar window needs a
   per-job cap; the merge identity needs its installation and key) is the host's plan's own: it asks `loadConfig` of the
   whole environment the worker would start with (`INT-HOST-REQUESTS`).
-- **The classes** (112 `remote`, 41 `local`, 13 `never`):
+- **The classes** (123 `remote`, 42 `local`, 14 `never`):
   - `remote`: any host, through that host's worker (`env-set`, `env-unset`). Its restart is the worker's, the
     receiver's, or none.
   - `local`: the console's own host only, through its setup child (`setup-env-set`, `setup-env-unset`). A key that
@@ -19855,10 +19967,13 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `PI_WAIT_PROFILES`, `PI_ON_FAILURE`); the image every job runs with its credentials inside (`PI_JOB_IMAGE`) and the
     container every job's traffic goes through (`PI_EGRESS_PROXY`); the registry an update is offered from
     (`PI_UPDATES_REGISTRY`); the bounds that a bound widened from the surface it bounds would not be
-    (`PI_SECRET_RESOLVER_ROOTS`, `PI_DISPATCH_RUN_ROOTS`); and the keys only the console reads, from its own host's
+    (`PI_SECRET_RESOLVER_ROOTS`, `PI_SCRIPT_ROOTS`; AMENDED 2026-12-25, #1362: `PI_DISPATCH_RUN_ROOTS` is `remote`, each folder it gains
+    judged by its machine, `folder-missing` or `folder-own-files`, `DES-AGENT-LIMITS`); and the keys only the console reads, from its own host's
     `.env` (`PI_ARTIFACTS_RENDER_HTML`, `PI_ARTIFACTS_SCRIPTS`, `PI_CONSOLE_IDLE_MINUTES`, `PI_CONSOLE_MAX_HOURS`,
     `PI_CONSOLE_MAX_STREAMS`). A console key's new value is judged with the console's other settings as its next start
     reads them (`consoleConfig`), so a change that would keep it from starting is refused before the child is asked.
+    AMENDED 2026-12-25 (#1362): `PI_WAIT_PROFILES`, `PI_ON_FAILURE` and `PI_HEALTH_PROBES` carry `scripts`, the paths a value names. They stay `local`,
+    and a machine whose `PI_SCRIPT_ROOTS` names folders takes them from any console, inside those folders alone.
   - `never`, each with its reason: `PI_CONSOLE_READ_ONLY` (a safety switch a browser must not lift); `VALKEY_URL` and
     `VALKEY_PASSWORD` (the way to the queue and its key, the trust boundary every request crosses); `PI_VALKEY_PORT` and
     `PI_VALKEY_SHARED` (where the queue listens, and other accounts reading it, decided on the host); `PI_VALKEY_LISTEN` (AMENDED
@@ -19867,7 +19982,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     it could lift it); `PI_CONSOLE_LISTEN`, `PI_CONSOLE_BIND_PUBLIC`, `PI_CONSOLE_LAN`, `PI_CONSOLE_LAN_PORT` (where
     the console answers and to whom, decided on the host); `PI_CONSOLE_ALLOWED_HOSTS` (the guard against another site's
     page reaching the console); `PI_CONSOLE_TOKENS_FILE` (who may sign in).
-- **Widening keys** (their own preview line and a danger confirm): `PI_EGRESS` turned off, `PI_GLOBAL_ALLOW_EXTENSIONS`
+- **Widening keys** (their own preview line and a danger confirm): `PI_EGRESS` turned off, `PI_DISPATCH_AGENT_WRITES` turned on, a folder more in `PI_DISPATCH_RUN_ROOTS`, `PI_GLOBAL_ALLOW_EXTENSIONS`
   and `PI_ARTIFACTS_SCRIPTS` turned on, `PI_MERGE_GATE` turned on, `PI_SESSIONS_ALLOW_GH_SOURCE` turned on,
   `GITHUB_AUTH_SOURCE` to the gh login, a raised or lifted cap (`PI_MAX_TURNS`, `PI_DAILY_CAP`, `PI_WEEKLY_CAP`,
   `PI_MONTHLY_CAP`, `PI_MAX_TOKENS`, `PI_DAILY_TOKEN_CAP`, the four dollar keys, `PI_CONCURRENCY`, `PI_JOB_MAX_MINUTES`,
@@ -21238,7 +21353,7 @@ pi-dispatch ended this job without completing it. The label that started it stay
   request route and target, a positive safe integer `finishedOn`, no `recoveryOf`, `recovery`, `replica` or
   `replicas`, never an answer draft, and the same phrase collision guard. One function holds that binding for both
   receipts (`worker/src/terminal-receipt.mjs`).
-- `<END>` is one of three words:
+- `<END>` is one of four words, three for a job that ended and `held` (below), for one that did not:
   - `refused`: the completed event's returned result is `outcome: "policy"` with `budgetReserved: false`, a refusal
     before spend;
   - `stopped`: the same with `budgetReserved: true`, a paid stop (`cost-cap`, `max-minutes`, a cancel mid-run);
@@ -21278,6 +21393,18 @@ after the retry's own. No try changes
 the outcome. No new credential,
 permission, queue field, run-record field or store is introduced; the body is under 512 ASCII bytes and holds no input
 text, model text, path, host or provider message.
+
+**Held (AMENDED 2026-12-25, #1580).** `end=held` says that one fault stopped this job and others, that it waits in line, and that it runs again by itself
+(`DES-ONE-FAULT-ONE-REQUEST`). Its `reason` is the token that attempt ended with, and the sentence under the marker is another one:
+
+```text
+<!-- pi-dispatch-ended:v1 job=gh-poll-e<ID> end=held reason=<REASON> -->
+A fault that stopped other jobs too stopped this one. pi-dispatch holds it and runs it again by itself when the fault is over, so leave the label where it is. A later receipt for this job says how it ended.
+```
+
+A consumer keeps waiting: a `failed` or `refused` receipt of the same job from before it is out of date. It is posted once for each
+time the job goes back in line, tried again only while the job has not ended, and never for a job that did not start. A consumer
+that knows only the three words reads an ended receipt with an unknown word, and the later one then says how it ended.
 
 **Supersession.** A failed job can be retried by an operator under the same id, after which it may end again with a
 later receipt (an ended one or a completion). The newest receipt for a job id, by its comment's creation time, is that
@@ -21817,7 +21944,10 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
                 absent where the job's locks could not be read at all
     place       optional, on `lock-busy`: the job's place in that lock's line, 1 for the first, 1 to 10000
     giveUpAt    optional epoch ms, on `lock-busy`: when the job gives up waiting (`PI_LOCK_WAIT_MAX_MS` after it first
-                met the lock); on `login-signed-out`, and on a run held to a credit that only a person opens
+                met the lock)
+    fault       optional, on `fault`: the id of the fault it waits for (`INT-FAULTS-KEY`), 16 hex
+    faultCause  optional, on `fault`: what kind of fault it is, one of `DEFER_FAULT_CAUSES`, the keys of `FAULT_CAUSES`
+                (`INT-FAULT-REASONS`); on `login-signed-out`, and on a run held to a credit that only a person opens
                 (issues #1605 and #1606): when it ends at the earliest (`LOGIN_SIGN_IN_MAX_MS` of such waiting), absent for a recovery
     owner       optional, on `subscription-owner` (issue #1605): the machine that keeps the login the job was given, where it is
                 known (`DEFER_HOST_RE`)
@@ -21881,6 +22011,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   | `pause-window` | pause | a scoped pause window, until its end; when the worker reloads a pause windows file whose windows changed, it promotes every job its queues hold under this reason whose record matches its delayed score (the latest due first, at most 5000 a queue, and again five seconds later), so an edited or deleted window lets them go at once (#1298, `releasePausedJobs`) |
   | `dispatcher-paused` | pause | a workflow dispatcher a person paused (#1298), its own pause and never a pause window; `dispatcher` is its id; asks again every five minutes |
   | `size-never-fits` | slot | a job size that never fits this host, on a fleet's shared queue, which another host may take; with `connection` none may, since only this one keeps the job's login (#1605) |
+  | `fault` | check | one fault stopped several runs and the job uses what it broke (issue #1580, `DES-ONE-FAULT-ONE-REQUEST`); `fault` and `faultCause` say which, `until` is when it asks again, and it goes on by itself when the fault is over |
   | `canary` | run | the operator model experiment holds the exclusive admission lease |
   | `host-slot` | slot | this host's job slots across its queues, on a host without a host budget |
   | `scope-folder`, `scope-repo` | slot | a folder's or a repository's concurrent limit, in process or the fleet lease |
@@ -22527,7 +22658,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
 - **At pickup** (`council-runtime.mjs resolve`) it becomes a local job with `purpose: "council"`, no folder, `packages: false`,
   `secretBundle: false`, `github: false`, `maxTurns: 1`, the members' models (and the decision model) as `models` and
   `auxiliaryModels`, the council's `maxCostUsd`, and its minutes plus five for the container. It runs under the asking run's
-  project. Ends before any spend: `council-not-needed`, `council-late` (asked more than 6 hours ago), `council-taken-over`,
+  project. Ends before any spend: `council-not-needed`, `council-late` (asked more than 6 hours ago, or, #1604, 6 hours after the end of a pause window over everything that held it), `council-taken-over`,
   `council-request-changed`, `council-trigger-changed`, `council-no-files`, `council-no-class`, `council-day-cap`, `council-unavailable`. A triggers file or a record of a later release holds it
   (`newer-release`, `council`).
 - **Input**, `/job/council.json`, exactly `{ version: 1, members: [{ role, looksFor, model: { provider, id } }], rounds, limitMs,
@@ -22947,6 +23078,8 @@ Active state has no expiry. Queue terminal acknowledgement sets `MODEL_ATTEMPT_F
 `POST /watch/<source>` requires JSON and `X-Watch-Timestamp` (epoch seconds), `X-Watch-Id` and `X-Watch-Signature: v1=<lowercase hex>`. The signature is HMAC-SHA256 over `v1.<timestamp>.<delivery>.` followed by the exact body bytes. The timestamp tolerance is five minutes; verification precedes JSON parsing. Unknown sources return 404, failed authentication 401, oversize 413, invalid JSON/schema 400 and an unavailable store 503. A source secret that is unset or blank never reaches a request (CORRECTED 2026-11-21, #970: this said such a secret answered 503). The loaders judge it by one predicate, `watchSecretsMissing` (`worker/src/watch-contract.mjs`: unset, empty or only whitespace), and the receiver's triggers loader refuses the whole file on it for `serve` alone, the one command that answers these requests and verifies them with the secret: the loader judges it for `command: "serve"` alone (kept on its config so a live reload judges as its start did; a `verifiesWatchPushes` option until #1006 made each command judge only what it reads), refuses to start on such a file (exit 2), and keeps its running rules on a live reload that adds such a source. `poll` and `watch` (the pull collector) load the same file without the rule and never judge a source's secret, which neither reads: they start, and take such a source on a live reload (AMENDED 2026-11-21, #994: all three refused, so a deployment that added a watch source without its secret lost GitHub polling at the next restart). The handler's own 503 for a missing secret is a backstop no started receiver reaches, and judges by the same predicate, so a blank secret is missing there too and never a key a push could be signed with (AMENDED 2026-11-21, #994: it tested only for an empty value). Doctor warns with the same predicate, on the secret as the service reads it (this shell, else the deployment `.env`), names `serve` as the one that refuses, and stays a warning because it may run on a host that runs no `serve`; `pi-dispatch triggers check` refuses a candidate file with it for the receiver alone (`INT-TRIGGERS-FILE-CONTRACT`). Both judge presence only and print names, never a value. Accepted ingestion returns 202 with held, suppressed, capped or unmatched status and per-rule results. A held digest is not a claim that a paid job has started.
 
 The finding schema is source (optional, must match route), fields (structured strings), severity, count, firstSeen, lastSeen and samples. At most eight samples of 2048 bytes each are accepted. Fingerprints hash a length-delimited source/rule/field tuple; identity alone does not bypass source/rule/cardinality caps. Replay/digest/cooldown/cap admission is atomic in Valkey. Delayed queue entries carry the finding reference only. Private evidence and histories of findings have bounded retention; ordinary run records never contain samples or structured field values. Optional `run.issue.closeAfter` enables quiet closure, disabled by default. A durable per-source issue index is capped at 4096 identities before forge calls. Suppressed matched deliveries still advance activity; a bounded sweep closes only a matching activity version and reopens if activity raced the remote close. Uncertain remote results are explicit. Issue identity excludes quiet policy and recurrence reopens the same issue.
+
+**AMENDED 2026-12-25 (#1323), a vendor's own alerts.** A source may carry `format`: `finding` (the default, all of the above), `alertmanager` (an Alertmanager or Grafana webhook, `verify: "bearer"`) or `sentry` (a Sentry alert, `verify: "sentry"`), one check per format (`WATCH_FORMATS`), and `severityLabel` for `alertmanager` alone (the label its severity is in, `severity` by default). Such a source takes no `pull`, and a file that holds one is version 24. `maxBodyBytes` goes to 1 MiB for the two (`WATCH_BODY_MAX`); a finding stays at 65536. The receiver checks the raw bytes, parses, and `readVendorAlerts` (`worker/src/watch-formats.mjs`) makes each alert that fires a finding of this contract, each through the one admission above: at most 100 a delivery (`WATCH_ALERTS_MAX`), 32 fields of 256 bytes (`alertname` first; for Sentry `project`, `environment`, `error.type`, `issue`, `rule`, then its tags), 8 samples of 2048 bytes. A value too long or with a control character is cut, never refused, and an unknown severity word is `warning`. An alert is known by its fingerprint and `startsAt`, a Sentry one by `event_id` and the rule that fired. A resolved alert is counted and does nothing; a Sentry delivery that is no alert is taken as `ignored`. The answer is 202 `{ status, alerts: { taken, held, suppressed, capped, unmatched, invalid, resolved } }`, one invalid alert never refuses the rest, and `watch_alerts_left_out` logs counts alone. **AMENDED 2026-12-26 (#1323)**: what one delivery brought past the 100 is added to `watch:left-out`, a hash by source kept 7 days, which Automations > Watch shows beside the source (counted again at each repeat); a count that cannot be kept never refuses the delivery. 400 is for a body that is not that vendor's.
 
 ## INT-HEALTH-TARGETS
 
@@ -24364,7 +24497,8 @@ known before a real run draws it.
   <cap>, maxTurns: 1, packages: false, github: false }`, with the row's `image` and `backend` and, of its secrets, only
   the candidate provider's declared key and its profile (`declaredKeyFields`), so the key resolves as a job's does:
   `run.secrets` first, then the worker's own. No `modelSelection`, fallbacks or auxiliaries: one model, no draw. It
-  holds its cap in every dollar window and waits for a job slot like any job; its project is none.
+  holds its cap in every dollar window and waits for a job slot like any job; its project is none. AMENDED 2026-12-25 (#1604): a pause
+  window over everything defers it to the window's end, and starting one inside such a window is refused, here and in doctor.
 - **Workspace** (`prepareModelPoolCheck`): an empty read-only workspace, an empty prompt, and
   `/job/model-pool-check.json` `{ version: 1, model: { provider, id } }` (`INT-CONTAINER-JOB-INPUTS`). No global
   extensions, no forwarded variables, no forge.
@@ -25186,6 +25320,11 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-11-05 (#800, #695, one release) | `INT-TRIGGERS-FILE-CONTRACT`, `INT-HOST-REGISTRY-CONTRACT`, `INT-CONTAINER-RUNTIME-CONTRACT` and `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked: both keys ship in 5.0.0 with #761 (`DES-STORE-VERSION-WHEN-NEEDED`), which changes when they arrive and no version, field or key. |
 | 2026-11-05 (#695, doctor's words) | **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: the fix of `settings.unknown-keys` says 5.0.0 where it said issue #761's release, now that the release has its number. |
 | 2026-11-15 (#903) | NEW INT-HISTORY-READ-TRANSPORT and extension to INT-CONSOLE-STATE-API for authenticated paged history markup and bounded worker file reads over ephemeral pub/sub. INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: JSON shape and retention stand. INT-CONSOLE-EVENT-STREAM UNCHANGED, checked: the browser holds its historical panel and no archive reads enter the shared live data key. |
+| 2026-12-25 (#1604) | **`INT-MODEL-POOL-CHECK-JOB`, the merge gate's step job and the council's job AMENDED**: each waits in a pause window over everything; NEW key `pause:held:<job id>`, the window's end, kept 24 hours past it; `check-deadline` and `council-late` count from it. |
+| 2026-12-25 | Issue #1362, script folders. **AMENDED `INT-ENV-REGISTRY`** (`PI_SCRIPT_ROOTS`, `scripts` on two keys), **`INT-HOST-REQUESTS`** (the transport of those two, four reasons), **`INT-WAIT-PROFILES-CONTRACT`** and **`INT-ON-FAILURE-HOOK-CONTRACT`** (judged before each run). |
+| 2026-12-25 | Issue #1362, agent limits. **AMENDED `INT-ENV-REGISTRY`**: NEW key `PI_DISPATCH_AGENT_WRITES`, `PI_DISPATCH_RUN_ROOTS` becomes `remote`, two reasons. |
+| 2026-12-25 (#1362, what a person manages on one machine) | **`INT-HOST-REQUESTS` AMENDED**: `settings-read`, `bundle-try`, `updates-look`, `global-files`, `global-write`, `endpoint-set` and `forge-connect`, their shapes, reasons and effects, and which answers are kept apart. `INT-HOST-SEAL-KEY` UNCHANGED, checked: a forge's pair is sealed as a secret's value is, under a key name of its own. No Valkey key is new. |
+| 2026-12-25 (#1323, integrations and vendor alerts) | **`INT-WATCH-EVENT-CONTRACT` AMENDED**: `format`, `severityLabel`, the two vendor shapes and their answer; version 24 of the triggers file. **`INT-OVERLAY-MCP-CONFIG` AMENDED**: a second file, `mcp.integrations.json`, read as one list with `mcp.json`. **`INT-HOST-REQUESTS` AMENDED**: `mcp-servers`. |
 
 | 2026-11-15 (#907) | INT-HISTORY-READ-TRANSPORT AMENDED: validated structured interval responses, role projection, source failures and idle-cursor eviction under pressure. Worker pub/sub shape, file/page limits, run-record format and retention UNCHANGED, checked. INT-RUN-HISTORY-FILE-CONTRACT and INT-CONSOLE-STATE-API UNCHANGED, checked. |
 | 2026-11-16 (#912) | INT-HISTORY-READ-TRANSPORT, INT-CONSOLE-STATE-API, INT-CONSOLE-EVENT-STREAM and INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: the timeline styling correction consumes the same metadata and live seed, changes no endpoint, record, cursor or retention behavior, and creates no persistent state. |
@@ -25455,6 +25594,10 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1328, the job's own view tool is named as its own) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `view_propose` joins `LOADED_JOB_TOOLS` in the runner and the worker, so a run's record names it among the job's own tools, and `run.excludeExtensionTools` does not take the name. The worst `full` form is 4,397 characters and the record's worst `loaded` 21,430 bytes. Tests: `image/runner/test/loaded.test.mjs`, `worker/test/loaded-record.test.mjs`. |
 | 2026-12-25 (#1317, which run an adopted answer came from) | **`INT-WORK-RECORD` AMENDED**: an `answer` entry of `work:sp:<project id>` may add `run`, the run that asked. No version moves: every reader ignores a field it does not know, and an entry without it is read as before. **`INT-PROJECT-KNOWLEDGE` AMENDED**: what `adopted.from` can be. **`INT-CONTAINER-JOB-INPUTS` UNCHANGED, checked**: `settled` in a job's event names no run. |
 | 2026-12-25 (#1363, pi 1.12.0) | `INT-SDK-SESSION-OPTIONS` records the re-verification: options, `model`, `excludeTools` and the built-in tool names UNCHANGED, checked. No record field, job input or mount changes. |
+| 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`INT-STEER-INBOX-CONTRACT` AMENDED**: the key `run:steer:asks:<hex32>`; the final close and `unregisterLive` clear it. **`INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked**. |
+| 2026-12-25 (#1580, which reasons are a fault) | **NEW `INT-FAULT-REASONS`**: the closed table, its causes and what each can be about. **NEW `INT-FAULTS-KEY`**: what the fleet keeps of its faults. **`INT-REASON-CATALOG` UNCHANGED, checked**: no reason is added and none changes its words. |
+| 2026-12-25 (#1542, a job of a deleted automation) | **NEW `INT-JOB-QUEUED-BY`**. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `automation-gone`. **`INT-REASON-CATALOG` AMENDED** by the same. `JOB_DATA_VERSION` UNCHANGED, checked: an older worker takes the job as it did. |
+| 2026-12-25 (#1580, one fault behind several stopped runs) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason `fault`, and the fields `fault` and `faultCause`. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: the word `held` and its sentence. **`INT-FAULTS-KEY` AMENDED**: the venue, the doctor's look and what a run was told. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: a stopped run's record says how that attempt ended, and its job's state says that it waits. |
 | 2026-12-26 (#1605, #1606, what the review of the logins' pages found) | **`INT-PROJECT-VIEW` AMENDED**: a view of `spend`, and a project's own spend beside it, says what a plan's included credit paid (`creditRuns`, `creditMicros`, there only where one did), for an agent too. **`INT-PLAN-CREDIT-COUNTER` AMENDED**: a credit with nothing left only since the last cycle counts too is closed as `renewal-pending`, where a page said `used-up`. The order of the plan, paid extra usage, a trial, the list and the credits on Spend, Models and an automation's page is `publishedAdmission`'s answer. No stored shape moves. |
 | 2026-12-26 (#1605, what is known of a machine that is gone) | **`INT-HOST-REQUESTS` AMENDED**: a done `host:retired:<host>` and every `host:renamed:<host>` have no end, where both ended after 30 days, unreleased; a start under the name deletes the first. |
 | 2026-12-26 (#1606, no mean holds a run on a credit as one of $0) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**, the portfolio snapshot: `itemCost.creditItems` and `outcomes30d.creditPerMergedMicros`, optional and additive, `version` still 1; an earlier reader rebuilds the blocks without them. **The metrics file AMENDED**: NEW `credit_per_merged_pr_usd`. Spend's average of a paid run, its job sizes and a model's middle run leave such runs out. No stored key moves. |

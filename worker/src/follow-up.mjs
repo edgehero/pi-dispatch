@@ -243,7 +243,7 @@ const lastStartedAt = (record) => Math.max(0, ...(record.runs ?? []).filter((r) 
  * Whether a follow-up sent counts as a round and as its failure's one job. One whose pickup found nothing left to do ended
  * without a run (`unrun`): it cost nothing, so it uses neither. A container of it that started did, whatever came after.
  */
-const counts = (sent) => sent.unrun !== true || sent.passed === true;
+const counts = (sent) => sent.fault !== true && (sent.unrun !== true || sent.passed === true);
 
 /**
  * How many of the task's rounds are used: every follow-up sent for it, whatever it was for, and every run a review trigger made

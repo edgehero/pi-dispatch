@@ -306,7 +306,7 @@ export function makeGithubAppActions({ apps = null, hostRequests = null, private
         const h = hostWord();
         const landed = done.length === 0 ? "none of its settings were written" : `${andList(done)} ${done.length === 1 ? "was" : "were"} written`;
         const rest = missing.length === 0 ? "" : `, and ${andList(missing)} ${missing.length === 1 ? "was" : "were"} not`;
-        const where = missing.includes("WEBHOOK_SECRET") ? ` (WEBHOOK_SECRET with its write-only form on Connections)` : "";
+        const where = missing.includes("WEBHOOK_SECRET") ? ` (WEBHOOK_SECRET with its write-only form in Settings, under Forges and webhooks)` : "";
         return invalid(`The key was written to ${p.pemFile} on ${h}, but the deployment's settings file refused part of the write: ${landed}${rest}. Run doctor on ${h} to see why, then set ${missing.length === 1 ? "the one" : "the ones"} not written from ${h}'s page${where}; the key file stays.`, true);
       }
       if (got.state === "unknown") return invalid(`Whether the key was written on ${hostWord()} is not known: the setup did not answer in time. Look at ${hostWord()}'s page before you try again.`, true);

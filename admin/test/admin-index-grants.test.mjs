@@ -26,7 +26,7 @@ test("actual tool registration captures an exact process grant for its session a
       if (grant === undefined) delete process.env.PI_DISPATCH_AGENT_WRITES; else process.env.PI_DISPATCH_AGENT_WRITES = grant;
       const registered = tool();
       process.env.PI_DISPATCH_AGENT_WRITES = "1";
-      await assert.rejects(registered.execute("call", { key: "dailyCap", value: "5", PI_DISPATCH_AGENT_WRITES: "1" }, null, null, { hasUI: false }), /pi process's own environment/);
+      await assert.rejects(registered.execute("call", { key: "dailyCap", value: "5", PI_DISPATCH_AGENT_WRITES: "1" }, null, null, { hasUI: false }), /which a person sets for this machine/);
       assert.deepEqual(JSON.parse(readFileSync(settings, "utf8")), { dailyCap: 10 });
     }
     process.env.PI_DISPATCH_AGENT_WRITES = "1";

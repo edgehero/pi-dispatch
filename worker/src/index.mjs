@@ -48,7 +48,7 @@ import { splitModelEntry } from "./model-ref.mjs";
 import { dollarWindowCaps, valkeyEndpointTag } from "./dollar-budget.mjs";
 import { concurrencyFor, dollarCapsFor, makeInFlight, modelDollarRows, projectDollarCapsFor, projectRowFor, rowScopeFor, scopedLedgers } from "./scoped-limits.mjs";
 import { memberScopeOf, projectOf } from "./projects.mjs";
-import { pauseHolds } from "./pause-windows.mjs";
+import { heldByEverything, pauseHolds } from "./pause-windows.mjs";
 import { resolveJobSize } from "./job-size.mjs";
 import { BUDGET_RECHECK_MS, HOST_BUDGET_TICK_MS, NEVER_FITS_RECHECK_MS, makeHostBudget, misfitOf } from "./host-budget.mjs";
 import { governedDollars } from "./allocation.mjs";
@@ -597,7 +597,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 	// The job lifecycle feed (issue #1136, `lifecycle-feed.mjs`), when the wiring hands one in: `deferTo` writes every
 	// deferral's line, the pickup below the first-pickup `admitted` and every attempt's `started`. It never throws.
 	const lifecycleFeed = deps?.lifecycleFeed ?? null;
-	const { deferTo, noteRetry } = makeDeferTo({ redis, DelayedError, now, hostName, release, log: (event, fields) => deps?.log?.(event, fields), feed: lifecycleFeed });
+	const { deferTo, putBack, noteRetry } = makeDeferTo({ redis, DelayedError, now, hostName, release, log: (event, fields) => deps?.log?.(event, fields), feed: lifecycleFeed });
 	/**
 	 * Issue #1501: a job that only answers a question (`answersOnly`), through the processor's question step alone, with what
 	 * the pickup hands that step: its queue id, when it was queued, its queue, Valkey, when the answer came and the attempt's
@@ -918,7 +918,35 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		}
 		const held = pauseHoldNow(judged, nowMs);
 		// Issue #1298: the record names the window, and a change of the file wakes the job (`releasePausedJobs`, start.mjs).
-		if (pauseHolds(held, nowMs)) await deferTo(job, token, held.until, "pause-window", { project, window: held.window });
+		if (pauseHolds(held, nowMs)) {
+			// Issue #1604: a council and a merge review are given up some hours after they were asked. Those hours start when the window
+			// ends, so its end is kept with the job. A mark that was not written leaves the clock as it was, and never stops the wait.
+			if (heldByEverything(judged)) await Promise.resolve().then(() => deps?.pauseMarks?.mark(job.id, held.until)).catch(() => deps?.log?.("pause_mark_failed", { jobId: job.id }));
+			await deferTo(job, token, held.until, "pause-window", { project, window: held.window });
+		}
+		if (heldByEverything(judged)) await Promise.resolve().then(() => deps?.pauseMarks?.started?.(job.id)).catch(() => deps?.log?.("pause_mark_failed", { jobId: job.id }));
+		// Issue #1580 (DES-ONE-FAULT-ONE-REQUEST): a fault stopped several runs, and this job uses all that those had in common. Asked here with what
+		// is known before its model is chosen, and once more after that. Nothing is held, spent or refused yet, so a cancel, a pause window and
+		// every gate below judge it again each time it comes back. An injected `faults` that cannot tell answers null, and the job goes on.
+		let faultFacts = deps?.faults?.facts(job) ?? null;
+		const faultNamed = ({ fault }) => ({ project, fault: fault.id, faultCause: fault.cause });
+		const heldByFault = faultFacts === null ? null : await deps.faults.holds(job, faultFacts);
+		if (heldByFault) await deferTo(job, token, heldByFault.until, "fault", faultNamed(heldByFault));
+		// EVERY END PAST HERE IS TOLD, by one of these two and before anything that an end does: an end that is not told is a fault nobody counts,
+		// and a try nobody hears of. They answer the end with `faultWait` on it where a fault stopped the run and it goes back in line: then
+		// nothing that an end does is done. `lastTry` false is an attempt that the queue runs again. The one of a try is its answer all the same:
+		// it is not run again, or a try would be two paid runs.
+		const resultToFaults = async (result, { startedAt, endedAt }) => {
+			const back = faultFacts === null ? null : await deps.faults.ended({ job, result, startedAt, endedAt, facts: faultFacts, providerSaid: providerMessageRan });
+			return back ? { ...result, faultWait: back } : result;
+		};
+		const errorToFaults = async (error, { startedAt, lastTry }) => {
+			if (faultFacts === null || !(lastTry || error.hostWait || deps.faults.isTry(job))) return;
+			const back = await deps.faults.ended({ job, error, startedAt, endedAt: new Date().toISOString(), facts: faultFacts, waits: Boolean(error.hostWait), providerSaid: providerMessageRan });
+			if (!back) return;
+			error.faultWait = back;
+			if (!lastTry) job.discard();
+		};
 
 		// The limits snapshot and the size, read here, right after the pause gate and ABOVE the wait gate, so the
 		// never-fits check below can refuse a size before a job waits (issue #596, gate round 1 of phase 2).
@@ -1873,6 +1901,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		};
 		let failoverSnapshot = null;
 		let chosenModel = null;
+		// Issue #1580: the fault that kept a candidate of a pool or a fallback list out, for a job it left none.
+		let faultOfPool = null;
 		// Issue #1030: the failover walk's primary as `provider/model`, for the processor to keep its declared key out of a
 		// fallback's attempt (`withheldPoolKeys`); null for a job with no fallback list.
 		let failoverPrimary = null;
@@ -1899,7 +1929,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (job.data.modelSelection !== undefined && deps?.checkModelSelectionPolicy) {
 					const policy = await deps.checkModelSelectionPolicy(job.data, { queueJobId: job.id });
 					if (policy?.newer) throw new NewerReleaseHold("the random model policy");
-					if (policy?.refused) { const error = new Error("the reviewed random policy changed"); error.modelSelectionReason = policy.refused; throw error; }
+					if (policy?.refused) {
+						// Issue #1542: the pool is read off the automation, so one that was deleted is why, and is said.
+						const gone = await deps.checkAutomationGone?.(job.data, { queuedAt: job.timestamp });
+						const error = new Error("the reviewed random policy changed");
+						error.modelSelectionReason = gone?.gone === true ? "automation-gone" : policy.refused;
+						throw error;
+					}
 				}
 				// Issue #1605: which login the job uses for each provider (job-logins.mjs), from this worker's own files and never from
 				// the job's data. A provider the source says nothing of, or all of them where none is wired, takes the host's default
@@ -2041,7 +2077,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						// on a notional subscription, whose model rows leave the ledgers at the reserve step; its cap otherwise.
 						reservationFor: (candidate, checked = null) => candidateWindowReservation(candidate, checked, { modelEndpoints: failoverSnapshot, builtinModel: deps?.builtinModel }),
 						subscriptionCheck: deps?.subscriptionRuntime ? (candidate) => deps.subscriptionRuntime.check(candidate) : null,
-						checkCandidate: (candidate) => deps?.checkFailoverCandidate ? deps.checkFailoverCandidate(candidate, { models, endpoints }) : checkFailoverCandidate(candidate, { models, endpoints, credential: deps?.checkProviderCredential, lookup: deps?.builtinModel }),
+						checkCandidate: async (candidate) => {
+							const bad = await (deps?.checkFailoverCandidate ? deps.checkFailoverCandidate(candidate, { models, endpoints }) : checkFailoverCandidate(candidate, { models, endpoints, credential: deps?.checkProviderCredential, lookup: deps?.builtinModel }));
+							// Issue #1580: a model whose provider, or whose payer, is behind a fault is not drawn while another is free.
+							const held = bad || faultFacts === null ? null : await deps.faults.holds(job, deps.faults.facts(job, candidate), { look: true });
+							if (held) faultOfPool = held;
+							return bad ?? (held ? "fault" : null);
+						},
 						acquireEndpoints: async (candidate) => {
 							const set = [...new Map(endpointSetFor({ models, job: candidate, endpoints }).map((endpoint) => [endpoint.id, endpoint])).values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 							const held = [];
@@ -2122,6 +2164,22 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// Issue #1298: a selection walk names every candidate it looked at; a subscription check on one model names that one.
 			const named = selectionWait.wait === "login-choice" ? {} : selectionWait.models ? { strategy: selectionWait.strategy, models: selectionWait.models } : modelWaitOf(selectedEffective ?? job.data, selectionWait.wait, selectionWait.resetAt ?? selectionWait.status?.until, chosenModel);
 			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt, connection: selectionWait.connection, credit: selectionWait.credit, ...(selectionWait.owner ? { owner: selectionWait.owner } : {}), ...(selectionWait.wait === LOGIN_SIGNED_OUT_WAIT ? waitEnds() : heldToCredit(selectionWait)), ...named });
+		}
+
+		// Issue #1580: every candidate it may take is refused or behind a fault, so it waits for that rather than end.
+		if (faultOfPool !== null && ["model-selection-no-candidate", "model-failover-no-candidate"].includes(selectionRefused)) {
+			await releaseAllHolds();
+			await deferTo(job, token, faultOfPool.until, "fault", faultNamed(faultOfPool));
+		}
+		// Issue #1580: the same question, now that the model and who pays for it are known. Asked of a job that is refused for its sign-in too: a
+		// fault holds that one, or it would be refused anew each time it comes back.
+		if (faultFacts !== null && selectedEffective) {
+			faultFacts = deps.faults.facts(job, selectedEffective);
+			const held = await deps.faults.holds(job, faultFacts);
+			if (held) {
+				await releaseAllHolds();
+				await deferTo(job, token, held.until, "fault", faultNamed(held));
+			}
 		}
 
 		// THE MODEL ENDPOINT GATE (issue #503, INT-MODEL-ENDPOINTS-FILE-CONTRACT). A declared local model server
@@ -2519,6 +2577,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// Issue #888: the fleet claims this job holds are renewed while it runs (`CLAIM_REFRESH_MS` says why). Each refresh
 			// acts on its own key only while the value is still this job's (`fleet-lease.mjs`), and never throws.
 			claimRefresh = setInterval(() => {
+				if (faultFacts !== null) void deps.faults.renew(job);
 				for (const hold of [...lockHolds, ...scopeHolds, ...endpointHolds]) {
 					try {
 						Promise.resolve(hold?.fleet?.refresh?.()).catch(() => {});
@@ -2632,7 +2691,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				return result;
 			}
 			if (selectionRefused) {
-				const result = { outcome: "policy", reason: selectionRefused, exitCode: null, turns: null, tokens: null, budgetReserved: false };
+				const result = await resultToFaults({ outcome: "policy", reason: selectionRefused, exitCode: null, turns: null, tokens: null, budgetReserved: false }, { startedAt, endedAt: new Date().toISOString() });
 				await settleSteer({ result });
 				recordAfterGate({ job, result, startedAt, endedAt: new Date().toISOString() });
 				return result;
@@ -2645,7 +2704,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// No provider/model here, as in every result this function returns from ABOVE the try (the wait gate's
 				// refusals are the others): each is decided before or during the settings read, so no honest effective
 				// value exists yet -- buildRecord defaults both null.
-				const result = { outcome: "policy", reason: "settings-overlay-invalid", exitCode: null, turns: null, tokens: null, budgetReserved: false };
+				const result = await resultToFaults({ outcome: "policy", reason: "settings-overlay-invalid", exitCode: null, turns: null, tokens: null, budgetReserved: false }, { startedAt, endedAt: new Date().toISOString() });
 				await settleSteer({ result });
 				recordAfterGate({ job, result, startedAt, endedAt: new Date().toISOString() });
 				return result;
@@ -2919,7 +2978,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 							return signal?.aborted !== true && passingUsageAnswer(answer) ? passing(answer.connection, answer.why) : answer;
 						} catch (cause) {
 							if (signal?.aborted !== true && passingUsageError(cause)) return passing(cause.usageOf, cause.code);
-							throw new InfraRetry(`subscription authentication could not be prepared${preparedCodeNote(cause)}`, { cause, reason: "container-never-started", budgetReserved: false });
+							throw new InfraRetry(`subscription authentication could not be prepared${preparedCodeNote(cause)}`, { cause, fault: "provider", reason: "container-never-started", budgetReserved: false });
 						}
 					},
 					...(deps.planCredits ? { planCredits: deps.planCredits } : {}),
@@ -3014,6 +3073,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					// rewrite the key as running for as long as the worker lives.
 					localContainerAttempted = localWorkspace !== null;
 					containerAsked = true;
+					// Issue #1580: what the attempt has to say is said as it happens from here on.
+					void said.go?.();
 					// Issue #920: a forge job's /artifacts folder, made in its job directory before the container starts and
 					// mounted by run-container.mjs on a venue that binds. Nothing when the host keeps no artifacts.
 					if (!goesOn) deps.artifacts?.stage?.(ctx.job, ctx.prepared);
@@ -3193,6 +3254,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// this one no options today, so there is nothing to lose yet -- and the day it does, a
 				// replacing wrapper would lose it in the same silence.
 				...(deps.checkOnceSpent ? { checkOnceSpent: (j, opts) => deps.checkOnceSpent(j, { ...opts, queueJobId: job.id }) } : {}),
+				...(deps.checkAutomationGone ? { checkAutomationGone: (j) => deps.checkAutomationGone(j, { queuedAt: job.timestamp }) } : {}),
 				...(deps.checkSwitchedOff ? { checkSwitchedOff: (j) => deps.checkSwitchedOff(j, { queuedAt: job.timestamp, queueJobId: job.id }) } : {}),
 				// Issue #645: a recovery is enqueued from the REAL BullMQ job (its `.id` is the run id of an original, its `.name`
 				// the add's name, its `.data` what the recovery copies), which only this scope holds; runJob's effectiveJob has
@@ -3240,8 +3302,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 			// Issue #1046: a refusal after the subscription prepare and before any container never reached the provider.
 			if (outcome?.outcome === "policy" && !containerAsked) await releaseUnstartedTrial();
+			const endedAt = new Date().toISOString();
+			outcome = await resultToFaults(outcome, { startedAt, endedAt });
 			await settleSteer({ result: outcome });
-			recordAfterGate({ job, result: outcome, startedAt, endedAt: new Date().toISOString() });
+			recordAfterGate({ job, result: outcome, startedAt, endedAt });
 			return outcome;
 		} catch (error) {
 			// Issue #448 (gate round 2 of PR #473): a local job held until rootful Podman's service restarts goes back to the
@@ -3300,9 +3364,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			const endCancelled = async ({ retryable }) => {
 				const spent = error?.budgetReserved === true;
 				const beforeStart = retryable && !spent;
-				const result = { outcome: "policy", reason: cancellationReason, exitCode: spent ? (error.exitCode ?? null) : null, turns: spent ? (error.turns ?? null) : null, tokens: spent ? (error.tokens ?? null) : null, ...(spent && error.usage ? { usage: error.usage } : {}), provider: error?.provider ?? null, model: error?.model ?? null, session: error?.session ?? null, budgetReserved: retryable ? spent : (error?.budgetReserved ?? null), ...(error?.dollars ? { dollars: error.dollars } : {}), ...(spent && error?.resources ? { resources: error.resources } : {}), ...(spent && error?.progress ? { progress: error.progress } : {}), ...(error?.skillSteps ? { skillSteps: error.skillSteps } : {}), ...(error?.loaded ? { loaded: error.loaded } : {}) };
+				const cancelled = { outcome: "policy", reason: cancellationReason, exitCode: spent ? (error.exitCode ?? null) : null, turns: spent ? (error.turns ?? null) : null, tokens: spent ? (error.tokens ?? null) : null, ...(spent && error.usage ? { usage: error.usage } : {}), provider: error?.provider ?? null, model: error?.model ?? null, session: error?.session ?? null, budgetReserved: retryable ? spent : (error?.budgetReserved ?? null), ...(error?.dollars ? { dollars: error.dollars } : {}), ...(spent && error?.resources ? { resources: error.resources } : {}), ...(spent && error?.progress ? { progress: error.progress } : {}), ...(error?.skillSteps ? { skillSteps: error.skillSteps } : {}), ...(error?.loaded ? { loaded: error.loaded } : {}) };
 				deps?.log?.("job_cancelled_instead_of_retry", { jobId: job.id, spent, retryable, ...(retryable ? {} : { failure: scrubCredentials(String(error?.message ?? error)).slice(0, 300) }) });
 				if (said.comment) await Promise.resolve(said.comment(job.data, beforeStart && cancellationReason !== "agent-cancel" ? CANCELLED_BEFORE_START_COMMENT : TERMINAL_COMMENTS[cancellationReason])).catch(() => {});
+				// It says no fault, and a try that was cancelled is no answer.
+				const result = await resultToFaults(cancelled, { startedAt, endedAt: new Date().toISOString() });
 				await settleSteer({ result });
 				recordAfterGate({ job, result, startedAt, endedAt: new Date().toISOString() });
 				return result;
@@ -3324,6 +3390,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// other recorded. A retryable error reads that request too, since the job would otherwise run again.
 			await stopCancelPoll();
 			const retryable = error instanceof InfraRetry;
+			const lastTry = attemptsBefore + 1 >= (Number(job.opts?.attempts) || 1);
 			if (randomSelection && retryable && error.reason === "container-never-started") {
 				// This reason is the runtime's or the processor's never-started verdict: an exit or a spawn fault, a pre-start
 				// gate, or (issue #1104) a killed client whose watched runner never wrote its first line, which an image that
@@ -3368,6 +3435,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (unread !== null) await releaseUnstartedTrial();
 				if (unread?.expired) {
 					const expired = Object.assign(new UnrecoverableError(`held ${Math.round(unread.heldMs / 60_000)} min for a subscription's usage to be read, and it was not`), { reason: SUBSCRIPTION_USAGE_UNREAD, provider: selectedEffective?.provider ?? job.data?.provider ?? null, model: selectedEffective?.model ?? job.data?.model ?? null, budgetReserved: false });
+					await errorToFaults(expired, { startedAt, lastTry: true });
 					await settleSteer({ error: expired });
 					recordAfterGate({ job, error: expired, startedAt, endedAt: new Date().toISOString() });
 					throw expired;
@@ -3409,6 +3477,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					await deferTo(job, token, heldAt + PODMAN_RESTART_HOLD_RECHECK_MS, "podman-restart", { project });
 				}
 				const expired = Object.assign(new UnrecoverableError(`held ${Math.round((heldAt - since) / 60_000)} min for rootful Podman's service to restart, and it did not: ${error.message}`), { reason: PODMAN_RESTART_HOLD_EXPIRED, provider: error.provider ?? null, model: error.model ?? null, budgetReserved: false });
+				await errorToFaults(expired, { startedAt, lastTry: true });
 				await settleSteer({ error: expired });
 				recordAfterGate({ job, error: expired, startedAt, endedAt: new Date().toISOString() });
 				throw expired;
@@ -3499,18 +3568,20 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				const was = keeperHold.startedMs ?? young.startedMs;
 				await markKeeperLoop(job, was === young.startedMs ? [was] : [was, young.startedMs]);
 				const loop = new InfraRetry(netnsKeeperCrashLoopSentence({ was, now: young.startedMs, heldMs, remedy: error.keeperRemedy }), { reason: NETNS_KEEPER_CRASH_LOOP, provider: error.provider ?? null, model: error.model ?? null, budgetReserved: false, loaded: error.loaded });
+				await errorToFaults(loop, { startedAt, lastTry });
 				await settleSteer({ error: loop });
 				recordAfterGate({ job, error: loop, startedAt, endedAt: new Date().toISOString() });
-				await noteRetry(job, { project });
+				if (!loop.faultWait) await noteRetry(job, { project });
 				throw loop;
 			}
 			if (error?.reason === NETNS_KEEPER_NOT_HOLDING && keeperHold.startedMs !== null) {
 				// The keeper this job was waiting on is no longer running on its bridge: it died young, the loop's other face.
 				await markKeeperLoop(job, [keeperHold.startedMs]);
 				const loop = new InfraRetry(netnsKeeperCrashLoopSentence({ was: keeperHold.startedMs, now: null, problem: error.keeperProblem ?? null, heldMs: keeperHold.at - keeperHold.since, remedy: error.keeperRemedy }), { reason: NETNS_KEEPER_CRASH_LOOP, provider: error.provider ?? null, model: error.model ?? null, budgetReserved: false, loaded: error.loaded });
+				await errorToFaults(loop, { startedAt, lastTry });
 				await settleSteer({ error: loop });
 				recordAfterGate({ job, error: loop, startedAt, endedAt: new Date().toISOString() });
-				await noteRetry(job, { project });
+				if (!loop.faultWait) await noteRetry(job, { project });
 				throw loop;
 			}
 			// A LATER ATTEMPT OF A JOB THAT SAW THE LOOP (gate of PR #479). The loop's retry comes after the queue's 60 s
@@ -3521,32 +3592,34 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			const loopSeen = job.data?.netnsKeeperLoopSeen;
 			if (error?.reason === NETNS_KEEPER_NOT_HOLDING && Array.isArray(loopSeen) && loopSeen.length > 0) {
 				const loop = new InfraRetry(netnsKeeperLoopAgainSentence({ seen: loopSeen, problem: error.keeperProblem ?? null, remedy: error.keeperRemedy }), { reason: NETNS_KEEPER_CRASH_LOOP, provider: error.provider ?? null, model: error.model ?? null, budgetReserved: false, loaded: error.loaded });
+				await errorToFaults(loop, { startedAt, lastTry });
 				await settleSteer({ error: loop });
 				recordAfterGate({ job, error: loop, startedAt, endedAt: new Date().toISOString() });
-				await noteRetry(job, { project });
+				if (!loop.faultWait) await noteRetry(job, { project });
 				throw loop;
 			}
 			// Issue #1422: the last attempt of a job its machine lost is not its end. Asked before anything is settled or recorded,
 			// since what a job's end does (its folder's task, its work record, its comment, its inbox) cannot be taken back. An
 			// earlier one whose container nobody saw end is asked too: it may finish its work, so the queue's own retry of it, which
 			// waits for no proof, is called off where the machine is the cause.
-			const lastTry = attemptsBefore + 1 >= (Number(job.opts?.attempts) || 1);
 			if (retryable && typeof deps?.hostWait === "function" && (lastTry || error.reason === "container-detached")) {
 				const waits = await Promise.resolve().then(() => deps.hostWait(job, error, { asked: containerAsked })).catch(() => null) ?? null;
 				if (lastTry || waits) error.hostWait = waits;
 				if (waits && !lastTry) job.discard();
 			}
+			// Issue #1580: one that waits for its machine counts too, and goes on waiting by that rule.
+			await errorToFaults(error, { startedAt, lastTry: lastTry || !retryable });
 			await settleSteer({ error });
 			recordAfterGate({ job, error, startedAt, endedAt: new Date().toISOString() });
 			if (error instanceof InfraRetry) {
 				// Retryable: BullMQ retries per attempts, after its backoff. The retry's reason is recorded first (issue #737),
 				// since BullMQ delays the job itself after this throw, where no gate of ours can say why.
-				if (!error.hostWait) await noteRetry(job, { project });
+				if (!error.hostWait && !error.faultWait) await noteRetry(job, { project });
 				throw error;
 			}
 			// A non-retryable, non-infra error (our bug) must not retry forever. UnrecoverableError
 			// records it as failed-and-distinct in the queue's failed set without a retry.
-			throw new UnrecoverableError(error.message);
+			throw Object.assign(new UnrecoverableError(error.message), error.faultWait ? { faultWait: error.faultWait } : {});
 		} finally {
 			// Stop the run timers before verifying that its local folder is free, then release without throwing:
 			// mask the job's real error, and a missed release wedges the scope until a worker restart.
@@ -3647,12 +3720,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		if (job.data?.kind === "merge-gate") {
 			if (!deps.mergeGate) return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false };
 			const { step, subject } = job.data.mergeGate ?? {};
+			let answer;
 			try {
 				// Issue #834: a review's verdict and its deadline look again from the look that asked for the review.
-				const answer = typeof step === "string" && step.startsWith("agreement-") ? await deps.mergeGate.agreement(subject)
+				answer = typeof step === "string" && step.startsWith("agreement-") ? await deps.mergeGate.agreement(subject)
 					: step === "check-deadline" ? await deps.mergeGate.reviewDeadline(subject)
 					: await deps.mergeGate.check(subject, step === "check-review" ? reviewStepOf(subject) : Number(String(step).slice("check-".length)) || 0);
-				return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
 			} catch (error) {
 				if (error?.newer === true) {
 					deps?.log?.("newer_release_hold", { jobId: job.id, what: "the triggers file", delayMs: NEWER_RELEASE_RECHECK_MS });
@@ -3661,11 +3734,14 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// The last attempt records `unknown` rather than leaving a `waiting` nothing will finish; an earlier one retries.
 				const attempts = Number.isSafeInteger(job.opts?.attempts) ? job.opts.attempts : 1;
 				if ((Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0) + 1 >= attempts) {
-					const answer = await deps.mergeGate.giveUp(subject, step).catch(() => null);
-					return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
+					const given = await deps.mergeGate.giveUp(subject, step).catch(() => null);
+					return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: given?.outcome ?? null };
 				}
 				throw error;
 			}
+			// Issue #1604: a pause window over everything held the review, so its deadline is that much later, and this look with it.
+			if (Number.isSafeInteger(answer?.lookAgainAt)) await putBack(job, token, answer.lookAgainAt);
+			return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
 		}
 		// Issue #1308: one look at what became of a run's work, as deterministic and as free as the gate's step above. Its last
 		// attempt keeps a look that read nothing, so the run's next look still comes.
@@ -3951,8 +4027,18 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// BullMQ job owns the stored key; its compare-and-delete cannot clear a newer run's window (#899).
 			// A terminal cancel is not proof that a failed container stop succeeded: that existing exception retains its
 			// orphaned resource holds. The semantic window bounds repeated intent, not isolation or resource admission.
-			const said = attemptComment(deps?.comment);
-			const result = await processJob(job, token, signal, said);
+			const said = attemptComment(deps?.comment, { wait: Boolean(deps?.faults?.facts(job)) });
+			let result;
+			try {
+				result = await processJob(job, token, signal, said);
+			} catch (error) {
+				if (error?.faultWait) said.drop();
+				throw error;
+			} finally {
+				if (result?.faultWait) said.drop();
+				await said.go();
+			}
+			if (result?.faultWait) return result;
 			// Issue #1470: the run an answer started was refused, here or in the processor, so the answer it took is given back where
 			// no container of it started (the record knows). Once, for every way out above: a refusal before the processor (the
 			// settings, the model pool, a lock or a wait that ran out) kept it for good, and the sweep queued the same finished job
@@ -3993,6 +4079,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (!deferred && isTaskDraft(job.data)) await deps.taskDrafts?.refused(job.data, error).catch(() => {});
 			throw error;
 		} finally {
+			// Issue #1580: the one try of a fault, which waits for something else now, or was refused before it could show anything: another job may
+			// be the try. One whose end was told has none any more.
+			await deps?.faults?.waited(job);
 			if (!deferred) for (const gate of WAIT_EPISODE_GATES) forgetWait(waitKey(gate, job));
 		}
 	};

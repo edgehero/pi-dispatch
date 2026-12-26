@@ -1,5 +1,5 @@
 /**
- * The audit screen's panels (issue #737, the AuditScreen card), split out of `../panels.mjs` (issue #737), which
+ * The audit screen's panels (issue #737, the WorkSecurity card), split out of `../panels.mjs` (issue #737), which
  * re-exports what this module exports. The rules every panel keeps (one pure, deterministic renderer per region, every
  * value through `html`, the role and run-text rule) are stated once, in `../panels.mjs`'s header.
  *
@@ -32,6 +32,7 @@ import { auditDetail, auditDid } from "../resident-audit-words.mjs";
 import { AUDIT_ACTOR_ROLES, AUDIT_EXAMINE_MAX, AUDIT_OUTCOME_WORDS, AUDIT_Q_MAX, auditDriver, auditFiltered, auditQueryString, isAuditRow } from "../audit-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { wfCard } from "./automation-page.mjs";
 import { ageText, msOf, exactTimeHtml, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 
@@ -364,10 +365,10 @@ export function auditLog(view) {
   const a = view.data?.audit;
   const q = view.query ?? {};
   const sub = !wantsMachines(q) || !a?.machines ? "newest first; every write, sign-in and refusal" : wantsChain(q) ? "newest first, from this console and every machine" : "newest first; what the always-on automations did";
-  const head = { title: "Audit log", sub, end: a && typeof a.unreadable !== "string" ? html`<a class="link" href="/api/audit/export${exportQuery(q)}" download>Export</a>` : null, flush: true };
+  const head = { title: "Audit log", sub, end: a && typeof a.unreadable !== "string" ? html`<a class="link" href="/api/audit/export${exportQuery(q)}" download>Export</a>` : null };
   if (!a || typeof a.unreadable === "string") {
     const body = a ? `${lead(a.unreadable)}. The next load tries again.` : "The console's log has the reason. The next load tries again.";
-    return ui.card({ ...head, body: html`<div class="au-empty">${ui.empty({ status: "attention", icon: "audit", title: "The audit log could not be read", body })}</div>` });
+    return wfCard({ ...head, body: html`<div class="au-empty">${ui.empty({ status: "attention", icon: "audit", title: "The audit log could not be read", body })}</div>` });
   }
   const used = new Set();
   const rows = a.rows.map((r) => (r.machine === undefined ? rowOf(r, a.chain, used, q) : machineRowOf(r, q)));
@@ -377,7 +378,7 @@ export function auditLog(view) {
   const paged = Boolean(q.before) || Boolean(q.past) || Number.isSafeInteger(q.seq);
   const older = typeof a.next === "string" || typeof a.past === "string";
   const pager = auditPager(paged ? auditHref(q, { before: null, past: null, seq: null }) : null, older ? auditHref(q, { before: a.next ?? null, past: a.past ?? null, seq: null }) : null);
-  return ui.card({ ...head, body: html`${machineLines(view, a, q)}${table}${ui.tblFoot(rows.length === 0 ? "" : footText(a, q), pager)}` });
+  return wfCard({ ...head, body: html`${machineLines(view, a, q)}${table}${ui.tblFoot(rows.length === 0 ? "" : footText(a, q), pager)}` });
 }
 
 /** The export's query: the page's filters, and never its place. */
@@ -419,7 +420,7 @@ export function auditMessage(view) {
   if (view.role !== "operator" || typeof view.query?.message !== "string") return html``;
   const m = view.data?.auditMessage;
   const close = html`<a class="link" href="${auditHref(view.query, { message: null })}">Close</a>`;
-  if (!m) return ui.card({ title: "A message, from start to end", end: close, body: html`<p class="wf-say tone-attention"><span>It could not be read. The next load tries again.</span></p>` });
+  if (!m) return wfCard({ title: "A message, from start to end", end: close, body: html`<p class="wf-say tone-attention"><span>It could not be read. The next load tries again.</span></p>` });
   const step = (s) => {
     if (s.row === undefined) {
       const to = MESSAGE_TARGET_RE.exec(s.entry.target ?? "")?.[1] ?? "it";
@@ -442,11 +443,11 @@ export function auditMessage(view) {
   ].filter(Boolean).map((words) => html`<p class="wf-say tone-attention"><span>${words}</span></p>`);
   const residents = [...new Set(m.steps.filter((s) => s.row !== undefined).map((s) => s.row.name))];
   const open = residents.map((name) => ui.btn({ kind: "sm", label: `Messages of ${name}`, href: `${hrefOf("resident-messages", { name })}` }));
-  return ui.card({ title: "A message, from start to end", sub: `${m.id.slice(0, 8)}`, end: close, body: html`${gaps.length === 0 ? null : html`<div class="wal-says wal-says--in">${gaps}</div>`}${list}<p class="wf-sys__l wal-note">Its words are not here. The log keeps their sha256, and they stand on the Messages tab.</p>${open.length ? html`<div class="tk__acts">${open}</div>` : null}` });
+  return wfCard({ title: "A message, from start to end", sub: `${m.id.slice(0, 8)}`, end: close, body: html`${gaps.length === 0 ? null : html`<div class="wal-says wal-says--in">${gaps}</div>`}${list}<p class="wf-sys__l wal-note">Its words are not here. The log keeps their sha256, and they stand on the Messages tab.</p>${open.length ? html`<div class="tk__acts">${open}</div>` : null}` });
 }
 
 /**
- * The chain's state, first on the page (the AuditScreen card): how far the chain is verified, and when a row is damaged
+ * The chain's state, first on the page (the WorkSecurity card): how far the chain is verified, and when a row is damaged
  * what that means, what to do, and a link to the page that opens at it (`?before=` the place under it, so the damaged
  * row leads that page, and its row id as the fragment). When the line at the break shows no prev that matches the row
  * before it, that row is named too: only such a prev vouches for a row (audit-view.mjs header), so the verified range
@@ -488,7 +489,7 @@ export function auditChain(view) {
 const ROLE_WORDS = new Map([["none", "none (no session)"]]);
 
 /**
- * The filters (the AuditScreen card): a search over targets and reasons and a closed list each for who, role, action
+ * The filters (the WorkSecurity card): a search over targets and reasons and a closed list each for who, role, action
  * and outcome, as a plain GET form to the page itself, so a filtered view is a link like any other and needs no script.
  * Who lists the names the rows read so far hold (and the one chosen); role the roles a row's actor is written with
  * (`AUDIT_ACTOR_ROLES`, `none` the role of a row written without a session); action and outcome the worker's closed
@@ -509,7 +510,7 @@ export function auditFilter(view) {
   return html`${tabs === null ? null : html`<div class="wal-whose">${tabs}</div>`}<form class="filterbar" method="get" action="${hrefOf("audit")}" role="search" aria-label="Filter the audit log"><label class="search">${ui.icon("search")}<input type="search" name="q" value="${q.q ?? ""}" maxlength="${AUDIT_Q_MAX}" placeholder="Search targets and reasons" aria-label="Search targets and reasons" autocomplete="off" spellcheck="false"></label>${pick("au-who", "who", "Who", names, q.who)}${whose === "always-on" ? null : html`${pick("au-role", "role", "Role", AUDIT_ACTOR_ROLES, q.role, (v) => ROLE_WORDS.get(v) ?? v)}${pick("au-action", "action", "Action", CONSOLE_AUDIT_ACTIONS, q.action)}${pick("au-outcome", "outcome", "Outcome", CONSOLE_AUDIT_OUTCOMES, q.outcome)}`}${whose === "people" || (machines.length === 0 && !q.machine) ? null : pick("au-machine", "machine", "Machine", machines, q.machine)}${q.whose ? html`<input type="hidden" name="whose" value="${q.whose}">` : null}${ui.btn({ label: "Filter", type: "submit" })}${reset}</form>`;
 }
 
-/** What the log is (the AuditScreen card's side card): the verified range, the damage, the last check, who sees it. */
+/** What the log is (the WorkSecurity card's side card): the verified range, the damage, the last check, who sees it. */
 export function auditAbout(view) {
   if (view.role !== "operator") return html``;
   const a = view.data?.audit;
@@ -533,5 +534,5 @@ export function auditAbout(view) {
     // Issue #1241: what nobody pressed is not here. A worker writes it, in a file of its own beside its run history.
     ["Not in it", html`what a project's council settles by itself: each worker keeps that in <span class="code">councils/</span> in its logs, and <a class="link" href="${hrefOf("parked")}#p-wrq-settled">Needs you</a> shows it for 7 days`],
   ];
-  return ui.card({ title: "About this log", body: ui.facts(pairs, { cols: 1 }) });
+  return wfCard({ title: "About this log", body: ui.facts(pairs, { cols: 1 }) });
 }

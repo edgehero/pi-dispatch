@@ -1,11 +1,17 @@
 /**
- * The DevicesScreen card (issue #849, `REQ-OPERATOR-CONSOLE-SCREENS`): this browser, every remembered browser, and signing everyone out. Drawn on demand,
+ * Settings > Access, Remembered browsers (the WorkSignIn card) (issue #849, `REQ-OPERATOR-CONSOLE-SCREENS`): this browser, every remembered browser, and signing everyone out. Drawn on demand,
  * never live: what it lists changes only when someone remembers, signs out or removes a browser, and a live panel would carry one person's list to
  * another's tab. A viewer sees their own browsers and changes nothing here (signing out forgets a browser); every button is an operator's, behind a preview.
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { wfCard } from "./automation-page.mjs";
 import { actForm, field } from "./config-ui.mjs";
+import { DEFAULT_CONSOLE_COMMANDS } from "../access-words.mjs";
+import { hrefOf } from "../addresses.mjs";
+import { canAct, plural } from "./common.mjs";
+import { note, tableOf } from "./fleet-parts.mjs";
+import { knownSettings } from "./settings.mjs";
 import { FIRST_RUN_COMMANDS, firstRunCommandHint, stepSentenceText } from "../../doctor-view.mjs";
 
 const data = (view) => view.data?.devices ?? null;
@@ -14,7 +20,7 @@ const day = (iso) => (typeof iso === "string" ? iso.slice(0, 10) : "unknown");
 
 /** The page's own sentences, held by its tests and the card. */
 export const DEVICES_WORDS = Object.freeze({
-  description: "Which browsers stay signed in without a token or a link. A remembered browser ends when it signs out, when it is removed here, or when its token changes.",
+  description: "Who may sign in, what agent tokens may do, and which browsers stay signed in.",
   thisRemembered: "This browser is remembered. It stays signed in across idle time and restarts until you sign out here or it is removed below.",
   thisNot: "This browser is not remembered: it signs out after a while without use, and when the console restarts. To remember it, sign out and sign in again with Remember this trusted device ticked.",
   thisNotHere: "This browser is not remembered, and cannot be from here: the console remembers a browser only on loopback, through an SSH tunnel or at its HTTPS address, never over plain HTTP across a network.",
@@ -35,14 +41,14 @@ export function devicesThis(view) {
   const body = remembered
     ? html`<p>${DEVICES_WORDS.thisRemembered}</p><p class="note">Its id is <span class="code">${view.remembered}</span>.</p>`
     : html`<p>${view.invited ? DEVICES_WORDS.thisInvited : view.rememberable === "transport" ? DEVICES_WORDS.thisNotHere : view.rememberable === "windows" ? DEVICES_WORDS.thisNotWindows : view.rememberable === "store" ? DEVICES_WORDS.thisNotStore : DEVICES_WORDS.thisNot}</p>`;
-  return ui.card({ title: "This browser", end: remembered ? ui.chip("Remembered", { status: "ok", icon: "shield" }) : ui.chip("Not remembered", { icon: "clock" }), body });
+  return wfCard({ title: "This browser", end: remembered ? ui.chip("Remembered", { status: "ok", icon: "shield" }) : ui.chip("Not remembered", { icon: "clock" }), body });
 }
 
 /** `p-dev-list`: every live remembered browser (a viewer's own alone), with Remove for an operator. */
 export function devicesList(view) {
   const v = data(view);
-  if (!v) return ui.card({ title: "Remembered browsers", body: unreadable("This console holds no remembered-device store") });
-  if (v.problem) return ui.card({ title: "Remembered browsers", body: unreadable(v.problem) });
+  if (!v) return wfCard({ title: "Remembered browsers", body: unreadable("This console holds no remembered-device store") });
+  if (v.problem) return wfCard({ title: "Remembered browsers", body: unreadable(v.problem) });
   const mine = view.role === "operator" ? v.devices : v.devices.filter((d) => d.name === view.name);
   const live = mine.filter((d) => d.ended === undefined);
   const rows = live.map((d) => ({
@@ -56,13 +62,48 @@ export function devicesList(view) {
   }));
   const table = ui.tbl({ label: "Remembered browsers", heads: ["Browser", "Person", "Remembered", "Last used", { label: "" }], rows, stack: true, empty: html`<p class="note dev-note">${DEVICES_WORDS.none}</p>` });
   const unread = v.unreadable > 0 ? html`<p class="note dev-note">${`${v.unreadable} record${v.unreadable === 1 ? "" : "s"} could not be read`}: an operator should run <span class="code">pi-dispatch doctor</span>.</p>` : null;
-  return ui.card({ title: "Remembered browsers", sub: view.role === "operator" ? "every person's" : "yours", flush: true, body: html`${table}${unread}<p class="dev-foot">${ui.icon("info", { size: "sm" })}<span>${DEVICES_WORDS.ends}</span></p>` });
+  return wfCard({ title: "Remembered browsers", sub: view.role === "operator" ? "every person's" : "yours", body: html`${table}${unread}<p class="dev-foot">${ui.icon("info", { size: "sm" })}<span>${DEVICES_WORDS.ends}</span></p>` });
+}
+
+const ROLE_WORDS = Object.freeze({ operator: "changes things", viewer: "sees where work is and what it delivered, not titles or text", agent: "acts only where the action rules let it" });
+
+/** `p-wse-access` (#1362): everyone who has a token here, by name and role, an operator's to read. A token is made and ended on the host. */
+export function accessPeople(view) {
+  if (view.role !== "operator") return html``;
+  const read = view.data?.people ?? null;
+  const commands = ui.fallback(DEFAULT_CONSOLE_COMMANDS, { host: "On this console's machine, in its deployment folder." });
+  if (read === null || typeof read.problem === "string") return wfCard({ title: "Access", body: html`${note(read === null ? "Who has access could not be read. Reload to try again." : `${read.problem}.`)}${commands}` });
+  const seen = new Map();
+  for (const d of data(view)?.devices ?? []) if (d.ended === undefined) seen.set(d.name, [...(seen.get(d.name) ?? []), d]);
+  const rows = read.people.map((p) => {
+    const mine = seen.get(p.name) ?? [];
+    const last = mine.map((d) => d.lastUsedAt).filter((at) => typeof at === "string").sort().at(-1);
+    return [html`<b>${p.name}</b>${p.name === view.name ? html` ${ui.badge("ok", "you")}` : null}`, p.known ? p.role : html`${p.role} <small class="muted">not known to this release: it signs in nowhere here</small>`, html`<span class="st-day">${day(p.createdAt)}</span>`, mine.length === 0 ? "none" : `${plural(mine.length, "browser")}, last ${day(last)}`];
+  });
+  return wfCard({ title: "Access", body: html`${rows.length === 0 ? note("Nobody has a token yet.") : tableOf("Access", ["Who", "Role", "Since", "Remembered browsers"], rows, { stack: true })}<ul class="wf-next">${Object.entries(ROLE_WORDS).map(([role, words]) => html`<li><span><b>${role}</b><small>${words}</small></span></li>`)}</ul>${note("A token is made, renewed and ended on the machine itself, where it is shown once. Ending one signs out its browsers at once.")}${commands}` });
+}
+
+const AGENT_ROWS = Object.freeze([
+  ["PI_DISPATCH_RUN_ROOTS", "Folders an agent may start a run in", "none"],
+  ["PI_DISPATCH_RUN_PER_HOUR", "Runs an agent may start an hour", "3 from pi, none by an agent token"],
+  ["PI_DISPATCH_AGENT_WRITES", "Changes by a pi session with nobody at it", "off"],
+]);
+/** `p-wse-agents` (#1362): the three limits a person sets on what an agent token and pi's own tools may do. No agent changes one. */
+export function agentLimits(view) {
+  if (view.role !== "operator") return html``;
+  const known = knownSettings({ ...view, query: {} });
+  const rows = AGENT_ROWS.map(([key, words, none]) => {
+    const value = known.env === null || known.unread.includes(key) ? null : known.env[key] ?? none;
+    const text = value === null ? html`<span class="muted">not known</span>` : key === "PI_DISPATCH_AGENT_WRITES" ? (value === "1" ? "on" : "off") : value === none ? none : key === "PI_DISPATCH_RUN_ROOTS" ? html`${value.split(":").filter((p) => p !== "").map((p) => html`<span class="code">${p}</span> `)}` : value;
+    return [html`<span class="wt__t">${words}</span>`, text, ...(canAct(view) ? [html`<a class="btn btn--sm btn--ghost" href="${hrefOf("config", { change: key })}#p-wse2-change">Change</a>`] : [])];
+  });
+  return wfCard({ title: "What agent tokens may do", body: html`${tableOf("What agent tokens may do", ["Setting", "Now", ...(canAct(view) ? [{ name: "Change" }] : [])], rows, { stack: true })}${note("On this console's machine, changed by a person alone, never by an agent token. A person's own tasks with no forge start in these folders too.")}` });
 }
 
 /** `p-dev-all`: sign everyone out, an operator's, behind a preview. Nothing for anyone else. */
 export function devicesEndAll(view) {
   if (!operator(view)) return html``;
-  return ui.card({ title: "Sign everyone out", body: html`<p>${ui.withCode(DEVICES_WORDS.allBody)}</p>${ui.actForm({ action: "sessions-end-all", label: "Sign everyone out", kind: ["sm", "danger"], icon: "logout" })}` });
+  return wfCard({ title: "Sign everyone out", body: html`<p>${ui.withCode(DEVICES_WORDS.allBody)}</p>${ui.actForm({ action: "sessions-end-all", label: "Sign everyone out", kind: ["sm", "danger"], icon: "logout" })}` });
 }
 
 /**
@@ -74,7 +115,7 @@ export function devicesEndAll(view) {
 export function devicesInvite(view) {
   if (view.role !== "operator") return html``;
   const fold = ui.fallback([[...FIRST_RUN_COMMANDS.token]], { host: stepSentenceText(firstRunCommandHint(FIRST_RUN_COMMANDS.token)) });
-  if (view.readOnly) return ui.card({ title: "Invite a viewer", body: html`<p>This console is read-only, so it invites no one.</p>${fold}` });
-  if (view.data?.setupGranted !== true) return ui.card({ title: "Invite a viewer", body: html`<p>This console has no host setup grant, so a viewer's token is made on the host.</p>${fold}` });
-  return ui.card({ title: "Invite a viewer", body: html`<p>${DEVICES_WORDS.invite}</p><div data-setup-private="viewer">${actForm("setup-viewer-add", { label: "Preview inviting a viewer", fields: field("name", "Viewer name", { required: true, max: 32 }) })}</div>${fold}` });
+  if (view.readOnly) return wfCard({ title: "Invite a viewer", body: html`<p>This console is read-only, so it invites no one.</p>${fold}` });
+  if (view.data?.setupGranted !== true) return wfCard({ title: "Invite a viewer", body: html`<p>This console has no host setup grant, so a viewer's token is made on the host.</p>${fold}` });
+  return wfCard({ title: "Invite a viewer", body: html`<p>${DEVICES_WORDS.invite}</p><div data-setup-private="viewer">${actForm("setup-viewer-add", { label: "Preview inviting a viewer", fields: field("name", "Viewer name", { required: true, max: 32 }) })}</div>${fold}` });
 }

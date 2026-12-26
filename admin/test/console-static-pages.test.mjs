@@ -143,11 +143,11 @@ test("without a script the sign-in pages show only what works, the sentence that
   // With the script: the noscript is not drawn, and the reveal shows the forms and their lead-in.
   const on = drawn(login, { script: true });
   assert.ok(shown(on.getElementById("login-form")) && shown(on.getElementById("code-form")) && !on.querySelector("[data-noscript]"));
-  assert.ok(seen(on.querySelector(".signin")).startsWith("pi Sign in to the console Type the sign-in code from your terminal, or paste a console token."), seen(on.querySelector(".signin")));
+  assert.ok(seen(on.querySelector(".signin")).startsWith("pi pi-dispatch Sign in to the console Type the sign-in code from your terminal, or paste a console token."), seen(on.querySelector(".signin")));
   // The reveal is the only thing that shows them: drawn hidden, and nothing else on the page is marked for it.
   assert.ok(!shown(drawn(login, { script: true, reveal: false }).getElementById("login-form")));
   assert.ok(!shown(drawn(login, { script: true, reveal: false }).getElementById("code-form")));
-  assert.deepEqual([...on.querySelectorAll("[data-reveal]")].map((el) => el.localName), ["p", "form", "p", "form"]);
+  assert.deepEqual([...on.querySelectorAll("[data-reveal]")].map((el) => el.localName), ["p", "form", "details", "form"]);
 
   // The link page without a script says that sentence and nothing else; never "Signing in", in its card or its title.
   const link = loginCodePage();
@@ -255,7 +255,7 @@ test("the run-id 404: where the console looked, the runs search holding the aske
   assert.ok(!other.includes('id="q"') && !/<a [^>]*aria-current="page"/.test(other));
 });
 
-test("each error page's head says its title and the line under it, as the ErrorPage card's does", () => {
+test("each error page's head says its title and the line under it, as the WorkSignIn card's does", () => {
   for (const kind of ERROR_KINDS) {
     const said = ERROR_SENTENCES[kind];
     assert.ok(typeof said.sub === "string" && /^[A-Z].*\.$/.test(said.sub) && !said.sub.includes("—"), `${kind}: ${said.sub}`);

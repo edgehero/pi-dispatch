@@ -236,6 +236,7 @@ const KEY_FAMILIES = new Map([
 	["counter-restore:usd", [["worker/src/dollar-budget.mjs", 'COUNTER_RESTORE_KEY = "counter-restore:usd"']]],
 	["roadmap-list-lock:*", [["worker/src/roadmap-store.mjs", "lock: `roadmap-list-lock:${l}`"]]],
 	// Issue #1416: what the egress proxies refused, a display of seven days.
+	["faults", [["worker/src/fault-store.mjs", 'FAULTS_KEY = "faults"']]],
 	["egress:refused:*", [["worker/src/egress-refusals.mjs", 'REFUSAL_KEY_PREFIX = "egress:refused:"']]],
 	// Issue #1361: the fleet's upgrade from the console, and which console drives it.
 	["fleet:*", [["worker/src/machine-names.mjs", 'FLEET_UPGRADE_KEY = "fleet:upgrade"'], ["admin/src/fleet-upgrade.mjs", 'FLEET_UPGRADE_LEASE_KEY = "fleet:upgrade:lease"']]],
@@ -293,6 +294,7 @@ const KEY_FAMILIES = new Map([
 	["run:tools:*", [["worker/src/run-tool-log.mjs", '"run:tools:"']]],
 	["wait:*", [["worker/src/wait-state.mjs", '"wait:held"'], ["worker/src/fleet-lease.mjs", "`wait:check:"]]],
 	["defer:job:*", [["worker/src/defer-reasons.mjs", '"defer:job:"']]],
+	["pause:held:*", [["worker/src/pause-marks.mjs", '"pause:held:"']]],
 	["cancel:*", [["worker/src/cancel-state.mjs", "`cancel:req:"]]],
 	["slot:*", [["worker/src/fleet-lease.mjs", "`slot:s:"], ["worker/src/fleet-lease.mjs", "`slot:m:"]]],
 	["lock:*", [["worker/src/named-locks.mjs", "`lock:q:"], ["worker/src/named-locks.mjs", "`lock:w:"]]],

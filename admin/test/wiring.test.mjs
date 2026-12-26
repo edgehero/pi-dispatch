@@ -1690,7 +1690,7 @@ test("index.ts resolves paths and the worker name only through deploymentEnv (#4
   assert.match(tools, /r\?\.ok === true \? null : r\?\.partial === true \? "action-unconfirmed" : "action-refused"/, "a tool's audit row does not call a write that may have landed refused");
   const actions = readFileSync(new URL("../src/console/actions.mjs", import.meta.url), "utf8");
   assert.match(actions, /checkDispatchRun\(\{ folder, flow, env, aiInvoked: true,/);
-  assert.match(src, /executeToolAction\(definition.name, params, ctx, \{ paths, env, grantsEnv, granted, deploymentDir: pointerState\(\)\.deploymentDir/);
+  assert.match(src, /executeToolAction\(definition.name, params, ctx, \{ paths, env, grantsEnv, granted: grantsEnv.PI_DISPATCH_AGENT_WRITES === "1", deploymentDir: pointerState\(\)\.deploymentDir/);
 });
 
 test("console set dailyCostUsd / unset maxCostUsd with no cap anywhere WRITE and WARN, never refuse (#501, PR #542)", async () => {

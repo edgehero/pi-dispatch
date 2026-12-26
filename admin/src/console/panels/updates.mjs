@@ -1,10 +1,11 @@
-/** The UpdatesScreen card, from the facts `updates-view.mjs` read (issue #796, `REQ-OPERATOR-CONSOLE-SCREENS` (g8)). A viewer sees versions and results; every button is an operator's. */
+/** Settings > Updates (the WorkSecurity card), from the facts `updates-view.mjs` read (issue #796, `REQ-OPERATOR-CONSOLE-SCREENS` (g8)). A viewer sees versions and results; every button is an operator's. */
 import { CANNOT_ADOPT_REASONS } from "@edgehero/pi-dispatch/updates";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { wfCard } from "./automation-page.mjs";
 import { canaryTriggersFor } from "../../updates-view.mjs";
 import { actForm } from "./config-ui.mjs";
-import { ageText, hostAskOf, hostOperation, hostSettingForm, settingHosts, exactTimeHtml, timeHtml } from "./common.mjs";
+import { ageText, canAct, hostAskBlocked, hostAskOf, hostOperation, hostSettingForm, settingHosts, exactTimeHtml, timeHtml } from "./common.mjs";
 import { lastRunHtml, sizeText } from "../backup-words.mjs";
 import { hrefOf } from "../addresses.mjs";
 
@@ -183,7 +184,7 @@ export function starterUpdateRows(view) {
 
 export function updatesJobs(view) {
 	const v = data(view);
-	if (!v) return ui.card({ title: "What jobs run", body: unreadable() });
+	if (!v) return wfCard({ title: "What jobs run", body: unreadable() });
 	const rows = [piCells(v.pi, view)];
 	for (const row of v.packages) {
 		const [version, sentence, action] = packageCells(row, view);
@@ -193,7 +194,7 @@ export function updatesJobs(view) {
 	rows.push(...starters);
 	const body = ui.tbl({ label: "What jobs run, and what is available", heads: ["What", "Version", "Checks", { label: "" }], rows, stack: true });
 	const foot = html`<p class="up-foot">${ui.icon("info", { size: "sm" })}<span>${v.state === "not-looking" ? "Not looking yet." : "Checked daily once enabled."} Nothing here changes a job until someone adopts it.</span></p>`;
-	return ui.card({ title: "What jobs run", sub: starters.length > 0 ? "pi, its extensions and the starters a release changed" : "pi and its extensions", flush: true, body: html`${body}${foot}` });
+	return wfCard({ title: "What jobs run", sub: starters.length > 0 ? "pi, its extensions and the starters a release changed" : "pi and its extensions", body: html`${body}${foot}` });
 }
 
 const HOST_CELLS = Object.freeze({
@@ -225,17 +226,25 @@ function hostSentence(h, view) {
 
 export function updatesHosts(view) {
 	const v = data(view);
-	if (!v) return ui.card({ title: "pi on each host", body: unreadable() });
+	if (!v) return wfCard({ title: "pi on each host", body: unreadable() });
 	// Issue #1293 (PR 6c): Update pi on each host, its worker running it after a preview; the command folded below it.
 	const update = (h) => (h.state === "absent" ? null : hostOperation(view, { action: "host-pi-update", host: h.name, label: `Update pi on ${h.name}`, argv: ["pi", "update", "--all"], icon: "rerun", cls: "up-note" }));
 	const rows = v.hosts.map((h) => ({ cells: [what(h.name, "worker host"), h.version ? versions(h.version) : html`<span class="muted">${h.state === "absent" ? "none" : "unknown"}</span>`, lineCell(hostSentence(h, view)), actCell(update(h))] }));
 	const body = ui.tbl({ label: "pi on each host", heads: ["Host", "pi", { label: "" }, { label: "" }], rows, stack: true, empty: html`<p class="note up-note">${v.state === "not-looking" ? "No host has looked yet, so nothing is known about the pi on each host." : "No host's look could be read."}</p>` });
-	return ui.card({ title: "pi on each host", sub: "where /dispatch and the host files run", flush: true, body: html`${body}${v.moreHosts > 0 ? html`<p class="note up-note">And ${String(v.moreHosts)} more hosts, past what this page reads.</p>` : null}<p class="up-foot">${ui.icon("info", { size: "sm" })}<span>This pi is the host's own: an update moves it and its packages, after a preview, and no job changes, since jobs run the pi of their image. pi-dispatch reads its version and whether its host files still hold.</span></p>` });
+	return wfCard({ title: "pi on each host", sub: "where /dispatch and the host files run", body: html`${body}${v.moreHosts > 0 ? html`<p class="note up-note">And ${String(v.moreHosts)} more hosts, past what this page reads.</p>` : null}<p class="up-foot">${ui.icon("info", { size: "sm" })}<span>This pi is the host's own: an update moves it and its packages, after a preview, and no job changes, since jobs run the pi of their image. pi-dispatch reads its version and whether its host files still hold.</span></p>` });
+}
+
+/** Look now (#1362): one machine's worker asks the registry at once, as its daily look does. It installs nothing. */
+function lookNow(view) {
+	const hosts = canAct(view) ? settingHosts(view).filter((name) => hostAskBlocked(view, name) === null) : [];
+	if (hosts.length === 0) return null;
+	const fields = hosts.length === 1 ? null : ui.field({ label: "Machine", id: "up-ask-host", control: ui.select({ id: "up-ask-host", name: "host", options: hosts, value: hosts[0] }) });
+	return ui.actForm({ action: "host-updates-look", hidden: hosts.length === 1 ? [["host", hosts[0]]] : [], label: "Look now", icon: "rerun", fields });
 }
 
 export function updatesHow(view) {
 	const v = data(view);
-	if (!v) return ui.card({ title: "How it keeps up", body: unreadable() });
+	if (!v) return wfCard({ title: "How it keeps up", body: unreadable() });
 	const looks = v.state === "not-looking" ? "off: no host looks" : v.state === "unknown" ? "unknown" : v.state === "stale" ? html`late: the last was ${timeHtml(v.at, nowOf(view))}` : "daily";
 	const first = v.triggers[0];
 	// This row is of the page and not of a package, and a trigger that leaves a package out is no choice for that one (`canaryTriggersFor`), so it says that, and each package's row says which.
@@ -244,17 +253,17 @@ export function updatesHow(view) {
 	const lookers = v.hosts.filter((h) => !h.stale).map((h) => h.name);
 	const which = lookers.length > 0 ? lookers.join(", ") : v.state === "unknown" ? "unknown" : "none";
 	const toggle = hostSettingForm(view, { id: "up-look", key: "PI_UPDATES_LOOK", values: [{ value: "1", label: "On" }, { value: "0", label: "Off" }], value: lookers.length > 0 ? "0" : "1", label: "Look for updates daily", cls: "up-look" });
-	return ui.card({ title: "How it keeps up", body: html`${ui.facts([["Looks for updates", looks], ["Which host looks", which], ["Last look", Number.isFinite(v.at) ? timeHtml(v.at) : v.state === "unknown" ? "unknown" : "never"], ["A canary runs as", runs], ["Adopting", "always a person, with a preview and Undo"]], { cols: 1 })}${toggle}` });
+	return wfCard({ title: "How it keeps up", body: html`${ui.facts([["Looks for updates", looks], ["Which host looks", which], ["Last look", Number.isFinite(v.at) ? timeHtml(v.at) : v.state === "unknown" ? "unknown" : "never"], ["A canary runs as", runs], ["Adopting", "always a person, with a preview and Undo"]], { cols: 1 })}${lookNow(view)}${toggle}` });
 }
 
 export function updatesRecent(view) {
 	const v = data(view);
-	if (!v) return ui.card({ title: "Recently adopted", body: unreadable() });
+	if (!v) return wfCard({ title: "Recently adopted", body: unreadable() });
 	const said = (r) => (r.kind === "package-undo" ? `went back to ${r.version}` : `adopted ${r.version}`);
 	const rows = v.recent.map((r) => ui.rowPill({ icon: r.kind === "package-undo" ? "rerun" : "done", items: [html`<span class="up-recent"><span><b class="code">${r.name}</b> ${said(r)}</span><small>${r.by ?? "unknown"}${r.at ? `, ${r.at.slice(0, 10)}` : ""}</small></span>`] }));
 	// A gap in what was read stands under the rows that were, and in place of the empty sentence: "nothing" is said only of a window that was read whole.
 	const gaps = RECENT_GAPS_TEXT[v.recentGaps] ? html`<p class="note">${RECENT_GAPS_TEXT[v.recentGaps]}</p>` : null;
-	return ui.card({ title: "Recently adopted", body: rows.length ? html`<ul class="rows">${rows}</ul>${gaps}` : v.recentUnread === true ? html`<p class="note">${RECENT_UNREAD_TEXT}</p>` : gaps ?? html`<p class="note">Nothing in the audit log's window.</p>` });
+	return wfCard({ title: "Recently adopted", body: rows.length ? html`<ul class="rows">${rows}</ul>${gaps}` : v.recentUnread === true ? html`<p class="note">${RECENT_UNREAD_TEXT}</p>` : gaps ?? html`<p class="note">Nothing in the audit log's window.</p>` });
 }
 
 // ---- Backup (issue #1322, #1293 PR 11) ------------------------------------------------------------------------------------
@@ -311,7 +320,7 @@ function backupsSentence(rec, view) {
  */
 export function updatesBackup(view) {
 	const v = data(view);
-	if (!v) return ui.card({ title: "Backup", body: unreadable() });
+	if (!v) return wfCard({ title: "Backup", body: unreadable() });
 	const own = settingHosts(view)[0] ?? null;
 	const published = v.backups ?? null;
 	const hosts = [...new Set([...settingHosts(view), ...Object.keys(published ?? {})])].sort((a, b) => (a === own ? -1 : b === own ? 1 : a.localeCompare(b)));
@@ -335,7 +344,7 @@ export function updatesBackup(view) {
 	});
 	const lists = listed.length > 0 ? ui.tbl({ caption: "Backups on each host", heads: ["Backup", "Taken", "Holds", { label: "" }], rows: brows, stack: true }) : null;
 	const restoreFold = view.role === "operator" && listed.length > 0 ? ui.fallback([["pi-dispatch", "restore", "<folder>", "--check"], ["pi-dispatch", "restore", "<folder>"]]) : null;
-	return ui.card({ title: "Backup", sub: "each host's own files, and the Valkey host's full set", flush: true, body: html`${intro}${selfLine}${unread}${hostsTable}${lists}${restoreFold}${backupFolder(view, own)}` });
+	return wfCard({ title: "Backup", sub: "each host's own files, and the Valkey host's full set", body: html`${intro}${selfLine}${unread}${hostsTable}${lists}${restoreFold}${backupFolder(view, own)}` });
 }
 
 /**

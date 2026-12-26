@@ -263,6 +263,9 @@ export function filter(eventName, subset, cfg, selfId, deliveryId, closerAuthori
 			// receiver.mjs reads it to decide how many times to enqueue -- and a descriptive context object copied
 			// into /job/event.json is no place for the number of jobs to create.
 			...(resolved.replicas !== undefined ? { replicas: resolved.replicas } : {}),
+			// Issue #1542: the entry that queued it, so the worker can tell at pickup that it was deleted. At JOB level, never inside
+			// `trigger`, which the agent reads.
+			...(triggers.queuedBy?.[resolved.matched?.index] !== undefined ? { queuedBy: triggers.queuedBy[resolved.matched.index] } : {}),
 			trigger: {
 				event: eventName,
 				action,

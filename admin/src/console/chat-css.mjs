@@ -44,7 +44,7 @@ export const WIDE_COLS_DOCK_MAX = 1533;
  * stacks at 1,356 px and below only), so those pages stack as a plain `.cols` does. Named, never a pattern on the class, so a
  * class that merely contains a word is not left squeezed by accident.
  */
-export const OWN_COLUMNS = Object.freeze(["models-layout", "updates-layout", "connections-layout", "project-layout"]);
+export const OWN_COLUMNS = Object.freeze(["models-layout", "updates-layout", "project-layout"]);
 const notOwn = OWN_COLUMNS.map((c) => `:not(.${c})`).join("");
 
 export const CHAT_DOCK_CSS = `

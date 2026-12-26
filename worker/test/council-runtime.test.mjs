@@ -224,6 +224,19 @@ test("a council starts once: a retry, a second pickup and a pickup under another
 	assert.deepEqual((await late.store.read(Q)).outcomes, ["failed"]);
 });
 
+test("a council a pause window over everything held has its hours from the window's end (issue #1604)", async () => {
+	const world = await councilWorld();
+	await world.ask();
+	const end = world.clock.at + 10 * 3_600_000;
+	world.heldUntil = new Map([[councilJobId(Q), end]]);
+	world.clock.at = end + 1;
+	assert.ok((await world.runtime.resolve({ kind: "council", council: { id: Q } }, councilJobId(Q))).data, "ten hours in a window are not ten hours in line");
+	await world.runtime.tick();
+	assert.equal((await world.store.read(Q)).state, "queued", "and the sweep leaves it in line");
+	world.clock.at = end + COUNCIL_START_MS + 1;
+	assert.equal((await world.run()).resolved.result.reason, "council-late");
+});
+
 test("a file a later release wrote holds the job, and an approval whose trigger stopped declaring its gate ends it", async () => {
 	const world = await councilWorld();
 	await world.ask(APPROVAL);

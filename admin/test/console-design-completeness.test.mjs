@@ -18,20 +18,13 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SandboxTerminal: "#754 standalone gateway surface, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   SandboxGatewaySignIn: "#754 fresh operator reauthentication surface, checked by gateway/test/design.test.mjs and its element ledger; generic callback outside normal console panels.",
   SandboxGatewayStates: "#754 standalone gateway states, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
-  WorkSignIn: "Planned by #1362, part of #1352: sign in, access and error pages; its ledger arrives when it is built.",
-  WorkSecurity: "Planned by #1362, part of #1352: secrets, access, updates and the audit log; its ledger arrives when it is built.",
-  WorkFault: "Planned by #1580, in the one layout of #1352: one request when several runs stop for the same cause; it stands on Needs you, its ledger arrives when it is built.",
   WorkAfterMerge: "Planned by #1581, in the one layout of #1352: main after a merge; a part of WorkProject, WorkTask and WorkAutomationEdit, whose ledgers take it.",
   WorkMerging: "Planned by #1315: merge grants by risk class in the one layout; its ledger arrives when it is built.",
-  WorkIntegrations: "Planned by #1323: an integration in one Confirm; its ledger arrives when it is built.",
   WorkCredentials: "Planned by #1311: what jobs hold; its ledger arrives when it is built.",
   WorkWeek: "Planned by #1572, with #1327: the week's result and what it learned, two panels of Runs > Outcomes that WorkOutcomes keeps a tile for; its ledger arrives when they are built.",
-  WorkSettingsEdit: "Planned by #1362, part of #1352: every setting as a control; its ledger arrives when it is built.",
   WorkSetup: "Planned by #1365, part of #1352: setup as a live checklist with buttons; its ledger arrives when it is built.",
-  WorkConnectionsEdit: "Planned by #1362, part of #1352: Settings > Connections as forms; its ledger arrives when it is built.",
   WorkFirstRun: "Planned by #1365, part of #1352: Home before the first task; its ledger arrives when it is built.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
-  WorkSettings: "Planned by #1362, part of #1352: Settings in the new shell; its ledger arrives when it is built.",
   // #1193 built the way in as one Setting up panel on Setup (p-setup-way, in SetupScreen's ledger) that walks these
   // four phases, the questions on each starter's page and in the fleet chat; these separate pages stay proposed.
   SetupLogin: "Proposed by #1193: setup's model login as its own page; built instead as the first phase of Setup's Setting up panel.",
@@ -64,10 +57,6 @@ const CARDS = Object.freeze({
   WorkRuns: { page: "runs", path: "/runs", live: true },
   WorkKeptPages: { page: "kept-pages", path: "/runs/kept-pages" },
   WorkKeptPage: { page: "artifact", path: "/runs/kept" },
-  SecretsScreen: { page: "secrets", path: "/settings/secrets" },
-  ConnectionsScreen: { page: "connections", path: "/settings/connections" },
-  UpdatesScreen: { page: "updates", path: "/settings/updates" },
-  DevicesScreen: { page: "devices", path: "/settings/access" },
   WorkProjectSettings: { page: "project", path: "/projects/:id/settings" },
 });
 
@@ -103,8 +92,8 @@ test("the published design holds no legacy: no old bar, and every old card names
 });
 
 test("a future-card owner cannot drift to a prerequisite or disappear while the card inventory stays the same", () => {
-  // Issue #1416 built WorkNetwork, the example before this one: WorkFault names #1352 beside its owner, #1580.
-  for (const [card, prerequisite] of [["WorkFault", "#1352"]]) {
+  // Issue #1580 built WorkFault, the example before this one: WorkAfterMerge names #1352 beside its owner, #1581.
+  for (const [card, prerequisite] of [["WorkAfterMerge", "#1352"]]) {
     const preview = readFileSync(new URL(`${card}/preview.html`, folderOf(card)), "utf8");
     assertDispositionOwner(card, OUTSIDE_LEDGERS[card], preview);
     assert.ok(OUTSIDE_LEDGERS[card].includes(prerequisite), "the prerequisite is a real counterexample to a substring check");
@@ -116,7 +105,7 @@ test("a future-card owner cannot drift to a prerequisite or disappear while the 
   }
 });
 
-test("the three #751 cards map to real viewer routes and every README/preview panel maps to its page", () => {
+test("the cards that are one page each map to real routes and every README/preview panel maps to its page", () => {
   for (const [card, spec] of Object.entries(CARDS)) {
     assert.equal(PAGES[spec.page]?.path, spec.path, card);
     assert.equal(PAGES[spec.page]?.auth, spec.auth ?? "viewer", card);

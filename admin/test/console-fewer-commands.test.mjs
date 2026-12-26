@@ -91,8 +91,8 @@ test("every reason the run page links is a catalog token, and every link is a pa
     assert.ok(page, `${token}: ${path} is a page`);
     if (fragment) assert.ok(panelIds(page).includes(fragment), `${token}: #${fragment} is a panel of ${page}`);
   }
-  // Only pages with a form that fixes it: never one that only shows the problem.
-  assert.deepEqual(Object.keys(REASON_FIXES).sort(), ["secret-bundle-profile-ambiguous", "secret-bundle-profile-unknown", "secret-profile-unknown"]);
+  // Only pages that hold what fixes it: never one that only shows the problem.
+  assert.deepEqual(Object.keys(REASON_FIXES).sort(), ["automation-gone", "secret-bundle-profile-ambiguous", "secret-bundle-profile-unknown", "secret-profile-unknown"]);
 });
 
 test("a refusal this console can fix, on its own host, shows an operator where, beside the catalog's own words, which stay", () => {

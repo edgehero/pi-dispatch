@@ -203,7 +203,7 @@ export function makeResidentAuditCopy({ redis, logsDir, host, retentionDays = 0,
 	const say = async (nowMs) => {
 		const field = JSON.stringify({ v: 1, at: nowMs, days, mark });
 		// This machine's own rows leave with their window even where nothing new pushes them out.
-		const answers = await op(redis.multi().zremrangebyscore(residentAuditCopyKey(host), "-inf", `(${nowMs - windowMs}`).hget(RESIDENT_AUDIT_HOSTS_KEY, host).hset(RESIDENT_AUDIT_HOSTS_KEY, host, field).exec());
+		const answers = await op(redis.multi().zremrangebyscore(residentAuditCopyKey(host), "-inf", `(${nowMs - windowMs}`).hget(RESIDENT_AUDIT_HOSTS_KEY, host).hset(RESIDENT_AUDIT_HOSTS_KEY, { [host]: field }).exec());
 		const refused = answers === null ? new Error("refused") : answers.find(([error]) => error)?.[0];
 		if (refused) throw refused;
 		const kept = said === null || answers[1]?.[1] === said;

@@ -126,6 +126,7 @@ import { DECISION_ACTIONS, DECISION_ACTION_NAMES, DECISION_WRITE_RULES } from ".
 import { SETTLED_ACTIONS, SETTLED_ACTION_NAMES, SETTLED_WRITE_RULES } from "./settled-actions.mjs";
 import { ROADMAP_ALONE_NOW } from "@edgehero/pi-dispatch/projects";
 import { PROJECT_GOAL_ACTION, PROJECT_GOAL_WRITE_RULE, projectGoalAction } from "./project-goal-actions.mjs";
+import { FAULT_ACTIONS, FAULT_ACTION_NAMES, FAULT_WRITE_RULES } from "./fault-actions.mjs";
 import { PAUSE_ACTIONS, PAUSE_ACTION_NAMES, PAUSE_WRITE_RULES } from "./pause-actions.mjs";
 import { PAUSE_ASKS_MAX } from "@edgehero/pi-dispatch/question-pause";
 import { PROJECT_FOLLOW_UPS_ACTION, PROJECT_FOLLOW_UPS_WRITE_RULE, optOutEndAction, optOutEndLabel, projectFollowUpsAction } from "./project-follow-ups.mjs";
@@ -158,9 +159,10 @@ import { MACHINE_ACTIONS, MACHINE_ACTION_NAMES, MACHINE_WRITE_RULES } from "./ma
 import { SPEND_ACTIONS, SPEND_ACTION_NAMES, SPEND_WRITE_RULES, planFileActions } from "./spend-actions.mjs";
 import { LOGIN_ACTION_NAMES, LOGIN_WRITE_RULES, makeLoginActions, residentLoginLines } from "./login-actions.mjs";
 import { EGRESS_ACTION_NAMES, EGRESS_WRITE_RULES, makeEgressActions, makeEgressAnswer } from "./egress-actions.mjs";
+import { INTEGRATION_ACTION_NAMES, INTEGRATION_WRITE_RULES, makeIntegrationActions } from "./integration-actions.mjs";
 import { ELSEWHERE_ACTION_NAMES, elsewhereWriteRules, makeElsewhereActions } from "./elsewhere-actions.mjs";
 // Issue #1293 (PR 4): a host's settings and this console's own restart (host-settings.mjs).
-import { CONSOLE_RESTART_ACTION, CONSOLE_RESTART_ACTIONS, HOST_SETTING_ACTIONS, HOST_SETTING_ACTION_NAMES, HOST_SETTING_WRITE_RULES } from "./host-settings.mjs";
+import { CONSOLE_RESTART_ACTION, CONSOLE_RESTART_ACTIONS, HOST_SETTING_ACTIONS, HOST_SETTING_ACTION_NAMES, HOST_SETTING_WRITE_RULES, SETTING_EVERYWHERE_ACTION, makeSettingEverywhere } from "./host-settings.mjs";
 import { HOST_SECRET_ACTIONS, HOST_SECRET_ACTION_NAMES, HOST_SECRET_WRITE_RULES } from "./host-secrets.mjs";
 // Issue #1293 (PR 6b): a subscription connection's sign-in, sign-out, usage and trial on its owner host (host-auth.mjs).
 import { HOST_AUTH_ACTIONS, HOST_AUTH_ACTION_NAMES, HOST_AUTH_WRITE_RULES } from "./host-auth.mjs";
@@ -899,7 +901,7 @@ async function lineCancelsOf(ctx, mine) {
 const lineKeptOf = (line) => [
   ...line.others.map((r) => [r.jobId, `${lineJobName(r)} was queued by an entry this row no longer holds, as it stood before an edit or before a row above it was deleted: it is not cancelled`]),
   // Issue #1359 row 4: a job this automation and another alike both match may be either's: never cancelled for it.
-  ...line.alike.map((r) => [r.jobId, `${lineJobName(r)} matches this automation and another one alike, so it may be the other's: it is not cancelled, and may still run`]),
+  ...line.alike.map((r) => [r.jobId, r.owners?.length === 1 ? `${lineJobName(r)} fits this automation, but the file changed since and does not say whether it queued it: it is not cancelled, and may still run` : `${lineJobName(r)} matches this automation and another one alike, so it may be the other's: it is not cancelled, and may still run`]),
   // A job no entry in the file matches (its entry deleted, or edited since it was queued): every delete names it, as nobody's.
   ...line.orphans.map((r) => [r.jobId, `${lineJobName(r)} matches no automation in the file; it is not cancelled and may still run`, true]),
 ];
@@ -999,8 +1001,9 @@ function askingRunsOf(ctx, snapshot, at) {
  *
  * Its Confirm reads the line again before it writes, and refuses where it differs from what the preview listed, then writes the
  * file and cancels each listed job through the queued cancel's own confirm (`cancelQueuedJob`, held to what the preview found),
- * and says how many it cancelled. A job left in line is NOT refused by its worker once its row is gone (the skew check answers
- * ok for an entry it cannot find), so one that could not be cancelled may still run, and the banner says so.
+ * and says how many it cancelled. A job left in line is refused by its worker once its automation is gone (issue #1542), but not one a
+ * worker takes before it reads the file again, nor one an older release queued or takes: so one that could not be cancelled may
+ * still run, and the banner says so.
  */
 function automationDeleteAction() {
   return {
@@ -1267,7 +1270,10 @@ function pauseFields(body) {
   for (const k of ["scope", "from", "to", "tz", "dateFrom", "dateTo"]) {
     const v = str(body, k, { max: 4096 });
     if (v !== undefined) f[k] = v;
+    // Issue #1362: a field a person emptied, which an edit then takes off the window.
+    else if (body[k] === null && !["scope", "from", "to"].includes(k)) f[k] = null;
   }
+  if (body.days === null) f.days = null;
   if (body.days !== undefined && body.days !== null && body.days !== "") {
     if (typeof body.days === "string") f.days = body.days.split(/[\s,]+/).filter(Boolean);
     else if (Array.isArray(body.days) && body.days.every((d) => typeof d === "string")) f.days = body.days;
@@ -3823,7 +3829,7 @@ function settingDone(out) {
  */
 function pauseListShapeRefusal(windows) {
   for (const [i, w] of windows.entries()) {
-    // Issue #737: the window by the index the Configuration page's table and forms show, until that page
+    // Issue #737: the window by the index the table and forms on Settings show, until that page
     // converts (PR 7a); the pi panel counts from 1.
     const at = atIndex("pause window", i);
     if (w === null || typeof w !== "object" || Array.isArray(w)) return `${at} is not an object`;
@@ -3916,9 +3922,9 @@ function entryEditBack(out, { action, what, wrap }) {
   const n = atIndex(what, p.index);
   const before = p.before;
   if (before === null || typeof before !== "object") return { undo: twice(`Edit ${n} back by hand: this preview's diff shows what it said.`, `Edit ${n} back by hand: the console kept no copy of what it said.`), inverse: null };
-  const added = Object.keys(p.entry ?? {}).find((k) => before[k] === undefined && p.entry[k] !== undefined);
-  if (added !== undefined) return { undo: byHand(n, added), inverse: null };
-  return { undo: `Edit ${n} back to what it said`, inverse: { action, body: { index: p.index, ...wrap(before) } } };
+  // A field the edit gave a value and had none before is taken off again: sent as null (issue #1362).
+  const added = Object.fromEntries(Object.keys(p.entry ?? {}).filter((k) => before[k] === undefined && p.entry[k] !== undefined).map((k) => [k, null]));
+  return { undo: `Edit ${n} back to what it said`, inverse: { action, body: { index: p.index, ...wrap({ ...before, ...added }) } } };
 }
 
 /** A resolver add's way back: remove it again, unless it REPLACED one, whose path the console keeps no copy of. */
@@ -3973,6 +3979,7 @@ const WRITE_RULES = {
   ...elsewhereWriteRules({ paidLabel, rerunCancel, undoBefore: UNDO_SENTENCES.rerunBefore }),
   // Issue #1416: the egress lists, at three levels (egress-actions.mjs).
   ...EGRESS_WRITE_RULES,
+  ...INTEGRATION_WRITE_RULES,
   // Issue #1605: a machine's logins, and which one work runs on (login-actions.mjs).
   ...LOGIN_WRITE_RULES,
   ...HOST_SETTING_WRITE_RULES,
@@ -3994,6 +4001,7 @@ const WRITE_RULES = {
   ...SETTLED_WRITE_RULES,
   ...DECISION_WRITE_RULES,
   ...PAUSE_WRITE_RULES,
+  ...FAULT_WRITE_RULES,
   ...FINISH_WRITE_RULES,
   ...ROADMAP_WRITE_RULES,
   // Central lists (list-actions.mjs): their declarations, a person's, and their items' moves and pins.
@@ -4891,6 +4899,10 @@ export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => ac
 const EGRESS_ACTIONS = makeEgressActions({ fileAction, writeProjects: writeProjectsOf, writeTriggers: writeTriggersOf, snapshotOf: (ctx) => snapshotOf(ctx, {}, 3000) });
 // And the one press that opens the hosts a question asks to reach and answers it.
 EGRESS_ACTIONS.push(makeEgressAnswer({ allow: EGRESS_ACTIONS[0], remove: EGRESS_ACTIONS.find((a) => a.name === "egress-remove"), fresh: jobActions.find((a) => a.name === "question-answer"), resumed: jobActions.find((a) => a.name === "parked-answer") }));
+/** Issue #1323: outside tools, asked of every machine that runs. */
+const INTEGRATION_ACTIONS = makeIntegrationActions({ snapshotOf: (ctx) => snapshotOf(ctx, {}, 3000) });
+/** Issue #1362: one runtime setting on every machine that runs. */
+const SETTING_EVERYWHERE = makeSettingEverywhere({ snapshotOf: (ctx) => snapshotOf(ctx, {}, 3000) });
 /** Issue #1605: the logins, with the file actions' funnel. */
 const LOGIN_ACTIONS = makeLoginActions({
   fileAction, writeProjects: writeProjectsOf, writeTriggers: writeTriggersOf,
@@ -4915,7 +4927,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -4950,8 +4962,9 @@ export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned,
 // Issue #1416: nor a host allowed, blocked or taken off a list: a page a job wrote never asks for its own way out.
 // Issue #1605: nor a login added, chosen or taken away, the list of next logins or a plan's credit: a page a job wrote never asks who pays.
 // Issue #1573: nor an answer to what a project's goal waits for, which binds every later job of it.
+// Issue #1580: nor a fault's try, nor its jobs let go on: each starts paid runs.
 // Issue #1361: nor what Spend changes, a counter raised among them: a page a job wrote never moves what holds that job's money back.
-export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
+export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */
@@ -5365,6 +5378,8 @@ function changeOf(ctx, entry, action, { auditSeq, auditLast = null, count, done 
   const change = { summary: ctx.session?.role === "agent" ? `${action.name} applied to ${done} of ${count}` : summary ?? String(meta.done ?? meta.title ?? action.name), by: String(ctx.session?.name ?? ""), auditSeq, auditLast, count, done, undo, inverse, ...(meta.undoElsewhere === true && { undoElsewhere: true }), kind: action.kind, at: clockOf(ctx.deps), ...(meta.open && ctx.session?.role !== "agent" ? { open: meta.open } : {}), ...(Array.isArray(meta.lines) && ctx.session?.role !== "agent" ? { lines: meta.lines } : {}) };
   // Issue #964: what a write that landed must still say (the kill switch's list of queues that may be short) follows its
   // past tense, so the banner never reads as a flat success over it.
+  // Issue #1362: a write asked of several machines says the ones that took it, where not all did.
+  if (typeof result?.did === "string" && ctx.session?.role !== "agent") change.summary = result.did;
   if (typeof result?.note === "string" && result.note !== "") change.summary += `, but ${result.note}`;
   // Issue #1309: what a change that landed whole leaves as it is, which is no "but": a sentence of the banner's small line.
   if (typeof result?.says === "string" && result.says !== "") change.says = result.says;

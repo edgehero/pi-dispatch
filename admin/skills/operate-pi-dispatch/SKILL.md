@@ -19,9 +19,9 @@ not your explanation. A mixed request containing a permitted decrease and a wide
 - `person`: no model tool may do it, even behind a confirmation dialog. Explain the operator action instead.
 
 In an interactive pi session every write shows a human confirmation, including pause, run and priorities. Declining
-changes nothing. With no UI, every write requires `PI_DISPATCH_AGENT_WRITES=1` in the pi process's own environment
-when that session starts, and an `unattended` transition. Putting it in a deployment `.env`, settings file, pointer or
-tool argument grants nothing. A headless session keeps its initial grant until it exits.
+changes nothing. With no UI, every write requires `PI_DISPATCH_AGENT_WRITES=1` and an `unattended` transition. A person
+grants it, in the console (Settings > Access) or at the start of the pi process. Never set it yourself: not in a file, not
+in a new process. A settings file, the pointer and a tool argument grant nothing.
 
 The console's `agent` token role has the same unattended bounds. It uses the ordinary authenticated preview and
 single-use Confirm ticket; an operator token is not a substitute. An operator mints and revokes tokens on the host.
@@ -113,10 +113,10 @@ must run with those tools disabled. Do not route around a dispatch refusal with 
 ## Paid starts
 
 `dispatch_run` takes a local folder, flow and task, with no model or spending controls. Fire now takes a cron trigger's
-index; rerun takes a local/cron run ID. They all check the actual process's `PI_DISPATCH_RUN_ROOTS`, current committed
+index; rerun takes a local/cron run ID. They all check `PI_DISPATCH_RUN_ROOTS` as a person set it, current committed
 `ai-trigger: allow` in `.pi/skills/<flow>/SKILL.md` at HEAD, a clean repository root and the shared
-`PI_DISPATCH_RUN_PER_HOUR` counter immediately before enqueue. Agent Fire now/rerun requires both grants explicitly
-present and valid in the process. Preview consumes no hourly attempt. Refused attempts can consume an attempt.
+`PI_DISPATCH_RUN_PER_HOUR` counter immediately before enqueue. Agent Fire now/rerun requires both limits explicitly
+set and valid. Preview consumes no hourly attempt. Refused attempts can consume an attempt.
 
 `dispatch_trigger_fire` fires once without changing the schedule, preserves its reviewed execution settings and is
 limited to a schedule served by this deployment's queue. A second fire in the same minute is refused, even if the first

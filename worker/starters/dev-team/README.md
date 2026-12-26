@@ -49,8 +49,8 @@ takes only an OAuth sign-in is signed in to once, by a person, from the console'
 
 | Tool | What it adds | How |
 |---|---|---|
-| Sentry | the stack trace behind an issue | a Sentry token in the trigger's MCP entry |
-| Linear or Jira | the ticket an issue mirrors | their MCP server with an API token |
+| Sentry | the stack trace behind an issue | added in the console: Settings > Integrations, with a token that only reads |
+| Linear or Jira | the ticket an issue mirrors | added in the console: Settings > Integrations, with a token that only reads |
 | Slack | the board's numbers in a channel | a notification rule (docs/notifications.md), no MCP needed |
 
 ## Undoing it

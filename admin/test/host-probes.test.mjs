@@ -5,7 +5,7 @@ import { parseHealthProbes } from "@edgehero/pi-dispatch/health-profiles";
 import { ownProbes } from "../src/health-view.mjs";
 import { HOST_SETTING_ACTIONS, HOST_SETTING_WRITE_RULES } from "../src/console/host-settings.mjs";
 import { HOST_PROBE_WORDS, hostProbes, probeNamesOf } from "../src/console/panels/host-probes.mjs";
-import { connectionsEnvironment } from "../src/console/panels/connections.mjs";
+import { changeSetting } from "../src/console/panels/settings.mjs";
 import { createFleetReader } from "../src/read-model.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
@@ -201,8 +201,8 @@ test("`seen` is the probes' alone: another key's request with it is refused", as
   assert.match(got.refusal, /seen is a text, and for PI_HEALTH_PROBES alone/);
 });
 
-test("under Connections the same value is set and unset with what that page was drawn from, and a stale press is refused there too", async () => {
-  const card = (world, over = {}, probes = { host: "mini1", ...ownProbes({ PI_HEALTH_PROBES: world.value }) }) => String(connectionsEnvironment({ role: "operator", readOnly: false, query: {}, ...over, data: { snapshot: { doctorSelf: "mini1", hostBudgets: [] }, connections: { environment: [{ key: "PI_HEALTH_PROBES", value: "set" }] }, hostProbes: probes } }));
+test("under Settings, General the same value is set and unset with what that page was drawn from, and a stale press is refused there too", async () => {
+  const card = (world, over = {}, probes = { host: "mini1", ...ownProbes({ PI_HEALTH_PROBES: world.value }) }, data = {}) => String(changeSetting({ page: "config", role: "operator", readOnly: false, query: { change: "PI_HEALTH_PROBES" }, ...over, data: { snapshot: { doctorSelf: "mini1", hostBudgets: [] }, connections: { environment: [{ key: "PI_HEALTH_PROBES", value: "set" }] }, hostProbes: probes, ...data } }));
   for (const start of [[A, B], []]) {
     for (const [at, typed, action] of [[0, { value: joined(D) }, "host-env-set"], [1, {}, "host-env-unset"]]) {
       const m = machine(...start);
@@ -223,9 +223,17 @@ test("under Connections the same value is set and unset with what that page was 
     assert.match(page, words);
   }
   assert.ok(!card(m.world, { role: "viewer" }).includes("/srv/"));
+  // Another machine's: with the ones it answered, and none before it did.
+  const other = (machineSettings) => card(m.world, { query: { change: "PI_HEALTH_PROBES", host: "mini2" } }, null, { machineSettings });
+  assert.match(other({ at: 1, shown: { overlay: {}, env: { PI_HEALTH_PROBES: joined(A) }, set: [], unread: [], pending: [] } }), new RegExp(`name="seen"[^>]*value="${joined(A)}"`));
+  for (const got of [null, { at: 1, shown: { overlay: {}, env: {}, set: [], unread: ["PI_HEALTH_PROBES"], pending: [] } }]) {
+    const page = other(got);
+    assert.ok(!page.includes("<form"), page);
+    assert.match(page, /What mini2 has now is not read yet/);
+  }
   let asked = 0;
   const deps = { now: () => 1_800_000_000_000, env: {}, fleet: { snapshot: async () => ({}), healthProbes: async () => { asked += 1; return { host: "mini1", state: "read", probes: [A] }; } } };
-  assert.deepEqual((await loadPageData("connections", {}, deps, { role: "operator" })).hostProbes?.probes, [A]);
-  for (const role of ["viewer", "agent"]) assert.equal((await loadPageData("connections", {}, deps, { role })).hostProbes, undefined);
+  assert.deepEqual((await loadPageData("config", {}, deps, { role: "operator" })).hostProbes?.probes, [A]);
+  for (const role of ["viewer", "agent"]) assert.equal((await loadPageData("config", {}, deps, { role })).hostProbes, undefined);
   assert.equal(asked, 1);
 });

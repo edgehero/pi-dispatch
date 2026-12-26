@@ -76,7 +76,7 @@ test("interactive proposals keep confirmation, and a changed file cannot borrow 
 test("neither a deployment grant nor model arguments grant headless writes", async () => {
   const f = fixture();
   const options = { ...f.options, granted: false, env: { PI_DISPATCH_AGENT_WRITES: "1" }, grantsEnv: {} };
-  await assert.rejects(executeToolAction("dispatch_set", { key: "dailyCap", value: "5", PI_DISPATCH_AGENT_WRITES: "1" }, { hasUI: false }, options), /pi process's own environment/);
+  await assert.rejects(executeToolAction("dispatch_set", { key: "dailyCap", value: "5", PI_DISPATCH_AGENT_WRITES: "1" }, { hasUI: false }, options), /which a person sets for this machine/);
   assert.equal(f.read().dailyCap, 10);
   assert.equal(f.rows[0].outcome, "refused");
 });

@@ -390,7 +390,7 @@ const CASES = [
   // The run that continues it is named by the chat: its live facts and its progress are read after the chat, together.
   { ...run(RECORD, { answers: { "fleet.jobStatus": () => ({ found: true, state: "completed", continuesAs: "gh-1.r1" }) }, starts: { "fleet.progressOfRun": [1, 2], "fleet.runLiveFacts": [2] } }), label: "a run that goes on as a recovery" },
   { ...run(RECORD, { without: ["fleet.progressOfRun"] }), label: "a reader with no progressOfRun" },
-  { page: "parked" }, { page: "answer-rules" },
+  { page: "parked" }, { page: "fault" }, { page: "answer-rules" },
   // Issue #1357: an approval's own end is read for the one Checked by pi-dispatch is about.
   { page: "parked", label: "an approval first", answers: { "fleet.snapshot": () => { const s = READS["fleet.snapshot"][1](); return { ...s, parked: [{ ...s.parked[0], reason: "awaiting-approval", approval: { requestId: "a".repeat(64), action: "budget-raise" } }] }; } } },
   // Issue #1357: the board with a running task open beside it, every read of it started once the snapshot names the task.
@@ -406,7 +406,7 @@ const CASES = [
   { page: "residents" }, { page: "resident", qs: "name=triage", starts: { "fleet.runById": [1] } },
   // Issue #1359: its other views, each reading its own part beside the snapshot and its files.
   { page: "resident-messages", qs: "name=triage" }, { page: "resident-history", qs: "name=triage" }, { page: "resident-edit", qs: "name=triage" }, { page: "resident-new", qs: "" },
-  { page: "config" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices" }, { page: "project", qs: "id=web" },
+  { page: "config" }, { page: "settings-notifications" }, { page: "settings-integrations" }, { page: "settings-backup" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices", starts: { connections: [0] } }, { page: "project", qs: "id=web" },
   // Issue #1259: the Projects section and Automation's All.
   { page: "projects" }, { page: "projects-timeline" }, { page: "projects-lists" }, { page: "project-home", qs: "id=web" }, { page: "project-runs", qs: "id=web" }, { page: "project-roadmap", qs: "id=web" }, { page: "project-roadmap-update", qs: "id=web" }, { page: "project-roadmap-item", qs: "id=web&item=github%3Aacme%2Fweb%237" }, { page: "project-skills", qs: "id=web" }, { page: "project-knowledge", qs: "id=web" }, { page: "project-views", qs: "id=web" }, { page: "council", qs: "id=web" }, { page: "council", qs: `id=web&run=${"a".repeat(64)}` }, { page: "automation" },
   // Issue #1309: a label trigger that keeps its session has follow-ups, whose sums take the trigger's own runs, so they are asked

@@ -2,14 +2,15 @@
 
 Cards:
 - WorkFault (#1580): several runs stop for the same cause. pi-dispatch starts no more jobs there, asks once, tries one job by
-  itself, and starts the tasks again after the fix. One request on Needs you, so the console gains no page.
+  itself, and starts the tasks again after the fix. One request on Needs you, at an address of its own.
 - WorkAfterMerge (#1581): what proves that main still works after a merge, what waits while it does not, and who fixes it. A
   part of a project's page, a sixth step on a task's line (WorkChain), and an automation with the start After a merge."""
 from gen_work16 import *
 from gen_work12 import swrow
 
-PFLT = ("**Planned (#1580).** Not built. Today each job that stops for a fault is tried again and then fails for good, each on its own "
-        "task, and the next jobs in line still start.")
+PFLT = ("**Built (#1580)**, at `/parked/fault`, behind its request on Needs you and on Home (`admin/src/console/panels/fault.mjs`). Decided by "
+        "the owner on 25 Dec: three stopped runs of two tasks or more are one fault, refusals of the deployment's own setup count too, and a "
+        "run that had begun goes again and is told so.")
 PAFT = ("**Planned (#1581).** Not built. Today pi-dispatch follows a change up to its merge. An automation can start when a pull request "
         "closes, and nothing reads whether main still works.")
 
@@ -173,7 +174,7 @@ README17 = {
                     ["p-wfl-ask", "p-wfl-night", "p-wfl-well", "p-wfl-tasks", "p-wfl-share", "p-wfl-set", "p-wfl-where", "p-wfl-states"],
                     "The last runs with their reason, machine, model connection, automation and forge; the held jobs; the provider's message, scrubbed and at most 500 characters; the audit rows and upgrades between the last good run and the first stopped one (#1580).",
                     "In one night 17 runs of 8 tasks stopped for one cause, and it came to a person as 7 requests. The person has one thing to do, so there is one request.\n\n"
-                    "**It adds no page.** It is a request like any other, on Needs you, of the kind Do (#1573). The three numbers are proposals: three in a row, a try after 30 minutes, then every hour.", PFLT),
+                    "**It adds no tab.** It is a request like any other, on Needs you, of the kind Do (#1573), with an address of its own since no task owns it. The three numbers are settings of each machine: three in a row, a try after 30 minutes, then every hour.", PFLT),
     "WorkAfterMerge": rd("After a merge: does main still work, what waits while it does not, and who fixes it.",
                          "- **main on the project's page**: works or fails, since when, and each merge with its result. Merges that land together are tested together.\n"
                          "- **While it fails**, pi fixes it first, in one task. Merges of the same files wait, and everything else goes on. It needs nobody.\n"

@@ -603,7 +603,7 @@ test("BY SHAPE: every hold is given back through the ONE releaseAllHolds, and no
 	assert.equal(drains, 2, "inFlight.release in the scope drain and endpointSlots.release in the endpoint drain, nowhere else");
 	// Every exit calls it: the scope deferral, the endpoint deferral, the budget deferral, the setup guard and the finally
 	// (with the orphan flag). The never-fits check is above the wait gate and every hold: it holds nothing.
-	assert.equal((outside.match(/releaseAllHolds\(/g) ?? []).length, 17, "random selector CAS rollback, local workspace identity failure and local event claim debounce, five exits, the all-candidate deferral, three candidate endpoint rollbacks, selected subscription deferral, the newer-release settings deferral (issue #761), the private endpoint deferral (issue #918), and the named lock gate's refusal and its wait limit (issue #1394); new sites must be counted here");
+	assert.equal((outside.match(/releaseAllHolds\(/g) ?? []).length, 19, "the two waits for a fault with holds taken (issue #1580), random selector CAS rollback, local workspace identity failure and local event claim debounce, five exits, the all-candidate deferral, three candidate endpoint rollbacks, selected subscription deferral, the newer-release settings deferral (issue #761), the private endpoint deferral (issue #918), and the named lock gate's refusal and its wait limit (issue #1394); new sites must be counted here");
 	const subscriptionWait = outside.slice(outside.indexOf("if (error instanceof SubscriptionWait) {"), outside.indexOf("if (error?.holdUntilRestart === true) {"));
 	assert.ok(subscriptionWait.includes("await releaseAllHolds();"));
 	assert.ok(subscriptionWait.indexOf("await releaseAllHolds();") < subscriptionWait.indexOf("await deferTo("), "subscription bookkeeping precedes release, and every hold is given back before deferral");
@@ -630,7 +630,8 @@ test("the processor's waiter bookkeeping lives in ONE wrapper: budget deferral k
 	assert.ok(start !== -1 && end > start, "both wrappers are present and ordered");
 	const wrapper = body.slice(start, end);
 	for (const call of ["hostBudget.suspend(", "hostBudget.forget(", "hostBudget.enter(", "hostBudget.leave("]) assert.ok(wrapper.includes(call), `${call} is in the wrapper`);
-	assert.match(body.slice(end), /const result = await processJob\(job, token, signal, said\);\s*const given = [^;]*questionRuntime\.giveBack\([^;]*\.catch\([^;]*;\s*if \(given\?\.error\) deps\?\.log\?\.\([^;]*;\s*const net = refusalNetText\([\s\S]*?await Promise\.resolve\(deps\.comment\(job\.data, net\.text\)\)\.catch\(\(\) => \{\}\);\s*\}\s*if \(given\?\.ok [^;]*given\.say\)\)\.catch\(\(\) => \{\}\);\s*if \(shouldReleaseSemanticWindow\(result\)\) await releaseSemanticWindow/);
+	// Issue #1580: a run that a fault stopped returns before all of that, with its window kept: its job is in line again.
+	assert.match(body.slice(end), /result = await processJob\(job, token, signal, said\);[\s\S]*?if \(result\?\.faultWait\) return result;\s*const given = [^;]*questionRuntime\.giveBack\([^;]*\.catch\([^;]*;\s*if \(given\?\.error\) deps\?\.log\?\.\([^;]*;\s*const net = refusalNetText\([\s\S]*?await Promise\.resolve\(deps\.comment\(job\.data, net\.text\)\)\.catch\(\(\) => \{\}\);\s*\}\s*if \(given\?\.ok [^;]*given\.say\)\)\.catch\(\(\) => \{\}\);\s*if \(shouldReleaseSemanticWindow\(result\)\) await releaseSemanticWindow/);
 	assert.equal(body.split("hostBudget.gate(").length - 1, 1, "one gate");
 });
 

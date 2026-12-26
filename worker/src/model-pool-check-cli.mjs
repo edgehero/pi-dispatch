@@ -12,7 +12,8 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { automationName } from "./automation-name.mjs";
-import { TRIGGER_LOADER_ENV_KEYS } from "./config.mjs";
+import { pauseWindowsFilePath, TRIGGER_LOADER_ENV_KEYS } from "./config.mjs";
+import { everythingPauseRefusal, loadPauseWindows } from "./pause-windows.mjs";
 import { cliDeploymentEnv } from "./service-env.mjs";
 import { modelSelectionProblem, splitModelEntry } from "./model-ref.mjs";
 import { parseUsdMicros } from "./money.mjs";
@@ -20,7 +21,7 @@ import { CANNOT_RUN_STATES, KEY_READ_PROVIDERS, paidResultOf, planPoolCheck, poo
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
 /** The deployment keys this command reads: the trigger loader's, the overlay, and the free-read providers' keys (by name). */
-export const CHECK_POOLS_ENV_KEYS = Object.freeze([...TRIGGER_LOADER_ENV_KEYS, "PI_GLOBAL_PI_DIR", "PI_FORWARD_ENV", "OPENROUTER_API_KEY"]);
+export const CHECK_POOLS_ENV_KEYS = Object.freeze([...TRIGGER_LOADER_ENV_KEYS, "PI_GLOBAL_PI_DIR", "PI_FORWARD_ENV", "PI_PAUSE_WINDOWS_FILE", "OPENROUTER_API_KEY"]);
 /** How long the command waits for every result: a check waits for a free job slot like a run. */
 export const CHECK_POOLS_WAIT_MS = 10 * 60_000;
 
@@ -68,6 +69,11 @@ export async function runCheckPools(flags, env, { write = (s) => process.stdout.
 	if (cap.problem) { writeErr(`pi-dispatch doctor: ${cap.problem}\n`); return 2; }
 	const deployment = (deps.deploymentEnv ?? cliDeploymentEnv)(env, CHECK_POOLS_ENV_KEYS, { cwd });
 	if (deployment.problem) { writeErr(`pi-dispatch doctor: ${deployment.problem}. Nothing was queued.\n`); return 2; }
+	// Issue #1604: a pause window over everything holds these checks too, so none is queued to wait unseen until it ends.
+	let windows = null;
+	try { windows = loadPauseWindows({ pauseWindowsFile: pauseWindowsFilePath(deployment.env) || null }); } catch { windows = null; }
+	const paused = everythingPauseRefusal(windows, now());
+	if (paused) { writeErr(`pi-dispatch doctor: ${paused}. Nothing was queued.\n`); return 2; }
 	const { triggersPath } = await import("./doctor.mjs");
 	const path = triggersPath(deployment.env, cwd);
 	let rows;

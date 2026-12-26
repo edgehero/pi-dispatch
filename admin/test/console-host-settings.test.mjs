@@ -1,56 +1,55 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { connectionsEnvironment } from "../src/console/panels/connections.mjs";
 import { hostSecretForm, hostSettingForm, settingHosts, webhookSecretForm } from "../src/console/panels/common.mjs";
 import { restartBannerHtml } from "../src/console/shell.mjs";
 import { RESTART_TITLE } from "../src/console/restart-notice.mjs";
+import { drawSettings } from "./helpers/settings-goldens.mjs";
 
 // Issue #1293 (PR 4, INT-ENV-REGISTRY): the controls that took the place of "set NAME=value in the .env".
 
 const snapshot = { doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1, concurrency: 6, sandboxRetentionHours: 24 }, { name: "mini2", hostRequests: 1 }, { name: "old1", hostRequests: null, version: "5.6.1" }] };
-const env = [{ key: "PI_CONCURRENCY", value: "6" }, { key: "PI_SECRET_RESOLVER_ROOTS", value: "set" }, { key: "VALKEY_URL", value: "set" }, { key: "WEBHOOK_SECRET", value: "set" }, { key: "PI_EGRESS", value: "1" }];
-const view = (over = {}) => ({ role: "operator", readOnly: false, query: {}, data: { snapshot, connections: { environment: env } }, ...over });
+const view = (over = {}) => ({ role: "operator", readOnly: false, query: {}, data: { snapshot }, ...over });
 const text = (h) => String(h).replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
+/** The Change form a page draws, whole. */
+const changeOf = (page) => { const at = page.indexOf('id="p-wse2-change"'); return at === -1 ? "" : page.slice(at, page.indexOf("</section>", at)); };
 
 test("the hosts a settings form names: this console's own first, then each registry row", () => {
   assert.deepEqual(settingHosts(view()), ["mini1", "mini2", "old1"]);
 });
 
-test("the environment card on this console's own host: every key says what it does, a remote and a local key get a form, never and secret keys say why", () => {
-  const page = String(connectionsEnvironment(view()));
-  const words = text(page);
-  assert.match(words, /PI_CONCURRENCY 6 How many jobs this host runs at once\./, "its value, then what it does, under its key");
-  assert.match(page, /<form class="act" data-action="host-env-set"[^>]*><input type="hidden" name="host" value="mini1"><input type="hidden" name="key" value="PI_CONCURRENCY">/);
-  assert.match(page, /data-action="host-env-set"[^>]*><input type="hidden" name="host" value="mini1"><input type="hidden" name="key" value="PI_SECRET_RESOLVER_ROOTS">/, "a local key on its own host");
-  assert.match(words, /VALKEY_URL .*Never from a browser; the way to the queue itself/);
+test("Change on this console's own host: a remote and a local key get their form, a secret a write-only one, a never key its reason", async () => {
+  const change = async (key, host = null) => String(changeOf(await drawSettings("config", `${host === null ? "" : `host=${host}&`}change=${key}`)));
+  const jobs = await change("PI_LOG_RETENTION_DAYS");
+  assert.match(jobs, /<form class="act" data-action="host-env-set"[^>]*><input type="hidden" name="host" value="mini1"><input type="hidden" name="key" value="PI_LOG_RETENTION_DAYS">/);
+  assert.match(await change("PI_SECRET_RESOLVER_ROOTS"), /data-action="host-env-set"[^>]*><input type="hidden" name="host" value="mini1"><input type="hidden" name="key" value="PI_SECRET_RESOLVER_ROOTS">/, "a local key on its own host");
+  const never = await change("VALKEY_URL");
+  assert.match(text(never), /VALKEY_URL is never changed from a browser: the way to the queue itself/);
+  assert.ok(!never.includes("<form"), "no form for a never key");
   // Issue #1293 (PR 5): a secret is write-only and has its form: a password field, Replace where it is set, Generate one.
-  assert.match(words, /WEBHOOK_SECRET set The secret that proves a GitHub delivery came from GitHub\. Change Write-only: its value is never shown\. A new one is sealed to mini1's own key when you confirm/);
-  assert.match(page, /<form class="act" data-action="host-secret-replace" data-secret-form autocomplete="off"><input type="hidden" name="host" value="mini1"><input type="hidden" name="key" value="WEBHOOK_SECRET">/);
-  assert.match(page, /<input class="input input--code" id="secret-webhook-secret-value" name="value" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false" required>/, "a password field, never a value in it");
-  assert.match(page, /<form class="act" data-action="host-webhook-secret" autocomplete="off"><input type="hidden" name="host" value="mini1"><input type="hidden" name="key" value="WEBHOOK_SECRET"><input type="hidden" name="mode" value="replace">/);
-  assert.ok(!page.includes('value="VALKEY_URL"'), "no form for a never key");
-  assert.match(page, /<select id="env-pi-egress-value" class="select" name="value"><option value="1">1 \(on\)<\/option><option value="0">0 \(off\)<\/option><\/select>/, "a switch's control is a closed choice");
-  assert.match(words, /A change that widens what jobs may do is previewed on its own line: jobs reach any address, not only the allowlist\./);
-  assert.match(words, /Settings of mini1 · mini2 · old1/);
-  assert.ok(!/[A-Z_]{3,}=\S/.test(words), "no NAME=value anywhere");
+  const secret = await change("WEBHOOK_SECRET");
+  assert.match(text(secret), /Write-only: its value is never shown\. A new one is sealed to that machine's own key\./);
+  assert.match(secret, /<form class="act" data-action="host-secret-(?:add|replace)" data-secret-form autocomplete="off"><input type="hidden" name="host" value="mini1"><input type="hidden" name="key" value="WEBHOOK_SECRET">/);
+  assert.match(secret, /<input class="input input--code" id="wse2-secret-value" name="value" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false" required>/, "a password field, never a value in it");
+  assert.match(secret, /<form class="act" data-action="host-webhook-secret" autocomplete="off"><input type="hidden" name="host" value="mini1"><input type="hidden" name="key" value="WEBHOOK_SECRET">/);
+  const egress = await change("PI_EGRESS");
+  assert.match(egress, /<select id="wse2-env-value" class="select" name="value"><option value="1"[^>]*>On<\/option><option value="0"[^>]*>Off<\/option><\/select>/, "a switch's control is a closed choice");
+  assert.match(text(egress), /One direction of this lets jobs do more: jobs reach any address, not only the allowlist\. The preview says so on its own line\./);
 });
 
-test("the environment card on another host: values read there in the preview, a local key read-only with its reason", () => {
-  const page = String(connectionsEnvironment(view({ query: { host: "mini2" } })));
-  const words = text(page);
-  assert.match(words, /PI_CONCURRENCY .*read on mini2 in the preview/);
-  assert.match(page, /data-action="host-env-set"[^>]*><input type="hidden" name="host" value="mini2"><input type="hidden" name="key" value="PI_CONCURRENCY">/);
-  assert.match(words, /PI_SECRET_RESOLVER_ROOTS .*Only on this console's own host; the bound on which scripts the console may declare/);
-  assert.ok(!page.includes('name="key" value="PI_SECRET_RESOLVER_ROOTS"'), "no form for a local key on another host");
+test("Change on another host: a local key has its reason and no form, a remote one and a secret name that host", async () => {
+  const change = async (key, answers) => String(changeOf(await drawSettings("config", `host=build3&change=${key}`, { answers })));
+  assert.match(await change("PI_LOG_RETENTION_DAYS", {}), /data-action="host-env-set"[^>]*><input type="hidden" name="host" value="build3"><input type="hidden" name="key" value="PI_LOG_RETENTION_DAYS">/);
+  const local = await change("PI_SECRET_RESOLVER_ROOTS", {});
+  assert.match(text(local), /PI_SECRET_RESOLVER_ROOTS is changed on its own machine alone: the bound on which scripts the console may declare/);
+  assert.ok(!local.includes("<form"), "no form for a local key on another host");
   // A secret on another host: its slot is read there, so Add comes first and the Generate form asks which.
-  assert.match(page, /<form class="act" data-action="host-secret-add" data-secret-form autocomplete="off"><input type="hidden" name="host" value="mini2"><input type="hidden" name="key" value="WEBHOOK_SECRET">/);
-  assert.match(page, /data-action="host-webhook-secret"[^>]*><input type="hidden" name="host" value="mini2"><input type="hidden" name="key" value="WEBHOOK_SECRET"><div class="field"><label for="secret-webhook-secret-gen-mode">Change<\/label>/);
+  const secret = await change("WEBHOOK_SECRET", {});
+  assert.match(secret, /<form class="act" data-action="host-secret-add" data-secret-form autocomplete="off"><input type="hidden" name="host" value="build3"><input type="hidden" name="key" value="WEBHOOK_SECRET">/);
+  assert.match(secret, /data-action="host-webhook-secret"[^>]*><input type="hidden" name="host" value="build3"><input type="hidden" name="key" value="WEBHOOK_SECRET"><div class="field"><label for="wse2-gen-mode">Change<\/label>/);
   // A host whose worker takes no requests says so in the form's place.
-  const old = text(connectionsEnvironment(view({ query: { host: "old1" } })));
-  assert.match(old, /old1's worker \(version 5\.6\.1\) takes no requests from the console, so its settings are not changed from here\./);
-  // A viewer sees what each does and its value, and no form.
-  const viewer = String(connectionsEnvironment(view({ role: "viewer" })));
-  assert.ok(!viewer.includes("data-action"), "a viewer gets no form");
+  const rows = { doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }, { name: "old1", hostRequests: null, version: "5.6.1" }] };
+  assert.match(text(hostSettingForm({ role: "operator", readOnly: false, query: {}, data: { snapshot: rows } }, { id: "x", key: "PI_EGRESS", host: "old1", label: "Egress" })), /old1's worker \(version 5\.6\.1\) takes no requests from the console/);
+  assert.ok(!String(changeOf(await drawSettings("config", "change=PI_EGRESS", { role: "viewer" }))).includes("data-action"), "a viewer gets no form");
 });
 
 test("a secret's form says why where it cannot be offered: a host with no seal key, one that takes no requests, read-only (#1293 PR 5)", () => {

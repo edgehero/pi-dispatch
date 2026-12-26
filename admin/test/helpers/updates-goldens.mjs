@@ -46,18 +46,20 @@ export async function updatesFacts({ redis = {}, records = [], recordsPartial = 
 	return await readUpdates({ redis: valkey(redis), staged, records, recordsPartial, audit, pinned: PINNED, triggersDocument, triggersTrouble, now });
 }
 
-async function draw({ role = "operator", readOnly = false, facts = {}, unavailable = false, fleet = null, backupDir = null } = {}) {
-	const parsed = parsePageQuery("updates", "");
+async function draw({ role = "operator", readOnly = false, facts = {}, unavailable = false, fleet = null, backupDir = null, page = "updates" } = {}) {
+	const parsed = parsePageQuery(page, "");
 	const read = unavailable ? null : await updatesFacts(facts);
 	// This console's own host's folder for backups, as `readDeploymentUpdates` adds it to the read.
 	const made = read && backupDir ? { ...read, backupDir } : read;
 	const deps = { now: () => NOW, fleet: fleet ?? { snapshot: async () => ({}), parkedCount: async () => 0 }, updates: async () => made };
-	const data = await loadPageData("updates", parsed.query, deps, { role, readOnly });
-	return String((await renderPage("updates", { data, query: parsed.query, session: { role, name: role === "operator" ? "ops" : "watcher" }, readOnly })).html);
+	const data = await loadPageData(page, parsed.query, deps, { role, readOnly });
+	return String((await renderPage(page, { data, query: parsed.query, session: { role, name: role === "operator" ? "ops" : "watcher" }, readOnly })).html);
 }
 
 /** The page over other facts than a golden's, such as another triggers file. */
 export const updatesPage = draw;
+/** Settings > Backup over the same facts (issue #1362 gave it a page of its own). */
+export const backupPage = (over = {}) => draw({ ...over, page: "settings-backup" });
 
 const ALL_APPLIED = { mini1: { "pi-lint": applied() }, mini2: { "pi-lint": applied() }, build3: { "pi-lint": applied() } };
 const NEWER = { looks: [look("mini1", { pi: piRead({ newest: "1.6.0", checks: "failing" }), hostPi: hostPi({ version: "1.6.0", state: "newer" }) }), look("mini2", { pi: piRead({ newest: "1.6.0", checks: "failing" }) }), look("build3", { hostPi: hostPi({ version: null, state: "absent" }), pi: piRead({ newest: "1.6.0", checks: "failing" }) })] };
@@ -112,9 +114,9 @@ const BACKUPS = {
 const RUNNING = { ...BACKUPS, mini1: { ...BACKUPS.mini1, last: { op: "restore", backup: "2026-10-07T020000Z", state: "running", reason: null, at: NOW - 60_000, endedAt: null, stoppedSec: null, entries: null } } };
 const backupFleet = { snapshot: async () => ({ parked: [], doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }, { name: "mini2", hostRequests: 1 }, { name: "build3", hostRequests: 1 }] }), parkedCount: async () => 0 };
 const BACKUP_DRAW = Object.freeze({
-	"updates-backup.operator": () => draw({ fleet: backupFleet, backupDir: { value: "/srv/pi-dispatch/backups" }, facts: { redis: { backups: BACKUPS } } }),
-	"updates-backup.viewer": () => draw({ role: "viewer", fleet: backupFleet, backupDir: { value: "/srv/pi-dispatch/backups" }, facts: { redis: { backups: BACKUPS } } }),
-	"updates-backup-running.operator": () => draw({ fleet: backupFleet, backupDir: { value: "/srv/pi-dispatch/backups" }, facts: { redis: { backups: RUNNING } } }),
+	"updates-backup.operator": () => backupPage({ fleet: backupFleet, backupDir: { value: "/srv/pi-dispatch/backups" }, facts: { redis: { backups: BACKUPS } } }),
+	"updates-backup.viewer": () => backupPage({ role: "viewer", fleet: backupFleet, backupDir: { value: "/srv/pi-dispatch/backups" }, facts: { redis: { backups: BACKUPS } } }),
+	"updates-backup-running.operator": () => backupPage({ fleet: backupFleet, backupDir: { value: "/srv/pi-dispatch/backups" }, facts: { redis: { backups: RUNNING } } }),
 });
 Object.assign(UPDATES_DRAW, BACKUP_DRAW);
 

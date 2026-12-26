@@ -18,6 +18,9 @@ import { managerOf } from "./host-operations.mjs";
 import { makeReleaseLookup, releaseBefore } from "./host-upgrade.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
 import { MACHINE_BOUND } from "./machine-contract.mjs";
+import { makeBundleTry, makeGlobalFiles, makeSettingsRead, makeUpdatesLook } from "./machine-manage.mjs";
+import { makeEndpointSet } from "./machine-endpoints.mjs";
+import { makeForgeConnect } from "./forge-connect.mjs";
 import { proxiesHere, removeProxies, removeTimer, removeWorker, valkeyIsHere } from "./machine-here.mjs";
 import { freeJournalLock, nameInUseAgain, readJournal, writeJournal } from "./machine-journal.mjs";
 import { automationsOn, claimName, freeName, boundHere, boundInValkey, failedOn, fleetUpgrading, hostChangingKey, markChanging, mergeBound, nameTaken } from "./machine-names.mjs";
@@ -32,6 +35,7 @@ import { parseTriggersDocument } from "./triggers.mjs";
 import { DEFAULT_VALKEY_URL, deploymentValkeyContext } from "./valkey-endpoint.mjs";
 
 const COMMAND_MS = 15_000;
+const RENDER_MS = 60_000;
 const NO_IMAGE_RE = /no such image|image not known/i;
 const runner = (spawnFn, env) => (bin, args) => runWithInput((b, a, opts) => spawnFn(b, a, { ...opts, env }), bin, args, "", { timeoutMs: COMMAND_MS });
 const once = (events, rest) => makeDoctorSpawner({ intervalMs: 0, events: { overlapped: `${events}_overlapped`, spawnFailed: `${events}_failed`, finished: `${events}_finished` }, ...rest });
@@ -45,7 +49,7 @@ const runtimesOf = (config) => [...(config.backends.includes("local") ? ["docker
 /**
  * The worker's half: `{ operations, changing(), start(), close() }`. `parts` is what `start.mjs` already holds.
  */
-export function wireMachine({ config, env, umask, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, mcpSignIns, questions, folderTasks, proxyJobs, now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined }) {
+export function wireMachine({ config, env, umask, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, mcpSignIns, questions, folderTasks, proxyJobs, seal = null, overlay = () => ({ overlay: {} }), lookRuns = () => null, resolveBundle = async () => ({ unreachable: true }), now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined }) {
 	const host = config.workerName;
 	const run = runner(spawnFn, env);
 	const bins = runtimesOf(config);
@@ -55,6 +59,7 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 	const pulls = once("image_pull", { cliPath, cwd: deployDir, env, log, spawnFn });
 	const checks = once("venue_check", { cliPath, cwd: deployDir, env, log, spawnFn });
 	const secrets = () => secretValuesIn(env);
+	const redact = publishRedactor(secrets());
 	const valkeyHere = () => valkeyIsHere({ url: config.valkeyUrl ?? env.VALKEY_URL ?? "", home, fs, run, bins });
 	const receiverState = async () => {
 		if (!receiver) return "not-ours";
@@ -97,6 +102,14 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 		}).catch((error) => log("machine_retire_failed", { code: typeof error?.code === "string" ? error.code : "error" })).finally(() => { draining = null; });
 	};
 	const world = { dir: deployDir, home, fs, run, bins, platform, uid };
+	const globals = makeGlobalFiles({ host, dir: config.globalPiDir ?? null, fs, uid, redact, lock });
+	// The two rules' files are made by the command a person would run, so both ways write the same rules.
+	const render = async () => (await runWithInput((b, a, o) => spawnFn(b, a, { ...o, env, cwd: deployDir }), process.execPath, [cliPath, "egress", "render"], "", { timeoutMs: RENDER_MS })).code === 0;
+	const reload = async () => {
+		const got = await operations["proxy-reload"].plan();
+		if (got.state !== "planned") return ["egress-off", "gateway-egress", "proxy-not-running"].includes(got.reason) ? "none" : "failed";
+		return (await operations["proxy-reload"].apply({}, got.digest)).state === "applied" ? "done" : "failed";
+	};
 	const operations = {
 		rename: makeRename({
 			...shared, manager: managerOf(platform), env: envFile, restart, receiver: receiverState, consoleHere: consoleInstalled,
@@ -130,6 +143,14 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 		...makeProxyOperations({ host, dir: deployDir, home, armed: config.egress, proxy: config.egressProxy, bins, jobs: proxyJobs, lock, fs, log, now, run: (fn, bin, args, input, opts) => runWithInput((b, a, o) => fn(b, a, { ...o, env }), bin, args, input, opts), spawnFn }),
 		"service-log": makeServiceLog({ host, dir: deployDir, platform, fs, spawnFn, secrets, redactor: publishRedactor }),
 		"venue-check": makeVenueCheck({ host, venues: config.backends, cliPath, spawner: checks, now, log }),
+		"settings-read": makeSettingsRead({ host, dir: deployDir, running: env, overlay, redact, fs, uid, platform }),
+		"bundle-try": makeBundleTry({ host, bundles: () => (config.triggersFile ? parseTriggersDocument(fs.readFileSync(config.triggersFile, "utf8"), config.triggersFile).secretBundles ?? {} : {}), resolve: resolveBundle }),
+		"updates-look": makeUpdatesLook({ host, runs: lookRuns }),
+		"global-files": globals["global-files"],
+		"global-write": globals["global-write"],
+		"mcp-servers": globals["mcp-servers"],
+		"forge-connect": makeForgeConnect({ host, envFile, seal, receiver, restart, managed, lock, now }),
+		"endpoint-set": makeEndpointSet({ host, dir: deployDir, config, fs, lock, render, reload, log }),
 		"metrics-timer": makeMetricsTimer({ host, dir: deployDir, home, platform, uid, fs, cliPath, managed, lock, log, ready: () => fs.existsSync(new URL("./metrics-cli.mjs", import.meta.url)) }),
 	};
 	let finishing = null;

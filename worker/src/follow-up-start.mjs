@@ -29,7 +29,7 @@ import { openedForOf } from "./new-task-job.mjs";
 import { parseWorkItem } from "./pr-look.mjs";
 import { isTodo } from "./question-todo.mjs";
 import { driveRunFields } from "./roadmap-drive-start.mjs";
-import { isForgeTriggerOf } from "./trigger-identity.mjs";
+import { isForgeTriggerOf, queuedByOf } from "./trigger-identity.mjs";
 import { workItemOf } from "./work-record.mjs";
 
 /** The most one start's reads may take together; past it nothing starts, and the next look asks again. */
@@ -64,6 +64,7 @@ export function followUpJobFields({ found, made, number, item, policy, followUp,
 		target: { type: "issue", number, title: item.title, body: item.body },
 		...run,
 		...(policy.cap !== undefined && { maxCostUsd: policy.cap }),
+		queuedBy: queuedByOf(found.entry),
 		trigger: { event: "issues", action: "follow-up", deliveryId, sender: {}, matched: { ...made.matched } },
 		followUp,
 	};
@@ -593,12 +594,15 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		let mine = false;
 		await write(workItemOf(data.kind, data.repo, data.target), null, (g) => {
 			mine = g.sent.some((s) => s.jobId === jobId);
-			return mine ? { ...g, sent: g.sent.map((s) => (s.jobId === jobId ? { ...s, passed: true } : s)) } : null;
+			return mine ? { ...g, sent: g.sent.map((s) => (s.jobId === jobId ? { ...s, passed: true, fault: undefined } : s)) } : null;
 		});
 		if (!mine) throw Object.assign(new Error("the follow-up has no claim"), { code: "unclaimed" });
 	}
 
-	return { consider, afterRun, checkPickup, noteStarted };
+	/** A follow-up that a fault stopped (issue #1580): its round is not used, until its container starts again. */
+	const stoppedByFault = (data, jobId) => write(workItemOf(data.kind, data.repo, data.target), null, (g) => (g.sent.some((s) => s.jobId === jobId) ? { ...g, sent: g.sent.map((s) => (s.jobId === jobId ? { ...s, fault: true } : s)) } : null));
+
+	return { consider, afterRun, checkPickup, noteStarted, stoppedByFault };
 }
 
 /**
@@ -670,7 +674,7 @@ export function makeItemBusy({ queues, states = JOB_STATES }) {
 				if (jobs.length >= FOLLOW_UP_JOBS_READ) throw Object.assign(new Error("a queue holds more jobs than were read"), { code: "queue-long" });
 			}
 			// Issue #1422: one that its machine lost is in no state of these, and runs once more.
-			if (states.includes("waiting")) for (const job of await lostJobsOf(queue)) if (String(job.id) !== except && items.has(workItemOf(job.data?.kind, job.data?.repo, job.data?.target))) return true;
+			if (states.includes("waiting")) for (const job of await lostJobsOf(queue)) if (String(job.id) !== except && (items.has(workItemOf(job.data?.kind, job.data?.repo, job.data?.target)) || (job.data !== undefined && also(job.data, "waiting")))) return true;
 		}
 		return false;
 	};

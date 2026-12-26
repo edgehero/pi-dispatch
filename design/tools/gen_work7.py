@@ -45,7 +45,8 @@ README7 = {
                               "- **Connect a forge**: address, a write-only token and its scopes, a generated webhook secret, the address to paste into the forge, the account pi acts as; Check and save.\n- **Provider keys**: where each is, Add, Replace, and what Replace does to running workers and other machines.\n- **Endpoints and reach**: local model servers, private endpoints, the allowlist; Reload the proxy rules.\n- **An MCP server of your own**: server, headers with token references, read and write tools.\n- **Subscriptions**: owner machine, quota windows, reserve, paid extra usage.\n- **Import from the host's pi**: models, skills, persona, previewed.",
                               ["p-wce-forge", "p-wce-endpoints", "p-wce-mcp", "p-wce-keys", "p-wce-subs", "p-wce-import"],
                               "Forge credentials and webhooks, provider keys per machine, egress and endpoints, the overlay files, subscription connections (#1293, #1323).",
-                              "Everything a person sets about connections is a form, as the owner decided on 9 Dec.", P7),
+                              "Everything a person sets about connections is a form, as the owner decided on 9 Dec.",
+                              "**Built by #1362**, part of #1352: `/settings/connections`. As built, the webhook address is the receiver's own, which the console does not know, so it names the path; the allowlist and its reach are Fleet > Network's (#1416), with a link."),
 }
 
 CARDS7 = [

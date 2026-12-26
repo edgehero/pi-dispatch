@@ -329,6 +329,7 @@ test("dataUnread: a failed read, or a snapshot read with the registry, the activ
 const SNAP = Object.freeze({ work: { read: "whole", lanes: {}, items: [], projects: 0, byItem: {} }, queue: { fleetDegraded: null }, failures24h: 0, waiting: { rows: [] }, failed: { rows: [], more: 0 }, doctor: { hosts: [], more: 0 }, settings: { path: "settings.json", overlay: {} }, triggers: { triggers: [] }, parked: [] });
 const READ = Object.freeze({
   overview: { snapshot: SNAP },
+  fault: { snapshot: SNAP, faultChanges: { rows: [], more: false } },
   "project-skills": { snapshot: SNAP, projectSkills: { places: [{ kind: "repository", state: "unread", why: "timeout" }] } },
   council: { snapshot: SNAP, councils: { rows: [], more: 0, unreadable: 1 } },
   projects: { snapshot: SNAP, projectsDelivered: { state: "ready" }, projectSplit: { state: "no-envelope" }, healthByProject: { state: "read" }, councilTallies: { web: { would: 0 } }, roadmaps: { rows: [{ project: "web", read: { current: null } }] } },
@@ -380,6 +381,7 @@ const MARKS = Object.freeze({
     ["what became of the one its address names", { newTask: { asked: { unreadable: "ETIMEDOUT" } } }],
   ],
   overview: [
+    ["the faults", { snapshot: { ...SNAP, faults: { rows: [], unreadable: "error" } } }],
     ["the waiting jobs", { snapshot: { ...SNAP, waiting: { unreachable: true } } }],
     ["the failed jobs", { snapshot: { ...SNAP, failed: { unreachable: "Command timed out" } } }],
     ["the doctor results", { snapshot: { ...SNAP, doctor: { unreachable: "the doctor results could not be read" } } }],
@@ -396,6 +398,7 @@ const MARKS = Object.freeze({
   ],
   // Issue #1356: the overview's machinery, In line, Waitlists, the Hosts card and Caps, which draw these.
   system: [
+    ["the faults", { snapshot: { ...SNAP, faults: { rows: [], unreadable: "error" } } }],
     ["the waiting jobs", { snapshot: { ...SNAP, waiting: { unreachable: true } } }],
     ["the doctor results", { snapshot: { ...SNAP, doctor: { unreachable: "the doctor results could not be read" } } }],
     ["a settings overlay nobody could read", { snapshot: { ...SNAP, settings: { path: "settings.json", invalid: "settings file unreadable (EACCES)" } } }],
@@ -457,6 +460,12 @@ const MARKS = Object.freeze({
   setup: [
     ["the doctor results", { snapshot: { ...SNAP, doctor: { unreachable: "the doctor results could not be read" } } }],
     ["a triggers file nobody could read", { snapshot: { ...SNAP, triggers: { unreadable: "EACCES" } } }],
+  ],
+  // Issue #1580: the faults, the jobs that wait for one, and to an operator what changed just before.
+  fault: [
+    ["the faults", { snapshot: { ...SNAP, faults: { rows: [], unreadable: "error" } } }],
+    ["the waiting jobs", { snapshot: { ...SNAP, faults: { rows: [{}] }, waiting: { unreachable: true } } }],
+    ["what changed just before", { faultChanges: { unread: true } }],
   ],
   parked: [
     ["the answer rules' results", { answerer: { state: "unavailable", partial: true, rows: [] } }],
@@ -623,7 +632,7 @@ test("dataUnread: a load the deadline cut is unread on any page, and no page out
   }
   // The table holds every live page, and no other: a page that is drawn once has no pill.
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(PAGES).filter((page) => PAGES[page].live).sort());
-  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fleet", "host", "host-add", "host-retire", "jobs", "overview", "parked", "project-home", "project-skills", "project-views", "projects", "resident", "resident-history", "resident-messages", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "task-new", "tasks", "timeline", "upgrade"]);
+  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fault", "fleet", "host", "host-add", "host-retire", "jobs", "overview", "parked", "project-home", "project-skills", "project-views", "projects", "resident", "resident-history", "resident-messages", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "task-new", "tasks", "timeline", "upgrade"]);
 });
 
 test("the host page says when the running jobs could not be read, beside what it did read; a read list says nothing of it", async () => {

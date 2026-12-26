@@ -216,11 +216,12 @@ test("an agent's and a viewer's pages over a file that cannot be read each say s
     assert.deepEqual([await said("trigger"), await said("trigger-edit"), await said("trigger-history")], [1, 1, 1], `${role}: its Overview, What starts it, and Before you change it`);
     const trigger = await textOf("trigger", "index=2", role);
     for (const never of ["This row does not exist", "does not exist: the file has", "The triggers file loads.", "(true)", "undefined"]) assert.ok(!trigger.includes(never), `${role}: ${never}`);
-    const config = await textOf("config", "", role);
-    assert.ok(config.includes(`The triggers file cannot be read${code}.`), role);
-    assert.ok(config.includes(`The projects file cannot be read${code}.`), role);
-    for (const never of ["declares no trigger", "declares no project", "(true)"]) assert.ok(!config.includes(never), `${role}: ${never}`);
-    if (role === "agent") assert.ok(!trigger.includes("EISDIR") && !config.includes("EISDIR"), "the code stays out of an agent's copy");
+    // Issue #1362: Settings lists neither, so Automations and Projects say it.
+    const [list, projects] = [await textOf("automation", "", role), await textOf("projects", "", role)];
+    assert.ok(list.includes(`The triggers file cannot be read${code}.`), role);
+    assert.ok(projects.includes(`The projects file cannot be read${code}.`), `${role}: ${projects.slice(0, 900)}`);
+    for (const never of ["declares no trigger", "declares no project", "(true)"]) assert.ok(!list.includes(never) && !projects.includes(never), `${role}: ${never}`);
+    if (role === "agent") assert.ok(!trigger.includes("EISDIR") && !list.includes("EISDIR") && !projects.includes("EISDIR"), "the code stays out of an agent's copy");
   }
 });
 

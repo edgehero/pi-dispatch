@@ -74,7 +74,7 @@ import { PROVIDER_STEERING_VARS } from "./provider-steering.mjs";
 // a generated data-only table (issue #1013), so a declared key is judged at load with no provider SDK loaded.
 import { apiKeyVariable, needsHostAuthentication, nonApiKeyKind } from "./provider-key.mjs";
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
-import { normalizeWatchSources, normalizeWatchRule, watchDurationMs } from "./watch-contract.mjs";
+import { namesVendorFormat, normalizeWatchSources, normalizeWatchRule, watchDurationMs } from "./watch-contract.mjs";
 import { validateWatchDecision } from "./watch-decision.mjs";
 import { builtinClassifier } from "./model-catalog.mjs";
 import { runnerPricesApi } from "./model-status.mjs";
@@ -140,6 +140,10 @@ export function isOff(entry) {
 export function asWritten(entry) {
 	return isOff(entry) ? entry.written : entry;
 }
+
+const files = new WeakMap();
+/** The file an entry was loaded from, `{ entries, index }`: all its entries and its own row, or null for one no load made (issue #1542). */
+export const fileOfEntry = (entry) => files.get(entry) ?? null;
 
 /** `asWritten` for a whole list, each entry at its own place, so a matched index finds the same automation. */
 export function entriesAsWritten(entries) {
@@ -574,10 +578,12 @@ export const TRIGGERS_BLOCK_VALUE_VERSIONS = Object.freeze({
 	residents: (block) => residentsBlockVersion(block),
 	// Issue #789: a workflow dispatcher, which a loader of #1097 refuses by its mode.
 	dispatchers: (block) => dispatchersBlockVersion(block),
+	// Issue #1323: a source that takes a vendor's own alerts (`format`), which an older loader refuses as an unknown field, the
+	// whole file with it; stamped 24, that receiver keeps the file it had and waits for an upgrade instead.
 	// Issue #1316: a source this deployment measures itself, which a loader before it refuses as a source with no secret, the
 	// whole file with it; stamped 24, that loader keeps what it had and says it waits for an upgrade. A file of signed
 	// sources keeps its version.
-	watchSources: (sources) => sources !== null && typeof sources === "object" && Object.values(sources).some((source) => source !== null && typeof source === "object" && Object.hasOwn(source, "health")) ? 24 : 1,
+	watchSources: (sources) => namesVendorFormat(sources) || (sources !== null && typeof sources === "object" && Object.values(sources).some((source) => source !== null && typeof source === "object" && Object.hasOwn(source, "health"))) ? 24 : 1,
 	// Issue #1317: an answer with a source, an adopter, a review age or a folder, each of which a loader before it refuses, the
 	// whole file with it; stamped 24, that loader keeps what it had. A file of answers without one keeps its version.
 	standingAnswers: (answers) => Array.isArray(answers) && answers.some((answer) => answer !== null && typeof answer === "object" && KNOWLEDGE_FIELDS.some((field) => Object.hasOwn(answer, field))) ? 24 : 1,
@@ -749,6 +755,13 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 	// Issue #1097: the dispatchers block, after the triggers, since each input names one of the file's watch rules, and with
 	// the watch rule's own decision model admission. No version row: an older build ignores the block, so after a rollback
 	// it decides nothing and spends nothing, and a queued decision is refused as a job kind that build does not know.
+	// Issue #1542: a one-shot counts among the others as it was before it fired, since firing changes no automation.
+	const unspent = triggers.map((entry, index) => {
+		if (entry.on.type !== DISARMED_TYPE) return entry;
+		const { disarmed: _spent, ...on } = entries[index].on;
+		return normalizeTrigger({ ...entries[index], on }, index, path, { seenCronIds: new Set(), seenLocalEventIds: new Set(), seenWatchIds: new Set(), watchSources, commentCounts: {} });
+	});
+	for (const [index, entry] of triggers.entries()) for (const one of new Set([entry, asWritten(entry)])) files.set(one, { entries: unspent, index });
 	const dispatchers = validateDispatchers(parsed.dispatchers, path, { watchRules: new Set(entriesAsWritten(triggers).filter((t) => t.on.type === "watch").map((t) => t.on.id)), resolveModel: admittedDecisionModel });
 	// Issue #761: a block, a `run` key or a value that needs a higher version than the file declares, after every other
 	// check so a broken file names its first broken entry as it always did. Such a file was hand-edited or written by a

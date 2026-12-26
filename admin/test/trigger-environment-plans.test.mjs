@@ -1508,7 +1508,7 @@ test("a server whose key this host does not hold warns, in the worker's own reas
 test("a server this host does not offer warns, and the host that has it is named beside it", async () => {
   const f = fixture({ mcpJson: { mcpServers: {} }, deps: { readHostLoads: async () => ({ hosts: [{ name: "mini2", state: "current", mcp: [{ name: "docs", enabled: true, where: "docs.example.com", keys: [] }], unread: [], more: {} }] }) } });
   const out = await f.service.preview(ask(f, { mcp: ["docs"] }), operator);
-  assert.match(out.plan.warnings[0], /^On this host this trigger's jobs would be refused as mcp-server-unknown, before they spend\. docs: the overlay's mcp\.json does not offer it\./);
+  assert.match(out.plan.warnings[0], /^On this host this trigger's jobs would be refused as mcp-server-unknown, before they spend\. docs: the overlay does not offer it\./);
   assert.ok(out.summary.some((line) => line.endsWith("mini2 has it.")), out.summary.join(" | "));
   assert.deepEqual(await f.service.apply(out, operator), { ok: true });
 });
@@ -1552,9 +1552,9 @@ test("a cut only this host's routing makes warns, and one that was there before 
 
 test("each of the check's other answers is said, by the reason it would refuse with, only of a server the edit adds", async () => {
   const f = fixture({ env: {} });
-  assert.match(await warned(f, { mcp: ["nobody"] }), /^On this host this trigger's jobs would be refused as mcp-server-unknown, before they spend\. nobody: the overlay's mcp\.json does not offer it\. Declare the server in the overlay `mcp\.json`, or fix the name in `run\.mcp`\./);
+  assert.match(await warned(f, { mcp: ["nobody"] }), /^On this host this trigger's jobs would be refused as mcp-server-unknown, before they spend\. nobody: the overlay does not offer it\. Declare the server in the overlay `mcp\.json`, or fix the name in `run\.mcp`\./);
   const off = fixture({ mcpJson: { mcpServers: { docs: { url: "https://docs.example.com/mcp", description: "Docs", enabled: false } } } });
-  assert.match(await warned(off, { mcp: ["docs"] }), /refused as mcp-server-unknown.*docs: the overlay's mcp\.json turns it off/);
+  assert.match(await warned(off, { mcp: ["docs"] }), /refused as mcp-server-unknown.*docs: the overlay turns it off/);
   const none = fixture({ mcpJson: null });
   assert.match(await warned(none, { mcp: ["docs"] }), /refused as mcp-config-invalid.*The list: the overlay holds no mcp\.json/);
   const broken = fixture({ mcpJson: "{ not json" });

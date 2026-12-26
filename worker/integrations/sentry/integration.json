@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "name": "sentry",
+  "label": "Sentry",
+  "summary": "Errors, their events and stack traces, releases, logs and traces.",
+  "docs": "https://mcp.sentry.dev/",
+  "server": {
+    "url": "https://mcp.sentry.dev/mcp",
+    "headers": { "Authorization": "Sentry-Bearer ${TOKEN}" }
+  },
+  "read": {
+    "tools": [
+      "find_organizations", "find_projects", "find_releases", "find_teams", "get_event_stacktrace", "get_issue_activity",
+      "get_issue_breadcrumbs", "get_issue_details", "get_issue_tag_values", "get_release_details", "get_sentry_resource",
+      "get_span_details", "get_trace_details", "search_errors", "search_issue_events", "search_issues", "search_logs",
+      "search_metrics", "search_traces", "whoami"
+    ],
+    "token": { "name": "SENTRY_READ_TOKEN", "make": "A Sentry user auth token.", "scopes": "org:read, project:read, team:read and event:read" }
+  },
+  "write": {
+    "does": "sets an issue's state or who has it, and adds a note to it",
+    "tools": ["add_issue_note", "update_issue"],
+    "token": { "name": "SENTRY_WRITE_TOKEN", "make": "A second Sentry user auth token.", "scopes": "the reading ones, and event:write" }
+  }
+}

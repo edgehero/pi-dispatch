@@ -52,6 +52,9 @@ were: no new clone, nothing read twice. This holds beside a secret too, since no
 part of its reservation it did not spend. Its idle and time limits stand still. It keeps its memory, its files, **and its forge token
 and its keys**, for as long as it waits ([secrets.md](secrets.md#a-sandbox-that-waits-keeps-its-keys)).
 
+**A comment on its issue or pull request is the answer**, also where this job or another one running there takes messages
+([steering.md](steering.md)).
+
 **The line under the question** on [its task's page](console.md#a-tasks-page) says which step it is in:
 
 | Line | What it means | What a person can do |

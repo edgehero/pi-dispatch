@@ -1,5 +1,5 @@
 /**
- * The sign-in pages' content (issue #737, the SignIn and AccessStates cards; issue #711): the token form with the help
+ * The sign-in pages' content (issue #737, the WorkSignIn card; issue #711): the token form with the help
  * that says where a token and a link come from, and the one-time link's page. `shell.mjs` draws the frame around them
  * (`loginPage`, `loginCodePage`); this module never imports the shell, so the shell's page table and this content stay
  * one way round.
@@ -10,6 +10,9 @@
  * server's own refusal sentence through `textContent` (`[data-notice-text]`). So every state is a fragment a golden can
  * pin, and a query string can only select one of these sentences, never put its own bytes on the page
  * (`session-ends.mjs` `endedReasonOf`).
+ *
+ * THE TOKEN IS THE LAST WAY IN, AND FOLDED (issue #1362, the WorkSignIn card): a person at this computer approves a window, one anywhere
+ * else types a code. The code is one field of eight characters, as the terminal prints it, not a box for each: it can be pasted.
  *
  * THE IDS THE SCRIPT FINDS (`#login-form`, `#token`, `#notice`, and since issue #882 `#code-form` and `#signin-code`) are
  * drawn here by hand, with the kit's class names: the kit refuses to write them (`kit.mjs` `RESERVED_IDS`), so no other
@@ -43,7 +46,7 @@ import { ENDED_REASONS, LAN_SIGN_IN_NOTICES, SIGN_IN_NOTICES, endedNotices } fro
 /** The notices a link page can show: it has no ended session and no token to be wrong, so a subset of the sign-in's. */
 export const LINK_NOTICES = Object.freeze(["unreachable", "rate", "tokens", "audit", "other"]);
 
-/** The link page's states (the AccessStates card): signing in, used or unknown, expired, a browser already signed in, a link with no code. */
+/** The link page's states (the WorkSignIn card): signing in, used or unknown, expired, a browser already signed in, a link with no code. */
 export const LINK_STATES = Object.freeze(["wait", "used", "expired", "signed-in", "nocode"]);
 
 /** The sentence a page without JavaScript shows; the sign-in posts JSON from the script, so it cannot work without it. */
@@ -131,8 +134,10 @@ function noticeRegion(entries, shown) {
   return html`<div id="notice" class="signin__notice" aria-live="polite">${entries.map(([key, n]) => noticeBox(key, n, shown))}</div>`;
 }
 
-/** The "pi" mark that opens the card (the brand pill's own circle, drawn larger). */
+/** The "pi" mark of the link page's states (the brand pill's own circle, drawn larger), and the sign-in card's with the name beside it (the WorkSignIn card). */
 const MARK = html`<span class="brandpill__m signin__mark" aria-hidden="true">pi</span>`;
+
+const LOGO = html`<div class="signin__logo"><span class="brandpill__m" aria-hidden="true">pi</span><b>pi-dispatch</b></div>`;
 
 /**
  * The first thing in either page's card: without a script, the sentence that says why nothing here can sign in, as a
@@ -203,14 +208,15 @@ export function signInContent({ notice = null, limits = {}, listen = null, next 
   // browser is already signed in (`server.mjs` `getLogin`).
   return html`<section id="p-signin" data-panel${next === undefined ? null : html` data-next="${next}"`}${arrival ? html` data-arrival` : null}><div class="card signin">
 ${NO_SCRIPT}
-${MARK}
+${LOGO}
 <h2>Sign in to the console</h2>
 <p class="muted"${REVEAL}>${lead}</p>
 ${noticeRegion(entries, noticeKey(notice))}
 ${approve ? html`${lan ? approveForm(LAN_WORDS.approveLabel, LAN_WORDS.approveHint, LAN_WORDS.approveWait) : approveForm(APPROVE_LABEL, APPROVE_HINT, APPROVE_WAIT)}<p class="signin__or faint"${REVEAL}>or</p>
 ` : null}${codeForm(lan ? LAN_WORDS.codeHint : CODE_HINT)}
-<p class="signin__or faint"${REVEAL}>or</p>
+<details class="wf-fold"${REVEAL}><summary>${ui.icon("chev-r", { size: "sm" })}<b>Paste a console token</b></summary><div class="wf-fold__b">
 <form id="login-form" class="signin__form" autocomplete="off"${REVEAL}><div class="field"><label for="token">Console token</label><input id="token" class="input input--code" name="token" type="password" autocomplete="off" spellcheck="false" required aria-describedby="notice"></div>${remember ? REMEMBER_CHOICE : null}<button class="btn btn--lg" type="submit">Sign in with the token</button></form>
+</div></details>
 <div class="signin__help"><p class="signin__help-h">${SIGN_IN_HELP.heading}</p><p class="muted">${SIGN_IN_HELP.code}</p>${ui.cmd([...LINK_PRINTED])}<p class="muted">${SIGN_IN_HELP.here}</p>${ui.cmd([...CONSOLE_HERE])}<p class="muted">If that file is not there:</p>${ui.cmd([...CONSOLE_INSTALLED])}<p class="muted">On a global install: <span class="code">pi-dispatch-console link</span> and <span class="code">pi-dispatch console</span></p><p class="muted">Or in pi:</p>${ui.cmd([...PI_LINK])}<details><summary>Make a token instead</summary><p class="muted">On the host, with your own name in place of &lt;you&gt;. In a local install it is under <span class="code">./node_modules/.bin/</span>:</p>${ui.cmd([...TOKEN_ADD])}</details></div>
 ${footer === null ? null : html`<p class="signin__foot faint">${footer}</p>`}
 </div></section>`;

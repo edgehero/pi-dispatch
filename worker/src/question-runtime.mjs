@@ -52,7 +52,7 @@ import { scrubModelText, scrubRequest } from "./request-fields.mjs";
 import { reviewOfEntry } from "./review-stage.mjs";
 import { DRIVE_RUN_FIELDS, driveRunFields } from "./roadmap-drive-start.mjs";
 import { settledEntries } from "./settled.mjs";
-import { isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
+import { isForgeTriggerOf, matchedEventType, queuedByOf } from "./trigger-identity.mjs";
 import { entriesAsWritten, isFreshAskRun } from "./triggers.mjs";
 
 const hash = (value) => createHash("sha256").update(value).digest("hex");
@@ -229,6 +229,7 @@ export function withTriggerNow(job, entry) {
 	const out = { ...job };
 	for (const key of [...DRIVE_RUN_FIELDS, "mayMerge", "mayMergePolicy"]) if (!kept.has(key)) delete out[key];
 	for (const [key, value] of Object.entries(run)) if (!kept.has(key)) out[key] = value;
+	out.queuedBy = queuedByOf(entry);
 	if (mayMerge === true && own.length === 0 && job.followUp === undefined) Object.assign(out, { mayMerge, mayMergePolicy });
 	if (job.followUp !== undefined) {
 		const cap = followUpPolicyOf(entry)?.cap ?? (isNoLimit(out.maxCostUsd) ? job.maxCostUsd : undefined);

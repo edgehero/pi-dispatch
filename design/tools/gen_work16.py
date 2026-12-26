@@ -11,7 +11,7 @@ Cards:
 from gen_work15 import *
 
 PCHAIN = ("**Built by #1568**, first on a task's page (`admin/src/task-chain.mjs` judges the steps, `panels/task-chain.mjs` draws them). "
-          "**Planned**: the two states beside it, `p-wtc-secret` by #1569 and `p-wtc-gone` by #1542.")
+          "**Planned**: the state beside it, `p-wtc-secret` by #1569. `p-wtc-gone` was built by #1542, on the refused run's page.")
 PDISK = ("**Built by #1361** (#1422): the disk itself on a machine's page, what it does by itself and its numbers on that machine's Settings.")
 
 # ---------------------------------------------------------------- WorkChain
@@ -77,8 +77,8 @@ def chain_page():
                    id_="p-wtc-secret", sub="Follow-ups on its Edit tab (#1569)")
     gone = wcard("Its automation went while it waited", '<div class="tc-one">' + tile_row(
         state_tile("fix", "Its automation was deleted", "This task was in line, so it did not start. Nothing was spent.", btn("Pick another automation", "", "chev-r")),
-        state_tile("fix", "Its automation changed", "It was in line under the version of 14:20. It did not start, and nothing was spent.", btn("Start it as it is now", "paid", "rerun"))) + "</div>" +
-        note("An edit says before you confirm how many tasks wait in line under the old version."), id_="p-wtc-gone", sub="in Needs you, and on its page (#1542)")
+        state_tile("", "Its automation changed", "It goes on, with the settings it was put in line with.", "")) + "</div>" +
+        note("Only a deleted automation ends what waits for it. Deleting one cancels its own waiting tasks, and says which."), id_="p-wtc-gone", sub="on its run's page (#1542)")
     inner = (head("Empty state when an export is empty", f'{ptag("web")} <span class="tk__ref">web#521</span> · pi has been on it 1h 10m', end=btn("Open on GitHub", "ghost", "globe")) +
              lead + yours + states + words + cols2_(secret, gone))
     return wshell("Tasks", ["Tasks", "web#521"], inner, tab="Tasks")
@@ -216,7 +216,7 @@ README16 = {
                     "- **A failed or missing test goes back to pi**, never to a person. A test only a person can do stands at Review as `a test for a person`.\n"
                     "- **When something is yours**, the request stands right under the line, as on every task today.\n"
                     "- **An automation that holds a secret** (#1569): follow-ups go in a new run, without the earlier conversation. Off until a person switches it on. The run says so.\n"
-                    "- **Its automation went while it waited** (#1542): the task did not start, nothing was spent, and one button starts it again.\n"
+                    "- **Its automation went while it waited** (#1542): a deleted one ends the task before it starts, with nothing spent; a changed one leaves it as it was put in line.\n"
                     "- **Every state**: pi builds it, pi has a question, a test failed, the reviewer found something, a test for a person, in line, the rounds are used, no tests and no review, merged, closed.",
                     ["p-wtc-chain", "p-wtc-yours", "p-wtc-states", "p-wtc-words", "p-wtc-secret", "p-wtc-gone"],
                     "The work record of the item: its runs, the checks and the review of the newest commit, its rounds, the merge gate's word and what waits for a person (#1568). Whether a job's automation is still the one that queued it (#1542).",

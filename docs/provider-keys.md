@@ -115,7 +115,7 @@ the provider. pi-dispatch does not revoke upstream keys for you.
 
 ## A key on another host
 
-The card's **Keys of** line picks the host, as the Deployment environment card's does. On this console's own host the
+The card's **Keys of** line picks the host, as Settings' list of the `.env` file does. On this console's own host the
 editor above is the one that writes. On another host the card shows a form of its own: the provider (its canonical
 slot, the default provider first), **Add a value** or **Replace the value**, the key itself in a password field, and
 when its worker restarts. That host's own worker writes the key into its `.env`: the console never writes another

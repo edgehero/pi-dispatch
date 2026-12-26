@@ -35,6 +35,8 @@ import * as inboxModule from "./steer-inbox.mjs";
 
 /** Whether this outcome ends the run: see the header. `result` for a returned outcome, `error` for a thrown one. */
 export function isFinalOutcome({ job, result = null, error = null } = {}) {
+	// Issue #1580: a fault stopped it, and it goes back in line.
+	if (result?.faultWait || error?.faultWait) return false;
 	if (result !== null && result !== undefined) return result.reason !== RECOVERY_ENQUEUED && result.reason !== RECOVERY_SUPERSEDED;
 	if (error === null || error === undefined) return false;
 	// Anything but an InfraRetry ends the job: index.mjs rethrows it as an UnrecoverableError (or it already is one), and

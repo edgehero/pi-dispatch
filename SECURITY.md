@@ -1269,14 +1269,18 @@ Stated openly rather than discovered later:
   keys. `PI_DISPATCH_RUN_ROOTS` is excluded **by construction**, as is every credential-shaped key, because a
   pointer that could widen the AI-run folder allowlist would be a second, unreviewed door to the very
   capability this bullet is bounding. Anything else in the file is dropped silently, and the pointer never
-  overwrites a variable you exported yourself.
+  overwrites a variable you exported yourself. Since #1362 the allowlist, the hourly limit and the headless switch are read from the
+  deployment's own `.env` too, where only a person sets them: by hand, or in a console with a preview and a Confirm. No tool, agent
+  token, or card of the Assistant reaches them, and the file counts only while it is this account's own and nobody else can write it.
+  A pi session's own `bash` runs as that account, so it can edit the file, as it could always start another pi with the value: disable
+  its `bash`, `write` and `edit` where nobody is watching. A folder added this way is refused where it holds pi-dispatch's own files.
   Do not read `dispatch_run` as money-safe or reversible — it is neither.
 
 - **Model writes share the console’s explicit action policies.** The inventory is pinned in
   `REQ-ADMIN-VIA-PI-EXTENSION`, not copied here. Every proposal in an interactive pi session requires a
-  person’s confirmation of its concrete change. Headless tools require the explicit process grant and an
+  person’s confirmation of its concrete change. Headless tools require the explicit grant (`PI_DISPATCH_AGENT_WRITES=1`) and an
   unattended transition. These transitions only narrow explicit caps/flags, pause, cancel or remove failed
-  jobs; paid starts have fresh process-granted admission and priorities keep their arithmetic bounds.
+  jobs; paid starts have fresh admission under a person's grants and priorities keep their arithmetic bounds.
   Raising/inheriting/unsetting a limit, adding triggers, changing scope/size/minima, resuming or retrying
   saved fields requires a person. Secret declarations and messages/answers stay person-only. The residual
   is either an operator approving a misleading proposal or an injected delegated session using its permitted
@@ -1284,7 +1288,7 @@ Stated openly rather than discovered later:
   while the model receives a closed refusal. Arbitrary source text cannot label itself safe.
 
 - **Delegated priorities can move money between projects.** The priorities write
-  (`dispatch_priorities_set`, issue #504) can run headless with the explicit process grant; an interactive
+  (`dispatch_priorities_set`, issue #504) can run headless with that explicit grant; an interactive
   proposal always confirms. A
   portfolio job's plan (issue #505) does the same with no session at all. It cannot change the envelope, a floor,
   a cap, a trigger or a setting, so it raises no ceiling. What it can do is shift spend between projects, and that

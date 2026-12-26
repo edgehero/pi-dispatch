@@ -135,7 +135,7 @@ OTHER_RUNS = {
     "gh-9d14": (None, None, None, None, None, None),     # first drawn on ConfirmStates; fill in when a second card draws it
     "gh-a07c": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-c9e1": ("waiting", None, "fix", "build3", "podman", "delayed"),          # trigger 3's one job in line: TriggerDetail, Overview, TriggerEnvironmentChange
-    "gh-c0a7": ("15:02", "acme/web#493", "fix", "mini1", "local", "completed"),  # proposed: UpdatesScreen, a canary with pi-lint 1.4.3
+    "gh-c0a7": ("15:02", "acme/web#493", "fix", "mini1", "local", "completed"),  # a canary with pi-lint 1.4.3
     # Home's run timeline (#1476): the runs Home's other cards name, each on its machine.
     "gh-8d14": ("running", "acme/web#520", "frontend-fix", "mini1", "local", "running"),
     "gh-7c21": ("14:49", None, "frontend-fix", "mini2", "local", "failed"),

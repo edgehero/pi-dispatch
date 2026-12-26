@@ -31,7 +31,7 @@ import { configError } from "./config.mjs";
 import { commentOf, FORGE_COMMENTS_MAX, forgeTimeOf, newestByLinkPaging, newestOfAll } from "./forge-comments.mjs";
 import { octokitLogOptions } from "./octokit-log.mjs";
 import { PARKED_LABEL } from "./parked.mjs";
-import { InfraRetry } from "./processor.mjs";
+import { ForgeRetry, InfraRetry } from "./processor.mjs";
 import { commentIdOf, isStatusCommentId } from "./status-comment.mjs";
 import { isTransientStatus, octokitHeaderReader } from "./transient.mjs";
 
@@ -115,7 +115,7 @@ export function makeGitHubHost({ log, octokitFor = (token) => new Octokit({ auth
 			if (error?.status === 403 && !isTransientStatus(403, octokitHeaderReader(error), error?.message)) {
 				return Object.assign(configError(`github-host: the token may not read ${what} of ${owner}/${name} (status 403)`), { reason: BRANCH_PROTECTION_UNREADABLE, cause: error });
 			}
-			return new InfraRetry(`github-host: ${what} of ${owner}/${name} could not be read (status ${error?.status ?? "unknown"})`);
+			return new ForgeRetry(`github-host: ${what} of ${owner}/${name} could not be read (status ${error?.status ?? "unknown"})`);
 		};
 
 		let repoData;
@@ -126,7 +126,7 @@ export function makeGitHubHost({ log, octokitFor = (token) => new Octokit({ auth
 		}
 		const branch = repoData?.default_branch;
 		if (typeof branch !== "string" || branch === "") {
-			throw new InfraRetry(`github-host: ${owner}/${name} reported no default branch`);
+			throw new ForgeRetry(`github-host: ${owner}/${name} reported no default branch`);
 		}
 
 		let branchData;
@@ -143,7 +143,7 @@ export function makeGitHubHost({ log, octokitFor = (token) => new Octokit({ auth
 			throw failed(error, "the default branch");
 		}
 		if (typeof branchData?.protected !== "boolean") {
-			throw new InfraRetry(`github-host: the default branch of ${owner}/${name} came back without a boolean protected`);
+			throw new ForgeRetry(`github-host: the default branch of ${owner}/${name} came back without a boolean protected`);
 		}
 		if (branchData.protection?.enabled === true) return true;
 		if (branchData.protected === false) return false;
@@ -157,14 +157,14 @@ export function makeGitHubHost({ log, octokitFor = (token) => new Octokit({ auth
 				throw failed(error, "the default branch's rules");
 			}
 			if (!Array.isArray(rules)) {
-				throw new InfraRetry(`github-host: the default branch's rules of ${owner}/${name} came back without a list`);
+				throw new ForgeRetry(`github-host: the default branch's rules of ${owner}/${name} came back without a list`);
 			}
 			if (rules.some(requiresApprovedPullRequest)) return true;
 			if (rules.length < RULES_PER_PAGE) return false;
 		}
 		// More active rules than the cap reads, none of them a qualifying one: not a determinate answer, so retried
 		// and failed with this sentence rather than read as unprotected.
-		throw new InfraRetry(`github-host: the default branch of ${owner}/${name} has more than ${RULES_PAGE_CAP * RULES_PER_PAGE} active rules`);
+		throw new ForgeRetry(`github-host: the default branch of ${owner}/${name} has more than ${RULES_PAGE_CAP * RULES_PER_PAGE} active rules`);
 	}
 
 	/**
@@ -297,7 +297,7 @@ export function makeGitHubHost({ log, octokitFor = (token) => new Octokit({ auth
 		const octokit = octokitFor(token);
 		const newest = (route, params, max) => newestByLinkPaging(async (page) => {
 			const { data, headers } = await octokit.request(route, { owner, repo: name, ...params, per_page: COMMENTS_PER_PAGE, page });
-			if (!Array.isArray(data)) throw new InfraRetry(`github-host: the comments of ${owner}/${name} came back without a list`);
+			if (!Array.isArray(data)) throw new ForgeRetry(`github-host: the comments of ${owner}/${name} came back without a list`);
 			return { list: data, link: headers?.link };
 		}, max, { perPage: COMMENTS_PER_PAGE });
 		const said = (c, at, more = {}) => commentOf(c?.user?.login, at, c?.body, { by: c?.user?.id, editedAt: c?.updated_at, ...more });

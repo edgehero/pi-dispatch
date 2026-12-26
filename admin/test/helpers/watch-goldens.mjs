@@ -36,6 +36,11 @@ export const WATCH_DRAW = {
   // The store could not be read, and the triggers file that does not load: neither is an empty list.
   "watch-unread.viewer": () => drawWatch("watch", "rule=shop-5xx", fixture({ listRules: async () => { throw new Error("valkey did not answer"); } }), { role: "viewer" }),
   "watch-file.operator": () => drawWatch("watch", "rule=shop-5xx", fixture({ listRules: async () => { throw Object.assign(new Error("watch configuration does not load"), { watchConfiguration: "invalid" }); } })),
+  // A vendor's own alerts (issue #1323): what each is checked by, and the alerts of one delivery past the 100 it may bring.
+  "watch-vendors.operator": async () => {
+    const [shop] = await rulesWith({ source: "alerts" });
+    return drawWatch("watch", "rule=shop-5xx", fixture({ listSources: async () => [{ id: "alerts", verify: "bearer", format: "alertmanager", maxPerDay: 1000, leftOut: 57 }, { id: "errors", verify: "sentry", format: "sentry", maxPerDay: 1000 }], listRules: async () => [shop] }));
+  },
   // Long names and more findings than the list shows: each wraps in its cell, and the list says it is cut.
   "watch-long.operator": async () => {
     const [shop] = await rulesWith({ id: LONG, source: SOURCE_LONG, flow: "triage-incident-with-the-longest-flow-name-a-file-allows" });

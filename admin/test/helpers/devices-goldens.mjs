@@ -2,7 +2,7 @@ import { loadPageData, parsePageQuery, renderPage } from "../../src/console/page
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { DEVICES_FIXTURE } from "./devices-fixture.mjs";
 
-// The DevicesScreen's goldens (issue #849): the page through the real loader and renderer over a store listing as `serve` hands it to pages (no hashes).
+// The goldens of Remembered browsers (issue #849): the page through the real loader and renderer over a store listing as `serve` hands it to pages (no hashes).
 const LISTED = { devices: DEVICES_FIXTURE, unreadable: 0, unreadableIds: [] };
 
 async function draw({ role = "operator", readOnly = false, remembered = "3f9a1c0b7d2e", listed = LISTED, offer = false, granted = false } = {}) {

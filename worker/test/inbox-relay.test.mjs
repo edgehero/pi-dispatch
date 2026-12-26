@@ -57,6 +57,11 @@ function fakeInbox({ onMark = null, fail = {}, failMark = null } = {}) {
 			calls.push(["hold", args.runId, args.targetKey, args.host, typeof args.now === "function" ? args.now() : args.now]);
 			return fail.hold ? { error: fail.hold } : { held: true };
 		},
+		async askLive(args) {
+			calls.push(["ask", args.runId, args.targetKey]);
+			if (fail.askHangs) return new Promise(() => {});
+			return fail.ask ? { error: fail.ask } : { ok: true };
+		},
 		async readInbox({ runId }) {
 			calls.push(["read", runId]);
 			if (fail.read) return { error: fail.read };
@@ -742,4 +747,52 @@ test("touch provenance follows verified delivery only, once per inbox transition
 	assert.deepEqual(writes, [{ runId: "run-1", id: a.id, at: T0 }]);
 	assert.ok(!JSON.stringify(writes).includes(a.text));
 	await relay.stop();
+});
+
+test("issue #1622: while the run waits paused it is neither refreshed nor written to, and a stop holds nothing open; a resume registers it and writes what waited", async () => {
+	const inbox = fakeInbox();
+	const targetKey = steerTargetKey({ kind: "github", repo: "o/r", targetType: "issue", number: 7 });
+	const { relay, dir } = relayWith(inbox, { targetKey });
+	await relay.start();
+	relay.afterBaseline(new Set());
+	await relay.tick();
+	const sent = inbox.push(entry());
+	const from = inbox.calls.length;
+	await relay.pause();
+	await relay.pause();
+	await relay.tick();
+	assert.deepEqual(inbox.calls.slice(from), [["ask", "run-1", targetKey]], "said once, and nothing else");
+	assert.deepEqual(files(dir), []);
+	await relay.resume();
+	assert.equal(inbox.calls[from + 1][0], "refresh");
+	assert.deepEqual(files(dir), [inboxFileName(0, sent.id)], "sent before it froze, read after it thawed");
+	await relay.pause();
+	await relay.stop();
+	assert.ok(!inbox.calls.some((c) => c[0] === "hold"), "the word that it asks is not undone");
+	const never = fakeInbox();
+	await relayWith(never).relay.pause();
+	assert.deepEqual(never.calls, [], "one that never started has nothing to say");
+});
+
+test("issue #1622: a pass already reading as the run freezes writes nothing more, and a Valkey that does not answer holds no freeze", async () => {
+	const inbox = fakeInbox();
+	inbox.push(entry());
+	const { relay, dir } = relayWith(inbox);
+	await relay.start();
+	const { readInbox } = inbox;
+	inbox.readInbox = async (args) => (await relay.pause(), readInbox(args));
+	relay.afterBaseline(new Set());
+	await relay.tick();
+	assert.deepEqual(files(dir), []);
+	await relay.stop();
+	const away = relayWith(fakeInbox({ fail: { askHangs: true } }));
+	await away.relay.start();
+	const since = Date.now();
+	await away.relay.pause();
+	assert.ok(Date.now() - since < 10_000);
+	const failing = relayWith(fakeInbox({ fail: { ask: "ECONNRESET" } }));
+	await failing.relay.start();
+	await failing.relay.pause();
+	assert.ok(failing.logs.some(([, f]) => f?.reason === "ECONNRESET" || f?.code === "ECONNRESET"));
+	await failing.relay.stop();
 });

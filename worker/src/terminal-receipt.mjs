@@ -100,6 +100,21 @@ function endedDetails({ job, result = null, error = null } = {}) {
 	return textMayMatchPhrase(bound.phrase, text) ? null : { text, end, reason: named ? reason : null };
 }
 
+/** The sentence under a receipt that says `held` (issue #1580): the job is not over, and nobody is to take its label off. */
+export const HELD_RECEIPT_SENTENCE = "A fault that stopped other jobs too stopped this one. pi-dispatch holds it and runs it again by itself when the fault is over, so leave the label where it is. A later receipt for this job says how it ended.";
+
+/**
+ * Issue #1580: a label job that a fault stopped and that waits in line again. `reason` is the token its attempt ended with. A receipt it posted
+ * before (`failed`, `refused`) is out of date from here on: the newest receipt for a job id counts, as it always did.
+ */
+export function heldReceipt({ job, reason }) {
+	const bound = labelDelivery(job);
+	if (bound === null) return null;
+	const named = typeof reason === "string" && Object.hasOwn(REASONS, reason) ? ` reason=${reason}` : "";
+	const text = `<!-- pi-dispatch-ended:v1 job=${job.id} end=held${named} -->\n${HELD_RECEIPT_SENTENCE}`;
+	return textMayMatchPhrase(bound.phrase, text) ? null : { text, end: "held", reason: named ? reason : null };
+}
+
 export function endedReceipt(input) {
 	return endedDetails(input)?.text ?? null;
 }
@@ -109,9 +124,9 @@ export function endedReceipt(input) {
  * later attempt to post. A failed mirror must not prevent a forge post, nor a failed post produce a second
  * transition. The ISO finish time orders repeated attempts of the same job, independently of copy time.
  */
-export function queueReceipt({ job, result, error }, { mirror = false, feed, target, log } = {}) {
-	const completed = error == null ? terminalReceipt({ job, result }) : null;
-	const receipt = completed === null ? endedDetails({ job, result, error }) : { text: completed, end: "completed", reason: null };
+export function queueReceipt({ job, result, error, held = null }, { mirror = false, feed, target, log } = {}) {
+	const completed = held === null && error == null ? terminalReceipt({ job, result }) : null;
+	const receipt = held !== null ? heldReceipt({ job, reason: held }) : completed === null ? endedDetails({ job, result, error }) : { text: completed, end: "completed", reason: null };
 	if (receipt === null) return null;
 	if (mirror) {
 		try {

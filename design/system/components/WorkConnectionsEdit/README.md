@@ -1,6 +1,6 @@
 Settings > Connections as forms: connect a forge, provider keys, model endpoints and reach, an MCP server of your own, subscription connections, and the import from the host's pi.
 
-**Planned (#1352).** Not built. Found by the second gap audit of 9 Dec: the machines, end to end. Every step is a button with its preview, carried out by the machine's own worker (#1293); a command is folded below it, except where pi-dispatch is not on the machine yet.
+**Built by #1362**, part of #1352: `/settings/connections`. As built, the webhook address is the receiver's own, which the console does not know, so it names the path; the allowlist and its reach are Fleet > Network's (#1416), with a link.
 
 **How a person uses it.**
 - **Connect a forge**: address, a write-only token and its scopes, a generated webhook secret, the address to paste into the forge, the account pi acts as; Check and save.

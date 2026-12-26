@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { parseConnection, makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { hostRequestSlotKey, startHostRequestsWorker } from "@edgehero/pi-dispatch/host-requests";
 import { HOST_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
-import { hostTransport, makeHostRequestsClient, makeHostRequestsQueue, rowOfRead } from "../src/host-requests-client.mjs";
+import { hostTransport, scriptKeyOp, makeHostRequestsClient, makeHostRequestsQueue, rowOfRead } from "../src/host-requests-client.mjs";
 
 // Issue #1293 (INT-HOST-REQUESTS): the console's side. The transport is chosen by capability, and a request asked
 // through the queue is answered by the host's own consumer (a real Valkey in the CI posture).
@@ -39,6 +39,15 @@ test("a .env change of a local key never takes the queue: the setup child on thi
   assert.deepEqual(await c.askHost({ host: "mini2", op: "env-set", phase: "plan", input: { key: "PI_SECRET_RESOLVER_ROOTS", value: "/srv/r", restart: "later" }, by: "alice" }), { state: "refused", reason: "key-local" });
   assert.deepEqual(await c.askHost({ host: "mini1", op: "env-set", phase: "plan", input: { key: "PI_ARTIFACTS_SCRIPTS", value: "1", restart: "now" }, by: "alice" }), { transport: "child", operation: "setup-env-set" });
   assert.deepEqual(asked, [], "nothing was put on any queue");
+});
+
+test("a machine's own script is asked of the machine itself, from any console: the child where it serves, the queue elsewhere (#1362)", async () => {
+  const child = { selfHost: "mini1", childGranted: true, childOperations: ["setup-env-set"] };
+  const way = (over) => hostTransport({ host: "mini2", op: "env-set", row: { hostRequests: 1 }, local: true, script: true, ...child, ...over });
+  assert.deepEqual(way({}), { transport: "queue" });
+  assert.deepEqual(way({ host: "mini1" }), { transport: "child", operation: "setup-env-set" });
+  for (const over of [{ row: null }, { row: { hostRequests: null } }, { rowUnread: true }, { script: false }]) assert.deepEqual(way(over), { refused: "key-local" }, JSON.stringify(over));
+  assert.deepEqual(["PI_ON_FAILURE", "PI_WAIT_PROFILES", "PI_SCRIPT_ROOTS", "PI_SECRET_PROFILES", "PI_JOB_IMAGE", "PI_EGRESS"].map((key) => scriptKeyOp("env-set", { key })), [true, true, false, false, false, false]);
 });
 
 test("askHost refuses before asking: a bad host, op, phase or input, a host that takes no requests, and a registry nobody could read", async () => {

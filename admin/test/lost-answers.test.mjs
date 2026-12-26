@@ -113,6 +113,7 @@ const SAYS_NOTHING = {
   "pause-actions.mjs": 1, // the re-read of the pause
   "pool-check-actions.mjs": 1, // a queue that did not connect, or an add its client refused
   "task-draft-actions.mjs": 1, // an add that never left, its record taken back
+  "fault-actions.mjs": 1, // the confirm's own read of the fault, before its one write
   "file-form-actions.mjs": 1, // the preview's read of the split
 };
 test("no action file answers that nothing was changed at a place this list does not know (#1614)", () => {

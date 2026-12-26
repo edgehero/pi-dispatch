@@ -71,16 +71,31 @@ export function themeLabel(theme) {
  * server keeps drawing the system's theme. Clearing the stray copy (the browser's site data) ends it.
  */
 export function themeOf(cookieHeader) {
+  return chosenOf(cookieHeader, THEME_COOKIE, THEMES);
+}
+
+/**
+ * How a browser says times (issue #1362, Settings > General): its own choice, kept and read as the theme's is. `exact` asks for
+ * whole dates where the console says an age; no cookie, a value that is not that word, or two copies is an age.
+ */
+export const TIMES_COOKIE = "pd_times";
+export const TIMES = Object.freeze(["exact"]);
+export function timesOf(cookieHeader) {
+  return chosenOf(cookieHeader, TIMES_COOKIE, TIMES);
+}
+
+/** The one of `values` a `Cookie` header's `name` says exactly, or null: from the closed set, never a slice of the header. */
+function chosenOf(cookieHeader, name, values) {
   if (typeof cookieHeader !== "string" || cookieHeader === "") return null;
   let found = null;
   let copies = 0;
   for (const pair of cookieHeader.split(";")) {
     const at = pair.indexOf("=");
-    if (at < 0 || pair.slice(0, at).trim() !== THEME_COOKIE) continue;
+    if (at < 0 || pair.slice(0, at).trim() !== name) continue;
     copies += 1;
     found = pair.slice(at + 1).trim();
   }
   if (copies !== 1) return null;
-  const i = THEMES.indexOf(found);
-  return i < 0 ? null : THEMES[i];
+  const i = values.indexOf(found);
+  return i < 0 ? null : values[i];
 }

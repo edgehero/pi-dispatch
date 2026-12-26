@@ -18,7 +18,7 @@ import { forgeDeliveryJobId } from "./job-id.mjs";
 import { makeCheckMergePolicy, mergePolicyJobProblem } from "./merge-policy.mjs";
 import { makeCheckModelSelectionPolicy } from "./model-selection-policy.mjs";
 import { decideQuestionPickup, isAnswerCandidate, makeCheckQuestionPolicy, savedAnswerQuestion } from "./question-runtime.mjs";
-import { makeCheckOnceSpent, makeCheckPrivateEndpoints, makeCheckWaitSkew } from "./triggers-file.mjs";
+import { makeCheckAutomationGone, makeCheckOnceSpent, makeCheckPrivateEndpoints, makeCheckWaitSkew } from "./triggers-file.mjs";
 import { parseTriggers as loaderParseTriggers } from "./triggers.mjs";
 import { cronJobId } from "./trigger-identity.mjs";
 
@@ -28,7 +28,7 @@ export { askerEntryOf, askerRunDigest, entryQuestionDigest, makeCheckQuestionPol
 export { approvalConfigDigest } from "./approval-policy.mjs";
 
 /** The gates, in the order the worker asks them at pickup. A job two gates refuse is recorded as the earlier one's. */
-export const PICKUP_FILE_GATES = Object.freeze(["pool", "question", "approval", "once-spent", "merge", "private-endpoints", "skew"]);
+export const PICKUP_FILE_GATES = Object.freeze(["pool", "question", "approval", "once-spent", "gone", "merge", "private-endpoints", "skew"]);
 
 /**
  * The refusals each gate can owe to the triggers file, by gate. Any other answer of a gate that ends the job (a question
@@ -36,10 +36,11 @@ export const PICKUP_FILE_GATES = Object.freeze(["pool", "question", "approval", 
  * so the job is settled: not refused by the file, and never judged by a later gate.
  */
 export const PICKUP_FILE_REFUSALS = Object.freeze({
-	pool: Object.freeze(["model-selection-policy-changed"]),
+	pool: Object.freeze(["model-selection-policy-changed", "automation-gone"]),
 	question: Object.freeze(["question-policy-changed"]),
 	approval: Object.freeze(["approval-policy-changed"]),
 	"once-spent": Object.freeze(["once-already-spent"]),
+	gone: Object.freeze(["automation-gone"]),
 	merge: Object.freeze(["merge-policy-changed"]),
 	"private-endpoints": Object.freeze(["private-endpoint-withdrawn"]),
 	skew: Object.freeze(["trigger-skew", "wait-skew"]),
@@ -67,6 +68,7 @@ export function makePickupFileGates({ triggersPath, fs = nodeFs, allowedModels, 
 	const checkPolicy = makeCheckQuestionPolicy({ triggersPath, parseTriggers, fs });
 	const approvalPolicy = approvalPolicyOf(makeCheckApprovalPolicy({ triggersPath, parseTriggers, fs }));
 	const checkOnceSpent = makeCheckOnceSpent({ triggersPath, fs });
+	const checkGone = makeCheckAutomationGone({ triggersPath, fs, parseTriggers });
 	const checkMerge = makeCheckMergePolicy({ triggersPath, fs });
 	const checkPrivate = makeCheckPrivateEndpoints({ triggersPath, fs });
 	const checkSkew = makeCheckWaitSkew({ triggersPath, fs });
@@ -77,12 +79,14 @@ export function makePickupFileGates({ triggersPath, fs = nodeFs, allowedModels, 
 	const gates = {
 		// The model selection's (worker/src/index.mjs, its `checkModelSelectionPolicy` call): only a job that carries a pool,
 		// on the queued data. Without the deployment's list a pooled job cannot be judged either way.
-		async pool(job, { queueJobId }) {
+		async pool(job, { queueJobId, queuedAt }) {
 			if (job.modelSelection === undefined) return null;
 			if (checkPool === null) return { unknown: true };
 			const pool = await checkPool(job, { queueJobId });
 			if (pool?.newer === true) return { newer: true };
-			return typeof pool?.refused === "string" ? { refused: pool.refused } : null;
+			if (typeof pool?.refused !== "string") return null;
+			// A pool whose automation was deleted is refused for that, here as at the pickup (index.mjs).
+			return (await checkGone(job, { queuedAt }))?.gone === true ? { refused: "automation-gone" } : { refused: pool.refused };
 		},
 		// `runJob`'s first check (worker/src/processor.mjs): a console answer, a continuation, or a forge comment that may
 		// answer, by the processor's own test, with the job's id as the processor gives it.
@@ -125,6 +129,12 @@ export function makePickupFileGates({ triggersPath, fs = nodeFs, allowedModels, 
 			const spent = await checkOnceSpent(job, { queueJobId });
 			if (spent?.newer === true) return { newer: true };
 			return spent?.refused ? { refused: "once-already-spent" } : null;
+		},
+		// The automation itself (issue #1542): deleted, by what the job says queued it, or by a schedule's id.
+		async gone(job, { queuedAt }) {
+			const gone = await checkGone(job, { queuedAt });
+			if (gone?.newer === true) return { newer: true };
+			return gone?.gone === true ? { refused: "automation-gone" } : null;
 		},
 		// The merge permission, the processor's own branch: a malformed job half refuses before the file is read.
 		async merge(job, { queueJobId }) {

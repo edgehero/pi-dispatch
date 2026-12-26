@@ -1,5 +1,5 @@
 /**
- * What the audit screen shows (issue #737, the AuditScreen card; most of issue #711): which rows a page of the console's
+ * What the audit screen shows (issue #737, the WorkSecurity card; most of issue #711): which rows a page of the console's
  * audit log lists, and what each one's place in the hash chain says about it. Pure over two readers the page data is
  * given (`pages.mjs` `loadPageData` wires them): `read`, the worker's `readConsoleAudit` asked for positions, and
  * `verify`, its `verifyConsoleAudit` asked for the last row it vouches for, the row before a broken link and its index
@@ -61,7 +61,7 @@
  */
 import { CONSOLE_AUDIT_ACTIONS, CONSOLE_AUDIT_CURSOR_RE, CONSOLE_AUDIT_OUTCOMES, CONSOLE_AUDIT_READ_MAX, consoleAuditDriver } from "@edgehero/pi-dispatch/console-audit";
 
-/** The most rows one view examines while it searches (the AuditScreen card: "search over 2,000 rows"). */
+/** The most rows one view examines while it searches (2,000, so a search always ends). */
 export const AUDIT_EXAMINE_MAX = 2000;
 
 /** A `who` filter: a token name as the console's tokens file allows one, at most 64 characters. */
@@ -98,7 +98,7 @@ const MESSAGE_RE = /^[0-9a-f]{32}$/;
 const PER_PAGE_DEFAULT = 50;
 
 /**
- * The outcome badge's words, by what a row says or what its place says (the AuditScreen card: "a badge with a glyph and
+ * The outcome badge's words, by what a row says or what its place says (the WorkSecurity card: "a badge with a glyph and
  * a word"): a verified row shows the outcome it was written with; a damaged row, one after it and one written since the
  * last check show their state instead, since what such a row says about itself is not vouched for. `status` is a kit
  * status (its glyph), `icon` a sprite icon in its place where the status's own would mislead: not verified is waiting

@@ -137,9 +137,9 @@ const FAILED_WORK_NONE = () => endedWork({ pr: null, checks: null, review: "none
 const REFUSED = (over = {}) => endedRecord({
   outcome: "policy", reason: "over-budget", budgetReserved: true, exitCode: null, startedAt: new Date(Date.parse(endedRecord().endedAt) - 1_000).toISOString(), turns: null, tokens: null, usage: null, dollars: null, mainCredential: null, artifacts: null, loaded: null, progress: null, skillSteps: null, resources: null, session: null, bundle: null, ...over,
 });
-const REFUSED_WORK = () => {
+const REFUSED_WORK = (reason = "over-budget") => {
   const [later, first] = endedWork().runs;
-  return endedWork({ pr: null, checks: null, review: "none", spentMicros: later.settledMicros, runs: [later, { ...first, outcome: "policy", reason: "over-budget", settledMicros: null }] });
+  return endedWork({ pr: null, checks: null, review: "none", spentMicros: later.settledMicros, runs: [later, { ...first, outcome: "policy", reason, settledMicros: null }] });
 };
 const UNREAD = () => { throw new Error("ECONNREFUSED"); };
 
@@ -160,6 +160,8 @@ export const RUN_ENDED_DRAW = Object.freeze({
   "run-ended-failed.viewer": () => drawEnded({ role: "viewer", record: FAILED(), work: { record: FAILED_WORK() }, outcome: { record: NO_CHANGE() } }),
   // The day's limit refused it before its container started: nothing was handed to it.
   "run-ended-refused.operator": () => drawEnded({ record: REFUSED(), work: { record: REFUSED_WORK() }, outcome: { record: null }, runLog: { state: () => ({ state: "none" }) }, fleet: { toolLog: async () => ({ absent: true }) } }),
+  // Issue #1542: its automation was deleted while it waited, so it never started.
+  "run-ended-automation-gone.operator": () => drawEnded({ record: REFUSED({ reason: "automation-gone", budgetReserved: false }), work: { record: REFUSED_WORK("automation-gone") }, outcome: { record: null }, runLog: { state: () => ({ state: "none" }) }, fleet: { toolLog: async () => ({ absent: true }) } }),
   // On OpenShell, its policy, placeholders and a skipped transcript and steering; an earlier attempt's log is here.
   "run-ended-openshell.operator": () => drawEnded({ record: endedRecord({ backend: "openshell", host: "mini2", liveSkipped: "venue-copies", steerSkipped: "venue-copies", openshell: { mode: "copy", providers: 1, placeholders: 2, ruleHosts: ["api.anthropic.com", "github.com"], ruleHostCount: 2 }, secretsProfile: "web-prod", bundle: { id: "web-prod", variables: ["EXPORT_API_KEY", "SENTRY_DSN"], shadowed: [], placeholders: 1, plain: 1, placeholderNames: ["EXPORT_API_KEY"] } }), runLog: { state: () => ({ state: "here", elsewhere: "mini2" }) } }),
   // One that recovered, with a parent, a child and two siblings.

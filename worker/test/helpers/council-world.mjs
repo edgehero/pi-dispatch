@@ -47,6 +47,7 @@ export function councilWorld({ settings = settingsOf(), decisions = COUNCIL_DECI
 		readItem: async (ask) => { world.asked = ask; if (world.item instanceof Error) throw world.item; return world.item; },
 		resolveClassifier: async (ref) => (world.classifier === undefined ? { ...ref, type: "classifier", api: "typesafe-system-one", cost: { input: 0.04, output: 0 } } : world.classifier),
 		enqueue: async (reference, jobId) => { if (world.enqueueFails) throw new Error("queue"); jobs.set(jobId, { id: jobId, data: { kind: "council", council: reference } }); await world.queued?.(); },
+		pauseMarks: { heldUntil: async (jobId) => world.heldUntil?.get(jobId) ?? null },
 		jobState: async (jobId) => world.states.get(jobId) ?? (jobs.has(jobId) ? "waiting" : "missing"),
 		git: async (_dir, args, { env } = {}) => {
 			const call = args.slice(args.findIndex((a) => ["init", "remote", "fetch", "ls-tree", "show", "ls-remote"].includes(a)));

@@ -302,8 +302,8 @@ test("a project's page, the Secrets bundle row and the settings card: does not e
   const unbound = row((await bundled({ projects: "absent" }, { profile: "shop-env", ref: "shop" })).words);
   assert.ok(unbound.includes("shop") && !unbound.includes("there is no projects file"), unbound);
 
-  // Configuration's settings card: a file nobody could read is not one that does not load.
-  const settings = async (files) => between((await drawn("config", "", on(files), "operator")).words, "Settings overlay", "Triggers");
+  // General's list of settings: a file nobody could read is not one that does not load.
+  const settings = async (files) => between((await drawn("config", "", on(files), "operator")).words, "Every setting", "The .env file");
   assert.match(await settings({ settings: "unreadable" }), /The settings overlay cannot be read \(EACCES\)\./);
   assert.ok(!(await settings({ settings: "unreadable" })).includes("does not load"));
   assert.match(await settings({ settings: "invalid" }), /The settings overlay does not load/);

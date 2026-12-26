@@ -1,6 +1,6 @@
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 
-// The remembered browsers the DevicesScreen card shows (issue #849), as `serve` lists them for the page: a short id, no hash. No project module is
+// The remembered browsers the WorkSignIn card shows (issue #849), as `serve` lists them for the page: a short id, no hash. No project module is
 // imported here, so the page harness may import this at its top, before its child freezes the clock.
 const DAY = 24 * 3600000;
 const iso = (ms) => new Date(ms).toISOString();

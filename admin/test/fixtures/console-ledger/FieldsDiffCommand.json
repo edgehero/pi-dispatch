@@ -45,13 +45,8 @@
     {
       "el": "The settings key as a select",
       "kind": "readme",
-      "status": "new",
-      "reason": "The settings editor uses KNOWN_KEYS, the same closed vocabulary as the planner.",
-      "source": "admin/src/console/panels/config.mjs#configSettings",
-      "golden": [
-        "config.operator"
-      ],
-      "shows": "<select"
+      "status": "illustrative",
+      "reason": "since #1362 each setting has its own Change, so nobody picks a key from a list"
     },
     {
       "el": "Every configuration edit previews as a diff with - and + lines before Confirm",

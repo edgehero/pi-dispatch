@@ -63,7 +63,7 @@ REPLACED_BY = {
     "SpendScreen": ("WorkSpend", "the whole page; every state on WorkSpendDetail"), "SpendBudgetSplit": ("WorkSpendViews", "Budget split; its own page on WorkSpendSplit"), "SpendCapacity": ("WorkSpendViews", "Capacity; its own page on WorkSpendCapacity"),
     "SpendBreakdown": ("WorkSpendViews", "Breakdown; its own page on WorkSpendBreakdown"), "TopologyScreen": ("WorkFlowsMap", "the whole page"), "ModelsScreen": ("WorkModels", "the whole page; its changes on WorkModelsEdit"),
     "ModelPoolChecks": ("WorkModelsEdit", "Random pools"),
-    # Settings
+    # Settings, sign-in and the error pages: built by #1362, which deleted the cards; where each went stays said here
     "ConfigScreen": ("WorkSettingsEdit", "the whole page"), "ConnectionsScreen": ("WorkConnectionsEdit", "the whole page"), "SecretsScreen": ("WorkSecurity", "Secrets"),
     "UpdatesScreen": ("WorkSecurity", "Updates"), "AuditScreen": ("WorkSecurity", "Audit log"), "DevicesScreen": ("WorkSignIn", "Remembered browsers"),
     "SignIn": ("WorkSignIn", "the whole page"), "AccessStates": ("WorkSignIn", "access pages"), "ErrorPage": ("WorkSignIn", "error pages"),

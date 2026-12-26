@@ -18,8 +18,8 @@ const listView = (snapshot, more = {}, role = "operator") => view(snapshot, { ..
 
 test("a section's row leaves an operator's tab out of a viewer's, and a project's row names its project", () => {
   const settings = (role) => [...String(sectionTabs({ role, page: "secrets" }, "settings")).matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(settings("operator"), ["/settings/secrets", "/settings/connections", "/settings/access", "/settings/audit", "/settings/updates"]);
-  assert.deepEqual(settings("viewer"), ["/settings/secrets", "/settings/connections", "/settings/access", "/settings/updates"]);
+  assert.deepEqual(settings("operator"), ["/settings", "/settings/notifications", "/settings/integrations", "/settings/connections", "/settings/secrets", "/settings/access", "/settings/updates", "/settings/audit", "/settings/backup"]);
+  assert.deepEqual(settings("viewer"), ["/settings", "/settings/notifications", "/settings/integrations", "/settings/connections", "/settings/secrets", "/settings/access", "/settings/updates", "/settings/backup"]);
   assert.ok(!String(sectionTabs({ role: "viewer", page: "runs" }, "runs")).includes("/runs/sandboxes"), "Sandboxes is an operator's");
   assert.match(String(sectionTabs({ role: "operator", page: "watch-board" }, "automation")), /href="\/automation\/watch" aria-current="page"/, "a board counts as Watch");
   assert.match(String(projectTabs({ page: "project-runs", query: { id: "billing" } })), /href="\/projects\/billing\/runs" aria-current="page"/);

@@ -1,6 +1,6 @@
 Settings > Integrations > Add Linear: a known outside tool in one Confirm: what it reads and writes, its two server names, the egress it widens, the tokens to make and where to bind them.
 
-**Planned (#1323).** Not built. Drawn in the one layout #1352 decided on 9 Dec.
+**Built by #1323**, with #1362: `/settings/integrations`. As built, Sentry and Jira have a writing server of their own; Linear, Grafana and SonarQube are added for reading alone, Linear because its vendor publishes no list of the tools that write.
 
 **How a person uses it.**
 - **What it adds**: what it reads and writes; `linear` reads, `linear-write` also writes; no package is installed.

@@ -20,6 +20,7 @@ import { parseRenewableProfiles, parseSecretBundleProfiles, parseSecretProfiles 
 import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, parseWaitProfiles } from "./wait-for.mjs";
 import { parseHealthProbes } from "./health-profiles.mjs";
 import { DEFERRED_START_MAX_DEFAULT_MS } from "./deferred-start.mjs";
+import { FAULT_FIRST_TRY_MINUTES_DEFAULT, FAULT_RUNS_DEFAULT, FAULT_TRY_EVERY_MINUTES_DEFAULT } from "./fault-judge.mjs";
 import { LOCK_WAIT_MAX_DEFAULT_MS } from "./named-locks.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
 import { jobSizeDefaults, parseCpus, parseMemory } from "./job-size.mjs";
@@ -57,6 +58,13 @@ export function configError(message) {
 // OVERRIDES stay right here in loadConfig; only the defaults are shared.
 export const CHAIN_DEPTH_MAX_DEFAULT = 1; // DES-JOB-OUTBOX-CHAINING; 0 = chaining kill-switch (fail-closed)
 export const CHAIN_MAX_PER_JOB_DEFAULT = 2; // INT-OUTBOX-CONTRACT: max request-<n>.json collected per parent
+
+/** Issue #1362: the folders this machine's own scripts may live in, each absolute, for the failure script's reason below. */
+export function scriptRootsOf(raw) {
+	const roots = delimitedList(raw);
+	for (const root of roots) if (!isAbsolute(root)) throw configError(`invalid PI_SCRIPT_ROOTS: ${JSON.stringify(root)} (want absolute folders)`);
+	return roots;
+}
 
 // The failure hook's command (issue #288). Unset/blank -> null (the feature is off). Set -> one
 // ABSOLUTE path, verbatim; a relative path refuses at boot, because resolving it against a service
@@ -768,6 +776,9 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// "because a pointer that could widen the AI-run folder allowlist would be a second, unreviewed door",
 		// and a bound that can be widened from the surface it bounds is not a bound.
 		secretResolverRoots: delimitedList(env.PI_SECRET_RESOLVER_ROOTS),
+		// Issue #1362: the folders the failure script and the wait checks may live in (script-roots.mjs). [] = no bound, and neither can be
+		// chosen from another console. A relative folder refuses the boot, on the failure script's own reason.
+		scriptRoots: scriptRootsOf(env.PI_SCRIPT_ROOTS),
 		// Per-reference ceiling. Tighter than doctor's 30s on purpose: this runs before a paid container, is
 		// multiplied by the reference count, and holds a PI_CONCURRENCY slot while it waits.
 		secretResolveTimeoutMs: positiveInt(env, "PI_SECRET_RESOLVE_TIMEOUT_MS", 10000),
@@ -804,6 +815,12 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// Issue #1394: how long a job may wait for a named lock (`run.locks`) before it ends `lock-wait-expired`, counted from
 		// when it first met the lock. Two hours by default (the owner's answer, 10 Dec); per host, read per pickup.
 		lockWaitMaxMs: positiveInt(env, "PI_LOCK_WAIT_MAX_MS", LOCK_WAIT_MAX_DEFAULT_MS),
+		// Issue #1580: when stopped runs are one fault, and how often it is tried.
+		faults: {
+			runs: nonNegativeInt(env, "PI_FAULT_RUNS", FAULT_RUNS_DEFAULT),
+			firstMs: positiveInt(env, "PI_FAULT_FIRST_TRY_MINUTES", FAULT_FIRST_TRY_MINUTES_DEFAULT) * 60_000,
+			everyMs: positiveInt(env, "PI_FAULT_TRY_EVERY_MINUTES", FAULT_TRY_EVERY_MINUTES_DEFAULT) * 60_000,
+		},
 		// How many wait checks may run AT ONCE in this worker process. One by default, and the ceiling it
 		// really pins is duty cycle: slots x timeout is the most wall-clock a worker can spend answering
 		// questions instead of running paid jobs. Clamped below PI_CONCURRENCY at the gate so a check can

@@ -249,6 +249,7 @@ const ROWS = [
 	// ── Triggers and waits ──────────────────────────────────────────────────────────────────────────────────────────
 	["once-already-spent", "Refused: this one-shot trigger was already spent by an earlier run, so a later close did not start another. Not run.", "Delete `on.disarmed` from the trigger entry to arm it again."],
 	["automation-off", REFUSAL_COMMENTS["automation-off"], "Switch the automation on to start runs of it. Where a label or another event still queues its jobs, upgrade and restart the receiver or poller that does (`pi-dispatch doctor` names one it can see)."],
+	["automation-gone", REFUSAL_COMMENTS["automation-gone"], "Nothing, if it was deleted on purpose. To have the work done, add the automation again, or start the run from another one."],
 	// Issue #932: its comment carries the ended job's id and a time, so the template stays in duplicate-notice.mjs.
 	["duplicate-request", "Not run: the same request for this flow on this item reached a job less than 10 minutes earlier, and that job had already ended. Requests for one flow on one item are joined for 10 minutes from the first. Nothing was spent.", "Ask again after the 10 minutes, or re-run the earlier job from the console."],
 	["trigger-skew", "Refused: the trigger sets a field the job reached the worker without, so it would have run as though the trigger did not set it. Not run.", "Run the job again if the trigger changed after it was queued; otherwise update or restart the stale service."],
@@ -422,6 +423,7 @@ const ROWS = [
 	["local-folder-holds-envelope", "Refused: this job's folder is the budget envelope's folder or a folder above it, so a job there could edit the envelope. Not run.", "Keep the envelope file outside every job's folder."],
 	["local-folder-holds-subscription-auth", "Refused: this job's folder contains the private subscription credential store, so mounting it would expose refresh credentials. Not run.", "Keep the subscription credential store outside every local job's folder."],
 	["local-folder-holds-mcp-sign-ins", "Refused: this job's folder contains this host's private sign-ins to MCP servers, so mounting it would expose them. Not run.", "Keep the folder that holds them outside every local job's folder."],
+	["local-folder-holds-scripts", "Refused: this job's folder is, holds or lies in a folder this host runs its own scripts from, so what the job writes could be run there later. Not run.", "Keep every folder `PI_SCRIPT_ROOTS` names outside every job's folder."],
 	["local-folder-project-changed", REFUSAL_COMMENTS["local-folder-project-changed"], "Check the links inside the run root, and list the folder under the project it really belongs to."],
 	["pi-too-many-files", "Refused: the repository's `.pi/` holds more files than a job may carry, in all or in one skill. Not run.", "Remove files from `.pi/` on the default branch, then run the job again."],
 	["pi-file-too-large", "Refused: the repository's `.pi/` holds a file larger than a job may carry. Not run.", "Move the large file out of `.pi/` on the default branch, then run the job again."],

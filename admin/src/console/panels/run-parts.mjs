@@ -128,6 +128,8 @@ export const REASON_FIXES = Object.freeze({
   "secret-profile-unknown": Object.freeze({ label: "Declare it on Secrets", href: `${hrefOf("secrets")}#p-secret-add`, icon: "key" }),
   "secret-bundle-profile-unknown": Object.freeze({ label: "Declare it on Secrets", href: `${hrefOf("secrets")}#p-secret-add`, icon: "key" }),
   "secret-bundle-profile-ambiguous": Object.freeze({ label: "Open Secrets", href: `${hrefOf("secrets")}#p-secret-bundles`, icon: "key" }),
+  // Issue #1542 (the WorkChain card): its automation was deleted while it waited.
+  "automation-gone": Object.freeze({ label: "Pick another automation", href: hrefOf("automation"), icon: "chev-r" }),
 });
 
 /**

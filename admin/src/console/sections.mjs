@@ -23,7 +23,7 @@ export const SECTIONS = Object.freeze([
   Object.freeze({ id: "automation", label: "Automation", icon: "bolt", page: "automation", tabs: Object.freeze([["automation", "All"], ["automation-map", "Map"], ["trigger-check", "Check an event"], ["watch", "Watch"], ["dispatchers", "Dispatchers"], ["residents", "Always on"], ["starters", "Starters"]]) }),
   Object.freeze({ id: "fleet", label: "Fleet", icon: "fleet", page: "fleet", tabs: Object.freeze([["fleet", "Machines"], ["jobs", "Jobs"], ["locks", "Locks"], ["network", "Network"], ["venues", "Venues"]]) }),
   Object.freeze({ id: "spend", label: "Spend", icon: "spend", page: "insights", tabs: Object.freeze([["insights", "Spend"], ["insights-budget-split", "Budget split"], ["insights-capacity", "Capacity"], ["insights-breakdown", "Breakdown"], ["models", "Models"]]) }),
-  Object.freeze({ id: "settings", label: "Settings", icon: "config", page: "config", tabs: Object.freeze([["secrets", "Secrets"], ["connections", "Connections"], ["devices", "Access"], ["audit", "Audit log", "operator"], ["updates", "Updates"]]) }),
+  Object.freeze({ id: "settings", label: "Settings", icon: "config", page: "config", tabs: Object.freeze([["config", "General"], ["settings-notifications", "Notifications"], ["settings-integrations", "Integrations"], ["connections", "Connections"], ["secrets", "Secrets"], ["devices", "Access"], ["updates", "Updates"], ["audit", "Audit log", "operator"], ["settings-backup", "Backup"]]) }),
 ]);
 
 /**

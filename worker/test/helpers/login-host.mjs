@@ -24,7 +24,7 @@ export async function host({ triggers = [entry()], file = undefined, projects = 
 	const set = w.redis.set;
 	w.redis.set = async (key, value, px, ms) => { await set(key, value); if (px === "PX") w.redis.ttls.set(key, ms); return "OK"; };
 	// What a wait was recorded with, for the console: the last one of each pickup.
-	w.redis.multi = () => { const chain = { del: () => chain, pexpire: () => chain, hset: (_key, ...args) => { w.redis.deferred = Object.fromEntries(args.map((field, i) => [field, args[i + 1]]).filter((_, i) => i % 2 === 0)); return chain; }, exec: async () => [] }; return chain; };
+	w.redis.multi = () => { const chain = { del: () => chain, pexpire: () => chain, hset: (_key, fields) => { w.redis.deferred = { ...fields }; return chain; }, exec: async () => [] }; return chain; };
 	w.triggersPath = join(tempDir("login-choice-"), "triggers.json");
 	w.write = (list, version = 24) => writeFileSync(w.triggersPath, typeof list === "string" ? list : JSON.stringify({ version, triggers: list }));
 	if (file !== null) w.write(file ?? triggers);

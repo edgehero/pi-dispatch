@@ -45,7 +45,13 @@ export function settingReasonWords(reason, { host = "the host", key = "this key"
   const own = {
     "key-unknown": `${key} is not a setting this deployment knows, so nothing was asked.`,
     "key-never": `${key} is never changed from a browser: ${envKeyOf(key)?.reason ?? "it guards the console itself"}. Nothing was asked.`,
-    "key-local": `${key} is changed only on this console's own host, through its setup child: ${envKeyOf(key)?.reason ?? "it names something the host would read, run or mount"}. Nothing was asked of ${host}.`,
+    "key-local": envKeyOf(key)?.scripts ? `${host} takes no choice of its scripts from here: its own .env names no folders for them, or its worker is of an earlier release. Set PI_SCRIPT_ROOTS on ${host} first. Nothing was changed.` : `${key} is changed only on this console's own host, through its setup child: ${envKeyOf(key)?.reason ?? "it names something the host would read, run or mount"}. Nothing was asked of ${host}.`,
+    "script-outside": `That script's real path is in none of the folders ${host} names for its scripts (PI_SCRIPT_ROOTS). Nothing was changed.`,
+    "script-not-runnable": `${host} has no executable file there. Nothing was changed.`,
+    "script-writable": `Another account on ${host} can change that script, or a folder above it, so it is not run there. Nothing was changed.`,
+    "script-job-reach": `A job can write where that script lies on ${host}, so it is not run there. Nothing was changed.`,
+    "folder-missing": `${host} has no such folder. Make it there first. Nothing was changed.`,
+    "folder-own-files": `That folder holds, or lies in, files ${host} keeps for itself: pi-dispatch's own folder, a file or folder its settings name, or an account's keys. A run edits its folder in place, so choose the folder of the work alone. Nothing was changed.`,
     "key-secret": `${key} is a secret: its value is never shown or sent from this page, so nothing was asked.`,
     "invalid-value": `That is not a value ${key} takes${envKeyOf(key) ? `: ${envKeyOf(key).sentence.replace(/\.$/, "")}` : ""}. The value is not shown back, and nothing was asked.`,
     "settings-invalid": `${host}'s settings file does not load as it stands, so it is never written over. Doctor on ${host} names what to fix.`,
@@ -92,7 +98,8 @@ export function settingPlanLines(name, host, plan, { entry = null, widens = null
   const what = entry ? [entry.sentence] : [];
   const change = `Now: ${sideText(plan.before)}. After this: ${sideText(plan.after, { def: plan.after.set ? null : isEnv(name) ? "its default" : key in PERSON_KEY_LINES ? null : "the .env value" })}.`;
   const how = isEnv(name) ? restartLines(plan, host, entry) : PERSON_KEY_LINES[key]?.(host) ?? [`${host}'s worker applies it at the next job's start; nothing restarts.`];
-  return [title, ...what, change, ...how, ...(widens ? [`This widens what jobs may do: ${widens}.`] : [])];
+  const runs = entry?.scripts && plan.after.set ? [`${host}'s worker runs it outside every sandbox, as its own account. ${host} looked at it: it is in one of its folders for scripts, nobody else can change it, and no job can reach it. It looks again before each run.`] : [];
+  return [title, ...what, change, ...runs, ...how, ...(widens ? [`This widens what jobs may do: ${widens}.`] : [])];
 }
 
 function byOf(ctx) {
@@ -210,7 +217,7 @@ export const HOST_SETTING_ACTIONS = HOST_SETTING_ACTION_NAMES.map((name) => ({
       beforeDigest: got.digest,
       afterDigest: sha({ host: req.host, op, input: req.input }),
       summary: [...settingPlanLines(name, req.host, got.plan, { entry: req.entry, widens, op }), ...(isEnv(name) ? await envPausedCloseOf(ctx, req.host, got.plan.restart) : [])],
-      danger: widens !== null || interrupts,
+      danger: widens !== null || interrupts || (Boolean(req.entry?.scripts) && got.plan.after.set),
     };
   },
   async apply(entry, ctx) {
@@ -228,6 +235,68 @@ export const HOST_SETTING_ACTIONS = HOST_SETTING_ACTION_NAMES.map((name) => ({
     return { invalid: words };
   },
 }));
+
+export const SETTING_EVERYWHERE_ACTION = "setting-everywhere";
+const alike = (sides) => sides.every((b) => b.set === sides[0].set && (!b.set || String(b.value) === String(sides[0].value)));
+const everywhereDone = (p, hosts) => `${p?.op === "overlay-unset" ? "Unset" : "Set"} ${p?.key} on ${hosts.join(", ")}; each worker applies it at the next job's start`;
+/**
+ * One setting of settings.json on every machine that runs (issue #1362, WorkSettingsEdit's "Apply to every machine"): the same write each
+ * machine's own form asks, planned by each at the preview and bound to its plan. `snapshotOf(ctx)` reads the machines, as an integration's add does.
+ */
+export const makeSettingEverywhere = ({ snapshotOf }) => ({
+  name: SETTING_EVERYWHERE_ACTION, kind: SETTING_EVERYWHERE_ACTION, paid: false, bulk: false, needs: ["hostRequests", "fleet"],
+  async preview(body, ctx) {
+    const key = body.key, unset = body.unset === "1", value = body.value;
+    if (HOST_PERSON_KEYS.includes(key)) return { refusal: `${key} says what one machine is, so it is set on that machine's page. Nothing was changed.`, status: 400 };
+    if (unset === (value !== undefined)) return { refusal: "Give a value, or ask to unset it, not both. Nothing was changed.", status: 400 };
+    const name = unset ? "host-setting-unset" : "host-setting-set";
+    // Judged once, in the words one machine's form has, before any is asked.
+    const req = requestOf(name, { host: "machine", key, value });
+    if (req.refusal) return req;
+    const got = await snapshotOf(ctx);
+    const q = got?.snapshot?.queue ?? {};
+    const names = Array.isArray(got?.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => h?.name).filter((n) => typeof n === "string") : null;
+    if (names === null) return { refusal: "The machines could not be read just now, so nothing was asked of one.", status: 503 };
+    if (names.length === 0) return { refusal: "No machine runs now, so there is none to set it on.", status: 409 };
+    const answers = await Promise.all(names.map(async (host) => ({ host, got: await ctx.a.hostRequests.askHost({ host, op: OP_OF[name], phase: "plan", input: req.input, by: byOf(ctx) }) })));
+    const asks = answers.filter(({ got: a }) => a?.state === "planned" && a.plan && a.digest);
+    const failed = answers.filter(({ got: a }) => a?.state !== "unchanged" && !(a?.state === "planned" && a.plan && a.digest));
+    const said = failed.map(({ host, got: a }) => settingReasonWords(a?.reason ?? "unavailable", { host, key }));
+    if (asks.length === 0) return failed.length === 0 ? { unchanged: `${key} reads that way on every machine already, so nothing would change.` } : { refusal: said.join(" "), status: failed.every(({ got: a }) => a?.reason === "host-did-not-answer") ? 504 : 409 };
+    const widens = [...new Set(asks.map(({ got: a }) => overlayWidens(key, a.plan)).filter(Boolean))];
+    const before = asks.map(({ got: a }) => a.plan.before);
+    // One step back where every machine that runs is changed and all said the same: anything else is put back machine by machine.
+    const whole = asks.length === names.length;
+    const undo = whole && alike(before) ? { action: SETTING_EVERYWHERE_ACTION, body: before[0].set ? { key, value: String(before[0].value) } : { key, unset: "1" } } : null;
+    return {
+      target: asks.map(({ host }) => host).join(", "),
+      payload: { key, whole, op: OP_OF[name], input: req.input, asks: asks.map(({ host, got: a }) => ({ host, digest: a.digest })), undo },
+      beforeDigest: sha(asks.map(({ host, got: a }) => [host, a.digest])),
+      afterDigest: sha({ op: OP_OF[name], input: req.input }),
+      summary: [
+        `${unset ? "Unset" : "Set"} ${key} on ${asks.map(({ host }) => host).join(", ")}`,
+        ...asks.map(({ host, got: a }) => `${host}: now ${sideText(a.plan.before)}. After this: ${sideText(a.plan.after, { def: a.plan.after.set ? null : "the .env value" })}.`),
+        ...answers.filter(({ got: a }) => a?.state === "unchanged").map(({ host }) => `${host} reads that way already.`),
+        "Each worker applies it at the next job's start; nothing restarts.",
+        ...widens.map((why) => `This widens what jobs may do: ${why}.`), ...said,
+        ...(q.fleetDegraded || q.registryReadInPart === true ? ["Some machines could not be read, and are not in this."] : []),
+        "A machine whose worker does not run now is not in this either.",
+      ],
+      danger: widens.length > 0,
+    };
+  },
+  async apply(entry, ctx) {
+    const p = entry.payload;
+    const ended = await Promise.all(p.asks.map(async ({ host, digest }) => ({ host, got: await ctx.a.hostRequests.askHost({ host, op: p.op, phase: "apply", input: p.input, expected: digest, by: byOf(ctx) }).catch(() => null) })));
+    const well = ({ got }) => got?.state === "applied" || got?.state === "unchanged";
+    const unsure = ({ got }) => got === null || got === undefined || ["unknown", "partial"].includes(got.state);
+    const words = ended.filter((e) => !well(e)).map((e) => (unsure(e) ? `Whether ${e.host} wrote ${p.key} is not known: read its settings again.` : settingReasonWords(e.got.reason ?? "unavailable", { host: e.host, key: p.key })));
+    if (words.length === 0) return { ok: true };
+    const text = words.join(" ");
+    if (ended.some(well)) return { ok: true, did: everywhereDone(p, ended.filter(well).map((e) => e.host)), note: text, auditNote: text };
+    return { invalid: text, ...(ended.some(unsure) ? { partial: true } : {}) };
+  },
+});
 
 /** The console's own restart (issue #1293 PR 4): exit 75 once it has answered, which its service manager restarts. */
 export const CONSOLE_RESTART_ACTIONS = [{
@@ -272,6 +341,13 @@ function appliesOf(plan) {
   return who.length > 0 ? who.join(" and ") : "it applies at the next restart";
 }
 export const HOST_SETTING_WRITE_RULES = Object.freeze({
+  [SETTING_EVERYWHERE_ACTION]: {
+    fields: ["key", "value", "unset"], danger: false,
+    undo: (out) => (!out.payload?.undo ? `${out.payload?.whole === false ? "Not every machine is in this change" : "Machines had different values"}, so there is no single step back: change each on its own.` : out.payload.undo.body.unset ? `Unset ${out.payload.key} again on every machine` : `Set ${out.payload.key} back to ${out.payload.undo.body.value} on every machine`),
+    inverse: (out) => out.payload?.undo ?? null,
+    confirmLabel: (out) => (out.danger ? "Confirm the wider setting" : "Change it on each"),
+    done: (out) => everywhereDone(out.payload, [out.target]),
+  },
   ...Object.fromEntries(HOST_SETTING_ACTION_NAMES.map((name) => [name, {
     fields: isEnv(name) ? (name === "host-env-set" ? ["host", "key", "value", "restart", "seen"] : ["host", "key", "restart", "seen"]) : (name === "host-setting-set" ? ["host", "key", "value"] : ["host", "key"]),
     danger: false,

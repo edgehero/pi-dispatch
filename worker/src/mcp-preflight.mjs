@@ -125,7 +125,7 @@ export function makeMcpCheck({ globalPiDir, forwardEnv = [], hostEnv = {}, egres
 			parsed = read(globalPiDir || "");
 		} catch (error) {
 			if (!error?.mcpConfig && MCP_TRANSIENT_READ_CODES.has(error?.code)) return { unavailable: error.code };
-			return { refused: "mcp-config-invalid", name: null, why: error?.mcpConfig ? "the overlay's mcp.json cannot be read whole" : `the overlay's mcp.json cannot be read (${error?.code ?? "unreadable"})` };
+			return { refused: "mcp-config-invalid", name: null, why: error?.mcpConfig ? "the overlay's list of MCP servers (mcp.json, mcp.integrations.json) cannot be read whole" : `the overlay's list of MCP servers cannot be read (${error?.code ?? "unreadable"})` };
 		}
 		if (parsed === null) {
 			if (overlayNames.length > 0) return { refused: "mcp-config-invalid", name: null, why: globalPiDir ? "the overlay holds no mcp.json" : "this deployment has no overlay (PI_GLOBAL_PI_DIR)" };
@@ -145,8 +145,8 @@ export function makeMcpCheck({ globalPiDir, forwardEnv = [], hostEnv = {}, egres
 		}
 		for (const name of overlayNames) {
 			const server = Object.hasOwn(servers, name) ? servers[name] : undefined;
-			if (!server) return { refused: "mcp-server-unknown", name, why: refusedHere.has(name) ? "the overlay's mcp.json refuses it" : "the overlay's mcp.json does not offer it" };
-			if (server.enabled === false) return { refused: "mcp-server-unknown", name, why: "the overlay's mcp.json turns it off" };
+			if (!server) return { refused: "mcp-server-unknown", name, why: refusedHere.has(name) ? "the overlay refuses its entry (pi-dispatch doctor says why)" : "the overlay does not offer it" };
+			if (server.enabled === false) return { refused: "mcp-server-unknown", name, why: "the overlay turns it off" };
 		}
 		const signIn = overlayNames.filter((name) => servers[name].signIn !== undefined);
 		const holders = new Set(signIn.map((name) => servers[name].signIn.host));
