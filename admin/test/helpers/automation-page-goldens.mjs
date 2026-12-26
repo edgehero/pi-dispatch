@@ -274,8 +274,8 @@ export async function drawAutomation({ page = "trigger", index = 1, role = "oper
     // Issue #1359 (row 11): the requests of work on other machines this console sent, as the host request client keeps them.
     ...(asks === null ? {} : { elsewhereAsks: async () => asks }),
     // A page with logins says what each job may call, so its deployment's own model is there, as the real reader always gives one it read.
-    triggerEditor: () => (logins === null ? EDITOR : { ...EDITOR,
-    ...beside, defaults: { ...EDITOR.defaults, provider: "anthropic", model: "claude-sonnet-5-5" }, ...editorSays }),
+    triggerEditor: () => (logins === null ? EDITOR : { ...EDITOR, defaults: { ...EDITOR.defaults, provider: "anthropic", model: "claude-sonnet-5-5" }, ...editorSays }),
+    ...beside,
   };
   const data = await loadPageData(page, parsed.query, deps, { role, readOnly });
   // An agent's load is already its copy (`agentReadProjection`), as the console hands it.
