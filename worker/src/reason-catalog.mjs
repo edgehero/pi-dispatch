@@ -248,6 +248,8 @@ const ROWS = [
 	// ── Triggers and waits ──────────────────────────────────────────────────────────────────────────────────────────
 	["once-already-spent", "Refused: this one-shot trigger was already spent by an earlier run, so a later close did not start another. Not run.", "Delete `on.disarmed` from the trigger entry to arm it again."],
 	["automation-off", REFUSAL_COMMENTS["automation-off"], "Switch the automation on to start runs of it. Where a label or another event still queues its jobs, upgrade and restart the receiver or poller that does (`pi-dispatch doctor` names one it can see)."],
+	// Issue #1626.
+	["health-target-met", "Not started: this schedule only runs while a health target is off, and the target was met when its hour came. Nothing was started and nothing was spent.", "Nothing to do: this is what the schedule is set to. To run it all the same, press Run now on the automation, or take the condition out of it (`run.onlyWhenOff`)."],
 	["automation-gone", REFUSAL_COMMENTS["automation-gone"], "Nothing, if it was deleted on purpose. To have the work done, add the automation again, or start the run from another one."],
 	// Issue #932: its comment carries the ended job's id and a time, so the template stays in duplicate-notice.mjs.
 	["duplicate-request", "Not run: the same request for this flow on this item reached a job less than 10 minutes earlier, and that job had already ended. Requests for one flow on one item are joined for 10 minutes from the first. Nothing was spent.", "Ask again after the 10 minutes, or re-run the earlier job from the console."],

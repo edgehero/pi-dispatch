@@ -522,6 +522,15 @@ was spent.
 What to do: switch the automation on to start runs of it. Where a label or another event still queues its jobs, upgrade and
 restart the receiver or poller that does. Where a schedule or another machine does, switch it off in each machine's file.
 
+### health-target-met
+
+The schedule only runs [while a health target is off](triggers.md#only-while-a-health-target-is-off), and the target was met
+when its hour came. No container was started, no model was called and nothing was spent. A target whose state is not known
+never ends a run: it counts as off.
+
+What to do: nothing. To run it all the same, press **Run now** on the automation. To run it every time, take the condition
+out of the automation.
+
 ### automation-gone
 
 The automation that asked for this run was deleted from `triggers.json` while the job waited, so nothing was started.

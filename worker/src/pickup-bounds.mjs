@@ -87,6 +87,8 @@ export const PICKUP_BOUNDS = Object.freeze([
 	// Switched off by a person (issue #1359). Its jobs are not made at all, so it is the first thing said of one; the pickup asks
 	// as well, for a job a receiver that does not read the switch queued, or a schedule another machine still fires.
 	row("automation-off", "when", "triggers", { refuses: ["automation-off"] }),
+	// A schedule's `run.onlyWhenOff` (issue #1626): its own run ends free while the health target it names is met.
+	row("health-target", "when", "triggers", { refuses: ["health-target-met"] }),
 	row("private-endpoint", "where", "private-endpoints", { holds: ["private-endpoint-host"], refuses: ["private-endpoint-withdrawn", "private-endpoint-unknown", "private-endpoint-venue-unsupported"] }),
 	row("venue", "where", "host", { refuses: [
 		"backend-unblessed", "venue-local-folders-unsupported",

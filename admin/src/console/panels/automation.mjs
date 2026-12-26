@@ -191,7 +191,9 @@ export function startsHtml(t, zone) {
     // An agent token's copy keeps no pattern: a schedule, and no "unknown" where its time is held back.
     if (typeof t.pattern !== "string") return "On a schedule";
     const said = cronWords(t.pattern, zone);
-    return said === null ? html`On the schedule ${code(t.pattern ?? "unknown")}` : html`<b>${said}</b>`;
+    // Issue #1626: its health target, while which is met it ends free.
+    const only = typeof t.onlyWhenOff === "string" ? html`, only while <b>${t.onlyWhenOff}</b> is off` : null;
+    return said === null ? html`On the schedule ${code(t.pattern ?? "unknown")}${only}` : html`<b>${said}</b>${only}`;
   }
   // Issue #1359 row 6: a watch rule starts on a finding its source delivers; it fell to a pull request's words before.
   if (t.type === "watch") return html`When <b>${t.id ?? "its rule"}</b> admits a finding from ${t.source ?? "its source"}`;

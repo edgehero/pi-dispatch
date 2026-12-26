@@ -39,6 +39,7 @@ import { cronRunPrefixes, semanticWindowKeyOf } from "@edgehero/pi-dispatch/bull
 import { dollarWindowCaps, dollarWindowFits } from "@edgehero/pi-dispatch/dollar-budget";
 import { deferredStartMaxOf } from "@edgehero/pi-dispatch/deferred-start";
 import { admit, neverFits, publishedBudget, projectBudgetRow } from "@edgehero/pi-dispatch/host-budget";
+import { healthStateKey, healthStatesOf } from "@edgehero/pi-dispatch/health-state";
 import { jobDataVersionFor } from "@edgehero/pi-dispatch/job-data-version";
 import { resolveJobSize } from "@edgehero/pi-dispatch/job-size";
 import { builtinModel as catalogModel } from "@edgehero/pi-dispatch/model-catalog";
@@ -47,6 +48,7 @@ import { modelOnList, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { roleEntriesFor, roleRefsOf } from "@edgehero/pi-dispatch/model-roles";
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
 import { LOCK_LINE_SCAN_MAX, LOCK_PRUNE_MS, holderOf, lockClaimKey, lockFactsKey, lockQueueKey } from "@edgehero/pi-dispatch/named-locks";
+import { judgeOnlyWhenOff } from "@edgehero/pi-dispatch/only-when-off";
 import { automationScope, neverTakesEffect, neverWords } from "@edgehero/pi-dispatch/never-takes-effect";
 import { pauseHoldOf, pauseHolds, pauseWindowApplies, pauseWindowsVersionFor } from "@edgehero/pi-dispatch/pause-windows";
 import { PICKUP_BOUNDS, PICKUP_BOUND_GROUPS, firstPickupBound } from "@edgehero/pi-dispatch/pickup-bounds";
@@ -86,7 +88,7 @@ export const appliesBadge = (row) => (row.state === "depends" ? `Depends on ${li
  * is left out unsaid; admin/test/applies-view.test.mjs holds this table to `PICKUP_BOUNDS` and each answer to this table.
  */
 export const APPLIES_ROWS = Object.freeze({
-  off: ["automation-off"], release: ["newer-release"], settings: ["settings", "newer-release"], queue: ["queue-pause"], pause: ["pause-window"], waits: ["wait-for"], once: ["one-shot"],
+  off: ["automation-off"], target: ["health-target"], release: ["newer-release"], settings: ["settings", "newer-release"], queue: ["queue-pause"], pause: ["pause-window"], waits: ["wait-for"], once: ["one-shot"],
   canary: ["canary"], locks: ["locks"], schedule: ["schedule"], "scope-slots": ["repository-slots", "folder"], "project-slots": ["project-slots"],
   allowed: ["model-choice", "model-allowed"], drawn: ["model-choice", "subscription", "model-cooldown", "model-window"], key: ["model-key"], endpoints: ["model-endpoint"],
   machines: ["host-room", "job-size", "host-slots"],
@@ -143,6 +145,7 @@ export function appliesFacts({ triggersPath, snapshot = null, env = null, endpoi
     now,
     triggers: document?.triggers ?? null,
     modelRoles: document?.modelRoles ?? {},
+    watchSources: document?.watchSources ?? {},
     reserves,
     sizes,
     // What a worker must read of the files every job meets, by the registry's own fields (issue #761): as declared, or as needed.
@@ -268,20 +271,33 @@ function windowsOf({ event, run }) {
   try { return copies.map((replica) => semanticWindowIdOf(kind, { repo, target: { type, number }, flow, command, trigger: { matched }, deferredStart, replica })); } catch { return []; }
 }
 
-/** What `readAppliesNow` must ask for this trigger: the models the pickup may look up, its locks, and an event's windows. */
+/**
+ * A schedule that only runs while a health target is off (`run.onlyWhenOff`, issue #1626), judged as its pickup would now. Met, a run
+ * that comes due now ends free. The target's own name is an operator's word, so only `own` holds it.
+ */
+function targetRow({ facts, run, reads, add, skip, here }) {
+  if (run.onlyWhenOff === undefined) return skip("target", "it runs whatever its health targets say");
+  const row = (says, state) => add("target", ["health-target"], "Only while a target is off", says, state, here, { own: { checks: [run.onlyWhenOff.target] } });
+  if (reads === null || reads.health === undefined) return row(NOT_READ, "unknown");
+  const judged = judgeOnlyWhenOff(run.onlyWhenOff, { watchSources: facts.watchSources, states: reads.health, now: facts.now });
+  if (judged.met) return row("the target is met now, so a run that comes due ends without starting and costs nothing", "refuses");
+  return row(judged.state === "off" ? "the target is off now, so it runs" : "whether the target is met is not known, so it runs", "clear");
+}
+
+/** What `readAppliesNow` must ask for this trigger: the models the pickup may look up, its locks, an event's windows, and the health source a schedule goes by (issue #1626). */
 export function appliesNeeds(facts, { index, event = null, place = null } = {}) {
   const subject = subjectOf(facts, { index, event, place });
   if (subject === null || subject.off) return { refs: [], locks: [], windows: [] };
-  return { refs: pickupCooldownRefs(dataOf(subject), { settings: facts.settings, modelRoles: facts.modelRoles, projects: projectsOf(facts, subject) }), locks: selectedLocks(subject.run, subject.scope?.repo) ?? [], windows: windowsOf(subject) };
+  return { refs: pickupCooldownRefs(dataOf(subject), { settings: facts.settings, modelRoles: facts.modelRoles, projects: projectsOf(facts, subject) }), locks: selectedLocks(subject.run, subject.scope?.repo) ?? [], windows: windowsOf(subject), ...(subject.on.type === "cron" && subject.run.onlyWhenOff ? { health: subject.run.onlyWhenOff.source } : {}) };
 }
 
 /**
  * The few facts no snapshot holds, in ONE round trip: the canary's lease, each model's cooldown, each named lock's claim and
  * its line with how long ago each waiter last asked (with Valkey's time, which that is told by), and whether an event's ten-minute windows are held. Reads alone. Null where Valkey did not answer within `timeoutMs`.
  */
-export async function readAppliesNow(redis, { refs = [], locks = [], windows = [] } = {}, { timeoutMs = 2000 } = {}) {
+export async function readAppliesNow(redis, { refs = [], locks = [], windows = [], health = null } = {}, { timeoutMs = 2000 } = {}) {
   const windowKeys = windows.map((id) => semanticWindowKeyOf({ name: QUEUE }, id));
-  const commands = [CANARY_LOCK_KEY, ...refs.map(modelCooldownKey)].map((key) => ["get", key]).concat(locks.flatMap((name) => [["get", lockClaimKey(name)], ["zrange", lockQueueKey(name), "0", String(LOCK_LINE_SCAN_MAX - 1)], ["hgetall", lockFactsKey(name)]]), locks.length > 0 ? [["time"]] : [], windowKeys.flatMap((key) => [["get", key], ["pttl", key]]));
+  const commands = [CANARY_LOCK_KEY, ...refs.map(modelCooldownKey)].map((key) => ["get", key]).concat(locks.flatMap((name) => [["get", lockClaimKey(name)], ["zrange", lockQueueKey(name), "0", String(LOCK_LINE_SCAN_MAX - 1)], ["hgetall", lockFactsKey(name)]]), locks.length > 0 ? [["time"]] : [], windowKeys.flatMap((key) => [["get", key], ["pttl", key]]), health === null ? [] : [["hgetall", healthStateKey(health)]]);
   let timer;
   try {
     const late = new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs, null); timer.unref?.(); });
@@ -300,6 +316,7 @@ export async function readAppliesNow(redis, { refs = [], locks = [], windows = [
       canary, cooldowns,
       locks: new Map(lines.map(({ name, claim, line, facts }) => [name, { held: claim !== null, jobId: holderOf(claim)?.jobId ?? null, asked: agesOf(line, facts, clock) }])),
       windows: windows.map(() => { const held = next(), left = Number(next()); return { jobId: typeof held === "string" ? held : null, leftMs: left }; }),
+      ...(health === null ? {} : { health: healthStatesOf(next()) }),
     };
   } catch {
     return null;
@@ -439,6 +456,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
   }
   if (subject.differ !== null) add("off", ["automation-off"], subject.offHere ? "Switched off" : "Its switch", `${subject.offHere ? "off" : "on"} in this console's file. ${scheduleFilesDifferText(subject.differ)}`, "depends", here, { on: ["machine"] });
   else skip("off", "it is switched on");
+  targetRow({ facts, run, reads, add, skip, here });
 
   // ── When it may run ──
   if (facts.settingsInvalid) add("settings", facts.settingsNewer ? ["newer-release"] : ["settings"], "Settings file", facts.settingsNewer ? "a newer pi-dispatch wrote it: jobs wait for the upgrade" : "it does not load, so every job is refused", facts.settingsNewer ? "holds" : "refuses", AT.settings);

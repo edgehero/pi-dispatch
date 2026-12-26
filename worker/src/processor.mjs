@@ -927,6 +927,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// receiver of an earlier release or a machine whose file differs queues, and `off` of a reply given after that. Admits
 		// everything unless wired, as the check above.
 		checkSwitchedOff = async () => ({ ok: true }),
+		// Issue #1626. (job) => { ok } | { refused, source, target } | { newer }: a schedule's own run whose health target is met now.
+		// Admits everything unless wired, as the check above.
+		checkOnlyWhenOff = async () => ({ ok: true }),
 		// Issue #230. Admit-everything by default, like checkOnceSpent above and for its reason: an
 		// unwired seam must not refuse, and the wiring is what turns the check on.
 		checkAutomationGone = async () => ({ ok: true }),
@@ -1421,6 +1424,14 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (switched?.refused && !deps.approvalRequest) {
 			if (job.trigger?.matched?.type !== "comment") return await switchedOffRefusal();
 			job = { ...job, parkedReply: true };
+		}
+		// Issue #1626: a schedule that only runs while a health target is off, on a day it is met. Free, before a token or a key is
+		// read, and silent: a schedule's run has no issue to say it on, and its record does.
+		const watched = await checkOnlyWhenOff(job);
+		if (watched?.newer === true) throw new NewerReleaseHold("the triggers file");
+		if (watched?.refused === true) {
+			log("skipped_target_met", { source: watched.source, target: watched.target });
+			return { outcome: "policy", reason: "health-target-met", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
 		}
 		// Such a reply starts nothing, so it needs the session of the run that waits: held to that once it is prepared, below.
 		const goesOnOnly = job.parkedReply === true && !deps.approvalRequest && job.recoveryOf === undefined && (phrasedReply(job) || switched?.off === true);

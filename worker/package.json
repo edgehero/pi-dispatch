@@ -346,6 +346,7 @@
     "./watch-store": "./src/watch-store.mjs",
     "./watch-ingest": "./src/watch-ingest.mjs",
     "./health-state": "./src/health-state.mjs",
+    "./only-when-off": "./src/only-when-off.mjs",
     "./health-view": "./src/health-view.mjs",
     "./health-repair": "./src/health-repair.mjs",
     "./health-profiles": "./src/health-profiles.mjs",

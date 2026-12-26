@@ -20,7 +20,8 @@ import { makeSubscriptionQuotaStore, normalizeClaudeQuota } from "../../../worke
 import { makeSubscriptionRuntime, subscriptionIdentity } from "../../../worker/src/subscription-runtime.mjs";
 import { publishSubscriptionStatus, readSubscriptionStatus } from "../../../worker/src/subscription-status.mjs";
 import { loadSchedules } from "../../../worker/src/schedules.mjs";
-import { makeCheckSwitchedOff } from "../../../worker/src/triggers-file.mjs";
+import { makeCheckOnlyWhenOff, makeCheckSwitchedOff } from "../../../worker/src/triggers-file.mjs";
+import { healthStateKey, makeHealthStore, nextHealthState } from "@edgehero/pi-dispatch/health-state";
 import { TRIGGERS_FILE_VERSION, entriesAsWritten, parseTriggersDocument, triggersFileVersionFor } from "../../../worker/src/triggers.mjs";
 import { deferRecordOf, withDeferRecords } from "../../../worker/test/helpers/defer-redis.mjs";
 import { modelSelectionRedis } from "../../../worker/test/helpers/model-selection-redis.mjs";
@@ -67,14 +68,17 @@ function planOf({ id = "max", state = "connected", creditMicros = null, used = 2
  * taken or left waiting by the real host budget in that order, where `budgetEnv` gives it one; `named` whether it declared a
  * name; `caps` what it can serve, its venues (`b:`, `local` alone where it names none) and labels (`l:`) with it; `older` the triggers file version an older release of it reads. `others` are more machines
  * with the same fields and a `name`; `fileOff` is a machine whose own triggers file has the schedule off. `oldReceiver` is a receiver that does not read the off switch, and queues as it did.
+ * `watchSources` is the file's, and `health` what each target of its source was last measured as (issue #1626).
  */
 const venuesOf = (caps = []) => { const named = caps.filter((c) => c.startsWith("b:")).map((c) => c.slice(2)); return named.length > 0 ? named : ["local"]; };
-export async function deployment({ triggers, modelRoles = {}, env = {}, limits = [], windows = [], plan = null, keys = ["openrouter"], cooling = {}, spent = {}, running = [], waiting = [], budgetEnv = null, named = false, caps = [], older = null, fileOff = false, others = [], paused = [], oldReceiver = false }) {
+export async function deployment({ triggers, modelRoles = {}, env = {}, limits = [], windows = [], plan = null, keys = ["openrouter"], cooling = {}, spent = {}, running = [], waiting = [], budgetEnv = null, named = false, caps = [], older = null, fileOff = false, others = [], paused = [], oldReceiver = false, watchSources = null, health = {} }) {
   const store = modelSelectionRedis();
   store.incrby = async (key, n) => { const next = Number(store.store.get(key) ?? 0) + Number(n); store.store.set(key, String(next)); return next; };
   store.decrby = async (key, n) => store.incrby(key, -n);
-  store.hgetall = async () => ({});
-  store.pipeline = (commands) => ({ exec: async () => commands.map(([op, key]) => [null, op === "get" ? store.store.get(key) ?? null : -2]) });
+  const kept = {};
+  for (const [name, source] of Object.entries(watchSources ?? {})) for (const target of source.health.targets) if (health[target.id] !== undefined) (kept[healthStateKey(name)] ??= {})[target.id] = JSON.stringify(nextHealthState(null, target, health[target.id], { now: NOW - 60_000, intervalMinutes: source.health.intervalMinutes }));
+  store.hgetall = async (key) => kept[key] ?? {};
+  store.pipeline = (commands) => ({ exec: async () => commands.map(([op, key]) => [null, op === "get" ? store.store.get(key) ?? null : op === "hgetall" ? Object.entries(kept[key] ?? {}).flat() : -2]) });
   const redis = withDeferRecords(store);
   const set = (key, value) => store.store.set(key, String(value));
   const at = new Date(NOW);
@@ -82,8 +86,8 @@ export async function deployment({ triggers, modelRoles = {}, env = {}, limits =
   const pauseRows = parsePauseWindows(JSON.stringify({ windows }), "pause-windows.json");
   const roles = Object.keys(modelRoles).length > 0 ? { modelRoles } : {};
   // The version the file needs, as a writer stamps it: an older machine is held by that and by nothing else.
-  const fileVersion = triggersFileVersionFor({ triggers: [triggers].flat(), ...roles });
-  const text = JSON.stringify({ version: fileVersion, triggers: [triggers].flat(), ...(Object.keys(modelRoles).length > 0 ? { modelRoles } : {}) });
+  const fileVersion = triggersFileVersionFor({ triggers: [triggers].flat(), ...roles, ...(watchSources === null ? {} : { watchSources }) });
+  const text = JSON.stringify({ version: fileVersion, triggers: [triggers].flat(), ...(watchSources === null ? {} : { watchSources }), ...(Object.keys(modelRoles).length > 0 ? { modelRoles } : {}) });
   const document = parseTriggersDocument(text, "triggers.json");
   const triggersPath = join(tempDir("applies-world-"), "triggers.json");
   writeFileSync(triggersPath, text);
@@ -189,7 +193,7 @@ export async function deployment({ triggers, modelRoles = {}, env = {}, limits =
     let made, queueName, id = "gh-1";
     if (schedule !== null) {
       // The run its schedule queued on the machine that serves it, as that machine's loader makes its data.
-      const [served] = loadSchedules({ triggersFile: "triggers.json", workerNameDeclared: row.routes, workerName: machine, maxCostUsd: null }, { readFileSync: () => JSON.stringify({ version: 21, triggers: [triggers].flat().map(({ off: _off, ...t }) => t), ...roles }), existsSync: () => true, fleet: row.routes });
+      const [served] = loadSchedules({ triggersFile: "triggers.json", workerNameDeclared: row.routes, workerName: machine, maxCostUsd: null }, { readFileSync: () => JSON.stringify({ version: Math.max(21, fileVersion), ...(watchSources === null ? {} : { watchSources }), triggers: [triggers].flat().map(({ off: _off, ...t }) => t), ...roles }), existsSync: () => true, fleet: row.routes });
       if (served.unserved !== undefined) return null;
       [made, queueName, id] = [served.data, row.routes ? hostQueueName(machine) : QUEUE, `repeat:${schedule}:${NOW}`];
     } else {
@@ -217,6 +221,7 @@ export async function deployment({ triggers, modelRoles = {}, env = {}, limits =
         now: new Date(NOW), allowedModels: config.allowedModels, builtinModel, ...(signIn === null ? {} : { subscriptionRuntime: signIn.runtime }), ...(draw === undefined ? {} : { randomInt: draw }),
         checkModelsKnown: (refs) => checkModelsKnown(refs, { readOverlay: () => null }),
         checkProviderCredential: async (job) => { const checked = signIn === null ? { managed: false } : await signIn.auth.check(job.provider); return checked.managed ? checked : { ok: held.includes(job.provider) }; },
+        checkOnlyWhenOff: makeCheckOnlyWhenOff({ triggersPath, readStates: (source) => makeHealthStore(redis).read(source), now: () => NOW }),
         checkSwitchedOff: makeCheckSwitchedOff({ since: { look: () => file.triggers, after: () => true } }),
         blessedBackends: venuesOf(row.caps), machineLabels: async () => ({ labels: row.caps.filter((c) => c.startsWith("l:")).map((c) => c.slice(2)), archUnknown: false }), imagePreflight: async () => ({ ok: true, image: "pi-job", capabilities: [EXIT_AUTH_CAPABILITY, "modelPolicy", "modelFailover", "costCap"] }), egressPreflight: async () => ({ ok: true }), resolveSecrets: async ({ secretsProfile, secrets }) => (jobNeeds({ secretsProfile, secrets }).every((need) => row.caps.includes(need)) ? { ok: true, secrets: {} } : { profileUnknown: secretsProfile }),
         mintToken: async () => "tok", isDefaultBranchProtected: async () => true, prepareWorkspace: async () => ({ workspace: "/w", workspaceDir: "/w", jobDir: "/j" }), stageModelRoleInputs: async () => {},

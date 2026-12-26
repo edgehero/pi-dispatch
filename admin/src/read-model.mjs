@@ -4935,6 +4935,8 @@ function displayByKind(entry) {
         ...(run.portfolio === true && { portfolio: true }),
         // Issue #1254: the project whose roadmap this schedule keeps, as its id; absent on every other record.
         ...(typeof run.roadmap?.project === "string" && { roadmap: run.roadmap.project }),
+        // Issue #1626: the health target it only runs for while that is off, as its id.
+        ...(typeof run.onlyWhenOff?.target === "string" && { onlyWhenOff: run.onlyWhenOff.target }),
       };
     case "after_merge":
       // Issue #1581: which files' change asks for a test of the default branch, what proves that it works, and what follows where it does not.

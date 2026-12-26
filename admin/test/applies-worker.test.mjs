@@ -22,6 +22,9 @@ const SERVED = L({ ...on(KEY), secretsProfile: "vault", secrets: { TOKEN: "op://
 // A job that runs and a larger one that waits for the room it leaves, both of no project.
 const FULL_HOUSE = [1, 2].map((n) => ({ id: `gh-8${n}`, project: null, memMiB: 8192, cpuCenti: 200 }));
 const NIGHTLY = { on: { type: "cron", id: "sweep", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "sweep", task: "Sweep", worker: "mini1", maxCostUsd: "2.00", ...on(KEY) } };
+// Issue #1626: the same schedule, on days its health target is met, off or not known.
+const WATCHED = { ...NIGHTLY, run: { ...NIGHTLY.run, onlyWhenOff: { source: "web-health", target: "main-green" } } };
+const TARGETS = { "web-health": { project: "web", health: { intervalMinutes: 60, targets: [{ id: "main-green", measure: "ci-red-hours", repo: "github:acme/web", max: 24 }] } } };
 const BUSY = { id: "gh-91", project: null, memMiB: 8192, cpuCenti: 200 }, WAITS = { id: "gh-92", project: null, memMiB: 12_288, cpuCenti: 200 };
 const ROLES = (worker) => ({ default: { worker } });
 
@@ -91,6 +94,10 @@ const CASES = {
   // #1359: a schedule runs by the file of the machine it runs on, and the machines' files may differ.
   "a schedule off in one of two machines' files": [{ triggers: NIGHTLY, named: true, others: [{ name: "mini2", named: true, fileOff: true }], truths: [{}, { fileOff: true, others: [{ name: "mini2", named: true }] }] }, { runs: true, refuses: ["automation-off"] }, ["machine"]],
   "a schedule on in both": [{ triggers: NIGHTLY, named: true, others: [{ name: "mini2", named: true }] }, "runs"],
+  "a schedule whose health target is met": [{ triggers: WATCHED, named: true, watchSources: TARGETS, health: { "main-green": { red: false } }, spent: FULL }, "refuses", "health-target-met"],
+  "a schedule whose health target is off": [{ triggers: WATCHED, named: true, watchSources: TARGETS, health: { "main-green": { red: true, since: NOW - 30 * HOUR } } }, "runs"],
+  "a schedule whose health target nobody could read": [{ triggers: WATCHED, named: true, watchSources: TARGETS, health: { "main-green": { unknown: "forge-unreadable" } } }, "runs"],
+  "a schedule whose health target was never measured": [{ triggers: WATCHED, named: true, watchSources: TARGETS }, "runs"],
   // #1359: one that is off starts nothing, and takes no event from the rule under it.
   "an automation that is off": [{ triggers: { ...L(on(KEY)), name: "Fix api issues", off: true }, oldReceiver: true }, "refuses", "automation-off"],
   "an automation that is off, with no key and no dollars left either": [{ triggers: { ...L(on(KEY)), off: true }, keys: [], spent: FULL, oldReceiver: true }, "refuses", "automation-off"],

@@ -105,6 +105,7 @@
 	"follow-up-off",
 	"follow-up-repeat",
 	"follow-up-stale",
+	"health-target-met",
 	"host-requirement-unmet",
 	"idle",
 	"item-closed",
