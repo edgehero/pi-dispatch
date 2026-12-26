@@ -82,6 +82,9 @@ test("the box that keeps the answers for the whole project is on Submit and on a
   const yes = await drawTask(gh("api", 131), only(ASK, { question: { ...ASK.question, options: "approve-decline", choiceKeys: undefined } }));
   assert.match(part(yes, "p-wt-ask"), /Your answer/);
   assert.doesNotMatch(yes, /name="keep"/, "and so is an approve or a decline");
+  const main = await drawTask(gh("api", 131), only(ASK, { question: { ...ASK.question, main: "works" } }));
+  assert.match(part(main, "p-wt-ask"), /Your answer/);
+  assert.doesNotMatch(main, /name="keep"/, "and what to do about main, which holds for this one time (#1581)");
   assert.doesNotMatch(await drawTask(gh("api", 131), only(ASK, { project: null })), /name="keep"/);
 });
 

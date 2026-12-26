@@ -171,7 +171,7 @@ function ruleNotes(triggers, stepsMax) {
  */
 export function automationScope({ on, run } = {}) {
 	if (run?.kind === "local") return typeof run.folder === "string" ? { kind: "local", folder: run.folder } : null;
-	if (on?.type === "cron" && typeof run?.repository === "string") return { kind: run.kind, repo: run.repository };
+	if ((on?.type === "cron" || on?.type === "after_merge") && typeof run?.repository === "string") return { kind: run.kind, repo: run.repository };
 	return null;
 }
 
@@ -199,6 +199,8 @@ const tooSmall = (ledgers, amount) => ledgers.flatMap(({ ledger, name, caps }) =
 }));
 
 function capNote(entry, index, { settings, allowedModels, limits, projects, planProviders, modelEndpoints, builtinModel }) {
+	// Issue #1581: where the checks on main are the proof, nothing runs and nothing is paid.
+	if (entry.run?.main?.proof === "checks") return null;
 	const jobs = possibleJobsOf(entry, { settings, allowedModels });
 	if (jobs === null) return null;
 	const scope = automationScope(entry);

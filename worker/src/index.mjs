@@ -3693,6 +3693,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 			job.data = resolved.data;
 		}
+		// Issue #1581: a test of main, whose commit is chosen here: the newest one seen, so that merges made while it waited are tested too. One a
+		// later look replaced, or whose automation changed or went off, ends free.
+		if (job.data?.mainCheck !== undefined) {
+			const head = (await deps.mainChecks?.begin(job.data, job.id)) ?? null;
+			if (head === null) return recordBeforePickup(job, { outcome: "policy", reason: "main-check-not-needed", exitCode: null, turns: null, tokens: null, budgetReserved: false });
+			job.data = { ...job.data, mainCheck: { head } };
+		}
 		// Issue #834: a merge grant's review, a reference resolved against the triggers file as it stands now into a local job
 		// of its own (merge-review.mjs). A grant that changed ends it with no verdict, which the gate reads as missing.
 		if (isMergeReview(job.data)) {

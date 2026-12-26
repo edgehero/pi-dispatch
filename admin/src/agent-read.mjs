@@ -31,6 +31,8 @@ import { isTodo, TODO_HOLD_KINDS, TODO_OUTCOMES } from "@edgehero/pi-dispatch/qu
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { GRAPH_FLAGS } from "./graph-model.mjs";
 import { agentCouncil, councilStateOf } from "./council-view.mjs";
+import { mainFacts } from "./main-check-view.mjs";
+import { setFacts } from "./work-set-view.mjs";
 import { councilFacts, deliveredFacts, healthFacts, knowledgeFacts, splitFacts } from "./project-facts.mjs";
 import { OUTCOME_AFTERS, OUTCOME_CHANGES, OUTCOME_DELIVERIES } from "@edgehero/pi-dispatch/outcome-record";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
@@ -427,6 +429,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "work") return agentWork(value);
   // Issue #1310: what a review found is a second agent's own words, an operator's alone: an agent reads the counts on `work`.
   if (key === "workFindings" || key === "boardFindings") return undefined;
+  // Issue #1315: nor why it asked for a person to look, which is its own words too: an agent reads the reason's word alone.
+  if (key === "mergeNotes") return undefined;
   // Issue #1568: what people settled on a task, or keep for a whole project, is their own words, read by its runs and reviews and by no
   // agent of a console.
   if (key === "settled" || key === "projectSettled") return undefined;
@@ -471,6 +475,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "projectsDelivered") return deliveredFacts(value);
   if (key === "projectSplit") return splitFacts(value);
   if (key === "healthByProject") return healthFacts(value);
+  if (key === "mainChecks") return mainFacts(value);
+  if (key === "workSets") return setFacts(value);
   // Issue #1316: of what a machine's row says it can do, the names of its health probes, which every reader has. The rest stays out, as before.
   if (key === "caps" && Array.isArray(value)) return value.filter((cap) => typeof cap === "string" && cap.startsWith("h:") && HEALTH_PROBE_RE.test(cap.slice(2)));
   if (key === "projectKnowledge") return knowledgeFacts(value);

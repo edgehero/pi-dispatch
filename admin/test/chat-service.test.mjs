@@ -650,7 +650,7 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
   assert.match(FLEET_CHAT_INSTRUCTIONS, /Adding, changing or deleting a central list is the person's: describe it and link Projects > Lists \(\/projects\/lists\)/);
   // The image takes at most 96 tools.
   assert.ok(CHAT_TOOLS.length <= 96, String(CHAT_TOOLS.length));
-  assert.equal(CHAT_TOOLS.length, 77);
+  assert.equal(CHAT_TOOLS.length, 78);
   // Issue #1328: no tool adopts, dismisses, makes or deletes a project's view.
   for (const action of ["project-view-set", "project-view-delete", "project-view-adopt", "project-view-dismiss", "project-view-repository"]) assert.ok(!Object.values(TOOL_ACTIONS).includes(action) && ACTION_AGENT_POLICIES[action].mode === "person", action);
   unwatch();

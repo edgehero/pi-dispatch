@@ -175,6 +175,8 @@ function itemOf(kind, repo, raw) {
 		closes: linkRefs(kind, path, raw.closes),
 		// Issue #1310: its "blocked by" links not read whole (a links read that failed, or more than the forge's answer held).
 		...(raw.linksUnread === true && { linksUnread: true }),
+		// Issue #1319: its parent or children may be more than this read could see.
+		...(raw.familyUnread === true && { familyUnread: true }),
 	};
 }
 
@@ -206,7 +208,8 @@ export async function readRoadmapItem({ member, ref, readerFor }) {
 	const got = await reader(m.repo, { number: parts.number, pull: parts.pull });
 	if (got?.closed === true) return { closed: true };
 	const item = got?.item ? itemOf(m.kind, m.repo, got.item) : null;
-	if (item === null || item.ref !== ref) return { missing: true };
+	// Every forge here reads a repository's path without case, so a member spelled another way than the item's link is the same one.
+	if (item === null || item.ref.toLowerCase() !== String(ref).toLowerCase()) return { missing: true };
 	return { item: { ...item, title: null, author: null } };
 }
 

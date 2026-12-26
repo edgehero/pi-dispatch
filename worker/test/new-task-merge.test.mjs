@@ -10,6 +10,7 @@ import { enqueueForgeJob } from "../src/queue.mjs";
 import { continuationFields } from "../src/question-runtime.mjs";
 import { parseTriggersDocument, triggersFileVersionFor } from "../src/triggers.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { barStandIn } from "./helpers/merge-bar.mjs";
 
 // Issue #1358, CONST-MERGE-NEVER-AUTOMATIC: a merge grant was reviewed for the run the triggers file describes. A task a person
 // gave another skill, model, image or number of turns is another run, so no gate merges its pull request and no review of
@@ -46,7 +47,7 @@ function forge(kind, { grant = grantOf(), ownOptions = undefined } = {}) {
 	};
 	w.gate = makeMergeGate({
 		triggersPath, now: () => NOW, forges: { [kind]: adapter }, ...(ownOptions !== undefined && { ownOptions }),
-		store: { record: async (r) => (w.recorded.push(r.decision), true), agreement: async () => {}, reviewOf: async () => null, setReview: async () => true, decisionOf: async () => null },
+		store: { ...barStandIn(), record: async (r) => (w.recorded.push(r.decision), true), agreement: async () => {}, reviewOf: async () => null, setReview: async () => true, decisionOf: async () => null },
 		enqueue: async (step, subject) => w.queued.push({ step, subject }), enqueueReview: async (reference) => w.reviews.push(reference),
 	});
 	return w;

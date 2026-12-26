@@ -54,6 +54,7 @@ import { outputCapView } from "./output-cap.mjs";
 import { answerTrailComment, consoleAnswerBy, consoleDraftOf } from "./console-answer.mjs";
 import { replyFirstText } from "./approval-first.mjs";
 import { readDoneMeans } from "./finish-line.mjs";
+import { readMainVerdict, tokenAskOf } from "./main-check.mjs";
 import { FOLLOW_UP_STALE_REASON } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { NEW_TASK_STARTED_BY, OWN_LABEL_REASON, TASK_NOT_STARTED_REASON } from "./new-task-job.mjs";
@@ -629,6 +630,9 @@ async function runJobInner(job, deps) {
 			// (each fenced as data by the four prompt builders, CONST-ISSUE-TEXT-IS-DATA). Then every normal gate.
 			job = { ...job, trigger: { ...job.trigger, comment: { body: asked.continuation.commentBody } }, questionInput: asked.continuation.question };
 			deps = { ...deps, questionFact: fact(asked.continuation.record, "continue").question, questionTaken: { record: asked.continuation.record, jobId: asked.continuation.jobId } };
+			// Issue #1581: the answer about main that needs no run is done here: merges go on, or a pull request takes one out.
+			const { main, mainSince } = asked.continuation.record.asker ?? {};
+			if (main !== undefined && (await deps.mainChecks?.answered({ id: main, choice: asked.continuation.record.answer?.choice ?? null, since: mainSince, jobId: deps.queueJobId ?? null })) === true) return { outcome: "completed", reason: "main-answered", ...fact(asked.continuation.record, "continue"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
 			const council = settledBy(asked.continuation.record);
 			if (council !== null) {
 				job.byCouncil = true;
@@ -2935,7 +2939,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		}
 
 		if (wantsForgeToken) {
-			token = await mintToken(job);
+			token = await mintToken(tokenAskOf(job));
 
 			// Defense-in-depth at the DI seam: mintToken is injected, so we cannot assume it routed
 			// through get-token's own empty-token guard. An empty credential here would reach
@@ -3049,6 +3053,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		};
 		// Issue #1568: what the task is done by. The issue's own list counts as the run starts, and where nobody wrote one the run is
 		// asked to, on an issue alone: a pull request is work under way, whose finish line is its issue's.
+		// Issue #1319: the other parts of the change this issue is one of, so its tests can point at a sibling's branch.
+		const partsFor = !deps.workSets || job.kind === "local" || job.answerDraft || job.mainCheck !== undefined || job.target?.type !== "issue" ? null : async () => deps.workSets.besides({ kind: job.kind, repo: job.repo, number: Number(job.target.number) });
 		const finishItem = deps.finishLines && job.kind !== "local" && !job.answerDraft ? workItemOf(job.kind, job.repo, job.target) : null;
 		const finishFor = finishItem === null ? null : async () => {
 			const onIssue = job.target?.type === "issue";
@@ -3070,7 +3076,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				if (deps.canaryFacts) deps.canaryFacts.knowledge = knows.facts;
 			}
 		}
-		prepared = await prepareWorkspace(knows === null ? stagedJob : deps.knowledge.named(stagedJob, knows.text), token, { piVersion, ...(settledFor !== null ? { settledFor } : {}), ...(finishFor !== null ? { finishFor } : {}), ...(job.purpose === "merge-review" ? { capabilities: img.capabilities ?? [] } : {}), ...((job.questionGrouping || job.answerDraft) && (img.capabilities ?? []).includes(DECISION_RESPONSE_ID_CAPABILITY) ? { responseId: true } : {}), jobUser: { user: jobUser?.user ?? null, home: jobUser?.home ?? null }, ...(typeof jobUser?.store === "string" ? { podmanStore: jobUser.store } : {}), ...(roadmapProject !== null ? { roadmap: roadmapProject } : {}), ...(portfolio ? { portfolio: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(mcpChecked.document ? { mcp: mcpChecked.document } : {}), ...(job.watch ? { watchSecrets: secrets } : {}), ...(isRecovery ? { pin: { sha: manifest.workspace.baseSha, from: workspaceCheckpointer.baseSourceUrl(runId) } } : forkSource ? { pin: { sha: forkSource.manifest.baseSha, from: forkStore.baseSourceUrl(job.fork.fromJob) } } : {}) }); // resolves SHA, clones, materialises .pi/, writes prompt
+		prepared = await prepareWorkspace(knows === null ? stagedJob : deps.knowledge.named(stagedJob, knows.text), token, { piVersion, ...(settledFor !== null ? { settledFor } : {}), ...(finishFor !== null ? { finishFor } : {}), ...(partsFor !== null ? { partsFor } : {}), ...(job.purpose === "merge-review" ? { capabilities: img.capabilities ?? [] } : {}), ...((job.questionGrouping || job.answerDraft) && (img.capabilities ?? []).includes(DECISION_RESPONSE_ID_CAPABILITY) ? { responseId: true } : {}), jobUser: { user: jobUser?.user ?? null, home: jobUser?.home ?? null }, ...(typeof jobUser?.store === "string" ? { podmanStore: jobUser.store } : {}), ...(roadmapProject !== null ? { roadmap: roadmapProject } : {}), ...(portfolio ? { portfolio: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(mcpChecked.document ? { mcp: mcpChecked.document } : {}), ...(job.watch ? { watchSecrets: secrets } : {}), ...(isRecovery ? { pin: { sha: manifest.workspace.baseSha, from: workspaceCheckpointer.baseSourceUrl(runId) } } : forkSource ? { pin: { sha: forkSource.manifest.baseSha, from: forkStore.baseSourceUrl(job.fork.fromJob) } } : {}) }); // resolves SHA, clones, materialises .pi/, writes prompt
 
 		// A determinate prepare refusal -- sha-gone (the default branch advanced past the resolved tip),
 		// or a `pi-*` materialiser cap breach (the repo's .pi/ is too large to place in /job, issue #60)
@@ -3965,7 +3971,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (!(await settledWithin(deps.working.add, deps.workingLabelBoundMs))) log("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "on" });
 		}
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? runContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => (keepJobDirYoung(prepared.jobDir), stillAsks()) }).finally(() => asks(false))), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? runContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => (keepJobDirYoung(prepared.jobDir), stillAsks()) }).finally(() => asks(false))), credentialFacts);
 		// Issue #1470: stopped while the runtime had not been asked for a container yet (a cancel, the job's time), so the answer this
 		// run took is given back with the refusal. One stopped later may have run, and keeps it.
 		if (questionStartedAt !== null && aborted === true && clientKilled !== true && started === false) {
@@ -4298,6 +4304,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					const wrote = readDoneMeans({ dir: requestHandoffDir(prepared), digest: doneMeansDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined });
 					if (wrote.refused) log("done_means_file_refused", { reason: wrote.refused });
 					else await deps.finishLines.drafted({ item: workItemOf(job.kind, job.repo, job.target), lines: wrote.lines, runId: sourceRunId ?? null });
+				}
+				// Issue #1581: what a completed test of main said of its commit, kept before its job ends. No word is no result, never a pass.
+				if (job.mainCheck !== undefined && typeof prepared.mainCheck === "string" && typeof mainVerdictDigest === "string") {
+					const said = readMainVerdict({ dir: requestHandoffDir(prepared), digest: mainVerdictDigest, head: prepared.mainCheck, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined });
+					if (said.refused) log("main_verdict_file_refused", { reason: said.refused });
+					else await deps.mainChecks?.said({ id: job.trigger.id, jobId: deps.queueJobId ?? null, runId: sourceRunId ?? null, said });
 				}
 				// Issue #1470: a To do waits for a person's report in the console, and for nothing on the forge: no label routes a
 				// plain reply to it, no held reply is taken as its answer, no draft and no council is asked about it.

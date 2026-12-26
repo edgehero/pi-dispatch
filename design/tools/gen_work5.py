@@ -284,7 +284,7 @@ def projectsettings_page():
     defaults = wcard("Defaults this project opts out of", f'<ul class="setl">{rows_}</ul>' +
                      note("On for every project unless it opts out here. Turning it off applies at once; turning it back on needs Confirm. Kept in projects.json, so losing Valkey never turns it back on.") +
                      '<div class="stts wps-later">' + issue(1311, "The model relay", "A job holds a token of its own, never the key.") + issue(1314, "Draft a fix", "A run drafts a sentence for an automation&#39;s instructions, and a person adds it.") +
-                     issue(1329, "Numbers for an own view", "A view the Assistant drew gets the project&#39;s numbers in its sealed frame.") + issue(1315, "Merging back to shadow", "The Assistant may switch it back; a person turns it on.") + "</div>" +
+                     issue(1329, "Numbers for an own view", "A view the Assistant drew gets the project&#39;s numbers in its sealed frame.") + state_tile(None, "Merging back to shadow", "The Assistant may switch it back, unless the project turns this off; only a person turns shadow off.") + "</div>" +
                      note('<a class="link" href="#">Its goal, and how its roadmap is kept, are on its Roadmap.</a>'),
                      id_="p-wps-defaults")
     kept = "".join(f'<li><span>{q}<small>answered {t} on <a class="link" href="#">{on}</a></small></span><b>{a}</b>{btn("Let pi ask again", "ghost")}</li>' for q, a, t, on in [

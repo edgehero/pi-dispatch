@@ -642,7 +642,7 @@ function triggerRow(t, position, s) {
     // `runsCommand`, never `command`: a field of that name is text from outside to the chat's marks.
     ...(typeof t?.command === "string" ? { runsCommand: id(t.command) } : {}),
     ...(project(t?.roadmap) ? { roadmap: t.roadmap } : {}),
-    ...(typeof t?.mergeGrant?.mode === "string" ? { mergeGrant: id(t.mergeGrant.mode) } : {}),
+    ...(typeof t?.mergeGrant?.mode === "string" ? { mergeGrant: id(t.mergeGrant.mode), ...(typeof t.mergeGrant.digest === "string" ? { grantDigest: id(t.mergeGrant.digest) } : {}) } : {}),
     ...(t?.disarmed ? { disarmed: true } : {}),
     // Issue #1359: what a person calls it, and that it is switched off and starts nothing.
     ...(typeof t?.name === "string" ? { name: line(t.name) } : {}),
@@ -748,7 +748,7 @@ async function automationSection(section, input, d, who, load) {
   const out = grants.map(({ row }, i) => {
     const journal = journals[i];
     const decisions = journal === null ? null : unreadOf(journal) ? { unread: unreadOf(journal) } : journal.unread ? { unread: "unread" } : agentReadProjection({ counts: journal.counts, total: journal.total, decisions: journal.decisions });
-    return { index: row.index, row: row.row, mode: row.mergeGrant, flow: row.flow, decisions, page: row.page };
+    return { index: row.index, row: row.row, mode: row.mergeGrant, ...(row.grantDigest === undefined ? {} : { grantDigest: row.grantDigest }), flow: row.flow, decisions, page: row.page };
   });
   return { grants: out, stopped: stop === null ? null : unreadOf(stop) ?? (stop.unreadable ? "unread" : Boolean(stop.row)), page };
 }

@@ -155,6 +155,7 @@ export const REASON_FAMILIES = Object.freeze([
   family("time", "A limit in time", /^(idle|stalled|max-minutes)$/, to("Open Settings", "config")),
   family("model", "The model", /^(model-|thinking-level)/, to("Open Models", "models")),
   family("tools", "What its automation asks of its agent", /^(await-input-|report-progress-shadowed$|note-propose-shadowed$|exclude-tool-not-loaded$|steer-)/, to("Open the automation", "trigger-edit")),
+  family("main", "The test of the default branch", /^main-/, to("Open the project", "project")),
   family("date", "The date it was held for", /^deferred-start-/),
   family("automation-gone", "Its automation, which was deleted", /^automation-gone$/),
   family("automation", "Its automation", /^(trigger-skew|automation-off|once-|wait-|lock-|skills-dir-|merge-policy-|package-canary-|local-event-)/, to("Open the automation", "trigger-edit")),

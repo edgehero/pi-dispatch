@@ -215,6 +215,8 @@ function placeOf(facts, { on, run, event }) {
     const each = [...new Set([...rows.filter(routes).map((h) => hostQueueName(h.name)), ...queues.filter((name) => name.startsWith(hostQueueName("")))])];
     return each.length === 0 ? { queues: [QUEUE], hosts: rows, own: false } : { queues: each, hosts: rows, own: true };
   }
+  // A test of main (issue #1581) goes to the machine it names, and to the shared queue otherwise: the worker adds it, and no receiver places it.
+  if (on.type === "after_merge") return typeof run.worker === "string" ? { queues: [hostQueueName(run.worker)], hosts: rows.filter((h) => h.name === run.worker), own: true } : { queues: [QUEUE], hosts: rows, own: false };
   const needs = jobNeeds(event === null ? run : { ...run, deferredStart: event.deferredStart });
   const sent = hostsPlacedOn({ hosts: placementRows(rows), needs, mcp: run.mcp });
   return sent.length === 0 ? { queues: [QUEUE], hosts: rows, own: false } : { queues: sent.map(hostQueueName), hosts: rows.filter((h) => sent.includes(h.name)), own: true };

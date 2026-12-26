@@ -1,3 +1,4 @@
+import { OWN_START_TYPES } from "@edgehero/pi-dispatch/triggers";
 import { readEndpointStatus, ENDPOINT_STATUS_HOSTS_MAX } from "@edgehero/pi-dispatch/endpoint-status";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { readProviderInventory, providerInventoryView } from "./provider-inventory.mjs";
@@ -120,7 +121,7 @@ function githubIngestState(env) {
 export function forgeConnections(env, triggers, { unknown = false } = {}) {
   const list = Array.isArray(triggers) ? triggers : [];
   return Object.keys(FORGES).map((name) => {
-    const rows = list.filter((t) => t.forge === name && t.type !== "cron" && t.type !== "watch" && !t.disarmed).map((t) => t.index).filter(Number.isInteger);
+    const rows = list.filter((t) => t.forge === name && !OWN_START_TYPES.includes(t.type) && t.type !== "watch" && !t.disarmed).map((t) => t.index).filter(Number.isInteger);
     const ingest = name !== "github" || unknown ? null : githubIngestState(env);
     // A set GITHUB_INGEST is the receiver's whole answer for GitHub, so it is the one activation key then: `poll` arms no
     // route whatever the rules and auth source say, and `webhook` or `both` arms it with none (issue #879).

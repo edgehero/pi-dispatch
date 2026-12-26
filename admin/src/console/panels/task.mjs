@@ -37,6 +37,8 @@ import { DECIDE_NOW_TEXT, choiceHtml, councilHref, decideNowForm, saidNoText, sa
 import { HOME_LANES } from "./home.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
 import { chainCard } from "./task-chain.mjs";
+import { SET_WORDS, setParts, setSay, setSpent } from "../set-part.mjs";
+import { setOfItem } from "../../work-set-view.mjs";
 import { answeringJobOf, answersOf, draftStateOf, requestFull } from "./request.mjs";
 import { workBody } from "./run.mjs";
 import { FIX_MARK, NO_MARK, RAISED_WORDS, READY_MARK, TASK_WORDS, actsOf, activeRow, closedWhileWorking, doingWords, endedHtml, stepLead, factsOf, followActs, followUpOf, hoodOf, itemParts, laneTime, needOf, openedByOf, progressOf, ptagOf, sayOf, settledHere, stepsPart, storyOf, taskStepOf, titleOf, waitActs, waitLine } from "./tasks.mjs";
@@ -281,6 +283,18 @@ export function taskChainCard(view) {
   const { card, requests } = task;
   const asksEnd = card?.lane === "you" && requests.length === 0 && raisedKindOf(card) === "task-end" && !cardQuestions(card).length;
   return chainCard(task, view, wfCard, { asksEnd, acts: lineActs(view, card, requests) }) ?? html``;
+}
+
+/** `p-wt-set`: the change across repositories this task is a part of (issue #1319): how the whole stands and each part, this one among them. Nothing for any other. */
+export function taskSet(view) {
+  const { item } = taskOf(view);
+  const facts = view.data?.workSets ?? null;
+  const set = setOfItem(facts, item);
+  if (set === null) return facts?.state === "unread" ? wfCard(SET_WORDS.taskTitle, null, html`<p class="wf-sys__l">${SET_WORDS.unread}</p>`) : html``;
+  const say = setSay(set, { operator: operatorOf(view) });
+  const spent = setSpent(set);
+  const cost = spent === null || spent.micros === 0 ? null : html`<p class="wf-sys__l">All its parts cost ${spent.whole ? "" : "at least "}${moneyHtml(spent.micros, { spent: true })}.</p>`;
+  return wfCard(SET_WORDS.taskTitle, plural(set.parts.length, "part"), html`<p class="tk__say tone-${say.tone}">${ui.icon(say.icon, { size: "sm" })}<span>${say.text}</span></p>${setParts(set, { own: item, hrefOf: (other) => hrefTo(view, "task", { item: other }) })}${cost}`);
 }
 
 /** The line under question `p` (issue #1567): where the sandbox that asked is while it waits, and what holds the keys there. */

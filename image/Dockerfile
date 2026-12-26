@@ -559,10 +559,16 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # PI_QUESTION_PAUSE, and that a run can go on from a transcript that slept in that call, PI_WAKE (image/runner/src/question-wait.mjs).
 # An older runner refuses neither and does neither: its question ends the run. NOT a gate: the worker offers no pause on an image
 # without it, and the page says why. verify-image.sh freezes one container while it waits, answers it and lets it go on.
+# `mergeVerdictPerson` (issue #1315) tells the worker this runner's merge_verdict takes a third word, person, with a reason, when
+# /job/merge-review.json is version 5: nothing is wrong, and a person should look before it merges. NOT a gate: an older image is
+# handed version 4 or below and reviews with its two words. verify-image.sh records one offline.
+# `mainVerdict` (issue #1581) tells the worker this runner reads PI_MAIN_CHECK, the commit a test of the default branch is on, and offers
+# main_verdict, whose word goes back with the signed exit line. A job of an After a merge automation on an image without it is refused before
+# spend (the `mainVerdict` row, reason job-image-main-check-unsupported). verify-image.sh says one offline.
 # `viewPropose` (issue #1328) tells the worker this runner reads PI_PROPOSE_VIEWS and offers the job view_propose, which writes one
 # view of the job's project to /outbox/view.json for a person to adopt. An older runner ignores the variable, so the worker refuses
 # the pairing pre-spend (its `viewPropose` row, reason job-image-view-propose-unsupported). verify-image.sh checks both are baked.
-LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,taskDraft,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel,progressSteps,council,reviewFindings,councilLooks,councilSets,reviewFinishLine,reviewMissingTest,protectedChange,questionPause,mcpSignIn,notePropose,viewPropose"
+LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,taskDraft,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel,progressSteps,council,reviewFindings,councilLooks,councilSets,reviewFinishLine,reviewMissingTest,mergeVerdictPerson,mainVerdict,protectedChange,questionPause,mcpSignIn,notePropose,viewPropose"
 
 # The binaries in this image that may need the network, at their real paths (issue #683). A venue whose egress policy
 # names binaries rather than hosts alone (OpenShell decides every connection per executable) needs the paths before it

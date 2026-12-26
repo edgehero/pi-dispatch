@@ -4,6 +4,7 @@
  */
 import { SETUP_ACTION_NAMES } from "./setup-actions.mjs";
 import { councilChange } from "@edgehero/pi-dispatch/council-change";
+import { GRANT_MODE_CLASSES, classMode } from "@edgehero/pi-dispatch/merge-grant";
 import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
 const rule = (mode, reason, ...tools) => Object.freeze({ mode, reason, tools: Object.freeze(tools) });
@@ -33,7 +34,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1359: the switch of one automation. Off only stops new starts, as a pause does, and the evidence below holds it to
   // that; on lets its events start paid runs again, whoever switched it off, so a person confirms it. A name starts nothing
   // and is what a person reads on every later Confirm, so they confirm that too.
-  "trigger-off": rule("unattended", "Switching an automation off only prevents starts.", "dispatch_trigger_off"),
+  "trigger-off": rule("unattended", "Switching an automation off only prevents starts, but for a test of main that holds merges back.", "dispatch_trigger_off"),
   "trigger-on": rule("confirm", "Switching an automation on lets it start paid runs again, and a person may have switched it off.", "dispatch_trigger_on"),
   "trigger-name": rule("confirm", "A name is what a person reads on every later confirm.", "dispatch_trigger_name"),
   "pause-window-add": rule("unattended", "Adding a pause only prevents starts.", "dispatch_pause_add"),
@@ -110,6 +111,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // resuming lets every merge-mode grant merge again, a person's alone.
   "merge-gate-stop": rule("unattended", "A stop prevents every merge and spends nothing.", "dispatch_merge_stop"),
   "merge-gate-resume": rule("person", "Resuming lets every merge-mode grant merge again; only a person resumes."),
+  // Issue #1581: a person's own, both: the hold is what a person set up, and a test beyond the ones its merges ask for is paid.
+  "main-test": rule("person", "A person asks for a test of main beyond the ones merges ask for; each one is paid."),
+  "main-let-go": rule("person", "A person set up that merges wait while main fails, so only a person lets them go on."),
   // Issue #1254: a project's roadmap. The goals are the person's, and what is worked next is a person's to decide: the
   // fleet chat may propose a move, a pin or taking one off, which the person confirms, since an item in Now is what a
   // roadmap's drive may start; settings, applying a flow's proposal and Update now stay at the console.
@@ -177,7 +181,10 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "project-view-default": rule("unattended", "Every view it may choose was adopted, and it changes how a page opens, never what is on it.", "dispatch_view_default"),
   "project-view-repository": rule("person", "Whose files count as adopted views is a person's to choose: whoever merges there then adds views."),
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
-  "merge-grant-shadow": rule("person", "Only a person switches a merge grant's mode; the grant belongs to the reviewed file."),
+  // Issue #1315: narrowing alone, so an agent makes it at once, where no project keeps it for a person (merge-grant-mode.mjs refuses there).
+  "merge-grant-shadow": rule("unattended", "Back to shadow only makes the worker merge less.", "dispatch_merge_shadow"),
+  "merge-floor-add": rule("person", "What no grant merges and no job changes by itself is a person's to say, on an automation's Merging tab."),
+  "project-merge-shadow": rule("person", "Whether an agent may put a project's merging back in shadow is a person's to say, in its Settings."),
   // Issue #1293 (PR 7, the owner's decision of 2026-12-09): every triggers-file field a page sent a person to the file for
   // is a person's form, after a preview, a Confirm and an audit row; no agent tool gets any of it.
   "trigger-run-set": rule("person", "A trigger's image, skills folder, secrets, waits, limits and grants are set by a person, on its page; no tool can."),
@@ -185,6 +192,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "watch-rule-set": rule("person", "A watch rule starts jobs from outside events; only a person adds, changes or deletes one, on Watch."),
   "watch-source-set": rule("person", "A watch source admits deliveries from outside; only a person adds, changes or deletes one, on Watch."),
   // Issue #1359: the same file's watch and learning automations as New automation's forms; the Assistant's card only fills them.
+  "main-set": rule("person", "A test of main starts paid runs nobody asks for one by one, and holds merges back; only a person sets one up."),
   "watch-set": rule("person", "A watch source and its rule admit outside events and start jobs; only a person adds or changes them, on New automation or the rule's Edit tab."),
   "health-set": rule("person", "A health target makes a worker read a forge or run a script on a machine, and keeps an issue; only a person adds, changes or removes one."),
   "dispatcher-set": rule("person", "A learning automation pays for a decision or a step of each event; only a person adds or changes one, on New automation."),
@@ -419,10 +427,23 @@ function switchedOffAlone(before, after, index) {
   const [a, b] = [from.triggers[index], to.triggers[index]];
   return keysChanged(a, b).every((key) => key === "off") && a.off !== true && b.off === true;
 }
+/** Whether the triggers file changes in the mode of one entry's merge grant alone, and no class of it merges that did not (issue #1315). */
+function backInShadowAlone(before, after, index) {
+  if (!object(before) || !object(after)) return false;
+  const { version: _was, ...from } = before;
+  const { version: _is, ...to } = after;
+  if (!onlyRowChanged(from, to, "triggers", index)) return false;
+  const [a, b] = [from.triggers[index], to.triggers[index]];
+  const [was, is] = [a.run?.mergeGrant, b.run?.mergeGrant];
+  if (!object(was) || !object(is) || !same({ ...a, run: { ...a.run, mergeGrant: { ...was, mode: null } } }, { ...b, run: { ...b.run, mergeGrant: { ...is, mode: null } } })) return false;
+  return GRANT_MODE_CLASSES.every((cls) => classMode(is, cls) !== "merge" || classMode(was, cls) === "merge");
+}
 const unattended = (base, reason) => ({ ...base, mode: "unattended", reason });
 
 /** Why a tool and the fleet chat are refused a project change that ends an opt-out of follow-ups (issue #1309). */
 export const OPT_OUT_END_REASON = "It turns follow-ups on again where a project opted out of them, which may start paid runs by itself; only a person does that, on the project's own page.";
+/** Why a tool and the Assistant are refused a project change after which an agent may put a member's merging back in shadow by itself again (issue #1315). */
+export const SHADOW_FREED_REASON = "The project keeps Back to shadow for a person, and this would end that for some of its members; only a person does that, on the project's own page.";
 /** Why a tool and the Assistant are refused a change of the members of a project with egress lists (issue #1416). */
 export const EGRESS_MOVES_REASON = "The project allows or blocks hosts, so a change of its members changes what their jobs may reach; only a person does that, on the project's own page.";
 
@@ -456,7 +477,10 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
   if (name === "council-narrow" && !councilNarrowed(before, after)) return { ...base, mode: "confirm", reason: "This is not proved to narrow the council, so a person confirms it." };
   // What else it does is in no file: the planner read it (`quiet`, council-plans.mjs), and one that could not look says so by it.
   if (name === "council-narrow" && plan?.quiet !== true) return { ...base, mode: "confirm", reason: "It narrows the council, and it turns it off, starts its shadow record again or ends a council that waits or votes now, so a person confirms it." };
+  // Issue #1581: a test of main that holds merges back lets them go once it is off, which is a person's (`main-let-go`).
+  if (name === "trigger-off" && switchedOffAlone(before, after, index) && before.triggers[index].on?.type === "after_merge" && before.triggers[index].run?.main?.hold !== false) return { ...base, mode: "confirm", reason: "Merges wait while main fails, and they go on once this is off, so a person confirms it." };
   if (name === "trigger-off" && !switchedOffAlone(before, after, index)) return { ...base, mode: "confirm", reason: "This is not proved to switch one automation off and nothing else, so a person confirms it." };
+  if (name === "merge-grant-shadow" && !backInShadowAlone(before, after, index)) return { ...base, mode: "person", reason: "This is not proved to put one merge grant back in shadow and nothing else, so a person does it on its page." };
   if (name === "trigger-edit" && onlyRowChanged(before, after, "triggers", index)) {
     const a = before.triggers[index], b = after.triggers[index];
     if (object(a.run) && object(b.run) && keysChanged(a, b).every((k) => k === "run")) {
@@ -469,6 +493,7 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
   // Issue #1416: nor one that moves a repository in or out of a project's egress lists, which changes what its jobs reach.
   if ((name === "project-edit" || name === "project-delete") && plan?.egressMoves === true) return { ...base, mode: "person", reason: EGRESS_MOVES_REASON };
   if ((name === "project-edit" || name === "project-delete") && Array.isArray(plan?.optOutEnds) && plan.optOutEnds.length > 0) return { ...base, mode: "person", reason: OPT_OUT_END_REASON };
+  if ((name === "project-edit" || name === "project-delete") && Array.isArray(plan?.shadowFreed) && plan.shadowFreed.length > 0) return { ...base, mode: "person", reason: SHADOW_FREED_REASON };
   // Issue #1126: a dated Fire now or Re-run carries a wait instant, and OQ-029 and CONST-TRIGGER-AUTHOR-GATE say no
   // model-callable tool writes one: person-only, whatever else the planned start would be allowed.
   const dated = payload?.plan ?? plan;

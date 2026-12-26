@@ -8,6 +8,7 @@
 import { PLAN_ISSUE_MAX_BYTES, PLAN_LINK_FORGES, PLAN_MOVING_MS, PLAN_TASKS_MAX, goalOf, linkedBetween, planLanes } from "@edgehero/pi-dispatch/goal-plan";
 import { ITEM_MAKE_AZURE_UNTESTED } from "@edgehero/pi-dispatch/roadmap-asks";
 import { followUpPolicyOf } from "@edgehero/pi-dispatch/follow-up";
+import { grantMerges } from "@edgehero/pi-dispatch/merge-grant";
 import { labelsThatStart, taskMergeOf } from "@edgehero/pi-dispatch/new-task";
 import { ROADMAP_DEFAULTS } from "@edgehero/pi-dispatch/projects";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
@@ -97,7 +98,7 @@ export function goalAutomationOf(project, entries) {
   const review = run.mergeGrant?.review && typeof run.mergeGrant.review === "object" ? { flow: run.mergeGrant.review.flow ?? null, maxCostUsd: run.mergeGrant.review.maxCostUsd ?? null } : null;
   return {
     index, ...(entry.name !== undefined && { name: entry.name }), flow: run.flow, labels: labelsThatStart(entry.on), drives: run.roadmapDrive?.project === project?.id,
-    merge: taskMergeOf(run), grant: run.mergeGrant ? { mode: run.mergeGrant.mode ?? "shadow" } : null, review,
+    merge: taskMergeOf(run), grant: run.mergeGrant ? { mode: grantMerges(run.mergeGrant) ? "merge" : "shadow" } : null, review,
     follow: follow === null ? null : { mode: follow.mode, maxTries: follow.maxTries, capMicros: follow.capMicros, maxItemMicros: follow.maxItemMicros },
     capMicros: run.maxCostUsd === undefined || isNoLimit(run.maxCostUsd) ? null : parseUsdMicros(String(run.maxCostUsd), "maxCostUsd"),
   };

@@ -544,7 +544,7 @@ export function backupPlanOk(op, p) {
 		&& Array.isArray(p.revoked) && p.revoked.length <= HOST_LIMITS.jobsListed && new Set(p.revoked.map((t) => t?.name)).size === p.revoked.length && p.revoked.every((t) => keys(t, ["name", "role"]) && typeof t.name === "string" && /^[a-z0-9][a-z0-9._-]{0,31}$/.test(t.name) && typeof t.role === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(t.role)) && count(p.revokedMore)
 		&& backupId(p.backup) && count(p.at, INSTANT_MAX_MS) && (p.release === null || versionText(p.release)) && (p.from === null || (typeof p.from === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(p.from))) && bool(p.sameHost)
 		&& ["full", "files-only"].includes(p.scope) && count(p.entries) && count(p.bytes) && count(p.secret) && bool(p.withSessions) && bool(p.volume) && (p.valkey === null || ["docker", "podman"].includes(p.valkey))
-		&& Array.isArray(p.oneShots) && p.oneShots.length <= HOST_LIMITS.jobsListed && p.oneShots.every((o) => keys(o, ["type", "number", "flow"]) && ["cron", "label", "comment", "pull_request", "issue", "watch", null].includes(o.type) && (o.number === null || count(o.number)) && (o.flow === null || canaryFlow(o.flow))) && count(p.oneShotsMore)
+		&& Array.isArray(p.oneShots) && p.oneShots.length <= HOST_LIMITS.jobsListed && p.oneShots.every((o) => keys(o, ["type", "number", "flow"]) && ["cron", "label", "comment", "pull_request", "issue", "watch", "after_merge", null].includes(o.type) && (o.number === null || count(o.number)) && (o.flow === null || canaryFlow(o.flow))) && count(p.oneShotsMore)
 		// Issue #1359: the automations that stay switched off though the backup has them on, each by its row, its flow and its name;
 		// absent where there is none.
 		&& automationRowsOk(p.staysOff, p.staysOffMore)
@@ -624,7 +624,7 @@ const queuedJobId = (v) => typeof v === "string" && /^[A-Za-z0-9._:-]{1,220}$/.t
 const residentName = (v) => typeof v === "string" && /^[a-z][a-z0-9-]{0,22}[a-z0-9]$/.test(v) && !v.includes("--") && !v.includes("pi-");
 /** A time zone as a host publishes it: an IANA name, never a path. */
 const zoneName = (v) => typeof v === "string" && /^[A-Za-z0-9_+-]{1,32}(?:\/[A-Za-z0-9_+-]{1,32}){0,2}$/.test(v);
-const TRIGGER_TYPES = Object.freeze(["cron", "label", "comment", "pull_request", "issue", "watch"]);
+const TRIGGER_TYPES = Object.freeze(["cron", "label", "comment", "pull_request", "issue", "watch", "after_merge"]);
 /** One row of a triggers file as a copy's plan names it: its number, its key (16 hex of its text), its type, cron id and name. */
 const fileRow = (r) => keys(r, ["row", "key", "type", "id", "name"]) && count(r.row) && r.row >= 1 && hex16(r.key) && (r.type === null || TRIGGER_TYPES.includes(r.type)) && (r.id === null || cronIdShape(r.id)) && (r.name === null || automationNameProblem(r.name) === null);
 /** A top-level block of a triggers file other than `triggers`, by its key and the key of its text. */

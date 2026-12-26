@@ -3,6 +3,7 @@
  "about": "Every panel a stored page of release 5.8.1 drew, by the address it answered on, and what its anchor opens since: `kept` stands where it stood, `moved` names where its part went. Never change a line to make a test pass: people hold these links.",
  "top": ["/fleet#p-fleet-tabs", "/fleet/locks#p-locks-tabs"],
  "moved": {
+  "/automation/triggers/3/merging#p-wa1-classes": "/automation/triggers/3/merging#p-wmg-classes",
   "/settings#cf-files": "/settings#p-wse2-settings",
   "/settings#cf-mcp-servers": "/settings/connections#p-mcp",
   "/settings#cf-navigation": "/settings#p-wse-general",
@@ -182,7 +183,7 @@
   "/automation/check": ["p-wec-checks", "p-wec-file", "p-wec-form", "p-wec-meet", "p-wec-never", "p-wec-others", "p-wec-result", "p-wec-viewer"],
   "/automation/triggers/3/edit": ["p-wae-change", "p-wae-it", "p-wae-settings", "p-wae-trust", "p-wae-watch", "p-wae-who"],
   "/automation/triggers/3/history": ["p-wah-before", "p-wah-day", "p-wah-delete", "p-wah-elsewhere", "p-wah-fire", "p-wah-fire-now", "p-wah-gets", "p-wah-line", "p-wah-other", "p-wah-runs", "p-wah-schedule"],
-  "/automation/triggers/3/merging": ["p-wa1-branch", "p-wa1-classes", "p-wa1-decisions", "p-wa1-floor", "p-wa1-grant", "p-wa1-stop"],
+  "/automation/triggers/3/merging": ["p-wa1-branch", "p-wa1-decisions", "p-wa1-floor", "p-wa1-grant", "p-wa1-stop"],
   "/automation/triggers/3/tasks": ["p-wa1-tasks"],
   "/settings/updates": ["p-up-hosts", "p-up-how", "p-up-jobs", "p-up-problems", "p-up-recent"],
   "/automation/watch": ["p-wwl-findings", "p-wwl-rules", "p-wwl-sources", "p-wwl-viewer"],

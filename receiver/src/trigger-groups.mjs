@@ -36,7 +36,7 @@ export function groupTriggers(parsed, { watchSources = {} } = {}) {
 			if (on.type === "comment" && isForgeKind(run.kind)) group.answers = commentRule(index, on, run);
 			continue;
 		}
-		if (on.type === "cron" || on.type === "watch") continue;
+		if (on.type === "cron" || on.type === "watch" || on.type === "after_merge") continue;
 		// A local listener is additional work, never a rule that can steal the first forge match. Keep
 		// its reviewed configuration whole: the durable signal has no need for any payload-derived job.
 		if (run.kind === "local") {

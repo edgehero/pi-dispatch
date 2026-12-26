@@ -54,7 +54,7 @@ import { envelopeInsideJobPathSentence, envelopeInsideJobPaths } from "./envelop
 import { privateFolderInsideJobPathSentence, privateFoldersInsideJobPaths } from "./private-endpoints.mjs";
 import { envelopeJobPaths, loadSchedules } from "./schedules.mjs";
 import { formatMicros, optionalUsdMicros, parseUsdMicros, triggerCapAboveDeployment } from "./money.mjs";
-import { declaredRunLocks, DISARMED_TYPE, OFF_TYPE, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf } from "./triggers.mjs";
+import { AFTER_MERGE_TYPE, declaredRunLocks, DISARMED_TYPE, OFF_TYPE, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf } from "./triggers.mjs";
 import { isHealthSource, watchSecretsMissing } from "./watch-contract.mjs";
 import { sizedTriggers } from "./trigger-projects.mjs";
 
@@ -171,6 +171,7 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	for (const { on } of document.triggers) {
 		if (on.type === "cron") counts.cron++;
 		else if (on.type === "watch") counts.watch++;
+		else if (on.type === AFTER_MERGE_TYPE) counts.afterMerge = (counts.afterMerge ?? 0) + 1;
 		else if (on.type !== DISARMED_TYPE && on.type !== OFF_TYPE) counts.forge++;
 	}
 	const sources = document.watchSources ?? {};

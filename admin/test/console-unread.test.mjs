@@ -204,7 +204,7 @@ test("the trigger list marks what only Valkey says of a schedule as unread, and 
   const files = fileViewsFixture();
   const unread = triggerListOf({ snapshot: { ...files, schedulersUnread: true }, now: NOW });
   assert.equal(unread.schedulersUnread, true);
-  assert.deepEqual(unread.counts, { all: 2, schedule: 1, label: 1, comment: 0, pull_request: 0, issue: 0, watch: 0, spent: 0, off: 0 });
+  assert.deepEqual(unread.counts, { all: 2, schedule: 1, label: 1, comment: 0, pull_request: 0, issue: 0, after_merge: 0, watch: 0, spent: 0, off: 0 });
   const cron = unread.rows.find((r) => r.trigger.type === "cron");
   assert.deepEqual(cron.nextFire, { at: null, health: "unknown", stalls: null, stallLimit: 3, hosts: [], zone: null, problem: null, unread: true });
   assert.ok(!cron.unknown.includes("Scheduler next fire unavailable"));
@@ -409,7 +409,7 @@ test("/automation: a triggers file that does not exist holds no rules, counted 0
   const list = (triggers) => triggerListOf({ snapshot: { ...fileViewsFixture(), schedulers: [], triggers }, now: NOW });
   const page = async (triggers) => wordsOf((await renderPage("automation", { data: { now: NOW, snapshot: { ...fileViewsFixture(), schedulers: [], triggers, residents: { state: "none", rows: [] } }, dispatchers: { list: { rows: [] } }, triggerList: list(triggers) }, query: { kind: "all" }, session: { name: "ops", role: "operator" } })).html);
   const absent = list({ missing: true });
-  assert.deepEqual(absent.counts, { all: 0, schedule: 0, label: 0, comment: 0, pull_request: 0, issue: 0, watch: 0, spent: 0, off: 0 });
+  assert.deepEqual(absent.counts, { all: 0, schedule: 0, label: 0, comment: 0, pull_request: 0, issue: 0, after_merge: 0, watch: 0, spent: 0, off: 0 });
   assert.ok(absent.problems.includes(TRIGGERS_FILE_ABSENT_TEXT) && !absent.problems.some((line) => [COULD_NOT, DOES_NOT_LOAD].includes(line)));
   assert.notEqual(absent.stats, null);
   const absentWords = await page({ missing: true });

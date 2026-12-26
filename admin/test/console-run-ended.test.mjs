@@ -28,13 +28,14 @@ import { buildLocalEventJob, localEventJobId } from "../../worker/src/local-even
 import { newTaskJobFields } from "../../worker/src/new-task-taker.mjs";
 import { continuationFields } from "../../worker/src/question-runtime.mjs";
 import { recoveryDataOf } from "../../worker/src/recovery-queue.mjs";
+import { cronForgeRunData } from "../../worker/src/schedules.mjs";
 import { driveJobFields } from "../../worker/src/roadmap-drive-start.mjs";
 
 /**
  * Issue #1360, the WorkRun card: when a run's page is an ended run's, that every part of the page agrees on it, and that a page
  * open while its run ends turns into it, over a real server and its real live stream.
  */
-const { enqueueAnswerDraftJob, enqueueCouncilJob, enqueueDispatcherDecisionJob, enqueueFolderTaskJob, enqueueLateForgeJob, enqueueLocalJob, enqueueMergeReviewJob, enqueueModelPoolCheckJob, enqueueQuestionGroupJob, enqueueTaskDraftJob, enqueueTriggerRunReporting, enqueueWatchJob, enqueueWorkflowStepJob } = workerQueue;
+const { enqueueAnswerDraftJob, enqueueCouncilJob, enqueueDispatcherDecisionJob, enqueueFolderTaskJob, enqueueLateForgeJob, enqueueLocalJob, enqueueMainCheckJob, enqueueMergeReviewJob, enqueueModelPoolCheckJob, enqueueQuestionGroupJob, enqueueTaskDraftJob, enqueueTriggerRunReporting, enqueueWatchJob, enqueueWorkflowStepJob } = workerQueue;
 const ENDED_AT = Date.parse(endedRecord().endedAt);
 const viewOf = (data) => ({ role: "operator", data });
 const snap = (over = {}) => ({ v: 1, turn: 3, steps: 2, failed: 0, interrupted: 0, running: [], recent: [], phase: null, phases: [], note: null, prior: null, startedAt: ENDED_AT - 60_000, updatedAt: ENDED_AT - 1_000, ended: false, outcome: null, ...over });
@@ -278,6 +279,7 @@ test("what started a run: every way the worker starts one, from the worker's own
     ["a roadmap's drive", await forgeJob(drive), `a drive of its project's roadmap${WITH}`],
     ["a follow-up for checks", await forgeJob(followUp("checks")), `pi-dispatch, which sent the work back for failed checks, round 1 of 3${WITH}`],
     ["a follow-up for a conflict", await forgeJob(followUp("conflict", 2)), `pi-dispatch, which sent the work back for a conflict, round 2 of 3${WITH}`],
+    ["a follow-up without the session (issue #1569)", await forgeJob({ ...followUp("checks"), resume: undefined, followUp: { ...followUp("checks").followUp, fresh: true } }), `pi-dispatch, which sent the work back for failed checks, round 1 of 3, as a new run without the earlier conversation${WITH}`],
     ["a follow-up for a review", await forgeJob(followUp("review")), `pi-dispatch, which sent the work back for a review's findings, round 1 of 3${WITH}`],
     ["an answer, on a task a person made", await forgeJob(continuationFields(asked)), `an answer to the question a run asked${WITH}`, question("continue")],
     ["the same, refused before its record held the question", await forgeJob(continuationFields(asked)), `an answer to the question a run asked${WITH}`],
@@ -301,6 +303,7 @@ test("what started a run: every way the worker starts one, from the worker's own
     ["a run asked for in a terminal", await queued((q) => enqueueLocalJob(q, { folder: "/srv/notes", flow: "tidy", task: "t" })), "not recorded"],
     ["a folder's task", await queued((q) => enqueueFolderTaskJob(q, folderTaskJobFields({ folder: "/srv/notes", flow: "tidy", item: "local:web#4", run: { n: 1 } }), folderTaskJobId("local:web#4", 1))), "a person, who made the task here"],
     ["a folder's task again", await queued((q) => enqueueFolderTaskJob(q, folderTaskJobFields({ folder: "/srv/notes", flow: "tidy", item: "local:web#4", run: { n: 2 } }), folderTaskJobId("local:web#4", 2))), "a person, who had the task run again"],
+    ["a test of main", await queued((q) => enqueueMainCheckJob(q, { ...cronForgeRunData({ kind: "github", repository: "acme/web", flow: "e2e" }), trigger: { id: "web-e2e" }, mainCheck: { head: hex("9", 40) } }, "main-web-e2e-9999999-mg1x2y3z")), "a merge into the default branch, for the test web-e2e"],
     ["a model canary", { id: "canary-0b7c1f7e-1111-4222-8333-444455556666", name: "local", data: { ...RUN, folder: "/tmp/x" } }, "a model canary, which runs an ended run's work again on another model"],
   ];
   const watch = (phase) => queued((q) => enqueueWatchJob(q, { id: hex("2", 64), ruleId: "errors" }, { phase }));
@@ -330,7 +333,7 @@ test("what started a run: every way the worker starts one, from the worker's own
     assert.equal(viewer, typeof words === "string" ? words.replace("rosa,", "a person,").replace(/ (?:gh-parent|gh-7|gh-console-task-[0-9a-f]+)(?=,|$)/, "") : said, `${how}, to a viewer`);
   }
   // Every builder that puts a paid run in line stands above: one that is added has to be given its sentence here.
-  const used = new Set(["enqueueLocalJob", "enqueueLateForgeJob", "enqueueFolderTaskJob", "enqueueWatchJob", "enqueueCouncilJob", "enqueueMergeReviewJob", "enqueueAnswerDraftJob", "enqueueQuestionGroupJob", "enqueueModelPoolCheckJob", "enqueueDispatcherDecisionJob", "enqueueWorkflowStepJob", "enqueueTaskDraftJob"]);
+  const used = new Set(["enqueueLocalJob", "enqueueMainCheckJob", "enqueueLateForgeJob", "enqueueFolderTaskJob", "enqueueWatchJob", "enqueueCouncilJob", "enqueueMergeReviewJob", "enqueueAnswerDraftJob", "enqueueQuestionGroupJob", "enqueueModelPoolCheckJob", "enqueueDispatcherDecisionJob", "enqueueWorkflowStepJob", "enqueueTaskDraftJob"]);
   // The same forge job under a window, and a step of the merge gate or on a protected change, which starts no container and writes no record.
   const others = new Set(["enqueueForgeJob", "enqueueGitHubJob", "enqueueGitLabJob", "enqueueMergeGateJob", "enqueueOutcomeJob", "enqueueProtectedChangeJob"]);
   assert.deepEqual(Object.keys(workerQueue).filter((name) => /^enqueue.*Job$/.test(name) && !used.has(name) && !others.has(name)), []);

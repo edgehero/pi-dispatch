@@ -29,6 +29,7 @@ export const CHAT_TOOL_WORDS = Object.freeze({
   dispatch_resident_resume: "Resume a resident",
   dispatch_resident_restart: "Restart a resident",
   dispatch_merge_stop: "Stop all merging",
+  dispatch_merge_shadow: "Put merging back in shadow",
   dispatch_trigger_fire: "Fire a trigger",
   dispatch_cancel: "Cancel a job",
   dispatch_pause: "Pause everything",

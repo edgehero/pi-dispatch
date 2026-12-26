@@ -46,7 +46,7 @@ import { makeHealthStore } from "./health-state.mjs";
 import { makeProjectDayCap } from "./health-day-cap.mjs";
 import { makeWatchIssueAdapter } from "./watch-issue-adapter.mjs";
 import { checkFailoverCandidate, failoverEgressRequired, providerFailureOf } from "./model-failover.mjs";
-import { entriesAsWritten, parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "./triggers.mjs";
+import { AFTER_MERGE_FORGES, entriesAsWritten, parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "./triggers.mjs";
 import { makeApprovalSessionCheck } from "./approval-session.mjs";
 import { APPROVAL_FINISHED_TTL_MS, approvalChangeJobId, approvalCouncilJobId, makeApprovalStore } from "./approval-state.mjs";
 import { makeApprovalRuntime, approvalExpiryJobId, approvalPolicyOf, changeApprovalFields, councilApprovalFields } from "./approval-runtime.mjs";
@@ -120,6 +120,8 @@ import { makeCollectChain } from "./outbox.mjs";
 import { makeCollectPlan } from "./outbox-plan.mjs";
 import { readOutcomes } from "./outcomes.mjs";
 import { makePortfolioSnapshot } from "./portfolio-snapshot.mjs";
+import { makeWorkSetStore } from "./work-set-store.mjs";
+import { makeWorkSets } from "./work-set-start.mjs";
 import { ROADMAP_READ_MS, memberRepo, readersOverOneRequest, readRoadmapItem, readRoadmapItems } from "./roadmap-items.mjs";
 import { githubRoadmapDoneReader, githubRoadmapItemReader, githubRoadmapReader } from "./roadmap-items-github.mjs";
 import { gitlabRoadmapDoneReader, gitlabRoadmapItemReader, gitlabRoadmapReader, makeGitLabRoadmapRequest } from "./roadmap-items-gitlab.mjs";
@@ -248,14 +250,19 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeEveryJobQueue, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeEveryJobQueue, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueMainCheckJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
 import { makeWorkflowRuntime } from "./dispatcher-workflow-runtime.mjs";
 import { Octokit } from "@octokit/rest";
 import { octokitLogOptions } from "./octokit-log.mjs";
+import { heldAfter } from "./merge-bar.mjs";
 import { makeMergeGate, mergeGateJobId } from "./merge-gate.mjs";
+import * as mainForge from "./main-check-forges.mjs";
+import { makeMainAsk, makeMainFixes } from "./main-check-fix.mjs";
+import { makeMainChecks, makeTestState, takeOutWords } from "./main-check-start.mjs";
+import { makeMainStore } from "./main-check-store.mjs";
 import * as mergeGateReads from "./merge-gate-reads.mjs";
 // Issue #834: the ONE file that merges, imported here alone and handed to the gate (no-automatic-merge.test.mjs).
 import { makeTaskOpen } from "./merge-open.mjs";
@@ -271,7 +278,7 @@ import { forgejoRemoteUrl } from "./forgejo-host.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
 import { makeAskTimes } from "./ask-time.mjs";
 import { makeItemClosedCheck } from "./item-closed.mjs";
-import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, reviewedItemOf, workItemOf } from "./work-record.mjs";
+import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, reviewedItemOf, workFactsOf, workItemOf } from "./work-record.mjs";
 import { makePersonTests } from "./person-tests.mjs";
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
 import { makeOutcomeStore } from "./outcome-store.mjs";
@@ -2140,6 +2147,8 @@ export async function startWorker(
 	// Issue #1359: when each automation was switched off, looked at now and after every edit, so a later edit of another line does
 	// not stand for the switch.
 	const switchedOff = makeSwitchedOffSince({ triggersPath: onceTriggersFile });
+	// Issue #1315: the deployment's own floor as the file has it now, for what a job may propose a change to. A throw is not known.
+	const mergeFloorNow = () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).mergeFloor ?? [];
 	switchedOff.look();
 	// Issue #1193: the deployment's starters folder, beside the file; a desk mounts its starter's desk/ folder from it.
 	const startersDir = startersDirOf(onceTriggersFile);
@@ -2832,6 +2841,12 @@ export async function startWorker(
 	// Issue #1568: a review that judged by the task's finish line notes what it made of each line, and what it found beside them
 	// becomes issues, opened with the identity that opens a person's new tasks (`makeItemNow`, asked for when one is there).
 	let askReviewTodo = async () => false;
+	// Issue #1581: whether main works after a merge, built below with what opens its fix. Until then a look of the merge gate is tried again.
+	let mainChecks = null;
+	// Issue #1319: the parts of a change that spans repositories, held together by the merge gate. Built with the reads below.
+	let workSets = null;
+	const setsReady = () => { if (workSets === null) throw new InfraRetry("the sets are not ready"); return workSets; };
+	const mainReady = () => { if (mainChecks === null) throw new InfraRetry("the look at main is not ready"); return mainChecks; };
 	const foundIssues = makeFoundIssues({ store: workStore, makeItem: (member, fields) => makeItemNow(member, fields), now, log });
 	const reviewNote = makeWorkReviewNote({ store: workStore, log });
 	// Issue #1573: the tests of a task that only a person can do, which the review writes, their report closes and the merge gate waits for.
@@ -3004,6 +3019,7 @@ export async function startWorker(
 	const protectedChanges = makeProtectedChanges({
 		approvals: { read: (id) => approvalStore.read(id), approveChange: (ask) => approvalStore.approveChange(ask), noteChange: (ask) => approvalStore.noteChange(ask) },
 		ledger: makeProtectedChangeStore({ redis, now }),
+		floor: mergeFloorNow,
 		forges: changeForges,
 		goOn: (request) => enqueueChangeApproval(request),
 		stands: (request) => approvalPolicyOf(checkApprovalPolicy)(request.resumeJob, request),
@@ -3037,10 +3053,15 @@ export async function startWorker(
 		// Issue #1571: what a person approved for a protected file, and whose the head is.
 		seenChanges: (at) => protectedChanges.seen(at),
 		ownCommit: (at) => protectedChanges.ownCommit(at),
+		mainCheck: { holds: (change) => mainReady().holds(change), hold: (...args) => mainReady().hold(...args), released: async (runId) => mainChecks?.released(runId) },
+		workSets: Object.fromEntries(["look", "stopped", "still", "waits", "ended"].map((call) => [call, (...args) => setsReady()[call](...args)])),
 		onDecision: makeWorkGateNote({ store: workStore, log }),
 		onReview: reviewNote,
 		now, log,
 	});
+	// Issue #1315: the grants that merged before a class had to meet the bar go on doing so. Marked once a deployment, at the first start
+	// that knows the bar, so that what is written later has to meet it; a look tries again where this could not.
+	void mergeGate.adoptBar().catch((error) => log("merge_bar_unread", { code: error?.code ?? error?.name ?? "error" }));
 	// Issue #1309: the pull request look. Every minute this worker takes a few due items of each forge it holds credentials
 	// for and reads where their pull requests stand, with the merge gate's read credentials and nothing that merges. GitHub
 	// and Forgejo were measured (the work reads in merge-gate-reads.mjs and merge-gate-forgejo-reads.mjs); every other forge
@@ -3104,6 +3125,7 @@ export async function startWorker(
 	// merges; a step is one job of the shared queue, put there when it is due.
 	outcomes = makeOutcomeFollower({
 		store: makeOutcomeStore({ redis, now, retentionDays: config.logRetentionDays }), forges: workForges, gates: mergeGateStore, work: workStore,
+		onAfter: ({ runId, after }) => mergeGate.mergeHeld({ runId, held: heldAfter(after) }),
 		enqueue: (step, subject) => enqueueOutcomeJob(runtimeQueue, step, subject), paused: () => runtimeQueue.isPaused(), enabled: config.outcomes, now, log,
 	});
 	const outcomeTicker = setInterval(() => void outcomes.sweep(), OUTCOME_SWEEP_MS);
@@ -3190,11 +3212,11 @@ export async function startWorker(
 	const roadmapLists = makeRoadmapLists({ redis, audit: makeRoadmapAudit({ logsDir: config.logsDir }), host: config.workerName ?? "worker", now, log });
 	const roadmapListStore = makeRoadmapListStore({ redis, audit: makeRoadmapAudit({ logsDir: config.logsDir }), host: config.workerName ?? "worker", log });
 	const projectIdsNow = () => (Array.isArray(projects.current) ? projects.current.map((p) => p.id) : null);
-	const forgeRoadmapRequest = async (kind, repo) => {
+	const forgeRoadmapRequest = async (kind, repo, { repos = undefined } = {}) => {
 		const auth = await ensureAuth(kind);
 		if (!auth) throw new InfraRetry(`${kind} auth is unavailable for the roadmap`);
 		if (kind === "github") {
-			const request = new Octokit({ auth: await auth.mintToken({ kind, repo, permissions: { issues: "read", pull_requests: "read", metadata: "read" } }), ...octokitLogOptions(log) }).request;
+			const request = new Octokit({ auth: await auth.mintToken({ kind, repo, ...(repos !== undefined && { repos }), permissions: { issues: "read", pull_requests: "read", metadata: "read" } }), ...octokitLogOptions(log) }).request;
 			// Each call bounded, as the merge gate's reads are and as the other forges' requests are.
 			return (route, params = {}) => request(route, { ...params, request: { ...params.request, signal: AbortSignal.timeout(ROADMAP_READ_MS) } });
 		}
@@ -3209,7 +3231,13 @@ export async function startWorker(
 	// bars (`ROADMAP_DONE_DAYS`).
 	const ROADMAP_DONE_READERS = { github: githubRoadmapDoneReader, forgejo: forgejoRoadmapDoneReader, gitlab: gitlabRoadmapDoneReader, azure: azureRoadmapDoneReader };
 	// One request (one minted token) a repository a read: the done read takes the one its open read made, never a second.
-	const readRoadmapItemsNow = (members) => readRoadmapItems({ members, ...readersOverOneRequest({ requestFor: forgeRoadmapRequest, readers: ROADMAP_READERS, doneReaders: ROADMAP_DONE_READERS, serves: (kind) => kind === "github" || Boolean(config[kind]) }), now });
+	// Issue #1319: on GitHub with a token for all of them where that can be minted, so a link to another of the repositories is seen.
+	const roadmapRequestOver = (members) => async (kind, repo) => {
+		const repos = members.map(memberRepo).filter((m) => m?.kind === "github").map((m) => m.repo);
+		if (kind === "github" && repos.length > 1) try { return await forgeRoadmapRequest(kind, repo, { repos }); } catch { /* one of them is out of reach: this one alone, as before */ }
+		return forgeRoadmapRequest(kind, repo);
+	};
+	const readRoadmapItemsNow = (members) => readRoadmapItems({ members, ...readersOverOneRequest({ requestFor: roadmapRequestOver(members), readers: ROADMAP_READERS, doneReaders: ROADMAP_DONE_READERS, serves: (kind) => kind === "github" || Boolean(config[kind]) }), now });
 	// Issue #1294: a person's asks of this host, the one that serves the project's roadmap trigger (roadmap-asks.mjs): one
 	// item read alone with the read credentials above, and a new issue made with this host's own forge identity (a GitHub
 	// token minted with Issues write for that one repository, the other forges' job tokens), never from the console.
@@ -3252,6 +3280,25 @@ export async function startWorker(
 	};
 	const goalPlans = makePlans({ redis, now });
 	// Issue #1310: what each issue of a goal's plan needs, for drive, which waits until it has closed.
+	// Issue #1319: GitHub shows a link between two repositories only to a token that sees both, so these reads take one for every repository of the
+	// project; where it cannot be minted the links are not known, and nothing of the set merges.
+	workSets = makeWorkSets({
+		store: makeWorkSetStore({ redis, now }), projects: () => projects.current, now, log,
+		plansOf: (project) => goalPlans.rows(project),
+		itemsOf: (project) => roadmapStore.items(project),
+		factsOf: async (ref) => { const record = await workRecordAt(ref, { older: true }); return record === null ? null : workFactsOf(record); },
+		readerFor: (members) => {
+			const repos = members.map(memberRepo).filter((m) => m?.kind === "github").map((m) => m.repo);
+			const requests = new Map();
+			const requestOf = (kind, repo) => {
+				const key = `${kind}:${repo}`;
+				if (!requests.has(key)) requests.set(key, forgeRoadmapRequest(kind, repo, kind === "github" ? { repos } : {}));
+				return requests.get(key);
+			};
+			return (member, ref) => readRoadmapItem({ member, ref, readerFor: (kind) => (kind === "github" || config[kind] ? async (repo, target) => ROADMAP_ITEM_READERS[kind]({ request: await requestOf(kind, repo) })(repo, target) : null) });
+		},
+		wake: async (jobId) => { try { await (await runtimeQueue.getJob(jobId))?.promote(); } catch { /* it looks already */ } },
+	});
 	const planNeedsNow = async (project) => planNeedsOf((await goalPlans.rows(project)).map((r) => r.plan));
 	const planTaker = makePlanTaker({ plans: goalPlans, store: roadmapStore, projects: () => projects.current, makeItem: makeItemNow, linkItem: linkItemNow, work: workStore, host: config.workerName ?? "worker", now, log });
 	const roadmapAskTaker = makeRoadmapAskTaker({ asks: makeRoadmapAsks({ redis, now }), store: roadmapStore, projects: () => projects.current, readItem: readRoadmapItemNow, makeItem: makeItemNow, host: config.workerName ?? "worker", now, log });
@@ -3488,6 +3535,7 @@ export async function startWorker(
 				globalPiDir: config.globalPiDir,
 				allowGlobalExtensions: config.allowGlobalExtensions,
 				packagePaths: getPackagePaths,
+				mergeFloor: mergeFloorNow, // issue #1315: for a job that may propose a change to a protected file
 				forwardEnv: config.forwardEnv,
 				authFromPi: config.authFromPi,
 				forgeHosts: { gitlab: config.gitlab?.apiUrl ?? null, forgejo: config.forgejo?.apiUrl ?? null, azure: config.azure?.orgUrl ?? null },
@@ -3573,6 +3621,7 @@ export async function startWorker(
 		globalPiDir: config.globalPiDir,
 		allowGlobalExtensions: config.allowGlobalExtensions,
 		packagePaths: getPackagePaths,
+		mergeFloor: mergeFloorNow, // issue #1315: for a job that may propose a change to a protected file
 		forwardEnv: config.forwardEnv,
 		authFromPi: config.authFromPi,
 		forgeHosts: { gitlab: config.gitlab?.apiUrl ?? null, forgejo: config.forgejo?.apiUrl ?? null, azure: config.azure?.orgUrl ?? null },
@@ -4046,6 +4095,7 @@ export async function startWorker(
 						// packages:false. A RESOLVER, not the array: the factory is still constructed exactly once, only
 						// the value it reads became a call, so a re-stage takes effect on the next job without a restart.
 						packagePaths: getPackagePaths,
+						mergeFloor: mergeFloorNow, // issue #1315: for a job that may propose a change to a protected file
 						forwardEnv: config.forwardEnv,
 						authFromPi: config.authFromPi, // source the provider key from ~/.pi/agent/auth.json when env has none
 						// Self-hosted instance URLs, keyed by forge. A MAP rather than one scalar per forge: the table says
@@ -4163,7 +4213,7 @@ export async function startWorker(
 	// label last. Beside the processor and never in it: the job it queues passes every gate there.
 	const newTaskQueue = {
 		queueFor: taskQueueOf({ readHosts: async () => (await readLiveHosts(redis, { now, prune: false })).hosts, now }),
-		enqueue: (kind, fields, queue) => enqueueForgeJob(queueNamed(queue), kind, fields, { now }),
+		enqueue: (kind, fields, queue, { first = false } = {}) => enqueueForgeJob(queueNamed(queue), kind, fields, { now, first }),
 	};
 	const labelJob = makeLabelJob({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }), ...newTaskQueue });
 	extraClosers.push(makeNewTaskTaker({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }),
@@ -4178,6 +4228,35 @@ export async function startWorker(
 		work: workStore,
 		hasJob: async (jobId, queue) => Boolean(await queueNamed(queue).getJob(jobId)),
 	}).start());
+	// Issue #1581: the look at the default branch after a merge, once a minute, one worker at a time for each automation.
+	const mainFixes = makeMainFixes({
+		tasks: makeNewTasks({ redis }), projects: () => projects.current, readItem: (job) => readItemNow(job), ...newTaskQueue,
+		runsOf: async (item) => { const got = await workStore.read(item); return got.error !== undefined || got.newer === true ? null : got.record?.runs ?? []; },
+		questionOf: (id) => questionStore.read(id), waits: makeItemAsked(waitStores), busy: makeItemBusy({ queues: everyJobQueue }),
+		// As loaded, never as written: only there does an automation say that it is off.
+		entriesNow: () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers,
+	});
+	// Issue #1580: whether a fault stopped a test and puts it back in line. No fault is watched before the workers are there.
+	let faultOwes = async () => false;
+	mainChecks = makeMainChecks({
+		store: makeMainStore({ redis }), now, log, forge: mainForge, fixes: mainFixes, write: forgeWriteRequest,
+		entriesNow: () => (onceTriggersFile ? parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers : []),
+		forges: Object.fromEntries(AFTER_MERGE_FORGES.filter((kind) => gateForges[kind] !== undefined).map((kind) => [kind, { reads: gateForges[kind].reads, read: { ...WORK_READS[kind], ...gateForges[kind].read } }])),
+		queue: {
+			add: (data, jobId) => enqueueMainCheckJob(data.worker === undefined ? runtimeQueue : queueNamed(hostQueueName(data.worker)), data, jobId),
+			stateOf: makeTestState({ queues: everyJobQueue, owes: (jobId) => faultOwes(jobId) }),
+			wake: async (jobId) => { try { await (await runtimeQueue.getJob(jobId))?.promote(); } catch { /* it looks already */ } },
+		},
+		askPerson: makeMainAsk({ fixes: mainFixes, log, publish: async (options) => { const stands = await questionRuntime.askForReview(options); if (stands) startQuestionSweep(); return stands; } }),
+		takeOut: async ({ kind, repo, state, merge, permissions }) => {
+			const auth = await ensureAuth(kind);
+			if (!auth) throw new InfraRetry(`${kind} auth is unavailable`);
+			const token = await auth.mintToken({ kind, repo, ...(kind === "github" && { permissions }) });
+			const request = await forgeWriteRequest(kind, repo, permissions);
+			return mainForge.takeOutMerge({ kind, request, repo, remoteUrl: cloneUrlFor(repo, kind), token, state, merge, words: takeOutWords(state, merge) });
+		},
+	});
+	extraClosers.push(mainChecks.start());
 	// Issue #1358: the tasks of a project with no forge, which the host that has the folder takes (folder-task-taker.mjs), held to
 	// what `run-enqueue` is held to. Its run goes on this host's own queue where it has one: the folder is here.
 	extraClosers.push(makeFolderTaskTaker({
@@ -5097,6 +5176,7 @@ export async function startWorker(
 		},
 		log, now,
 	});
+	faultOwes = (jobId) => faults.owes(jobId);
 	extraClosers.push(faults);
 	await diskKeeping.guard.first();
 	// Issue #1361: a machine that is being retired takes no job from its first moment on.
@@ -5282,6 +5362,7 @@ export async function startWorker(
 			dispatcherRuntime,
 			// Issue #834: a merge gate step, answered before any slot (index.mjs), and a grant's review, resolved at pickup.
 			mergeGate,
+			mainChecks,
 			mergeReview,
 			// Issue #1604: the end of a pause window over everything, kept with the job it held.
 			pauseMarks,
@@ -5493,6 +5574,7 @@ export async function startWorker(
 			settled: settledAnswers,
 			// And what its task is done by.
 			finishLines,
+			workSets,
 			parkedLabel,
 			// Issue #1508: the issue's working marker, on as a container starts and off when the run ends (processor.mjs).
 			workingLabel,

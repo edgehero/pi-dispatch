@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { followUpsBackOn, EMPTY_PROJECTS_FINGERPRINT, escapeControls, PROJECTS_VERSION, PROJECT_ID_RE, isProjectId, loadProjects, parseProjects, projectOf, projectsFingerprint, projectsFingerprintInput } from "../src/projects.mjs";
+import { followUpsBackOn, mergeShadowKeptBy, EMPTY_PROJECTS_FINGERPRINT, escapeControls, PROJECTS_VERSION, PROJECT_ID_RE, isProjectId, loadProjects, parseProjects, projectOf, projectsFingerprint, projectsFingerprintInput } from "../src/projects.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const wrap = (projects, version = 1) => JSON.stringify({ version, projects });
@@ -16,7 +16,7 @@ test("parseProjects accepts the issue's example and normalizes each project to {
 	assert.deepEqual(projects, [{ id: "shop", name: "Webshop", members: ["github:acme/web", "forgejo:acme/platform", "/srv/shop-tools"] }]);
 	assert.deepEqual(parse([{ id: "a", members: ["gitlab:grp/sub/repo"] }]), [{ id: "a", name: null, members: ["gitlab:grp/sub/repo"] }], "name absent reads null");
 	assert.deepEqual(parse([]), [], "an empty list is valid: no projects");
-	assert.equal(PROJECTS_VERSION, 5, "issue #1363: a project's goal and the words of a roadmap's alone; issue #1416: a project's egress lists; issue #1241: a council that decides; issue #1240: a project's council; its opt-out of follow-ups at 3 (issue #1309), its roadmap block at 2 (issue #1254)");
+	assert.equal(PROJECTS_VERSION, 6, "issue #1315: what a project keeps for a person; issue #1363: a project's goal and the words of a roadmap's alone; issue #1416: a project's egress lists; issue #1241: a council that decides; issue #1240: a project's council; its opt-out of follow-ups at 3 (issue #1309), its roadmap block at 2 (issue #1254)");
 });
 
 test("a local member is stored resolved, and a qualified member trimmed and NFC", () => {
@@ -29,8 +29,8 @@ test("the version: required, an integer >= 1, and a newer one is refused", () =>
 	assert.throws(() => parseProjects(JSON.stringify({ version: 0, projects: [] }), "p.json"), /must have "version": 1 or higher/);
 	assert.throws(() => parseProjects(JSON.stringify({ version: "1", projects: [] }), "p.json"), /must have "version": 1 or higher/);
 	// Issue #1254 raised the version to 2 (a project's roadmap block), issue #1309 part 3 to 3 (its opt-out of follow-ups), issue
-	// #1240 to 4 (its council), issue #1241 to 5 (a council that decides), as issue #1363 (a goal, and three words of a roadmap's alone) and issue #1416 (egress lists); 6 is newer than this build.
-	refused([], /written by a newer pi-dispatch \(version 6; this build understands 5\)/, 6);
+	// #1240 to 4 (its council), issue #1241 to 5 (a council that decides), as issue #1363 (a goal, and three words of a roadmap's alone) and issue #1416 (egress lists), issue #1315 to 6 (`optOut`); 7 is newer than this build.
+	refused([], /written by a newer pi-dispatch \(version 7; this build understands 6\)/, 7);
 });
 
 test("the shape: an object with a projects array, each project an object", () => {
@@ -45,6 +45,23 @@ test("version 5 holds a goal and egress lists: a file declaring 4 with either on
 		assert.equal(parse([{ ...member, ...extra }], 5).length, 1, field);
 		refused([{ ...member, ...extra }], new RegExp(`${field}[^]*version|version[^]*${field}`), 4);
 	}
+});
+
+test("optOut: version 6 names what a project keeps for a person, in a closed set, and which project keeps a grant's Back to shadow (#1315)", () => {
+	const shop = { id: "shop", members: ["github:acme/web", "github:acme/api"], optOut: ["merge-shadow"] };
+	assert.deepEqual(parse([shop], 6)[0].optOut, ["merge-shadow"]);
+	assert.equal(Object.hasOwn(parse([{ id: "shop", members: ["github:acme/web"] }], 6)[0], "optOut"), false, "absent stays absent");
+	refused([shop], /optOut[^]*version|version[^]*optOut/, 5);
+	for (const optOut of ["merge-shadow", ["merge"], ["merge-shadow", "merge-shadow"], [7], null]) refused([{ ...shop, optOut }], /optOut/, 6);
+	for (const near of ["optout", "opt_out", "optOuts"]) refused([{ id: "shop", members: ["github:acme/web"], [near]: ["merge-shadow"] }], /optOut/, 6);
+	const projects = parse([shop, { id: "docs", members: ["github:acme/docs"] }], 6);
+	const cron = (repository) => ({ on: { type: "cron", id: "x" }, run: { kind: "github", repository } });
+	assert.equal(mergeShadowKeptBy(cron("acme/web"), projects), "shop");
+	assert.equal(mergeShadowKeptBy(cron("acme/docs"), projects), null);
+	assert.equal(mergeShadowKeptBy(cron("acme/none"), projects), null, "a repository of no project");
+	assert.equal(mergeShadowKeptBy({ on: { type: "label", any: ["pi:go"] }, run: { kind: "github" } }, projects), "shop", "one label row serves every repository of its forge, so one project that keeps it is enough");
+	assert.equal(mergeShadowKeptBy({ on: { type: "label", any: ["pi:go"] }, run: { kind: "forgejo" } }, projects), null, "another forge's");
+	assert.equal(projectsFingerprint(parse([shop], 6)), projectsFingerprint(parse([{ id: "shop", members: shop.members }], 6)), "it changes no scope, so no worker reads it as another list");
 });
 
 test("an id must match the charset: Shop, a:b, a 33-character id, a leading dash and a slash are refused", () => {

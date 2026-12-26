@@ -477,6 +477,22 @@ test("issue #1568: a job asked for its finish line is offered the tool beside it
 	assert.deepEqual(await run(signed, { session: false }), ["1", digest], "a folder of its own is staged where the job has none, as for a question");
 });
 
+test("issue #1581: a test of main is told its commit beside its session folder, and its word's digest reaches the result only off a verified completed line", { skip }, async () => {
+	const [digest, head] = ["d".repeat(64), "a".repeat(40)];
+	const signed = { turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: 0, mainVerdictDigest: digest, exitAuth: "verified" };
+	const run = async (sink, { asked = true, code = 0, exitAuth = true } = {}) => {
+		const rec = {};
+		const prepared = { ...PREPARED, jobDir: tempDir("pi-rc-main-"), ...(asked ? { mainCheck: head } : {}) };
+		const result = await mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, packagePaths: STAGED, spawnFn: fakeSpawnStdin(rec, code), mintExitKey: () => MINTED, stageLive: null, openJobLog: () => ({ write() {}, close: async () => sink }) })({ job: JOB, prepared, token: "t", name: "c", exitAuth });
+		return [containerEnvOf(rec.args, rec.opts).PI_MAIN_CHECK, result.mainVerdictDigest];
+	};
+	assert.deepEqual(await run(signed), [head, digest]);
+	assert.deepEqual(await run({ ...signed, exitAuth: "unverified" }), [head, undefined]);
+	assert.deepEqual(await run(signed, { asked: false }), [undefined, undefined]);
+	assert.deepEqual(await run(signed, { code: 1 }), [head, undefined], "a test that failed to finish says nothing");
+	assert.deepEqual(await run(signed, { exitAuth: false }), [undefined, undefined]);
+});
+
 test("the recover and recovering call options reach the container as PI_RECOVER=1 and PI_RECOVERING=1 only when true (issue #645)", { skip }, async () => {
 	const argv = async (job, opts) => {
 		const rec = {};

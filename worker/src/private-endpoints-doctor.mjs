@@ -32,7 +32,7 @@ export function privateRunsOf(triggers, { servedHere = () => true } = {}) {
 		if (!Array.isArray(ids) || ids.length === 0) return;
 		const local = t.run.kind === "local";
 		const forge = local ? (typeof t.on?.forge === "string" ? t.on.forge : null) : t.run.kind;
-		runs.push({ index, label: automationLabel(t, index), ids: [...ids], kind: t.run.kind, forge, onType: t.on?.type ?? null, backend: typeof t.run.backend === "string" ? t.run.backend : null, eventDriven: t.on?.type !== "cron", ownQueue: local || t.on?.type === "cron", served: servedHere(t) !== false });
+		runs.push({ index, label: automationLabel(t, index), ids: [...ids], kind: t.run.kind, forge, onType: t.on?.type ?? null, backend: typeof t.run.backend === "string" ? t.run.backend : null, eventDriven: t.on?.type !== "cron" && t.on?.type !== "after_merge", ownQueue: local || t.on?.type === "cron", served: servedHere(t) !== false });
 	});
 	return runs;
 }

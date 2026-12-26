@@ -106,7 +106,11 @@ test("the night: three runs stop, the rest waits unpaid, one try after half an h
 	assert.deepEqual(b.ran.map(([, id]) => id), ["j1", "j2", "j3"], "the fourth never starts");
 	assert.deepEqual(b.ended, [["j1", "over"], ["j2", "over"], ["j3", "opened"]]);
 	assert.deepEqual(b.paged, [["j3", "container-never-started"]]);
+	const { owes } = b.holds[Object.keys(b.holds)[0]];
+	const owed = async () => Promise.all(b.ran.slice(0, 3).map(([, id]) => b.q.getJobs(["failed", "completed", "delayed"]).then((jobs) => owes(jobs.find((job) => short(job.id) === id).id))));
+	assert.deepEqual([await owed(), await owes("another")], [[true, true, true], false], "each ended for the queue alone");
 	await b.sweep();
+	assert.deepEqual(await owed(), [false, false, false], "back in line, where the queue says so itself");
 	const fault = await b.fault();
 	assert.deepEqual([fault.cause, fault.said.text, fault.runs.map((run) => short(run.run))], ["runtime", "Docker does not answer", ["j1", "j2", "j3"]]);
 	assert.deepEqual(b.told, [["j1", "container-never-started", true], ["j2", "container-never-started", true], ["j3", "container-never-started", true]], "each is told once, as it ended");
@@ -490,6 +494,27 @@ test("a schedule keeps one run in line for a fault, its oldest, however long tha
 	await b.sweep();
 	await b.sweep();
 	assert.deepEqual(b.ran.slice(3).map(([, id]) => id), ["j1", "j2", "j3", "j4", "j10", "j11", "j12", "j13"]);
+});
+
+test("a test of main that waits is never thrown out for an earlier one: the look at main waits for the newest (#1581)", { skip, timeout: 60_000 }, async (t) => {
+	const b = await using(t);
+	b.broken = () => stopped();
+	const main = (head) => ({ cron: true, trigger: { id: "works" }, target: undefined, mainCheck: { head } });
+	// The first test is stopped before anybody knows of a fault, so the look at main asks for another once that is open.
+	await b.add("main1", main("a".repeat(40)));
+	for (const id of ["j2", "j3"]) await b.add(id);
+	b.start();
+	await b.still();
+	await b.sweep();
+	await b.add("main9", main("b".repeat(40)));
+	await b.still();
+	await b.sweep();
+	assert.deepEqual([await b.state("main1"), await b.state("main9")], ["delayed", "delayed"]);
+	b.broken = () => null;
+	b.at += 31 * MIN;
+	await b.sweep();
+	await b.sweep();
+	assert.deepEqual(b.ran.slice(3).map(([, id]) => id).sort(), ["j2", "j3", "main1", "main9"]);
 });
 
 test("a schedule whose run was stopped keeps that one, and none that never started beside it", { skip, timeout: 60_000 }, async (t) => {

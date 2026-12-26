@@ -133,6 +133,16 @@ export async function enqueueMergeGateJob(queue, step, subject, { delayMs = 0, j
 }
 
 /**
+ * A test of the default branch after a merge (issue #1581, main-check-start.mjs), a schedule's job but for its commit: one attempt, since a test
+ * that said nothing is asked again by the look at main, and a schedule's retention. Its id is the look's, so adding it twice is one job.
+ */
+export async function enqueueMainCheckJob(queue, data, jobId) {
+	if (!/^main-[A-Za-z0-9_-]+$/.test(jobId) || data?.cron !== true || !/^[0-9a-f]{40}$/.test(data?.mainCheck?.head ?? "")) throw new Error("invalid test of main");
+	await queue.add(data.kind, stampJobData(data), { jobId, attempts: 1, removeOnComplete: finishedJobKept(LOCAL_JOB_KEPT_COMPLETED_S), removeOnFail: finishedJobKept(LOCAL_JOB_KEPT_FAILED_S) });
+	return jobId;
+}
+
+/**
  * One look at what became of a run's work (issue #1308, outcome-follow.mjs), put here when it is due. Its id is the run's and
  * the step's (`outcomeStepJobId`, which refuses a step it does not know), so a look asked for twice is one job. It keeps no completed or failed job: there are up to
  * eight for every run, and the queue's own history is what stops a redelivered webhook from being run again.
@@ -877,7 +887,7 @@ export async function enqueueGitLabJob(queue, fields, options) {
  * refusal, an approval that is stale or whose state could not be read, a routed queue that was not reached), so its
  * caller knows whether an add was ever started when this throws.
  */
-export async function enqueueForgeJob(queue, kind, fields, { dataVersions, noticeOnDrop = false, now = Date.now, routeFn = null, onAdd = null } = {}) {
+export async function enqueueForgeJob(queue, kind, fields, { dataVersions, noticeOnDrop = false, now = Date.now, routeFn = null, onAdd = null, first = false } = {}) {
 	const { jobId, data: built, dedupId } = forgeJobOf(kind, fields, { dataVersions });
 	let data = built;
 	let routedName = null;
@@ -918,6 +928,8 @@ export async function enqueueForgeJob(queue, kind, fields, { dataVersions, notic
 			jobId,
 			deduplication: { id: dedupId, ttl: SEMANTIC_WINDOW_MS }, // ttl in ms
 			...forgeJobOpts(),
+			// Issue #1581: before the jobs that wait, for the task that fixes main.
+			...(first === true && { lifo: true }),
 		}, onAdd, now));
 		if (noticeOnDrop && added?.id && added.id !== jobId && owner?.ended === true) notice = await addDuplicateNotice(routed ?? queue, kind, data, { survivingJobId: added.id, pttlMs: owner.pttlMs, now, dataVersions });
 	} finally {
@@ -1021,9 +1033,10 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 	if ((startedBy === NEW_TASK_STARTED_BY) !== (newTask !== undefined) || (startedBy !== undefined && startedBy !== DRIVE_STARTED_BY && startedBy !== NEW_TASK_STARTED_BY)) throw new TypeError("new-task-invalid");
 	if (newTask !== undefined && (tasked === null || target?.type !== "issue" || command !== undefined || fork !== undefined || replica !== undefined || (replicas !== undefined && replicas !== 1))) throw new TypeError("new-task-invalid");
 	// Issue #1309 part 3: a follow-up, rebuilt from its closed fields (`followUpOfJob`), so nothing else rides into durable job
-	// data: on an issue alone, continuing its session, never a fan-out, a fork, or a job that may land its own change.
+	// data: on an issue alone, continuing its session or marked as starting without it (issue #1569), one of the two and never both,
+	// and never a fan-out, a fork, or a job that may land its own change.
 	const followed = followUp === undefined ? null : followUpOfJob(followUp);
-	if (followUp !== undefined && (followed === null || target?.type !== "issue" || resume !== true || command !== undefined || mayMerge !== undefined || fork !== undefined || replica !== undefined || (replicas !== undefined && replicas !== 1))) throw new TypeError("follow-up-invalid");
+	if (followUp !== undefined && (followed === null || target?.type !== "issue" || (resume === true) === (followed.fresh === true) || command !== undefined || mayMerge !== undefined || fork !== undefined || replica !== undefined || (replicas !== undefined && replicas !== 1))) throw new TypeError("follow-up-invalid");
 	if (mayMerge !== undefined && typeof mayMerge !== "boolean") throw new TypeError("merge-policy-invalid");
 	if (mayMerge === true && (command !== undefined || typeof mayMergePolicy !== "string" || !/^[a-f0-9]{64}$/.test(mayMergePolicy))) throw new TypeError("merge-policy-invalid");
 	if (mayMerge !== true && mayMergePolicy !== undefined) throw new TypeError("merge-policy-invalid");

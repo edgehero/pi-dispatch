@@ -19,6 +19,7 @@ import { recordedProgress } from "@edgehero/pi-dispatch/run-history";
 import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { cronRunOf } from "@edgehero/pi-dispatch/bullmq-internals";
+import { mainRunOf } from "@edgehero/pi-dispatch/trigger-identity";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
@@ -789,7 +790,7 @@ export function starterText(r, view) {
   if (answered !== null) return under(answered);
   if (r.startedBy === "new-task") return under(operator && typeof r.newTask?.by === "string" ? `${r.newTask.by}, who made the task here` : "a person, who made the task here");
   if (r.startedBy === "roadmap-drive") return under("a drive of its project's roadmap");
-  if (r.followUp || isFollowUpJobId(r.jobId)) return under(`pi-dispatch, which sent the work back${FOLLOW_UP_JOB_CAUSES.includes(r.followUp?.cause) ? ` for ${followUpProblemText({ cause: r.followUp.cause })}` : ""}${r.followUp && followUpTryText(r.followUp) !== null ? `, ${followUpTryText(r.followUp)}` : ""}`);
+  if (r.followUp || isFollowUpJobId(r.jobId)) return under(`pi-dispatch, which sent the work back${FOLLOW_UP_JOB_CAUSES.includes(r.followUp?.cause) ? ` for ${followUpProblemText({ cause: r.followUp.cause })}` : ""}${r.followUp && followUpTryText(r.followUp) !== null ? `, ${followUpTryText(r.followUp)}` : ""}${r.followUp?.fresh === true ? ", as a new run without the earlier conversation" : ""}`);
   if (names(r.parentJobId)) return under(html`another run${run(r.parentJobId)}`);
   const cron = cronRunOf(r.jobId);
   if (cron !== null) {
@@ -798,6 +799,8 @@ export function starterText(r, view) {
     if (cron.kind === "roadmap-due") return html`its roadmap, which was due, from the schedule ${code(cron.id)}`;
     return html`the schedule ${code(cron.id)}${at === null ? null : html`, for ${clockHtml(at, view.now)}`}`;
   }
+  const main = mainRunOf(r.jobId);
+  if (main !== null) return html`a merge into the default branch, for the test ${code(main.id)}`;
   const folderRun = FOLDER_TASK_ID.exec(r.jobId ?? "")?.[1];
   if (folderRun !== undefined) return folderRun === "1" ? "a person, who made the task here" : "a person, who had the task run again";
   if (CONSOLE_ID.test(r.jobId ?? "")) return under("the console, to run it again or to answer it");

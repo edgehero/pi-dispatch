@@ -52,9 +52,10 @@ import { workItemOfRun } from "../work-view.mjs";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { OUTCOME_KINDS, OUTCOME_REPO_RE } from "@edgehero/pi-dispatch/outcome-record";
 import { automationHistoryForAgent, historyBefore, historyDay, historyDelete, historyElsewhere, historyFireNow, historyGets, historyLine, historyOther, historyRuns, historySchedule, historyStart } from "./panels/automation-history.mjs";
-import { opensNoPullRequest, outcomeKeyOf, automationApplies, automationBranch, automationChain, automationClasses, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
+import { opensNoPullRequest, outcomeKeyOf, automationApplies, automationBranch, automationChain, automationClasses, automationMain, automationMergingStates, automationReviewer, automationWho, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeNow, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
 import { automationSettings, automationTrust } from "./panels/automation-fields.mjs";
 import { DRAFT_FIELDS, draftOf, EDIT_CHANGE_AT, editChange, editParts, editWho, NEW_CHANGE_AT, newChange, newLabels, newParts, newPaste, newReach, newSentence, newSentenceOff, newTitleLine, NEW_KINDS } from "./panels/automation-edit.mjs";
+import { editMain, newMain } from "./panels/automation-main.mjs";
 import { editWatch, newLearn, newWatch } from "./panels/automation-watch-learn.mjs";
 import { DISPATCHER_ID_RE } from "@edgehero/pi-dispatch/dispatcher-contract";
 import { WATCH_ID_RE as WATCH_FORM_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
@@ -96,7 +97,7 @@ import { dispatcherCheckpoint, dispatcherEngine, dispatcherHow, dispatcherJourna
 import { readForkPoints } from "../run-fork.mjs";
 import { folderMember } from "@edgehero/pi-dispatch/folder-tasks";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
-import { mergeGateKeyOf } from "../merge-gate-view.mjs";
+import { mergeGateKeyOf, readMergeGrantFile } from "../merge-gate-view.mjs";
 import { builtinClassifierRefs } from "@edgehero/pi-dispatch/model-catalog";
 import { councilDoor, repliesHere, uncappedHere } from "../council-door.mjs";
 import { envelopeJobCap, gitPageTime, readSettingsView, readTriggerEditor, readTriggers, readTriggersWithInstructions, secretBundlesView, triggerDetailOf, TRANSCRIPT_ID_RE } from "../read-model.mjs";
@@ -150,7 +151,9 @@ import { viewFormOf } from "./project-view-form.mjs";
 import { PROJECT_KNOWLEDGE_LAYOUT, PROJECT_KNOWLEDGE_PANELS, projectKnowledgeEnd, projectKnowledgeHeadline, projectKnowledgeTitle } from "./panels/project-knowledge.mjs";
 import { PROJECT_HOME_LAYOUT, PROJECT_HOME_PANELS, projectHomeEnd, projectHomeHeadline, projectHomeKnown, projectHomeTitle } from "./panels/project-overview.mjs";
 import { PROJECT_VIEW_DEFAULT_ID, isProjectViewId } from "@edgehero/pi-dispatch/project-view";
-import { PROJECT_TAB_PAGES, loadHomeHealth, loadProjectHome, loadProjectKnowledge, loadProjectTabs, loadProjectViewsPage, loadProjectsList } from "./project-pages-load.mjs";
+import { GRANT_FORGES } from "@edgehero/pi-dispatch/merge-grant";
+import { SET_GATE_REASONS, setsOnBoard } from "../work-set-view.mjs";
+import { PROJECT_TAB_PAGES, loadHomeHealth, loadMainChecks, loadProjectHome, loadProjectKnowledge, loadProjectTabs, loadProjectViewsPage, loadProjectsList, loadWorkSets, wordsLoad } from "./project-pages-load.mjs";
 import { TIMELINE_WORDS, timelineBlocked, timelineChart, timelineParked, timelinePath } from "./panels/projects-timeline.mjs";
 import { homeDecisions, roadmapDecisions } from "./panels/goal-decisions.mjs";
 import { roadmapChangedTab, roadmapGoal, roadmapHeadEnd, roadmapHeadline, roadmapKeep, roadmapLanesTab, roadmapLayout, roadmapPlanTab, roadmapTimelineTab, roadmapTitle, roadmapWaitingTab } from "./panels/roadmap-tab.mjs";
@@ -236,7 +239,7 @@ import { steeredCount, waitsOnRecord } from "./panels/run-actions.mjs";
 import { answerRules, standingAnswers } from "./panels/rules.mjs";
 import { folderChange } from "./panels/folder-task.mjs";
 import { parseLocalItem } from "@edgehero/pi-dispatch/local-item";
-import { taskAsk, taskChainCard, taskDone, taskHeadEnd, taskHeadline, taskJourney, taskParts, taskProps, taskSettled, taskStates, taskStory, taskTitle } from "./panels/task.mjs";
+import { taskAsk, taskChainCard, taskDone, taskHeadEnd, taskHeadline, taskJourney, taskParts, taskProps, taskSet, taskSettled, taskStates, taskStory, taskTitle } from "./panels/task.mjs";
 import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardQuestions, cardsToRead, requestsOf, shortBoardOf } from "./task-board.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
@@ -483,7 +486,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1357: the board (or the list), and the task open beside it, which the shell draws in its side panel.
   tasks: [["p-wb-board", tasksBoard], ["p-wb-panel", taskPanel]],
   // Issue #1357, the WorkTask card: what it needs now, its story and its facts, then how a request is written and travels.
-  task: [["p-wt-head", taskHeadEnd], ["p-wtc-chain", taskChainCard], ["p-wt-states", taskStates], ["p-wt-ask", taskAsk], ["p-wt-done", taskDone], ["p-wt-settled", taskSettled], ["p-wt-story", taskStory], ["p-wt-props", taskProps], ["p-wt-parts", taskParts], ["p-wt-journey", taskJourney]],
+  task: [["p-wt-head", taskHeadEnd], ["p-wtc-chain", taskChainCard], ["p-wt-set", taskSet], ["p-wt-states", taskStates], ["p-wt-ask", taskAsk], ["p-wt-done", taskDone], ["p-wt-settled", taskSettled], ["p-wt-story", taskStory], ["p-wt-props", taskProps], ["p-wt-parts", taskParts], ["p-wt-journey", taskJourney]],
   // Issue #1358: where pi's draft stands and what happens are its live panels; the form and the board behind it are drawn once
   // (panels/new-task.mjs, panels/task-draft.mjs).
   "task-new": [["p-wn-pi", taskDraftPanel], ["p-wn-next", newTaskNext]],
@@ -527,20 +530,20 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1359: one automation's page, the WorkAutomation card: its Overview, its Tasks tab and its Merging tab, as the card
   // draws them; its Edit and History tabs hold today's trigger page's parts until their cards are built (WorkAutomationEdit,
   // WorkAutomationHistory), with Every field and Who and what it trusts at the Edit tab's foot.
-  trigger: [["p-wa1-off", automationOff], ["p-wa1-you", automationYou], ["p-wa1-held", automationSchedulesHeld], ["p-wa1-unserved", automationUnserved], ["p-wa1-chain", automationChain], ["p-wa1-applies", automationApplies], ["p-wa1-follow", triggerFollowUps], ["p-wa1-merge", automationMergeShort], ["p-wa1-delivered", automationDelivered], ["p-wa1-hold", automationHold]],
+  trigger: [["p-wa1-off", automationOff], ["p-wa1-you", automationYou], ["p-wam-main", automationMain], ["p-wa1-held", automationSchedulesHeld], ["p-wa1-unserved", automationUnserved], ["p-wa1-chain", automationChain], ["p-wa1-applies", automationApplies], ["p-wa1-follow", triggerFollowUps], ["p-wa1-merge", automationMergeShort], ["p-wa1-delivered", automationDelivered], ["p-wa1-hold", automationHold]],
   "trigger-tasks": [["p-wa1-tasks", automationTasks]],
-  "trigger-merging": [["p-wa1-grant", automationGrant], ["p-wa1-decisions", automationDecisions], ["p-wa1-stop", automationStop], ["p-wa1-branch", automationBranch], ["p-wa1-floor", automationFloor], ["p-wa1-classes", automationClasses]],
+  "trigger-merging": [["p-wa1-grant", automationGrant], ["p-wa1-decisions", automationDecisions], ["p-wa1-stop", automationStop], ["p-wa1-branch", automationBranch], ["p-wa1-floor", automationFloor], ["p-wmg-classes", automationClasses], ["p-wmg-review", automationReviewer], ["p-wmg-who", automationWho], ["p-wmg-states", automationMergingStates]],
   // Issue #1359: the WorkAutomationHistory card: the day and its runs, what waits, how it starts (a schedule's hours and Fire now),
   // a one-shot or a command, what its jobs get on each machine, and Delete at the foot. A row past the file's end is said as the
   // other tabs say it, and nothing else is drawn.
-  "trigger-history": [["p-wah-day", historyDay], ["p-wah-runs", historyRuns], ["p-wah-other", historyOther], ["p-wah-line", historyLine], ["p-wah-before", historyBefore], ["p-wah-fire", historyStart], ["p-wah-schedule", historySchedule], ["p-wah-fire-now", historyFireNow], ["p-wah-elsewhere", historyElsewhere], ["p-wah-gets", historyGets], ["p-wah-delete", historyDelete]],
+  "trigger-history": [["p-wah-day", historyDay], ["p-wah-runs", historyRuns], ["p-wah-other", historyOther], ["p-wah-line", historyLine], ["p-wah-before", historyBefore], ["p-wah-merge", automationMergeNow], ["p-wah-fire", historyStart], ["p-wah-schedule", historySchedule], ["p-wah-fire-now", historyFireNow], ["p-wah-elsewhere", historyElsewhere], ["p-wah-gets", historyGets], ["p-wah-delete", historyDelete]],
   // Issue #1359 (row 5): the WorkAutomationEdit card. Its Edit tab: every part as a line that opens in place, one form and one
   // Confirm beside them, an agent token's Who may, then Every field and Who and what it trusts; a viewer and a read-only console read
   // the last two alone, as Settings. A row past the file's end is said as the other tabs say it.
-  "trigger-edit": [["p-wae-it", (v) => (automationOf(v) === null || automationRowMissing(v) ? noRowCard(v) : editParts(v))], ["p-wae-watch", (v) => (automationRowMissing(v) ? null : editWatch(v, EDIT_CHANGE_AT))], ["p-wae-change", editChange], ["p-wae-who", editWho], ["p-wae-settings", (v) => (automationRowMissing(v) ? null : automationSettings(v))], ["p-wae-reach", (v) => (automationOf(v) === null || automationRowMissing(v) ? null : automationReach(v, v.query.index))], ["p-wae-trust", (v) => (automationRowMissing(v) ? null : automationTrust(v))]],
+  "trigger-edit": [["p-wae-it", (v) => (automationOf(v) === null || automationRowMissing(v) ? noRowCard(v) : editParts(v))], ["p-wae-watch", (v) => (automationRowMissing(v) ? null : editWatch(v, EDIT_CHANGE_AT))], ["p-wae-main", (v) => (automationRowMissing(v) ? null : editMain(v, EDIT_CHANGE_AT))], ["p-wae-change", editChange], ["p-wae-who", editWho], ["p-wae-settings", (v) => (automationRowMissing(v) ? null : automationSettings(v))], ["p-wae-reach", (v) => (automationOf(v) === null || automationRowMissing(v) ? null : automationReach(v, v.query.index))], ["p-wae-trust", (v) => (automationRowMissing(v) ? null : automationTrust(v))]],
   // New automation: the sentence or its place with no Assistant, the parts of each kind, the change, pasted lines, and the two tiles.
   // Issue #1359: a watch and a learning automation as forms of their own, each at its kind's address.
-  "trigger-add": [["p-wae-sentence", newSentence], ["p-wae-sentence-off", newSentenceOff], ["p-wae-parts", newParts], ["p-wae-watch", (v) => newWatch(v, NEW_CHANGE_AT)], ["p-wae-learn", (v) => newLearn(v, NEW_CHANGE_AT)], ["p-wae-paste", newPaste], ["p-wae-preview", newChange], ["p-wae-reach", newReach], ["p-wae-labels", newLabels]],
+  "trigger-add": [["p-wae-sentence", newSentence], ["p-wae-sentence-off", newSentenceOff], ["p-wae-parts", newParts], ["p-wae-watch", (v) => newWatch(v, NEW_CHANGE_AT)], ["p-wae-learn", (v) => newLearn(v, NEW_CHANGE_AT)], ["p-wae-main", (v) => newMain(v, NEW_CHANGE_AT)], ["p-wae-paste", newPaste], ["p-wae-preview", newChange], ["p-wae-reach", newReach], ["p-wae-labels", newLabels]],
   // Issue #1359: the WorkWatchLearn card's watch half (`watch.mjs`): the sources, the rules and one rule's findings, then the
   // forms the rows' Change and Add open until the automation's own forms come; and a rule's board with one finding opened.
   watch: [["p-wwl-sources", watchSources], ["p-wwl-viewer", watchViewer], ["p-wwl-rules", watchRules], ["p-wwl-findings", watchFindings]],
@@ -613,13 +616,13 @@ const PAGE_LAYOUT = Object.freeze({
   secrets: [{ cls: "wf-stack", items: ["p-secret-problems", "p-secret-profiles", "p-secret-bundles"] }, { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wse-try", "p-secret-add"] }, { cls: "wf-stack", items: ["p-secret-help"] }] }],
   // Issue #1359, the WorkAutomation card: what is off and what needs you first, a schedule's machines above its chain, then What
   // applies, beside them its follow-ups and its merging in short, and last the two tiles that wait.
-  trigger: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wa1-off", "p-wa1-you", "p-wa1-held", "p-wa1-unserved", "p-wa1-chain", "p-wa1-applies"] }, { cls: "wf-stack", items: ["p-wa1-follow", "p-wa1-merge"] }] }, { cls: "cards-2", items: ["p-wa1-delivered", "p-wa1-hold"] }],
+  trigger: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wa1-off", "p-wa1-you", "p-wam-main", "p-wa1-held", "p-wa1-unserved", "p-wa1-chain", "p-wa1-applies"] }, { cls: "wf-stack", items: ["p-wa1-follow", "p-wa1-merge"] }] }, { cls: "cards-2", items: ["p-wa1-delivered", "p-wa1-hold"] }],
   "trigger-tasks": ["p-wa1-tasks"],
-  "trigger-merging": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wa1-grant", "p-wa1-decisions"] }, { cls: "wf-stack", items: ["p-wa1-stop", "p-wa1-branch", "p-wa1-floor", "p-wa1-classes"] }] }],
+  "trigger-merging": ["p-wmg-classes", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wa1-grant", "p-wa1-decisions"] }, { cls: "wf-stack", items: ["p-wa1-floor", "p-wmg-review", "p-wmg-who", "p-wa1-stop", "p-wa1-branch"] }] }, "p-wmg-states"],
   // Issue #1359, the WorkAutomationHistory card: the day, then its runs beside what waits and how it starts, then what its jobs get
   // and Delete, each the width of the page.
-  "trigger-history": ["p-wah-day", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wah-runs", "p-wah-other"] }, { cls: "wf-stack", items: ["p-wah-line", "p-wah-fire", "p-wah-schedule", "p-wah-fire-now", "p-wah-elsewhere", "p-wah-before"] }] }, "p-wah-gets", "p-wah-delete"],
-  "trigger-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-it", "p-wae-watch", "p-wae-who"] }, { cls: "wf-stack", items: ["p-wae-change"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-reach", "p-wae-trust"] }] }],
+  "trigger-history": ["p-wah-day", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wah-runs", "p-wah-other"] }, { cls: "wf-stack", items: ["p-wah-line", "p-wah-fire", "p-wah-schedule", "p-wah-fire-now", "p-wah-elsewhere", "p-wah-before", "p-wah-merge"] }] }, "p-wah-gets", "p-wah-delete"],
+  "trigger-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-main", "p-wae-it", "p-wae-watch", "p-wae-who"] }, { cls: "wf-stack", items: ["p-wae-change"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-reach", "p-wae-trust"] }] }],
   // Issue #1364: the WorkAssistantPage card's three columns (the conversations, the conversation, then about it), and under them its rules.
   chat: [{ cls: "as-full", items: ["p-wap-list", "p-wap-chat", { cls: "wf-stack as-side", items: ["p-wap-about", "p-wap-state"] }] }, "p-wap-on", "p-wac-marks", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wap-never"] }, { cls: "wf-stack", items: ["p-wap-who"] }] }, "p-wac-all", "p-wap-built"],
   // Issue #1359: the WorkAutomations card's starters: what is applied, the nine, then a starter from outside beside the Assistant's.
@@ -628,7 +631,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1359, #1324: a starter's own page in the WorkAutomations card's layout; one that is applied leads with its upgrade
   // and its roll back (`starterLayoutOf`).
   starter: STARTER_LAYOUT,
-  "trigger-add": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-watch", "p-wae-learn", "p-wae-paste"] }, { cls: "wf-stack", items: ["p-wae-preview"] }] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }],
+  "trigger-add": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-watch", "p-wae-learn", "p-wae-main", "p-wae-paste"] }, { cls: "wf-stack", items: ["p-wae-preview"] }] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }],
   // Issue #1363, the WorkProjects card: a card per project, then what spans them beside the form that makes one.
   // The form's own column, a stack: its preview opens under it there, never as the grid's next cell, which is the other column.
   projects: ["p-wps-grid", { cls: "wf-cols wf-cols--even", items: ["p-wps-across", { cls: "wf-stack", items: ["p-wps-new"] }] }],
@@ -638,7 +641,7 @@ const PAGE_LAYOUT = Object.freeze({
   "projects-lists": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wl-board", "p-wl-lists"] }, { cls: "wf-stack", items: ["p-wl-changed", "p-wl-who"] }] }],
   "project-home": PROJECT_HOME_LAYOUT,
   // The WorkSkills card: the list, what needs a fix and where steps show, and one skill beside them.
-  task: ["p-wtc-chain", "p-wt-states", { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wt-ask", "p-wt-done", "p-wt-settled", "p-wt-story"] }, "p-wt-props"] }, "p-wt-parts", "p-wt-journey"],
+  task: ["p-wtc-chain", "p-wt-set", "p-wt-states", { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wt-ask", "p-wt-done", "p-wt-settled", "p-wt-story"] }, "p-wt-props"] }, "p-wt-parts", "p-wt-journey"],
   fault: [{ cls: "wf-stack", items: ["p-wfl-ask"] }, { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wfl-night"] }, { cls: "wf-stack", items: ["p-wfl-well"] }] }, { cls: "wf-stack", items: ["p-wfl-tasks", "p-wfl-share"] }, { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wfl-set"] }, { cls: "wf-stack", items: ["p-wfl-where"] }] }, { cls: "wf-stack", items: ["p-wfl-states"] }],
   "answer-rules": [{ cls: "wf-cols", items: ["p-wt-rule", "p-wt-standing"] }],
   "project-knowledge": PROJECT_KNOWLEDGE_LAYOUT,
@@ -989,7 +992,7 @@ export function parsePageQuery(name, searchParams) {
       // Issue #1359: the list narrowed to a kind and a project. The Triggers list's own kinds, which its old address carries here,
       // are the kinds they are of: a schedule's, and every forge's as On the forge.
       const raw = one("kind") ?? "all";
-      const kind = raw === "label" || raw === "comment" || raw === "pull_request" || raw === "issue" ? "forge" : raw;
+      const kind = raw === "label" || raw === "comment" || raw === "pull_request" || raw === "issue" || raw === "after_merge" ? "forge" : raw;
       if (!AUTOMATION_FILTERS.some(([key]) => key === kind)) return { refusal: `kind must be one of ${AUTOMATION_FILTERS.map(([key]) => key).join(", ")}` };
       const project = one("project");
       if (project !== null && !PROJECT_ID_RE.test(project)) return { refusal: "project must be a project id" };
@@ -2854,7 +2857,20 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       // Issue #1359: the reads below need the snapshot alone, so they start together, each ending by its own bound or the deadline.
       await Promise.all([
         // Issue #834: a trigger that holds a merge grant shows the gate's decisions on its runs, read from Valkey.
-        async () => { if (merging && gateKey !== null && deps.mergeGate) data.mergeGateJournal = await askedOr(() => deps.mergeGate.journal(gateKey), { unread: true }); },
+        async () => {
+          if (!merging || gateKey === null || !deps.mergeGate) return;
+          data.mergeGateJournal = await askedOr(() => deps.mergeGate.journal(gateKey), { unread: true });
+          // Issue #1315: why the second agent asked for a person: what a model wrote, so an operator's alone.
+          if (name === "trigger-merging" && wordsLoad(who) && !data.mergeGateJournal.unread && deps.mergeGate.notesOf) data.mergeNotes = await askedOr(() => deps.mergeGate.notesOf(data.mergeGateJournal.decisions), {});
+        },
+        // Issue #1315: each class's record and this deployment's own floor. The digest a record is kept under covers the entry's prompt, so it stays here.
+        async () => {
+          if (!["trigger", "trigger-merging", "trigger-history"].includes(name) || gateKey === null || who?.role === "agent" || !deps.paths?.triggersPath) return;
+          const file = readMergeGrantFile({ triggersPath: deps.paths.triggersPath, projectsFile: deps.paths.projectsFile, index: q.index, fs: deps.fs });
+          data.mergeShadowKept = file?.kept ?? null;
+          data.mergeFloor = file?.floor ?? null;
+          data.mergeRecord = typeof file?.digest === "string" && deps.mergeGate?.recordsOf ? await askedOr(() => deps.mergeGate.recordsOf(file.digest), { unread: true }) : { unread: true };
+        },
         // Issue #1228: the stop every worker reads, for the grant's merging in short on the Overview: unreadable is said, never read
         // as running. The Merging tab reads it beside the snapshot (`mergeStopRead`).
         async () => { if (name === "trigger" && gateKey !== null && deps.mergeGate?.stopOf) data.mergeGateStop = await askedOr(() => deps.mergeGate.stopOf(), { unreadable: "error" }); },
@@ -2862,7 +2878,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
           if (follows === null) return;
           data.followUps = {
             deployment: deps.paths ? deploymentCapOf({ rm: { readSettingsView }, paths: deps.paths, env: deps.env, fs: deps.fs }) : null,
-            totals: follows.none || name !== "trigger" || data.triggerDetail === null || typeof deps.fleet?.followUpTotals !== "function" ? { unread: true } : await askedOr(() => deps.fleet.followUpTotals(data.triggerDetail, { whole: data.snapshot?.recordsWhole === true, timeoutMs: within(FOLLOW_UPS_READ_MS) }), { unread: true }),
+            totals: follows.none || follows.unset === true || name !== "trigger" || data.triggerDetail === null || typeof deps.fleet?.followUpTotals !== "function" ? { unread: true } : await askedOr(() => deps.fleet.followUpTotals(data.triggerDetail, { whole: data.snapshot?.recordsWhole === true, timeoutMs: within(FOLLOW_UPS_READ_MS) }), { unread: true }),
           };
         },
         // Issue #1310: its chain's counts over 30 days, for every role (counts and money, no words), from the same items' records.
@@ -3614,7 +3630,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   // Issue #1363: what the Projects list and a project's pages read of their own (`project-pages-load.mjs`).
   const projectPagesRead = async () => {
-    if (name === "overview") await loadHomeHealth(deps, { data, askedOr });
+    if (name === "overview" || name === "task" || name === "trigger") await Promise.all([loadMainChecks(deps, { data, who, now, askedOr }), ...(name === "overview" ? [loadHomeHealth(deps, { data, askedOr })] : [])]);
     else if (name === "projects") await loadProjectsList(deps, { data, now, askedOr, within });
     else if (name === "project-home") { await roadmapRead(); await loadProjectHome(deps, { data, query: q, who, now, askedOr, within, skills: skillsOfMembers }); }
     else if (name === "project-views") await loadProjectViewsPage(deps, { data, query: q, who, now, askedOr });
@@ -3794,6 +3810,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1359: Check an event's Never takes effect, the deployment's, over the snapshot the page read; it asks Valkey nothing.
     if (name === "trigger-check") data.never = neverOfPage(deps, data.snapshot ?? null, who);
     // Issue #1449: which tasks a search leaves stands on their titles, and every read below asks for the tasks it leaves.
+    // Issue #1319: and which of them stand on the one card of a change across repositories, whose titles the reads below ask for too.
+    // Needs you and Home name the parts of one the merge gate left to a person, and read for nothing else.
+    const leftPart = ["parked", "overview"].includes(name) && (data.snapshot?.work?.cards?.you ?? []).some((card) => SET_GATE_REASONS.includes(card.gate?.reason));
+    if ((onBoard && q.view !== "list") || name === "task" || leftPart) {
+      await loadWorkSets(deps, { data, askedOr, ...(name === "task" && { item: q.item }) });
+      if (onBoard) boardQuery.sets = setsOnBoard(data.workSets ?? null, data.snapshot ?? null);
+    }
     machineAnswersRead();
     if (searching) await workTitlesRead();
     await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await Promise.all([projectCouncilRead(), projectSettledRead(), projectHealthRead(), projectNetworkRead()]); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, homeSettledRead, councilTallyRead, projectPagesRead, async () => { if (name !== "project-home") await roadmapRead(); }, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, async () => { if (!searching) await workTitlesRead(); }, taskProgressRead, taskRead, taskCouncilsRead]);
@@ -3828,9 +3851,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (!["awaiting-input", "awaiting-approval"].includes(record.reason) && question === null) return;
     data.chatAnswered = await askedOr(() => Promise.resolve().then(() => deps.fleetChat.answeredThrough({ run: q.id, question })).catch(() => null), null);
   };
-  // Issue #834: a GitHub run's merge gate decision, when its trigger held a grant; null for every other run.
+  // Issue #834: a run's merge gate decision, when its trigger held a grant, on any forge that can (issue #1231); null for every other run.
   const mergeGateRead = async () => {
-    if (name === "run" && data.run?.record?.kind === "github" && deps.mergeGate) data.mergeGate = await askedOr(() => deps.mergeGate.decision(q.id), { unread: true });
+    if (name === "run" && GRANT_FORGES.includes(data.run?.record?.kind) && deps.mergeGate) {
+      data.mergeGate = await askedOr(() => deps.mergeGate.decision(q.id), { unread: true });
+      // Issue #1315: why the second agent asked for a person: what a model wrote, so an operator's alone.
+      if (wordsLoad(who) && data.mergeGate?.facts?.review === "person" && typeof deps.mergeGate.notesOf === "function") data.mergeNotes = await askedOr(() => deps.mergeGate.notesOf([data.mergeGate]), {});
+    }
   };
   // Issue #1309: the run's item's work record (every run on it, its pull request, checks, review and merging), for every
   // role; null for a run on no item. A failed read is said so on the panel and marks the page (`PAGE_UNREAD.run`).
@@ -4395,13 +4422,13 @@ const dispatchersLayout = (view) => DISPATCHER_LAYOUTS[dispatchersPageKind(view)
  * they preview under them: New automation of those kinds, and a watch rule's Edit tab.
  */
 export const FORM_LAYOUTS = Object.freeze({
-  new: Object.freeze([{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-watch", "p-wae-learn", "p-wae-preview", "p-wae-paste"] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }]),
-  edit: Object.freeze([{ cls: "wf-stack", items: ["p-wae-it", "p-wae-who", "p-wae-watch", "p-wae-change"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-reach", "p-wae-trust"] }] }]),
+  new: Object.freeze([{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-watch", "p-wae-learn", "p-wae-main", "p-wae-preview", "p-wae-paste"] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }]),
+  edit: Object.freeze([{ cls: "wf-stack", items: ["p-wae-main", "p-wae-it", "p-wae-who", "p-wae-watch", "p-wae-change"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-reach", "p-wae-trust"] }] }]),
 });
-const triggerAddLayout = (view) => (["watch", "learning"].includes(view?.query?.starts) || (view?.query?.starts === undefined && ["watch", "learning"].includes(view?.query?.draft?.kind)) ? FORM_LAYOUTS.new : PAGE_LAYOUT["trigger-add"]);
+const triggerAddLayout = (view) => (["watch", "learning", "merge"].includes(view?.query?.starts) || (view?.query?.starts === undefined && ["watch", "learning"].includes(view?.query?.draft?.kind)) ? FORM_LAYOUTS.new : PAGE_LAYOUT["trigger-add"]);
 /** Issue #1359 row 6: New automation's address with a source or a learning automation named changes that one, and says so. */
 const changeTitleOf = (q) => (typeof q?.source === "string" ? `Change ${q.source}` : typeof q?.dispatcher === "string" ? `Change ${q.dispatcher}` : null);
-const triggerEditLayout = (view) => (automationOf(view)?.type === "watch" ? FORM_LAYOUTS.edit : PAGE_LAYOUT["trigger-edit"]);
+const triggerEditLayout = (view) => (["watch", "after_merge"].includes(automationOf(view)?.type) ? FORM_LAYOUTS.edit : PAGE_LAYOUT["trigger-edit"]);
 
 /** Issue #1240: a project's latest councils, one list; one council's panels are empty there, so hidden, and placed after it. */
 const COUNCIL_LIST_LAYOUT = Object.freeze([{ cls: "wf-stack", items: ["p-wco-list", "p-wco-states", "p-wco-request", "p-wco-votes", "p-wco-count", "p-wco-knew", "p-wco-records", "p-wco-run"] }]);

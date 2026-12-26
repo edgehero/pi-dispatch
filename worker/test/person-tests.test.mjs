@@ -10,6 +10,7 @@ import { REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, REVIEW_TESTS_CAPA
 import { entriesAsWritten, parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 import { makeReviewedBefore, makeWorkReviewNote, makeWorkStore, reviewedItemOf, workTestsKey } from "../src/work-record.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { barStandIn } from "./helpers/merge-bar.mjs";
 
 // Issue #1573 (REQ-DELEGATED-MERGE, a test nobody ran): what only a person can test stays open on its task until they say it is done, and no merge
 // grant merges while it is, whatever path led to the look that would.
@@ -297,7 +298,7 @@ async function world({ grantReview = true, asks = async () => true } = {}) {
 	const w = { item, work, fails, personTests, merges: [], asked: [], events: [], head: A, lines: [] };
 	const store = {
 		reviewOf: async (key) => reviews.get(key) ?? null, setReview: async ({ runId, review }) => !reviews.has(runId) && (reviews.set(runId, review), true), markReviewMissed: async () => 0,
-		record: async () => true, decisionOf: async () => null, agreement: async () => {},
+		...barStandIn(), record: async () => true, decisionOf: async () => null, agreement: async () => {},
 	};
 	const review = makeMergeReview({
 		triggersPath, store, now: () => (at += 1), enqueueStep: async () => {}, mint: async () => "tok", materialize: async () => ({ written: [] }), personTests,

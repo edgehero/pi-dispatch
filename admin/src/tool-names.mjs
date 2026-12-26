@@ -20,7 +20,7 @@ export const TOOL_ACTIONS = Object.freeze({
   dispatch_council_narrow: "council-narrow", dispatch_council_mandate: "council-mandate", dispatch_council_notes: "council-notes",
   dispatch_starter_apply: "starter-apply", dispatch_starter_undo: "starter-undo", dispatch_starter_upgrade: "starter-upgrade",
   dispatch_artifact_pin: "artifact-pin", dispatch_artifact_unpin: "artifact-unpin",
-  dispatch_merge_stop: "merge-gate-stop",
+  dispatch_merge_stop: "merge-gate-stop", dispatch_merge_shadow: "merge-grant-shadow",
   // Issue #1254: a roadmap item moved, pinned or unpinned, and what waits applied or kept as is, by an agent at once.
   // Issue #1294: an item added by its reference or address at once; a new one made on the forge as a proposal.
   dispatch_roadmap_add: "roadmap-add", dispatch_roadmap_make: "roadmap-make",

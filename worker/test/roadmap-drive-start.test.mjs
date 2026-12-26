@@ -254,6 +254,10 @@ test("issue #1310: links not read whole are a wait: GitHub's 21st blocker past i
 	const request = async (route, { variables: { number } }) => ({ status: 200, data: { data: { repository: { issueOrPullRequest: node(number, number === 2 || number === 120 ? "OPEN" : "CLOSED") } } } });
 	const github = (member, ref) => readRoadmapItem({ member, ref, readerFor: () => githubRoadmapItemReader({ request }) });
 	assert.equal((await github("github:acme/web", A(2))).item.linksUnread, true);
+	// Issue #1319: an error beside the data hides a parent in a repository the token does not reach: it is said, and is no wait of its own.
+	const partly = githubRoadmapItemReader({ request: async () => ({ status: 200, data: { data: { repository: { issueOrPullRequest: node(3, "OPEN") } }, errors: [{ type: "FORBIDDEN" }] } }) });
+	const hidden = (await readRoadmapItem({ member: "github:acme/web", ref: A(3), readerFor: () => partly })).item;
+	assert.deepEqual([hidden.familyUnread, hidden.linksUnread], [true, undefined]);
 	const read = { ...FACTS, items: [{ ...FACTS.items[0], blockedBy: blockers.slice(0, 20).map(A) }, FACTS.items[1]], repos: [{ member: "github:acme/web", state: "read" }] };
 	const many = starter({ readLinks: github });
 	assert.deepEqual(await many.s.start({ project: "web", would: A(2), facts: read }), { outcome: "blocked", ref: A(2), on: ["its links unread"] });

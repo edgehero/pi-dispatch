@@ -19,13 +19,15 @@ the worker's own code at the pull request's exact head commit. No model decides 
 
 | Field | Meaning |
 |---|---|
-| `mode` | `shadow` (the default): record what the gate would do. `merge`: the worker merges ([below](#merging-for-real)). |
+| `mode` | `shadow` (the default): record what the gate would do. `merge`: the worker merges ([below](#merging-for-real)), once the record is good enough ([the bar](#the-bar)). With `classes` you may give one for each: `{ "low": "merge", "normal": "shadow" }`. |
 | `from` | Which runs it covers: `cron` when absent. A label or issue trigger must say `["label"]` or `["issue"]`. |
 | `paths` | Required. 1 to 32 paths relative to the repository root. `*` stays inside one folder, `**` crosses folders and stands alone, and `?` is one character. |
 | `maxFiles`, `maxLines` | Required. At most this many changed files (1 to 200) and changed lines (1 to 5,000). |
 | `allowManifests` | `true` takes manifests and lockfiles off the floor (below). False when absent. |
 | `method` | `merge`, `squash` or `rebase`, in merge mode. The repository's default when absent. |
 | `checksWaitMinutes` | How long the gate waits for the head commit's checks, 5 to 720. 120 when absent. |
+| `classes` | Optional: `{ "low": [...], "person": [...] }`, 1 to 32 paths each, sorts a change by how risky it is ([below](#low-normal-and-person)). None when absent. |
+| `together` | Optional, for a label or issue trigger: `true` merges a change that spans repositories as one ([below](#merging-a-change-in-several-repositories-together)). `false` when absent. |
 | `review` | Optional: `{ "flow": "review", "maxCostUsd": "0.30" }` has a second agent review the change ([below](#a-second-agents-review)). None when absent. |
 
 - **Where it is allowed.** GitHub and Forgejo ([below](#on-forgejo)), GitLab in shadow mode only
@@ -33,7 +35,9 @@ the worker's own code at the pull request's exact head commit. No model decides 
   a [cron trigger on a repository](triggers.md#a-cron-trigger-on-a-repository), a label trigger or an issue trigger. It
   is refused on a comment or pull request trigger, beside `mayMerge`, and beside `command` or `replicas`.
 - **Who can write it.** Only a person, in the reviewed file. No `dispatch_*` tool and nothing in a repository can set
-  it. The console offers a person one switch, its mode ([below](#merging-for-real)); every other field is the file's.
+  it. The console offers a person its mode, for all of it or for one class ([below](#merging-for-real)), whether the parts of
+  a change [merge together](#merging-a-change-in-several-repositories-together), and a path to add to the deployment's
+  floor; every other field is the file's.
 
 ## The floor: never merged, whatever the paths say
 
@@ -46,6 +50,47 @@ the worker's own code at the pull request's exact head commit. No model decides 
   grant says `allowManifests: true`. A lockfile can point at harmful code, and CI runs it before any merge.
 
 A protected file a person [approved line by line](#changes-to-protected-files) passes the floor, in exactly that state.
+
+### Your own floor
+
+`mergeFloor`, at the top of the triggers file, adds files that no grant may merge, for the whole deployment:
+
+```json
+{ "version": 25, "mergeFloor": ["db/migrations/**", "deploy/**"], "triggers": [] }
+```
+
+It takes 1 to 64 paths, written like a grant's `paths`. A change to one of them is left to you as `class-person`, whatever a grant says. It only adds: nothing takes a path off the list above.
+An automation with the gate [`protected-change`](#changes-to-protected-files) may propose a change to these files too, and you approve it line by line. The file has to say `"version": 25`.
+
+## Low, normal and person
+
+A grant can say which of its files are harmless and which are always yours:
+
+```json
+"mergeGrant": { "paths": ["docs/**", "src/**"], "maxFiles": 10, "maxLines": 300, "review": { "flow": "review" },
+                "classes": { "low": ["docs/**"], "person": ["src/billing/**"] },
+                "mode": { "low": "merge", "normal": "shadow" } }
+```
+
+| Class | Which change | What happens |
+|---|---|---|
+| `low` | Every file is in `low` | No review is bought. Every other check counts as before |
+| `normal` | Everything else | Every check, and the review where the grant names one |
+| `person` | One file is in `person`, or on [your own floor](#your-own-floor) | Left to you as `class-person`, before a review is paid for |
+
+One file decides: nine files of documentation and one of billing is `person`. The classes only sort what the floor and `paths` already let through.
+
+## The bar
+
+Writing `"merge"` does not merge at once. Each class first has to show that it is right: of the last 10 pull requests that count, you agreed with 9. Until then it stays in shadow, and says how far it is.
+
+- **What counts.** A pull request the gate would have merged: you merged it (agreed) or closed it (did not). And one the gate merged itself: it still stood after a week (agreed), or was taken back or turned its checks red (did not).
+- **Once for each pull request**, however many runs worked on it.
+- **What does not.** Whatever the gate left to you. So sending more to a person never opens the bar.
+- **When it starts again.** When you change the grant, whatever you change except its mode.
+- **A grant that merged already** when this rule came goes on merging, until you change it or put it back in shadow.
+
+A class that falls below the bar goes back to shadow by itself.
 
 ## Changes to protected files
 
@@ -187,8 +232,8 @@ checks. Shadow mode does not wait on it. Merge mode needs all three, and a merge
 If a step keeps failing (GitHub answering errors, a fetch timing out), its last attempt records `unknown`. No tool can
 edit a trigger that holds a grant, whatever field it sends: change it by hand in the file.
 
-The outcome is **would merge** (shadow), **merged** (merge mode), or **left** with a reason word: `job-not-clean`, `run-waits`, `task-options`, `take-back`, `floor`, `file-off-paths`,
-`review-rejected`, `test-open`, `question-open`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
+The outcome is **would merge** (shadow), **merged** (merge mode), or **left** with a reason word: `job-not-clean`, `run-waits`, `task-options`, `take-back`, `floor`, `file-off-paths`, `class-person`,
+`review-rejected`, `review-person`, `test-open`, `main-fails`, `parts-not-ready`, `set-partly-merged`, `question-open`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
 pass.
 
 ## A second agent's review
@@ -239,6 +284,8 @@ A grant may ask a second agent to read the change before the gate decides:
 - **What it decides.** One condition, never the only one and never a GitHub approval. `reject` leaves the pull request as
   `review-rejected`. No verdict, a verdict for another head, or a review that failed or was refused leaves it as
   `review-missing`.
+- **It may ask for you.** A job image that declares `mergeVerdictPerson` gives the review of a grant a third word, `person`, with one line that says why: nothing is wrong, but you should look, since it changes something your
+  users notice or something that is hard to take back. It is left as `review-person`, nothing goes back to the job, and only operators read the line.
 - **A test only a person can do** ([a test nobody ran](follow-ups.md#a-test-nobody-ran)) that a review named on the task leaves it as `test-open` until a person reports it as done,
   also where a later review approves. A change the review rejected for that test alone stays `review-rejected`: its merge is yours, also once the test is done. Where it is not known whether one is open, it is left as `unknown`, and stays so
   for the task's later commits: test the change yourself, then merge it.
@@ -289,6 +336,51 @@ again, and has no person's verdict to read back. The stop is read again right be
 - **Only a head pinned at the run's own push is merged.** The pin is read from GitHub when the run's record is written;
   a run whose pin could not be read is left `unknown` in merge mode, so a later run's push is never merged under this
   run's verdict on who started it and how it finished.
+
+### When main stops working
+
+With an [After a merge](triggers.md#after-a-merge) automation on the repository, a merge that changes the files it tests waits while the default branch fails that test. This is the last thing the worker
+looks at before it merges, so a pull request with another problem is left with that problem's reason.
+
+- **It waits and is not left to you.** The run says that it waits for main, and the worker looks again every 15 minutes. After 7 days it is left as `main-fails`.
+- **When main works again** the merges that waited go on by themselves, one at a time, the one that waited longest first. Each is judged again right before it merges.
+- **What never waits**: a merge that changes other files, the fix of main itself, and your own merges. A test that is still running holds nothing.
+- **You can end the wait**: choose *Let merges go on* on the question, or set `run.main.hold` to `false`.
+
+In shadow mode nothing waits.
+
+### Merging a change in several repositories together
+
+A change in an API and in the page that uses it is two issues, two runs and two pull requests. A grant judges each one alone, so it could merge the page while the API still fails its checks.
+With `"together": true` it waits until every part is ready, and then the parts merge one after the other.
+
+```json
+"mergeGrant": { "mode": "merge", "from": ["label"], "paths": ["src/**"], "maxFiles": 20, "maxLines": 600, "together": true }
+```
+
+**Which issues belong together.** Either the children of one parent issue, as the forge links them, or the tasks of a goal you confirmed in New task. The repositories have to be in one
+[project](projects.md). Tasks that are all in one repository are no set: each merges as its own grant says.
+
+| Bound | Value |
+|---|---|
+| Parts | 2 to 8 |
+| Repositories | at most 5, all of one project |
+| A part is ready for | 30 minutes without a new look, and the worker looks every 10 |
+
+- **A part is ready** when its own grant would merge it: every condition on this page holds for it. A part that merged already is ready too. A part whose links the worker could not read is never ready.
+- **While another part is not ready** the pull request waits, as `parts-not-ready`. After 7 days it is left to you.
+- **The order** is the one the forge's *blocked by* links give: what another part needs merges first. Without such links it is the order the parent lists them in.
+- **Each part is judged again** right before its own merge, by its own grant.
+- **When a part is refused after another one merged**, nothing more of the set merges. Its parts are left as `set-partly-merged`, with what merged and what stopped it. pi-dispatch takes nothing back: you decide.
+- **When a person has to merge one part**, because its grant is in shadow, its automation has no grant, or its forge has no merge mode, nothing of the set is merged for you. Each run records that the set would merge,
+  and in which order.
+- **A set that can not merge as one** (more than 8 parts, more than 5 repositories, a part outside the project, parts that block each other in a circle, a parent that is closed, or a part that was closed without being merged) is left to you at once.
+- **A part that you merge yourself** counts as merged, and the rest goes on.
+
+Every part's trigger needs a grant of its own with `together`. It only ever delays a merge. On GitHub the worker reads the links with a token that sees all the project's repositories and can only read. The App has
+to be installed on each of them.
+
+A run on one of the parts finds the others in `/job/event.json`, as `parts`: each issue's reference and the branch its run pushes to. So its tests can use a sibling's branch.
 
 ### Setting up the merge identity
 

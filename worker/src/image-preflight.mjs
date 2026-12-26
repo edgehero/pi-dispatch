@@ -516,6 +516,15 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		event: "refused_image_view_propose_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare support for proposing a project's view (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would ignore \`run.proposeViews\`. Rebuild the image from a version that has this feature. Not run.`,
 	}),
+	// Issue #1581: a runner that predates it offers no `main_verdict`, so a test of main would run, cost money and say nothing.
+	Object.freeze({
+		token: "mainVerdict",
+		needed: (job) => job?.mainCheck !== undefined,
+		result: "mainVerdictUnsupported",
+		reason: "job-image-main-check-unsupported",
+		event: "refused_image_main_check_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare support for a test of main (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not say whether the test passed. Rebuild the image from a version that has this feature. Not run.`,
+	}),
 ]);
 
 /**

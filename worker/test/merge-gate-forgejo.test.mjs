@@ -8,6 +8,7 @@ import { branchRequirementsOf, branchTipOf, checksStateOf, findJobPullRequest, F
 import { FORGEJO_APPROVAL_BODY, FORGEJO_MERGE_TRIES, mergeGrantedForgejoPullRequest } from "../src/merge-gate-forgejo.mjs";
 import { gateSubjectOf, makeMergeGate } from "../src/merge-gate.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { barStandIn } from "./helpers/merge-bar.mjs";
 
 // Issue #1231: merge grants on Forgejo. Every answer faked here is one measured on Forgejo 14.0.5 (INT-MERGE-GATE-STATE,
 // "Forgejo's fields"); nothing here reaches a network.
@@ -269,7 +270,7 @@ function gateOn({ entries = [CRON], identity = true } = {}) {
 	const github = { reads: async () => { throw new Error("GitHub is never asked about a Forgejo run"); } };
 	const gate = makeMergeGate({
 		triggersPath, now: () => Date.parse("2026-12-05T03:12:00Z"), stopped: () => false,
-		store: { record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, decisionOf: async () => null },
+		store: { ...barStandIn(), record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, decisionOf: async () => null },
 		enqueue: async (step, subject, opts) => queued.push({ step, subject, ...opts }),
 		forges: {
 			github,
@@ -324,7 +325,7 @@ test("a Forgejo label run's author is read with the identity, and unknown withou
 		const gate = makeMergeGate({
 			triggersPath: (() => { const p = join(tempDir("pi-merge-gate-forgejo-"), "t.json"); writeFileSync(p, JSON.stringify({ version: 17, triggers: [LABEL] })); return p; })(),
 			now: () => Date.parse("2026-12-05T03:12:00Z"), stopped: () => false,
-			store: { record: async (r) => (h.recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, decisionOf: async () => null },
+			store: { ...barStandIn(), record: async (r) => (h.recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, decisionOf: async () => null },
 			enqueue: async () => {},
 			forges: { forgejo: forgejoGateAdapter({ reads: async () => ({ request: async (m, p, b) => (Object.hasOwn(branchOf, `${m} ${p}`) ? branchOf[`${m} ${p}`] : jobs(m, p, b)), token: "t" }), read: { ...forgejoReads, readChangeSet: async () => ({ changes: [{ status: "M", srcMode: "100644", dstMode: "100644", path: "docs/a.md" }], lines: 1 }) }, selfId: () => 2, admin: async () => (identity ? { request: h.f.merge } : null), remoteUrl: () => "http://forgejo.test/x.git" }) },
 		});

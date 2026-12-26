@@ -807,7 +807,7 @@ export const BIND_GATE_REFUSED_MS = 60_000;
 export const BIND_SETTLE_MS = 60_000;
 const BIND_SETTLE_POLL_MS = 1_000;
 
-const OPENSHELL_BACKEND_OPTIONS = Object.freeze(["mode", "euid", "egid", "now", "jobsDir", "readDaemonFacts", "image", "gateway", "engine", "readAllowlist", "readBlocklist", "readEndpoints", "hostEnv", "openJobLog", "openLiveTranscript", "openInboxRelay", "openRunSpent", "containerActivity", "onOutput", "globalPiDir", "allowGlobalExtensions", "packagePaths", "forwardEnv", "authFromPi", "forgeHosts", "log", "spawnFn", "exec", "fs", "readLsm", "readPtraceScope", "platform", "delay", "reap", "makeRunContainer"]);
+const OPENSHELL_BACKEND_OPTIONS = Object.freeze(["mode", "euid", "egid", "now", "jobsDir", "readDaemonFacts", "image", "gateway", "engine", "readAllowlist", "mergeFloor", "readBlocklist", "readEndpoints", "hostEnv", "openJobLog", "openLiveTranscript", "openInboxRelay", "openRunSpent", "containerActivity", "onOutput", "globalPiDir", "allowGlobalExtensions", "packagePaths", "forwardEnv", "authFromPi", "forgeHosts", "log", "spawnFn", "exec", "fs", "readLsm", "readPtraceScope", "platform", "delay", "reap", "makeRunContainer"]);
 
 /**
  * Build the `openshell` bundle. `engine` is the gateway's compute driver, `docker` or `podman` (the only two in v1),
@@ -852,6 +852,7 @@ export function makeOpenshellBackend(opts = {}) {
 		globalPiDir = null,
 		allowGlobalExtensions = true,
 		packagePaths = [],
+		mergeFloor = () => [],
 		forwardEnv = [],
 		authFromPi = false,
 		forgeHosts = {},
@@ -1282,6 +1283,7 @@ export function makeOpenshellBackend(opts = {}) {
 		globalPiDir,
 		allowGlobalExtensions,
 		packagePaths,
+		mergeFloor,
 		forwardEnv,
 		authFromPi,
 		forgeHosts,

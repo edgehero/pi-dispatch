@@ -5658,7 +5658,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   three wires through the forge title, the five badges on their loops and the mention pair; with the title
   rule removed it reports the long name on the climbing mention wire; with the reading rule removed it
   reports labels beside other edges on five of its pages; after the fix, nothing. The
-  LLM-callable tools are the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_work` (issue #1309, an item's work record by its reference, or with none the lanes of work in flight), `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_merge_stop` (issue #1228), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_trigger_off`, `dispatch_trigger_on`, `dispatch_trigger_name` (issue #1359), `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
+  LLM-callable tools are the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_work` (issue #1309, an item's work record by its reference, or with none the lanes of work in flight), `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_merge_stop` (issue #1228), `dispatch_merge_shadow` (issue #1315), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_trigger_off`, `dispatch_trigger_on`, `dispatch_trigger_name` (issue #1359), `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
   **This list is the pin**, compared both ways with registrations in `admin/test/wiring.test.mjs`.
   The shared `ACTIONS` table declares unattended, confirm or person for every action, with a reason and tool
   mapping. `action-policy.mjs` judges the normalized transition; HTTP and pi adapters use the same judgment.
@@ -9496,6 +9496,10 @@ decision model is still refused under a cap as `unboundable`.
   REJECTED: a mark set only if absent, under which a second miss left the head unreviewed for good; the mark moves on each miss of
   the job asked under it, by one script that also leaves it alone once the head has a verdict, and an older miss moves nothing. A
   killed review is a miss, not a review: as a review, it left the head unreviewed for the 35 days its key is kept.
+- **Classes, one floor and a bar (AMENDED 2026-12-25, #1315).** The files are judged before the mode, since the class decides it. REJECTED: a `normal` list, which could leave a file in no class. REJECTED: a record under the trigger's row, which
+  moves: an entry deleted above another would hand it a record it never earned; the grant's digest without its mode moves with the grant and starts again when the grant changes. REJECTED: counting what the gate left, under which sending
+  everything to a person would earn the bar. REJECTED: putting every grant back in shadow at the upgrade, which takes back what a person already decided. The reviewer's `person` is stored as a rejection with no finding, so a worker that does not know
+  the word leaves the pull request too. One floor for merges and for proposed changes: two lists would drift, and the one a person forgot would be the one that merges.
 - **A step, not a run.** A completed run of a granted trigger queues a `merge-gate` job on the shared queue
   (`enqueueMergeGateJob`, its id the run's and the step's, so a replay queues nothing). The worker answers it before
   every gate that holds a job (`index.mjs`): it starts no container, holds no slot and spends nothing. A step reads,
@@ -9841,6 +9845,12 @@ What became of a run's work is read from the forge in a few looks that a worker 
   loader refuses such an entry until `run.followUp.maxCostUsd` says an amount, or the mode is `off` or `shadow`. Its turns are the
   deployment's number, or 30. REJECTED: refusing `"none"` on a trigger that can have follow-ups (they are on by default, so that
   is most label triggers that resume).
+- **Without a session, a new run and not none (AMENDED 2026-12-25, #1569).** `run.resume` is refused beside a secret, since a kept
+  transcript may hold its value, so an automation with a secret could have no follow-up at all. It gets a new run on the same branch, told
+  that it starts without the earlier conversation. The word for that is on the job (`followUp.fresh`), written by the worker, and the queue takes a
+  job with it or with `resume` and never with both. REJECTED: reading it off the missing `resume` in each prompt, since a run that resumes
+  may start cold too, on a machine without its session; keeping a transcript with its secrets taken out, which only a list of every form
+  a value can take would make safe; and on by default, by which an upgrade would start paid runs nobody turned on.
 - **Label triggers alone, a departure from #1309**, which names issue triggers too. An issue trigger fires when an issue closes,
   and a closed issue gets no follow-up, so one there could never be sent. REJECTED: accepting the field and doing nothing,
   the worst outcome for a file that says otherwise; the loader refuses it with that sentence.
@@ -12075,6 +12085,40 @@ A task's rounds are one count, and past it a person ends the task with one answe
   the same, and its review, which looks at the findings alone, would call that `breaks` or not see it: a merge grant's floor, its paths and its checks still hold for that head; an older worker that writes the record drops `end`, and the task asks again; git before 2.40 has no
   `--merge-base` there, and every head is reviewed.
 - **Traces to**: `REQ-TASK-ROUNDS`, `DES-FOLLOW-UPS`, `DES-FINISH-LINE`, `DES-DELEGATED-MERGE`, `INT-WORK-RECORD`, `INT-MERGE-GATE-STATE`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-MERGE-NEVER-AUTOMATIC`
+
+## DES-MAIN-AFTER-MERGE
+
+The worker looks at the default branch itself, keeps one small state an automation, and lets the merge gate ask it (issue #1581, 2026-12-25, `REQ-MAIN-AFTER-MERGE`).
+
+- **Decision**: a look once a minute under a lock, a state changed by compare and set, a test that is an ordinary job with a tool for its word, and a fix that is an ordinary task.
+- **Why a look and not a webhook.** A merge event is not delivered to every deployment, says nothing of a push, and arrives once. The branch says what is on it at any time, and several merges at once are one test.
+- **Why the word comes through a tool.** What a run prints is not a fact. `main_verdict` takes one word, and its file counts only by the digest on the signed exit line of a completed run, as a finish line's does.
+- **Why no word is no pass, and no failure either.** A test that crashed says nothing of the product. Calling it a failure would hold merges and pay for a fix of nothing.
+- **Why the hold is asked last, and again inside the merge.** Every other reason is about the change itself and should be the one a person reads. The branch can break between the gate's look and the merge.
+- **Why the merges that waited go one at a time.** Let go at once they would land together, which is how the branch broke. One that lost its look for 20 minutes holds nobody.
+- **Why the fix goes through New task.** That machinery already opens an issue once and queues its job once, whatever stops in between. `first` puts that job before the others of its queue.
+- **Why what is owed is kept, and not done in passing.** A round, an open task and a question each take calls that can fail. Told in the state first and struck out once done, a broken branch cannot stay broken with nobody asked.
+- **Why one automation a repository.** Two would each hold the other's fix back, and open a task each for one failure.
+- **Why a person takes a merge out.** What was merged may be in use, and a change that depends on it may have followed. The worker can make the change ready; whether to lose the work is not its choice.
+- **Why the status is off by default.** It needs one more right on GitHub, and made a required check it stops people too.
+- **REJECTED**: testing each merge by itself, which pays for commits nobody runs; reverting by itself; holding merges while a test runs, which stops all work after each merge; a task per failure.
+- **Traces to**: `REQ-MAIN-AFTER-MERGE`, `INT-MAIN-CHECK-STATE`, `DES-DELEGATED-MERGE`, `REQ-NEW-TASK`, `INT-RUNNER-EXIT-CODE-PROTOCOL`
+
+## DES-WORK-SETS
+
+Each part of a set is merged by its own look of the merge gate, and the set only says whose turn it is (issue #1319, 2026-12-26, `REQ-WORK-SETS`).
+
+- **No second thing that merges.** A part whose own grant would merge it says so in the set's record at each look. Once every part said so within 30 minutes, the first in order goes on with that very look, and each merge wakes
+  the next part's. REJECTED: one job that merges the whole set. It would judge other parts by what their looks once saw, and would be a second way to merge.
+- **A mark, not a lock.** Two workers may look at two parts at once. The set's record changes by compare and set, only the look of the part whose turn it is may merge, and it asks again inside the merge.
+- **The refusal belongs to the run that has the say.** An older run of a part that ends later finds a newer run's mark and stops nothing.
+- **What cannot be read holds.** Here "no set" means that a part may merge alone, so a plan or a record of another release is never taken for none.
+- **Said before it is recorded.** A merge or a refusal reaches the set before the gate's own decision is written, and saying it twice changes nothing. So a worker that dies in between says it again.
+- **The parts are fixed at the first merge.** Until then a child linked or unlinked on the forge counts, and the links are read again right before that merge.
+- **A token for reading several repositories.** GitHub shows a link between two repositories only to a token that sees both, and one that does not see it answers "no parent". So these reads take an installation token for
+  the project's repositories of one owner, refused unless every permission in it is `read`, kept by the host and never handed to a job. An answer with an error beside its data, or a parent that only the project's last
+  read knows, is `unknown`. Not yet tried against github.com with an App's token.
+- **Traces to**: `REQ-WORK-SETS`, `INT-WORK-SET-STATE`, `DES-DELEGATED-MERGE`, `DES-MAIN-AFTER-MERGE`, `CONST-TOKEN-SCOPED-PER-JOB`
 
 ## DES-FINISH-LINE
 
@@ -29502,6 +29546,10 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why pi asks in a question, why one press writes the list first, and why the list is the resumed job's. |
 | 2026-12-25 (#1416, the Network page after its review) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why a refusal keeps a mark of its automation and not its place, why the press looks twice, and what it takes back. |
 | 2026-12-25 (#1361, after the review of the whole) | **`DES-OPERATOR-CONSOLE` AMENDED**: a job for a machine that is gone says so on every page, by one mark of the read; an agent's page says what its copy leaves out ("not in an agent's read"), and no page draws a value it does not have (`assertValuesSaid`, over the stored pages and every state of Fleet, Spend, Models, Network, Outcomes, Zero touch and Sandboxes drawn for an agent and a viewer). |
+| 2026-12-25 (#1569, a follow-up beside a secret) | **`DES-FOLLOW-UPS` AMENDED**: why a trigger without a session gets a new run, why the job says so itself, and why it is off until the mode is written. |
+| 2026-12-25 (#1315, merge classes, a floor and a bar) | **`DES-DELEGATED-MERGE` AMENDED**: why the class is judged before the mode, why a record stands under the grant's digest and not its row, what never counts, and why the floor is one list. |
+| 2026-12-25 (#1581, main after a merge) | **`DES-MAIN-AFTER-MERGE` NEW**: why the worker looks itself, why no word is no pass, why the hold is asked last, and why only a person takes a merge out. |
+| 2026-12-26 (#1319, a change across repositories) | **`DES-WORK-SETS` NEW**: why each part merges by its own look, why the refusal is the newest run's, and the read token for several repositories. |
 | 2026-12-25 (#1363, what of a project carries a machine's name) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` UNCHANGED, checked**: its table gains `knowledge:looks` as moved, the claims of a project's knowledge and views as expiring, and a view narrowed to a machine as kept. Test: `worker/test/machine-moves.integration.test.mjs`. |
 | 2026-12-25 (#1317, which run an adopted answer came from) | **`DES-PROJECT-KNOWLEDGE` AMENDED**: the run that asked stands on the kept answer, not on the form. |
 | 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`DES-STEER-TARGET-POINTER-IS-LIVENESS-NOT-INDEX` AMENDED**: what a run says of itself from its freeze to its thaw, and why the receiver asks that first. **`DES-QUESTION-PAUSE` UNCHANGED, checked**: who takes an answer, and when, is as it was. |

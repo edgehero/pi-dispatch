@@ -214,8 +214,8 @@ function setForm(p, item, view, { drew = {}, ...base }) {
   return questionSetForm(drawn, { ...base, run: p.jobId, project: keepFor(p), beside: councilBeside(item.council, item.asked.labelOf) });
 }
 
-/** The project an answer to question `p` can be kept for (issue #1568), or null: its item is in one, and its question is on record. */
-const keepFor = (p) => (typeof p.project === "string" && typeof p.target === "string" && typeof p.question?.id === "string" && p.question.options !== "approve-decline" ? p.project : null);
+/** The project an answer to question `p` can be kept for (issue #1568), or null: its item is in one, and its question is on record. What to do about main (issue #1581) holds for this one time. */
+const keepFor = (p) => (typeof p.project === "string" && typeof p.target === "string" && typeof p.question?.id === "string" && p.question.options !== "approve-decline" && p.question.main === undefined ? p.project : null);
 /** The box that keeps it, for the form of one question. */
 const keepOne = (p) => (keepFor(p) === null ? null : keepBox(p.project, false));
 

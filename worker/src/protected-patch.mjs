@@ -181,11 +181,11 @@ export function changeDigest({ kind, repo, pr, branch, head, files }) {
 }
 
 /**
- * Judge `patch` on `head` in an open scratch repository: `{ tree, files }`, each file `{ path, before, after, added, removed, rows,
+ * Judge `patch` on `head` in an open scratch repository, `floor` the deployment's own protected paths (`mergeFloor`, issue #1315): `{ tree, files }`, each file `{ path, before, after, added, removed, rows,
  * beforeText, afterText }`. Throws a `PatchRefusal` with the sentence pi is given; any other throw is git's or the network's.
  */
-export async function judgePatch(repo, { head, patch }) {
-	const problem = patchProblem(patch);
+export async function judgePatch(repo, { head, patch, floor = [] }) {
+	const problem = patchProblem(patch, floor);
 	if (problem !== null) throw new PatchRefusal("patch", problem);
 	await fetchCommits(repo, [head]);
 	await repo.git(["read-tree", head]);
@@ -205,7 +205,7 @@ export async function judgePatch(repo, { head, patch }) {
 		const { path, before, after } = change;
 		const refuse = (word, say) => new PatchRefusal(word, `${JSON.stringify(path)}: ${say}`);
 		if (!PLAIN_PATH.test(path) || path.length > 300 || path.split("/").some((part) => part === "." || part === ".." || /[ .]$/.test(part) || part.startsWith(" "))) throw refuse("path", "the name is not plain letters, digits and punctuation, so nobody could tell it from another");
-		if (protectedWord(path) === null) throw refuse("other-file", "this is not a protected file, so change it on the branch yourself. A proposal holds protected files only.");
+		if (protectedWord(path, floor) === null) throw refuse("other-file", "this is not a protected file, so change it on the branch yourself. A proposal holds protected files only.");
 		for (const side of [before, after]) if (side !== null && !FILE_MODES.includes(side.mode)) throw refuse("link", "only plain files can be proposed, no link and no submodule");
 		if (before !== null && after !== null && before.mode !== after.mode) throw refuse("mode", "the file's mode changes, which no line shows");
 		const read = async (side) => (side === null ? Buffer.alloc(0) : repo.git(["cat-file", "blob", side.blob]));

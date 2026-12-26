@@ -6,7 +6,7 @@
  * Nothing of one item leaves here: the sums are numbers, the causes and the stop reasons, so every role may read them. A
  * check's name, a commit and an item's reference stay in the records.
  */
-import { FOLLOW_UP_RUN_TYPES, FOLLOW_UP_STOPS, followUpFits, followUpPolicyOf, followUpsOf } from "@edgehero/pi-dispatch/follow-up";
+import { FOLLOW_UP_CAUSES, FOLLOW_UP_RUN_TYPES, FOLLOW_UP_STOPS, FOLLOW_UP_TRIES, followUpFits, followUpPolicyOf, followUpsOf } from "@edgehero/pi-dispatch/follow-up";
 import { DOLLAR_ENV_NAMES, effectiveCostCapMicros } from "@edgehero/pi-dispatch/money";
 import { WORK_RECORDS_READ, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { workItemOfRun } from "./work-view.mjs";
@@ -58,6 +58,8 @@ export function eachUnder(each, deployment) {
  * and never this deployment's: none of them starts (`followUpFits`). A review with no cap of its own or the trigger's is counted at
  * the deployment's (issue #1310), as the worker counts it: none at all where the deployment has none, and nothing where it was not
  * read or not given, so that a page never says none starts for a cap it does not know.
+ * `fresh` is true for one that keeps no session: each is a new run on the same branch (issue #1569), and `unset` where its file says nothing of
+ * them, so they are off until a person turns them on.
  * `mode` is what happens (`shadow` with `why` `forge-not-measured` on a forge that records only), `said` what its own field
  * says. `each` is the smallest of the follow-up's cap, the trigger's and the deployment's, and `from` whose it is.
  * `deployment` is this deployment's cap in micros, null for none, undefined where it could not be read.
@@ -70,12 +72,14 @@ export function followUpSettingsOf(t, limits = {}) {
   if (t.followUp?.invalid === true) return { none: "invalid" };
   let policy;
   const deploymentCapMicros = Object.hasOwn(limits, "deployment") ? reviewDeploymentCap(deployment) : 0;
-  try { policy = followUpPolicyOf(entryOf(t), { deploymentCapMicros }); } catch { return null; }
-  if (policy === null) return { none: typeof t.command === "string" ? "command" : typeof t.flow !== "string" ? "flow" : t.resume !== true ? "session" : "replicas" };
+  // Issue #1569: one that keeps no session gets a new run on the same branch, and only where its file says so. Until then it is off.
+  const unset = t.resume !== true && t.followUp === undefined;
+  try { policy = followUpPolicyOf(entryOf(unset ? { ...t, followUp: { mode: "off", on: FOLLOW_UP_CAUSES, maxTries: FOLLOW_UP_TRIES } } : t), { deploymentCapMicros }); } catch { return null; }
+  if (policy === null) return { none: typeof t.command === "string" ? "command" : typeof t.flow !== "string" ? "flow" : "replicas" };
   const own = policy.capMicros;
   const each = eachUnder({ micros: own, from: own === null ? null : t.followUp?.maxCostUsd !== undefined ? "own" : "automation" }, deployment);
   const counted = { micros: own, from: own === null ? null : t.followUp?.maxCostUsd !== undefined ? "own" : "automation" };
-  return { mode: policy.mode, why: policy.why, on: policy.on, maxTries: policy.maxTries, each, itemMicros: policy.maxItemMicros, fits: followUpFits(policy), counted, said: { mode: t.followUp?.mode ?? "on", maxCostUsd: t.followUp?.maxCostUsd ?? null, maxItemUsd: t.followUp?.maxItemUsd ?? null } };
+  return { mode: policy.mode, why: policy.why, on: policy.on, maxTries: policy.maxTries, each, itemMicros: policy.maxItemMicros, fits: followUpFits(policy), counted, ...(policy.fresh === true && { fresh: true }), ...(unset && { unset: true }), said: { mode: unset ? "off" : t.followUp?.mode ?? "on", maxCostUsd: t.followUp?.maxCostUsd ?? null, maxItemUsd: t.followUp?.maxItemUsd ?? null } };
 }
 
 /** Whether a trigger with these settings starts follow-ups: they are on, its forge is measured, and one fits a task's limit. */

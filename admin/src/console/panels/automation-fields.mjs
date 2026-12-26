@@ -9,6 +9,7 @@
  * read does not hold says so, never "not set" (`agentReadProjection`). Who and what it trusts: the checks on every delivery
  * before anything is spent, its session and its number.
  */
+import { OWN_START_TYPES } from "@edgehero/pi-dispatch/triggers";
 import { FORGE_JOB_RETENTION_DAYS } from "@edgehero/pi-dispatch/retention";
 import { CARD_FIELDS } from "../../trigger-edit-core.mjs";
 import { triggerWhoMayFire } from "../../trigger-policy.mjs";
@@ -17,6 +18,7 @@ import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
 import { count, shownPath } from "./common.mjs";
 import { EDIT_FIELDS, HAND_FIELDS } from "./trigger.mjs";
+import { grantPart } from "./automation-merging.mjs";
 
 /**
  * How long a worker keeps a run's session by default, so a follow-up or the next run on its item can go on in it: the worker's
@@ -69,7 +71,7 @@ function valueOf(view, t, k) {
   if (k === "secrets") return Array.isArray(t.secrets) && t.secrets.length > 0 ? `${count(t.secrets.length)} by name` : Number.isSafeInteger(t.secrets) && t.secrets > 0 ? `${count(t.secrets)} by name` : "none";
   if (k === "locks" && t.lockByRepository) return "one lock by repository";
   // A field that is a whole object says what it comes to, the way its own card says it, never its JSON.
-  if (k === "mergeGrant" && t.mergeGrant && typeof t.mergeGrant === "object") return `${t.mergeGrant.mode === "merge" ? "merges" : "in shadow"}, under Merging`;
+  if (k === "mergeGrant" && t.mergeGrant && typeof t.mergeGrant === "object") return `${t.mergeGrant.mode !== "merge" ? "in shadow" : grantPart(t.mergeGrant) === null ? "in merge mode" : `in merge mode for ${grantPart(t.mergeGrant)} changes`}, under Merging`;
   if (k === "followUp" && t.followUp && typeof t.followUp === "object") return `${t.followUp.mode ?? "on"}${Number.isSafeInteger(t.followUp.maxTries) ? `, ${count(t.followUp.maxTries)} ${t.followUp.maxTries === 1 ? "try" : "tries"}` : ""}`;
   if (k === "modelSelection" && t.modelSelection && typeof t.modelSelection === "object") { const n = (t.modelSelection.candidates ?? t.modelSelection.models ?? []).length; return `${t.modelSelection.strategy ?? t.modelSelection.kind ?? "a pool"} from ${count(n)}`; }
   if (k === "egress") return Number.isSafeInteger(t.egress?.allow) && t.egress.allow > 0 ? `${count(t.egress.allow)} ${t.egress.allow === 1 ? "host" : "hosts"} of its own` : "none";
@@ -96,9 +98,9 @@ function quoted(view, which) {
 }
 
 /** The fields the form's parts change, in the card's order; a schedule and a command take no status comment and no recovery. */
-const partsOf = (t) => [...CARD_FIELDS, ...EDIT_FIELDS.filter((k) => (t.type !== "cron" && t.runKind !== "local") || !["statusComment", "recover"].includes(k))];
+const partsOf = (t) => [...CARD_FIELDS, ...EDIT_FIELDS.filter((k) => (!OWN_START_TYPES.includes(t.type) && t.runKind !== "local") || !["statusComment", "recover"].includes(k))];
 /** What only a person sets: its name and its switch, then every hand field this automation has a place for. */
-const personOf = (t) => ["name", "off", ...HAND_FIELDS.filter((k) => (k !== "secretFiles" || t.secretFiles > 0) && (k !== "worker" || t.worker) && (k !== "task" || t.type === "cron" || Boolean(t.task)) && (k !== "folder" || t.type === "cron" || t.runKind === "local"))];
+const personOf = (t) => ["name", "off", ...HAND_FIELDS.filter((k) => (k !== "secretFiles" || t.secretFiles > 0) && (k !== "worker" || t.worker) && (k !== "task" || OWN_START_TYPES.includes(t.type) || Boolean(t.task)) && (k !== "folder" || t.type === "cron" || t.runKind === "local"))];
 
 /** `p-wae-settings`: Every field, folded, as the WorkAutomationEdit card draws it at the Edit tab's foot. */
 export function automationSettings(view) {
@@ -136,10 +138,20 @@ export function automationTrust(view) {
   if (t === null) return null;
   const W = AUTOMATION_FIELDS_WORDS;
   const row = Number.isSafeInteger(view?.query?.index) ? view.query.index + 1 : null;
-  const who = view.role === "agent" && t.type !== "cron" ? null : triggerWhoMayFire(t);
+  const who = view.role === "agent" && !OWN_START_TYPES.includes(t.type) ? null : triggerWhoMayFire(t);
   const cron = t.type === "cron";
+  const main = t.type === "after_merge";
   const local = t.runKind === "local";
-  const checks = cron
+  const checks = main
+    ? [
+        check("git", "After a merge", "the worker looks at the default branch itself, once a minute, with no event from outside"),
+        check("folder", "Of the files it names", "a merge of other files asks for nothing"),
+        ...(t.main?.proof === "checks" ? [check("done", "On the repository's own checks", "nothing runs, and it reads what the forge says of the newest commit")] : [
+          check("key", "With a token that only reads", "it opens nothing and pushes nothing, and no grant merges for it"),
+          check("chain", "Within the caps", "the rows of What applies, money last"),
+        ]),
+      ]
+    : cron
     ? [
         check("clock", "On its schedule", "the deployment's own clock starts it, with no event from outside"),
         check("clock", "In its hours", "a quiet window holds it, and drops nothing"),
@@ -160,6 +172,6 @@ export function automationTrust(view) {
     check("pr", t.mayMerge === true ? "It may merge" : "Nothing merges by itself", t.mayMerge === true ? "its agent may land its own change through the forge's checks and approvals when its flow or instructions ask for it; a job queued before this was set does not gain it" : "a merge grant or a person merges, on the Merging tab"),
     ...(row === null ? [] : [check("runs", `It is row ${row} of the triggers file`, "a row added above it, or one deleted there, gives it another number and another address")]),
   ];
-  const sub = cron ? "its schedule starts it" : "only people the forge lets start it";
+  const sub = cron ? "its schedule starts it" : main ? "the worker starts it, after a merge" : "only people the forge lets start it";
   return html`<div class="wf-card"><div class="wf-card__h"><h2>${W.trustTitle}</h2>${ui.tip(W.trustHelp)}<span class="wf-card__sub">${sub}</span></div>${foldHtml(W.checks, html`<ul class="wf-next">${checks}</ul>`, { sub: `${count(checks.length)} checks` })}${foldHtml(W.session, html`<ul class="wf-next">${session}</ul>`, { sub: row === null ? null : `row ${row}` })}</div>`;
 }

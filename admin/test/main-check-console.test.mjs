@@ -1,0 +1,408 @@
+/** Whether main works after a merge, on the console (issue #1581, the WorkAfterMerge card): the read, its two buttons, and the words. */
+import { planQuestionAnswer } from "../src/job-actions.mjs";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as nodeFs from "node:fs";
+import { join } from "node:path";
+import { HELD_LOST_MS } from "../../worker/src/main-check-start.mjs";
+import { branchMoved, freshMain, resultOf, testAsked, testBegan, testQueued } from "@edgehero/pi-dispatch/main-check";
+import { mainHeldKey, mainStateKey } from "@edgehero/pi-dispatch/main-check-store";
+import { agentReadProjection } from "../src/agent-read.mjs";
+import { MAIN_HELD_LOST_MS, mainFacts, mainRowsFor, mainStepOf, mainTriggersOf, makeMainCheckService } from "../src/main-check-view.mjs";
+import { ACTIONS, PAGE_ASKABLE_ACTIONS, actionNamed } from "../src/console/actions.mjs";
+import { estimateReserve, readSettingsView } from "../src/read-model.mjs";
+import { homeMainLine, mainCard } from "../src/console/panels/main-check.mjs";
+import { drawMain } from "./helpers/main-check-goldens.mjs";
+import { makeStates } from "./helpers/main-check-states.mjs";
+import { PAGES_NOW } from "./helpers/project-page-goldens.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+const NOW = Date.UTC(2026, 11, 26, 15, 0);
+const MIN = 60_000;
+const sha = (n) => n.toString(16).padStart(40, "0");
+const PATHS = ["src/**"];
+const TRIGGER = { index: 2, type: "after_merge", id: "works", forge: "github", repository: "acme/web", paths: PATHS, main: { proof: "skill", hold: true, fix: "pi:fix", status: false } };
+const snapshot = (over = {}, rows = [TRIGGER]) => ({ triggers: { triggers: rows }, projects: { projects: [{ id: "shop", members: ["github:Acme/web", "github:acme/api"] }] }, active: [], waiting: { rows: [] }, ...over });
+const rowOf = (over = {}) => ({ index: 2, id: "works", forge: "github", repo: "acme/web", main: { ...TRIGGER.main, ...over } });
+const merge = (number, over = {}) => ({ number, title: `Change ${number}`, by: "sam", at: NOW - 60 * MIN + number, sha: sha(number), files: ["src/a.js"], ...over });
+
+/** The state after a first look, and what its steps make of it. */
+const seen = () => branchMoved(freshMain({ id: "works", kind: "github", repo: "acme/web" }), { branch: "main", tip: sha(1), at: NOW - 90 * MIN, files: null, paths: PATHS });
+const merged = (s, tip, merges, files = ["src/a.js"]) => branchMoved(s, { branch: "main", tip: sha(tip), at: NOW - 50 * MIN, files, merges, paths: PATHS });
+const tested = (s, what, over = {}) => resultOf({ ...s, want: null }, { sha: s.seen.sha, covers: s.merges.filter((m) => m.test === "waiting").map((m) => m.number), said: { result: what === null ? "passed" : "failed", what: what ?? [] }, runId: "main-works-1", at: NOW - 40 * MIN, ...over });
+const FAILS = () => tested(merged(seen(), 3, [merge(3), merge(2)]), ["Paying with a saved card", "The basket"]);
+const FIX = { ask: "a1", number: 77, branch: "pi/issue-77", jobId: "job-77", round: 1, at: NOW - 30 * MIN, heard: NOW - 40 * MIN };
+
+const facts = (state, { held = [], main, words = true, trigger } = {}) => mainFacts({ state: "read", rows: [{ trigger: trigger ?? rowOf(main), state, held }] }, { words, now: NOW });
+const text = (html) => (html === null ? null : String(html).replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").replace(/ ([,;.:)])/g, "$1").trim());
+const viewOf = (mainChecks, { role = "operator", snap = snapshot(), readOnly = false } = {}) => ({ now: NOW, role, readOnly, actions: { canAct: role === "operator" && !readOnly }, query: { id: "shop" }, data: { snapshot: snap, mainChecks } });
+const cardText = (f, opts) => text(mainCard(viewOf(f, opts), ["github:acme/web"]));
+
+test("the console waits as long for a merge that looks no more as the worker does", () => assert.equal(MAIN_HELD_LOST_MS, HELD_LOST_MS));
+
+test("the triggers of the snapshot: only After a merge, and unread is not none", () => {
+  assert.deepEqual(mainTriggersOf(snapshot({}, [{ type: "cron", id: "x", index: 0 }, TRIGGER])).map((t) => [t.index, t.id, t.repo, t.off]), [[2, "works", "acme/web", false]]);
+  assert.equal(mainTriggersOf({ triggers: { invalid: "x" } }), null);
+  assert.equal(mainTriggersOf(snapshot({}, [{ ...TRIGGER, off: true }]))[0].off, true);
+});
+
+test("no name of a test, no title and no person for a viewer or an agent; the same value read twice is the same", () => {
+  const full = facts({ ...FAILS(), fix: FIX });
+  assert.deepEqual([full.rows[0].failed.length, full.rows[0].merges[0].title, full.rows[0].merges[0].by], [2, "Change 3", "sam"]);
+  const viewer = facts({ ...FAILS(), fix: FIX }, { words: false });
+  assert.doesNotMatch(JSON.stringify(viewer), /saved card|Change 3|sam/);
+  assert.equal(viewer.rows[0].tested.count, 2);
+  assert.deepEqual(mainFacts(full), viewer, "an agent's copy of an operator's page loses them too");
+  assert.deepEqual(mainFacts(viewer), viewer);
+  assert.deepEqual(agentReadProjection({ mainChecks: full }).mainChecks, viewer);
+  for (const damaged of [null, 7, { state: "read", rows: [null, 3, { word: "works!" }] }]) assert.doesNotThrow(() => mainFacts(damaged));
+});
+
+test("a state of another repository is none, and one nobody could read is not known", () => {
+  assert.equal(facts({ ...FAILS(), repo: "acme/old" }).rows[0].word, "new");
+  assert.equal(facts({ unread: true }).rows[0].word, "unread");
+  assert.equal(facts(null).rows[0].word, "new");
+  assert.match(cardText({ state: "unread", rows: [] }), /could not be read, so nothing here says that it does/);
+});
+
+test("the card: works with its commit and time, and each merge with what its test said", () => {
+  let s = tested(merged(seen(), 3, [merge(3), merge(2)]), null);
+  s = merged(s, 4, [merge(4, { files: ["docs/a.md"] })], ["docs/a.md"]);
+  assert.match(cardText(facts(s)), /Works with 0000000, tested at .*#4 Change 4 Opened by sam, merged .*\. It changed no file the test looks at\. Works #3 Change 3/);
+  s = testBegan(testQueued(merged(s, 5, [merge(5)]), { jobId: "main-works-5", sha: sha(5), at: NOW - 6 * MIN }), "main-works-5");
+  assert.match(cardText(facts(s)), /Its test of 0000000 runs\. Testing #5/);
+  // Its job says how long it runs; the state keeps only when it was asked for.
+  assert.match(cardText(facts(s), { snap: snapshot({ active: [{ jobId: "main-works-5", startedAt: NOW - 2 * MIN }] }) }), /Its test of 0000000 runs for 2m\./);
+  assert.match(cardText(facts(s), { snap: snapshot({ waiting: { rows: [{ jobId: "main-works-5" }] } }) }), /Its test waits in line\./, "one that a fault or a pause holds after it began");
+  const waits = facts({ ...s, run: null, want: { sha: sha(5), at: NOW }, tries: 1, notBefore: NOW + 20 * MIN });
+  assert.match(cardText(waits), /Its last test gave no answer\. It is tested again at /);
+  assert.match(String(mainCard(viewOf(waits), ["github:acme/web"])), /data-action="main-test"/);
+  const asked = facts({ ...s, run: null, want: { sha: sha(5), at: NOW }, notBefore: null });
+  assert.doesNotMatch(String(mainCard(viewOf(asked), ["github:acme/web"])), /data-action="main-test"/);
+  // One that landed since it began is not in it.
+  const later = merged(s, 6, [merge(6)]);
+  assert.match(cardText(facts(later)), /Not tested yet #6 .* Testing #5/);
+  assert.match(String(mainCard(viewOf(facts(s)), ["github:acme/web"])), /data-action="main-test"/);
+  for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.doesNotMatch(String(mainCard(viewOf(facts(s), opts), ["github:acme/web"])), /data-action/);
+  const viewer = cardText(facts(s, { words: false }), { role: "viewer" });
+  assert.match(viewer, /Works with 0000000/);
+  assert.doesNotMatch(viewer, /Change|sam/);
+});
+
+test("never tested, no answer, not looked at, off: none of them says that main works", () => {
+  const said = [
+    [null, {}, /worker has not looked at it yet/], [seen(), {}, /Not tested yet\. The next merge/], [{ ...merged(seen(), 3, [merge(3)]), want: null, tries: 1 }, {}, /gave no answer\. That says nothing of main/],
+    [{ ...merged(seen(), 3, [merge(3)]), want: null, tries: 3 }, {}, /gave no answer and is not tried again.*Not known #3/], [FAILS(), { trigger: { ...rowOf(), off: true } }, /This automation is off/], [{ unread: true }, {}, /could not be read/],
+  ];
+  for (const [state, opts, words] of said) { const t = cardText(facts(state, opts)); assert.match(t, words); assert.doesNotMatch(t, /\bWorks with/); }
+  // It works with one commit, and a test of a later one said nothing: both are said.
+  const quiet = (tries) => cardText(facts({ ...merged(tested(merged(seen(), 3, [merge(3)]), null), 4, [merge(4)]), want: null, tries }));
+  assert.match(quiet(1), /Works with 0000000.*The test of a later commit gave no answer, and it is tried again\./);
+  assert.match(quiet(3), /Works with 0000000.*later commit gave no answer and is not tried again, so whether that one works is not known\. .*Not known #4/);
+  assert.equal(mainCard(viewOf(facts(FAILS())), ["github:acme/api"]), null, "a project without one has no card");
+  assert.equal(mainCard(viewOf(undefined), ["github:acme/web"]), null);
+});
+
+test("while main fails: since when, what it came in with, who fixes it, what waits and what goes on", () => {
+  const held = [{ runId: "r1", number: 23, since: NOW - 9 * MIN, at: NOW - MIN }, { runId: "r2", number: 31, since: NOW - 5 * MIN, at: NOW - MIN }, { runId: "r3", number: 9, since: NOW - 90 * MIN, at: NOW - 30 * MIN }];
+  const f = facts({ ...FAILS(), fix: FIX }, { held });
+  const running = snapshot({ active: [{ jobId: "job-77", startedAt: NOW - 6 * MIN }] });
+  const t = cardText(f, { snap: running });
+  assert.match(t, /main fails since .* Paying with a saved card; The basket\. It came in with #3 or #2\./);
+  // Its own fix, merged since and in a test that failed again, is no cause of it.
+  const again = tested(merged(FAILS(), 5, [merge(5, { at: NOW - 20 * MIN })]), ["The basket"], { at: NOW - 10 * MIN });
+  assert.equal(again.merges[0].test, "failed");
+  assert.match(cardText(facts({ ...again, fix: { ...FIX, pullRequest: 5 } })), /It came in with #3 or #2\./);
+  assert.match(t, /pi fixes it web#77 Running 6m, round 1 of 3\. One task, however often main is tested\./);
+  assert.match(t, /Waits 2 merges: #23 and #31 .*They go on in this order once main works\. Let them go on/);
+  assert.match(t, /Goes on Everything else/);
+  assert.match(t, /Nothing here needs you\. You are asked only if its rounds do not fix it\./);
+  assert.match(String(mainCard(viewOf(f, { snap: running }), ["github:acme/web"])), /href="\/tasks\/[^"]*77[^"]*"/);
+  const viewer = cardText(facts({ ...FAILS(), fix: FIX }, { held, words: false }), { role: "viewer" });
+  assert.match(viewer, /main fails since .* 2 things do not work\. It came in with/);
+  assert.match(viewer, /Nothing here needs a person/);
+  assert.doesNotMatch(viewer, /saved card|Let them go on/);
+});
+
+test("each place its fix can be in has its own words, and only a run at work says that nothing needs you", () => {
+  const at = (fix, opts = {}) => cardText(facts({ ...FAILS(), ...(opts.state ?? {}), fix }, opts), opts);
+  const cases = [
+    [null, /pi fixes it A task to fix main It is being opened/, true], [{ ask: "a", round: 1, at: NOW }, /It is being opened/, true],
+    [{ ask: "a", round: 1, at: NOW, why: "forge-refused" }, /No task yet .*forge-refused.*within an hour/, false], [{ ask: "a", round: 1, at: NOW, why: "no-answer", unsure: 1 }, /forge did not answer whether its task was opened/, false],
+    [{ not: "no-project" }, /Nobody fixes it .*in no project/, false], [{ ...FIX, asked: "rounds" }, /Waits for you web#77 asks what should happen Its rounds did not fix it/, false],
+    [{ ...FIX, left: "closed" }, /Nobody fixes it Its task was closed by a person/, false], [{ ...FIX, takeOut: { number: 3, pullRequest: 90 } }, /#90 takes #3 out again Merge it to undo that change/, false],
+    [{ ...FIX, retest: "stopped" }, /Tested again web#77 A person asked for one more test/, true], [{ ...FIX, fault: { n: 1, reason: "job-image-missing" } }, /A fault stopped its last run \(job-image-missing\), which used no round/, true],
+    [{ ...FIX, round: 4, more: 1, pullRequest: 88 }, /Round 4 of 4, #88 is its pull request/, true],
+  ];
+  for (const [fix, words, quiet] of cases) { const t = at(fix); assert.match(t, words); assert.equal(/Nothing here needs you/.test(t), quiet, t); }
+  assert.match(at(null, { main: { fix: null } }), /names nothing that fixes main, so a person does/);
+  assert.match(at(FIX, { main: { hold: false } }), /Goes on Every merge Its automation holds no merge back/);
+  assert.match(at(FIX, { state: { letGo: true } }), /A person let them\. They wait again after its next good test\. Hold them again/);
+  assert.match(at({ ...FIX, statusLacks: 403 }, { main: { status: true }, state: { statusLacks: 403 } }), /lacks the right to write a commit status/);
+});
+
+test("two repositories: one block each, and a broken one says which it is", () => {
+  const api = { trigger: { ...rowOf(), index: 3, id: "api-works", repo: "acme/api" }, state: tested(merged({ ...seen(), repo: "acme/api" }, 3, [merge(3)]), null), held: [] };
+  const f = mainFacts({ state: "read", rows: [api, { trigger: rowOf(), state: FAILS(), held: [] }] }, { now: NOW });
+  const t = text(mainCard(viewOf(f), ["github:acme/web", "github:acme/api"]));
+  assert.match(t, /^main in 2 repositories main of acme\/web main fails since .* main of acme\/api Works with/);
+  assert.deepEqual(mainRowsFor(f, ["github:ACME/api"]).map((r) => r.id), ["api-works"]);
+  // One that is off beside one that is on, for the same repository: the one that is on speaks.
+  const both = mainFacts({ state: "read", rows: [{ trigger: { ...rowOf(), index: 1, id: "old", off: true }, state: null, held: [] }, { trigger: rowOf(), state: FAILS(), held: [] }] }, { now: NOW });
+  assert.match(text(mainCard(viewOf(both), ["github:acme/web"])), /^main .*main fails since/);
+  assert.equal(mainStepOf(both, { repo: "github:acme/web", pr: { number: 3, state: "merged", closedAt: NOW } })?.state, "back");
+  assert.deepEqual(mainRowsFor({ ...both, rows: both.rows.slice(0, 1) }, ["github:acme/web"]).map((r) => r.id), ["old"]);
+});
+
+test("Home has one line while main fails, and none while it works", () => {
+  const line = (f, over = {}) => text(homeMainLine(f, { now: NOW, ...over }));
+  assert.equal(line(facts({ ...FAILS(), fix: FIX })), "main of acme/web fails for 40m, pi fixes it");
+  assert.equal(line(facts({ ...FAILS(), fix: { ...FIX, asked: "rounds" } }), { viewer: true }), "main of acme/web fails for 40m, it waits for a person");
+  assert.equal(line(facts({ ...FAILS(), fix: { not: "no-project" } })), "main of acme/web fails for 40m, nobody fixes it");
+  // As its card says it: a task that is being opened, one that could not be, a run that a fault stopped, and an automation that names no fix.
+  assert.equal(line(facts(FAILS())), "main of acme/web fails for 40m, pi fixes it");
+  assert.equal(line(facts({ ...FAILS(), fix: { ask: "a", round: 1, at: NOW, why: "forge-refused" } })), "main of acme/web fails for 40m, its task could not be opened yet");
+  assert.equal(line(facts({ ...FAILS(), fix: { ...FIX, why: "job-image-missing" } })), "main of acme/web fails for 40m, pi fixes it");
+  assert.equal(line(facts(FAILS(), { main: { fix: null } })), "main of acme/web fails for 40m, nobody fixes it");
+  assert.equal(line(facts(tested(merged(seen(), 3, [merge(3)]), null))), null);
+  assert.equal(line(facts(seen())), null);
+  assert.equal(line(facts(FAILS(), { trigger: { ...rowOf(), off: true } })), null, "one that is off holds nothing and tests nothing");
+  assert.equal(line(undefined), null);
+  assert.match(line({ state: "unread", rows: [] }), /not read this time/);
+  assert.match(line(facts({ unread: true })), /not known for 1 repository/);
+  assert.match(String(homeMainLine(facts(FAILS()), { now: NOW, projectOf: () => "shop" })), /href="\/projects\/shop#p-wam-main"/);
+});
+
+test("the sixth step of a task: what main says of its own merge, and none where nothing tests main", () => {
+  const pr = (number, over = {}) => ({ number, state: "merged", closedAt: NOW - 60 * MIN, ...over });
+  const at = (state, p, opts) => { const s = mainStepOf(facts(state, opts), { repo: "github:Acme/web", pr: p, now: NOW }); return s === null ? null : `${s.state}: ${s.text}`; };
+  const works = tested(merged(seen(), 3, [merge(3), merge(2, { files: ["docs/a.md"] })]), null);
+  assert.deepEqual([at(works, pr(3)), at(works, pr(2)), at(works, pr(1))], ["done: works with it", "skip: not needed", null], "one merged before it was set up has five steps");
+  assert.equal(at(works, pr(9, { closedAt: NOW })), "now: is next", "the look has not seen that merge yet");
+  assert.equal(at(works, pr(9, { closedAt: NOW - 30 * MIN })), "later: not known", "nor will it: it was merged into another branch, or never listed");
+  assert.deepEqual([at(works, { number: 9, state: "open" }), at(works, null), at(works, { number: 9, state: "closed" })], ["later: ", "later: ", "skip: not merged"]);
+  assert.equal(at({ ...FAILS(), fix: FIX }, pr(3)), "back: web#77 fixes it");
+  assert.equal(at({ ...FAILS(), fix: { ...FIX, asked: "rounds" } }, pr(3)), "back: main fails");
+  const waits = merged(seen(), 3, [merge(3)]);
+  assert.equal(at(waits, pr(3)), "now: is next");
+  const line = testQueued(waits, { jobId: "main-works-5", sha: sha(3), at: NOW });
+  assert.equal(at(line, pr(3)), "now: in line");
+  const runs = testBegan(line, "main-works-5");
+  assert.equal(at(runs, pr(3)), "now: being tested");
+  assert.equal(at(merged(runs, 5, [merge(5)]), pr(5)), "now: is next", "it landed after the test began");
+  assert.equal(at({ ...waits, want: null, tries: 3 }, pr(3)), "later: not known");
+  assert.deepEqual([at({ unread: true }, pr(3)), at(null, pr(3)), at(works, pr(3), { trigger: { ...rowOf(), off: true } })], ["later: not known", null, null]);
+  assert.equal(at({ unread: true }, pr(9, { state: "open" })), "later: ", "and an open one says nothing of it");
+  assert.equal(mainStepOf(null, { repo: "github:acme/web", pr: pr(3) }), null);
+});
+
+// ---- the two buttons ----------------------------------------------------------------------------------------------------------
+
+/** What of Valkey this uses, with the store's own compare and set. */
+function fakeRedis(state) {
+  const r = {
+    values: new Map(state === null ? [] : [[mainStateKey("works"), JSON.stringify(state)]]), hashes: new Map(), down: false, before: null,
+    async get(key) { if (r.down) throw new Error("ECONNREFUSED"); return r.values.get(key) ?? null; },
+    async hgetall(key) { if (r.down) throw new Error("ECONNREFUSED"); return r.hashes.get(key) ?? {}; },
+    async eval(_script, _n, key, was, next) { r.before?.(); r.before = null; if ((r.values.get(key) ?? "") !== was) return 0; r.values.set(key, next); return 1; },
+    state: () => JSON.parse(r.values.get(mainStateKey("works"))),
+  };
+  return r;
+}
+const ENTRY = { on: { type: "after_merge", id: "works", paths: PATHS }, run: { kind: "github", repository: "acme/web", flow: "smoke", task: "Test it.", provider: "openai", model: "gpt-x", maxTurns: 10, maxCostUsd: "1.50", main: { fix: "pi:fix" } } };
+function world(state, entry = ENTRY) {
+  const triggersPath = join(tempDir("main-check-"), "triggers.json");
+  const put = (e) => nodeFs.writeFileSync(triggersPath, JSON.stringify({ version: 25, triggers: e === null ? [] : [e] }));
+  put(entry);
+  const redis = fakeRedis(state);
+  const ctx = { fs: nodeFs, session: { name: "rob", role: "operator" }, a: { mainCheck: makeMainCheckService({ redis }), paths: { triggersPath }, rm: { estimateReserve }, env: {} } };
+  return { redis, put, ctx, preview: (name, body) => actionNamed(name).preview(body, ctx), apply: (name, out) => actionNamed(name).apply({ payload: out.payload }, ctx) };
+}
+
+test("Test main now names what it may cost, asks for one test of the newest commit, and never for a second beside one in line", async () => {
+  const w = world(tested(merged(seen(), 3, [merge(3)]), null));
+  const out = await w.preview("main-test", { id: "works" });
+  assert.match(out.summary.join("\n"), /Test main of acme\/web now, at 0000000[\s\S]*One paid run of works\.[\s\S]*1\.50/);
+  assert.equal(out.reserve.dollarsMicros, 1_500_000);
+  assert.match(actionNamed("main-test").confirmLabel(out), /^Test main now for up to \$1\.50$/);
+  assert.equal(w.redis.state().want, null, "a preview asks for nothing");
+  assert.deepEqual(await w.apply("main-test", out), { ok: true });
+  assert.equal(w.redis.state().want.sha, sha(3));
+  assert.match((await w.preview("main-test", { id: "works" })).unchanged, /asked for already/);
+  assert.match((await w.apply("main-test", out)).invalid, /asked for already/);
+  // One that gave no answer waits half an hour for its next try: a person who put right what stopped it asks for it now.
+  const later = tested(merged(seen(), 3, [merge(3)]), null);
+  const waits = world({ ...later, want: { sha: sha(3), at: Date.now() }, tries: 1, notBefore: Date.now() + 1_800_000 });
+  const again = await waits.preview("main-test", { id: "works" });
+  assert.deepEqual(await waits.apply("main-test", again), { ok: true });
+  assert.deepEqual([waits.redis.state().tries, waits.redis.state().notBefore], [0, null]);
+  assert.match((await waits.preview("main-test", { id: "works" })).unchanged, /asked for already/);
+  const checks = world(tested(merged(seen(), 3, [merge(3)]), null), { ...ENTRY, run: { kind: "github", repository: "acme/web", main: { proof: "checks" } } });
+  const free = await checks.preview("main-test", { id: "works" });
+  assert.deepEqual([free.free, free.reserve, actionNamed("main-test").confirmLabel(free)], [true, undefined, "Read its checks again"]);
+});
+
+test("a change that Valkey was sent and did not answer may stand, and the page says so; one that changed at every try did not", async () => {
+  for (const [name, state, said] of [["main-test", tested(merged(seen(), 3, [merge(3)]), null), /The test of main may or may not have been asked for/], ["main-let-go", FAILS(), /Whether merges go on may or may not have been changed/]]) {
+    const w = world(state);
+    const out = await w.preview(name, name === "main-test" ? { id: "works" } : { id: "works", on: true });
+    const real = w.redis.eval;
+    w.redis.eval = async () => { throw Object.assign(new Error("Command timed out"), { valkeyMayStillRun: true }); };
+    const lost = await w.apply(name, out);
+    assert.match(lost.invalid ?? "", said, name);
+    assert.equal(lost.partial, true);
+    w.redis.eval = async () => 0;
+    assert.match((await w.apply(name, out)).invalid, /changed at every try; nothing was changed/);
+    w.redis.eval = real;
+    assert.deepEqual(await w.apply(name, out), { ok: true });
+  }
+});
+
+test("a test is refused where the worker knows no commit, the automation is off, gone or another's, or Valkey is away", async () => {
+  assert.match((await world(null).preview("main-test", { id: "works" })).refusal, /has not looked at that repository yet/);
+  assert.match((await world(seen(), { ...ENTRY, off: true }).preview("main-test", { id: "works" })).refusal, /switched off/);
+  assert.match((await world(seen(), null).preview("main-test", { id: "works" })).refusal, /no After a merge automation has that name/);
+  assert.equal((await world(seen()).preview("main-test", {})).status, 400);
+  const w = world(seen());
+  const out = await w.preview("main-test", { id: "works" });
+  w.put({ ...ENTRY, run: { ...ENTRY.run, repository: "acme/api" } });
+  assert.match((await w.apply("main-test", out)).invalid, /was changed since the preview/);
+  w.put(ENTRY);
+  w.redis.down = true;
+  assert.equal((await w.preview("main-test", { id: "works" })).status, 503);
+  assert.deepEqual(await w.apply("main-test", out), { unreachable: true });
+});
+
+test("what the preview said is what the Confirm does: another proof, skill or limit since then is refused, and so is a higher limit of the deployment", async () => {
+  const w = world(seen(), { ...ENTRY, run: { kind: "github", repository: "acme/web", main: { proof: "checks" } } });
+  const free = await w.preview("main-test", { id: "works" });
+  assert.equal(free.free, true);
+  w.put(ENTRY);
+  assert.match((await w.apply("main-test", free)).invalid, /was changed since the preview/, "a free read never becomes a paid test");
+  for (const over of [{ maxCostUsd: "50.00" }, { flow: "other" }]) {
+    w.put(ENTRY);
+    const out = await w.preview("main-test", { id: "works" });
+    w.put({ ...ENTRY, run: { ...ENTRY.run, ...over } });
+    assert.match((await w.apply("main-test", out)).invalid, /was changed since the preview/);
+  }
+  const lifted = world(seen(), { ...ENTRY, run: { ...ENTRY.run, maxCostUsd: "none" } });
+  assert.deepEqual(await lifted.apply("main-test", await lifted.preview("main-test", { id: "works" })), { ok: true }, "no limit of its own is a limit it can say");
+  const { maxCostUsd: _own, ...open } = ENTRY.run;
+  const under = world(seen(), { ...ENTRY, run: open });
+  under.ctx.a.paths.settingsFile = join(tempDir("main-cap-"), "settings.json");
+  under.ctx.a.rm = { estimateReserve, readSettingsView };
+  under.ctx.a.env = { PI_MAX_COST_USD: "2.00" };
+  const out = await under.preview("main-test", { id: "works" });
+  under.ctx.a.env = { PI_MAX_COST_USD: "9.00" };
+  assert.match((await under.apply("main-test", out)).invalid, /higher now than the preview said/);
+  for (const one of [w, under]) assert.equal(one.redis.state().want, null, "none of these asked for a test");
+});
+
+test("letting merges go on is for the failure it showed, which it names, and never for a later one", async () => {
+  const w = world(FAILS());
+  const go = await w.preview("main-let-go", { id: "works", on: true });
+  assert.match(go.summary.join("\n"), /What fails: \S/);
+  const later = { ...FAILS(), since: FAILS().since + 1 };
+  w.redis.values.set(mainStateKey("works"), JSON.stringify(later));
+  assert.match((await w.apply("main-let-go", go)).invalid, /worked again in between, and fails anew/);
+  assert.equal(w.redis.state().letGo, false);
+  w.redis.values.set(mainStateKey("works"), JSON.stringify(FAILS()));
+  w.put({ ...ENTRY, run: { ...ENTRY.run, repository: "acme/api" } });
+  assert.match((await w.apply("main-let-go", go)).invalid, /was changed since the preview/);
+  w.put(ENTRY);
+  assert.deepEqual(await w.apply("main-let-go", go), { ok: true });
+});
+
+test("let them go on and hold them again: each the other's way back, on the state as it is at the confirm", async () => {
+  const w = world({ ...FAILS(), fix: { ...FIX, asked: "rounds", left: "let-go" } });
+  w.redis.hashes.set(mainHeldKey("works"), { r1: JSON.stringify({ since: 1, at: NOW, jobId: "j", number: 23 }), r2: JSON.stringify({ since: 2, at: NOW, jobId: "k", number: 31 }) });
+  const go = await w.preview("main-let-go", { id: "works", on: true });
+  assert.match(go.summary.join("\n"), /though it fails its test[\s\S]*2 wait now: #23, #31\. They go on in the order they came, each still judged by its own grant/);
+  // The worker wrote the state in between: what it wrote stays, and this goes on top.
+  w.redis.before = () => w.redis.values.set(mainStateKey("works"), JSON.stringify({ ...w.redis.state(), tries: 2 }));
+  assert.deepEqual(await w.apply("main-let-go", go), { ok: true });
+  assert.deepEqual([w.redis.state().letGo, w.redis.state().tries], [true, 2]);
+  const rule = actionNamed("main-let-go");
+  assert.deepEqual(rule.inverse(go), { action: "main-let-go", body: { id: "works", on: false } });
+  assert.match((await w.preview("main-let-go", { id: "works", on: true })).unchanged, /go on already/);
+  const back = await w.preview("main-let-go", rule.inverse(go).body);
+  assert.deepEqual(await w.apply("main-let-go", back), { ok: true });
+  assert.deepEqual([w.redis.state().letGo, w.redis.state().fix.left, w.redis.state().fix.asked], [false, undefined, "rounds"], "the question a person ended that way stands again");
+  const works = world(tested(merged(seen(), 3, [merge(3)]), null));
+  assert.match((await works.preview("main-let-go", { id: "works", on: true })).unchanged, /does not fail/);
+  assert.match((await works.apply("main-let-go", go)).invalid, /does not fail/, "it was fixed before the confirm");
+  assert.equal((await w.preview("main-let-go", { id: "works" })).status, 400);
+  // The state of the repository it tested before is none of this one's: neither read nor written.
+  const other = world({ ...FAILS(), repo: "acme/old" });
+  const service = other.ctx.a.mainCheck;
+  assert.deepEqual([await service.mergesGo(rowOf(), true, FAILS().since), await service.testNow(rowOf(), NOW)], [{ refused: "works" }, { refused: "not-seen" }]);
+  assert.equal(other.redis.state().letGo, false);
+});
+
+test("merges that are kept and not listed are counted, and a state of a newer worker is not known, never not looked at", async () => {
+  const many = merged(seen(), 30, Array.from({ length: 11 }, (_, i) => merge(30 - i)));
+  assert.match(cardText(facts(many)), /3 older merges are kept and not listed\./);
+  assert.doesNotMatch(cardText(facts(merged(seen(), 3, [merge(3)]))), /older/);
+  const redis = fakeRedis({ ...FAILS(), v: 99 });
+  const { rows } = await makeMainCheckService({ redis }).read([rowOf()]);
+  assert.match(cardText(mainFacts({ state: "read", rows }, { now: NOW })), /could not be read, so nothing here says that it does/);
+});
+
+test("a list of merges says its order, and a card without one does not", () => {
+  const works = facts(tested(merged(seen(), 3, [merge(3)]), null));
+  assert.match(cardText(works), /newest merge first/);
+  for (const f of [facts(FAILS()), facts(null), facts(FAILS(), { trigger: { ...rowOf(), off: true } })]) assert.doesNotMatch(cardText(f), /newest merge first/);
+});
+
+test("both are a person's alone, and no page a job wrote may ask for them", () => {
+  for (const name of ["main-test", "main-let-go"]) {
+    assert.equal(ACTIONS.find((a) => a.name === name).agent.mode, "person");
+    assert.equal(PAGE_ASKABLE_ACTIONS.includes(name), false);
+  }
+  assert.equal(testAsked(seen(), { at: 1 }).want.sha, sha(1));
+});
+
+test("the preview of an answer about main says what that choice does: a merge taken out and merges let go on start no run and cost nothing", async () => {
+  const QID = "c".repeat(64), plans = [], automation = world(null);
+  const choices = [["take-30", "Take #30 out"], ["test-again", "Test it again"], ["one-more", "Try once more"], ["let-go", "Let merges go on"]].map(([key, label]) => ({ key, label }));
+  const preview = async (choice, asker = { flow: "fix", main: "works" }) => {
+    const record = { version: 3, id: QID, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "issue", number: 31 }, flow: "fix", key: "main", cue: "decision", options: "choice", generation: 1, askCount: 1, askedRunId: "gh-ask", askedAt: NOW, expiresAt: NOW + 1, runs: ["gh-ask"], text: "What should happen?", choices, request: null, asker, continueJobJson: "{}" };
+    const redisFn = () => ({ on() {}, disconnect() {}, async get(key) { return String(key) === `run:question:q:${QID}` ? JSON.stringify(record) : null; }, async hgetall() { return {}; }, async smembers() { return []; }, async eval() { throw new Error("no write"); } });
+    const ctx = { session: { name: "rob", role: "operator" }, now: () => NOW, env: {}, fs: nodeFs, a: { env: {}, paths: { triggersPath: automation.ctx.a.paths.triggersPath, settingsFile: join(tempDir("main-answer-"), "settings.json") }, rm: { estimateReserve, readSettingsView, planQuestionAnswer: async (input) => { plans.push(await planQuestionAnswer({ ...input, url: "redis://unused", triggersPath: null, redisFn, random: () => Buffer.alloc(8, 1), now: () => NOW })); return plans.at(-1); } } } };
+    const out = await actionNamed("question-answer").preview({ questionId: QID, generation: 1, choice }, ctx);
+    assert.equal(out.refusal, undefined, out.refusal);
+    return { out, said: out.summary.join("\n"), label: actionNamed("question-answer").confirmLabel(out) };
+  };
+  const take = await preview("take-30");
+  assert.equal(plans.at(-1).settles, null, "it holds this one time, so it is kept for no other task");
+  assert.match(take.said, /^Answer web#31: Take #30 out\nThe worker opens a pull request that puts the lines of #30 back as they were, and you merge it\. Where it cannot be sure of them it opens none, says so on the task and asks again\. No run starts, so nothing is paid\.\n/);
+  assert.deepEqual([take.out.free, take.out.reserve, take.label], [true, null, "Send the answer"]);
+  assert.match((await preview("let-go")).said, /Merges of the same files go on, until a test of main passes\. No run starts/);
+  const again = await preview("test-again");
+  assert.match(again.said, /main is tested once more, by its After a merge automation\. Up to \$1\.50 a test\. No other run starts\./);
+  assert.deepEqual([again.out.free, again.out.reserve, again.label], [undefined, null, "Send the answer"], "a test may cost, so it is not called free");
+  automation.put({ ...ENTRY, run: { kind: "github", repository: "acme/web", main: { proof: "checks" } } });
+  assert.match((await preview("test-again")).said, /own checks on main are read again\. No run starts, so nothing is paid/);
+  for (const none of [null, { ...ENTRY, off: true }]) {
+    automation.put(none);
+    for (const choice of ["test-again", "take-30", "let-go"]) assert.match((await preview(choice)).said, /Nothing tests main: its After a merge automation is off, or gone\. This ends the question and nothing more\./, choice);
+  }
+  for (const paid of [await preview("one-more"), await preview("take-30", { flow: "fix" })]) {
+    assert.match(paid.said, /that run is the one that costs money/);
+    assert.notEqual(paid.out.reserve, null);
+  }
+});
+
+test("a pull request that takes a merge out is said where the project lists what waits for a person", async () => {
+  const at = makeStates({ now: PAGES_NOW, repo: "acme/api", id: "api-works" });
+  const page = async (fix, over) => (await drawMain({ "api-works": at.failsWith(at.fixAt(fix)) }, over));
+  const takes = { round: 3, takeOut: { number: 519, pullRequest: 90 } };
+  for (const role of ["operator", "viewer"]) {
+    const html = await page(takes, { role });
+    assert.match(html, /#90 that takes #519 out of main waits for a person to merge it\./, role);
+    assert.doesNotMatch(html, /Nothing here waits for a person/, role);
+  }
+  const fixing = await page({});
+  assert.match(fixing, /Nothing here waits for a person/);
+  assert.doesNotMatch(fixing, /waits for a person to merge it/);
+});

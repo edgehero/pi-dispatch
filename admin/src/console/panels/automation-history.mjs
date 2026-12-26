@@ -171,7 +171,7 @@ export function historyDay(view) {
 /** Its runs on the Runs page, by the filter that page takes for this automation (its schedule's id, its command's event, its row). */
 function runsHref(view, t) {
   if (t.runKind === "local") { const value = localEventFilterValue(t); return value === null ? null : hrefOf("runs", { trigger: String(value) }); }
-  return hrefOf("runs", { trigger: String(t.type === "cron" ? t.id : view.query.index) });
+  return hrefOf("runs", { trigger: String(["cron", "after_merge"].includes(t.type) ? t.id : view.query.index) });
 }
 
 /** A run's task as its row names it: its item, linked to its page, and for an operator its title. */
@@ -252,6 +252,7 @@ function startWords(view, t) {
   if (t.type === "comment") return agent || typeof t.phrase !== "string" ? "It starts when its phrase is written in a comment." : `It starts when someone with write access writes ${t.phrase} in a comment on an issue or a pull request.`;
   if (t.type === "pull_request") return "It starts when a pull request does what it matches, on its forge.";
   if (t.type === "issue") return t.once ? "It starts once, when its issue is closed by someone with write access." : "It starts when an issue it matches is closed.";
+  if (t.type === "after_merge") return t.main?.proof === "checks" ? "It starts no run: it reads the repository's own checks on main after a merge that changes a file it names." : "It starts after a merge into the default branch that changes a file it names, whoever merged it. Test main now, on its Overview, asks for one test more.";
   if (t.type === "watch") return "It starts when a finding meets its rule, on Watch.";
   return "It starts on its event.";
 }

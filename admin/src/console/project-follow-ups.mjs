@@ -12,7 +12,7 @@
  * `writeProjects`).
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
-import { EGRESS_MOVES_REASON, OPT_OUT_END_REASON } from "../action-policy.mjs";
+import { EGRESS_MOVES_REASON, OPT_OUT_END_REASON, SHADOW_FREED_REASON } from "../action-policy.mjs";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { deploymentCapOf, eachRose, followUpSettingsOf, followUpsStart } from "../follow-up-view.mjs";
@@ -78,6 +78,7 @@ export function optOutEndAction(base, { danger = false } = {}) {
       if (!out.plan) return out;
       // Issue #1416: as the opt-out below, a change of what its jobs reach is asked from the console's own page alone.
       if (out.plan.egressMoves === true && ctx.asked !== null && ctx.asked !== undefined) return { refusal: `${EGRESS_MOVES_REASON.replace(/\.$/, "")}; nothing was changed`, status: 403 };
+      if ((out.plan.shadowFreed ?? []).length > 0 && ctx.asked !== null && ctx.asked !== undefined) return { refusal: `${SHADOW_FREED_REASON.replace(/\.$/, "")}; nothing was changed`, status: 403 };
       const ends = out.plan.optOutEnds ?? [];
       if (ends.length === 0) return { ...out, free: true, danger };
       if (ctx.asked !== null && ctx.asked !== undefined) return { refusal: `${OPT_OUT_END_REASON.replace(/\.$/, "")}; nothing was changed`, status: 403 };

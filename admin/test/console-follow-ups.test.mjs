@@ -18,7 +18,7 @@ import { loadPageData, renderPage } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { shortBoardOf } from "../src/console/task-board.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
-import { deploymentCapOf, eachRose, eachUnder, followUpSettingsOf, makeFollowUpTotals, sumFollowUps } from "../src/follow-up-view.mjs";
+import { deploymentCapOf, eachRose, eachUnder, followUpSettingsOf, followUpsStart, makeFollowUpTotals, sumFollowUps } from "../src/follow-up-view.mjs";
 import { followUpCameText, followUpCapText, followUpCostText, followUpEachText, followUpLastText, followUpShadowText, followUpStopsList } from "../src/follow-up-words.mjs";
 import * as rm from "../src/read-model.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
@@ -39,6 +39,8 @@ const OPERATOR = Object.freeze({ role: "operator", name: "ops" });
 const DAY = 86_400_000;
 
 /** The two actions over real files, as the console's own command wires them. */
+// Issue #1569: the same automation without a session, and so without a word of its follow-ups.
+const FRESH_ENTRY = Object.freeze({ on: FOLLOW_ENTRY.on, run: Object.fromEntries(Object.entries(FOLLOW_ENTRY.run).filter(([key]) => !["resume", "followUp"].includes(key))) });
 function world(entry, { projects = [{ id: "web", members: ["github:acme/web"] }], settings = null, env = {}, totals = SHADOW_TOTALS, session = OPERATOR, version = projects.some((p) => p.followUps === false) ? 3 : 1 } = {}) {
   const dir = tempDir("console-follow-ups-");
   const paths = { triggersPath: join(dir, "triggers.json"), projectsFile: join(dir, "projects.json"), settingsFile: join(dir, "settings.json"), scopedLimitsPath: join(dir, "scoped-limits.json"), envelopeFile: null };
@@ -70,6 +72,35 @@ test("turning follow-ups on from shadow is a paid preview: what each may cost, w
   assert.equal((await w.confirm("trigger-follow-up", out)).ok, true);
   assert.deepEqual(w.entryNow().run.followUp, { mode: "on", maxItemUsd: "6.00" }, "the mode alone moved");
   assert.equal(parseTriggers(fs.readFileSync(w.paths.triggersPath, "utf8"), "triggers.json")[0].run.followUp.mode, "on", "and the worker loads it so");
+});
+
+test("an automation that keeps no session is turned on by a person, its mode written, and each is said to be a new run; its Undo leaves nothing (issue #1569)", async () => {
+  const w = world(FRESH_ENTRY);
+  const out = await w.follow({ mode: "on" });
+  assert.equal(out.free, false, "drawn as paid");
+  assert.match(out.summary.join("\n"), /From off to on, for failed checks and merge conflicts, at most 3 rounds a task\nEach is a new run on the same branch, told what failed, without the earlier conversation: this automation keeps no session/);
+  assert.equal((await w.confirm("trigger-follow-up", out)).ok, true);
+  assert.deepEqual(w.entryNow().run.followUp, { mode: "on" }, "the mode is written: without it the worker starts none");
+  assert.equal(parseTriggers(fs.readFileSync(w.paths.triggersPath, "utf8"), "triggers.json")[0].run.followUp.mode, "on");
+  const undo = await actionNamed("trigger-follow-up").preview(actionNamed("trigger-follow-up").inverse(out).body, w.ctx);
+  assert.equal(undo.free, true, "back to none starts nothing");
+  assert.equal((await w.confirm("trigger-follow-up", undo)).ok, true);
+  assert.deepEqual(w.entryNow(), JSON.parse(JSON.stringify(FRESH_ENTRY)));
+  // The form says it too, and off is written where a person chose it.
+  assert.equal((await w.confirm("trigger-follow-up", await w.follow({ mode: "off", form: true, checks: true, conflict: true, maxTries: 2 }))).ok, true);
+  assert.deepEqual(w.entryNow().run.followUp, { mode: "off", maxTries: 2 });
+});
+
+test("taking the session away from an automation whose follow-ups are on says that they go off with it", async () => {
+  const lines = (run, body) => {
+    const w = world({ on: FOLLOW_ENTRY.on, run });
+    return createFileFormActions({ paths: w.paths, now: () => NOW }).preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(w.entryNow()), key: "resume", ...body }, { surface: "console", role: "operator" }).summary.join("\n");
+  };
+  const kept = { ...FRESH_ENTRY.run, resume: true };
+  assert.match(lines(kept, {}), /Its follow-ups go off with its session: a pull request that goes red waits for a person, until they are turned on again under Follow-ups/);
+  assert.doesNotMatch(lines({ ...kept, followUp: { mode: "on" } }, {}), /go off with its session/, "one whose file says on goes on, as new runs");
+  assert.doesNotMatch(lines({ ...kept, followUp: { mode: "off" } }, {}), /go off with its session/);
+  assert.match(lines(FRESH_ENTRY.run, { value: true }), /Starts: follow-ups are on/);
 });
 
 test("a change that only stops paid runs is free and may apply at once; every other one waits for a person, whatever the button says", async () => {
@@ -156,8 +187,7 @@ test("the file's own loader refuses what it would not load, and the form what no
     [{ mode: "sometimes" }, /mode must be one of off, shadow, on/],
   ]) assert.match((await w.follow({ ...form, ...over })).refusal, words);
   assert.equal((await w.follow({ ...form, pageDigest: "0".repeat(64), maxTries: 1 })).status, 409);
-  const { resume, followUp, ...run } = FOLLOW_ENTRY.run;
-  assert.match((await world({ on: FOLLOW_ENTRY.on, run }).follow({ mode: "on" })).refusal, /can have no follow-ups\. None: a follow-up goes on in the run's own session/);
+  assert.match((await world({ on: FOLLOW_ENTRY.on, run: { ...FOLLOW_ENTRY.run, followUp: undefined, replicas: 2, resume: undefined } }).follow({ mode: "on" })).refusal, /can have no follow-ups\. None: each event starts several runs/);
   assert.match((await world({ on: { type: "comment", phrase: "/pi" }, run: { kind: "github", flow: "fix" } }).follow({ mode: "on" })).refusal, /only a label's runs push/);
 });
 
@@ -268,8 +298,16 @@ test("the page: an operator gets Change and the two stops at once, a viewer the 
   assert.doesNotMatch(textOf(viewer), /comes to you|Came to you/, "nothing comes to a viewer");
   assert.doesNotMatch(String(await followPage({ readOnly: true })), /data-action="trigger-follow-up"/);
   assert.doesNotMatch(String(await followPage({ role: "agent" })), /Follow-ups/);
-  const { resume, followUp, ...run } = FOLLOW_ENTRY.run;
-  assert.match(textOf(panel(String(await followPage({ entry: { on: FOLLOW_ENTRY.on, run } })), "p-wa1-follow")), /None: a follow-up goes on in the run's own session/);
+  // Issue #1569: one that keeps no session has them off, and says what each would be; nothing was counted, so nothing is said of it.
+  const fresh = panel(String(await followPage({ entry: FRESH_ENTRY })), "p-wa1-follow");
+  assert.match(textOf(fresh), /a new run goes back to it on the same branch, told what failed\. It keeps no session, .* Off until a person turns them on/);
+  assert.match(fresh, /name="mode" value="on"/);
+  assert.doesNotMatch(textOf(fresh), /Last 30 days|same session, |Put in shadow|Turn off/);
+  const freshEdit = panel(String(await followPage({ page: "trigger-edit", entry: FRESH_ENTRY })), "p-wae-follow");
+  assert.match(textOf(freshEdit), /not kept: each is a new run, without the earlier conversation .* Off until a person turns it on here/);
+  assert.match(freshEdit, /value="off" checked/);
+  assert.match(textOf(freshEdit), /a new run goes back to it on the same branch, told what failed, then it asks you once how the task ends/);
+  assert.doesNotMatch(String(await followPage({ role: "viewer", entry: FRESH_ENTRY })), /data-action="trigger-follow-up"/);
   assert.doesNotMatch(String(await followPage({ entry: { on: { type: "comment", phrase: "/pi" }, run: { kind: "github", flow: "fix" } } })), /id="p-wa1-follow" data-panel><div/);
 });
 
@@ -282,7 +320,11 @@ test("the four reasons are the worker's own list and words, for as many rounds a
 test("settings: the worker's defaults where the file says nothing, and why one can have none", () => {
   const t = { type: "label", forge: "github", flow: "fix", resume: true };
   assert.deepEqual(followUpSettingsOf(t), { mode: "on", why: null, on: ["conflict", "checks"], maxTries: 3, each: { micros: null, from: null }, itemMicros: null, fits: true, counted: { micros: null, from: null }, said: { mode: "on", maxCostUsd: null, maxItemUsd: null } });
-  assert.deepEqual([followUpSettingsOf({ ...t, resume: false }).none, followUpSettingsOf({ ...t, replicas: 3 }).none, followUpSettingsOf({ ...t, flow: null, command: "/x" }).none], ["session", "replicas", "command"]);
+  assert.deepEqual([followUpSettingsOf({ ...t, resume: false, replicas: 3 }).none, followUpSettingsOf({ ...t, replicas: 3 }).none, followUpSettingsOf({ ...t, flow: null, command: "/x" }).none], ["replicas", "replicas", "command"]);
+  const off = followUpSettingsOf({ ...t, resume: false, followUp: undefined });
+  assert.deepEqual([off.mode, off.said.mode, off.fresh, off.unset, followUpsStart(off)], ["off", "off", true, true, false]);
+  const on = followUpSettingsOf({ ...t, resume: false, followUp: { mode: "on" } });
+  assert.deepEqual([on.mode, on.fresh, on.unset, followUpsStart(on), followUpSettingsOf(t).fresh], ["on", true, undefined, true, undefined]);
   assert.equal(followUpSettingsOf({ ...t, type: "cron" }), null);
   assert.equal(followUpSettingsOf({ ...t, forge: "gitlab" }).why, "forge-not-measured");
   assert.equal(followUpEachText(followUpSettingsOf(t, { deployment: undefined }).each), "not known: this deployment's limit could not be read");
@@ -349,6 +391,32 @@ test("where no automation sends them, or the triggers file does not load, an opt
     assert.equal(evaluateAgentAction(name, { plan: { before: {}, after: {} } }).mode, "confirm", name);
     for (const interactive of [true, false]) assert.equal(authorizeTransition({ actor: { role: interactive ? "operator" : "agent" }, action: name, transition: { plan: none.plan }, surface: "tool", granted: true, interactive }).ok, false);
   }
+});
+
+test("issue #1315: a change that ends a project's keeping Back to shadow for a person says so, and no tool and no Assistant makes it", async () => {
+  const w = world(FOLLOW_ENTRY, { projects: [{ id: "web", members: ["github:acme/web", "github:acme/api"], optOut: ["merge-shadow"] }, { id: "ops", members: ["github:acme/ops"], optOut: ["merge-shadow"] }], version: 6 });
+  const said = /An agent may put merging back in shadow by itself again for github:acme\/api: the project kept that for a person/;
+  for (const [name, body, freed] of [
+    ["project-edit", { id: "web", members: ["github:acme/web"] }, ["github:acme/api"]],
+    ["project-delete", { id: "web" }, ["github:acme/web", "github:acme/api"]],
+    ["project-edit", { id: "web", name: "Web" }, undefined],
+    ["project-edit", { id: "web", members: ["github:Acme/Web", "github:acme/api"] }, undefined],
+  ]) {
+    const out = await actionNamed(name).preview(body, w.ctx);
+    assert.deepEqual(out.plan.shadowFreed, freed, JSON.stringify(body));
+    assert.equal(/An agent may put merging back in shadow/.test(out.summary.join("\n")), freed !== undefined);
+    if (freed?.length === 1) assert.match(out.summary.join("\n"), said);
+    assert.equal(evaluateAgentAction(name, { plan: out.plan }).mode, freed === undefined ? "confirm" : "person");
+    const asked = await actionNamed(name).preview(body, { ...w.ctx, asked: { chat: "c1" } });
+    assert.equal(asked.status, freed === undefined ? undefined : 403);
+  }
+  assert.equal((await actionNamed("project-merge-shadow").preview({ project: "web", on: true }, w.ctx)).plan.shadowFreed, undefined, "the switch says it in its own words");
+  // Any other writer that does not name whom it frees is refused, and a plan a person confirmed does.
+  const write = (mutate, shadowFreed) => rm.writeProjects({ projectsPath: w.paths.projectsFile, scopedLimitsPath: w.paths.scopedLimitsPath, triggersPath: w.paths.triggersPath, mutate, ...(shadowFreed && { shadowFreed }) });
+  const drop = (list) => list.filter((p) => p.id !== "ops");
+  assert.match(write(drop).invalid, /let an agent put merging back in shadow by itself again for github:acme\/ops.*Nothing was written/);
+  assert.equal(write(drop, ["github:acme/ops"]).ok, true);
+  assert.equal((await w.confirm("project-merge-shadow", await actionNamed("project-merge-shadow").preview({ project: "web", on: true }, w.ctx))).ok, true);
 });
 
 test("the projects funnel refuses any writer that would end an opt-out and does not say so", () => {

@@ -38,11 +38,13 @@ import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
 import { askItemOf, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./overview.mjs";
 import { card, forPersons, withItsCouncil, healthAmount, healthBound, healthTitle, healthUnknownWords, line, membersShort, NEXT_TRY, operatorOf, projectTag, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
 import { knowledgeFormHref, originHtml, PROJECT_KNOWLEDGE_WORDS } from "./project-knowledge.mjs";
+import { mainCard, mainWaits } from "./main-check.mjs";
 import { listedResidentsOf } from "./residents.mjs";
 import { OUTCOME_STATES } from "./outcome-parts.mjs";
 import { goalOf } from "./roadmap-tab.mjs";
 import { roadmapModel } from "./roadmap.mjs";
 import { projectBoard, titleOf } from "./tasks.mjs";
+import { grantNow, grantPart } from "./automation-merging.mjs";
 
 /** The page's own words, for the ledger, the docs and the tests. */
 export const PROJECT_OVERVIEW_WORDS = Object.freeze({
@@ -222,16 +224,16 @@ function stepsOf(view, name) {
 function chainOf(view, t) {
   const flow = typeof t.flow === "string" ? t.flow : null;
   const steps = flow === null ? null : stepsOf(view, flow);
-  const first = flow === null ? (typeof t.command === "string" || t.hasCommand === true ? "a command" : "the deployment's skill") : steps.n > 0 ? `${flow}: ${plural(steps.n, "step")}` : flow;
+  const first = t.type === "after_merge" && t.main?.proof === "checks" ? "the repository's own checks" : flow === null ? (typeof t.command === "string" || t.hasCommand === true ? "a command" : "the deployment's skill") : steps.n > 0 ? `${flow}: ${plural(steps.n, "step")}` : flow;
   const grant = t.mergeGrant !== null && typeof t.mergeGrant === "object" ? t.mergeGrant : null;
   const follow = agentOf(view) ? null : followUpSettingsOf(t, { deployment: null });
-  const repairs = follow !== null && follow.none === undefined;
+  const repairs = follow !== null && follow.none === undefined && follow.unset !== true;
   const review = grant?.review || (t.review && typeof t.review.flow === "string");
   const boxes = [first];
   if (grant !== null || review || repairs || t.mayMerge === true) {
     boxes.push("checks");
     if (review) boxes.push("review");
-    boxes.push(grant?.mode === "merge" ? "its merge grant merges" : t.mayMerge === true ? "its agent may merge" : operatorOf(view) ? "you merge" : "a person merges");
+    boxes.push(["merges", "unknown"].includes(grantNow(grant, { kind: t.forge ?? t.runKind }).state) ? `its merge grant merges${grantPart(grant) === null ? "" : ` ${grantPart(grant)} changes`}, once its record allows it` : t.mayMerge === true ? "its agent may merge" : operatorOf(view) ? "you merge" : "a person merges");
   }
   return { boxes, steps: steps?.words ?? null };
 }
@@ -364,8 +366,10 @@ export const overviewYou = (view) => {
   });
   const more = items.length > WAITS_SHOWN ? line(html`And ${items.length - WAITS_SHOWN} more in ${link(hrefOf("parked"), "Needs you")}.`) : null;
   const later = held === 0 ? null : line(`${plural(held, "To do")} ${held === 1 ? "is" : "are"} held until a day, in line.`);
+  // A pull request that takes a merge out is no request, and still a person's to merge (#1581).
+  const main = mainWaits(view, declaredOf(view)?.members ?? []);
   const first = withCouncil.length === 0 ? null : line(html`${plural(withCouncil.length, "request")} ${withCouncil.length === 1 ? "is" : "are"} with its council first: ${withCouncil.slice(0, 3).map((p, i) => html`${i === 0 ? null : ", "}${typeof p.jobId === "string" ? runLink(p.jobId, { pulse: true }) : "a run"}`)}${withCouncil.length > 3 ? ` and ${withCouncil.length - 3} more` : null}.`);
-  return card({ title, sub: items.length === 0 ? null : `${unread ? "at least " : ""}${count(items.length)}`, end, body: html`${unread ? line(W.youUnread) : items.length === 0 ? line(W.youNone) : null}${each.length === 0 ? null : html`<ul class="htl">${each}</ul>`}${more}${first}${later}` });
+  return card({ title, sub: items.length === 0 ? null : `${unread ? "at least " : ""}${count(items.length)}`, end, body: html`${unread ? line(W.youUnread) : items.length === 0 && main.length === 0 ? line(W.youNone) : null}${each.length === 0 ? null : html`<ul class="htl">${each}</ul>`}${main.map((one) => line(one))}${more}${first}${later}` });
 };
 
 // ---- health -------------------------------------------------------------------------------------------------------------------
@@ -536,9 +540,12 @@ export const overviewSettings = (view) => {
   ])}${lost}` });
 };
 
+/** `p-wam-main` (issue #1581): whether the default branch of each of its repositories works after a merge, where an automation tests that. */
+export const overviewMain = (view) => mainCard(view, declaredOf(view)?.members ?? []);
+
 /** The page's panels in the card's order, and how they stand: one view alone has the page to itself. */
 export const PROJECT_HOME_PANELS = Object.freeze([
   ["p-wp-goal", overviewGoal], ["p-wp-board", overviewBoard], ["p-wp-chains", overviewChains], ["p-wp-delivered", overviewDelivered], ["p-wp-views", overviewViews],
-  ["p-wp-you", overviewYou], ["p-wp-health", overviewHealth], ["p-wp-knowledge", overviewKnowledge], ["p-wp-council", overviewCouncil], ["p-wp-runs", overviewRuns], ["p-wp-spend", overviewSpend], ["p-wp-settings", overviewSettings],
+  ["p-wp-you", overviewYou], ["p-wam-main", overviewMain], ["p-wp-health", overviewHealth], ["p-wp-knowledge", overviewKnowledge], ["p-wp-council", overviewCouncil], ["p-wp-runs", overviewRuns], ["p-wp-spend", overviewSpend], ["p-wp-settings", overviewSettings],
 ]);
-export const PROJECT_HOME_LAYOUT = Object.freeze([{ cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wp-goal", "p-wp-board", "p-wp-chains", "p-wp-delivered", "p-wp-views"] }, { cls: "wf-stack", items: ["p-wp-you", "p-wp-health", "p-wp-knowledge", "p-wp-council", "p-wp-runs", "p-wp-spend", "p-wp-settings"] }] }]);
+export const PROJECT_HOME_LAYOUT = Object.freeze([{ cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wp-goal", "p-wp-board", "p-wp-chains", "p-wp-delivered", "p-wp-views"] }, { cls: "wf-stack", items: ["p-wp-you", "p-wam-main", "p-wp-health", "p-wp-knowledge", "p-wp-council", "p-wp-runs", "p-wp-spend", "p-wp-settings"] }] }]);

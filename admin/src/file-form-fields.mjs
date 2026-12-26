@@ -46,7 +46,7 @@ export function readFileFormEntries({ triggersPath, fs = nodeFs } = {}) {
   try {
     doc = JSON.parse(fs.readFileSync(triggersPath, "utf8"));
   } catch (error) {
-    if (error?.code === "ENOENT") return { watchRules: [], watchSources: [], answerRules: [], dispatchers: [] };
+    if (error?.code === "ENOENT") return { watchRules: [], watchSources: [], answerRules: [], dispatchers: [], mainTests: [] };
     return { unread: typeof error?.code === "string" ? error.code : "does not parse" };
   }
   if (!plain(doc)) return { unread: "does not hold an object" };
@@ -55,6 +55,8 @@ export function readFileFormEntries({ triggersPath, fs = nodeFs } = {}) {
     watchRules: triggers.flatMap((entry, index) => (entry?.on?.type === "watch" && typeof entry.on.id === "string" ? [{ id: entry.on.id, index, entry, digest: fileFormValueDigest(entry) }] : [])),
     watchSources: plain(doc.watchSources) ? Object.entries(doc.watchSources).map(([id, source]) => ({ id, source, digest: fileFormValueDigest(source) })) : [],
     answerRules: Array.isArray(doc.answerRules) ? doc.answerRules.flatMap((rule) => (typeof rule?.id === "string" ? [{ id: rule.id, rule, digest: fileFormValueDigest(rule) }] : [])) : [],
+    // Issue #1581: the tests of main after a merge, each with what its Edit tab's form is drawn from.
+    mainTests: triggers.flatMap((entry, index) => (entry?.on?.type === "after_merge" && typeof entry.on.id === "string" && Array.isArray(entry.on.paths) && plain(entry.run) ? [{ id: entry.on.id, index, entry, digest: fileFormValueDigest(entry) }] : [])),
     // Issue #1359: the learning automations, which New automation's learning form changes by the same digest.
     dispatchers: plain(doc.dispatchers) ? Object.entries(doc.dispatchers).map(([id, dispatcher]) => ({ id, dispatcher, digest: fileFormValueDigest(dispatcher) })) : [],
   };

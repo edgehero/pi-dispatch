@@ -50,5 +50,6 @@ export function automationLabel(entry, index) {
 	const type = entry?.on?.type;
 	const named = automationNameProblem(entry?.name) === null ? entry.name.trim() : null;
 	if (named !== null) return `"${named}" (trigger #${index + 1})`;
+	if (type === "after_merge") return `after_merge "${entry.on.id}"`;
 	return type === "cron" ? `cron "${entry.on.id}"` : `${type} trigger #${index + 1}`;
 }

@@ -1,5 +1,6 @@
 /**
- * Where a task is, as five steps (issue #1568, the WorkChain card): Build, Test, Review, You, Merge. One pure function over what the work
+ * Where a task is, as five steps (issue #1568, the WorkChain card): Build, Test, Review, You, Merge; and a sixth, On main, where main is tested
+ * after a merge (issue #1581, the WorkAfterMerge card). One pure function over what the work
  * record, the checks, the review, the merge gate and the lane say, so the page has one answer and a test has every case in one table.
  *
  * ONE STEP IS WHERE IT STANDS, by the lane the board has it in (`laneOf`): the chain never says another thing than the board. The others say
@@ -23,10 +24,11 @@
  *   pr, checks, verdict, forgeReview, mergeable, measured, itemState, closedAt, end   the record's or the lane facts' own
  *   gate       the merge gate's word, `{ mode, outcome, reason }`, or null; `grant` whether its automation merges by itself
  *   reviews    whether its automation has a review: true, false, or null for not known
+ *   main       how its merge stands with main, `{ state, text }` (`mainStepOf`), or null where nothing tests main: there is no sixth step then
  *   viewer, forge   who reads it, and where a person merges it
  */
 export const CHAIN_STEPS = Object.freeze(["build", "test", "review", "you", "merge"]);
-export const CHAIN_NAMES = Object.freeze({ build: "Build", test: "Test", review: "Review", you: "You", merge: "Merge" });
+export const CHAIN_NAMES = Object.freeze({ build: "Build", test: "Test", review: "Review", you: "You", merge: "Merge", main: "On main" });
 export const CHAIN_STATES = Object.freeze(["done", "now", "you", "back", "later", "skip"]);
 
 const count = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
@@ -37,14 +39,16 @@ const timesText = (n) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 // One a person asked for past the rounds is none of them (`last`, or its number past the most).
 const roundText = (r) => (r?.last === true ? "its last round" : !Number.isSafeInteger(r?.n) || !Number.isSafeInteger(r?.of) ? "" : r.n > r.of ? "one more round" : `round ${r.n} of ${r.of}`);
 const whose = (t) => (t.viewer ? "a person's" : "yours");
-const mergeText = (t) => (t.grant ? "by its merge grant" : `${whose(t)}, on ${t.forge}`);
+/** What a gate left for now: another run of the task is at work, or a person's answer starts one, and the grant may merge after it. Any other left merge is a person's. `floor` as the WorkChain card has it. */
+const GRANT_AGAIN = Object.freeze(["floor", "run-waits", "test-open", "take-back", "change-open", "approval-open", "question-open", "todo-open", "end-open", "run-open"]);
+const mergeText = (t) => (t.grant && !(t.need === "merge-left" && !GRANT_AGAIN.includes(t.gate?.reason)) ? "by its merge grant" : `${whose(t)}, on ${t.forge}`);
 const checksOf = (c) => {
   const all = [c?.passed, c?.failed, c?.pending];
   return all.every(Number.isSafeInteger) ? all[0] + all[1] + all[2] : 0;
 };
 
 /** What a merge gate left to a person, in a step's few words: a protected file by name, since it is the common one. */
-const LEFT = Object.freeze({ floor: "a protected file", "file-off-paths": "a file outside its grant", "review-rejected": "the review said no", "review-missing": "no review came back", "checks-failed": "a failed check", "run-waits": "pi waits for an answer", "take-back": "a change to take back", "change-open": "a change to approve", "approval-open": "an approval", "question-open": "a question", "todo-open": "a To do", "end-open": "how should it end?", "run-open": "another run", "test-open": "a test for a person" });
+const LEFT = Object.freeze({ floor: "a protected file", "file-off-paths": "a file outside its grant", "class-person": "a file that is a person's", "review-person": "the review asks for a look", "main-fails": "main still fails", "parts-not-ready": "its other parts", "set-partly-merged": "the rest of its change", "review-rejected": "the review said no", "review-missing": "no review came back", "checks-failed": "a failed check", "run-waits": "pi waits for an answer", "take-back": "a change to take back", "change-open": "a change to approve", "approval-open": "an approval", "question-open": "a question", "todo-open": "a To do", "end-open": "how should it end?", "run-open": "another run", "test-open": "a test for a person" });
 const NEEDS = Object.freeze({ "task-end": "how should it end?", "follow-ups-stopped": "what is left", "checks-failed": "a failed check", conflict: "a conflict" });
 
 /** The step the task stands at, `{ at, ...step }`, or null where nothing of it goes on: it ended, or no lane holds it. */
@@ -122,14 +126,17 @@ const SETTLED = Object.freeze({
 
 /** The five steps in order, `[{ step, state, text, since?, when? }]`: at most one of them `now` or `you`, the one it stands at. */
 export function taskChain(input) {
-  const t = { ask: null, held: null, need: null, working: null, reviewing: null, round: null, rounds: [], runs: null, pr: null, checks: null, verdict: null, forgeReview: null, mergeable: null, gate: null, grant: false, reviews: null, end: null, since: null, forge: "its forge", viewer: false, ...input };
+  const t = { ask: null, held: null, need: null, working: null, reviewing: null, round: null, rounds: [], runs: null, pr: null, checks: null, verdict: null, forgeReview: null, mergeable: null, gate: null, grant: false, reviews: null, end: null, since: null, main: null, forge: "its forge", viewer: false, ...input };
   const stands = here(t);
   const facts = { ...t, at: stands?.at ?? null, building: stands?.at === "build" };
-  return CHAIN_STEPS.map((name) => {
+  const steps = CHAIN_STEPS.map((name) => {
     if (stands?.at !== name) return { step: name, ...SETTLED[name](facts) };
     const { at: _at, ...own } = stands;
     return { step: name, ...own };
   });
+  if (t.main === null) return steps;
+  // One step alone is where it stands: a task that something else goes on for says of main only that it comes.
+  return [...steps, { step: "main", ...(t.main.state === "now" && stands !== null ? step("later") : step(t.main.state, t.main.text)) }];
 }
 
 /** What a round went back for, as a sentence's start. */

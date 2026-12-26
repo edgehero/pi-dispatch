@@ -195,10 +195,12 @@ page shows the answer):
 | `dispatch_trigger_add` | Proposes a new automation. Its card writes nothing: **Fill New automation** opens [New automation](console.md#new-automation) with the fields filled in, which you read, change and save there. | A card that fills the form |
 | `dispatch_trigger_edit` | Changes a trigger. | A proposal |
 | `dispatch_trigger_delete` | Deletes nothing: a delete is yours, and it links where you make it. | Only you |
-| `dispatch_trigger_off` | Switches one automation [off](triggers.md#a-name-and-switching-one-off): nothing new starts it, what it began goes on. | At once |
+| `dispatch_trigger_off` | Switches one automation [off](triggers.md#a-name-and-switching-one-off): nothing new starts it, what it began goes on. | At once, but for a [test of main](triggers.md#after-a-merge) that holds merges back: a proposal |
 | `dispatch_trigger_on`, `dispatch_trigger_name` | Switches one on again, or changes what it is called. | A proposal |
 | `dispatch_pause_add` | Adds a pause window (quiet hours for a repository, a folder or everything). | At once |
 | `dispatch_pause_edit`, `dispatch_pause_delete` | Changes or deletes a pause window. | A proposal |
+| `dispatch_merge_stop` | Stops all [merging](merge-grant.md) on every worker. Only a person resumes it. | At once |
+| `dispatch_merge_shadow` | Puts one automation's merge grant [back in shadow](merge-grant.md#the-bar), the whole grant or one class: the worker then records what it would merge. Refused where the project [opts out](projects.md), and where the rows of the file moved since the Assistant read them. | At once |
 | `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete` | Adds, changes or deletes a scoped limit. | A proposal |
 | `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete` | Adds, changes or deletes a project. | A proposal |
 | `dispatch_council_narrow` | Lets a project's [council](council.md) decide less: kinds of request taken out, a lower mode, or a lower cap on the day or on its minutes. Anything in it that would do more refuses all of it. The chat's line says what it did, with an **Undo** of that one change, once, which opens a preview. | At once, or a card where it also turns the council off, starts its record again or ends a vote |

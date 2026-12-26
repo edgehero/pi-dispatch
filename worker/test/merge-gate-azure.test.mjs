@@ -8,6 +8,7 @@ import { AZURE_POLICY, azureScope, branchRequirementsOf, branchTipOf, checksStat
 import { mergeGrantedAzurePullRequest } from "../src/merge-gate-azure.mjs";
 import { makeMergeGate } from "../src/merge-gate.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { barStandIn } from "./helpers/merge-bar.mjs";
 
 // Issue #1231: merge grants on Azure DevOps, shadow mode on cron runs until its lab (#1253). The answers faked here
 // follow the REST API 7.1; nothing here reaches a network.
@@ -235,7 +236,7 @@ test("an Azure cron run in shadow mode would merge, read with the jobs' PAT alon
 	const fetched = [];
 	const gate = makeMergeGate({
 		triggersPath, now: () => Date.parse("2026-12-05T03:12:00Z"), stopped: () => false,
-		store: { record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, decisionOf: async () => null },
+		store: { ...barStandIn(), record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, decisionOf: async () => null },
 		enqueue: async (step, subject, opts) => queued.push({ step, subject, ...opts }),
 		forges: { azure: azureGateAdapter({ reads: async () => ({ request: jobs, token: "jobs-pat" }), read: { ...azureReads, readChangeSet: async (args) => (fetched.push(args), { changes: [{ status: "M", srcMode: "100644", dstMode: "100644", path: "docs/a.md" }], lines: 4 }) }, selfId: () => JOBS.toUpperCase(), merge: async () => { throw new Error("shadow never merges"); }, remoteUrl: () => "https://dev.azure.com/acme/Acme%20Co/_git/web" }) },
 	});
