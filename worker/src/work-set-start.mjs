@@ -33,7 +33,9 @@ const omit = (map, ref) => Object.fromEntries(Object.entries(map).filter(([key])
  * `readerFor(members)` answers `read(member, ref)`, one item read alone with a token that sees every one of `members`, `factsOf(ref)` a part's
  * work facts, `wake(jobId)` lets a delayed look go now.
  */
-export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, factsOf, wake, now = Date.now, log = () => {} }) {
+export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, factsOf: recordOf, wake, now = Date.now, log = () => {} }) {
+	// A work record is kept under its item in lower case, whatever case the forge or a plan spells the repository in.
+	const factsOf = (ref) => recordOf(ref.toLowerCase());
 	const homeOf = (job) => {
 		// A forge reads a repository's path without case, and here a project that was not found would let a part merge alone.
 		const all = projects() ?? [];

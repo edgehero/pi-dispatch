@@ -446,6 +446,14 @@ test("a project that spells a member in another case holds its parts all the sam
 	assert.deepEqual([w.merges, w.set(`${WEB}#3`).word], [[], "parts"]);
 });
 
+test("a part whose repository is spelled with capitals is found by its record, which is kept in lower case", { skip }, async (t) => {
+	const CAPS = "github:Acme/API#2";
+	const w = await world(t, { parts: [[CAPS], [`${WEB}#3`]] });
+	w.facts.set(CAPS.toLowerCase(), { pr: { number: 50, state: "merged" } });
+	const said = await w.workers[0].sets.look({ kind: "github", repo: "acme/web", number: 3, target: { type: "issue", number: 3 }, runId: "r1", pr: 51, head: "a".repeat(40), merges: true, jobId: "j1" });
+	assert.equal(said.go, true, JSON.stringify(said));
+});
+
 test("a closed parent leaves its open parts to a person at once", { skip }, async (t) => {
 	const w = await world(t);
 	w.issues.set(PARENT, "closed");
