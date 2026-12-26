@@ -1018,21 +1018,50 @@ def learn_card():
     """infra-dispatch, in shadow: what it may do and what it would have done."""
     return wcard("infra-dispatch, learning", f"""{stats([("Events admitted", "10", "today, by 2 watch rules"), ("Would have started", "3", "in shadow"), ("Answered", "6 of 8", "1 uncertain, 1 left for a person"), ("Spent", "$0.0038", "of its $0.02 a day")])}
   {banner("idle", "eye", "Shadow mode", "It decides each event its watch rules admit and writes down what it would have done. It starts no job and proposes nothing.", small=True)}
-  {nexts([("eye", "Reads", "the watch rules shop-5xx and deploys"), ("bolt", "May start", "nothing yet. Later only triage-incident, read-only")])}
-  {waits_tile("What it would change", "#1268", "Once it may propose a change, it shows here and on Home as pi suggests.")}""", id_="p-wwl-learn", end=btn("Pause", "", "pause"), sub="in shadow")
+  {nexts([("eye", "Reads", "the watch rules shop-5xx and deploys"), ("bolt", "Would start", "triage-incident, read-only. It starts nothing")])}
+  {note("One that decides stays in shadow. One that follows something in steps may start jobs a person listed for it: " + '<a class="link" href="#">release-watch</a>.')}""", id_="p-wwl-learn", end=btn("Pause", "", "pause"), sub="in shadow")
+
+
+def may_card():
+    """What a step may start (#1268): the list a person wrote, each automation real or in shadow, and the one button that stops all of it."""
+    real = f'<span class="badge tone-ok">{ic("done")}starts it</span>'
+    shadow = f'<span class="badge tone-idle">{ic("eye")}in shadow</span>'
+    rows = [[f'<span class="wt__t"><b>triage-incident</b><small>reads only</small></span>', real, "3 this week", "a read-only job, inside this workflow&#39;s own $1.00", btn("Take off", "sm")],
+            [f'<span class="wt__t"><b>upgrade</b><small>changes code, by the label pi:upgrade</small></span>', shadow, "9 of the last 10 right", "the issue deploys keeps, and no other", btn("Let it start", "sm")],
+            [f'<span class="wt__t"><b>fix</b><small>changes code, by the label pi:fix</small></span>', shadow, "2 of 3 right", "the issue deploys keeps, and no other", "needs 9 right of its last 10"]]
+    return wcard("What it may start", wt([("Automation", False), ("Now", False), ("So far", False), ("On what", False), ("", False)], rows) +
+                 note("A person writes this list. One that changes code starts in shadow. Once 9 of its last 10 were right, you can let it start.") + acts(btn("Stop every start", "danger", "pause"), btn("Change the list", "", "edit")), sub="3 listed", id_="p-wwl-may", help_="what it may start")
+
+
+def started_card():
+    """What its steps started or would have, each with the step that asked, its task and what became of it; a shadow one waits for a person's word."""
+    link = '<a class="link" href="#">{}</a>'.format
+    judge = f'<div class="tk__acts">{btn("Right", "sm", "done")}{btn("Wrong", "sm ghost", "failed")}</div>'
+    b = lambda tone, g, w: f'<span class="badge tone-{tone}">{ic(g)}{w}</span>'
+    rows = [["15:31", f'<span class="wt__t"><b>upgrade</b><small>{link("wf-3c1a")}, step 2</small></span>', link("api#171"), b("idle", "eye", "would have started"), judge],
+            ["15:18", f'<span class="wt__t"><b>triage-incident</b><small>{link("wf-3c1a")}, step 1</small></span>', link("local-9b13"), b("ok", "done", "finished, $0.06"), ""],
+            ["11:02", f'<span class="wt__t"><b>upgrade</b><small>{link("wf-29d4")}, step 3</small></span>', link("api#168"), b("idle", "eye", "would have started"), "right, by sam"],
+            ["10:40", f'<span class="wt__t"><b>fix</b><small>{link("wf-29d4")}, step 2</small></span>', link("api#168"), b("refused", "refused", "not started"), "a pull request was open on it"]]
+    return wcard("What it started", wt([("At", False), ("Automation", False), ("On", False), ("What became of it", False), ("Your word", False)], rows) +
+                 note("Each is written down before it starts, once per issue in a workflow. What it starts can start nothing more through it, and merges only by its own grant."), sub="the last 4, newest first", id_="p-wwl-started")
+
+
+def letstart_card():
+    return wcard("Let it start opens this", confirm("paid", "Let release-watch start upgrade", ["upgrade changes code: each start is a job of at most $2.00, on the issue that deploys keeps for the event",
+                 "Of its last 10 in shadow, 9 were right and 1 was wrong", "Checked again before each start: this switch, the list, the issue is open, nothing else works on it, every budget and pause",
+                 "A change to its instruction, its model or this list puts it back in shadow and starts the count again", "Audited as dispatcher-start-on"], "Put upgrade back in shadow", "Let it start upgrade"), sub="a person&#39;s alone", id_="p-wwl-letstart")
 
 
 def suggests_card():
-    """What the tile above becomes: the part Home draws as pi suggests (#1462)."""
-    ideas = [("clock", "Look at shop-5xx&#39;s events in 5 minutes, not 10", "It would have caught 2 incidents earlier.", "infra-dispatch, in shadow"),
-             ("attention", "Raise shop-5xx&#39;s count from 5 to 8", "4 findings were ignored this week below it.", "infra-dispatch, in shadow")]
-    items = "".join(f'<li class="sg">{sm(g)}<div class="sg__m"><b>{t}</b><p>{w}</p><small>from {s}</small></div></li>' for g, t, w, s in ideas)
-    return wcard(f'{pi_avatar("sm")} pi suggests', f'<ul class="sgs">{items}</ul>' + note("What its tile becomes with #1268, as Home draws it, with a Preview and Not now. Two that propose the same change show as one, with both reasons."), sub="not there yet", id_="p-wwl-suggests")
+    """An automation a step proposed (#1268), as Home draws it too (#1462). Only a person adopts it, through New automation's own preview."""
+    ideas = [("clock", "Look at api&#39;s errors an hour after each release", "Every weekday at 16:00, read-only, at most $0.10 a run. 3 releases this week had errors only after an hour.", "release-watch, wf-3c1a, step 2")]
+    items = "".join(f'<li class="sg">{sm(g)}<div class="sg__m"><b>{t}</b><p>{by_agent(w)}</p><small>from {s}</small>{acts(btn("Look at it", "sm"), btn("Not now", "sm ghost"))}</div></li>' for g, t, w, s in ideas)
+    return wcard(f'{pi_avatar("sm")} pi suggests', f'<ul class="sgs">{items}</ul>' + note("Look at it opens New automation, filled in. Nothing is made until you save it there. It goes after 30 days."), sub="1 automation", id_="p-wwl-suggests")
 
 
 def disp_count():
     return stats([("Dispatchers", "2", "1 decides in shadow, 1 follows in steps"), ("Now", "1 waits", "1 reads its rules, none paused"), ("Decided today", "8 of 8", "infra-dispatch, for $0.0038"), ("Steps today", "2", "release-watch, for $0.09"),
-                                      ("All of it", "$0.09", "of the deployment&#39;s $25.00 today"), ("Proposals", "none yet", "they wait for #1268")], id_="p-wwl-count")
+                                      ("All of it", "$0.09", "of the deployment&#39;s $25.00 today"), ("Proposals", "1 waits", "an automation release-watch suggests")], id_="p-wwl-count")
 
 
 def lanes_svg():
@@ -1125,8 +1154,7 @@ def workflows_card():
 
 def how_card():
     return wcard("How it runs", props([("Each step", "deepseek-v3.2, at most $0.10, 20 turns and 10 minutes, read-only, in a fresh container"), ("Waits", "5 to 60 minutes, or until an event"), ("Wakes on", "deploys"),
-                                       ("Checkpoint", "at most 16 KB of notes, handed to the next step as data"), ("Bounds", "at most 4 open at once; each at most 6 steps, $1.00, 24 hours and 4 wakes an hour"), ("Jobs it started", "none: a step only reads")]) +
-                 waits_tile("Wake only its own workflow", "#1268", "Today a new release of anything wakes every workflow that waits for deploys."), id_="p-wwl-how", sub="release-watch", end='<a class="link" href="#">Change</a>')
+                                       ("Checkpoint", "at most 16 KB of notes, handed to the next step as data"), ("Bounds", "at most 4 open at once; each at most 6 steps, $1.00, 24 hours and 4 wakes an hour"), ("Wakes only for", "the same service: a release of another one starts a workflow of its own"), ("Jobs it started", "3 this week, all of them read-only")]), id_="p-wwl-how", sub="release-watch", end='<a class="link" href="#">Change</a>')
 
 
 def steps_card():
@@ -1195,6 +1223,10 @@ def watch_states():
         (None, "A dispatcher that is paused", "Paused by ops at 07:10. New events are written down as paused, and nothing is called until a person resumes it.", btn("Resume infra-dispatch", "", "play")),
         (None, "No dispatcher yet", "None is declared. It reads what your watch rules admit, so start with a rule.", btn("Add a learning automation", "", "plus")),
         (None, "A workflow that is gone", "It never started, or it ended more than 15 days ago. The last ones are in the list.", ""),
+        (None, "It may start nothing", "Its list is empty, so its steps only read. Add an automation to the list to let it start one.", btn("Change the list", "", "edit")),
+        (None, "Every start is stopped", "Stopped by ops at 07:10. Its steps go on and write down what they would start. Only a person turns it on again.", btn("Turn starts on again", "", "play")),
+        (None, "The rule keeps no issue", "shop-5xx files no issue, so nothing that changes code can start from it: there is nothing it could be about.", ""),
+        ("fix", "A start that was not written down", "The store did not answer, so nothing was started. The next step may ask again.", ""),
         (None, "On a read-only console", "Every page, with no Change, Delete, Add, Pause, Resume, Cancel or board button.", "")]), id_="p-wwl-states")
 
 
@@ -1204,8 +1236,8 @@ def watchlearn_page11():
              at("/automation/watch/board", "a finding, the issue another one keeps, and the rule&#39;s board") + two_cols(finding_card() + board_card(), issue_card() + models_card()) +
              at("/automation/dispatchers", "every dispatcher, with none chosen") + disp_count() + disp_today() + disp_each() + disp_meet() +
              at("/automation/dispatchers?id=infra-dispatch", "one that decides in shadow") + journal_card() + two_cols(engine_card() + limits_card(), learn_card()) +
-             at("/automation/dispatchers?id=release-watch", "one that follows something in steps, with a workflow chosen") + two_cols(workflows_card() + steps_card() + checkpoint_card(), how_card() + totals_card()) +
-             at("/automation/watch, /automation/dispatchers", "what their buttons open, what waits for #1268, the pages as a viewer reads them, and their other states") + delete_card() + adopt_card() + resume_card() + two_cols(control_card(), stopped_card()) + phases_card() + suggests_card() +
+             at("/automation/dispatchers?id=release-watch", "one that follows something in steps, with a workflow chosen") + two_cols(workflows_card() + steps_card() + checkpoint_card(), how_card() + totals_card()) + two_cols(may_card() + started_card(), suggests_card() + letstart_card()) +
+             at("/automation/watch, /automation/dispatchers", "what their buttons open, the pages as a viewer reads them, and their other states") + delete_card() + adopt_card() + resume_card() + two_cols(control_card(), stopped_card()) + phases_card() +
              viewer_card("p-wwl-viewer", "the sources, the rules and every count; each finding&#39;s checks, its chosen option and the probabilities; how many blocks, proposals and versions a board has; the journal&#39;s rule, answer, proof and cost; a workflow&#39;s steps, waits and totals",
                          "samples, what a query asked, what the decision model saw, the board&#39;s own values and words, an event&#39;s fields, response ids, what waits for a step, the JSON, and every button",
                          "You read what was found and what was decided. The words of a log, and of a job, are an operator&#39;s.") + watch_states())
@@ -1283,8 +1315,8 @@ WHERE11 = {  # the address, with what it stands for, and its panels in the order
         ("`/automation/watch/board?rule=`, and with `finding=`", ["p-wwl-finding", "p-wwl-board", "p-wwl-issue", "p-wwl-models"]),
         ("`/automation/dispatchers`", ["p-wwl-count", "p-wwl-today", "p-wwl-each", "p-wwl-meet"]),
         ("`/automation/dispatchers?id=`, one in shadow", ["p-wwl-journal", "p-wwl-engine", "p-wwl-limits", "p-wwl-learn"]),
-        ("`/automation/dispatchers?id=`, one in steps, and with `wf=`", ["p-wwl-workflows", "p-wwl-steps", "p-wwl-checkpoint", "p-wwl-how", "p-wwl-totals"]),
-        ("all five: what their buttons open, what waits, as a viewer, and their other states", ["p-wwl-delete", "p-wwl-adopt", "p-wwl-resume", "p-wwl-control", "p-wwl-stopped", "p-wwl-phases", "p-wwl-suggests", "p-wwl-viewer", "p-wwl-states"])],
+        ("`/automation/dispatchers?id=`, one in steps, and with `wf=`", ["p-wwl-workflows", "p-wwl-steps", "p-wwl-checkpoint", "p-wwl-how", "p-wwl-totals", "p-wwl-may", "p-wwl-started", "p-wwl-suggests"]),
+        ("all five: what their buttons open, what waits, as a viewer, and their other states", ["p-wwl-delete", "p-wwl-adopt", "p-wwl-resume", "p-wwl-control", "p-wwl-stopped", "p-wwl-letstart", "p-wwl-phases", "p-wwl-viewer", "p-wwl-states"])],
 }
 
 
@@ -1391,12 +1423,15 @@ It lives under Automations since it answers what starts what. Spend keeps the mo
 - **The dispatchers**: in numbers, a lane each for today, one card each with Pause and a Resume that previews what it may spend, and what both read and both acted on.
 - **One in shadow**: its journal, each event with what was asked, the answer, what it would have done, and its proof; its day; its model and where each answer acts; what it reads and may start.
 - **One in steps**: its workflows; one workflow's steps and waits; how it runs (the model, dollars, turns and minutes of a step, the range it may wait, which events wake it, its bounds); its totals against those bounds; its checkpoint, never its words; and Pause, Resume and Cancel. It has limits a workflow and none a day, and each step names one model. Resume is offered for one that is paused and for one stopped for a person. While one of these is open it still listens to its events, so a new one starts nothing: the panel says so beside Resume.
+- **What it may start** (#1268): the automations a person listed for its steps. One that only reads starts at once, inside the workflow's own dollars. One that changes code is in shadow until 9 of its last 10 were right and a person lets it start, and its only target is the issue its watch rule keeps for the event. Stop every start is one press.
+- **What it started**: each start and each one in shadow, with its workflow, step, target and result; Right and Wrong are a person's word on a shadow one.
+- **pi suggests**: an automation a step proposed. Look at it opens New automation filled in; nothing is made until a person saves it.
 - **Reload** draws the page again: these pages are not live.
 - **Behind each "?"**: a watch rule "decides what is a finding: its match, its count, its window, its cooldown and its cap"; the proof "is the id the provider gave the call: with one, the call was answered; without one nothing proves it was not made or billed"; a workflow "is one thing followed in steps: each step is a fresh job of at most 30 minutes, and ends by saying when it wants to look again".""",
         panels_of("WorkWatchLearn"),
         """The watch store (sources, rules, findings, traces, the board and its versions, #735, #743), the triggers file's watch forms, the dispatchers' declarations, counts, journal, pause and workflows (#1097, #789).
 
-Not there today. The number of the issue a finding keeps is in the store (`watch:issue:*`, its `issueId`), but `makeWatchStore` gives it to no page: the page's pull request reads it, and links it. Nothing keeps that issue's history, so none is drawn. No count exists of what a source refused: the tile says what must be built. #1268 brings what a dispatcher proposes (OQ-057), the jobs a step starts (How it runs then lists each with the step that asked, its task and how it ended), and waking a workflow only by its own event (`wake.sameFields`). Events on a forge, releases and CloudWatch as inputs wait for OQ-055, so a dispatcher reads watch rules only. Needs you does not list a workflow that stopped for a person today: the list and Needs you both should.""",
+Not there today. The number of the issue a finding keeps is in the store (`watch:issue:*`, its `issueId`), but `makeWatchStore` gives it to no page: the page's pull request reads it, and links it. Nothing keeps that issue's history, so none is drawn. No count exists of what a source refused: the tile says what must be built. What a step proposes and starts, its word from a person, and waking a workflow only by its own event (`wake.sameFields`) are #1268. Events on a forge, releases and CloudWatch as inputs wait for OQ-055, so a dispatcher reads watch rules only. Needs you does not list a workflow that stopped for a person today: the list and Needs you both should.""",
         "A viewer reads the sources, the rules, every count, each finding's checks, its option and the probabilities, a board's number of blocks, proposals and versions, the journal's rule, answer, proof and cost, and a workflow's steps, waits and totals. Samples, queries, what the decision model saw, the board's values, an event's fields, response ids, what waits for a step, the download and every button are an operator's. Only a person changes a rule, a source, a board or a dispatcher.",
         """A watch decides what is an event, and a dispatcher what such an event calls for, so they share this card and the two lists link to each other.
 
