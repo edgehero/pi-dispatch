@@ -1,0 +1,33 @@
+/**
+ * What the form of an answer says and asks where the question is a folder's task's (issue #1474, the WorkNeedsYou card): where pi goes on, and that
+ * nothing is posted. The two ticks are drawn as what a person may change, never as what has to be read first: without a press pi goes on from what it
+ * changed so far, which is what a caller that knows neither (`pi-dispatch chat`) gets too.
+ */
+import { html } from "./html.mjs";
+import * as ui from "./kit.mjs";
+
+/** Whether request `p` is a task's on a folder: its question lives on its own record alone. */
+export const inFolder = (p) => p?.kind === "local";
+
+export const FOLDER_ASK_WORDS = Object.freeze({
+  start: "Where a new run starts",
+  startNow: "from what pi changed so far",
+  fromFolder: "Start from the folder as it is, without what pi changed so far",
+  uncommitted: "Copy the folder's uncommitted work in too",
+  startDoes: "A new run works on a new copy of the folder's last commit. The folder itself is not changed.",
+  startWaits: "Only where the sandbox that waits closes first: until then pi goes on in it, as it stands.",
+  fresh: "Opens a preview first. One more run goes on with your answer, with what pi changed so far.",
+  freshYes: "One more run goes on with your yes, with what pi changed so far.",
+  freshNo: "One more run goes on with your no, with what pi changed so far.",
+  own: "Your answer, for pi alone: it is posted nowhere",
+  settles: "It is posted nowhere: report it here.",
+  goes: "goes to pi and to operators, and is posted nowhere",
+  again: "Send it again",
+  againSays: "Your answer is kept. Send it again as it was, or give another below.",
+});
+
+/** The two ticks, folded: `task` where its page read it (`folderTask`), whose own choice about uncommitted work stands. `waits` whether the sandbox that asked still does. */
+export function startFold(view, waits) {
+  const uncommitted = view.data?.folderTask?.task?.uncommitted === true;
+  return html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${FOLDER_ASK_WORDS.start}</b><span>${FOLDER_ASK_WORDS.startNow}${uncommitted ? ", with your uncommitted work" : null}</span></summary><div class="wf-fold__b wf-stack"><label class="wf-check"><input type="checkbox" name="fromFolder"> ${FOLDER_ASK_WORDS.fromFolder}</label><label class="wf-check"><input type="checkbox" name="uncommitted"${uncommitted ? html` checked` : null}> ${FOLDER_ASK_WORDS.uncommitted}</label><p class="wf-hint">${waits ? `${FOLDER_ASK_WORDS.startWaits} ` : null}${FOLDER_ASK_WORDS.startDoes}</p></div></details>`;
+}

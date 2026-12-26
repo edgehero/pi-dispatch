@@ -306,7 +306,7 @@ test("the browser takes a folder to the address by its place, and follows the ta
   assert.ok(tab.getItem("pd-new-task"));
   world.submit(form, form.querySelector(".btn--primary"));
   await settle();
-  assert.deepEqual(sent[0], ["/api/act/folder-task-create/preview", { project: "both", folder: 0, title: "Shrink it", body: "All of them", flow: "tidy", uncommitted: true }]);
+  assert.deepEqual(sent[0], ["/api/act/folder-task-create/preview", { project: "both", folder: 0, title: "Shrink it", body: "All of them", flow: "tidy", pauseHours: 1, uncommitted: true }]);
   answer = { status: 200, body: { ok: true, folderTask: ITEM, html: "" } };
   world.document.querySelector("[data-confirm]").dispatchEvent(new Event("click", { bubbles: true }));
   await settle();

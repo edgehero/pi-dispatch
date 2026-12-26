@@ -90,6 +90,7 @@ import { refusalHtml } from "./confirm-view.mjs";
 import { codeKindOf, invitationMatches } from "./login-codes.mjs";
 import { DECIDES_NOTHING } from "./panels/request.mjs";
 import { renderTriggerCheckResult } from "./panels/triggers.mjs";
+import { getTodoPhoto, postTodoPhoto, TODO_PHOTO_BODY_BYTES, TODO_PHOTO_PATH } from "./todo-photo-api.mjs";
 import { FILE_CHECK_BODY_BYTES, eventCheckParts, fileAnswerHtml, parseFileCheckInput } from "./panels/event-check.mjs";
 import { errorPage as realErrorPage, RUN_PATH_SENTENCES } from "./error-pages.mjs";
 import { LOOPBACK_HOSTS, contentTypeRefusal, hostnameOf, hostRefusal, makeLoginLimiter, originRefusal, readOnlyRefusal, roleRefusal } from "./guards.mjs";
@@ -1396,7 +1397,7 @@ async function postTriggersFileCheck(ctx) {
  * audited. `readOnlyExempt` is for signing in and out only: a read-only console still has to let people in.
  * `readJson: true` is the event check: a viewer read sent as JSON, with the same Origin and body guards but no write,
  * ticket or audit side effect. It remains usable on a read-only console. `bodyLimit` is a route's own bound on its body where
- * it is not `BODY_LIMIT`: the whole-file check's alone (issue #1359), which carries a triggers file. `anyHost` (issue #737) is for the public
+ * it is not `BODY_LIMIT`: the whole-file check's (issue #1359), which carries a triggers file, and a To do's photo (issue #1475). `anyHost` (issue #737) is for the public
  * files alone, the script, the stylesheet and the favicon: they answer before the Host
  * check (see the header), since they hold nothing a session or a rebound name could use, and the 421 page needs them.
  */
@@ -1472,6 +1473,9 @@ export const ROUTES = Object.freeze([
   { method: "GET", path: "/api/artifact", auth: "viewer", write: false, handler: getArtifact },
   // Issue #1360: the last lines of the raw output this machine captured of one run, an operator's only (run-log-api.mjs).
   { method: "GET", path: RUN_LOG_PATH, auth: "operator", write: false, handler: getRunLog },
+  // Issue #1475: the photo of a To do's report, added and looked at by an operator alone (todo-photo-api.mjs).
+  { method: "POST", path: TODO_PHOTO_PATH, auth: "operator", write: true, bodyLimit: TODO_PHOTO_BODY_BYTES, handler: postTodoPhoto },
+  { method: "GET", path: TODO_PHOTO_PATH, auth: "operator", write: false, handler: getTodoPhoto },
   // Issue #1192: the same file for the console's own frame (the `/runs/kept` page, an Overview pin), the one answer the
   // console lets its pages frame, with a page's scripts sealed where PI_ARTIFACTS_SCRIPTS=1.
   { method: "GET", path: "/api/artifact/frame", auth: "viewer", write: false, handler: getArtifactFrame },

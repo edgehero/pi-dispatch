@@ -26,6 +26,13 @@ import { NEW_TASK_WORDS, box, closeHref, code, flow, keptHtml, limitHtml, limitO
 /** The pages' words for a task with no forge, the card's, for the ledger and the tests. */
 export const FOLDER_TASK_WORDS = Object.freeze({
   runsOn: "a copy of the folder, from its last commit",
+  // Issue #1474: how long the sandbox of a run that asks waits, and what stands where its question was settled a moment ago.
+  pause: "If pi asks",
+  pauseLabel: "Hours its sandbox waits for your answer",
+  pauseHint: "hours its sandbox waits, from 1 to 24; 0 closes it at once",
+  pauseDoes: "If pi asks something, its sandbox waits that many hours for you (0 to 24) and holds no job slot. After that your answer starts one more run, with what pi changed so far.",
+  settled: "Waits for an answer, or for its machine to go on with it",
+  settledDoes: "What pi asked was answered or withdrawn a moment ago, or could not be read just now. Its machine goes on within seconds of an answer, and this page follows by itself.",
   never: "The run never changes your folder: it works on the copy, and what it changed is kept for you to apply.",
   clean: "Everything in the folder is committed, so the copy holds all of it.",
   allStays: "What is not committed in the folder stays out of the copy.",
@@ -110,11 +117,12 @@ function folderSection(nt, view) {
         : work.over ? html`<p class="wf-hint">${FOLDER_TASK_WORDS.over}</p>${workHtml(work)}`
           : work.count === 0 ? html`<p class="wf-hint">${work.left.length === 0 ? FOLDER_TASK_WORDS.clean : FOLDER_TASK_WORDS.allStays}</p>${workHtml(work)}`
             : html`${tick(`: ${plural(work.count, "changed file")}`)}${workHtml(work)}`;
-  const options = no !== null ? null : html`<details class="wf-fold" open><summary>${ui.icon("chev-r", { size: "sm" })}<b>${NEW_TASK_WORDS.options}</b><span>model, turns, image</span></summary><div class="wf-fold__b">${props([
+  const options = no !== null ? null : html`<details class="wf-fold" open><summary>${ui.icon("chev-r", { size: "sm" })}<b>${NEW_TASK_WORDS.options}</b><span>model, turns, image, waiting</span></summary><div class="wf-fold__b">${props([
     ["Model", box({ name: "model", label: "Model, as provider/model", placeholder: "the deployment's" })],
     ["Turns at most", box({ name: "maxTurns", label: "Turns at most", placeholder: "the deployment's", type: "turns", says: "Turns at most" })],
     ["Image", box({ name: "image", label: "Image", placeholder: "the deployment's", mono: true })],
-  ])}<p class="wf-hint">An empty one is the deployment's own. A model needs a known price, and an image its pinned name.</p></div></details>`;
+    [FOLDER_TASK_WORDS.pause, box({ name: "pauseHours", label: FOLDER_TASK_WORDS.pauseLabel, value: "1", type: "int", says: FOLDER_TASK_WORDS.pauseLabel })],
+  ])}<p class="wf-hint">An empty one is the deployment's own. A model needs a known price, and an image its pinned name. ${FOLDER_TASK_WORDS.pauseDoes}</p></div></details>`;
   return html`<section class="wf-dlg__draft" id="p-wn-draft" aria-label="${d === null ? "The task" : "pi's draft"}"><h3 class="wf-h3">${d === null ? NEW_TASK_WORDS.task : html`${TASK_DRAFT_WORDS.heading} <span class="wf-pi wf-pi--sm" aria-hidden="true">pi</span>`}</h3>${props(rows)}${no}${d === null ? null : html`<div><h4 class="wf-h4">${TASK_DRAFT_WORDS.text}</h4><textarea class="wf-compose__t wf-box wf-grow wf-grow--4" name="body" rows="4" aria-label="${TASK_DRAFT_WORDS.text}">${ui.textareaText(fields.body)}</textarea></div>`}<div><h4 class="wf-h4">${NEW_TASK_WORDS.doneWhen}</h4><textarea class="wf-compose__t wf-box wf-grow wf-grow--3" name="doneWhen" rows="3" aria-label="${NEW_TASK_WORDS.doneWhen}" placeholder="${NEW_TASK_WORDS.doneWhenFor}">${ui.textareaText(fields.doneWhen)}</textarea></div>${draftNotes(nt)}${uncommitted}${options}<p class="wf-hint">${FOLDER_TASK_WORDS.never}</p></section>`;
 }
 
@@ -174,6 +182,7 @@ export function folderSaid(card) {
   if (f.state === "asked") return { icon: "hourglass", text: "Waits for the machine that has its folder" };
   if (f.state === "queued") return card.waits.length === 0 ? { icon: "hourglass", text: "In line" } : null;
   if (f.state === "change") return { icon: "pr", text: f.change.state !== "waiting" ? "Its change is being applied" : f.change.undone ? "Its change was not applied, and waits" : f.change.blocked ? "Its change cannot be applied from here" : f.change.partial ? "What it had changed when it stopped waits" : "Its change waits to be applied" };
+  if (f.state === "question") return { icon: "hourglass", text: FOLDER_TASK_WORDS.settled };
   return { icon: "attention", text: FOLDER_END_WORDS[f.end] };
 }
 /** Why a run ended as it did, for an operator: its machine's own word, or the run record's, as their pages say it; null for none. */
@@ -209,7 +218,7 @@ const actForm = (action, t, label, { kind = ["sm"], icon } = {}) => ui.actForm({
 function againForm(t) {
   const on = html`${t.change === null ? null : html`<label class="wf-check"><input type="checkbox" name="on" checked> Go on from what the last run changed</label>`}<label class="wf-check"><input type="checkbox" name="uncommitted"${t.uncommitted ? html` checked` : null}> Copy the folder's uncommitted work in too</label><p class="wf-hint">${t.change === null ? "Without it" : "Without the first"}, pi starts from the folder's last commit.${t.change === null ? null : " Where the change does not fit any more because of work that is not committed, take the first off and tick the second: pi then starts from the folder as it is."}</p>`;
   // Drawn closed: an open form holds the page still, as someone may be about to fill it in.
-  return html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${FOLDER_TASK_WORDS.again}</b><span>with what you say to pi</span></summary><div class="wf-fold__b"><form class="wf-stack" data-action="folder-task-again" autocomplete="off"><input type="hidden" name="item" value="${t.item}"><input type="hidden" name="n" value="${String(t.run.n)}" data-type="int"><textarea class="wf-compose__t wf-box wf-grow wf-grow--3" name="note" rows="3" aria-label="${FOLDER_TASK_WORDS.note}" placeholder="Answer what pi asks, or say what should be different."></textarea>${on}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], icon: "rerun", label: FOLDER_TASK_WORDS.again })}</div></form></div></details>`;
+  return html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${FOLDER_TASK_WORDS.again}</b><span>with what you say to pi</span></summary><div class="wf-fold__b"><form class="wf-stack" data-action="folder-task-again" autocomplete="off"><input type="hidden" name="item" value="${t.item}"><input type="hidden" name="n" value="${String(t.run.n)}" data-type="int"><textarea class="wf-compose__t wf-box wf-grow wf-grow--3" name="note" rows="3" aria-label="${FOLDER_TASK_WORDS.note}" placeholder="Say what should be different."></textarea>${on}<label class="wf-check">${FOLDER_TASK_WORDS.pause}: ${box({ name: "pauseHours", label: FOLDER_TASK_WORDS.pauseLabel, value: String(t.pauseHours ?? 0), type: "int", says: FOLDER_TASK_WORDS.pauseLabel })} ${FOLDER_TASK_WORDS.pauseHint}</label><div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], icon: "rerun", label: FOLDER_TASK_WORDS.again })}</div></form></div></details>`;
 }
 
 /** What an Apply or a putting back left to the person, kept and named: what a file held before something newer took its place, or what was written in one that was replaced already. */
@@ -269,6 +278,8 @@ export function folderAsk(view, card) {
   const act = canAct(view);
   if (state === "asked") return { title: "In line", sub: null, body: html`<p class="wf-sys__l">It waits for the machine that has the folder. One takes it within ${FOLDER_TASK_ASK_MS / 60_000} minutes of your Confirm, or this page says that none did.</p>` };
   if (state === "queued") return null;
+  // Issue #1474: its open question is drawn by the page itself (`requestFull`), so this is one that was answered or withdrawn a moment ago.
+  if (state === "question") return { title: FOLDER_TASK_WORDS.settled, sub: null, body: html`<p class="wf-sys__l">${FOLDER_TASK_WORDS.settledDoes}</p>` };
   if (state === "change") return { title: FOLDER_TASK_WORDS.waits, sub: null, body: changeHtml(t, view) };
   const drop = act ? html`<div class="tk__acts" data-slot-here>${actForm("folder-task-drop", t, FOLDER_TASK_WORDS.drop, { kind: ["sm", "ghost"] })}</div>` : null;
   // What holds now comes first: its files went back, so the folder has nothing of it but what the person went on in.

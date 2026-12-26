@@ -10,7 +10,7 @@
  * folder and writes in none. Apply carries the digest of what the preview showed, the change and the folder both, so a folder
  * someone saved in since is not written to, and the person looks again.
  */
-import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, FOLDER_TASKS_OPEN_MAX, FOLDER_TASKS_PROJECT_MAX } from "@edgehero/pi-dispatch/folder-tasks";
+import { folderTaskAsks, FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, FOLDER_TASKS_OPEN_MAX, FOLDER_TASKS_PROJECT_MAX } from "@edgehero/pi-dispatch/folder-tasks";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { AS_COMMITTED, WORK_LEFT_WORDS, FolderRefused, folderLookRefusal, folderWorkRefusal, heldOpen, keptUntil, leftWhat, planAgain, planApply, planDrop, planFolderTask, planPutBack, sizeSaid, workLeft } from "../folder-task-view.mjs";
 import { projectsRead } from "../new-task-view.mjs";
@@ -43,7 +43,7 @@ const planned = (plan) => async (body, ctx) => {
 const said = ({ summary, lines, ...more }) => ({ ...more, summary: [summary, ...lines.map((l) => l.text)], barLines: lines.map((l) => l.bar) });
 
 /** What a run of it is, as the preview says it, each option of this task's own marked. */
-function runLines(fields, ctx) {
+export function runLines(fields, ctx) {
   const own = fields.options ?? {};
   const parts = [
     [`skill ${fields.flow}`, false], [`model ${modelOf(own, ctx.a.env, null)}`, own.model !== undefined],
@@ -61,9 +61,9 @@ function costOf(fields, ctx) {
 }
 
 /** What of the folder's uncommitted work goes along, and what stays, each by its name; past fifty a count. */
-const namesLine = (lead, rows, more, after) => line(`${lead}: ${rows.map((row) => `${row.path}${after(row)}`).join(", ")}${more > 0 ? `, and ${more} more` : ""}`,
+export const namesLine = (lead, rows, more, after) => line(`${lead}: ${rows.map((row) => `${row.path}${after(row)}`).join(", ")}${more > 0 ? `, and ${more} more` : ""}`,
   html`${lead}: ${rows.map((row, i) => html`${i === 0 ? null : ", "}<span class="code">${row.path}</span>${after(row)}`)}${more > 0 ? `, and ${more} more` : null}`);
-const workLines = (look) => {
+export const workLines = (look) => {
   const { out, outMore, as, asMore } = workLeft(look.work);
   const why = (l) => ` ${WORK_LEFT_WORDS[l.why]}`;
   return [
@@ -99,6 +99,9 @@ const openLines = (files) => {
   return names.length === 0 ? [] : [line(`Close what has ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""} open first: what a program writes there in the meantime can be lost`)];
 };
 
+/** Issue #1474: what becomes of a run that asks. */
+const pauseLine = (hours) => line(hours === null ? "Where pi asks something, its sandbox closes: your answer starts one more run, with what it changed so far" : `Where pi asks something, its sandbox waits up to ${plural(hours, "hour")} for your answer, and holds no job slot. After that your answer starts one more run`);
+
 const COPY = (uncommitted) => `It works on a copy of the folder, from its last commit${uncommitted ? ", with the work there that is not committed" : ""}. The folder itself is not changed`;
 
 export const FOLDER_TASK_ACTIONS = [
@@ -130,6 +133,7 @@ export const FOLDER_TASK_ACTIONS = [
         runLines(fields, ctx),
         line(COPY(fields.uncommitted)),
         ...(fields.uncommitted === true ? workLines(look) : []),
+        pauseLine(fields.pauseHours ?? null),
         line("What it changed waits in In review until a person applies it to the folder, or drops it"),
       ];
       return { ...said({ summary: `Make a task of ${fields.project} on the folder ${folder.name}, and start pi on it`, lines }), target: fields.project, payload: { fields: { ...fields, ...(fields.uncommitted === true && { work: look.work.digest }) } }, reserve: cost.reserve, holds: [{ data: { ...fields.options, kind: "local", folder: folder.folder, flow: fields.flow }, reserve: cost.reserve }], ...(fields.body !== undefined && { diff: textHtml(fields.body) }) };
@@ -159,6 +163,7 @@ export const FOLDER_TASK_ACTIONS = [
         line(`${COPY(fields.uncommitted)}${fields.on === "change" ? ". It goes on from what the last run changed, put on top" : ""}`),
         ...(look === null ? [] : workLines(look)),
         line(task.change === null ? "What it changes waits for you, as before" : "What the last run changed stays kept until this one has something in its place"),
+        pauseLine(fields.pauseHours === undefined ? task.pauseHours ?? null : fields.pauseHours),
         runLines(task, ctx),
       ];
       return { ...said({ summary: `Run ${localShort(task.item)} again`, lines }), target: task.item, payload: { item: task.item, n: task.run.n, fields }, reserve: cost.reserve, holds: [{ data: { ...task.options, kind: "local", folder: task.folder, flow: task.flow }, reserve: cost.reserve }], ...(fields.note !== null && { diff: textHtml(fields.note) }) };
@@ -237,21 +242,28 @@ export const FOLDER_TASK_ACTIONS = [
     kind: "folder-task-drop",
     paid: false,
     bulk: false,
+    forgetsQuestions: true,
     movesTask: true,
     needs: NEEDS,
     preview: planned(async (body, ctx) => {
       const { task } = await planDrop(body, ctx.a.folderTasks);
+      const asks = folderTaskAsks(task);
       const lines = [
         line(task.change === null ? "It has no change that waits" : `What pi changed, ${plural(task.change.files, "file")}, is thrown away on ${task.change.host}: it cannot be brought back`),
         ...staysLines(task),
+        ...(asks === null ? [] : [line("What pi asked is withdrawn with it: nobody can answer it any more, and a sandbox that waits for the answer is closed")]),
         line("The task stays to be read, with its runs and what they cost"),
       ];
-      return { ...said({ summary: `Drop ${localShort(task.item)}`, lines }), target: task.item, payload: { item: task.item } };
+      return { ...said({ summary: `Drop ${localShort(task.item)}`, lines }), target: task.item, payload: { item: task.item, ...(asks !== null && { asks }) } };
     }),
     async apply(entry, ctx) {
       const out = await ctx.a.folderTasks.drop(entry.payload.item, byOf(ctx));
       if (out.unreadable) return { invalid: LOST, partial: true };
-      return out.task === null ? { invalid: MOVED } : { ok: true, folderTask: entry.payload.item };
+      if (out.task === null) return { invalid: MOVED };
+      // Its worker withdraws a question whose task is over by itself (`makeFolderQuestionPolicy`): this only spares everybody the wait.
+      const { asks } = entry.payload;
+      if (asks) await Promise.resolve().then(() => ctx.a.rm.withdrawQuestion?.({ kind: "question-withdraw", ...asks }, { url: ctx.a.paths?.valkeyUrl, by: byOf(ctx), now: ctx.now })).catch(() => {});
+      return { ok: true, folderTask: entry.payload.item };
     },
   },
 ];
@@ -259,7 +271,7 @@ export const FOLDER_TASK_ACTIONS = [
 /** Their write rules; `paidLabel` is the table's own, so a paid confirm names its cost as every other one does. */
 export const folderTaskWriteRules = (paidLabel) => ({
   "folder-task-create": {
-    fields: ["project", "folder", "title", "body", "doneWhen", "flow", "model", "maxTurns", "image", "uncommitted"],
+    fields: ["project", "folder", "title", "body", "doneWhen", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours"],
     danger: false,
     undo: () => "Cancel its run on its task, or drop the task. The folder is not changed by it.",
     inverse: () => null,
@@ -267,7 +279,7 @@ export const folderTaskWriteRules = (paidLabel) => ({
     done: (out) => `Made a task of ${out.target}; its machine starts pi on it`,
   },
   "folder-task-again": {
-    fields: ["item", "n", "on", "note", "uncommitted"],
+    fields: ["item", "n", "on", "note", "uncommitted", "pauseHours"],
     danger: false,
     undo: () => "Cancel its run on its task. The folder is not changed by it.",
     inverse: () => null,

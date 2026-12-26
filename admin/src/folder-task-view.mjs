@@ -8,7 +8,7 @@
  */
 import { basename } from "node:path";
 import { readFolderChange, readFolderKept, readFolderLook } from "@edgehero/pi-dispatch/folder-changes";
-import { FOLDER_KEPT_MS, FOLDER_SIZE_SAID_BYTES, FOLDER_TASKS_OPEN_MAX, FOLDER_TASKS_PROJECT_MAX, againStep, askApplyStep, askPutBackStep, dropStep, folderMember, folderNoteOf, folderTaskFacts, folderTaskFields, folderTaskState, makeFolderTasks } from "@edgehero/pi-dispatch/folder-tasks";
+import { FOLDER_KEPT_MS, FOLDER_SIZE_SAID_BYTES, FOLDER_TASKS_OPEN_MAX, FOLDER_TASKS_PROJECT_MAX, againStep, askApplyStep, askPutBackStep, dropStep, folderMember, folderNoteOf, folderPauseOf, folderTaskAsks, folderTaskFacts, folderTaskFields, folderTaskState, makeFolderTasks } from "@edgehero/pi-dispatch/folder-tasks";
 import { readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
 import { localShort, parseLocalItem } from "@edgehero/pi-dispatch/local-item";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
@@ -67,7 +67,7 @@ export function makeFolderTaskService({ redis, tasks = makeFolderTasks({ redis }
  * with the sentence a person reads; nothing is written, and the folder itself is read by its machine alone (`look`).
  */
 export function planFolderTask(body, { projects }) {
-  const { project, folder, title, body: text, doneWhen, flow, model, maxTurns, image, uncommitted } = body ?? {};
+  const { project, folder, title, body: text, doneWhen, flow, model, maxTurns, image, uncommitted, pauseHours } = body ?? {};
   if (!Array.isArray(projects)) refuse("the projects file could not be read, so which folder this is for is not known; nothing was made");
   const entry = typeof project === "string" ? projects.find((p) => p?.id === project) : undefined;
   if (entry === undefined) refuse("pick one of the projects this deployment has; nothing was made");
@@ -77,7 +77,7 @@ export function planFolderTask(body, { projects }) {
   const of = typeof model === "string" && model.trim() !== "" ? model.trim() : null;
   if (of !== null && !/^[^/]+\/.+/.test(of)) refuse("name the model as provider/model; nothing was made");
   const named = of === null ? {} : { provider: of.slice(0, of.indexOf("/")), model: of.slice(of.indexOf("/") + 1) };
-  const made = folderTaskFields({ project, folder: place.folder, title, body: text, doneWhen, flow, ...named, maxTurns, image, uncommitted, by: "operator" });
+  const made = folderTaskFields({ project, folder: place.folder, title, body: text, doneWhen, flow, ...named, maxTurns, image, uncommitted, pauseHours, by: "operator" });
   if (made.refusal) refuse(`${made.refusal}; nothing was made`);
   const turns = made.fields.options?.maxTurns;
   return { fields: made.fields, folder: place, widens: turns === undefined ? null : capWidens("maxTurns", undefined, turns) };
@@ -138,10 +138,14 @@ export async function openTaskFor(item, service) {
   return got.task;
 }
 
+/** Issue #1474: why neither another run nor an Apply is taken while pi waits for an answer: a run goes on from what these would replace. */
+export const ASKS_FIRST = "pi asks something on this task, and goes on from this change with the answer: answer it first, or withdraw it";
+
 /** Run a task again, planned: `{ task, fields, look }`, `look` the folder as its machine sees it now where the uncommitted work goes along, else null. */
 export async function planAgain(body, service) {
-  const { item, n, on: goesOn, note, uncommitted } = body ?? {};
+  const { item, n, on: goesOn, note, uncommitted, pauseHours } = body ?? {};
   const task = await openTaskFor(item, service);
+  if (folderTaskAsks(task) !== null) refuse(`${ASKS_FIRST}; nothing was started`);
   if (task.run.n !== n) refuse("the task has run again since this page was drawn: look at it as it is now; nothing was started");
   if (task.run.state !== "ended") refuse("a run of this task is on its way already; nothing was started");
   if (task.change !== null && task.change.state !== "waiting") refuse("its change is being applied to the folder; nothing was started");
@@ -150,16 +154,19 @@ export async function planAgain(body, service) {
   if (on === "change" && task.change === null) refuse("there is no change of this task to go on from; nothing was started");
   const said = folderNoteOf(note);
   if (said.refusal) refuse(`${said.refusal}; nothing was started`);
+  // Left out, the task's own stays (issue #1474).
+  const pause = pauseHours === undefined ? {} : folderPauseOf(pauseHours);
+  if (pause.refusal) refuse(`${pause.refusal}; nothing was started`);
   const look = uncommitted === true ? await service.look(task.folder, { exact: true }) : null;
   const no = look === null ? null : folderWorkRefusal(look);
   if (no !== null) refuse(`${no}. Nothing was started`);
-  return { task, look, fields: { on, note: said.note, uncommitted: uncommitted === true, ...(look !== null && { work: look.work.digest }) } };
+  return { task, look, fields: { on, note: said.note, uncommitted: uncommitted === true, ...(look !== null && { work: look.work.digest }), ...(pause.hours !== undefined && { pauseHours: pause.hours }) } };
 }
 
-/** Drop a task, planned. */
+/** Drop a task, planned: its open question goes with it, and so does a sandbox that waits for its answer. */
 export async function planDrop(body, service) {
   const task = await openTaskFor(body?.item, service);
-  if (task.run.state !== "ended") refuse("a run of this task is on its way: cancel it first; nothing was dropped");
+  if (task.run.state !== "ended" && folderTaskAsks(task) === null) refuse("a run of this task is on its way: cancel it first; nothing was dropped");
   if (task.change !== null && task.change.state !== "waiting") refuse("its change is being applied to the folder; nothing was dropped");
   return { task };
 }
@@ -207,6 +214,7 @@ export const BLOCKED_WORDS = Object.freeze({
  */
 export async function planApply(body, service) {
   const task = await openTaskFor(body?.item, service);
+  if (folderTaskAsks(task) !== null) refuse(`${ASKS_FIRST}; nothing was applied`);
   if (task.run.state !== "ended") refuse("a run of this task is on its way, and may change what it made; nothing was applied");
   if (task.change === null) refuse("there is no change to apply: its last run left none; nothing was applied");
   if (task.change.state !== "waiting") refuse("its change is being applied already; nothing was asked twice");

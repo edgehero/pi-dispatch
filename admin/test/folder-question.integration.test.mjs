@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { test } from "node:test";
+import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
+import { changeStep, dropStep, endedStep, FOLDER_TASKS_KEY, folderTaskAsks, folderTaskCountKey, folderTaskJobId, makeFolderTasks, questionStep, queuedStep } from "@edgehero/pi-dispatch/folder-tasks";
+import { makeFolderQuestionPolicy } from "../../worker/src/folder-task-runtime.mjs";
+import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
+import { makeQuestionRuntime } from "../../worker/src/question-runtime.mjs";
+import { ACTIONS } from "../src/console/actions.mjs";
+import { getTodoPhoto, postTodoPhoto } from "../src/console/todo-photo-api.mjs";
+import * as RM from "../src/read-model.mjs";
+
+/**
+ * Issues #1474 and #1475 from the console's side, over a real Valkey: what a preview says, what its Confirm writes, and what a photo needs before
+ * it is kept. Stood in: the machine that has the folder, whose own side is folder-questions.integration.test.mjs in the worker. Database 3, where no
+ * other file draws the lanes a task of it would stand in; the project's name is made at random, and its tasks are taken away again.
+ */
+const BASE = process.env.VALKEY_TEST_URL;
+if (!BASE && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the folder question tests REQUIRE VALKEY_TEST_URL");
+const skip = BASE ? false : "needs VALKEY_TEST_URL";
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const DIGEST = "a".repeat(64);
+const SET = { key: "which", cue: "input", options: "choice", question: "Which battery is in it?", choices: [{ key: "left", label: "The left one" }, { key: "right", label: "The right one" }] };
+const TODO = { key: "battery", cue: "action", options: "todo", question: "Buy the battery and put it in.", request: { todo: { steps: ["Order it", "Put it in"], report: { reference: true, photo: "the label on the old battery" } } } };
+
+async function world(t) {
+  const url = Object.assign(new URL(BASE), { pathname: "/3" }).toString();
+  const redis = makeRedisClient(url);
+  redis.on("error", () => {});
+  const project = `q${randomBytes(6).toString("hex")}`;
+  const tasks = makeFolderTasks({ redis });
+  const store = makeQuestionStore({ redis });
+  const w = { url, redis, project, tasks, store, ids: [], items: [], audited: [] };
+  t.after(async () => {
+    for (const id of w.ids) await store.withdraw({ id, cause: "operator", by: "test" }).catch(() => {});
+    if (w.items.length > 0) await redis.hdel(FOLDER_TASKS_KEY, ...w.items);
+    await redis.hdel(folderTaskCountKey(), project);
+    await redis.quit();
+  });
+  const runtime = makeQuestionRuntime({ store, host: "mini1", checkPolicy: makeFolderQuestionPolicy({ tasks }), log: () => {}, enqueueContinuation: async () => assert.fail("no queue"), readItem: async () => assert.fail("no forge"), comment: async () => assert.fail("no forge"),
+    onAsked: ({ runId, question }) => tasks.step(w.items.at(-1), (task) => questionStep(task, task.run.n, question ?? runId)) });
+  /** A task whose first run changed a page and asked `ask`. */
+  w.asked = async (ask, { change = true } = {}) => {
+    const { item } = await tasks.add({ project, folder: "/srv/site", by: "ops", title: `Swap ${randomBytes(4).toString("hex")}`, flow: "tidy" });
+    w.items.push(item);
+    const jobId = `ft-${randomBytes(6).toString("hex")}`;
+    await tasks.step(item, (task, at) => queuedStep(task, { host: "mini1", jobId, queue: "pi-jobs", at }));
+    const runId = folderTaskJobId(item, 1);
+    const facts = await runtime.afterRun({ job: { kind: "local", folder: "/srv/site", flow: "tidy", folderTask: { item, n: 1 }, awaitInput: true }, runId, startedAt: Date.now() - 1000, handoff: { ask, withdraw: [] }, parked: true, verified: true, waits: false, queue: "pi-jobs" });
+    assert.equal(facts.failed, null);
+    w.ids.push(facts.question.id);
+    if (change) await tasks.step(item, (task, at) => changeStep(task, 1, { change: { n: 1, host: "mini1", digest: DIGEST, files: 1, added: 1, removed: 1, bytes: 10, was: 12, list: [{ path: "index.html", how: "changed" }], at: new Date(at).toISOString(), state: "waiting", blocked: [] } }));
+    await tasks.step(item, (task, at) => endedStep(task, 1, { at, outcome: "completed", ran: true }));
+    await tasks.step(item, (task) => questionStep(task, 1, facts.question));
+    return { item, id: facts.question.id, generation: facts.question.generation };
+  };
+  const folderTasks = {
+    read: async (item) => ({ task: await tasks.read(item) }),
+    look: async () => ({ host: "mini1", git: "ok", work: { count: 1, files: [{ path: "notes.md" }], filesMore: 0, left: [], leftMore: 0, digest: DIGEST } }),
+    change: async () => ({ change: { digest: DIGEST, misfits: w.misfits ?? [], misfitsMore: 0, files: [] } }),
+    drop: async (item, by) => ({ task: await tasks.step(item, (task, at) => dropStep(task, { by, at })) }),
+  };
+  w.ctx = { a: { rm: RM, folderTasks, paths: { valkeyUrl: url, projectsFile: null }, env: {} }, session: { name: "kim", role: "operator" }, now: () => Date.now(), reserveInputs: () => ({}), asked: null, fs: null };
+  w.act = (name) => ACTIONS.find((a) => a.name === name);
+  w.preview = (name, body) => w.act(name).preview(body, w.ctx);
+  w.confirm = (name, out) => w.act(name).apply({ payload: out.payload, target: out.target }, w.ctx);
+  /** One request to the photo's address, as the server hands it over once its own guards are through. */
+  w.photo = async (handler, { body = null, query = {} } = {}) => {
+    const sent = { status: null, body: null, headers: null, bytes: null };
+    await handler({ body, searchParams: new URLSearchParams(query), session: w.ctx.session, deps: { actionDeps: w.ctx.a }, req: { method: "GET" }, actor: () => ({ name: "kim" }), record: (row) => w.audited.push(row),
+      json: (status, value) => Object.assign(sent, { status, body: value }), res: { writeHead: (status, headers) => Object.assign(sent, { status, headers }), end: (bytes) => Object.assign(sent, { bytes }) } });
+    return sent;
+  };
+  return w;
+}
+
+test("a person answers a folder's task: the preview says where pi goes on and what clashes, the answer is on its record alone, and the second of two is told", { skip }, async (t) => {
+  const w = await world(t);
+  const { item, id, generation } = await w.asked(SET);
+  w.misfits = [{ path: "index.html", why: "changed" }];
+  const body = { questionId: id, generation, choice: "left" };
+  const out = await w.preview("question-answer", body);
+  assert.equal(out.refusal, undefined, out.refusal);
+  const said = out.summary.join("\n");
+  assert.match(said, /: The left one/);
+  assert.match(said, /A new run starts on a new copy of the folder, with what pi changed so far on top/);
+  assert.match(said, /index\.html changed in the folder/);
+  assert.match(said, /nothing is posted anywhere/);
+  const again = await w.preview("question-answer", { ...body, choice: "right", fromFolder: true, uncommitted: true });
+  assert.match(again.summary.join("\n"), /without what pi changed so far[^]*notes\.md/);
+  assert.equal((await w.store.read(id)).record.state, "open", "a preview writes nothing");
+
+  assert.equal((await w.confirm("question-answer", out)).ok, true);
+  const { record } = await w.store.read(id);
+  assert.deepEqual([record.state, record.answer.choice, record.answer.by, record.answer.base], ["answered", "left", "kim", { on: "change", uncommitted: false }]);
+  assert.match((await w.confirm("question-answer", again)).invalid, /answered already/);
+  assert.equal((await w.store.read(id)).record.answer.choice, "left");
+  assert.equal((await w.tasks.read(item)).run.n, 1, "its machine makes the run, never the console");
+});
+
+test("while pi asks, neither another run nor an Apply is taken; a drop is, and withdraws the question with the task", { skip }, async (t) => {
+  const w = await world(t);
+  const { item, id } = await w.asked(SET);
+  assert.match((await w.preview("folder-task-again", { item, n: 1 })).refusal, /pi asks something on this task/);
+  assert.match((await w.preview("folder-task-apply", { item })).refusal, /pi asks something on this task/);
+  const drop = await w.preview("folder-task-drop", { item });
+  assert.match(drop.summary.join("\n"), /What pi asked is withdrawn with it/);
+  assert.equal((await w.confirm("folder-task-drop", drop)).ok, true);
+  assert.equal((await w.store.read(id)).record.state, "withdrawn");
+  assert.equal(folderTaskAsks(await w.tasks.read(item)), null);
+});
+
+test("the question is a row with its project, its task as the item and nothing of its words, and an answer to a task that is over is refused", { skip }, async (t) => {
+  const w = await world(t);
+  const { item, id, generation } = await w.asked(SET);
+  const questions = await RM.readOpenQuestions({ redis: w.redis });
+  const row = RM.readParkedRuns({ runs: [], now: Date.now(), unansweredOnly: true, questions }).find((r) => r.question?.id === id);
+  assert.deepEqual([row.target, row.kind, row.project], [item, "local", w.project]);
+  assert.doesNotMatch(JSON.stringify(row), /battery is in it|left one/);
+  await w.tasks.step(item, (task, at) => dropStep(task, { by: "ops", at }));
+  assert.match((await w.preview("question-answer", { questionId: id, generation, choice: "left" })).refusal, /is over: its change was dropped/);
+});
+
+test("a To do's photo: kept once it is judged, shown to the one who asks by its digest, named by the report; a file that is no photo, too large, unasked or gone leaves nothing", { skip }, async (t) => {
+  const w = await world(t);
+  const { id, generation } = await w.asked(TODO);
+  const send = (bytes, over = {}) => w.photo(postTodoPhoto, { body: { questionId: id, generation, data: Buffer.from(bytes).toString("base64"), ...over } });
+  for (const [bytes, status, says] of [["just words, named label.jpg", 409, /no photo the console takes/], [PNG.subarray(0, 40), 409, /damaged or cut off/], [Buffer.alloc(2 * 1024 * 1024 + 1, 1), 413, /larger than 2 MB/], ["<svg xmlns='http://www.w3.org/2000/svg'/>", 409, /no photo/]]) {
+    const got = await send(bytes);
+    assert.equal(got.status, status);
+    assert.match(got.body.error, says);
+    assert.equal((await w.store.photo(id)).photo, null, "nothing is kept");
+  }
+  assert.equal((await send(PNG, { generation: generation + 1 })).status, 409);
+  assert.equal((await send(PNG, { name: "label.png" })).status, 400);
+  assert.match((await w.preview("todo-report", { questionId: id, generation, outcome: "done", photo: DIGEST })).refusal, /not kept any more/);
+
+  const kept = await send(PNG);
+  assert.equal(kept.status, 200, JSON.stringify(kept.body));
+  const { digest } = kept.body.photo;
+  const seen = await w.photo(getTodoPhoto, { query: { id, digest } });
+  assert.deepEqual([seen.status, seen.headers["content-type"], seen.headers["x-content-type-options"], seen.headers["cache-control"]], [200, "image/png", "nosniff", "no-store"]);
+  assert.match(seen.headers["content-security-policy"], /^sandbox; default-src 'none'/);
+  assert.equal((await w.photo(getTodoPhoto, { query: { id, digest: DIGEST } })).status, 404);
+  assert.deepEqual(w.audited.filter((r) => r.outcome === "ok").map((r) => [r.action, r.target, r.afterDigest]), [["todo-photo", id, digest]]);
+  assert.equal(JSON.stringify(w.audited).includes(PNG.toString("base64").slice(0, 24)), false);
+
+  const out = await w.preview("todo-report", { questionId: id, generation, outcome: "done", note: "Fits", photo: digest });
+  assert.equal(out.refusal, undefined, out.refusal);
+  assert.match(out.summary.join("\n"), /pi asked to have back: a reference\. Your report has none/);
+  assert.equal((await w.confirm("todo-report", out)).ok, true);
+  const { record } = await w.store.read(id);
+  assert.deepEqual([record.state, record.answer.report.photo, record.answer.text], ["answered", digest, "Fits"]);
+  assert.equal((await send(PNG)).status, 409, "a To do that is reported takes no other photo");
+
+  const plain = await w.asked({ ...TODO, key: "other", request: { todo: { steps: ["Order it"], report: { reference: true } } } });
+  const unasked = await w.photo(postTodoPhoto, { body: { questionId: plain.id, generation: plain.generation, data: PNG.toString("base64") } });
+  assert.deepEqual([unasked.status, /asks for no photo/.test(unasked.body.error)], [409, true]);
+});

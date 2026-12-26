@@ -67,7 +67,7 @@
 import { createHash } from "node:crypto";
 import { JOB_FIELD, queueKey } from "./bullmq-internals.mjs";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
-import { folderTaskOfJob, localItemOf, parseLocalItem } from "./local-item.mjs";
+import { folderTaskOfJob, localItemOfRecord, parseLocalItem } from "./local-item.mjs";
 import { goesOf, LOST, WOKEN, WOKEN_TTL_MS, wokenKey } from "./question-pause-store.mjs";
 import { residentNameProblem } from "./container-names.mjs";
 import { isNoLimit } from "./no-limit.mjs";
@@ -260,7 +260,7 @@ export function questionTaskOf(source) {
 	if (source?.kind !== LOCAL_KIND) return null;
 	const own = folderTaskOfJob(source);
 	if (own !== null) return own.item;
-	return source.target?.type === LOCAL_TARGET && typeof source.repo === "string" && Number.isSafeInteger(source.target.number) ? localItemOf(source.repo, source.target.number) : null;
+	return localItemOfRecord(source);
 }
 
 /**
@@ -1226,6 +1226,15 @@ export function questionRequestOf(record) {
 	if (record.request.askedRunId !== record.askedRunId) return null;
 	const { askedRunId, ...fields } = structuredClone(record.request);
 	return fields;
+}
+
+/**
+ * The answer to a folder's task's question that came back since its run did not start (issue #1474), to be sent again as it was: `{ text,
+ * decision, choice, by, at, reason }`, or null. A person's words, so an operator's alone.
+ */
+export function questionReturnedOf(record) {
+	const back = record?.state === "open" && record.kind === LOCAL_KIND ? record.returned : undefined;
+	return isObject(back?.said) ? { text: back.said.text, decision: back.said.decision || null, choice: back.said.choice || null, by: back.by, at: back.reportedAt, reason: back.reason } : null;
 }
 
 /**

@@ -1723,6 +1723,11 @@ input.cst-n { width: 76px; }
 .wq-why dd { margin: 0; }
 .wq-why textarea { width: 100%; height: auto; padding: 12px 14px; line-height: 22px; resize: vertical; }
 .wq-keep { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 14px; font-weight: 600; }
+.td-photo { display: grid; gap: 6px; justify-items: start; }
+.td-photo .input { max-width: 100%; }
+.td-photo__got { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.td-photo__got[hidden] { display: none; }
+.td-photo__got img { display: block; max-width: min(100%, 240px); max-height: 180px; border-radius: 8px; border: 1px solid var(--line); }
 .wq-keep input { width: 18px; height: 18px; accent-color: var(--parked); }
 .wq-check { margin: 14px 0; }
 .wq-check li { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
