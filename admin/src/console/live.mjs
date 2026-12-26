@@ -139,7 +139,7 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
  * rendered again (cheap), so a new view of the
  * same page and query is drawn at once from it.
  */
-export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, maxBufferBytes: 2 * 1024 * 1024, pageMinMs: Object.freeze({ "host-retire": 5000, "host-add": 2000, upgrade: 2000, setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, "task-new": 2000, parked: 5000, resident: 2000, "resident-messages": 2000, "resident-history": 2000, "project-skills": 3000, council: 2000, projects: 5000, "project-home": 5000, "project-views": 5000 }), transcriptPagesPerTick: 4 });
+export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, maxBufferBytes: 2 * 1024 * 1024, pageMinMs: Object.freeze({ "host-retire": 5000, "host-add": 2000, upgrade: 2000, setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, "task-new": 2000, parked: 5000, fault: 5000, resident: 2000, "resident-messages": 2000, "resident-history": 2000, "project-skills": 3000, council: 2000, projects: 5000, "project-home": 5000, "project-views": 5000 }), transcriptPagesPerTick: 4 });
 
 const digestOf = (text) => createHash("sha256").update(text).digest("hex");
 

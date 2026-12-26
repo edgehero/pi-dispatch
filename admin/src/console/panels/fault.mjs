@@ -109,7 +109,7 @@ function changedTable(view, fault) {
     ...read.rows.map((one) => ({ at: one.at, cells: [html`<b>${at(one.at)}</b>`, said(html`<b>${one.what}</b>`), one.who ?? ""] })),
     { at: fault.since, cells: [at(fault.since), said("The first run stopped"), ""] },
   ].sort((a, b) => a.at - b.at);
-  return html`${tableOf("What changed just before", ["When", "What", "Who"], rows.map((r) => r.cells))}${read.rows.length === 0 ? note("Nothing changed through pi-dispatch before it. The provider or the machine is the first place to look.") : read.more ? note(html`<a class="link" href="${hrefOf("audit")}">The audit log</a> has the changes before these.`) : null}${note("A change made by hand in a file is not in this list.")}`;
+  return html`${tableOf("What changed just before", ["When", "What", "Who"], rows.map((r) => r.cells))}${read.rows.length === 0 ? note("Nothing changed through pi-dispatch before it. The provider or the machine is the first place to look.") : read.more ? note(html`<a class="link" href="${hrefOf("audit")}">The audit log</a> has the changes before these.`) : null}${note("A change someone made in a file directly is not in this list.")}`;
 }
 
 /** p-wfl-ask: the request. */

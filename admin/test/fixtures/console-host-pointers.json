@@ -30,6 +30,7 @@
         "panels/dispatchers-read-only",
         "panels/dock-read-only",
         "panels/event-check-readonly",
+        "panels/fault-night-readonly",
         "panels/fleet-read-only",
         "panels/host-add-read-only",
         "panels/host-probes-read-only",
