@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mainAsk, makeMainFixes } from "../src/main-check-fix.mjs";
 import { HELD_LOST_MS, MAIN_CHECKS_WAIT_MS, MAIN_LOOK_MS, MAIN_UNREAD_LOOKS, makeMainChecks } from "../src/main-check-start.mjs";
-import { MAIN_ASKS, MAIN_ROUNDS_MAX, suspectsOf } from "../src/main-check.mjs";
+import { MAIN_ASKS, MAIN_ROUNDS_MAX, mergesGo, suspectsOf } from "../src/main-check.mjs";
 import { tallyChecks } from "../src/merge-gate-reads.mjs";
 import { QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN } from "../src/question-contract.mjs";
 import { mainHeldKey, mainLockKey, mainStateKey, makeMainStore } from "../src/main-check-store.mjs";
@@ -41,7 +41,7 @@ async function deployment(t, main = { fix: "pi:fix" }) {
 		},
 		write: async () => null,
 		queue: { add: async (data, jobId) => { w.added.push([jobId, data]); w.jobs.set(jobId, "live"); }, stateOf: async (jobId) => w.jobs.get(jobId) ?? "missing", wake: async (jobId) => w.woken.push(jobId) },
-		fixes: { open: async (state, entry) => (w.not ? { not: w.not } : (w.opened.push([state.tested.failed, entry.run.main.fix]), { ask: `ask-${w.opened.length}` })), read: async () => (w.opening ? null : w.refusedAsk ?? { number: 77, jobId: "job-77" }), again: async (_s, _e, more) => { w.again.push(more.round); if (more.fault > 0) (w.faults ??= []).push(more.fault); if (w.later) return { later: true }; w.jobs.set(`again-${more.round}`, "live"); return { jobId: `again-${more.round}` }; }, lastEnd: async () => (typeof w.end === "string" ? { word: w.end, reason: w.reason ?? null } : w.end ?? { word: "none" }), atWork: async () => w.atWork === true, asked: async () => w.asked ?? "stands" },
+		fixes: { open: async (state, entry) => (w.not ? { not: w.not } : (w.opened.push([state.tested.failed, entry.run.main.fix]), { ask: `ask-${w.opened.length}` })), read: async () => (w.opening ? null : w.refusedAsk ?? { number: 77, jobId: "job-77" }), closedAt: async () => w.closedAt ?? null, again: async (_s, _e, more) => { w.again.push(more.round); if (more.fault > 0) (w.faults ??= []).push(more.fault); if (w.later) return { later: true }; w.jobs.set(`again-${more.round}`, "live"); return { jobId: `again-${more.round}` }; }, lastEnd: async () => (typeof w.end === "string" ? { word: w.end, reason: w.reason ?? null } : w.end ?? { word: "none" }), atWork: async () => w.atWork === true, asked: async () => w.asked ?? "stands" },
 		askPerson: async (state, _entry, why) => { if (w.refuseAsk) return false; w.asks.push({ why, ...mainAsk(state, why) }); return true; },
 		takeOut: async ({ merge }) => w.takeOut ?? { branch: `pi/take-out-${merge.number}`, pullRequest: 90 },
 	});
@@ -678,17 +678,100 @@ test("a question that ended with no answer is asked again", { skip }, async (t) 
 	assert.deepEqual([whys(w), state.fix.asked, state.fix.question], [["stopped", "stopped"], "stopped", undefined]);
 });
 
-test("a task that may have been made is never asked for twice; one that was refused is, an hour later", { skip }, async (t) => {
-	for (const [unsure, times] of [[true, 1], [false, 3]]) {
+test("a task that was refused, or that may have been made, is asked for again an hour later; the last at most three times", { skip }, async (t) => {
+	for (const [unsure, times] of [[true, 3], [false, 7]]) {
 		const w = await deployment(t);
 		w.refusedAsk = { over: unsure ? "no-answer" : "not-allowed", ...(unsure && { unsure: true }) };
 		await w.tick();
 		w.push(2);
 		await w.tick();
 		await w.test(["x"]);
-		const state = await w.tick(150);
-		assert.deepEqual([w.opened.length, state.fix?.why ?? null], [times, w.refusedAsk.over]);
+		let state = await w.tick(40);
+		assert.deepEqual([w.opened.length, state.fix.why], [1, w.refusedAsk.over]);
+		state = await w.tick(360);
+		assert.deepEqual([w.opened.length, state.fix.why], [times, w.refusedAsk.over]);
+		// The forge answered after all: that task is taken over.
+		w.refusedAsk = null;
+		state = await w.tick(2);
+		assert.deepEqual([w.opened.length, state.fix.number], [times, 77]);
 	}
+});
+
+const stopped = async (t) => {
+	const w = await broken(t);
+	w.end = "cancelled";
+	w.jobs.set("job-77", "ended");
+	await w.tick(3);
+	assert.deepEqual(whys(w), ["stopped"]);
+	return w;
+};
+
+test("a test that a person asked for: nothing follows while it runs, and no word or a failure brings their question back", { skip }, async (t) => {
+	for (const said of [undefined, ["Export answers 500"]]) for (const pr of [null, { number: 9, state: "closed", mergedAt: null }]) {
+		const w = await stopped(t);
+		w.pr = pr;
+		w.end = "ended";
+		assert.equal(await w.checks0.answered({ id: w.id, choice: "test-again", jobId: "a1" }), true);
+		await w.tick(40);
+		assert.deepEqual([whys(w), w.again], [["stopped"], []], "its test is at work");
+		for (let i = 0; i < (said === undefined ? 3 : 1); i++) { await w.test(said); await w.tick(35); }
+		const state = await w.tick(5);
+		assert.deepEqual([whys(w), w.again, state.fix.round, state.fix.retest], [["stopped", "stopped"], [], 1, undefined]);
+	}
+});
+
+test("let merges go on ends the question; once they wait again it stands again", { skip }, async (t) => {
+	const w = await stopped(t);
+	assert.equal(await w.checks0.answered({ id: w.id, choice: "let-go", jobId: "a1" }), true);
+	w.asked = "gone";
+	let state = await w.tick(200);
+	assert.deepEqual([state.letGo, state.fix.left, whys(w)], [true, "let-go", ["stopped"]]);
+	assert.equal(await w.checks0.holds(w.change()), null);
+	await w.store.update(w.id, (s) => mergesGo(s, { on: false }));
+	await w.tick(1);
+	w.asked = "stands";
+	state = await w.tick(3);
+	assert.deepEqual([state.letGo, state.fix.left, whys(w)], [false, undefined, ["stopped", "stopped"]]);
+});
+
+test("a merge that closed the task is no person who said no: its test decides, and a failure is asked about", { skip }, async (t) => {
+	for (const files of [["src/a.js"], ["docs/a.md"]]) {
+		const w = await stopped(t);
+		w.push(3, [3], files);
+		w.closedAt = w.at + 5_000;
+		w.asked = "closed";
+		const before = w.added.length;
+		let state = await w.tick(8);
+		assert.deepEqual([state.fix.left, whys(w), w.added.length], ["closed", ["stopped"], before + 1]);
+		await w.test(["Export answers 500"]);
+		w.asked = "stands";
+		w.tasks.clear();
+		state = await w.tick(3);
+		assert.deepEqual([whys(w), state.fix.left, w.tasks.get(77), w.again], [["stopped", "closed"], undefined, true, []]);
+	}
+	// Merged long before or after it, it is a person's close.
+	const w = await stopped(t);
+	w.push(3);
+	w.closedAt = w.at + 10 * 60_000;
+	w.asked = "closed";
+	await w.tick(8);
+	await w.test(["Export answers 500"]);
+	assert.deepEqual([(await w.tick(30)).fix.left, whys(w)], ["closed", ["stopped"]]);
+});
+
+test("one more try after a take-out with no word leaves that take-out behind, and it is not offered again", { skip }, async (t) => {
+	const w = await stopped(t);
+	await w.store.update(w.id, (s) => ({ ...s, merges: s.merges.map((m) => ({ ...m, sha: sha(m.number) })) }));
+	assert.equal(await w.checks0.answered({ id: w.id, choice: "take-2", jobId: "a1" }), true);
+	w.take = { number: 90, state: "merged", mergedAt: w.at + 1 };
+	w.push(3, [90]);
+	for (let i = 0; i < 3; i++) { await w.tick(35); await w.test(undefined); }
+	await w.tick(5);
+	assert.deepEqual([whys(w), w.asks[1].choices.map((c) => c.key)], [["stopped", "no-word"], ["test-again", "one-more", "let-go"]]);
+	assert.equal(await w.checks0.answered({ id: w.id, choice: "one-more", jobId: "a2" }), false);
+	w.jobs.set("a2", "live");
+	const state = await w.tick(5);
+	assert.deepEqual([whys(w), state.fix.takeOut, state.fix.taken], [["stopped", "no-word"], undefined, [2]]);
 });
 
 test("checks of a later commit that touched no named file end the failure, where the ones that failed passed there", { skip }, async (t) => {
@@ -703,6 +786,14 @@ test("checks of a later commit that touched no named file end the failure, where
 	says([["lint", "success"], ["e2e", "success"]]);
 	const state = await w.tick(3);
 	assert.deepEqual([state.word, state.tested.sha], ["works", sha(3)]);
+	// More failed than are kept by name: a later commit that ran the kept ones alone says nothing of the rest.
+	const many = Array.from({ length: 12 }, (_, i) => `e2e ${i}`);
+	w.push(4);
+	says(many.map((name) => [name, "failure"]));
+	assert.equal((await w.tick(2)).word, "fails");
+	w.push(5, [5], ["docs/a.md"]);
+	says(many.slice(0, 10).map((name) => [name, "success"]));
+	assert.equal((await w.tick(4)).word, "fails");
 });
 
 test("a branch of a fork with the fix's name is no fix of ours", { skip }, async (t) => {
@@ -726,6 +817,7 @@ test("how the fix's last run ended, from the task's own record", async () => {
 	assert.equal(await at(run({ outcome: "failed", final: false })), "open");
 	assert.equal(await at(run({ outcome: "policy", reason: "awaiting-input" })), "open");
 	assert.equal(await at(run({ endedAt: 5 })), "none", "one of before this round");
+	assert.equal(await at(run({ reason: "operator-cancel" }), run({ endedAt: 30, reason: "main-answered", ran: false })), "cancelled", "an answer that needed no run is no run of the fix");
 	assert.equal(await at(run({}), run({ endedAt: 30, reason: "operator-cancel", reviewOf: 9 })), "ended", "a review of its change is no run of the fix");
 	assert.equal((await makeMainFixes({ entriesNow: () => triggers, projects: () => [], runsOf: async () => null }).lastEnd(state, 10)).word, "unread");
 	// The question on the task, an approval and a job of the task or of its pull request each keep the round open.

@@ -1290,14 +1290,15 @@ export function currentProject(paths, id, fs = nodeFs) {
  */
 export function projectPlan({ paths, env, mutate, planned, title, message, extra, optOutEnds = [], fs }) {
   // Issue #1315: said wherever it happens, but by the switch that does just this.
-  const freed = extra?.shadow === true ? [] : planned.shadowFreed ?? [];
+  const ends = planned.shadowFreed ?? [];
+  const freed = extra?.shadow === true ? [] : ends;
   return {
     plan: {
       ...extra,
       mutate,
       target: paths.projectsFile,
       expect: planned.inputs,
-      writeArgs: { projectsPath: paths.projectsFile, scopedLimitsPath: paths.scopedLimitsPath, triggersPath: paths.triggersPath ?? null, mutate, expect: planned.inputs, envelope: envelopeGuard(paths, env, fs), ...(optOutEnds.length > 0 ? { optOutEnds } : {}) },
+      writeArgs: { projectsPath: paths.projectsFile, scopedLimitsPath: paths.scopedLimitsPath, triggersPath: paths.triggersPath ?? null, mutate, expect: planned.inputs, envelope: envelopeGuard(paths, env, fs), ...(optOutEnds.length > 0 ? { optOutEnds } : {}), ...(ends.length > 0 ? { shadowFreed: ends } : {}) },
       ...(optOutEnds.length > 0 ? { optOutEnds } : {}),
       ...(freed.length > 0 ? { shadowFreed: freed } : {}),
       ...confirmOf(title, `${message}${freed.length > 0 ? `\nAn agent may put merging back in shadow by itself again for ${freed.map((m) => escapeInterpreted(m)).join(", ")}: the project kept that for a person` : ""}`),

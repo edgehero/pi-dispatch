@@ -138,6 +138,20 @@ test("a starter's Undo keeps the project a person opted out of follow-ups since,
   assert.deepEqual(d.read(d.paths.scopedLimitsPath).limits, limits);
 });
 
+test("issue #1315: a starter's Undo keeps the project that keeps Back to shadow for a person since", async () => {
+  const d = deployment();
+  const a = d.actions();
+  await confirm(a, "starter-apply", { starters: [{ name: "dev-light" }], forge: "github", repo: "acme/web", folder: d.work });
+  const file = d.read(d.paths.projectsFile);
+  const mine = file.projects.find((p) => p.members.includes("github:acme/web"));
+  mine.optOut = ["merge-shadow"];
+  fs.writeFileSync(d.paths.projectsFile, `${JSON.stringify({ ...file, version: 6 }, null, 2)}\n`);
+  const { out, res } = await confirm(a, "starter-undo", { names: ["dev-light"] });
+  assert.match(out.summary.join(" "), new RegExp(`Kept: [^.]*the project ${mine.id}[^.]*since it keeps Back to shadow for a person`));
+  assert.equal(res.ok, true);
+  assert.deepEqual(d.read(d.paths.projectsFile).projects.find((p) => p.id === mine.id).optOut, ["merge-shadow"]);
+});
+
 test("issue #1363: a starter's Undo keeps the project a person gave a goal since: its name and its day are nowhere else", async () => {
   const d = deployment();
   const a = d.actions();

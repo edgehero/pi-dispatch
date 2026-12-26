@@ -53,7 +53,7 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 			// A plan this release cannot read, and that names this task: a goal's parts have no link on the forge that would say so.
 			if (rows.some((r) => r.plan === null && namesRef(r.raw, ref))) return { unknown: true };
 			// The plan went away while its parts wait: they belong together as they did.
-			if (kept?.plan && !plans.some((p) => p.id === kept.plan)) return { id: kept.id, parent: kept.parent, plan: kept.plan, parts: kept.parts, why: kept.why };
+			if (kept?.plan && !plans.some((p) => p?.id === kept.plan)) return { id: kept.id, parent: kept.parent, plan: kept.plan, parts: kept.parts, why: kept.why };
 		}
 		const read = readerFor(home.members);
 		const one = async (item) => {
@@ -85,10 +85,15 @@ export function makeWorkSets({ store, projects, plansOf, itemsOf, readerFor, fac
 			}
 		}
 		const set = setOfParent({ parent: above.item.ref, children, more, members: home.members, needsOf: (child) => needs.get(child.toLowerCase()) ?? [] });
-		// Closed and never merged: what it was to bring may be not wanted, or done elsewhere. A person says whether the rest may go without it.
-		if (set?.why === null) for (const child of shut) if (keyOf(kept?.merged, child) === null && partWordOf(await factsOf(child)) !== "merged") return { id: set.id, why: "part-closed" };
+		if (set?.why === null) for (const child of shut) if (keyOf(kept?.merged, child) === null && leftOut(await factsOf(child))) return { id: set.id, why: "part-closed" };
 		return set;
 	}
+
+	/**
+	 * Whether a part whose issue is closed brings nothing: what it was to bring may be not wanted, or done elsewhere, so a person says whether the rest
+	 * may go without it. A merge closes the issue at once and reaches the record minutes later, so a record that still has the issue open is waited for.
+	 */
+	const leftOut = (facts) => facts === null || (facts.itemState === "closed" && partWordOf(facts) !== "merged");
 
 	/** What the project's stored reads know of its sets, those the gate keeps first. Reads no forge. */
 	async function known(home) {

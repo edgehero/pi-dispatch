@@ -38,7 +38,7 @@ test("the question stands on the task, its words are said there, and its answer 
 		enqueueContinuation: async (record, fields) => { queued.push({ fields, jobId: questionContinuationJobId(record) }); return { jobId: questionContinuationJobId(record) }; },
 	});
 	const entries = parseTriggers(file, "/triggers.json");
-	const fixes = makeMainFixes({ entriesNow: () => entries, projects: () => [{ id: "shop", members: [`github:${repo}`] }], readItem: async () => ({ title: "main does not work", body: "b" }), questionOf: (id) => store.read(id) });
+	const fixes = makeMainFixes({ entriesNow: () => entries, projects: () => [{ id: "shop", members: [`github:${repo}`] }], readItem: async () => ({ title: "main does not work", body: "b", closedAt: 5 }), questionOf: (id) => store.read(id) });
 	const state = { id: "works", kind: "github", repo, branch: "main", merges: [{ number: 4, touches: true, test: "failed", sha: "4".repeat(40) }], tested: { sha: "9".repeat(40), runId: "main-works-1", failed: Array.from({ length: 10 }, (_, i) => `${i}${"é".repeat(199)}`) }, fix: { number: 77, round: 3 } };
 	assert.equal(await makeMainAsk({ fixes, publish: (options) => runtime.askForReview(options) })(state, entries[1]), true);
 	const [record] = (await store.openOnItem({ kind: "github", repo, target: { type: "issue", number: 77 } })).records;
@@ -78,6 +78,7 @@ test("the question stands on the task, its words are said there, and its answer 
 	await ask();
 	assert.equal((await store.close({ id: record.id, cause: "closed" })).ok, true);
 	assert.equal(await stands(), "closed");
+	assert.equal(await fixes.closedAt(state, entries[1]), 5, "when the task was closed, as the forge says it");
 	await ask();
 	assert.equal((await store.close({ id: record.id, cause: "gone" })).ok, true);
 	assert.equal(await stands(), "gone", "the task was deleted: another is opened");

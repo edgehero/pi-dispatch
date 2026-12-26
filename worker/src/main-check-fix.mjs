@@ -51,7 +51,7 @@ export function makeMainFixes({ tasks, entriesNow, projects, readItem, queueFor,
 		/** Where that ask is: `{ number, jobId }` once the issue is there, `{ over }` where it ended without one, null while it is in hand. */
 		async read(id) {
 			const ask = await tasks.read(id);
-			// Nobody knows what became of it, so it may have been made.
+			// Nobody knows what became of it: it may have been made.
 			if (ask === null) return { over: "not-kept", unsure: true };
 			const number = refNumber(ask.ref);
 			// The number only once the ask is settled: until then New task's own machinery still queues its job.
@@ -71,8 +71,8 @@ export function makeMainFixes({ tasks, entriesNow, projects, readItem, queueFor,
 		async lastEnd(state, since) {
 			const runs = await runsOf(itemOf(state));
 			if (runs === null) return { word: "unread" };
-			// A review of its change is a run on the task too, and says nothing of the fix.
-			const run = runs.filter((r) => Number.isFinite(r.endedAt) && r.endedAt >= since && r.reviewOf === undefined).sort((a, b) => b.endedAt - a.endedAt)[0];
+			// A review of its change is a run on the task too, and so is an answer that needed no run. Neither says anything of the fix.
+			const run = runs.filter((r) => Number.isFinite(r.endedAt) && r.endedAt >= since && r.reviewOf === undefined && r.reason !== "main-answered").sort((a, b) => b.endedAt - a.endedAt)[0];
 			if (run === undefined) return { word: "none" };
 			const word = CANCELLED.has(run.reason) ? "cancelled" : run.reason === "item-closed" ? "closed" : run.final !== true || WAITS.has(run.reason) ? "open" : isFault(run) ? "fault" : "ended";
 			return { word, reason: run.reason ?? null };
@@ -95,6 +95,13 @@ export function makeMainFixes({ tasks, entriesNow, projects, readItem, queueFor,
 			const cause = record.closed?.cause;
 			if (record.state === "closed" && cause !== "gone") return "closed";
 			return record.state === "withdrawn" && (cause === "operator" || cause === "cancel") ? "left" : "gone";
+		},
+		/** When the task was closed, or null where it is open or the forge says no time. Throws where it could not be read. */
+		async closedAt(state, entry) {
+			const fixer = fixerOf({ state, entry, entries: entriesNow(), projects: projects() });
+			if (fixer.not !== undefined) return null;
+			const item = await readItem({ ...(await driveScopeOf({ member: fixer.member, ref: itemOf(state), trigger: fixer.found.entry })), target: { type: "issue", number: state.fix.number } });
+			return item?.closedAt ?? null;
 		},
 		/** One more round on the same issue, first in line: `{ jobId }`, `{ later: true }` to ask again, or `{ not }`. */
 		async again(state, entry, { round, fault = 0, words }) {
@@ -138,11 +145,13 @@ const ASK_LEADS = Object.freeze({
 	refused: (s) => `\`${s.branch}\` does not work, and the merge you chose could not be taken out by itself.`,
 	taken: (s) => `\`${s.branch}\` still does not work, though the merge you chose was taken out.`,
 	fault: (s) => `\`${s.branch}\` does not work, and each run to fix it was stopped before it could: \`${s.fix.fault?.reason ?? "unknown"}\`.`,
+	closed: (s) => `\`${s.branch}\` still does not work, though a merge closed this task.`,
 	"take-closed": (s) => `\`${s.branch}\` does not work, and the pull request that takes your merge out was closed without a merge.`,
 });
 /** The question where the fix goes no further by itself, `why` one of `MAIN_ASKS`: what still fails, and what a person can choose. */
 export function mainAsk(state, why = "rounds") {
-	const taken = state.fix.taken ?? [];
+	// One whose pull request is there, or was merged with no word from the test, was chosen already.
+	const taken = [...(state.fix.taken ?? []), ...(state.fix.takeOut === undefined ? [] : [state.fix.takeOut.number])];
 	const suspects = suspectsOf(state).filter((m) => m.sha !== null && !taken.includes(m.number));
 	const again = { key: "test-again", label: "Test it again" };
 	// A question holds so many choices and no more. The newest merges first; testing once more is offered where the test gave no answer, and wherever there is room.

@@ -2001,13 +2001,16 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
  *
  * NO WRITE ENDS AN OPT-OUT OF FOLLOW-UPS WITHOUT SAYING SO (issue #1309): where a member would stop being opted out, so that paid
  * runs start for it by themselves, the write is refused unless its caller names that member in `optOutEnds`, which the plans a
- * person confirms with the cost beside it do. Every other writer, and the next one, is refused here.
+ * person confirms with the cost beside it do. Every other writer, and the next one, is refused here. The same goes for a member whose
+ * project keeps Back to shadow for a person (`shadowFreed`, issue #1315).
  */
-export function writeProjects({ projectsPath, scopedLimitsPath = null, triggersPath = null, mutate, expect = null, envelope = null, optOutEnds = [], fs = nodeFs }) {
+export function writeProjects({ projectsPath, scopedLimitsPath = null, triggersPath = null, mutate, expect = null, envelope = null, optOutEnds = [], shadowFreed = [], fs = nodeFs }) {
   const plan = planProjectsWrite({ projectsPath, scopedLimitsPath, triggersPath, mutate, envelope, fs });
   if (plan.invalid) return { invalid: plan.invalid };
   const unsaid = plan.optOutEnds.filter((member) => !optOutEnds.includes(member));
   if (unsaid.length > 0) return { invalid: `this would turn follow-ups on again for ${unsaid.join(", ")}, whose project opted out of them; a person does that on the project's page. Nothing was written` };
+  const freed = plan.shadowFreed.filter((member) => !shadowFreed.includes(member));
+  if (freed.length > 0) return { invalid: `this would let an agent put merging back in shadow by itself again for ${freed.join(", ")}, whose project keeps that for a person; a person does that on the project's page. Nothing was written` };
   const replaced = replaceFile({ path: projectsPath, text: plan.text, inputs: plan.inputs, expect, envName: "PI_PROJECTS_FILE", fs });
   if (replaced.invalid) return replaced;
   return plan.pending ? { ok: true, pending: plan.pending } : { ok: true };

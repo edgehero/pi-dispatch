@@ -369,6 +369,12 @@ test("issue #1315: a change that ends a project's keeping Back to shadow for a p
     assert.equal(asked.status, freed === undefined ? undefined : 403);
   }
   assert.equal((await actionNamed("project-merge-shadow").preview({ project: "web", on: true }, w.ctx)).plan.shadowFreed, undefined, "the switch says it in its own words");
+  // Any other writer that does not name whom it frees is refused, and a plan a person confirmed does.
+  const write = (mutate, shadowFreed) => rm.writeProjects({ projectsPath: w.paths.projectsFile, scopedLimitsPath: w.paths.scopedLimitsPath, triggersPath: w.paths.triggersPath, mutate, ...(shadowFreed && { shadowFreed }) });
+  const drop = (list) => list.filter((p) => p.id !== "ops");
+  assert.match(write(drop).invalid, /let an agent put merging back in shadow by itself again for github:acme\/ops.*Nothing was written/);
+  assert.equal(write(drop, ["github:acme/ops"]).ok, true);
+  assert.equal((await w.confirm("project-merge-shadow", await actionNamed("project-merge-shadow").preview({ project: "web", on: true }, w.ctx))).ok, true);
 });
 
 test("the projects funnel refuses any writer that would end an opt-out and does not say so", () => {

@@ -94,7 +94,7 @@ export function resultOf(state, { sha, covers, said, runId = null, at, seenAt = 
 	return {
 		...state, tries: 0, notBefore: null, word,
 		since: state.word === word ? state.since : at,
-		tested: { sha, at, runId, failed: said.what, ...(Number.isFinite(seenAt) && { seenAt }) },
+		tested: { sha, at, runId, failed: said.what, ...(said.more === true && { more: true }), ...(Number.isFinite(seenAt) && { seenAt }) },
 		// A pass clears what failed before it: a later failure comes from what was merged since.
 		merges: state.merges.map((m) => (covers.includes(m.number) ? { ...m, test } : word === "works" && m.test === "failed" ? { ...m, test: "mended" } : m)),
 		// A passing test ends "let the merges go on": the next failure holds again.
@@ -122,12 +122,18 @@ export function inTested(state, number, mergedAt) {
 export const testAsked = (state, { number = null, at }) => ({ ...state, want: { sha: state.seen.sha, at }, tries: 0, notBefore: null, merges: state.merges.map((m) => (m.number === number && m.test === "not-needed" ? { ...m, touches: true, test: "waiting" } : m)) });
 
 /** What a person is asked, by why the fix goes no further by itself (`mainAsk`, main-check-fix.mjs). */
-export const MAIN_ASKS = Object.freeze(["rounds", "no-word", "stopped", "not-started", "refused", "taken", "take-closed", "fault"]);
+export const MAIN_ASKS = Object.freeze(["rounds", "no-word", "stopped", "not-started", "refused", "taken", "take-closed", "fault", "closed"]);
 /** One round of the fix is used up: the next one, whose job is owed, or after the last one the question. `number` its pull request. */
 export function roundUsed({ fault: _fault, gone: _gone, ...fix }, { at, number = null }) {
 	const round = fix.round + 1;
 	const judged = number === null ? {} : { judged: number };
 	return round > MAIN_ROUNDS_MAX + (fix.more ?? 0) ? asksPerson({ ...fix, ...judged }, "rounds") : { ...fix, ...judged, round, due: round, open: true, at };
+}
+/** Merges of the same files go on until a test passes, or wait again. A question that somebody ended with "let them go on" stands again once they wait. */
+export function mergesGo(state, { on }) {
+	if (state.word !== "fails" || state.letGo === on) return state;
+	const { left, ...fix } = state.fix ?? {};
+	return { ...state, letGo: on, ...(on === false && left === "let-go" && { fix }) };
 }
 /** The fix waits for a person: the task is open and `ask` is owed until it stands there. */
 export const asksPerson = ({ due: _due, gone: _gone, ...fix }, ask) => ({ ...fix, question: ask, open: true });

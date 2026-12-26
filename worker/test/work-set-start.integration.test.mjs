@@ -430,7 +430,8 @@ test("a goal's plan that cannot be read holds its parts, and one that went away 
 	const gone = await world(t, { parent: null, plans: [plan] });
 	gone.end(`${WEB}#3`);
 	await gone.run(5);
-	gone.plans = [];
+	// Another plan of the project that is damaged says nothing of these parts.
+	gone.plans = [{ plan: null, raw: JSON.stringify({ v: 9, tasks: [{ ref: `${WEB}#31` }] }) }];
 	await gone.run(60);
 	assert.deepEqual([gone.merges, gone.set(`${WEB}#3`).word], [[], "parts"]);
 	gone.end(`${API}#2`);
@@ -459,6 +460,16 @@ test("a part that was closed and never merged leaves the rest to a person at onc
 	w.end(`${WEB}#3`);
 	await w.run(1);
 	assert.deepEqual([w.said(`${WEB}#3`), w.set(`${WEB}#3`), w.queue], [["left", "parts-not-ready"], { word: "part-closed" }, []]);
+	// A person merges the pull request, which closes its issue: the record hears of it minutes later.
+	const late = await world(t);
+	late.issues.set(`${API}#2`, "closed");
+	late.facts.set(`${API}#2`, { itemState: "open", pr: { number: 9, state: "open" } });
+	late.end(`${WEB}#3`);
+	await late.run(5);
+	assert.deepEqual([late.merges, late.set(`${WEB}#3`).word], [[], "parts"]);
+	late.facts.set(`${API}#2`, { itemState: "closed", pr: { number: 9, state: "merged" } });
+	await late.run(12);
+	assert.deepEqual(late.merges, [`${WEB}#3`]);
 	const done = await world(t);
 	done.issues.set(`${API}#2`, "closed");
 	done.facts.set(`${API}#2`, { itemState: "closed", pr: { number: 9, state: "merged" } });
