@@ -4,6 +4,7 @@
  * starts from is said before the person confirms it: what goes along, what does not, and where the folder and pi's change are at odds.
  */
 import { createHash } from "node:crypto";
+import { changeSetAside } from "@edgehero/pi-dispatch/folder-tasks";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { MISFIT_WORDS, changeUnseen } from "../folder-task-view.mjs";
 import { reportShown } from "../job-actions.mjs";
@@ -21,7 +22,7 @@ const CLASHES = 6;
 export const FOLDER_ANSWER_UNDO = "pi goes on with it. Cancelling its run on its task ends the question too: nobody is asked again.";
 
 /** The folder's fields of an answer, off a posted body. */
-export const folderOf = (body, ctx) => ({ tasks: ctx.a.folderTasks, fromFolder: body.fromFolder === true, uncommitted: body.uncommitted === true });
+export const folderOf = (body, ctx) => ({ tasks: ctx.a.folderTasks, fromFolder: body.fromFolder === true, fromEarlier: body.fromEarlier === true, uncommitted: body.uncommitted === true });
 
 /** Files the folder and pi's change both have another version of, each by its name, and what becomes of them. */
 function clashLines(seen, host) {
@@ -42,10 +43,13 @@ function clashLines(seen, host) {
 function startLines({ task, look, seen }, plan) {
   const { base } = plan;
   const host = task.change?.host ?? task.host ?? "its machine";
-  const copy = base.on === "change" ? "on a new copy of the folder, with what pi changed so far on top" : `on a new copy of the folder as it is${task.change === null && plan.over ? "" : ", without what pi changed so far"}`;
+  const aside = plan.over && changeSetAside(task);
+  const copy = base.on === "change" ? `on a new copy of the folder, with what ${aside ? `run ${task.change.n}` : "pi"} changed${aside ? "" : " so far"} on top`
+    : `on a new copy of the folder as it is${task.change === null && plan.over ? "" : aside ? `, without what run ${task.change.n} changed` : ", without what pi changed so far"}`;
   return [
     ...(plan.waits ? [line("The run that asked still waits in its sandbox, so it goes on with this in the same conversation and the same copy"), line(`If that sandbox closes first, a new run starts ${copy}`)] : [line(`A new run starts ${copy}, with the question and what you say`)]),
     ...(plan.lost === "unkept" ? [line(`What the last run changed could not be kept on ${host}, so it is not in the new copy`)] : plan.lost === "unknown" ? [line("The last run did not end well, so whether it changed anything is not known: nothing of it is in the new copy")] : []),
+    ...(plan.over && base.on === "folder" && task.change !== null ? [line(`What run ${task.change.n} changed stays kept until this one has something in its place`)] : []),
     ...(base.on === "change" ? [line("What git ignores, such as installed packages, and a file too large to keep are not in a new copy: pi is told")] : []),
     ...(look === null ? [] : workLines(look)),
     ...clashLines(seen, host),

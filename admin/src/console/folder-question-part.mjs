@@ -14,6 +14,7 @@ export const FOLDER_ASK_WORDS = Object.freeze({
   start: "Where a new run starts",
   startNow: "from what pi changed so far",
   fromFolder: "Start from the folder as it is, without what pi changed so far",
+  fromEarlier: (n) => `Start from what run ${n} changed, which was left out before`,
   uncommitted: "Copy the folder's uncommitted work in too",
   startDoes: "A new run works on a new copy of the folder's last commit. The folder itself is not changed.",
   startWaits: "Only where the sandbox that waits closes first: until then pi goes on in it, as it stands.",
@@ -36,5 +37,7 @@ export const nothingSoFar = (view) => { const task = view.data?.folderTask?.task
 export function startFold(view, waits) {
   const uncommitted = view.data?.folderTask?.task?.uncommitted === true;
   const none = nothingSoFar(view);
-  return html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${FOLDER_ASK_WORDS.start}</b><span>${none ? FOLDER_ASK_WORDS.startFolder : FOLDER_ASK_WORDS.startNow}${uncommitted ? ", with your uncommitted work" : null}</span></summary><div class="wf-fold__b wf-stack">${none ? null : html`<label class="wf-check"><input type="checkbox" name="fromFolder"> ${FOLDER_ASK_WORDS.fromFolder}</label>`}<label class="wf-check"><input type="checkbox" name="uncommitted"${uncommitted ? html` checked` : null}> ${FOLDER_ASK_WORDS.uncommitted}</label><p class="wf-hint">${waits ? `${FOLDER_ASK_WORDS.startWaits} ` : null}${FOLDER_ASK_WORDS.startDoes}</p></div></details>`;
+  const task = view.data?.folderTask?.task ?? null;
+  const tick = !none ? ["fromFolder", FOLDER_ASK_WORDS.fromFolder] : task.change !== null ? ["fromEarlier", FOLDER_ASK_WORDS.fromEarlier(task.change.n)] : null;
+  return html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${FOLDER_ASK_WORDS.start}</b><span>${none ? FOLDER_ASK_WORDS.startFolder : FOLDER_ASK_WORDS.startNow}${uncommitted ? ", with your uncommitted work" : null}</span></summary><div class="wf-fold__b wf-stack">${tick === null ? null : html`<label class="wf-check"><input type="checkbox" name="${tick[0]}"> ${tick[1]}</label>`}<label class="wf-check"><input type="checkbox" name="uncommitted"${uncommitted ? html` checked` : null}> ${FOLDER_ASK_WORDS.uncommitted}</label><p class="wf-hint">${waits ? `${FOLDER_ASK_WORDS.startWaits} ` : null}${FOLDER_ASK_WORDS.startDoes}</p></div></details>`;
 }

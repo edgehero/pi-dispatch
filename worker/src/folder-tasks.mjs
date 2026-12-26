@@ -106,8 +106,8 @@ const iso = (ms) => new Date(ms).toISOString();
 const timeOf = (v) => typeof v === "string" && Number.isFinite(Date.parse(v));
 const count = (v) => Number.isSafeInteger(v) && v >= 0;
 const hoursOk = (v) => Number.isSafeInteger(v) && v >= 1 && v <= FOLDER_PAUSE_HOURS_MAX;
-/** A question a task or its run names, `{ id, generation }`, rebuilt, or null (issue #1474). */
-const questionRefOf = (q) => (isObject(q) && DIGEST_RE.test(q.id ?? "") && Number.isSafeInteger(q.generation) && q.generation >= 1 ? { id: q.id, generation: q.generation } : null);
+/** A question a task or its run names, `{ id, generation }`, rebuilt, or null (issue #1474). On a task also `left`, the run whose change the one that asked left out (`changeSetAside`). */
+const questionRefOf = (q) => (isObject(q) && DIGEST_RE.test(q.id ?? "") && Number.isSafeInteger(q.generation) && q.generation >= 1 ? { id: q.id, generation: q.generation, ...(Number.isSafeInteger(q.left) && q.left >= 1 && { left: q.left }) } : null);
 const sameQuestion = (a, b) => a !== undefined && b !== undefined && a.id === b.id && a.generation === b.generation;
 const bytes = (text) => Buffer.byteLength(text, "utf8");
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
@@ -373,8 +373,11 @@ export const changeStep = (t, n, { change, said, unkept }) => {
 const waitsBeside = (t, over) => { const asks = folderTaskAsks(t); return asks !== null && !(over !== null && sameQuestion(asks, over)); };
 /** What run `n` changed is lost, and nobody may take an older change for it: its worker died while its sandbox waited (issue #1474). */
 export const lostStep = (t, n) => (t.closed || t.run.n !== n || t.run.state === "ended" || t.run.unkept ? undefined : { ...t, run: { ...t.run, unkept: true } });
-/** Run `n` asked a question, which the task waits on from here (issue #1474). One that asks again names its newest. */
-export const questionStep = (t, n, { id, generation }) => (t.closed || t.run.n !== n || (t.question?.id === id && t.question.generation >= generation) ? undefined : { ...t, question: { id, generation } });
+/**
+ * Run `n` asked a question, which the task waits on from here (issue #1474). One that asks again names its newest. `left` where it began from the
+ * folder as it is while an earlier run's change still waited: said here, since a later run that never starts takes this one's place on the task.
+ */
+export const questionStep = (t, n, { id, generation }) => (t.closed || t.run.n !== n || (t.question?.id === id && t.question.generation >= generation) ? undefined : { ...t, question: { id, generation, ...(t.run.on === "folder" && t.change !== null && t.change.n !== n && { left: t.change.n }) } });
 /** A question that is over and started no run: the task waits on nothing. */
 export const questionOverStep = (t, question) => {
 	if (!sameQuestion(t.question, question)) return undefined;
@@ -398,10 +401,10 @@ export const answeredStep = (t, n, { question, base, by, at }) => {
 	return { ...rest, ...(base.uncommitted && { uncommitted: true, work: base.work }), run: { n: n + 1, state: "asked", at: iso(at), by, on: nothing ? "folder" : base.on, question } };
 };
 /**
- * Whether the change a task still has is one a person left out: its last run began from the folder as it is and made none of its own, so an
- * answer to what that run asked goes on from the folder too (issue #1474). The change stays the task's, to look at and to apply.
+ * Whether the change a task still has is one a person left out: the run that asked began from the folder as it is and made none of its own, so an
+ * answer goes on from the folder too, unless they pick that change (issue #1474). It stays the task's until a run has something in its place.
  */
-export const changeSetAside = (t) => t.change !== null && t.change.n !== t.run.n && t.run.on === "folder";
+export const changeSetAside = (t) => t.change !== null && t.question?.left === t.change.n;
 /** Whether an answer goes back since what it was to go on from (`base`, as `answeredStep`'s) is not kept: its worker died, or a later change took its place. */
 export const answerBaseGone = (t, n, base) => t.run.n === n && t.run.state === "ended" && base.on === "change" && t.change?.n !== (base.of ?? n);
 /** Another run of the task, for a person who saw run `n` end, with the folder's uncommitted work as they were shown it now (`work`, its digest), or without it. */

@@ -32,7 +32,7 @@ export function folderAnswerRefusal(record, task) {
 /**
  * What an answer to the open question `record` starts, planned: `{ plan }` or `{ refusal, unread? }`. `answer` is what the shared planner judged
  * (`{ decision, choice, text }`, or `{ report }` of a To do), `folder` what came with it: the task service, and whether the next run starts from the
- * folder as it is (`fromFolder`) and with its uncommitted work (`uncommitted`). `waits` whether the sandbox that asked still waits, `reserveOf` prices the run.
+ * folder as it is (`fromFolder`), from an earlier change that was left out once (`fromEarlier`) and with its uncommitted work (`uncommitted`). `waits` whether the sandbox that asked still waits, `reserveOf` prices the run.
  */
 export async function planFolderAnswer(record, { who, answer, folder, waits, decisionId, reserveOf }) {
   const item = localItemOfRecord(record);
@@ -43,9 +43,9 @@ export async function planFolderAnswer(record, { who, answer, folder, waits, dec
   const no = folderAnswerRefusal(record, task);
   if (no !== null) return { refusal: `${no}. ${NOTHING}` };
   // Which run changed nothing has nothing to go on from; one whose sandbox waits has said nothing of it yet. An earlier run's change that
-  // was left out once is not taken up again without a word.
+  // was left out once is taken up again only where the person says so.
   const over = task.run.state === "ended";
-  const on = folder.fromFolder === true || (over && (task.change === null || changeSetAside(task))) ? "folder" : "change";
+  const on = folder.fromFolder === true || (over && (task.change === null || (changeSetAside(task) && folder.fromEarlier !== true))) ? "folder" : "change";
   const look = folder.uncommitted === true ? await folder.tasks.look(task.folder, { exact: true }) : null;
   const stays = look === null ? null : folderWorkRefusal(look);
   if (stays !== null) return { refusal: `${stays}. ${NOTHING}` };

@@ -397,9 +397,9 @@ function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, 
   const fields = [
     ...(days === null ? [] : [{ with: "_wait", cells: [dayCell(TODO_WORDS.comes, { days, needed: true }), holdNoteCell("Note, if any", "Order number", orderNote(todo))] }]),
     ...(back.length === 0 ? [] : [{ with: "_done", cells: back }]),
+    ...(asks.photo ? [{ with: "_done", name: "photo", html: (cell) => photoCell(cell, q, named(asks.photo, TODO_WORDS.photo), ofDone.photo ?? null) }] : []),
     // A note is always taken, named or not: a person may have done it another way than pi thought.
     { with: "_done", cells: [note(asks.note ? "Note" : "Note, if any", ofDone.note ?? "")] },
-    ...(asks.photo ? [{ with: "_done", name: "photo", html: (cell) => photoCell(cell, q, named(asks.photo, TODO_WORDS.photo), ofDone.photo ?? null) }] : []),
     { with: "_words", cells: [{ name: "note", label: TODO_WORDS.stops, control: (cell) => ui.textarea({ id: cell, name: "note", rows: 2, maxlength: TODO_NOTE_MAX, placeholder: `${resident ?? "pi"} plans again with your words`, needed: true, value: kept?.outcome === "cannot" ? kept.note ?? "" : "" }) }] },
     // Issue #1474: where the run of a folder's task starts, for both ways it is reported.
     ...(folder ? ["_done", "_words"].map((of) => ({ with: of, html: startFold(view, false) })) : []),

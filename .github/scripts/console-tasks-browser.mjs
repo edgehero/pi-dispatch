@@ -848,7 +848,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				if (action === "folder-task-again") await evaluate("(() => { const e = document.querySelector('form[data-action=\"folder-task-again\"] [name=note]'); e.value = 'Not the logo.\\nNor the icons.'; e.dispatchEvent(new Event('input', { bubbles: true })); })()");
 				await click(await pressed(`form[data-action="${action}"] button`));
 				await previewed(`${action}'s preview`);
-				assert.deepEqual(askedOf(action), action === "folder-task-again" ? { item: "local:ops#15", n: 1, note: "Not the logo.\nNor the icons.", on: true, uncommitted: true } : { item: "local:ops#15" });
+				assert.deepEqual(askedOf(action), action === "folder-task-again" ? { item: "local:ops#15", n: 1, note: "Not the logo.\nNor the icons.", on: true, pauseHours: 0, uncommitted: true } : { item: "local:ops#15" });
 				const bar = await evaluate(BAR);
 				const said = `${action} on ${path} at ${width}x${height}: ${JSON.stringify(bar)}`;
 				// Apply stands with the change where that is open, and its preview with it.

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { request } from "node:http";
 import { test } from "node:test";
 import { publicQuestion } from "@edgehero/pi-dispatch/question-record";
+import { agentReadProjection } from "../src/agent-read.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 import * as sessions from "../src/console/sessions.mjs";
@@ -95,6 +96,8 @@ test("every role reads that a report came with a photo, and never which", () => 
   const said = publicQuestion(record);
   assert.deepEqual(said.answer, { at: 3, actorKind: "operator", outcome: "done", photo: true });
   assert.doesNotMatch(JSON.stringify(said), new RegExp(`${DIGEST}|Fits`));
+  // An agent's copy of a run is rebuilt from closed fields, and a row of the waiting list too.
+  assert.deepEqual(agentReadProjection({ snapshot: { parked: [{ jobId: "j", question: said }] } }).snapshot.parked[0].question.answer, { outcome: "done", at: 3, photo: true });
   assert.equal("photo" in publicQuestion({ ...record, answer: { ...record.answer, report: { outcome: "done" } } }).answer, false);
 });
 

@@ -304,15 +304,18 @@ export function folderSoFar(view) {
   const c = t.change;
   const open = view.query?.change === true;
   const lost = folderAskedEnd(t);
+  const aside = c !== null && changeSetAside(t);
+  // While the sandbox waits, a change that is here is an earlier run's: its own is not known yet.
+  const earlier = c !== null && (aside || t.run.state !== "ended" || lost !== null);
   const said = t.run.state !== "ended" ? "Its sandbox waits with what it did. That is shown here once the sandbox closes."
     : lost !== null ? `${lost === "unkept" ? `What it changed could not be kept on ${t.host ?? "its machine"}, so no run goes on from it.` : "Its run did not end well, so whether it changed anything is not known."}${c === null ? "" : " What an earlier run changed is still here."}`
     : c === null ? "It changed nothing yet."
-      : changeSetAside(t) ? "The last run began from the folder as it is and changed nothing, and so does the next one. What an earlier run changed is still here." : null;
+      : aside ? "The run that asked began from the folder as it is and changed nothing. The next one begins there too, unless you pick another start with your answer." : null;
   const see = c === null ? null : html`<a class="btn btn--sm" href="${hrefTo(view, "task", { item: t.item, change: open ? null : "1" })}${open ? "" : "#p-wt-change"}">${ui.icon("eye", { size: "sm" })}${open ? FOLDER_TASK_WORDS.hide : FOLDER_TASK_WORDS.see}</a>`;
   const drop = canAct(view) ? actForm("folder-task-drop", t, FOLDER_TASK_WORDS.drop, { kind: ["sm", "ghost"] }) : null;
   return {
     title: "What pi did so far", sub: null,
-    body: html`${said === null ? null : html`<p class="wf-say">${said}</p>`}${c === null ? null : html`<p class="wf-say"><b>${plural(c.files, "file")} changed.</b> ${FOLDER_TASK_WORDS.asLeft} You can apply it once the question is answered or withdrawn.</p>`}${piSays(t.said)}${see === null && drop === null ? null : html`<div class="tk__acts" data-slot-here>${see}${drop}</div>`}`,
+    body: html`${said === null ? null : html`<p class="wf-say">${said}</p>`}${c === null ? null : html`<p class="wf-say"><b>${earlier ? `Run ${c.n} changed ${plural(c.files, "file")}.` : `${plural(c.files, "file")} changed.`}</b> ${FOLDER_TASK_WORDS.asLeft} ${aside ? "It stays kept until a later run has something in its place. To apply it, withdraw the question first." : "You can apply it once the question is answered or withdrawn."}</p>`}${piSays(t.said)}${see === null && drop === null ? null : html`<div class="tk__acts" data-slot-here>${see}${drop}</div>`}`,
   };
 }
 
