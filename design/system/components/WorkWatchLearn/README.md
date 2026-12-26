@@ -1,6 +1,6 @@
 Watch and learning: the sources and rules of a watch, its findings, the issue each keeps and the rule's board; and the dispatchers, one that decides in shadow and one that follows something in steps.
 
-**Built (#1359)**, at `/automation/watch`, `/automation/watch/board` and `/automation/dispatchers`, light and dark: the watch, its findings, issue and board; every dispatcher, one in shadow and one in steps, with Pause, a paid Resume and Cancel, and a workflow stopped for a person as a Needs you item; a row's Change and Add open WorkAutomationEdit's watch form, Add one and How it runs's Change its learning form, and How it decides has a Change too. Not yet in the console: what a dispatcher proposes, as pi suggests, and waking a workflow by its own event alone (#1268, a tile names it in their place).
+**Built (#1359)**, at `/automation/watch`, `/automation/watch/board` and `/automation/dispatchers`, light and dark: the watch, its findings, issue and board; every dispatcher, one in shadow and one in steps, with Pause, a paid Resume and Cancel, and a workflow stopped for a person as a Needs you item; a row's Change and Add open WorkAutomationEdit's watch form, Add one and How it runs's Change its learning form, and How it decides has a Change too. What a dispatcher may start, what it started and what it proposes, here and on Home, came with #1268, as did waking a workflow by its own event alone.
 
 **Where each part is.** The page comes first, as a person opens it. Below it, each behind a dashed label with its address, are its other addresses, what its buttons open, and its other states.
 
@@ -33,7 +33,7 @@ Watch and learning: the sources and rules of a watch, its findings, the issue ea
 
 **The server provides.** The watch store (sources, rules, findings, traces, the board and its versions, #735, #743), the triggers file's watch forms, the dispatchers' declarations, counts, journal, pause and workflows (#1097, #789).
 
-Not there today. The number of the issue a finding keeps is in the store (`watch:issue:*`, its `issueId`), but `makeWatchStore` gives it to no page: the page's pull request reads it, and links it. Nothing keeps that issue's history, so none is drawn. No count exists of what a source refused: the tile says what must be built. What a step proposes and starts, its word from a person, and waking a workflow only by its own event (`wake.sameFields`) are #1268. Events on a forge, releases and CloudWatch as inputs wait for OQ-055, so a dispatcher reads watch rules only. Needs you does not list a workflow that stopped for a person today: the list and Needs you both should.
+Not there today. The number of the issue a finding keeps is in the store (`watch:issue:*`, its `issueId`), but `makeWatchStore` gives it to no page: the page's pull request reads it, and links it. Nothing keeps that issue's history, so none is drawn. No count exists of what a source refused: the tile says what must be built. What a step proposes and starts, its word from a person, and waking a workflow only by its own event (`wake.sameFields`) came with #1268. Events on a forge, releases and CloudWatch as inputs wait for OQ-055, so a dispatcher reads watch rules only. Needs you does not list a workflow that stopped for a person today: the list and Needs you both should.
 
 **Who sees what.** A viewer reads the sources, the rules, every count, each finding's checks, its option and the probabilities, a board's number of blocks, proposals and versions, the journal's rule, answer, proof and cost, and a workflow's steps, waits and totals. Samples, queries, what the decision model saw, the board's values, an event's fields, response ids, what waits for a step, the download and every button are an operator's. Only a person changes a rule, a source, a board or a dispatcher.
 
@@ -45,7 +45,7 @@ Not there today. The number of the issue a finding keeps is in the store (`watch
 
 **Added for #1359.** From the carry-over list: Watch sources and rules, Finding and board, Dispatchers overview, Dispatcher journal and engine, Workflow mode, A finding's issue, Learning and watch as forms (the links to the forms, which WorkAutomationEdit draws), and Automations as a viewer (this card's share).
 
-**Added for #1462.** Its proposals drawn as pi suggests, in place of a list of their own, as the owner asked on 14 Dec. The page has a tile until #1268 lets them exist.
+**Added for #1462.** Its proposals drawn as pi suggests, in place of a list of their own, as the owner asked on 14 Dec. #1268 lets them exist.
 
 **Words that changed.** A finding is a fingerprint and a count, so "5xx rate 4.2%" became "checkout, TimeoutError, 37 events", and a decision is one of investigate, file an issue and ignore. Five dispatchers of #776's first drawing are two: the kinds that are built. "Events read 1,240" counted inputs no dispatcher reads; the number is what its watch rules admit. wf-3c1a is release-watch's workflow, not a finding's result.
 

@@ -14,7 +14,7 @@ Cards:
 from gen_work4 import *
 
 # WorkProjectSettings, built by #1363: what waits for another issue, and where the console says a thing another way than the card.
-WPS_BUILT = ("**Built (#1363)**, at `/projects/:id/settings`. A tile stands where a part waits for its own issue: some of the defaults (#1311, #1314, #1329). Its network lists are changed on Fleet > Network (#1416). "
+WPS_BUILT = ("**Built (#1363)**, at `/projects/:id/settings`. A tile stands where a part waits for its own issue: some of the defaults (#1311, #1314). Its network lists are changed on Fleet > Network (#1416). "
              "Where the console differs: a form opens under its own button and closes with it, and every preview opens under the panel that asked; the states drawn under the page are the same panels in those states, never panels of their own.")
 
 # WorkRequests, built by #1357: what the console does not draw yet, and where it says a thing another way than the card.
@@ -279,12 +279,12 @@ def projectsettings_page():
         say('<b>Worst:</b> <a class="link" href="#">gh-e9a0</a> failed on build3: the tests did not pass.', "failed", "fix") +
         wt([("Trigger that ran here", False), ("Runs", True)], [[wps_cell('<a class="link" href="#">Fix api issues</a>', "issue on github, fix-issue"), "9"], [wps_cell('<a class="link" href="#">Review api pull requests</a>', "pull request on github, review"), "2"]], "wt--wrap") +
         note("A forge&#39;s events come from any member that sends them. A schedule runs here when its folder is a member."), id_="p-wps-runs", sub="last 24 hours", end='<a class="link" href="#">All its runs</a>')
-    opts = [("Follow-ups", "pi fixes its own failed checks and conflicts, a few rounds a task", True)]
+    opts = [("Follow-ups", "pi fixes its own failed checks and conflicts, a few rounds a task", True), ("Merging back to shadow", "the Assistant or an agent may switch it back; only a person turns merging on", True),
+            ("Custom views", "a page an agent or a run drew may show as a view here, sealed, with this project&#39;s numbers", True)]
     rows_ = "".join(f'<li class="setr"><span><b>{a}</b><small>{b}</small></span><span class="wf-sw{" wf-sw--on" if on else ""}" role="switch" aria-checked="{"true" if on else "false"}"></span></li>' for a, b, on in opts)
     defaults = wcard("Defaults this project opts out of", f'<ul class="setl">{rows_}</ul>' +
                      note("On for every project unless it opts out here. Turning it off applies at once; turning it back on needs Confirm. Kept in projects.json, so losing Valkey never turns it back on.") +
-                     '<div class="stts wps-later">' + issue(1311, "The model relay", "A job holds a token of its own, never the key.") + issue(1314, "Draft a fix", "A run drafts a sentence for an automation&#39;s instructions, and a person adds it.") +
-                     issue(1329, "Numbers for an own view", "A view the Assistant drew gets the project&#39;s numbers in its sealed frame.") + state_tile(None, "Merging back to shadow", "The Assistant may switch it back, unless the project turns this off; only a person turns shadow off.") + "</div>" +
+                     '<div class="stts wps-later">' + issue(1311, "The model relay", "A job holds a token of its own, never the key.") + issue(1314, "Draft a fix", "A run drafts a sentence for an automation&#39;s instructions, and a person adds it.") + "</div>" +
                      note('<a class="link" href="#">Its goal, and how its roadmap is kept, are on its Roadmap.</a>'),
                      id_="p-wps-defaults")
     kept = "".join(f'<li><span>{q}<small>answered {t} on <a class="link" href="#">{on}</a></small></span><b>{a}</b>{btn("Let pi ask again", "ghost")}</li>' for q, a, t, on in [

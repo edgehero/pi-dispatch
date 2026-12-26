@@ -278,7 +278,7 @@ No report found a gap on WorkNewTask.
 
 ### #1268: workflow dispatchers' child jobs
 
-- [ ] **Child jobs and wake matching.** WorkWatchLearn, WorkAutomations: the child jobs a learning automation started, each with its step and task, and wake matching (`wake.sameFields`). Source: #1268.
+- [x] **Child jobs and wake matching.** WorkWatchLearn, WorkAutomations: the child jobs a learning automation started, each with its step and task, and wake matching (`wake.sameFields`). Source: #1268.
 
 ### #1271: the Kept pages tab
 
@@ -397,10 +397,10 @@ No report found a gap on WorkNewTask.
 
 ### #1329: custom views
 
-- [ ] **Custom view tab.** WorkProject: a custom view as its own tab, with the console's header outside the frame ("Custom view: drawn by <author>, numbers from pi-dispatch at <time>"), the visible border, Back to the default view, and the page-set height (80 to 2,000 px). Source: #1329.
-- [ ] **Gates.** WorkProject, WorkViews: the project's `customViews` switch, and the state with the two host settings off (says how to turn scripts on, draws nothing). Source: #1329.
-- [ ] **Adoption and counts.** WorkViews: adopting a resident's page or a run's kept file as a view, with the real snapshot shown before Adopt and the lookalike-button lint (Approve, Confirm, Merge, Allow) in the preview; open counts per custom view. Source: #1329.
-- [ ] **A machine opts out of snapshots.** WorkHostSettings: a machine turns off custom view snapshots, which are on by default. Source: #1329, owner 9 Dec.
+- [x] **Custom view tab.** WorkProject: a custom view as its own tab, with the console's header outside the frame ("Custom view: drawn by <author>, numbers from pi-dispatch at <time>"), the visible border, Back to the default view, and the page-set height (80 to 2,000 px). Source: #1329.
+- [x] **Gates.** WorkProject, WorkViews: the project's `customViews` switch, and the state with the two host settings off (says how to turn scripts on, draws nothing). Source: #1329.
+- [x] **Adoption and counts.** WorkViews: adopting a resident's page or a run's kept file as a view, with the real snapshot shown before Adopt and the lookalike-button lint (Approve, Confirm, Merge, Allow) in the preview; open counts per custom view. Source: #1329.
+- [x] **A machine opts out of snapshots.** A machine turns off custom view snapshots, which are on by default. Source: #1329, owner 9 Dec. Built as `PI_CUSTOM_VIEWS=0` in that machine's `.env`, beside the two script settings, which no page of the console changes either.
 
 ### #1336: Start now on a held job
 

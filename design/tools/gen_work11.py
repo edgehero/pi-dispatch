@@ -154,7 +154,7 @@ LEARN11 = [
     dict(name="infra-dispatch", p="shop", say="When a watch finds something, a decision model says what it would start.", last="27m ago", state="shadow",
          facts=[("Would have started", "3 today"), ("Reads", "shop-5xx, deploys"), ("Spent today", "$0.0038 of its $0.02")], acts=["Open its journal", "Pause"]),
     dict(name="release-watch", p="api", say="After a release, pi looks at its errors in short steps until they settle.", last="11m ago", state="waiting",
-         facts=[("Waits", "until 15:46 UTC, or for a new release"), ("At work", "workflow wf-3c1a, step 2 of 6"), ("Spent on it", "$0.09 of $1.00"), ("Jobs it starts", "none yet: a step only reads, until #1268")], acts=["Open the workflow", "Pause"]),
+         facts=[("Waits", "until 15:46 UTC, or for a new release"), ("At work", "workflow wf-3c1a, step 2 of 6"), ("Spent on it", "$0.09 of $1.00"), ("Jobs it starts", "none yet")], acts=["Open the workflow", "Pause"]),
     dict(name="web roadmap", p="web", say="When a <b>Now</b> slot on web&#39;s roadmap frees, pi would start the next item.", last="never", state="shadow",
          facts=[("Would have started", "2 this week, the same 2 you started by hand")], acts=["Open the roadmap"]),
     dict(name="api council", p="api", say="Before a question reaches you, <b>3 models</b> vote. The choice stays yours.", last="26m ago", state="shadow",
@@ -1047,7 +1047,7 @@ def started_card():
 
 
 def letstart_card():
-    return wcard("Let it start opens this", confirm("paid", "Let release-watch start upgrade", ["upgrade changes code: each start is a job of at most $2.00, on the issue that deploys keeps for the event",
+    return wcard("Let it start opens this", confirm("paid", "Let release-watch start upgrade", ["upgrade changes code: each start is a job of its own, by its own limits, on the issue that deploys keeps for the event",
                  "Of its last 10 in shadow, 9 were right and 1 was wrong", "Checked again before each start: this switch, the list, the issue is open, nothing else works on it, every budget and pause",
                  "A change to its instruction, its model or this list puts it back in shadow and starts the count again", "Audited as dispatcher-start-on"], "Put upgrade back in shadow", "Let it start upgrade"), sub="a person&#39;s alone", id_="p-wwl-letstart")
 
@@ -1225,7 +1225,6 @@ def watch_states():
         (None, "A workflow that is gone", "It never started, or it ended more than 15 days ago. The last ones are in the list.", ""),
         (None, "It may start nothing", "Its list is empty, so its steps only read. Add an automation to the list to let it start one.", btn("Change the list", "", "edit")),
         (None, "Every start is stopped", "Stopped by ops at 07:10. Its steps go on and write down what they would start. Only a person turns it on again.", btn("Turn starts on again", "", "play")),
-        (None, "The rule keeps no issue", "shop-5xx files no issue, so nothing that changes code can start from it: there is nothing it could be about.", ""),
         ("fix", "A start that was not written down", "The store did not answer, so nothing was started. The next step may ask again.", ""),
         (None, "On a read-only console", "Every page, with no Change, Delete, Add, Pause, Resume, Cancel or board button.", "")]), id_="p-wwl-states")
 
@@ -1259,8 +1258,8 @@ BUILT11 = {
     "WorkWatchLearn": ("**Built (#1359)**, at `/automation/watch`, `/automation/watch/board` and `/automation/dispatchers`, light and dark: the "
                        "watch, its findings, issue and board; every dispatcher, one in shadow and one in steps, with Pause, a paid Resume and "
                        "Cancel, and a workflow stopped for a person as a Needs you item; a row's Change and Add open WorkAutomationEdit's watch form, Add one "
-                       "and How it runs's Change its learning form, and How it decides has a Change too. Not yet in the console: what a dispatcher "
-                       "proposes, as pi suggests, and waking a workflow by its own event alone (#1268, a tile names it in their place)."),
+                       "and How it runs's Change its learning form, and How it decides has a Change too. What a dispatcher may start, "
+                       "what it started and what it proposes, here and on Home, came with #1268, as did waking a workflow by its own event alone."),
     "WorkFlowsMap": ("**Built (#1359)**, at `/automation/map`, which `/spend/flows` and `/insights/flows` open, keeping a selected rule, "
                      "the List view, full paths and the project it was narrowed to. Not yet on the map: the machine a folder is on (`shop, on mini2`), which the graph model does "
                      "not read, and a starter's own name over its skills, which is drawn by its folder's (`dev-light's own skills`)."),
@@ -1431,7 +1430,7 @@ It lives under Automations since it answers what starts what. Spend keeps the mo
         panels_of("WorkWatchLearn"),
         """The watch store (sources, rules, findings, traces, the board and its versions, #735, #743), the triggers file's watch forms, the dispatchers' declarations, counts, journal, pause and workflows (#1097, #789).
 
-Not there today. The number of the issue a finding keeps is in the store (`watch:issue:*`, its `issueId`), but `makeWatchStore` gives it to no page: the page's pull request reads it, and links it. Nothing keeps that issue's history, so none is drawn. No count exists of what a source refused: the tile says what must be built. What a step proposes and starts, its word from a person, and waking a workflow only by its own event (`wake.sameFields`) are #1268. Events on a forge, releases and CloudWatch as inputs wait for OQ-055, so a dispatcher reads watch rules only. Needs you does not list a workflow that stopped for a person today: the list and Needs you both should.""",
+Not there today. The number of the issue a finding keeps is in the store (`watch:issue:*`, its `issueId`), but `makeWatchStore` gives it to no page: the page's pull request reads it, and links it. Nothing keeps that issue's history, so none is drawn. No count exists of what a source refused: the tile says what must be built. What a step proposes and starts, its word from a person, and waking a workflow only by its own event (`wake.sameFields`) came with #1268. Events on a forge, releases and CloudWatch as inputs wait for OQ-055, so a dispatcher reads watch rules only. Needs you does not list a workflow that stopped for a person today: the list and Needs you both should.""",
         "A viewer reads the sources, the rules, every count, each finding's checks, its option and the probabilities, a board's number of blocks, proposals and versions, the journal's rule, answer, proof and cost, and a workflow's steps, waits and totals. Samples, queries, what the decision model saw, the board's values, an event's fields, response ids, what waits for a step, the download and every button are an operator's. Only a person changes a rule, a source, a board or a dispatcher.",
         """A watch decides what is an event, and a dispatcher what such an event calls for, so they share this card and the two lists link to each other.
 
@@ -1440,7 +1439,7 @@ Not there today. The number of the issue a finding keeps is in the store (`watch
 - **A tile instead of an empty panel**, as Home does, where no code provides the data yet.""",
         """**Added for #1359.** From the carry-over list: Watch sources and rules, Finding and board, Dispatchers overview, Dispatcher journal and engine, Workflow mode, A finding's issue, Learning and watch as forms (the links to the forms, which WorkAutomationEdit draws), and Automations as a viewer (this card's share).
 
-**Added for #1462.** Its proposals drawn as pi suggests, in place of a list of their own, as the owner asked on 14 Dec. The page has a tile until #1268 lets them exist.
+**Added for #1462.** Its proposals drawn as pi suggests, in place of a list of their own, as the owner asked on 14 Dec. #1268 lets them exist.
 
 **Words that changed.** A finding is a fingerprint and a count, so "5xx rate 4.2%" became "checkout, TimeoutError, 37 events", and a decision is one of investigate, file an issue and ignore. Five dispatchers of #776's first drawing are two: the kinds that are built. "Events read 1,240" counted inputs no dispatcher reads; the number is what its watch rules admit. wf-3c1a is release-watch's workflow, not a finding's result.""" ),
 }
