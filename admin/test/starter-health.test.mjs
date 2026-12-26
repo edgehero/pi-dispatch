@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { makeHealthIssues } from "../../worker/src/health-issue.mjs";
 import { builtinStarters, starterFromFiles } from "@edgehero/pi-dispatch/starter-format";
 import { createStarterActions } from "../src/starter-apply.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -42,7 +43,9 @@ const more = copyWith((doc) => {
 });
 
 function deployment({ projects = true, doc = {} } = {}) {
-  const dir = tempDir("starter-health-");
+  // One level down: a starter's always-on automation keeps its folder beside the deployment's.
+  const dir = join(tempDir("starter-health-"), "deployment");
+  fs.mkdirSync(dir);
   const paths = { triggersPath: join(dir, "triggers.json"), scopedLimitsPath: join(dir, "scoped-limits.json"), ...(projects ? { projectsFile: join(dir, "projects.json") } : {}) };
   fs.writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 17, modelRoles: ROLES, triggers: [], ...doc }, null, 2)}\n`);
   let ships = now;
@@ -206,4 +209,19 @@ test("a source a person changed stays the starter's through a roll back to a ver
   assert.equal(d.read().watchSources[SOURCE].health.targets[1].max, 2, "kept, as any entry a person changed");
   await d.go("starter-upgrade", { name: NAME });
   assert.equal(d.read().watchSources[SOURCE].health.targets[1].max, 2, "and the next upgrade knows it, where a stranger's source of that name refuses");
+});
+
+test("the triage of a target that is off looks first for the issue pi-dispatch keeps for it, by the title that issue gets", async () => {
+  const d = deployment();
+  await d.go("starter-apply", APPLY);
+  const { describe } = makeHealthIssues({ triggersPath: d.paths.triggersPath, store: { read: async () => new Map() } });
+  for (const [target, skill] of [["main-green", "ci-triage"], ["security", "cve-triage"]]) {
+    const { title } = await describe({ source: SOURCE, finding: { fields: { target, value: "3", bound: "max 0" } } });
+    const text = now.files.find((f) => f.path === `skills/${skill}/SKILL.md`).text.replace(/\s+/g, " ");
+    const said = /Look first for the open issue whose title starts with `([^`]+)` and ends with `([^`]+)`/.exec(text);
+    assert.ok(said, skill);
+    assert.ok(title.startsWith(said[1]) && title.endsWith(said[2]) && said[2] === target, `${skill} looks for ${said[1]} ... ${said[2]}, and the issue is ${title}`);
+    assert.match(text, /pi-dispatch keeps that issue itself, so never edit, comment on or close it/);
+    assert.match(text, /link to that health issue/);
+  }
 });
