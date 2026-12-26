@@ -108,6 +108,8 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            access blocked, under one experiment cap [--count 1..10] [--json]
 
   pi-dispatch worker       drain the queue (run this in another terminal, or as a service)
+  pi-dispatch relay        hold the model keys of this machine's jobs, each of which gets a token of its own instead
+                           (docs/security.md); run it as a service beside the worker
   pi-dispatch-receiver     webhook receiver for forge triggers, its own bin (see docs/github.md)
   pi-dispatch service <render|install|uninstall|status|start|stop|restart> [--receiver|--console] [--user|--system] [--force]
                            run the worker (or --receiver, or --console) as an OS service — the deploy/ templates
@@ -337,6 +339,14 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		const { startWorker } = await import("./start.mjs");
 		await startWorker(env);
 		return 0; // the worker keeps the process alive until SIGTERM
+	}
+
+	if (cmd === "relay") {
+		// Issue #1311. Its settings alone: it needs no other line of `.env`, and holds none.
+		const { MODEL_RELAY_ENV_KEYS, runModelRelay } = await import("./model-relay-cli.mjs");
+		const deployment = cliDeploymentEnv(env, MODEL_RELAY_ENV_KEYS, { cwd });
+		if (deployment.problem) { writeErr(`${deployment.problem}\n`); return 2; }
+		return runModelRelay(argv.slice(1), { env: deployment.env, cwd, out: write, err: writeErr });
 	}
 
 	if (cmd === "service") {

@@ -72,6 +72,7 @@ import {
 	TASK_DRAFT_INVALID,
 } from "./src/outcome.mjs";
 import { freshDispatcher, restoreEnvProxyDispatcher } from "./src/env-proxy.mjs";
+import { installModelRelay } from "./src/model-relay.mjs";
 import { readCgroupUsage } from "./src/cgroup-usage.mjs";
 import { createExitWriter, readExitKey, writeAllSync } from "./src/exit-line.mjs";
 import { createLoadedRecorder, createLoadTee, toolsBroughtByHost } from "./src/loaded.mjs";
@@ -388,6 +389,8 @@ async function main() {
 	// NODE_USE_ENV_PROXY installed, so with egress armed the provider call went direct and died on the job's
 	// `--internal` network (issue #427). Free, and a no-op unless NODE_USE_ENV_PROXY=1 reached the container.
 	restoreEnvProxyDispatcher();
+	// Issue #1311: and the model calls of a job that holds a relay token, before a client of a provider is built.
+	installModelRelay();
 	// Same moment as the mount asserts above, same exit code, and the same silent-skip hazard behind it
 	// (issue #291): pi matches excludeTools entries by exact name or `*` pattern, so an unknown name is a no-op
 	// with no diagnostic -- the job would run WITH the tool the trigger says to remove. Free, pre-spend,

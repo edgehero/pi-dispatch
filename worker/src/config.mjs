@@ -8,6 +8,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { homedir, hostname, tmpdir } from "node:os";
 import { delimiter, isAbsolute, posix, relative, resolve, sep } from "node:path";
+import { modelRelayPort, modelRelaySetting } from "./model-relay-contract.mjs";
 import { SESSION_KEY_PATTERN } from "./session-key.mjs";
 import { DEFAULT_BACKEND, OPENSHELL_BACKENDS, OPENSHELL_BIND_BACKEND, backendRefusals, parseBackendFloor, parseBackendList } from "./backends.mjs";
 import { egressArmed, egressProxyName } from "./egress.mjs";
@@ -308,6 +309,15 @@ export function mergeGateSwitch(raw) {
 	if (raw === undefined || raw === "" || raw === "on") return true;
 	if (raw === "off") return false;
 	throw configError("PI_MERGE_GATE must be on or off (absent is on)");
+}
+
+/** `PI_MODEL_RELAY` and `PI_MODEL_RELAY_PORT` (issue #1311): their one parse is the relay contract's; here a bad value prints as a config error. */
+export function modelRelayFrom(env) {
+	try {
+		return { setting: modelRelaySetting(env.PI_MODEL_RELAY), port: modelRelayPort(env.PI_MODEL_RELAY_PORT) };
+	} catch (error) {
+		throw configError(error.message);
+	}
 }
 
 /**
@@ -639,6 +649,8 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// Issue #834: the deployment's switch for the merge gate, on unless PI_MERGE_GATE=off. Off, no gate is queued and a
 		// queued one records `stop-switch`. Any other value refuses the start: a typo must not leave the gate on unseen.
 		mergeGate: mergeGateSwitch(env.PI_MERGE_GATE),
+		// Issue #1311: whether this machine's jobs get a relay token instead of the model key, and where the relay listens.
+		modelRelay: modelRelayFrom(env),
 		// Issue #1358: what one draft of a task may spend, in micros; 0 turns drafts off (task-draft-cap.mjs).
 		taskDraftCapMicros: taskDraftCap(env),
 		jobsDir: jobsDirPath(env),
