@@ -347,7 +347,9 @@ test("while a question waits nothing else is done with the task but its Drop, an
 	const ended = (over) => ({ ...next, run: { ...next.run, state: "ended", ...over } });
 	assert.deepEqual([folderTaskAsks(ended({ why: "no-host" })), folderTaskAsks(ended({ outcome: "completed", ran: true }))], [Q, null]);
 	assert.equal(answeredStep(waits, 1, { question: { ...Q, generation: 2 }, base: FROM, by: "kim", at }), undefined, "another ask than the one answered");
-	assert.equal(answeredStep({ ...waits, change: null }, 1, { question: Q, base: FROM, by: "kim", at }), undefined, "on a change that is not there");
+	// Answered while the sandbox still waited, "what it changed" was not known: a run that ended well and changed nothing goes on from the folder, and one whose change was lost starts nothing.
+	assert.equal(answeredStep({ ...waits, change: null }, 1, { question: Q, base: FROM, by: "kim", at }).run.on, "folder");
+	for (const lost of [{ outcome: "failed" }, { unkept: true }]) assert.equal(answeredStep({ ...waits, change: null, run: { ...waits.run, ...lost } }, 1, { question: Q, base: FROM, by: "kim", at }), undefined, "on a change that is lost");
 	// Paused in its sandbox its run is still in line, and a Drop ends it too.
 	const paused = { ...waits, change: null, run: { ...waits.run, state: "queued" } };
 	assert.ok(dropStep(paused, { by: "ops", at })?.closed);

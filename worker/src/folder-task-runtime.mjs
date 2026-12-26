@@ -5,6 +5,7 @@
  *   words     what the person wrote, read from the task at the start and from nowhere else: no job data and no log holds it
  *   copy      the job's workspace: the folder's last commit, and the person's uncommitted work where they asked for that
  *   collect   after the container, whatever it did: what the run changed is kept on this host, and the task says what that is
+ *   asked     the run asked a person something, which its task waits on from here (issue #1474)
  *   ended     the run is over, as its run record has it
  *
  * THE FOLDER IS READ AND NEVER WRITTEN HERE. The container mounts the copy; the folder is no mount of it. What the run did goes to
@@ -15,11 +16,35 @@ import * as nodeFsp from "node:fs/promises";
 import { join } from "node:path";
 import { gitOver, keepChange } from "./folder-change.mjs";
 import { cloneFolder } from "./folder-clone.mjs";
-import { FOLDER_SAID_BYTES, changeStep, endedStep, folderTaskOfJob } from "./folder-tasks.mjs";
+import { FOLDER_SAID_BYTES, changeStep, endedStep, folderTaskOfJob, questionStep } from "./folder-tasks.mjs";
 import { openPlain } from "./folder-tree.mjs";
-import { FOLDER_TASK_MOVED_REASON } from "./local-item.mjs";
+import { FOLDER_TASK_MOVED_REASON, localItemOf, runOfFolderJob } from "./local-item.mjs";
 import { cutBytes } from "./follow-up.mjs";
 import { redactAsRead } from "./unseen.mjs";
+
+/**
+ * Whether a folder task's question may stand (issue #1474), as `checkPolicy` answers for one an automation asked: while its task is open and
+ * waits on it. `(record) => { ok } | { refused } | { newer } | { unavailable }`. A task that was never told of its question, since Valkey was away
+ * at that moment, is told here, so that nobody has to find the question by itself.
+ */
+export function makeFolderQuestionPolicy({ tasks }) {
+	return async (record) => {
+		const item = localItemOf(record.repo, record.target?.number);
+		const { id, generation } = record;
+		const gone = { refused: "question-policy-changed" };
+		if (item === null) return gone;
+		try {
+			const { task, newer } = await tasks.look(item);
+			if (newer === true) return { newer: true };
+			if (task === null || task.closed) return gone;
+			if (task.question?.id === id && task.question.generation === generation) return { ok: true };
+			const n = runOfFolderJob(record.askedRunId);
+			return n !== null && (await tasks.step(item, (t) => questionStep(t, n, { id, generation }))) !== null ? { ok: true } : gone;
+		} catch {
+			return { unavailable: true };
+		}
+	};
+}
 
 /** Where a run leaves its words for the person, in its outbox. */
 export const FOLDER_SAID_FILE = "task-words.txt";
@@ -156,16 +181,26 @@ export function makeFolderTaskRuntime({ tasks, changesDir, host = "worker", reda
 	}
 
 	/** The run's record is written. Only the last one ends it: an attempt the queue tries again is not the end. Never throws. */
+	/** Throws where Valkey did not answer; `ended` and the question's own check say it again. */
+	async function asked({ job, record }) {
+		const own = folderTaskOfJob(job);
+		if (own !== null) await tasks.step(own.item, (t) => questionStep(t, own.n, { id: record.id, generation: record.generation }));
+	}
+
 	async function ended({ job, record, final }) {
 		const own = folderTaskOfJob(job?.data);
 		if (own === null || final !== true) return;
+		const question = record.question?.role === "ask" ? record.question : null;
 		try {
-			await tasks.step(own.item, (t, at) => endedStep(t, own.n, { at, outcome: record.outcome, reason: record.reason, ran: Number.isSafeInteger(record.exitCode) }));
+			await tasks.step(own.item, (t, at) => {
+				const over = endedStep(t, own.n, { at, outcome: record.outcome, reason: record.reason, ran: Number.isSafeInteger(record.exitCode) });
+				return question === null ? over : questionStep(over ?? t, own.n, question) ?? over;
+			});
 		} catch (error) {
 			// Its host ends it by the job itself (folder-task-taker.mjs `follow`).
 			log("folder_task_unended", { item: own.item, code: codeOf(error) });
 		}
 	}
 
-	return { stands, words, copy, collect, ended };
+	return { stands, words, copy, collect, asked, ended };
 }

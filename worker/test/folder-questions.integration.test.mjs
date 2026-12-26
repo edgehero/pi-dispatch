@@ -1,0 +1,256 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { parseConnection } from "../src/connection.mjs";
+import { lookAtFolder } from "../src/folder-look.mjs";
+import { FOLDER_TASK_AGREE_MS, folderTaskJobFields, makeFolderTaskTaker } from "../src/folder-task-taker.mjs";
+import { makeFolderQuestionPolicy, makeFolderTaskRuntime } from "../src/folder-task-runtime.mjs";
+import { FOLDER_TASK_ASK_MS, dropStep, folderTaskAsks, folderTaskJobId, folderTaskState, makeFolderTasks } from "../src/folder-tasks.mjs";
+import { prepareLocalWorkspace } from "../src/prepare-local.mjs";
+import { makePrepareWorkspace } from "../src/prepare.mjs";
+import { makeQuestionStore, QUESTION_CHECK_INTERVAL_MS } from "../src/question-record.mjs";
+import { makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
+import { enqueueFolderTaskJob, makeQueue } from "../src/queue.mjs";
+import { requestForgeOf } from "../src/request-fields.mjs";
+import { makeFindQuestionPause } from "../src/triggers-file.mjs";
+import { readTodoPhoto } from "../src/todo-photo.mjs";
+import { folderSite, put } from "./helpers/folder-site.mjs";
+
+// Issue #1474, a question of a task on a folder: from pi's ask to the run that goes on with the answer, over a real Valkey, a real git and real files.
+
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the folder question tests REQUIRE VALKEY_TEST_URL");
+const skip = url ? false : "VALKEY_TEST_URL not set; CI requires these tests";
+
+const SKILL = "---\nname: tidy\ndescription: Tidy the site.\nai-trigger: allow\n---\nTidy it.\n";
+const FILES = { "index.html": "<h1>Home</h1>\n", ".gitignore": "node_modules/\n", ".pi/skills/tidy/SKILL.md": SKILL };
+const ME = { kind: "operator", id: "host-1:console" };
+const FROM = { on: "change", uncommitted: false };
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+async function world(t) {
+	const name = `pi-jobs-fq-${randomUUID()}`;
+	const queue = makeQueue(parseConnection(url), { name });
+	const redis = await queue.client;
+	const key = `test-fq-${randomUUID()}`;
+	const site = folderSite(FILES);
+	const w = { at: Date.UTC(2026, 11, 14, 9), queue, redis, site, logs: [], posted: [], projects: [{ id: "ops", members: [site.folder] }], roots: [site.root] };
+	t.after(async () => {
+		const keys = await redis.keys(`${key}*`);
+		if (keys.length > 0) await redis.del(...keys);
+		await queue.obliterate({ force: true });
+		await queue.close();
+	});
+	const log = (event, fields) => w.logs.push([event, fields]);
+	w.tasks = makeFolderTasks({ redis, now: () => w.at, key });
+	w.folder = makeFolderTaskRuntime({ tasks: w.tasks, changesDir: site.store, host: "mini1", now: () => w.at, log });
+	w.store = makeQuestionStore({ redis, now: () => w.at, prefix: `${key}:q:` });
+	w.told = (asked) => w.folder.asked(asked);
+	w.questions = makeQuestionRuntime({
+		store: w.store, now: () => w.at, host: "mini1", checkPolicy: makeFolderQuestionPolicy({ tasks: w.tasks }), onAsked: (asked) => w.told(asked), log,
+		enqueueContinuation: async () => assert.fail("a folder's next run is its task's to make"), readItem: async () => assert.fail("no forge is asked"), comment: async (...args) => w.posted.push(args),
+	});
+	w.takerOf = (over = {}) => makeFolderTaskTaker({
+		tasks: w.tasks, host: "mini1", projects: () => w.projects, roots: w.roots, perHour: 9, count: async () => 1, queueName: name, changesDir: site.store, now: () => w.at, log,
+		enqueue: (_queue, fields, jobId) => enqueueFolderTaskJob(queue, fields, jobId), jobOf: async (_queue, jobId) => ((await queue.getJob(jobId)) ? { state: "waiting" } : null),
+		questions: () => ({ read: (id) => w.store.read(id), giveBack: (...args) => w.questions.giveBack(...args) }), ...over,
+	});
+	const prepare = makePrepareWorkspace({ jobsDir: join(site.root, "jobs"), folderTasks: w.folder, prepareLocal: prepareLocalWorkspace, log, stageLive: null });
+	w.add = async (over = {}) => (await w.tasks.add({ project: "ops", folder: site.folder, by: "ops", title: `Shrink ${randomUUID()}`, body: "On the home page.", flow: "tidy", ...over })).item;
+	w.jobOf = async (item) => w.queue.getJob((await w.tasks.read(item)).run.jobId);
+	/** The run of `item` that is in line, up to its container, as the processor takes it: `{ job, prepared, taken }`. */
+	w.start = async (item) => {
+		const job = await w.jobOf(item);
+		assert.equal(await w.folder.stands(job.data), true);
+		let data = { ...job.data, awaitInput: true };
+		let taken = null;
+		if (data.questionContinuation) {
+			const asked = await w.questions.before({ ...data, id: job.id }, {});
+			assert.ok(asked.continuation, JSON.stringify(asked));
+			taken = asked.continuation;
+			data = { ...data, questionInput: taken.question };
+		}
+		const prepared = await prepare(data, null, { queueJobId: job.id, ...(taken && { answerWords: taken.commentBody, photo: taken.photo ?? null }) });
+		if (taken && !prepared.outcome) await w.questions.started({ record: taken.record, jobId: taken.jobId });
+		return { job: { ...job, id: job.id, data }, prepared, taken };
+	};
+	/** Its end: `ask` is what pi asked last of all, or nothing. */
+	w.end = async (item, { job, prepared }, { ask = null, waits = false, outcome = "completed", collected = true } = {}) => {
+		const facts = ask === null ? null : await w.questions.afterRun({ job: job.data, runId: job.id, startedAt: w.at - 1000, handoff: { ask, withdraw: [] }, parked: true, verified: true, waits, queue: name });
+		if (facts !== null) assert.equal(facts.failed, null);
+		if (collected) await w.folder.collect({ job: job.data, prepared, containerRan: true, completed: outcome === "completed" });
+		await w.folder.ended({ job, record: { outcome, reason: "stop", exitCode: outcome === "completed" ? 0 : 1, ...(facts?.question && { question: facts.question }) }, final: true });
+		return facts?.question ?? null;
+	};
+	/** A first run that changed the page, installed something git ignores, and asked `ask`. */
+	w.asked = async (ask, over = {}) => {
+		const item = await w.add(over);
+		await w.takerOf().tick();
+		const run = await w.start(item);
+		put(run.prepared.workspace, "index.html", "<h1>Half</h1>\n");
+		put(run.prepared.workspace, "node_modules/x.js", "x\n");
+		return { item, run, question: await w.end(item, run, { ask }) };
+	};
+	w.answer = async (item, over = {}) => {
+		const task = await w.tasks.read(item);
+		const { record } = await w.store.read(task.question.id);
+		return w.store.answer({ id: record.id, generation: record.generation, decisionId: `console-${randomUUID()}`, actor: ME, by: "kim", base: FROM, continuation: folderTaskJobId(item, task.run.n + 1), text: "The left one", ...over });
+	};
+	return w;
+}
+
+const SET = { key: "which", cue: "input", options: "free-text", question: "Which battery is in it?" };
+const TODO = { key: "battery", cue: "action", options: "todo", question: "Buy the battery and put it in.", request: { todo: { steps: ["Order it", "Put it in"], report: { reference: true, photo: "the label on the old battery" } } } };
+
+test("pi asks, a person answers twice, and one more run goes on in a new copy with the first run's change and the answer", { skip }, async (t) => {
+	const w = await world(t);
+	const { item, run } = await w.asked(SET);
+	const first = readFileSync(join(run.prepared.jobDir, "prompt.md"), "utf8");
+	assert.match(first, /ask with await_human_input/);
+	assert.doesNotMatch(first, /stop and write there what you need to know/);
+	const waits = await w.tasks.read(item);
+	assert.deepEqual([folderTaskState(waits), waits.change.state, w.posted], ["question", "waiting", []]);
+	await w.takerOf().tick();
+	assert.equal((await w.tasks.read(item)).run.n, 1, "an open question starts nothing");
+
+	const both = await Promise.all([w.answer(item), w.answer(item, { text: "The right one" })]);
+	assert.equal(both.filter((b) => b.ok).length, 1);
+	await Promise.all([w.takerOf().tick(), w.takerOf({ host: "mini2" }).tick(), w.takerOf().tick()]);
+	await w.takerOf().tick();
+	const next = await w.tasks.read(item);
+	assert.deepEqual([next.run.n, next.run.state, next.run.on, next.run.by, folderTaskAsks(next)], [2, "queued", "change", "kim", null]);
+	assert.equal((await w.queue.getJobs(["waiting", "delayed", "prioritized"])).filter((j) => j.id.endsWith("-2")).length, 1);
+
+	const second = await w.start(item);
+	assert.equal(readFileSync(join(second.prepared.workspace, "index.html"), "utf8"), "<h1>Half</h1>\n", "what the first run changed is in it");
+	assert.equal(existsSync(join(second.prepared.workspace, "node_modules")), false);
+	const prompt = readFileSync(join(second.prepared.jobDir, "prompt.md"), "utf8");
+	const said = both.find((b) => b.ok).record.answer.text;
+	assert.match(prompt, /What git ignores, such as installed packages, is not in it/);
+	assert.match(prompt, new RegExp(`## The question this run continues[^]*Which battery is in it\\?[^]*### Answer\\n\`\`\`text\\n${said}`));
+	assert.doesNotMatch(prompt.slice(prompt.indexOf("## The question")), /comment|issue|this flow/);
+	assert.deepEqual((({ key, text }) => [key, text])(JSON.parse(readFileSync(join(second.prepared.jobDir, "event.json"), "utf8")).question), ["which", "Which battery is in it?"]);
+	assert.equal(readFileSync(join(w.site.folder, "index.html"), "utf8"), FILES["index.html"], "the folder itself is written by no run");
+	assert.equal(JSON.stringify(w.logs).includes("left one") || JSON.stringify(w.logs).includes("battery"), false, "no log holds a word of either");
+	await w.end(item, second);
+	await w.takerOf().tick();
+	const done = await w.tasks.read(item);
+	assert.deepEqual([folderTaskState(done), done.question], ["change", undefined], "and it is an ordinary change again");
+});
+
+test("an answer is never lost: its run that cannot start gives it back, whatever stopped it, and it can be sent again", { skip }, async (t) => {
+	for (const [name, stop] of Object.entries({
+		"its folder's machine is away": async (w) => { w.projects = []; await w.takerOf().tick(); await w.takerOf().tick(); w.at += FOLDER_TASK_ASK_MS + 1; },
+		"its hosts may start no run there": async (w) => { w.roots = []; await w.takerOf().tick(); await w.takerOf().tick(); w.at += FOLDER_TASK_AGREE_MS + 1; },
+	})) await t.test(name, async (st) => {
+		const w = await world(st);
+		const { item } = await w.asked(SET);
+		assert.equal((await w.answer(item)).ok, true);
+		await stop(w);
+		for (let i = 0; i < 3; i += 1) await w.takerOf().tick();
+		const task = await w.tasks.read(item);
+		const { record } = await w.store.read(task.question.id);
+		assert.deepEqual([record.state, record.returned?.said?.text, folderTaskState(task)], ["open", "The left one", "question"]);
+		Object.assign(w, { projects: [{ id: "ops", members: [w.site.folder] }], roots: [w.site.root] });
+		assert.equal((await w.answer(item)).ok, true);
+		for (let i = 0; i < 2; i += 1) await w.takerOf().tick();
+		const again = await w.tasks.read(item);
+		assert.deepEqual([again.run.state, again.run.jobId], ["queued", folderTaskJobId(item, again.run.n)]);
+		assert.match(readFileSync(join((await w.start(item)).prepared.jobDir, "prompt.md"), "utf8"), /The left one/);
+	});
+});
+
+test("a host that stops between any two steps loses nothing: a run nobody made, a question its task was never told of, an answer of a run that lost its change", { skip }, async (t) => {
+	const w = await world(t);
+	// Told of nothing: neither at the ask, nor at the end. The question's own check says it.
+	w.told = async () => { throw new Error("Valkey went away"); };
+	const item = await w.add();
+	await w.takerOf().tick();
+	const run = await w.start(item);
+	const facts = await w.questions.afterRun({ job: run.job.data, runId: run.job.id, startedAt: w.at - 1000, handoff: { ask: SET, withdraw: [] }, parked: true, verified: true, queue: "q" });
+	await w.folder.collect({ job: run.job.data, prepared: run.prepared, containerRan: true, completed: true });
+	await w.folder.ended({ job: run.job, record: { outcome: "completed", exitCode: 0 }, final: true });
+	assert.equal((await w.tasks.read(item)).question, undefined);
+	w.at += QUESTION_CHECK_INTERVAL_MS + 1;
+	await w.questions.sweep();
+	assert.deepEqual([(await w.tasks.read(item)).question, (await w.store.read(facts.question.id)).record.state], [{ id: facts.question.id, generation: 1 }, "open"]);
+
+	// Its run lost what it changed: an answer to go on from that starts nothing on a guess, and comes back.
+	const lost = await w.add();
+	await w.takerOf().tick();
+	const cut = await w.start(lost);
+	w.told = (asked) => w.folder.asked(asked);
+	await w.end(lost, cut, { ask: SET, outcome: "failed", collected: false });
+	assert.equal((await w.answer(lost)).ok, true);
+	await w.takerOf().tick();
+	const task = await w.tasks.read(lost);
+	assert.deepEqual([task.run.n, (await w.store.read(task.question.id)).record.state], [1, "open"]);
+	assert.equal((await w.answer(lost, { base: { on: "folder", uncommitted: false } })).ok, true);
+	await w.takerOf().tick();
+	assert.equal((await w.tasks.read(lost)).run.n, 2);
+});
+
+test("a task that is dropped takes its question with it, and an answer that comes after says so", { skip }, async (t) => {
+	const w = await world(t);
+	const { item, question } = await w.asked(SET);
+	assert.ok(await w.tasks.step(item, (task, at) => dropStep(task, { by: "ops", at })));
+	w.at += QUESTION_CHECK_INTERVAL_MS + 1;
+	await w.questions.sweep();
+	assert.equal((await w.store.read(question.id)).record.state, "withdrawn");
+	assert.equal((await w.answer(item)).ok, undefined);
+});
+
+test("a To do of a folder's task: its report's run finds the photo as a file it cannot change, and one nobody added is not named", { skip }, async (t) => {
+	const w = await world(t);
+	for (const photo of [readTodoPhoto(PNG).photo, null]) {
+		const { item, question } = await w.asked({ ...TODO, key: photo ? "battery" : "other" });
+		if (photo) assert.equal((await w.store.addPhoto({ id: question.id, generation: 1, photo, by: "kim" })).ok, true);
+		const report = { outcome: "done", reference: "4711", ...(photo && { photo: photo.digest }), note: "It fits." };
+		assert.equal((await w.answer(item, { text: "", report })).ok, true);
+		await w.takerOf().tick();
+		await w.takerOf().tick();
+		const { prepared } = await w.start(item);
+		const at = join(prepared.jobDir, "todo-photo.png");
+		const prompt = readFileSync(join(prepared.jobDir, "prompt.md"), "utf8");
+		assert.match(prompt, /It fits\./);
+		assert.equal(existsSync(at), photo !== null);
+		assert.equal(prompt.includes("/job/todo-photo.png"), photo !== null);
+		if (photo) assert.deepEqual([readFileSync(at).equals(photo.bytes), statSync(at).mode & 0o222], [true, 0]);
+	}
+});
+
+test("the job says how long its sandbox may wait and never that it may ask, and a run's request is judged by its project", () => {
+	const task = { item: "local:ops#3", project: "ops", folder: "/srv/site", flow: "tidy", pauseHours: 2, run: { n: 2, question: { id: "a".repeat(64), generation: 1 } } };
+	const job = folderTaskJobFields(task);
+	assert.deepEqual([job.pauseHours, job.questionContinuation, "awaitInput" in job], [2, { id: "a".repeat(64), generation: 1 }, false], "an older worker would offer the tool and lose the question");
+	const find = makeFindQuestionPause({ triggersPath: "/nowhere/triggers.json" });
+	assert.deepEqual(find(job), { hours: 2, locks: [] });
+	for (const pauseHours of [undefined, 0, 25, "2"]) assert.equal(find({ ...job, pauseHours }), null);
+	assert.equal(find({ kind: "local", folder: "/srv/site", pauseHours: 2 }), null, "a schedule's run asks nobody");
+	assert.deepEqual(requestForgeOf(job), { kind: "local", base: null, repo: "ops" });
+	assert.equal(requestForgeOf({ kind: "local", folder: "/srv/site" }), null);
+	assert.equal(questionContinuationJobId({ kind: "local", repo: "ops", target: { type: "task", number: 3 }, askedRunId: "folder-task-ops-3-2" }), "folder-task-ops-3-3");
+});
+
+test("a run that waits paused is no run in line: it holds its question, its own answer starts none beside it, and once it went on nothing is owed", { skip }, async (t) => {
+	const w = await world(t);
+	const item = await w.add({ pauseHours: 1 });
+	await w.takerOf().tick();
+	const run = await w.start(item);
+	const { question } = await w.questions.afterRun({ job: run.job.data, runId: run.job.id, startedAt: w.at - 1000, handoff: { ask: SET, withdraw: [] }, parked: true, verified: true, waits: true, queue: "q" });
+	const paused = await w.tasks.read(item);
+	assert.deepEqual([folderTaskState(paused), folderTaskAsks(paused)], ["queued", { id: question.id, generation: 1 }]);
+	assert.equal((await w.answer(item)).ok, true);
+	await w.takerOf().tick();
+	assert.equal((await w.tasks.read(item)).run.n, 1, "while the sandbox that asked is there, no other run is made");
+	const { record } = await w.store.read(question.id);
+	assert.equal((await w.questions.mayWake(record)).ok, true);
+	assert.notEqual(await w.questions.wake({ record, runId: run.job.id }), null);
+	put(run.prepared.workspace, "index.html", "<h1>Whole</h1>\n");
+	await w.end(item, run);
+	for (let i = 0; i < 2; i += 1) await w.takerOf().tick();
+	const done = await w.tasks.read(item);
+	assert.deepEqual([done.run.n, folderTaskState(done), done.question], [1, "change", undefined]);
+});

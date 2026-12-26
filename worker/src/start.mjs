@@ -305,7 +305,7 @@ import { makeNewTasks } from "./new-task.mjs";
 import { makeLabelJob, makeNewTaskTaker, makeTaskStartCheck } from "./new-task-taker.mjs";
 import { makeOwnPlacement, makeOwnQueuePaused, taskQueueOf } from "./job-placement.mjs";
 import { makeFolderTasks } from "./folder-tasks.mjs";
-import { makeFolderTaskRuntime } from "./folder-task-runtime.mjs";
+import { makeFolderQuestionPolicy, makeFolderTaskRuntime } from "./folder-task-runtime.mjs";
 import { makeFolderTaskTaker } from "./folder-task-taker.mjs";
 import { makeFolderApply, serveFolderChanges } from "./folder-apply-operation.mjs";
 import { makeDraftFolder, makeFolderLook, makeRefusesFolder } from "./folder-look.mjs";
@@ -4273,6 +4273,7 @@ export async function startWorker(
 			return { state: await jobStateNow(queueNamed(queue), job), finishedAt: job.finishedOn ?? null, outcome: result.outcome, reason: result.reason };
 		},
 		settleApply: folderApply.settle, resumeApply: folderApply.resume,
+		questions: () => ({ read: (id) => questionStore.read(id), giveBack: (...args) => questionRuntime.giveBack(...args) }),
 		drafts: makeTaskDrafts({ redis }), enqueueDraft: (queue, id) => enqueueTaskDraftJob(queueNamed(queue), { id }),
 	}).start());
 	extraClosers.push(keepServingFn({ start: () => serveFolderChanges({ redis, host: config.workerName ?? "worker", show: folderApply.show, showKept: folderApply.showKept, look: makeFolderLook({ projects: () => projects.current, roots: config.dispatchRunRoots, perHour: config.dispatchRunPerHour, scratchRoot: folderChangesDir }) }), log, unavailable: "folder_changes_unavailable", recovered: "folder_changes_recovered" }));
@@ -4471,12 +4472,15 @@ export async function startWorker(
 	// Issue #1166: a resident's question is judged by the residents block this worker reads, through the supervisor's own
 	// reader once it exists below (null before, which the check answers as unavailable).
 	let residentBlockForQuestions = () => null;
-	const checkQuestionPolicy = makeCheckQuestionPolicy({ triggersPath: onceTriggersFile, parseTriggers });
+	const checkTriggerPolicy = makeCheckQuestionPolicy({ triggersPath: onceTriggersFile, parseTriggers });
+	// Issue #1474: a folder's task asks under no trigger, so its question stands while the task does.
+	const checkFolderPolicy = makeFolderQuestionPolicy({ tasks: folderTaskStore });
+	const checkQuestionPolicy = (record) => (record?.kind === "local" ? checkFolderPolicy(record) : checkTriggerPolicy(record));
 	const enqueueContinuation = makeEnqueueContinuation({ queueNamed, now });
 	// Issue #1241: what the run that goes on by a council's answer is made of, under its trigger as the file has it at this moment, as a person's
 	// answer is. A file that cannot be read now throws, so the council's next look asks again; a trigger that changed is its own pickup's to say.
 	const councilContinuation = (record) => {
-		const policy = checkQuestionPolicy(record);
+		const policy = checkTriggerPolicy(record);
 		if (policy.ok !== true && policy.refused !== "question-policy-changed") throw new Error("the triggers file could not be read");
 		return continuationFields(record, policy.ok ? { entry: policy.entry, index: policy.index } : null);
 	};
@@ -4486,6 +4490,7 @@ export async function startWorker(
 	const questionRuntime = makeQuestionRuntime({
 		store: questionStore,
 		checkPolicy: checkQuestionPolicy,
+		onAsked: (asked) => folderTasks.asked(asked),
 		checkResidentPolicy: makeCheckResidentQuestionPolicy({ entries: () => residentBlockForQuestions(), workerName: config.workerName }),
 		now,
 		host: durableHost,
@@ -4961,7 +4966,7 @@ export async function startWorker(
 		approvals: approvalStore,
 		questions: questionStore,
 		approvalPolicy: approvalPolicyOf(checkApprovalPolicy),
-		questionPolicy: checkQuestionPolicy,
+		questionPolicy: checkTriggerPolicy,
 		councilOff: makeCheckCouncilOff({ triggersPath: onceTriggersFile }),
 		taskEnds: async (source) => {
 			const got = await workStore.read(workItemOf(source.kind, source.repo, source.target));

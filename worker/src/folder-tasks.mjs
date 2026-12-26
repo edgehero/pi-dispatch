@@ -362,7 +362,7 @@ export const changeStep = (t, n, { change, said, unkept }) => {
 /** Whether the task waits on a question that `over` (`{ id, generation }`, one its reader knows to be over) is not. */
 const waitsBeside = (t, over) => { const asks = folderTaskAsks(t); return asks !== null && !(over !== null && sameQuestion(asks, over)); };
 /** Run `n` asked a question, which the task waits on from here (issue #1474). One that asks again names its newest. */
-export const questionStep = (t, n, { id, generation }) => (t.closed || t.run.n !== n || sameQuestion(t.question, { id, generation }) ? undefined : { ...t, question: { id, generation } });
+export const questionStep = (t, n, { id, generation }) => (t.closed || t.run.n !== n || (t.question?.id === id && t.question.generation >= generation) ? undefined : { ...t, question: { id, generation } });
 /** A question that is over and started no run: the task waits on nothing. */
 export const questionOverStep = (t, question) => {
 	if (!sameQuestion(t.question, question)) return undefined;
@@ -372,12 +372,16 @@ export const questionOverStep = (t, question) => {
 /**
  * The run that goes on with the answer to the task's question (issue #1474), after run `n`, which asked it or could not go on with it:
  * started as the person who answered said (`base`, normalizedAnswerBase in question-record.mjs). Its job claims the answer by `question`.
+ * An answer given while the run still waited says "what it changed" before anyone knows whether it changed anything: where it ended well and
+ * changed nothing, that is the folder. A change that was lost is nothing to go on from, so then no run starts and the answer goes back.
  */
 export const answeredStep = (t, n, { question, base, by, at }) => {
 	const asks = folderTaskAsks(t);
-	if (asks === null || !sameQuestion(asks, question) || t.run.n !== n || t.run.state !== "ended" || (t.change !== null && t.change.state !== "waiting") || (base.on === "change" && t.change === null)) return undefined;
+	if (asks === null || !sameQuestion(asks, question) || t.run.n !== n || t.run.state !== "ended" || (t.change !== null && t.change.state !== "waiting")) return undefined;
+	const nothing = base.on === "change" && t.change === null;
+	if (nothing && (t.run.outcome !== "completed" || t.run.unkept)) return undefined;
 	const { uncommitted: _before, work: _shown, ...rest } = t;
-	return { ...rest, ...(base.uncommitted && { uncommitted: true, work: base.work }), run: { n: n + 1, state: "asked", at: iso(at), by, on: base.on, question } };
+	return { ...rest, ...(base.uncommitted && { uncommitted: true, work: base.work }), run: { n: n + 1, state: "asked", at: iso(at), by, on: nothing ? "folder" : base.on, question } };
 };
 /** Another run of the task, for a person who saw run `n` end, with the folder's uncommitted work as they were shown it now (`work`, its digest), or without it. */
 export const againStep = (t, n, { by, note, on, uncommitted = false, work, pauseHours, over = null, at }) => {

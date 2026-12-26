@@ -737,7 +737,7 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 		 * `{ settled }`, or `{ error }`. Its keeping starts again, so what a task settled stays for as long as runs come to it.
 		 */
 		async settle(item, entries = []) {
-			if (typeof item !== "string" || !WORK_FORGE_ITEM_RE.test(item)) return { error: "item-invalid" };
+			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { error: "item-invalid" };
 			try {
 				const at = (await aliasOf(item)) ?? item;
 				const got = await changeSettled(at, (list) => mergeSettled(list, entries));

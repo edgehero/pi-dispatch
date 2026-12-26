@@ -2,6 +2,7 @@
  * Two small things around a paused sandbox (issue #1567) that belong to neither the wait nor the job: where the default branch stands,
  * asked of the forge as a run goes to wait and again as it goes on; and what a worker that died leaves of a run that waited.
  */
+import { folderTaskOfJob } from "./local-item.mjs";
 import { questionContinuationJobId } from "./question-runtime.mjs";
 import { runIdOf } from "./recovery-queue.mjs";
 
@@ -37,7 +38,8 @@ export function makeDefaultBranchLook({ forges }) {
  */
 export function makeEndLostPause({ store, questions, runtime, recordRun, now = () => Date.now(), log = () => {} }) {
 	return async function endLostPause({ job, queue }) {
-		const left = job.data?.awaitInput === true ? await store.marked(queue, job.id) : null;
+		// A folder's task (issue #1474) may ask whatever its job says: that is decided at its pickup, by its image.
+		const left = job.data?.awaitInput === true || folderTaskOfJob(job.data) !== null ? await store.marked(queue, job.id) : null;
 		if (left === null) return false;
 		const runId = runIdOf(job);
 		const { id, generation } = left.question ?? {};

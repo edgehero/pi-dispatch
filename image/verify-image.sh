@@ -644,6 +644,18 @@ console.log("protected change capability holds");
 					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "proposeResidentNote" /app/image/runner/src/desk.mjs 2>/dev/null \
 					|| fail "the image declares 'notePropose' but its baked runner offers a resident none"
 				;;
+			folderQuestions)
+				# The baked contract judges a request by a folder's task and by nothing on a forge, and the baked tool says so.
+				docker run --rm --entrypoint node "$IMAGE_REF" --input-type=module -e '
+					const { requestForge, forgeRefKind } = await import("/app/image/runner/src/request-contract.mjs");
+					const { createAwaitInput, AWAIT_INPUT_LOCAL_DESCRIPTION } = await import("/app/image/runner/src/await-input.mjs");
+					const local = requestForge({ kind: "local", base: null, repo: "ops" });
+					const tools = [];
+					for (const { factory } of createAwaitInput({ mode: "fresh", choice: true, request: local, todo: true, photo: true }).factories) factory({ registerTool: (t) => tools.push(t), on() {} });
+					if (forgeRefKind("ops-12", local) !== "task" || !tools[0].description.startsWith(AWAIT_INPUT_LOCAL_DESCRIPTION)) process.exit(1);
+				' 2>/dev/null \
+					|| fail "the image declares 'folderQuestions' but its baked runner does not take a folder's task as what a request is judged by"
+				;;
 			viewPropose)
 				# Same evidence style as 'reportProgress': the baked runner reads the variable and carries the tool.
 				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_PROPOSE_VIEWS" /app/image/runner/src/config.mjs 2>/dev/null \

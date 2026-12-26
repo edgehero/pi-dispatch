@@ -17,6 +17,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { scrubAnswerText } from "./console-answer.mjs";
 import { makeHostScrub } from "./egress-refusal-scrub.mjs";
+import { folderTaskOfJob, parseLocalItem } from "./local-item.mjs";
 import { askDigestOf, questionChoiceLabel } from "./question-contract.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
 import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_UNDO_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge } from "./request-contract.mjs";
@@ -26,12 +27,15 @@ import { redactAsRead, withoutIdle, withoutUnseen } from "./unseen.mjs";
 const GITHUB_BASE = "https://github.com";
 
 /**
- * The forge a job's request fields are judged against, `{ kind, base, repo }`, or null where the job serves no forge (a
- * local job asks nothing) or its instance is not configured. `forgeHosts` is the worker's per-forge instance addresses
+ * The forge a job's request fields are judged against, `{ kind, base, repo }`, or null where the job serves none or its instance
+ * is not configured. A folder's task (issue #1474) is judged against its project, `{ kind: "local", base: null, repo }`; any other local job
+ * asks nothing. `forgeHosts` is the worker's per-forge instance addresses
  * (`start.mjs`: GitLab's and Forgejo's `apiUrl`, Azure's `orgUrl`, each the instance's own web base too).
  */
 export function requestForgeOf(job, forgeHosts = {}) {
 	const kind = job?.kind;
+	const task = folderTaskOfJob(job);
+	if (task !== null) return requestForge({ kind: "local", base: null, repo: parseLocalItem(task.item).project });
 	const base = kind === "github" ? GITHUB_BASE : forgeHosts?.[kind];
 	if (typeof base !== "string" || typeof job?.repo !== "string") return null;
 	return requestForge({ kind, base: base.trim(), repo: job.repo });
