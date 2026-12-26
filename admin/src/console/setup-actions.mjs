@@ -1,22 +1,27 @@
 /** Registration metadata stays separate from private host plans; all effects use the common audited pipeline. */
 import { SETUP_ACTION_NAMES, isSetupKeyAction } from "../setup-actions.mjs";
+import { diffHtmlOf } from "./confirm-view.mjs";
 
 export const SETUP_HTTP_ACTIONS = SETUP_ACTION_NAMES.map(name => ({
   name, kind: name, paid: false, bulk: false, needs: ["setup"],
-  preview(body, ctx) {
+  async preview(body, ctx) {
     const params = isSetupKeyAction(name) ? { provider: body.provider, value: body.value } : name === "setup-viewer-add" ? { name: body.name } : name === "setup-viewer-revoke" ? { name: body.name, identity: body.identity } : {};
     if (isSetupKeyAction(name)) body.value = undefined;
-    return ctx.a.setup.preview(name, params, { session: ctx.session, signal: ctx.signal });
+    // Issue #1365: an install shows the service file it writes, an uninstall the one it takes away, whole.
+    const { unit, ...got } = await ctx.a.setup.preview(name, params, { session: ctx.session, signal: ctx.signal });
+    return unit ? { ...got, diff: diffHtmlOf(unit.gone ? unit.text : "", unit.gone ? "" : unit.text, { file: unit.path }) } : got;
   },
   apply(entry, ctx) { return ctx.a.setup.apply(name, entry, { session: ctx.session }); },
 }));
-const stopping = name => name.endsWith("-stop") || name.endsWith("-restart");
+const stopping = name => /-(?:stop|restart|uninstall)$/.test(name);
 const inverse = (name, out, result) => {
   if (name === "setup-viewer-add") return result?.viewer ? { action: "setup-viewer-revoke", body: result.viewer } : null;
+  if (/^setup-(?:worker|receiver)-uninstall$/.test(name)) return { action: name.replace(/-uninstall$/, "-install"), body: {} };
   if (name.match(/^setup-(worker|receiver)-(install|start)$/)) return { action: name.replace(/-(install|start)$/, "-stop"), body: {} };
   return null;
 };
-const undo = name => name === "setup-viewer-add" ? "Revoke the exact viewer entry through a fresh confirmation, or use pi-dispatch-console token revoke on the host."
+const undo = name => /-uninstall$/.test(name) ? "Install it again through a fresh confirmation, which writes the same service file. A job it interrupts is not undone, nor what it spent."
+  : name === "setup-viewer-add" ? "Revoke the exact viewer entry through a fresh confirmation, or use pi-dispatch-console token revoke on the host."
   : name.match(/^setup-(worker|receiver)-(install|start)$/) ? "Preview Stop separately. SIGTERM can interrupt work, including a job admitted after this preview; stopping does not undo spending or remove the unit."
   : isSetupKeyAction(name) ? "No previous credential is retained. Restore a key through a separately confirmed Add or Replace if needed; provider-side revocation is separate. Restarting a worker is a separate confirmed action."
   : name === "setup-egress-start" ? "Use the host terminal to stop the proxy after its workers and attached jobs are stopped; this page cannot prove a destructive stop is safe."

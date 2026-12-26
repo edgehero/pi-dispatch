@@ -31,7 +31,7 @@ const fallbackLine = plan => {
   const others = Object.keys(PROVIDER_KEY_NAMES).filter(provider => !plan.aliases.includes(provider) && PROVIDER_KEY_NAMES[provider].includes(plan.fallbackKey)).sort();
   return `Future ${plan.provider} jobs use ${plan.key} instead of ${plan.fallbackKey}, which pi reads only while ${plan.key} is unset. The write leaves ${plan.fallbackKey} in place${others.length ? `, since pi can still read it for ${others.join(", ")}` : ""}.`;
 };
-const EFFECT_WORDS = Object.freeze({ "write-worker-unit": "Write the worker user service", "write-receiver-unit": "Write the receiver user service", "start-worker": "Start the worker", "start-receiver": "Start the receiver", "stop-worker": "Stop the worker", "stop-receiver": "Stop the receiver", "restart-worker": "Restart the worker", "restart-receiver": "Restart the receiver", "write-stack-files": "Write the deployment's runtime stack files", "start-valkey": "Start the deployment's Valkey", "start-proxy": "Start the deployment's egress proxy", "start-keeper": "Start the rootless network keeper", "write-provider-key": "Write the provider API key once", "publish-doctor": "Run non-live doctor and publish its sanitized checks", "write-env": "Write the key in the deployment's .env", "restart-valkey": "Start Valkey again" });
+const EFFECT_WORDS = Object.freeze({ "write-worker-unit": "Write the worker user service", "write-receiver-unit": "Write the receiver user service", "start-worker": "Start the worker", "start-receiver": "Start the receiver", "stop-worker": "Stop the worker", "stop-receiver": "Stop the receiver", "restart-worker": "Restart the worker", "restart-receiver": "Restart the receiver", "write-stack-files": "Write the deployment's runtime stack files", "start-valkey": "Start the deployment's Valkey", "start-proxy": "Start the deployment's egress proxy", "start-keeper": "Start the rootless network keeper", "write-provider-key": "Write the provider API key once", "publish-doctor": "Run non-live doctor and publish its sanitized checks", "write-env": "Write the key in the deployment's .env", "restart-valkey": "Start Valkey again", "remove-worker-unit": "Remove the worker user service. The queue, the proxy, your files and what waits in line stay", "remove-receiver-unit": "Remove the receiver user service. Your files stay" });
 export const SETUP_REASON_WORDS = Object.freeze(Object.fromEntries(SETUP_REASONS.map(reason => [reason, {
   "setup-busy": "Another setup operation holds the deployment lock. Wait for it. After a crash, inspect its PID and external effects on the host; remove .pi-dispatch-setup.lock only when no setup operation remains.",
   "provider-shadowed": "Another credential source takes precedence; use the host's terminal to review it.",
@@ -208,13 +208,14 @@ export function makeSetupActions({ broker, enabled = false, reason = null, entry
         "A running worker needs a separately confirmed restart to load it. Keep the previous provider-side key valid until reload is verified, then revoke it at the provider if appropriate.",
       ] : [];
       // Issue #1567: what waits on this machine for an answer closes with its worker.
-      const closes = action === "setup-worker-stop" || action === "setup-worker-restart" ? await readPausedClose() : [];
+      const closes = ["setup-worker-stop", "setup-worker-restart", "setup-worker-uninstall"].includes(action) ? await readPausedClose() : [];
       if (action === "setup-worker-stop" && closes.length > 0) closes.push("No run starts here while the worker is stopped.");
+      if (action === "setup-worker-uninstall") closes.push("No run starts here until a worker is installed again.");
       const summary = [isSetupKeyAction(action) ? keySummary[0] : effects[0] ?? "Confirm host setup", `On ${got.plan.host}, as account ${got.plan.account}, through ${got.plan.manager}.`, ...effects.slice(1), ...(exposure?.lines ?? []), ...(action.endsWith("-stop") || action.endsWith("-restart") ? ["SIGTERM can interrupt in-flight work, including a job admitted after this preview. Stopping cannot undo money already spent."] : []), ...closes, ...keySummary.slice(1)];
       const ttlMs = stored.expiresAt - now();
       if (ttlMs <= 0) return problem("The private setup preview expired while planning. Enter its inputs again.");
       keepKey = true;
-      return { ...stored, ttlMs, summary, ...(envInput ? { envPlan: got.plan } : {}) };
+      return { ...stored, ttlMs, summary, ...(envInput ? { envPlan: got.plan } : {}), ...(got.plan.unit ? { unit: { ...got.plan.unit, gone: action.endsWith("-uninstall") } } : {}) };
     } finally {
       if (keyHold && !keepKey) keyHold.onDiscard();
     }

@@ -18726,6 +18726,11 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-CONSOLE-SETUP-HOST
 
+- **AMENDED 2026-12-26 (#1365): Uninstall, and the service file in the preview.** `setup-worker-uninstall` and `setup-receiver-uninstall` stop, disable and remove the
+  one user service this deployment's own render matches; a file that differs is `foreign-service` and stays. The child runs them with `keepStack`, so Valkey's, the
+  proxy's and the keeper's own units stay where they are, unlike `pi-dispatch service uninstall` in a terminal. Effects `stop-*` and `remove-worker-unit` or
+  `remove-receiver-unit`; the read-back is a start's plan that answers `missing-service`, and anything else is `unknown`. The plan of an install and of an uninstall carries
+  `unit: { path, text }`, the file whole (at most 48 KiB, no control byte but tab and newline), which holds paths and no credential; no other operation may carry one.
 - **AMENDED 2026-12-23 (#1361)**: `setup-env-set` and `setup-env-unset` take two `never` keys more, each by rules of its own. `PI_WORKER_NAME`: only
   set, only where neither the `.env` nor the child's environment has one, and only to the name the machine goes by already. `PI_VALKEY_LISTEN`
   (`worker/src/valkey-listen.mjs`): one IPv4 address of this machine on a private network, only over a Valkey that `up` (its label names this folder) or
@@ -25377,3 +25382,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason `fault`, and the fields `fault` and `faultCause`. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: the word `held` and its sentence. **`INT-FAULTS-KEY` AMENDED**: the venue, the doctor's look and what a run was told. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: a stopped run's record says how that attempt ended, and its job's state says that it waits. |
 | 2026-12-26 (#1314, a fix pi drafts) | **NEW `INT-FIX-DRAFTS`**: `zero-touch:drafts`, a draft's fields, states and times, its job, what the runner gets and gives back. **`INT-QUESTION-GROUPS` AMENDED**: `zeroTouch.fixDraft` at triggers file version 24. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `fixDrafts: false`, version 5. **`INT-RUN-HISTORY-FILE-CONTRACT` and `INT-REASON-CATALOG` AMENDED**: the purpose `fix-draft` and three reasons. `JOB_DATA_VERSION` UNCHANGED at 28, checked: no release has written 28 yet. |
 | 2026-12-26 (#1314, trying a drafted fix) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the second shape of `canary`. **`INT-ZERO-TOUCH-FIXES` AMENDED**: `draftRun`. |
+| 2026-12-26 (#1365, Uninstall from the console) | **`INT-CONSOLE-SETUP-HOST` AMENDED**: `setup-worker-uninstall`, `setup-receiver-uninstall`, and `unit` in the plan of an install and an uninstall. |

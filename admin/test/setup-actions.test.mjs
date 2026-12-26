@@ -751,3 +751,26 @@ test("a stop and a restart of the worker on Set up say which sandboxes that wait
     assert.equal(p.body.summary.includes("No run starts here while the worker is stopped."), name === "setup-worker-stop", name);
   }
 });
+
+test("#1365: installing a service shows the file it writes, uninstalling the one it takes away, and Undo installs it again", async t => {
+  const unit = { path: "/home/u/.config/systemd/user/pi-dispatch-receiver.service", text: "[Unit]\nDescription=<receiver>\n" };
+  const f = fixture(t, { broker: { async preview(action) {
+    const gone = action.endsWith("-uninstall");
+    return { state: "planned", plan: { digest: "d".repeat(64), component: action.split("-")[1], host: "host1", account: "account", manager: "systemd", effects: gone ? ["stop-worker", "remove-worker-unit"] : ["write-receiver-unit", "start-receiver"], ...(action.endsWith("-stop") ? {} : { unit }) } };
+  }, async apply() { return { state: "applied", reason: "ready" }; } } });
+  const install = await f.preview("setup-receiver-install");
+  assert.equal(install.status, 200);
+  assert.match(install.body.html, /pi-dispatch-receiver\.service/);
+  assert.match(install.body.html, /Description=&lt;receiver&gt;/, "the file is text, never markup");
+  const stop = await f.preview("setup-worker-stop");
+  assert.doesNotMatch(stop.body.html, /pi-dispatch-receiver\.service/);
+  const gone = await f.preview("setup-worker-uninstall");
+  assert.equal(gone.status, 200);
+  assert.equal(gone.body.danger, true);
+  assert.match(gone.body.html, /1 sandbox waits there for an answer/);
+  assert.match(gone.body.html, /No run starts here until a worker is installed again/);
+  assert.match(gone.body.html, /what waits in line stay/);
+  const done = await f.confirm("setup-worker-uninstall", gone.body.ticket);
+  assert.equal(done.status, 200);
+  assert.ok(f.flash.some(change => change.undo?.action === "setup-worker-install" || change.inverse?.action === "setup-worker-install"), "Undo previews installing it again");
+});
