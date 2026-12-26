@@ -9,6 +9,7 @@ import { dispatchersDocument, dispatchersFixture, RELEASE_FINDING, startsDocumen
 
 const OPERATOR = Object.freeze({ id: "s-dispatcher-goldens-operator", name: "ops", role: "operator" });
 const VIEWER = Object.freeze({ id: "s-dispatcher-goldens-viewer", name: "watcher", role: "viewer" });
+const AGENT = Object.freeze({ id: "s-dispatcher-goldens-agent", name: "helper", role: "agent" });
 const MIN = 60_000;
 const H = 60 * MIN;
 const at = (hh, mm) => Date.UTC(new Date(NOW).getUTCFullYear(), new Date(NOW).getUTCMonth(), new Date(NOW).getUTCDate(), hh, mm);
@@ -18,7 +19,7 @@ export async function drawDispatchers(qs, fixture = dispatchersFixture(NOW), { r
   const parsed = parsePageQuery("dispatchers", new URLSearchParams(qs));
   assert.ok(parsed.query, parsed.refusal);
   const data = await loadPageData("dispatchers", parsed.query, { dispatchers: fixture.service, now: () => NOW }, { role, ...(readOnly ? { readOnly } : {}) });
-  const result = await renderPage("dispatchers", { query: parsed.query, session: role === "operator" ? OPERATOR : VIEWER, data, readOnly });
+  const result = await renderPage("dispatchers", { query: parsed.query, session: role === "operator" ? OPERATOR : role === "agent" ? AGENT : VIEWER, data, readOnly });
   assert.equal(result.status, 200);
   return String(result.html);
 }
@@ -60,6 +61,9 @@ export const DISPATCHER_DRAW = {
   "dispatchers-suggest.operator": () => drawDispatchers("", startsFixture(NOW)),
   "dispatcher-starts.operator": () => startsPage(),
   "dispatcher-starts.viewer": () => startsPage({}, { role: "viewer" }),
+  "dispatcher-starts-agent.viewer": () => startsPage({}, { role: "agent" }),
+  // A person emptied its list since: what it had started stands.
+  "dispatcher-starts-emptied.operator": () => drawDispatchers("id=release-watch", dispatchersFixture(NOW, { redis: startsFixture(NOW).redis, document: () => JSON.stringify(startsDocument(({ starts, proposes, ...rest }) => rest)) })),
   "dispatcher-starts-read-only.operator": () => startsPage({}, { readOnly: true }),
   // A person let upgrade start by itself, and somebody stopped every start since.
   "dispatcher-starts-stopped.operator": () => startsPage({ starts: { on: { name: "upgrade", by: "sam", at: at(9, 0) }, stopped: { by: "ops", role: "person", at: at(7, 10) } } }),

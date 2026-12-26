@@ -53,8 +53,9 @@ export const WATCH_LEARN_WORDS = Object.freeze({
   // The card says "No other mode loads" beside steps, which loads: said true here.
   shadowNote: "It writes what it would do and starts nothing.",
   stepsNote: "Each step is a fresh job with an empty, read-only workspace.",
-  startsNote: "One that changes code starts in shadow: it writes down what it would start until you let it, on its own page.",
-  noStarts: "No other watch rule or label automation is in the file for it to start.",
+  startsNote: "It works on the issue that a watch rule this one reads keeps, so one of those must keep one. It starts in shadow: it writes down what it would start until you let it, on its own page.",
+  noStarts: "No other watch rule in the file starts an investigation.",
+  looksNote: "One run of each may cost this much, which must fit in the dollars of one run in all, below:",
   sameWhy: "fields of the event, such as service: an event of another one starts its own run; empty wakes it on any",
   // The card's Change beside the answers' line: a fold the width of its part under them, so no box of an answer is out of sight.
   answersChange: "Change its answers",
@@ -226,9 +227,12 @@ export function newLearn(view, at) {
     row("Paid a day", field({ name: "paidPerDay", label: "Dollars", value: v.paidPerDay, short: true })),
   ])}<details class="wf-fold"${(mode === "shadow" && summary === "") || draftFor(view, "learning") !== null ? html` open` : null}><summary>${ui.icon("edit", { size: "sm" })}<b>${WATCH_LEARN_WORDS.answersChange}</b></summary><div class="wf-fold__b">${answerTable}</div></details>${note(WATCH_LEARN_WORDS.shadowNote)}</section>`;
   const W = WORKFLOW_LIMITS;
-  const looks = rules.filter((id) => !(v.wfReads ?? []).includes(id));
+  // Only what the file would take: a rule that starts an investigation and is not one it reads, and whatever it names already.
+  const named = [...(forms.mayLook ?? []), ...v.mayLook.filter((id) => !(forms.mayLook ?? []).some((r) => r.id === id)).map((id) => ({ id, perRun: null }))].filter((r) => !(v.wfReads ?? []).includes(r.id));
+  const looks = named.map((r) => r.id);
+  const costs = named.filter((r) => r.perRun !== null).map((r) => `${r.id} $${r.perRun}`);
   const lets = [...new Set([...(forms.labelAutomations ?? []), ...v.mayStart])];
-  const may = html`${row("May look with", looks.length === 0 ? WATCH_LEARN_WORDS.noStarts : chips("mayLook", "Watch rules whose investigation it may start", looks, v.mayLook))}${lets.length === 0 ? null : row("May start", html`${chips("mayStart", "Label automations it may start", lets, v.mayStart)}${why(WATCH_LEARN_WORDS.startsNote)}`)}${row("May propose", html`<select class="wf-box wf-box--sm" name="proposes" aria-label="Whether it may propose an automation">${[["no", "nothing"], ["yes", "a scheduled automation, for you to adopt"]].map(([value, words]) => html`<option value="${value}"${v.proposes === value ? html` selected` : null}>${words}</option>`)}</select>${errSlot("proposes")}`)}`;
+  const may = html`${row("May look with", looks.length === 0 ? WATCH_LEARN_WORDS.noStarts : html`${chips("mayLook", "Watch rules whose investigation it may start", looks, v.mayLook)}${costs.length === 0 ? null : why(`${WATCH_LEARN_WORDS.looksNote} ${costs.join(", ")}`)}`)}${lets.length === 0 ? null : row("May start", html`${chips("mayStart", "Label automations it may start", lets, v.mayStart)}${why(WATCH_LEARN_WORDS.startsNote)}`)}${row("May propose", html`<select class="wf-box wf-box--sm" name="proposes" aria-label="Whether it may propose an automation">${[["no", "nothing"], ["yes", "a scheduled automation, for you to adopt"]].map(([value, words]) => html`<option value="${value}"${v.proposes === value ? html` selected` : null}>${words}</option>`)}</select>${errSlot("proposes")}`)}`;
   const n = (name, label, placeholder) => box({ name, label, value: v[name], placeholder, short: true });
   const steps = html`<section class="ae-form" data-with="workflow">${pick("workflow", "steer", WATCH_LEARN_WORDS.steps)}<div class="field"><span class="field__l">Model</span>${box({ name: "stepModel", label: "Model", value: v.stepModel, wide: true })}${errSlot("stepModel")}</div>${propsOf([
     row("Reads", chips("wfReads", "Watch rules it reads", rules, v.wfReads)),

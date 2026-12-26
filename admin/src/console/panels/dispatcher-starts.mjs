@@ -14,6 +14,7 @@ import { hrefOf } from "../addresses.mjs";
 import { byAgent } from "../needs-you.mjs";
 import { fillHrefOf } from "../chat-parts.mjs";
 import { shortWorkflowId } from "../dispatcher-actions.mjs";
+import { STARTS_KEPT } from "@edgehero/pi-dispatch/dispatcher-start-store";
 import { SHADOW_BAR } from "@edgehero/pi-dispatch/shadow-bar";
 import { shortRef } from "../../words.mjs";
 import { cronWords } from "./automation.mjs";
@@ -25,6 +26,7 @@ export const START_WORDS = Object.freeze({
   mayNoteOthers: `A person writes this list. One that changes code starts in shadow. Once ${SHADOW_BAR.same} of its last ${SHADOW_BAR.compared} were right, an operator can let it start.`,
   none: "It may start nothing",
   noneWords: "Its list is empty, so its steps only read. Add an automation to the list to let it start one.",
+  noneWordsOthers: "Its list is empty, so its steps only read. An operator can add an automation to it.",
   stopped: "Every start is stopped",
   stoppedWords: "Its steps go on, and nothing they ask for is started. Only a person turns it on again.",
   unread: "What it started could not be read",
@@ -92,7 +94,8 @@ function stateBadge(s, stopped) {
   return stopped ? ui.badge("attention", "stopped", { icon: "pause" }) : ui.badge("ok", "starts it", { icon: "done" });
 }
 
-const barWords = (bar) => (n(bar?.compared) === 0 ? "none judged yet" : `${num(n(bar.same))} of ${n(bar.compared) >= SHADOW_BAR.compared ? "the last " : ""}${num(n(bar.compared))} right`);
+/** Its record in shadow. The store keeps the last 200 of what its steps asked for; past that a word given on an older one is gone. */
+const barWords = (bar, full) => (n(bar?.compared) === 0 ? (full ? `none judged of the last ${num(STARTS_KEPT)}` : "none judged yet") : `${num(n(bar.same))} of ${n(bar.compared) >= SHADOW_BAR.compared ? "the last " : ""}${num(n(bar.compared))} right`);
 
 /** An entry's one act for a person who may change things here, or in words what it still needs. */
 function mayAct(view, row, s) {
@@ -112,14 +115,14 @@ export function dispatcherMay(view) {
   const change = mayChange(view) ? ui.btn({ href: listHref(row.id), kind: ["sm"], icon: "edit", label: "Change the list" }) : null;
   const starts = row.starts ?? null;
   const list = rows(starts?.list);
-  if (list.length === 0) return card({ title: START_WORDS.may, body: html`${tiles(tile(null, START_WORDS.none, START_WORDS.noneWords))}${change === null ? null : html`<div class="tk__acts">${change}</div>`}` });
+  if (list.length === 0) return card({ title: START_WORDS.may, body: html`${tiles(tile(null, START_WORDS.none, mayChange(view) ? START_WORDS.noneWords : START_WORDS.noneWordsOthers))}${change === null ? null : html`<div class="tk__acts">${change}</div>`}` });
   const cap = row.workflow?.limits?.maxUsdPerWorkflow;
   const body = list.map((s) => {
     const reads = s.kind === "investigation";
     const name = reads ? html`<a class="link" href="${hrefOf("watch", { rule: s.name })}">${s.name}</a>` : Number.isSafeInteger(s.index) ? html`<a class="link" href="${hrefOf("trigger", { index: String(s.index) })}">${s.name}</a>` : s.name;
     const labels = rows(s.labels);
     const small = reads ? "reads only" : html`changes code${labels.length ? `, by the label ${orList(labels)}` : null}${s.wasOn ? ". What it was judged on changed, so it is in shadow again" : null}`;
-    const soFar = s.state === "shadow" ? barWords(s.bar) : `${num(n(s.week))} this week`;
+    const soFar = s.state === "shadow" ? barWords(s.bar, starts.full === true) : `${atLeast(starts)}${num(n(s.week))} this week`;
     const what = reads ? `a read-only job, inside this workflow's own $${cap}` : `the issue ${orList(rows(s.issues))} keeps, and no other`;
     return html`<tr><td>${two(name, small)}</td><td>${stateBadge(s, Boolean(starts.stopped))}</td><td>${soFar}</td><td>${what}</td><td>${mayAct(view, row, s)}</td></tr>`;
   });
@@ -174,7 +177,7 @@ export function dispatcherStarted(view) {
   const heads = ["At", "Automation", "On", "What became of it", operatorOf(view) ? "Your word" : "A person's word"];
   const older = body.slice(STARTED_FIRST);
   const rest = older.length === 0 ? null : html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>Older ones</b><span>${num(older.length)}</span></summary><div class="wf-fold__b">${table("Older ones", heads, older)}</div></details>`;
-  return card({ title: START_WORDS.started, sub: `the last ${num(list.length)}${total > list.length ? ` of ${num(total)}` : ""}, newest first`, body: html`${table(START_WORDS.started, heads, body.slice(0, STARTED_FIRST))}${rest}${note(START_WORDS.startedNote)}` });
+  return card({ title: START_WORDS.started, sub: `the last ${num(list.length)}${total > list.length ? ` of the ${num(total)}${row.starts.full ? " kept" : ""}` : ""}, newest first`, body: html`${table(START_WORDS.started, heads, body.slice(0, STARTED_FIRST))}${rest}${note(START_WORDS.startedNote)}` });
 }
 
 /** Where Look at it goes: New automation with the suggestion's own fields, by the link the Assistant's card of a new one opens. */
@@ -210,10 +213,14 @@ export function dispatcherSuggests(view) {
 /** What How it runs says of its starts: how many this week and of which kind, or that its steps only read. */
 export function startedLine(view, row) {
   if (oneOf(view)?.startsUnavailable) return "not known: Valkey did not answer";
-  const list = rows(row?.starts?.list);
-  if (list.length === 0) return "none: a step only reads";
-  const total = list.reduce((sum, s) => sum + n(s.week), 0);
-  if (total === 0) return "none this week";
-  const reads = list.filter((s) => s.kind === "investigation").reduce((sum, s) => sum + n(s.week), 0);
-  return `${num(total)} this week, ${reads === total ? (total === 1 ? "read-only" : "all of them read-only") : `${num(total - reads)} of them on code`}`;
+  return startedWords(row?.starts ?? null);
+}
+
+const atLeast = (starts) => (starts?.weekCut === true ? "at least " : "");
+/** The same from one row's `starts`, as Automations says it too. A list that a person emptied hides nothing of what was started before. */
+export function startedWords(starts) {
+  const total = n(starts?.week?.all);
+  if (total === 0) return rows(starts?.list).length === 0 && rows(starts?.recent).length === 0 ? "none: a step only reads" : starts?.weekCut === true ? `none among the last ${num(STARTS_KEPT)} it asked for` : "none this week";
+  const reads = n(starts.week.reads);
+  return `${atLeast(starts)}${num(total)} this week, ${reads === total ? (total === 1 ? "read-only" : "all of them read-only") : `${num(total - reads)} of them on code`}`;
 }

@@ -37,6 +37,7 @@ import { docsHref, outcomeWord, recordReason } from "../../words.mjs";
 import { changesOffered, plural, shownPath, snapshotMissingText, unreadAfter, unreadCauseOf, unreadLead } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
 import { needsItemsOf, needsOf, pageMarks, projectSlot, projectsByJob } from "./overview.mjs";
+import { startedWords } from "./dispatcher-starts.mjs";
 import { listedResidentsOf, RESIDENT_STATE_WORDS, residentAction } from "./residents.mjs";
 
 /** The list's filters, in the card's order: Needs you first, then every kind. */
@@ -495,7 +496,7 @@ function learningRows(view, waiting) {
       project: null, needs: items.length, mark: items.length > 0 ? markOfItem(items[0]) : null, off: false, spent: false, canStart: workflow && !row.paused && !row.unavailable,
       sentence: workflow ? "When a watch finds something, pi follows it in short steps until it settles." : "When a watch finds something, a decision model says what it would start.",
       last: "not known", state,
-      props: [["Mode", workflow ? "workflow: fresh step jobs, waiting between them" : "shadow: it decides and starts nothing"]],
+      props: [["Mode", workflow ? "workflow: fresh step jobs, waiting between them" : "shadow: it decides and starts nothing"], ...(workflow ? [["Jobs it starts", row.startsUnavailable ? "not known: Valkey did not answer" : startedWords(row.starts ?? null)]] : [])],
       adds: [], note: [],
       acts: () => ui.btn({ href: hrefOf("dispatchers", { id: row.id }), kind: ["sm"], label: workflow ? "Open its workflows" : "Open its journal" }),
     });

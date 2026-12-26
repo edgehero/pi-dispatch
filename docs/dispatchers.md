@@ -210,6 +210,9 @@ the list and the switch once more. An issue is asked for once in a workflow. The
 a learning automation started it. If that line cannot be written, the job does not start. What it starts can start nothing more through
 it, and it merges only by that automation's own merge grant.
 
+The page keeps the last 200 of what a dispatcher's steps asked for, and says so where a week or a record is counted from fewer. They stay
+there when you empty the list.
+
 **Stop every start** stops the starts of every dispatcher at once. A job that waits in line is then refused without cost. A run that is
 going on is not ended.
 

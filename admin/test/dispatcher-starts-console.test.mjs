@@ -8,8 +8,13 @@ import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { makeStartStore, startIdOf } from "@edgehero/pi-dispatch/dispatcher-start-store";
 import { agentDispatchers, makeDispatchersService } from "../src/dispatchers-view.mjs";
 import { DISPATCHER_ACTIONS } from "../src/console/dispatcher-actions.mjs";
+import { NOW as DAY } from "../../launch/fixture-deployment.mjs";
+import { automationsList } from "../src/console/panels/automation.mjs";
+import { startedWords } from "../src/console/panels/dispatcher-starts.mjs";
+import { dispatchersFixture, startsDocument, startsFixture, WORKFLOW_ID } from "./helpers/dispatcher-fixture.mjs";
+import { drawDispatchers } from "./helpers/dispatcher-goldens.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
-import { fileFormValueDigest } from "../src/file-form-fields.mjs";
+import { fileFormValueDigest, readFileFormEntries } from "../src/file-form-fields.mjs";
 
 // Issue #1268: what a learning automation may start and proposed, as the console reads it and a person acts on it, over a LIVE Valkey
 // (VALKEY_TEST_URL, required in CI) under a prefix of its own.
@@ -82,7 +87,7 @@ test("issue #1268: the page's facts: what each may start and how it stands, and 
   const viewer = (await w.service.one(ID, "viewer")).row;
   assert.deepEqual([viewer.starts.recent[0].mark.by, viewer.proposals.length, viewer.proposals[0].title, viewer.proposals[0].task], [null, 1, undefined, undefined]);
   const agent = agentDispatchers({ list: null, one: { row } });
-  assert.deepEqual([agent.one.row.proposals, agent.one.row.starts.recent[0].right, agent.one.row.starts.list[1].bar], [1, true, { compared: 1, same: 1, met: false }]);
+  assert.deepEqual([agent.one.row.proposals, agent.one.row.starts.recent[0].mark, agent.one.row.starts.list[1].bar], [1, { right: true, at: NOW }, { compared: 1, same: 1, met: false }]);
   assert.equal(/"sam"|Look after|Read the errors/.test(JSON.stringify(agent)), false);
   assert.equal(JSON.stringify(row).includes(digest), false, "the digest is the server's");
   assert.deepEqual((await w.service.proposed("operator")).rows.map((p) => [p.dispatcher, p.pattern]), [[ID, "0 16 * * 1-5"]]);
@@ -181,4 +186,72 @@ test("issue #1268: the learning form writes the list by its boxes, keeps what it
   assert.equal(plan("dispatcher-set", { id: ID, sameFields: "service", wakes: [] }).field, "sameFields");
   assert.match(plan("dispatcher-set", { id: ID, mayStart: ["nope"] }).refusal, /no automation in this file has that name/);
   assert.equal(readFileSync(path, "utf8"), was, "a preview writes nothing");
+});
+
+// ---- what the page says, over the fixture's Valkey ----
+
+const text = (html, id) => (new RegExp(`<section id="${id}" data-panel>([^]*?)</section>`).exec(html)?.[1] ?? "").replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+const NO_STARTS = ({ starts, proposes, ...rest }) => rest;
+
+test("issue #1268: an agent's page says of the starts what a viewer's says, and is no less sure or more sure than it", async () => {
+  const qs = `id=release-watch&wf=${WORKFLOW_ID}`;
+  const [viewer, agent] = await Promise.all(["viewer", "agent"].map((role) => drawDispatchers(qs, startsFixture(DAY), { role })));
+  for (const id of ["p-wwl-may", "p-wwl-started", "p-wwl-suggests"]) {
+    assert.ok(text(viewer, id).length > 40, id);
+    assert.equal(text(agent, id), text(viewer, id), id);
+  }
+  // What was judged, what each is on, whose issue it is and what its waits match are all there, so equal is not equally empty.
+  assert.match(text(agent, "p-wwl-started"), /\b(right|wrong)\b/);
+  assert.match(text(agent, "p-wwl-started"), /#\d+/);
+  assert.match(text(agent, "p-wwl-may"), /the issue deploys keeps, and no other/);
+  assert.match(agent.replace(/<[^>]*>/g, " "), /the same service/);
+  // Every one of them, read or not: an agent is told what is not known, and that one may suggest where none waits.
+  const all = async (fixture) => (await drawDispatchers("", fixture, { role: "agent" })).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  const none = await all(startsFixture(DAY, { starts: { none: true } }));
+  assert.match(none, /Proposals none/);
+  assert.doesNotMatch(none, /none of them may suggest one/);
+  const down = startsFixture(DAY), read = down.redis.hgetall;
+  down.redis.hgetall = async (k) => { if (k.startsWith("dispatcher:start:")) throw new Error("valkey did not answer"); return read(k); };
+  assert.match(await all(down), /Proposals not known they could not be read/);
+});
+
+test("issue #1268: an emptied list hides nothing of what was started before, and a list cut short says so", async () => {
+  const qs = `id=release-watch&wf=${WORKFLOW_ID}`;
+  const document = startsDocument(NO_STARTS);
+  const emptied = startsFixture(DAY);
+  const after = await drawDispatchers(qs, dispatchersFixture(DAY, { redis: emptied.redis, document: () => JSON.stringify(document) }), { role: "operator" });
+  assert.match(text(after, "p-wwl-may"), /It may start nothing/);
+  assert.match(text(after, "p-wwl-started"), /What it started the last \d+/);
+  assert.match(after.replace(/<[^>]*>/g, " ").replace(/\s+/g, " "), /Jobs it started 1 this week, read-only/);
+  assert.match(text(await drawDispatchers(qs, startsFixture(DAY, { document, starts: { none: true } }), { role: "viewer" }), "p-wwl-may"), /An operator can add an automation to it/);
+  // The store keeps the last 200: a week that began before the oldest of them is counted from what is left of it.
+  const facts = (over) => startedWords({ list: [{ name: "a" }], recent: [], week: { all: 1, reads: 1 }, ...over });
+  assert.deepEqual([facts({}), facts({ full: true, weekCut: true }), facts({ week: { all: 0, reads: 0 } }), facts({ week: { all: 0, reads: 0 }, weekCut: true })], ["1 this week, read-only", "at least 1 this week, read-only", "none this week", "none among the last 200 it asked for"]);
+});
+
+test("issue #1268: a dispatcher asked for more than the store keeps says that its week and its record are cut", { skip, timeout: 120_000 }, async (t) => {
+  const w = await world(t);
+  const digest = await w.digest();
+  await w.would({ digest, mark: { right: true, by: "sam", at: NOW } });
+  for (let i = 0; i < 200; i++) await w.would({ digest, phase: "not", reason: "busy" });
+  const { starts } = (await w.service.one(ID, "operator")).row;
+  assert.deepEqual([starts.total, starts.full, starts.weekCut, starts.list[1].bar.compared], [200, true, true, 0]);
+});
+
+test("issue #1268: the learning form offers what the file would take: rules that start an investigation, and label automations on a forge where a rule keeps an issue", () => {
+  const { path, base, put } = fileOf();
+  const read = () => { const forms = readFileFormEntries({ triggersPath: path }); return [forms.mayLook, forms.labelAutomations]; };
+  assert.deepEqual(read(), [[{ id: "deploys", perRun: "0.40" }, { id: "deep-look", perRun: "0.40" }], ["upgrade"]]);
+  put({ ...base, triggers: base.triggers.map((x) => (x.on.id === "deploys" ? { ...x, run: { ...x.run, mode: "issue", issue: { kind: "gitlab", repo: "acme/web" } } } : x)) });
+  assert.deepEqual(read(), [[{ id: "deep-look", perRun: "0.40" }], []]);
+});
+
+test("issue #1268: Automations says on a learning automation's row what its steps started, or that it is not known", async () => {
+  const row = async (fixture) => automationsList({ role: "operator", now: DAY, page: "automation", query: {}, data: { snapshot: { triggers: { triggers: [], path: "triggers.json" }, projects: { projects: [] }, residents: { rows: [] }, hostBudgets: [], schedulers: [], queue: {} }, dispatchers: { list: await fixture.service.list("operator"), one: null } } });
+  const words = async (fixture) => String(await row(fixture)).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  assert.match(await words(startsFixture(DAY)), /Jobs it starts 1 this week, read-only/);
+  assert.match(await words(startsFixture(DAY, { document: startsDocument(NO_STARTS), starts: { none: true } })), /Jobs it starts none: a step only reads/);
+  const down = startsFixture(DAY), read = down.redis.hgetall;
+  down.redis.hgetall = async (k) => { if (k.startsWith("dispatcher:start:")) throw new Error("valkey did not answer"); return read(k); };
+  assert.match(await words(down), /Jobs it starts not known/);
 });
