@@ -24,6 +24,7 @@ import { MODEL_ROLE_RE } from "@edgehero/pi-dispatch/model-roles";
 import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { modelSelectionProblem, modelSelectionShares, modelSelectionWeight, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { isProjectId } from "@edgehero/pi-dispatch/projects";
+import { recordCreditMicros } from "./costs.mjs";
 import { readableRecords } from "./newer-release.mjs";
 
 const DAY = 86_400_000;
@@ -55,12 +56,14 @@ const runOf = (record) => (typeof record.recoveryOf === "string" && record.recov
 function rowOf(ref, records, pulls, attemptsOf) {
   // A number of the whole run, or none where one attempt's is not known.
   const whole = (read) => records.map((r) => attemptsOf(r).map(read)).filter((parts) => parts.every((v) => Number.isFinite(v) && v >= 0)).map((parts) => parts.reduce((n, v) => n + v, 0));
-  const costs = whole((r) => outcomeCostOf(r).billed ?? NaN);
+  // A run that an included credit paid any attempt of is no run of $0 (#1606): it is counted beside the middle one, never in it.
+  const onCredit = (r) => attemptsOf(r).some((one) => recordCreditMicros(one) !== null), creditRuns = records.filter(onCredit).length;
+  const costs = whole((r) => (recordCreditMicros(r) !== null ? NaN : outcomeCostOf(r).billed ?? NaN));
   const turns = whole((r) => (Number.isSafeInteger(r.turns) ? r.turns : NaN));
   const times = whole((r) => endOf(r) - Date.parse(r.startedAt ?? ""));
   const own = {
     ref, runs: records.length, completed: records.filter((r) => r.outcome === "completed").length,
-    paidPerRunMicros: median(costs), paidRuns: costs.length, medianTurns: median(turns), turnRuns: turns.length, medianMs: median(times), timedRuns: times.length,
+    paidPerRunMicros: median(costs), paidRuns: costs.length, ...(creditRuns > 0 ? { creditRuns } : {}), medianTurns: median(turns), turnRuns: turns.length, medianMs: median(times), timedRuns: times.length,
   };
   if (pulls === null) return { ...own, pulls: null };
   const merged = pulls.filter((p) => p.delivery === "merged");
@@ -236,7 +239,7 @@ export function comparisonForAgent(comparison) {
   if (comparison === null || typeof comparison !== "object") return null;
   const model = (ref) => (splitModelEntry(ref) ? ref : null);
   const row = (r) => ({
-    ref: model(r.ref), runs: count(r.runs), completed: count(r.completed), paidPerRunMicros: count(r.paidPerRunMicros), paidRuns: count(r.paidRuns), medianTurns: count(r.medianTurns), medianMs: count(r.medianMs),
+    ref: model(r.ref), runs: count(r.runs), completed: count(r.completed), paidPerRunMicros: count(r.paidPerRunMicros), paidRuns: count(r.paidRuns), ...(r.creditRuns > 0 ? { creditRuns: count(r.creditRuns) } : {}), medianTurns: count(r.medianTurns), medianMs: count(r.medianMs),
     pulls: r.pulls === null ? null : Object.fromEntries([...["opened", "merged", "closed", "decided", "notKnown", "firstPass", "firstPassOf", "sentBack", "stood", "stoodOf", "reverted", "checksFailed", "paidPerMergedMicros", "listPerMergedMicros", "costUnknown", "costInDoubt", "touched", "touchedOf"].map((key) => [key, count(r.pulls[key])]), ...(r.pulls.creditPerMergedMicros > 0 ? [["creditPerMergedMicros", count(r.pulls.creditPerMergedMicros)]] : []), ["enough", r.pulls.enough === true]]),
   });
   const about = (g) => ({ kind: g.kind === "pool" ? "pool" : "role", index: count(g.index), role: MODEL_ROLE_RE.test(g.role ?? "") ? g.role : null, scope: g.kind === "role" && (g.scope === "default" || isProjectId(g.scope)) ? g.scope : null, flow: SKILL_NAME_RE.test(g.flow ?? "") ? g.flow : null, randomized: g.randomized === true });

@@ -2467,11 +2467,12 @@ refactor apart.
                                  "waiting": 0, "blocked": 0 | null, "openPullRequests": 0 | null, "done14d": 0 | null } | null,
                     "roadmapWhy"?: "off|none|unread|not-a-project",
                     "itemCost": { "items": 5, "medianMicros": 0, "p80Micros": 0, "medianDays": 0, "p80Days": 0,
-                                  "complete": true } | null,
+                                  "creditItems"?: 0, "complete": true } | null,
                     "itemCostWhy"?: "too-few-items|unread|not-a-project",
                     "outcomes30d": { "pullRequests": 0, "merged": 0, "closedUnmerged": 0, "open": 0, "firstPass": 0,
                                      "reverted": 0, "noChange": 0, "mergedNoTouch": 0,
-                                     "costPerMergedMicros": 0 | null, "complete": true } | null,
+                                     "costPerMergedMicros": 0 | null,
+                                     "creditPerMergedMicros"?: 0, "complete": true } | null,
                     "outcomes30dWhy"?: "off|not-started|unread|not-a-project" } ],
     "fleet": { "runsComplete": true, "blocksOmitted"?: true, "outcomesOmitted"?: true } }
   ```
@@ -2535,7 +2536,10 @@ refactor apart.
       An item's cost is the sum of its runs' billed micro-dollars (`runBilledMicros`: `dollars.settledMicros`, else the
       metered `tokens.cost`, the work record's own rule); its days are whole days rounded up from its first run (the
       earlier of the first run read and its work record's `since`; with no work record, the first run read) to its close. `medianMicros`, `p80Micros`,
-      `medianDays` and `p80Days` are the nearest-rank median and 80th percentile; no item's own number is given. Null,
+      `medianDays` and `p80Days` are the nearest-rank median and 80th percentile; no item's own number is given. AMENDED 2026-12-26 (#1606): an
+      item that the credit of a plan paid any run of is in none of these numbers, since it was billed nothing and is no item of $0;
+      `creditItems` says how many there are, only where there are any, and `outcomes30d.creditPerMergedMicros` what credits paid of
+      a merged one beside `costPerMergedMicros`, over the same ones. Null,
       with `itemCostWhy`, below 5 items (`too-few-items`, `ITEM_COST_MIN_ITEMS`), when the roadmap's or the work records'
       reads failed (`unread`), and for `_other`. `complete` is false wherever the 90 days are cut (the owner's decision of
       9 Dec: bounded by retention and marked incomplete where it cuts): when the run history's reach is shorter than 90
@@ -24434,7 +24438,8 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
   (`source` `history`, `mirror`, `touch`, `spend`, `capacity`, `outcomes` or, only where a login has a credit or nobody could say,
   `credit`; 1 or 0). AMENDED 2026-12-25 (#1605, #1606): `login_runs` (`window`, `payer` `plan` or `credit`, `login`, `host`),
   `credit_settled_usd` (`window` `day`, `week` or `month`, `login`, `host`), in neither `settled_usd` nor `notional_usd`, and `credit_usd`
-  (`login`, `host`, `part` `amount`, `spent`, `set-aside` or `left`, no `left` where the count is not known). `login` is an id, never a name or a plan. A later release may add a metric, a
+  (`login`, `host`, `part` `amount`, `spent`, `set-aside` or `left`, no `left` where the count is not known), and
+  `credit_per_merged_pr_usd` (`window`, `state` `merged`), over the merged ones of `cost_per_merged_pr_usd` and only where a credit paid any. `login` is an id, never a name or a plan. A later release may add a metric, a
   label value or a source; it never gives one of these another meaning.
 - **The numbers are the pages'**: the settled money by `recordSpendOf` and `todaysRecord` (`DES-COST-FOLD-BY-SCAN`), the waits
   by `computeCapacity` (`INT-CAPACITY-REPORT`), the touch metrics by `readZeroTouch`, the pull requests by `readOutcomes`
@@ -25449,6 +25454,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1328, the job's own view tool is named as its own) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `view_propose` joins `LOADED_JOB_TOOLS` in the runner and the worker, so a run's record names it among the job's own tools, and `run.excludeExtensionTools` does not take the name. The worst `full` form is 4,397 characters and the record's worst `loaded` 21,430 bytes. Tests: `image/runner/test/loaded.test.mjs`, `worker/test/loaded-record.test.mjs`. |
 | 2026-12-25 (#1317, which run an adopted answer came from) | **`INT-WORK-RECORD` AMENDED**: an `answer` entry of `work:sp:<project id>` may add `run`, the run that asked. No version moves: every reader ignores a field it does not know, and an entry without it is read as before. **`INT-PROJECT-KNOWLEDGE` AMENDED**: what `adopted.from` can be. **`INT-CONTAINER-JOB-INPUTS` UNCHANGED, checked**: `settled` in a job's event names no run. |
 | 2026-12-25 (#1363, pi 1.12.0) | `INT-SDK-SESSION-OPTIONS` records the re-verification: options, `model`, `excludeTools` and the built-in tool names UNCHANGED, checked. No record field, job input or mount changes. |
+| 2026-12-26 (#1606, no mean holds a run on a credit as one of $0) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**, the portfolio snapshot: `itemCost.creditItems` and `outcomes30d.creditPerMergedMicros`, optional and additive, `version` still 1; an earlier reader rebuilds the blocks without them. **The metrics file AMENDED**: NEW `credit_per_merged_pr_usd`. Spend's average of a paid run, its job sizes and a model's middle run leave such runs out. No stored key moves. |
 | 2026-12-25 (#1605, #1606, the logins and the credits on Spend, Models, a run and a job in line) | **`INT-DEFER-REASON-KEY` AMENDED**: `payer`, and `giveUpAt` on `login-signed-out` and on a wait for a credit only a person opens. **`INT-CONSOLE-STATE-API` AMENDED**: `run.logins` of `/api/run`, and `byLogin`, `byCredit` and `credits` of `/api/spend`. **`INT-METRICS-FILE` AMENDED**: `login_runs`, `credit_settled_usd`, `credit_usd` and the source `credit`. **`INT-WORK-RECORD` AMENDED**: a lane's facts carry `creditMicros`. |
 | 2026-12-25 (#1605, #1606, what the review of the pages found) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: a published row says `credit: null` where there is none, unreleased. **`INT-HOST-REQUESTS` AMENDED**: the plan of `auth-next` gains `credits`, the one of `auth-credit` `end`, unreleased. |
 | 2026-12-25 (#1606, a person marks an automation on its page) | `run.planCredit` is written by `plan-credit-use` too. No shape changes. |

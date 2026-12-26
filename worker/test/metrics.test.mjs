@@ -124,6 +124,10 @@ test("a touch report or an outcome report that is not whole gives no number, wha
 	const good = lines(touch(), outcome());
 	assert.deepEqual([pick(good, "parked_runs")[0].value, pick(good, "waiting_hours")[0].value, pick(good, "touch_rate").map((l) => [l.labels.project, l.value])], [2, 3.5, [["web", 0.25]]], "a project no run of which ended has no rate");
 	assert.deepEqual([total(pick(good, "pull_requests")), pick(good, "cost_per_merged_pr_usd")[0].value, evidence(good).touch, evidence(good).outcomes], [6, 0.41, 1, 1]);
+	assert.deepEqual(pick(good, "credit_per_merged_pr_usd"), []);
+	const credited = outcome();
+	credited.totals.creditPerMergedMicros = 250_000;
+	assert.deepEqual(["cost", "credit"].map((what) => pick(lines(touch(), credited), `${what}_per_merged_pr_usd`).map((l) => [l.labels.window, l.labels.state, l.value])), [[["7d", "merged", 0.41]], [["7d", "merged", 0.25]]], "#1606 beside what was billed, not in it");
 	for (const bad of [touch({ coverage: { partial: true } }), touch({ coverage: { unknownRuns: 1 } }), { ...touch(), state: "unavailable" }, null]) {
 		const got = lines(bad, outcome());
 		assert.deepEqual([pick(got, "parked_runs"), pick(got, "waiting_hours"), pick(got, "touch_rate"), evidence(got).touch], [[], [], [], 0]);
@@ -155,7 +159,7 @@ const opts = { skip: base ? false : "needs VALKEY_TEST_URL", timeout: 60_000 };
 const url = base ? Object.assign(new URL(base), { pathname: "/15" }).href : null;
 const redis = url ? makeRedisClient(url) : null;
 async function forget() {
-	for (const own of ["budget:usd:*", "bull:pi-jobs@bob:*", "host:*", "outcome:*", "runs:*", "touch:*"]) {
+	for (const own of ["budget:usd:*", "bull:pi-jobs@bob:*", "host:*", "outcome:*", "runs:*", "touch:*", subscriptionStatusKey("*")]) {
 		const keys = await redis.keys(own);
 		if (keys.length > 0) await redis.del(...keys);
 	}

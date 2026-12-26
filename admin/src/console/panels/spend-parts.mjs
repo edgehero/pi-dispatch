@@ -172,8 +172,8 @@ export function evidenceCells(got) {
   const { roadmap: r = null, itemCost: c = null, outcomes30d: o = null } = got ?? {};
   return {
     merged: o === null ? NOT_KNOWN : `${o.complete ? "" : "≥"}${o.merged}`,
-    each: o === null ? NOT_KNOWN : o.costPerMergedMicros === null ? (o.merged === 0 ? "" : NOT_KNOWN) : `${usd(o.costPerMergedMicros)}${o.complete ? "" : ", in part"}`,
+    each: o === null ? NOT_KNOWN : o.costPerMergedMicros === null ? (o.merged === 0 ? "" : NOT_KNOWN) : `${usd(o.costPerMergedMicros)}${o.creditPerMergedMicros > 0 ? ` and ${creditOf(o.creditPerMergedMicros)}` : ""}${o.complete ? "" : ", in part"}`,
     lanes: r === null ? NOT_KNOWN : `${whole(r.now) ?? NOT_KNOWN} now, ${whole(r.next) ?? NOT_KNOWN} next`,
-    cost: c === null ? NOT_KNOWN : `${usd(c.medianMicros)} median, ${usd(c.p80Micros)} p80${c.complete ? "" : ", in part"}`,
+    cost: c === null ? NOT_KNOWN : `${usd(c.medianMicros)} median, ${usd(c.p80Micros)} p80${c.complete ? "" : ", in part"}${c.creditItems > 0 ? `; ${c.creditItems} more on included credit` : ""}`,
   };
 }

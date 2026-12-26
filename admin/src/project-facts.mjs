@@ -33,7 +33,7 @@ export const DELIVERED_NUMBERS = Object.freeze(["pullRequests", "merged", "close
 /** What was delivered (`deliveredOf`): numbers alone. */
 export function deliveredFacts(value) {
   const state = one(["ready", "off", "not-started"], value?.state, "unread");
-  return { state, partial: value?.partial === true, cutFromMs: num(value?.cutFromMs), projects: perProject(value?.projects, (v) => ({ ...Object.fromEntries(DELIVERED_NUMBERS.map((k) => [k, num(v?.[k])])), partial: v?.partial === true })) };
+  return { state, partial: value?.partial === true, cutFromMs: num(value?.cutFromMs), projects: perProject(value?.projects, (v) => ({ ...Object.fromEntries(DELIVERED_NUMBERS.map((k) => [k, num(v?.[k])])), ...(num(v?.creditPerMergedMicros) > 0 ? { creditPerMergedMicros: v.creditPerMergedMicros } : {}), partial: v?.partial === true })) };
 }
 
 export const SPLIT_STATES = Object.freeze(["split", "no-split", "no-envelope", "unread"]);

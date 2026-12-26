@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { outcomeCostOf } from "@edgehero/pi-dispatch/outcomes";
+import { computeOutcomes, outcomeCostOf } from "@edgehero/pi-dispatch/outcomes";
 import { dollarWindowFloors } from "@edgehero/pi-dispatch/dollar-budget";
 import { paidOf, paidPartsOf, recordPaidOf, spendChartsOf, spendSummaryOf } from "@edgehero/pi-dispatch/spend-money";
 import { runBilledMicros } from "@edgehero/pi-dispatch/work-record";
 import { runCost } from "../src/console/panels/common.mjs";
 import { foldCosts, meteredRunMicros } from "../src/costs.mjs";
 import { recordSpendOf } from "../src/insights-assembly.mjs";
-import { beats, deliveredWords } from "../src/model-comparison.mjs";
+import { beats, compareModels, comparisonForAgent, deliveredWords } from "../src/model-comparison.mjs";
+import { modelsCompared } from "../src/console/panels/models.mjs";
+import { evidenceCells } from "../src/console/panels/spend-parts.mjs";
+import { perMergedText } from "../src/console/panels/spend.mjs";
 import { fmtCost } from "../src/panel.mjs";
 import { drawnRunBillingLine } from "../src/pool-cost-words.mjs";
-import { lostCounters, paidTables } from "../src/spend-data.mjs";
+import { deliveredIn, lostCounters, paidTables } from "../src/spend-data.mjs";
+import { POOL_A, POOL_B, comparisonWorld } from "./helpers/comparison-fixture.mjs";
 
 // Issue #1606: one run a paid key was billed for, one a plan carried and one the credit that comes with a plan paid for, each of another
 // amount, through every reader of a run's money. The credit's is in neither of the other two anywhere.
@@ -102,4 +106,41 @@ test("a model whose merged work a credit paid for is never called cheaper for it
   assert.equal(beats(key, onCredit), "cheaper", "the credit is money that ends");
   assert.equal(deliveredWords(onCredit), "merged 20 of 24 at $0.00 paid each and $2.00 of included credit");
   assert.equal(deliveredWords(key), "merged 20 of 24 at $1.00 paid each");
+});
+
+test("no mean and no size of the paid runs holds one a credit paid for, and a sum of them all is as it was", () => {
+  const at = (records) => spendSummaryOf({ records, hosts: [], budget: { dollars: { windows: [] } }, nowMs: Date.parse("2026-12-19T12:00:00Z"), subscriptions: [], pricing: PRICING }).average;
+  assert.deepEqual(at([paid, credit, { ...credit, jobId: "credit-2" }]), at([paid]), "one run of $1.00, not three of $0.33");
+  assert.deepEqual([at([paid]).costMicros, at([paid]).runs, at([credit]).costMicros, at([credit]).runs], [1_000_000, 1, null, 0]);
+  const charts = (records) => { const c = spendChartsOf({ records, sinceMs: NOW - 7 * 86_400_000, nowMs: NOW, jobCapMicros: 5_000_000, pricing: PRICING }); return [c.histogram.map((bin) => bin.runs), c.meteredRangeRuns, c.largestRangeMicros]; };
+  assert.deepEqual(charts([paid, credit]), charts([paid]));
+});
+
+test("a model's middle run leaves out one a credit paid for, and says how many: never a $0.00 of its own", () => {
+  const world = comparisonWorld(NOW), of = (c, ref) => c.groups.find((g) => g.kind === "pool").rows.find((r) => r.ref === ref);
+  const drawn = world.records.filter((r) => r.modelWhy === "random" && `${r.provider}/${r.model}` === POOL_B);
+  const with_ = (jobs) => {
+    const records = world.records.map((r) => (jobs.includes(r.jobId) ? { ...r, dollars: null, planCredit: { ...credit.planCredit, settledMicros: 600_000 } } : r));
+    const report = { ...computeOutcomes({ outcomes: world.outcomes, records, nowMs: NOW, windowDays: 90, coverage: { fromMs: NOW - 90 * 86_400_000, touchFromMs: NOW - 90 * 86_400_000 } }), state: "ready" };
+    return compareModels({ ...world, records, report, now: NOW });
+  };
+  const none = with_([]), most = with_(drawn.slice(0, 20).map((r) => r.jobId)), all = with_(drawn.map((r) => r.jobId));
+  assert.deepEqual([none, most, all].map((c) => [of(c, POOL_B).paidPerRunMicros, of(c, POOL_B).paidRuns, of(c, POOL_B).creditRuns ?? 0]), [[600_000, drawn.length, 0], [600_000, drawn.length - 20, 20], [null, 0, drawn.length]]);
+  assert.equal(of(most, POOL_A).creditRuns, undefined);
+  assert.equal(comparisonForAgent(most).groups.find((g) => g.kind === "pool").rows.find((r) => r.ref === POOL_B).creditRuns, 20);
+  const page = (comparison) => String(modelsCompared({ role: "operator", now: NOW, query: {}, data: { now: NOW, models: { state: "ready", comparison } } }));
+  assert.match(page(all), new RegExp(`none paid[^]*${drawn.length} runs on included credit`));
+  const HOLDS = "At list price holds all three";
+  assert.deepEqual([none, most].map((c) => page(c).includes(HOLDS)), [false, true], "said only where a credit is in it");
+});
+
+test("what a merged one cost says what a credit paid of it beside what was billed, on every page that says it", () => {
+  const pulls = [{ key: "a", delivery: "merged", mergedAt: NOW - 1000, billedMicros: 1_000_000 }, { key: "b", delivery: "merged", mergedAt: NOW - 1000, billedMicros: 0, creditMicros: 3_000_000 }];
+  const report = { state: "ready", rows: [], pulls, coverage: { reasons: [], fromMs: NOW - 90 * 86_400_000 } };
+  const got = deliveredIn(report, { sinceMs: NOW - 7 * 86_400_000, nowMs: NOW });
+  assert.deepEqual([got.costPerMergedMicros, got.creditPerMergedMicros], [500_000, 1_500_000]);
+  assert.equal(perMergedText({ ...got, costInPart: false }), "$0.50 and $1.50 of included credit each");
+  assert.equal(Object.hasOwn(deliveredIn({ ...report, pulls: [pulls[0]] }, { sinceMs: NOW - 7 * 86_400_000, nowMs: NOW }), "creditPerMergedMicros"), false);
+  const cells = evidenceCells({ outcomes30d: { merged: 2, costPerMergedMicros: 500_000, creditPerMergedMicros: 1_500_000, complete: true }, itemCost: { items: 5, medianMicros: 610_000, p80Micros: 1_400_000, medianDays: 1, p80Days: 2, creditItems: 3, complete: true } });
+  assert.deepEqual([cells.each, cells.cost], ["$0.50 and $1.50 of included credit", "$0.61 median, $1.40 p80; 3 more on included credit"]);
 });

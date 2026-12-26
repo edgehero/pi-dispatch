@@ -368,6 +368,7 @@ export function outcomes30dOf(numbers, coverage) {
 	return {
 		pullRequests: numbers.pullRequests, merged: numbers.merged, closedUnmerged: numbers.closedUnmerged, open: numbers.open, firstPass: numbers.firstPass,
 		reverted: numbers.reverted, noChange: numbers.noChange, mergedNoTouch: numbers.mergedNoTouch, costPerMergedMicros: numbers.costPerMergedMicros,
+		...(numbers.creditPerMergedMicros > 0 ? { creditPerMergedMicros: numbers.creditPerMergedMicros } : {}),
 		complete: numbers.partial !== true && coverage?.partial !== true,
 	};
 }

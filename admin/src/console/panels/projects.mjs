@@ -18,6 +18,7 @@ import { RESERVED_PROJECT_IDS, hrefOf } from "../addresses.mjs";
 import { shortRef } from "../../words.mjs";
 import { datedGoals, goalDays, slackWords } from "../goal-part.mjs";
 import { usd2 } from "../../panel.mjs";
+import { creditOf } from "./spend-parts.mjs";
 import { changesOffered, count, plural, snapshotMissingText, waitingFloor } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
 import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
@@ -183,7 +184,7 @@ function deliveredHtml(view, id) {
   const least = got?.partial === true ? "at least " : "";
   const none = got?.state === "off" ? "not followed" : got?.state === "ready" || got?.state === "not-started" ? null : "not known";
   const merged = none ?? (own === null || !(own.merged > 0) ? (least === "" ? "none" : "not known") : `${least}${count(own.merged)}`);
-  const each = none ?? (own === null || !(own.merged > 0) ? (least === "" ? "none" : "not known") : own.costPerMergedMicros === null ? "not known" : usd2(own.costPerMergedMicros));
+  const each = none ?? (own === null || !(own.merged > 0) ? (least === "" ? "none" : "not known") : own.costPerMergedMicros === null ? "not known" : `${usd2(own.costPerMergedMicros)}${own.creditPerMergedMicros > 0 ? ` and ${creditOf(own.creditPerMergedMicros)}` : ""}`);
   return html`<dl class="pc__n"><div><dt>${W.merged}</dt><dd>${merged}</dd></div><div><dt>${W.perMerged}</dt><dd>${each}</dd></div></dl>`;
 }
 

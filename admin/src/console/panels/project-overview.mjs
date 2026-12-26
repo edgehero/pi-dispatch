@@ -16,6 +16,7 @@ import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { PROJECT_VIEW_DEFAULT_ID, PROJECT_VIEW_SOURCES } from "@edgehero/pi-dispatch/project-view";
 import { DELIVERED_DAYS } from "../../project-outcomes.mjs";
 import { usd2 } from "../../panel.mjs";
+import { creditOf } from "./spend-parts.mjs";
 import { projectStartsOf } from "../../skills-view.mjs";
 import { OUTCOME_KEY_WORDS, listed, shortRef } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -288,7 +289,7 @@ export const overviewDelivered = (view) => {
     stat("Merged", floored(d.merged ?? 0), `of ${least}${plural(d.pullRequests, "pull request")}`),
     stat("First pass", d.firstPassShare === null ? not : `${Math.round(d.firstPassShare * 100)}%`, "merged as pi first pushed it"),
     stat("To merge", d.timeToMergeMs === null ? not : durText(d.timeToMergeMs).replace(/ 0[smh]$/, ""), "median"),
-    stat("Per merged change", d.costPerMergedMicros === null ? not : usd2(d.costPerMergedMicros), "all its runs"),
+    stat("Per merged change", d.costPerMergedMicros === null ? not : usd2(d.costPerMergedMicros), d.creditPerMergedMicros > 0 ? `and ${creditOf(d.creditPerMergedMicros)}, all its runs` : "all its runs"),
     stat("Reverted", d.reverted === null ? not : floored(d.reverted, part || d.afterUnknown > 0)),
   ];
   const rest = [

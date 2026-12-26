@@ -28,6 +28,7 @@ export const MODELS_WORDS = Object.freeze({
   draws: "A run draws its model once, when it starts, by these shares among the models that can run then. One that drew a model that then reached its limit before it started draws again among those paid the same way, never from a plan onto a key, or back. A run that started keeps its model.",
   look: "This is what the page can see. Sign-ins, what jobs may reach, money windows and room are checked when a run starts.",
   counts: "A pull request counts for the model that opened it, with every run on it, in the cost too. Merged is of those merged or closed; stood is of those merged long enough to tell. Paid is what was billed, nothing on a plan; list price is what every model has.",
+  creditCounts: "At list price holds all three: what was billed, what a plan covered and what a plan's included credit paid.",
   // Issue #1605: whose login a model of a pool runs on, and what a full one does to the draw.
   pool: "The pool draws a model first. Then the run takes its automation's own login of that provider.",
   poolFull: "A login that is full leaves the draw for the automations on it alone, unless they may use the credit its plan includes.",
@@ -203,7 +204,7 @@ function groupTables(view, g, ready) {
   const mute = (c) => html`<span class="muted">${c}</span>`;
   const time = (r) => (r.medianMs === null ? NOT_KNOWN : durText(r.medianMs));
   const turns = (r) => (r.medianTurns === null ? NOT_KNOWN : String(r.medianTurns));
-  const paid = (r) => (r.paidPerRunMicros === null ? NOT_KNOWN : usd(r.paidPerRunMicros));
+  const paid = (r) => (!(r.creditRuns > 0) ? (r.paidPerRunMicros === null ? NOT_KNOWN : usd(r.paidPerRunMicros)) : small(r.paidPerRunMicros === null ? "none paid" : usd(r.paidPerRunMicros), `${plural(r.creditRuns, "run")} on included credit`));
   const runs = (r) => small(String(r.runs), r.runs > 0 ? `${pct(r.completed, r.runs)} completed` : "none drew it");
   if (!ready) return tableOf(`Runs of ${label}`, ["Model", num("Runs"), num("Paid a run"), num("Turns"), num("Time")], g.rows.map((r) => [code(name(r.ref)), runs(r), paid(r), turns(r), time(r)]), { cls: "wt--refs" });
   const main = g.rows.map((r) => {
@@ -225,7 +226,7 @@ export function modelsCompared(view) {
   const groups = list(c.groups).filter((g) => g.rows.some((r) => r.runs > 0));
   const ready = c.state === "ready";
   const part = c.historyFromMs ? html`Every machine's runs are here since ${wholeTime(c.historyFromMs)}.` : c.followedFromMs ? html`What runs delivered is followed since ${wholeTime(c.followedFromMs)}.` : c.historyShort || c.partial ? "Not every run could be read or followed." : null;
-  return draw(html`${groups.length === 0 ? say(`Nothing to compare in ${days} days: no pool drew a run, and no role was filled by two models for the same skill.`) : groups.map((g) => html`${groupTitle(view, g)}${groupTables(view, g, ready)}`)}${groups.length > 0 && ready ? note(MODELS_WORDS.counts) : null}${c.state !== "off" && c.followedHere === false ? note("This console's own machine does not follow its runs, so what they delivered is not in these numbers.") : null}${(c.state === "off" || c.followedHere === false) && changesOffered(view) ? fold("Follow what runs deliver", hostSettingForm(view, { id: "wm-outcomes", key: "PI_OUTCOMES", values: [{ value: "1", label: "On" }, { value: "0", label: "Off" }], label: "What its runs deliver", cls: "wf-set" }), { sub: "each machine has its own" }) : null}${part === null ? null : html`<p class="wf-say tone-attention">${ui.mark("fix")} <span><b>In part.</b> ${part} What is missing is in no row.</span></p>`}`);
+  return draw(html`${groups.length === 0 ? say(`Nothing to compare in ${days} days: no pool drew a run, and no role was filled by two models for the same skill.`) : groups.map((g) => html`${groupTitle(view, g)}${groupTables(view, g, ready)}`)}${groups.length > 0 && ready ? note(MODELS_WORDS.counts) : null}${ready && groups.some((g) => g.rows.some((r) => r.pulls?.creditPerMergedMicros > 0)) ? note(MODELS_WORDS.creditCounts) : null}${c.state !== "off" && c.followedHere === false ? note("This console's own machine does not follow its runs, so what they delivered is not in these numbers.") : null}${(c.state === "off" || c.followedHere === false) && changesOffered(view) ? fold("Follow what runs deliver", hostSettingForm(view, { id: "wm-outcomes", key: "PI_OUTCOMES", values: [{ value: "1", label: "On" }, { value: "0", label: "Off" }], label: "What its runs deliver", cls: "wf-set" }), { sub: "each machine has its own" }) : null}${part === null ? null : html`<p class="wf-say tone-attention">${ui.mark("fix")} <span><b>In part.</b> ${part} What is missing is in no row.</span></p>`}`);
 }
 
 // ---- pi's advice ---------------------------------------------------------------------------------------------------------------

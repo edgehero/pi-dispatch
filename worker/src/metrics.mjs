@@ -234,6 +234,7 @@ export function metricsOf({ nowMs, queues = [], hosts = [], read, localHost = nu
 
 	const pulls = [];
 	const cost = [];
+	const creditEach = [];
 	const outcomesWhole = [];
 	for (const { days, report } of outcomes) {
 		const window = `${days}d`;
@@ -242,11 +243,15 @@ export function metricsOf({ nowMs, queues = [], hosts = [], read, localHost = nu
 		if (reasonsShort.length > 0) continue;
 		const t = report.totals;
 		for (const [state, value] of [["merged", t.merged], ["closed", t.closedUnmerged], ["open", t.open]]) pulls.push({ labels: { window, state }, value });
-		if (t.costUnknown === 0 && t.costPerMergedMicros !== null) cost.push({ labels: { window, state: "merged" }, value: usd(t.costPerMergedMicros) });
+		if (t.costUnknown === 0 && t.costPerMergedMicros !== null) {
+			cost.push({ labels: { window, state: "merged" }, value: usd(t.costPerMergedMicros) });
+			if (t.creditPerMergedMicros > 0) creditEach.push({ labels: { window, state: "merged" }, value: usd(t.creditPerMergedMicros) });
+		}
 	}
 	evidence.outcomes = outcomes.length > 0 && outcomesWhole.every(Boolean);
 	metric("pull_requests", "Pull requests that runs of the window worked on, by what became of them.", pulls);
-	metric("cost_per_merged_pr_usd", "Dollars billed for every run on a merged pull request, divided by the merged ones.", cost);
+	metric("cost_per_merged_pr_usd", "Dollars billed for every run on a merged pull request, divided by the merged ones. What a plan's included credit paid is not billed: credit_per_merged_pr_usd has it.", cost);
+	metric("credit_per_merged_pr_usd", "Dollars that plans' included credits paid for runs on a merged pull request, divided by the merged ones, beside what was billed. There only where one paid any.", creditEach);
 
 	metric("evidence_complete", "1 where every number from this source is whole, 0 where one is left out or may be short.", METRIC_SOURCES.filter((source) => evidence[source] !== undefined).map((source) => ({ labels: { source }, value: evidence[source] ? 1 : 0 })));
 	return { metrics };

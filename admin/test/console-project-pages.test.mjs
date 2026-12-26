@@ -439,10 +439,15 @@ test("what a plan carried stands beside what a project paid, at list price and i
   assert.match(await said("p-wps-grid", { data: (d) => ({ ...d, projectSplit: splitFacts({ state: "no-envelope", window: "week", projects: { api: spend } }) }) }, "projects"), /Its runs on a plan are \$2\.50 at list price, not paid\./);
 });
 
-test("a project's delivered numbers are its own group's, null where the report does not know, and short by Outcomes' own rule", () => {
+test("a project's delivered numbers are its own group's, null where the report does not know, and short by Outcomes' own rule", async () => {
   assert.deepEqual(deliveredOf(null), { state: "unread", partial: false, cutFromMs: null, projects: {} });
   assert.deepEqual(deliveredOf({ state: "off" }), { state: "off", partial: false, cutFromMs: null, projects: {} });
   const got = deliveredOf({ ...OUTCOMES, coverage: { partial: true, reasons: ["window-cut"], fromMs: 5 } });
+  // #1606: what a plan's credit paid of a merged one stands beside what was billed, on both pages, and nowhere where none did.
+  const credited = { ...OUTCOMES, groups: { project: OUTCOMES.groups.project.map((g) => (g.key === "api" ? { ...g, creditPerMergedMicros: 420_000 } : g)) } };
+  assert.deepEqual([deliveredFacts(deliveredOf(credited)).projects.api.creditPerMergedMicros, Object.hasOwn(deliveredFacts(got).projects.api, "creditPerMergedMicros")], [420_000, false]);
+  assert.match(await said("p-wp-delivered", { outcomes: credited }), /and \$0\.42 of included credit, all its runs/);
+  assert.match(await said("p-wps-grid", { outcomes: credited }, "projects"), /\$\d+\.\d\d and \$0\.42 of included credit/);
   assert.deepEqual([got.partial, got.cutFromMs, got.projects.api.merged, got.projects.billing.costPerMergedMicros], [false, 5, 23, null]);
   assert.equal(deliveredOf({ ...OUTCOMES, coverage: { partial: true, reasons: ["window-cut", "run-history-partial"], fromMs: 5 } }).partial, true);
   assert.deepEqual(deliveredFacts(deliveredFacts(got)), deliveredFacts(got), "put through it twice is the same");

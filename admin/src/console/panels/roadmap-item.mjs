@@ -26,7 +26,7 @@ import { workSpentTail } from "../../work-view.mjs";
 import { ROADMAP_ITEM_LOG_ROWS } from "../../roadmap-view.mjs";
 import { councilFlagged } from "../../council-view.mjs";
 import { itemMark } from "../needs-you.mjs";
-import { dayText, exactTimeHtml, moneyHtml, snapshotMissingText, timeHtml, withCreditHtml } from "./common.mjs";
+import { dayText, exactTimeHtml, moneyHtml, plural, snapshotMissingText, timeHtml, withCreditHtml } from "./common.mjs";
 import { SPLIT_EVIDENCE_WHY_WORDS } from "./spend.mjs";
 import { DONE_WORDS, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, roadmapModel, writerText } from "./roadmap.mjs";
 import { addForm, askWords, asksHtml, councilLine, holdWords, itemTags, laneBadge, makeHtml, roadmapItemHref, whyWaits, workOf } from "./roadmap-tab.mjs";
@@ -453,7 +453,7 @@ export function roadmapItemCost(view) {
   const [spent, spentSmall] = soFar(x);
   const stats = html`<div class="wf-stats">${c === null ? html`${stat("Similar items", "not known", costWhy(x))}${stat("Days", "not known", costWhy(x))}` : html`${stat("Similar items", html`${moneyHtml(c.medianMicros)} to ${moneyHtml(c.p80Micros)}`, `${c.items} closed in ${ITEM_COST_DAYS} days${part}`)}${stat("Days", String(c.medianDays), `median, ${c.p80Days} at p80`)}`}${stat("So far", spent, spentSmall)}</div>`;
   const when = typeof ev?.at === "string" ? html`, ${timeHtml(Date.parse(ev.at), m.now)}` : null;
-  const how = c === null ? null : html`${note(html`The median to the 80th percentile of ${m.id}'s items closed as done in ${ITEM_COST_DAYS} days, by the last portfolio snapshot${when}.`)}${c.complete ? null : note(W.costPart)}`;
+  const how = c === null ? null : html`${note(html`The median to the 80th percentile of ${m.id}'s items closed as done in ${ITEM_COST_DAYS} days, by the last portfolio snapshot${when}.`)}${c.creditItems > 0 ? note(`${plural(c.creditItems, "more item")} used the credit a plan includes, so ${c.creditItems === 1 ? "it is" : "they are"} not in these numbers.`) : null}${c.complete ? null : note(W.costPart)}`;
   return card({ title: W.costTitle, body: html`${stats}${how}${note(W.costNote)}` });
 }
 

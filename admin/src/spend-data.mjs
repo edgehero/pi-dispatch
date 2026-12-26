@@ -171,6 +171,8 @@ export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
   const merged = all.filter((p) => p.mergedAt !== null && p.mergedAt >= sinceMs && p.mergedAt <= nowMs);
   const priced = merged.filter((p) => p.billedMicros !== null);
   const billedMicros = priced.reduce((n, p) => n + p.billedMicros, 0);
+  // What plans' included credits paid of the same ones (#1606), beside what was billed: such work is no change that cost $0.00.
+  const creditMicros = priced.reduce((n, p) => n + (p.creditMicros ?? 0), 0);
   const byDay = {};
   const passByDay = {};
   for (const p of merged) byDay[utcDay(p.mergedAt)] = (byDay[utcDay(p.mergedAt)] ?? 0) + 1;
@@ -193,6 +195,7 @@ export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
   if (sinceMs < report.coverage.fromMs) reasons.push("window-cut");
   return {
     state: "ready", merged: merged.length, priced: priced.length, billedMicros: priced.length > 0 ? billedMicros : null, costPerMergedMicros: priced.length > 0 ? Math.round(billedMicros / priced.length) : null,
+    ...(creditMicros > 0 ? { creditPerMergedMicros: Math.round(creditMicros / priced.length) } : {}),
     costUnknown: merged.length - priced.length, inDoubt: priced.some((p) => p.costInDoubt === true), notKnown, undated, byDay, passByDay, recordsGone, unplacedByDay, followedFromMs: sinceMs < report.coverage.fromMs ? report.coverage.fromMs : null, missedFromMs: report.coverage.unfollowedFromMs ?? null, followedHere: report.followedHere !== false, partial: reasons.length > 0 || notKnown > 0 || undated > 0, reasons,
   };
 }

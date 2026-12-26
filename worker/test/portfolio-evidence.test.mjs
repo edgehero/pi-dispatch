@@ -576,3 +576,19 @@ test("a mirror read of the older days is whole only where the mirror holds every
 	// A mirror that holds every run back past the 90 days: whole, and the files are not read (it holds no such run).
 	assert.deepEqual([(await cost({ startMs: T - 100 * DAY, horizonMs: T - 95 * DAY })).itemCostWhy], ["too-few-items"]);
 });
+
+test("#1606 an item that a plan's credit paid any run of is no item of $0: it is left out of what one costs, and counted", () => {
+	const args = { runs: PLATFORM_RUNS, work: new Map(Object.entries(PLATFORM_WORK)), sinceMs: T - ITEM_COST_DAYS * DAY, reachMs: T - ITEM_COST_DAYS * DAY, nowMs: T, runsComplete: true, closesKnownMs: KNOWN };
+	const whole = itemCostOf(args).block, target = PLATFORM_RUNS.find((r) => itemCostOf({ ...args, runs: PLATFORM_RUNS.filter((x) => x.target !== r.target) }).block?.items === whole.items - 1).target;
+	const onCredit = (r) => ({ ...r, dollars: null, planCredit: { login: "claude-a", settledMicros: 400_000 } });
+	const runs = PLATFORM_RUNS.map((r) => (r.target === target ? onCredit(r) : r)), got = itemCostOf({ ...args, runs }).block;
+	assert.deepEqual(got, { ...itemCostOf({ ...args, runs: PLATFORM_RUNS.filter((r) => r.target !== target) }).block, creditItems: 1 });
+	// What is kept of a run of the days past the last seven says it too, or that item came back as one of $0.
+	const kept = (list) => list.map((r) => itemRunOf({ ...r, project: "platform" }));
+	assert.deepEqual(itemCostOf({ ...args, runs: kept(runs) }).block, got);
+	assert.equal(Object.hasOwn(kept(PLATFORM_RUNS)[0], "planCredit"), false);
+	assert.deepEqual(itemCostOf({ ...args, runs: PLATFORM_RUNS.map(onCredit) }), { why: "too-few-items" }, "and never one that says $0.00");
+	const blocks = evidenceOf({ itemCost: got, outcomes30d: { ...WIDEST, creditPerMergedMicros: 7 } });
+	assert.deepEqual([blocks.itemCost, blocks.outcomes30d], [got, { ...WIDEST, creditPerMergedMicros: 7 }], "both go along to the page that reads the last snapshot");
+	assert.equal(Object.hasOwn(evidenceOf({ outcomes30d: { ...WIDEST, creditPerMergedMicros: "7" } }).outcomes30d, "creditPerMergedMicros"), false);
+});

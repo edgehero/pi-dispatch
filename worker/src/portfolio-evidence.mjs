@@ -90,6 +90,8 @@ export function itemCostBlockOf(raw) {
 		out[field] = n;
 	}
 	if (out.items < ITEM_COST_MIN_ITEMS) return null;
+	// Issue #1606: how many more a plan's included credit paid for, there only where one did.
+	if (count(raw.creditItems) > 0) out.creditItems = raw.creditItems;
 	out.complete = raw.complete;
 	return out;
 }
@@ -103,6 +105,8 @@ export function outcomes30dBlockOf(raw) {
 		if (n === null && !(field === "costPerMergedMicros" && raw[field] === null)) return null;
 		out[field] = n;
 	}
+	// Issue #1606: what plans' included credits paid of a merged one, beside what was billed, there only where any did.
+	if (count(raw.creditPerMergedMicros) > 0) out.creditPerMergedMicros = raw.creditPerMergedMicros;
 	out.complete = raw.complete;
 	return out;
 }

@@ -21,7 +21,7 @@ import * as breakdown from "./spend-breakdown.mjs";
 import { creditRan, creditRunsWord, creditStat, creditText, loginRuns, spendCredit, spendOrder } from "./spend-credit.mjs";
 import * as split from "./spend-split.mjs";
 import {
-  NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, acts, box, card, compact, coverageNote, daysChart, dayName, dayWords, evidenceCells, facts, field, fold, deliveredNote, key, link, listText, marked, mergedKey, modelParts, moneyRows, note, numbersOf, paidText, payload, pick, ptag, rangeOf,
+  NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, acts, box, card, compact, coverageNote, creditOf, daysChart, dayName, dayWords, evidenceCells, facts, field, fold, deliveredNote, key, link, listText, marked, mergedKey, modelParts, moneyRows, note, numbersOf, paidText, payload, pick, ptag, rangeOf,
   rangeSaid, rangeShort, runsWord, say, send, stateTiles, stats, table, usd, when, whole, wholeTime,
 } from "./spend-parts.mjs";
 
@@ -50,7 +50,7 @@ export const CREDIT_NO_LIMIT_TEXT = "No dollar limit here counts what a plan's i
 export function perMergedText(d) {
   if (d === null || d.state !== "ready") return NOT_KNOWN;
   if (d.costPerMergedMicros === null) return d.merged === 0 ? "nothing merged" : "cost not known";
-  return `${usd(d.costPerMergedMicros)} each${d.costInPart ? ", in part" : ""}${d.costUnknown > 0 ? `, ${d.costUnknown} of ${d.merged} with no known cost` : ""}`;
+  return `${usd(d.costPerMergedMicros)}${d.creditPerMergedMicros > 0 ? ` and ${creditOf(d.creditPerMergedMicros)}` : ""} each${d.costInPart ? ", in part" : ""}${d.costUnknown > 0 ? `, ${d.costUnknown} of ${d.merged} with no known cost` : ""}`;
 }
 const DELIVERED_WHY = Object.freeze({ off: "no run's work is followed here", "not-started": "no worker follows its runs' work yet", unavailable: "could not be read", unread: "could not be read" });
 const mergedCount = (d) => (d === null || d.state !== "ready" ? NOT_KNOWN : `${d.partial ? "≥" : ""}${d.merged}`);
@@ -182,7 +182,7 @@ export const METRICS_HELD = Object.freeze([
   ["Runs", "how many ended, by skill, project and outcome, and by reason, and how long they took, over 24 hours and 7 days", ["runs", "runs_by_reason", "run_seconds"]],
   ["Money", "settled today, this week and this month, by project and model; the list price of what plans carried; the caps", ["settled_usd", "notional_usd", "cap_usd"]],
   ["Logins", "how many runs each one's plan and its included credit paid for, over 24 hours and 7 days; what a credit paid today, this week and this month, and what is spent, set aside and left of it now", ["login_runs", "credit_settled_usd", "credit_usd"]],
-  ["Merged", "pull requests merged, closed and open, and what one merged change cost, over 7 and 30 days", ["pull_requests", "cost_per_merged_pr_usd"]],
+  ["Merged", "pull requests merged, closed and open, and what one merged change cost, over 7 and 30 days", ["pull_requests", "cost_per_merged_pr_usd", "credit_per_merged_pr_usd"]],
   ["Queues", "what waits, runs, is delayed, failed or paused, and how long a first attempt waited for a slot", ["queue_jobs", "queue_wait_seconds"]],
   ["Machines", "how many are online, and how long ago each was last seen", ["hosts_online", "host_beat_age_seconds"]],
   ["Zero touch", "the share a person had to touch, the runs that wait for a person and the hours they waited, over 7 and 30 days", ["touch_rate", "parked_runs", "waiting_hours"]],

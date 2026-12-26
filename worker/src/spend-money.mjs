@@ -342,7 +342,8 @@ export function spendSummaryOf({ records, hosts, budget, project = null, nowMs, 
 	const held = heldMoneyOf(hosts, { nowMs, project: scoped.some((r) => r.window === "day") ? project : null });
 	const remainder = today.usedMicros !== null && held.heldMicros !== null && settled.ledgerMicros !== null ? today.usedMicros - settled.ledgerMicros - held.heldMicros : null;
 	if (!counterConfigured) today.usedMicros = settled.settledMicros !== null && held.heldMicros !== null && safeAmount(settled.settledMicros + held.heldMicros) ? settled.settledMicros + held.heldMicros : null;
-	const micros = all.filter((r) => recordInstant(r) >= nowMs - DAY_MS && recordInstant(r) <= nowMs).map((r) => meteredRunMicros(r, { subscriptions, ...(pricing ? { pricing } : {}) })).filter((n) => n !== null);
+	// A run the credit of a plan paid for (issue #1606) is no paid run of $0: it is in no mean and no size of the paid ones.
+	const micros = all.filter((r) => recordCreditMicros(r) === null && recordInstant(r) >= nowMs - DAY_MS && recordInstant(r) <= nowMs).map((r) => meteredRunMicros(r, { subscriptions, ...(pricing ? { pricing } : {}) })).filter((n) => n !== null);
 	return {
 		basis: scoped.length > 0 ? `project:${project}` : "deployment",
 		projectFallback: Boolean(project && scoped.length === 0),
@@ -370,7 +371,7 @@ export function spendChartsOf({ records, sinceMs, nowMs, jobCapMicros, subscript
 		if (!(at >= sinceMs && at <= nowMs)) continue;
 		const day = days.get(new Date(at).toISOString().slice(0, 10));
 		if (day) addRecordSpend(day, r, { subscriptions, pricing });
-		const cost = meteredRunMicros(r, { subscriptions, ...(pricing ? { pricing } : {}) });
+		const cost = recordCreditMicros(r) !== null ? null : meteredRunMicros(r, { subscriptions, ...(pricing ? { pricing } : {}) });
 		if (cost !== null) costs.push(cost);
 	}
 	const histogram = safeAmount(jobCapMicros) && jobCapMicros > 0 ? Array.from({ length: 10 }, (_, i) => ({ fromMicros: i * jobCapMicros / 10, toMicros: (i + 1) * jobCapMicros / 10, runs: 0 })) : [];

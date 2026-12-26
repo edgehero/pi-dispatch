@@ -79,6 +79,7 @@ counter would fall.
 | `pidispatch_touch_rate` | `window`, `project` | the share of runs a person had to touch, 0 to 1 |
 | `pidispatch_pull_requests` | `window`, `state` (`merged`, `closed`, `open`) | pull requests the window's runs worked on |
 | `pidispatch_cost_per_merged_pr_usd` | `window`, `state` | dollars billed for every run on a merged one, divided by the merged ones |
+| `pidispatch_credit_per_merged_pr_usd` | `window`, `state` | dollars that [the credits plans include](subscription-auth.md#the-credit-that-comes-with-a-plan) paid for runs on a merged one, divided by the same merged ones. Beside what was billed, not in it, and there only where a credit paid any |
 | `pidispatch_evidence_complete` | `source` (`history`, `mirror`, `touch`, `spend`, `capacity`, `outcomes`, `credit`) | 1 where every number from that source is whole. `credit` only where a login has one, or where no one could say |
 
 A run of no project, or with no flow or model on record, has `~` there.

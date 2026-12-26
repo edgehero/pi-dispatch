@@ -30,7 +30,7 @@ import { COMPARISON_DAYS, compareModels, comparisonForAgent } from "./model-comp
 import { triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { dollarWindowSpecs } from "./dollar-windows.mjs";
 import { doctorStale } from "./doctor-view.mjs";
-import { meteredRunMicros } from "./costs.mjs";
+import { meteredRunMicros, recordCreditMicros } from "./costs.mjs";
 import { newerSkippedSentence, readableRecords } from "./newer-release.mjs";
 import { FILE_WORDS, fileCaseOfError, fileCaseOfView } from "./file-case.mjs";
 import { mirrorStateOf } from "./mirror-words.mjs";
@@ -75,7 +75,8 @@ function comparisonRecord(record) {
   if (!record) return null;
   const ref = typeof record.provider === "string" && typeof record.model === "string" ? `${record.provider}/${record.model}` : null;
   // A recorded numeric lower bound is not an exact comparison price. Share every floor and meter rule with Spend.
-  const costMicros = finite(record.tokens?.cost) === null ? null : meteredRunMicros(record);
+  // One that a plan's included credit paid for (#1606) has no price to compare: it was billed nothing, which is not what it cost.
+  const costMicros = finite(record.tokens?.cost) === null || recordCreditMicros(record) !== null ? null : meteredRunMicros(record);
   return { model: splitModelEntry(ref) ? ref : null, outcome: ["completed", "policy", "failed", "error"].includes(record.outcome) ? record.outcome : "unknown",
     cost: costMicros === null ? null : costMicros / 1_000_000, turns: integer(record.turns), tokens: integer(record.tokens?.total) };
 }
