@@ -3175,7 +3175,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     (`agentRoadmap`), and how many machines are too old to say which approvals they hold, never which; a goal without its name has no
     slack and no path that is known, so neither is whether it waits on an item; and a waiting job without its item is on its project's
     board or not, which is not known.
-  - **What is not built is said**: the sentence on what a week was for names #1572, a view pi draws itself #1329, one change in two
+  - **What is not built is said**: the sentence on what a week was for names #1572, one change in two
     repositories #1319.
   - Every address of both pages still answers, `/projects/<id>/overview` among them, and a link to an old panel by its anchor lands on
     what took its part (`OLD_PANEL_ANCHORS`).
@@ -3778,17 +3778,18 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-20 (#1359, #1462), Learning: the dispatchers' pages** (`REQ-DISPATCHERS`, the WorkWatchLearn card):
   `/automation/dispatchers` with no dispatcher named shall draw every dispatcher, where it drew the first: their numbers
   (`p-wwl-count`: how many by mode; what each does now; decisions and steps today; what they spent today against the
-  deployment's own day cap, or that it sets none or is not known; proposals, waiting for #1268), a lane each for today
+  deployment's own day cap, or that it sets none or is not known; how many automations they suggest), a lane each for today
   (`p-wwl-today`), a card each with Open and, for an operator, Pause or Resume, and how to add one (`p-wwl-each`), and where
   they meet (`p-wwl-meet`: which watch rules each reads, the events two or more of them took today by the watch store's id of
-  the event, and a tile naming #1268 for the proposals two would make). `?id=` of a shadow dispatcher shall draw its journal
-  (`p-wwl-journal`), how it decides (`p-wwl-engine`), its day (`p-wwl-limits`) and its card (`p-wwl-learn`), whose
-  proposals stand as a tile naming #1268 in the place pi suggests will take (#1462, the owner's decision of 15 Dec), never a
-  made-up proposal; `?id=` of a workflow dispatcher its workflows (`p-wwl-workflows`), how it runs (`p-wwl-how`), what a
+  the event). `?id=` of a shadow dispatcher shall draw its journal
+  (`p-wwl-journal`), how it decides (`p-wwl-engine`), its day (`p-wwl-limits`) and its card (`p-wwl-learn`); `?id=` of a workflow dispatcher its workflows (`p-wwl-workflows`), how it runs (`p-wwl-how`), what a
   workflow can be (`p-wwl-phases`, eight states) and, with `wf=`, that workflow's steps as the jobs they were, each with its
   run where its worker kept its attempt, its waits and what waits for its next step (`p-wwl-steps`), its totals against its
-  limits (`p-wwl-totals`) and its checkpoint's provenance and size, never its words (`p-wwl-checkpoint`), and the tile
-  naming #1268 (`p-wwl-how`). A workflow stopped for a person shall be one Needs you item (`workflow-stopped`, a decision),
+  limits (`p-wwl-totals`) and its checkpoint's provenance and size, never its words (`p-wwl-checkpoint`).
+  AMENDED 2026-12-26 (#1268): it shall draw what its steps may start, each with its state, its record in shadow and what it works on
+  (`p-wwl-may`), what they started or would have, with what became of each or why it did not start, in words (`p-wwl-started`), and the
+  schedules they suggest (`p-wwl-suggests`, #1462). A suggestion's words are an operator's; every other role reads how many wait. Each
+  button stands only where its preview would take it, and a start that could not be read is said, never an empty list. A workflow stopped for a person shall be one Needs you item (`workflow-stopped`, a decision),
   the record Home, the Tasks board, Needs you and its page draw alike (#1462), read by the snapshot from each workflow
   dispatcher's open workflows (`workflowsStopped`), never a part of its page's own. A viewer reads every count and each
   event's outcome, the option by its id; a dispatcher's purpose, the file's words for each option, an event's fields, a
@@ -3939,7 +3940,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   said by the Timeline page's own rule), What should pi do next (`p-wh-new`, AMENDED 2026-12-13: the composer of #1358, which takes a sentence and its project
   to New task, an operator's on a console that takes changes), Needs you (`p-wh-you`), pi is working on (`p-wh-work`: each running job's project,
   reference, step, age and limit, the hold its run reserved, and "spent: shown when the run ends"), pi suggests
-  (`p-wh-suggest`, the tile of #1314 and #1268, an operator's), Pinned (`p-wh-pins`), What pi did
+  (`p-wh-suggest`, an operator's: up to three of what the learning automations suggest, #1268, and the tile of #1314 where none does), Pinned (`p-wh-pins`), What pi did
   (`p-wh-activity`: today's runs as sentences, then Always on and an operator's agent writes today), Last 7 days
   (`p-wh-week`: each of the last 7 UTC days' settled spend, Spend's own read; Today, `?week=today`, the day's spend by
   UTC hour; AMENDED 2026-12-24: the pull requests merged each day as bars, over the day's spend) and Coming up (`p-wh-next`: the jobs in line, each roadmap's first Next and
@@ -15705,7 +15706,7 @@ says so in its own words.
 - **Status**: **PROPOSED, spec only** (2026-11-02, issue #776), LANDED in part above. Nothing else of this entry ships. It specifies the
   acceptance surface for later builds, not a new console tab, trigger kind, configuration key or doctor check.
   The cards were `design/legacy/components/DispatchersScreen` and `DispatcherScreen`, both Proposed, deleted by #1359, whose
-  WorkWatchLearn card draws the dispatchers built since and names #1268 where a proposal waits. The
+  WorkWatchLearn card draws the dispatchers built since, their starts and their proposals. The
   architecture is `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE`, `DES-DISPATCHER-LLM-ENGINE` and
   `DES-DISPATCHER-TRIGGER-PROPOSALS`.
 - **Purpose**: An operator may declare several dispatchers, each with a purpose, reviewed inputs and a closed
@@ -16906,7 +16907,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
-| 2026-12-26 (#1268, what a learning automation starts) | **`REQ-DISPATCHERS` LANDED in part**: listed child jobs, a proposed schedule and matched wakes, with their acceptance. |
+| 2026-12-26 (#1268, what a learning automation starts) | **`REQ-DISPATCHERS` LANDED in part**: listed child jobs, a proposed schedule and matched wakes, with their acceptance. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: what a dispatcher's steps may start, what they started and what they suggest, on its page and on Home, in place of the tiles. |
 | 2026-12-26 (#1326, a push when something waits for a person) | **`REQ-OPERATOR-FAILURE-NOTIFICATION` AMENDED**: a second command, `PI_ON_NEEDS_PERSON`, once for each request. |
 | 2026-12-26 (#1631) | **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**, clause (5): a command in a terminal sends the `.env`'s password to the Valkey that same `.env` names, on another machine too, where only this account and root can change the file. Every other refusal stands. |
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |

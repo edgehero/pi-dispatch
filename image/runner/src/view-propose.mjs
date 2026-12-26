@@ -17,15 +17,15 @@ export const VIEW_PROPOSE_TOOL = "view_propose";
 export const VIEW_PROPOSE_FACTORY = "job-view-propose";
 export const VIEW_FILE = "view.json";
 export const VIEW_MAX_BYTES = 8 * 1024;
-export const VIEW_LAYOUTS = Object.freeze(["board", "table", "timeline", "matrix", "counts"]);
-export const VIEW_FIELDS = Object.freeze(["id", "title", "layout", "source", "filter", "groupBy", "columns", "sort", "rows", "cols", "limit"]);
+export const VIEW_LAYOUTS = Object.freeze(["board", "table", "timeline", "matrix", "counts", "custom"]);
+export const VIEW_FIELDS = Object.freeze(["id", "title", "layout", "source", "filter", "groupBy", "columns", "sort", "rows", "cols", "limit", "page"]);
 const row = (layouts, filter, columns, sort, groupBy) => Object.freeze({ layouts: layouts.split(" "), filter: filter.split(" "), columns: columns === "" ? [] : columns.split(" "), sort: sort === "" ? [] : sort.split(" "), groupBy: groupBy === "" ? [] : groupBy.split(" ") });
 export const VIEW_SOURCES = Object.freeze({
-	work: row("board table timeline matrix counts", "lane repository trigger flow review checks followUp ask", "item title lane repository checks review followUp ask flow trigger pull runs spent since", "since spent runs item lane repository", "lane repository flow trigger review checks followUp ask"),
-	runs: row("board table timeline matrix counts", "repo kind flow trigger host backend outcome reason model problems", "run item outcome repository flow trigger host backend model spent started ended", "ended started spent outcome flow repository", "outcome repository flow trigger host backend model day"),
-	roadmap: row("board table timeline matrix counts", "lane pinned blocked repository", "item title lane repository state pinned blocked dependsOn start end", "lane start end item repository", "lane repository state pinned blocked"),
-	spend: row("table matrix counts", "repository trigger flow model", "group runs spent", "spent runs group", "day repository trigger flow model"),
-	outcomes: row("board table matrix counts", "delivery after firstPass change repository trigger flow model", "run item change pull delivery firstPass after repository flow trigger model ended merged", "ended merged delivery flow repository", "delivery after firstPass change repository flow trigger model day"),
+	work: row("board table timeline matrix counts custom", "lane repository trigger flow review checks followUp ask", "item title lane repository checks review followUp ask flow trigger pull runs spent since", "since spent runs item lane repository", "lane repository flow trigger review checks followUp ask"),
+	runs: row("board table timeline matrix counts custom", "repo kind flow trigger host backend outcome reason model problems", "run item outcome repository flow trigger host backend model spent started ended", "ended started spent outcome flow repository", "outcome repository flow trigger host backend model day"),
+	roadmap: row("board table timeline matrix counts custom", "lane pinned blocked repository", "item title lane repository state pinned blocked dependsOn start end", "lane start end item repository", "lane repository state pinned blocked"),
+	spend: row("table matrix counts custom", "repository trigger flow model", "group runs spent", "spent runs group", "day repository trigger flow model"),
+	outcomes: row("board table matrix counts custom", "delivery after firstPass change repository trigger flow model", "run item change pull delivery firstPass after repository flow trigger model ended merged", "ended merged delivery flow repository", "delivery after firstPass change repository flow trigger model day"),
 	resident: row("table counts", "resident", "", "", ""),
 });
 
@@ -38,6 +38,8 @@ const DESCRIPTION = [
 	"A board, a table, a timeline and counts take `groupBy`; a board and a table take `sort` (a field, with - before it for the other way round); a table takes `columns` (field names, or",
 	"{ field, label }); a matrix takes `rows` and `cols`, two fields to group by. `filter` has fields of the source, each with one value or a list of up to 20.",
 	...Object.entries(VIEW_SOURCES).map(([id, s]) => `Source ${id}: drawn as ${listed(s.layouts)}; filter by ${listed(s.filter)}${s.columns.length === 0 ? "" : `; columns ${listed(s.columns)}; sort by ${listed(s.sort)}; group by ${listed(s.groupBy)}`}.`),
+	"The layout custom shows an HTML page you wrote instead, in a sealed frame: `page` is { name } for a file this run leaves in /artifacts, or { resident, name } for a page an",
+	"always-on automation of this project keeps. It takes `sort` and `limit`, and is posted the numbers of the source as { type: \"pi-dispatch.snapshot\", at, state, total, rows }: ids, numbers, fixed words and times, never a title.",
 	"The last call of a run is the one that counts.",
 ].join(" ");
 const words = (max) => ({ type: "string", minLength: 1, maxLength: max });
@@ -55,6 +57,7 @@ const PARAMETERS = {
 		rows: words(40),
 		cols: words(40),
 		limit: { type: "integer", minimum: 1, maximum: 200 },
+		page: { type: "object", description: "the page a custom view shows", properties: { resident: words(64), name: words(200) }, required: ["name"], additionalProperties: false },
 	},
 	required: ["id", "layout", "source"],
 	additionalProperties: false,
@@ -77,6 +80,8 @@ export function viewArgsError(args) {
 	for (const key of ["groupBy", "rows", "cols"]) if (args[key] !== undefined && !has(src.groupBy, args[key])) return `${key} must be one of ${listed(src.groupBy)}`;
 	if (args.sort !== undefined && (typeof args.sort !== "string" || !src.sort.includes(args.sort.replace(/^-/, "")))) return `sort must be one of ${listed(src.sort)}`;
 	if (args.columns !== undefined && (!Array.isArray(args.columns) || args.columns.some((c) => !has(src.columns, typeof c === "string" ? c : c?.field)))) return `columns must be a list of ${listed(src.columns)}`;
+	if ((args.layout === "custom") !== (args.page !== undefined)) return args.page === undefined ? "a custom view names its page" : "only a custom view has a page";
+	if (args.page !== undefined && (args.page === null || typeof args.page !== "object" || Array.isArray(args.page) || typeof args.page.name !== "string" || Object.keys(args.page).some((key) => key !== "name" && key !== "resident") || (args.page.resident !== undefined && typeof args.page.resident !== "string"))) return "page must be { name } or { resident, name }";
 	if (Buffer.byteLength(JSON.stringify(args), "utf8") > VIEW_MAX_BYTES) return `a view is at most ${VIEW_MAX_BYTES} bytes`;
 	return null;
 }

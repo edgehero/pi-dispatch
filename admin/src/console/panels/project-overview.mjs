@@ -13,7 +13,7 @@
  * are drawn for an operator on a console that takes changes.
  */
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
-import { PROJECT_VIEW_DEFAULT_ID, PROJECT_VIEW_SOURCES } from "@edgehero/pi-dispatch/project-view";
+import { PROJECT_VIEW_DEFAULT_ID } from "@edgehero/pi-dispatch/project-view";
 import { DELIVERED_DAYS } from "../../project-outcomes.mjs";
 import { usd2 } from "../../panel.mjs";
 import { projectStartsOf } from "../../skills-view.mjs";
@@ -28,7 +28,8 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml, itemMark, itemWordOf } from "../needs-you.mjs";
 import { projectGoalForm } from "../project-goal-actions.mjs";
-import { LAYOUT_WORDS, madeText, projectViewCard, projectViewsSaid, viewName } from "../project-view-draw.mjs";
+import { madeText, projectViewCard, projectViewsSaid, shapeText, viewName } from "../project-view-draw.mjs";
+import { customViewNumbers } from "../project-view-custom-draw.mjs";
 import { VIEW_FORM_FIRST } from "../project-view-form.mjs";
 import { projectViewEntry } from "../project-view-page.mjs";
 import { ROADMAP_DONE_DAYS, WITH_COUNCIL } from "../roadmap-status.mjs";
@@ -72,8 +73,6 @@ export const PROJECT_OVERVIEW_WORDS = Object.freeze({
   forTitle: "What last week was for",
   forMore: "The week",
   viewsTitle: "Views",
-  sealedTitle: "A view pi draws itself",
-  sealedTile: "In a sealed frame, from its numbers; it cannot fetch or act. Not built yet: #1329.",
   viewsNew: "New view",
   viewsAsk: "ask pi to propose one",
   viewsNote: "A view is a board, a table, a matrix or counts of what this project already has.",
@@ -204,6 +203,8 @@ export const overviewBoard = (view) => {
   const entry = projectViewEntry(view.data?.projectViews ?? null);
   return entry.id === PROJECT_VIEW_DEFAULT_ID ? projectBoard(view) : projectViewCard(entry, view, { id: "wpv" });
 };
+/** `p-wp-numbers`: what that view's page is given where it is one of its own (issue #1329), apart from the frame, which new numbers never load again. */
+export const overviewNumbers = (view) => customViewNumbers(projectViewEntry(view.data?.projectViews ?? null), view);
 
 // ---- how work runs ------------------------------------------------------------------------------------------------------------
 
@@ -315,7 +316,7 @@ export const overviewDelivered = (view) => {
 /** How many views, and how many proposals, are listed here. */
 export const VIEWS_SHOWN = 8;
 const viewHref = (view, id) => hrefOf("project-views", { id: idOf(view), view: id });
-const shapeOf = (spec) => (spec === null ? "a view this release cannot draw" : `${LAYOUT_WORDS[spec.layout].toLowerCase()} of ${PROJECT_VIEW_SOURCES[spec.source].label.toLowerCase()}`);
+const shapeOf = (spec) => (spec === null ? "a view this release cannot draw" : shapeText(spec));
 const openWith = (view, entry, kind = ["sm", "ghost"]) => ui.actForm({ action: "project-view-default", hidden: [["project", idOf(view)], ["view", entry.id]], label: "Open with it", kind });
 
 /** `p-wp-views`: what the project may open with, which one it does, and each proposal with the way to look at it. */
@@ -336,8 +337,7 @@ export const overviewViews = (view) => {
   // Where no Assistant is switched on, nothing on this page would take the words with it, as on Automations.
   const asks = (listedResidentsOf(view)?.fleetChat ?? null) === null ? null : html`<span class="tk__note">or <a class="link" href="${hrefOf("chat")}" data-chat-say="${`Propose a view of the project ${idOf(view)}: `}">${W.viewsAsk}</a></span>`;
   const ask = act && readable ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("project-views", { id: idOf(view), form: VIEW_FORM_FIRST })}#p-wv-form`, kind: ["sm"], icon: "plus", label: W.viewsNew })}${asks}</div>` : null;
-  const tile = html`<div class="stts stts--2"><article class="stt">${ui.mark()}<div><b>${W.sealedTitle}</b><p>${W.sealedTile}</p></div></article></div>`;
-  return card({ title: W.viewsTitle, body: html`${projectViewsSaid(state)}<ul class="vw">${built}${each}${asked}</ul>${more.length === 0 ? null : line(`And ${listed(more)}.`)}${readable && kept.length + proposals.length === 0 ? line(W.viewsNote) : null}${ask}${tile}` });
+  return card({ title: W.viewsTitle, body: html`${projectViewsSaid(state)}<ul class="vw">${built}${each}${asked}</ul>${more.length === 0 ? null : line(`And ${listed(more)}.`)}${readable && kept.length + proposals.length === 0 ? line(W.viewsNote) : null}${ask}` });
 };
 
 // ---- what waits ---------------------------------------------------------------------------------------------------------------
@@ -547,7 +547,7 @@ export const overviewMain = (view) => mainCard(view, declaredOf(view)?.members ?
 
 /** The page's panels in the card's order, and how they stand: one view alone has the page to itself. */
 export const PROJECT_HOME_PANELS = Object.freeze([
-  ["p-wp-goal", overviewGoal], ["p-wp-board", overviewBoard], ["p-wp-chains", overviewChains], ["p-wp-delivered", overviewDelivered], ["p-wp-views", overviewViews],
+  ["p-wp-goal", overviewGoal], ["p-wp-board", overviewBoard], ["p-wp-chains", overviewChains], ["p-wp-delivered", overviewDelivered], ["p-wp-views", overviewViews], ["p-wp-numbers", overviewNumbers],
   ["p-wp-you", overviewYou], ["p-wam-main", overviewMain], ["p-wp-health", overviewHealth], ["p-wp-knowledge", overviewKnowledge], ["p-wp-council", overviewCouncil], ["p-wp-runs", overviewRuns], ["p-wp-spend", overviewSpend], ["p-wp-settings", overviewSettings],
 ]);
-export const PROJECT_HOME_LAYOUT = Object.freeze([{ cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wp-goal", "p-wp-board", "p-wp-chains", "p-wp-delivered", "p-wp-views"] }, { cls: "wf-stack", items: ["p-wp-you", "p-wam-main", "p-wp-health", "p-wp-knowledge", "p-wp-council", "p-wp-runs", "p-wp-spend", "p-wp-settings"] }] }]);
+export const PROJECT_HOME_LAYOUT = Object.freeze([{ cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wp-goal", "p-wp-board", "p-wp-chains", "p-wp-delivered", "p-wp-views", "p-wp-numbers"] }, { cls: "wf-stack", items: ["p-wp-you", "p-wam-main", "p-wp-health", "p-wp-knowledge", "p-wp-council", "p-wp-runs", "p-wp-spend", "p-wp-settings"] }] }]);

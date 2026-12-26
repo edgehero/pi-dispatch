@@ -15618,11 +15618,16 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   - **How it gets them**: the console's script posts them to that frame's own window after its load, after a change and when the tab is looked at again, at most once a second and never while the
     tab is hidden (`REQ-CONSOLE-SECURITY`).
   - **How often it was opened** is a count by view (`project-views:<project>:opens`), of a person's own page loads, an operator's to read, with no name.
+    It is the one thing a page load of this console writes, and a stated exception to "a page sends reads alone" (issue #1036): one increment, only where the frame is drawn, and
+    none for a live tick, an agent, a preview, a dashboard or a read-only console. A count that could not be written changes nothing on the page.
+  - **How it is drawn** (`project-view-custom-draw.mjs`): the frame in a panel that changes with the view alone, its numbers in a hidden panel of their own, so new numbers never load
+    the page again. The console's line over the frame names who drew the page. A proposal is a line of words; the frame is drawn in the preview of Adopt, where nothing it asks for is taken,
+    its height stays, and the page's deciding words (`decidingWords`) are said over it. An agent's copy of a page has neither frame nor numbers.
 - **Traces to**: `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-RETRY-INFRA-ONLY`,
   `INT-OUTBOX-CONTRACT`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-RESIDENT-RUNTIME-CONTRACT`, `INT-TRIGGERS-FILE-CONTRACT`.
 - **Verified by**: `worker/test/project-view.test.mjs`, `project-view-store.integration.test.mjs`, `project-view-files.test.mjs`,
   `project-view-proposals.test.mjs`, `project-view-opt-in.test.mjs`, `project-view-doc.test.mjs`; `image/runner/test/view-propose.test.mjs`;
-  `admin/test/project-view-draw.test.mjs`, `project-view-page.test.mjs`, `project-view-spend.test.mjs`, `project-view-unread.test.mjs`, `project-view-trigger-form.test.mjs`,
+  `admin/test/project-view-draw.test.mjs`, `project-view-page.test.mjs`, `project-view-custom-page.test.mjs`, `project-view-frame.test.mjs`, `project-view-snapshot.test.mjs`, `project-view-spend.test.mjs`, `project-view-unread.test.mjs`, `project-view-trigger-form.test.mjs`,
   `console-actions.test.mjs`.
 
 ## INT-PRIORITIES-PLAN-CONTRACT
@@ -25595,6 +25600,6 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason `fault`, and the fields `fault` and `faultCause`. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: the word `held` and its sentence. **`INT-FAULTS-KEY` AMENDED**: the venue, the doctor's look and what a run was told. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: a stopped run's record says how that attempt ended, and its job's state says that it waits. |
 | 2026-12-26 (#1632, what every machine runs with) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the field `plainSettings`, four plain settings from a closed list. |
 | 2026-12-26 (#1326, a push when something waits for a person) | **NEW `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`**: `PI_ON_NEEDS_PERSON`, its closed events, the keys `needs:told:*` and `needs:held`. **`INT-HOOK-RUNS-KEY` AMENDED**: its history under `hook:n:*`. **`INT-ENV-REGISTRY` AMENDED**: `PI_ON_NEEDS_PERSON`, which carries `scripts`, and `PI_ON_NEEDS_PERSON_TIMEOUT_MS`. `INT-ON-FAILURE-HOOK-CONTRACT` UNCHANGED, checked: its runner is shared code now, with the same argv, timers, log line and history. |
-| 2026-12-26 (#1329, a custom view) | **`INT-PROJECT-VIEW` AMENDED**: the layout `custom`, its page, its gates and its numbers. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `custom-views` in `optOut`, version 7. **`REQ-CONSOLE-SECURITY` AMENDED** in requirements.md: the one thing the console posts into a frame. |
+| 2026-12-26 (#1329, a custom view) | **`INT-PROJECT-VIEW` AMENDED**: the layout `custom`, its page, its gates, its numbers, how it is drawn, and the count of openings, the one write of a page load. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `custom-views` in `optOut`, version 7. **`REQ-CONSOLE-SECURITY` AMENDED** in requirements.md: the one thing the console posts into a frame. |
 | 2026-12-26 (#1626, the maintenance starter measures) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: version 26, `run.onlyWhenOff`. **`INT-STARTER-FORMAT` AMENDED**: `health`, and a schedule's `onlyWhenOff`. **`INT-STARTER-LEDGER` AMENDED**: `sources` and `entries.sources`. **`INT-HEALTH-TARGETS` AMENDED**: a target's state is read at pickup too. |
 | 2026-12-26 (#1572 and epic #1327, the week and what the runs taught) | **NEW `INT-WEEK-RECORD`**. **`INT-WORK-RECORD` AMENDED**: `work:lb:*` and `closedAs`. **`INT-RUN-OUTCOME` AMENDED**: `outcome:folders:*` and `outcome:later:*`. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `taskKinds`, version 7. **`INT-ENV-REGISTRY` AMENDED**: a worker reads `PI_SUBSCRIPTIONS_FILE` too. |

@@ -51,7 +51,7 @@ test("views that were not read, or not understood, are said and never an empty l
 
 test("a view drawn for a preview has a few rows and never holds the preview up: what is late leaves it out", async () => {
   const deps = await viewDeps();
-  const html = await drawProjectViewPreview(deps, "web", VIEW_SPECS.work[1], { pages: PAGES });
+  const html = String(await drawProjectViewPreview(deps, "web", VIEW_SPECS.work[1], { pages: PAGES }));
   assert.match(html, /Exports migration/);
   assert.match(html.replace(/<[^>]+>/g, ""), /2 more match this view/);
   assert.equal(await drawProjectViewPreview({ ...deps, fleet: { ...deps.fleet, snapshot: () => new Promise(() => {}) } }, "web", VIEW_SPECS.work[1], { pages: PAGES, ms: 20 }), null);

@@ -77,7 +77,7 @@ const sourceLine = ([id, s]) => {
   return `${id} (layouts ${s.layouts.join(", ")}; ${[list("filter", Object.keys(s.filter)), list("groupBy, rows and cols", s.groupBy), list("columns", Object.keys(s.columns)), list("sort", s.sort)].filter((l) => l !== null).join("; ")})`;
 };
 /** `dispatch_view_propose`'s description: the closed shape as the validator's own table has it, so a source added there is told here. */
-export const PROJECT_VIEW_TOOL_WORDS = `Propose a view of one project: a spec the console draws, which a person adopts or dismisses. It shows nothing until they do; made at once, spends nothing. spec: id (lowercase letters, digits and dashes), layout (${PROJECT_VIEW_LAYOUTS.join(", ")}), source, and where the layout takes them filter, groupBy, columns (field names, or {field, label}), sort (a field, or -field for descending), rows and cols (a matrix), limit (1 to 200) and title. The sources and their fields: ${Object.entries(PROJECT_VIEW_SOURCES).map(sourceLine).join("; ")}. A field its source does not have is refused by name. Propose one only when the person asks for a view.`;
+export const PROJECT_VIEW_TOOL_WORDS = `Propose a view of one project: a spec the console draws, which a person adopts or dismisses. It shows nothing until they do; made at once, spends nothing. spec: id (lowercase letters, digits and dashes), layout (${PROJECT_VIEW_LAYOUTS.join(", ")}), source, and where the layout takes them filter, groupBy, columns (field names, or {field, label}), sort (a field, or -field for descending), rows and cols (a matrix), limit (1 to 200) and title. The layout custom shows a page somebody wrote instead, in a sealed frame that is given the numbers of the source: it takes page, {"resident", "name"} for a page an always-on automation of the project keeps or {"run", "name"} for an HTML file a run kept, with sort and limit. The sources and their fields: ${Object.entries(PROJECT_VIEW_SOURCES).map(sourceLine).join("; ")}. A field its source does not have is refused by name. Propose one only when the person asks for a view.`;
 
 /** Its `spec` as the tool's input names it: every field any source has, since which of them this source takes is the validator's to say. */
 export const PROJECT_VIEW_TOOL_SPEC = Object.freeze((() => {
@@ -89,6 +89,7 @@ export const PROJECT_VIEW_TOOL_SPEC = Object.freeze((() => {
     properties: {
       id: word, title: word, layout: { type: "string", enum: [...PROJECT_VIEW_LAYOUTS] }, source: { type: "string", enum: Object.keys(PROJECT_VIEW_SOURCES) }, filter: { type: "object", properties: Object.fromEntries(filters.map((f) => [f, values])) },
       groupBy: word, columns: { type: "array", items: { anyOf: [word, { type: "object", properties: { field: word, label: word }, required: ["field"] }] } }, sort: word, rows: word, cols: word, limit: { type: "integer", minimum: 1, maximum: PROJECT_VIEW_LIMIT_MAX },
+      page: { type: "object", properties: { resident: word, run: word, name: word, host: word }, required: ["name"] },
     },
     required: ["id", "layout", "source"],
   };

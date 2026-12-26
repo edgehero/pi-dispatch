@@ -20,7 +20,8 @@ import { lastWeekShown } from "../week-view.mjs";
 import { mainFacts, mainTriggersOf } from "../main-check-view.mjs";
 import { setFacts, setProjectsOf } from "../work-set-view.mjs";
 import { projectStartsOf, triggerMembers } from "../skills-view.mjs";
-import { viewsWanted } from "./panels/project-views.mjs";
+import { viewDrawn, viewsWanted } from "./panels/project-views.mjs";
+import { customViewDrawn, isCustomView } from "./project-view-custom-draw.mjs";
 import { loadProjectViews, projectViewEntry } from "./project-view-page.mjs";
 
 /** The project pages whose tab row names the project's own views; its Overview draws them too (`homeReads`). */
@@ -94,13 +95,29 @@ export function homeViewsWanted(state) {
 /** What a project's Views page draws (issue #1328): its views, and the records of the one that is open and of the proposals drawn small. */
 export async function loadProjectViewsPage(deps, { data, query, who, now, askedOr }) {
   Object.assign(data, await loadProjectViews(deps, { project: query.id, who, now, snapshot: data.snapshot, wanted: (state) => viewsWanted(state, query), ask: quietly(askedOr) }));
+  await loadCustomViews(deps, { data, query, who, now, entry: viewDrawn({ query, data }), all: true, askedOr });
+}
+
+/**
+ * What a custom view needs beside its numbers (issue #1329): what this console draws of one, and for an operator how often each was opened.
+ * A person's own load of a page that draws one counts as an opening, on a console that takes changes: the one write a page load makes,
+ * a number with no name, and none on a live tick, for an agent or where no frame is drawn.
+ */
+async function loadCustomViews(deps, { data, query, who, now, entry, all = false, askedOr }) {
+  const state = data.projectViews ?? null;
+  const custom = (Array.isArray(state?.views) ? state.views : []).filter((v) => isCustomView(v.spec));
+  if (custom.length === 0) return;
+  data.artifactSettings = typeof deps.artifactSettings === "function" ? deps.artifactSettings() : { renderHtml: false, scripts: false, customViews: false };
+  if (all && wordsLoad(who) && typeof deps.projectViews?.opens === "function") data.viewOpens = await askedOr(() => deps.projectViews.opens(query.id, custom.map((v) => v.id)), null);
+  const person = who?.live !== true && who?.chat !== true && who?.dashboard !== true && who?.readOnly !== true && ["operator", "viewer"].includes(who?.role);
+  if (person && entry !== null && typeof deps.projectViews?.opened === "function" && customViewDrawn(entry, { role: who.role, now, query, data })) await askedOr(() => deps.projectViews.opened(query.id, entry.id), null);
 }
 
 /** One project's Overview. `skills` reads its skills as its Skills tab does. */
 export async function loadProjectHome(deps, { data, query, who, now, askedOr: ask, within, skills }) {
   const askedOr = quietly(ask);
   const project = projectsOf(data.snapshot).find((p) => p.id === query.id) ?? null;
-  const views = async () => { Object.assign(data, await loadProjectViews(deps, { project: query.id, who, now, snapshot: data.snapshot, ...(data.roadmap === undefined ? {} : { roadmap: data.roadmap }), wanted: homeViewsWanted, ask: askedOr })); };
+  const views = async () => { Object.assign(data, await loadProjectViews(deps, { project: query.id, who, now, snapshot: data.snapshot, ...(data.roadmap === undefined ? {} : { roadmap: data.roadmap }), wanted: homeViewsWanted, ask: askedOr })); await loadCustomViews(deps, { data, query, who, now, entry: projectViewEntry(data.projectViews), askedOr }); };
   data.projectStarts = projectStartsOf(data.snapshot, query.id);
   const councils = deps.fleet?.councils;
   const crons = (Array.isArray(data.snapshot?.triggers?.triggers) ? data.snapshot.triggers.triggers : []).filter((t) => t.type === "cron" && typeof t.id === "string" && (t.roadmap === query.id || triggerMembers(t, project?.members ?? []).length > 0));

@@ -41,7 +41,7 @@ import { SKILLS_DRAW } from "./skills-goldens.mjs";
 import { WATCH_DRAW, drawWatch } from "./watch-goldens.mjs";
 import { watchStoreFixture } from "./watch-fixture.mjs";
 import { DISPATCHER_DRAW, drawDispatchers } from "./dispatcher-goldens.mjs";
-import { dispatchersFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
+import { dispatchersFixture, WORKFLOW_ID, startsFixture } from "./dispatcher-fixture.mjs";
 import { CARD_REASONS, COUNCIL_DRAW } from "./council-goldens.mjs";
 import { CAME, COUNCIL_REQUEST_DRAW, WENT_ON, settledBy } from "./council-requests.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
@@ -53,7 +53,9 @@ import { PROJECT_VIEW_DRAW } from "./project-view-goldens.mjs";
 import { PROJECT_PAGE_DRAW } from "./project-page-goldens.mjs";
 import { PROJECT_KNOWLEDGE_DRAW } from "./project-knowledge-goldens.mjs";
 import { CHAT_VIEW_DRAW } from "./chat-proposed-view-goldens.mjs";
-import { PROJECT_VIEWS_DRAW } from "./project-views-page-goldens.mjs";
+import { PAGES as CONSOLE_PAGES } from "../../src/console/pages.mjs";
+import { drawProjectViewPreview } from "../../src/console/project-view-page.mjs";
+import { CUSTOM_VIEWS, drawViews, PAGES_ON, PROJECT_VIEWS_DRAW, viewsDeps } from "./project-views-page-goldens.mjs";
 import { TASKS_DRAW, drawTasks, followedSnapshot } from "./task-goldens.mjs";
 import { HEAD, SIG, memoryAsks, stopped } from "./follow-up-asks-fixture.mjs";
 import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } from "./follow-up-goldens.mjs";
@@ -268,7 +270,7 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ watch = null, dispatchers = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, mergeGrantMode = null, starters = null, projects = null, catalogHeld = null, paths: pathsOver = {}, env: envOver = {}, roadmap = null } = {}) {
+function actionWorld({ watch = null, dispatchers = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, mergeGrantMode = null, starters = null, projects = null, catalogHeld = null, paths: pathsOver = {}, env: envOver = {}, roadmap = null, views = null } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
@@ -309,7 +311,7 @@ function actionWorld({ watch = null, dispatchers = null, fleet: fleetOver = {}, 
     hub: null,
     // Issue #1191: the console's chat service, which a fleet chat card's ask is held to (the person's own conversation).
     ...(chat ? { chat } : {}),
-    actionDeps: { ...(roadmap ? { roadmap } : {}), ...(watch ? { watch } : {}), ...(dispatchers ? { dispatchers } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(starters ? { starters } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(catalogHeld ? { catalogHeld } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2", ...envOver }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
+    actionDeps: { ...(views ?? {}), ...(roadmap ? { roadmap } : {}), ...(watch ? { watch } : {}), ...(dispatchers ? { dispatchers } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(starters ? { starters } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(catalogHeld ? { catalogHeld } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2", ...envOver }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
   };
   const ctxOf = (name, step, body) => ({
     deps,
@@ -1038,10 +1040,10 @@ const SETUP_PARTIAL_DOCTOR = Object.freeze([
  * The overview over `snapshot`, as serve draws it for `session` with the stream open (the pill Live): the deployment
  * its folder's last part, as `cli.mjs` passes it.
  */
-async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview", readOnly = false, insights = null } = {}) {
+async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview", readOnly = false, insights = null, dispatchers = null } = {}) {
   const parsed = parsePageQuery(name, query);
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(name, parsed.query, { fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" }, ...(insights === null ? {} : { insights: async () => { if (insights instanceof Error) throw insights; return insights(); } }) }, fleet ? { role: session.role } : {});
+  const data = await loadPageData(name, parsed.query, { fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" }, ...(dispatchers === null ? {} : { dispatchers }), ...(insights === null ? {} : { insights: async () => { if (insights instanceof Error) throw insights; return insights(); } }) }, fleet || dispatchers ? { role: session.role } : {});
   const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const page = await renderPage(name, ctx);
   assert.equal(page.status, 200);
@@ -1388,11 +1390,27 @@ const FOLLOW_HOME = Object.freeze({
   "overview-health.operator": async () => homeHealthPage(OPERATOR),
   "overview-health.viewer": async () => homeHealthPage(VIEWER),
   "overview-health-unread.operator": async () => homeHealthPage(OPERATOR, async () => { throw new Error("ECONNREFUSED"); }),
+  // Issue #1268: what the learning automations suggest, on Home for an operator alone.
+  "overview-suggestions.operator": async () => homeSuggests(),
+  "overview-suggestions-read-only.operator": async () => homeSuggests({ readOnly: true }),
+  "overview-suggestions-unread.operator": async () => homeSuggests({}, { proposed: async () => ({ rows: [], unreadable: "valkey" }) }),
   "overview-follow-ups.operator": async () => homeOver(await followedSnapshot()),
   "overview-follow-ups.viewer": async () => homeOver(await followedSnapshot(), { session: VIEWER }),
 });
 /** Home over what `snapshot` holds of its tasks and requests, on a calm day. */
 const homeHealthPage = (session, health = async () => HOME_HEALTH) => { const s = overviewSnapshot(); return overviewLive(s, { session, fleet: { snapshot: async () => s, health } }); };
+/** The console's own parts of a custom view's preview, over the Views page's project; the page has two of the console's deciding words. */
+function customViewWorld() {
+  return actionWorld({
+    projects: [{ id: "web", members: ["github:acme/web"] }],
+    views: {
+      projectViews: { read: async () => CUSTOM_VIEWS }, artifactSettings: () => PAGES_ON,
+      readViewPage: async () => ({ text: "<!doctype html><button>Approve</button><button>Merge</button>", sha256: "5".repeat(64) }),
+      drawProjectView: async (project, entry, how) => drawProjectViewPreview(await viewsDeps({ views: CUSTOM_VIEWS }), project, entry, { ...how, pages: CONSOLE_PAGES }),
+    },
+  });
+}
+const homeSuggests = (opts = {}, dispatchers = startsFixture(NOW).service) => overviewLive(overviewSnapshot(CALM), { ...opts, dispatchers });
 const homeOver = (snapshot, opts) => overviewLive(overviewSnapshot({ ...CALM, work: snapshot.work, parked: snapshot.parked }), opts);
 const FILE_FORM_CONFIRM = Object.freeze({
   "watch-forms.operator": () => watchFormsPage(),
@@ -2099,6 +2117,16 @@ const DRAW = {
     const paused = { over: { paused: { by: "ops", at: Date.UTC(2026, 9, 8, 7, 10) } } };
     const answer = await actionWorld({ dispatchers: dispatchersFixture(NOW, paused).service }).preview("dispatcher-resume", { id: "infra-dispatch" });
     return openSlotAfter(await drawDispatchers("id=infra-dispatch", dispatchersFixture(NOW, paused)), "p-wwl-learn", { inner: answerHtml(answer, 200, "a paused dispatcher resumed") });
+  },
+  // Issue #1268: letting one that changes code start by itself, a person's alone, with what it did in shadow.
+  "dispatcher-start-on-preview.operator": async () => {
+    const answer = await actionWorld({ dispatchers: startsFixture(NOW).service }).preview("dispatcher-start-on", { id: "release-watch", name: "upgrade" });
+    return openSlotAfter(await drawDispatchers("id=release-watch", startsFixture(NOW)), "p-wwl-may", { inner: answerHtml(answer, 200, "an automation let start") });
+  },
+  // Issue #1329: a page somebody drew, looked at with the numbers of now before a person adopts it.
+  "project-view-adopt-custom-preview.operator": async () => {
+    const answer = await customViewWorld().preview("project-view-adopt", { project: "web", proposal: CUSTOM_VIEWS.proposals[0].key });
+    return openSlotAfter((await drawViews({ query: `&proposal=${CUSTOM_VIEWS.proposals[0].key}`, views: CUSTOM_VIEWS })).html, "p-wv-view", { inner: answerHtml(answer, 200, "a custom view adopted") });
   },
   "workflow-cancel-preview.operator": async () => {
     const answer = await actionWorld({ dispatchers: dispatchersFixture(NOW).service }).preview("workflow-cancel", { id: "release-watch", wf: WORKFLOW_ID });

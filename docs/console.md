@@ -989,7 +989,7 @@ opens the page it pointed at.
 | `/automation/watch?rule=<rule>` | Watch: the sources, the rules with their findings today and the cooldowns running, and one rule's findings with each decision, what it led to and its cooldown, read fresh with Reload ([Watch](watch.md)). |
 | `/automation/watch/board?rule=<rule>&finding=<finding>` | A rule's board, the issue a finding keeps and its decision models, and with `finding` one finding's story, how sure its decision was and, for an operator, its evidence ([Watch decisions](watch-decisions.md)). |
 | `/automation/dispatchers` | Every dispatcher ([Dispatchers](#dispatchers)): their numbers today against their own limits and the deployment's day, a lane each for today, a card each with Pause (and a paid Resume), how to add one, and where they meet: what each reads and the events several took. |
-| `/automation/dispatchers?id=<id>` | One dispatcher in shadow mode: its journal of decisions with their proof, how it decides, its day against its own limits, and what it is and may do, its proposals a tile naming #1268; for an operator its events' fields, a shortened response id, and Pause or a paid Resume ([Dispatchers](dispatchers.md)). |
+| `/automation/dispatchers?id=<id>` | One dispatcher in shadow mode: its journal of decisions with their proof, how it decides, its day against its own limits, and what it is and may do; one in steps with what it may start, what it started and what it suggests (#1268); for an operator its events' fields, a shortened response id, and Pause or a paid Resume ([Dispatchers](dispatchers.md)). |
 | `/automation/dispatchers?id=<id>&wf=<workflow>` | A workflow dispatcher: its last workflows, how its steps run and what a workflow can be; with `wf`, one workflow's steps as the jobs they were, its waits, totals against its limits and its checkpoint's size (never its words); for an operator the events waiting for its next step, and Pause, a paid Resume and Cancel ([workflow mode](dispatchers.md#workflow-mode)). |
 | `/settings` | [Settings](#settings), General: this browser's times, three switches, every setting with where its value comes from and Change, the whole `.env` file with what each key does, of this machine or another (`?host=`), and this machine's pause windows and scoped limits. `?change=<key>`, `?window=<n>` and `?limit=<n>` open one form beside the list. Where an [Assistant](fleet-chat.md) is declared, one line for it (issue #1292): its name linked to its page, its state and today's spend against its day hold. Never a secret's value. |
 | `/settings/notifications` | The script each machine runs when a job fails for good and the one it runs when something waits for you, with their last results, and a form that changes either ([Notifications](notifications.md)). A viewer reads which machines have one. |
@@ -1388,7 +1388,9 @@ card). Its heading greets you by the console's clock, which is UTC on every page
 - **pi is working on**: each running job, the oldest first, with its project and reference, for an operator the tool
   it runs now, its step, how long it has run, its limit (what its run reserved) and that its spend is shown when the
   run ends. A list of running jobs that was not read whole says so. **On the board** opens [Tasks](#tasks).
-- **pi suggests**: #1314 and #1268 fill it; until then its tile says so. An operator's alone.
+- **pi suggests**: up to three schedules that your [learning automations](dispatchers.md#what-its-steps-may-start) suggest, each with
+  its reason in pi's words. **Look at it** opens New automation, filled in, and **Not now** takes it away. Suggestions from what your
+  runs keep asking wait for #1314; until then a tile says so where nothing is suggested. An operator's alone.
 - **Pinned**: the pins ([Pinned](#pinned)).
 - **What pi did**: today's runs (UTC), newest first, as sentences of how each ended; under them **Always on**, one chip
   per automation that runs all the time (its state, its open questions, one line and its machine), waiting on a person
@@ -5016,15 +5018,14 @@ live: Reload reads them again.
 
 **Every dispatcher**, with none chosen: their numbers (how many, by mode; what each does now: at work, waits, waits for a person,
 reads its rules, paused; decisions and steps today; what they all spent today against the deployment's own day cap where it
-sets one; proposals, which wait for #1268; a floor, "at least", where a workflow dispatcher's last 50 workflows all changed
+sets one; how many automations they suggest; a floor, "at least", where a workflow dispatcher's last 50 workflows all changed
 today), then **Today**, a lane each from the first thing of the day to the hours after
 now in UTC (a decision that would have started something, one that started nothing, a step at work, a wait or the pause now),
 **Each one** (for an operator its purpose; what it reads, its model, its day or its workflows, its newest line, Open, and for an operator Pause
 or Resume) with **Add one**, which opens [New automation](#new-automation) with Learning chosen (an operator's, on a console
 that takes changes; a viewer and a read-only console draw none), and **Where they meet**: which watch rule each reads, the events two or more of them took today (each names the
 watch store's id of its event, so the event's own finding is linked; an event written down as paused or capped made no call
-and is not counted, and one a worker of an earlier release wrote names no finding, which is said as not known), and the
-proposals they would both make, a tile naming #1268. An event that only woke a workflow is not counted: a workflow keeps what
+and is not counted, and one a worker of an earlier release wrote names no finding, which is said as not known). An event that only woke a workflow is not counted: a workflow keeps what
 woke it until its next step.
 
 **One in shadow** (`?id=`): **Its journal**, newest first, each event with its rule and matches, what was asked and the
@@ -5032,15 +5033,19 @@ answer, what it would have done in the file's words, the proof (*answered* with 
 its hold kept) and the cost, and a link to each other dispatcher; **How it decides** (its model, a fresh container a decision
 at most its cap, the fields it sees and never a sample, the one question it asks and each option's threshold); **Its day**
 (decisions and dollars against its own limits, the events over its limit and those while it was paused, none of them
-called); and its card: four numbers, the shadow banner, what it reads and may start, and **What it would change**, a tile
-naming #1268 in the place pi suggests will take once a dispatcher may propose (#1462).
+called); and its card: four numbers, the shadow banner, what it reads and what it may start.
 
 **One in steps** (`?id=` of a workflow dispatcher, and `&wf=` for one workflow): its last 50 workflows, each with its phase,
 steps, next wake, spend and when it last changed; the chosen one's steps, each the fresh job it was with its run linked (a
 step a worker of an earlier release wrote names none), each wake between them, the wait now and the step to come, and for an
 operator what waits for its next step; how it runs; its totals against its limits (steps, age, spend, wakes this hour,
-checkpoint); its checkpoint, by the step that wrote it and its size, never its words; what a workflow can be, its eight
-states; and **What it would change**, the tile naming #1268. A paused workflow says that the events it waits for start
+checkpoint); its checkpoint, by the step that wrote it and its size, never its words; and what a workflow can be, its eight
+states. **What it may start** lists what a person let it start: whether each starts or is in shadow, how many of its last ones were
+right, and what it works on, with **Let it start** (a paid preview) once it was right often enough, **Put back in shadow**, and **Stop
+every start** for all of them. **What it started** has the newest 50, what became of each, and why one did not start; a person marks
+each one in shadow **Right** or **Wrong**, at once. **pi suggests** has the schedules it proposed, as Home shows them. Viewers see the
+list, the counts and what became of each, with no name and none of pi's words ([what its steps may
+start](dispatchers.md#what-its-steps-may-start)). A paused workflow says that the events it waits for start
 nothing until a person resumes or cancels it. A workflow that stopped for a person is a **Needs you** item (*Workflow
 stopped*, a decision): the one record Home, the Tasks board's Needs you lane, Needs you and its own page draw where Waiting
 would stand, with why in the reason catalog's words (one a later worker wrote is said as a reason this console does not
@@ -6172,8 +6177,8 @@ The side column:
   [follow-ups](follow-ups.md) (issue #1309). Turning the switch off applies at once, with an Undo. Turning it back on previews first: which
   triggers send them on the project's forges, and what each may cost. It is kept in projects.json (`followUps: false`), and a fleet
   whose hosts keep their own copies needs it on each. **Merging back to shadow** works the same way (issue #1315, `optOut: ["merge-shadow"]`): it says whether the Assistant
-  and other agents may put a merge grant of this project back in shadow. Taking a repository out of such a project, or deleting the project, ends that for it: the preview says so, and only a person can do it. Three more wait for their issues (#1311, #1314 and
-  #1329) and have no switch. A viewer reads their state.
+  and other agents may put a merge grant of this project back in shadow. Taking a repository out of such a project, or deleting the project, ends that for it: the preview says so, and only a person can do it. **Custom views** too (issue #1329, `optOut: ["custom-views"]`): it says whether a [page somebody drew](project-views.md#a-page-of-your-own)
+  may show as a view here, with this project's numbers. Two more wait for their issues (#1311 and #1314) and have no switch. A viewer reads their state.
 - **Settled for the whole project**, [below](#what-is-settled-for-a-project).
 - **Network**: the hosts this project allows and blocks beyond everyone's list (`egress` in projects.json), and what its jobs were
   refused in the last 7 days, with the hosts. A machine that records no refusals, or whose row did not answer, is named or said, so
@@ -6323,6 +6328,9 @@ while open.
 - **The view**: a board, a table, a timeline (it opens with today in sight), a matrix or counts of what pi-dispatch records: tasks, runs, the roadmap, spend, what
   became of the work, or an always-on automation's own page. An operator reads its title and its rows' titles; everyone else reads
   its id and the same rows by reference.
+- **A custom view** (#1329): a [page somebody drew](project-views.md#a-page-of-your-own), in a sealed frame under one line that says who
+  drew it and from when its numbers are. Where a switch keeps it from being drawn, the page says which one and how to turn it on. An
+  operator sees how often it was opened.
 - **Shape**: what it is made of, with **Change**, **Open the project with it** and **Delete**. The work board is built in, and a view
   of the repository is a file, so neither has Change or Delete, and the page says why.
 - **New view**, and Change: choose what it shows and its shape, then its fields. The form has the fields of that source and no

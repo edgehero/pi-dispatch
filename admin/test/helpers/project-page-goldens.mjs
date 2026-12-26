@@ -113,6 +113,9 @@ export const API_VIEWS = Object.freeze({
   proposals: [{ key: "aaaaaaaaaaaaaaaa", ...kept("which-part-lags", { layout: "matrix", source: "work", rows: "repository", cols: "lane", title: "Which part lags" }, { by: { kind: "chat" }, at: iso(2 * HOUR) }) }],
 });
 
+/** The project opens with a page a run drew and a person adopted (issue #1329). */
+const API_CUSTOM = Object.freeze({ ...API_VIEWS, default: "release-map", views: [kept("release-map", { layout: "custom", source: "work", title: "The way to the release", page: { run: "gh-77c1", name: "map.html", sha256: "5".repeat(64) } }, { by: { kind: "job", name: "gh-77c1" }, adoptedBy: { kind: "person", name: "sam" } }), ...API_VIEWS.views] });
+
 const SKILLS = Object.freeze({
   ".pi/skills/fix/SKILL.md": skillMd("fix", "Fix an issue.", [["reproduce", "Reproduce it"], ["fix", "Fix it"], ["test", "Run the tests"]]),
   ".pi/skills/triage/SKILL.md": skillMd("triage", "Sort a new issue."),
@@ -157,7 +160,7 @@ export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, ta
     ...(outcomes !== null && { weeks: { lastOf: async (ids) => new Map(ids.map((id) => [id, id === "api" ? weekKept(WEEK_ROWS[3]) : null])) } }),
     projectOutcomes: async () => outcomes, projectsSpend: async (ids, seen) => spendOf(ids, seen),
     projectSpend: async (id) => ({ parts: [1, 2].map((n) => spendPartOf(run(n, { project: id }), { subscriptions: [], pricing })), newer: 0 }),
-    projectViews: { read: async () => (views === null ? { unread: true } : views) },
+    projectViews: { read: async () => (views === null ? { unread: true } : views) }, artifactSettings: () => ({ renderHtml: true, scripts: true, customViews: true }),
     projectOverview: async (id) => (read === null ? { id, state: "unreadable", problem: "The projects file could not be read." } : typeof read === "function" ? read(id) : { spend: (await spendOf([id])).projects[id], ...read, id, project: { id, name: projects.find((p) => p.id === id)?.name ?? null } }),
     roadmap: { read: async (id) => roadmapRead(id), readAll: async (ids) => (roadmaps === null ? { unreadable: "timeout" } : { rows: ids.map((id) => ({ project: id, read: roadmapRead(id) })) }) },
   };
@@ -233,6 +236,7 @@ export const PROJECT_PAGE_DRAW = Object.freeze({
   "projects-unread.operator": draw("projects", DOWN),
   "projects-unread.viewer": draw("projects", { ...DOWN, role: "viewer" }),
   ...both("project-overview", "project-home", API),
+  ...both("project-overview-custom", "project-home", { ...API, views: API_CUSTOM }),
   "project-overview-agent.viewer": draw("project-home", { ...API, role: "agent" }),
   "projects-cards-agent.viewer": draw("projects", { role: "agent" }),
   "project-overview-read-only.operator": draw("project-home", { ...API, readOnly: true }),

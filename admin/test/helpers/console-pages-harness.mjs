@@ -993,11 +993,11 @@ export function assertStructure(key, html) {
 
 /**
  * No page shows a value it did not have (issue #1361): a missing field drawn as "undefined", a sum of nothing as "NaN", an object as
- * "[object Object]", or "null", which only a file's own JSON and the schema's sentence about it may say. Attributes count: a title is read too (only a
+ * "[object Object]", or "null", which only a custom view's numbers (a hidden box its page is posted) and a file's own JSON and the schema's sentence about it may say. Attributes count: a title is read too (only a
  * title, a label or an alt for "null", which a form's own field may send).
  */
 export function assertValuesSaid(key, html) {
-  const page = html.replace(/<(script|style|template)\b[^]*?<\/\1>/g, " ").replace(/&quot;: null\b/g, " ").replaceAll("; null for none yet", " ").replace(/ (?!title|aria-label|alt)[a-z-]+="null"/g, " ");
+  const page = html.replace(/<(script|style|template)\b[^]*?<\/\1>/g, " ").replace(/&quot;: null\b/g, " ").replace(/<div hidden data-view-numbers=[^]*?<\/div>/g, " ").replaceAll("; null for none yet", " ").replace(/ (?!title|aria-label|alt)[a-z-]+="null"/g, " ");
   const found = /[^<>]{0,60}(?:\b(?:undefined|NaN|null|Infinity)\b|\[object )[^<>]{0,40}/.exec(page);
   assert.equal(found?.[0], undefined, `${key} shows a value it does not have`);
 }

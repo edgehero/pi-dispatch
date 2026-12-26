@@ -11,13 +11,13 @@
  * (`previewAction`), so nothing in the Assistant, no kept page and no agent's token adopts through it. One that changed or went away
  * after it was drawn is refused by that preview, in words.
  */
-import { isProjectViewId, PROJECT_VIEW_SOURCES } from "@edgehero/pi-dispatch/project-view";
+import { isProjectViewId } from "@edgehero/pi-dispatch/project-view";
 import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { hrefOf } from "./addresses.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { canAct, exactTimeHtml } from "./panels/common.mjs";
-import { AGENT_MARK_WORDS, LAYOUT_WORDS, VIEW_PREVIEW_LIMIT, madeText, projectViewBody, viewName } from "./project-view-draw.mjs";
+import { AGENT_MARK_WORDS, VIEW_PREVIEW_LIMIT, madeText, projectViewBody, shapeText, viewName } from "./project-view-draw.mjs";
 import { loadProjectViews } from "./project-view-page.mjs";
 
 export const CHAT_VIEW_WORDS = Object.freeze({
@@ -64,7 +64,7 @@ export function proposedViewHtml(state, view, ask) {
   if (got.state === "adopted") return card(viewName(got.view, view), line(W.adopted), link(at({ view: got.view.id }), "Open it"));
   if (got.state !== "waits") return card(viewName(p, view), line(W[got.state]), link(at({ proposal: p.key }), "Look at it"));
   const since = Number.isFinite(Date.parse(p.at ?? "")) ? html`, ${exactTimeHtml(Date.parse(p.at))}` : null;
-  const facts = [["Project", ask.project], ["Shape", `${LAYOUT_WORDS[p.spec.layout]} of ${PROJECT_VIEW_SOURCES[p.spec.source].label.toLowerCase()}`], ["Made", html`${madeText(p, view).replace(/^made /, "")}${since}`], ...(got.stands === null ? [] : [["Replaces", `the view ${p.id} the project has`]])];
+  const facts = [["Project", ask.project], ["Shape", shapeText(p.spec)], ["Made", html`${madeText(p, view).replace(/^made /, "")}${since}`], ...(got.stands === null ? [] : [["Replaces", `the view ${p.id} the project has`]])];
   const act = canAct(view) ? ui.actForm({ action: "project-view-adopt", hidden: [["project", ask.project], ["proposal", p.key], ["digest", p.digest], ...(got.stands === null ? [] : [["replace", "yes"]])], label: got.stands === null ? "Adopt" : `Replace ${p.id}`, kind: ["sm", "confirm"] }) : null;
   return card(viewName(p, view), html`<dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl><div class="vw-prop">${projectViewBody(p.spec, view, { id: `cpv-${p.key.slice(0, 8)}`, limit: VIEW_PREVIEW_LIMIT })}</div>`, html`${act}${link(at({ proposal: p.key }), "Look at it")}`, act === null ? W.readOnly : W.foot);
 }

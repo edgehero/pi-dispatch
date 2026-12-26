@@ -15737,7 +15737,7 @@ test("a project's own views: a person makes, changes, deletes and adopts one, an
   t.after(() => redis.disconnect());
   await redis.flushdb();
   const service = makeProjectViewsService({ redis, logsDir: paths.logsDir });
-  const c = await start({ paths, a: { projectViews: service, drawProjectView: async (project, e) => `<p>drawn ${project} ${e.id}</p>` } });
+  const c = await start({ paths, a: { projectViews: service, drawProjectView: async (project, e) => html`<p>drawn ${project} ${e.id}</p>` } });
   const [agent, viewer] = [await c.cookieFor(AGENT_TOKEN), await c.cookieFor(VIEW_TOKEN)];
   const spec = { id: "lag", layout: "matrix", source: "work", rows: "repository", cols: "lane", title: "Which part lags" };
   for (const [name, body] of [["project-view-set", { project: "web", spec }], ["project-view-delete", { project: "web", view: "lag" }], ["project-view-adopt", { project: "web", proposal: "a".repeat(16) }], ["project-view-dismiss", { project: "web", proposal: "a".repeat(16) }], ["project-view-repository", { project: "web", repository: "github:acme/web" }]]) {
@@ -15764,7 +15764,7 @@ test("a project's own views: a person makes, changes, deletes and adopts one, an
   const mine = { id: "lag", layout: "counts", source: "work" };
   const made = await c.both("project-view-set", { project: "web", spec: JSON.stringify(mine), digest: "" });
   assert.equal(made.confirm.status, 200, made.confirm.text);
-  assert.equal(made.preview.drawnHtml, "<p>drawn web lag</p>");
+  assert.ok(made.preview.html.includes("<p>drawn web lag</p>"), "the preview's own bar draws the view");
   assert.match((await c.act("project-view-set", { project: "web", spec })).json().error, /has a view called lag/);
   assert.match((await c.act("project-view-adopt", { project: "web", proposal: proposal.key })).json().error, /has a view called lag, made by .*under another id, or say that it replaces it/);
   const beside = await c.act("project-view-adopt", { project: "web", proposal: proposal.key, digest: proposal.digest, as: "lag-2" });

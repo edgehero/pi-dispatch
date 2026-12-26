@@ -18522,8 +18522,8 @@ several machines that kept a browser from finishing the job on any other.
   others' links and `one`. A step's run is named from its attempt (`workflowStepJobId`), so the page links the job it was. An
   agent token's copy is rebuilt by `agentDispatchers` (ids, numbers, amounts, closed words) where the generic projection dropped an
   event's phase and rule as words it does not know and would have kept nothing safer; the fleet chat's dispatchers read is the
-  same copy. What #1268 brings (a dispatcher's proposals, as pi suggests, and waking a workflow by its own event) is a tile naming
-  it, as the owner decided for #1462. The preview bar takes a way out other than Cancel (`wayOut`) for an act that is itself a
+  same copy. What #1268 brought (what a step may start, what it started and what it proposes, as pi suggests) has panels of its own
+  (`panels/dispatcher-starts.mjs`), whose suggestions Home draws by the same function. The preview bar takes a way out other than Cancel (`wayOut`) for an act that is itself a
   cancel, so a workflow's Cancel reads Keep it beside Confirm. A workflow stopped for a person is Needs you's item
   (`workflowStoppedItem`, kind `workflow-stopped`), built once from the snapshot's `workflowsStopped` (the service's
   `stopped()`, each workflow dispatcher's open set, bounded beside the residents' read) and drawn by `needItemHtml` on Home,

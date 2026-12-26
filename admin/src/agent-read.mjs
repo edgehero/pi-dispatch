@@ -373,9 +373,9 @@ export function agentProjectViews(value) {
   if (value.unread === true) return { unread: true };
   const id = (v) => (typeof v === "string" && ID.test(v) ? v : null);
   const by = (b) => (PROJECT_VIEW_AUTHORS.includes(b?.kind) ? { kind: b.kind, name: ["job", "resident", "repository"].includes(b.kind) ? id(b.name) : null } : null);
-  const spec = (s) => { const got = s === null ? { ok: false } : judgeProjectView(s); return got.ok ? projectViewWithoutText(got.view, (field, v) => names[field]?.includes(v) === true) : null; };
+  const spec = (s, repository) => { const got = s === null ? { ok: false } : judgeProjectView(s, { repository }); return got.ok ? projectViewWithoutText(got.view, (field, v) => names[field]?.includes(v) === true) : null; };
   const names = viewNames(value.names);
-  const one = (v) => ({ id: id(v?.id), spec: spec(v?.spec ?? null), by: by(v?.by), at: time(v?.at), digest: id(v?.digest), ...(v?.adoptedBy ? { adoptedBy: by(v.adoptedBy) } : {}), ...(v?.commit ? { commit: id(v.commit), repository: id(v.repository) } : {}), ...(v?.key ? { key: id(v.key) } : {}) });
+  const one = (v) => ({ id: id(v?.id), spec: spec(v?.spec ?? null, v?.by?.kind === "repository"), by: by(v?.by), at: time(v?.at), digest: id(v?.digest), ...(v?.adoptedBy ? { adoptedBy: by(v.adoptedBy) } : {}), ...(v?.commit ? { commit: id(v.commit), repository: id(v.repository) } : {}), ...(v?.key ? { key: id(v.key) } : {}), ...(/^[a-f0-9]{64}$/.test(v?.page ?? "") ? { page: v.page } : {}) });
   const more = (n) => count(n) ?? 0;
   const list = (l) => (Array.isArray(l) ? l.slice(0, 40).map(one).filter((v) => v.id !== null || v.key) : []);
   const f = value.files;

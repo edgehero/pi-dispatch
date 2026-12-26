@@ -13,6 +13,8 @@
  */
 import { PROJECT_VIEW_DEFAULT_ID } from "@edgehero/pi-dispatch/project-view";
 import { agentProjectViews } from "../agent-read.mjs";
+import { html } from "./html.mjs";
+import { customViewLint } from "./project-view-custom-draw.mjs";
 import { DEFAULT_VIEW_ENTRY, VIEW_PREVIEW_LIMIT, projectViewCard } from "./project-view-draw.mjs";
 import { readProjectViews } from "./project-view-sources.mjs";
 
@@ -42,7 +44,7 @@ export async function loadProjectViews(deps, { project, who, now, snapshot, road
 }
 
 /** A view drawn small for the preview that makes or adopts it, for the operator who asked; null where it could not be drawn in time. */
-export async function drawProjectViewPreview(deps, project, entry, { pages, ms = VIEW_PREVIEW_MS } = {}) {
+export async function drawProjectViewPreview(deps, project, entry, { pages, ms = VIEW_PREVIEW_MS, words = [], kept = false } = {}) {
   const now = deps.now();
   const until = Date.now() + ms;
   const ask = async (fn, fallback = null) => {
@@ -58,6 +60,6 @@ export async function drawProjectViewPreview(deps, project, entry, { pages, ms =
   const snapshot = await ask(() => deps.fleet.snapshot({ waiting: true, work: "cards" }));
   if (snapshot === null) return null;
   const { viewReads } = await loadProjectViews({ ...deps, projectViews: null }, { project, who: { role: "operator" }, now, snapshot, wanted: () => [entry.spec], ask });
-  const view = { role: "operator", now, query: { id: project }, pages, readOnly: false, env: {}, data: { snapshot, viewReads, now } };
-  return String(projectViewCard(entry, view, { id: "pvp", limit: VIEW_PREVIEW_LIMIT }));
+  const view = { role: "operator", now, query: { id: project }, pages, readOnly: false, env: {}, data: { snapshot, viewReads, now, artifactSettings: deps.artifactSettings?.() ?? null } };
+  return html`${customViewLint(words)}${projectViewCard(entry, view, { id: "pvp", limit: VIEW_PREVIEW_LIMIT, preview: kept ? "kept" : "new" })}`;
 }

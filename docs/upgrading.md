@@ -2155,6 +2155,12 @@ Release numbers come from the git tags.
 | Audit log | New kinds of `write` row, `project-custom-views`, `project-task-kinds`, `learned-later` and `merge-grant-person`, and six of dispatchers: `dispatcher-start-mark`, `dispatcher-start-on`, `dispatcher-start-off`, `dispatcher-starts-stop`, `dispatcher-starts-resume` and `dispatcher-proposal-dismiss`. |
 | Rolling back | Press Stop every start and let the jobs it started end. Take the new fields out of both files first, and their `version` with them if nothing else needs it. The keys go by themselves, except the pages people adopted, which an earlier release does not read. |
 
+**Custom views are on, and draw nothing until you turn page scripts on.** A page somebody drew may show as a view of a project, with that
+project's numbers: ids, amounts, fixed words and times. A person adopts each one first. It draws only on a console whose machine sets
+`PI_ARTIFACTS_RENDER_HTML=1` and `PI_ARTIFACTS_SCRIPTS=1`. If you set both already for kept pages, custom views work after the upgrade.
+To keep them out, set `PI_CUSTOM_VIEWS=0` on that machine, or turn **Custom views** off in a project's Settings. Read [what stays
+possible](project-views.md#a-page-of-your-own) before you adopt one.
+
 #### Health targets (#1316)
 
 | Stored state | What changes and how to move it |

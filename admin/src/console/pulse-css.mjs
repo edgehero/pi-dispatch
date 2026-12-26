@@ -2085,6 +2085,10 @@ input.cst-n { width: 76px; }
 .ap-ask .ic { flex: none; margin-top: 2px; }
 .kp__if { display: block; width: 100%; height: 72vh; min-height: 360px; border: 0; background: #fff; }  /* a browser's own ground for a page that sets no colour of its own */
 .kp__img { display: block; max-width: 100%; height: auto; }
+.vwc__frame { overflow: hidden; border-radius: 12px; box-shadow: 0 0 0 2px var(--line-strong); }
+.vwc__if { display: block; width: 100%; height: 360px; border: 0; background: #fff; }  /* a view's own page sets its height, 80 to 2,000 px */
+.vwc__lint { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--attention-tint); color: var(--ink); font-size: 13px; line-height: 18px; }
+.vwc__lint .ic { flex: none; margin-top: 1px; color: var(--attention); }
 /* what every host keeps: a file, whose it is and where */
 .wt--kept .wt__t { min-width: 140px; }
 .wt--kept .kl-size { white-space: nowrap; }

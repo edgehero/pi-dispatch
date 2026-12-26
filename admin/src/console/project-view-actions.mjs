@@ -64,16 +64,16 @@ const named = (spec) => (typeof spec?.title === "string" ? `${spec.title} (${spe
 const overUnread = (p) => p.before === null && (p.expect ?? p.replace ?? null) !== null;
 const isNew = (p) => p.before === null && !overUnread(p);
 const UNREAD_BEFORE = "No undo: this release cannot read the view it replaces, so that one cannot be made again";
-/** The view drawn small, for the preview of a person's page: an operator's own reads, and none where they could not be made in time. */
-async function drawn(ctx, project, entry) {
+/** The view drawn small in the preview's own bar, for a person's page: an operator's own reads, and none where they could not be made in time. */
+async function drawn(ctx, project, entry, { words = [], kept = false } = {}) {
   if (typeof ctx.a.drawProjectView !== "function" || ctx.session?.role !== "operator" || ctx.surface === "tool") return {};
-  const html = await ctx.a.drawProjectView(project, entry).catch(() => null);
-  return typeof html === "string" ? { extra: { drawnHtml: html } } : {};
+  const html = await ctx.a.drawProjectView(project, entry, { words, kept }).catch(() => null);
+  return html === null ? {} : { diff: html };
 }
 
 /**
  * Issue #1329: the page of a custom view, read as anyone may open it, for the person who makes or adopts it: null for any other view, else
- * `{ pin, lines, page }`, or a refusal. A page nobody could be shown here is not adopted here.
+ * what the reader gave with the preview's `lines` and the page's deciding `words`, or a refusal. A page nobody could be shown here is not adopted here.
  */
 async function pageOf(ctx, project, spec) {
   if (spec.layout !== "custom") return null;
@@ -88,10 +88,12 @@ async function pageOf(ctx, project, spec) {
     lines: [
       spec.page.resident === undefined ? "This exact page is kept with the view, whatever becomes of the run's file" : `The page stays ${spec.page.resident}'s: the view shows each later version of it without asking you again`,
       "It gets the view's numbers: ids, amounts, fixed words and times, never a title. It can confirm nothing",
-      ...(words.length === 0 ? [] : [`It says ${words.join(", ")}, as the console's own buttons do: check that it is not made to be mistaken for the console`]),
     ],
+    words,
   };
 }
+/** The page's deciding words as a line, where the preview has no drawing to say them over (a tool's answer, or one not made in time). */
+const wordsLine = (page, drawing) => (page === null || page.words.length === 0 || drawing.diff !== undefined ? [] : [`It says ${page.words.join(", ")}, as the console's own buttons do: check that it is not made to be mistaken for the console`]);
 /** The same page at the Confirm, or why the change is not made: what was previewed is what is kept. */
 async function pageAgain(p, ctx) {
   if (p.page === undefined) return {};
@@ -145,11 +147,12 @@ export const PROJECT_VIEW_ACTIONS = [
     // An Undo and a change of its words name the page the view keeps already, which needs no second reading of it.
     const page = held?.spec?.page?.sha256 !== undefined && JSON.stringify(held.spec.page) === JSON.stringify(spec.page) ? null : await pageOf(ctx, project, spec);
     const covers = got.held.views.some((v) => v.id === spec.id && v.by?.kind === "repository");
+    const drawing = await drawn(ctx, project.id, { id: spec.id, spec }, { words: page?.words, kept: page === null });
     return {
       target: `project-view:${project.id}:${spec.id}`,
       payload: { project: project.id, spec, expect, before: held?.spec ?? null, ...(page !== null && { page: page.sha256 }) },
-      summary: [`${held === null ? "Make" : "Change"} the view ${named(spec)} of ${project.id}`, ...shapeLines(spec), ...(page?.lines ?? []), ...(covers ? [`The repository has a view called ${spec.id} too: this one stands over it`] : []), "It shows what those pages show each person already, and changes nothing else", "Audited as project-view-set, and in the views' own audit rows"],
-      ...(await drawn(ctx, project.id, { id: spec.id, spec })),
+      summary: [`${held === null ? "Make" : "Change"} the view ${named(spec)} of ${project.id}`, ...shapeLines(spec), ...(page?.lines ?? []), ...wordsLine(page, drawing), ...(covers ? [`The repository has a view called ${spec.id} too: this one stands over it`] : []), "It shows what those pages show each person already, and changes nothing else", "Audited as project-view-set, and in the views' own audit rows"],
+      ...drawing,
     };
   }, async ({ payload: p }, ctx) => {
     const page = await pageAgain(p, ctx);
@@ -233,11 +236,12 @@ export const PROJECT_VIEW_ACTIONS = [
     if (held !== null && !replace) return { refusal: `the project has a view called ${spec.id}, ${madeText(held, operatorView)}: adopt this one under another id, or say that it replaces it` };
     if (held === null && replace) return { refusal: `the project has no view called ${spec.id} to replace any more: look at the proposal again` };
     const page = await pageOf(ctx, project, spec);
+    const drawing = await drawn(ctx, project.id, { ...proposal, id: spec.id, spec }, { words: page?.words });
     return {
       target: `project-view:${project.id}:${spec.id}`,
       payload: { project: project.id, proposal: proposal.key, digest: proposal.digest, as, spec, replace: held?.digest ?? null, before: held?.spec ?? null, ...(page !== null && { page: page.sha256 }) },
-      summary: [`${held === null ? "Adopt" : `Replace the view ${spec.id} with`} ${named(spec)} for ${project.id}, ${madeText(proposal, operatorView)}`, ...shapeLines(spec), ...(page?.lines ?? []), "It is then one of the project's views, marked as made by an agent; the project opens as it did", "Audited as project-view-adopt, and in the views' own audit rows"],
-      ...(await drawn(ctx, project.id, { ...proposal, id: spec.id, spec })),
+      summary: [`${held === null ? "Adopt" : `Replace the view ${spec.id} with`} ${named(spec)} for ${project.id}, ${madeText(proposal, operatorView)}`, ...shapeLines(spec), ...(page?.lines ?? []), ...wordsLine(page, drawing), "It is then one of the project's views, marked as made by an agent; the project opens as it did", "Audited as project-view-adopt, and in the views' own audit rows"],
+      ...drawing,
     };
   }, async ({ payload: p }, ctx) => {
     const page = await pageAgain(p, ctx);
