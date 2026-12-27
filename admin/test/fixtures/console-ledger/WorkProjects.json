@@ -1,7 +1,7 @@
 {
   "card": "WorkProjects",
   "pr": 1363,
-  "words": "bcdfa4366a66baab0bba26dd3ad20d45635650ffb34c11ff8a551acfba2d24fd",
+  "words": "f1d51ca35b3f0d56fe771e10bd242777c131987d3bcde7355e4ed5e9b7a25dd1",
   "elements": [
     {
       "el": "p-wps-grid",
@@ -70,6 +70,12 @@
         "its roadmap is kept, 1 blocked",
         "more is held for its runs that are going"
       ]
+    },
+    {
+      "el": "What works in each: a mark for each part by its state, how many of them work, and what moved last; without parts, an offer to name them",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "#1668: a person names the parts, and the test of main moves them week by week; the console holds neither yet"
     },
     {
       "el": "What its council looks at first is counted apart from what waits for a person, on the card and across projects, as on the project's own page",
