@@ -709,7 +709,7 @@ function http(port, { method = "GET", path, headers = {}, body = null }) {
 // value the console's own environment sets in its place, and none when that environment names another.
 test("serve judges a trial of a drafted fix by the deployment's .env as it is now, not by the shell it was started from (#1314)", async (t) => {
   const dep = deployment({ PI_SCOPED_LIMITS_FILE: "/from/the/shell", PI_BACKENDS: "local" }), envFile = join(dep.dir, ".env");
-  writeFileSync(envFile, "PI_SCOPED_LIMITS_FILE=/limits.json\nPI_BACKENDS=podman\nPI_HOST_MEMORY_BUDGET=8g\n");
+  writeFileSync(envFile, "PI_SCOPED_LIMITS_FILE=/limits.json\nPI_ENVELOPE_FILE=/envelope.json\nPI_BACKENDS=podman\nPI_HOST_MEMORY_BUDGET=8g\n");
   let stop, listening, made = null;
   const until = new Promise((resolve) => (stop = resolve)), up = new Promise((resolve) => (listening = resolve));
   t.after(() => stop());
@@ -721,7 +721,8 @@ test("serve judges a trial of a drafted fix by the deployment's .env as it is no
   const { PI_BACKENDS, PI_HOST_MEMORY_BUDGET, PI_SCOPED_LIMITS_FILE } = made.trialEnv();
   assert.deepEqual([PI_BACKENDS, PI_HOST_MEMORY_BUDGET, PI_SCOPED_LIMITS_FILE], ["podman", "8g", "/limits.json"]);
   writeFileSync(envFile, "PI_BACKENDS=local\n");
-  assert.deepEqual([made.trialEnv().PI_BACKENDS, made.trialEnv().PI_HOST_MEMORY_BUDGET], ["local", undefined], "read again at each look");
+  // The envelope is one of the settings this console read at its start: taken out of the file, it counts no more.
+  assert.deepEqual([made.trialEnv().PI_BACKENDS, made.trialEnv().PI_HOST_MEMORY_BUDGET, made.trialEnv().PI_ENVELOPE_FILE], ["local", undefined, undefined], "read again at each look");
   stop();
   assert.equal(await running, 0);
 });
