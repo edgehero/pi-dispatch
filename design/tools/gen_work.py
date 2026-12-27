@@ -20,6 +20,7 @@ import re
 from pulse import *
 from gen_config2 import code
 from gen_roadmaps import sm
+import progress as pg
 
 GROUP = "Work first"
 HEALTH = ("attention", "3 problems")  # build3's proxy (billing#260 could not start), ops-desk's crash loop, claude-team's sign-in
@@ -1250,6 +1251,12 @@ def tests_line():
     return '<p class="wf-sys__l"><b>2 tasks wait for a test.</b> pi runs those itself, so they are not in your count.</p>'
 
 
+def home_progress(id_="p-wh-progress"):
+    """What works in each project now (#1668): one mark for each part, and what moved last."""
+    rows = "".join(f'<li>{ptag(p)}<span class="pg-pc">{pg.marks(p)}<span><b>{pg.works(p)} of {len(pg.PARTS[p])} parts work</b><small>{pg.MOVED[p]}</small></span></span></li>' for p in pg.PARTS)
+    return wcard("What works now", f'<ul class="pg-hs">{rows}</ul>' + note("Nothing broke in the last 7 days."), id_=id_, end='<a class="link" href="#">Projects</a>')
+
+
 def home_page():
     # Blocking, then High, then the oldest: the 5 most urgent of them all (WorkNeedsYou's order).
     items = sorted(T["you"] + HOME_MORE, key=lambda t: ({"blocking": 0, "high": 1}.get(t.get("prio"), 2), -minutes(t["since"])))
@@ -1259,7 +1266,7 @@ def home_page():
     left = (composer() + goal_waits() +
             wcard("Needs you", f'{need_tabs(items)}<ul class="nys">{you}</ul>{tests_line()}', sub=f"{NEEDS} requests, " + (f"5 of {len(decide)} to decide shown" if len(decide) > 5 else "the most urgent first"), id_="p-wh-you", end=f'<a class="link" href="#">All on Tasks</a>', help_=NEEDS_HELP) +
             wcard("pi is working on", f'<ul class="wf-rows">{work}</ul>', sub="3", id_="p-wh-work", end=f'<a class="link" href="#">On the board</a>'))
-    right = suggests() + pinned() + activity(n=5, home=True) + week_chart() + coming_up()
+    right = suggests() + home_progress() + pinned() + activity(n=5, home=True) + week_chart() + coming_up()
     # What a viewer sees, panel by panel (design README, the viewer rule; REQ-CONSOLE-SECURITY (l)).
     viewer = wcard("As a viewer", f'<ul class="nys">{as_viewer(T["you"][0])}{as_viewer(T["you"][1])}</ul>' + props([
         ("The greeting", "api&#39;s goal waits for 6 decisions, 10 requests need you, 3 tasks are moving. Nothing of what the first blocks."),
@@ -1269,6 +1276,7 @@ def home_page():
         ("pi is working on", "each task&#39;s reference, step, time and limit; no title and no sentence"),
         ("Pinned", "each pin with its frame or image and Open; no Unpin"),
         ("What pi did", "what happened to which reference, and Always on with each state, count and the state&#39;s sentence; no titles, no page words and no agent writes"),
+        ("What works now", "how many parts of each project are in each state. No part&#39;s name and not what moved last"),
         ("Last 7 days", "as an operator sees it"),
         ("Coming up", "references and their states; a plan as how many of its tasks are done, without its words or its date")]) +
         '<p class="wf-sys__l">The composer, pi suggests and every write are an operator&#39;s.</p>', id_="p-wh-viewer")
@@ -2114,6 +2122,7 @@ MAP_PAGES = [
     ("Timeline", "/projects/timeline", [], "Projects &gt; Timeline", "WorkTimeline"),
     ("Lists", "/projects/lists", [], "Projects &gt; Lists", "WorkLists"),
     ("Project", "/projects/:id", [], "Projects &gt; a project", "WorkProject"),
+    ("Project progress", "/projects/:id/progress", [], "Projects &gt; a project &gt; Progress", "WorkProgress", "#1668"),
     ("Project runs", "/projects/:id/runs", [], "System &gt; Runs, filtered to the project", "WorkRuns"),
     ("Roadmap", "/projects/:id/roadmap", [], "Projects &gt; a project &gt; Roadmap", "WorkRoadmap"),
     ("Roadmap item", "/projects/:id/roadmap/:item", [], "Projects &gt; a project &gt; Roadmap &gt; an item", "WorkRoadmapItem"),
@@ -2363,6 +2372,7 @@ README = {
 - **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.
 - **Pinned**: kept pages and files a person, an agent or an always-on automation pinned, 8 at most. A page or text shows in a 150 px sealed frame, an image small, any other file as a download; a resident's page follows its latest copy; a pin whose file is gone says No longer kept. Open goes to the page (WorkKeptPage); Unpin is an operator's, with its preview.
 - **What pi did**: today's latest activity in sentences, live, always-on automations' among it. Under it, **Always on**: each automation that runs all the time with its state, its questions, one line and its machine; waiting first, then problems, then by name; 6 at most, then +N in Always on; not drawn when none is declared, Not known when Valkey does not answer. Then the agent writes today on this console's host, from its local audit, with that host's agent audit history; one that could not be verified says so, which is not a zero.
+- **What works now** (#1668): one line for each project whose parts a person named: a mark for each part by its state, how many work, and what moved last. A part that broke comes first. Not drawn when no project has parts. The name opens its Progress (WorkProgress).
 - **Last 7 days**: pull requests merged by day, with what each day paid under it, the same days Spend draws; Today shows what was paid by UTC hour against its cap. Runs on plans bill nothing, so they are not in these dollars: each plan's use is on Spend, in its own unit. By project, window and machine on the Timeline.
 - **Coming up**: what is in line and what is next on the roadmaps, each project's Now with its state and its roadmap, the next date a person gave a plan, and the timeline. A plan is what a person makes in New task, A goal (WorkGoal, #1310), for one project: the line has the plan's own facts, its words, its date, how many of its tasks are done, its slack (its last task's forecast against its date) and its first task that is not done. Only open plans with a date count, and the nearest is named; one that closed, by a person or after 30 days, is not, even when its date lies ahead. It says nothing of the project's own goals, such as the billing launch, which are its roadmap's setting and stand on its Roadmap and in Projects.
 - **Shown less until needed** (#1325): one status mark per row, times as "8m ago", Needs you's definition behind its ?.
@@ -2373,7 +2383,7 @@ README = {
 
 **All clear.** The headline says what still waits ("All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m."), Needs you says No questions, failures or refusals in the last 24 hours, and every panel keeps its place (`p-wh-clear`).
 
-**Panels.** `p-wh-flow`, `p-wh-runs`, `p-wh-new`, `p-wh-goal`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-pins`, `p-wh-activity`, `p-wh-week`, `p-wh-next`, `p-wh-viewer`, `p-wh-clear`, `p-wh-none`, `p-wh-states`.
+**Panels.** `p-wh-flow`, `p-wh-runs`, `p-wh-new`, `p-wh-goal`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-progress`, `p-wh-pins`, `p-wh-activity`, `p-wh-week`, `p-wh-next`, `p-wh-viewer`, `p-wh-clear`, `p-wh-none`, `p-wh-states`.
 
 **The server provides.** #1309's work records and lane counts; each request's fields (#1238); each project's open decisions with what each unblocks (#1573); the roadmap's Now and Next; the lifecycle feed for activity, written as sentences; the health summary Fleet already reads; Zero touch's drafts, learning automations' records and the model comparison for suggestions; merged changes and spend by day.
 
@@ -2579,6 +2589,6 @@ if __name__ == "__main__":
         out, extra = page(), ""
         if isinstance(out, tuple):
             out, extra = out
-        write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + (AS_PANEL_CSS if name == "WorkAssistant" else "") + extra)
+        write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + (AS_PANEL_CSS if name == "WorkAssistant" else "") + (pg.PROGRESS_CSS if name == "WorkHome" else "") + extra)
         readme(name, README[name])
     print("work first cards written")

@@ -1,0 +1,440 @@
+<!-- @dsCard group="Projects" height=3210 width=1440 subtitle="Progress: what works week by week, how it looked, where the work went and how often it asked you" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>web, Progress</title>
+<style>
+.live--sm { height: 26px; padding: 0 10px; font-size: 12px; background: var(--ok-tint); }
+
+.wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; }
+.wf-blocks, .wf-council { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; line-height: 19px; }
+.wf-blocks .ic, .wf-council .ic { flex: none; margin-top: 2px; color: var(--ink-muted); }
+.wf-blocks > span, .wf-council > span { flex: 1 1 260px; }
+.wf-rec { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--parked-tint); color: var(--ink); font-size: 13.5px; line-height: 20px; }
+.wf-rec b { color: var(--parked-ink); }
+.wf-choices { display: grid; gap: 8px; }
+.wf-choice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line-strong); cursor: pointer; }
+.wf-choice input { margin-top: 4px; accent-color: var(--parked); }
+.wf-choice > span { display: grid; gap: 2px; font-size: 14px; }
+.wf-choice em { justify-self: start; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--parked-tint); color: var(--parked-ink); font-size: 11px; font-style: normal; font-weight: 750; }
+.wf-choice small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
+.wf-choice--rec { box-shadow: inset 0 0 0 2px var(--parked); }
+.wf-send { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+
+
+.as { display: grid; gap: 14px; align-content: start; align-self: stretch; min-width: 0; padding: 18px 20px 24px; border-left: 1px solid var(--line); background: var(--surface); }
+.as-h { display: flex; gap: 10px; align-items: center; }
+.as-h > div { display: grid; }
+.as-h small { display: inline-flex; gap: 4px; align-items: center; color: var(--ok-ink); font-size: 12px; }
+.as-h .wf-x { margin-left: auto; }
+.as-msgs { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.as-me { display: grid; justify-items: end; gap: 4px; }
+.as-me p { max-width: 88%; padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--surface-2); font-size: 14px; line-height: 20px; }
+.as-pi { display: grid; gap: 6px; }
+.as-time { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
+.as-me .as-time { justify-self: end; }
+.as-b { display: grid; gap: 10px; font-size: 14px; line-height: 21px; }
+.as-pi small { color: var(--ink-faint); font-size: 11.5px; }
+.as-mini { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.as-mini li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.as-mini li > span:last-child { display: grid; font-size: 13px; line-height: 18px; }
+.as-mini small { color: var(--ink-muted); font-size: 12px; }
+.as-acts, .as-card__a { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.as-card { display: grid; gap: 12px; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.as-card__h { display: flex; gap: 8px; align-items: center; }
+.as-card__h .badge { margin-left: auto; }
+.as-card .wf-props { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.as-card__a .muted { font-size: 12px; }
+
+.wf-cols--map { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.wm-why, .wm-rules { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.wm-why li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; line-height: 19px; }
+.wm-why span, .wm-rules small { color: var(--ink-muted); font-size: 13px; }
+.wm-rules li { display: flex; gap: 10px; align-items: flex-start; }
+.wm-rules li > span:last-child { display: grid; gap: 1px; font-size: 14px; }
+.wm-loop { display: grid; grid-template-columns: minmax(0, 220px) auto minmax(0, 1fr); gap: 12px; align-items: center; }
+.wm-ins, .wm-flow { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wm-ins li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.wm-ins li > span { display: grid; font-size: 13px; }
+.wm-ins small { color: var(--ink-muted); font-size: 11.5px; }
+.wm-arrow { color: var(--ink-faint); }
+.wm-flow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wm-lane { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--tone-tint); }
+.wm-lane .ic { color: var(--tone); }
+.wm-lane b { font-size: 14px; }
+.wm-lane small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.wm-tbl { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 18px; }
+.wm-tbl th, .wm-tbl td { padding: 8px 10px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+.wm-tbl thead th { border-top: 0; color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
+.wm-tbl tbody th { width: 120px; font-weight: 750; }
+.wm-navs { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 16px; align-items: start; }
+.wm-side { display: grid; gap: 4px; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; font-weight: 650; }
+.wm-side > span { display: flex; gap: 8px; align-items: center; }
+.wm-side__h { margin-top: 6px; color: var(--ink-faint); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+.wm-scroll { min-width: 0; overflow-x: auto; }
+.wm-pages, .wm-words { min-width: 720px; }
+.wm-pages tbody th, .wm-words tbody th { width: 180px; }
+.wm-pages code { font: 600 13px/18px var(--font-mono); white-space: nowrap; }
+.wm-h { margin: 6px 0 0; font-size: 14px; line-height: 20px; font-weight: 750; }
+.wm-tbl--plain thead th { font-size: 12px; line-height: 16px; letter-spacing: 0; text-transform: none; }
+.wm-pages td code + code { margin-left: 6px; }
+.wm-grp th { padding-top: 16px; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 750; }
+.wm-st { display: flex; gap: 4px; align-items: center; margin-top: 2px; color: var(--tone-ink); font-size: 12px; font-weight: 700; }
+.wm-words td:nth-of-type(2), .wm-words td:nth-of-type(3) { width: 24%; }
+.wm-none { color: var(--ink-muted); }
+@media (max-width: 1180px) { .wf-cols--map { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .wm-loop, .wm-navs { grid-template-columns: minmax(0, 1fr); }
+  .wm-arrow { transform: rotate(90deg); justify-self: center; }
+  .wm-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wm-tbl--3 thead { display: none; }
+  .wm-tbl--3 tr { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .wm-tbl--3 td, .wm-tbl--3 th { padding: 0; border: 0; }
+  .wm-tbl tbody th { width: auto; }
+}
+
+.cr__s { display: inline-flex; gap: 5px; align-items: center; margin-left: 6px; color: var(--ink-muted); font-size: 12px; }
+.wf-cols--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#p-wm2-roles .wf-props { grid-template-columns: minmax(0, 1fr); }
+.pcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.pc { display: grid; gap: 12px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; }
+.pc--new { place-items: center; align-content: center; text-align: center; gap: 6px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: transparent; color: var(--ink-muted); min-height: 200px; }
+.pc--new small { max-width: 240px; font-size: 12.5px; line-height: 17px; }
+.pc__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pc__top .wf-ptag { height: 26px; padding: 0 10px 0 8px; font-size: 14px; }
+.pc__r { color: var(--ink-muted); font-size: 12.5px; min-width: 0; }
+.pc__goal { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 19px; }
+.pc__goal .ic { flex: none; margin-top: 2px; color: var(--attention-ink); }
+.pc__goal--none { color: var(--ink-faint); }
+.pc__n { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+.pc__n div { display: grid; gap: 1px; }
+.pc__n dt { color: var(--ink-faint); font-size: 11.5px; font-weight: 650; }
+.pc__n dd { margin: 0; font-size: 18px; font-weight: 800; }
+.pc__f { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.pc__h { display: inline-flex; gap: 6px; align-items: center; color: var(--tone-ink); font-weight: 650; }
+.pc__h .dot, .hl .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; }
+.pc__h--none { color: var(--ink-faint); font-weight: 500; }
+.pc__c { display: inline-flex; gap: 5px; align-items: center; color: var(--ink-muted); }
+.lb { display: grid; gap: 6px; }
+.lb__bar { display: flex; gap: 3px; height: 8px; }
+.lb__s { flex: 1 1 0; border-radius: 4px; background: var(--tone); }
+.lb__k { display: flex; gap: 10px; flex-wrap: wrap; color: var(--ink-muted); font-size: 11.5px; font-weight: 600; }
+.lb__k span { display: inline-flex; gap: 4px; align-items: center; }
+.lb__k i { width: 7px; height: 7px; border-radius: 2px; background: var(--tone); }
+.hl { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.hl li { display: flex; gap: 10px; align-items: flex-start; }
+.hl li .dot { margin-top: 6px; }
+.hl li > span:last-child { display: grid; gap: 1px; font-size: 14px; }
+.hl small { color: var(--ink-muted); font-size: 12.5px; }
+.kn { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); font-size: 13.5px; line-height: 19px; }
+.kn__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.kn__h small, .kn__s { color: var(--ink-faint); font-size: 12px; }
+.vw { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.vw li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.vw li > span { display: grid; font-size: 13.5px; }
+.vw small { color: var(--ink-muted); font-size: 12px; }
+.cr { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cr li { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.cr__n { display: grid; font-size: 13.5px; }
+.cr__n small { color: var(--ink-muted); font-size: 12px; }
+.cr__p { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.cr__p span { padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface); font-size: 12.5px; }
+.cr__a { color: var(--ink-faint); font-style: normal; }
+.sb { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; align-items: end; margin: 0; padding: 0; list-style: none; }
+.sb li { display: grid; justify-items: center; gap: 4px; }
+.sb__v { color: var(--ink-muted); font-size: 11.5px; font-weight: 650; }
+.sb__b { width: 100%; max-width: 46px; border-radius: 8px 8px 3px 3px; background: var(--running); }
+.sb small { color: var(--ink-muted); font-size: 12px; font-weight: 650; }
+.sb__m { color: var(--ok-ink); font-size: 11.5px; font-weight: 650; }
+.st { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: start; }
+.st__nav { display: grid; gap: 2px; padding: 8px; border-radius: var(--radius-lg); background: var(--surface); }
+.st__nav a { padding: 8px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
+.st__nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
+@media (max-width: 1180px) {
+  .wf-cols--even, .pcs { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .cr li { grid-template-columns: minmax(0, 1fr); }
+  .st { grid-template-columns: minmax(0, 1fr); }
+  .st__nav { display: flex; overflow-x: auto; }
+}
+
+.lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
+.lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.lv .ic { margin-top: 2px; color: var(--ink-muted); }
+.lv--now { background: var(--running-tint); }
+.oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
+.oc-ctl .seg, .wf-side2 .seg { flex-wrap: wrap; height: auto; }
+.oc-cover { margin: -6px 0 0; }
+.sh-lanes li .ic { color: var(--tone-ink); }
+.sh-tasks { display: grid; gap: 10px; }
+.sh-h { margin: 0; font-size: 14px; line-height: 20px; font-weight: 750; }
+.sh-person { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.sh-top { flex-wrap: wrap; }
+.sh-foot { padding-top: 10px; border-top: 1px solid var(--line); }
+.sh-canvas { min-width: 0; padding: 12px; border-radius: var(--radius-md); background: var(--canvas); }  /* the row as a page draws it: on the canvas, under the head */
+@media (max-width: 760px) { .sh-person { grid-template-columns: minmax(0, 1fr); } .sh-top { display: flex; } }
+.sh-rules { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 19px; }
+.si { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 32px; align-items: start; max-width: 1240px; margin: 0 auto; padding: 48px 32px; box-sizing: border-box; min-height: 100vh; background: var(--canvas); }
+.si__card { display: grid; gap: 14px; padding: 28px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.si__card h1 { margin: 0; font-size: 22px; font-weight: 800; }
+.si__card > .btn { justify-content: center; }
+.si__logo { display: flex; gap: 10px; align-items: center; font-size: 16px; }
+.si__or { display: flex; align-items: center; gap: 8px; color: var(--ink-faint); font-size: 12.5px; }
+.si__or::before, .si__or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.si__code { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.si__d { height: 44px; border-radius: 10px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.si__in { width: 100%; box-sizing: border-box; border: 0; background: transparent; color: var(--ink); font: inherit; }
+.vw-frame { display: grid; grid-template-columns: 70px repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 12.5px; color: var(--ink-muted); }
+.vw-c { height: 18px; border-radius: 4px; background: var(--surface-2); }
+.vw-c--1 { background: var(--running-tint); } .vw-c--2 { background: var(--running); opacity: .55; } .vw-c--3 { background: var(--running); }
+@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } .si { grid-template-columns: minmax(0, 1fr); padding: 24px 16px; } }
+
+.kp__page { display: grid; gap: 12px; padding: 16px; background: var(--canvas); }  /* what the page itself draws, on this card alone: the console draws nothing in its frame */
+.kp__h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kp__tabs { display: flex; gap: 6px; font-size: 12.5px; }
+.kp__tabs i { font-style: normal; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); }
+.kp__tabs i.on { background: var(--ink); color: var(--surface); }
+.kp__bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: end; height: 90px; }
+.kp__b { border-radius: 4px 4px 0 0; background: var(--running); }
+.kp--0 { height: 40%; } .kp--1 { height: 20%; } .kp--2 { height: 55%; } .kp--3 { height: 70%; } .kp--4 { height: 90%; } .kp--5 { height: 60%; } .kp--6 { height: 75%; }
+.kp__rows { display: grid; gap: 4px; font-size: 13px; }
+.kp__rows span { padding: 6px 8px; border-radius: 8px; background: var(--surface-2); }
+.kp__btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.kp__btn { padding: 6px 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 13px; }
+.kp__btn--on { box-shadow: inset 0 0 0 2px var(--attention); }
+
+
+.rta-box { min-height: 64px; padding: 10px 12px; }
+
+.wny-lane { display: grid; gap: 10px; padding: 10px; border-radius: var(--radius-md); background: var(--parked-tint); }
+.wny-lane--line { background: var(--surface-2); align-content: start; }
+.wny-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; align-items: start; }
+#p-wny-item .nys, #p-wny-kinds .nys { margin-bottom: 4px; }
+#p-wny-preview .confirm { margin: 0; }
+.wny-more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.wny-more > .ny { box-shadow: none; }
+@media (max-width: 900px) { .wny-more { grid-template-columns: minmax(0, 1fr); } }
+
+.wq-pic { flex: 1 1 300px; min-width: 0; padding: 14px 16px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line); }
+.wq-pic figcaption { margin: 0 0 8px; color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 600; }
+.wq-pic svg { display: block; width: 100%; height: auto; }
+.wq-pic text { fill: var(--ink); font-size: 12px; font-weight: 600; }
+.wq-b { fill: var(--parked); }
+.wq-hold { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wq-hold b { color: var(--ink); }
+.wq-hold .ic { margin-top: 2px; color: var(--parked-ink); }
+.wq-lines li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
+.wq-lines li > span:nth-child(2) { display: grid; flex: 1 1 280px; gap: 2px; min-width: 0; }
+.wq-lines li > span:nth-child(3) { display: flex; flex-wrap: wrap; gap: 8px; }
+.wq-lines b { font-size: 15px; line-height: 22px; }
+.wq-lines small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wq-pill { flex: 0 0 118px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--tone-tint); color: var(--tone-ink); font-size: 13px; line-height: 18px; font-weight: 650; }
+
+.wkr { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; margin: 8px 0 4px; }
+.wkr-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 12px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wkr-key span { display: inline-flex; align-items: center; gap: 6px; }
+.wkr-rows { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.wkr-rows li { display: grid; grid-template-columns: 60px minmax(0, 1fr) 62px 62px; gap: 12px; align-items: center; font-size: 13px; line-height: 18px; }
+.wkr-rows li > span { display: grid; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
+.wkr-rows small { color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 400; }
+.wkr-bar { display: block; }
+.wkr-bar rect { stroke: var(--surface); stroke-width: 2; }
+.wkr-product { fill: var(--ok); }
+.wkr-upkeep { fill: var(--idle); }
+.wkr-self { fill: var(--attention); }
+rect.wkr-none, .wkr-bar rect.wkr-none { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.wkr-bar text { font-size: 13px; font-weight: 700; }
+.wkr-t-product { fill: var(--on-ok); }
+.wkr-t-upkeep, .wkr-t-none { fill: var(--ink); }
+.wkr-t-self { fill: var(--on-attention); }
+.wkr-do { display: grid; gap: 10px; margin: 8px 0 0; padding: 0; list-style: none; }
+.wkr-do li { display: grid; gap: 4px; justify-items: start; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 14px; line-height: 20px; }
+.wkr-do small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wkr-do .btn { margin-top: 4px; }
+@media (max-width: 760px) {
+  .wkr { grid-template-columns: minmax(0, 1fr); }
+  .wkr-rows li { grid-template-columns: 1fr auto auto; }
+  .wkr-rows .wkr-bar { grid-column: 1 / -1; grid-row: 2; }
+}
+
+.tc--sm .tc__s { padding-top: 30px; }
+.tc--sm .tc__s:not(:last-child)::before { top: 10px; left: 28px; }
+.tc--sm .tc__m { width: 22px; height: 22px; }
+.tc--sm .tc__s b { font-size: 13px; line-height: 18px; }
+.tc--sm .tc__s small { font-size: 12px; line-height: 16px; }
+.tcs { margin: 0; padding: 0; list-style: none; }
+.tcs > li { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 12px 32px; padding: 18px 0; border-top: 1px solid var(--line); }
+.tcs > li:first-child { border-top: 0; padding-top: 4px; }
+.tcs > li > div b { font-size: 15px; line-height: 21px; }
+.tcs > li > div p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wal-bar { margin: 0 0 12px; }
+.wal-who { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.wal-what { display: block; min-width: 210px; }
+.wal-by { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-muted); white-space: nowrap; }
+.wal-by--chain { color: var(--ok-ink); }
+.tc-one .stts { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 760px) {
+  .tc--sm .tc__s { min-height: 38px; padding: 2px 0 10px 36px; }
+  .tc--sm .tc__s:not(:last-child)::before { top: 28px; bottom: 5px; left: 10px; }
+  .tcs > li { grid-template-columns: minmax(0, 1fr); }
+}
+
+.wam-h { margin-top: 0; }
+.tc--6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.tc--6.tc--sm .tc__s { padding-right: 8px; }
+@media (max-width: 760px) { .tc--6, .tc--6.tc--sm { grid-template-columns: minmax(0, 1fr); } .tc--6.tc--sm .tc__s { padding-right: 0; } }
+
+.msis { list-style: none; padding: 0; margin: 0; }
+.msi { padding: 16px 0; min-width: 0; }
+.msi:first-child { padding-top: 0; }
+.msi + .msi { border-top: 1px solid var(--line); }
+.msi__h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.msi__h .badge { margin-left: auto; }
+.msi__s { margin: 6px 0 0; }
+.msi .wf-props { margin-top: 8px; }
+.msi .tk__acts { margin-top: 12px; }
+.msi-live { display: grid; gap: 12px; margin-top: 10px; padding: 14px; background: var(--surface-2); border-radius: var(--radius-md); }
+.msi-live .tk__acts { margin: 0; }
+@media (max-width: 600px) { .msi__h .badge { margin-left: 0; } }
+
+.wt td > b + small { display: block; color: var(--ink-muted); font-size: 12px; }
+@media (max-width: 760px) { #p-wlg-pool .wt { min-width: 0; table-layout: fixed; } #p-wlg-pool .wt th { white-space: normal; } #p-wlg-pool .wt td, #p-wlg-pool .wt td * { white-space: normal; overflow-wrap: anywhere; } }
+
+.pg-rs { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.pg-r { display: grid; grid-template-columns: 96px minmax(0, 1fr) 124px; gap: 12px; align-items: center; min-width: 0; }
+.pg-rs--sm .pg-r, .pg-r--sm { grid-template-columns: 84px minmax(0, 1fr) 104px; gap: 10px; }
+.pg-n { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.pg-b { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; min-width: 0; }
+.pg-s { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; height: 28px; overflow: hidden; border-radius: 8px; font-size: 12px; line-height: 16px; font-style: normal; white-space: nowrap; color: var(--tone-ink); background: var(--tone-tint); }
+.pg-s b { overflow: hidden; font-weight: 650; }
+.pg-s--0 { background: var(--surface-2); }
+.pg-s--1 { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-muted); }
+.pg-s--4 { background: var(--tone); color: var(--on-tone); }
+.pg-s--x { background: var(--tone); color: var(--on-tone); }
+.pg-w1 { grid-column: span 1; } .pg-w2 { grid-column: span 2; } .pg-w3 { grid-column: span 3; } .pg-w4 { grid-column: span 4; } .pg-w5 { grid-column: span 5; }
+.pg-w6 { grid-column: span 6; } .pg-w7 { grid-column: span 7; } .pg-w8 { grid-column: span 8; } .pg-w9 { grid-column: span 9; } .pg-w10 { grid-column: span 10; }
+.pg-now { display: flex; align-items: flex-start; gap: 6px; color: var(--tone-ink, var(--ink-muted)); font-size: 13px; line-height: 17px; }
+.pg-now .ic { flex: none; margin-top: 1px; }
+.pg-now span { display: grid; }
+.pg-now small, .pg-pc small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.pg-r--h { margin-bottom: 6px; }
+.pg-r--h .pg-n, .pg-r--h .pg-now { color: var(--ink-faint); font-size: 12px; font-weight: 500; }
+.pg-wk { display: grid; justify-content: center; padding: 4px 0; border-radius: var(--radius-pill); font-size: 12px; line-height: 16px; color: var(--ink-muted); text-decoration: none; white-space: nowrap; }
+.pg-wk--off { visibility: hidden; }
+.pg-wk--on { background: var(--primary); color: var(--on-primary); font-weight: 650; }
+.pg-k { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 0; font-size: 13px; line-height: 20px; color: var(--ink-muted); }
+.pg-k span { display: inline-flex; align-items: center; gap: 6px; }
+.pg-k .pg-s, .pg-ms .pg-s { width: 20px; height: 20px; border-radius: 6px; }
+.pg-ms { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.pg-pc { display: grid; gap: 6px; font-size: 13.5px; line-height: 19px; }
+.pg-pc > span:last-child { display: grid; }
+.pg-f { display: grid; gap: 6px; margin: 0; min-width: 0; }
+.pg-f figcaption { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.pg-pic { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; overflow: visible; }
+.pg-pic text { font-size: 7px; fill: var(--ink-muted); }
+.pg-i0 { fill: var(--surface); stroke: var(--line); } .pg-i1 { fill: var(--surface-2); } .pg-i2 { fill: var(--surface-3); } .pg-i3 { fill: var(--ink); } .pg-ix { fill: var(--failed-tint); }
+.pg-pic .pg-t3 { fill: var(--surface); } .pg-pic .pg-tx { fill: var(--failed-ink); }
+.pg-top { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: center; margin-bottom: 16px; }
+.pg-top p { margin: 0; }
+.pg-say { font-size: 18px; line-height: 26px; font-weight: 700; }
+.pg-hs { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.pg-hs li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: start; }
+.pg-hs li > :first-child { justify-self: start; }
+@media (max-width: 760px) {
+  .pg-r, .pg-rs--sm .pg-r, .pg-r--sm { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  .pg-b { grid-column: 1 / -1; grid-row: 2; }
+  .pg-rs { gap: 14px; }
+  .pg-now span { display: flex; gap: 6px; }
+  .pg-w1 b, .pg-w2 b, .pg-w3 b { display: none; }
+  .pg-wk--on { min-width: max-content; padding: 4px 8px; justify-self: center; }
+  .pg-r--h:not(.pg-r--sm) .pg-wk--odd { visibility: hidden; }
+  .pg-r--h .pg-n, .pg-r--h .pg-now { display: none; }
+  .pg-top { grid-template-columns: minmax(0, 1fr); }
+}
+
+.pg-h { margin-top: 0; }
+.pgp { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.pgb { align-items: end; margin-top: 10px; }
+.pgb .pg-n { display: grid; align-self: center; }
+.pgb .pg-n small { color: var(--ink-muted); font-size: 12px; font-weight: 500; }
+.pgb .pg-now { align-self: center; color: var(--ink); }
+.pgb__c { display: block; width: 100%; border-radius: 8px; }
+.pgb__c--on { background: var(--surface-2); }
+.pgb__c text { font-size: 12px; fill: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.pgb__new { fill: var(--ok); } .pgb__repair { fill: var(--ok-tint); stroke: var(--ok); } .pgb__upkeep { fill: var(--idle); } .pgb__own { fill: var(--attention); } .pgb__ask { fill: var(--ink-muted); }
+.pgk { width: 14px; height: 14px; border-radius: 4px; }
+.pgk--new { background: var(--ok); } .pgk--repair { background: var(--ok-tint); box-shadow: inset 0 0 0 1px var(--ok); } .pgk--upkeep { background: var(--idle); } .pgk--own { background: var(--attention); }
+#p-wpg-parts td { white-space: normal; }
+#p-wpg-parts td small { display: block; color: var(--ink-muted); font-size: 12.5px; line-height: 18px; }
+.pgw { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.pgw .pg-say { margin: 0 0 12px; }
+@media (max-width: 760px) { .pgp { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pgp .pg-f:nth-child(1) { display: none; } .pgw { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<style data-ds-status>
+.ds-status { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: var(--space-4) var(--space-6) 0; padding: 8px 14px; border-radius: var(--radius-md); border: 1.5px dashed var(--tone); background: var(--tone-tint); font-size: 13px; line-height: 18px; color: var(--ink); }
+.ds-status__k { font-size: 11px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-muted); }
+.ds-status__w { display: inline-flex; align-items: center; gap: 6px; font-weight: 750; color: var(--tone-ink); }
+.ds-status__n { color: var(--ink-muted); min-width: 0; }
+@media (max-width: 760px) { .ds-status { margin: 12px var(--space-4) 0; } }
+</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false"><defs><symbol id="i-home" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></symbol><symbol id="i-runs" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.8" cy="6.5" r="1.2" fill="currentColor"/><circle cx="4.8" cy="12" r="1.2" fill="currentColor"/><circle cx="4.8" cy="17.5" r="1.2" fill="currentColor"/></symbol><symbol id="i-parked" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 5.5h16v10.5h-8.5L7 19.5V16H4z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10.2 8.7a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1"/><circle cx="12" cy="13.6" r=".95" fill="currentColor"/></symbol><symbol id="i-spend" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 16a8 8 0 1 1 16 0"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 16l3.5-4.5"/><circle cx="12" cy="16" r="1.4" fill="currentColor"/></symbol><symbol id="i-fleet" viewBox="0 0 24 24"><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="4" y="4.5" width="16" height="6" rx="1.6"/><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="4" y="13.5" width="16" height="6" rx="1.6"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor"/><circle cx="7.5" cy="16.5" r="1" fill="currentColor"/></symbol><symbol id="i-config" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 7h9M18 7h1M5 17h3M12 17h7M5 12h1M10 12h9"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="16" cy="7" r="2"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="10" cy="17" r="2"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="8" cy="12" r="2"/></symbol><symbol id="i-audit" viewBox="0 0 24 24"><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="5" y="4.5" width="14" height="16" rx="2"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 4.5V3.5h6v1M9 12l2 2 4-4"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="11" cy="11" r="6"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M20 20l-4.2-4.2"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 10l5 5 5-5"/></symbol><symbol id="i-chev-l" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 7l-5 5 5 5"/></symbol><symbol id="i-chev-r" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10 7l5 5-5 5"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.6" height="14" rx="1.2" fill="currentColor"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2" fill="currentColor"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5 18.5 12 8 18.5z" fill="currentColor"/></symbol><symbol id="i-theme" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></symbol><symbol id="i-git" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="7" cy="6" r="2"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="7" cy="18" r="2"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="17" cy="9" r="2"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 8v8M17 11c0 3-3 4-10 5"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 7.5V12l3 2"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="3.5" y="5" width="17" height="14" rx="2.5"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7.5 10l2.5 2-2.5 2M12.5 15h4"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3.5 19 6v5.5c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 12l2.2 2.2L15.5 10"/></symbol><symbol id="i-queue" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 4 20 8l-8 4-8-4z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 12l8 4 8-4M4 16l8 4 8-4"/></symbol><symbol id="i-rerun" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19 12a7 7 0 1 1-2.1-5"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19.5 4.5V8H16"/></symbol><symbol id="i-done" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M5.5 12.5 10 17l8.5-9.5"/></symbol><symbol id="i-failed" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M7 7l10 10M17 7 7 17"/></symbol><symbol id="i-refused" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" cx="12" cy="12" r="7.5"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6.8 17.2 17.2 6.8"/></symbol><symbol id="i-attention" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 4 21 19.5H3z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v4.2"/><circle cx="12" cy="16.9" r="1.1" fill="currentColor"/></symbol><symbol id="i-running" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5" fill="currentColor"/></symbol><symbol id="i-hourglass" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 4h10M7 20h10M8 4v2.5l4 5.5-4 5.5V20M16 4v2.5L12 12l4 5.5V20"/></symbol><symbol id="i-beat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 12.5h3.5l2-5 3.5 10 2.4-6.2 1.3 1.2H21"/></symbol><symbol id="i-doctor" viewBox="0 0 24 24"><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="4.5" y="4.5" width="15" height="15" rx="3"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 8.5v7M8.5 12h7"/></symbol><symbol id="i-cancel" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></symbol><symbol id="i-slot-held" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8 11V8a4 4 0 0 1 8 0v3"/><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="5.5" y="11" width="13" height="9" rx="2"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M14 8l4 4-4 4M18 12H9"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="18" cy="12" r="1.6" fill="currentColor"/></symbol><symbol id="i-fit" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></symbol><symbol id="i-steer" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 12h11M11 7l5 5-5 5M20 5v14"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 11v5"/><circle cx="12" cy="8" r="1.1" fill="currentColor"/></symbol><symbol id="i-edit" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 19l1.2-4.2L15.5 5.5l3 3-9.3 9.3z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M13.5 7.5l3 3"/></symbol><symbol id="i-chain" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol><symbol id="i-slot" viewBox="0 0 24 24"><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="4" y="7" width="16" height="10" rx="5"/><circle cx="9" cy="12" r="2" fill="currentColor"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="8" cy="15.5" r="3.5"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10.5 13 19 4.5M15.5 8l2.5 2.5M17.5 6l2 2"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 4.5h7.5l8 8-7 7L4 11z"/><circle cx="8.3" cy="8.8" r="1.3" fill="currentColor"/></symbol><symbol id="i-comment" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 5.5h16v10.5h-8.5L7 19.5V16H4z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8 9.5h8M8 12.5h5"/></symbol><symbol id="i-pr" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="7" cy="6" r="2"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="7" cy="18" r="2"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="17" cy="18" r="2"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 8v8M17 16v-6a3 3 0 0 0-3-3h-3M13 4.5 10.5 7 13 9.5"/></symbol><symbol id="i-issue" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2" fill="currentColor"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 12h16M12 4c2.4 2.3 3.5 5 3.5 8s-1.1 5.7-3.5 8c-2.4-2.3-3.5-5-3.5-8s1.1-5.7 3.5-8z"/></symbol><symbol id="i-plug" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 3.5V8M15 3.5V8M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5v4"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10 20.5h4"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4.5l2 2.5H19A1.5 1.5 0 0 1 20.5 9.5V17a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z"/></symbol><symbol id="i-pie" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5H12z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M15 3.8A8.5 8.5 0 0 1 20.2 9H15z"/></symbol><symbol id="i-flows" viewBox="0 0 24 24"><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="3" y="4" width="7" height="5" rx="2.5"/><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="14" y="15" width="7" height="5" rx="2.5"/><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="14" y="4" width="7" height="5" rx="2"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10 6.5h4M17.5 9v6"/></symbol><symbol id="i-skill" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 3.5h8l4 4v13H6z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 3.5v4h4M9 12.5h6M9 16h4"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 21V4"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 4h11l-2.5 4L17 12H6"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 7.5 12 12l8-4.5M12 12v9"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="3"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 4 20 8.5 12 13 4 8.5z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 12.5 12 17l8-4.5"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 16.5 12 21l8-4.5"/></symbol><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hatch-bg" width="6" height="6"/><rect class="hatch-ln" width="2" height="6"/></pattern></defs></svg>
+<svg class="sprite" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0 0 10 5 0 10z"/></marker></defs></svg>
+<div class="ds-status tone-running" role="note" aria-label="Design status: Planned"><span class="ds-status__k">Design status</span><span class="ds-status__w"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned</span><span class="ds-status__n">#1668. What works in a project week by week, how it looked, where the work went and how often it asked you.</span></div>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wf">
+<nav class="wf-side" aria-label="Console">
+  <a class="wf-brand" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
+  <a class="btn btn--primary wf-new" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New task<kbd>N</kbd></a>
+  <div class="wf-nav"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="10 need you">10</span></a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--1" aria-hidden="true"></span><span>api</span><small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--2" aria-hidden="true"></span><span>web</span><small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--3" aria-hidden="true"></span><span>billing</span><small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--4" aria-hidden="true"></span><span>docs</span><small>2</small></a><a href="#"><span class="wf-pdot" aria-hidden="true"></span><span>ops</span><small>1</small></a></div><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
+  <div class="wf-navh"><a href="#">System</a><a class="wf-health tone-attention" href="#"><span class="dot"></span>3 problems</a></div>
+  <div class="wf-nav wf-nav--sys"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg><span>Runs</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>Fleet</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg><span>Spend</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg><span>Settings</span></a></div>
+  <div class="wf-foot">
+    <a class="wf-ask" href="#"><svg class="ic" aria-hidden="true"><use href="#i-comment"/></svg><span>Ask pi</span><kbd>⌘K</kbd></a>
+    <span class="wf-me"><span class="wf-av" aria-label="op">op</span><span><b>ops</b><small>Operator</small></span></span>
+  </div>
+</nav>
+<main id="main" class="wf-main">
+<div class="wf-top">
+  <nav class="wf-crumbs" aria-label="Where you are"><a href="#">Projects</a> <span aria-hidden="true">/</span> <a href="#">web</a> <span aria-hidden="true">/</span> <span aria-current="page">Progress</span></nav>
+  <label class="wf-search"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-search"/></svg><input type="search" placeholder="Search tasks, projects, runs" aria-label="Search"></label>
+  <span class="live" role="status"><span class="dot"></span>Live</span>
+  <a class="btn btn--sm wf-askbtn" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg>Ask pi</a>
+</div>
+<div class="wf-head">
+  <div><h1>web</h1><p class="wf-sub"><span class="wf-ptag wf-ptag--2">web</span> acme/web</p></div>
+  <div class="wf-head__end"><a class="btn btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New task</a></div>
+</div><nav class="wf-views" aria-label="Project views"><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#" aria-current="page">Progress</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-layers"/></svg>Board</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg>Roadmap</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Timeline</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg>Knowledge</a><a href="#">Runs</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-skill"/></svg>Skills</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-config"/></svg>Settings</a></nav><section class="wf-card" id="p-wpg-now" data-panel>
+  <div class="wf-card__h"><h2>Where it stands</h2><span class="wf-card__sub">this week so far</span></div>
+  <div class="pg-top"><figure class="pg-f"><svg class="pg-pic" viewBox="0 0 160 100" role="img" aria-label="web in the week of 7 Dec"><rect class="pg-i0" x=".5" y=".5" width="159" height="99" rx="8"/><rect class="pg-i3" x="8" y="9" width="24" height="7" rx="3"/><rect class="pg-i2" x="142" y="8" width="9" height="9" rx="4.5"/><rect class="pg-i1" x="40" y="7" width="92" height="11" rx="5.5"/><text x="47" y="15">Search</text><rect class="pg-i2" x="8" y="28" width="74" height="6" rx="3"/><rect class="pg-i2" x="130" y="28" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="40" width="58" height="6" rx="3"/><rect class="pg-i2" x="130" y="40" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="52" width="66" height="6" rx="3"/><rect class="pg-i2" x="130" y="52" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="64" width="49" height="6" rx="3"/><rect class="pg-i2" x="130" y="64" width="22" height="6" rx="3"/><rect class="pg-i3" x="118" y="79" width="34" height="12" rx="6"/><text class="pg-t3" x="135" y="87.5" text-anchor="middle">Pay</text></svg><figcaption>This week, from staging</figcaption></figure><div><p class="pg-say">Checkout is proven. Exports and Invoices are being built.</p></div></div><dl class="wac-facts"><div><dt>What works</dt><dd><b>4 of 6 parts</b><small>2 more than 6 weeks ago</small></dd></div><div><dt>Last week</dt><dd><b>10 tasks</b><small>7 new, 1 repair</small></dd></div><div><dt>It asked you</dt><dd><b>3 times last week</b><small>11 in the week of 19 Oct</small></dd></div></dl>
+</section><section class="wf-card" id="p-wpg-weeks" data-panel>
+  <div class="wf-card__h"><h2>Week by week</h2><span class="wf-card__sub">since 5 Oct, when its parts were named</span><span class="wf-card__end"><div class="seg" role="group" aria-label="Range"><button type="button" aria-pressed="true">10 weeks</button><button type="button" aria-pressed="false">A year</button></div></span></div>
+  <h3 class="wf-h3 pg-h">How it looked</h3><div class="pgp"><figure class="pg-f"><svg class="pg-pic" viewBox="0 0 160 100" role="img" aria-label="web in the week of 5 Oct"><rect class="pg-i0" x=".5" y=".5" width="159" height="99" rx="8"/><rect class="pg-i2" x="56" y="34" width="48" height="8" rx="3"/><rect class="pg-i2" x="56" y="47" width="48" height="8" rx="3"/><rect class="pg-i3" x="66" y="61" width="28" height="9" rx="3"/><text x="80" y="24" text-anchor="middle">Sign in</text></svg><figcaption>5 Oct</figcaption></figure><figure class="pg-f"><svg class="pg-pic" viewBox="0 0 160 100" role="img" aria-label="web in the week of 19 Oct"><rect class="pg-i0" x=".5" y=".5" width="159" height="99" rx="8"/><rect class="pg-i3" x="8" y="9" width="24" height="7" rx="3"/><rect class="pg-i2" x="142" y="8" width="9" height="9" rx="4.5"/><text x="80" y="52" text-anchor="middle">Welcome</text></svg><figcaption>19 Oct</figcaption></figure><figure class="pg-f"><svg class="pg-pic" viewBox="0 0 160 100" role="img" aria-label="web in the week of 2 Nov"><rect class="pg-i0" x=".5" y=".5" width="159" height="99" rx="8"/><rect class="pg-i3" x="8" y="9" width="24" height="7" rx="3"/><rect class="pg-i2" x="142" y="8" width="9" height="9" rx="4.5"/><rect class="pg-i1" x="40" y="7" width="92" height="11" rx="5.5"/><text x="47" y="15">Search</text><rect class="pg-i2" x="8" y="28" width="74" height="6" rx="3"/><rect class="pg-i2" x="130" y="28" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="40" width="58" height="6" rx="3"/><rect class="pg-i2" x="130" y="40" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="52" width="66" height="6" rx="3"/><rect class="pg-i2" x="130" y="52" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="64" width="49" height="6" rx="3"/><rect class="pg-i2" x="130" y="64" width="22" height="6" rx="3"/><rect class="pg-i3" x="118" y="79" width="34" height="12" rx="6"/><text class="pg-t3" x="135" y="87.5" text-anchor="middle">Pay</text></svg><figcaption>2 Nov</figcaption></figure><figure class="pg-f"><svg class="pg-pic" viewBox="0 0 160 100" role="img" aria-label="web in the week of 16 Nov"><rect class="pg-i0" x=".5" y=".5" width="159" height="99" rx="8"/><rect class="pg-i3" x="8" y="9" width="24" height="7" rx="3"/><rect class="pg-i2" x="142" y="8" width="9" height="9" rx="4.5"/><rect class="pg-i1" x="40" y="7" width="92" height="11" rx="5.5"/><text x="47" y="15">Search</text><rect class="pg-i2" x="8" y="28" width="74" height="6" rx="3"/><rect class="pg-i2" x="130" y="28" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="40" width="58" height="6" rx="3"/><rect class="pg-i2" x="130" y="40" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="52" width="66" height="6" rx="3"/><rect class="pg-i2" x="130" y="52" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="64" width="49" height="6" rx="3"/><rect class="pg-i2" x="130" y="64" width="22" height="6" rx="3"/><rect class="pg-ix" x="88" y="79" width="64" height="12" rx="6"/><text class="pg-tx" x="120" y="87.5" text-anchor="middle">Paying fails</text></svg><figcaption>16 Nov</figcaption></figure><figure class="pg-f"><svg class="pg-pic" viewBox="0 0 160 100" role="img" aria-label="web in the week of 7 Dec"><rect class="pg-i0" x=".5" y=".5" width="159" height="99" rx="8"/><rect class="pg-i3" x="8" y="9" width="24" height="7" rx="3"/><rect class="pg-i2" x="142" y="8" width="9" height="9" rx="4.5"/><rect class="pg-i1" x="40" y="7" width="92" height="11" rx="5.5"/><text x="47" y="15">Search</text><rect class="pg-i2" x="8" y="28" width="74" height="6" rx="3"/><rect class="pg-i2" x="130" y="28" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="40" width="58" height="6" rx="3"/><rect class="pg-i2" x="130" y="40" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="52" width="66" height="6" rx="3"/><rect class="pg-i2" x="130" y="52" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="64" width="49" height="6" rx="3"/><rect class="pg-i2" x="130" y="64" width="22" height="6" rx="3"/><rect class="pg-i3" x="118" y="79" width="34" height="12" rx="6"/><text class="pg-t3" x="135" y="87.5" text-anchor="middle">Pay</text></svg><figcaption>This week</figcaption></figure></div><h3 class="wf-h3">What works</h3><div class="pg-r pg-r--h"><span class="pg-n">Week of</span><span class="pg-b"><a class="pg-wk" href="#">5 Oct</a><a class="pg-wk pg-wk--odd" href="#">12 Oct</a><a class="pg-wk" href="#">19 Oct</a><a class="pg-wk pg-wk--odd" href="#">26 Oct</a><a class="pg-wk" href="#">2 Nov</a><a class="pg-wk pg-wk--odd" href="#">9 Nov</a><a class="pg-wk pg-wk--on" href="#" aria-current="date">16 Nov</a><a class="pg-wk pg-wk--odd" href="#">23 Nov</a><a class="pg-wk" href="#">30 Nov</a><a class="pg-wk pg-wk--odd" href="#">This week</a></span><span class="pg-now">Now</span></div><ul class="pg-rs"><li class="pg-r"><a class="pg-n" href="#">Sign in</a><span class="pg-b" role="img" aria-label="Sign in: being built from 5 Oct, works from 12 Oct, proven from 26 Oct"><i class="pg-s pg-s--2 tone-running pg-w1"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg></i><i class="pg-s pg-s--3 tone-ok pg-w2"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><b>Works</b></i><i class="pg-s pg-s--4 tone-ok pg-w7"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><b>Proven</b></i></span><span class="pg-now tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span><b>Proven</b><small>since 26 Oct</small></span></span></li><li class="pg-r"><a class="pg-n" href="#">Orders</a><span class="pg-b" role="img" aria-label="Orders: planned from 5 Oct, being built from 12 Oct, works from 26 Oct, proven from 9 Nov"><i class="pg-s pg-s--1 tone-idle pg-w1"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg></i><i class="pg-s pg-s--2 tone-running pg-w2"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><b>Being built</b></i><i class="pg-s pg-s--3 tone-ok pg-w2"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><b>Works</b></i><i class="pg-s pg-s--4 tone-ok pg-w5"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><b>Proven</b></i></span><span class="pg-now tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span><b>Proven</b><small>since 9 Nov</small></span></span></li><li class="pg-r"><a class="pg-n" href="#">Search</a><span class="pg-b" role="img" aria-label="Search: not started from 5 Oct, planned from 19 Oct, being built from 26 Oct, works from 2 Nov, proven from 16 Nov"><i class="pg-s pg-s--0 pg-w2"></i><i class="pg-s pg-s--1 tone-idle pg-w1"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg></i><i class="pg-s pg-s--2 tone-running pg-w1"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg></i><i class="pg-s pg-s--3 tone-ok pg-w2"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><b>Works</b></i><i class="pg-s pg-s--4 tone-ok pg-w4"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><b>Proven</b></i></span><span class="pg-now tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span><b>Proven</b><small>2 tasks still open</small></span></span></li><li class="pg-r"><a class="pg-n" href="#">Checkout</a><span class="pg-b" role="img" aria-label="Checkout: not started from 5 Oct, planned from 12 Oct, being built from 19 Oct, works from 2 Nov, broke from 16 Nov, works from 23 Nov, proven from 7 Dec"><i class="pg-s pg-s--0 pg-w1"></i><i class="pg-s pg-s--1 tone-idle pg-w1"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg></i><i class="pg-s pg-s--2 tone-running pg-w2"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><b>Being built</b></i><i class="pg-s pg-s--3 tone-ok pg-w2"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><b>Works</b></i><i class="pg-s pg-s--x tone-failed pg-w1"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg></i><i class="pg-s pg-s--3 tone-ok pg-w2"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><b>Works</b></i><i class="pg-s pg-s--4 tone-ok pg-w1"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg></i></span><span class="pg-now tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span><b>Proven</b><small>since 7 Dec</small></span></span></li><li class="pg-r"><a class="pg-n" href="#">Exports</a><span class="pg-b" role="img" aria-label="Exports: not started from 5 Oct, planned from 26 Oct, being built from 9 Nov"><i class="pg-s pg-s--0 pg-w3"></i><i class="pg-s pg-s--1 tone-idle pg-w2"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg><b>Planned</b></i><i class="pg-s pg-s--2 tone-running pg-w5"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><b>Being built</b></i></span><span class="pg-now tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><span><b>Being built</b><small>since 9 Nov</small></span></span></li><li class="pg-r"><a class="pg-n" href="#">Invoices</a><span class="pg-b" role="img" aria-label="Invoices: not started from 5 Oct, planned from 9 Nov, being built from 30 Nov"><i class="pg-s pg-s--0 pg-w5"></i><i class="pg-s pg-s--1 tone-idle pg-w3"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg><b>Planned</b></i><i class="pg-s pg-s--2 tone-running pg-w2"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><b>Being built</b></i></span><span class="pg-now tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><span><b>Being built</b><small>since 30 Nov</small></span></span></li></ul><p class="pg-k"><span><i class="pg-s pg-s--1 tone-idle"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg></i>Planned</span><span><i class="pg-s pg-s--2 tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg></i>Being built</span><span><i class="pg-s pg-s--3 tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg></i>Works</span><span><i class="pg-s pg-s--4 tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg></i>Proven</span><span><i class="pg-s pg-s--x tone-failed"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg></i>Broke</span></p><h3 class="wf-h3">What it took</h3><div class="pg-r pgb"><span class="pg-n">Where the work went<small>finished tasks</small></span><span class="pg-b"><svg class="pgb__c" height="96" role="img" aria-label="Week of 5 Oct: 5 new, 1 repair, 1 upkeep, 3 the pipeline itself"><text x="50%" y="36" text-anchor="middle">10</text><rect class="pgb__new" x="14%" y="67.2" width="72%" height="24.8" rx="2"/><rect class="pgb__repair" x="14%" y="62.0" width="72%" height="4.0" rx="2"/><rect class="pgb__upkeep" x="14%" y="56.8" width="72%" height="4.0" rx="2"/><rect class="pgb__own" x="14%" y="41.2" width="72%" height="14.4" rx="2"/></svg><svg class="pgb__c" height="96" role="img" aria-label="Week of 12 Oct: 6 new, 1 repair, 1 upkeep, 4 the pipeline itself"><text x="50%" y="26" text-anchor="middle">12</text><rect class="pgb__new" x="14%" y="62.0" width="72%" height="30.0" rx="2"/><rect class="pgb__repair" x="14%" y="56.8" width="72%" height="4.0" rx="2"/><rect class="pgb__upkeep" x="14%" y="51.6" width="72%" height="4.0" rx="2"/><rect class="pgb__own" x="14%" y="30.8" width="72%" height="19.6" rx="2"/></svg><svg class="pgb__c" height="96" role="img" aria-label="Week of 19 Oct: 5 new, 2 repair, 1 upkeep, 5 the pipeline itself"><text x="50%" y="20" text-anchor="middle">13</text><rect class="pgb__new" x="14%" y="67.2" width="72%" height="24.8" rx="2"/><rect class="pgb__repair" x="14%" y="56.8" width="72%" height="9.2" rx="2"/><rect class="pgb__upkeep" x="14%" y="51.6" width="72%" height="4.0" rx="2"/><rect class="pgb__own" x="14%" y="25.6" width="72%" height="24.8" rx="2"/></svg><svg class="pgb__c" height="96" role="img" aria-label="Week of 26 Oct: 6 new, 2 repair, 1 upkeep, 3 the pipeline itself"><text x="50%" y="26" text-anchor="middle">12</text><rect class="pgb__new" x="14%" y="62.0" width="72%" height="30.0" rx="2"/><rect class="pgb__repair" x="14%" y="51.6" width="72%" height="9.2" rx="2"/><rect class="pgb__upkeep" x="14%" y="46.4" width="72%" height="4.0" rx="2"/><rect class="pgb__own" x="14%" y="30.8" width="72%" height="14.4" rx="2"/></svg><svg class="pgb__c" height="96" role="img" aria-label="Week of 2 Nov: 7 new, 2 repair, 1 upkeep, 3 the pipeline itself"><text x="50%" y="20" text-anchor="middle">13</text><rect class="pgb__new" x="14%" y="56.8" width="72%" height="35.2" rx="2"/><rect class="pgb__repair" x="14%" y="46.4" width="72%" height="9.2" rx="2"/><rect class="pgb__upkeep" x="14%" y="41.2" width="72%" height="4.0" rx="2"/><rect class="pgb__own" x="14%" y="25.6" width="72%" height="14.4" rx="2"/></svg><svg class="pgb__c" height="96" role="img" aria-label="Week of 9 Nov: 6 new, 1 repair, 1 upkeep, 3 the pipeline itself"><text x="50%" y="31" text-anchor="middle">11</text><rect class="pgb__new" x="14%" y="62.0" width="72%" height="30.0" rx="2"/><rect class="pgb__repair" x="14%" y="56.8" width="72%" height="4.0" rx="2"/><rect class="pgb__upkeep" x="14%" y="51.6" width="72%" height="4.0" rx="2"/><rect class="pgb__own" x="14%" y="36.0" width="72%" height="14.4" rx="2"/></svg><svg class="pgb__c pgb__c--on" height="96" role="img" aria-label="Week of 16 Nov: 2 new, 8 repair, 1 upkeep, 3 the pipeline itself"><text x="50%" y="15" text-anchor="middle">14</text><rect class="pgb__new" x="14%" y="82.8" width="72%" height="9.2" rx="2"/><rect class="pgb__repair" x="14%" y="41.2" width="72%" height="40.4" rx="2"/><rect class="pgb__upkeep" x="14%" y="36.0" width="72%" height="4.0" rx="2"/><rect class="pgb__own" x="14%" y="20.4" width="72%" height="14.4" rx="2"/></svg><svg class="pgb__c" height="96" role="img" aria-label="Week of 23 Nov: 4 new, 5 repair, 1 upkeep, 2 the pipeline itself"><text x="50%" y="26" text-anchor="middle">12</text><rect class="pgb__new" x="14%" y="72.4" width="72%" height="19.6" rx="2"/><rect class="pgb__repair" x="14%" y="46.4" width="72%" height="24.8" rx="2"/><rect class="pgb__upkeep" x="14%" y="41.2" width="72%" height="4.0" rx="2"/><rect class="pgb__own" x="14%" y="30.8" width="72%" height="9.2" rx="2"/></svg><svg class="pgb__c" height="96" role="img" aria-label="Week of 30 Nov: 7 new, 1 repair, 1 upkeep, 1 the pipeline itself"><text x="50%" y="36" text-anchor="middle">10</text><rect class="pgb__new" x="14%" y="56.8" width="72%" height="35.2" rx="2"/><rect class="pgb__repair" x="14%" y="51.6" width="72%" height="4.0" rx="2"/><rect class="pgb__upkeep" x="14%" y="46.4" width="72%" height="4.0" rx="2"/><rect class="pgb__own" x="14%" y="41.2" width="72%" height="4.0" rx="2"/></svg><svg class="pgb__c" height="96" role="img" aria-label="Week of 7 Dec: 3 new, 1 the pipeline itself"><text x="50%" y="67" text-anchor="middle">4</text><rect class="pgb__new" x="14%" y="77.6" width="72%" height="14.4" rx="2"/><rect class="pgb__own" x="14%" y="72.4" width="72%" height="4.0" rx="2"/></svg></span><span class="pg-now"><span><b>3 new of 4</b><small>this week so far</small></span></span></div><p class="pg-k"><span><i class="pgk pgk--new"></i>New</span><span><i class="pgk pgk--repair"></i>Repair</span><span><i class="pgk pgk--upkeep"></i>Upkeep</span><span><i class="pgk pgk--own"></i>The pipeline itself</span></p><div class="pg-r pgb"><span class="pg-n">It asked you<small>times</small></span><span class="pg-b"><svg class="pgb__c" height="64" role="img" aria-label="Week of 5 Oct: 9 times"><text x="50%" y="20" text-anchor="middle">9</text><rect class="pgb__ask" x="30%" y="24" width="40%" height="36" rx="2"/></svg><svg class="pgb__c" height="64" role="img" aria-label="Week of 12 Oct: 8 times"><text x="50%" y="24" text-anchor="middle">8</text><rect class="pgb__ask" x="30%" y="28" width="40%" height="32" rx="2"/></svg><svg class="pgb__c" height="64" role="img" aria-label="Week of 19 Oct: 11 times"><text x="50%" y="12" text-anchor="middle">11</text><rect class="pgb__ask" x="30%" y="16" width="40%" height="44" rx="2"/></svg><svg class="pgb__c" height="64" role="img" aria-label="Week of 26 Oct: 6 times"><text x="50%" y="32" text-anchor="middle">6</text><rect class="pgb__ask" x="30%" y="36" width="40%" height="24" rx="2"/></svg><svg class="pgb__c" height="64" role="img" aria-label="Week of 2 Nov: 5 times"><text x="50%" y="36" text-anchor="middle">5</text><rect class="pgb__ask" x="30%" y="40" width="40%" height="20" rx="2"/></svg><svg class="pgb__c" height="64" role="img" aria-label="Week of 9 Nov: 4 times"><text x="50%" y="40" text-anchor="middle">4</text><rect class="pgb__ask" x="30%" y="44" width="40%" height="16" rx="2"/></svg><svg class="pgb__c pgb__c--on" height="64" role="img" aria-label="Week of 16 Nov: 8 times"><text x="50%" y="24" text-anchor="middle">8</text><rect class="pgb__ask" x="30%" y="28" width="40%" height="32" rx="2"/></svg><svg class="pgb__c" height="64" role="img" aria-label="Week of 23 Nov: 5 times"><text x="50%" y="36" text-anchor="middle">5</text><rect class="pgb__ask" x="30%" y="40" width="40%" height="20" rx="2"/></svg><svg class="pgb__c" height="64" role="img" aria-label="Week of 30 Nov: 3 times"><text x="50%" y="44" text-anchor="middle">3</text><rect class="pgb__ask" x="30%" y="48" width="40%" height="12" rx="2"/></svg><svg class="pgb__c" height="64" role="img" aria-label="Week of 7 Dec: 1 times"><text x="50%" y="52" text-anchor="middle">1</text><rect class="pgb__ask" x="30%" y="56" width="40%" height="4" rx="2"/></svg></span><span class="pg-now"><span><b>Once</b><small>this week so far</small></span></span></div>
+</section><section class="wf-card" id="p-wpg-week" data-panel>
+  <div class="wf-card__h"><h2>The week of 16 Nov</h2><span class="wf-card__end"><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"/></svg>Earlier</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg>Later</a></span></div>
+  <div class="pgw"><div><figure class="pg-f"><svg class="pg-pic" viewBox="0 0 160 100" role="img" aria-label="web in the week of 16 Nov"><rect class="pg-i0" x=".5" y=".5" width="159" height="99" rx="8"/><rect class="pg-i3" x="8" y="9" width="24" height="7" rx="3"/><rect class="pg-i2" x="142" y="8" width="9" height="9" rx="4.5"/><rect class="pg-i1" x="40" y="7" width="92" height="11" rx="5.5"/><text x="47" y="15">Search</text><rect class="pg-i2" x="8" y="28" width="74" height="6" rx="3"/><rect class="pg-i2" x="130" y="28" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="40" width="58" height="6" rx="3"/><rect class="pg-i2" x="130" y="40" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="52" width="66" height="6" rx="3"/><rect class="pg-i2" x="130" y="52" width="22" height="6" rx="3"/><rect class="pg-i2" x="8" y="64" width="49" height="6" rx="3"/><rect class="pg-i2" x="130" y="64" width="22" height="6" rx="3"/><rect class="pg-ix" x="88" y="79" width="64" height="12" rx="6"/><text class="pg-tx" x="120" y="87.5" text-anchor="middle">Paying fails</text></svg><figcaption>The last picture of that week</figcaption></figure></div><div><p class="pg-say">Checkout broke. 8 of 14 tasks were repair.</p><ul class="wq-lines"><li><span class="wq-pill tone-failed">Broke</span><span><b>Checkout, on 17 Nov</b><small>The test of main failed: paying with a saved card. web#498 was merged before it.</small></span><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg>Open</a></li><li><span class="wq-pill tone-ok">Fixed</span><span><b>Works again since 23 Nov</b><small>With web#503, in the second round.</small></span></li><li><span class="wq-pill tone-running">Went on</span><span><b>Exports</b><small>2 tasks finished.</small></span></li><li><span class="wq-pill tone-idle">Decided</span><span><b>Guests can&#39;t save a card</b><small>By sam, on 19 Nov.</small></span></li></ul></div></div>
+</section><div class="wf-cols wf-cols--even"><div class="wf-stack"><section class="wf-card" id="p-wpg-parts" data-panel>
+  <div class="wf-card__h"><h2>The parts of web</h2><span class="wf-card__sub">yours to name</span></div>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Part</th><th scope="col">A task belongs to it by</th></tr></thead><tbody><tr><td><b>Sign in</b><small>signing in and out</small></td><td>the label <span class="code">sign-in</span></td></tr><tr><td><b>Orders</b><small>opening and changing an order</small></td><td>files in <span class="code">src/orders/**</span></td></tr><tr><td><b>Search</b><small>finding an order by its number</small></td><td>files in <span class="code">src/search/**</span></td></tr><tr><td><b>Checkout</b><small>paying with a new and a saved card</small></td><td>files in <span class="code">src/checkout/**</span></td></tr><tr><td><b>Exports</b><small>nothing yet</small></td><td>the label <span class="code">exports</span></td></tr><tr><td><b>Invoices</b><small>nothing yet</small></td><td>the label <span class="code">invoices</span></td></tr></tbody></table></div><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>Add a part</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Let pi propose parts</a></div><p class="wf-sys__l">Under each part stands what the test of main checks. At most 10 parts. A new name keeps the part&#39;s history. A part you remove keeps its past weeks.</p>
+</section></div><div class="wf-stack"><section class="wf-card" id="p-wpg-pic" data-panel>
+  <div class="wf-card__h"><h2>The picture of a week</h2></div>
+  <dl class="wf-props"><div><dt>From</dt><dd>screen.png, kept by Deploy web to staging</dd></div><div><dt>Which one</dt><dd>the newest of the week</dd></div><div><dt>Kept</dt><dd>a year, at most 1 MB each</dd></div></dl><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>Add a photo</a></div><p class="wf-sys__l">A photo is for hardware, or for anything without a screen.</p>
+</section><section class="wf-card" id="p-wpg-when" data-panel>
+  <div class="wf-card__h"><h2>When a part moves</h2></div>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">It becomes</th><th scope="col">When</th></tr></thead><tbody><tr><td><b>Planned</b></td><td>a task of it is on the roadmap or the board</td></tr><tr><td><b>Being built</b></td><td>a run works on it, or a pull request of it is open</td></tr><tr><td><b>Works</b></td><td>the test of main passed for it, or you marked it</td></tr><tr><td><b>Proven</b></td><td>it worked for 14 days and nothing of it broke</td></tr><tr><td><b>Broke</b></td><td>the test of main failed for it, or a merge of it was taken back</td></tr></tbody></table></div><p class="wf-sys__l">A merge alone moves nothing to Works, and pi never calls its own work proven.</p>
+</section></div></div><section class="wf-card" id="p-wpg-states" data-panel>
+  <div class="wf-card__h"><h2>In every state</h2></div>
+  <div class="stts"><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>No parts yet</b><p>Name 5 to 10 parts of this project, and see them move week by week.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>Name the parts</a><a class="btn btn--sm btn--ghost" href="#">Let pi propose them</a></div></div></article><article class="stt"><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span><div><b>pi proposes parts</b><p>6 parts from the folders and labels of acme/web. Change them, then confirm. One small run.</p><div class="tk__acts"><a class="btn btn--sm" href="#">Look at them</a></div></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>Weeks before that</b><p>Not known. The line starts in the week the parts were named, never earlier.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>No test of main</b><p>A part shows Being built until you mark it. You marked Orders as working on 2 Nov. It never becomes Proven.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>Set up a test</a></div></div></article><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>The test says nothing about it</b><p>Invoices is not in the last test. It keeps its state, with not tested since 23 Nov.</p></div></article><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>A week that could not be read</b><p>That week has a gap and says so. It is never drawn as Not started.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>No picture that week</b><p>The frame says no picture. An older one is not shown again as new.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>Broke and works again in one week</b><p>The week shows Broke. The week itself says that it was fixed.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>A quiet week</b><p>Nothing finished: 0 tasks, and every part keeps its state.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>As a viewer</b><p>How many parts are in each state, week by week. No names, no sentence and no picture.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>A read-only console</b><p>The same page. The parts can&#39;t be changed here.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>On a phone</b><p>The name stands over its line, and the pictures are two beside each other.</p></div></article></div>
+</section>
+</main>
+
+<nav class="wf-tabbar" aria-label="Console, on a phone"><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span></a><a href="#" class="wf-tab-new"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>New</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-comment"/></svg><span>Ask pi</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>System</span></a></nav>
+</div>
+</body>
+</html>

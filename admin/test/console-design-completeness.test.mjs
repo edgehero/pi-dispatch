@@ -19,6 +19,7 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SandboxGatewaySignIn: "#754 fresh operator reauthentication surface, checked by gateway/test/design.test.mjs and its element ledger; generic callback outside normal console panels.",
   SandboxGatewayStates: "#754 standalone gateway states, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
+  WorkProgress: "Planned by #1668, in the one layout of #1352: a project's Progress tab; its ledger arrives when it is built.",
 });
 
 function assertDispositionOwner(card, disposition, preview) {
