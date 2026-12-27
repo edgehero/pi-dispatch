@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -58,3 +58,84 @@ for (const helper of HELPERS) {
 		assert.equal(survived, false, "the late test's directory survived the file");
 	});
 }
+
+/**
+ * Issue #1656: a run that is stopped ends by a signal, which runs no hook and no `exit`. A child of its own per case, whose TMPDIR holds
+ * nothing but what it makes, stopped once its test has said that its directories are there. `inner` is what else the file does.
+ */
+async function stopChild(helper, signal, { inner = "", runner = false } = {}) {
+	const work = tempDir("pi-dispatch-stop-");
+	const tmp = join(work, "tmp");
+	mkdirSync(tmp);
+	const fixture = join(work, "child.test.mjs");
+	writeFileSync(
+		fixture,
+		`import { writeSync } from "node:fs";
+import { test } from "node:test";
+import { tempDir } from ${JSON.stringify(pathToFileURL(helper).href)};
+${inner}
+test("runs until it is stopped", async () => {
+	for (let i = 0; i < 3; i += 1) tempDir("pi-dispatch-stop-left-");
+	writeSync(2, "made\\n");
+	await new Promise((resolve) => setTimeout(resolve, 6000));
+});
+`,
+	);
+	const env = { ...process.env, TMPDIR: tmp };
+	delete env.NODE_TEST_CONTEXT;
+	const child = spawn(process.execPath, [...(runner ? ["--test", "--test-reporter=tap"] : []), fixture], { env, stdio: ["ignore", "pipe", "pipe"] });
+	const ended = new Promise((resolve) => child.once("close", (code, by) => resolve({ code, by })));
+	const left = () => readdirSync(tmp).filter((name) => name.startsWith("pi-dispatch-stop-left-"));
+	let out = "";
+	child.stdout.on("data", (part) => { out += part; });
+	const made = Date.now() + 15000;
+	while (left().length < 3 && Date.now() < made) await new Promise((resolve) => setTimeout(resolve, 20));
+	const before = left().length;
+	child.kill(signal);
+	const end = await ended;
+	// The runner stops its files and does not wait for them.
+	const gone = Date.now() + 5000;
+	while (left().length > 0 && Date.now() < gone) await new Promise((resolve) => setTimeout(resolve, 20));
+	return { ...end, before, left: left().length, out };
+}
+
+for (const helper of HELPERS) {
+	const name = helper.slice(root.length);
+	test(`${name}: a file stopped by SIGINT or SIGTERM leaves none of its directories, and still ends as stopped (#1656)`, async () => {
+		for (const signal of ["SIGINT", "SIGTERM"]) {
+			const { before, left, code, by } = await stopChild(helper, signal);
+			assert.deepEqual({ before, left, code, by }, { before: 3, left: 0, code: null, by: signal });
+		}
+	});
+}
+
+test("under `node --test` a stopped run leaves nothing either, and does not pass (#1656)", async () => {
+	for (const signal of ["SIGINT", "SIGTERM"]) {
+		const { before, left, code, by, out } = await stopChild(HELPERS[0], signal, { runner: true });
+		assert.deepEqual([before, left], [3, 0], signal);
+		assert.ok(by === signal || code !== 0, `${signal}: ${code} ${by}\n${out}`);
+		assert.doesNotMatch(out, /^ok 1 - runs until it is stopped/m);
+	}
+});
+
+test("where the code under test listens to the signal itself, the ending is its own; two copies of the helper never wait for each other (#1656)", async () => {
+	const own = await stopChild(HELPERS[0], "SIGTERM", { inner: 'let asked = 0; process.on("SIGTERM", () => { asked += 1; setTimeout(() => process.exit(6 + asked), 50); });' });
+	assert.deepEqual([own.before, own.left, own.code, own.by], [3, 0, 7, null], "asked to stop once: a second signal often means now");
+	const twice = await stopChild(HELPERS[0], "SIGTERM", { inner: `import ${JSON.stringify(`${pathToFileURL(HELPERS[0]).href}?twice`)};` });
+	assert.deepEqual([twice.before, twice.left, twice.code, twice.by], [3, 0, null, "SIGTERM"]);
+});
+
+test("proper-lockfile's signal-exit, which the auth store and pi's loader load, acts only as the last listener: neither waits for the other (#1656)", async () => {
+	// Beside one copy of the helper and beside two. The file must end by the signal, not run on and pass.
+	const load = `import { createRequire } from "node:module";\ncreateRequire(${JSON.stringify(join(root, "worker", "package.json"))})("proper-lockfile");\nif (process.__signal_exit_emitter__?.count !== 1) throw new Error("signal-exit is not there: this proves nothing");`;
+	// Nothing here loads version 4 yet, so this is its rule by hand: it ends the process only where every listener is its own.
+	const four = 'globalThis[Symbol.for("signal-exit emitter")] = { count: 1 };\nfor (const s of ["SIGINT", "SIGTERM"]) { const own = () => { if (process.listeners(s).length !== 1) return; process.removeListener(s, own); process.kill(process.pid, s); }; process.on(s, own); }';
+	for (const signal of ["SIGINT", "SIGTERM"]) {
+		for (const inner of [load, four, `import ${JSON.stringify(`${pathToFileURL(HELPERS[0]).href}?twice`)};\n${load}`]) {
+			const { before, left, code, by } = await stopChild(HELPERS[0], signal, { inner });
+			assert.deepEqual({ before, left, code, by }, { before: 3, left: 0, code: null, by: signal });
+		}
+	}
+	const own = await stopChild(HELPERS[0], "SIGTERM", { inner: `${load}\nlet asked = 0; process.on("SIGTERM", () => { asked += 1; setTimeout(() => process.exit(6 + asked), 50); });` });
+	assert.deepEqual([own.left, own.code, own.by], [0, 7, null], "and beside a listener of the code's own, the ending is still that one's");
+});
