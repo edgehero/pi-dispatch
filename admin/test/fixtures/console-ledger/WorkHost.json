@@ -302,6 +302,21 @@
       ]
     },
     {
+      "el": "Its model relay does not answer: what waits, and the command that starts it again",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/fleet.mjs#machineProblems",
+      "golden": [
+        "panels/host-relay-down.operator"
+      ],
+      "shows": [
+        "Its model relay does not answer",
+        "pi-dispatch service restart --relay"
+      ],
+      "reason": "a state of #1311, as the card's other problems are"
+    },
+    {
       "el": "The machine's registry row with its budget, its disk, its venues and the state of each queue consumer, its running and waiting jobs, its capacity history, the disk record, the kept sandboxes and doctor's published result.",
       "kind": "provides",
       "status": "new",

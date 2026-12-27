@@ -758,6 +758,26 @@ answer ([job limits](job-limits.md#a-github-app-token-ends-with-its-job)). Until
 - NEW in a run's record: `forgeTokenEnd`. An earlier console passes over it.
 - A worker of 5.8.1 leaves the tokens of the jobs it runs to end within the hour, as before.
 
+### The model key can stay out of the job (#1311)
+
+NEW: [the model relay](model-relay.md), a second service beside the worker. With it, a job with an Anthropic, OpenAI or OpenRouter key gets a
+token of its own that ends with the job. **It is on for every machine that has the relay, and an upgrade alone does not install one.** Until
+then jobs hold the key as before.
+
+- **On each machine, once everything runs this release**: `pi-dispatch service install --relay`. Running `pi-dispatch service install` for the
+  worker again, `--force` too, does it as well. `PI_MODEL_RELAY=off` in `.env` first keeps it out.
+- **Upgrade the job image with the worker.** On a machine with the relay, a job on an older image is refused before it spends
+  (`job-image-model-relay-unsupported`). That holds for an image you built yourself: build it again on this release's.
+- **From its first answer on, jobs wait for the relay** when it is down. Doctor and Fleet say so.
+- **A script that calls the provider's own address with the job's key gets a 401.** Give it a key of its own
+  ([what a job sees](model-relay.md#what-a-job-sees)).
+- **After 50 jobs in a row that agree, a machine also holds each job to its cost cap from outside the job.** `PI_MODEL_RELAY=count` keeps it
+  from doing that.
+- `optOut` in `projects.json` takes a second word, `model-relay`, and needs version 6 as the first does. Write the first one when every
+  machine runs this release.
+- **Before you go back to an earlier release**: `pi-dispatch service uninstall --relay` on each machine, while this release is still there.
+- NEW in a run's record: `credentials` and `relay`. NEW in a machine's row: `modelRelay` and `githubLogin`. An earlier console passes over them.
+
 ### Fleet has five views
 
 Machines (`/fleet`), Jobs (`/fleet/jobs`), Venues (`/fleet/venues`), Locks (`/fleet/locks`) and Network (`/fleet/network`)
@@ -5235,7 +5255,7 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
    - a triggers file of version 25 is refused before the next release too: take out `mergeFloor`, `classes`, `together` and a mode for each class from every merge
      grant, each `after_merge` automation, and `run.followUp` where `run.resume` is not set
      ([merging and main](#merge-classes-main-after-a-merge-and-changes-in-several-repositories-1315-1581-1319-1569));
-   - projects.json of version 6 is refused before the next release: take `merge-shadow` out of each project's `optOut` and set it back to version 5, or lower;
+   - projects.json of version 6 is refused before the next release: take `merge-shadow` and `model-relay` out of each project's `optOut` and set it back to version 5, or lower;
    - projects.json of version 5 is refused before the next release: press **Back to shadow** where a council decides
      ([the council's notes](#a-council-that-decides-1241)), clear every goal and switch `into-now`, `out-of-now` and `drop` off
      ([a goal](#a-goal-with-a-day-and-two-more-things-a-roadmap-may-do-alone-1363)), and take out each project's `egress`

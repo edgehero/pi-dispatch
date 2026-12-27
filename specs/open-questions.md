@@ -693,6 +693,10 @@ incident cause remains unproven. See `DES-CONSUMER-LIVENESS` and its recorded ex
   rewritten. Children may
   overshoot a cap by up to a tick of headroom each, charged in full. The detector reads `/proc`, so off Linux there
   is none. Children do not see the overlay `models.json` (#503).
+- **AMENDED 2026-12-26 (#1311, `DES-MODEL-RELAY`): narrower where a job's key goes through the host's model relay.** Such a job holds no provider key, so
+  each case above has to call through the relay to spend, and is counted there: calls and their cost, and those that pi did not make. In `enforce` the relay
+  also refuses a call that could pass the job's cost cap, and a model outside its list in either mode. A forged ledger changes the meter's count and not the relay's, and the record shows both.
+  What stays as it was: a job on a subscription, on a provider the relay does not serve, on the project's or the machine's opt-out, or on a host without a relay.
 - **Why this row was a risk and not a constraint** (kept, and narrowed): no hook in the runner's own process can
   meter a child. That stays true. The correction below is that a hook in the CHILD can, because the child is the
   same pinned pi in the same container and inherits an environment the runner controls.
@@ -3639,3 +3643,4 @@ adversarial passes did.
 | 2026-12-24 (#1383, an item's comments measured live) | **`OQ-062` AMENDED**, still OPEN: the row "What each forge's read leaves out" names github.com, GitLab CE 19.6.2 and Forgejo 14.0.5 as measured, says what the measurement corrected (comments on code and reviews' words on GitHub and Forgejo), and leaves Azure DevOps as the one forge that is not measured. |
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`OQ-062` AMENDED**, still OPEN: what a host a question names is held against on OpenShell. |
 | 2026-12-25 (#1363, pi 1.12.0) | `OQ-005` gains its pi 1.12.0 re-check bullet. No status changes. |
+| 2026-12-26 (#1311, the model relay) | **`OQ-011` AMENDED**: the accepted risk is narrower for a job whose key goes through the relay. No status changes. |

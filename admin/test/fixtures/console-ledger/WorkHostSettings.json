@@ -1,7 +1,7 @@
 {
   "card": "WorkHostSettings",
   "pr": 1361,
-  "words": "f52772bb39a1fe14630e03fcc84cf1f46405b61343852490b3508db812665ada",
+  "words": "12485ef421bb61d45f44d1c99f6d912d3ca6d2f2a175d9509c979f6bd5cd8dcf",
   "elements": [
     {
       "el": "p-whs-ident",
@@ -304,7 +304,7 @@
       ]
     },
     {
-      "el": "**Image and keys**: pull the job image of this release, which keys are here, the sign-ins it owns, and whether its own overlay may load extensions.",
+      "el": "**Image and keys**: pull the job image of this release, which keys are here, the sign-ins it owns, its model relay (#1311: whether it answers, which key goes to it, and off, count or enforce), and whether its own overlay may load extensions.",
       "kind": "readme",
       "status": "new",
       "panel": "p-whs-image",
@@ -354,6 +354,20 @@
       ],
       "shows": [
         "Runs here"
+      ]
+    },
+    {
+      "el": "Its model relay before it is set up: the command that sets it up, and no stricter setting than on",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whs-image",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsImage",
+      "golden": [
+        "panels/host-settings-relay-absent.operator"
+      ],
+      "shows": [
+        "not set up: its jobs hold the key",
+        "pi-dispatch service install --relay"
       ]
     },
     {

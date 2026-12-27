@@ -12,7 +12,7 @@
  *   p-wa1-applies    what applies to its jobs (#1325), in the order the worker checks them, the first that stops a job marked;
  *   p-wa1-follow     its follow-ups (#1309), `trigger-follow.mjs`;
  *   p-wa1-merge      its merging in short, with the Merging tab; `p-wah-merge` on History, without its decisions;
- *   p-wa1-delivered  what its runs of 30 days delivered, beside what they paid (#1308);   p-wa1-hold  a tile until #1311 and #1320;
+ *   p-wa1-delivered  what its runs of 30 days delivered, beside what they paid (#1308);   p-wa1-hold  what its jobs hold (#1311), and a tile until #1320;
  *   p-wa1-tasks      the Tasks tab: the board's lanes, its tasks alone;
  *   p-wa1-grant, p-wa1-decisions, p-wa1-stop, p-wa1-branch, p-wa1-floor   the Merging tab, with the classes, the reviewer, who may switch
  *                    what and what stands around the grant (p-wmg-*, automation-merging.mjs).
@@ -35,13 +35,16 @@ import { MERGE_FLOOR_LINES, MERGE_GATE_FACT_WORDS, MERGE_GATE_REASON_WORDS } fro
 import { recordMatchesTrigger } from "../../trigger-match.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { listed } from "../../words.mjs";
+import { countedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
 import { hrefOf } from "../addresses.mjs";
+import { heldInShort } from "../credential-words.mjs";
+import { jobsHold } from "../held-by-jobs.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml, needItemHtml } from "../needs-you.mjs";
 import { classLines, classesCard, countsCell, grantBadge, grantNow, floorForm, ownFloor, reviewCard, statesCard, togetherText, whoCard } from "./automation-merging.mjs";
 import { boardOf } from "../task-board.mjs";
-import { canAct, changesOffered, count, exactTimeHtml, noChangeText, plural, runCost, schedulesShort, shownPath, snapshotMissingText } from "./common.mjs";
+import { canAct, changesOffered, count, exactTimeHtml, noChangeText, plural, runCost, runLink, schedulesShort, shownPath, snapshotMissingText } from "./common.mjs";
 import { ELSEWHERE_WORDS, copyActs, putBackActs } from "./elsewhere-parts.mjs";
 import { ruleSentence } from "./automation.mjs";
 import { fileTrouble } from "./config.mjs";
@@ -81,8 +84,11 @@ export const AUTOMATION_WORDS = Object.freeze({
   deliveredMain: "Its runs test main and change nothing, so they deliver no pull request. What they found is on main's own card.",
   deliveredFolder: "Its runs work in a folder, not on a forge, so what they delivered is on each task and is not counted here.",
   holdTitle: "What its jobs hold",
-  holdTile: "Waits for #1311 and #1320",
-  holdText: "Which keys a job holds and until when, and what its agent guarantees, show here once those land. What its jobs get is under History.",
+  holdUnknown: "not known: no live machine would run it",
+  holdLast: "What its last run held",
+  holdNote: "What a job would hold if it started now. What its jobs get is under History.",
+  holdTile: "What its agent guarantees",
+  holdText: "Shows here with #1320.",
   offTitle: "Turned off",
   heldTitle: "Schedules held by a disagreement",
   heldHelp: Object.freeze({ what: "Held by a disagreement", body: "A schedule belongs to every machine at once, so pi-dispatch installs none while two machines read different files or different time zones. It names the machine that differs and never picks a file itself.", docs: "docs/multi-host.md#2-divergent-triggers-files-freeze-cron-rather-than-fighting-over-it" }),
@@ -686,10 +692,15 @@ export function automationDelivered(view) {
   return wfCard({ title: AUTOMATION_WORDS.deliveredTitle, end, body: outcomeCardBody(o, ["merged", "pass", "touch", "reverted", "none", "paid", "plans"], { about, more }) });
 }
 
-/** `p-wa1-hold`: a tile until a job's keys and its agent's guarantees land (#1311, #1320). */
+/** `p-wa1-hold`: what a job of it would hold now (issue #1311), its newest run that says what it held, and a tile until #1320. */
 export function automationHold(view) {
-  if (automationOf(view) === null) return null;
-  return wfCard({ title: AUTOMATION_WORDS.holdTitle, body: tile(AUTOMATION_WORDS.holdTile, AUTOMATION_WORDS.holdText) });
+  const t = automationOf(view);
+  if (t === null) return null;
+  const w = AUTOMATION_WORDS;
+  const holds = jobsHold({ ...t, index: view.query.index }, view.data?.snapshot);
+  const last = (Array.isArray(view.data?.triggerDetail?.history) ? view.data.triggerDetail.history : []).find((r) => countedCredentials(r?.credentials) !== null);
+  const rows = [["Model", holds.model ?? w.holdUnknown], ["Forge", holds.forge ?? w.holdUnknown], ["Secrets", holds.secrets], ...(last ? [[w.holdLast, html`${heldInShort(countedCredentials(last.credentials))}, ${runLink(last.jobId)}`]] : [])];
+  return wfCard({ title: w.holdTitle, end: html`<a class="link" href="${hrefOf("settings-credentials")}">What jobs hold</a>`, body: html`${facts(rows)}<p class="wf-sys__l">${w.holdNote}</p>${tile(w.holdTile, w.holdText)}` });
 }
 
 /**

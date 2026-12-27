@@ -1101,7 +1101,7 @@ before anything was spent. See [mcp.md](mcp.md#sign-in-to-a-server).
 ### job-image-model-relay-unsupported
 
 This host's model relay keeps the provider key, and the image's runner does not know the relay, so its model calls would
-all fail. The job was refused before anything was spent. See [security.md](security.md#the-model-relay).
+all fail. The job was refused before anything was spent. See [the model relay](model-relay.md).
 
 What to do: rebuild the job image from this release.
 

@@ -108,7 +108,7 @@ export function restartAsked(view, h) {
 /** The commands the card's buttons stand for, one each. */
 const HAND = Object.freeze({
   stopped: [["pi-dispatch", "service", "restart"]], restart: [["pi-dispatch", "service", "restart"]], doctor: [["pi-dispatch", "up"]], "doctor-old": [["pi-dispatch", "doctor"]],
-  late: [["pi-dispatch", "service", "status"]], hold: [["pi-dispatch", "doctor"]],
+  late: [["pi-dispatch", "service", "status"]], hold: [["pi-dispatch", "doctor"]], relay: [["pi-dispatch", "service", "restart", "--relay"]], "relay-setup": [["pi-dispatch", "service", "install", "--relay"]],
 });
 
 export function hostNow(view) {

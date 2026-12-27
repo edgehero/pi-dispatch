@@ -1,0 +1,118 @@
+/**
+ * Settings > What jobs hold (issue #1311, the WorkCredentials card): what a job has in hand while it runs, and when that stops. The model
+ * relay on each machine, the forge tokens of the newest runs and how each ended, what the jobs of each automation would hold now, and
+ * the tokens that ended in the last day.
+ *
+ * WHAT WAS HELD comes from run records, in closed words; WHAT WOULD BE from the triggers file and what each live machine publishes. No value
+ * and no name of a secret is on this page: a run's own page names them, for an operator.
+ */
+import { relayOfRecord } from "@edgehero/pi-dispatch/model-relay-record";
+import { recordedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
+import { hrefOf } from "../addresses.mjs";
+import { forgeTokenEndText, forgeTokenOwnerText } from "../credential-words.mjs";
+import { jobsHold } from "../held-by-jobs.mjs";
+import { html } from "../html.mjs";
+import * as ui from "../kit.mjs";
+import { props, wfCard } from "./automation-page.mjs";
+import { count, deploymentUnread, hostsUnread, plural, runLink, timeHtml, triggerNameAt, usdText } from "./common.mjs";
+import { hostHref, list, note, tableOf } from "./fleet-parts.mjs";
+import { says } from "./machine-parts.mjs";
+
+const DAY_MS = 24 * 3_600_000;
+const FORGE_ROWS = 12;
+
+export const CREDENTIALS_WORDS = Object.freeze({
+  relay: "A job with an API key holds a token of its own for the relay on its machine, good while the job runs. The key stays on the machine.",
+  lease: "the job holds a short-lived access token that the machine renews. The sign-in stays on the machine",
+  stays: "the key is in the job, and its run says so",
+  forge: "A GitHub App's token is for one repository and an hour at most, and ends with the job. A personal token, a gh login, and a GitLab, Forgejo or Azure DevOps token cannot be ended by pi-dispatch: it goes on.",
+  autos: "What a job would hold if it started now. What a job did hold is on its run's page.",
+  noRuns: "None of the runs kept here held a forge token, or an earlier release wrote their records.",
+  noAutomations: "No automation yet.",
+  unread: "The machines could not be read, so what their jobs hold is not known. The next refresh tries again.",
+  noMachine: "No machine is running, so none says what its jobs hold.",
+  runsUnread: "The run history could not be read, so which tokens ended is not known.",
+});
+
+const RELAY_STATE = Object.freeze({
+  off: "off on this machine", "no-policy": "not used: its network policy is off, or it runs its jobs elsewhere than on Docker or Podman", "not-set-up": "not set up: its jobs hold the key", unasked: "not asked yet",
+  down: "does not answer", other: "something else answers on its port",
+});
+/** What a machine's relay does now, in words. `up` says its release, which stays behind where an upgrade did not restart it. */
+export function relayStateText(relay) {
+  if (relay === null || relay === undefined) return "not published: its worker is of an earlier release";
+  if (relay.state === "up") return `answers${relay.release === null ? "" : `, ${relay.release}`}`;
+  return `${RELAY_STATE[relay.state]}${["down", "other"].includes(relay.state) ? (relay.due ? ", so jobs wait" : ", so its jobs hold the key") : ""}`;
+}
+/** Whether it only counts or keeps to the cap too, and how far it is from that. */
+export function relayModeText(relay, wanted = 50) {
+  if (!relay || ["off", "no-policy", "not-set-up"].includes(relay.state)) return "";
+  if (relay.mode === "enforce") return "counts, and keeps each job to its cap";
+  return relay.setting === "count" ? "counts only" : `counts; ${relay.runs} of ${wanted} jobs in a row agreed with pi's own count`;
+}
+const bad = (relay) => ["down", "other"].includes(relay?.state) && relay.due;
+
+export function credentialsRelay(view) {
+  const hosts = list(view.data?.snapshot?.hostBudgets).filter((h) => typeof h?.name === "string");
+  const stays = [...new Set(hosts.flatMap((h) => Object.entries(h.modelRelay?.providers ?? {}).filter(([, how]) => !["relay", "subscription"].includes(how)).map(([name]) => name)))].sort();
+  const rows = hosts.map((h) => [bad(h.modelRelay) ? ui.mark("fix") : ui.mark(), html`<a class="link" href="${hostHref(h.name)}">${h.name}</a>`, relayStateText(h.modelRelay), relayModeText(h.modelRelay), h.modelRelay ? count(h.modelRelay.jobs) : ""]);
+  return wfCard({
+    title: "Model keys stay on the machines",
+    body: html`<p class="wf-say">${CREDENTIALS_WORDS.relay}</p>${props([["A subscription", CREDENTIALS_WORDS.lease], [stays.length === 0 ? "A provider the relay does not serve" : stays.join(", "), CREDENTIALS_WORDS.stays]])}${deploymentUnread(view) || hostsUnread(view.data?.snapshot ?? null)
+      ? says("attention", ui.mark("fix"), CREDENTIALS_WORDS.unread)
+      : hosts.length === 0 ? note(CREDENTIALS_WORDS.noMachine) : tableOf("The model relay on each machine", [{ name: "State" }, "Machine", "Relay", "What it does", { label: "Jobs using it", num: true }], rows, { stack: true })}`,
+  });
+}
+
+/** The records this page reads, newest first, with what each held; null where the history was not read. */
+function recordsOf(view) {
+  const s = view.data?.snapshot;
+  const all = s?.recordDetails instanceof Map ? [...s.recordDetails.values()] : Array.isArray(s?.runs) ? s.runs : null;
+  if (all === null || deploymentUnread(view)) return null;
+  const at = (r) => Date.parse(r.endedAt ?? r.startedAt ?? "") || 0;
+  return all.map((r) => ({ r, held: recordedCredentials(r?.credentials), relay: relayOfRecord(r?.relay), at: at(r) })).sort((a, b) => b.at - a.at);
+}
+
+export function credentialsForge(view) {
+  const records = recordsOf(view);
+  const running = list(view.data?.snapshot?.active).filter((j) => typeof j?.jobId === "string" && ["github", "gitlab", "forgejo", "azure"].includes(j.kind));
+  const live = running.map((j) => [runLink(j.jobId), j.target ?? "", "", "with the job, which runs"]);
+  const ended = (records ?? []).filter(({ held, r }) => held?.forge !== undefined && !running.some((j) => j.jobId === r.jobId))
+    .map(({ r, held, at }) => [runLink(r.jobId), r.target ?? "", forgeTokenOwnerText(held.forge), html`${forgeTokenEndText(held.forge, r.forgeTokenEnd)}${at > 0 ? html` <small class="muted">${timeHtml(new Date(at).toISOString(), view.now)}</small>` : null}`]);
+  const rows = [...live, ...ended].slice(0, FORGE_ROWS);
+  return wfCard({
+    title: "Forge tokens",
+    body: html`${rows.length === 0 ? note(records === null ? CREDENTIALS_WORDS.runsUnread : CREDENTIALS_WORDS.noRuns) : tableOf("Forge tokens of the newest runs", ["Attempt", "For", "Whose", "Ends"], rows, { stack: true })}${note(CREDENTIALS_WORDS.forge)}`,
+  });
+}
+
+export function credentialsAutomations(view) {
+  const triggers = view.data?.snapshot?.triggers;
+  const all = Array.isArray(triggers?.triggers) && !triggers.unreadable ? triggers.triggers : null;
+  if (all === null) return wfCard({ title: "What each automation's jobs hold", body: note("The triggers file could not be read.") });
+  const rows = all.map((t, i) => {
+    const index = Number.isSafeInteger(t?.index) ? t.index : i;
+    const holds = jobsHold({ ...t, index }, view.data.snapshot);
+    const unknown = "not known: no live machine would run it";
+    return [html`<a class="link" href="${hrefOf("trigger", { index })}">${triggerNameAt(view, index)}</a>${t.off === true ? html` <small class="muted">off</small>` : null}`, holds.model ?? unknown, holds.forge ?? unknown, holds.secrets];
+  });
+  return wfCard({ title: "What each automation's jobs hold", body: html`${rows.length === 0 ? note(CREDENTIALS_WORDS.noAutomations) : html`${tableOf("What each automation's jobs hold", ["Automation", "Model", "Forge", "Secrets"], rows, { stack: true })}${note(CREDENTIALS_WORDS.autos)}`}` });
+}
+
+export function credentialsLog(view) {
+  const records = recordsOf(view);
+  const title = "Ended in the last 24 hours";
+  if (records === null) return wfCard({ title, body: says("attention", ui.mark("fix"), CREDENTIALS_WORDS.runsUnread) });
+  const day = records.filter(({ at }) => view.now - at < DAY_MS);
+  const of = (word) => day.filter(({ r }) => r.forgeTokenEnd === word);
+  const line = (icon, head, text) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${head}</b>${text === null ? null : html`<small>${text}</small>`}</span></li>`;
+  const links = (rows) => html`${rows.slice(0, 5).map(({ r }, i) => html`${i === 0 ? "" : ", "}${runLink(r.jobId)}`)}${rows.length > 5 ? ` and ${plural(rows.length - 5, "more")}` : ""}`;
+  const [revoked, rejected, failed, theirs] = ["revoked", "rejected", "revoke-failed", "not-revocable"].map(of);
+  const relayed = day.filter(({ relay }) => relay !== null && !relay.lost);
+  const sum = (key) => relayed.reduce((total, { relay }) => total + (relay[key] ?? 0), 0);
+  const outside = relayed.filter(({ relay }) => relay.outside > 0);
+  return wfCard({
+    title,
+    body: html`<ul class="wf-next">${line("done", `${count(revoked.length)} revoked with their job`, rejected.length === 0 ? null : `${count(rejected.length)} more were over already`)}${line(failed.length > 0 ? "failed" : "done", `${count(failed.length)} could not be revoked`, failed.length === 0 ? null : html`${links(failed)}: each stopped working by itself within the hour`)}${theirs.length === 0 ? null : line("info", `${count(theirs.length)} go on`, "a token of the machine's own, which pi-dispatch cannot end")}${relayed.length === 0 ? null : line("spend", `${plural(sum("calls"), "call")} through the model relay`, html`${usdText(sum("costMicros"))} in ${plural(relayed.length, "run")}${outside.length === 0 ? "" : html`. Some came from another program in the job: ${links(outside)}`}`)}</ul>`,
+  });
+}

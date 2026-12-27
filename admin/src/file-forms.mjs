@@ -137,7 +137,7 @@ const WIDENS = Object.freeze({
     ];
     return lines.length === 0 ? null : lines.join(" ");
   },
-  pauseHours: (b, a) => (grew(b ?? 0, a) ? `Credentials: a job that asks keeps its container, with its forge token and its keys in it, up to ${a} ${a === 1 ? "hour" : "hours"}, where ${b === undefined ? "it was gone at once" : `it was up to ${b}`}. Nothing runs in it meanwhile.` : null),
+  pauseHours: (b, a) => (grew(b ?? 0, a) ? `Credentials: a job that asks keeps its container, with the keys and secrets it was given in it, up to ${a} ${a === 1 ? "hour" : "hours"}, where ${b === undefined ? "it was gone at once" : `it was up to ${b}`}. A GitHub App's token and a model relay's end as it pauses. Nothing runs in it meanwhile.` : null),
   // Issue #1321: a label no longer required lets its jobs, credentials and all, run on a machine without it. A job in line
   // keeps the labels it was queued with.
   requires: (b, a) => (added(a, b).length ? `Where it runs: new jobs may run on a machine without ${listed(added(a, b))}.` : null),

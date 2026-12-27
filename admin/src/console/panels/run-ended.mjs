@@ -1,4 +1,4 @@
-import { modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
+import { recordedSecretFiles, modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
 import { leftNoChange } from "../../outcomes-view.mjs";
 import { OUTCOME_STEP_DELAYS_MS, OUTCOME_UNFOLLOWED_PURPOSES, outcomePending } from "@edgehero/pi-dispatch/outcome-record";
 import { CI_FILES_TEXT, NO_CHANGE_WORD, OUTCOME_NEWER_TEXT, OUTCOME_UNREAD_TEXT, emptyText, isMergedOutcome, notFollowedText, outcomeAfterText, outcomeChangeText, outcomeChecksText, outcomeFirstPassText, outcomeReviewText, unknownText } from "../outcome-words.mjs";
@@ -12,6 +12,9 @@ import { drawnRunBillingLine } from "../../pool-cost-words.mjs";
 import { modelIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { recordedEgressProxy, recordedMainCredential } from "@edgehero/pi-dispatch/run-history";
 import { BACKENDS, SERVES, UNATTRIBUTED_BACKEND, servesOf } from "@edgehero/pi-dispatch/backends";
+import { recordedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
+import { relayOfRecord } from "@edgehero/pi-dispatch/model-relay-record";
+import { forgeTokenHeldText, modelHeldText, relayCountedText } from "../credential-words.mjs";
 import { BUNDLE_SKIPPED_TEXT, CUSTODY_TEXT, LIVE_SKIPPED_TEXT, SERVES_TEXT, STEER_SKIPPED_TEXT, VENUE_MAY_NOT_STREAM, bundleCountsText, bundleReceivedText, checkpointsText, forgeBaseLinkOf, forgeLinkOf, isProgressSnapshot, liveAbsentCause, openshellCountsText, openshellHostsText, privateEndpointsText, recordBundle, recordOpenshell, recordPrivateEndpoints, recordRecovery, recordSecretsProfile, recordSkips, recoveredText, sandboxShellRefusal, transcriptAbsentText, venueCustody } from "../../read-model.mjs";
 import { CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
 import { RECOVERY_CAP } from "@edgehero/pi-dispatch/recovery-queue";
@@ -821,12 +824,14 @@ const steeringText = (r, view) => (recordSkips(r).steerSkipped !== null || r.ste
 
 /** The icon of a forge's token: a name, so the scan for started git processes reads no call in the line that draws it. */
 const FORGE_ICON = "git";
-/** Whether a run got a forge token, as far as its record tells: which it had is in no record yet (issue #1311). */
-function forgeTokenText(r) {
-  if (ownStarter(r) !== null) return "whether it got one is not recorded yet: waits for #1311";
-  if (r.kind === "local") return html`a run on a folder gets one only where its automation asks for it (<span class="code">run.github</span>); whether this one did is not recorded yet: waits for #1311`;
-  return "what it could reach and until when is not recorded yet: waits for #1311";
+const EARLIER_RECORD = "not recorded: an earlier release wrote this record";
+/** Its forge token (issue #1311), as the record's `credentials` tells it. */
+function forgeTokenText(held, r) {
+  if (held === null) return EARLIER_RECORD;
+  return held.forge ? forgeTokenHeldText(held.forge, r.forgeTokenEnd) : "none: this run was given no forge token";
 }
+/** Names of variables, each as code, with how many more there were. */
+const variablesHtml = (names, more = 0) => html`${names.map((name, i) => html`${i === 0 ? "" : ", "}<span class="code">${name}</span>`)}${more > 0 ? ` and ${plural(more, "more")}` : ""}`;
 
 /** How long it took, or null where its record has no two times. */
 function tookText(r) {
@@ -1116,8 +1121,8 @@ export function endedTranscriptLine(view) {
 /**
  * What the agent could read (the card's `p-wr-could`), for an operator: the model key and who holds it on this venue, the variables of its
  * project's secret bundle, each as a value or a placeholder and those the automation's own shadowed, why a bundle was not
- * given, the MCP servers its record holds, and its sandbox. Names only. What its forge token could reach, and an automation's own secrets, are in no record
- * yet: the lines name issue #1311, which records them.
+ * given, its automation's own secrets, the variables every job of the machine gets, the MCP servers its record holds and which of them it held a
+ * token for, its forge token and how it ended, and its sandbox (issue #1311). Names only. An older record says less, and says so.
  */
 export function runCould(view) {
   if (!operatorOf(view) || fromNewerRelease(recordOf(view))) return html``;
@@ -1145,10 +1150,31 @@ export function runCould(view) {
   // A bundle's skip still says why.
   const never = refused ? "Nothing: it was refused before its container started." : null;
   const skipped = got?.bundleSkipped ? li("shield", "Its project's secret bundle was not given", `${got.bundleSkipped}: ${BUNDLE_SKIPPED_TEXT[got.bundleSkipped]}`) : null;
-  // The servers its record holds (#1264, #1311): their names alone. That one was signed in to, or that a token was handed over, is in no record.
+  // The servers its record holds (#1264), and since #1311 which of them the job held an access token for.
   const loaded = loadedOf(r), more = loaded?.cut?.servers ?? 0;
   const servers = (loaded?.mcp ?? []).map((server, i) => html`${i === 0 ? "" : ", "}${server.name === null ? "a server" : html`<span class="code">${server.name}</span>`}`);
-  const items = never !== null ? [skipped].filter((item) => item !== null) : [html`${li("key", "Its model key", `${credential === null ? "where it came from is not recorded" : credential}. ${custody ? `Credentials on this venue: ${CUSTODY_TEXT[custody]}` : "Who holds it on this venue is not known"}`)}${b === null ? null : li("shield", `${plural(given.length, "variable")} of the secret bundle ${b.id}`, bundleText)}${skipped}${profile === null || profile === undefined ? null : li("shield", "Its automation's secrets", html`resolved through the profile <span class="code">${profile}</span>; which variables is not recorded yet: waits for #1311`)}${servers.length === 0 ? null : li("plug", "Its MCP servers", html`${servers}${more > 0 ? ` and ${plural(more, "more server")}` : ""}. Whether the job held an access token for one is not recorded`)}${li(FORGE_ICON, r.kind === "local" || ownStarter(r) !== null ? "A forge token" : "Its forge token", forgeTokenText(r))}`];
+  // What the container was handed (#1311), or null in a record of before.
+  const held = recordedCredentials(r.credentials), relay = relayOfRecord(r.relay);
+  const files = recordedSecretFiles(r.secretFiles) ?? [];
+  const keys = held?.model ?? [];
+  const from = credential === null ? "" : `From ${credential}. `;
+  const venueText = custody ? `Credentials on this venue: ${CUSTODY_TEXT[custody]}` : "Who holds it on this venue is not known";
+  const keyText = keys.length === 0 ? `${credential === null ? "where it came from is not recorded" : credential}. ${venueText}` : html`${from}${keys.map((row, i) => `${i === 0 ? "" : ". "}${modelHeldText(row, relay)}`)}`;
+  const own = held === null
+    ? (profile === null || profile === undefined ? null : html`resolved through the profile <span class="code">${profile}</span>; which variables is ${EARLIER_RECORD}`)
+    : (held.secrets?.length ?? 0) + files.length === 0 ? null : html`${variablesHtml(held.secrets ?? [], held.more?.secrets)}${files.length === 0 ? null : html`${held.secrets ? "; " : ""}${variablesHtml(files)} as ${files.length === 1 ? "a file" : "files"}`}${profile === null || profile === undefined ? null : html`. Resolved through the profile <span class="code">${profile}</span>`}`;
+  const tokens = held?.mcp ?? [];
+  const mcpText = html`${servers}${more > 0 ? ` and ${plural(more, "more server")}` : ""}. ${held === null ? `Whether the job held an access token for one is ${EARLIER_RECORD}` : tokens.length === 0 ? "It held an access token for none of them" : html`It held an access token for ${variablesHtml(tokens)}`}`;
+  const items = never !== null ? [skipped].filter((item) => item !== null) : [
+    li("key", keys.length > 1 ? "Its model keys" : "Its model key", keyText),
+    relay === null ? null : li("spend", "What the model relay counted", relayCountedText(relay)),
+    b === null ? null : li("shield", `${plural(given.length, "variable")} of the secret bundle ${b.id}`, bundleText),
+    skipped,
+    own === null ? null : li("shield", "Its automation's secrets", own),
+    (held?.forwarded?.length ?? 0) === 0 ? null : li("shield", "What this machine gives every job", variablesHtml(held.forwarded, held.more?.forwarded)),
+    servers.length === 0 && tokens.length === 0 ? null : li("plug", "Its MCP servers", servers.length === 0 ? html`It held an access token for ${variablesHtml(tokens)}` : mcpText),
+    li(FORGE_ICON, "Its forge token", forgeTokenText(held, r)),
+  ];
   return wfCard({ title: "What the agent could read", body: html`${never === null ? null : html`<p>${never}</p>`}${items.length === 0 ? null : html`<ul class="wf-next">${items}</ul>`}<div data-live-fold>${foldHtml("Its sandbox", sandbox, { sub: refused ? `${venue}, not started` : `${venue}${endpoints ? ", private endpoints" : ""}` })}</div><p class="wf-sys__l">Names only: no secret value reaches a log, a record or this page. Operators only.</p>` });
 }
 

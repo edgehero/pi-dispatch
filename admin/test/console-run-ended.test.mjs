@@ -353,10 +353,10 @@ test("a starter no record and no id tells is not recorded, and a value that is n
   assert.equal(await named({ startedBy: "roadmap-drive", roadmapDrive: { project: "web", roadmap: "autumn" } }), "a drive of its project's roadmap, with the settings of Fix frontend issues row 1 (label), as the triggers file says now");
 });
 
-test("the MCP servers a record holds are named, with what it does not tell: whether the job held an access token", async () => {
-  const could = async (loaded, over = {}) => wordsOf((await endedPanels({ record: endedRecord({ loaded, ...over }) }))["p-wr-could"]);
+test("the MCP servers a record holds are named, and an earlier release's record says it does not tell whether the job held an access token", async () => {
+  const could = async (loaded, over = {}) => wordsOf((await endedPanels({ record: endedRecord({ loaded, credentials: undefined, ...over }) }))["p-wr-could"]);
   const servers = [{ name: "hubspot", state: "connected", tools: 4 }, { name: "playwright", state: "failed", tools: 0 }];
-  const said = "Its MCP servershubspot, playwright. Whether the job held an access token for one is not recorded";
+  const said = "Its MCP servershubspot, playwright. Whether the job held an access token for one is not recorded: an earlier release wrote this record";
   assert.ok((await could(loadedField({ mcp: servers }))).includes(said));
   for (const none of [loadedField({ mcp: [] }), loadedField({ mcp: null }), null, undefined]) assert.doesNotMatch(await could(none), /MCP|access token/, JSON.stringify(none)?.slice(0, 60));
   assert.doesNotMatch((await endedPanels({ role: "viewer", record: endedRecord({ loaded: loadedField({ mcp: servers }) }) }))["p-wr-could"], /hubspot|access token/, "an operator's alone");
@@ -402,15 +402,39 @@ test("the page says of a run only what its record holds: a key that is not there
 });
 
 test("a forge token is said to be had by a run on a forge alone, and a bundle's variable says its value where the venue passes it", async () => {
-  const could = async (over) => (await endedPanels({ record: endedRecord(over) }))["p-wr-could"].replace(/<[^>]+>/g, "");
-  assert.match(await could(), /Its forge tokenwhat it could reach and until when is not recorded yet: waits for #1311/);
-  assert.match(await could({ kind: "local", target: "/srv/notes" }), /A forge tokena run on a folder gets one only where its automation asks for it \(run\.github\); whether this one did is not recorded yet/);
-  assert.match(await could({ purpose: "merge-review" }), /A forge tokenwhether it got one is not recorded yet/);
+  const could = async (over) => (await endedPanels({ record: endedRecord(over) }))["p-wr-could"].replace(/<[^>]+>/g, "").replaceAll("&#39;", "'");
+  for (const over of [{}, { kind: "local", target: "/srv/notes" }, { purpose: "merge-review" }]) assert.match(await could({ ...over, credentials: undefined }), /Its forge tokennot recorded: an earlier release wrote this record/);
+  const held = { model: [{ provider: "anthropic", held: "key" }], forge: "app" };
+  assert.match(await could({ credentials: held, forgeTokenEnd: "revoked" }), /Its forge tokenthe GitHub App's, for this one repository and an hour at most, with a new one while the run went on\. Revoked when the run ended/);
+  assert.match(await could({ credentials: held, forgeTokenEnd: "revoke-failed" }), /could not be revoked when the run ended, so it stopped working by itself, within the hour/);
+  assert.match(await could({ credentials: held, forgeTokenEnd: "ghs_x" }), /How it ended is not recorded/);
+  assert.match(await could({ credentials: { ...held, forge: "gh" } }), /this machine's own gh login, with everything that account may do\. It goes on after the run/);
+  assert.match(await could({ credentials: { ...held, forge: "pat" }, forgeTokenEnd: "not-revocable" }), /the access token this machine is set up with.*pi-dispatch cannot end it/);
+  assert.match(await could({ credentials: { model: held.model } }), /Its forge tokennone: this run was given no forge token/);
   assert.match(await could(), /EXPORT_API_KEY its value, SENTRY_DSN its value\. NPM_TOKEN/);
   const bundle = endedRecord().bundle;
   assert.match(await could({ backend: "openshell", bundle: { ...bundle, placeholders: 1, plain: 1, placeholderNames: ["SENTRY_DSN"] } }), /EXPORT_API_KEY its value, SENTRY_DSN a placeholder/);
   assert.match(await could({ bundle: { ...bundle, placeholders: 1, plain: 1 } }), /EXPORT_API_KEY, SENTRY_DSN\. NPM_TOKEN.*1 as a placeholder, 1 as a value/, "counted and not named: which is which is not said");
   assert.match(await could({ backend: "openshell", bundle }), /EXPORT_API_KEY, SENTRY_DSN\. NPM_TOKEN/, "which were swapped is not recorded: neither is said");
+});
+
+test("what it was handed is said by provider, by variable and by server, and the relay's count beside pi's own", async () => {
+  const could = async (over) => (await endedPanels({ record: endedRecord(over) }))["p-wr-could"].replace(/<[^>]+>/g, "").replaceAll("&#39;", "'").replaceAll("&quot;", '"');
+  const relay = { mode: "count", providers: ["anthropic"], stays: { groq: "not-served" }, calls: 9, failed: 2, unread: 0, unpriced: 0, outside: 1, outsideMicros: 120_000, costMicros: 910_000, meterCalls: 6, meterMicros: 790_000, unmetered: 1, refused: { "over-cap": 1, "model-not-granted": 1 } };
+  const credentials = { model: [{ provider: "anthropic", held: "relay" }, { provider: "groq", held: "key" }], mcp: ["sentry"], secrets: ["PORTAL_TOKEN"], forwarded: ["NPM_TOKEN"], more: { forwarded: 2 } };
+  const said = await could({ credentials, relay, secretFiles: ["KUBECONFIG"], secretsProfile: "prod" });
+  assert.match(said, /Its model keysFrom .*anthropic: a token of its own for this machine's model relay, which ended with the run\. The key stayed on the machine\. groq: the key itself, which the agent could read, since the relay does not serve this provider yet/);
+  assert.match(said, /What the model relay counted9 calls, \$0\.91\. pi's own meter saw 6, \$0\.79\. 2 failed and cost nothing\. 1 did not come from pi but from another program in the job, \$0\.12\. It refused 2, 1 of them over the run's cap/);
+  assert.match(said, /Its automation's secretsPORTAL_TOKEN; KUBECONFIG as a file\. Resolved through the profile prod/);
+  assert.match(said, /What this machine gives every jobNPM_TOKEN and 2 more/);
+  assert.match(said, /It held an access token for sentry/);
+  assert.match(await could({ credentials, relay: { ...relay, unmetered: 3 } }), /2 of pi's own are missing from its meter/);
+  assert.match(await could({ credentials, relay: { mode: "count", providers: ["anthropic"], lost: true } }), /What the model relay countedwhat it counted could not be read when the run ended/);
+  const before = await could({ secretsProfile: "prod", credentials: undefined, relay: undefined, forgeTokenEnd: undefined });
+  assert.match(before, /resolved through the profile prod; which variables is not recorded: an earlier release wrote this record/);
+  assert.doesNotMatch(before, /model relay|gives every job/);
+  const viewer = await endedPanels({ role: "viewer", record: endedRecord({ credentials, relay }) });
+  assert.doesNotMatch(Object.values(viewer).join(""), /PORTAL_TOKEN|NPM_TOKEN|model relay counted/);
 });
 
 test("a viewer's banner names what is held back, and each of it is: this attempt's money too, while the task's stays", async () => {

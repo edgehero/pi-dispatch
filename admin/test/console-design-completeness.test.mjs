@@ -20,7 +20,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SandboxGatewayStates: "#754 standalone gateway states, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   WorkLogins: "Planned by #1605, in the one layout of #1352: several logins of one provider; a part of WorkConnectionsEdit, WorkProjectSettings and WorkAutomationEdit, whose ledgers take it.",
   WorkPlanCredit: "Planned by #1606, in the one layout of #1352: the credit a plan includes; a part of WorkSpend and WorkConnectionsEdit, whose ledgers take it.",
-  WorkCredentials: "Planned by #1311: what jobs hold; its ledger arrives when it is built.",
   WorkWeek: "Planned by #1572, with #1327: the week's result and what it learned, two panels of Runs > Outcomes that WorkOutcomes keeps a tile for; its ledger arrives when they are built.",
   WorkSetup: "Planned by #1365, part of #1352: setup as a live checklist with buttons; its ledger arrives when it is built.",
   WorkFirstRun: "Planned by #1365, part of #1352: Home before the first task; its ledger arrives when it is built.",

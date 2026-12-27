@@ -13,6 +13,7 @@ the folder you run `install` from as its working directory and reads that folder
 - `--receiver` installs the receiver's unit instead of the worker's. The receiver package must be installed beside the worker.
 - `--console` installs the operator console's (`pi-dispatch-console serve`), once the admin package is installed and a console token with
   the operator role exists ([console](console.md#keep-it-running-as-a-service)).
+- `--relay` installs [the model relay](model-relay.md) alone. Installing the worker installs its relay too, unless `PI_MODEL_RELAY=off`.
 - `--env-setup <path>` wraps the worker in your secrets manager's setup script ([secrets](secrets.md)).
 
 On rootless Podman (`PI_BACKENDS=podman`) it also installs Valkey, the egress proxy and the proxy's network keeper as systemd units

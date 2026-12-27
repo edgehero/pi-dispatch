@@ -3230,8 +3230,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   chat. A viewer's banner shall name what is held back: this attempt's tokens and how its cost is made up among it, and never its cost itself, since This work shows a viewer what each run of the task cost, this one too. What the agent could read shall name the MCP servers the record holds and say that whether the job held an access token for one is not recorded. A page open while its run ends shall become the ended page by its live update,
   and be then what a reload draws. Every fact, sentence, action and address the page had shall stay, and a link to an old panel
   by its anchor shall land on what took its part. A part that could not be read says so, and the pill is then Not live. What no
-  record holds yet names its issue: what the forge token could reach and an automation's
-  own secrets by name (#1311). Acceptance: `admin/test/console-run-ended.test.mjs`, `console-run-pulse.test.mjs`,
+  record holds yet names its issue: what the forge token could reach.
+  AMENDED 2026-12-26 (#1311): what the agent could read shall name each credential the attempt was handed and what it was, the key itself or a token that ended with the job, how the forge token ended,
+  and the relay's count beside the meter's; an operator reads the secrets' names and a viewer how many. Acceptance: `admin/test/console-run-ended.test.mjs`, `console-run-pulse.test.mjs`,
   `console-run-outcome.test.mjs`, `console-loaded.test.mjs`, `console-addresses.test.mjs`, `console-page-deadline.test.mjs`,
   the goldens `run-ended*` and the WorkRun card's ledger.
 
@@ -3253,7 +3254,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   nine sections with their list beside the one that is open (in a row above it on a phone): General (`/settings`), Notifications
   (`/settings/notifications`), Integrations (`/settings/integrations`), Connections (`/settings/connections`), Secrets
   (`/settings/secrets`), Access (`/settings/access`), Updates (`/settings/updates`), Audit log (`/settings/audit`, an operator's) and
-  Backup (`/settings/backup`), viewer readable but for the audit log, and not live. What jobs hold joins with #1311.
+  Backup (`/settings/backup`), viewer readable but for the audit log, and not live. AMENDED 2026-12-26 (#1311): What jobs hold (`/settings/credentials`) is the tenth, viewer readable and not live. It shall say, per machine, what
+  its model relay does and how many jobs use it; what became of the newest runs' forge tokens; what each automation's jobs would hold if one started now, by machine where they differ; and what ended in the last 24 hours. What was not read or is of an older worker
+  is said as not known. It changes nothing: a machine's relay is set on that machine's Settings and a project's opt-out on the project's, each with a preview, and turning a project's relay off is a destructive change. Acceptance: `admin/test/console-credentials.test.mjs`, the goldens
+  `settings-credentials*` and the WorkCredentials card's ledger.
   - **A setting is a control.** General shall say of each setting what it is, its value, where the value comes from (the settings file, the
     `.env`, the built-in default) and Change; the whole `.env` file by its registry, each key with its sentence, a secret by *set* alone,
     and a key no browser changes with why; the pause windows and the scoped limits. One form is open at a time, beside the list it
@@ -3492,7 +3496,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   branch rules and the floor; an agent token reads the grant's mode and the gate's counts, and may only put it back in shadow (#1315). Edit and History
   shall hold the trigger page's cards until their own cards are built, Edit with every run field and the trust model at its
   foot. What waits on other issues (the chain's counts, #1310; Copy the triggers file; what a job
-  holds, #1311 and #1320) shall be a tile that names its issue, never a number.
+  may hold, #1320) shall be a tile that names its issue, never a number.
 
 - **AMENDED 2026-12-20 (#1359, row 4), an automation's History tab.** History shall be drawn from the WorkAutomationHistory
   card: the last 24 hours as the sum of the runs listed under them, and a history not read said as not known, never none; its
@@ -11086,6 +11090,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-EGRESS-ALLOWLIST
 
+- **AMENDED 2026-12-26 (#1311): a job whose key goes through the host's model relay reaches the relay's one port, and in `enforce` not the provider's own address.** The proxy shall let jobs reach the relay as an endpoint of its include and
+  open nothing else on the host. In `enforce` the provider's host leaves that job's list, whoever allowed it, and a refusal of it is counted as `model-relay`, which no Allow changes. Every other job reaches what it did.
 - **AMENDED 2026-12-23 (#1416): what the proxy refused is recorded, and a person allows or blocks a host at three levels.**
   The Statement is UNCHANGED, and so is what a job reaches where no new list is written.
   - **Three levels, one union, and a block wins.** Everyone's hosts are `egress-allowlist.conf` and, NEW,
@@ -11111,7 +11117,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   - **Refusals are recorded.** Each host's worker reads its proxies' refusal log every ten seconds while jobs run, ties a
     line to a job, takes every secret of every job known at that address out of the host name BEFORE the name is stored or logged,
     and counts it by host, project, automation and reason for seven days
-    (`INT-EGRESS-REFUSALS-KEY`). A reason is one of `blocked-everyone`, `blocked-project`, `unlisted`, `port` and
+    (`INT-EGRESS-REFUSALS-KEY`). A reason is one of `blocked-everyone`, `blocked-project`, `model-relay`, `unlisted`, `port` and
     `proxy`; only `unlisted` has an Allow, since no list opens a port.
   - **A host is stored only when the job is certain and its secrets were at hand.** Certain is: the request began at least one
     second after the worker saw the proxy at that address for that job, and before that job's end, by clocks held against each
@@ -17690,3 +17696,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1542, a job of a deleted automation) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: an automation's Delete holds each job in line to what the job says queued it. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `REQ-ONE-FAULT-ONE-REQUEST`**. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: "once" is for one lost job. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a follow-up that a fault stopped gives its round back, as one that did not run does. |
 | 2026-12-26 (#1311, a job's forge tokens end with it) | **`REQ-QUESTION-PAUSE` AMENDED**: a sandbox that waits keeps no GitHub App token. When it goes on, and with what, is as it was. **`REQ-JOB-ACTIVITY-LIMITS` UNCHANGED, checked**: a job's renewals and its stop on a credential that runs out are the same. |
+| 2026-12-26 (#1311, the model relay) | **`REQ-EGRESS-ALLOWLIST` AMENDED**: the relay's port, and in `enforce` the provider's own address. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Settings, What jobs hold; what an ended run's agent could read; an automation's holdings. **`REQ-TOKEN-ACCOUNTING-AND-CAPS` UNCHANGED, checked**: the meter stops a run at its cap as before, and the relay's refusal is a second bound outside the job. |

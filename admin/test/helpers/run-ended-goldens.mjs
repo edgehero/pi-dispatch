@@ -24,7 +24,11 @@ export const endedRecord = (over = {}) => ({
   tokens: { input: 52_110, output: 9_094, total: 61_204, calls: 31, cost: 0.71, rootTotal: 58_900, childTotal: 2_304, otherTotal: 0, turnsWarned: 0, timeWarned: 0, costWarned: 0, costChargedMicros: 710_000 },
   usage: { v: 1, models: [{ provider: "anthropic", model: "claude-sonnet-5-5", calls: 31, input: 52_110, output: 9_094, cacheRead: 48_300, cacheWrite: 6_210, cost: 0.71 }] },
   dollars: { reservedMicros: 2_000_000, settledMicros: 710_000, basis: "metered" },
-  mainCredential: { source: "host-env" }, roleChoice: { main: "anthropic/claude-sonnet-5-5", cls: "api", chosen: { strong: "anthropic/claude-sonnet-5-5" }, omitted: ["cheap"] },
+  mainCredential: { source: "host-env" },
+  // Issue #1311: what its container was handed, how its forge token ended, and what the relay counted beside pi's own meter.
+  credentials: { model: [{ provider: "anthropic", held: "relay" }], forge: "app", secrets: ["PORTAL_TOKEN"] }, forgeTokenEnd: "revoked",
+  relay: { mode: "count", providers: ["anthropic"], calls: 31, failed: 0, unread: 0, unpriced: 0, costMicros: 710_000, meterCalls: 31, meterMicros: 710_000, unmetered: 0 },
+  roleChoice: { main: "anthropic/claude-sonnet-5-5", cls: "api", chosen: { strong: "anthropic/claude-sonnet-5-5" }, omitted: ["cheap"] },
   limits: { basis: "activity", idleMinutes: 15, stallMinutes: 10, maxMinutes: null, lastStepAt: iso(NOW - 53 * MIN), lastActivityAt: iso(NOW - 52 * MIN) },
   size: { memMiB: 4_096, cpuCenti: 200, source: "trigger" }, resources: { memPeak: 1_310 * 1_048_576, oomKills: 0, cpuUsec: 212_400_000, throttledUsec: 0, throttledPeriods: 0, pidsPeak: 41, swapPeak: 0, memSomeUsec: 400_000, memFullUsec: 0 },
   capacity: { slots: 4, memMiB: 16_384, cpuCenti: 800, cpus: 8 }, session: { resumed: true, bytes: 412_000 },

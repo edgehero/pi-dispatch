@@ -336,6 +336,25 @@ Jobs are a **trigger × target** matrix, and the triggers do not share a threat 
   gate still runs, and every money gate still applies — but if that trade is not acceptable to you, do not
   enable the Azure arm. `OQ-015` records the full reasoning.
 
+## The model relay (#1311)
+
+Where [the model relay](docs/model-relay.md) is set up, a job on Docker or Podman does not hold the key of Anthropic, OpenAI or OpenRouter. It
+holds a random token (`pdr_`) that the relay alone takes, for that job's provider and models and the calls pi makes, until the attempt
+ends or its sandbox waits. An injected agent that sends the token elsewhere has sent something that dies with the job.
+
+What it does not take away:
+
+- **While the job runs, the token spends.** Anything in the job can make model calls with it. In `count` that is counted and shown, not
+  stopped; in `enforce` it stops at the job's cap. The cap starts anew when a job goes on after a question.
+- **The key is on the machine**, in one 0600 file for each running job, readable by the worker's own account. Another program of that account
+  could read it, as it could read `.env`.
+- **The relay reads HTTP an agent wrote.** That is why it is a process of its own, with no Valkey login, no forge token and no key but those of jobs
+  that run now. It takes connections from this machine and its container networks alone, passes on a fixed list of paths, and removes every header
+  that could name another key or account.
+- **Subscriptions, other providers, always-on automations and the Assistant** are as they were. A run's page and Settings > What jobs hold
+  say for each run and automation what it held.
+- **A project's opt-out, `PI_MODEL_RELAY=off` and uninstalling the relay** put the key back in the job. Each is a person's to do.
+
 ## Merge grants (#834)
 
 A merge grant lets the worker merge a trigger's pull requests under conditions its own code checks at the exact head
@@ -1591,7 +1610,7 @@ Stated openly rather than discovered later:
   API key, every `run.secretsProfile` value, every project secret bundle value and every `PI_FORWARD_ENV` value a job carries rest there too, in the same create request
   the paragraph on secret profiles describes (a bare `-e NAME` since issue #1114 keeps a value off the argv, not out of
   that request), and those have no expiry at all; the provider key can spend
-  money. The App path does not close that. Set a spend limit on the provider key, rotate any key or secret
+  money. The App path does not close that; a job that uses [the model relay](docs/model-relay.md) has a token there in place of the key, and it ends with the job. Set a spend limit on the provider key, rotate any key or secret
   you suspect, and treat that folder as a secret store. Outside jobs, the same log gets the Valkey password
   (`pi-dispatch up`, and the `docker run` doctor's Valkey fix shows, pass `-e VALKEY_PASSWORD`; the compose
   file's Valkey sets it in `environment:`) and, on a compose deployment, the receiver's whole `.env`

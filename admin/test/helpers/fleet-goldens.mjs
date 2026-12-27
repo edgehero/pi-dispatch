@@ -1,4 +1,5 @@
 /** #748: exceptional Fleet, host and venue states, rendered by the production page table. */
+import { relayRow } from "./relay-row.mjs";
 import { ownProbes } from "../../src/health-view.mjs";
 import { readerOf } from "./draw-as.mjs";
 import assert from "node:assert/strict";
@@ -26,6 +27,8 @@ const host = (over = {}) => ({
   sandboxes: [{ id: "gh-9575", v: "podman", until: NOW + 6 * HOUR, pin: false }, { id: "gh-pinned", v: "local", until: NOW - HOUR, pin: true }, { id: "gh-no-shell", v: "openshell", until: NOW + HOUR, pin: false }], sandboxesMore: 0, sandboxRetentionHours: 24,
   // Issue #1293: a worker of this release answers host requests and runs the settings its `.env` says.
   hostRequests: 1, restartNeeded: [],
+  // Issue #1311: its model relay answers, and its GitHub jobs get the App's token.
+  modelRelay: relayRow(), githubLogin: "app",
   ...over,
 });
 const wait = (over = {}) => ({ jobId: "gh-budget", queue: "pi-jobs@build3", state: "delayed", bucket: "slot", why: "host-budget", known: true, project: "web", host: "build3", size: { memMiB: 4096, cpuCenti: 200 }, budgetWhy: "memory", queuedAt: NOW - 9 * MIN, dueAt: NOW + 9000, untilAt: NOW + 9000, recordedAt: NOW, attemptsMade: 0, stalled: 0, held: null, ...over });
@@ -347,6 +350,8 @@ const states = {
   "fleet-changes-unread.operator": () => draw("fleet", { changes: { upgrade: { unread: true }, changes: { unread: true } } }),
   "host-settings-other.operator": () => draw("host-settings", { name: "mini1" }),
   "host-settings-read-only.operator": () => draw("host-settings", { readOnly: true, machine: { self: "build3", images: IMAGES() }, snap: snapshot({ doctorSelf: "build3" }) }),
+  "host-settings-relay-absent.operator": () => draw("host-settings", { snap: snapshot({ hostBudgets: [host({ modelRelay: relayRow({ state: "not-set-up", due: false, runs: 0, release: null }) })] }) }),
+  "host-relay-down.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ modelRelay: relayRow({ state: "down", release: null }), jobs: [], budgetOrphans: "0" })], doctor: { hosts: [doctor({ counts: { ok: 42, warn: 0, fail: 0 }, checks: [] })], more: 0 } }) }),
   "host-settings-no-requests.operator": () => draw("host-settings", { snap: snapshot({ hostBudgets: [host({ hostRequests: null, credProviders: undefined })] }) }),
   "host-settings-unread.operator": () => draw("host-settings", { machine: { down: true, self: "build3", unread: ["PI_EGRESS", "PI_VALKEY_LISTEN"] }, snap: snapshot({ doctorSelf: "build3", subscriptionAuth: { state: "unavailable", partial: true, connections: [] } }) }),
   "host-settings-console-only.operator": () => draw("host-settings", { name: "laptop", machine: { self: "laptop", disk: null, requests: { rows: [], more: false }, managed: false }, snap: snapshot({ doctorSelf: "laptop" }) }),

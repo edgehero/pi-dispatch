@@ -1488,24 +1488,46 @@ export function planProjectFollowUps({ params, paths, env, fs = nodeFs }) {
  * word of the project's `optOut`; on takes it out, since absent is on.
  */
 export function planProjectMergeShadow({ params, paths, env, fs = nodeFs }) {
+  return planProjectOptOut({
+    word: "merge-shadow", params, paths, env, fs, extra: { shadow: true },
+    same: (id) => `An agent ${params.on ? "may already" : "already may not"} put merging back in shadow for ${id}; nothing was changed`,
+    title: (id) => `${params.on ? "Let agents put merging back in shadow" : "Keep Back to shadow for a person"} for ${id}`,
+    message: params.on
+      ? "The Assistant and agent tokens may put a merge grant that serves this project back in shadow without asking. It only makes the gate merge less"
+      : "Only a person puts a merge grant that serves this project back in shadow. Stop all merging stays open to an agent",
+  });
+}
+
+/** Issue #1311: whether this project's jobs hold a token for the model relay (on, as for every project) or the model key itself. */
+export function planProjectModelRelay({ params, paths, env, fs = nodeFs }) {
+  return planProjectOptOut({
+    word: "model-relay", params, paths, env, fs, extra: {},
+    same: (id) => `The jobs of ${id} ${params.on ? "use the model relay" : "already hold the model key themselves"}${params.on ? " already" : ""}; nothing was changed`,
+    title: (id) => `${params.on ? "Use the model relay" : "Put the model key in the jobs"} for ${id}`,
+    message: params.on
+      ? "A job of this project that starts from now on holds a token of its own, where its machine has the model relay. The key stays on the machine"
+      : "A job of this project that starts from now on holds the model key itself, and anything that runs in the job can read it. The key does not end with the job\nThe model relay counts none of these jobs, and none of them waits for it",
+  });
+}
+
+/** One word of a project's `optOut`: `on` takes it out, since absent is on. */
+function planProjectOptOut({ word, params, paths, env, fs, extra, same, title, message }) {
   const at = projectAt(paths, params.id, fs);
   if (at.refusal) return { refusal: at.refusal };
   const cur = at.cur;
   const has = cur.optOut ?? [];
-  if (!has.includes("merge-shadow") === params.on) return { unchanged: `An agent ${params.on ? "may already" : "already may not"} put merging back in shadow for ${cur.id}; nothing was changed` };
+  if (!has.includes(word) === params.on) return { unchanged: same(cur.id) };
   const { optOut: _was, ...kept } = cur;
-  const rest = has.filter((word) => word !== "merge-shadow");
-  const optOut = params.on ? rest : [...rest, "merge-shadow"];
+  const rest = has.filter((held) => held !== word);
+  const optOut = params.on ? rest : [...rest, word];
   const mutate = (list) => list.map((p) => (p.id === cur.id ? { ...kept, ...(optOut.length > 0 && { optOut }) } : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
   if (judged.refusal) return judged;
   return projectPlan({
     paths, env, mutate, planned: judged.planned,
-    title: `${params.on ? "Let agents put merging back in shadow" : "Keep Back to shadow for a person"} for ${cur.id}`,
-    message: params.on
-      ? "The Assistant and agent tokens may put a merge grant that serves this project back in shadow without asking. It only makes the gate merge less"
-      : "Only a person puts a merge grant that serves this project back in shadow. Stop all merging stays open to an agent",
-    extra: { project: cur.id, on: params.on, shadow: true },
+    title: title(cur.id),
+    message,
+    extra: { project: cur.id, on: params.on, ...extra },
     fs,
   });
 }

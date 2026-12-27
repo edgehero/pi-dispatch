@@ -76,7 +76,7 @@ export const EDIT_WORDS = Object.freeze({
   // Issue #1567: where a question's sandbox waits, and what it holds meanwhile.
   asks: "Stop and ask a person",
   pauseHours: "Hours its sandbox waits",
-  pauseHint: "1 to 24. Its sandbox pauses when pi asks: it holds no slot, and it keeps its memory, its forge token and its keys until then. Empty ends the run at its question.",
+  pauseHint: "1 to 24. Its sandbox pauses when pi asks: it holds no slot, and it keeps its memory and what it was given until then; a GitHub App's token and a model relay's end as it pauses. Empty ends the run at its question.",
   pauseOff: "It does not stop to ask, so no sandbox waits. Set run.awaitInput under Another field first.",
   giveBack: "Given back while it waits",
   giveBackHint: "the locks above that only make jobs take turns. A lock it keeps is freed after 15 minutes, with its sandbox closed.",

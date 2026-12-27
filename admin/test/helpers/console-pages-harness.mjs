@@ -161,6 +161,7 @@ export const SHOTS = Object.freeze([
   // Issue #1362: the three pages of Settings that are new in its one frame.
   ["settings-notifications", "settings-notifications", ""],
   ["settings-integrations", "settings-integrations", ""],
+  ["settings-credentials", "settings-credentials", ""],
   ["settings-backup", "settings-backup", ""],
   ["updates", "updates", ""],
   ["devices", "devices", ""],

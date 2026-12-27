@@ -1299,6 +1299,17 @@ function roadmapTriggerRow(ctx, project) {
   return index < 0 ? { refusal: `No cron trigger keeps ${project}'s roadmap (run.roadmap with this project); add one, as examples/roadmap does. Nothing was changed.` } : { index };
 }
 
+/** An action whose preview is drawn as destructive where `wider` says so of its plan (issue #1311). */
+function dangerWhen(wider, action) {
+  return {
+    ...action,
+    async preview(body, ctx) {
+      const out = await action.preview(body, ctx);
+      return out?.plan && wider(out) ? { ...out, danger: true } : out;
+    },
+  };
+}
+
 /**
  * Issue #1363: a file action whose plan says it only narrows (`narrows`, planRoadmapSettings') answers its preview with `atOnce`,
  * which a form marked `data-at-once` confirms itself (script.mjs, "a press that applies at once"): every check, the audit row and
@@ -1621,6 +1632,18 @@ const configActions = [
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
   }),
+  // Issue #1311: whether its jobs hold a token for the model relay or the model key itself, a person's switch in the same panel.
+  // Off is the wider one, and its preview says so: from then on the key is in every job of the project.
+  dangerWhen((out) => out.plan.on === false, fileAction({
+    name: "project-model-relay", kind: "project-edit",
+    build: (body, ctx) => {
+      const id = str(body, "project", { required: true, max: 64 });
+      if (typeof body.on !== "boolean") throw new BadRequest("on must be true or false");
+      return ctx.a.plans.planProjectModelRelay({ params: { id, on: body.on }, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs });
+    },
+    target: (ctx) => ctx.a.paths.projectsFile,
+    write: writeProjectsOf,
+  })),
   // Issue #1363: a project's goal, its name and date, a person's on the Roadmap tab's Goal panel (project-goal-actions.mjs).
   projectGoalAction({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
   // Issue #1254: a project's roadmap settings, in projects.json beside its members (planRoadmapSettings). Issue #1363: a change
@@ -4161,6 +4184,13 @@ const WRITE_RULES = {
     inverse: (out) => ({ action: "project-merge-shadow", body: { project: out.plan.project, on: !out.plan.on } }),
     confirmLabel: (out) => (out.plan.on ? "Let agents do it" : "Keep it for a person"),
     done: (out) => (out.plan.on ? `Agents may put merging back in shadow for ${out.plan.project}` : `Only a person puts merging back in shadow for ${out.plan.project}`),
+  },
+  "project-model-relay": {
+    fields: ["project", "on"], danger: false,
+    undo: (out) => (out.plan.on ? `Put the model key in the jobs of ${out.plan.project} again` : `Use the model relay again for ${out.plan.project}; a job that already holds the key keeps it`),
+    inverse: (out) => ({ action: "project-model-relay", body: { project: out.plan.project, on: !out.plan.on } }),
+    confirmLabel: (out) => (out.plan.on ? "Use the model relay" : "Put the key in its jobs"),
+    done: (out) => (out.plan.on ? `Jobs of ${out.plan.project} use the model relay from now on` : `Jobs of ${out.plan.project} hold the model key themselves from now on`),
   },
   "automation-add": {
     fields: ["trigger", "entry"], danger: false,

@@ -502,6 +502,16 @@ test("issue #998: dispatch_runs gives the credential source as its word alone, b
   assert.equal(Object.hasOwn(modelRunRecord({ ...plain, mainCredential: { source: "vault", variable: "X" } }), "mainCredential"), false);
 });
 
+test("issue #1311: dispatch_runs says how many secrets a job was handed, never which, by id and as a list", () => {
+  const held = { model: [{ provider: "anthropic", held: "key" }], forge: "gh", secrets: ["PORTAL_TOKEN"], forwarded: ["NPM_CONFIG_REGISTRY"] };
+  const run = { ...S.noFlow(), credentials: held, forgeTokenEnd: "not-revocable" };
+  for (const read of [modelRunRecord(run), modelRunRecord(run, { list: true }), runForAgent(run)]) {
+    assert.deepEqual([read.credentials, read.forgeTokenEnd], [{ model: held.model, forge: "gh", secrets: 1, forwarded: 1 }, "not-revocable"]);
+    assert.doesNotMatch(JSON.stringify(read), /PORTAL_TOKEN|NPM_CONFIG/);
+  }
+  assert.equal(Object.hasOwn(modelRunRecord({ ...run, credentials: "PORTAL_TOKEN" }), "credentials"), false);
+});
+
 test("issue #1106: dispatch_runs never hands a model the provider's message, by id or as a list; the closed evidence stays", () => {
   const said = '403: {"message":"Workspace monthly budget of $50.00 exceeded.","code":403}';
   const failed = { jobId: "gh-quota", outcome: "failed", reason: "container-infra-exit", providerFailure: { kind: "quota-exhausted" }, providerMessage: said };

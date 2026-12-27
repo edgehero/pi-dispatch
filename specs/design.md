@@ -12813,6 +12813,32 @@ A job's forge tokens end with it (issue #1311, 2026-12-26, `CONST-TOKEN-SCOPED-P
 - REJECTED: **revoking a token as its renewal replaces it.** A process the job started earlier still holds the old one, and would fail in the middle of its work.
 - **Traces to**: `CONST-TOKEN-SCOPED-PER-JOB`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-CREDENTIAL-DROP`, `DES-QUESTION-PAUSE`.
 
+## DES-MODEL-RELAY
+
+A job's model calls go through a small process on its machine, which holds the provider key in its place (issue #1311, 2026-12-26, `CONST-EGRESS-POLICY-IN-THE-ARGV`).
+
+- **Decision**: `pi-dispatch relay` (`worker/src/model-relay-cli.mjs`, `model-relay-server.mjs`) runs beside the worker, as the same user. A job on `local` or `podman` with an `anthropic`, `openai` or `openrouter`
+  key gets a token of its own instead, and its runner sends that provider's calls to the relay (`image/runner/src/model-relay.mjs`), pi's children too. The contract is `INT-MODEL-RELAY`.
+- **Files and not Valkey.** The worker writes a grant per attempt and the relay writes that attempt's counts, in two folders only their user reads. So the relay holds no login to the store every job's state
+  is in, and a relay that restarts knows every live job again. It is `DES-PRIVATE-ENDPOINT-GRANTS`' way, with the key in the file.
+- **The way there is the egress proxy's.** The relay is an endpoint of the generated include, one host and one port, so no second way out of a job exists.
+- **Which jobs.** Everything the two venues run on one of those keys. What keeps its key says why (`RELAY_STAYS`): a subscription, whose token is short-lived and tied to its client, a provider
+  without a tested route, one that models.json sends elsewhere. Always-on automations and the Assistant keep theirs too: they have no end to withdraw at. OpenShell has its own layer (`CONST-VENUE-EGRESS-LAYER`).
+- **Installed, then used.** An upgrade must not stop a fleet whose service was never installed. So a job holds its key until the relay answered once on this host, which is written down; from then on a relay that does not
+  answer makes the job wait (`model-relay`, asked again every 30 seconds) and no job quietly gets the key back. The two that opt out are a person: `PI_MODEL_RELAY=off` on the host and the project's `model-relay`.
+- **Count, then enforce.** In `count` the relay refuses an unknown token, provider, model or route and no call for its cost. Its count and the meter's stand side by side in the record. After 50 jobs in a row within 1%,
+  with every call that pi did not make shown, the host is in `enforce` by itself: a call that could take the job past its cap is refused, and the proxy closes the provider's own address to the job.
+- **The cap in the relay is its own code.** `model-relay-cap.mjs` bounds a call from what the request says, as the meter does from pi's own objects; the two see different things, so they cannot be one function. A test holds the relay's bound
+  at or under the meter's for every model of the catalog, so the meter stops a run first and says why.
+- **The token ends with the attempt and with a wait**, as a forge token does (`DES-FORGE-TOKEN-END`). A sandbox that goes on gets a new one through the drop's place in its environment. A grant also has an end of its own, renewed
+  while the job lives, so a worker that died leaves none for longer than a day.
+- **What it does not do.** It limits no use inside the cap: an injected agent may spend what the job may. A resumed attempt's grant counts from zero, and the attempts before it stand in the worker's own window. A program that
+  calls the provider's own address with the token gets a 401.
+- REJECTED: **a relay in the worker.** Every restart of the worker would cut the model calls of jobs that go on over it.
+- REJECTED: **handing the key to a job while the relay is down.** That is the one moment an attacker would make.
+- REJECTED: **reading the counts to stop a run.** The meter stops one inside its turn and can say so; the relay's part is that the bound holds where the meter was not asked.
+- **Traces to**: `CONST-EGRESS-POLICY-IN-THE-ARGV`, `OQ-011`, `INT-MODEL-RELAY`, `REQ-EGRESS-ALLOWLIST`, `DES-FORGE-TOKEN-END`, `DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY`.
+
 ## DES-TODO-PHOTO
 
 What a photo in a To do's report is, and where it is kept (issue #1475, 2026-12-26, `REQ-QUESTION-LIFECYCLE`, `REQ-CONSOLE-SECURITY`). `worker/src/todo-photo.mjs`, `admin/src/console/todo-photo-api.mjs`.
@@ -29612,3 +29638,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1542, a job of a deleted automation) | **`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` AMENDED**: a job whose automation was deleted while it waited is refused before it spends. **`DES-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked**: the trigger edit preview asks the same list, one gate longer. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `DES-ONE-FAULT-ONE-REQUEST`**: when stopped runs are one fault, who waits, the one try, and how all of it goes on. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` UNCHANGED, checked**: a job its machine lost keeps its own claim, slot and proof. **`DES-PICKUP-ORDER-AS-DATA` UNCHANGED, checked**: a fault is a wait and no bound a person sets, so it is among the waits that are none. |
 | 2026-12-26 (#1311, a job's forge tokens end with it) | **NEW `DES-FORGE-TOKEN-END`**. **`DES-QUESTION-PAUSE` AMENDED**: a sandbox that waits keeps its keys and no forge token. The secret bundles' gate order names the revocation where it said that nothing revokes a token. **`DES-RESIDENT-SUPERVISOR` UNCHANGED, checked**: a resident's withdrawal is as it was, and a job uses its call. |
+| 2026-12-26 (#1311, the model relay) | **NEW `DES-MODEL-RELAY`**. **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` UNCHANGED, checked**: the meter wraps the call before its address is changed and counts as it did. **`DES-PRIVATE-ENDPOINT-GRANTS` UNCHANGED, checked**: its files and rules are its own. |

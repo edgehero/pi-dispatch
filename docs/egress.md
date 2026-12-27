@@ -211,6 +211,11 @@ lives in the proxy's memory (8 MiB), so a proxy that is recreated loses what was
 again. Two workers on one host that share a proxy take each other's lines, or both count them, and each counts the other's as
 nobody's; a worker that restarts may count its last seconds a second time, as nobody's.
 
+### The way to the model relay
+
+On a machine with [the model relay](model-relay.md), the proxy lets jobs reach its port on this machine and no other. In `enforce` it also
+closes the provider's own address to a job whose key goes through the relay (`model-relay` above).
+
 ## Local model servers
 
 A job can reach a model server on your own machine or LAN (Ollama, vLLM, llama.cpp, LM Studio) through the

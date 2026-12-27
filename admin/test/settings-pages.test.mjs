@@ -176,7 +176,7 @@ test("Times: Exact is a choice of this browser alone, written once, never read b
 });
 
 test("an agent's and a viewer's copy of what was read draws every page of Settings, on this machine and on another, with no form on it", async () => {
-  for (const role of ["agent", "viewer"]) for (const name of ["config", "settings-notifications", "settings-integrations", "connections", "secrets", ...(role === "viewer" ? ["devices"] : []), "updates", "settings-backup"]) for (const query of ["config", "connections"].includes(name) ? ["", "host=build3"] : [""]) {
+  for (const role of ["agent", "viewer"]) for (const name of ["config", "settings-notifications", "settings-integrations", "settings-credentials", "connections", "secrets", ...(role === "viewer" ? ["devices"] : []), "updates", "settings-backup"]) for (const query of ["config", "connections"].includes(name) ? ["", "host=build3"] : [""]) {
     const html = await drawSettings(name, query, { role });
     const main = parseDocument(html).querySelector("main");
     assert.deepEqual(forms(main), [], `${role} ${name} ${query}`);
