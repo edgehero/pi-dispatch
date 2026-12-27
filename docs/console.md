@@ -3549,6 +3549,9 @@ run page is a live page: its panels and transcript share one connection and one 
   for 3 minutes the worker has probably stopped (a crash, a kill, a lost Valkey): the run page says "No sign of life", with "No update
   for 4 min; the worker may be gone.", the Progress column ends with "no update for 4 min; the worker may be gone",
   and the running ages stop counting.
+- **A job without a step says so.** When the AI has taken no step for an hour and something keeps the job going, the run page
+  and the task's card, row and panel on Tasks say how long and what: "No step for 2 h 10 min. Kept alive by network traffic."
+  A step is the AI's here, never the skill's. Nothing is asked of you ([job limits](job-limits.md#a-job-that-has-taken-no-step-for-an-hour)).
 - **A retried job.** A retry keeps the job's id. While the next attempt runs, the run page shows it live under "Working
   again": an earlier try of this run ended, and this is the one after it. A running job's row never shows the
   final numbers of the attempt before it.

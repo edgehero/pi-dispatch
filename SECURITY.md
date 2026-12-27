@@ -1124,7 +1124,9 @@ Stated openly rather than discovered later:
     whose trigger set `run.progress`, the phase names and the latest note, redacted like the transcript and with
     the transcript's residual (a secret the agent transforms is not caught). A run whose skill declares its steps
     (#1355) has a second key, `run:steps:<job id>`, with the steps' names from the skill's file, which of them the
-    agent reported and its last note on each, that note redacted, cut and shown to operators only as the other is. Both
+    agent reported and its last note on each, that note redacted, cut and shown to operators only as the other is. A third,
+    `run:no-step:<job id>`, says since when a run has taken no step for an hour and what keeps it going (#1634): a time of
+    the worker's own and words of a closed list, for five minutes at a time. The first two
     are removed 24 hours after the run
     ends, and at most 7 days after its first write when the worker died first. A running job's key is rewritten at
     least every 30 seconds, so the console and the panel mark a key that has not changed for 3 minutes as stale (the

@@ -772,6 +772,13 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   3) on a venue that binds its folders and an image declaring `credentialRefresh`, and is stopped as `credential-expired`
   when a renewal cannot be delivered in time; elsewhere it keeps the 30-minute wall clock beside the watch, and its
   record says `limits.why`.
+- **Enough activity, and said when a run takes no step (AMENDED 2026-12-27, #1634)**: a few signs of life are not activity. A step or a
+  tool's output restarts the idle limit at once; CPU and network traffic in the background restart it only when there was enough of them
+  since the last one, inside one limit's length (`DES-JOB-ACTIVITY-WATCH`, "Enough of it"), and never later than one sign did before. A
+  run at work that has taken no step for an hour is said, on its page, on its task and in `pi-dispatch status`, with what keeps it
+  going (`INT-RUN-NO-STEP-KEY`); it is not stopped, raises nothing on Needs you and sends nothing (#895 stands). Not while it waits for a person.
+  Acceptance: `activity.test.mjs` (the measured bursts of a leftover browser stop at the limit; a build, and a check every minute or two, go on),
+  `worker/test/no-step.test.mjs`, `cli-control.test.mjs`, `admin/test/console-no-step.test.mjs`.
 - **What a run with no turn limit is left with (AMENDED 2026-12-15, #1456)**: the sentence below that spend is bounded by the turn
   budget and the caps holds where they are set. Where a person lifted both (`REQ-RUNNER-TURN-BUDGET`, "No limit"), these limits are
   what ends the run. None of them changes: the idle limit stands at its default, a job on an image with no activity watch keeps
@@ -18114,3 +18121,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1605, a cooldown of one payer) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: Clear cooldown names each payer whose cooldown it ends, a login by its id or an API key, and ends all of a model's or none. |
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `REQ-WORK-LOGINS`**. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**: a later attempt keeps its login, and the exception for a random pool is gone. **`REQ-MACHINE-LABELS` UNCHANGED, checked**: a login is a need of its own class. |
 | 2026-12-27 (#1654, #1639) | **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a commit that only brought the default branch in needs no new review, now on git 2.38 and 2.39 too. **`REQ-SUBSCRIPTION-AUTHENTICATION` UNCHANGED, checked**: a sign-in that is too short is refused as before, and one that is valid no longer is because the host was slow. |
+| 2026-12-27 (#1634, a frozen job and what it left running) | **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**: a few signs of life are not activity, and a run that takes no step for an hour is said. |

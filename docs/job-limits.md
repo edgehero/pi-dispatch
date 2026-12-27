@@ -16,7 +16,7 @@ applies, and `run.maxMinutes` is the one that ends a job that keeps busy without
 
 | Limit | Stops a job when | Default | Deployment setting | Trigger field |
 |---|---|---|---|---|
-| idle | nothing happened for this many minutes | 15 | `PI_JOB_IDLE_MINUTES` (1 to 1440) | `run.idleTimeoutMinutes` |
+| idle | too little happened for this many minutes | 15 | `PI_JOB_IDLE_MINUTES` (1 to 1440) | `run.idleTimeoutMinutes` |
 | stalled | the AI took no step for this many minutes, however busy the container was | off (0) | `PI_JOB_STALL_MINUTES` (0 turns it off) | `run.stallTimeoutMinutes` |
 | max-minutes | the job has run this long, whatever it was doing | none | `PI_JOB_MAX_MINUTES` | `run.maxMinutes` |
 
@@ -40,7 +40,8 @@ and a call by a subagent or a child pi process the job started.
   background that the AI waits on with `sleep`;
 - network traffic in the container, such as `gh run watch` polling a remote CI.
 
-The idle limit needs neither a step nor activity for its whole length. An explicitly configured stall limit needs no
+A step or a line of output restarts the idle limit at once. CPU and network traffic in the background restart it only when
+there was enough of them since the last step or line of output ([how much](#what-is-enough-in-the-background)). An explicitly configured stall limit needs no
 step for its whole length, however busy the container is. It can bound an endless loop, but it can also end a long build,
 so it is off by default. Continuing CPU use, network traffic or tool output keeps a regular job alive without a step.
 
@@ -49,6 +50,41 @@ container was paused (a checkpoint of a durable run, [durable runs](durable-runs
 
 Waits that happen before a container exists never count against a limit: a job held by `run.waitFor`
 ([wait for](wait-for.md)), a run parked on a question, and an approval gate start a fresh container when they resume.
+
+### What is enough in the background
+
+A command that froze often leaves something running, such as a headless browser that was never closed. Such a browser uses
+almost no CPU and sends a few kilobytes every few minutes, and one such burst used to restart the whole idle limit, so the
+frozen job kept its slot long past it (#1634). So the background is judged over the length of the idle limit, not by one sign:
+
+| | Counts as busy | Enough to restart the limit | At 15 minutes | At 20 minutes | At 60 minutes |
+|---|---|---|---|---|---|
+| CPU | at least 5% of a core over 15 seconds | the busy moments add up to 2% of a core over the limit, and to 15 seconds at least | 18 s of CPU | 24 s | 72 s |
+| Network | at least 4 KiB in 15 seconds | busy in 30% of the limit's minutes, and two more | 7 minutes | 8 minutes | 20 minutes |
+
+- A silent build and a command that asks a server something every second, every minute or every two minutes stay well above that.
+- Work that only just began could not show enough yet, so the job is not stopped until the last sign of life is a minute and a half old.
+- The job's image does the judging, so this needs the job image of the release that brought it.
+
+**A silent check every few minutes is stopped.** `sleep 300` in a loop around a quiet request looks the same as a leftover
+browser. Print a line each time round, or give that trigger a longer `run.idleTimeoutMinutes`.
+
+### A job that has taken no step for an hour
+
+A job that stays busy is not stopped, however long it goes without a step. From an hour on it is said, with what keeps it
+going: "No step for 2 h 10 min. Kept alive by network traffic."
+
+- **In the console**: on the run's page, and on its task's card, row and panel on Tasks. Nothing waits for you in Needs you, and no
+  message is sent.
+- **In `pi-dispatch status`**: the field `noStep` lists such runs, and a note names each ([status output](service.md#status-output)).
+- **In the worker's log**: one line, `run_no_step`.
+
+It goes away at the next step, and it is not said while a run [waits for a person](questions.md#a-sandbox-that-waits). An
+older job image does not say what keeps the job going, so only the time stands there. If nothing useful runs, cancel the job. To
+have such jobs stopped by themselves, set a stall limit for that trigger, `run.stallTimeoutMinutes`: it ends a job without a step
+whatever else is busy, a long silent build too.
+
+An ended run's page says when the last activity was seen, and what it was.
 
 ## Waiting on slow work
 
@@ -64,7 +100,8 @@ When a known step of a flow really is silent for longer (a large image build wit
 The job's runner watches the job from inside the container, where it sees pi's events and the container's CPU and
 network, and stops the job itself the moment a limit is reached. It writes two counters for the worker as it goes
 (`activity.json` beside the session file, or a signed record on the stderr transcript of a venue that copies the job's
-files). The worker reads them every 15 seconds and stops the container itself two minutes after the runner should have,
+files). Beside them it says what keeps a job without a step going.
+The worker reads them every 15 seconds and stops the container itself two minutes after the runner should have,
 which only happens when the runner is stuck too badly to stop its own job.
 
 `max-minutes` is the worker's own timer, from the moment the job took its slot. The job's runner is told the

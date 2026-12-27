@@ -631,6 +631,18 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   subagent sessions and child pi processes show) and ACTIVITY (what the agent may be waiting on: a tool's output, CPU of
   processes other than the runner above 5% of a core, network traffic above 4 KiB a sample). Idle needs neither for its
   limit; stalled needs no step for its limit, whatever the activity.
+- **Enough of it, not one sign of it (AMENDED 2026-12-27, #1634)**: one busy sample restarted the whole idle limit, so a frozen job outlived it
+  beside a headless Chrome an earlier call had left. Measured in a lab with the 5.8.1 image and a limit of 20 minutes: stopped after 32 to 41
+  minutes, held by bursts of 4 to 16 KiB with growing gaps and almost no CPU. The report's own length, 11 h 42 min, was NOT reproduced, so
+  what kept that job for hours is not known, and a run without a step now says what keeps it. The rule: a step or output restarts the limit at once and empties the
+  window; background CPU counts once its busy samples since then, inside one limit, add up to 2% of a core over the limit and 15 s
+  at least; network once it was busy in 30% of the limit's minutes and two more, marks at least a minute apart (less half a sample). Chrome reached 6 such minutes of 20, a check every two minutes
+  10, one every minute 20. An idle stop also waits until the last sign is 90 s old, for work that has only just begun. Only a sample that restarted the limit before can count, so nothing runs longer than
+  it did. REJECTED: raising the CPU floor (the report's own idea): it was network traffic. Samples instead of minutes: Chrome's start is 9 samples in 6
+  minutes. Counting only the running call's own processes: a build an earlier call started looks like that browser, and is what #888 protects. A default stall limit:
+  #895 stands. Accepted: a silent check every three minutes or less often is stopped.
+- **Said, not stopped (#1634)**: the worker's backstop knows when the last step was; from an hour on it says so, in one log line and in a key of its own
+  (`INT-RUN-NO-STEP-KEY`), with the runner's `by`. Display only: the agent can write the file `by` comes from.
 - **Why the runner and not the worker alone**: the worker cannot see pi's events, and on Docker Desktop and a Podman
   machine the container's cgroup lives in a VM the worker does not read. The runner sees both, cheaply. It cannot be
   the only judge, because an extension can wedge its event loop; hence the counters and the backstop.
@@ -29957,3 +29969,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1605, a cooldown of one payer) | **`DES-MODEL-FAILOVER` AMENDED**: a cooldown is of the payer the provider refused, why a login's is a field of one hash a model, and what the Models page calls cooling down. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the bullet that a cooldown was not yet by login is replaced, and a retest by hand takes any login the host keeps. |
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `DES-WORK-LOGINS`**. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the source of a job's logins is wired, and the exception for a random pool is gone. **`DES-MODEL-FAILOVER` UNCHANGED, checked**: a pool's saved draw stays the model's store. |
 | 2026-12-27 (#1654, #1639, #1656) | **The bullets of #1568 on the same change AMENDED**: git 2.38 is enough, the merge base is found and not named, and an older git is said. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: a usage read holds its token for a length of time from the lock on, never until a moment from before it. No decision for #1656, a test-harness change: a test directory is removed on SIGINT and SIGTERM too, and the process still ends by that signal. |
+| 2026-12-27 (#1634, a frozen job and what it left running) | **`DES-JOB-ACTIVITY-WATCH` AMENDED**: background CPU and network traffic are judged over one idle limit, and a run without a step for an hour is said, not stopped. |
