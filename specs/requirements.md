@@ -15354,7 +15354,7 @@ instead of drifting.
   - The record names the project and the size. A replay a limit refused is no trial of a sentence.
   - A flow may be the repository's or one the automation brought: the replay has the kept run's own copy of those skills. One only in the overlay stays refused.
   - Still refused whole: a budget split over projects (an envelope here, or an applied split in the fleet), declared model endpoints, another venue than local Docker, root.
-  - Acceptance: `worker/test/canary-admission.test.mjs`, the "#1650" tests of `worker/test/canary-instructions.test.mjs`, `worker/test/canary.test.mjs`,
+  - Acceptance: `worker/test/canary-admission.test.mjs`, the tests of `worker/test/canary-instructions.test.mjs` under "issue #1650", `worker/test/canary.test.mjs`,
     `worker/test/host-pi-update-canary.test.mjs`.
 - **AMENDED 2026-12-26 (#1314): a canary of an instruction.** `pi-dispatch canary --instructions --trigger <n> [--group <id>] --candidate <base64url> --cap-usd <amount>
   [--count <1..5>]` shall replay retained runs of one trigger with one more sentence of `run.instructions`, under every refusal, bound, lease and boundary of the

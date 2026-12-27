@@ -370,6 +370,12 @@ test("a limit or a pause window that comes between two replays stops the second;
 	}
 });
 
+test("every run is judged before the first replay is paid: one of a repository under a pause window refuses them all", async () => {
+	const w = await trialWorld({ files: { PI_PAUSE_WINDOWS_FILE: { windows: [{ scope: "github:acme/other", from: "00:00", to: "23:59", tz: "UTC" }] } }, jobOf: (id, job) => (id === "two" ? { ...job, repo: "acme/other" } : job), ends: () => assert.fail("nothing runs") });
+	await assert.rejects(w.go(), /while a pause window is on, until/);
+	assert.deepEqual([w.containers.length, readdirSync(w.jobs)], [0, []]);
+});
+
 test("a machine without room for a replay refuses before anything is paid", async () => {
 	const w = await trialWorld({ env: { PI_HOST_MEMORY_BUDGET: "4g" }, files: { PI_PROJECTS_FILE: SHOP, PI_SCOPED_LIMITS_FILE: limitsOf({ scope: "project:shop", memory: "5g" }) }, ends: () => assert.fail("nothing runs") });
 	await assert.rejects(w.go(), /canary has no room on this machine: a replay takes 5 ?g/i);
