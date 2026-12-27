@@ -15,7 +15,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { canAct, clockHtml, deploymentUnread, hostRowOf, plural, timeHtml, upgradeButton, upgradeOfferOf } from "./common.mjs";
-import { addLoginForm, editLoginForm, nextLogins } from "./login-forms.mjs";
+import { addLoginForm, editLoginForm, elsewhereForm, extraForm, nextLogins } from "./login-forms.mjs";
 import { creditLine } from "./plan-credit-parts.mjs";
 import { AUTH_ACTION_OF, STATES, authRowState, commands, connectionFacts, connectionNote, googleTerms, heldByReserve, loginFacts, readsUsage, signIn, subscriptionEmpty, subscriptionGuides, subscriptionPartial, trialOffered, trialSaid, weekIsOver } from "./subscription-auth.mjs";
 
@@ -144,7 +144,7 @@ function actsOf(view, m, login, index) {
   const usage = !out && readsUsage(login) ? ui.actForm({ action: AUTH_ACTION_OF.usage, hidden, label: "Read usage", kind: ["sm", "ghost"] }) : null;
   const trial = !out && trialOffered(login) ? ui.actForm({ action: AUTH_ACTION_OF.trial, hidden, label: "Authorize one quota trial", kind: ["sm"] }) : null;
   const remove = ui.actForm({ action: "host-auth-remove", hidden, label: "Remove", kind: ["sm", "ghost"] });
-  return { drawn: [...(asks ? ["login"] : []), "logout", ...(out ? [] : ["usage", "trial"])], acts: html`<div class="tk__acts">${sign}${trial}${first}${editLoginForm({ login, index, unread: m.namesUnread })}${usage}${leave}${remove}</div>` };
+  return { drawn: [...(asks ? ["login"] : []), "logout", ...(out ? [] : ["usage", "trial"])], acts: html`<div class="tk__acts">${sign}${trial}${first}${editLoginForm({ login, index, unread: m.namesUnread })}${extraForm({ login, index })}${elsewhereForm(view, m, login, index)}${usage}${leave}${remove}</div>` };
 }
 
 /** Whether a login's machine can be asked nothing from here, so its fold, which says why and holds the commands, stands open. */

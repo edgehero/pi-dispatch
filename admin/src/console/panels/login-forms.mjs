@@ -6,7 +6,11 @@
  * A machine is offered only where its worker can do it: one of an earlier release is named with its upgrade, and one that takes no
  * requests keeps the command (docs/subscription-auth.md). `loginMachines` is the one list of them, for the credit's forms too.
  */
+import { connectionRowFields } from "@edgehero/pi-dispatch/auth-policy";
 import { LOGIN_LIST_MAX } from "@edgehero/pi-dispatch/login-contract";
+import { formatMicros } from "@edgehero/pi-dispatch/money";
+import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
+import { extraUsageOf } from "../../login-reach.mjs";
 import { loginOn, machineChangesLogins, planProviderName } from "../../logins-view.mjs";
 import { GOOGLE_TERMS, SUBSCRIPTION_AUTH_GUIDE } from "../../provider-help.mjs";
 import { listed } from "../../words.mjs";
@@ -36,6 +40,18 @@ export function editLoginForm({ login, index, unread }) {
   return opens("Edit", body);
 }
 
+/**
+ * What a job may cost beside a login's plan (issue #1640): the one amount here that goes on a bill, so a person ticks that they know. None
+ * on a plan whose provider sells no such use.
+ */
+export function extraForm({ login, index }) {
+  if (!SUBSCRIPTION_ROUTE_PROVIDERS.includes(login.provider) || !connectionRowFields(login.provider).includes("extraUsageCreditMicros")) return null;
+  const upTo = extraUsageOf(login), hidden = [["host", login.host], ["connection", login.id]], id = `lgn-extra-${index}`;
+  const why = login.provider === "anthropic" ? "Anthropic bills it once the plan is full, while extra usage is on there." : "Only where credits were bought for this account. A full plan still stops new jobs.";
+  const form = ui.actForm({ action: "host-auth-extra", hidden, label: ofWhat("Preview the amount", `for ${login.title}`), icon: "eye", fields: html`<div class="lgn-f">${ui.field({ label: "Dollars a job may cost", id, hint: "A job with no dollar limit, or a higher one, then does not start on this login", control: ui.input({ id, name: "usd", value: upTo === null ? null : formatMicros(upTo), maxlength: 14, autocomplete: "off", required: true }) })}</div><p class="lgn__n">${why}</p><label class="wf-check lgn-c"><input type="checkbox" name="confirmed"> I know that this can be on my bill</label>` });
+  return opens(upTo === null ? "Set paid extra usage" : "Paid extra usage", upTo === null ? form : html`<div>${form}${ui.actForm({ action: "host-auth-extra-stop", hidden, label: ofWhat("Turn it off", `for ${login.title}`), kind: ["sm"] })}</div>`);
+}
+
 /** The machines that run, as `{ can, older, cannot }`: whose worker changes its logins from here, is of an earlier release, takes no requests. */
 export function loginMachines(view) {
   const rows = (Array.isArray(view?.data?.snapshot?.hostBudgets) ? view.data.snapshot.hostBudgets : []).filter((row) => typeof row?.name === "string" && row.name !== "");
@@ -56,6 +72,25 @@ export function machinesLeftOut(view, { older, cannot }) {
 export const choiceOf = (key, label, options, value, { sent = true } = {}) => html`<div class="seg" role="radiogroup" aria-label="${label}">${options.map(([v, words]) => html`<label><input type="radio" name="${key}"${sent ? html` data-key="${key}"` : null} value="${v}"${v === value ? html` checked` : null}>${words}</label>`)}</div>`;
 const PROVIDERS = Object.freeze(["anthropic", "openai", "google-ai-ultra"]);
 
+/** Google's terms and a person's word on them. */
+const googleTick = () => html`<p class="lgn__n">${GOOGLE_TERMS.text} ${ui.outLink({ href: GOOGLE_TERMS.url, label: GOOGLE_TERMS.label })}</p><label class="wf-check lgn-c"><input type="checkbox" name="terms"> I read these terms, and I accept them</label>`;
+/** What a Google login needs of a person on the machine that signs it in: a client, one of that machine's own, and those terms. */
+const googleFields = (id, m) => html`<div class="lgn-f">${ui.field({ label: "Which client signs it in", id, hint: "pi says Google approved its client for pi only", control: ui.select({ id, name: "client", options: [{ value: "", label: "Choose one" }, { value: "pi", label: "pi's client" }, ...m.logins.filter((login) => login.provider === "google-ai-ultra" && login.host !== null).map((login) => ({ value: login.id, label: `the client of ${login.title}, on ${login.host}` }))] }) })}</div>${googleTick()}`;
+
+/**
+ * Use it on another machine too (issue #1642): the same login added there, its id, its provider and its words filled in, so that either
+ * machine takes the work that chose it. It is signed in there by itself. A machine that has a row of that id is left out.
+ */
+export function elsewhereForm(view, m, login, index) {
+  const { can, older } = loginMachines(view), others = can.filter((host) => host !== login.host), left = older.filter((host) => host !== login.host);
+  const free = others.filter((host) => !Object.hasOwn(m.machines[host]?.logins ?? {}, login.id));
+  if (free.length + left.length === 0 || !PROVIDERS.includes(login.provider)) return null;
+  const id = `lgn-too-${index}`, note = machinesLeftOut(view, { older: left, cannot: [] });
+  if (free.length === 0) return opens("Use it on another machine too", html`<div>${note}</div>`);
+  const fields = html`<div class="lgn-f lgn-c">${ui.field({ label: "The other machine", id, hint: "Either machine then takes the work that chose this login", control: ui.select({ id, name: "host", options: free, value: free[0] }) })}${nameField(`${id}-name`, login.name)}${planField(`${id}-plan`, login.plan)}</div>${login.provider === "google-ai-ultra" ? googleFields(`${id}-client`, m) : null}`;
+  return opens("Use it on another machine too", html`<div>${ui.actForm({ action: "host-auth-add", hidden: [["connection", login.id], ["provider", login.provider]], label: ofWhat("Preview the login", `${login.title} on another machine`), icon: "eye", fields })}${note}<p class="lgn__n">It is added there signed out, as <span class="code">${login.id}</span>. Then sign in on its new card, to the same account. No credential is copied.</p></div>`);
+}
+
 /**
  * Add a login: which provider and which machine, an id for good, and what you call it. It is added signed out; its card then has Sign in,
  * and says whether it is an account that is here already. Google's needs a client and a person's word on its terms.
@@ -64,10 +99,9 @@ export function addLoginForm(view, m) {
   if (!canAct(view) || deploymentUnread(view)) return null;
   const machines = loginMachines(view);
   if (machines.can.length === 0) return machines.older.length + machines.cannot.length === 0 ? null : opens("Add a login", html`<div>${machinesLeftOut(view, machines)}</div>`, { icon: "plus" });
-  const google = m.logins.filter((login) => login.provider === "google-ai-ultra" && login.host !== null);
   const picked = m.providers[0]?.provider ?? "anthropic";
   const only = (provider, body) => html`<div data-with="${provider}" data-shown-with="${provider}"${provider === picked ? null : html` hidden`}>${body}</div>`;
-  const fields = html`<p class="wf-sys__l">Its provider</p>${choiceOf("provider", "Its provider", PROVIDERS.map((p) => [p, planProviderName(p)]), picked)}<div class="lgn-f lgn-c">${ui.field({ label: "The machine that keeps it", id: "lgn-add-host", hint: "Its jobs run there", control: ui.select({ id: "lgn-add-host", name: "host", options: machines.can, value: machines.can.includes(view.data?.snapshot?.doctorSelf) ? view.data.snapshot.doctorSelf : machines.can[0] }) })}${ui.field({ label: "Its id", id: "lgn-add-id", hint: "Short, such as claude-own. Everybody reads it, and it stays", control: ui.input({ id: "lgn-add-id", name: "connection", maxlength: ID_MAX, autocomplete: "off", spellcheck: false, required: true }) })}${nameField("lgn-add-name")}${planField("lgn-add-plan")}</div>${only("google-ai-ultra", html`<div class="lgn-f">${ui.field({ label: "Which client signs it in", id: "lgn-add-client", hint: "pi says Google approved its client for pi only", control: ui.select({ id: "lgn-add-client", name: "client", options: [{ value: "", label: "Choose one" }, { value: "pi", label: "pi's client" }, ...google.map((login) => ({ value: login.id, label: `the client of ${login.title}, on ${login.host}` }))] }) })}</div><p class="lgn__n">${GOOGLE_TERMS.text} ${ui.outLink({ href: GOOGLE_TERMS.url, label: GOOGLE_TERMS.label })}</p><label class="wf-check lgn-c"><input type="checkbox" name="terms"> I read these terms, and I accept them</label>`)}`;
+  const fields = html`<p class="wf-sys__l">Its provider</p>${choiceOf("provider", "Its provider", PROVIDERS.map((p) => [p, planProviderName(p)]), picked)}<div class="lgn-f lgn-c">${ui.field({ label: "The machine that keeps it", id: "lgn-add-host", hint: "Its jobs run there", control: ui.select({ id: "lgn-add-host", name: "host", options: machines.can, value: machines.can.includes(view.data?.snapshot?.doctorSelf) ? view.data.snapshot.doctorSelf : machines.can[0] }) })}${ui.field({ label: "Its id", id: "lgn-add-id", hint: "Short, such as claude-own. Everybody reads it, and it stays", control: ui.input({ id: "lgn-add-id", name: "connection", maxlength: ID_MAX, autocomplete: "off", spellcheck: false, required: true }) })}${nameField("lgn-add-name")}${planField("lgn-add-plan")}</div>${only("google-ai-ultra", googleFields("lgn-add-client", m))}`;
   return opens("Add a login", html`<div class="lgn-new" data-slot-here>${ui.actForm({ action: "host-auth-add", label: "Preview the login", fields })}${machinesLeftOut(view, machines)}<p class="lgn__n">It is added signed out, and no work uses it yet. Sign in is then on its card.</p></div>`, { icon: "plus" });
 }
 
@@ -102,6 +136,12 @@ const listsOf = (m) => Object.entries(m.machines).flatMap(([host, machine]) => m
   return here.length === 0 ? [] : [{ host, provider: p.provider, label: p.label, here, on: m.next.find((n) => n.host === host && n.provider === p.provider)?.ids ?? null, missing: p.logins.filter((login) => !here.includes(login.id)) }];
 }));
 
+/** One login that another machine keeps, with the button that lets this machine's list have it. Only while that machine is there to say so. */
+function linkForm(m, host, login) {
+  if (login.host === null || !Object.hasOwn(m.machines, login.host) || login.state === "other-host") return html`<p class="lgn__n">${login.title}: ${login.host ?? "its machine"} does not run now. Start it first.</p>`;
+  return ui.actForm({ action: "host-auth-link", hidden: [["host", host], ["connection", login.id], ["provider", login.provider], ["owner", login.host]], label: html`Add ${login.title}, kept on ${login.host}<span class="sr"> to ${host}'s file</span>`, kind: ["sm"], fields: login.provider === "google-ai-ultra" ? googleTick() : null });
+}
+
 export function nextLogins(view, m) {
   if (m.agent || m.unread) return null;
   // A machine that can have no list yet is a person's to change, so only an operator is told what it takes.
@@ -112,11 +152,15 @@ export function nextLogins(view, m) {
     const order = [...(on ?? []), ...here.filter((id) => !(on ?? []).includes(id))].slice(0, LOGIN_LIST_MAX);
     const at_ = (id) => loginOn(m, host, provider, id), named = (id) => at_(id)?.title ?? id;
     const state = html`<ul class="setl"><li class="setr"><span><b>${label} on ${host}</b><small>${on === null ? "Off. A job whose login is full goes on with no other" : html`On: ${on.map(named).join(", then ")}`}</small></span><div>${on === null ? ui.badge("idle", "Off") : ui.badge("ok", "On")}</div></li></ul>`;
-    const by = missing.length === 0 || view?.role !== "operator" ? null : html`<p class="wf-sys__l">${host}'s file does not name ${missing.length === 1 ? missing[0].title : `${missing.length} other logins of ${label}`}, so it can't go on with ${missing.length === 1 ? "it" : "them"}. ${ui.outLink({ href: `${SUBSCRIPTION_AUTH_GUIDE.split("#")[0]}#going-on-with-the-next-login`, label: "How to add it" })}</p>`;
-    if (here.length < 2 || !act || !can.includes(host)) return html`<div>${state}${by}${act && here.length >= 2 && !can.includes(host) ? html`<p class="wf-sys__l">${host}'s worker takes no change of this from here.</p>` : null}</div>`;
+    const by = missing.length === 0 || view?.role !== "operator" ? null : act && can.includes(host) ? html`<p class="wf-sys__l">${host}'s file does not name ${missing.length === 1 ? "this login" : "these logins"} of ${label}, so it can't go on with ${missing.length === 1 ? "it" : "them"}:</p>${missing.map((login) => linkForm(m, host, login))}`
+      : html`<p class="wf-sys__l">${host}'s file does not name ${missing.length === 1 ? missing[0].title : `${missing.length} other logins of ${label}`}, so it can't go on with ${missing.length === 1 ? "it" : "them"}. ${ui.outLink({ href: `${SUBSCRIPTION_AUTH_GUIDE.split("#")[0]}#going-on-with-the-next-login`, label: "How to add it" })}</p>`;
+    // A login of another machine that this file names and no list of it uses can go out of the file again.
+    const away = !act || !can.includes(host) ? [] : here.filter((id) => !(on ?? []).includes(id) && (m.machines[host].logins[id].ownerHost ?? host) !== host);
+    const out = away.length === 0 ? null : html`<div class="tk__acts">${away.map((id) => ui.actForm({ action: "host-auth-unlink", hidden: [["host", host], ["connection", id]], label: html`Take ${at_(id)?.title ?? id} out of ${host}'s file`, kind: ["sm", "ghost"] }))}</div>`;
+    if (here.length < 2 || !act || !can.includes(host)) return html`<div>${state}${by}${out}${act && here.length >= 2 && !can.includes(host) ? html`<p class="wf-sys__l">${host}'s worker takes no change of this from here.</p>` : null}</div>`;
     const rows = order.map((id, i) => html`<li><span class="lgw__n">${i + 1}</span><span><label class="wf-check"><input type="checkbox" name="logins" data-in-list="logins" value="${id}"${on === null || on.includes(id) ? html` checked` : null}> ${named(id)}</label><small>${shortState(m, at_(id))}</small></span><button type="button" class="btn btn--ghost btn--sm" data-order-move="up">Move up<span class="sr"> ${named(id)}</span></button></li>`);
     const terms = NEXT_TERMS[provider];
-    return html`<div class="lgn2"><div>${state}${on === null ? null : ui.actForm({ action: "host-auth-next", hidden: [["host", host], ["provider", provider]], label: ofWhat("Take the list away", `of ${label} on ${host}`), kind: ["sm"], fields: html`<input type="hidden" name="logins" value="" data-sends-empty>` })}<ul class="lgn-list"><li><b>Takes the next login:</b> ${NEXT_WORDS.takes}</li><li><b>Keeps its login:</b> ${NEXT_WORDS.keeps}</li></ul>${by}</div><div>${ui.banner({ status: "attention", sm: true, title: "Read this plan's terms first", body: html`${terms.text} A provider may close accounts for it. ${terms.links.map(([href, words], i) => html`${i === 0 ? null : " "}${ui.outLink({ href, label: words })}`)}` })}${ui.actForm({ action: "host-auth-next", hidden: [["host", host], ["provider", provider]], label: ofWhat("Preview the change", `of the list of ${label} on ${host}`), icon: "eye", fields: html`<ol class="lgo" data-order="${at}">${rows}</ol><label class="wf-check lgn-c"><input type="checkbox" name="terms"> I read the terms of these plans, and they allow this</label>` })}</div></div>`;
+    return html`<div class="lgn2"><div>${state}${on === null ? null : ui.actForm({ action: "host-auth-next", hidden: [["host", host], ["provider", provider]], label: ofWhat("Take the list away", `of ${label} on ${host}`), kind: ["sm"], fields: html`<input type="hidden" name="logins" value="" data-sends-empty>` })}<ul class="lgn-list"><li><b>Takes the next login:</b> ${NEXT_WORDS.takes}</li><li><b>Keeps its login:</b> ${NEXT_WORDS.keeps}</li></ul>${by}${out}</div><div>${ui.banner({ status: "attention", sm: true, title: "Read this plan's terms first", body: html`${terms.text} A provider may close accounts for it. ${terms.links.map(([href, words], i) => html`${i === 0 ? null : " "}${ui.outLink({ href, label: words })}`)}` })}${ui.actForm({ action: "host-auth-next", hidden: [["host", host], ["provider", provider]], label: ofWhat("Preview the change", `of the list of ${label} on ${host}`), icon: "eye", fields: html`<ol class="lgo" data-order="${at}">${rows}</ol><label class="wf-check lgn-c"><input type="checkbox" name="terms"> I read the terms of these plans, and they allow this</label>` })}</div></div>`;
   };
   return wfCard({ title: NEXT_WORDS.title, help: NEXT_WORDS.help, sub: m.next.length === 0 ? NEXT_WORDS.sub : `on for ${listed(m.next.map((n) => `${planProviderName(n.provider)} on ${n.host}`))}`, body: html`${lists.map(one)}` });
 }

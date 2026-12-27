@@ -7,6 +7,7 @@ import { verifyCommunityAuthAdapter, communityPackageDigest } from "./community-
 import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
 import { loginToken, parseCaps } from "./capabilities.mjs";
 import { makeLoginOperations } from "./host-logins.mjs";
+import { makeOverExtra } from "./login-over.mjs";
 import { makeLoginUses, otherMachines } from "./login-uses.mjs";
 import { makeCreditKeys } from "./plan-credit-keys.mjs";
 import { PACKAGES_SUBDIR, readStageManifest } from "./packages.mjs";
@@ -43,11 +44,12 @@ export function wireLoginOperations({ config, redis, auth, queues, sourceOf, fle
 	return makeLoginOperations({
 		host, lock, changed, now, counter,
 		keyState: (slot) => creditKeys.read(slot).state,
+		overExtra: makeOverExtra({ host, config }),
 		path: auth ? config.authConnectionsFile : null,
 		stagedAdapters: () => stagedLoginPackages(config.globalPiDir),
 		stateOf: async (id) => (await auth.status({ only: id }))[0]?.state,
 		alsoOn: async ({ provider, id }) => {
-			try { return (await others()).filter((row) => parseCaps(row.caps).has(loginToken(provider, id))).map((row) => row.name).slice(0, 16); } catch { return null; }
+			try { return (await others()).filter((row) => parseCaps(row.caps).has(loginToken(provider, id))).map((row) => row.name); } catch { return null; }
 		},
 		usesOf: makeLoginUses({
 			redis, queues, sourceOf, now, projectsFile: config.projectsFile, triggersFile: config.triggersFile,

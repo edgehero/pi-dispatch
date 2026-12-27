@@ -27,7 +27,17 @@ const listPays = ({ credits, away }) => {
 	return [`${order}. Then a job that may use ${credits.length === 1 ? `it goes on with the included credit of ${credits[0]}` : `them goes on with their included credits: its own login's first, then in this order: ${listed(credits)}`}`, ...there];
 };
 const KEY_SAYS = { ok: "Its key is in", missing: "It is not used until its key is in", shared: "It is not used while another variable of that file has the same value as" };
+/** A run at work was started on the login as it was, and this is one of the fields that say which login it is (auth-policy.mjs). */
+const RUNS_AT_WORK = "A run at work on it goes on, but its sign-in is not renewed after this. So a long one can end early, and one that is tried again can be refused. Best is a moment when none is at work";
 const textLine = (word, before, after) => (before === after ? [] : [after === null ? `Its ${word} is taken away` : `Its ${word} becomes ${after}`]);
+
+/** Which automations a new amount stops on its login (login-over.mjs); what could not be read is said, and is never none. */
+const stopsLines = ({ after, stops, stopsMore, unread }) => {
+	if (unread.length > 0) return [`Which automations that stops is not known: ${listed(unread.map((word) => UNREAD[word]))} could not be read on this machine`];
+	if (stops.length === 0) return ["No automation that uses this login has such a limit now"];
+	const names = [...stops.map(({ kind, name }) => USE[kind](name)), ...(stopsMore > 0 ? [`${stopsMore} more`] : [])];
+	return [`That stops ${listed(names)} on it. Give ${stops.length + stopsMore === 1 ? "it" : "each"} a limit of ${usd(after)} or less first, or another login`];
+};
 
 /** The lines of a plan that would change something. */
 export function loginPlanLines(op, plan, { host }) {
@@ -39,7 +49,7 @@ export function loginPlanLines(op, plan, { host }) {
 			...textLine("name", null, plan.after.name), ...textLine("plan", null, plan.after.plan),
 			...(plan.from === "login" ? ["It signs in the way this machine's other login of that provider does"] : plan.from === "staged" ? [`It signs in with ${plan.adapter}, the reviewed package staged on this machine`] : []),
 			plan.defaultNow === null ? "No work uses it yet: choose it for a project or an automation, or make it the default" : `No work uses it yet: ${plan.defaultNow} stays the default`,
-			...(plan.alsoOn === null ? ["Whether another machine has a login of this id could not be read"] : plan.alsoOn.length > 0 ? [`${listed(plan.alsoOn)} ${plan.alsoOn.length === 1 ? "has" : "have"} a login of this id too: work that chooses it runs on either, so sign both in to the same account`] : []),
+			...(plan.alsoOn === null ? ["Whether another machine has a login of this id could not be read"] : plan.alsoOn.length > 0 ? [`${listed(plan.alsoOn)} ${plan.alsoOn.length === 1 ? "has" : "have"} a login of this id too: work that chooses it runs on either, so sign both in to the same account. No credential is copied`] : []),
 			...more,
 		];
 		case "auth-edit": return [`Change what people read of ${about} on ${host}`, ...textLine("name", plan.before.name, plan.after.name), ...textLine("plan", plan.before.plan, plan.after.plan), "No job changes login by it", ...more];
@@ -72,13 +82,38 @@ export function loginPlanLines(op, plan, { host }) {
 		}
 		case "auth-credit-stop": return [`Stop using the included credit of ${about} on ${host}`, "A job on it now ends on it. New work waits until the plan has room again, or goes on with another login where a list of next logins is on", "What was counted is kept, for when it is used again", ...more];
 		case "auth-credit-count": return [`Say that ${usd(plan.after)} of the included credit of ${about} was spent this cycle`, plan.before === null ? "What was spent of it is not known now, so nothing uses it" : `${usd(plan.before)} is counted now`, `What runs at work set aside stays set aside. The cycle ends on ${dayOf(plan.end)}`, ...(plan.previous > 0 ? [`Beside it, ${usd(plan.previous)} of the cycle before counts until ${dayOf(plan.sure)}`] : []), "Take the number from the provider's own page: a number too low spends past the credit", "It is of the cycle that has begun here. Say 0 as long as the credit has not renewed on that page: what it shows then is of the cycle before", ...more];
+		case "auth-extra": {
+			const claude = plan.provider === "anthropic", amount = usd(plan.after);
+			return [
+				plan.before === null ? `Let a job on ${about} on ${host} cost up to ${amount} that you pay for beside the plan` : `Let a job on ${about} on ${host} cost up to ${amount} that you pay for beside the plan, not ${usd(plan.before)}`,
+				claude ? "Anthropic bills it as extra usage, once the plan is full and only while extra usage is on there" : "Set this where credits were bought for this ChatGPT account, which OpenAI then takes by itself. It lets no job past a full plan: new jobs still wait for its reset",
+				"From now on every call on this login counts for a job's dollar limit and for this deployment's, also the calls inside the plan",
+				`A job that has no dollar limit, or one above ${amount}, does not start on it`,
+				...stopsLines(plan),
+				...(claude && plan.credit ? ["While extra usage is on there, a full plan goes on with it and not with this login's included credit"] : []),
+				RUNS_AT_WORK, ...more,
+			];
+		}
+		case "auth-extra-stop": return [
+			`Take away the ${usd(plan.before)} that a job on ${about} on ${host} may cost beside the plan`,
+			...(plan.provider === "anthropic" ? ["Its jobs stay inside the plan, and wait when it is full or go on with what else you allowed", "Turn extra usage off at Anthropic too: while it is on there, or not known to be off, no job starts on this login"]
+				: ["Its calls count for no dollar limit any more. Where the account still has bought credits, OpenAI can take them and nothing here counts it"]),
+			RUNS_AT_WORK, ...more,
+		];
 		case "auth-remove": return [`Take ${about} off ${host}`, "Nothing names it. To use it again, add it and sign it in", ...more];
+		case "auth-link": return [
+			`Name ${about} on ${plan.owner} in the connections file of ${host}`,
+			`It stays signed in on ${plan.owner} alone: no credential comes to ${host}, and its jobs run on ${plan.owner}`,
+			`No work changes login by it. A list of next logins on ${host} can have it from now on`,
+			...more,
+		];
+		case "auth-unlink": return [`Take ${about} on ${plan.owner} out of the connections file of ${host}`, `On ${plan.owner} nothing changes: it stays signed in there, and work that chose it runs there`, ...more];
 		default: return [];
 	}
 }
 
 const USE = { default: () => "the default", next: () => "the list of next logins", project: (name) => `project ${name}`, automation: (name) => name, resident: (name) => `resident ${name}`, job: (name) => `job ${name}`, run: (name) => `run ${name}, which waits for a person`, machine: (name) => `the default or the list on ${name}` };
-const UNREAD = { projects: "the projects file", automations: "the triggers file", jobs: "the jobs in line", runs: "the runs that wait for a person", machines: "the other machines" };
+const UNREAD = { projects: "the projects file", automations: "the triggers file", jobs: "the jobs in line", runs: "the runs that wait for a person", machines: "the other machines", settings: "the settings" };
 
 /** What uses a login, in one sentence, from a refused removal's plan. */
 export const loginUsesLine = (plan) => listed([...(plan?.uses ?? []).map(({ kind, name }) => USE[kind]?.(name) ?? name), ...(plan?.usesMore > 0 ? [`${plan.usesMore} more`] : [])]);
@@ -111,7 +146,8 @@ export function loginReasonWords(reason, { host, connection = null, plan = null 
 		"login-package-unclear": `${host} has more than one reviewed Claude package, so which one is meant is not known. Keep one, or write the login in the file by hand.`,
 		"login-client-missing": "Say which Google client signs it in: pi, or a login of this machine whose client it takes. A client of your own that no login uses yet is written in the file by hand.",
 		"login-terms-missing": "Read the terms first, and say that you did and that they allow it.",
-		"login-in-use": plan ? `${it} is used by ${loginUsesLine(plan)}. ${giveUp(plan, it, host)}` : `${it} is used.`,
+		"login-in-use": plan?.owner !== undefined ? `${it} is used by ${loginUsesLine(plan)} on ${host}. ${plan.uses.some((use) => use.kind === "next") ? "Take it off that list first." : "Make another login the default there first."}`
+			: plan ? `${it} is used by ${loginUsesLine(plan)}. ${giveUp(plan, it, host)}` : `${it} is used.`,
 		"login-use-unread": `Whether ${it} is still used is not known: ${listed((plan?.unread ?? []).map((word) => UNREAD[word])) || "something"} could not be read. Nothing was removed.`,
 		"login-signed-in": `${it} is not signed out on ${host}. Sign it out first, so that its credentials go too.`,
 		"credit-provider": "Only a Claude or a ChatGPT plan comes with an API credit that is used here.",
@@ -119,6 +155,13 @@ export function loginReasonWords(reason, { host, connection = null, plan = null 
 		"credit-key-taken": `Another login on this machine has its credit's key in that slot. Two logins never share a key. So set this one up on ${host} with pi-dispatch auth credit ${it}, and give it a slot of its own after --key-slot.`,
 		"credit-missing": `${it} has no included credit set up on ${host}.`,
 		"credit-count-unwritten": `What was spent of the credit could not be written down on ${host}, so nothing was changed. Try again when Valkey and the private subscription store there answer.`,
+		"extra-provider": "Only a Claude or a ChatGPT login can cost money beside its plan. Google sells none.",
+		"extra-unconfirmed": "Say first that the provider can put this on your bill.",
+		"extra-missing": `${it} has no paid extra usage set on ${host}.`,
+		"link-own": `${it} would be ${host}'s own login. Add it instead, and sign it in.`,
+		"link-owner-missing": `That machine does not run now, or does not say that it keeps ${it}. Start it, or look at the id on its card, then try again.`,
+		"link-owner-unread": "The other machines could not be read just now, so whether one of them keeps this login is not known. Try again.",
+		"link-missing": `${it} is ${host}'s own login, not one that another machine keeps. Remove takes it away.`,
 		"auth-connection-unknown": `${host}'s connections file has no such login.`,
 		"auth-other-host": `${it} belongs to another machine. Change it there.`,
 	}[reason] ?? null;
