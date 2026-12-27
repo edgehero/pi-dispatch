@@ -41,7 +41,7 @@ export const CONNECTION_ENV_TYPES = Object.freeze({
   PI_MODEL_ENDPOINTS_FILE: "path", PI_PROVIDER: "present", PI_MODEL: "present", PI_ALLOWED_MODELS: "present", PI_AUTH_FROM_PI: ["0", "1"],
   // Credential-store and auth-policy locations remain presence-only, including their basenames.
   PI_AUTH_CONNECTIONS_FILE: "present", PI_AUTH_STORE_DIR: "present",
-  PI_ON_FAILURE: "path", PI_ON_FAILURE_TIMEOUT_MS: "integer", PI_FORWARD_ENV: "present", PI_SECRET_PROFILES: "present", PI_SECRET_BUNDLES: "present", PI_SECRET_RESOLVER_ROOTS: "present",
+  PI_ON_FAILURE: "path", PI_ON_FAILURE_TIMEOUT_MS: "integer", PI_ON_NEEDS_PERSON: "path", PI_ON_NEEDS_PERSON_TIMEOUT_MS: "integer", PI_FORWARD_ENV: "present", PI_SECRET_PROFILES: "present", PI_SECRET_BUNDLES: "present", PI_SECRET_RESOLVER_ROOTS: "present",
   PI_CONCURRENCY: "integer", PI_JOB_MEMORY: "memory", PI_JOB_CPUS: "decimal", PI_MAX_TURNS: "turns", PI_MAX_TOKENS: "integer", PI_MAX_COST_USD: "decimal",
   PI_MAX_JOBS_PER_DAY: "integer", PI_MAX_JOBS_PER_WEEK: "integer", PI_MAX_JOBS_PER_MONTH: "integer", PI_MAX_TOKENS_PER_DAY: "integer",
   PI_MAX_USD_PER_DAY: "decimal", PI_MAX_USD_PER_WEEK: "decimal", PI_MAX_USD_PER_MONTH: "decimal", VALKEY_URL: "present",
@@ -288,6 +288,7 @@ export async function readConnections({ deploymentDir, env = {}, paths = {}, sna
   // nothing), so a page drawn from such a view says nothing of a poller rather than "not known".
   let pollers;
   let hookHistory = hookRunsView(null);
+  let needsHistory = hookRunsView(null);
   try {
     if (publications && (redis || typeof paths.valkeyUrl === "string" || reads.endpointStatus)) {
       try {
@@ -327,12 +328,16 @@ export async function readConnections({ deploymentDir, env = {}, paths = {}, sna
         if (read && typeof read === "object") pollers = read;
       } catch { pollers = { hosts: [], complete: false, more: 0 }; }
     }
-    if (publications && (redis || owned || typeof paths.valkeyUrl === "string" || reads.hookRuns)) {
+    // Issue #1326: the two scripts' histories at the same moment, each within the one bound, so a second one costs the page no time.
+    const history = async (read, kind) => {
+      if (!publications || !(redis || owned || typeof paths.valkeyUrl === "string" || read)) return hookRunsView(null, { kind });
       try {
         const names = (snapshot?.hostBudgets ?? []).map((host) => host.name);
-        hookHistory = hookRunsView(await (reads.hookRuns ?? readHookRuns)(publicationClient(reads.hookRuns), { names, ...bound(PUBLICATION_READ_MS.hookRuns) }));
-      } catch { /* Missing evidence stays unknown; a hook's configuration is independent of its past runs. */ }
-    }
+        return hookRunsView(await (read ?? readHookRuns)(publicationClient(read), { names, ...(kind === "failure" ? {} : { kind }), ...historyBound }), { kind });
+      } catch { return hookRunsView(null, { kind }); /* Missing evidence stays unknown; a hook's configuration is independent of its past runs. */ }
+    };
+    const historyBound = publications ? bound(PUBLICATION_READ_MS.hookRuns) : {};
+    [hookHistory, needsHistory] = await Promise.all([history(reads.hookRuns, "failure"), history(reads.needsRuns, "needs")]);
   } finally {
     // A borrowed client belongs to the caller; our one client stays open until every publication read finishes.
     try { owned?.disconnect(); } catch {}
@@ -371,7 +376,7 @@ export async function readConnections({ deploymentDir, env = {}, paths = {}, sna
       const selectedVariable = providerUnknown ? null : fromEnv[0] ?? null;
       return { name, unknown: providerUnknown, variables, fromEnv, selectedVariable, credentialSource: selectedVariable ? "deployment-env" : providerUnknown || loginFallback === null ? "unknown" : loginFallback ? "pi-login" : "worker-env", loginFallback, fallback: environmentUnknown ? "the deployment’s provider credential fallback is unknown" : loginFallback ? "pi login on each host is the configured fallback; actual credentials are not published here" : "pi login disabled by PI_AUTH_FROM_PI=0; each worker needs its environment key" };
     }),
-    notify: { hook: nonblank(file, "PI_ON_FAILURE") ? basename(file.PI_ON_FAILURE) : null, timeoutMs: positive(file.PI_ON_FAILURE_TIMEOUT_MS, 10_000), triggers: (triggers ?? []).filter((t) => t.statusComment === true).map((t) => t.index).filter(Number.isInteger), unknown: environmentUnknown, history: hookHistory, ...(!Array.isArray(triggers) && held?.triggers?.missing !== true ? { triggersUnread: true, ...(triggersRefused ? { triggersRefused: true } : {}) } : {}) },
+    notify: { hook: nonblank(file, "PI_ON_FAILURE") ? basename(file.PI_ON_FAILURE) : null, timeoutMs: positive(file.PI_ON_FAILURE_TIMEOUT_MS, 10_000), triggers: (triggers ?? []).filter((t) => t.statusComment === true).map((t) => t.index).filter(Number.isInteger), unknown: environmentUnknown, history: hookHistory, needsHistory, ...(!Array.isArray(triggers) && held?.triggers?.missing !== true ? { triggersUnread: true, ...(triggersRefused ? { triggersRefused: true } : {}) } : {}) },
     mcp, mcpSignIns, packages, packageOptOuts: Array.isArray(triggers) ? triggers.filter((t) => t.packages === false).length : null,
     // `filesRead` (issue #1073): with no snapshot, the file sections were drawn from the file views.
     problems: connectionsProblems(hosts, snapshot?.runs ?? [], forges, pollers, mcpSignIns), snapshotUnreadable: snapshot === null, ...(snapshot === null && held !== null ? { filesRead: true } : {}),
@@ -422,6 +427,7 @@ export function modelConnections(view) {
   });
   return {
     hookRuns: hookRunsView(view?.notify?.history),
+    needsRuns: hookRunsView(view?.notify?.needsHistory, { kind: "needs" }),
     subscriptionAuth: subscriptionAuthForAgent(view?.subscriptionAuth),
     receivers: modelReceivers(view?.receiver, view?.now),
     forges: (view?.forges ?? []).filter((f) => Object.hasOwn(FORGES, f.name)).map((f) => ({ name: f.name, configured: typeof f.enabled === "boolean" ? f.enabled : null, path: ROUTES[f.name], authSource: ["app", "gh", "pat", "gh (default)", "invalid", "shared token"].includes(f.source) ? f.source : "unknown", ingest: f.name === "github" && ["webhook", "poll", "both", "inferred", "invalid"].includes(f.ingest) ? f.ingest : null, activationKeys: (f.activationKeys ?? []).filter((k) => FORGE_ACTIVATION_KEYS[f.name].includes(k)), secret: { key: f.name === "github" ? "WEBHOOK_SECRET" : `${f.name.toUpperCase()}_WEBHOOK_SECRET`, set: typeof f.secret?.set === "boolean" ? f.secret.set : null }, triggerCount: (f.triggers ?? []).filter((i) => Number.isSafeInteger(i) && i >= 0).length })),

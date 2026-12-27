@@ -224,6 +224,9 @@ const KEY_FAMILIES = new Map([
 	["project-views:*", [["worker/src/project-view-store.mjs", "views: `project-views:${p}`"]]],
 	["project-views:*:proposals", [["worker/src/project-view-store.mjs", "proposals: `project-views:${p}:proposals`"]]],
 	["project-views:*:files", [["worker/src/project-view-store.mjs", "files: `project-views:${p}:files`"]]],
+	["project-views:*:pages", [["worker/src/project-view-store.mjs", "pages: `project-views:${p}:pages`"]]],
+	["project-views:*:file-pages", [["worker/src/project-view-store.mjs", "filePages: `project-views:${p}:file-pages`"]]],
+	["project-views:*:opens", [["worker/src/project-view-store.mjs", "opens: `project-views:${p}:opens`"]]],
 	["project-views-lock:*", [["worker/src/project-view-store.mjs", "lock: `project-views-lock:${p}`"]]],
 	["project-views-reading:*", [["worker/src/project-view-store.mjs", "reading: `project-views-reading:${p}`"]]],
 	["project-views-projects", [["worker/src/project-view-store.mjs", 'PROJECT_VIEWS_PROJECTS_KEY = "project-views-projects"']]],
@@ -309,6 +312,7 @@ const KEY_FAMILIES = new Map([
 	["main:*", [["worker/src/main-check-store.mjs", 'MAIN_PREFIX = "main:"']]],
 	["workset:*", [["worker/src/work-set-store.mjs", 'WORK_SET_PREFIX = "workset:"']]],
 	["work:*", [["worker/src/work-record.mjs", 'WORK_PREFIX = "work:"']]],
+	["week:*", [["worker/src/week-store.mjs", 'WEEK_ZONE_KEY = "week:zone"'], ["worker/src/week-store.mjs", 'WEEK_CLAIM_KEY = "week:claim"']]],
 	// Issue #1355: what the workers read of a project's skills, and the asks for it.
 	// Issue #1358: a person's new tasks, and pi's drafts of one.
 	["tasks:drafts*", [["worker/src/task-draft.mjs", 'TASK_DRAFTS_KEY = "tasks:drafts"']]],
@@ -325,7 +329,8 @@ const KEY_FAMILIES = new Map([
 	["receiver:*", [["worker/src/receiver-status.mjs", '"receiver:live"']]],
 	["poller:*", [["worker/src/poller-status.mjs", '"poller:live"']]],
 	["doctor:*", [["worker/src/doctor-results.mjs", '"doctor:hosts"']]],
-	["hook:*", [["worker/src/hook-runs.mjs", 'HOOK_HOSTS = "hook:hosts"'], ["worker/src/hook-runs.mjs", "`hook:h:"]]],
+	["hook:*", [["worker/src/hook-runs.mjs", 'HOOK_HOSTS = "hook:hosts"'], ["worker/src/hook-runs.mjs", "`hook:h:"], ["worker/src/hook-runs.mjs", "`hook:n:h:"]]],
+	["needs:*", [["worker/src/needs-person.mjs", '"needs:told:"'], ["worker/src/needs-person.mjs", '"needs:held"']]],
 	["runs:*", [["worker/src/run-mirror.mjs", '"runs:index"']]],
 	["console:audit", [["worker/src/console-audit.mjs", '"console:audit"']]],
 	["console:trail:*", [["worker/src/processor.mjs", "`console:trail:"]]],

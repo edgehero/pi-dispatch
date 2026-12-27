@@ -96,7 +96,7 @@ export const makeTestState = ({ queues, owes }) => async (jobId) => {
  * `fixes` and `askPerson(state, entry, why)` main-check-fix.mjs'; `tokenOf(kind, repo)` and
  * `remoteUrlOf(kind, repo)` for the branch that takes a merge out.
  */
-export function makeMainChecks({ entriesNow, store, forges, forge, write, queue, fixes, askPerson, takeOut = null, now = Date.now, log = () => {} }) {
+export function makeMainChecks({ entriesNow, store, forges, forge, write, queue, fixes, askPerson, takeOut = null, onTakenOut = () => {}, now = Date.now, log = () => {} }) {
 	const nowEntries = () => mainEntriesOf(entriesNow());
 	const byId = (id) => nowEntries().find(({ entry }) => entry.on.id === id) ?? null;
 	/** The state of `entry` as it stands: one that was of another repository or branch host starts again. */
@@ -501,6 +501,7 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 				const number = Number(choice.slice(5));
 				// What could not be taken out is said, and the question comes back without it.
 				await change(entry, (s) => (s.fix === null ? s : { ...s, fix: out.refused === undefined ? { ...without(tookOut(s.fix), "asked", "question"), takeOut: { number, ...out } } : asksPerson(tookOut({ ...tookOut(without(s.fix, "asked")), takeOut: { number } }), "refused") }));
+				if (out.refused === undefined) { try { onTakenOut(id, out.pullRequest); } catch { /* telling a person decides nothing here */ } }
 				await tellTask(entry, state.fix.number, takenOutWords({ number }, out));
 				return true;
 			}

@@ -15,6 +15,7 @@ import { isResidentsNearMiss, residentsBlockVersion, validateResidents } from ".
 import { dispatchersBlockVersion, isDispatchersNearMiss, validateDispatchers } from "./dispatcher-contract.mjs";
 import { globProblem, isMergeFloorNearMiss, validateMergeFloor, validateMergeGrant } from "./merge-grant.mjs";
 import { validateFollowUp } from "./follow-up.mjs";
+import { validateOnlyWhenOff } from "./only-when-off.mjs";
 import { validateReview } from "./review-stage.mjs";
 // Issue #1359: an automation's own name, its rule in a module the console's pages import without this one.
 import { automationNameProblem } from "./automation-name.mjs";
@@ -441,7 +442,7 @@ function isNonEmptyString(value) {
  */
 // Version 23 leaves room for deployments already using a different version 22.
 // An earlier reader must never silently discard the selector and enqueue an unlocked job.
-export const TRIGGERS_FILE_VERSION = 25;
+export const TRIGGERS_FILE_VERSION = 26;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -505,8 +506,11 @@ export const TRIGGERS_FILE_VERSION = 25;
  * of any age drops nothing that counts.
  *
  * `proposeViews` (issue #1328), at 24: an older receiver would queue the job without the tool its trigger offers.
+ *
+ * `onlyWhenOff` (issue #1626), at 26: an older worker drops it and runs the schedule every day, paid, while the file reads as
+ * leaving out the days nothing is wrong. Stamped, it holds the job for an upgrade.
  */
-export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ proposeViews: 24, excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20, repositoryLock: 23, egress: 24, requires: 24, memory: 24, cpus: 24, healthRepair: 24, knowledge: 24, proposeNotes: 24, logins: 24 });
+export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ onlyWhenOff: 26, proposeViews: 24, excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20, repositoryLock: 23, egress: 24, requires: 24, memory: 24, cpus: 24, healthRepair: 24, knowledge: 24, proposeNotes: 24, logins: 24 });
 
 /**
  * Each top-level block (beside `triggers`) whose absence an older build would misread, as above.
@@ -790,7 +794,7 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 		return normalizeTrigger({ ...entries[index], on }, index, path, { seenCronIds: new Set(), seenLocalEventIds: new Set(), seenWatchIds: new Set(), watchSources, commentCounts: {} });
 	});
 	for (const [index, entry] of triggers.entries()) for (const one of new Set([entry, asWritten(entry)])) files.set(one, { entries: unspent, index });
-	const dispatchers = validateDispatchers(parsed.dispatchers, path, { watchRules: new Set(entriesAsWritten(triggers).filter((t) => t.on.type === "watch").map((t) => t.on.id)), resolveModel: admittedDecisionModel });
+	const dispatchers = validateDispatchers(parsed.dispatchers, path, { watchRules: new Set(entriesAsWritten(triggers).filter((t) => t.on.type === "watch").map((t) => t.on.id)), triggers: entriesAsWritten(triggers), resolveModel: admittedDecisionModel });
 	// Issue #761: a block, a `run` key or a value that needs a higher version than the file declares, after every other
 	// check so a broken file names its first broken entry as it always did. Such a file was hand-edited or written by a
 	// writer that dropped the stamp, and an older loader would read it without the key, or refuse the value as broken
@@ -916,6 +920,9 @@ function normalizeKind(entry, index, path, state) {
 	validateCouncilSwitch(run, on.type, at, path);
 	validatePauseHours(run, on.type, at, path);
 	validateTriggerSize(on, run, at, path);
+	// Issue #1626: judged here once for every type, so a type it means nothing on hears why.
+	const onlyWhenOff = validateOnlyWhenOff(run, on.type, state.watchSources, (why) => { throw configError(`${at}: ${why}: ${path}`); });
+	const conditioned = (cron) => (onlyWhenOff === undefined ? cron : { ...cron, run: { ...cron.run, onlyWhenOff } });
 	if (run.main !== undefined && on.type !== AFTER_MERGE_TYPE) throw configError(`${at}: run.main is only available on an after_merge trigger, which says whether main still works: ${path}`);
 	const localEvent = run.kind === "local" && !["cron", "watch", AFTER_MERGE_TYPE].includes(on.type);
 	if (!localEvent) {
@@ -938,11 +945,11 @@ function normalizeKind(entry, index, path, state) {
 		// Issue #834: a cron trigger may name a repository on any forge instead of a folder. It still carries no webhook
 		// delivery, number, title or body: its task is the file's, and its job opens one pull or merge request on
 		// pi/issue-cron-<id>.
-		if (CRON_FORGE_KINDS.includes(run.kind)) return normalizeCronForge(on, run, index, path, state);
+		if (CRON_FORGE_KINDS.includes(run.kind)) return conditioned(normalizeCronForge(on, run, index, path, state));
 		if (run.kind !== "local") {
 			throw configError(`${at}: a cron trigger has no webhook delivery, issue/PR number, title, or body; run.kind must be "local", or a forge (${FORGE_KINDS.join("|")}) with run.repository (got ${JSON.stringify(run.kind)}): ${path}`);
 		}
-		return normalizeCron(on, run, index, path, state);
+		return conditioned(normalizeCron(on, run, index, path, state));
 	}
 	if (!isForgeKind(run.kind)) {
 		throw configError(`${at}: a ${on.type} trigger is webhook-driven and produces a forge job; run.kind must be one of ${FORGE_KINDS.join("|")} (got ${JSON.stringify(run.kind)}): ${path}`);
@@ -1605,12 +1612,13 @@ export function validateProgressFlags(run, at, path, { onType }) {
  *
  * Refused beside `run.command`, whose prompt is one `/name args` line with nowhere to name a file and no model to propose. A near
  * miss of either is refused, since the loader drops an unknown key and the file would read as though the switch were on; and so is
- * one of `run.proposeViews` (issue #1328) and `run.healthRepair` (issue #1316), here because every kind of trigger passes here.
+ * one of `run.proposeViews` (issue #1328), `run.healthRepair` (issue #1316) and `run.onlyWhenOff` (issue #1626), here because every kind of trigger passes here.
  */
 const KNOWN_SLIPS = Object.freeze({
 	...Object.fromEntries(["proposenotes", "proposenote", "notepropose", "notespropose", "proposesnotes"].map((slip) => [slip, "proposeNotes"])),
 	...Object.fromEntries(["proposeviews", "proposeview", "viewpropose", "viewspropose", "proposesviews"].map((slip) => [slip, "proposeViews"])),
 	...Object.fromEntries(["healthrepair", "healthrepairs", "repairhealth", "repairshealth"].map((slip) => [slip, "healthRepair"])),
+	...Object.fromEntries(["onlywhenoff", "onlyifoff", "onlyoff", "onlywhen", "onlyif", "whenoff", "runwhenoff", "runonlywhenoff", "onlywhenhealthoff", "onlywhentargetoff", "skipwhenmet", "unlessmet"].map((slip) => [slip, "onlyWhenOff"])),
 });
 function validateKnowledgeFlags(run, at, path) {
 	for (const key of Object.keys(run)) {

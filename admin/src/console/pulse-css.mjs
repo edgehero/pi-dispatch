@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "d9cc1235f1281533092e33ce320afb8397386cfc29c35515c023891ec12dba5f";
+export const PULSE_CSS_SHA256 = "eb5d936545de529a772db1a3b60cc3d85df46cb39db43ae518673c23f084c3e9";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2038,7 +2038,7 @@ input.cst-n { width: 76px; }
 #p-wo-by .wf-card__end { min-width: 0; max-width: 100%; }
 #p-wo-by .wf-card__end .seg { flex-wrap: wrap; }  /* six splits: a phone shows them all */
 /* Its list: a long repository breaks in its own cell, and a short run id stands on one line. */
-#p-wo-by th { white-space: normal; }
+#p-wo-by th, #p-wse-notify th { white-space: normal; }
 #p-wo-list td:nth-child(2) { min-width: 160px; overflow-wrap: anywhere; }
 #p-wo-list td:nth-child(3) { min-width: 92px; }
 .wr-find { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -2085,6 +2085,10 @@ input.cst-n { width: 76px; }
 .ap-ask .ic { flex: none; margin-top: 2px; }
 .kp__if { display: block; width: 100%; height: 72vh; min-height: 360px; border: 0; background: #fff; }  /* a browser's own ground for a page that sets no colour of its own */
 .kp__img { display: block; max-width: 100%; height: auto; }
+.vwc__frame { overflow: hidden; border-radius: 12px; box-shadow: 0 0 0 2px var(--line-strong); }
+.vwc__if { display: block; width: 100%; height: 360px; border: 0; background: #fff; }  /* a view's own page sets its height, 80 to 2,000 px */
+.vwc__lint { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--attention-tint); color: var(--ink); font-size: 13px; line-height: 18px; }
+.vwc__lint .ic { flex: none; margin-top: 1px; color: var(--attention); }
 /* what every host keeps: a file, whose it is and where */
 .wt--kept .wt__t { min-width: 140px; }
 .wt--kept .kl-size { white-space: nowrap; }

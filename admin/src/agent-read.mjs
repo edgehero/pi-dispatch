@@ -67,7 +67,7 @@ const STRINGS = new Set(["class", "basis", "field", "rule", "ref", "scopeId", "t
 // `outcomeNote`'s closed sentences beside a run that lacked its flow or an extension (issue #800, `isOutcomeNote`).
 const OWN_NOTES = new Set([NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_SENTENCE]);
 /** The fields an agent's copy of a read leaves out; exported for the fleet chat's outside-text rule (issue #1191). */
-export const AGENT_READ_PRIVATE_FIELDS = new Set(["closeActors", "councilWho", "councilEntry", "councilStands", "councilDoor", "taskCouncils", "runCouncil", "reviewAuthors", "text", "body", "task", "title", "description", "summary", "instructions", "note", "notes", "phase", "phases", "skillSteps", "stepNotes", "progress", "recoveryProgress", "failedReason", "reasonText", "whyText", "fix", "fixes", "command", "argv", "path", "paths", "root", "roots", "resolver", "secretProfiles", "secretBundles", "secretReferences", "secrets", "headers", "args", "url", "href", "html", "transcript", "entries", "privateDraft", "draft", "question", "sources", "probabilities", "standing", "standingAnswers", "answerRules", "rules", "groups", "questionGroups", "triggerEditor", "forkPoints", "sandboxHosts", "sandboxHostsProblem", "configLocations", "barLines", "classification", "draftRunId", "sourceRunId", "loaded", "outcomeNote", "hostLoads", "loads", "sandboxRun", "triggerGets", "modelChoices", "history", "entryText", "projectSkills", "triggerSkills", "possibleCalls", "workTitles", "titles", "hostDescriptions"]);
+export const AGENT_READ_PRIVATE_FIELDS = new Set(["plainSettings", "taskKinds", "optOut", "closeActors", "councilWho", "councilEntry", "councilStands", "councilDoor", "taskCouncils", "runCouncil", "reviewAuthors", "text", "body", "task", "title", "description", "summary", "instructions", "note", "notes", "phase", "phases", "skillSteps", "stepNotes", "progress", "recoveryProgress", "failedReason", "reasonText", "whyText", "fix", "fixes", "command", "argv", "path", "paths", "root", "roots", "resolver", "secretProfiles", "secretBundles", "secretReferences", "secrets", "headers", "args", "url", "href", "html", "transcript", "entries", "privateDraft", "draft", "question", "sources", "probabilities", "standing", "standingAnswers", "answerRules", "rules", "groups", "questionGroups", "triggerEditor", "forkPoints", "sandboxHosts", "sandboxHostsProblem", "configLocations", "barLines", "classification", "draftRunId", "sourceRunId", "loaded", "outcomeNote", "hostLoads", "loads", "sandboxRun", "triggerGets", "modelChoices", "history", "entryText", "projectSkills", "triggerSkills", "possibleCalls", "workTitles", "titles", "hostDescriptions"]);
 const PRIVATE = AGENT_READ_PRIVATE_FIELDS;
 
 /**
@@ -372,14 +372,17 @@ const viewNames = (names) => Object.fromEntries(Object.entries(names !== null &&
  * a title or a column's label, nor a person's or a committer's name; and a name a view filters by only where the project has it (`names`, the
  * load's own finding), since a filter is one more place its author writes in. A view or a proposal this release cannot read is still one: it stands with no spec.
  */
-export function agentProjectViews(value) {
+export function agentProjectViews(value, { pageNames = false } = {}) {
+  // Issue #1329: a page's file has a name whoever drew it chose, as a kept file's is, so an agent reads whose page it is alone. A viewer,
+  // whose copy this is too, is drawn that page and may open the file, so theirs keeps it.
+  const withoutPageName = (view) => { if (pageNames || view.page === undefined) return view; const { name: _name, file: _file, ...page } = view.page; return { ...view, page }; };
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   if (value.unread === true) return { unread: true };
   const id = (v) => (typeof v === "string" && ID.test(v) ? v : null);
   const by = (b) => (PROJECT_VIEW_AUTHORS.includes(b?.kind) ? { kind: b.kind, name: ["job", "resident", "repository"].includes(b.kind) ? id(b.name) : null } : null);
-  const spec = (s) => { const got = s === null ? { ok: false } : judgeProjectView(s); return got.ok ? projectViewWithoutText(got.view, (field, v) => names[field]?.includes(v) === true) : null; };
+  const spec = (s, repository) => { const got = s === null ? { ok: false } : judgeProjectView(s, { repository }); return got.ok ? withoutPageName(projectViewWithoutText(got.view, (field, v) => names[field]?.includes(v) === true)) : null; };
   const names = viewNames(value.names);
-  const one = (v) => ({ id: id(v?.id), spec: spec(v?.spec ?? null), by: by(v?.by), at: time(v?.at), digest: id(v?.digest), ...(v?.adoptedBy ? { adoptedBy: by(v.adoptedBy) } : {}), ...(v?.commit ? { commit: id(v.commit), repository: id(v.repository) } : {}), ...(v?.key ? { key: id(v.key) } : {}) });
+  const one = (v) => ({ id: id(v?.id), spec: spec(v?.spec ?? null, v?.by?.kind === "repository"), by: by(v?.by), at: time(v?.at), digest: id(v?.digest), ...(v?.adoptedBy ? { adoptedBy: by(v.adoptedBy) } : {}), ...(v?.commit ? { commit: id(v.commit), repository: id(v.repository) } : {}), ...(v?.key ? { key: id(v.key) } : {}), ...(/^[a-f0-9]{64}$/.test(v?.page ?? "") ? { page: v.page } : {}) });
   const more = (n) => count(n) ?? 0;
   const list = (l) => (Array.isArray(l) ? l.slice(0, 40).map(one).filter((v) => v.id !== null || v.key) : []);
   const f = value.files;

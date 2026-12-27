@@ -40,6 +40,8 @@ export const CONSOLE_ENV_KEYS = Object.freeze([
   // one an operator writes into `.env` and the console never sees, which is what PI_ARTIFACTS_RENDER_HTML was until now.
   "PI_ARTIFACTS_RENDER_HTML",
   "PI_ARTIFACTS_SCRIPTS",
+  // Issue #1329: whether this console draws a page somebody made as a view of a project.
+  "PI_CUSTOM_VIEWS",
 ]);
 
 // Path-valued keys a `.env` may write relative; resolved against the deployment folder, as panelEnv does.
@@ -120,6 +122,8 @@ export function consoleConfig({ env, dir, platform = process.platform, tokensFil
   const scripts = flag(env.PI_ARTIFACTS_SCRIPTS, "PI_ARTIFACTS_SCRIPTS");
   if (scripts.refusal) return scripts;
   if (scripts.value && !renderHtml.value) return { refusal: "PI_ARTIFACTS_SCRIPTS=1 needs PI_ARTIFACTS_RENDER_HTML=1: a page's scripts run only where it is opened as a page" };
+  // Issue #1329: a project's custom views, on unless this host says 0. They need the two settings above, which are off by default.
+  if (!["", "0", "1"].includes(env.PI_CUSTOM_VIEWS ?? "")) return { refusal: `PI_CUSTOM_VIEWS must be 0, 1 or unset (got ${JSON.stringify(String(env.PI_CUSTOM_VIEWS).slice(0, 20))})` };
   const listen = parseListen(String(env.PI_CONSOLE_LISTEN ?? "").trim() || DEFAULT_LISTEN, { bindPublic: bindPublic.value, platform });
   if (listen.refusal) return listen;
 
@@ -159,6 +163,7 @@ export function consoleConfig({ env, dir, platform = process.platform, tokensFil
     readOnly: readOnly.value,
     renderHtml: renderHtml.value,
     scripts: scripts.value,
+    customViews: env.PI_CUSTOM_VIEWS !== "0",
     bindPublic: bindPublic.value,
     idleMs: idle.value * 60_000,
     maxMs: maxHours.value * 3_600_000,

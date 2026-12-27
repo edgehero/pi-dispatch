@@ -30,6 +30,8 @@ const host = (over = {}) => ({
   hostRequests: 1, restartNeeded: [],
   // Issue #1311: its model relay answers, and its GitHub jobs get the App's token.
   modelRelay: relayRow(), githubLogin: "app",
+  // Issue #1632: and says the four plain settings it runs with.
+  plainSettings: { PI_SANDBOX_IDLE_MINUTES: 45, PI_LOG_RETENTION_DAYS: 30, PI_EGRESS: true, PI_GLOBAL_ALLOW_EXTENSIONS: true },
   ...over,
 });
 const wait = (over = {}) => ({ jobId: "gh-budget", queue: "pi-jobs@build3", state: "delayed", bucket: "slot", why: "host-budget", known: true, project: "web", host: "build3", size: { memMiB: 4096, cpuCenti: 200 }, budgetWhy: "memory", queuedAt: NOW - 9 * MIN, dueAt: NOW + 9000, untilAt: NOW + 9000, recordedAt: NOW, attemptsMade: 0, stalled: 0, held: null, ...over });
@@ -370,7 +372,7 @@ const states = {
   "host-settings-unread.operator": () => draw("host-settings", { machine: { down: true, self: "build3", unread: ["PI_EGRESS", "PI_VALKEY_LISTEN"] }, snap: snapshot({ doctorSelf: "build3", subscriptionAuth: { state: "unavailable", partial: true, connections: [] } }) }),
   "host-settings-console-only.operator": () => draw("host-settings", { name: "laptop", machine: { self: "laptop", disk: null, requests: { rows: [], more: false }, managed: false }, snap: snapshot({ doctorSelf: "laptop" }) }),
   "host-settings-valkey-closed.operator": () => draw("host-settings", { machine: { self: "build3", finished: "closed" }, snap: snapshot({ doctorSelf: "build3" }) }),
-  "host-settings-older.operator": () => draw("host-settings", { consoleVersion: "5.7.0", machine: { metrics: true }, snap: snapshot({ hostBudgets: [host({ restartNeeded: ["PI_EGRESS", "PI_BACKENDS"], jobs: null, jobsUnreadable: true })], doctor: { hosts: [doctor({ checks: [{ id: "budget.1", level: "warn", label: "concurrency 3 is above this host's slot budget of 2", fix: "Lower it" }] })], more: 0 } }) }),
+  "host-settings-older.operator": () => draw("host-settings", { consoleVersion: "5.7.0", machine: { metrics: true }, snap: snapshot({ hostBudgets: [host({ restartNeeded: ["PI_EGRESS", "PI_BACKENDS"], plainSettings: undefined, jobs: null, jobsUnreadable: true })], doctor: { hosts: [doctor({ checks: [{ id: "budget.1", level: "warn", label: "concurrency 3 is above this host's slot budget of 2", fix: "Lower it" }] })], more: 0 } }) }),
   "host-settings-no-snapshot.operator": () => draw("host-settings", { fleet: noSnapshotFleet() }),
   "locks-one.operator": () => draw("locks", { q: { lock: "web-test-stack" }, locks: LOCKS() }),
   "locks-one.viewer": () => draw("locks", { role: "viewer", q: { lock: "web-test-stack" }, locks: LOCKS() }),

@@ -55,7 +55,7 @@ export const WORK_RUNS_KEPT = 50;
 export const WORK_ATTEMPTS_KEPT = 20;
 export const WORK_RECORD_MAX_BYTES = 32 * 1024;
 /** Why a run on the item started. `follow-up` is a job the worker sent back to its own red pull request (follow-up-start.mjs). */
-export const WORK_CAUSES = Object.freeze(["start", "answer", "expiry", "comment", "follow-up", "review", "drive", "council", "sent-back"]);
+export const WORK_CAUSES = Object.freeze(["start", "answer", "expiry", "comment", "follow-up", "review", "drive", "council", "sent-back", "dispatcher"]);
 /**
  * The internal purposes that run on no one's work: a run of one is never listed on an item. A council (issue #1240) among
  * them: it votes on a request of the item's and changes nothing there, and as the item's newest run it would read as the one
@@ -69,6 +69,21 @@ export const WORK_UNFOLLOWED_PURPOSES = Object.freeze(["zero-touch-grouping", "m
  * so one item must not split into two records. The repository is cut nowhere: a path that does not fit is no item.
  */
 export const WORK_FORGE_ITEM_RE = /^(github|gitlab|forgejo|azure):[^#!\s\p{Cc}\p{Cf}]{1,250}[#!][1-9][0-9]{0,9}$/u;
+
+/**
+ * The item a run record ran on, as the work record and the roadmap spell it (`github:acme/web#12`, lower case), or null:
+ * a forge job's `target` (`acme/web#12`) under its `kind`, or a target that is already an item (a council's). A cron
+ * run on a repository, a watch's, a folder's and a merge review's (whose record names no forge) are on no item here.
+ */
+export function runItemOf(record) {
+	if (typeof record?.target !== "string") return null;
+	const whole = record.target.toLowerCase();
+	if (WORK_FORGE_ITEM_RE.test(whole)) return whole;
+	if (!isForgeKind(record.kind)) return null;
+	const item = `${record.kind}:${record.target}`.toLowerCase();
+	return WORK_FORGE_ITEM_RE.test(item) ? item : null;
+}
+
 /**
  * Any task's reference: a forge's item, or one pi-dispatch keeps itself, `local:<project>#<number>` (issue #1358, local-item.mjs). What asks
  * a forge, a look, a due set, a follow-up, a pull request, takes `WORK_FORGE_ITEM_RE`: nothing on a forge is behind the other.
@@ -95,6 +110,12 @@ export const workAliasKey = (pullRequest, prefix = WORK_PREFIX) => `${prefix}pr:
  * that does, an operator's page, asks for it by name. Who opened the item stands in it too (`workLoginOf`).
  */
 export const workTitleKey = (item, prefix = WORK_PREFIX) => `${prefix}t:${item}`;
+/**
+ * The labels an item has on its forge as the last look read them (issue #1572), a JSON list as `workLabelsOf` spells them, kept as long as
+ * its title. A repository's own words, so like a title they are in neither the record nor the lane facts: the week's record
+ * (`week-record.mjs`) judges them by the project's rules and keeps the kind alone, and no page draws them.
+ */
+export const workLabelsKey = (item, prefix = WORK_PREFIX) => `${prefix}lb:${item}`;
 /**
  * What the reviews of an item found (issue #1310): `{ v: 1, reviews: [{ runId, head, pr, at, findings }] }`, the newest
  * `WORK_FINDINGS_REVIEWS_KEPT`, each finding a key and one line as review-stage.mjs keeps them. The agent's own words, so like a
@@ -170,6 +191,16 @@ export function workTitleOf(raw, redact = makeRedactor()) {
  * a line break no title holds. A name of any other shape, as Azure DevOps' mail addresses, is kept nowhere.
  */
 const WORK_LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?:\[bot\])?$/;
+/** The most labels kept of one item, and the longest: GitLab allows 255 characters, and no rule can name a longer one. */
+export const WORK_LABELS_MAX = 50;
+export const WORK_LABEL_MAX = 255;
+/** A label as two spellings of it compare: every forge here takes `Bug` and `bug` for one label. */
+export const workLabelOf = (raw) => (typeof raw === "string" && raw.length <= WORK_LABEL_MAX ? raw.normalize("NFC").trim().toLowerCase() : "");
+/** A forge's labels (`[{ name }]` or `["name"]`) as they are kept, or null for no list. */
+export function workLabelsOf(raw) {
+	if (!Array.isArray(raw)) return null;
+	return [...new Set(raw.map((l) => workLabelOf(typeof l === "string" ? l : l?.name)).filter((l) => l !== ""))].slice(0, WORK_LABELS_MAX);
+}
 export const workLoginOf = (raw) => (typeof raw === "string" && WORK_LOGIN_RE.test(raw) ? raw : null);
 
 /** A title key's value as its two parts, each judged again: anything with the Valkey's URL can write these keys. */
@@ -217,6 +248,7 @@ export function causeOf(data) {
 	// A merge review refused before it resolves is recorded from its raw reference, `kind: "merge-review"`, with no purpose.
 	if (data.purpose === "merge-review" || data.kind === "merge-review") return "review";
 	if (data.startedBy === "roadmap-drive") return "drive";
+	if (data.startedBy === "dispatcher") return "dispatcher";
 	if (data.followUp !== undefined) return "follow-up";
 	if (data.trigger?.matched?.type === "comment") return "comment";
 	return "start";
@@ -645,7 +677,7 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				if (got === null || got.newer) return "unchanged";
 				const answer = await update(item, (current, at) => foldWorkRuns(current, got, at));
 				if (answer === "ok" || answer === "unchanged") {
-					await redis.del(workRecordKey(pullRequest, prefix), workFactsKey(pullRequest, prefix), workTitleKey(pullRequest, prefix));
+					await redis.del(workRecordKey(pullRequest, prefix), workFactsKey(pullRequest, prefix), workTitleKey(pullRequest, prefix), workLabelsKey(pullRequest, prefix));
 					await redis.zrem(workDueKey(kind, prefix), workDueMember(pullRequest, got.project));
 					await redis.zrem(workOpenKey(isProjectId(got.project) ? got.project : null, prefix), pullRequest);
 				}
@@ -724,6 +756,33 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { error: "item-invalid" };
 			try {
 				return Number(await redis.pexpire(workTitleKey(item, prefix), WORK_KEPT_MS)) === 1 ? "ok" : "none";
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/**
+		 * The labels a look read on `item` (issue #1572): "ok", or `{ error }`. `null`, for a look that read none (a 304 carries no
+		 * label, and a forge may say none), keeps the ones it has as long as the record: "ok", or "none" where there are none kept.
+		 */
+		async noteLabels(item, labels) {
+			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { error: "item-invalid" };
+			const key = workLabelsKey(item, prefix);
+			try {
+				if (labels === null) return Number(await redis.pexpire(key, WORK_KEPT_MS)) === 1 ? "ok" : "none";
+				await redis.set(key, JSON.stringify(workLabelsOf(labels) ?? []), "PX", WORK_KEPT_MS);
+				return "ok";
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/** The labels of `items`, `{ labels: { [item]: [..] } }` with an item nobody read them of left out, or `{ error }`. */
+		async labelsOf(items) {
+			const asked = [...new Set(Array.isArray(items) ? items : [])].filter((item) => typeof item === "string" && WORK_ITEM_RE.test(item)).slice(0, WORK_TITLES_READ);
+			if (asked.length === 0) return { labels: {} };
+			try {
+				const got = await redis.mget(...asked.map((item) => workLabelsKey(item, prefix)));
+				const read = (raw) => { try { return workLabelsOf(JSON.parse(raw)); } catch { return null; } };
+				return { labels: Object.fromEntries(asked.map((item, i) => [item, typeof got?.[i] === "string" ? read(got[i]) : null]).filter(([, labels]) => labels !== null)) };
 			} catch (error) {
 				return { error: error?.code ?? "valkey" };
 			}
@@ -953,6 +1012,11 @@ export function workFactsOf(record) {
 		gate: record.gate ? { outcome: record.gate.outcome ?? null, reason: record.gate.reason ?? null, mode: record.gate.mode ?? null, at: record.gate.at ?? null } : null,
 		itemState: record.itemState ?? null,
 		closedAt: record.closedAt ?? null,
+		// Issue #1572: how an issue closed, where its forge says: `completed`, `not-planned`, or `closed` for one that keeps no reason.
+		...(["completed", "not-planned", "closed"].includes(record.closedAs) && record.itemState === "closed" ? { closedAs: record.closedAs } : {}),
+		...(Number.isSafeInteger(record.firstMergedAt) ? { firstMergedAt: record.firstMergedAt } : {}),
+		...(record.unreadable === true ? { unreadable: true } : {}),
+		...(record.itemUnread === true ? { itemUnread: true } : {}),
 		look: record.look ?? null,
 		runs: runs.length,
 		lastRunAt: last?.endedAt || null,

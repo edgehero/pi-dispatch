@@ -3257,6 +3257,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// replacing wrapper would lose it in the same silence.
 				...(deps.checkOnceSpent ? { checkOnceSpent: (j, opts) => deps.checkOnceSpent(j, { ...opts, queueJobId: job.id }) } : {}),
 				...(deps.checkAutomationGone ? { checkAutomationGone: (j) => deps.checkAutomationGone(j, { queuedAt: job.timestamp }) } : {}),
+				...(deps.checkOnlyWhenOff ? { checkOnlyWhenOff: (j) => deps.checkOnlyWhenOff(j, { queueJobId: job.id }) } : {}),
 				...(deps.checkSwitchedOff ? { checkSwitchedOff: (j) => deps.checkSwitchedOff(j, { queuedAt: job.timestamp, queueJobId: job.id }) } : {}),
 				// Issue #645: a recovery is enqueued from the REAL BullMQ job (its `.id` is the run id of an original, its `.name`
 				// the add's name, its `.data` what the recovery copies), which only this scope holds; runJob's effectiveJob has

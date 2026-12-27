@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import * as nodeFs from "node:fs";
 import { chmodSync, existsSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
@@ -11,7 +12,8 @@ import { readEnvAssignments, renderEnvValue, updateEnvFile } from "../src/env-fi
 import { readValkeyKeys } from "../src/podman-stack.mjs";
 import { refuseValkeyAuth } from "../src/start.mjs";
 import { DEPLOYMENT_LABEL, OWNER_MARKER_KEY, valkeyVolumeCreateArgs, valkeyVolumeOwner, VALKEY_HEALTH_SCRIPT, VALKEY_PASSWORD_KEY, VALKEY_PORT_KEY, VALKEY_START_SCRIPT, VALKEY_VOLUME, composeHandoverPlan, dollarsDoubled, foreignVolumeUsers, valkeyContainerIsOurs, valkeyContainerOwner, valkeyPortEnvDecision, isLoopbackHost, managedValkeyUrl, newValkeyPassword, valkeyAuthRefusal, valkeyDockerRunArgs, valkeyEnvFileText, valkeyPasswordDecision, valkeyPasswordProblem } from "../src/valkey-auth.mjs";
-import { defaultValkeyContext, useValkeyContext, valkeyClientContext, valkeyContextFromKeys, valkeyPasswordFor } from "../src/valkey-endpoint.mjs";
+import { resolveServiceEnv, serviceEnvFileOf } from "../src/service-env.mjs";
+import { defaultValkeyContext, useValkeyContext, valkeyClientContext, valkeyContextFromKeys, valkeyContextFromResolution, valkeyPasswordFor } from "../src/valkey-endpoint.mjs";
 
 // Issue #468: the Valkey pi-dispatch starts gets a per-deployment password. Every rule here is one an account on the same
 // host would otherwise walk through: read, enqueue or delete another account's jobs.
@@ -175,11 +177,77 @@ test("parseConnection sends the URL's own password first, then VALKEY_PASSWORD f
 	assert.deepEqual(valkeyPasswordFor("redis://:u@127.0.0.1:6379", fileOnly), { password: "u", from: "VALKEY_URL" });
 });
 
+// Issue #1631: a joined machine's .env names another machine's Valkey, and its password goes there and nowhere else.
+/** A folder only this account can change, up to the root: the temp folder's own chain is judged as the reader judges it. */
+const joined = (text = `VALKEY_URL=redis://hub:6379\nVALKEY_PASSWORD=${PW}\n`) => {
+	const dir = realpathSync(tempDir("valkey-joined-"));
+	writeFileSync(join(dir, ".env"), text, { mode: 0o600 });
+	return dir;
+};
+const sentTo = (url, { env = {}, cwd, ...at }) => valkeyPasswordFor(url, valkeyClientContext({ env, cwd, ...at })).password;
+
+test("the .env's password goes to the Valkey that same .env names, and to no other address (#1631)", () => {
+	const cwd = joined();
+	assert.equal(sentTo("redis://hub:6379", { cwd }), PW);
+	assert.equal(sentTo("redis://hub:6379/2", { cwd }), PW, "a database of that Valkey is that Valkey");
+	assert.equal(sentTo("redis://hub:6379", { cwd, env: { VALKEY_URL: "redis://hub:6379" } }), PW, "a shell that says the same");
+	for (const url of ["redis://other:6379", "redis://hub:6380", "rediss://hub:6379", "redis://hub.example:6379"]) assert.equal(sentTo(url, { cwd, env: { VALKEY_URL: url } }), null, url);
+	// The two disagree: a kill switch dials both, and only the file's own address gets the file's password.
+	const env = { VALKEY_URL: "redis://other:6379" };
+	assert.deepEqual([sentTo("redis://other:6379", { cwd, env }), sentTo("redis://hub:6379", { cwd, env })], [null, PW]);
+	assert.equal(sentTo("redis://hub:6379", { cwd: joined(`VALKEY_PASSWORD=${PW}\n`) }), null, "a file that names no address");
+	assert.equal(sentTo("redis://hub:6379", { cwd: joined(`VALKEY_URL=rediss://hub:6379\nVALKEY_PASSWORD=${PW}\n`) }), null, "never in the clear where the file says TLS");
+	const probe = valkeyPasswordFor("redis://hub:6379", valkeyClientContext({ env: {}, cwd }), { withoutPassword: true });
+	assert.deepEqual(probe, { password: null, from: null }, "init's and up's probe still sends none");
+});
+
+test("a .env or a folder another account can change sends its password to no other machine (#1631)", () => {
+	const file = joined();
+	chmodSync(join(file, ".env"), 0o660);
+	const folder = joined();
+	chmodSync(folder, 0o777);
+	const above = joined();
+	const fs = { ...nodeFs, lstatSync: (p) => (p === dirname(above) ? { uid: 4242, gid: 0, mode: 0o40755, isDirectory: () => true, isSymbolicLink: () => false } : nodeFs.lstatSync(p)) };
+	for (const [cwd, at] of [[file, {}], [folder, {}], [above, { fs }]]) {
+		assert.equal(sentTo("redis://hub:6379", { cwd, ...at }), null, cwd);
+		assert.equal(sentTo("redis://127.0.0.1:6379", { cwd, ...at }), PW, "this machine's own, as before");
+	}
+	// What the client read is not what the judged file holds: swapped between the two reads.
+	assert.equal(sentTo("redis://hub:6379", { cwd: joined(), readEnv: () => Buffer.from(`VALKEY_URL=redis://hub:6379\nVALKEY_PASSWORD=${"x".repeat(20)}\n`) }), null);
+	// A caller that gives the keys itself says whether the file is trusted; not said is no.
+	const fileKeys = { VALKEY_URL: "redis://hub:6379", VALKEY_PASSWORD: PW };
+	assert.equal(valkeyPasswordFor("redis://hub:6379", valkeyContextFromKeys({ env: {}, envPath: "/d/.env", fileKeys })).password, null);
+	assert.equal(valkeyPasswordFor("redis://hub:6379", valkeyContextFromKeys({ env: {}, envPath: "/d/.env", fileKeys, trusted: true })).password, PW);
+});
+
+test("doctor's context sends what the resolution took from the file, whether or not the shell says the same address (#1631)", () => {
+	const file = serviceEnvFileOf(Buffer.from(`VALKEY_URL=redis://hub:6379\nVALKEY_PASSWORD=${PW}\n`), "/d/.env", "systemd");
+	const at = (env) => valkeyContextFromResolution({ service: resolveServiceEnv({ env, file, keys: ["VALKEY_URL", "VALKEY_PASSWORD"] }), envPath: "/d/.env" });
+	assert.equal(valkeyPasswordFor("redis://hub:6379", at({})).password, PW);
+	assert.equal(valkeyPasswordFor("redis://hub:6379", at({ VALKEY_URL: "redis://hub:6379" })).password, PW);
+	assert.equal(valkeyPasswordFor("redis://other:6379", at({ VALKEY_URL: "redis://other:6379" })).password, null);
+	// Nothing was taken from a file doctor does not trust, so nothing is sent.
+	assert.equal(valkeyPasswordFor("redis://hub:6379", valkeyContextFromResolution({ service: resolveServiceEnv({ env: { VALKEY_URL: "redis://hub:6379" }, file: null, keys: ["VALKEY_URL", "VALKEY_PASSWORD"] }), envPath: "/d/.env" })).password, null);
+});
+
+test("a password that was not sent is said as that, with the reason and never the value (#1631)", () => {
+	const cwd = joined();
+	const elsewhere = authRefusalFor("noauth", "redis://other:6379", valkeyClientContext({ env: { VALKEY_URL: "redis://other:6379" }, cwd }));
+	assert.match(elsewhere, /was not sent to it: that file does not name this Valkey in VALKEY_URL/);
+	chmodSync(join(cwd, ".env"), 0o666);
+	const open = authRefusalFor("noauth", "redis://hub:6379", valkeyClientContext({ env: {}, cwd }));
+	assert.match(open, /was not sent to it: another account can change that file or its folder/);
+	assert.match(authRefusalFor("noauth", "redis://hub:6379", ctx()), /this deployment sets none/);
+	for (const said of [elsewhere, open]) assert.ok(!said.includes(PW));
+});
+
 test("valkeyClientContext reads VALKEY_PASSWORD from the environment and the deployment .env, and a process may install its own default context (#468)", () => {
 	const dir = tempDir("valkey-ctx-");
 	writeFileSync(join(dir, ".env"), `VALKEY_URL=redis://127.0.0.1:6379\n${VALKEY_PASSWORD_KEY}=${PW}\n`);
-	assert.deepEqual(valkeyClientContext({ env: {}, cwd: dir }).password, { environment: null, file: PW });
-	assert.deepEqual(valkeyClientContext({ env: { VALKEY_PASSWORD: "E".repeat(20) }, cwd: dir }).password, { environment: "E".repeat(20), file: PW });
+	const { trusted: _, ...read } = valkeyClientContext({ env: {}, cwd: dir }).password;
+	assert.deepEqual(read, { environment: null, file: PW });
+	const { trusted: __, ...both } = valkeyClientContext({ env: { VALKEY_PASSWORD: "E".repeat(20) }, cwd: dir }).password;
+	assert.deepEqual(both, { environment: "E".repeat(20), file: PW });
 	assert.deepEqual(valkeyClientContext({ env: { VALKEY_PASSWORD: "" }, cwd: tempDir("valkey-ctx-none-") }).password, { environment: null, file: null }, "empty is unset");
 	// Issue #845: a folder with no .env says so (`absent`), which a client reading its password at each connect tells
 	// from a file that sets none.

@@ -9,7 +9,8 @@
  *   2. a project of its repository and folder in projects.json, when the deployment reads one and neither is in a project
  *      yet (then it shares that project and its cap);
  *   3. that project's day cap in scoped-limits.json, the starter's `cap.dayUsd` or the lower one the person chose;
- *   4. its triggers and desks in triggers.json, each tagged `starter: <name>`, through the file's own writer and lock;
+ *   4. its triggers and desks in triggers.json, each tagged `starter: <name>`, and what it measures (issue #1626: a health
+ *      source, which takes no tag, so the ledger names it), through the file's own writer and lock;
  *   5. the ledger says `applied`, with the digest of every entry it added, and each desk's folder is made (0700).
  *
  * The ledger is version 2 since issue #1324 (`ledgerFilesOf`): what was written, each file and entry and where it came
@@ -40,7 +41,7 @@ import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-
 import { planProjectsWrite, writeInputs, writeProjects, writeScopedLimits } from "./read-model.mjs";
 import { defaultFolderOf, defaultImageOf, defaultEgressOf } from "./resident-plans.mjs";
 import { fetchGithubStarter, parseStarterSource } from "./starter-sources.mjs";
-import { PREVIOUS_DIR, PREVIOUS_NEXT_DIR, STARTER_ROLLBACK_FIELDS, STARTER_UPGRADE_FIELDS, appliedStateOf, createStarterChanges, limitRowAsWritten } from "./starter-upgrade.mjs";
+import { PREVIOUS_DIR, PREVIOUS_NEXT_DIR, STARTER_ROLLBACK_FIELDS, STARTER_UPGRADE_FIELDS, appliedStateOf, createStarterChanges, healthSays, limitRowAsWritten, namesSource } from "./starter-upgrade.mjs";
 
 /** Why an Undo keeps a project that opted out of agents putting merging back in shadow (issue #1315). */
 const KEEPS_SHADOW = "it keeps Back to shadow for a person, and without it an agent may press that by itself";
@@ -65,6 +66,7 @@ const canonical = (v) => (Array.isArray(v) ? v.map(canonical) : plain(v) ? Objec
 /** An entry's digest over its keys sorted: how Undo knows an entry is still as the starter added it. */
 export const starterEntryDigestOf = (entry) => sha(JSON.stringify(canonical(entry ?? null)));
 const pretty = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const listed = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
 /** A role entry's model: `"provider/model"`, `{ model }`, or the first of `{ candidates }`. */
 export function roleModelOf(entry) {
@@ -89,6 +91,7 @@ export function ledgerFilesOf(s) {
     entries: {
       triggers: s.triggers.map((entry, i) => ({ part: s.parts?.[i] ?? null, entry })),
       residents: Object.fromEntries(Object.entries(s.residents ?? {}).map(([name, entry]) => [name, { desk: name.startsWith(`${s.name}-`) ? name.slice(s.name.length + 1) : null, entry }])),
+      ...(Object.keys(s.sources ?? {}).length > 0 ? { sources: Object.fromEntries(Object.entries(s.sources).map(([name, entry]) => [name, { entry }])) } : {}),
     },
   };
 }
@@ -263,6 +266,9 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
     const planned = [];
     const addedTriggers = [];
     const addedResidents = {};
+    const existingSources = plain(raw.watchSources) ? raw.watchSources : {};
+    const addedSources = {};
+    const watchIds = new Set(existingTriggers.filter((t) => t?.on?.type === "watch").map((t) => t.on.id));
     const newProjects = [];
     const newLimits = [];
     const notes = [];
@@ -283,10 +289,12 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       const entries = roleEntriesFor(raw.modelRoles, projectId);
       const roleModels = Object.fromEntries(["strong", "cheap", "explorer"].map((r) => [r, roleModelOf(entries[r])]).filter(([, m]) => typeof m === "string"));
       const skillsDir = join(startersDir(), doc.name, "skills");
-      const r = resolveStarter(doc, { forge, repo, folder, skillsDir, project: projectId, leaveOut: item.leaveOut ?? [], include: item.include ?? [], roleModels });
+      const r = resolveStarter(doc, { forge, repo, folder, skillsDir, project: projectId, repoInProject: !sharedProject || !forge || sharedProject.members.includes(`${forge}:${repo}`), leaveOut: item.leaveOut ?? [], include: item.include ?? [], roleModels });
       if (r.triggers.length === 0 && Object.keys(r.residents).length === 0) return refuse(`${doc.label} would add nothing for these answers: ${r.leftOut.map((l) => `${l.key}, ${l.why}`).join("; ")}.`, 409);
       const missing = new Set();
       for (const t of r.triggers) {
+        // The rule that keeps an issue for what the starter measures runs no model (issue #1626).
+        if (t.run.model === undefined) continue;
         const role = t.run.model.slice(5);
         if (roleModels[role]) continue;
         if (role === "explorer" && roleModels.cheap) {
@@ -299,6 +307,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       if (missing.size > 0) return refuse(`Map the roles ${[...missing].join(" and ")} to models you hold first, on Models. ${doc.label} runs on them.`, 409);
       for (const t of r.triggers) {
         if (t.on.type === "cron" && cronIds.has(t.on.id)) return refuse(`A schedule named ${t.on.id} is in the triggers file already.`, 409);
+        if (t.on.type === "watch" && watchIds.has(t.on.id)) return refuse(`A watch rule named ${t.on.id} is in the triggers file already.`, 409);
         if (t.on.type === "comment") {
           if (commentOn.has(t.run.kind)) return refuse(`This deployment answers ${t.run.kind} comments already (${triggerCalled(commentOn.get(t.run.kind))}): leave ${doc.label}'s comment part out.`, 409);
           commentOn.set(t.run.kind, existingTriggers.length + addedTriggers.length);
@@ -312,6 +321,12 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
         }
         addedTriggers.push(t);
       }
+      for (const [name, entry] of Object.entries(r.sources)) {
+        if (Object.hasOwn(existingSources, name)) return refuse(`A watch source is named ${name} already: rename it, or leave out what ${doc.label} measures.`, 409);
+        addedSources[name] = entry;
+        notes.push(`${healthSays(entry)}. It keeps an issue in ${repo} for each that is off.`);
+      }
+      if (r.everyDay.length > 0) notes.push(`${listed(r.everyDay)} run${r.everyDay.length === 1 ? "s" : ""} at every hour of ${r.everyDay.length === 1 ? "its" : "their"} schedule, since what ${doc.label} measures is left out.`);
       for (const [name, entry] of Object.entries(r.residents)) {
         if (Object.hasOwn(existingResidents, name) || Object.hasOwn(addedResidents, name)) return refuse(`A resident is named ${name} already.`, 409);
         const image = defaultImageOf(hosts, workerName);
@@ -326,7 +341,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       }
       if (sharedProject) notes.push(`${doc.label} shares project ${sharedProject.id} and its cap: its repository or folder is in it already.`);
       if (!paths.projectsFile) notes.push(`No project day cap for ${doc.label}: this deployment reads no projects file. Each run keeps its own cap.`);
-      planned.push({ name: doc.name, label: doc.label, source: loaded.source, release: loaded.release ?? null, commit: loaded.commit ?? null, files: loaded.files, item, triggers: r.triggers, parts: r.partKeys, residents: Object.keys(r.residents), leftOut: r.leftOut, projectId, created: Boolean(projectId && !sharedProject), cap, egressNeeds: doc.egressNeeds ?? [] });
+      planned.push({ name: doc.name, label: doc.label, source: loaded.source, release: loaded.release ?? null, commit: loaded.commit ?? null, files: loaded.files, item, triggers: r.triggers, parts: r.partKeys, residents: Object.keys(r.residents), sources: Object.keys(r.sources), leftOut: r.leftOut, projectId, created: Boolean(projectId && !sharedProject), cap, egressNeeds: doc.egressNeeds ?? [] });
     }
     if (planned.length > 1 && newProjects.length > 1 && members.length > 0) {
       // Two starters on one repository share one project: the first's, with the larger cap.
@@ -339,10 +354,12 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
         p.created = p === planned[0];
       }
       for (const name of Object.keys(addedResidents)) addedResidents[name].project = first.id;
+      for (const name of Object.keys(addedSources)) addedSources[name].project = first.id;
       notes.push(`These starters share one project, ${first.id}, with a day cap of $${cap}.`);
     }
     const next = { ...structuredClone(raw), triggers: [...existingTriggers, ...addedTriggers.map((t) => structuredClone(t))], residents: { ...existingResidents, ...structuredClone(addedResidents) } };
     if (Object.keys(next.residents).length === 0) delete next.residents;
+    if (Object.keys(addedSources).length > 0) next.watchSources = { ...existingSources, ...structuredClone(addedSources) };
     let nextText;
     try {
       nextText = triggersFileText(next.triggers, next, versions);
@@ -364,9 +381,8 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
     const expect = writeInputs({ paths: [paths.triggersPath, paths.projectsFile, paths.scopedLimitsPath], fs });
     // Issue #1359: the WorkAutomations card's words for it: what each adds, when it can first spend, where its files go.
     const one = planned.length === 1;
-    const listed = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
     const money = (usd) => `$${Number(usd).toFixed(2)}`;
-    const adds = (p) => listed([`${p.triggers.length} rule${p.triggers.length === 1 ? "" : "s"}`, ...(p.residents.length > 0 ? [`the always-on automation${p.residents.length === 1 ? "" : "s"} ${listed(p.residents)}`] : []), ...(p.created ? [`the project ${p.projectId}`] : [])]);
+    const adds = (p) => listed([`${p.triggers.length} rule${p.triggers.length === 1 ? "" : "s"}`, ...(p.residents.length > 0 ? [`the always-on automation${p.residents.length === 1 ? "" : "s"} ${listed(p.residents)}`] : []), ...p.sources.map((name) => `the health targets of ${name}`), ...(p.created ? [`the project ${p.projectId}`] : [])]);
     const starts = planned.flatMap((p) => [...p.triggers.map((t, i) => (t.on.type === "cron" ? `${p.parts?.[i] ?? t.on.id}, on its schedule` : null)).filter(Boolean), ...p.residents.map((r) => `${r}, all day`)]);
     const summary = [
       one ? `Apply ${planned[0].label}` : `Apply ${planned.length} starters: ${listed(planned.map((p) => p.label))}`,
@@ -391,7 +407,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       beforeDigest: sha(triggersSnap.text),
       afterDigest: sha(nextText + (projectsText ?? "") + JSON.stringify(newLimits)),
       diffs: [
-        { file: `triggers.json: ${addedTriggers.length} rule${addedTriggers.length === 1 ? "" : "s"}${Object.keys(addedResidents).length > 0 ? ` and ${Object.keys(addedResidents).length === 1 ? "an always-on automation" : `${Object.keys(addedResidents).length} always-on automations`}` : ""} added`, before: pretty({ triggers: [], residents: {} }), after: pretty({ triggers: addedTriggers, residents: addedResidents }) },
+        { file: `triggers.json: ${addedTriggers.length} rule${addedTriggers.length === 1 ? "" : "s"}${Object.keys(addedResidents).length > 0 ? ` and ${Object.keys(addedResidents).length === 1 ? "an always-on automation" : `${Object.keys(addedResidents).length} always-on automations`}` : ""} added`, before: pretty({ triggers: [], residents: {} }), after: pretty({ triggers: addedTriggers, residents: addedResidents, ...(Object.keys(addedSources).length > 0 ? { watchSources: addedSources } : {}) }) },
         ...(projectsText !== null ? [{ file: `projects.json: ${newProjects.length} project${newProjects.length === 1 ? "" : "s"} added`, before: projectsSnap.text ?? "", after: projectsText }] : []),
         ...(newLimits.length > 0 ? [{ file: "scoped-limits.json: its day cap", before: pretty({ limits }), after: pretty({ limits: [...limits, ...newLimits] }) }] : []),
       ],
@@ -402,7 +418,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       payload: {
         op: "starter-apply",
         body: structuredClone(body),
-        starters: planned.map((p) => ({ name: p.name, label: p.label, source: p.source, release: p.release, commit: p.commit, files: p.files, triggers: p.triggers, parts: p.parts, residents: Object.fromEntries(p.residents.map((n) => [n, addedResidents[n]])), projectId: p.projectId, created: p.created })),
+        starters: planned.map((p) => ({ name: p.name, label: p.label, source: p.source, release: p.release, commit: p.commit, files: p.files, triggers: p.triggers, parts: p.parts, residents: Object.fromEntries(p.residents.map((n) => [n, addedResidents[n]])), sources: Object.fromEntries(p.sources.map((n) => [n, addedSources[n]])), projectId: p.projectId, created: p.created })),
         projects: newProjects,
         limits: newLimits,
         projectsText,
@@ -436,12 +452,16 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
     const triggers = Array.isArray(raw.triggers) ? raw.triggers : [];
     const residents = plain(raw.residents) ? raw.residents : {};
     const removeTriggers = new Set();
+    const sources = plain(raw.watchSources) ? raw.watchSources : {};
     const removeResidents = [];
+    const removeSources = [];
     const kept = [];
     const dropProjects = [];
     const dropLimits = [];
     const dropFolders = [];
     const ledgers = [];
+    const digestsBy = new Map(body.names.map((name) => [name, new Set(readLedger(name)?.triggers ?? [])]));
+    const removesTrigger = (t, i) => removeTriggers.has(i) || digestsBy.get(t?.starter)?.has(starterEntryDigestOf(t)) === true;
     for (const name of body.names) {
       const ledger = readLedger(name);
       if (!ledger) return refuse(`${name} is not applied on this computer (no starters/${name}/${LEDGER}).`, 404);
@@ -457,6 +477,14 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
         if (ledger.residents?.[rname] === starterEntryDigestOf(entry)) removeResidents.push(rname);
         else kept.push(`the desk ${rname} (changed since ${name} added it)`);
       }
+      // Issue #1626: what it measures goes with it, as written, unless a rule that stays still asks for it: a person's own
+      // schedule may run only while one of its targets is off. Which triggers stay is known once every starter was read.
+      for (const [sname, digest] of Object.entries(plain(ledger.sources) ? ledger.sources : {})) {
+        if (!Object.hasOwn(sources, sname)) continue;
+        if (starterEntryDigestOf(sources[sname]) !== digest) kept.push(`what ${sname} measures (changed since ${name} added it)`);
+        else if (triggers.some((t, i) => !removesTrigger(t, i) && namesSource(t, sname))) kept.push(`what ${sname} measures, which an automation that stays still asks for`);
+        else removeSources.push(sname);
+      }
       const skillsDir = join(startersDir(), name, "skills");
       const stillNamed = triggers.some((t, i) => !removeTriggers.has(i) && t?.run?.skillsDir === skillsDir) || Object.entries(residents).some(([rname, e]) => e?.starter === name && !removeResidents.includes(rname));
       if (stillNamed) kept.push(`starters/${name}/, which a kept entry still uses`);
@@ -465,7 +493,8 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       // later one on the same repository or folder) or a resident still uses it; the cap was dropped first before.
       const projectId = ledger.project?.id ?? null;
       const siblings = projectId === null ? [] : listApplied().filter((a) => !body.names.includes(a.name) && a.ledger?.projectId === projectId).map((a) => a.name);
-      const residentsUse = projectId !== null && Object.entries(residents).some(([rname, e]) => e?.project === projectId && !removeResidents.includes(rname));
+      const sourcesUse = projectId !== null && Object.entries(sources).some(([sname, e]) => e?.project === projectId && !removeSources.includes(sname));
+      const residentsUse = sourcesUse || (projectId !== null && Object.entries(residents).some(([rname, e]) => e?.project === projectId && !removeResidents.includes(rname)));
       // Issue #1309: nor a project a person opted out of follow-ups since, which its removal would turn on again, paid.
       const optedOut = projects.find((x) => x.id === projectId)?.followUps === false;
       // Issue #1363: nor one a person gave a goal since, whose name and date are nowhere else.
@@ -474,7 +503,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       const keepsShadow = projects.find((x) => x.id === projectId)?.optOut?.includes("merge-shadow") === true;
       const inUse = siblings.length > 0 || residentsUse || optedOut || hasGoal || keepsShadow;
       // The row as the file holds it, never as parsed: the parser fills in what the row leaves out.
-      if (ledger.limit && inUse) kept.push(siblings.length === 0 && !residentsUse ? `the project ${projectId} and its day cap, since ${optedOut ? "it opted out of follow-ups and without it they would be on again" : hasGoal ? "a person gave it a goal" : KEEPS_SHADOW}` : `the project ${projectId} and its day cap, which ${siblings.length > 0 ? siblings.join(", ") : "a desk"} still run${siblings.length === 1 ? "s" : ""} under`);
+      if (ledger.limit && inUse) kept.push(siblings.length === 0 && !residentsUse ? `the project ${projectId} and its day cap, since ${optedOut ? "it opted out of follow-ups and without it they would be on again" : hasGoal ? "a person gave it a goal" : KEEPS_SHADOW}` : `the project ${projectId} and its day cap, which ${siblings.length > 0 ? siblings.join(", ") : sourcesUse ? "what it measures" : "a desk"} still run${siblings.length === 1 ? "s" : ""} under`);
       // Issue #1324: by its amount, not its spelling: the writer spells every row's amount again when another starter adds one.
       else if (ledger.limit && rawLimits.some((l) => l?.scope === ledger.limit.scope && limitRowAsWritten(l, ledger.limit.digest))) dropLimits.push(ledger.limit.scope);
       // A cap no longer in the file is not kept: a person took it out, or an Undo that stopped half way did.
@@ -486,11 +515,15 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
         else if (p && !(ledger.limit && inUse)) kept.push(optedOut ? `the project ${p.id}, since it opted out of follow-ups and without it they would be on again` : hasGoal ? `the project ${p.id}, since a person gave it a goal` : keepsShadow ? `the project ${p.id}, since ${KEEPS_SHADOW}` : `the project ${p.id} (changed since, or still in use)`);
       }
     }
-    if (removeTriggers.size === 0 && removeResidents.length === 0 && dropProjects.length === 0 && dropLimits.length === 0 && dropFolders.length === 0) return { unchanged: `Nothing of ${body.names.join(", ")} is left to undo.` };
+    if (removeTriggers.size === 0 && removeResidents.length === 0 && dropProjects.length === 0 && dropLimits.length === 0 && dropFolders.length === 0 && removeSources.length === 0) return { unchanged: `Nothing of ${body.names.join(", ")} is left to undo.` };
     const next = { ...structuredClone(raw), triggers: triggers.filter((_, i) => !removeTriggers.has(i)) };
     if (removeResidents.length > 0) {
       next.residents = Object.fromEntries(Object.entries(residents).filter(([n]) => !removeResidents.includes(n)));
       if (Object.keys(next.residents).length === 0) delete next.residents;
+    }
+    if (removeSources.length > 0) {
+      next.watchSources = Object.fromEntries(Object.entries(sources).filter(([n]) => !removeSources.includes(n)));
+      if (Object.keys(next.watchSources).length === 0) delete next.watchSources;
     }
     let nextText;
     try {
@@ -502,7 +535,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
     const allBuiltin = ledgers.every((l) => l.source === "builtin" && plain(l.body));
     const summary = [
       `Undo ${body.names.join(", ")}`,
-      `Removes ${removeTriggers.size} trigger${removeTriggers.size === 1 ? "" : "s"}${removeResidents.length > 0 ? `, the desk ${removeResidents.join(", ")}` : ""}${dropProjects.length > 0 ? `, the project ${dropProjects.join(", ")}` : ""}${dropLimits.length > 0 ? " and its day cap" : ""}${dropFolders.length > 0 ? `, and starters/${dropFolders.join(", starters/")}` : ""}.`,
+      `Removes ${removeTriggers.size} trigger${removeTriggers.size === 1 ? "" : "s"}${removeResidents.length > 0 ? `, the desk ${removeResidents.join(", ")}` : ""}${removeSources.length > 0 ? `, what ${removeSources.join(", ")} measures` : ""}${dropProjects.length > 0 ? `, the project ${dropProjects.join(", ")}` : ""}${dropLimits.length > 0 ? " and its day cap" : ""}${dropFolders.length > 0 ? `, and starters/${dropFolders.join(", starters/")}` : ""}.`,
       ...(kept.length > 0 ? [`Kept: ${kept.join("; ")}.`] : []),
       "A desk's own folder and its pages stay, as a deleted resident's do.",
     ];
@@ -516,7 +549,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       diffs: [{ file: "triggers.json", before: triggersSnap.text, after: nextText }],
       summary,
       plan: { op: "starter-undo", names: body.names, inverseBody: allBuiltin && ledgers.length === 1 ? ledgers[0].body : null },
-      payload: { op: "starter-undo", names: body.names, removeTriggers: [...removeTriggers], removeResidents, dropProjects, dropLimits, dropFolders, triggerDigests: [...removeTriggers].map((i) => starterEntryDigestOf(triggers[i])) },
+      payload: { op: "starter-undo", names: body.names, removeTriggers: [...removeTriggers], removeResidents, removeSources, dropProjects, dropLimits, dropFolders, triggerDigests: [...removeTriggers].map((i) => starterEntryDigestOf(triggers[i])) },
     };
   }
 
@@ -564,6 +597,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
         ...(s.projectId ? { projectId: s.projectId } : {}),
         triggers: s.triggers.map(starterEntryDigestOf),
         residents: Object.fromEntries(Object.entries(s.residents).map(([n, e]) => [n, starterEntryDigestOf(e)])),
+        ...(Object.keys(s.sources).length > 0 ? { sources: Object.fromEntries(Object.entries(s.sources).map(([n, e]) => [n, starterEntryDigestOf(e)])) } : {}),
         ...(project ? { project: { id: project.id, digest: starterEntryDigestOf({ id: project.id, name: project.name ?? null, members: project.members }) } } : {}),
         ...(limit ? { limit: { scope: limit.scope, digest: starterEntryDigestOf(limit) } } : {}),
         ...ledgerFilesOf(s),
@@ -623,6 +657,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
     }
     const addedTriggers = p.starters.flatMap((s) => s.triggers);
     const addedResidents = Object.assign({}, ...p.starters.map((s) => s.residents));
+    const addedSources = Object.assign({}, ...p.starters.map((s) => s.sources));
     let res;
     try {
       res = writeTriggers({
@@ -632,6 +667,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
         mutateDocument: (doc) => {
           const next = structuredClone(doc);
           if (Object.keys(addedResidents).length > 0) next.residents = { ...(plain(doc.residents) ? doc.residents : {}), ...structuredClone(addedResidents) };
+          if (Object.keys(addedSources).length > 0) next.watchSources = { ...(plain(doc.watchSources) ? doc.watchSources : {}), ...structuredClone(addedSources) };
           return next;
         },
         expect: expectOf(paths.triggersPath),
@@ -675,6 +711,10 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
         if (plain(doc.residents) && p.removeResidents.length > 0) {
           next.residents = Object.fromEntries(Object.entries(doc.residents).filter(([n]) => !p.removeResidents.includes(n)));
           if (Object.keys(next.residents).length === 0) delete next.residents;
+        }
+        if (plain(doc.watchSources) && p.removeSources.length > 0) {
+          next.watchSources = Object.fromEntries(Object.entries(doc.watchSources).filter(([n]) => !p.removeSources.includes(n)));
+          if (Object.keys(next.watchSources).length === 0) delete next.watchSources;
         }
         return next;
       },
@@ -798,6 +838,7 @@ export function starterCardOf({ name, doc, files }) {
     files: files.map((f) => ({ path: f.path, bytes: Buffer.byteLength(f.text) })),
     parts: doc.parts.map((p) => ({ key: p.key, where: p.where, optional: p.optional === true, forges: p.forges ?? null, when: starterPartWhen(p.trigger.on), flow: p.trigger.run.flow, role: p.trigger.run.model.slice(5), maxCostUsd: p.trigger.run.maxCostUsd })),
     residents: Object.entries(doc.residents ?? {}).map(([key, d]) => ({ key, where: d.where, skill: d.entry.command.split(" ")[1], role: d.entry.models[0].slice(5), dayHoldUsd: d.entry.dayHoldUsd })),
+    ...(doc.health ? { health: { intervalMinutes: doc.health.intervalMinutes, forges: [...doc.health.forges], targets: doc.health.targets.map((t) => t.id) } } : {}),
   };
 }
 

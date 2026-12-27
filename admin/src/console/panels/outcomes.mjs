@@ -1,6 +1,6 @@
 /**
  * System, Runs, Outcomes (issue #1308, the WorkOutcomes card): what the runs of 7, 30 or 90 days delivered, split six ways, the runs
- * behind each number, and what the numbers miss. The week (#1572) and What it learned (#1327) are a tile each.
+ * behind each number, and what the numbers miss. The week (#1572) and What it learned (#1327) are week.mjs' own.
  *
  * Every number is `outcomesView`'s, which is the worker's one report: nothing is counted here. A NUMBER NOBODY CAN VOUCH FOR IS NO
  * NUMBER: where a run may be missing (`short`), a count is at least what it says and a zero is "not known".
@@ -18,6 +18,7 @@ import { changesOffered, hostSettingForm, outcomeParts, plural } from "./common.
 import { NO_REPOSITORY, OUTCOME_STATES, countText, outcomeNumbers } from "./outcome-parts.mjs";
 import { WHAT_IT_IS, runLink, tableOf, taskOf } from "./fleet-parts.mjs";
 import { slotOf } from "./overview.mjs";
+import { learnPanel, weekPanel } from "./week.mjs";
 import { projectTag } from "./runs.mjs";
 import { NOT_KNOWN, creditOf, facts, fold, note, say, stateTiles, stats, usd, wholeTime } from "./spend-parts.mjs";
 
@@ -33,7 +34,7 @@ const narrowedOf = (view) => splitsOf(view).filter(([key]) => typeof view.query?
 /** This page with `over` on top of what it is narrowed to; another window, split or name starts the list at its first page. */
 function here(view, over = {}, anchor = null) {
   const q = view.query ?? {};
-  const all = { days: daysOf(view), by: q.by, show: q.show, ...Object.fromEntries(splitsOf(view).map(([key]) => [key, q[key]])), ...over };
+  const all = { days: daysOf(view), by: q.by, show: q.show, week: q.week, of: q.of, ...Object.fromEntries(splitsOf(view).map(([key]) => [key, q[key]])), ...over };
   return `${hrefOf("outcomes", Object.fromEntries(Object.entries(all).filter(([, value]) => value !== null && value !== undefined).map(([k, value]) => [k, String(value)])))}${anchor === null ? "" : `#${anchor}`}`;
 }
 
@@ -195,15 +196,7 @@ export function outcomesList(view) {
   return wfCard({ title: "The runs behind them", body: html`${note(what)}${l.rows.length === 0 ? null : tableOf("The runs behind the numbers", heads, l.rows.map((r) => rowOf(view, r)), { cls: "wt--refs" })}${pager}${fold("What the words mean", facts(WORDS))}` });
 }
 
-// ---- what waits ----------------------------------------------------------------------------------------------------------------
-
-export const OUTCOMES_WAIT = Object.freeze({
-  week: ["The week", "Waits for #1572", "One project's week: the product tasks finished, what each one cost, and what to change."],
-  learn: ["What it learned", "Waits for #1327", "A pattern in what was reverted or sent back, and the change pi proposes for it, previewed first."],
-});
-const waits = ([title, tile, text]) => wfCard({ title, body: html`<article class="stt">${ui.mark(null)}<div><b>${tile}</b><p>${text}</p></div></article>` });
-
 export const OUTCOME_PANELS = Object.freeze([
   ["p-wo-numbers", outcomesNumbers], ["p-wo-states", outcomesMissing], ["p-wo-by", outcomesSplit], ["p-wo-list", outcomesList],
-  ["p-wo-week", () => waits(OUTCOMES_WAIT.week)], ["p-wo-learn", () => waits(OUTCOMES_WAIT.learn)],
+  ["p-wo-week", weekPanel], ["p-wo-learn", learnPanel],
 ]);

@@ -110,6 +110,8 @@ export function makeFaultHold({
 	tellHeld = async () => null, tellAgain = async () => {},
 	// `(job, reason) => {}`: the operator's own command (`PI_ON_FAILURE`), for the fault.
 	page = () => {},
+	// `({ id, cause }) => {}`: a fault opened, whatever stopped it: its request waits for a person (issue #1326).
+	onOpened = () => {},
 	log = () => {}, now = () => Date.now(),
 }) {
 	const trying = new Map();
@@ -188,6 +190,7 @@ export function makeFaultHold({
 		if (did.opened) log("fault_opened", { fault: did.opened.id, cause: did.opened.cause, shared: Object.keys(did.opened.shared), runs: did.opened.runs.length });
 		// Said once for a fault, by the run that showed it; one that ends as any other is said by its own end.
 		if (did.opened && (goes || waits)) page(job, record.reason ?? "infra");
+		if (did.opened) onOpened({ id: did.opened.id, cause: did.opened.cause });
 		if (did.closed) { log("fault_closed", { fault: did.closed.id, by: "run" }); soon(); }
 		const mine = did.opened ?? did.joined;
 		if (mine) soon();

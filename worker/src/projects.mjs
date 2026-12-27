@@ -30,10 +30,11 @@ import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId } from "./project-id.m
 import { parseScopeString, qualifiedScopeOf } from "./pause-windows.mjs";
 import { canonicalScope } from "./scoped-limits.mjs";
 import { neededVersion } from "./store-version.mjs";
+import { parseTaskKinds } from "./task-kinds.mjs";
 import { hiddenCharacter, outOfSight, SHAPING, withoutHidden } from "./unseen.mjs";
 
 /** The highest schema version this build reads. A file declaring a higher one is refused loudly. */
-export const PROJECTS_VERSION = 6;
+export const PROJECTS_VERSION = 7;
 
 /**
  * Each project field whose ABSENCE an older build would misread, with the version that introduced it (issue #761,
@@ -50,17 +51,22 @@ export const PROJECTS_VERSION = 6;
  * `egress` (issue #1416), at 5: an older admin would drop a project's lists on its next write, and an older worker would run its jobs
  * without them, so a host the project blocks would open again with no word.
  * `optOut` (issue #1315), at 6: an older admin would drop the list on its next write, and an agent could do again what the project keeps for a person.
+ * `taskKinds` (issue #1572), at 7: an older admin would drop the rules on its next write, of any project, and every task after it would be not sorted.
  * `logins` (issue #1605), at 5: an older admin would drop which login pays for a project's work on its next write, and an older worker
  * would run that work on its host's default login, on another person's plan, on a record that reads as clean.
  */
-export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, goal: 5, egress: 5, optOut: 6, logins: 5 });
+export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, goal: 5, egress: 5, optOut: 6, taskKinds: 7, logins: 5 });
 
 /**
- * What a project may keep for a person that is on for every other one, each a word of `optOut` (issue #1315): `merge-shadow`, an agent putting a
- * merge grant that serves the project back in shadow. `model-relay` (issue #1311) is the other kind of word, a default the project does
- * not take: its jobs hold their model key themselves. A later default adds its word here, with the version that knows it.
+ * What a project may turn off that is on for every other one, each a word of `optOut` (issue #1315): `merge-shadow`, an agent putting a
+ * merge grant that serves the project back in shadow, and `custom-views` (issue #1329), a page somebody drew shown as a view of the project
+ * with its numbers. `model-relay` (issue #1311) is the other kind of word, a default the project does not take: its jobs hold their
+ * model key themselves. A later default adds its word here, with the version that knows it (`PROJECT_OPT_OUT_VERSIONS`).
  */
-export const PROJECT_OPT_OUTS = Object.freeze(["merge-shadow", "model-relay"]);
+export const PROJECT_OPT_OUTS = Object.freeze(["merge-shadow", "custom-views", "model-relay"]);
+/** The words of `optOut` that came after the field, with the version that introduced each: an older build refuses the whole file over one, so the file says it first. */
+export const PROJECT_OPT_OUT_VERSIONS = Object.freeze({ "custom-views": 7, "model-relay": 7 });
+export const optOutVersionFor = (optOut) => Math.max(PROJECTS_FIELD_VERSIONS.optOut, ...(Array.isArray(optOut) ? optOut : []).map((word) => (Object.hasOwn(PROJECT_OPT_OUT_VERSIONS, word) ? PROJECT_OPT_OUT_VERSIONS[word] : 1)));
 
 /**
  * A project's roadmap settings (issue #1254): the modes, what the flow may be allowed to change alone, and what of that it may
@@ -85,7 +91,7 @@ export const ROADMAP_DEFAULTS = Object.freeze({ mode: "off", goals: null, hour: 
 export const roadmapVersionFor = (roadmap) => Math.max(PROJECTS_FIELD_VERSIONS.roadmap, ...(Array.isArray(roadmap?.alone) ? roadmap.alone : []).map((word) => ROADMAP_ALONE_VERSIONS[word] ?? 1));
 
 /**
- * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, goal?, egress?, optOut?, logins? }`) needs: the LOWEST that expresses
+ * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, goal?, egress?, optOut?, taskKinds?, logins? }`) needs: the LOWEST that expresses
  * them, 1 while no field needs more, and never above `PROJECTS_VERSION` (a table above this build's version is its own
  * bug, held by the table test). `version` is required in this file, so the writer always writes the number this
  * returns; it is a function rather than the constant so the file keeps the lowest version when the constant rises.
@@ -99,7 +105,9 @@ export function projectsVersionFor(rows, { table = PROJECTS_FIELD_VERSIONS, supp
 	const councils = (Array.isArray(rows) ? rows : []).map((row) => (row?.council ? councilVersionFor(row.council) : 1));
 	// Issue #1363: and so have the words of a roadmap's `alone`.
 	const roadmaps = (Array.isArray(rows) ? rows : []).map((row) => (row?.roadmap ? roadmapVersionFor(row.roadmap) : 1));
-	return Math.min(Math.max(neededVersion(fields, table), ...councils, ...roadmaps), supported);
+	// Issue #1329: and those of `optOut`.
+	const optOuts = (Array.isArray(rows) ? rows : []).map((row) => (row?.optOut ? optOutVersionFor(row.optOut) : 1));
+	return Math.min(Math.max(neededVersion(fields, table), ...councils, ...roadmaps, ...optOuts), supported);
 }
 
 // Issue #1240: the stored form of a council, for the admin's writers, which rebuild an entry whole.
@@ -108,6 +116,8 @@ export { storedCouncil } from "./council-settings.mjs";
 export { storedGoal } from "./project-goal.mjs";
 // Issue #1416: and of a project's own egress lists.
 export { storedEgress } from "./egress-names.mjs";
+// Issue #1572: and of the rules that say what its tasks are for.
+export { storedTaskKinds } from "./task-kinds.mjs";
 // Issue #1605: and of the logins it chose.
 export { storedLogins } from "./login-choice.mjs";
 
@@ -225,8 +235,10 @@ function parseProjectsText(text, path, write) {
 	// Issue #1416: the same for a project's egress lists: a block an older build does not know is a host that opens again.
 	const listed = projects.findIndex((project) => project.egress !== undefined);
 	if (listed !== -1 && version < PROJECTS_FIELD_VERSIONS.egress) throw configError(`project at index ${listed} ("${projects[listed].id}"): egress needs "version": ${PROJECTS_FIELD_VERSIONS.egress} in this file, so that an older release refuses the file rather than run its jobs without the lists: ${path}`);
-	const kept = projects.findIndex((project) => project.optOut !== undefined);
-	if (kept !== -1 && version < PROJECTS_FIELD_VERSIONS.optOut) throw configError(`project at index ${kept} ("${projects[kept].id}"): optOut needs "version": ${PROJECTS_FIELD_VERSIONS.optOut} in this file, so that an older console refuses the file rather than drop the field: ${path}`);
+	const kept = projects.findIndex((project) => project.optOut !== undefined && version < optOutVersionFor(project.optOut));
+	if (kept !== -1) throw configError(`project at index ${kept} ("${projects[kept].id}"): optOut needs "version": ${optOutVersionFor(projects[kept].optOut)} in this file, so that an older console refuses the file rather than drop the field: ${path}`);
+	const sorted = projects.findIndex((project) => project.taskKinds !== undefined);
+	if (sorted !== -1 && version < PROJECTS_FIELD_VERSIONS.taskKinds) throw configError(`project at index ${sorted} ("${projects[sorted].id}"): taskKinds needs "version": ${PROJECTS_FIELD_VERSIONS.taskKinds} in this file, so that an older console refuses the file rather than dropping the rules on its next write: ${path}`);
 	// Issue #1605: and for the logins a project chose: a build that does not know the field has another person's plan pay.
 	const chose = projects.findIndex((project) => project.logins !== undefined);
 	if (chose !== -1 && version < PROJECTS_FIELD_VERSIONS.logins) throw configError(`project at index ${chose} ("${projects[chose].id}"): logins needs "version": ${PROJECTS_FIELD_VERSIONS.logins} in this file, so that an older release refuses the file rather than run its jobs on another login: ${path}`);
@@ -280,8 +292,9 @@ function normalizeProject(entry, index, path, write) {
 	const goal = parseProjectGoal(entry, `${at} ("${id}")`, path, { write });
 	const egress = parseEgress(entry, `${at} ("${id}")`, path);
 	const optOut = parseOptOut(entry, `${at} ("${id}")`, path);
+	const taskKinds = parseTaskKinds(entry, `${at} ("${id}")`, path);
 	const logins = parseProjectLogins(entry, `${at} ("${id}")`, path);
-	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(goal !== null && { goal }), ...(egress !== null && { egress }), ...(optOut.length > 0 && { optOut }), ...(logins !== null && { logins }) };
+	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(goal !== null && { goal }), ...(egress !== null && { egress }), ...(optOut.length > 0 && { optOut }), ...(taskKinds.length > 0 && { taskKinds }), ...(logins !== null && { logins }) };
 }
 
 /** The logins a project's work runs on (issue #1605, login-choice.mjs), or null where it chooses none and each host's default pays. */
@@ -326,10 +339,10 @@ function parseCouncil(entry, at, path) {
 	return entry.council === undefined ? null : parseCouncilSettings(entry.council, `${at} council`, path);
 }
 
-/** What a project keeps for a person (issue #1315), `optOut`: words of `PROJECT_OPT_OUTS`, each once. An empty list is stored as none, and any other word refuses the file. */
+/** What a project turns off (issue #1315), `optOut`: words of `PROJECT_OPT_OUTS`, each once. An empty list is stored as none, and any other word refuses the file. */
 function parseOptOut(entry, at, path) {
 	for (const key of Object.keys(entry)) {
-		if (key !== "optOut" && ["optout", "optouts", "optsout", "optedout"].includes(key.replace(/[^a-z0-9]/gi, "").toLowerCase())) throw configError(`${at}: ${key} is not a field: did you mean "optOut"? Without that field an agent may do what it keeps for a person, so a near miss is refused rather than ignored: ${path}`);
+		if (key !== "optOut" && ["optout", "optouts", "optsout", "optedout"].includes(key.replace(/[^a-z0-9]/gi, "").toLowerCase())) throw configError(`${at}: ${key} is not a field: did you mean "optOut"? Without that field what it turns off is on, so a near miss is refused rather than ignored: ${path}`);
 	}
 	if (entry.optOut === undefined) return [];
 	if (!Array.isArray(entry.optOut) || entry.optOut.some((word) => !PROJECT_OPT_OUTS.includes(word)) || new Set(entry.optOut).size !== entry.optOut.length) throw configError(`${at}: optOut must be a list of ${PROJECT_OPT_OUTS.join(", ")}, each once: ${path}`);

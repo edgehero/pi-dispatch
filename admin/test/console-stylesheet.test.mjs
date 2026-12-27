@@ -42,7 +42,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "d9cc1235f1281533092e33ce320afb8397386cfc29c35515c023891ec12dba5f", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "eb5d936545de529a772db1a3b60cc3d85df46cb39db43ae518673c23f084c3e9", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -94,7 +94,7 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "setup", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "trigger-history", "trigger-edit", "answer-rules", "resident", "task"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "setup", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "trigger-history", "trigger-edit", "answer-rules", "resident", "task", "outcomes"]);
   for (const name of ["host", "host-settings", "host-retire", "host-add", "upgrade"]) assert.equal(Object.hasOwn(PAGE_CSS, name), false, "a machine's pages and those that change the fleet (issue #1361) are drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "runs"), false, "Runs (issue #1360, the WorkRuns card) is drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "artifact"), false, "and so is a kept page (issue #1360, the WorkKeptPage card)");
@@ -112,7 +112,7 @@ test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR
   assert.ok(PAGE_CSS.audit.endsWith(PAGE_CSS.error), "the audit page carries the error card's rules too");
   const served = pageCss();
   assert.ok(CONSOLE_CSS.includes(shellMedia(served)));
-  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:project|project-roadmap|task|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|login|login-code|error|audit|overview|system|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue)"\](?:$|[ >])/, sel);
+  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:outcomes|project|project-roadmap|task|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|login|login-code|error|audit|overview|system|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue)"\](?:$|[ >])/, sel);
   for (const name of Object.keys(PAGE_CSS)) assert.ok(served.includes(`body[data-page="${name}"] `), name);
   assert.equal(scopeCss('body[data-page="runs"]', ".x .y{color:var(--ink)}\nbody{gap:0}"), 'body[data-page="runs"] .x .y{color:var(--ink)}\nbody[data-page="runs"]{gap:0}');
 });

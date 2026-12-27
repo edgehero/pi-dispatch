@@ -489,3 +489,12 @@ test("issue #1571: a run that asks for an approval while another run's waits on 
 	}
 	assert.match(APPROVAL_COMMENTS["approval-target-pending"], /Another run on this item already waits for an approval/);
 });
+
+test("issue #1326: an approval and a proposed change are said to the operator's script; one that goes back to its run is not", async () => {
+	const said = [];
+	const needsPerson = (asked) => said.push([asked.event, asked.cue, asked.id, asked.kind]);
+	await runJob(proposes(), proposing({ change: { v: 1, step: "ask" } }, { needsPerson }).deps);
+	assert.deepEqual(said.splice(0), [["approval", "change", "c".repeat(64), "approval"]]);
+	await runJob(proposes(), proposing({ change: { v: 1, step: "sent-back" }, sentBack: "why it does not hold" }, { needsPerson }).deps);
+	assert.deepEqual(said, []);
+});

@@ -1,7 +1,7 @@
 {
   "card": "WorkProject",
   "pr": 1363,
-  "words": "3b642869c4ce200e4030cad31a21369a93bc78734edff76fed2c7a52efe79644",
+  "words": "e032737c6fcb01dea7e2e04e9f96deab19721cc9595e64c4d3c7aed0db8070cf",
   "elements": [
     {
       "el": "p-wp-goal",
@@ -290,8 +290,16 @@
     {
       "el": "What last week was for",
       "kind": "readme",
-      "status": "illustrative",
-      "reason": "waits for #1572: the panel draws a tile that names the issue, and no sentence"
+      "status": "new",
+      "panel": "p-wp-delivered",
+      "source": "admin/src/console/panels/project-overview.mjs#overviewDelivered",
+      "golden": [
+        "panels/project-overview.operator"
+      ],
+      "shows": [
+        "8 tasks finished: 3 product, 1 upkeep, 3 the pipeline itself, 1 not sorted.",
+        "$3.70 paid"
+      ]
     },
     {
       "el": "Views (#1328): the board and each view the project adopted, who made it, and Open with it. A proposed view is looked at before it is adopted or dismissed",
@@ -311,10 +319,35 @@
       ]
     },
     {
-      "el": "A view pi draws itself",
-      "kind": "readme",
-      "status": "illustrative",
-      "reason": "waits for #1329: the panel draws a tile that names the issue"
+      "el": "A view an agent drew, as the one the project opens with",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wp-board",
+      "source": "admin/src/console/panels/project-overview.mjs#overviewBoard",
+      "golden": [
+        "panels/project-overview-custom.operator",
+        "panels/project-overview-custom.viewer"
+      ],
+      "shows": [
+        "Custom view: drawn by run gh-77c1",
+        "sandbox=\"allow-scripts\""
+      ],
+      "reason": "its numbers stand in a hidden panel of their own, p-wp-numbers"
+    },
+    {
+      "el": "The numbers that view's page is given",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wp-numbers",
+      "source": "admin/src/console/panels/project-overview.mjs#overviewNumbers",
+      "golden": [
+        "panels/project-overview-custom.operator",
+        "panels/project-overview-custom.viewer"
+      ],
+      "shows": [
+        "data-view-numbers=\"api/release-map\""
+      ],
+      "reason": "hidden: the console's script posts them into the frame, and they stand apart from it so new ones never load the page again"
     },
     {
       "el": "Recent runs: the last ones, a council's and a roadmap's update among them, one that failed or was refused with its badge and why; the Runs tab has all of them with the page's own filters",

@@ -1,4 +1,4 @@
-# Notifications — being told when a paid job dies
+# Notifications: being told when a paid job dies, or when something waits for you
 
 Every free refusal already announces itself: the pre-spend ladder posts a comment on the issue that
 asked for the job, saying why nothing ran. This page is the other half, added by issue #288, and it
@@ -9,16 +9,21 @@ only the hook has a knob, and a deployment that leaves `PI_ON_FAILURE` unset get
 byte-identically. So the one visible change on upgrading, with nothing configured, is that these
 previously-silent failures now comment.
 
+**When something waits for you** there is a second script, `PI_ON_NEEDS_PERSON` ([below](#pi_on_needs_person-when-something-waits-for-you),
+#1326): a question, an approval, a step only a person can do, a fault that holds work back. One script can serve both.
+
 Every reason a run record can carry, and what to do about it, is explained in [reasons.md](reasons.md). Each
 reason below has its own entry there.
 
 ## Inspect notifications in the console
 
-The Notifications section of `/settings/connections` names forge comments, the trigger rows using status comments,
-and `PI_ON_FAILURE` by its last folder. Compact comment and hook rows give the current facts; the configured
-timeout (10 seconds by default), arguments, paid-failure rule and exclusions are documented below.
-Each host publishes its last 20 hook results, with the last time, linked run, originating outcome/reason, hook exit detail/code and counts by detail. Nonzero exits, timeout and unresolvable are tinted. Missing history says "no hook run published"; unreadable history is unknown, never healthy. The list expires seven days after its last append, and an exit code cannot prove notification delivery. Viewers get the same
-facts with no command to copy. See [Connections](console.md#connections).
+`/settings/notifications` has a row for each machine: its script on a failure, its script when it needs a person, and how the last
+run of either ended. Below them the last 20 of each, with what it was run for. A script that did not end well is named above the
+list. An operator changes either script there; a viewer reads which machines have one.
+
+A result that could not be read is said as that, never as "none". The lists go seven days after their last entry. An exit code says
+how your script ended, never that a message arrived. The agent's `dispatch_connections` reads the same facts, with no path.
+See [Connections](console.md#connections).
 
 ## The worker's own terminal comments
 
@@ -161,4 +166,94 @@ exec curl -fsS -X POST -H 'Content-type: application/json' \
 - **Runs as the worker, with the worker's environment.** The same blast radius as a wait profile or a
   secret resolver, bounded the same way: only someone who can already edit `.env` can name the script.
 
-Display publication cannot delay a hook or job. It uses at most 64 pending records in memory, never retries a failed append, and logs fixed `hook_runs_publish_failed` diagnostics (`unavailable`, `full`, `invalid-host` or `invalid-time`). Deleting `hook:*` loses the display evidence and changes no firing rule. `dispatch_connections` returns the same safe records and counts; `/api/state` is unchanged.
+## `PI_ON_NEEDS_PERSON`: when something waits for you
+
+```sh
+# .env
+PI_ON_NEEDS_PERSON=/opt/pi/needs-you.sh
+```
+
+The worker runs this script once each time something starts to wait for a person:
+
+```
+/opt/pi/needs-you.sh <jobId> <event> <cue> <host> [priority]
+```
+
+| `event` | When | `cue` | First argument |
+|---|---|---|---|
+| `question` | a run stops to ask, or a question opens beside a run that went on | `input`, `decision`, `owner-decision` or `information` | the job |
+| `approval` | a run waits for a yes or no, or proposes a change to a protected file | `approval`, or `change` for a protected file | the job |
+| `resident-question` | an always-on automation asks on its page | `page` | the automation's name |
+| `todo` | a step only a person can do | `action` | the job |
+| `fault` | several runs stopped for one fault, and work waits for it ([one fault](reasons.md#what-happens-when-several-runs-stop-for-one-fault)) | what broke, such as `provider` | the fault |
+| `main` | main stays broken after a merge and pi stops fixing it by itself, or it opened the pull request that takes a merge out ([after a merge](triggers.md#after-a-merge)) | `question`, or `take-out` for that pull request | the automation's id |
+
+- **`priority`** is there only when the request has one: `blocking`, `high`, `normal` or `low`. Your script decides what to do with it.
+- **Ids and fixed words only.** No question, title or answer is ever an argument. Your message says that something waits, and the
+  [Needs you page](console.md#needs-you) says what.
+- **Once for each request**, also with several machines. A set of questions is one. A run that asks again later is a new one.
+- **With a council that may answer first**, the script runs only when the council leaves the question to you, or can no longer be asked.
+- **It does not run** for a finished job, a refusal before a run, a question that a held reply answers already, a drafted answer, or a
+  question that is taken back.
+- **A fault calls both scripts**, `PI_ON_FAILURE` for the run that failed and this one for the work that waits. If one script serves
+  both, ignore the event you do not want.
+- **Without Valkey** the worker cannot see whether another machine told you already, so you may hear of one request twice rather than not at all.
+
+It is set, run and stopped as `PI_ON_FAILURE` is ([the contract](#the-contract-precisely)): an absolute path, no shell, no output read,
+`PI_ON_NEEDS_PERSON_TIMEOUT_MS` (10 seconds), and nothing about the job depends on it. Each run is one `on_needs_person` log line.
+It can be chosen [from any console](multi-host.md#a-machines-own-scripts-from-any-console) in the same way. `pi-dispatch doctor` checks
+that the script is there and can be run. Unset, nothing changes.
+
+### Pushover
+
+One script for both variables. The two tokens and the console's address are in the worker's own environment (`.env`), so no argument
+holds them:
+
+```sh
+#!/bin/sh
+case "$2" in
+  failed|policy) text="Job $1 ended $2 ($3) on ${4:-this host}"; page="/run?id=$1" ;;
+  *)             text="$2 waits for you ($3) on ${4:-this host}"; page="/parked" ;;
+esac
+case "$5" in blocking) priority=1 ;; low) priority=-1 ;; *) priority=0 ;; esac
+exec curl -fsS --max-time 8 https://api.pushover.net/1/messages.json \
+  --form-string "token=$PUSHOVER_TOKEN" --form-string "user=$PUSHOVER_USER" \
+  --form-string "message=$text" --form-string "priority=$priority" \
+  --form-string "url=$PI_CONSOLE_PUBLIC_URL$page" --form-string "url_title=Open pi-dispatch"
+```
+
+With ntfy the last lines are `exec curl -fsS -H "Click: $PI_CONSOLE_PUBLIC_URL$page" -d "$text" ntfy.sh/my-topic`.
+
+### Following the job feed instead
+
+A program of your own can follow the [job feed](lifecycle-feed.md) and send a push for each run that parks. Use it where you already
+follow the feed; otherwise the script above is simpler and hears more.
+
+```js
+// follow-parked.mjs, in the deployment's folder. Start it beside the worker, on each machine: a feed holds its own machine's runs only.
+import { spawn } from "node:child_process";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { readLifecycleFeed } from "@edgehero/pi-dispatch/lifecycle-feed";
+
+const logsDir = process.env.PI_LOGS_DIR ?? join(homedir(), ".pi-dispatch", "logs");
+const since = new Date().toISOString();
+let after = null;
+for (;;) {
+  const read = readLifecycleFeed({ logsDir, after });
+  for (const line of read.lines ?? []) {
+    if (line.event !== "parked" || line.ts < since) continue;
+    const text = `Job ${line.jobId} waits for you: ${process.env.PI_CONSOLE_PUBLIC_URL}/parked`;
+    spawn("curl", ["-fsS", "--max-time", "8", "-d", text, "ntfy.sh/my-topic"], { stdio: "ignore" }).on("error", () => {});
+  }
+  after = read.next ?? after;
+  if ((read.lines ?? []).length < 500) await new Promise((r) => setTimeout(r, 5000));
+}
+```
+
+The feed has a `parked` line only for a run that stops to wait. A question that opens beside a run that went on, and one that an
+always-on automation asks on its page, are not in it. The script above hears both.
+
+## What is kept of each run
+
+Display publication cannot delay a hook or job. It uses at most 64 pending records in memory, never retries a failed append, and logs fixed `hook_runs_publish_failed` diagnostics (`unavailable`, `full`, `invalid-host` or `invalid-time`). Deleting `hook:*` loses the display evidence and changes no firing rule. Which requests a person was told of is kept apart, in `needs:*` for 35 days ([backup.md](backup.md)). `dispatch_connections` returns the same safe records and counts; `/api/state` is unchanged.

@@ -412,8 +412,7 @@
         "panels/host-settings-other.operator"
       ],
       "shows": [
-        "not known",
-        "No machine publishes that value"
+        "on"
       ]
     },
     {

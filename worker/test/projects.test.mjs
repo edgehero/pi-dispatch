@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { followUpsBackOn, mergeShadowKeptBy, EMPTY_PROJECTS_FINGERPRINT, escapeControls, PROJECTS_VERSION, PROJECT_ID_RE, isProjectId, loadProjects, parseProjects, projectOf, projectOptsOut, projectsFingerprint, projectsFingerprintInput } from "../src/projects.mjs";
+import { followUpsBackOn, mergeShadowKeptBy, EMPTY_PROJECTS_FINGERPRINT, escapeControls, PROJECTS_VERSION, PROJECT_ID_RE, isProjectId, loadProjects, parseProjects, projectOf, projectOptsOut, projectsFingerprint, projectsFingerprintInput, projectsVersionFor } from "../src/projects.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const wrap = (projects, version = 1) => JSON.stringify({ version, projects });
@@ -16,7 +16,7 @@ test("parseProjects accepts the issue's example and normalizes each project to {
 	assert.deepEqual(projects, [{ id: "shop", name: "Webshop", members: ["github:acme/web", "forgejo:acme/platform", "/srv/shop-tools"] }]);
 	assert.deepEqual(parse([{ id: "a", members: ["gitlab:grp/sub/repo"] }]), [{ id: "a", name: null, members: ["gitlab:grp/sub/repo"] }], "name absent reads null");
 	assert.deepEqual(parse([]), [], "an empty list is valid: no projects");
-	assert.equal(PROJECTS_VERSION, 6, "issue #1315: what a project keeps for a person; issue #1363: a project's goal and the words of a roadmap's alone; issue #1416: a project's egress lists; issue #1241: a council that decides; issue #1240: a project's council; its opt-out of follow-ups at 3 (issue #1309), its roadmap block at 2 (issue #1254)");
+	assert.equal(PROJECTS_VERSION, 7, "issue #1329: a project that shows no custom views; issue #1315: what a project keeps for a person; issue #1363: a project's goal and the words of a roadmap's alone; issue #1416: a project's egress lists; issue #1241: a council that decides; issue #1240: a project's council; its opt-out of follow-ups at 3 (issue #1309), its roadmap block at 2 (issue #1254)");
 });
 
 test("a local member is stored resolved, and a qualified member trimmed and NFC", () => {
@@ -29,8 +29,8 @@ test("the version: required, an integer >= 1, and a newer one is refused", () =>
 	assert.throws(() => parseProjects(JSON.stringify({ version: 0, projects: [] }), "p.json"), /must have "version": 1 or higher/);
 	assert.throws(() => parseProjects(JSON.stringify({ version: "1", projects: [] }), "p.json"), /must have "version": 1 or higher/);
 	// Issue #1254 raised the version to 2 (a project's roadmap block), issue #1309 part 3 to 3 (its opt-out of follow-ups), issue
-	// #1240 to 4 (its council), issue #1241 to 5 (a council that decides), as issue #1363 (a goal, and three words of a roadmap's alone) and issue #1416 (egress lists), issue #1315 to 6 (`optOut`); 7 is newer than this build.
-	refused([], /written by a newer pi-dispatch \(version 7; this build understands 6\)/, 7);
+	// #1240 to 4 (its council), issue #1241 to 5 (a council that decides), as issue #1363 (a goal, and three words of a roadmap's alone) and issue #1416 (egress lists), issue #1315 to 6 (`optOut`), issue #1329 to 7 (`custom-views` in it); 8 is newer than this build.
+	refused([], /written by a newer pi-dispatch \(version 8; this build understands 7\)/, 8);
 });
 
 test("the shape: an object with a projects array, each project an object", () => {
@@ -50,13 +50,18 @@ test("version 5 holds a goal and egress lists: a file declaring 4 with either on
 test("optOut: version 6 names what a project keeps for a person, in a closed set, and which project keeps a grant's Back to shadow (#1315)", () => {
 	const shop = { id: "shop", members: ["github:acme/web", "github:acme/api"], optOut: ["merge-shadow"] };
 	assert.deepEqual(parse([shop], 6)[0].optOut, ["merge-shadow"]);
-	assert.deepEqual(parse([{ ...shop, optOut: ["merge-shadow", "model-relay"] }], 6)[0].optOut, ["merge-shadow", "model-relay"]);
-	const rows = parse([{ ...shop, optOut: ["model-relay"] }, { id: "ops", members: ["github:acme/ops"] }], 6);
+	assert.deepEqual(parse([{ ...shop, optOut: ["merge-shadow", "model-relay"] }], 7)[0].optOut, ["merge-shadow", "model-relay"]);
+	const rows = parse([{ ...shop, optOut: ["model-relay"] }, { id: "ops", members: ["github:acme/ops"] }], 7);
+	assert.throws(() => parse([{ ...shop, optOut: ["model-relay"] }], 6), /optOut needs "version": 7/, "an older build does not know the word");
 	assert.deepEqual([["shop", "model-relay"], ["shop", "merge-shadow"], ["ops", "model-relay"], [null, "model-relay"], ["gone", "model-relay"]].map(([id, word]) => projectOptsOut(id, word, rows)), [true, false, false, false, false]);
 	assert.equal(projectOptsOut("shop", "model-relay", null), false);
 	assert.equal(Object.hasOwn(parse([{ id: "shop", members: ["github:acme/web"] }], 6)[0], "optOut"), false, "absent stays absent");
 	refused([shop], /optOut[^]*version|version[^]*optOut/, 5);
 	for (const optOut of ["merge-shadow", ["merge"], ["merge-shadow", "merge-shadow"], [7], null]) refused([{ ...shop, optOut }], /optOut/, 6);
+	// Issue #1329: a word that came later needs the version that knows it, and an older file cannot hold it.
+	assert.deepEqual(parse([{ ...shop, optOut: ["merge-shadow", "custom-views"] }], 7)[0].optOut, ["merge-shadow", "custom-views"]);
+	refused([{ ...shop, optOut: ["custom-views"] }], /optOut needs "version": 7/, 6);
+	assert.deepEqual([["merge-shadow"], ["custom-views"], ["custom-views", "merge-shadow"]].map((optOut) => projectsVersionFor([{ ...shop, optOut }])), [6, 7, 7]);
 	for (const near of ["optout", "opt_out", "optOuts"]) refused([{ id: "shop", members: ["github:acme/web"], [near]: ["merge-shadow"] }], /optOut/, 6);
 	const projects = parse([shop, { id: "docs", members: ["github:acme/docs"] }], 6);
 	const cron = (repository) => ({ on: { type: "cron", id: "x" }, run: { kind: "github", repository } });
@@ -245,4 +250,18 @@ test("followUpsBackOn: the members no project opts out any more, read without ca
 	assert.deepEqual(followUpsBackOn([web], [{ ...web, members: ["github:acme/web"] }, { id: "ops", members: ["github:acme/api"], followUps: false }]), [], "moved to one that opted out too");
 	assert.deepEqual(followUpsBackOn([{ id: "web", members: ["github:acme/web"] }], []), [], "a project that never opted out ends nothing");
 	for (const nothing of [null, undefined, [{}], [{ followUps: false }]]) assert.deepEqual(followUpsBackOn(nothing, nothing), []);
+});
+
+test("taskKinds: a person's own rules on what the tasks are for, in their order, and every other shape refuses the file (#1572)", () => {
+	const shop = (taskKinds, more = {}) => ({ id: "shop", members: ["github:acme/web"], taskKinds, ...more });
+	assert.deepEqual(parse([shop([{ kind: "product", label: " Customer " }, { kind: "self", automation: "Repair main" }])], 7)[0].taskKinds, [{ kind: "product", label: "Customer" }, { kind: "self", automation: "Repair main" }]);
+	assert.equal(Object.hasOwn(parse([{ id: "shop", members: ["github:acme/web"] }], 7)[0], "taskKinds"), false, "absent stays absent");
+	refused([shop([{ kind: "product", label: "customer" }])], /taskKinds[^]*version|version[^]*taskKinds/, 6);
+	for (const [rules, re] of [
+		[{ product: ["customer"] }, /must be a list/], [[{ kind: "feature", label: "a" }], /kind must be product, upkeep, self/], [[{ kind: "none", label: "a" }], /kind must be/],
+		[[{ kind: "product" }], /needs a label or an automation/], [[{ kind: "product", label: "a", automation: "b" }], /one of the two/], [[{ kind: "product", label: "a", title: "x" }], /nothing else/],
+		[[{ kind: "product", label: "a" }, { kind: "upkeep", label: "A" }], /would never be used/], [[{ kind: "product", label: "a\u202eb" }], /its label/], [["product"], /must be an object/],
+		[Array.from({ length: 51 }, (_, i) => ({ kind: "product", label: `l${i}` })), /at most 50/],
+	]) refused([shop(rules)], re, 7);
+	refused([{ id: "shop", members: ["github:acme/web"], taskkinds: [] }], /did you mean "taskKinds"/, 7);
 });

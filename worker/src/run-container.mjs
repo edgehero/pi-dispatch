@@ -1042,7 +1042,7 @@ export function makeRunContainer({
 		catch { log("question_redactor_unavailable", {}); }
 		try { Object.defineProperty(prepared, "requestForge", { value: requestForge, configurable: true }); }
 		catch { log("request_forge_unavailable", {}); }
-		if (job.watch) Object.defineProperty(prepared, "watchRedact", { value: redact, configurable: true });
+		if (job.watch || job.workflowStep) Object.defineProperty(prepared, "watchRedact", { value: redact, configurable: true });
 		// Issue #645: a container whose unpause failed UNPAUSE_TRIES times never runs again, and the worker would wait on it
 		// for the whole job timeout. It is killed (SIGKILL reaches a frozen container: the runtime thaws it to deliver it),
 		// then removed if the kill was refused, and the run ends as an infrastructure exit (`checkpointStopped`).

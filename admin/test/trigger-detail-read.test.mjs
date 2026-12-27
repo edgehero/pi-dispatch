@@ -351,6 +351,9 @@ test("the trigger field inventory is the loader's normalized run contract, inclu
   const flags = source.slice(source.indexOf("function validateKnowledgeFlags(")).match(/for \(const key of \[([^\]]+)\]\)/);
   assert.ok(flags, "the knowledge switches must be found");
   for (const match of flags[1].matchAll(/"([A-Za-z]\w*)"/g)) keys.add(match[1]);
+  // Issue #1626: the condition a schedule runs on, set beside the literal because only a schedule has it.
+  assert.match(source, /const onlyWhenOff = validateOnlyWhenOff\(/, "the condition's validator must be found");
+  keys.add("onlyWhenOff");
   // Issue #1610: the loader checks a trigger's own size and hands it on to nobody, since only the live file says it.
   for (const key of ["memory", "cpus"]) assert.ok(!keys.has(key), `${key} is never carried`);
   for (const key of ["memory", "cpus"]) keys.add(key);

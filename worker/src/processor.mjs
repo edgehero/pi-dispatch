@@ -46,6 +46,7 @@ import { approvalActor } from "./approval-policy.mjs";
 import { SENT_BACK_BY, approvalCarried } from "./approval-state.mjs";
 import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { auxiliaryModelsProblem } from "./model-ref.mjs";
+import { askedEventOf } from "./needs-person-events.mjs";
 import { credentialRoutes } from "./provider-key.mjs";
 import { pickupModelGates } from "./model-catalog.mjs";
 import { ALLOCATION_CAP_REASON, ENVELOPE_MISMATCH_REASON } from "./allocation.mjs";
@@ -64,7 +65,7 @@ import { readMainVerdict, tokenAskOf } from "./main-check.mjs";
 import { FOLLOW_UP_STALE_REASON } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { NEW_TASK_STARTED_BY, OWN_LABEL_REASON, TASK_NOT_STARTED_REASON } from "./new-task-job.mjs";
-import { isFollowUpByCouncil, isFollowUpStart, workItemOf } from "./work-record.mjs";
+import { isFollowUpByCouncil, isFollowUpStart, workItemOf, causeOf } from "./work-record.mjs";
 import { makeForgeTokens } from "./forge-token-end.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
@@ -997,6 +998,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// receiver of an earlier release or a machine whose file differs queues, and `off` of a reply given after that. Admits
 		// everything unless wired, as the check above.
 		checkSwitchedOff = async () => ({ ok: true }),
+		// Issue #1626. (job) => { ok } | { refused, source, target } | { newer }: a schedule's own run whose health target is met now.
+		// Admits everything unless wired, as the check above.
+		checkOnlyWhenOff = async () => ({ ok: true }),
 		// Issue #230. Admit-everything by default, like checkOnceSpent above and for its reason: an
 		// unwired seam must not refuse, and the wiring is what turns the check on.
 		checkAutomationGone = async () => ({ ok: true }),
@@ -1259,6 +1263,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Issue #1254, drive's real starts: whether a job drive queued may still start, read fresh at pickup (its project's
 		// switch on, nothing stopped, the roadmap in drive mode), as `(job) => boolean`. Unwired, no drive job starts.
 		checkDriveStart = async () => false,
+		checkDispatcherStart = async () => false,
 		// Issue #1309 part 4: whether the job's issue or pull request closed after the job was asked for, as `(job, { answers }) =>
 		// { ok: true } | { closed }` (item-closed.mjs `makeItemClosedCheck`, the queue's own facts bound by index.mjs).
 		// Unwired, every job starts, as before it existed: this check only ever saves a run.
@@ -1503,6 +1508,14 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (switched?.refused && !deps.approvalRequest) {
 			if (job.trigger?.matched?.type !== "comment") return await switchedOffRefusal();
 			job = { ...job, parkedReply: true };
+		}
+		// Issue #1626: a schedule that only runs while a health target is off, on a day it is met. Free, before a token or a key is
+		// read, and silent: a schedule's run has no issue to say it on, and its record does.
+		const watched = await checkOnlyWhenOff(job);
+		if (watched?.newer === true) throw new NewerReleaseHold("the triggers file");
+		if (watched?.refused === true) {
+			log("skipped_target_met", { source: watched.source, target: watched.target });
+			return { outcome: "policy", reason: "health-target-met", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
 		}
 		// Such a reply starts nothing, so it needs the session of the run that waits: held to that once it is prepared, below.
 		const goesOnOnly = job.parkedReply === true && !deps.approvalRequest && job.recoveryOf === undefined && (phrasedReply(job) || switched?.off === true);
@@ -1959,6 +1972,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (job.startedBy === "roadmap-drive" && (await Promise.resolve(checkDriveStart(job)).catch(() => false)) !== true) {
 			log("refused_roadmap_drive_off", { project: job.roadmapDrive?.project ?? null });
 			return { outcome: "policy", reason: "roadmap-drive-off", budgetReserved: false };
+		}
+		// Issue #1268: a run a learning automation started, only while a person's switch for it stands and nothing stopped every start.
+		// Its start alone: one that goes on, by an answer or from its checkpoint, was started already, and stopping starts ends no run.
+		if (causeOf(job) === "dispatcher" && job.recoveryOf === undefined && (await Promise.resolve(checkDispatcherStart(job)).catch(() => false)) !== true) {
+			log("refused_dispatcher_start_off", { dispatcher: job.dispatcherStart?.dispatcher ?? null });
+			return { outcome: "policy", reason: "dispatcher-start-off", budgetReserved: false };
 		}
 		// Issue #1358 (`CONST-TRIGGER-AUTHOR-GATE` "AN OPERATOR START"): one press starts one run. The label New task puts on an
 		// issue is pi-dispatch's own event, which the receiver drops; where it signs in as another account it queues a job, and
@@ -4038,7 +4057,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				else if (facted.opened && job.kind !== "local") await comment(job, questionOpenComment(facted.opened.options, { waits: true, set: several }));
 				// Issue #1474: a folder's task has no default branch that moves, no window and no comment, and only a person answers it.
 				if (job.kind !== "local") tipThen = pausePlan.tip(job).catch(() => null);
-				if (deps.councilRuntime && job.kind !== "local") await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: { kind: "question", id: facted.question.id, generation: facted.question.generation }, taken: Boolean(taken?.taken) });
+				const council = deps.councilRuntime && job.kind !== "local" ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: { kind: "question", id: facted.question.id, generation: facted.question.generation }, taken: Boolean(taken?.taken) }) : null;
+				// Issue #1326: said as it starts to wait, and never again when its sandbox sleeps, wakes or is closed.
+				if (deps.needsPerson && !taken?.taken && (facted.opened || keepsTalk)) deps.needsPerson({ ...askedEventOf(handoff.ask), priority: waited.request?.priority ?? null, jobId: String(deps.queueJobId ?? sourceRunId ?? ""), id: facted.question.id, generation: facted.question.generation, kind: "question" }, council);
 				return { question: facted.question, closing: { question: facted.question, provider: job.provider ?? null, model: job.model ?? null } };
 			},
 			async settle({ tokens, usage }) {
@@ -4642,6 +4663,15 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// Issue #1571: nor to one whose answer could not start its run now, since an approval on the item goes first: its votes would be paid for nothing.
 				const heldBack = asked?.kind === "question" && !asksTodo && deps.councilRuntime && deps.approvalFirst ? ((await Promise.resolve(deps.approvalFirst.asked(asked.id)).catch(() => null))?.first ?? null) !== null : false;
 				const council = asked && job.kind !== "local" && !asksTodo && changeAsked === null && !wasWaiting && !heldBack && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
+				// Issue #1326: the operator's script hears that a person is needed, once for each park. Nobody is where a reply is already on its way
+				// to the run, where a proposed change went back to it, or for a question its sandbox waited with, which was said then. A flow that
+				// asks again under a key whose question still stands open is said once, and so is a To do: a run that goes on from its reply and
+				// parks again is said each time.
+				if (deps.needsPerson && !wasWaiting && changeAsked !== "sent-back" && !(taken?.taken || Number(taken?.resumed) > 0) && (approvalParked ? parked : (parked && !asksTodo) || Boolean(questionFacts?.opened))) {
+					const said = approvalParked ? { event: "approval", cue: changeAsked === "asked" ? "change" : "approval" } : askedEventOf({ cue: handoff?.ask?.cue ?? questionFacts?.question?.cue, options: handoff?.ask?.options });
+					const jobId = String(deps.queueJobId ?? sourceRunId ?? "");
+					deps.needsPerson({ ...said, priority: requestFacts?.priority ?? null, jobId, id: asked?.id ?? jobId, generation: asked?.generation ?? 0, kind: asked?.kind ?? null }, council);
+				}
 				// The council takes the draft job's place: one request is never both voted on and drafted for.
 				if (council === null && parked && !approvalParked && !asksTodo && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
 					await deps.answerDraftRuntime.afterPark({ job, prepared, runId: sourceRunId, project: pickupProject, startedAt: now.getTime(), taken: Boolean(taken?.taken || Number(taken?.resumed) > 0), options: askedQuestions || askedHosts ? "choice" : askedOptions }).catch(() => log("answer_draft_enqueue_unavailable", {}));

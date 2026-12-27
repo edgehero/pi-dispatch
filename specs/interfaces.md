@@ -6973,6 +6973,11 @@ machine and an older worker would run one it does not have the label for. A file
 one view of their project (`INT-PROJECT-VIEW`). It adds no authority and is judged beside `progress`. Job data carries it at version 28.
 `run.memory` and `run.cpus` (#1610) need 24 too: an older worker drops the keys and would run the trigger's jobs at another size.
 
+**Version 26 (ADDED 2026-12-26, #1626).** `TRIGGER_RUN_FIELD_VERSIONS.onlyWhenOff` requires 26, and `TRIGGERS_FILE_VERSION` is 26. `run.onlyWhenOff`
+is `{ "source": "<health source>", "target": "<its target>" }`, both of this file, on a cron trigger alone (`validateOnlyWhenOff`). An older loader would
+ignore it and run every day, so it refuses the file. The job carries nothing of it: the worker reads the live file at pickup (`REQ-ONLY-WHEN-OFF`).
+A person's key: no agent or chat writes it, and taking it out is said to cost more.
+
 **Version 25 (ADDED 2026-12-25, #1569).** `TRIGGER_VALUE_VERSIONS.run` answers 25 for a `run` with `followUp` and without `resume: true`, whatever
 the mode: an older loader refuses the pairing, and with it the whole file. A file whose follow-ups all resume keeps its version.
 
@@ -9009,7 +9014,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   (`readStarterFolder`, `STARTER_LIMITS`).
 - **`starter.json` version 1**: `name` (2 to 24 of a-z, 0-9 and -), `label`, `summary`, `does`, `typicalDayUsd` (within
   the cap), `cap.dayUsd`, `roles` (strong, cheap, explorer), `where` (repo, folder), `needs`, `inputs`, `egressNeeds`,
-  `parts` (1 to 16) and `residents` (at most 4). An unknown key refuses it.
+  `parts` (1 to 16), `residents` (at most 4) and `health` (below). An unknown key refuses it.
 - **A part**: `key`, `where` (a schedule's is `folder`, a forge event's `repo`), `optional` (applied only when chosen),
   `forges` (required, with one forge, when its trigger names action words) and `trigger`. `run` holds only `kind`
   (`{{forge}}`, or `local` for a schedule), `flow` (one of its skills), `task` (required on a schedule), `skillsDir`
@@ -9023,6 +9028,14 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   the starter format, the residents loader and a fleet chat proposal, held to the runner's `parseDeskArgs` by a test), `models` (roles), `dayHoldUsd` (within the cap), `reads` (only `{{starter}}.<a schedule's key>`,
   `{{forge}}:{{repo}}` and `{{folder}}`), `pages`, `heartbeat`, `restart`, `memory` and `cpus`. Its resident name is
   `<starter>-<desk>`, held to a resident's name.
+- **What it measures (AMENDED 2026-12-26, #1626)**: `health`, `{ where: "repo", forges, intervalMinutes, closeAfter, targets }`, held to a
+  health source's own rules (`INT-HEALTH-TARGETS`) and to these: `forges` among github, gitlab and forgejo, each target's `repo`
+  `{{forge}}:{{repo}}`, its measure never `probe`, which is a command of the host. A schedule's `run` may then hold
+  `onlyWhenOff: { target }`, one of those targets, with no source: its name is the apply's. No part and no desk may be named
+  `health`, the key a person leaves it out by. Resolved, it is `sources`, one entry `<starter>-health` of `watchSources` in the
+  starter's project, and a watch rule `<starter>_health` with the part key `health` that keeps one issue a target. Left out, the
+  schedules lose `onlyWhenOff` and `everyDay` lists them. The format's version stays 1: a release before this one refuses the
+  unknown key.
 - **Placeholders**: `{{forge}}`, `{{repo}}`, `{{folder}}`, `{{skillsDir}}`, `{{starter}}`, `{{project}}`, in strings only.
 - **Resolved** (`resolveStarter`): each entry tagged `starter: <name>`; a part or desk left out says why (left out by the
   person, optional and not chosen, no folder, no forge, another forge, a role not mapped, nothing it reads set up); a
@@ -9070,6 +9083,12 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   an upgrade is refused while `.previous.next/` is there, and Roll back reads it first (moved to `.previous.stopped/` while it
   works), planning from `next`, so what the change wrote goes back and what it had not reached is the same. `limit` may carry `row`, the row as the file held it; a row is still as written when its amount is,
   however the limits writer spells it (`limitRowAsWritten`).
+- **What it measures (AMENDED 2026-12-26, #1626)**: `sources`, the digest of each entry of `watchSources` it added, by name, and
+  `entries.sources`, `{ <name>: { entry } }`, each as it was written. Such an entry takes no `starter` tag, since a source's keys
+  are closed, so it is the starter's by its ledger alone: a source of that name which the ledger does not list is a person's, and
+  refuses an apply and an upgrade. Both are absent where it measures nothing, and in every ledger of an earlier release. Undo
+  removes a source as written which no trigger that stays names, by its rule or by `run.onlyWhenOff`; the project stays while a
+  source that stays speaks for it. A record for a roll back lists what was written, also of a source a person changed.
 - **Read by the worker**: never the ledger; `starters/<name>/skills` through a trigger's `skillsDir`, and
   `starters/<name>/desk` mounted at `/starter` for a desk (`INT-RESIDENTS-BLOCK`).
 
@@ -9235,8 +9254,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `worker/src/dispatcher-contract.mjs`). The id matches `^[a-z][a-z0-9-]{0,47}$` and is the dispatcher's stable
   identity: the journal and the day counts are keyed by it, and an edit of anything else keeps them.
   - `purpose`: one line of at most 240 bytes, no control or bidirectional character. Shown to every console role.
-  - `mode`: `"shadow"` or `"workflow"` (issue #789). Starting a child job and proposing a trigger come in later
-    issues; any other value refuses the file rather than loading as shadow.
+  - `mode`: `"shadow"` or `"workflow"` (issue #789). Any other value refuses the file rather than loading as shadow.
   - `workflow` (mode `"workflow"` only, which takes no `decide`, `would` or `limits`): exactly `{ step, wake,
     checkpoint?, limits }` (`WORKFLOW_LIMITS`). `step` is `{ task, model, maxCostUsd, maxTurns?, maxMinutes? }`: the
     task, text of at most 2,000 bytes with no control character but newline and tab; a `provider/model` reference
@@ -9246,6 +9264,14 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     `{ maxBytes? }`, 256 to 16,384 (4,096). `limits` is `{ maxActive?, maxSteps?, maxAgeHours?, maxWakesPerHour?,
     maxUsdPerWorkflow }`: open workflows 1 to 16 (4), steps 1 to 24 (12), age 1 to 168 hours (72), wakes an hour 1 to
     12, and a dollar bound of at most $100 that is at least one step's cap.
+  - `workflow`, AMENDED 2026-12-26 (issue #1268), three optional fields, each absent from the normalized entry where the file has
+    none: `starts`, 1 to 8 entries (`START_LIMITS`), each exactly `{ "watchRule": "<on.id>", "maxPerDay"? }` or
+    `{ "automation": "<name>", "maxPerDay"? }` (1 to 24 a UTC day, 4), each name once; `proposes`, a boolean; and
+    `wake.sameFields`, 1 to 4 field names of the event (never a sample, a text, a count or a time), which needs `wake.events`. A
+    list that could never start, or never stop, refuses the file: a watch rule that is unknown, files an issue itself, is one of
+    this dispatcher's inputs, or may cost more than `maxUsdPerWorkflow`; an automation whose name is unknown or not unique, that is
+    no label automation, has a command or replicas, or has no dollar cap (`"none"` is none); and a label automation on a forge where
+    none of the inputs keeps an issue (`run.issue`).
   - `inputs`: 1 to 8 entries, each exactly `{ "watchRule": "<on.id>" }` naming a watch rule of the same file, at most
     once. A watch source, a forge reader or any other input kind refuses the file, pointing at `OQ-055`.
   - `decide`: a decision policy with a watch rule's `decide` shape and admission (`validateDecisionPolicy`,
@@ -9272,7 +9298,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   block, so after a rollback it decides nothing and spends nothing; a decision queued by a newer worker is refused by
   an older one as a job kind it does not know. **AMENDED 2026-12-05 (#789)**: a block declaring a workflow dispatcher
   returns 17 from its `TRIGGERS_BLOCK_VALUE_VERSIONS` row (`dispatchersBlockVersion`), so a #1097 worker, which would
-  refuse `mode: "workflow"`, holds its jobs for the upgrade instead; a shadow-only block returns 1.
+  refuse `mode: "workflow"`, holds its jobs for the upgrade instead; a shadow-only block returns 1. **AMENDED 2026-12-26
+  (#1268)**: one with `starts`, `proposes` or `wake.sameFields` returns 26.
 - **Doctor**: one ok line per dispatcher (`dispatcherDoctorChecks`, id `dispatchers.<first 16 hex of sha256(id)>`): its
   mode, its watch rules, its model, its cap and its day limits. A broken block is the triggers file's parse error.
 - **Traces**: `REQ-DISPATCHERS`, `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE`, `INT-DISPATCHER-STATE`,
@@ -9433,6 +9460,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   - `outcome:index`, a sorted set of run ids by the run's end, at most `OUTCOME_MAX_RUNS` (30,000), the oldest cut first with its record.
   - `outcome:epoch`, a hash: `since` (when following began), `newest` (the latest run end) and `horizon` (the latest end the count cut).
   - `outcome:before:<run id>`, `{ at, read, tip, requests }`, the branch as the run's container started, 7 days at most. Written once, so a retry and a recovery keep the first one's.
+  - `outcome:folders:<run id>`, NEW 2026-12-26 (epic #1327): the folders of the files its pull request changed, a JSON list of at most 40, 30 days. Apart from the record, which names nothing of a
+    repository; an operator's to read (`REQ-LEARNED-PATTERN`). Written as a look reads the changed files; a write that fails is logged and holds up no look.
+  - `outcome:later:<pattern id>`, NEW 2026-12-26: a person said Not now to a pattern, 30 days.
   - `outcome:due`, a sorted set of `{ step, subject }` by when each look is due, one a run.
 - **The record**, `v` 1, rebuilt whole by every writer and reader (`cleanOutcome`): `runId`, `repo` (`<forge>:<path>`, lower case), `kind` (`github`, `forgejo`), `branch` (`issue`, `schedule`, `pull-request`: which branch was read, never its name), `endedAt`, `before` and `head` (40 or 64 hex, or null), `change` (`none`, `pushed`, `unknown`), `pullRequest`,
   `openedAt`, `checks` and `afterChecks` (`{ state, passed, failed, pending, at }`, `state` one of `passed`, `failed`, `pending`, `none`, `unreadable`), `checksEditable` (true, false, or null where not every changed file was read), `review` (`approve`, `reject`, `missing`, `none`), `delivery` (`open`, `merged`, `closed`, `moved`, `none`, `unknown`),
@@ -9447,6 +9477,24 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   AMENDED 2026-12-24 (#1361): `groups` splits by `forge` too. `coverage.elsewhere` is `[{ forge, runs }]`, the window's runs on a forge nobody follows, which are in no number and no reason. A row has `reason`, its run record's, `forge`, and `pending`, whether a look at it is still to come (`outcomePending`: one more than a day late is not waited for), which tells "not read yet" from "not known". `completed` and `noChange` leave out a run that stopped to ask a person (`RUNNER_COMPLETED_REASONS`), in `outcomes30dOf` too.
   AMENDED 2026-12-25 (#1308, its review): a row and a group have `recorded`, false where the run's own record is gone. The outcome alone names a repository and a forge; project, trigger, flow and model are the run record's. So a report narrowed by one of those four gives `run-records-missing` where such a run ended in the window and passes the repository and forge asked for, and each split by one of them has these runs in a group of its own, `{ key: null, recorded: false }`, with that reason on every group of it.
 - **The console** answers it as `/api/run`'s `outcome` (`INT-CONSOLE-STATE-API`).
+
+## INT-WEEK-RECORD
+
+**Worker → the console**, issue #1572 (`REQ-WEEK-RESULT`). **LANDED** 2026-12-26 in `worker/src/week-record.mjs` (the record, pure) and `worker/src/week-store.mjs` (the keys, the reader and the closer).
+
+- **Keys**, all under `week:`:
+  - `week:p:<project>`, a hash of the week's Monday (`YYYY-MM-DD`) to its record, JSON, or `-` for a week no run and no task reaches. The newest `WEEK_KEPT` (53), gone
+    `WEEK_TTL_MS` (400 days) after the last write. A field is written where there is none and never over one.
+  - `week:zone`, the console's IANA time zone, said by each writable console at its start. A worker without one uses its own.
+  - `week:claim`, which worker closes now, 10 minutes. Each worker looks every 10 minutes (`WEEK_TICK_MS`); a week is due 1 hour after its end (`WEEK_WAIT_MS`), or 24 hours
+    (`WEEK_LOOK_WAIT_MS`) while an item has a look still owed to it from before the end, or 1 hour after this worker started (at most 7 days after the end); the last 4
+    at once for a project that has none (`WEEK_BACK`).
+- **The record**, `v` 1: `project`, `week`, `zone`, `fromMs`, `toMs`, `closedAt`, `finished` (`{ product, upkeep, self, none }`), `selfFrom` (at most 5 `{ automation, n }`), `tasks` (at most
+  300 `{ ref, kind }`, so a later week counts none of them again), `runs`, `paid` (`{ micros, floor, estimated }`), `plan` (`{ micros, unknown }`), `goal` (`{ done, of, moved }` or null), `short`
+  (words of `WEEK_SHORT`) and `days` (the days no kept run reaches). References, counts, amounts and closed words, and an automation's name; no title, label or goal's name. A record of a later `v` is said to
+  be newer, and is not read.
+- **From**: every machine's run records (`readCapacityRecords`), the work records' lane facts and labels (`INT-WORK-RECORD`), the roadmap's last read, the goal's plans, the triggers file,
+  `projects.json` and the worker's own `PI_SUBSCRIPTIONS_FILE`. A read that fails writes nothing, and the next look tries again.
 
 ## INT-PROTECTED-CHANGE-STATE
 
@@ -9494,6 +9542,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `spentMicros`, which are 0 for such a run; on the record it is of every run it had. Absent where no credit paid. `dispatch_work` says both.
 - **No string a stranger chose.** References, run ids, integers, closed words and times; `flow` is the triggers file's
   own name, and a flow or reason out of its shape is stored as null. No title, no text, no branch name.
+- **The labels beside it (NEW 2026-12-26, #1572)**: `work:lb:<item>` (`workLabelsKey`), the labels a look read on the item and on its pull request on GitHub and Forgejo, a JSON list in
+  lower case, `WORK_KEPT_MS` after its last write. Read by the week's rules alone (`REQ-WEEK-RESULT`). The lane facts have `closedAs`, how the forge says an issue closed (`completed`, `closed`, `not-planned`).
 - **The title beside it (NEW 2026-12-13, #1357)**: `work:t:<item>` (`workTitleKey`), a STRING, the title of the issue or
   pull request as its forge last gave it, `WORK_KEPT_MS` after its last write. It is a key of its own, never a field of
   the record, its lane facts or any answer read from them, since it is text a stranger may have written.
@@ -9981,6 +10031,12 @@ by a request that made no job of its own.
   `{ notes?, facts? }` (a string; at most 16 strings of 400 characters), at most `checkpointMaxBytes` as JSON, and a
   review carries none. A call outside these is refused with the reason, and the model may call again. The accepted
   call is written once as `/outbox/wait.json` (`0600`) and ends the run (`terminate`).
+- **Starts and one proposal** (AMENDED 2026-12-26, issue #1268; capability `dispatcherStarts`): where the workflow lists starts or may
+  propose, `/job/workflow.json` is `"version": 2` with two fields more, `"starts": [{ "name", "kind" }]` (`investigation` or
+  `automation`, at most 8) and `"propose"` (a boolean), of at most 8,192 bytes; every other workflow's file is version 1 as before.
+  The tool then also takes `start`, some of those names, each once, and `propose`, `{ title (80), why (400), schedule (a cron pattern
+  of five fields), task (2,000), maxTurns? (1 to 100) }`. The host refuses a step whose image lacks the capability before any spend
+  (`job-image-dispatcher-workflow-unsupported`). A name the list lost since is recorded `not-listed` and does not stop the workflow.
 - **Runner to host, extending `INT-RUNNER-EXIT-CODE-PROTOCOL`**: the signed exit line carries `waitDigest`, the
   lowercase sha256 hex of those exact bytes, whenever the tool wrote. The worker reads it only off a verified line of a
   workflow step's run, then reads the file only if its bytes match, and judges it again against the declaration
@@ -9989,6 +10045,38 @@ by a request that made no job of its own.
 - **Code evidence**: image/runner/src/dispatcher-wait.mjs -> createDispatcherWait, readWorkflowFile, waitRefusal;
   image/runner/run-job.mjs; image/runner/test/fixtures/dispatcher-wait-smoke.mjs; worker/src/run-history.mjs ->
   parseExitWaitDigest; worker/src/dispatcher-workflow-runtime.mjs -> judgeWaitFile, workflowFileOf.
+
+## INT-DISPATCHER-STARTS
+
+- **Status**: **LANDED** (2026-12-26, issue #1268). What dispatchers started, would have started and proposed
+  (`DES-DISPATCHER-STARTS`), in Valkey and in one file.
+- **Keys** (prefix `dispatcher:`):
+  - `dispatcher:start:rec:<id>:<startId>`: one start, JSON, at most 4 KiB, 180 days. `startId` is 32 hex of the dispatcher, the
+    workflow, the step and the name. `v` 1, `dispatcher`, `id`, `wf`, `step`, `name`, `kind`, `at`, `updatedAt`, `phase` (`asked`,
+    `starting`, `started`, `would`, `not`, `ended`), and as they come `event` (`ruleId`, `source`, `findingId`, `fingerprint`),
+    `ref` (`<kind>:<repo>#<n>`), `judgedAt` (which day `maxPerDay` counts it on), `digest`, `reason` (`START_REASONS`), `delivery`, `queue`, `jobId`, `ok`, `costMicros`, and `mark`
+    (`right`, `by`, `at`: a person's). No title, no text, nothing a model wrote. Every write is a compare-and-set (`START_CAS`).
+  - `dispatcher:start:recent:<id>`: a sorted set of them by `at`, the newest 200; `dispatcher:start:open`: those not settled.
+  - `dispatcher:start:real:<id>`: a hash, an automation's name to `{ by, at, digest }`: the switch a person set, which holds only for
+    that digest. `dispatcher:start:stop`: `{ by, role, at }`, every start of every dispatcher stopped, no TTL.
+  - `dispatcher:start:issue:<sha>`: the start that took an issue, five minutes.
+  - `dispatcher:start:turn:<id>:<sha>`: the start of an automation that is being judged, three minutes: one at a time, so `maxPerDay` holds.
+  - `dispatcher:propose:<id>`: a hash of proposals, 30 days: `title`, `why`, `pattern`, `task`, `maxTurns?`, `from`, `at`, `state`
+    (`waiting`; `dismissed`, which keeps `by` and none of the words). At most 5 wait and 50 are kept.
+- **The workflow's record** (`INT-DISPATCHER-STATE` "Workflows") gains `event`, `same` and `children`: at most 48 of
+  `{ id, name, kind, step, key, state, reason?, jobId?, capMicros?, held?, ok? }`.
+- **The audit file**: `<PI_LOGS_DIR>/dispatcher-starts/<YYYY-MM>.jsonl`, one line before each job is queued: `at`, `outcome`
+  (`dispatcher-start`), `dispatcher`, `workflow`, `step`, `start`, `kind`, `name`, `ref?`, `writer`.
+- **The jobs**: a label automation's is its ordinary label job with `startedBy: "dispatcher"` and `dispatcherStart`
+  `{ dispatcher, workflow, step, id }` (job data version 29), its delivery `dispatcher-<startId>`. An investigation's is
+  `{ kind: "watch", watch: { findingId, ruleId, phase: "start", start: { dispatcher, workflow, id } } }`, id
+  `watch-start-<startId>`, one attempt. Both runs' records carry `startedBy` and `dispatcherStart`; a work record's cause is
+  `dispatcher`.
+- **The console**: `dispatcher-start-mark`, `-on`, `-off`, `dispatcher-starts-stop`, `-resume` and `dispatcher-proposal-dismiss`,
+  each a person's alone. A viewer and an agent read no name of a person and no word of a proposal.
+- **Traces**: `DES-DISPATCHER-STARTS`, `CONST-TRIGGER-AUTHOR-GATE`, `INT-DISPATCHERS-BLOCK`, `INT-DISPATCHER-STATE`.
+- **Code evidence**: worker/src/dispatcher-start-store.mjs -> makeStartStore, START_CAS, PROPOSE_SCRIPT;
+  worker/src/dispatcher-start-job.mjs; worker/src/queue.mjs -> enqueueStartedInvestigation, forgeJobOf.
 
 ## INT-DISPATCHER-STATE
 
@@ -10566,7 +10654,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
     "flow":    "<flow name>" | null,
     "startedAt": "<ISO-8601>", "endedAt": "<ISO-8601>",
     "outcome":   "completed" | "policy" | "failed",
-    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|job-image-merge-review-unsupported|main-check-not-needed|main-answered|job-image-main-check-unsupported|job-image-task-draft-unsupported|task-draft-invalid|task-draft-not-needed|task-draft-repository-unread|folder-task-moved-on|folder-copy-too-large|folder-copy-unsettled|folder-work-changed|folder-change-misfit|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|egress-lists-unenforced|egress-helper-outdated|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|roadmap-no-project|roadmap-off|roadmap-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-holds-mcp-sign-ins|local-folder-holds-model-keys|local-folder-holds-scripts|local-folder-is-sandbox|resident-folder|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|model-relay-refused|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-role-unheld|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|thinking-level-unsupported|once-already-spent|automation-gone|automation-off|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|lock-wait-expired|lock-invalid|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|repository-altered|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|host-requirement-unmet|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-mcp-sign-in-unsupported|job-image-model-relay-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-sign-in-needed|mcp-sign-in-ended|mcp-sign-in-changed|mcp-sign-in-unconfirmed|mcp-sign-in-other-host|mcp-sign-in-split|mcp-sign-in-venue|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|question-answered|question-already-answered|question-superseded|question-policy-changed|question-state-unavailable|job-image-questions-unsupported|report-progress-shadowed|note-propose-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-notes-unsupported|job-image-view-propose-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-run-thinking-level-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|subscription-limit-after-tools|plan-credit-after-tools|subscription-usage-unread|login-sign-in-expired|plan-credit-closed|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-target-pending|approval-change-console|protected-change-refused|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|model-pool-check-unavailable|model-pool-check-stale|model-pool-check-refused|council-unavailable|council-not-needed|council-taken-over|council-decided|council-overruled|council-word-late|council-uncapped|council-request-changed|council-trigger-changed|council-no-files|council-no-class|council-day-cap|council-late|council-refused|council-over-cap|job-image-council-unsupported|job-image-model-pool-check-unsupported|dispatcher-unavailable|dispatcher-config-changed|dispatcher-paused|dispatcher-day-limit|dispatcher-replay|dispatcher-reference-invalid|merge-review-invalid|merge-review-grant-changed|merge-review-not-needed|merge-review-same-change|dispatcher-backlog-full|workflow-replay|workflow-expired|workflow-steps-spent|workflow-spend-bound|workflow-wakes-bound|workflow-step-failed|workflow-wait-unproven|workflow-wait-invalid|workflow-cancelled|workflow-reference-invalid|workflow-job-lost|job-image-dispatcher-workflow-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|roadmap-drive-off|item-closed|task-already-started|task-not-started|follow-up-cap|follow-up-repeat|follow-up-item-spend|follow-up-head-taken|follow-up-off|follow-up-stale|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-policy-google-client|auth-policy-unpaid-terms|auth-policy-next-terms|auth-policy-credit|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-model-not-offered|auth-reauth-required|auth-connection-missing|login-automation-changed|login-project-unknown|login-pin-missing|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
+    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|job-image-merge-review-unsupported|main-check-not-needed|main-answered|job-image-main-check-unsupported|job-image-task-draft-unsupported|task-draft-invalid|task-draft-not-needed|task-draft-repository-unread|folder-task-moved-on|folder-copy-too-large|folder-copy-unsettled|folder-work-changed|folder-change-misfit|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|egress-lists-unenforced|egress-helper-outdated|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|roadmap-no-project|roadmap-off|roadmap-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-holds-mcp-sign-ins|local-folder-holds-model-keys|local-folder-holds-scripts|local-folder-is-sandbox|resident-folder|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|model-relay-refused|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-role-unheld|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|thinking-level-unsupported|once-already-spent|automation-gone|automation-off|health-target-met|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|lock-wait-expired|lock-invalid|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|repository-altered|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|host-requirement-unmet|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-mcp-sign-in-unsupported|job-image-model-relay-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-sign-in-needed|mcp-sign-in-ended|mcp-sign-in-changed|mcp-sign-in-unconfirmed|mcp-sign-in-other-host|mcp-sign-in-split|mcp-sign-in-venue|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|question-answered|question-already-answered|question-superseded|question-policy-changed|question-state-unavailable|job-image-questions-unsupported|report-progress-shadowed|note-propose-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-notes-unsupported|job-image-view-propose-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-run-thinking-level-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|subscription-limit-after-tools|plan-credit-after-tools|subscription-usage-unread|login-sign-in-expired|plan-credit-closed|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-target-pending|approval-change-console|protected-change-refused|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|model-pool-check-unavailable|model-pool-check-stale|model-pool-check-refused|council-unavailable|council-not-needed|council-taken-over|council-decided|council-overruled|council-word-late|council-uncapped|council-request-changed|council-trigger-changed|council-no-files|council-no-class|council-day-cap|council-late|council-refused|council-over-cap|job-image-council-unsupported|job-image-model-pool-check-unsupported|dispatcher-unavailable|dispatcher-config-changed|dispatcher-paused|dispatcher-day-limit|dispatcher-replay|dispatcher-reference-invalid|merge-review-invalid|merge-review-grant-changed|merge-review-not-needed|merge-review-same-change|dispatcher-backlog-full|workflow-replay|workflow-expired|workflow-steps-spent|workflow-spend-bound|workflow-wakes-bound|workflow-step-failed|workflow-wait-unproven|workflow-wait-invalid|workflow-cancelled|workflow-reference-invalid|workflow-job-lost|job-image-dispatcher-workflow-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|roadmap-drive-off|dispatcher-start-off|item-closed|task-already-started|task-not-started|follow-up-cap|follow-up-repeat|follow-up-item-spend|follow-up-head-taken|follow-up-off|follow-up-stale|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-policy-google-client|auth-policy-unpaid-terms|auth-policy-next-terms|auth-policy-credit|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-model-not-offered|auth-reauth-required|auth-connection-missing|login-automation-changed|login-project-unknown|login-pin-missing|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
     "exitCode":  <int> | null,
     "turns":     <int> | null,
     "tokens":    { "input": <int>, "output": <int>, "total": <int>, "cost": <number>,          // per-job usage totals; null when the container died before the exit line
@@ -14434,10 +14522,16 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
 folders. A job whose scope is a member belongs to that project, and its run record carries the project's id.
 
 - **AMENDED 2026-12-26 (#1315)**: a project may hold `optOut`, a list of different words of `PROJECT_OPT_OUTS`: `merge-shadow`, no
-  agent and no tool puts a merge grant that serves this project back in shadow (`REQ-DELEGATED-MERGE`), and absent, one may; and `model-relay` (#1311), its jobs hold the model key
-  and not a token of the relay (`DES-MODEL-RELAY`), whose writer is `project-model-relay`, a person's alone. An unknown word, one
+  agent and no tool puts a merge grant that serves this project back in shadow (`REQ-DELEGATED-MERGE`), and absent, one may. An unknown word, one
   written twice and a near miss of the key refuse the file; an empty list is the same as none. `PROJECTS_VERSION` is 6 and `PROJECTS_FIELD_VERSIONS.optOut` is 6, since an older admin would
   drop the list on its next write; a file without it keeps the version it has. Its writer is `project-merge-shadow`, a person's alone, audited as such.
+- **AMENDED 2026-12-26 (#1572)**: a project may hold `taskKinds`, at most 50 rules `{ kind, label }` or `{ kind, automation }`, `kind` `product`, `upkeep` or `self` (`REQ-WEEK-RESULT`),
+  which version 7 has too. Two rules on one label or one automation refuse the file. Its writer is `project-task-kinds`, a person's alone, one rule at a time; every other writer keeps the list.
+- **AMENDED 2026-12-26 (#1329)**: `optOut` takes a second word, `custom-views` (`INT-PROJECT-VIEW`, "A custom view"), and `PROJECTS_VERSION` is 7. An older build
+  refuses a whole file over a word it does not know, so a file with this word says 7 (`PROJECT_OPT_OUT_VERSIONS`), and one with `merge-shadow` alone stays 6.
+  Its writer is `project-custom-views`, a person's alone.
+- **AMENDED 2026-12-26 (#1311)**: `optOut` takes a third word, `model-relay`: the project's jobs hold the model key and not a token of the relay (`DES-MODEL-RELAY`).
+  A file with it says 7 as well. Its writer is `project-model-relay`, a person's alone.
 - **AMENDED 2026-12-24 (#1363, a goal and two switches)**: a project may hold `goal`: `{ name, date }` (`parseProjectGoal`,
   `worker/src/project-goal.mjs`), both required and nothing else: `name` one line of 1 to 120 characters with something a
   reader sees in it and no control character, `date` a real calendar day from 2000 to 2099, `YYYY-MM-DD`. A near miss of the key (`Goal`, or
@@ -15533,11 +15627,11 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 <!-- sources: rebuilt by worker/test/project-view-doc.test.mjs -->
 | Source | What it reads | Drawn as | Filter | Columns | Sort | Group by |
 |---|---|---|---|---|---|---|
-| `work` | Tasks | `board`, `table`, `timeline`, `matrix`, `counts` | `lane`, `repository`, `trigger`, `flow`, `review`, `checks`, `followUp`, `ask` | `item`, `title`, `lane`, `repository`, `checks`, `review`, `followUp`, `ask`, `flow`, `trigger`, `pull`, `runs`, `spent`, `since` | `since`, `spent`, `runs`, `item`, `lane`, `repository` | `lane`, `repository`, `flow`, `trigger`, `review`, `checks`, `followUp`, `ask` |
-| `runs` | Runs | `board`, `table`, `timeline`, `matrix`, `counts` | `repo`, `kind`, `flow`, `trigger`, `host`, `backend`, `outcome`, `reason`, `model`, `problems` | `run`, `item`, `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `spent`, `started`, `ended` | `ended`, `started`, `spent`, `outcome`, `flow`, `repository` | `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `day` |
-| `roadmap` | Roadmap | `board`, `table`, `timeline`, `matrix`, `counts` | `lane`, `pinned`, `blocked`, `repository` | `item`, `title`, `lane`, `repository`, `state`, `pinned`, `blocked`, `dependsOn`, `start`, `end` | `lane`, `start`, `end`, `item`, `repository` | `lane`, `repository`, `state`, `pinned`, `blocked` |
-| `spend` | Spend | `table`, `matrix`, `counts` | `repository`, `trigger`, `flow`, `model` | `group`, `runs`, `spent` | `spent`, `runs`, `group` | `day`, `repository`, `trigger`, `flow`, `model` |
-| `outcomes` | Outcomes | `board`, `table`, `matrix`, `counts` | `delivery`, `after`, `firstPass`, `change`, `repository`, `trigger`, `flow`, `model` | `run`, `item`, `change`, `pull`, `delivery`, `firstPass`, `after`, `repository`, `flow`, `trigger`, `model`, `ended`, `merged` | `ended`, `merged`, `delivery`, `flow`, `repository` | `delivery`, `after`, `firstPass`, `change`, `repository`, `flow`, `trigger`, `model`, `day` |
+| `work` | Tasks | `board`, `table`, `timeline`, `matrix`, `counts`, `custom` | `lane`, `repository`, `trigger`, `flow`, `review`, `checks`, `followUp`, `ask` | `item`, `title`, `lane`, `repository`, `checks`, `review`, `followUp`, `ask`, `flow`, `trigger`, `pull`, `runs`, `spent`, `since` | `since`, `spent`, `runs`, `item`, `lane`, `repository` | `lane`, `repository`, `flow`, `trigger`, `review`, `checks`, `followUp`, `ask` |
+| `runs` | Runs | `board`, `table`, `timeline`, `matrix`, `counts`, `custom` | `repo`, `kind`, `flow`, `trigger`, `host`, `backend`, `outcome`, `reason`, `model`, `problems` | `run`, `item`, `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `spent`, `started`, `ended` | `ended`, `started`, `spent`, `outcome`, `flow`, `repository` | `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `day` |
+| `roadmap` | Roadmap | `board`, `table`, `timeline`, `matrix`, `counts`, `custom` | `lane`, `pinned`, `blocked`, `repository` | `item`, `title`, `lane`, `repository`, `state`, `pinned`, `blocked`, `dependsOn`, `start`, `end` | `lane`, `start`, `end`, `item`, `repository` | `lane`, `repository`, `state`, `pinned`, `blocked` |
+| `spend` | Spend | `table`, `matrix`, `counts`, `custom` | `repository`, `trigger`, `flow`, `model` | `group`, `runs`, `spent` | `spent`, `runs`, `group` | `day`, `repository`, `trigger`, `flow`, `model` |
+| `outcomes` | Outcomes | `board`, `table`, `matrix`, `counts`, `custom` | `delivery`, `after`, `firstPass`, `change`, `repository`, `trigger`, `flow`, `model` | `run`, `item`, `change`, `pull`, `delivery`, `firstPass`, `after`, `repository`, `flow`, `trigger`, `model`, `ended`, `merged` | `ended`, `merged`, `delivery`, `flow`, `repository` | `delivery`, `after`, `firstPass`, `change`, `repository`, `flow`, `trigger`, `model`, `day` |
 | `resident` | An always-on automation's page | `table`, `counts` | `resident` | none | none | none |
 <!-- /sources -->
 
@@ -15588,11 +15682,29 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   checkout, at most 12 files. A link, a folder, another name, a file over 8 KiB or not UTF-8, and one the validator refuses is named with why. A merged
   file counts as adopted. **Where its id is an adopted view's, that view stands and the file is named as covered**: whoever may only merge changes nothing a
   person made. It never becomes the default by itself. A failed read keeps the last one and says when it was tried.
+- **A custom view** (ADDED 2026-12-26, #1329): `layout: "custom"` with `page`, one of three closed forms: `{ resident, name }`; `{ run, name, host?, sha256? }`; and
+  `{ file: "<id>.html" }`, which a repository's own spec alone may name. No spec and no proposal carries markup. It takes `filter`, `sort`, `limit`, and for spend `groupBy`.
+  - **Its page** is HTML of at most 256 KiB that opens with an HTML doctype. A run's file is copied at the adoption, by a person, into `project-views:<project>:pages`, a hash of
+    sha256 to text, and the spec names it by that sha256; a repository's is copied by the read of its files into `project-views:<project>:file-pages`; an always-on automation's is
+    not copied and must be one of an automation of this very project, at the adoption. The file is read as a viewer reads it, so one a request named is
+    refused. The Confirm reads it again and refuses one whose sha256 is not the preview's.
+  - **Gates**, each closed by itself: `PI_ARTIFACTS_RENDER_HTML` and `PI_ARTIFACTS_SCRIPTS` both 1, `PI_CUSTOM_VIEWS` not 0, the project without `custom-views` in `optOut`. The page's address,
+    the drawing and the adoption hold all three (`customViewOff`).
+  - **Its numbers** (`projectViewSnapshot`): `{ type: "pi-dispatch.snapshot", v: 1, source, at, state, total, cut?, rows }`, built from `agentReadProjection` of the page's reads for EVERY role,
+    so a page never holds what an agent's token could not read; no title, no label, no address; at most 256 KiB, the last rows left out and `cut` true.
+  - **How it gets them**: the console's script posts them to that frame's own window after its load, after a change and when the tab is looked at again, at most once a second and never while the
+    tab is hidden (`REQ-CONSOLE-SECURITY`).
+  - **How often it was opened** is a count by view (`project-views:<project>:opens`), of a person's own page loads, an operator's to read, with no name.
+    It is the one thing a page load of this console writes, and a stated exception to "a page sends reads alone" (issue #1036): one increment, only where the frame is drawn, and
+    none for a live tick, an agent, a preview, a dashboard or a read-only console. A count that could not be written changes nothing on the page.
+  - **How it is drawn** (`project-view-custom-draw.mjs`): the frame in a panel that changes with the view alone, its numbers in a hidden panel of their own, so new numbers never load
+    the page again. The console's line over the frame names who drew the page. A proposal is a line of words; the frame is drawn in the preview of Adopt, where nothing it asks for is taken,
+    its height stays, and the page's deciding words (`decidingWords`) are said over it. An agent's copy of a page has neither frame nor numbers.
 - **Traces to**: `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-RETRY-INFRA-ONLY`,
   `INT-OUTBOX-CONTRACT`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-RESIDENT-RUNTIME-CONTRACT`, `INT-TRIGGERS-FILE-CONTRACT`.
 - **Verified by**: `worker/test/project-view.test.mjs`, `project-view-store.integration.test.mjs`, `project-view-files.test.mjs`,
   `project-view-proposals.test.mjs`, `project-view-opt-in.test.mjs`, `project-view-doc.test.mjs`; `image/runner/test/view-propose.test.mjs`;
-  `admin/test/project-view-draw.test.mjs`, `project-view-page.test.mjs`, `project-view-spend.test.mjs`, `project-view-unread.test.mjs`, `project-view-trigger-form.test.mjs`,
+  `admin/test/project-view-draw.test.mjs`, `project-view-page.test.mjs`, `project-view-custom-page.test.mjs`, `project-view-frame.test.mjs`, `project-view-snapshot.test.mjs`, `project-view-spend.test.mjs`, `project-view-unread.test.mjs`, `project-view-trigger-form.test.mjs`,
   `console-actions.test.mjs`.
 
 ## INT-PRIORITIES-PLAN-CONTRACT
@@ -16596,6 +16708,12 @@ workers as unknown. No run-record or job-data version changes.
   `app`, `pat` or `gh`, "" where GitHub is not used. Absent (a worker before the fields) reads as null, which the console says as not known. Never a key, a token or a path. Display alone: a pickup asks the relay itself.
 - **`w` on an entry of `jobs` (AMENDED 2026-12-23, #1567)**: `1` where the job's container waits for an answer (`INT-QUESTION-WAIT-CONTRACT`), absent otherwise. It holds no slot, and `c` is left
   out; `m` stands until it sleeps. A reader counts it in no slot. One from before passes over it and counts one running job too many.
+- **`plainSettings` (AMENDED 2026-12-26, #1632)**: four settings this worker RUNS with, as its config read them when it
+  started, JSON of exactly `PI_SANDBOX_IDLE_MINUTES` and `PI_LOG_RETENTION_DAYS` (whole numbers from 0) and `PI_EGRESS` and
+  `PI_GLOBAL_ALLOW_EXTENSIONS` (true or false), from the closed list of `plain-settings.mjs`, which a test holds: no path, no
+  address, no name and no secret joins it, and `readLiveHosts` leaves out a key off the list or off its kind. "" and a worker
+  from before the field read as null, not known. A line of its `.env` that changed since is named by `restartNeeded`. Display
+  alone, on an operator's Settings page of the machine: a viewer and an agent are given no more of a machine than before.
 - **`putBack` (AMENDED 2026-12-20, #1359 row 11)**: where this host's triggers file is still a copy a console made
   (`triggers-copy`, `INT-HOST-REQUESTS`) and the file that copy replaced is kept beside it, `<before>:<copy>`, the two whole
   sha256 digests a Put back (`triggers-restore`) takes; "" for none (no copy, a file changed since, a kept file gone or not its
@@ -18300,6 +18418,13 @@ deleting `hook:*` changes no response, hook firing, job outcome, retry or admiss
   see the same safe history; the agent HTML view stays restricted, while `dispatch_connections` receives the typed
   records/counts. Setup's metadata read opts out; `/api/state` is unchanged.
 
+- **AMENDED 2026-12-26 (#1326)**: `PI_ON_NEEDS_PERSON`'s runs have the same history under keys of their own, `hook:n:h:<name>` with the
+  index `hook:n:hosts`, by the same bounds and the same publisher (`HOOK_KINDS`). An entry is
+  `{"v":1,"at":<ms>,"jobId":"gh-1","event":"question","cue":"decision","priority":"high","detail":"exit","code":0}`, `event`, `cue` and
+  `priority` (null where the request has none) from the closed words of `NEEDS_PERSON_EVENTS`; any other word makes the entry
+  unreadable, never shown. A console of an earlier release reads the failure script's history as before and does not see these keys.
+  Both histories are read at the same moment within one bound, and one that could not be read leaves the other.
+
 **Code evidence**: `worker/src/hook-runs.mjs`; `worker/src/on-failure.mjs`; `worker/src/start.mjs`;
 `admin/src/connections-view.mjs`; `admin/src/console/panels/connections.mjs`; `worker/test/hook-runs.test.mjs`;
 `worker/test/hook-runs.integration.test.mjs`; `worker/test/on-failure.test.mjs`; `worker/test/start-wiring.test.mjs`;
@@ -18374,6 +18499,44 @@ this project never grows one.
 **Code evidence**: worker/src/on-failure.mjs -> makeOnFailure; worker/src/start.mjs -> the
 completed/failed listener bodies, HOOK_POLICY_REASONS; worker/src/config.mjs -> parseOnFailure,
 onFailureTimeoutMs; worker/test/on-failure.test.mjs; worker/test/start-wiring.test.mjs.
+
+## INT-ON-NEEDS-PERSON-HOOK-CONTRACT
+
+**Producer**: the worker (#1326). **Consumer**: ONE operator-named command (`PI_ON_NEEDS_PERSON`, absolute path, boot-refused otherwise).
+How it is run, stopped, resolved and gated is `INT-ON-FAILURE-HOOK-CONTRACT`'s, by the same code (`runHookScript`); what follows is
+its own.
+
+- **Argv**: `<jobId> <event> <cue> <host> [priority]`. `event` and `cue` come from the closed table `NEEDS_PERSON_EVENTS`
+  (worker/src/needs-person-events.mjs); an event or a cue outside it runs nothing. `priority` is `blocking`, `high`, `normal` or `low`, and
+  the fifth element exists only where the request has one. `jobId` is the asking job's id, a resident's name for `resident-question`, a
+  fault's id for `fault`, the After a merge automation's id for `main`. No word an agent, an issue or a person wrote is ever an element (`CONST-ISSUE-TEXT-IS-DATA`).
+
+  | `event` | Told by | `cue` |
+  |---|---|---|
+  | `question` | the run's end, or the pause of its sandbox | the question's own: `input`, `decision`, `owner-decision`, `information` |
+  | `approval` | the same, for an approval, an `approve-decline` question or a change to a protected file | `approval`, or `change` |
+  | `todo` | the same, for a step only a person can do | `action` |
+  | `resident-question` | the resident supervisor, when its page opens a question | `page` |
+  | `fault` | the fault store, when the fleet opens a fault (`REQ-ONE-FAULT-ONE-REQUEST`) | the fault's cause (`INT-FAULT-REASONS`) |
+  | `main` | the question store, when an After a merge automation asks how the default branch gets fixed (issue #1581); and that automation, once the pull request that takes a merge out is open | `question`, or `take-out` |
+
+- **Once per request**: `needs:told:<sha256 of [event, request id, generation]>` is claimed with `SET NX` for 35 days before the script
+  runs. Whoever does not get the claim runs nothing. A run that asks again under a new generation is a new request. **Where the claim gets no
+  answer in five seconds the script runs**: a push twice is heard, one that is lost is not.
+- **A council first**: where a council that may answer took the request (`councilRuntime`'s `decides`), it is kept in the hash `needs:held`
+  (its ids and closed words, the council's id and the time). Each worker looks every minute; whoever removes the entry tells it. It is told
+  when the council finished without settling it, two minutes after its end; when the council is unknown to a day-old entry or no longer
+  there; and never when the request is closed. A request that cannot be held is told at once.
+- **Told for nothing else**: not a question already open under its key, not one whose reply is held already, not a run that ends, a refusal,
+  a drafted answer or a withdrawal. A paused sandbox (#1567) tells when it falls asleep and not again when it ends.
+- **Nothing flows back**: it is called without being waited for, after the request is saved and commented. One `on_needs_person` log line
+  `{ jobId, event, code, detail }`, and the history of `INT-HOOK-RUNS-KEY`. Unset is absence: no store, no timer, no key.
+- **Mixed fleet**: a worker of an earlier release tells nothing of what its own runs ask, and leaves the keys alone.
+
+**Code evidence**: worker/src/needs-person.mjs; worker/src/needs-person-events.mjs; worker/src/on-failure.mjs -> runHookScript;
+worker/src/processor.mjs; worker/src/start.mjs; worker/test/needs-person.test.mjs; worker/test/processor-question.test.mjs;
+worker/test/processor-approval.test.mjs; worker/test/fault-hold.integration.test.mjs; worker/test/resident-questions.test.mjs;
+worker/test/start-wiring.test.mjs; admin/test/settings-pages.test.mjs; admin/test/connections-hooks.test.mjs.
 
 ## INT-CONSOLE-TOKENS-FILE-CONTRACT
 
@@ -19908,7 +20071,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   - **The transport for a `local` key**: `hostTransport`'s `local` flag (`localKeyOp`, from the registry) sends an
     `env-set` or `env-unset` of a `local` key to the console's own setup child on its own host under the grant,
     whatever the row says, and refuses it `key-local` on every other host before anything is asked. AMENDED 2026-12-25 (#1362): a
-    `local` key that holds scripts (`PI_ON_FAILURE`, `PI_WAIT_PROFILES`, `PI_HEALTH_PROBES`; `scriptKeyOp`) is put to the machine over the queue
+    `local` key that holds scripts (`PI_ON_FAILURE`, `PI_ON_NEEDS_PERSON`, `PI_WAIT_PROFILES`, `PI_HEALTH_PROBES`; `scriptKeyOp`) is put to the machine over the queue
     where the child does not serve it. The machine takes it only where its own `PI_SCRIPT_ROOTS` names folders, else it answers
     `key-local`, as a worker from before this does; a script that does not pass is refused `script-outside`,
     `script-not-runnable`, `script-writable` or `script-job-reach` (`DES-SCRIPT-ROOTS`). The overlay
@@ -20106,7 +20269,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `.env` (`PI_ARTIFACTS_RENDER_HTML`, `PI_ARTIFACTS_SCRIPTS`, `PI_CONSOLE_IDLE_MINUTES`, `PI_CONSOLE_MAX_HOURS`,
     `PI_CONSOLE_MAX_STREAMS`). A console key's new value is judged with the console's other settings as its next start
     reads them (`consoleConfig`), so a change that would keep it from starting is refused before the child is asked.
-    AMENDED 2026-12-25 (#1362): `PI_WAIT_PROFILES`, `PI_ON_FAILURE` and `PI_HEALTH_PROBES` carry `scripts`, the paths a value names. They stay `local`,
+    AMENDED 2026-12-25 (#1362): `PI_WAIT_PROFILES`, `PI_ON_FAILURE`, `PI_HEALTH_PROBES` and, since #1326, `PI_ON_NEEDS_PERSON` carry `scripts`, the paths a value names. They stay `local`,
     and a machine whose `PI_SCRIPT_ROOTS` names folders takes them from any console, inside those folders alone.
   - `never`, each with its reason: `PI_CONSOLE_READ_ONLY` (a safety switch a browser must not lift); `VALKEY_URL` and
     `VALKEY_PASSWORD` (the way to the queue and its key, the trust boundary every request crosses); `PI_VALKEY_PORT` and
@@ -23252,7 +23415,7 @@ The finding schema is source (optional, must match route), fields (structured st
   looked could run it), `no-label` (nothing found, and the repository, or its group or organization, has no such label), `label-unread` (nothing found, and more labels or items than are read stand between that and an answer), `count-cut` (a cut count under its `max`), `checks-pending` and `no-checks` (neither red nor green),
   `not-in-project`, `not-measured`.
 - **Keys**, each 35 days after its last write unless said: `health:state:<source>`, a hash of a target's id to its last answer, its time,
-  since when it is off or unknown, how long it was measured as met (`metMs`), its reason and its red clock; `health:claim:<digest>`,
+  since when it is off or unknown (read at pickup too, for a schedule that only runs while it is off, `REQ-ONLY-WHEN-OFF`), how long it was measured as met (`metMs`), its reason and its red clock; `health:claim:<digest>`,
   one target's one interval, two intervals long; `health:able:<digest>`, a live worker that can run this target's probe, 3 minutes and
   said again every minute; `health:repair:<project>` and `health:repair:<project>:compared`, the newest 200
   verdicts and 50 comparisons; `health:repair:<project>:pulls`, what the last read of open pull requests said of those issues (5
@@ -25462,6 +25625,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-11-05 (#695, doctor's words) | **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: the fix of `settings.unknown-keys` says 5.0.0 where it said issue #761's release, now that the release has its number. |
 | 2026-11-15 (#903) | NEW INT-HISTORY-READ-TRANSPORT and extension to INT-CONSOLE-STATE-API for authenticated paged history markup and bounded worker file reads over ephemeral pub/sub. INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: JSON shape and retention stand. INT-CONSOLE-EVENT-STREAM UNCHANGED, checked: the browser holds its historical panel and no archive reads enter the shared live data key. |
 | 2026-12-25 (#1604) | **`INT-MODEL-POOL-CHECK-JOB`, the merge gate's step job and the council's job AMENDED**: each waits in a pause window over everything; NEW key `pause:held:<job id>`, the window's end, kept 24 hours past it; `check-deadline` and `council-late` count from it. |
+| 2026-12-26 (#1268, what a learning automation starts) | **NEW `INT-DISPATCHER-STARTS`**. **`INT-DISPATCHERS-BLOCK` AMENDED** (`starts`, `proposes`, `wake.sameFields`, version 26) and **`INT-DISPATCHER-WAIT-FILE` AMENDED** (version 2, `start`, `propose`, capability `dispatcherStarts`). |
 | 2026-12-25 | Issue #1362, script folders. **AMENDED `INT-ENV-REGISTRY`** (`PI_SCRIPT_ROOTS`, `scripts` on two keys), **`INT-HOST-REQUESTS`** (the transport of those two, four reasons), **`INT-WAIT-PROFILES-CONTRACT`** and **`INT-ON-FAILURE-HOOK-CONTRACT`** (judged before each run). |
 | 2026-12-25 | Issue #1362, agent limits. **AMENDED `INT-ENV-REGISTRY`**: NEW key `PI_DISPATCH_AGENT_WRITES`, `PI_DISPATCH_RUN_ROOTS` becomes `remote`, two reasons. |
 | 2026-12-25 (#1362, what a person manages on one machine) | **`INT-HOST-REQUESTS` AMENDED**: `settings-read`, `bundle-try`, `updates-look`, `global-files`, `global-write`, `endpoint-set` and `forge-connect`, their shapes, reasons and effects, and which answers are kept apart. `INT-HOST-SEAL-KEY` UNCHANGED, checked: a forge's pair is sealed as a secret's value is, under a key name of its own. No Valkey key is new. |
@@ -25748,7 +25912,12 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1542, a job of a deleted automation) | **NEW `INT-JOB-QUEUED-BY`**. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `automation-gone`. **`INT-REASON-CATALOG` AMENDED** by the same. `JOB_DATA_VERSION` UNCHANGED, checked: an older worker takes the job as it did. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason `fault`, and the fields `fault` and `faultCause`. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: the word `held` and its sentence. **`INT-FAULTS-KEY` AMENDED**: the venue, the doctor's look and what a run was told. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: a stopped run's record says how that attempt ended, and its job's state says that it waits. |
 | 2026-12-26 (#1311, a job's forge tokens end with it) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional key `forgeTokenEnd`, a closed word. **`INT-CREDENTIAL-DROP` AMENDED**: the token in a waiting job's drop is revoked; the file's shape and version UNCHANGED, checked. `INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked: a thaw minted a new token already. |
-| 2026-12-26 (#1311, the model relay) | **NEW `INT-MODEL-RELAY`**. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional keys `credentials` and `relay`, and the reason `job-image-model-relay-unsupported`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the fields `modelRelay` and `githubLogin`. **`INT-DEFER-REASON-KEY` AMENDED**: the reason `model-relay`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the image capability `modelRelay`. The projects file's `optOut` takes the word `model-relay`; its version UNCHANGED, checked. **`INT-CREDENTIAL-DROP` AMENDED**: `relay`, the token of a job that went on after a wait. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the row of a call the relay refused, over the cap as `cost-cap` and otherwise as the new `model-relay-refused`. **`INT-ON-FAILURE-HOOK-CONTRACT` AMENDED**: that reason pages. |
+| 2026-12-26 (#1311, the model relay) | **NEW `INT-MODEL-RELAY`**. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional keys `credentials` and `relay`, and the reason `job-image-model-relay-unsupported`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the fields `modelRelay` and `githubLogin`. **`INT-DEFER-REASON-KEY` AMENDED**: the reason `model-relay`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the image capability `modelRelay`. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `model-relay` in `optOut`, version 7. **`INT-CREDENTIAL-DROP` AMENDED**: `relay`, the token of a job that went on after a wait. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the row of a call the relay refused, over the cap as `cost-cap` and otherwise as the new `model-relay-refused`. **`INT-ON-FAILURE-HOOK-CONTRACT` AMENDED**: that reason pages. |
+| 2026-12-26 (#1632, what every machine runs with) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the field `plainSettings`, four plain settings from a closed list. |
+| 2026-12-26 (#1326, a push when something waits for a person) | **NEW `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`**: `PI_ON_NEEDS_PERSON`, its closed events, the keys `needs:told:*` and `needs:held`. **`INT-HOOK-RUNS-KEY` AMENDED**: its history under `hook:n:*`. **`INT-ENV-REGISTRY` AMENDED**: `PI_ON_NEEDS_PERSON`, which carries `scripts`, and `PI_ON_NEEDS_PERSON_TIMEOUT_MS`. `INT-ON-FAILURE-HOOK-CONTRACT` UNCHANGED, checked: its runner is shared code now, with the same argv, timers, log line and history. |
+| 2026-12-26 (#1329, a custom view) | **`INT-PROJECT-VIEW` AMENDED**: the layout `custom`, its page, its gates, its numbers, how it is drawn, and the count of openings, the one write of a page load. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `custom-views` in `optOut`, version 7. **`REQ-CONSOLE-SECURITY` AMENDED** in requirements.md: the one thing the console posts into a frame. |
+| 2026-12-26 (#1626, the maintenance starter measures) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: version 26, `run.onlyWhenOff`. **`INT-STARTER-FORMAT` AMENDED**: `health`, and a schedule's `onlyWhenOff`. **`INT-STARTER-LEDGER` AMENDED**: `sources` and `entries.sources`. **`INT-HEALTH-TARGETS` AMENDED**: a target's state is read at pickup too. |
+| 2026-12-26 (#1572 and epic #1327, the week and what the runs taught) | **NEW `INT-WEEK-RECORD`**. **`INT-WORK-RECORD` AMENDED**: `work:lb:*` and `closedAs`. **`INT-RUN-OUTCOME` AMENDED**: `outcome:folders:*` and `outcome:later:*`. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `taskKinds`, version 7. **`INT-ENV-REGISTRY` AMENDED**: a worker reads `PI_SUBSCRIPTIONS_FILE` too. |
 | 2026-12-26 (#1605, #1606, what the review of the logins' pages found) | **`INT-PROJECT-VIEW` AMENDED**: a view of `spend`, and a project's own spend beside it, says what a plan's included credit paid (`creditRuns`, `creditMicros`, there only where one did), for an agent too. **`INT-PLAN-CREDIT-COUNTER` AMENDED**: a credit with nothing left only since the last cycle counts too is closed as `renewal-pending`, where a page said `used-up`. The order of the plan, paid extra usage, a trial, the list and the credits on Spend, Models and an automation's page is `publishedAdmission`'s answer. No stored shape moves. |
 | 2026-12-26 (#1605, #1606, a change stays on its machine) | **`INT-FOLDER-TASKS` AMENDED**: a run on a change is taken by `change.host` alone, `why` gains `change` and `change-login`. |
 | 2026-12-26 (#1605, an answer given after more than a month) | **`INT-JOB-LOGINS-KEY` AMENDED**: the pin of a task on a folder, and of a run whose review left a To do, keeps its 400 days after that run ended. |

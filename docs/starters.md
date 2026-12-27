@@ -14,7 +14,7 @@ beside its bundles, where the console reads them.
 |---|---|---|---|
 | `dev-light` | Fixes issues you label `pi:fix`, answers `@pi`, tidies the folder at night | $10 | about $4 |
 | `dev-team` | Light, plus a first review of every pull request, answers to requested changes, weekly house rules, a triage board | $30 | about $15 |
-| `maintenance` | Dependency upgrade notes and fixes, daily CI and vulnerability triage in one issue each, Friday release notes as a draft | $8 | about $3 |
+| `maintenance` | Dependency upgrade notes and fixes, two health targets measured every hour, CI triage when main has been red for more than 24 hours, daily vulnerability triage, Friday release notes as a draft | $8 | about $3 |
 | `docs` | A nightly sweep that keeps the docs true to yesterday's commits, a weekly audit, optional notes on each pull request | $6 | about $2.50 |
 | `support` | Answers the questions you label `pi:answer`, citing a source for every claim or handing it back, weekly doc gaps | $10 | about $5.50 |
 | `marketing` | Drafts in your voice from what you drop in `inbox/`, a weekly post and a monthly newsletter. Nothing is sent | $3 | about $0.50 |
@@ -63,6 +63,22 @@ The preview shows every file each write changes: the triggers and desks added to
 Applied together, two starters on the same repository or folder share one project, with the larger of their caps. A
 repository or folder already in a project shares that project and its cap.
 
+### What a starter measures
+
+`maintenance` sets up two [health targets](watch.md) of the repository, measured every hour without a model: `main-green`,
+met while the default branch was red for at most 24 hours, and `security`, met while no issue with the label `security` is
+open. pi-dispatch keeps one issue for a target that is off and closes it once the target was met for 6 hours.
+
+- The CI triage runs only on a morning when `main-green` is off. A target that could not be read counts as not known, so
+  the triage runs that morning too.
+- The vulnerability check runs every day, since a new vulnerability can appear on a day when nothing changed here.
+- Create the label `security` first. Without it that target reads "not known".
+- It works on GitHub, GitLab and Forgejo. The two checks themselves run on GitHub alone.
+
+The parts list has it as `health`. Leave it out and the CI triage runs every morning. The preview says the same when it
+cannot be measured: on Azure DevOps, in a deployment without a projects file, or when the project the starter joins does not
+hold the repository.
+
 ### What the Confirm writes
 
 1. `starters/<name>/` beside `triggers.json`: its flows in `skills/`, its desks' instructions in `desk/`, its README and
@@ -72,6 +88,7 @@ repository or folder already in a project shares that project and its cap.
 2. A project of its repository and folder, named after the starter, with its day cap.
 3. Its triggers, each with `run.skillsDir` pointing at its `skills/` and a `"starter": "<name>"` tag, and its desks, each
    a resident with `"starter": "<name>"`. A schedule's id is `<starter>_<part>`, so two starters never collide.
+   What it measures is one entry of `watchSources`, `<starter>-health`, with a watch rule that keeps its issues.
 
 Each write checks the file is as the preview read it. If a later write is refused, the earlier ones are taken back. If
 taking one back is refused too, the ledger says `partial`, and Undo finishes the job.
@@ -128,8 +145,10 @@ many files and parts differ, and Settings, Updates lists it beside pi and its ex
 - a part the new version adds: added if it is required, offered if it is optional (tick it to add it), never added unasked;
   a part you removed stays removed;
 - a part the new version drops: removed where it is still as written;
+- what it measures: added, replaced or removed the same way. Your own limit on a target stays, and so does a target one of
+  your own schedules waits for;
 - each thing it may do more of, on a line of its own: a higher cap per run or per day, a new schedule (also a part that
-  becomes one), a schedule that starts more often, a new page it keeps or a higher day hold, a new egress host, a new role.
+  becomes one), a schedule that starts more often, a new page it keeps or a higher day hold, a new egress host, a new role, an issue it keeps by itself.
 
 The upgrade can carry nothing an apply could not: the new copy passes the same closed lists. Its writes check every file the
 preview read, and a refused one puts back the earlier ones.

@@ -43,14 +43,29 @@ const hoursText = (n) => plural(Number(n), "hour");
 const open = (view) => canAct(view) && askBlocked(view) === null;
 /** A setting's value on the console's own machine: its text, null where it is not set there, or undefined where it is not known. */
 const ownOf = (view, key) => { const own = readOf(view).own; return own ? own.settings[key] : undefined; };
-/** What its field holds: the value there, the shipped one where the file names none, and nothing where it is not known. */
-const ownField = (view, key, shipped) => { const v = ownOf(view, key); return v === undefined ? "" : v ?? shipped; };
 const notKnown = "not known";
-/** Under a table that says so of a setting: whose it is known of. */
-const UNPUBLISHED = "No machine publishes that value: it is known for the console's own machine alone.";
+const SHIPPED = Object.freeze({ PI_SANDBOX_IDLE_MINUTES: "30", PI_LOG_RETENTION_DAYS: "30", PI_EGRESS: "1", PI_GLOBAL_ALLOW_EXTENSIONS: "1" });
+/**
+ * One of the four settings a worker publishes (issue #1632): `now` what it runs with, as text, or null where nothing says; `next` what
+ * its field starts from; `later` whether its `.env` says something else since it started. The worker's own word comes first. A worker
+ * from before the field says none, and then only the console's own machine is known, by its file. A line changed on another machine is
+ * not known here, so its field starts empty: the running value in it would put the old one back.
+ */
+function plainOf(view, h, key) {
+  const said = h?.plainSettings?.[key];
+  const file = ownOf(view, key);
+  const inFile = file === undefined ? null : file ?? SHIPPED[key];
+  const now = said === undefined ? inFile : typeof said === "boolean" ? (said ? "1" : "0") : String(said);
+  const later = said !== undefined && restartNeededOf(h).includes(key);
+  return { now, later, next: inFile ?? (later ? null : now) };
+}
+/** Its value in a table, in words, with what a changed line waits for. */
+const plainNow = ({ now, later }, words) => (now === null ? notKnown : later ? `${words(now)}; its .env has changed, a restart takes it` : words(now));
+/** Under a table with a value nobody says: why, and what brings it. */
+const UNPUBLISHED = "Its worker is older and does not say it. An upgrade of that machine brings it.";
 /** On and off, with neither chosen where it is not known what it is now. */
 const onOff = (on) => [...(on === null ? [["", "choose"]] : []), ["1", "on"], ["0", "off"]];
-const onOffValue = (on) => (on === null ? "" : on ? "1" : "0");
+const onOffWord = (v) => (v === "0" ? "off" : "on");
 
 /** A field with its label, its hint and its own preview (the card's two-column forms). */
 function setField(view, { id, action = "host-env-set", key, label, hint, value, empty = false, max = 256 }) {
@@ -133,13 +148,13 @@ export function settingsVenues(view) {
 
 // ---- what it keeps -----------------------------------------------------------------------------------------------------------
 
-const ownNow = (view, key, def, words) => { const v = ownOf(view, key); return v === undefined ? notKnown : words(v ?? def, v === null); };
 export function settingsKeeps(view) {
   const h = machineOf(view);
   if (h === null) return html``;
   const folders = readOf(view).own?.folders ?? null;
   const hours = h.sandboxRetentionHours;
-  const shipped = (text, isDefault) => `${text}${isDefault ? ", as shipped" : ""}`;
+  const [idle, records] = ["PI_SANDBOX_IDLE_MINUTES", "PI_LOG_RETENTION_DAYS"].map((key) => plainOf(view, h, key));
+  const shipped = (key, text, v) => `${text}${v === SHIPPED[key] ? ", as shipped" : ""}`;
   const FOLDERS = [["Logs", "logs"], ["Jobs", "jobs"], ["Sandboxes", "sandboxes"], ["Settings", "settings"]];
   // Its jobs' folder is the worker's own temporary one where the file names none: that folder is the worker's process's, not this one's.
   const known = folders === null ? [] : FOLDERS.filter(([, key]) => folders[key] !== null || key === "jobs").map(([words, key]) => [words, folders[key] === null ? "the machine's temporary folder, as shipped" : code(folders[key])]);
@@ -147,9 +162,9 @@ export function settingsKeeps(view) {
     title: "What it keeps, and for how long",
     body: html`${settingsTable(view, `What ${h.name} keeps`, [
       setRow(view, { words: "Kept sandboxes", now: hours === null || hours === undefined ? "not published" : Number(hours) === 0 ? "none" : hoursText(hours), key: "PI_SANDBOX_RETENTION_HOURS", value: hours ?? "" }),
-      setRow(view, { words: "Idle shell closes after", now: ownNow(view, "PI_SANDBOX_IDLE_MINUTES", "30", (v, d) => shipped(v === "0" ? "never" : plural(Number(v), "minute"), d)), key: "PI_SANDBOX_IDLE_MINUTES", value: ownField(view, "PI_SANDBOX_IDLE_MINUTES", "30") }),
-      setRow(view, { words: "Run records", now: ownNow(view, "PI_LOG_RETENTION_DAYS", "30", (v, d) => shipped(v === "0" ? "for ever" : plural(Number(v), "day"), d)), key: "PI_LOG_RETENTION_DAYS", value: ownField(view, "PI_LOG_RETENTION_DAYS", "30") }),
-    ])}${note("Hours, minutes and days. A 0 keeps no sandbox, never closes a shell, and keeps run records for ever.")}${ownOf(view, "PI_SANDBOX_IDLE_MINUTES") === undefined || ownOf(view, "PI_LOG_RETENTION_DAYS") === undefined ? note(UNPUBLISHED.replace("that value: it is known", "the last two: they are known")) : null}<h3 class="wf-h3">Its folders</h3>${known.length > 0 ? props(known) : null}${note(`${known.length > 0 ? "Known for the console's own machine alone: no machine publishes a path." : "Not known here: no machine publishes a path."} Each folder is one machine's own. A shared sandbox folder destroys workspaces.`)}${blockedNote(view)}`,
+      setRow(view, { words: "Idle shell closes after", now: plainNow(idle, (v) => shipped("PI_SANDBOX_IDLE_MINUTES", v === "0" ? "never" : plural(Number(v), "minute"), v)), key: "PI_SANDBOX_IDLE_MINUTES", value: idle.next ?? "" }),
+      setRow(view, { words: "Run records", now: plainNow(records, (v) => shipped("PI_LOG_RETENTION_DAYS", v === "0" ? "for ever" : plural(Number(v), "day"), v)), key: "PI_LOG_RETENTION_DAYS", value: records.next ?? "" }),
+    ])}${note("Hours, minutes and days. A 0 keeps no sandbox, never closes a shell, and keeps run records for ever.")}${idle.now === null || records.now === null ? note(UNPUBLISHED) : null}<h3 class="wf-h3">Its folders</h3>${known.length > 0 ? props(known) : null}${note(`${known.length > 0 ? "Known for the console's own machine alone: no machine publishes a path." : "Not known here: no machine publishes a path."} Each folder is one machine's own. A shared sandbox folder destroys workspaces.`)}${blockedNote(view)}`,
   });
 }
 
@@ -302,16 +317,15 @@ export function settingsProxy(view) {
   const doctor = doctorOf(view.data?.snapshot, h.name);
   const checks = doctor === null || doctor.unreadable ? null : list(doctor.checks).filter((c) => /^egress\.proxy(?:-\d+)?$/.test(String(c.id)));
   const down = checks?.some((c) => c.level === "fail") === true;
-  const value = ownOf(view, "PI_EGRESS");
+  const egress = plainOf(view, h, "PI_EGRESS");
   // The fence as a list held for it says it: a machine with no policy publishes no word at all (`egressLists`, `[]`).
-  const on = value !== undefined ? value === "1" : null;
-  const now = on === null ? notKnown : on ? "on" : "off";
+  const on = egress.now === null ? null : egress.now === "1";
   const state = checks === null ? "not known: doctor has not said" : down ? line("does not answer, says doctor ", timeHtml(doctor.at, view.now)) : checks.length === 0 ? (on === false ? "not used: jobs do not go through it" : "doctor had nothing to check of it") : line("answers, says doctor ", timeHtml(doctor.at, view.now));
   return wfCard({
     title: "Network proxy",
     body: html`${props([["State", state], ["Rules", "the shipped ones and yours"]])}${acts([
       ask(view, "egress-start", "Start", { icon: "play", kind: down ? "primary" : null }), ask(view, "host-proxy-reload", "Reload the rules", { icon: "rerun" }), ask(view, "host-proxy-rules", "Take the new rules", { kind: "ghost", icon: "rerun" }),
-    ])}${note("Take the new rules restarts it, which cuts the tunnels of running jobs. Your own lines stay.")}${settingsTable(view, `Network policy of ${h.name}`, [setRow(view, { words: "Jobs go through it", now, key: "PI_EGRESS", value: onOffValue(on), options: onOff(on) })])}${on === null ? note(UNPUBLISHED) : null}${note("Off: a job reaches any address it likes. It holds once the worker restarts.")}${blockedNote(view)}${byHand(view, [["pi-dispatch", "up"]])}`,
+    ])}${note("Take the new rules restarts it, which cuts the tunnels of running jobs. Your own lines stay.")}${settingsTable(view, `Network policy of ${h.name}`, [setRow(view, { words: "Jobs go through it", now: plainNow(egress, onOffWord), key: "PI_EGRESS", value: egress.next ?? "", options: onOff(egress.next) })])}${on === null ? note(UNPUBLISHED) : null}${note("Off: a job reaches any address it likes. It holds once the worker restarts.")}${blockedNote(view)}${byHand(view, [["pi-dispatch", "up"]])}`,
   });
 }
 
@@ -353,16 +367,15 @@ export function settingsImage(view) {
   const pull = release === null ? null : ask(view, "host-image-pull", `Pull ${release}`, { hidden: [["release", release]], icon: "rerun" });
   const residents = residentsOf(view);
   const here = residents === null ? null : list(residents.rows).filter((r) => (r.elsewhere?.host ?? r.host) === h.name);
-  const ext = ownOf(view, "PI_GLOBAL_ALLOW_EXTENSIONS");
-  const on = ext === undefined ? null : ext === "1";
-  const now = on === null ? notKnown : on ? "on" : "off";
+  const ext = plainOf(view, h, "PI_GLOBAL_ALLOW_EXTENSIONS");
+  const now = plainNow(ext, onOffWord);
   return wfCard({
     title: "Image and keys",
     body: html`${props([["Job image", h.image ? code(h.image) : "not published"]])}${acts([pull])}${release === null ? html`${note("It does not publish its release, so which image to pull is not known here.")}${h.image ? byHand(view, [[list(h.backends?.blessed)[0] === "podman" ? "podman" : "docker", "pull", h.image]]) : null}` : null}${props([
       ["Model keys here", !Array.isArray(h.credProviders) ? "not published" : h.credProviders.length === 0 ? "none, so a job on a paid model is refused here" : `${h.credProviders.join(", ")}; a job on another provider is refused here`],
       ["Subscriptions it owns", subscriptionsOf(view, h.name)],
       ["Always-on here", here === null ? "not known" : here.length === 0 ? "none" : line(here.map((r, i) => html`${i > 0 ? ", " : null}<a class="link" href="${hrefOf("resident", { name: r.name })}">${r.name}</a>`))],
-    ])}${acts([html`<a class="link" href="${hrefOf("connections")}">Add a key</a>`])}${relayPart(view, h)}${fold("Extensions of its own", now, html`${settingsTable(view, `Extensions of ${h.name}`, [setRow(view, { words: "Its overlay may load them", now, key: "PI_GLOBAL_ALLOW_EXTENSIONS", value: onOffValue(on), options: onOff(on) })])}${on === null ? note(UNPUBLISHED) : null}${note("The overlay is this machine's own folder of pi settings. An extension in it runs inside every job here.")}`)}${blockedNote(view)}`,
+    ])}${acts([html`<a class="link" href="${hrefOf("connections")}">Add a key</a>`])}${relayPart(view, h)}${fold("Extensions of its own", now, html`${settingsTable(view, `Extensions of ${h.name}`, [setRow(view, { words: "Its overlay may load them", now, key: "PI_GLOBAL_ALLOW_EXTENSIONS", value: ext.next ?? "", options: onOff(ext.next) })])}${ext.now === null ? note(UNPUBLISHED) : null}${note("The overlay is this machine's own folder of pi settings. An extension in it runs inside every job here.")}`)}${blockedNote(view)}`,
   });
 }
 

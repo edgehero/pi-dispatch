@@ -165,6 +165,63 @@ On the dispatcher's page an operator can **Pause** a workflow (no wake starts a 
 if its step, waits and inputs are unchanged) or **Cancel** it (its checkpoint is deleted; a cancel cannot be taken
 back). Pausing the dispatcher itself starts no workflow and holds every queued step until you resume it.
 
+### What its steps may start
+
+A step may also start jobs, and propose an automation, if you list what it may do (#1268). Both are off until you write them:
+
+```json
+"workflow": {
+  "step": { "...": "as above" },
+  "wake": { "minMinutes": 5, "maxMinutes": 60, "events": ["deploys"], "sameFields": ["service"] },
+  "starts": [
+    { "watchRule": "deep-look", "maxPerDay": 6 },
+    { "automation": "upgrade", "maxPerDay": 2 }
+  ],
+  "proposes": true,
+  "limits": { "maxUsdPerWorkflow": "1.00" }
+}
+```
+
+- **`starts`** lists at most 8. **A watch rule** is its read-only investigation, run on the event the workflow has. It costs at most
+  that rule's own cap, held inside `maxUsdPerWorkflow`. **An automation** is one that a label starts, by its `name`. It may change
+  code, so it needs a dollar cap of its own. `maxPerDay` is 4 where you leave it out, and at most 24.
+- **The model picks whether, never what on.** An automation works on the issue that the event's watch rule keeps (a rule with mode
+  `issue`), and on no other. The model names an entry of your list. It cannot name an issue, a repository or a limit.
+- **`proposes`** lets a step propose a scheduled automation. You see it as a suggestion. **Look at it** opens New automation, filled
+  in, where you choose the folder, the model and the limits. Nothing exists until you save it. A suggestion goes after 30 days, and at
+  most 5 of one dispatcher wait at once.
+- **`wake.sameFields`** wakes a workflow only for an event with the same values as its first one, for example the same `service`. An
+  event of another service starts a workflow of its own.
+
+**An automation that changes code starts in shadow.** pi-dispatch makes every check, writes down what it would have started, and
+starts nothing. You mark each one right or wrong. Once 9 of the newest 10 you marked are right, you can let that one automation start.
+A change to the step's instruction or model, to the list, or to the automation puts it back in shadow and starts the count again. A
+read-only investigation has no shadow: it starts at once.
+
+Before each start pi-dispatch checks again that:
+
+- nobody stopped all starts, the dispatcher is not paused, and the entry is still listed and switched on;
+- the queue is not paused and no pause window covers the repository;
+- the issue is open, nothing else works on it or asks about it, and no pull request is open for it;
+- its own number for today is not used up.
+
+A check that cannot be made is a no. The job then passes every check that any job passes: budgets, limits, and at its pickup the stop,
+the list and the switch once more. An issue is asked for once in a workflow. The run, its issue's note and its audit line all say that
+a learning automation started it. If that line cannot be written, the job does not start. What it starts can start nothing more through
+it, and it merges only by that automation's own merge grant.
+
+The page keeps the last 200 of what a dispatcher's steps asked for, and says so where a week or a record is counted from fewer. They stay
+there when you empty the list.
+
+**Stop every start** stops the starts of every dispatcher at once. A job that waits in line is then refused without cost. A run that is
+going on is not ended.
+
+**What stays possible**: an event's facts are text from outside, and they may talk a model into a start from your list that was not
+needed. Your list, its daily numbers, the workflow's dollars and the shadow record bound what that can cost.
+
+This needs a job image that declares `dispatcherStarts`, and it makes the file triggers file version 26. An earlier worker, receiver or
+console refuses such a file.
+
 ## In the console
 
 **Automations**, then **Dispatchers** ([the console](console.md#dispatchers)), draws every dispatcher: what they spent today
@@ -172,12 +229,14 @@ against their own limits and the deployment's day, a lane each for today, a card
 watch rules each reads, and the events two or more of them took today). Each card opens its page.
 
 A shadow dispatcher's page shows its journal, newest first, how it decides, its day against its limits, and what it is and
-may do. What it would propose waits for issue #1268: until then its page says so where its proposals will stand. Viewers see
+may do. Viewers see
 the counts and what each event's outcome was, the option by its id; operators also see its purpose, what the file says each
 option would do, the event's fields and a shortened response id to find the call in the provider's records. An agent token
 reads ids and counts only.
 
-A workflow dispatcher's page shows its last 50 workflows, how its steps run and what a workflow can be; for the one you open,
+A workflow dispatcher's page shows what its steps may start, what they started or would have, and what they suggest. There you mark
+each start in shadow right or wrong, let an automation start once it was right often enough, and stop every start. It also shows its
+last 50 workflows, how its steps run and what a workflow can be; for the one you open,
 its steps, each with its run, its waits, its totals against its limits and its checkpoint's size and the step that wrote it.
 The checkpoint's words are never shown: a model wrote them. Operators also see the events waiting for the next step, and
 Pause, Resume and Cancel. A workflow that stops for a person is listed in **Needs you** on Home and the Tasks board, as the

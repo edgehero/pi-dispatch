@@ -203,8 +203,10 @@ secret**): the console makes 32 random bytes, hex, when you confirm, the host wr
 `VALKEY_PASSWORD` is a key of its own, never folded into `VALKEY_URL`: doctor prints that URL, the admin's
 deployment pointer stores it, and refusals quote it, so a password inside it would travel to all three. A
 manager-supplied environment works as for every other key here (the service's clients read it from their
-environment first); the file's own copy is read only for a Valkey on this machine's loopback, so a shell whose
-`VALKEY_URL` names another host never sends it there. The Valkey itself never receives it on a command line:
+environment first); the file's own copy is sent to a Valkey on this machine's loopback, and to the one the same `.env` names in its own
+`VALKEY_URL`, on a machine that joined a fleet. That second case needs a file and a folder only your account and root can
+change, or somebody who can edit the address would be sent the password. A shell whose `VALKEY_URL`, or a command whose
+`--valkey-url`, names a Valkey the file does not name never sends it there. The Valkey itself never receives it on a command line:
 see [podman.md](podman.md), step 7, for why and how.
 
 Two notes on names, because both are variables an operator can hold wrongly for a long time. `GITHUB_PAT_VAR`

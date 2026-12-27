@@ -203,3 +203,24 @@ export function residentPagesManifestOf(text) {
 	}
 	return { v: 1, resident: raw.resident, readAt: raw.readAt, maxFiles: raw.maxFiles, files, dropped };
 }
+
+/** The bytes after an optional UTF-8 byte order mark and ASCII whitespace that open an HTML document, any case. */
+const HTML_DOCTYPE = Buffer.from("<!doctype html");
+
+/**
+ * Whether `bytes` (a whole file, or the first chunk of one) open an HTML document (issue #1162): an optional byte order
+ * mark, ASCII whitespace, then `<!doctype html` in any case, followed by `>` or whitespace, so `<!doctype htmlx>` is not
+ * one. The name plays no part, as in every other type judgement here.
+ */
+export function htmlDocument(bytes) {
+	if (!Buffer.isBuffer(bytes)) return false;
+	let at = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+	while (at < bytes.length && (bytes[at] === 0x20 || bytes[at] === 0x09 || bytes[at] === 0x0a || bytes[at] === 0x0c || bytes[at] === 0x0d)) at++;
+	if (bytes.length < at + HTML_DOCTYPE.length + 1) return false;
+	for (let i = 0; i < HTML_DOCTYPE.length; i++) {
+		const b = bytes[at + i];
+		if ((b >= 0x41 && b <= 0x5a ? b + 0x20 : b) !== HTML_DOCTYPE[i]) return false;
+	}
+	const next = bytes[at + HTML_DOCTYPE.length];
+	return next === 0x3e || next === 0x20 || next === 0x09 || next === 0x0a || next === 0x0c || next === 0x0d;
+}

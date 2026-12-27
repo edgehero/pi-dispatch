@@ -242,9 +242,9 @@ refused the whole worker, taking every unrelated trigger down with it.
    shows the password: it says which file holds it. Write it between single quotes, `VALKEY_PASSWORD='...'`: bare, one with a `#` is cut short. One that
    has a single quote in it goes between double quotes, and then it may not have `$`, a backquote, a double quote or a backslash in it.
 3. **It joins with its first beat**, within about 15 seconds of its worker's start. A worker that Valkey refuses, or that cannot reach it, writes
-   nothing the console can see, so the page says what to look at on the machine itself. In a terminal there, give the command the folder's `.env`:
-   `node --env-file=.env node_modules/.bin/pi-dispatch doctor`. Without it doctor says that no password is set, because a terminal's command never
-   sends the password of the `.env` to a Valkey on another machine ([secrets.md](secrets.md)). The worker's service does.
+   nothing the console can see, so the page says what to look at on the machine itself. In a terminal there, in that folder, run
+   `npx pi-dispatch doctor`. It asks Valkey with the address and the password of the folder's `.env`, as the worker's service does. An address
+   your shell sets instead gets no password from that file, and neither does one in a file another account can change ([secrets.md](secrets.md)).
 4. **The page then compares it with the others**: release, job image, clock, triggers file, projects, caps and model keys, with what fixes a
    difference. While its clock or its triggers file differs, no schedule is added or changed.
 
@@ -868,8 +868,8 @@ when it started (read every minute, file to file, names only), so Fleet can mark
 
 ## A machine's own scripts, from any console
 
-Three settings name programs a machine runs outside every sandbox, as its worker's own account: the failure script
-(`PI_ON_FAILURE`, [notifications](notifications.md)), the wait checks (`PI_WAIT_PROFILES`, [waiting for something](wait-for.md))
+Four settings name programs a machine runs outside every sandbox, as its worker's own account: the failure script and the one for
+what waits for you (`PI_ON_FAILURE`, `PI_ON_NEEDS_PERSON`, [notifications](notifications.md)), the wait checks (`PI_WAIT_PROFILES`, [waiting for something](wait-for.md))
 and the health probes (`PI_HEALTH_PROBES`, [health targets](watch.md#health-targets)).
 They are changed on that machine alone, until it says where its scripts live:
 
@@ -940,6 +940,7 @@ poller ([is it running](polling.md#is-it-running)).
 ## Failure hook history
 
 Each firing worker publishes safe results under `hook:h:<name>`, indexed by `hook:hosts`, using the worker's resolved name even without a declared fleet. Connections and `dispatch_connections` read this display history across hosts: up to 20 entries per host, with seven days of inactivity expiry. Counts describe retained hook details, not delivered notifications. Publication is background best effort; missing or unreadable records never mean healthy. Deleting this keyspace changes no hook, job, routing or admission decision.
+The script for what waits for you has the same history beside it, under `hook:n:h:<name>` and `hook:n:hosts`.
 
 ## Endpoint occupancy
 

@@ -22,7 +22,7 @@ import { makeSandboxReaper as realSandboxReaper } from "../src/sandbox-store.mjs
 import { makeFollowUps as realFollowUps } from "../src/follow-up-start.mjs";
 import { makeSweepFollowUps as realSweepFollowUps } from "../src/retention-sweep.mjs";
 import { sandboxInventoryKey, SANDBOX_INVENTORY_HOSTS } from "../src/sandbox-inventory.mjs";
-import { hookRunsKey, HOOK_HOSTS } from "../src/hook-runs.mjs";
+import { hookRunsKey, HOOK_HOSTS, HOOK_KINDS } from "../src/hook-runs.mjs";
 import { makeTouchStore } from "../src/touch-state.mjs";
 import { stageSecretFiles, sweepSecretFiles } from "../src/secret-files.mjs";
 import { makeAnswerDraftRuntime } from "../src/answerer-runtime.mjs";
@@ -528,6 +528,8 @@ async function runStart({ env = {}, makeResidentAuditCopy, whileRunning, makeUpd
 					await sweeper.srem(SANDBOX_INVENTORY_HOSTS, captured.name);
 					await sweeper.del(hookRunsKey(captured.name));
 					await sweeper.srem(HOOK_HOSTS, captured.name);
+					await sweeper.del(HOOK_KINDS.needs.key(captured.name));
+					await sweeper.srem(HOOK_KINDS.needs.index, captured.name);
 				}
 			} finally {
 				sweeper.disconnect();
@@ -1735,6 +1737,15 @@ test("the row publishes what a Put back of this host's triggers file would take,
 	assert.equal(fields.putBack(), "", "a file that is no longer the copy offers none");
 });
 
+test("issue #1632: a worker's row says the four plain settings it started with", { skip }, async () => {
+	let fields = null;
+	const makeHostRegistry = (args) => ({ self: () => args.name, publish: async () => {}, livePeers: async () => ({ hosts: [] }), start: async (f) => { fields = f; }, close: async () => {} });
+	await runStart({ env: { PI_SWEEP_INTERVAL_HOURS: "0", PI_SANDBOX_IDLE_MINUTES: "45", PI_LOG_RETENTION_DAYS: "7", PI_GLOBAL_ALLOW_EXTENSIONS: "0" }, makeHostRegistry });
+	const said = JSON.parse(fields.plainSettings);
+	assert.deepEqual([said.PI_SANDBOX_IDLE_MINUTES, said.PI_LOG_RETENTION_DAYS, typeof said.PI_EGRESS, said.PI_GLOBAL_ALLOW_EXTENSIONS], [45, 7, "boolean", false]);
+	assert.equal(Object.keys(said).length, 4);
+});
+
 test("the row says what this host's jobs can be placed by, its venues, labels and processor, and the pickup judges by the same (#1321)", { skip }, async () => {
 	const dir = tempDir("machine-labels-start-");
 	const settings = join(dir, "settings.json"), triggersPath = join(dir, "triggers.json");
@@ -2318,7 +2329,7 @@ test("the model relay's gate is asked with this deployment's projects and its ow
 	const prevCwd = process.cwd();
 	const prevPath = process.env.PATH;
 	try {
-		writeFileSync(join(dir, "projects.json"), JSON.stringify({ version: 6, projects: [{ id: "ops", members: ["github:acme/ops"], optOut: ["model-relay"] }] }));
+		writeFileSync(join(dir, "projects.json"), JSON.stringify({ version: 7, projects: [{ id: "ops", members: ["github:acme/ops"], optOut: ["model-relay"] }] }));
 		process.chdir(dir);
 		const cwd = process.cwd();
 		setRelayInstalled(cwd, true);
@@ -3162,7 +3173,7 @@ test("the live-edit watchers are CLOSED with the worker that armed them", { skip
 		// 7 since issue #499's projects watch, registered by the same rule; 8 since issue #712's doctor runs; one more since
 		// issue #978's sandbox follow-up passes, which hold deletion work too; and one more since issue #942's artifacts
 		// channel, a subscription like the history reader's that must not outlive the worker.
-		assert.equal(captured.extraClosers.length, 29 + await sandboxControlClosers(captured), "the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
+		assert.equal(captured.extraClosers.length, 30 + await sandboxControlClosers(captured), "the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
 
 		// `runStart` has already drained every closer. An operator edit now reaches a worker that is gone.
 		const before = bootLines.length;
@@ -3616,7 +3627,7 @@ test("PI_SWEEP_INTERVAL_HOURS=0 does not CONSTRUCT the sweep, so nothing it coul
 	assert.equal(constructions.length, 0, "the factory is never called at all");
 	// No watch files in this env, so the list is just the runtime queue and the registry. The point is
 	// the DELTA against the twin test below: the sweep contributes exactly one closer, or none at 0.
-	assert.equal(captured.extraClosers.length, 25 + await sandboxControlClosers(captured), "the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136) + the disk keeping (issue #1422), and nothing from the sweep");
+	assert.equal(captured.extraClosers.length, 26 + await sandboxControlClosers(captured), "the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136) + the disk keeping (issue #1422), and nothing from the sweep");
 	assert.equal(logs.filter((l) => l.event === "retention_sweep").length, 0);
 	const started = logs.find((l) => l.event === "worker_started");
 	assert.equal(started.sweepIntervalHours, 0, "the boot line still SAYS the sweep is off, which is the one visible difference");
@@ -3643,7 +3654,7 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them, then the
 	// residents' records, audit files and feed copies.
 	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "dollars_taken", "sandbox", "artifacts", "resident_pages", "disk", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1162: the residents' pages in that store right after it; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
-	assert.equal(captured.extraClosers.length, 26 + await sandboxControlClosers(captured), "the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
+	assert.equal(captured.extraClosers.length, 27 + await sandboxControlClosers(captured), "the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
 
@@ -3827,7 +3838,7 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0", PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
 	assert.equal(off.length, 0, "at 0, with host requests off, the factory is never called: no timer, no closer, no child");
 	assert.equal(second.captured.extraClosers.filter((c) => c.name === `pi-host-requests@${second.captured.name}`).length, 0, "PI_HOST_REQUESTS=0 starts no consumer");
-	assert.equal(second.captured.extraClosers.length, 25 + await sandboxControlClosers(second.captured), "the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
+	assert.equal(second.captured.extraClosers.length, 26 + await sandboxControlClosers(second.captured), "the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
 	assert.equal(second.logs.find((l) => l.event === "worker_started").doctorIntervalHours, 0);
 	// Issue #1293: at 0 with host requests on, the spawner is built for a person's Run doctor alone: its interval is 0, so
 	// its start arms nothing, and the child is told --by-worker=0.
@@ -4777,6 +4788,39 @@ test("a real err.reason token rides the hook's argv end to end, through a REAL s
 	assert.deepEqual(argv.slice(0, 3), ["gh-9", "failed", "container-never-started"], "a VALID token passes the guard verbatim; the message never rides");
 	assert.equal(argv.length, 5, "host rides fourth, whatever this machine calls itself, then the marker cell");
 	assert.equal(argv[4], "marker=threaded", "the hook runs with the worker's injected env, never the ambient one");
+});
+
+test("issue #1326: with PI_ON_NEEDS_PERSON set the worker runs that script once for a request, and unset it hands the job loop nothing", { skip }, async () => {
+	const { writeFileSync, chmodSync, readFileSync, existsSync } = await import("node:fs");
+	const { join } = await import("node:path");
+	const { createHash, randomBytes } = await import("node:crypto");
+	const { NEEDS_TOLD_PREFIX } = await import("../src/needs-person.mjs");
+	const dir = tempDir("on-needs-person-");
+	const script = join(dir, "notify.sh");
+	const out = join(dir, "args.txt");
+	writeFileSync(script, `#!/bin/sh\necho "$# $@" >> "${out}"\n`);
+	chmodSync(script, 0o755);
+	const makeAuth = async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" });
+	const off = await runStart({ makeAuth, makeHost: () => fakeHost() });
+	assert.equal(off.captured.deps.needsPerson, undefined);
+	const read = () => (existsSync(out) ? readFileSync(out, "utf8").split("\n").slice(0, -1) : []);
+	const asked = { event: "question", cue: "decision", priority: "high", jobId: "gh-1326", id: randomBytes(32).toString("hex"), generation: 1, kind: "question" };
+	const other = { ...asked, jobId: "gh-1327", id: randomBytes(32).toString("hex"), priority: null };
+	await runStart({
+		env: { PI_ON_NEEDS_PERSON: script, PI_WORKER_NAME: "needs-1326" }, makeAuth, makeHost: () => fakeHost(),
+		whileRunning: async ({ deps, captured }) => {
+			try {
+				for (const one of [asked, asked, other]) deps.needsPerson(one, null);
+				const deadline = Date.now() + 10_000;
+				while (read().length < 2 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+				// The second telling of the first request has had its turn too: its claim is asked before the third one's.
+				await new Promise((r) => setTimeout(r, 200));
+			} finally {
+				await captured.redis.del(...[asked, other].map(({ event, id, generation }) => NEEDS_TOLD_PREFIX + createHash("sha256").update(JSON.stringify([event, id, generation])).digest("hex")));
+			}
+		},
+	});
+	assert.deepEqual(read().sort(), ["4 gh-1327 question decision needs-1326", "5 gh-1326 question decision needs-1326 high"]);
 });
 
 // ── issue #278: which daemon the job credentials travel to ─────────────────────────────────────────────────

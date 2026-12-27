@@ -1164,6 +1164,11 @@ const wirePreviewBodies = ({ repo, digest }) => ({
  * with something to repair, not only on a deployment that had nothing pending.
  */
 const WIRE_EXCEPTIONS = Object.freeze(["POST /login"]);
+/**
+ * The one write of a console's start (issue #1572): the time zone a week starts and ends in, which the worker that closes a week reads.
+ * A console that takes no changes says none (`cli.mjs`).
+ */
+const WIRE_START = Object.freeze([`SET week:zone ${Intl.DateTimeFormat().resolvedOptions().timeZone}`]);
 
 test("on the wire, every page of the console, its state document and streams, and every action's preview send reads only, on an empty Valkey and on a seeded fleet (#1036)", { timeout: 300_000, skip: LIVE ? false : "needs VALKEY_TEST_URL" }, async () => {
   const named = await namedReadScripts();
@@ -1267,9 +1272,9 @@ test("on the wire, every page of the console, its state document and streams, an
     proxy = await recordingProxy(LIVE);
     // 1. A Valkey that holds nothing: the console starts, every page is opened and every action previewed, and it still holds nothing.
     const empty = await withConsole((call) => walk(call, wirePreviewBodies({ repo, digest: "0".repeat(64) })));
-    assert.deepEqual(empty.started, [], "the console's start sends reads only");
+    assert.deepEqual(empty.started, WIRE_START, "the console's start sends reads, and its time zone");
     assert.deepEqual(empty.wrote, {}, "on an empty Valkey: each request against what it sent that is not a read");
-    assert.deepEqual(await scanAll(), ["console:audit"], "and a console pointed at a Valkey that holds nothing leaves it holding nothing but the row of the sign-in");
+    assert.deepEqual(await scanAll(), ["console:audit", "week:zone"], "and a console pointed at a Valkey that holds nothing leaves it holding nothing but the row of the sign-in and its time zone");
     assert.ok(Object.keys(empty.answered).length >= Object.keys(PAGES).length + ACTIONS.length, "every page and every action was walked");
 
     // 2. A seeded fleet: a live host and what a pruning reader removes, a job that waits, one that failed, one held, and
@@ -1319,7 +1324,7 @@ test("on the wire, every page of the console, its state document and streams, an
       proxy.take();
       return { digest, ...(await walk(call, wirePreviewBodies({ repo, digest }))) };
     });
-    assert.deepEqual(seeded.started, [], "the console's start over a seeded fleet sends reads only");
+    assert.deepEqual(seeded.started, WIRE_START, "the console's start over a seeded fleet sends reads, and its time zone");
     assert.deepEqual(seeded.wrote, {}, "on a seeded fleet: each request against what it sent that is not a read");
     assert.deepEqual(await planted(), { host: 1, held: 1, run: 1 }, "what a pruning reader removes is still there");
     assert.deepEqual(await pendingAccounting(), { intent: true, touch: 1, fix: "pending" }, "and the accounting a page view once settled is still pending");

@@ -10,6 +10,11 @@
  *                                    at most `PROJECT_VIEW_PROPOSALS_MAX`, each `PROJECT_VIEW_PROPOSAL_MS` long. A KEY OF ITS OWN:
  *                                    nothing that proposes ever writes the key that holds what was adopted;
  *   - `project-views:<p>:files`      the last read of that repository's files, written by the worker (project-view-files.mjs);
+ *   - `project-views:<p>:pages`      the pages people adopted for custom views (issue #1329), a hash of sha256 to the page's own text: a run's
+ *                                    file goes with its run, and a view must show what a person looked at. At most one a view, each
+ *                                    `PROJECT_VIEW_PAGE_MAX_BYTES`; written and cleaned up under the lock alone;
+ *   - `project-views:<p>:file-pages` the same of the repository's own pages, written by the worker beside `:files` and by nobody else;
+ *   - `project-views:<p>:opens`      how often each custom view was opened by a person, a hash of its id to a count: a number, no names;
  *   - `project-views-lock:<p>`       one change at a time, 10 seconds, released only by who took it;
  *   - `project-views-reading:<p>`    which machine reads the repository's files in these minutes;
  *   - `project-views-projects`       a hash of every project with one of the keys above, to since when no projects file names it
@@ -29,7 +34,7 @@ import { createHash, randomUUID } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { FORGE_KINDS } from "./forges.mjs";
-import { PROJECT_VIEWS_MAX, PROJECT_VIEW_DEFAULT_ID, PROJECT_VIEW_PROPOSALS_MAX, PROJECT_VIEW_PROPOSAL_MS, isProjectViewId, judgeProjectView } from "./project-view.mjs";
+import { PROJECT_VIEWS_MAX, PAGE_SHA_RE, PROJECT_VIEW_DEFAULT_ID, PROJECT_VIEW_PAGE_MAX_BYTES, PROJECT_VIEW_PROPOSALS_MAX, PROJECT_VIEW_PROPOSAL_MS, isProjectViewId, judgeProjectView } from "./project-view.mjs";
 
 export const PROJECT_VIEWS_VERSION = 1;
 export const PROJECT_VIEWS_LOCK_MS = 10_000;
@@ -43,7 +48,7 @@ export const PROJECT_VIEW_AUTHORS = Object.freeze(["person", "chat", "agent", "j
 /** Who proposes and never adopts: everybody but a person. */
 export const PROJECT_VIEW_PROPOSERS = Object.freeze(["chat", "agent", "job", "resident"]);
 
-export const projectViewKeys = (p) => ({ views: `project-views:${p}`, proposals: `project-views:${p}:proposals`, files: `project-views:${p}:files`, lock: `project-views-lock:${p}`, reading: `project-views-reading:${p}` });
+export const projectViewKeys = (p) => ({ views: `project-views:${p}`, proposals: `project-views:${p}:proposals`, files: `project-views:${p}:files`, pages: `project-views:${p}:pages`, filePages: `project-views:${p}:file-pages`, opens: `project-views:${p}:opens`, lock: `project-views-lock:${p}`, reading: `project-views-reading:${p}` });
 /** The projects that have something here, and since when each is gone. */
 export const PROJECT_VIEWS_PROJECTS_KEY = "project-views-projects";
 
@@ -72,6 +77,15 @@ export function makeProjectViewAudit({ logsDir, fs = nodeFs }) {
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 /** A spec's digest, 16 hex: what a preview shows, a change expects and an audit row names. */
 export const projectViewDigest = (spec) => createHash("sha256").update(JSON.stringify(spec)).digest("hex").slice(0, 16);
+
+/** A page's own text by the hash a view names it by: 64 hex. */
+export const projectViewPageSha = (text) => createHash("sha256").update(text).digest("hex");
+/** Whether a view draws a file that one run kept, which goes with its run: what a view may only show as a copy a person adopted. */
+export const isRunPage = (spec) => typeof spec?.page?.run === "string";
+/** The copy a view's page is kept under, or null for none: a resident's page is read where its machine keeps it. */
+const pageShaOf = (spec) => (isRunPage(spec) && PAGE_SHA_RE.test(spec.page.sha256 ?? "") ? spec.page.sha256 : null);
+/** `page`, the text a person was shown, is the copy this view names: whole, in size and by its own hash. */
+const isPageOf = (spec, page) => typeof page === "string" && Buffer.byteLength(page) <= PROJECT_VIEW_PAGE_MAX_BYTES && projectViewPageSha(page) === pageShaOf(spec);
 
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._:@/+#-]{0,199}$/u;
 /**
@@ -139,10 +153,11 @@ export function projectViewProposalsOf(text, now) {
 	return { list, ...(rows.length > list.length ? { more: rows.length - list.length } : {}) };
 }
 
+const NO_COPY = Object.freeze({ outcome: "invalid", field: "page", rule: "is a run's file, which is kept as a copy when a person adopts it, and no such copy came with it" });
 const stored = (e) => ({ spec: e.spec, by: e.by, at: e.at, ...(e.adoptedBy ? { adoptedBy: e.adoptedBy } : {}) });
 
 /**
- * The store over one Valkey client (`get`, `mget`, `set`, `del`, `eval`, `hset`, `hdel`). A read answers what it read or says why not, and
+ * The store over one Valkey client (`get`, `mget`, `set`, `del`, `eval`, `hset`, `hget`, `hkeys`, `hgetall`, `hincrby`, `hdel`). A read answers what it read or says why not, and
  * throws only on infrastructure; a change answers `{ outcome }`: `applied`, `unchanged`, `stale`, `busy`, `full`, `taken`,
  * `missing`, `corrupt` or `newer`.
  */
@@ -159,6 +174,17 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 			waited += ms;
 		}
 	}
+	/** Take away the pages and the counts no view names any more: `held` the views as just written, under the lock they were written under. */
+	async function tidy(p, held) {
+		try {
+			const shas = new Set(held.map((spec) => pageShaOf(spec)).filter((sha) => sha !== null));
+			const gone = (await redis.hkeys(keys(p).pages)).filter((sha) => !shas.has(sha));
+			if (gone.length > 0) await redis.hdel(keys(p).pages, ...gone);
+		} catch (error) {
+			// The view stands as it was written; what is left over goes with the next change.
+			log("project_view_pages_untidied", { code: typeof error?.code === "string" ? error.code : "error" });
+		}
+	}
 	/** Change the value at `key` under the lock: `change(text)` answers `{ outcome }` to stop, or `{ next, row, px?, more? }` to write. */
 	async function changeAt(p, key, change) {
 		const mine = `${host}#${token()}`;
@@ -172,7 +198,10 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 			audit.append(row);
 			// Before the value: a project that has one is always in the list it is cleaned up by.
 			await redis.hset(PROJECT_VIEWS_PROJECTS_KEY, p, "");
+			// A view's page before the view that names it, and never the other way round: a view without its page draws nothing.
+			if (got.page !== undefined) await redis.hset(keys(p).pages, got.page.sha256, got.page.text);
 			const won = Number(await redis.eval(PROJECT_VIEWS_CAS, 2, key, keys(p).lock, text ?? "", got.next === null ? "" : JSON.stringify(got.next), mine, String(got.px ?? 0))) === 1;
+			if (won && got.tidy !== undefined) await tidy(p, got.tidy);
 			if (won) return { outcome: "applied", ...got.more };
 			// The row above said what was about to be made; this one says it was not.
 			try { audit.append({ ...row, outcome: "apply-failed", reason: "stale" }); } catch (error) { log("project_view_audit_unwritten", { code: typeof error?.code === "string" ? error.code : "error" }); }
@@ -193,9 +222,11 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 		const [seen, stands] = [new Set(state.views.map((v) => v.id)), new Map(s.views.map((e) => [e.id, e]))];
 		const kept = Object.entries(was.views).filter(([id]) => !seen.has(id) || stands.has(id)).map(([id, raw]) => { const e = stands.get(id); return [id, e === undefined || e.spec === null ? raw : stored(e)]; });
 		const made = s.views.filter((e) => !Object.hasOwn(was.views, e.id)).map((e) => [e.id, stored(e)]);
-		return { next: { v: PROJECT_VIEWS_VERSION, views: Object.fromEntries([...kept, ...made]), default: Object.hasOwn(got.state, "default") ? s.default : was.default ?? null, repository: Object.hasOwn(got.state, "repository") ? s.repository : was.repository ?? null }, row: got.row, more: got.more };
+		return { next: { v: PROJECT_VIEWS_VERSION, views: Object.fromEntries([...kept, ...made]), default: Object.hasOwn(got.state, "default") ? s.default : was.default ?? null, repository: Object.hasOwn(got.state, "repository") ? s.repository : was.repository ?? null }, row: got.row, more: got.more, ...(got.page === undefined ? {} : { page: got.page }), tidy: [...kept, ...made].map(([, e]) => e?.spec ?? null) };
 	});
 	const writer = (by) => { const a = projectViewAuthor(by); return { kind: a.kind, by: a.name ?? null }; };
+	/** What a change writes beside a view whose page is a run's: the copy, where the caller brought one. */
+	const copied = (spec, page) => (isRunPage(spec) && page !== null ? { page: { sha256: pageShaOf(spec), text: page } } : {});
 	const put = (state, entry) => (state.views.some((v) => v.id === entry.id) ? state.views.map((v) => (v.id === entry.id ? entry : v)) : [...state.views, entry]);
 	return {
 		/** `{ views, default, repository, proposals }`, each part as its reader above gives it. */
@@ -204,18 +235,21 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 			return { ...projectViewsOf(views), proposals: projectViewProposalsOf(proposals, now()) };
 		},
 		/** Make a view, or change one of the same id: a person's act alone. `expect` its digest as the person saw it, null for a new one. */
-		async set(p, spec, { by, expect = null }) {
+		async set(p, spec, { by, expect = null, page = null }) {
 			const author = projectViewAuthor(by);
 			if (PROJECT_VIEW_PROPOSERS.includes(author.kind) || author.kind === "repository") return { outcome: "refused" };
 			const judged = judgeProjectView(spec);
 			if (!judged.ok) return { outcome: "invalid", field: judged.field, rule: judged.rule };
+			// The same page again needs no second copy: what is kept is that very text.
+			const again = isRunPage(judged.view) && page === null && pageShaOf(judged.view) !== null && (await this.page(p, pageShaOf(judged.view))) !== null;
+			if (isRunPage(judged.view) && !again && !isPageOf(judged.view, page)) return NO_COPY;
 			return changeViews(p, (state) => {
 				const held = state.views.find((v) => v.id === judged.view.id) ?? null;
 				if ((held?.digest ?? null) !== expect) return { outcome: "stale" };
 				const digest = projectViewDigest(judged.view);
 				if (held?.digest === digest) return { outcome: "unchanged" };
 				if (held === null && state.views.length + (state.more ?? 0) >= PROJECT_VIEWS_MAX) return { outcome: "full" };
-				return { state: { views: put(state, { id: judged.view.id, spec: judged.view, by: author, at: new Date(now()).toISOString() }) }, row: { outcome: "set", view: judged.view.id, digest, from: expect, writer: writer(by) }, more: { id: judged.view.id, digest } };
+				return { state: { views: put(state, { id: judged.view.id, spec: judged.view, by: author, at: new Date(now()).toISOString() }) }, ...copied(judged.view, page), row: { outcome: "set", view: judged.view.id, digest, from: expect, writer: writer(by) }, more: { id: judged.view.id, digest } };
 			});
 		},
 		/** Delete a view: a person's act alone. The project opens with the built-in board again where it was the one it opened with. */
@@ -226,6 +260,10 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 				if (held === undefined) return { outcome: "missing" };
 				if (held.digest !== expect) return { outcome: "stale" };
 				return { state: { views: state.views.filter((v) => v.id !== id), ...(state.default === id ? { default: null } : {}) }, row: { outcome: "deleted", view: id, digest: held.digest, writer: writer(by) }, more: { wasDefault: state.default === id, held } };
+			}).then(async (done) => {
+				// Its count goes with it, so another view of that name starts at none.
+				if (done.outcome === "applied") await redis.hdel(keys(p).opens, id).catch(() => {});
+				return done;
 			});
 		},
 		/**
@@ -253,7 +291,7 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 				return { state: { repository: repository === null ? null : { repository, by: projectViewAuthor(by), at: new Date(now()).toISOString() } }, row: { outcome: "repository", repository, from: held, writer: writer(by) }, more: { from: held } };
 			});
 			// What was read of the old one is nobody's any more; the next read writes the new one's.
-			if (done.outcome === "applied") await redis.del(keys(p).files, keys(p).reading);
+			if (done.outcome === "applied") await redis.del(keys(p).files, keys(p).reading, keys(p).filePages);
 			return done;
 		},
 		/**
@@ -284,9 +322,10 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 		/**
 		 * Make a proposal the project's own: a person's act alone. `as` gives it another id; `replace` is the digest of the view it
 		 * takes the place of, said by the person, and without it an id that is taken is refused (`taken`): what an agent named
-		 * after a view that exists never overwrites it by being adopted. Its author is kept beside who adopted it.
+		 * after a view that exists never overwrites it by being adopted. Its author is kept beside who adopted it. `page` is the text of the
+		 * run's file a custom view draws, as the person saw it: it is kept, and the view names it by its hash.
 		 */
-		async adopt(p, key, { by, digest, as = null, replace = null }) {
+		async adopt(p, key, { by, digest, as = null, replace = null, page = null }) {
 			if (projectViewAuthor(by).kind !== "person") return { outcome: "refused" };
 			const asked = projectViewProposalsOf(await redis.get(keys(p).proposals), now());
 			if (asked.corrupt || asked.newer) return { outcome: asked.corrupt ? "corrupt" : "newer" };
@@ -294,15 +333,17 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 			if (proposal === undefined) return { outcome: "missing" };
 			if (proposal.spec === null) return { outcome: "invalid", field: proposal.broken.field, rule: proposal.broken.rule };
 			if (proposal.digest !== digest) return { outcome: "stale" };
-			const judged = judgeProjectView({ ...proposal.spec, id: as ?? proposal.id });
+			const copy = isRunPage(proposal.spec) && typeof page === "string" ? { page: { ...proposal.spec.page, sha256: projectViewPageSha(page) } } : {};
+			const judged = judgeProjectView({ ...proposal.spec, ...copy, id: as ?? proposal.id });
 			if (!judged.ok) return { outcome: "invalid", field: judged.field, rule: judged.rule };
+			if (isRunPage(judged.view) && !isPageOf(judged.view, page)) return NO_COPY;
 			const done = await changeViews(p, (state) => {
 				const held = state.views.find((v) => v.id === judged.view.id) ?? null;
 				if (held !== null && replace === null) return { outcome: "taken" };
 				if (held !== null && held.digest !== replace) return { outcome: "stale" };
 				if (held === null && replace !== null) return { outcome: "stale" };
 				if (held === null && state.views.length + (state.more ?? 0) >= PROJECT_VIEWS_MAX) return { outcome: "full" };
-				return { state: { views: put(state, { id: judged.view.id, spec: judged.view, by: proposal.by, adoptedBy: projectViewAuthor(by), at: new Date(now()).toISOString() }) }, row: { outcome: "adopted", view: judged.view.id, digest: projectViewDigest(judged.view), from: replace, key, author: proposal.by, writer: writer(by) }, more: { id: judged.view.id, digest: projectViewDigest(judged.view) } };
+				return { state: { views: put(state, { id: judged.view.id, spec: judged.view, by: proposal.by, adoptedBy: projectViewAuthor(by), at: new Date(now()).toISOString() }) }, ...copied(judged.view, page), row: { outcome: "adopted", view: judged.view.id, digest: projectViewDigest(judged.view), from: replace, key, author: proposal.by, writer: writer(by) }, more: { id: judged.view.id, digest: projectViewDigest(judged.view) } };
 			});
 			// The view stands from here; a proposal that could not be taken off the list is asked again and changes nothing.
 			if (done.outcome === "applied") await this.dismiss(p, key, { by, outcome: "taken-off" }).catch(() => {});
@@ -327,13 +368,33 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 			const got = decode(text);
 			return got.value === undefined ? got : got.value;
 		},
-		async setFiles(p, files) {
+		/** `pages`, a map of sha256 to text, are the pages the files name now, written before them; the ones they no longer name go after. Without `pages` they stay. */
+		async setFiles(p, files, pages = null) {
+			if (pages !== null) for (const [sha, text] of pages) await redis.hset(keys(p).filePages, sha, text);
 			await redis.set(keys(p).files, JSON.stringify({ v: PROJECT_VIEWS_VERSION, ...files }));
+			if (pages === null) return;
+			const gone = (await redis.hkeys(keys(p).filePages)).filter((sha) => !pages.has(sha));
+			if (gone.length > 0) await redis.hdel(keys(p).filePages, ...gone);
+		},
+		/** A kept page's text by its hash, or null where there is none or it is not that text any more. `from` is `"files"` for a repository's. */
+		async page(p, sha256, { from = "adopted" } = {}) {
+			if (!PAGE_SHA_RE.test(sha256 ?? "")) return null;
+			const text = await redis.hget(from === "files" ? keys(p).filePages : keys(p).pages, sha256);
+			return typeof text === "string" && projectViewPageSha(text) === sha256 ? text : null;
+		},
+		/** A person opened this custom view: one more. */
+		async opened(p, id) {
+			if (isProjectViewId(id)) await redis.hincrby(keys(p).opens, id, 1);
+		},
+		/** How often each custom view was opened, `{ id: n }`, of the ids asked for. */
+		async opens(p, ids) {
+			const all = (await redis.hgetall(keys(p).opens)) ?? {};
+			return Object.fromEntries(ids.map((id) => [id, Number(all[id])]).filter(([, n]) => Number.isSafeInteger(n) && n > 0));
 		},
 		/** Everything of a project that is gone, its audit row first: the worker's own act, a week after no projects file names it. */
 		async forget(p) {
 			audit.append({ at: new Date(now()).toISOString(), project: p, outcome: "forgotten", writer: { kind: "worker", by: host } });
-			await redis.del(keys(p).views, keys(p).proposals, keys(p).files, keys(p).reading);
+			await redis.del(keys(p).views, keys(p).proposals, keys(p).files, keys(p).reading, keys(p).pages, keys(p).filePages, keys(p).opens);
 			await redis.hdel(PROJECT_VIEWS_PROJECTS_KEY, p);
 		},
 	};

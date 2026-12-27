@@ -1,11 +1,11 @@
 /**
  * What a machine's own page and its Settings read beside the snapshot (issue #1361, `REQ-OPERATOR-CONSOLE-SCREENS`): the machine's disk
  * record (issue #1422), whether it retired, and for an operator's Settings the last requests to it, what this console keeps of its log
- * and its images for ten minutes, and what is known of the console's OWN machine alone: its folders, the settings no row publishes,
+ * and its images for ten minutes, and what is known of the console's OWN machine alone: its folders, what its `.env` says of the settings,
  * where Valkey listens, and this console's service.
  *
  * A read that failed is `{ unread: true }` or null and never an empty answer. No machine publishes a path or a setting's value beyond
- * its row, so another machine's are not here to draw. An agent's load reads none of this (`pages.mjs`).
+ * its row (four plain settings, issue #1632), so another machine's folders are not here to draw. An agent's load reads none of this (`pages.mjs`).
  */
 import { existsSync } from "node:fs";
 import { readDiskRecord } from "@edgehero/pi-dispatch/disk-doctor";

@@ -1,9 +1,9 @@
 import { AbstractConnector, Command, Redis } from "ioredis";
 import { Socket, connect as netConnect } from "node:net";
 import { connect as tlsConnect } from "node:tls";
-import { valkeyAuthRefusal } from "./valkey-auth.mjs";
+import { valkeyAuthRefusal, VALKEY_PASSWORD_KEY } from "./valkey-auth.mjs";
 import { valkeySchemeOf, valkeyTarget } from "./podman-stack.mjs";
-import { DEFAULT_VALKEY_URL, decodedUserinfo, judgeValkeyAtStart as judgeEndpointAtStart, judgedEndpoint, killSwitchValkeyUrls, defaultValkeyContext, urlShown, useValkeyContext, valkeyClientContext, valkeyContextFromKeys, VALKEY_CONTEXT_KEYS, valkeyPasswordFor, valkeyDbRangeSentence, valkeyRefusal, valkeyUrlFor, valkeyUrlProblem } from "./valkey-endpoint.mjs";
+import { DEFAULT_VALKEY_URL, decodedUserinfo, judgeValkeyAtStart as judgeEndpointAtStart, judgedEndpoint, killSwitchValkeyUrls, defaultValkeyContext, namesSameValkey, urlShown, useValkeyContext, valkeyClientContext, valkeyContextFromKeys, VALKEY_CONTEXT_KEYS, valkeyPasswordFor, valkeyDbRangeSentence, valkeyRefusal, valkeyUrlFor, valkeyUrlProblem } from "./valkey-endpoint.mjs";
 
 // Re-exported for the receiver and the admin, which import this module from the package (issues #464 and #468).
 export { killSwitchValkeyUrls, defaultValkeyContext, urlShown, useValkeyContext, valkeyClientContext, valkeyContextFromKeys, VALKEY_CONTEXT_KEYS, valkeyPasswordFor, valkeyUrlFor, valkeyUrlProblem };
@@ -226,7 +226,7 @@ export function parseConnection(url, { failFast = false, servername = null, cont
 	if (bounded && !failFast) throw new TypeError("parseConnection: a command bound (commandTimeoutMs) is for a failFast client only, which has no offline queue to send a command that timed out from later");
 	const where = context ?? defaultValkeyContext();
 	// Issue #468: the password this client sends, by `valkeyPasswordFor`'s rule (the URL's own, else VALKEY_PASSWORD from
-	// the environment, else from the deployment `.env` for a loopback host). Here and nowhere else, so every client of the
+	// the environment, else from the deployment `.env` for a loopback host or the Valkey that file names). Here and nowhere else, so every client of the
 	// project (the worker, the CLI, the receiver, the admin panel, doctor) authenticates the same way. The URL's userinfo
 	// is percent-decoded: it was handed over raw before, so a password with `@` written `%40` never matched.
 	const { password } = valkeyPasswordFor(url, where, { withoutPassword });
@@ -472,6 +472,11 @@ export async function judgeValkeyAtStart(url, context, opts = {}) {
 /** The refusal sentence for an auth state, naming where the password would come from (never its value). */
 export function authRefusalFor(state, url, context) {
 	const { password, from } = valkeyPasswordFor(url, context);
+	// Issue #1631: a password the file has and this address does not get is said as that, never as one nobody set.
+	if (state === "noauth" && !password && context?.password?.file) {
+		const file = `${VALKEY_PASSWORD_KEY} from ${context.envPath} was not sent to it`;
+		return `the Valkey VALKEY_URL reaches requires a password, and ${namesSameValkey(context.url?.file, url) ? `${file}: another account can change that file or its folder, so its address may not be yours. Make both writable by your account alone` : `${file}: that file does not name this Valkey in VALKEY_URL. Leave VALKEY_URL out of this shell, or export ${VALKEY_PASSWORD_KEY} here too`}`;
+	}
 	return valkeyAuthRefusal(new Error(state === "noauth" ? "NOAUTH" : "WRONGPASS"), { passwordSet: Boolean(password), from, envPath: context?.envPath ?? "the deployment's .env" });
 }
 

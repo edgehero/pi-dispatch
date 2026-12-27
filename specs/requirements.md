@@ -1195,6 +1195,11 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   operator wires ntfy, Slack or mail themselves in one line.
 - **AMENDED 2026-12-25 (#1362)**: a person may choose the command from any console once the machine names the folders its scripts
   live in (`PI_SCRIPT_ROOTS`, `DES-SCRIPT-ROOTS`). It is then run only while the machine itself finds it safe.
+- **AMENDED 2026-12-26 (#1326)**: a second command, `PI_ON_NEEDS_PERSON`, by the same rules, runs once for each request that starts to
+  wait for a person (`INT-ON-NEEDS-PERSON-HOOK-CONTRACT`): `<jobId> <event> <cue> <host> [priority]`, ids and closed words, never a word
+  of the request. Several workers, a set of questions and a request told twice make one run of it. A request a council may still answer
+  is held until the council leaves it to its person. What it leaves out stays left out: completions, refusals before spend, a drafted or
+  withdrawn question. Still no transport. Unset, the worker builds nothing and behaves as before.
 - **Why**: the cheap failures announce themselves (every pre-spend refusal comments) while the expensive
   ones -- the only ones that already cost a container and tokens -- were the silent ones, visible only in
   a worker log nothing tails. A hook with id-only argv is the entire notification feature; a transport
@@ -2496,6 +2501,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
   fetch, image, form, window, top move and leave for another origin reach no server, and its address opened by itself
   stays sealed, beside a control with `allow-same-origin` and no policy that reaches them all.
   Tests: `admin/test/console-artifacts.test.mjs`.
+- **AMENDED 2026-12-26 (#1329), a custom view**: a page a person adopted as a view of a project (`INT-PROJECT-VIEW`) shall stand in the same frame, under the same two policies, on that project's own pages.
+  "It shall post nothing back to a frame" gets ONE exception: the closed snapshot of that view's numbers, drawn from an agent's copy whoever watches, to that frame's own window. What
+  WebRTC or DNS prefetch could carry away is then those numbers, which the docs say. The frame's own copy is served at `/api/artifact/frame?project=&view=&page=`, to a person's session alone, only the
+  hash that view names now. Such a page has one message more, `{height}` (a whole number, held to 80 to 2,000 pixels, set at most four times a second), which any other frame's page has not; its `{open}` and `{action}`
+  are taken only while the browser says that the reader just pressed something, where it can say so; and one in an adoption's preview has neither, and no height.
+  A page drawn with such a view shall be read at every check, its tasks kept a second and not fifteen, so a change to a task's record is in its numbers within 2 s. A person shall adopt no page that could not be
+  drawn for them.
+  Tests: `admin/test/project-view-frame.test.mjs`, `admin/test/project-view-snapshot.test.mjs`.
 - **AMENDED 2026-11-14 (#882, part 7), the console on the local network, opt-in**: given `PI_CONSOLE_LAN=1` (off by
   default; any other value but unset refuses `serve`, as does a `PI_CONSOLE_LAN_PORT` that is not a whole number from
   1 to 65535), `serve` keeps its loopback listener as (a) says and adds a SECOND listener on the host's first
@@ -3166,7 +3179,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     (`agentRoadmap`), and how many machines are too old to say which approvals they hold, never which; a goal without its name has no
     slack and no path that is known, so neither is whether it waits on an item; and a waiting job without its item is on its project's
     board or not, which is not known.
-  - **What is not built is said**: the sentence on what a week was for names #1572, a view pi draws itself #1329, one change in two
+  - **What is not built is said**: the sentence on what a week was for names #1572, one change in two
     repositories #1319.
   - Every address of both pages still answers, `/projects/<id>/overview` among them, and a link to an old panel by its anchor lands on
     what took its part (`OLD_PANEL_ANCHORS`).
@@ -3792,17 +3805,18 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-20 (#1359, #1462), Learning: the dispatchers' pages** (`REQ-DISPATCHERS`, the WorkWatchLearn card):
   `/automation/dispatchers` with no dispatcher named shall draw every dispatcher, where it drew the first: their numbers
   (`p-wwl-count`: how many by mode; what each does now; decisions and steps today; what they spent today against the
-  deployment's own day cap, or that it sets none or is not known; proposals, waiting for #1268), a lane each for today
+  deployment's own day cap, or that it sets none or is not known; how many automations they suggest), a lane each for today
   (`p-wwl-today`), a card each with Open and, for an operator, Pause or Resume, and how to add one (`p-wwl-each`), and where
   they meet (`p-wwl-meet`: which watch rules each reads, the events two or more of them took today by the watch store's id of
-  the event, and a tile naming #1268 for the proposals two would make). `?id=` of a shadow dispatcher shall draw its journal
-  (`p-wwl-journal`), how it decides (`p-wwl-engine`), its day (`p-wwl-limits`) and its card (`p-wwl-learn`), whose
-  proposals stand as a tile naming #1268 in the place pi suggests will take (#1462, the owner's decision of 15 Dec), never a
-  made-up proposal; `?id=` of a workflow dispatcher its workflows (`p-wwl-workflows`), how it runs (`p-wwl-how`), what a
+  the event). `?id=` of a shadow dispatcher shall draw its journal
+  (`p-wwl-journal`), how it decides (`p-wwl-engine`), its day (`p-wwl-limits`) and its card (`p-wwl-learn`); `?id=` of a workflow dispatcher its workflows (`p-wwl-workflows`), how it runs (`p-wwl-how`), what a
   workflow can be (`p-wwl-phases`, eight states) and, with `wf=`, that workflow's steps as the jobs they were, each with its
   run where its worker kept its attempt, its waits and what waits for its next step (`p-wwl-steps`), its totals against its
-  limits (`p-wwl-totals`) and its checkpoint's provenance and size, never its words (`p-wwl-checkpoint`), and the tile
-  naming #1268 (`p-wwl-how`). A workflow stopped for a person shall be one Needs you item (`workflow-stopped`, a decision),
+  limits (`p-wwl-totals`) and its checkpoint's provenance and size, never its words (`p-wwl-checkpoint`).
+  AMENDED 2026-12-26 (#1268): it shall draw what its steps may start, each with its state, its record in shadow and what it works on
+  (`p-wwl-may`), what they started or would have, with what became of each or why it did not start, in words (`p-wwl-started`), and the
+  schedules they suggest (`p-wwl-suggests`, #1462). A suggestion's words are an operator's; every other role reads how many wait. Each
+  button stands only where its preview would take it, and a start that could not be read is said, never an empty list. A workflow stopped for a person shall be one Needs you item (`workflow-stopped`, a decision),
   the record Home, the Tasks board, Needs you and its page draw alike (#1462), read by the snapshot from each workflow
   dispatcher's open workflows (`workflowsStopped`), never a part of its page's own. A viewer reads every count and each
   event's outcome, the option by its id; a dispatcher's purpose, the file's words for each option, an event's fields, a
@@ -3953,7 +3967,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   said by the Timeline page's own rule), What should pi do next (`p-wh-new`, AMENDED 2026-12-13: the composer of #1358, which takes a sentence and its project
   to New task, an operator's on a console that takes changes), Needs you (`p-wh-you`), pi is working on (`p-wh-work`: each running job's project,
   reference, step, age and limit, the hold its run reserved, and "spent: shown when the run ends"), pi suggests
-  (`p-wh-suggest`, the tile of #1314 and #1268, an operator's), Pinned (`p-wh-pins`), What pi did
+  (`p-wh-suggest`, an operator's: up to three of what the learning automations suggest, #1268, and the tile of #1314 where none does), Pinned (`p-wh-pins`), What pi did
   (`p-wh-activity`: today's runs as sentences, then Always on and an operator's agent writes today), Last 7 days
   (`p-wh-week`: each of the last 7 UTC days' settled spend, Spend's own read; Today, `?week=today`, the day's spend by
   UTC hour; AMENDED 2026-12-24: the pull requests merged each day as bars, over the day's spend) and Coming up (`p-wh-next`: the jobs in line, each roadmap's first Next and
@@ -7222,8 +7236,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   shall keep the page, and the confirm's `write` rows shall carry it as `asked` (`INT-CONSOLE-AUDIT-LOG`). A request
   naming a page shall be refused when the page is not one kept file's page (`/api/artifact`'s own query), when the
   session is an agent's, and for a setup action, whose preview starts a sign-in. In the browser, Confirm shall be ready
-  a second after the bar arrives and only once the pointer is off the bar (which pushes the page down under a pointer
-  that was clicking in it), Try again and Preview again shall ask as the page did, and one ask shall be open at a time.
+  a second after the bar arrives. AMENDED 2026-12-27 (#1329): A SEALED PAGE AND A CONFIRM SHALL NEVER STAND ON THE SCREEN
+  TOGETHER, since a browser lets such a page scroll the console around it and says nothing to the console of a pointer above
+  it. While the slot is open, whoever opened it, every such page shall have no box (its room kept), and get it back unloaded
+  as the slot closes. Where the slot itself shows one (an adoption's preview), the first Confirm shall send nothing and put
+  it away. In every bar a page was put away for, a press on Confirm shall count only from a mouse the console saw travel since
+  (8 px on the screen), from the second press of anything else (a finger, a pen, a tool that presses for someone), or from a key, and each press and key before the second is over shall begin
+  it again; typing on shall shut a Confirm that is ready. A page that is put away shall be heard no more, and a custom view's `open` and `action`
+  only while its frame has the focus. REJECTED: watching the bar for moves and the pointer for `:hover` (2026-12-26): both were beaten in Chromium.
+  Try again and Preview again shall ask as the page did, and one ask shall be open at a time.
   The frame's route shall refuse a load the framed page started itself (`Sec-Fetch-Site: cross-site`), so a page cannot
   put another kept file in its place and have its asks named as the first's. A viewer, or an operator on a read-only console,
   shall be told what the page asked for and that nothing was sent, and no request shall be made. Tests:
@@ -12177,7 +12198,7 @@ What became of a run's work is followed on its forge and counted (issue #1308, 2
 - **Settings**: `PI_OUTCOMES`, on by default, `0` off for one worker's own runs; any other word refuses to boot.
 - **On the pages (NEW 2026-12-24)** (`REQ-OPERATOR-CONSOLE-SCREENS`, "what became of the work"): `/runs/outcomes`, the Outcome of an ended run's page, and what was delivered on Runs, Home, an automation's page and Spend, every number of the one reader. The records hold no text, so an operator and a viewer shall read the same numbers and rows; an agent token reads
   the numbers and the runs, and no repository, target or split by repository there, and a page it narrows to a repository has no number and does not name it (2026-12-25). So it is on the Projects list, a project's Overview and a project's own view of `outcomes` (AMENDED 2026-12-25, #1363): a view's row says "not in an agent's read" for its task, pull request and repository, never "none", and an agent's view of one repository has nothing to show and says why.
-- **Not here**: GitLab and Azure DevOps, whose runs are in no number and no share, which the page says with their count; the week (#1572) and what it learned (#1327).
+- **Not here**: GitLab and Azure DevOps, whose runs are in no number and no share, which the page says with their count. The week is `REQ-WEEK-RESULT` and what it learned `REQ-LEARNED-PATTERN` (2026-12-26).
 - **Rationale**: an exit code says that the agent finished. Whether its work was merged, and stayed, is what decides which skill, model and trigger is worth its money, and nobody counted it.
 - **Acceptance**: Given 20 runs on 12 pull requests over two hosts, every number equals a count made by hand in the test. Given a run whose forge answers nothing, no field of its record reads as passed, merged or none. Given a merge and its revert as each forge wrote them in the lab, the record reads `reverted`. Given a pull request with every
   look due and each read failing twice, no more than 8 looks and 24 requests are made. Given the follower on and off, the run's own record is the same to the byte (`worker/test/outcome-follow.test.mjs`, `worker/test/outcome-record.test.mjs`, `worker/test/outcome-store.integration.test.mjs`, `worker/test/outcomes.test.mjs`,
@@ -14803,7 +14824,12 @@ only one, its own ladder, OpenShell's pinned release first, then `.env`, `up`, `
   readable by every account for the life of the container (measured on Podman 5.8.1 and 4.9.3); with none set it
   starts without one, as before, so an older `.env` keeps working. Every client sends it through the one connection
   function of rule (2): the URL's own password first, then `VALKEY_PASSWORD` from the environment, then from the
-  deployment `.env` (the one the admin's pointer names, for the panel) for a loopback host only. A Valkey that refuses
+  deployment `.env` (the one the admin's pointer names, for the panel) for a loopback host, and (AMENDED 2026-12-26,
+  #1631, a joined machine's terminal) for the Valkey that same file names in its own `VALKEY_URL`: one scheme, host and
+  port, from a file only this account and root can change, its folder and every folder above it included
+  (`readDeploymentEnv`). An address the file does not name, from the shell or `--valkey-url`, never gets the file's
+  password, nor does one in a file another account could have pointed at a Valkey of its own; a client that needs it and
+  gets none says which of the two it is. A Valkey that refuses
   the credential (`NOAUTH`, `WRONGPASS`) is a configuration refusal naming the key and where it came from: the worker
   exits 2 at boot, `run`, `pause`, `resume`, `status`, `cancel`, the receiver and its poller refuse at start, doctor
   prints a ✗. A loopback Valkey that answers a client sending none is a doctor warning naming the upgrade:
@@ -15331,6 +15357,65 @@ instead of drifting.
 - **A vendor's own alerts (AMENDED 2026-12-25, #1323):** a source shall be able to take an Alertmanager or Grafana webhook and a Sentry alert as their vendors send them, each alert judged as a finding of its own by the rules, caps and cooldowns above. Which format a source takes, and so which check, is the source's to say: a wrong token, a wrong signature and another check's valid header are each refused before the body is parsed. A delivery sent twice starts nothing twice, a delivery of 150 alerts is read for 100 and says how many it left out, and changing a source to the weaker check is said on a line of its own. Tests: `receiver/test/watch-vendors.test.mjs`, `worker/test/watch-formats.test.mjs`, `admin/test/watch-learn-forms.test.mjs`.
 - **Traces:** `CONST-TRIGGER-AUTHOR-GATE`, `CONST-BUDGET-BEFORE-TOKENS`, `INT-WATCH-EVENT-CONTRACT`, `DES-WATCH-DETERMINISTIC-PRODUCER`.
 
+## REQ-WEEK-RESULT
+
+- **Statement** (NEW 2026-12-26, #1572): A person shall be able to read, for one project and one week, how many tasks finished by what
+  they were for, what each product task cost, how far the goal came, and at most two things to change (`INT-WEEK-RECORD`).
+- **What a task was for is a person's rule** (`taskKinds`, `INT-PROJECTS-FILE-CONTRACT`): a label, or the automation of the first run on it,
+  means `product`, `upkeep` or `self`, the pipeline itself. The first rule that fits wins. No model and no title is read. A task no rule fits
+  is not sorted, and never product. Where the labels a rule asks for were not read, the task is not sorted and the week says so.
+- **A task** is an item a job of the project worked on, with its own pull request as one, or one pi-dispatch keeps itself. It finished when its pull
+  request merged, when it was closed as done, or when a person applied its change; never when it was closed as not planned. It counts
+  once, in the week it first finished: at its first merge, whatever pull request follows.
+- **A week** is Monday 00:00 to the next in the console's time zone, over a change of the clock too.
+- **Two costs, never one sum**: what was paid and what plans carried at list price, each every job of the project that ended in the week, the pipeline's
+  own too, over the product tasks. A week with none says its two totals, and nothing is divided by zero.
+- **A number that may be too low says "at least"**, with why, from a closed list, and which days are missing. A week nothing is known of is said to
+  be so, never drawn as one in which nothing happened.
+- **What to change** comes from two fixed rules over the counts, each with the way to act, for an operator: the automation that two or more and more than
+  half of the pipeline's own tasks came from, and the open decision that holds up the most tasks of the roadmap.
+- **Closed once.** One worker closes a week for every project an hour after it ended, whichever comes first, and never writes over one. While a look
+  at a task is still owed, it waits up to a day, and a worker that just started gets an hour; closed all the same, the week says "at least". A project
+  without weeks gets its last four, as partial as the kept runs make them.
+- **Who reads what**: the counts and the two costs are every role's. A goal's name, an automation's name and what to change are an operator's;
+  the agent's copy has none of them.
+- **Not here**: labels on GitLab and Azure DevOps, which a look does not read; an issue closed there without a merge request; a task whose last run was
+  more than three weeks before the week (`WEEK_REACH_BEFORE_MS`); a task that finished more than a week after it last moved.
+- **Acceptance**: three weeks against a count by hand, one without a product task, one with runs gone, both changes of the clock, and two workers at once
+  (`worker/test/week-record.test.mjs`, `worker/test/week-store.integration.test.mjs`, `admin/test/console-week.test.mjs`, `admin/test/week-view.valkey.test.mjs`).
+
+## REQ-LEARNED-PATTERN
+
+- **Statement** (NEW 2026-12-26, epic #1327): Where two or more merged pull requests of one automation that changed the same folder were reverted, or
+  left the default branch red, within 30 days, Outcomes shall say so to an operator and propose the one change that prevents it: that
+  folder joins `person` in that automation's merge grant (`REQ-DELEGATED-MERGE`).
+- **A person's change alone** (`merge-grant-person`): previewed as the file's lines, confirmed, on that one grant. The grant's record starts again, as with every
+  change to it. Nothing applies it by itself, no agent reaches it, and the console never takes a folder off.
+- **No button where there is nothing to change**: an automation without a merge grant (a person merges its work already), a folder a person has already by
+  the grant's classes, the floor or since the grant does not cover it, a full list, an automation that is gone. Each says which.
+- **Counted, never judged by a model.** Several folders the same pull requests share are one pattern. **Not now** hides one for 30 days.
+- **Folder names are a repository's words.** They are kept apart from the outcome record (`outcome:folders:*`), 30 days, for an operator, and are in no
+  log, no run record, no viewer's page and nothing an agent reads. A name that cannot be a grant's pattern, or lies under the floor's fixed list, is not kept.
+- **Acceptance**: `worker/test/learned.test.mjs`, `worker/test/outcome-follow.test.mjs`, `admin/test/week-view.valkey.test.mjs`, `admin/test/console-actions.test.mjs`.
+
+## REQ-ONLY-WHEN-OFF
+
+- **Statement** (NEW 2026-12-26, #1626): A person shall be able to say that a schedule runs only while one of the file's own health
+  targets is off (`run.onlyWhenOff`), so a day on which its run would only write that all is well calls no model.
+- **Judged at pickup**, from the live file and the target's state then, before anything is reserved or spent. Such a run ends as
+  `policy`, `health-target-met`, takes no slot of a budget and posts no comment. It is not judged when the run is queued, since a
+  schedule's next run is queued as the one before it starts.
+- **Only a met target stops a run.** One that is off, one that is not known for any reason (the forge did not answer, no worker
+  measured it, its last measurement is too old, the store or the file could not be read) and one the file no longer has each let it
+  run. So an unread target never hides a problem, and costs at most what the schedule cost before.
+- **Only the schedule's own start is judged.** A person who presses Run now gets their run.
+- **Where it is seen**: the automation's own sentence, its form, and a row of What applies that says whether it would stop a run
+  now. A viewer and an agent token read that there is one, never the target's name.
+- **Never** on another start than a schedule, or on a target of another file: each is refused at load, since a condition on nothing
+  would read as money saved while the run goes on every day.
+- **Acceptance**: `worker/test/only-when-off.test.mjs`, `worker/test/pickup-bounds.test.mjs`, `admin/test/applies-worker.test.mjs`
+  (the page and the running pickup on one state: met, off, not read, never measured), `admin/test/only-when-off-form.test.mjs`.
+
 ## REQ-HEALTH-TARGETS
 
 - **Statement** (#1316, 2026-12-24): A person shall be able to say what a project's health is as targets in the reviewed triggers
@@ -15824,10 +15909,20 @@ says so in its own words.
   person with the step's whole cap spent; the dollar, step and age bounds hold; a step running when its worker died
   stops for a person with its hold kept and is never replayed; and the runner's and the host's judgments of a wait take
   and refuse the same calls.
+- **LANDED in part (2026-12-26, issue #1268): child jobs, proposals and matched wakes.** A workflow's step may ask for the starts a
+  person listed (`workflow.starts`), at most 8 of them: a watch rule's read-only investigation, real at once inside the workflow's
+  dollar limit, and a label automation on the issue its watch rule keeps, in shadow until nine of the newest ten were right by a
+  person's word and a person switched it on (`DES-DISPATCHER-STARTS`, `CONST-TRIGGER-AUTHOR-GATE` "Dispatcher exception"). It may
+  propose a schedule for a person to adopt (`workflow.proposes`), and wake for its own event only (`wake.sameFields`).
+  **Acceptance**, met by `worker/test/dispatcher-start.integration.test.mjs` on a live Valkey: a model that names another issue, an
+  automation off the list, or itself starts nothing; one event sent twice, one step settled twice and two dispatchers on one event
+  start one run; a worker that stops between any two writes leaves a start the next one finishes once or not at all; a switch, a stop
+  or a change made before the pickup ends it free; a start that cannot be recorded does not happen; and an older image is refused
+  before spend (`dispatcherStarts`). Inputs other than watch rules still wait for `OQ-055`.
 - **Status**: **PROPOSED, spec only** (2026-11-02, issue #776), LANDED in part above. Nothing else of this entry ships. It specifies the
   acceptance surface for later builds, not a new console tab, trigger kind, configuration key or doctor check.
   The cards were `design/legacy/components/DispatchersScreen` and `DispatcherScreen`, both Proposed, deleted by #1359, whose
-  WorkWatchLearn card draws the dispatchers built since and names #1268 where a proposal waits. The
+  WorkWatchLearn card draws the dispatchers built since, their starts and their proposals. The
   architecture is `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE`, `DES-DISPATCHER-LLM-ENGINE` and
   `DES-DISPATCHER-TRIGGER-PROPOSALS`.
 - **Purpose**: An operator may declare several dispatchers, each with a purpose, reviewed inputs and a closed
@@ -16342,6 +16437,15 @@ says so in its own words.
   version 2 ledger, while of an outside one each file that differs is kept unless ticked. A file is UTF-8 text, with no name
   that starts with a dot or is a half-written file's (`<name>.<digits>.tmp`), and no two paths that differ only in case. The fleet chat may propose upgrading a built-in starter;
   an outside one's upgrade and every roll back are a person's.
+- **What a starter measures (LANDED 2026-12-26, #1626)**: a starter may hold health targets of the repository it is applied to, with
+  the rule that keeps an issue for each that is off, and a schedule of its own may run only while one of them is off
+  (`REQ-ONLY-WHEN-OFF`). `maintenance` measures whether the default branch was red for more than 24 hours and whether an issue labelled
+  `security` is open. Its CI triage waits for the first. **Its vulnerability check runs every day** (the owner's decision of
+  2026-12-26), since a new vulnerability appears on a day when nothing in the repository changed. Where nothing is measured (a forge
+  health does not read, no projects file, a project that does not hold the repository, or the person's choice), each such schedule
+  runs at every hour of its pattern and the preview says so. An upgrade adds the targets on lines of their own and keeps a person's
+  own limit, hour and removal; it never takes a target from under an automation that stays and asks for it. Undo and Roll back take
+  out what is as it was written. Acceptance: `admin/test/starter-health.test.mjs`, `worker/test/starters.test.mjs`.
 - **An outside starter's digest (LANDED 2026-12-20, #1324)**: its preview names `filesDigest` over the files read, which a
   source may pin (`github:owner/repo@<commit>#sha256:<hex>`, or a folder's): a read of other files is refused, and nothing is
   written.
@@ -17019,6 +17123,9 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-26 (#1268, what a learning automation starts) | **`REQ-DISPATCHERS` LANDED in part**: listed child jobs, a proposed schedule and matched wakes, with their acceptance. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: what a dispatcher's steps may start, what they started and what they suggest, on its page and on Home, in place of the tiles. |
+| 2026-12-26 (#1326, a push when something waits for a person) | **`REQ-OPERATOR-FAILURE-NOTIFICATION` AMENDED**: a second command, `PI_ON_NEEDS_PERSON`, once for each request. |
+| 2026-12-26 (#1631) | **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**, clause (5): a command in a terminal sends the `.env`'s password to the Valkey that same `.env` names, on another machine too, where only this account and root can change the file. Every other refusal stands. |
 | 2026-12-27 (#1605, the width check's browsers) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the console width check deals the same runs over four browsers instead of three, inside the same deadline. No run, width or rule changes. |
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |
 | 2026-12-26 (#1605, #1606, a change stays on its machine) | **`REQ-WORK-LOGINS` AMENDED**: a run on a folder task's change is taken by the machine that keeps the change alone. |
@@ -17907,6 +18014,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `REQ-ONE-FAULT-ONE-REQUEST`**. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: "once" is for one lost job. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a follow-up that a fault stopped gives its round back, as one that did not run does. |
 | 2026-12-26 (#1311, a job's forge tokens end with it) | **`REQ-QUESTION-PAUSE` AMENDED**: a sandbox that waits keeps no GitHub App token. When it goes on, and with what, is as it was. **`REQ-JOB-ACTIVITY-LIMITS` UNCHANGED, checked**: a job's renewals and its stop on a credential that runs out are the same. |
 | 2026-12-26 (#1311, the model relay) | **`REQ-EGRESS-ALLOWLIST` AMENDED**: the relay's port, and in `enforce` the provider's own address. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Settings, What jobs hold; what an ended run's agent could read; an automation's holdings. **`REQ-TOKEN-ACCOUNTING-AND-CAPS` UNCHANGED, checked**: the meter stops a run at its cap as before, and the relay's refusal is a second bound outside the job. **`REQ-JOB-STATUS-COMMENTS` AMENDED**: the sentence of `model-relay-refused`. |
+| 2026-12-26 (#1626, the maintenance starter measures) | **NEW `REQ-ONLY-WHEN-OFF`**: a schedule that runs only while a health target is off, judged at pickup, where only a met target stops a run. **`REQ-STARTERS` AMENDED**: NEW bullet "What a starter measures"; the vulnerability check stays daily. **`REQ-HEALTH-TARGETS` UNCHANGED, checked**: what is measured and when. |
+| 2026-12-26 (#1572 and epic #1327, the week and what the runs taught) | **NEW `REQ-WEEK-RESULT`**, **NEW `REQ-LEARNED-PATTERN`**. **`REQ-RUN-OUTCOMES` AMENDED**: the two are no longer named as not here. **`REQ-DELEGATED-MERGE` UNCHANGED, checked**: `merge-grant-person` only adds to `person`, which merges less. |
 | 2026-12-25 (#1605, #1606, the logins and the credits on Spend, Models, a run and a job in line) | **`REQ-WORK-LOGINS` AMENDED**, NEW bullets "What a person reads" and "A machine that leaves". **`REQ-PLAN-CREDIT` AMENDED**: its money and its reasons on every page. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: a viewer and an agent token read a login's id, and no name, plan word, key slot or account address. |
 | 2026-12-25 (#1605, #1606, what the review of the pages found) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the Edit tab names the credits an automation's jobs can spend and which of them the switch decides, a login is found by its machine and its id, and a credit whose machine does not say is not known. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the previews of `plan-credit-use`, `login-choose` and `host-auth-next` say which credits pay, and after which plans. A credit no job of the automation can spend, and a next login none of its jobs goes to, are left out, held to the worker by `admin/test/login-reach-worker.test.mjs`. |
 | 2026-12-25 (#1605, #1606, the pages of the logins and a plan's credit) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Connections draws every login, which work uses which, the lists of next logins and each credit; an automation's Edit tab chooses a login and the credit. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW `plan-credit-use`, a danger confirm; the preview of `login-choose` names the jobs in line. Pinned: 247 actions with the setup's. |

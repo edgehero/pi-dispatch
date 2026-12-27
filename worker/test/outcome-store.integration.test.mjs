@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { outcomeStepJobId, instantOf, newOutcome } from "../src/outcome-record.mjs";
-import { OUTCOME_MAX_RETENTION_DAYS, makeOutcomeStore, outcomeBeforeKey, outcomeKey, outcomeTtlMs } from "../src/outcome-store.mjs";
+import { OUTCOME_MAX_RETENTION_DAYS, makeOutcomeStore, outcomeBeforeKey, outcomeFoldersKey, outcomeKey, outcomeLaterKey, outcomeTtlMs } from "../src/outcome-store.mjs";
 import { MINUTE, T0, finishedRun, outcomeWorld, sha, scriptedForge } from "./helpers/outcome-world.mjs";
 import { makeOutcomeFollower } from "../src/outcome-follow.mjs";
 
@@ -195,4 +195,20 @@ test("#1308 a look that stalled and writes late, on a real Valkey: what later lo
 	assert.ok(after.requests > before.requests, "what it asked for still counts");
 	clock.at = world.clock.at;
 	assert.deepEqual(await store.dueNow(), [], "and it asks for no look again");
+});
+
+test("#1327 a change's folders are kept beside its record for 30 days, and Not now for as long", { skip }, async () => {
+	const { store, redis: client, prefix } = await open();
+	await store.keepFolders("run-1", ["db/migrations", "<b>", "src"]);
+	await store.keepFolders("run-2", []);
+	await store.keepFolders("not a run id", ["db"]);
+	assert.deepEqual([...(await store.foldersOf(["run-1", "run-2", "run-3", "not a run id"]))], [["run-1", ["db/migrations", "src"]], ["run-2", []]], "only what a grant can name");
+	const id = "0123456789abcdef";
+	assert.deepEqual([await store.sayLater(id), await store.sayLater("../x"), await store.sayLater(undefined)], [true, false, false]);
+	assert.deepEqual([...(await store.laterOf([id, "fedcba9876543210", "../x"]))], [id]);
+	const left = await Promise.all([outcomeFoldersKey("run-1", prefix), outcomeLaterKey(id, prefix)].map((key) => client.pttl(key)));
+	assert.ok(left.every((ms) => ms > 30 * DAY - MINUTE && ms <= 30 * DAY), String(left));
+	await store.unsayLater(id);
+	assert.equal((await store.laterOf([id])).size, 0);
+	assert.equal((await client.keys(`${prefix}:*`)).length, 2, "and nothing else was written");
 });

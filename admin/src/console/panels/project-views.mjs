@@ -17,7 +17,8 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
-import { LAYOUT_WORDS, madeText, projectViewCard, projectViewFilesHtml, projectViewProposals, projectViewsSaid, viewName, viewShapeHtml } from "../project-view-draw.mjs";
+import { customViewNumbers, isCustomView } from "../project-view-custom-draw.mjs";
+import { madeText, projectViewCard, projectViewFilesHtml, projectViewProposals, projectViewsSaid, shapeText, viewName, viewShapeHtml } from "../project-view-draw.mjs";
 import { projectViewForm, VIEW_FORM_FIRST, viewFormKey, viewFormOf } from "../project-view-form.mjs";
 import { projectViewEntry } from "../project-view-page.mjs";
 import { changesOffered, count } from "./common.mjs";
@@ -31,6 +32,7 @@ export const PROJECT_VIEWS_WORDS = Object.freeze({
   builtIn: "The work board is built in: it can be neither changed nor deleted, and a project opens with it until another view is chosen.",
   file: "It is a file of the repository: it changes when the file does, and it goes when the file goes. The project can open with it.",
   own: "Drawn from pi-dispatch's own records. No outside query runs.",
+  custom: "Somebody else drew this page. What it shows is its own; its numbers are pi-dispatch's, and it could pass them on.",
   form: "New view",
   formChange: "Change this view",
   formFoot: "Only fields the source has can be chosen, so a label or a milestone cannot. The preview draws the view before you confirm.",
@@ -39,8 +41,6 @@ export const PROJECT_VIEWS_WORDS = Object.freeze({
   full: `The project has ${PROJECT_VIEWS_MAX} views of its own, the most it keeps. Delete one first.`,
   all: "All its views",
   allFoot: `A project keeps at most ${PROJECT_VIEWS_MAX} of its own, its repository's beside them.`,
-  sealedTitle: "A view pi draws itself",
-  sealedTile: "In a sealed frame, from its numbers; it cannot fetch or act. Not built yet: #1329.",
   repository: "Choose the repository",
   repositoryFoot: "Whoever may merge to its default branch may then give the project a view under .pi/views/. A folder on a machine gives none.",
 });
@@ -55,7 +55,9 @@ export const viewHref = (id, of) => hrefOf("project-views", { id, view: of });
 const formHref = (id, of, key) => `${hrefOf("project-views", { id, ...(of === null ? {} : { view: of }), form: key })}#${FORM}`;
 const isFile = (entry) => entry?.by?.kind === "repository";
 const isBuiltIn = (entry) => entry?.id === PROJECT_VIEW_DEFAULT_ID;
-const shapeOf = (spec) => (spec.source === "resident" ? PROJECT_VIEW_SOURCES.resident.label.toLowerCase() : `${spec.layout === "counts" ? "" : "a "}${LAYOUT_WORDS[spec.layout].toLowerCase()} of ${PROJECT_VIEW_SOURCES[spec.source].label.toLowerCase()}`);
+const shapeOf = (spec) => (spec.source === "resident" || spec.layout === "counts" || isCustomView(spec) ? shapeText(spec) : `a ${shapeText(spec)}`);
+/** How often people opened a custom view, an operator's to read (issue #1329); nothing where that was not read. */
+const openedText = (view, id) => { const n = view.data?.viewOpens?.[id]; return operatorOf(view) && Number.isSafeInteger(n) ? ` Opened ${count(n)} ${n === 1 ? "time" : "times"}.` : ""; };
 const openWith = (view, entry, label = "Open the project with it") => ui.actForm({ action: "project-view-default", hidden: [["project", idOf(view)], ["view", entry.id]], label, kind: ["sm"] });
 const deleteForm = (view, entry) => ui.actForm({ action: "project-view-delete", hidden: [["project", idOf(view)], ["view", entry.id], ["digest", entry.digest]], label: "Delete", kind: ["sm", "ghost"] });
 
@@ -125,11 +127,17 @@ function openView(view, entry) {
   const chosen = readable(state) && projectViewEntry(state).id === entry.id;
   return projectViewCard(entry, view, { id: "wv", back: chosen ? null : hrefOf("project-views", { id: idOf(view) }) });
 }
-/** `p-wv-matrix`, `-timeline`, `-board`, `-counts` and `-resident`: the open view where its shape is this one. */
+/** `p-wv-matrix`, `-timeline`, `-board`, `-counts`, `-resident` and `-custom`: the open view where its shape is this one. */
 const shapePanel = (kind) => (view) => {
   const entry = viewDrawn(view);
   return entry !== null && kindOf(entry) === kind ? openView(view, entry) : null;
 };
+
+/** `p-wv-numbers`: what the open custom view's page is given (issue #1329), in a panel of its own, so new numbers never load the page again. */
+export function viewsNumbers(view) {
+  const entry = viewDrawn(view);
+  return entry === null ? null : customViewNumbers(entry, view);
+}
 
 /** `p-wv-shape`: what the view is, and what a person can do with it, or why not. */
 export function viewsShape(view) {
@@ -143,7 +151,7 @@ export function viewsShape(view) {
   const open = chosen || entry.spec === null ? null : openWith(view, entry);
   const gone = why !== null ? null : deleteForm(view, entry);
   const buttons = [change, open, gone].filter((b) => b !== null);
-  return card({ title: W.shape, body: html`${entry.spec === null ? null : viewShapeHtml(entry.spec, view)}${act && buttons.length > 0 ? html`<div class="tk__acts">${buttons}</div>` : null}${chosen && readable(state) ? line("The project opens with this view.") : null}${why === null ? null : line(why)}${line(W.own)}` });
+  return card({ title: W.shape, body: html`${entry.spec === null ? null : viewShapeHtml(entry.spec, view)}${act && buttons.length > 0 ? html`<div class="tk__acts">${buttons}</div>` : null}${chosen && readable(state) ? line("The project opens with this view.") : null}${why === null ? null : line(why)}${openedText(view, entry.id) === "" ? null : line(openedText(view, entry.id).trim())}${line(isCustomView(entry.spec) ? W.custom : W.own)}` });
 }
 
 /** `p-wv-form`: New view and Change, drawn from the source's own fields once those are chosen. */
@@ -176,10 +184,9 @@ export function viewsAll(view) {
     row("layers", link(viewHref(id, PROJECT_VIEW_DEFAULT_ID), "The work board"), html`built in: it can be neither changed nor deleted. ${opens(PROJECT_VIEW_DEFAULT_ID)}`),
     ...(readable(state) ? state.views ?? [] : []).map((v) => (v.spec === null
       ? row("attention", viewName(v, view), html`${operatorOf(view) ? `This release cannot draw this view: its ${v.broken?.field ?? "spec"} ${v.broken?.rule ?? "could not be read"}.` : "This release cannot draw this view."}</small><small>It is kept as it is, ${madeText(v, view)}.`, act && !isFile(v) ? deleteForm(view, v) : null)
-      : row("eye", link(viewHref(id, v.id), viewName(v, view)), html`${shapeOf(v.spec)}, ${madeText(v, view)}. ${opens(v.id)}`))),
+      : row("eye", link(viewHref(id, v.id), viewName(v, view)), html`${shapeOf(v.spec)}, ${madeText(v, view)}. ${opens(v.id)}${openedText(view, v.id)}`))),
   ];
-  const tile = html`<article class="stt">${ui.mark()}<div><b>${W.sealedTitle}</b><p>${W.sealedTile}</p></div></article>`;
-  return card({ title: W.all, sub: readable(state) ? count(rows.length) : null, body: html`${readable(state) ? null : projectViewsSaid(state)}<ul class="wf-next">${rows}</ul>${line(W.allFoot)}${tile}` });
+  return card({ title: W.all, sub: readable(state) ? count(rows.length) : null, body: html`${readable(state) ? null : projectViewsSaid(state)}<ul class="wf-next">${rows}</ul>${line(W.allFoot)}` });
 }
 
 /** `p-wv-repository`: what its repository gives it, and which one does. */
@@ -200,8 +207,8 @@ function repositoryForm(view, state) {
   return foldHtml(W.repository, html`<form class="act" data-action="project-view-repository" autocomplete="off">${ui.hiddenFields([["project", idOf(view)]])}<div class="stack">${control}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], icon: "eye", label: "Preview the choice" })}</div></div></form>`, { sub: now === "" ? "none" : now.replace(/^[a-z]+:/, "") });
 }
 
-const SHAPES = Object.freeze(["matrix", "timeline", "board", "counts", "resident"].map((kind) => [`p-wv-${kind}`, shapePanel(kind)]));
+const SHAPES = Object.freeze(["matrix", "timeline", "board", "counts", "resident", "custom"].map((kind) => [`p-wv-${kind}`, shapePanel(kind)]));
 export const PROJECT_VIEWS_PANELS = Object.freeze([
-  ["p-wv-view", viewsView], ...SHAPES, ["p-wv-shape", viewsShape], [FORM, viewsForm], ["p-wv-proposed", viewsProposed], ["p-wv-all", viewsAll], ["p-wv-repository", viewsRepository],
+  ["p-wv-view", viewsView], ...SHAPES, ["p-wv-shape", viewsShape], [FORM, viewsForm], ["p-wv-proposed", viewsProposed], ["p-wv-all", viewsAll], ["p-wv-repository", viewsRepository], ["p-wv-numbers", viewsNumbers],
 ]);
-export const PROJECT_VIEWS_LAYOUT = Object.freeze([{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wv-view", ...SHAPES.map(([id]) => id), FORM, "p-wv-proposed"] }, { cls: "wf-stack", items: ["p-wv-shape", "p-wv-all", "p-wv-repository"] }] }]);
+export const PROJECT_VIEWS_LAYOUT = Object.freeze([{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wv-view", ...SHAPES.map(([id]) => id), FORM, "p-wv-proposed", "p-wv-numbers"] }, { cls: "wf-stack", items: ["p-wv-shape", "p-wv-all", "p-wv-repository"] }] }]);

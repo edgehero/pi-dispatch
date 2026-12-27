@@ -57,6 +57,29 @@ test("each plain file named for a view is one, and every other is named with why
 	assert.deepEqual(await readRepositoryViews({ remoteUrl: url, known: commit }), { state: "same", commit, branch: "main" });
 });
 
+test("a custom view of a repository draws the page beside it, whole, or is no view and says why", async () => {
+	const page = "<!DOCTYPE html>\n<p>caf\u00e9</p>";
+	const custom = (id) => spec({ layout: "custom", page: { file: `${id}.html` } });
+	const { url } = await repo("pages", {
+		".pi/views/deps.json": custom("deps"), ".pi/views/deps.html": page,
+		".pi/views/bom.json": custom("bom"), ".pi/views/bom.html": `\ufeff${page}`,
+		".pi/views/alone.json": custom("alone"),
+		".pi/views/text.json": custom("text"), ".pi/views/text.html": "<p>no doctype</p>",
+		".pi/views/big.json": custom("big"), ".pi/views/big.html": page.padEnd(256 * 1024 + 1),
+		".pi/views/bytes.json": custom("bytes"), ".pi/views/bytes.html": Buffer.from([0x3c, 0xff]),
+		".pi/views/orphan.html": page,
+		".pi/views/theirs.json": spec({ layout: "custom", page: { file: "deps.html" } }),
+		".pi/views/runs.json": spec({ layout: "custom", page: { run: "job-1", name: "x.html" } }),
+	}, (dir) => { writeFileSync(join(dir, ".pi/views/link.json"), custom("link")); symlinkSync("../../secret.html", join(dir, ".pi/views/link.html")); });
+	const got = await readRepositoryViews({ remoteUrl: url });
+	assert.deepEqual(got.views.map((v) => [v.id, got.pages.get(v.page)]), [["bom", `\ufeff${page}`], ["deps", page]], "to the byte");
+	assert.ok(got.views.every((v) => v.text === undefined), "the pages stand beside the views, never in them");
+	assert.deepEqual(Object.fromEntries(got.refused.map((r) => [r.file, r.why])), { "alone.json": "page-missing", "big.json": "page-too-large", "bytes.json": "page-not-utf8", "link.json": "page-not-a-file", "orphan.html": "name", "runs.json": "invalid", "text.json": "page-not-html", "theirs.json": "invalid" });
+	const { pages: _p, ...doc } = got;
+	const shown = projectViewFilesOf({ v: 1, repository: "github:acme/web", at: "2026-12-10T08:00:00.000Z", ...JSON.parse(JSON.stringify(doc)) }, "github:acme/web");
+	assert.deepEqual([shown.views.map((v) => v.page), shown.refused.every((r) => r.why !== null)], [got.views.map((v) => v.page), true]);
+});
+
 test("a folder that is a link, one with no views and one with too many", async () => {
 	const linked = await repo("linked", { "elsewhere/a.json": spec() }, (dir) => { mkdirSync(join(dir, ".pi")); symlinkSync("../elsewhere", join(dir, ".pi/views")); });
 	assert.deepEqual((({ state, views, refused }) => ({ state, views, refused }))(await readRepositoryViews({ remoteUrl: linked.url })), { state: "read", views: [], refused: [] });

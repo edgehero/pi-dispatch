@@ -1275,6 +1275,15 @@ IWHANG
 				[ "$dw_code" = 0 ] && echo "$dw_out" | grep -q '^dispatcher workflow capability holds$' \
 					|| fail "the image declares 'dispatcherWorkflow' but its offline dispatcher_wait proof failed (exit $dw_code): $dw_out"
 				;;
+			dispatcherStarts)
+				# Issue #1268. The claim is that a version 2 workflow file lets dispatcher_wait name starts of the list a person wrote
+				# and propose one schedule within bounds, refuses a name off the list and a target of the model's own, and that a
+				# version 1 file offers neither. Proved offline with the baked modules; what is started is the host's to do.
+				ds_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/dispatcher-starts-smoke.mjs 2>&1) && ds_code=0 || ds_code=$?
+				[ "$ds_code" = 0 ] && echo "$ds_out" | grep -q '^dispatcher starts capability holds$' \
+					|| fail "the image declares 'dispatcherStarts' but its offline proof failed (exit $ds_code): $ds_out"
+				;;
 			subscriptionRoles)
 				# Issue #946. The claim is that a subscription job's role child runs inside the runner, on the runtime the runner
 				# admitted and sealed, so the parent's subagent call is answered and the job goes on. Proved offline, twice. First the

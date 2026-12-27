@@ -211,7 +211,8 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
     }
     stage = "native disclosure keyboard";
     await navigate(page);
-    const summary = slice === "hooks" ? '#p-wse-notify details>summary' : '#p-forges details>summary';
+    // The card's own "?" is a disclosure too, and the first one: the list of runs is meant.
+    const summary = slice === "hooks" ? '#p-wse-notify details:has(a[href^="/run?id="])>summary' : '#p-forges details>summary';
     await evaluate(`document.querySelector(${JSON.stringify(summary)}).focus()`);
     await press("Enter", "Enter", 13);
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(summary)}).parentElement.open`), true);
@@ -232,7 +233,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
     }
     if (slice === "hooks") {
       stage = "keyboard run navigation";
-      await evaluate("document.querySelector('#p-wse-notify details').open=true;document.querySelector('#p-wse-notify a[href=\"/run?id=gh-timeout-775\"]').focus()"); await press("Enter", "Enter", 13);
+      await evaluate("document.querySelector('#p-wse-notify a[href=\"/run?id=gh-timeout-775\"]').closest('details').open=true;document.querySelector('#p-wse-notify a[href=\"/run?id=gh-timeout-775\"]').focus()"); await press("Enter", "Enter", 13);
       await until("location.pathname==='/run'&&location.search==='?id=gh-timeout-775'"); await navigate(page);
     }
     stage = "theme keyboard interaction";
