@@ -371,8 +371,8 @@ test("issue #1634: a leftover browser's bursts of traffic do not restart the lim
 			const h = harness({ idleMs: limit * MIN });
 			const at = untilStop(h, 180 * MIN, bursts(minutes));
 			assert.deepEqual(h.stops, ["idle"], `${name} ${limit}`);
-			// Its first minutes may earn one restart, and never a second under the limits a job has.
-			assert.ok(at >= limit && at <= (limit <= 10 ? 22 : limit * 2), `${name}, a limit of ${limit}: stopped at ${at}`);
+			// Under a short limit its crowded first minutes may earn a restart; from 15 on it ends at the limit.
+			assert.ok(at >= limit && at <= (limit <= 10 ? 17 : limit + 1.5), `${name}, a limit of ${limit}: stopped at ${at}`);
 		}
 	}
 });
@@ -391,10 +391,10 @@ test("issue #1634: one burst or one CPU peak in every limit's length does not ho
 });
 
 test("issue #1634: how much is enough, at its edge", () => {
-	assert.deepEqual([5, 15, 20, 60].map((m) => enoughNetMinutes(m * MIN)), [2, 5, 6, 18]);
+	assert.deepEqual([5, 15, 20, 60].map((m) => enoughNetMinutes(m * MIN)), [2, 6, 7, 19]);
 	assert.deepEqual([3, 5, 10, 15, 20, 60].map((m) => enoughCpuMs(m * MIN)), [7_200, 12_000, 15_000, 18_000, 24_000, 72_000]);
-	// Network: the sixth busy minute restarts the limit, the fifth does not.
-	for (const [count, stop] of [[5, 20], [6, 26]]) {
+	// Network: the seventh busy minute restarts the limit, the sixth does not.
+	for (const [count, stop] of [[6, 20], [7, 27]]) {
 		const h = harness({ idleMs: 20 * MIN });
 		assert.equal(Math.round(untilStop(h, 60 * MIN, bursts(Array.from({ length: count }, (_, i) => i + 0.9)))), stop, `${count} busy minutes`);
 	}
@@ -414,9 +414,9 @@ test("issue #1634: how much is enough, at its edge", () => {
 
 test("issue #1634: a command that checks a remote every one or two minutes is still waited on", () => {
 	// Two minutes of sleep and ten seconds to ask, too; and whether it asks first or sleeps first.
-	for (const every of [0.05, 1, 2, 2 + 1 / 6]) {
+	for (const every of [0.05, 1, 2, 2 + 1 / 30, 2 + 1 / 6]) {
 		for (const first of [0.05, every]) {
-			for (const limit of [3, 5, 8, 10, 12, 15, 20, 60]) {
+			for (const limit of [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 20, 30, 60]) {
 				const h = harness({ idleMs: limit * MIN });
 				const minutes = Array.from({ length: Math.ceil(300 / every) }, (_, i) => first + i * every);
 				assert.equal(untilStop(h, 290 * MIN, bursts(minutes, 6000)), null, `every ${every} min from ${first}, a limit of ${limit}`);
@@ -459,11 +459,11 @@ test("issue #1634: a frozen container's time moves the window along", () => {
 	const every = (x) => {
 		x.net += 6000;
 	};
-	h.run(5 * MIN, every);
+	h.run(6 * MIN, every);
 	h.tick(120 * MIN);
 	h.net += 6000;
 	h.tick();
-	// The five busy minutes before the freeze still count, so this sixth one restarted the limit.
+	// The six busy minutes before the freeze still count, so this seventh one restarted the limit.
 	const from = stoppedAt(h);
 	assert.equal(untilStop(h, 60 * MIN, () => {}) - from, 20);
 });

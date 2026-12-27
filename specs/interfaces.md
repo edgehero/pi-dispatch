@@ -1450,7 +1450,7 @@ refactor apart.
   `usage_usec`, less `process.cpuUsage()`) of at least 5% of a core over a sample, and at least 4 KiB moved on the
   container's non-loopback interfaces (`/proc/net/dev`) in a sample. AMENDED 2026-12-27 (#1634): such CPU and network
   samples restart the idle limit only once there were enough of them since the last restart (`DES-JOB-ACTIVITY-WATCH`,
-  "Enough of it"), and an idle stop waits until the last of them is 90 s old. Samples come every 15 s (a quarter of the
+  "Enough of it"), and an idle stop waits until the last of them is 90 s old, for a bounded time (`graceEndsMs`). Samples come every 15 s (a quarter of the
   shortest limit when that is shorter, never under 250 ms). pi's `auto_retry_start` suspends both clocks for its
   `delayMs`; a sample more than three intervals late (a checkpoint's freeze, an event loop held by synchronous work)
   shifts both clocks by the gap. Without either variable nothing here runs and every line is byte-identical to

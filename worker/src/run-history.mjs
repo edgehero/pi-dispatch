@@ -324,7 +324,7 @@ export const EXCLUDE_RUNNER_REASONS = Object.freeze(["exclude-tool-not-loaded"])
  */
 export const STEER_RUNNER_REASONS = Object.freeze(["steer-inbox-missing", "steer-no-exit-key"]);
 /**
- * The runner's exit-2 stops of an idle or stalled job (issue #888, image/runner/src/activity.mjs): nothing happened for the
+ * The runner's exit-2 stops of an idle or stalled job (issue #888, image/runner/src/activity.mjs): too little happened for the
  * idle limit, or the agent took no step for the stall limit. Named for MCP_RUNNER_REASONS' reason: the operator's fix is a
  * limit or the command the job waited on, not a budget.
  */

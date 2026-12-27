@@ -61,10 +61,11 @@ restarted the limit, a pause of more than about three minutes makes it count ane
 | | Counts as busy | Enough to restart the limit | At 15 minutes | At 20 minutes | At 60 minutes |
 |---|---|---|---|---|---|
 | CPU | at least 5% of a core over 15 seconds | the busy moments add up to 2% of a core over the limit, and to 15 seconds at least (4% under a limit of about 6 minutes) | 18 s of CPU | 24 s | 72 s |
-| Network | at least 4 KiB in 15 seconds | busy in 30% of the limit's minutes | 5 minutes | 6 minutes | 18 minutes |
+| Network | at least 4 KiB in 15 seconds | busy in 30% of the limit's minutes, and one more from a limit of 10 minutes on | 6 minutes | 7 minutes | 19 minutes |
 
-- A silent build, and a command that asks a server something every second, every minute or every two minutes, are enough.
-- A leftover browser may still earn one restart with the traffic of its first minutes. The job then ends after about two limits.
+- A silent build, and a command that asks a server something every second, every minute or every two minutes, are enough (limits of 5 minutes and more).
+- Under a limit of 10 minutes or less a leftover browser may still earn a restart or two with the traffic of its first minutes, and at
+  3 minutes or less one busy minute is enough, as it was before.
 - Work that only just began could not show enough yet, so the job is not stopped until the last sign of life is a minute and a half old.
   Small signs that keep coming put the stop off no further than real work needs: at a limit of 20 minutes, nine and a half more.
 - The job's image does the judging, so this needs the job image of the release that brought it.

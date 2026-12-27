@@ -19,7 +19,7 @@ import { configError } from "./outcome.mjs";
  *     and then waits on with a silent `sleep`, `gh run watch` polling a remote CI: each is activity.
  *
  * TWO LIMITS:
- *   - IDLE (`PI_JOB_IDLE_MS`): neither a step nor activity for that long. Nothing is happening and nothing is being
+ *   - IDLE (`PI_JOB_IDLE_MS`): no step and not enough activity for that long. Nothing is happening and nothing is being
  *     waited on, so the slot is held for nothing: a hung tool (a prompt waiting on stdin, a deadlock, a silent sleep
  *     with nothing behind it), a provider that never answers.
  *   - STALLED (`PI_JOB_STALL_MS`): no STEP for that long, however busy the container is. Off by default: a long build
@@ -34,19 +34,20 @@ import { configError } from "./outcome.mjs";
  * limit only when there was enough of it inside one limit's length:
  *   - CPU: the busy samples add up to 2% of a core over the limit, and to 15 s at least (24 s for 20 minutes), or 4% where
  *     that is less, so that the slowest work that counts can be enough under a limit of a few minutes too;
- *   - network: busy in 30% of the limit's minutes, marks at least a minute apart (6 for 20 minutes).
+ *   - network: busy in 30% of the limit's minutes and, for a limit of ten and more, one more, marks at least a minute apart
+ *     (7 for 20 minutes).
  * COUNTED ANEW after a pause (`ACTIVITY_PAUSE_MS`) in a kind that had restarted the limit: with a long build still inside the
  * window, one small peak after it bought almost a whole limit more. Counted anew after every restart instead, a job whose real
  * work ended had less than its limit of silence left. A step or an output starts both counts anew.
  * Replayed on the traffic of leftover Chromes (blank page and loaded, both architectures; it crowds in the first minutes and
- * then thins out): each ends, after one limit mostly and after about two at worst, since its first minutes may earn a
- * restart. A check every two minutes is enough under every limit of three minutes and more; two minutes more to reach (the
- * first draft) stopped it under a limit of 12. MINUTES and not samples, because the crowd at Chrome's start is 9 samples but 6
- * minutes.
+ * then thins out): the busiest is busy in 5 of 15 minutes and 6 of 20, so the one more keeps it from a restart; under a limit
+ * of ten and less its first minutes may earn one. A check every two minutes is enough under every limit of five minutes and
+ * more; two more to reach (the first draft) stopped it under a limit of 12. MINUTES and not samples, because the crowd at
+ * Chrome's start is 9 samples but 6 minutes.
  * WORK THAT HAS ONLY JUST BEGUN had no time to show enough, so a stop also waits until the last sign is
  * `ACTIVITY_GRACE_MS` old: a build that starts in the limit's last minute goes on, one burst buys a minute and a half. Not for
- * ever: a peak in every minute and a half would hold the job without ever being enough, so the wait ends when the slowest work
- * that counts at all would have shown enough (`graceEndsMs`, 8 minutes for a limit of 20).
+ * ever: a peak in every minute and a half would hold the job without ever being enough, so the wait ends when the slowest steady
+ * work that counts at all would have shown enough (`graceEndsMs`, 9.5 minutes for a limit of 20).
  * NEVER LATER THAN BEFORE: only a sample that restarted the limit before #1634 can count here, and a limit's length without
  * any sign still stops the job at once.
  * REJECTED: counting only the running call's own processes. A build an earlier call started looks exactly like a leftover
@@ -102,12 +103,12 @@ export const ACTIVITY_KINDS = Object.freeze([ACTIVITY_OUTPUT, ACTIVITY_CPU, ACTI
 /** How long after the last sign of activity an idle stop still waits: work that has just begun could not show enough yet. */
 export const ACTIVITY_GRACE_MS = 90_000;
 const MINUTE_MS = 60_000;
-/** A gap this long between two signs of a kind is a pause: the mean gap of just enough busy minutes (30%), so no work that is enough has one. */
+/** A gap this long between two signs of a kind is a pause: the mean gap between just enough busy minutes (30%), so no steady work that is enough has one. */
 export const ACTIVITY_PAUSE_MS = 200_000;
 /** How much background activity inside one idle limit restarts it: CPU time in ms, and busy minutes on the network. */
 export const enoughCpuMs = (idleMs) => Math.max(Math.min(15_000, idleMs * 0.04), idleMs * 0.02);
-export const enoughNetMinutes = (idleMs) => Math.ceil((idleMs / MINUTE_MS) * 0.3);
-/** How far past the limit signs that are not enough can put a stop off: what the slowest CPU use that counts needs to be enough, and the grace. */
+export const enoughNetMinutes = (idleMs) => Math.ceil((idleMs / MINUTE_MS) * 0.3) + (idleMs >= 10 * MINUTE_MS ? 1 : 0);
+/** How far past the limit signs that are not enough can put a stop off: what the slowest steady CPU use that counts needs to be enough, and the grace. */
 export const graceEndsMs = (idleMs) => enoughCpuMs(idleMs) / ACTIVITY_CPU_FLOOR + ACTIVITY_GRACE_MS;
 /**
  * How long a stopped job's abort may take to settle before the runner writes its exit line and exits anyway: a minute,

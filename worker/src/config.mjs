@@ -598,7 +598,7 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		provider: providerFrom(env),
 		model,
 		maxTurns: maxTurnsFrom(env), // pi has no turn limit; we impose one, unless a person wrote none (issue #1456)
-		// Issue #888 (REQ-JOB-ACTIVITY-LIMITS): a running job's limits, in whole minutes. Idle: nothing happened and nothing
+		// Issue #888 (REQ-JOB-ACTIVITY-LIMITS): a running job's limits, in whole minutes. Idle: next to nothing happened and nothing
 		// was waited on. Stall: the agent took no step, however busy the container (0 turns it off). Max: a wall-clock
 		// ceiling, unset by default. A trigger's run.idleTimeoutMinutes, run.stallTimeoutMinutes and run.maxMinutes take
 		// precedence (job-limits.mjs `effectiveJobLimits` says how).

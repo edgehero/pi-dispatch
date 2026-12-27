@@ -636,12 +636,12 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   minutes, held by bursts of 4 to 16 KiB with growing gaps and almost no CPU. The report's own length, 11 h 42 min, was NOT reproduced, so
   what kept that job for hours is not known, and a run without a step now says what keeps it. The rule: a step or output restarts the limit at once;
   background CPU does once its busy samples add up to 2% of a core over the limit, 15 s at least or 4% where that is less; network once it was busy in 30% of the
-  limit's minutes, marks at least a minute apart (less half a sample). Each kind is counted inside one limit, and ANEW after a pause of 200 s (the mean gap of just enough minutes) in one
-  that had restarted the limit, and both after a step or output. Replayed on the measured traffic: a leftover Chrome ends after one limit mostly and about two at
-  worst, its first minutes earning a restart; a check every two minutes is kept under every limit of three minutes and more. An idle stop also waits until the last sign is 90 s old,
-  for work that has only just begun, and no longer than the slowest work that counts needs to be enough (`graceEndsMs`), or a peak each 90 s would hold a job for ever. Only a sample that restarted the limit before can count, so nothing runs longer than
+  limit's minutes and, from a limit of ten on, one more, marks at least a minute apart (less half a sample). Each kind is counted inside one limit, and ANEW after a pause of 200 s (the mean gap of just enough minutes) in one
+  that had restarted the limit, and both after a step or output. Replayed on the measured traffic: the busiest leftover Chrome is busy in 5 of 15 minutes and 6 of 20, so it ends after one
+  limit; under a limit of ten and less its first minutes may earn a restart; a check every two minutes is kept under every limit of five minutes and more. An idle stop also waits until the last sign is 90 s old,
+  for work that has only just begun, and no longer than the slowest steady work that counts needs to be enough (`graceEndsMs`), or a peak each 90 s would hold a job for ever. Only a sample that restarted the limit before can count, so nothing runs longer than
   it did. REJECTED: raising the CPU floor (the report's own idea): it was network traffic. Samples instead of minutes: Chrome's start is 9 samples in 6
-  minutes. Two minutes more on top of the 30%: it stopped that check under a limit of 12. A window that nothing empties: one small peak
+  minutes. Two minutes more on top of the 30%: it stopped that check under a limit of 12. None more: Chrome earned a second limit at 15 and 20. A window that nothing empties: one small peak
   after a long build bought almost a whole limit more. One that every restart empties: work that ended left the job less than its limit of silence. Counting only the running call's own processes: a build an earlier call started looks like that browser, and is what #888 protects. A default stall limit:
   #895 stands. Accepted: a silent check every three minutes or less often may be stopped.
 - **Said, not stopped (#1634)**: the worker's backstop knows when the last step was; from an hour on it says so, in one log line and in a key of its own
