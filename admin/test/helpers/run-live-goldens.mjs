@@ -133,6 +133,8 @@ export const livePanels = (world, role = "operator", more = {}) => endedPanels({
 export const LIVE_WORLDS = Object.freeze({
   working: () => atWork(),
   quiet: () => atWork({ fleet: { progress: async () => liveProgress({ updatedAt: NOW - 11 * MIN, running: [{ tool: "bash", since: NOW - 12 * MIN }] }) } }),
+  // Issue #1634: no step for two hours and ten minutes, and what keeps it going.
+  "no-step": () => atWork({ fleet: { progress: async () => liveProgress({ startedAt: NOW - 171 * MIN, running: [{ tool: "bash", since: NOW - 130 * MIN }], noStep: { since: NOW - 130 * MIN, by: ["network"] } }), runLiveFacts: async () => liveFacts({ queuedAt: iso(NOW - 173 * MIN), startedAt: iso(NOW - 171 * MIN) }) } }),
   queued: () => inLine(LOCK_ROW),
   "queued-again": () => inLine({ bucket: "retry", why: "retry", attempt: 1, attempts: 3, attemptsMade: 1 }, { record: stopped({ outcome: "failed", reason: "container-infra-exit" }) }),
   "working-again": () => atWork({ record: stopped({ outcome: "failed", reason: "container-infra-exit" }) }),
@@ -179,6 +181,8 @@ export const RUN_LIVE_DRAW = Object.freeze({
   "run-live-long-names.operator": draw(longRun),
   "run-live-quiet.operator": draw(LIVE_WORLDS.quiet),
   "run-live-quiet.viewer": draw(LIVE_WORLDS.quiet, "viewer"),
+  "run-live-no-step.operator": draw(LIVE_WORLDS["no-step"]),
+  "run-live-no-step.viewer": draw(LIVE_WORLDS["no-step"], "viewer"),
   "run-live-lock.operator": draw(LIVE_WORLDS.queued),
   "run-live-lock.viewer": draw(LIVE_WORLDS.queued, "viewer"),
   "run-live-sign-in.operator": draw(() => inLine(SIGN_IN_ROW)),
