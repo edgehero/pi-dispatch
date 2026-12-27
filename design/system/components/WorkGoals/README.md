@@ -4,7 +4,7 @@ Goals: every goal, its subgoals, and which subgoal helps more than one goal.
 
 **How a person uses it.**
 - **The map**: subgoals on the left, the goals they help on the right, a line for each help. A subgoal that helps two goals stands once, with two lines.
-- **A subgoal** is its state, its name, its day or since when, and its project. **A goal** is its name, its day, its slack and how many subgoals are reached.
+- **A subgoal** is its state, its name, its day or since when, how many of its items stand in Now on the roadmap, and its project. **A goal** is its name, its day, its slack and how many subgoals are reached.
 - **A line has the state's colour**: what waits for you is the thickest, what has not started is dashed.
 - **On a phone** it is a list. A shared subgoal stands under each goal it helps and says which other one.
 - **What holds them up**: the requests and tasks that hold up a goal, the one that holds up the most goals first.

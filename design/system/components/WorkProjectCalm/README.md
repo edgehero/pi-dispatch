@@ -5,9 +5,9 @@ A project's Overview, calm: what is off, what waits for you, what it works towar
 **How a person uses it.**
 - **What is off** is one line on top, and only then.
 - **Needs you**: the first request of this project, to answer here, and how many more.
-- **Its goal**: the one that waits for you or ends first, with its open tasks. Other goals are a line each.
+- **Its goal**: the one that waits for you or ends first, the goals it helps by name, and its first open tasks. How many more there are, and how many other goals, is one line.
 - **What works**: the newest picture, how many parts work, and each part with its mark. Progress has the weeks (WorkProgress).
-- **Next**: the next three items of its roadmap.
+- **Next**: the next three items of its roadmap, each with its goal.
 - **Delivered**: merged, the cost of each and what was reverted in 30 days, and what was paid this week against its limit.
 - **Five tabs**: Overview, Board, Roadmap, Progress and More. More holds the timeline, knowledge, runs, skills, its own views and settings.
 - **Its other states** stand under the page on this card, never on it.

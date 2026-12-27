@@ -3,12 +3,20 @@ A goal can help several others; a task belongs to one goal, and its goal is what
 from pulse import ic
 from gen_work import ptag
 
-GST = {"reached": ("done", "ok", "Reached"), "work": ("running", "running", "Being worked on"), "you": ("comment", "parked", "Waits for you"), "late": ("attention", "attention", "Late"), "no": ("clock", "idle", "Not started")}
+GST = {"reached": ("done", "ok", "Reached"), "work": ("running", "running", "Being worked on"), "you": ("comment", "parked", "Waits for you"), "late": ("attention", "attention", "Late"), "no": ("clock", "idle", "Not started"), "line": ("hourglass", "idle", "In line")}
 TOP = [("launch", "Billing launch", "15 Jan", "On time, 7 days of slack"), ("self", "Customers help themselves", "1 Mar", "On time, 14 days of slack")]
 #       id, name, project, the goals it helps, state, its day or since when; in the order that keeps the lines of the map apart
 SUBS = [("checkout", "Checkout works", "web", ("launch",), "reached", "since 7 Dec"), ("invoices", "Invoices are right", "billing", ("launch",), "work", "by 12 Jan"),
         ("exports", "Exports are stable", "api", ("launch", "self"), "you", "by 8 Jan"), ("signin", "Customers can sign in", "web", ("launch", "self"), "reached", "since 19 Oct"),
+        ("schedule", "Customers can schedule an export", "api", ("self",), "no", "by 15 Jan"),
         ("answers", "Customers find the answer", "docs", ("self",), "no", "by 15 Feb")]
+
+IN_NOW = {"invoices": "1 in Now", "exports": "3 in Now", "schedule": "2 in Now", "answers": "nothing in Now"}   # what the roadmaps hold for each
+# api's roadmap by goal: the lanes the Roadmap cards draw, each item in the row of its goal. (state, title)
+ROAD = [("exports", "2 days of slack", [("you", "Export limit"), ("work", "Clear error for expired keys"), ("work", "Export filters")], [("you", "Rate limit docs page"), ("line", "Retry exports on HTTP 429")], []),
+        ("schedule", "25 days of slack", [("no", "Keep an export schedule"), ("no", "Mail a link when it is done")], [("no", "Run the exports that are due"), ("no", "Document scheduled exports")], []),
+        (None, "", [], [("no", "Cursor pagination"), ("no", "Refund events in exports")], [("no", "A read-only GraphQL API"), ("no", "Export the audit log")])]
+NAME = {k: n for k, n, *_ in TOP} | {s[0]: s[1] for s in SUBS}
 
 
 def subs_of(goal):
@@ -56,7 +64,7 @@ def goal_map():
         for k, i in enumerate(mine):
             y0, y1 = i * pitch + size / 2, r * (gh + 10) + gh / 2 + (k - (len(mine) - 1) / 2) * 16
             lines.append(f'<path class="gm-l gm-l--{SUBS[i][4]}" d="M0 {y0:.0f} C 50 {y0:.0f}, 50 {y1:.0f}, 100 {y1:.0f}"/>')
-    left = "".join(f'<li><a class="gm-n" href="#">{gmark(st)}<span><b>{name}</b><small>{day}</small></span>{ptag(p)}</a></li>' for _, name, p, _, st, day in SUBS)
+    left = "".join(f'<li><a class="gm-n" href="#">{gmark(st)}<span><b>{name}</b><small>{day}{f", {IN_NOW[k]}" if k in IN_NOW else ""}</small></span>{ptag(p)}</a></li>' for k, name, p, _, st, day in SUBS)
     right = "".join(f'<li><a class="gm-g" href="#"><b>{name}</b><span>{day}</span><span class="gm-g__s">{slack}</span><span>{reached(gid)[0]} of {reached(gid)[1]} reached</span></a></li>' for gid, name, day, slack in TOP)
     says = " ".join(f'{name} helps {" and ".join(t[1] for t in TOP if t[0] in helps)}.' for _, name, _, helps, _, _ in SUBS)
     lists = "".join(f'<li><a class="gm-g" href="#"><b>{name}</b><span>{day}</span><span class="gm-g__s">{slack}</span></a><ul>' + "".join(
@@ -66,7 +74,38 @@ def goal_map():
             f'<ul class="gm__r">{right}</ul></div><ul class="gm-list">{lists}</ul>')
 
 
+
+def road():
+    """The roadmap by goal: a row for each goal that ends first, its items in Now, Next and Later, and last what has no goal."""
+    item = lambda s, t: f'<li><a href="#">{gmark(s)}<span>{t}</span></a></li>'
+    out = ['<div class="rg-r rg-r--h" aria-hidden="true"><span></span><span><b>Now</b> 5 of 5</span><span><b>Next</b></span><span><b>Later</b></span></div>']
+    for gid, slack, *lanes in ROAD:
+        if gid:
+            s = next(x for x in SUBS if x[0] == gid)
+            helps = "".join(f'<a href="#">{NAME[h]}</a>' for h in s[3])
+            g = f'<div class="rg-g"><a href="#"><b>{s[1]}</b></a><small>{s[5]}, {slack}</small><small class="rg-h">Helps {helps}</small></div>'
+        else:
+            g = '<div class="rg-g"><b>No goal</b></div>'
+        cells = "".join(f'<div class="rg-c rg-c--{k.lower()}{"" if x else " rg-c--0"}"><span class="rg-l">{k}</span><ul>{"".join(item(*i) for i in x)}</ul></div>' for k, x in zip(("Now", "Next", "Later"), lanes))
+        out.append(f'<div class="rg-r">{g}{cells}</div>')
+    return f'<div class="rg">{"".join(out)}</div>'
+
+
+def effects(rows):
+    """What a move does to the goals: each goal's slack before and after."""
+    return '<ul class="ef">' + "".join(f'<li><span>{n}</span><span>{a}</span>{ic("chev-r", "ic ic--sm")}<b class="tone-{t}">{b}</b></li>' for n, a, b, t in rows) + "</ul>"
+
+
 GOALS_CSS = """
+.rg { display: grid; gap: 10px; } .rg-r { display: grid; grid-template-columns: 220px repeat(3, minmax(0, 1fr)); gap: 10px; }
+.rg-r--h { color: var(--ink-muted); font-size: 13px; line-height: 18px; } .rg-r--h b { color: var(--ink); font-size: 14.5px; margin-right: 4px; } .rg-r--h > span { padding-left: 12px; }
+.rg-g { display: grid; gap: 3px; align-content: start; padding: 12px 8px 12px 0; } .rg-g > a { color: var(--ink); text-decoration: none; } .rg-g b { font-size: 15px; line-height: 20px; } .rg-g small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
+.rg-h a { display: block; color: var(--ink-muted); }
+.rg-c { padding: 10px 12px; border-radius: 14px; background: var(--surface-2); } .rg-c--0 { background: none; border: 1px dashed var(--line); }
+.rg-c ul, .ef { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; } .rg-c a { display: flex; align-items: flex-start; gap: 9px; color: var(--ink); font-size: 13.5px; line-height: 20px; font-weight: 600; text-decoration: none; }
+.rg-c .gl-m { width: 20px; height: 20px; border-radius: 6px; } .rg-c .gl-m--no, .rg-c .gl-m--line { background: var(--surface); } .rg-l { display: none; }
+.gl-m--line { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-muted); }
+.ef li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; align-items: center; font-size: 14px; line-height: 20px; } .ef .ic { color: var(--ink-faint); } .ef li > span:nth-child(2) { color: var(--ink-muted); } .ef b { color: var(--tone-ink); }
 .gl-m { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 8px; color: var(--tone-ink); background: var(--tone-tint); }
 .gl-m--reached, .gl-m--you { background: var(--tone); color: var(--on-tone); }
 .gl-m--no { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-muted); }
@@ -94,6 +133,7 @@ GOALS_CSS = """
 .gm-list { display: none; }
 @media (max-width: 760px) {
   .gm { display: none; }
+  .rg-r--h { display: none; } .rg { gap: 18px; } .rg-r { grid-template-columns: minmax(0, 1fr); gap: 8px; } .rg-g { padding: 0; } .rg-c--0 { display: none; } .rg-l { display: block; margin-bottom: 6px; color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 650; }
   .gm-list { display: grid; gap: 20px; } .gm-list > li { display: grid; gap: 10px; } .gm-list ul { display: grid; gap: 8px; }
   .gm-list .gm-g { height: auto; } .gm-list .gm-n { height: auto; min-height: 56px; padding: 9px 14px; }
 }

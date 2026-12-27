@@ -9,7 +9,7 @@ from paths import COMPONENTS as ROOT
 GROUPS = {
     "Start here": ["WorkMap", "WorkShell", "WorkConfirm", "WorkLive", "WorkNeedsYou", "WorkIssues", "ConceptMap", "SampleStory"],
     "Work": ["WorkHome", "WorkRunTimeline", "WorkBoard", "WorkRequests", "WorkTask", "WorkChain", "WorkQuestions", "WorkApproveChange", "WorkFault", "WorkNewTask", "WorkGoal", "WorkHomeCalm", "WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges", "WorkFirstRun", "WorkSetup"],
-    "Projects": ["WorkGoals", "WorkGoalPage", "WorkProjectsCalm", "WorkProjectCalm", "WorkProjects", "WorkProject", "WorkProgress", "WorkAfterMerge", "WorkRoadmap", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil", "WorkProjectSettings"],
+    "Projects": ["WorkGoals", "WorkGoalPage", "WorkProjectsCalm", "WorkProjectCalm", "WorkRoadmapCalm", "WorkProjects", "WorkProject", "WorkProgress", "WorkAfterMerge", "WorkRoadmap", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil", "WorkProjectSettings"],
     "Automations": ["WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkMerging", "WorkAutomationHistory", "WorkAutomationEdit", "WorkResident", "WorkResidentEdit", "WorkWatchLearn", "WorkFlowsMap"],
     "System": ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkRunActions", "WorkOutcomes", "WorkWeek", "WorkZeroTouch", "WorkKeptPages", "WorkKeptPage", "WorkSandboxes", "WorkFleet", "WorkJobs", "WorkLocks", "WorkVenues", "WorkNetwork", "WorkHost", "WorkDisk", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkSpend", "WorkSpendDetail", "WorkPlanCredit", "WorkSpendViews", "WorkSpendSplit", "WorkSpendCapacity", "WorkSpendBreakdown", "WorkModels", "WorkModelsEdit"],
     "Settings": ["WorkSettings", "WorkSettingsEdit", "WorkConnectionsEdit", "WorkLogins", "WorkMcpSignIn", "WorkSecurity", "WorkAuditLog", "WorkCredentials", "WorkIntegrations", "WorkSignIn"],
@@ -109,6 +109,7 @@ STATUS = {
     "WorkFault": (BUILT, "Built by #1580, part of #1352: one request when several runs stop for the same cause, what waits, what was tried and what changed just before, with three buttons. Its settings are each machine's own."),
     "WorkGoals": (PLANNED, "#1674. Goals with subgoals, and a subgoal that helps several goals."),
     "WorkGoalPage": (PLANNED, "#1674. One goal: what waits for you, what it still needs, what it helps."),
+    "WorkRoadmapCalm": (PLANNED, "#1674. The Roadmap by goal, and what a move does to the goals, by the rules of #1675. It replaces WorkRoadmap once it is built."),
     "WorkHomeCalm": (PLANNED, "#1675. Home with one question: what needs me, and are we getting there? It replaces WorkHome once it is built."),
     "WorkProjectsCalm": (PLANNED, "#1675. One line for each project, what comes up and what was merged. It replaces WorkProjects once it is built."),
     "WorkProjectCalm": (PLANNED, "#1675. A project's Overview in six panels. It replaces WorkProject once it is built."),

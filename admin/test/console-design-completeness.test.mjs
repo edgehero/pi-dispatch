@@ -21,6 +21,7 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
   WorkGoals: "Planned by #1674, in the one layout of #1352: the Goals page; its ledger arrives when it is built.",
   WorkGoalPage: "Planned by #1674, in the one layout of #1352: one goal's page; its ledger arrives when it is built.",
+  WorkRoadmapCalm: "Planned by #1674, in the one layout of #1352: a project's Roadmap by goal; it takes WorkRoadmap's ledger over when it is built.",
   WorkHomeCalm: "Planned by #1675, in the one layout of #1352: Home drawn calm; it takes WorkHome's ledger over when it is built.",
   WorkProjectsCalm: "Planned by #1675, in the one layout of #1352: Projects drawn calm; it takes WorkProjects's ledger over when it is built.",
   WorkProjectCalm: "Planned by #1675, in the one layout of #1352: a project's Overview drawn calm; it takes WorkProject's ledger over when it is built.",
