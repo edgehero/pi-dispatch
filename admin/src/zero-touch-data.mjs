@@ -131,7 +131,7 @@ export const causeOf = (err) => {
 
 export { trialEnvOf };
 /** What a page or a preview says of trying a sentence: `{ trialArgv, trialStop, trial }`, the command or null, what stands in its way or null, and what was seen of it or null. */
-function trialFor(records, { entry, index, groupId, sentence, config, env }) {
+export function trialFor(records, { entry, index, groupId, sentence, config, env }) {
   const compareUsd = config?.capture === true && Number(config.maxCostUsd) > 0 ? Number(config.maxCostUsd) : 0;
   const { digest = null } = candidateInstructions(entry, sentence);
   const stop = trialStop({ entry, env });

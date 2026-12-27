@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import * as zeroTouchData from "../src/zero-touch-data.mjs";
 import { AUDIT_VERIFY_CACHE_MS, cachedFor, cachedPerWindow, deploymentOf, endpointSnapshotFn, HOST_CAPACITY_TIMEOUT_MS, INSIGHTS_CACHE_MS, loadModules, makeSetupExposureReader, readSideOf, RESERVE_ENV_KEYS, runCli, SCHEDULE_ZONES_TIMEOUT_MS, TRIGGER_FIRE_CHECK_TIMEOUT_MS, UPDATES_FACTS_TIMEOUT_MS, setupProviderOf, STOP_DEADLINE_MS, USAGE } from "../src/console/cli.mjs";
 import * as live from "../src/console/live.mjs";
 import { acquireConsoleLock, consoleLockPath } from "../src/console/lock.mjs";
@@ -706,6 +707,25 @@ function http(port, { method = "GET", path, headers = {}, body = null }) {
 
 // Issue #964: the kill switch's own queue is the deployment .env's PI_WORKER_NAME alone, read at each press: never the
 // value the console's own environment sets in its place, and none when that environment names another.
+test("serve judges a trial of a drafted fix by the deployment's .env as it is now, not by the shell it was started from (#1314)", async (t) => {
+  const dep = deployment({ PI_SCOPED_LIMITS_FILE: "/from/the/shell", PI_BACKENDS: "local" }), envFile = join(dep.dir, ".env");
+  writeFileSync(envFile, "PI_SCOPED_LIMITS_FILE=/limits.json\nPI_BACKENDS=podman\nPI_HOST_MEMORY_BUDGET=8g\n");
+  let stop, listening, made = null;
+  const until = new Promise((resolve) => (stop = resolve)), up = new Promise((resolve) => (listening = resolve));
+  t.after(() => stop());
+  const modules = fakeModules(), err = [];
+  modules.serviceEnv = (await loadModules()).serviceEnv;
+  modules.zeroTouchData = { ...zeroTouchData, makeZeroTouchService: (opts) => { made = opts; return zeroTouchData.makeZeroTouchService(opts); } };
+  const running = runCli(["serve", "--deployment", dep.dir], { env: dep.env, modules, now: () => T0, uid: process.geteuid?.(), out: () => {}, err: (l) => err.push(l), until, onListening: listening });
+  await Promise.race([up, running.then((code) => assert.fail(`serve exited ${code} before listening: ${err.join(" ")}`))]);
+  const { PI_BACKENDS, PI_HOST_MEMORY_BUDGET, PI_SCOPED_LIMITS_FILE } = made.trialEnv();
+  assert.deepEqual([PI_BACKENDS, PI_HOST_MEMORY_BUDGET, PI_SCOPED_LIMITS_FILE], ["podman", "8g", "/limits.json"]);
+  writeFileSync(envFile, "PI_BACKENDS=local\n");
+  assert.deepEqual([made.trialEnv().PI_BACKENDS, made.trialEnv().PI_HOST_MEMORY_BUDGET], ["local", undefined], "read again at each look");
+  stop();
+  assert.equal(await running, 0);
+});
+
 test("serve hands its reader this host's queue from the deployment's .env, none when the console's environment names another, and its actions why (#964)", async (t) => {
   for (const [shell, want, why] of [[undefined, ["pi-jobs@hosta"], null], ["hosta", ["pi-jobs@hosta"], null], ["hostz", [], "PI_WORKER_NAME in this environment is not the one in the deployment's .env, which the service runs"]]) {
     const dep = deployment(shell === undefined ? {} : { PI_WORKER_NAME: shell });

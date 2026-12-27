@@ -995,7 +995,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     });
     // Issue #1325: what applies to a trigger's jobs and what can never take effect, over a page's own snapshot.
     const applies = m.appliesView?.makeAppliesReader({ triggersPath: side.paths.triggersPath, readEnv: readHostEnv, readNow: (needs) => fleet.appliesNow(needs), endpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs }), overlay: () => m.modelEndpoints?.readOverlayModels?.(side.paths.globalPiDir ?? null, { readFileSync: fs.readFileSync, lstatSync: fs.lstatSync }) ?? null, builtinModel: m.modelCatalog?.builtinModel, fs, now }) ?? null;
-    const zeroTouch = m.zeroTouchData?.makeZeroTouchService({ paths: side.paths, env: side.env, trialEnv: () => m.zeroTouchData.trialEnvOf({ env: side.env, readEnv: readHostEnv }), fs, now, log: zeroTouchLog(log) });
+    const zeroTouch = m.zeroTouchData?.makeZeroTouchService({ paths: side.paths, env: side.env, trialEnv: () => m.zeroTouchData.trialEnvOf({ env: shellEnv, readEnv: readHostEnv }), fs, now, log: zeroTouchLog(log) });
     // The console's hosts file, always a path: the read side's environment takes PI_SANDBOX_HOSTS_FILE from this shell
     // only, so a value set only in the deployment .env reaches the service through the console's configuration.
     const sandboxes = m.sandboxData?.makeSandboxService({ paths: side.paths, env: { ...side.env, PI_SANDBOX_HOSTS_FILE: config.sandboxHostsFile }, deploymentDir: config.dir, fleet, fs, now });

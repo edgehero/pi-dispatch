@@ -11,7 +11,7 @@ import { TRIAL_STOP_WORDS, argvShown, trialCapUsd, trialCommand, trialEnvOf, tri
 import { CANARY_VENUE_KEYS, decodeCandidate } from "@edgehero/pi-dispatch/canary-instructions";
 import { zeroTouchFixture, ZERO_TOUCH_DRAFT, ZERO_TOUCH_DRAW, ZERO_TOUCH_PROJECTS, ZERO_TOUCH_SETTINGS } from "./helpers/zero-touch-goldens.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
-import { fixesInPart, makeZeroTouchService, undoRates } from "../src/zero-touch-data.mjs";
+import { fixesInPart, makeZeroTouchService, trialFor, undoRates } from "../src/zero-touch-data.mjs";
 import { computeZeroTouch, TOUCH_NOT_STARTED, TOUCH_UNREAD_REASONS } from "@edgehero/pi-dispatch/zero-touch";
 const NOW = 1800000000000;
 /** One number of the page: its tile by its label, as text. */
@@ -709,8 +709,11 @@ test("a deployment the canary refuses gets the reason and no command; an automat
   assert.equal(trialStop({ entry: { run: { flow: "fix" } }, env: { VALKEY_URL: "redis://x" } }), null);
   assert.equal(trialStop({ entry: { run: {} }, env: { PI_MODEL_ENDPOINTS_FILE: "x" } }), "limits");
   assert.equal(trialStop({ entry: { run: { flow: "fix", skillsDir: "starters/dev-light/skills" } }, env: {} }), "skills");
-  // What the worker's .env says counts, though this console was started without it; a file that cannot be read leaves the console's own.
-  assert.deepEqual(trialEnvOf({ env: { PI_BACKENDS: "local" }, readEnv: (keys) => ({ env: Object.fromEntries(keys.map((k) => [k, k])) }) }), { ...Object.fromEntries(CANARY_VENUE_KEYS.map((k) => [k, k])), PI_BACKENDS: "local" });
+  // What the worker's .env says counts, over what this console was started with; a file that cannot be read leaves the console's own.
+  assert.deepEqual(trialEnvOf({ env: { A: "1", PI_BACKENDS: "local" }, readEnv: (keys) => ({ env: Object.fromEntries(keys.map((k) => [k, k])) }) }), { A: "1", ...Object.fromEntries(CANARY_VENUE_KEYS.map((k) => [k, k])) });
+  for (const key of CANARY_VENUE_KEYS) assert.equal(trialStop({ entry: { run: {} }, env: trialEnvOf({ readEnv: () => ({ env: {}, unread: [key] }) }) }), "limits", `${key}: a line nobody could take`);
+  const argvOf = (run, env) => trialFor([], { entry: { on: "label", run }, index: 0, groupId: "a".repeat(32), sentence: "Use pnpm.", config: null, env });
+  assert.deepEqual([argvOf({ flow: "fix", skillsDir: "s" }, {}), argvOf({ flow: "fix" }, { PI_BACKENDS: "podman" })].map((t) => [t.trialArgv !== null, t.trialStop]), [[true, "skills"], [false, "limits"]]);
   assert.deepEqual(trialEnvOf({ env: { A: "1" }, readEnv: () => { throw new Error("no"); } }), { A: "1" });
   for (const [stop, words] of Object.entries(TRIAL_STOP_WORDS)) {
     const raw = zeroTouchFixture(NOW); raw.groups = raw.groups.map((g) => (g.trialArgv ? { ...g, trialArgv: stop === "limits" ? null : g.trialArgv, trialStop: stop } : g));

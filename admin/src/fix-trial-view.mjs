@@ -30,9 +30,15 @@ export function trialCommand({ entry, index, groupId = null, sentence, capUsd })
   return ["pi-dispatch", "canary", "--instructions", "--trigger", String(index + 1), ...(groupId === null ? [] : ["--group", groupId]), "--candidate", encodeCandidate(sentence), "--cap-usd", capUsd];
 }
 
-/** The deployment's settings a trial is judged by, as this console can read them: its own, over what the worker's `.env` says (`readEnv(keys).env`). */
+/**
+ * The deployment's settings a trial is judged by, as this console can read them: what the worker's `.env` says now (`readEnv(keys)`), over
+ * this console's own. A line it cannot take counts as set, since the canary refuses beside it too.
+ */
 export function trialEnvOf({ env = {}, readEnv }) {
-  try { return { ...readEnv(CANARY_VENUE_KEYS).env, ...env }; } catch { return env; }
+  try {
+    const { env: set, unread = [] } = readEnv(CANARY_VENUE_KEYS);
+    return { ...env, ...set, ...Object.fromEntries(unread.map((key) => [key, "unread"])) };
+  } catch { return env; }
 }
 /**
  * What stands in the way of trying a sentence on this trigger's runs, as far as this console can tell, or null: `limits`, a deployment the

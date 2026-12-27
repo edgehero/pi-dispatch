@@ -2612,8 +2612,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   /** Whether the Assistant is on. A live update whose read of it failed draws what the last one said, and takes no panel away. */
   const assistantState = async () => {
     const got = await askedOr(() => Promise.resolve().then(() => deps.fleetChat.state()).catch(() => null), null);
-    if (got !== null) ASSISTANT_STATE.set(deps, got);
-    return got ?? (who.live === true ? ASSISTANT_STATE.get(deps) ?? null : null);
+    if (got !== null && got.state !== "unknown") { ASSISTANT_STATE.set(deps, got); return got; }
+    return who.live === true ? ASSISTANT_STATE.get(deps) ?? got : got;
   };
   const firstRunRead = async () => {
     if (name !== "overview" || !forOperators || !isFirstRun({ role: "operator", now, data })) return;

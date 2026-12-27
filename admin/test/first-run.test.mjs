@@ -162,6 +162,8 @@ test("the live hub's load, which is no one person's, keeps the Assistant on Home
   assert.ok((await loadPageData("overview", {}, deps, { live: true })).setup, "the models it knew a moment ago");
   deps.fleetChat.state = async () => { throw new Error("no"); };
   for (const name of ["overview", "setup"]) assert.match(await panel(name, { live: true }), /Rather talk it through\?/, name);
+  deps.fleetChat.state = async () => ({ running: false, state: "unknown" }); // what it answers where the triggers file cannot be read
+  for (const name of ["overview", "setup"]) assert.match(await panel(name, { live: true }), /Rather talk it through\?/, name);
   assert.equal(await panel("overview", { role: "operator", person: "rob" }), "");
   Object.assign(deps, { setup }); deps.fleetChat.state = state; asked = 2;
   assert.equal((await loadPageData("overview", {}, deps, { role: "viewer", live: true })).fleetChat, undefined);
