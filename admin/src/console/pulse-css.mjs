@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "1825cde3abf06d442237536fe3e07298fd78df68a5259429716e3bced69ceeec";
+export const PULSE_CSS_SHA256 = "beb78a7cce5f6313ee5e181b0b5475a814ceaa799f81215f668b00e7790774d6";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2518,6 +2518,8 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .lgn .wf-fold, .lgn .banner .tile { background: var(--surface); }
 .lgn .tk__acts { align-items: flex-start; }
 .lgn .tk__acts > .wl-open[open] { flex-basis: 100%; }
+:is(.lgn, #p-wlg-next) .act { min-width: 0; max-width: 100%; }
+:is(.lgn, #p-wlg-next) .act > .btn { max-width: 100%; height: auto; min-height: 30px; padding-block: 5px; white-space: normal; overflow-wrap: anywhere; text-align: left; }  /* a login's id and a machine's name may be 64 letters: the button wraps */
 .lgn-f { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 14px; align-items: start; margin-bottom: 16px; }
 .lgn-f > .act { display: grid; gap: 10px; justify-items: start; min-width: 0; }
 .lgn-f > .act > .field { width: 100%; }

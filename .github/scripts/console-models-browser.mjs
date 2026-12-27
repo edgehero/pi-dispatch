@@ -292,7 +292,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       for (const page of ["connections", "models"]) {
         await navigate(page === "connections" ? "/settings/connections" : "/spend/models/edit");
         const panel = page === "connections" ? "p-wce-subs" : "p-wme-quota";
-        assert.ok(await evaluate(`(()=>{const e=document.querySelector('#${panel}');return e.textContent.includes('claude-work')&&e.textContent.includes('pi-dispatch auth')===${role === "operator"}&&[...e.querySelectorAll('[data-copy]')].every(b=>b.hidden)&&[...e.querySelectorAll('form')].every(f=>/^host-auth-(login|logout|usage|trial${page === "connections" ? "|add|edit|remove" : ""})$/.test(f.getAttribute('data-action')||''))&&(${role === "operator"}||!e.querySelector('form'))})()`));
+        assert.ok(await evaluate(`(()=>{const e=document.querySelector('#${panel}');return e.textContent.includes('claude-work')&&e.textContent.includes('pi-dispatch auth')===${role === "operator"}&&[...e.querySelectorAll('[data-copy]')].every(b=>b.hidden)&&[...e.querySelectorAll('form')].every(f=>/^host-auth-(login|logout|usage|trial${page === "connections" ? "|add|edit|extra|remove" : ""})$/.test(f.getAttribute('data-action')||''))&&(${role === "operator"}||!e.querySelector('form'))})()`));
         await capture(`subscription-${page}-${role}-no-javascript`);
       }
       await tab.send("Emulation.setScriptExecutionDisabled", { value: false });

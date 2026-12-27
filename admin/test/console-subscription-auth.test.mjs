@@ -304,12 +304,12 @@ test("issue #1630: a login's buttons are on its card: Read usage where its provi
   const drawn = (change = () => {}, options = {}) => draw("connections", consoleSubscriptionFixture(NOW, (v) => change(v.connections[0])), options);
   const card = (doc) => doc.split('<details class="wf-fold"')[0];
   const acts = (doc) => [...card(doc).matchAll(/data-action="host-auth-(\w+)"/g)].map((m) => m[1]);
-  assert.deepEqual(acts(drawn()), ["edit", "usage", "logout", "remove"]);
+  assert.deepEqual(acts(drawn()), ["edit", "extra", "usage", "logout", "remove"]);
   const full = (c) => { Object.assign(c.quota, { blockedUnknownReset: true, trialAvailable: false, retestAt: NOW + 6 * 3_600_000, until: null }); };
-  assert.deepEqual(acts(drawn(full)), ["trial", "edit", "usage", "logout", "remove"]);
+  assert.deepEqual(acts(drawn(full)), ["trial", "edit", "extra", "usage", "logout", "remove"]);
   for (const options of [{}, { role: "viewer" }]) assert.match(text(card(drawn(full, options))), /One job retests the connection from 2026-10-31 18:00 UTC/);
   assert.ok(!acts(drawn((c) => { full(c); c.quota.trialAvailable = true; })).includes("trial"), "one that waits already is no button");
-  assert.deepEqual(acts(drawn((c) => { full(c); c.state = "disconnected"; })), ["login", "edit", "remove"]);
+  assert.deepEqual(acts(drawn((c) => { full(c); c.state = "disconnected"; })), ["login", "edit", "extra", "remove"]);
   // Google's week over: the card says to sign in again, so the button is there too and not in the closed fold, once.
   const google = (end) => (c) => { Object.assign(c, { id: "ultra", provider: "google-ai-ultra", adapter: "google-ai-ultra", estimatedGrantEndAt: end }); };
   const over = drawn(google(NOW));
