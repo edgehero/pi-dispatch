@@ -2,7 +2,8 @@ import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
 import { ROADMAP_SETTING_ALONE } from "@edgehero/pi-dispatch/projects";
 import { ROADMAP_PLACERS } from "@edgehero/pi-dispatch/roadmap-store";
 import { recordedModelSelection } from "@edgehero/pi-dispatch/model-selection-record";
-import { recordedMainCredential, recordedSecretFiles, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
+import { LOGINS_ASKED, loginsAskedOf } from "@edgehero/pi-dispatch/login-choice";
+import { recordedLogins, recordedMainCredential, recordedSecretFiles, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
 /** Model-facing reads are rebuilt before rendering or caching. New prose fields are withheld by default (#766). */
 import { basename } from "node:path";
 import { REASONS, SESSION_REASON_TEXT, PLAN_REASON_TEXT } from "@edgehero/pi-dispatch/reason-catalog";
@@ -329,7 +330,7 @@ export function agentViewReads(reads) {
   if (reads === null || typeof reads !== "object") return undefined;
   const state = (s) => (["read", "partial", "unread"].includes(s) ? s : "unread");
   const token = (v) => (typeof v === "string" && /^[A-Za-z0-9._:/@~+-]{1,300}$/.test(v) ? v : null);
-  const figure = (r) => ({ ...Object.fromEntries(["runs", "paidUnpriced", "planRuns", "planListMicros", "planListUnknown"].map((k) => [k, count(r[k]) ?? 0])), paidMicros: count(r.paidMicros), paidFloor: r.paidFloor === true, paidEstimated: r.paidEstimated === true });
+  const figure = (r) => ({ ...Object.fromEntries(["runs", "paidUnpriced", "planRuns", "planListMicros", "planListUnknown"].map((k) => [k, count(r[k]) ?? 0])), paidMicros: count(r.paidMicros), paidFloor: r.paidFloor === true, paidEstimated: r.paidEstimated === true, ...(count(r.creditRuns) > 0 ? { creditRuns: r.creditRuns, creditMicros: count(r.creditMicros) } : {}) });
   const row = (r) => ({ at: r.at.map(([key, index]) => [token(key), count(index)]), ...figure(r) });
   return {
     ...(reads.names !== undefined && { names: viewNames(reads.names) }),
@@ -418,6 +419,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "modelSelection") return recordedModelSelection(value);
   // Issue #1233: which candidate each model role took, ids and closed words rebuilt (`roleChoiceOf`), or nothing.
   if (key === "roleChoice") return roleChoiceOf(value) ?? undefined;
+  // Issue #1605: a run's logins, or the ones a project, an automation or a resident chose: ids and closed words, or nothing.
+  if (key === "logins") return Array.isArray(value) ? recordedLogins(value) ?? undefined : loginsAskedOf({ [LOGINS_ASKED]: value }) ?? undefined;
   // Issue #1192: the pins, rebuilt from what the worker's reader held to its rules: each pin's id, kind, host, run or
   // resident, file name, kind of file and who pinned it by role. Never the person's name, and never a byte of the file.
   if (key === "pins") return agentPins(value);

@@ -11,6 +11,7 @@ import { createCanaryRuntime, canaryProxyPolicy, copyCanaryObjects, CANARY_PROXY
 import { builtinChatModels } from "../src/model-catalog.mjs";
 import { recordedCanary, buildRecord } from "../src/run-history.mjs";
 import { acquireCanaryLease, canaryQueueNames, readBusy, CANARY_LOCK_KEY } from "../src/canary-lock.mjs";
+import { neverOnCredit } from "../src/plan-credit.mjs";
 
 const instant = Date.parse("2026-10-28T12:00:00Z");
 const now = () => instant;
@@ -31,6 +32,10 @@ test("a bound subscription canary refuses before reading an available API key or
 	await assert.rejects(createCanaryRuntime({ env, options: { ...options, model: "openai/gpt-4o" }, now, execCommand: async () => { resources++; }, redisFactory: () => { resources++; }, queueFactory: () => { resources++; }, containerFactory: () => { resources++; } }), /bound subscription connection/);
 	assert.equal(credentials, 0);
 	assert.equal(resources, 0);
+	// Issue #1605: a login that is no default refuses it too, since work may be on it.
+	writeFileSync(path, JSON.stringify({ version: 1, connections: [{ id: "chatgpt", provider: "openai", adapter: "openai-chatgpt", ownerHost: "owner" }], bindings: {} }));
+	await assert.rejects(createCanaryRuntime({ env, options: { ...options, model: "openai/gpt-4o" }, now }), /bound subscription connection/);
+	assert.equal(credentials, 0);
 	writeFileSync(path, "invalid");
 	await assert.rejects(createCanaryRuntime({ env, options: { ...options, model: "openai/gpt-4o" }, now }), /cannot validate the subscription connection policy/);
 	assert.equal(credentials, 0, "a broken policy cannot restore an API-key fallback");
@@ -196,6 +201,7 @@ test("local runtime restores only base objects, passes only provider credentials
 			assert.throws(() => git(["-C", args.prepared.workspace, "remote", "get-url", "origin"]));
 			assert.ok(!existsSync(join(args.prepared.workspace, ".git", "hooks")));
 			assert.equal(args.home, "/home/pi");
+			assert.equal(neverOnCredit(args.job), true, "a plan's included credit pays for no replay");
 			assert.equal(args.prepared.outboxDir, undefined); assert.equal(args.token, null); assert.deepEqual(args.secrets, {});
 			// What the real container builder answers for a key in its host environment, which is all this container is handed:
 			// on its answer, or on the throw of a container that ran and then failed (a copying venue's collect, say).

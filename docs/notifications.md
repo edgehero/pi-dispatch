@@ -118,7 +118,8 @@ arguments:
   before its prompt, above), `oom-killed` (the job ran out of memory, above), `container-never-started`, `container-detached`, `secret-resolver-unreachable`,
   `container-infra-exit` (the job's container ended on the runner's infrastructure exit: a provider error or rate
   limit, a lost network, a crash inside the container), `subscription-limit-after-tools` (the job's subscription reached
-  its limit after the job had used its tools, so it is not started again), `container-exit-unknown` (it ended with an exit code the
+  its limit after the job had used its tools, so it is not started again), `plan-credit-after-tools` (the same for any failure of a job
+  on the credit that comes with a plan), `container-exit-unknown` (it ended with an exit code the
   runner never uses), any other fixed token a failure legitimately carries, or `infra` when it carried no token (a
   forge call that failed, or a fault in the worker: the run record says `worker-error` for those). A reason reaches
   your argv only as a run record's reason token (lowercase letters, digits and `-`, starting with a letter or digit, at

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import * as nodeFs from "node:fs";
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BACKUP_ENDING_REASONS } from "../src/setup-contract.mjs";
 import { BACKUP_FORMAT, BACKUP_SAFETY_REASONS, BACKUP_STORES, MANIFEST_NAME, REPORT_DEADLINE_MS, SEAL_PINS_FILE, backupFolderProblem, collectEntries, findValkeyHost, hashFile, oneShotsFiringAgain, ownWriterProcesses, readManifest, resolveStores, runBackup, runRestore, writerProcesses } from "../src/backup.mjs";
+import { creditDocument } from "../src/plan-credit-counter.mjs";
 import { serviceUnitState } from "../src/service.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -558,6 +559,64 @@ test("a restore that puts Valkey back marks it for the councils before a worker 
 	const broken = { ...fakeValkey([]), restore: async () => ({ ok: false, why: "tar" }) };
 	assert.notEqual(await runRestore([folder, "--yes"], deps(d, [], { valkeyHost: async () => broken }).deps), 0);
 	assert.deepEqual(JSON.parse(readFileSync(seen, "utf8")), { restored: true });
+});
+
+test("a restore closes the credit of a plan until a person sets its count, wherever the later count is not here to be believed (issue #1606)", async () => {
+	const count = (id, more = {}) => ({ v: 1, id, host: "host-a", epoch: 0, seq: 5, at: OLD, cycles: [{ start: OLD - 1, end: OLD + 1_000, spent: 4_000_000, late: null, holds: { h: 2_000_000 } }], settled: [], closed: null, ...more });
+	const text = (doc) => JSON.stringify({ generation: doc.seq, count: doc, version: 1, id: doc.id });
+	const made = async () => {
+		const d = deployment();
+		seed(d);
+		const file = (id) => join(d.state, "subscription-auth", "plan-credit", `${id}.json`);
+		put(file("claude-a"), text(count("claude-a")), OLD, 0o600);
+		put(join(d.cwd, "auth-connections.json"), JSON.stringify({ version: 2, connections: [{ id: "claude-a", ownerHost: "host-a", credit: {} }, { id: "claude-b", ownerHost: "host-a", credit: {} }, { id: "claude-c", ownerHost: "host-b", credit: {} }, { id: "claude-d", ownerHost: "host-a" }] }));
+		d.env.PI_AUTH_CONNECTIONS_FILE = join(d.cwd, "auth-connections.json");
+		const { folder } = await backedUp(d);
+		const read = (id) => JSON.parse(readFileSync(file(id), "utf8")).count;
+		return { d, folder, file, read };
+	};
+	const closed = (doc, at = NOW) => assert.deepEqual([doc.closed?.why, doc.epoch >= Math.floor(at / 1000), creditDocument(doc) !== null], ["count-unknown", true, true]);
+	const all = await made();
+	put(all.file("claude-a"), text(count("claude-a", { seq: 9, cycles: [{ ...count("x").cycles[0], spent: 9_000_000, holds: {} }] })), OLD, 0o600);
+	const check = deps(all.d, []);
+	assert.equal(await runRestore([all.folder, "--check"], check.deps), 0);
+	assert.match(check.printed.out, /included credit of a plan that CLOSES until you say what was spent of it .*auth credit-count <login> --spent <amount>.*: claude-a\n/);
+	assert.equal(all.read("claude-a").closed, null, "a look changes nothing");
+	// The files alone: Valkey keeps its count, and so does the journal that is here, which is the later one.
+	const files = deps(all.d, []);
+	assert.equal(await runRestore([all.folder, "--yes", "--files-only"], files.deps), 0, files.printed.err);
+	assert.doesNotMatch(files.printed.out, /credit of a plan that CLOSES/);
+	assert.deepEqual([all.read("claude-a").seq, all.read("claude-a").closed], [9, null]);
+	let atStart = null;
+	const writers = fakeWriters([]).map((w) => ({ ...w, start: async () => { atStart ??= all.read("claude-a").closed?.why; return w.start(); } }));
+	assert.equal(await runRestore([all.folder, "--yes"], deps(all.d, [], { writers }).deps), 0);
+	closed(all.read("claude-a"));
+	assert.deepEqual([atStart, all.read("claude-a").seq, all.read("claude-a").cycles[0].spent], ["count-unknown", 10, 9_000_000], "before a worker starts, and what was counted is kept for a person to see");
+	closed(all.read("claude-b"));
+	for (const other of ["claude-c", "claude-d"]) assert.equal(existsSync(all.file(other)), false, "another host's, and one without a credit");
+	// A machine that has nothing yet: whether its Valkey has the later count is not known here.
+	const fresh = await made();
+	rmSync(join(fresh.d.state, "subscription-auth"), { recursive: true });
+	assert.equal(await runRestore([fresh.folder, "--yes", "--files-only"], deps(fresh.d, []).deps), 0);
+	closed(fresh.read("claude-a"));
+	// The volume went back only half, and no file after it: the journal that is here keeps its higher count.
+	const half = await made();
+	put(half.file("claude-a"), text(count("claude-a", { seq: 9 })), OLD, 0o600);
+	assert.notEqual(await runRestore([half.folder, "--yes"], deps(half.d, [], { valkeyHost: async () => ({ ...fakeValkey([]), restore: async () => ({ ok: false, why: "tar" }) }) }).deps), 0);
+	assert.deepEqual([half.read("claude-a").seq, half.read("claude-a").closed], [9, null]);
+	// One that is here and damaged says nothing.
+	const odd = await made();
+	put(odd.file("claude-a"), "{", OLD, 0o600);
+	assert.equal(await runRestore([odd.folder, "--yes", "--files-only"], deps(odd.d, []).deps), 0);
+	closed(odd.read("claude-a"));
+	// One that cannot be written is said, and the restore is no success.
+	const shut = await made();
+	rmSync(join(shut.d.state, "subscription-auth"), { recursive: true });
+	put(join(shut.d.state, "subscription-auth", "plan-credit"), "x", OLD, 0o600);
+	const { folder } = await backedUp(shut.d, { folder: join(shut.d.root, "second") });
+	const said = deps(shut.d, []);
+	assert.equal(await runRestore([folder, "--yes"], said.deps), 1);
+	assert.match(said.printed.err, /the credit of a plan could not be closed .*auth credit-count <login> --spent <amount>/);
 });
 
 test("a restore without a terminal or --yes is refused, and one whose volume has no Valkey here asks for --files-only", async () => {

@@ -114,13 +114,14 @@ test("the human losing the deadline race cannot consume the system decline", asy
 
 test("parking publishes bound metadata without the model summary and strips effective-only fields", async () => {
 	const { runtime, calls } = setup();
-	const out = await runtime.afterPark({ job: job({ maxCostMicros: 123 }), session: { key: "session-1" }, metadata: { action: "budget-raise", toolCallId: "call-1", summary: "private summary" } });
+	const out = await runtime.afterPark({ job: job({ maxCostMicros: 123, logins: { openai: "two" } }), session: { key: "session-1" }, metadata: { action: "budget-raise", toolCallId: "call-1", summary: "private summary" } });
 	const value = calls.find((call) => call[0] === "publish")[1];
 	assert.equal(value.requestId, approvalRequestId("job-1", "call-1"));
 	assert.equal(value.expiresAt, AT + 86400_000);
 	assert.equal(value.sessionKey, "session-1");
 	assert.equal(value.resumeJob.id, undefined);
 	assert.equal(value.resumeJob.maxCostMicros, undefined);
+	assert.equal(value.resumeJob.logins, undefined, "the run that goes on has its logins decided at its own pickup (issue #1605)");
 	assert.equal(JSON.stringify(value).includes("private summary"), false);
 	assert.equal(out.audit.requestId, value.requestId);
 });

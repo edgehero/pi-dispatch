@@ -600,6 +600,23 @@ set its price for the plan cards: a declared plan covering it still reads `plan:
 You can add, change and remove a plan on Spend, Breakdown, **Plans**: its price, its limits, the model to compare it with, and
 whether you only consider it. A plan you only consider changes nothing in what counts as paid.
 
+### The credit that comes with a plan
+
+A run that [the API credit of a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) paid for is on no bill, and it used nothing of the
+plan. So it is counted in no dollar window (day, week, month, project, repository or model), and it reserves nothing there. The slots that
+count jobs do count it. This page shows its money apart: `$1.25 of included credit`, or `+ $1.25 of included credit` after a billed amount. The run
+still stops at its own `run.maxCostUsd`.
+
+Its record has `planCredit`: the login, the cycle, what was set aside and what was counted. `basis` is `metered`, `floor` where the cost was
+not known and the whole limit was counted, or `refunded` where no container ran. Its `dollars` is empty.
+
+No mean counts such a run as one of $0.00. Spend's "A paid run, on average", its job sizes, a model's middle run on Models and an
+item's cost in the portfolio snapshot leave it out, and the last two say how many there are; what a merged change cost says what the credits paid
+beside what was billed: `$0.50 and $1.50 of included credit each`.
+
+What is left of each credit is on Connections, by our own count, with its next cycle and **Set the count**. Spend says it too, beside Paid and On
+plans and in neither ([Spend](insights.md#paid-on-plans-and-included-credit)), as do `/api/spend` and [the metrics file](metrics.md).
+
 ### Where to look
 
 - **The panel** (`/dispatch`) shows a DOLLAR WINDOWS section when any window is set: one row per window, the

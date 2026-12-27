@@ -11,7 +11,8 @@
  */
 import { bytesWords, markWords } from "@edgehero/pi-dispatch/disk-doctor";
 import { HOST_DESCRIPTION_MAX, HOST_PERSON_TEXT_MAX } from "@edgehero/pi-dispatch/host-labels";
-import { MACHINE_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
+import { loginReasonWords } from "@edgehero/pi-dispatch/login-words";
+import { HOST_LOGIN_OPERATIONS, MACHINE_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
 import { disksOf, markedDisk } from "../../machine-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { diskReasonWords, imageCalled } from "../disk-actions.mjs";
@@ -232,14 +233,19 @@ export const REQUEST_WORDS = Object.freeze({
   "proxy-rules": "Take the proxy's new rules", "service-log": "Read the worker's log", "venue-check": "Check a venue for real", "metrics-timer": "The metrics file",
   "settings-read": "Read its settings", "bundle-try": "Try a secret bundle", "updates-look": "Look for newer packages", "global-files": "Read its global files", "global-write": "Change a global file", "mcp-servers": "Its list of integrations", "endpoint-set": "Change a model server or private device", "forge-connect": "Connect a forge",
   "counted-dollars": "What its runs spent",
+  // Issue #1605: a change of the logins it keeps, and of the credit that comes with a plan (issue #1606).
+  "auth-add": "Add a login", "auth-edit": "Change a login's name or plan", "auth-default": "Another default login", "auth-next": "The list of next logins", "auth-credit": "A plan's included credit",
+  "auth-credit-stop": "Stop using a plan's included credit", "auth-credit-count": "The count of a plan's included credit", "auth-remove": "Remove a login",
 });
+/** Words that stand inside a sentence elsewhere, as one: a machine's name keeps its own letters. */
+const sentenceOf = (words, name) => (typeof words !== "string" || words.startsWith(name) ? words : `${words.charAt(0).toUpperCase()}${words.slice(1)}`);
 /** Why a request was refused, in one sentence: what the person asked for did not happen, which the row's own word says already. */
 function refusedWords(view, row) {
   if (row.reason === null) return "its worker did not say why";
   const host = nameOf(view), version = machineOf(view)?.version ?? null;
   const words = ["disk-clean", "image-adopt"].includes(row.op) ? diskReasonWords(row.reason, { host, version, op: row.op })
     : ["env-set", "env-unset", "overlay-set", "overlay-unset"].includes(row.op) ? settingReasonWords(row.reason, { host, key: "That setting" })
-      : machineReasonWords(row.reason, { host, version, op: row.op });
+      : (HOST_LOGIN_OPERATIONS.includes(row.op) ? sentenceOf(loginReasonWords(row.reason, { host }), host) : null) ?? machineReasonWords(row.reason, { host, version, op: row.op });
   return /^.*?[.!?](?=\s|$)/.exec(String(words))?.[0] ?? String(words);
 }
 const REQUESTS_FIRST = 6;

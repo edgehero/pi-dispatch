@@ -18,6 +18,8 @@
  * leave. Only where none of this is so is the load Chrome's, stopped and tried once more. What it cannot see: a page that
  * never reads the body of an answer the server has sent whole (measured: six of 3 MB) holds its connection unseen.
  *
+ * THE READ. A page that reloads itself, after a confirm for one, takes a read that is under way with it (2026-12-26, twice): `readAgain`.
+ *
  * NEITHER IS SILENT: each new try is a warning on the run in GitHub Actions, and each failure says where the presses landed
  * or what the server got, so that the next one names its cause. `browser-input-check.mjs` proves all of it in the real browser.
  */
@@ -100,14 +102,38 @@ const HEARD = `(() => {
 })()`;
 
 const GONE = /context|navigat|closed/i;
+/** Whether an evaluate failed because its page left. A poll takes that for "not yet" and looks again, within the time it has. */
+export const pageLeft = (error) => GONE.test(error?.message ?? "");
 /** A read of a page that may be on its way to the next one: `gone` where it is. */
 async function read(evaluate, source, gone) {
 	try {
 		return await evaluate(source);
 	} catch (error) {
-		if (!GONE.test(error?.message ?? "")) throw error;
+		if (!pageLeft(error)) throw error;
 		return gone;
 	}
+}
+
+/** How long a read is asked again while the page is on its way to the next one. */
+export const READ_MS = 10_000;
+/**
+ * A read, asked again where the page left under it: Chrome answers "Inspected target navigated or closed" to a read that is still open then,
+ * which says nothing of what was read. ONLY for a read that changes nothing. A click, a post or a `location.assign` that is asked again
+ * may happen twice. Any other failure is the check's own, and so is a page that never settles.
+ */
+export async function readAgain(evaluate, source, { ms = READ_MS } = {}) {
+	for (const end = Date.now() + ms; ; ) {
+		try {
+			return await evaluate(source);
+		} catch (error) {
+			if (!pageLeft(error) || Date.now() >= end) throw error;
+		}
+		await sleep(LOOK_MS);
+	}
+}
+/** An act that sends the page on, done once: that the page left under it is what it is for, and the wait after it proves where to. */
+export async function sendOn(evaluate, source) {
+	await read(evaluate, source, null);
 }
 
 /**

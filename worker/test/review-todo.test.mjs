@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
+import { LOGIN_PIN_FINISHED_TTL_MS, finishLoginPin, keepLoginPin, loginPinKey, writeLoginPin } from "../src/login-pins.mjs";
 import { REVIEW_TODO_COMMENT } from "../src/comment-tables.mjs";
 import { makeQuestionStore, publicQuestion, QUESTION_CHECK_INTERVAL_MS } from "../src/question-record.mjs";
 import { makeCheckQuestionPolicy, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
@@ -66,9 +67,10 @@ const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("review-todo tests REQUIRE VALKEY_TEST_URL");
 const PREFIX = `run:question-test-${randomBytes(6).toString("hex")}:`;
 let redis;
+const pins = [];
 test.after(async () => {
 	if (!redis) return;
-	const keys = await redis.keys(`${PREFIX}*`);
+	const keys = [...await redis.keys(`${PREFIX}*`), ...pins];
 	if (keys.length > 0) await redis.del(...keys);
 	await redis.quit();
 });
@@ -83,20 +85,26 @@ test("the record stands without the automation asking questions, its report star
 	let triggers = [LABEL];
 	const store = makeQuestionStore({ redis, now: () => at, prefix: PREFIX });
 	const [comments, queued] = [[], []];
+	// The reviewed run finished before its review: its login note was cut to the life of a finished job's.
+	const pinned = `gh-again-${randomBytes(6).toString("hex")}`;
+	await writeLoginPin(redis, { runId: pinned, queuedAt: AT, logins: { openai: "gpt-b" }, host: "host-1", payers: { openai: "credit" } });
+	await finishLoginPin(redis, { id: pinned, data: { kind: "github" } });
+	pins.push(loginPinKey(pinned));
 	const runtime = makeQuestionRuntime({
-		store, now: () => at, host: "host-1", readItem: async () => ({ state: "open" }), comment: async (job, text) => void comments.push([job.target.number, text]),
+		keepLogins: (runId) => keepLoginPin(redis, runId), store, now: () => at, host: "host-1", readItem: async () => ({ state: "open" }), comment: async (job, text) => void comments.push([job.target.number, text]),
 		checkPolicy: makeCheckQuestionPolicy({ triggersPath: "/triggers.json", parseTriggers, fs: { readFileSync: () => file(triggers) } }),
 		enqueueContinuation: async (record, fields) => { queued.push({ fields, jobId: questionContinuationJobId(record) }); return { jobId: questionContinuationJobId(record) }; },
 	});
 	const repo = `org/review-todo-${randomBytes(6).toString("hex")}`;
 	const ask = makeReviewTodo({ entriesNow: () => entriesOf(triggers), readItem: async () => ({ state: "open", title: "t", body: "b" }), publish: (options) => runtime.askForReview(options) });
 	assert.equal(await ask(seenOf(repo)), true);
-	assert.equal(await ask(seenOf(repo, { at: AT + 1, subject: subjectOf(repo, { runId: "gh-again" }) })), true, "a later review that misses it still");
+	assert.equal(await ask(seenOf(repo, { at: AT + 1, subject: subjectOf(repo, { runId: pinned }) })), true, "a later review that misses it still");
+	assert.ok((await redis.pttl(loginPinKey(pinned))) > LOGIN_PIN_FINISHED_TTL_MS + 300 * 86_400_000, "a person may report long after that run's month: its next run keeps the login and the payer");
 	assert.deepEqual(comments, [[12, REVIEW_TODO_COMMENT]], "one To do, and one comment");
 	const open = await store.openOnItem({ kind: "github", repo, target: { type: "issue", number: 12 } });
 	assert.equal(open.records.length, 1);
 	const [record] = open.records;
-	assert.deepEqual([record.key, record.options, record.mode, record.askedRunId, record.todo.steps.length], [REVIEW_TODO_KEY, "todo", "fresh", "gh-again", 2]);
+	assert.deepEqual([record.key, record.options, record.mode, record.askedRunId, record.todo.steps.length], [REVIEW_TODO_KEY, "todo", "fresh", pinned, 2]);
 	assert.equal(publicQuestion(record).review, true, "every page can say that the review asked");
 	// The sweep judges it by the review its automation has.
 	at = AT + QUESTION_CHECK_INTERVAL_MS + 1;

@@ -183,7 +183,9 @@ not only what it spent:
 - `itemCost`: over the items of the project that closed as done in the last 90 days and that runs worked on, how many
   there were (`items`), what one cost in billed dollars (`medianMicros`, `p80Micros`) and how many whole days it took
   from its first run to its close (`medianDays`, `p80Days`), the median and the 80th percentile. A job's pull request
-  joined to its issue counts with the issue. `complete` is false wherever the 90 days are cut: the run history keeps
+  joined to its issue counts with the issue. An item that [the credit a plan includes](subscription-auth.md#the-credit-that-comes-with-a-plan)
+  paid any run of was billed too little to be measured in dollars billed, so it is in none of these numbers, and
+  `creditItems` says how many there are, where there are any. `complete` is false wherever the 90 days are cut: the run history keeps
   records `PI_LOG_RETENTION_DAYS` days and a host knows an item closed for 35 days (its work record) or 14 (the
   roadmap's Done), so today it is false on every host; it is false too when some runs were not read (no mirror, a
   mirror read cut short, a record of a newer release) or an item began before them.
@@ -191,7 +193,8 @@ not only what it spent:
   (`pullRequests`), how many of those were `merged`, `closedUnmerged` or are still `open`, how many merged as the first
   run left them (`firstPass`), how many were `reverted`, how many runs completed with no change (`noChange`), how many
   merged with nobody stepping in (`mergedNoTouch`) and what a merged one was billed (`costPerMergedMicros`, `null` where
-  no merged one has a known cost). `complete` is false when something made a number short: the run history or the
+  no merged one has a known cost), with `creditPerMergedMicros` beside it where a plan's included credit paid any of them.
+  `complete` is false when something made a number short: the run history or the
   outcomes reach back less than 30 days, a run was not followed, or a cost is not known. The numbers are those of
   Runs > Outcomes over the same 30 days ([outcomes](outcomes.md)).
 

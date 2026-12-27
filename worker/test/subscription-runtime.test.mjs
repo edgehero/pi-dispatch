@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeSubscriptionRuntime, subscriptionIdentity, subscriptionRoutes, subscriptionBindingDigest } from "../src/subscription-runtime.mjs";
 
+import { makePlanCredits } from "../src/plan-credit-runtime.mjs";
 import { makeSubscriptionQuotaStore, normalizeSubscriptionQuotaError } from "../src/subscription-quota.mjs";
+import { publishSubscriptionStatus, readSubscriptionStatus } from "../src/subscription-status.mjs";
 
 const instant = 1_800_000_000_000;
 const connection = { id: "claude", connectionId: "claude", provider: "anthropic", ownerHost: "owner", adapter: "pi-anthropic-oauth@0.3.6", accountGroup: "opaque-group", generation: 2 };
@@ -412,4 +414,15 @@ test("a job on the Google AI Ultra plan that sets a subscription allowance is ad
 	// A route counted at its own models' prices keeps the allowance (issue #1008).
 	const { runtime: claude } = fixture();
 	assert.equal((await claude.check({ ...job, maxSubscriptionMicros: 5_000_000 })).ok, true);
+});
+
+test("issue #1606: a machine says that a login has no credit, and says nothing where it cannot tell or where it is not its to say", async () => {
+	const rows = [{ ...connection, id: "with", connectionId: "with" }, { ...connection, id: "none", connectionId: "none" }, { ...connection, id: "unread", connectionId: "unread" }, { ...connection, id: "google", connectionId: "google", provider: "google-ai-ultra" }, { ...connection, id: "far", connectionId: "far", state: "other-host" }];
+	const said = { usedBy: "every", renews: "monthly", amount: 1_000_000, key: "ok", spent: 0, reserved: 0, left: 1_000_000, before: 0, sure: null, start: 1, end: 2, closed: null, opens: null, counted: null };
+	const settings = { with: said, none: null };
+	const credits = makePlanCredits({ creditOf: async (id) => { if (!Object.hasOwn(settings, id)) throw new Error("the file could not be read"); return settings[id] === null ? null : { usd: 1, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_A", usedBy: "every", confirmsNoPaidCredits: true }; }, counter: { read: async () => said }, keys: { read: () => ({ state: "ok", value: "x" }) }, priced: () => true });
+	const auth = { status: async () => rows, check: async () => ({ ok: true, managed: false }) };
+	const publish = async (more) => { let raw; const store = { set: async (_key, value) => { raw = value; }, get: async () => raw }; await publishSubscriptionStatus(store, "owner", makeSubscriptionRuntime({ auth, quota: { read: async () => ({ state: "unknown" }) }, now: () => instant, ...more })); return Object.fromEntries((await readSubscriptionStatus(store, ["owner"])).connections.map((row) => [row.id, row.credit])); };
+	assert.deepEqual(await publish({ credits }), { with: { ...said, counted: null }, none: null, unread: undefined, google: undefined, far: undefined });
+	assert.deepEqual(await publish({}), { with: undefined, none: undefined, unread: undefined, google: undefined, far: undefined }, "a machine that counts none");
 });

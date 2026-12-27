@@ -48,7 +48,7 @@ import { HOME_LANES } from "./panels/home.mjs";
 import { hrefTo, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./panels/overview.mjs";
 import { LEFT_OUT_TEXT } from "./panels/machine-parts.mjs";
 import { NO_REPOSITORY, OUTCOME_STATES } from "./panels/outcome-parts.mjs";
-import { listText, paidText } from "./panels/spend-parts.mjs";
+import { creditOf, listText, paidText } from "./panels/spend-parts.mjs";
 import { ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, roadmapDoneRows, roadmapModel, roadmapTimelineRows } from "./panels/roadmap.mjs";
 import { statusWordOf } from "./roadmap-status.mjs";
 import { allCards } from "./search.mjs";
@@ -126,7 +126,7 @@ function spendAt(record, dim) {
 /** What some runs paid, as Spend's own tables count it: all of each run, or the calls of `models` alone, a run once however many of them it asked. */
 function paidOfParts(parts, models) {
   if (models === null) return paidSum(parts.map((p) => p.paid));
-  return paidSum(parts.map((p) => p.models.filter((m) => models.includes(m.model)).map((m) => m.paid)).filter((own) => own.length > 0).map((own) => ({ ...paidSum(own), runs: 1, paidUnpriced: own.some((p) => p.paidMicros === null) ? 1 : 0, planRuns: own.some((p) => p.planRuns > 0) ? 1 : 0 })));
+  return paidSum(parts.map((p) => p.models.filter((m) => models.includes(m.model)).map((m) => m.paid)).filter((own) => own.length > 0).map((own) => ({ ...paidSum(own), runs: 1, paidUnpriced: own.some((p) => p.paidMicros === null) ? 1 : 0, planRuns: own.some((p) => p.planRuns > 0) ? 1 : 0, ...(own.some((p) => p.creditRuns > 0) ? { creditRuns: 1 } : {}) })));
 }
 
 /**
@@ -520,7 +520,9 @@ const outcomes = {
 export function spentText(sum) {
   const row = moneyOf(sum, false);
   const list = listText(row);
-  return list === "" ? paidText(row) : `${paidText(row)}, ${row.planListMicros > 0 ? `${list} at list price on plans` : "plan use not known"}`;
+  const said = list === "" ? paidText(row) : `${paidText(row)}, ${row.planListMicros > 0 ? `${list} at list price on plans` : "plan use not known"}`;
+  // Issue #1606: what plans' included credits paid, a third amount beside the two.
+  return !(sum.creditRuns > 0) ? said : `${said}, ${Number.isSafeInteger(sum.creditMicros) ? creditOf(sum.creditMicros) : "included credit not known"}`;
 }
 /** A value of one dimension of spend, in the words the other sources use for the same field. */
 function spendValue(dim, [key, index = null], view) {

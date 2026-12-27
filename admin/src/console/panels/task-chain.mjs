@@ -137,7 +137,7 @@ function standsText(task, t, steps, view) {
   if (card.lane === "review" && t.verdict?.yours > 0) return { lead: CHAIN_WORDS[operator ? "yours" : "theirs"], text: `${capitalised(testsSaid(t.verdict, card.followUp ?? null).join("; "))}.` };
   if (card.lane === "line") {
     const wait = waitLine(card, view);
-    const more = wait.row === null ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(task.s, view.role, view.now), href: (name, query) => hrefTo(view, name, query), operator, drop: (l) => l.page === "run" });
+    const more = wait.row === null ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(task.s, view.role, view.now, view.data?.loginText), href: (name, query) => hrefTo(view, name, query), operator, drop: (l) => l.page === "run" });
     return { lead: wait.text, text: null, more };
   }
   if (card.lane === "work") {
@@ -187,7 +187,8 @@ export function chainCard(task, view, wfCard, { asksEnd = false, acts = null } =
   // Beside what it waits for: how often it came back, and why where the wait is not for that itself.
   const also = why === stands && back !== null && t.lane === "line" && t.round?.ahead !== true && t.end === null ? { lead: back.lead, text: t.round === null ? back.text : null } : null;
   const micros = record?.spentMicros ?? card?.spentMicros ?? null;
-  const spent = !(micros > 0) ? null : `${followUpSpentText({ limit: card?.followUp?.limit }, micros)}${Number.isSafeInteger(card?.followUp?.limit) || t.lane === null || t.lane === "done" ? "" : " so far"}.`;
+  const credit = record?.creditMicros ?? card?.creditMicros ?? 0;
+  const spent = !(micros > 0) && !(credit > 0) ? null : `${followUpSpentText({ limit: card?.followUp?.limit }, micros ?? 0, credit)}${Number.isSafeInteger(card?.followUp?.limit) || t.lane === null || t.lane === "done" ? "" : " so far"}.`;
   const kept = view.role === "operator" ? view.data?.boardFindings?.byItem?.[item] ?? [] : [];
   const pr = card === null ? null : pullRequestOf(card, view);
   // What holds it goes on from the sentence, with its own full stop between (`waitMoreHtml`).

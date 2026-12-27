@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
-import { clickOn, loadPage } from "./browser-input.mjs";
+import { clickOn, loadPage, readAgain } from "./browser-input.mjs";
 import { findChrome, chromeLaunchArgs } from "./console-width-check.mjs";
 // The page's phone layout serves up to PAGE_PHONE_MAX beside the sidebar (#1356); a device is emulated as a phone at 760.
 import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
@@ -43,7 +43,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
       const headers = Object.fromEntries(Object.entries(got.headers).map(([name, value]) => [name.toLowerCase(), value]));
       assert.equal(headers["content-security-policy"], SECURITY_HEADERS["content-security-policy"]);
       await until("document.readyState==='complete'");
-      await evaluate("document.fonts.ready.then(()=>true)");
+      await readAgain(evaluate, "document.fonts.ready.then(()=>true)");
     };
     // A draft is read on its run's page and opened on its task's, where the reply is written (#1357): the link's own address.
     const ANSWER = "#ans-1-w1";

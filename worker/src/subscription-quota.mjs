@@ -277,7 +277,7 @@ export function statusForModel(status, modelRef) {
  * `statusOf`): the decision of the store's `admit`, which publishes the `next` it may carry (a claimed trial) and nothing
  * else. Pure, so a reader of the published status asks the same rule (`publishedAdmission`, issue #1325).
  */
-export function quotaAdmission(state, fullStatus, at, { modelRef = null, attemptId, consumeTrial = true, allowExtraUsage = false, maxCreditMicros = null, requireExtraUsageKnownDisabled = false } = {}) {
+export function quotaAdmission(state, fullStatus, at, { modelRef = null, attemptId, consumeTrial = true, allowExtraUsage = false, extraUsagePastLimit = true, maxCreditMicros = null, requireExtraUsageKnownDisabled = false } = {}) {
 	const status = statusForModel(fullStatus, modelRef);
 	if (state.probeRequired) {
 		if (status.state === "exhausted") return { ok: false, reason: "subscription-quota", until: status.until, status };
@@ -287,7 +287,8 @@ export function quotaAdmission(state, fullStatus, at, { modelRef = null, attempt
 	// Monitoring preferences do not authorize spending against any observed exhausted bucket.
 	const blocked = status.windows.filter(row => row.state === "exhausted");
 	if (blocked.length === 0) return { ok: true, reason: status.state === "unknown" ? "subscription-unknown" : "subscription-available", ...(allowExtraUsage ? { creditCapMicros: maxCreditMicros } : {}), status };
-	if (allowExtraUsage && status.extraUsage.enabled === true) return { ok: true, reason: "subscription-available", creditCapMicros: maxCreditMicros, status };
+	// Issue #1605: a next login (login-next.mjs) goes no further than its plan, whatever its owner lets its own work spend.
+	if (allowExtraUsage && extraUsagePastLimit && status.extraUsage.enabled === true) return { ok: true, reason: "subscription-available", creditCapMicros: maxCreditMicros, status };
 	const claimant = () => trialClaimant(attemptId);
 	if (blocked.every(row => row.resetAt === null) && state.trial !== null) {
 		// A preview claims nothing. A trial another attempt already holds refuses it below, like any block,
@@ -396,10 +397,10 @@ export function makeSubscriptionQuotaStore({ redis, now = Date.now } = {}) {
 				return { ok: true, next: { ...state, source: incoming.source, observedAt: incoming.observedAt, windows: [...rows.values()], extraUsage: incoming.source === "provider-error" ? state.extraUsage : incoming.extraUsage, trial: null, ...(clearsProbe ? { probeRequired: false, invalidatedAt: null } : {}) } };
 			});
 		},
-		async admit(value, { modelRef = null, windows = ["five-hour", "seven-day"], attemptId, consumeTrial = true, allowExtraUsage = false, maxCreditMicros = null, requireExtraUsageKnownDisabled = false } = {}) {
+		async admit(value, { modelRef = null, windows = ["five-hour", "seven-day"], attemptId, consumeTrial = true, allowExtraUsage = false, extraUsagePastLimit = true, maxCreditMicros = null, requireExtraUsageKnownDisabled = false } = {}) {
 			if (!Array.isArray(windows) || windows.some(value => !["five-hour", "seven-day"].includes(value)) || new Set(windows).size !== windows.length || allowExtraUsage && (!Number.isSafeInteger(maxCreditMicros) || maxCreditMicros <= 0)) throw quotaError("subscription-invalid-policy");
 			const result = await mutate(value, (state, fullStatus, at) => {
-				return quotaAdmission(state, fullStatus, at, { modelRef, attemptId, consumeTrial, allowExtraUsage, maxCreditMicros, requireExtraUsageKnownDisabled });
+				return quotaAdmission(state, fullStatus, at, { modelRef, attemptId, consumeTrial, allowExtraUsage, extraUsagePastLimit, maxCreditMicros, requireExtraUsageKnownDisabled });
 			}, { bind: consumeTrial !== false });
 			// A selected admission may publish a newer binding through CAS, which returns the full connection view.
 			return result.status ? { ...result, status: statusForModel(result.status, modelRef) } : result;

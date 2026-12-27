@@ -92,6 +92,17 @@ test("spend splits the allocation ledger's held-inclusive amount exactly once", 
   assert.equal(view.spend.shareMicros, 25_000_000);
 });
 
+test("#1606 what a plan's credit paid for a project's runs is read beside what it paid, with a budget too, and stands on the run itself", async () => {
+  const credited = record("gh-credit", { dollars: null, planCredit: { login: "claude-a", settledMicros: 1_250_000 } });
+  for (const envelope of [false, true]) {
+    const read = { paths: envelope ? { envelopeFile: "/op/envelope.json" } : {}, reads: { scan: () => [record("gh-paid"), credited], allocation: () => (envelope ? { window: "week", spend: { projects: { billing: 250_000 } } } : { unset: true }) } };
+    const view = await readProjectView(input(read));
+    assert.deepEqual([view.spend.settledMicros, view.spend.creditMicros], [250_000, 1_250_000], String(envelope));
+    assert.deepEqual(view.recent.map((r) => [r.jobId, r.micros, r.creditMicros]).sort(), [["gh-credit", 0, 1_250_000], ["gh-paid", 250_000, undefined]]);
+  }
+  assert.equal(Object.hasOwn((await readProjectView(input({ reads: { scan: () => [record("gh-paid")] } }))).spend, "creditMicros"), false);
+});
+
 test("every project's spend at once is what its own page reads, over the runs of two machines, a mirror that did not answer and one cut short (#1363)", async () => {
   const other = { id: "other", members: ["github:acme/other"] };
   const mine = [record("gh-mine", { host: "mini1" })];

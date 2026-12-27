@@ -16,7 +16,7 @@ import * as nodeFsp from "node:fs/promises";
 import { join } from "node:path";
 import { gitOver, keepChange } from "./folder-change.mjs";
 import { cloneFolder } from "./folder-clone.mjs";
-import { FOLDER_SAID_BYTES, changeStep, endedStep, folderTaskOfJob, lostStep, questionOverStep, questionStep } from "./folder-tasks.mjs";
+import { FOLDER_SAID_BYTES, changeStep, endedStep, folderTaskOfJob, lostStep, questionOverStep, questionStep, ranStep } from "./folder-tasks.mjs";
 import { openPlain } from "./folder-tree.mjs";
 import { FOLDER_TASK_MOVED_REASON, localItemOf, runOfFolderJob } from "./local-item.mjs";
 import { cutBytes } from "./follow-up.mjs";
@@ -200,14 +200,16 @@ export function makeFolderTaskRuntime({ tasks, changesDir, host = "worker", reda
 		if (own !== null) await tasks.step(own.item, (t) => lostStep(t, own.n));
 	}
 
-	/** The run's record is written. Only the last one ends it: an attempt the queue tries again is not the end. Never throws. */
+	/** The run's record is written. Only the last one ends it: an attempt the queue tries again is not the end, and says only that it ran. Never throws. */
 	async function ended({ job, record, final }) {
 		const own = folderTaskOfJob(job?.data);
-		if (own === null || final !== true) return;
+		if (own === null) return;
+		const ran = Number.isSafeInteger(record.exitCode) && record.reason !== NEVER_STARTED;
 		const question = record.question?.role === "ask" ? record.question : null;
 		try {
+			if (final !== true) return void (ran && (await tasks.step(own.item, (t) => ranStep(t, own.n))));
 			await tasks.step(own.item, (t, at) => {
-				const over = endedStep(t, own.n, { at, outcome: record.outcome, reason: record.reason, ran: Number.isSafeInteger(record.exitCode) && record.reason !== NEVER_STARTED });
+				const over = endedStep(t, own.n, { at, outcome: record.outcome, reason: record.reason, ran });
 				return question === null ? over : questionStep(over ?? t, own.n, question) ?? over;
 			});
 		} catch (error) {

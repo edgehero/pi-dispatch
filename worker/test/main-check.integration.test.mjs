@@ -6,6 +6,7 @@ import { MAIN_ASKS, MAIN_ROUNDS_MAX, mergesGo, suspectsOf } from "../src/main-ch
 import { tallyChecks } from "../src/merge-gate-reads.mjs";
 import { QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN } from "../src/question-contract.mjs";
 import { mainHeldKey, mainLockKey, mainStateKey, makeMainStore } from "../src/main-check-store.mjs";
+import { DIED, runOfTries } from "./helpers/run-tries.mjs";
 import { parseTriggersDocument } from "../src/triggers.mjs";
 
 // Issue #1581: the worker's look at main against a real Valkey, with a forge, a queue and New task of the test's own.
@@ -651,9 +652,12 @@ test("a run that ends long after it started has the same time for its record", {
 	assert.deepEqual([whys(w), w.again], [[], [2]]);
 });
 
-test("a fault is no try: the same round goes in line an hour later, and the third time a person is asked", { skip }, async (t) => {
+for (const reason of ["job-image-missing", "login-sign-in-expired", "plan-credit-closed"]) test(`a fault is no try: the same round goes in line an hour later, and the third time a person is asked (${reason})`, { skip }, async (t) => {
 	const w = await broken(t);
-	Object.assign(w, { end: "fault", reason: "job-image-missing" });
+	// The word is the one the task's own record gives for a run that never began.
+	const run = { runId: "r", endedAt: 20, outcome: reason === "job-image-missing" ? "policy" : "failed", reason, ran: false, final: true };
+	const { word } = await makeMainFixes({ entriesNow: () => [], projects: () => [], runsOf: async () => [run] }).lastEnd({ id: "m", kind: "github", repo: "acme/web", fix: { number: 77 } }, 10);
+	Object.assign(w, { end: word, reason });
 	w.jobs.set("job-77", "ended");
 	await w.tick(30);
 	assert.deepEqual([whys(w), w.again], [[], []]);
@@ -856,6 +860,11 @@ test("how the fix's last run ended, from the task's own record", async () => {
 	assert.equal(await at(run({ outcome: "failed", reason: "max-minutes", ran: false })), "ended", "it ran, and used its round");
 	assert.equal(await at(run({ outcome: "policy", reason: "over-budget", ran: false })), "fault");
 	assert.equal(await at(run({ outcome: "policy", reason: "job-image-missing", ran: false })), "fault");
+	for (const reason of ["login-sign-in-expired", "plan-credit-closed"]) {
+		assert.equal(await at(runOfTries([{ outcome: "failed", reason, budgetReserved: false }], { at: 20 })), "fault", `${reason}: it waited for its login until the time was up, and never began`);
+		assert.equal(await at(runOfTries([DIED, { outcome: "failed", reason, budgetReserved: false }], { at: 20 })), "ended", `${reason}, after a try of it ran`);
+	}
+	assert.equal(await at(runOfTries([DIED, { outcome: "policy", reason: "over-budget", budgetReserved: true }], { at: 20 })), "ended", "a limit refused its second try");
 	assert.equal(await at(run({ outcome: "policy", reason: "item-closed", ran: false })), "closed");
 	assert.equal(await at(run({ outcome: "policy", reason: "operator-cancel" })), "cancelled");
 	assert.equal(await at(run({ outcome: "failed", final: false })), "open");

@@ -9,7 +9,7 @@ import { createJobModelRuntime, loadPiAuthStorage } from "../src/model-runtime.m
 import { captureTerminal, classifyStopReason, decideExit, loadRetryPredicate } from "../src/outcome.mjs";
 import { jobSettings } from "../src/config.mjs";
 import { createPolicyGuard, createUsageMeter, installProcessUsageMeter, resolvePiAiCompat } from "../src/usage-meter.mjs";
-import { classifyProviderFailure, createToolStartLatch, googleEvidence, googleFailureFromResponse, installProviderFailureObserver, MAX_RESET_MS, providerReplaySafe, providerSpendLimit, resetFromHeaders } from "../src/provider-failure.mjs";
+import { classifyProviderFailure, createToolStartLatch, googleEvidence, googleFailureFromResponse, installProviderFailureObserver, MAX_RESET_MS, providerRefusalOf, providerReplaySafe, providerSpendLimit, resetFromHeaders } from "../src/provider-failure.mjs";
 
 const NOW = Date.parse("2026-01-01T00:00:00Z");
 const error = (errorMessage) => ({ role: "assistant", stopReason: "error", errorMessage });
@@ -163,6 +163,59 @@ for (const [provider, api] of [["anthropic", "anthropic-messages"], ["openai", "
 		} finally { observer.uninstall(); }
 	});
 }
+
+// Issue #1606: what a refusal of a call on an API key is for certain, through pi's real adapters, on the exit line's own field.
+const FAILED = { code: 1, reason: "error" };
+const REFUSED = { code: 2, reason: "provider-auth-refused" };
+const TOO_LOW = "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.";
+const answer = (status, error, headers = {}) => () => new Response(JSON.stringify({ type: "error", error }), { status, headers: { "content-type": "application/json", ...headers } });
+const event = (error) => () => new Response(`event: error\ndata: ${JSON.stringify({ type: "error", ...error })}\n\n`, { status: 200, headers: { "content-type": "text/event-stream" } });
+const BALANCE = { type: "credit_balance_exhausted", code: "credit_balance_exhausted", message: "sentinel" };
+const REFUSALS = [
+	["openai", "openai-responses", [
+		["a used-up balance", answer(429, BALANCE), FAILED, { providerFailure: { kind: "quota-exhausted" }, providerRefusal: "balance-exhausted" }],
+		["the same with a retry-after, which is no reset", answer(429, BALANCE, { "retry-after": "20" }), FAILED, { providerFailure: { kind: "quota-exhausted" }, providerRefusal: "balance-exhausted" }],
+		["the same inside a stream", event(BALANCE), FAILED, { providerFailure: { kind: "quota-exhausted" }, providerRefusal: "balance-exhausted" }],
+		["a 429 with no code", answer(429, { type: "requests", message: "slow down" }), FAILED, { providerFailure: { kind: "quota-exhausted" } }],
+		["another code of a used-up quota", answer(429, { type: "insufficient_quota", code: "insufficient_quota", message: "sentinel" }), FAILED, { providerFailure: { kind: "quota-exhausted" } }],
+		["a 401", answer(401, { code: "invalid_api_key", message: "sentinel" }), REFUSED, { providerRefusal: "key-refused" }],
+		["a 403", answer(403, { code: "model_not_found", message: "sentinel" }), REFUSED, { providerRefusal: "access-refused" }],
+	]],
+	["anthropic", "anthropic-messages", [
+		["a balance that is too low", answer(400, { type: "invalid_request_error", message: TOO_LOW }), FAILED, { providerRefusal: "balance-exhausted" }],
+		["the same as a billing error", answer(402, { type: "billing_error", message: TOO_LOW }), FAILED, { providerFailure: { kind: "quota-exhausted" }, providerRefusal: "balance-exhausted" }],
+		["the words quoted by another error", answer(400, { type: "invalid_request_error", message: `messages.0: "${TOO_LOW}"` }), FAILED, {}],
+		["a throttle", answer(429, { type: "rate_limit_error", message: "sentinel" }, { "retry-after": "2" }), FAILED, { providerFailure: { kind: "rate-limited", resetAt: NOW + 2000, subscriptionProvider: "anthropic" } }],
+		["a 401", answer(401, { type: "authentication_error", message: "sentinel" }), REFUSED, { providerRefusal: "key-refused" }],
+		["a 403", answer(403, { type: "permission_error", message: "sentinel" }), REFUSED, { providerRefusal: "access-refused" }],
+	]],
+	["groq", "openai-completions", [["Anthropic's words from another provider", answer(400, { type: "invalid_request_error", message: TOO_LOW }), FAILED, {}]]],
+];
+for (const [provider, api, cases] of REFUSALS) {
+	test(`issue #1606: what ${provider} refuses for certain is one closed word on the exit line`, { skip: !pi }, async () => {
+		const root = tempDir("pi-refusal-");
+		const AuthStorage = await loadPiAuthStorage();
+		const runtime = await createJobModelRuntime({ ModelRuntime: pi.ModelRuntime, AuthStorage, agentDir: root, modelsPath: join(root, "models.json"), readFile: () => "{}" });
+		const model = runtime.getModels(provider).find((m) => m.api === api);
+		for (const [name, fetch, outcome, expected] of cases) {
+			const observer = installProviderFailureObserver({ ModelRuntime: pi.ModelRuntime, now: () => NOW });
+			try {
+				const terminal = await runtime.streamSimple(model, { messages: [{ role: "user", content: "test", timestamp: 0 }], tools: [] }, { apiKey: "fake-key", fetch, maxRetries: 0 }).result();
+				assert.equal(terminal.stopReason, "error", name);
+				const { providerFailure, ...rest } = observer.exitFields(outcome, terminal);
+				assert.deepEqual({ ...(providerFailure && expected.providerFailure ? { providerFailure } : {}), ...rest }, expected, `${name}: ${terminal.errorMessage}`);
+				assert.deepEqual(observer.exitFields({ code: 0, reason: "stop" }, terminal), {}, "no other outcome says it");
+			} finally { observer.uninstall(); }
+		}
+	});
+}
+
+test("issue #1606: Anthropic's sentence says it for Anthropic alone, and a call with no answer says nothing", () => {
+	const terminal = (provider) => ({ stopReason: "error", provider, errorMessage: `400 ${JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: TOO_LOW } })}` });
+	assert.equal(providerRefusalOf(terminal("anthropic")), "balance-exhausted");
+	assert.equal(providerRefusalOf(terminal("openrouter")), null);
+	assert.equal(providerRefusalOf(terminal("anthropic"), { connection: true }), null);
+});
 
 // Issue #1069: Google's documented error answers through pi's real google-generative-ai and google-vertex adapters
 // (@google/genai, pi's per-call fetch), the measurement the issue asked for, kept as a test. Before this change every
@@ -492,6 +545,6 @@ test("the image failover capability is backed by an offline signed normal-entryp
 	const branch = verifier.match(/\n\t\t\tmodelFailover\)([\s\S]*?)\n\t\t\t\t;;/)[1];
 	for (const expected of ["--network none", "PI_EXIT_AUTH=stdin", "provider-failure-fetch.mjs", '"toolsStarted":false', '"replaySafe":true', '"kind":"rate-limited"', "openssl dgst -sha256 -hmac"]) assert.ok(branch.includes(expected), expected);
 	const runner = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
-	assert.match(runner, /outcome\.code === EXIT_INFRA && outcome\.reason === "error" \? failureObserver\.failure\(terminal\) : null/);
-	assert.match(runner, /exitWriter\.writeExit\(\{[^\n]*replaySafe, toolsStarted: toolStarts\.toolsStarted, \.\.\.\(providerFailure \? \{ providerFailure \} : \{\}\)/);
+	assert.match(runner, /exitWriter\.writeExit\(\{[^\n]*replaySafe, toolsStarted: toolStarts\.toolsStarted, \.\.\.failureObserver\.exitFields\(outcome, terminal\)/);
+	assert.ok(!/providerFailure \}/.test(runner), "no exit line builds the field itself");
 });

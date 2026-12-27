@@ -86,6 +86,10 @@ test("changes: who is renamed or retired and how a retirement ended, a day long;
   now += 60_000;
   await reads.changes([]);
   assert.equal(redis.asked.filter((x) => x === "scan").length, 4);
+  // What is kept of every machine that ever retired takes no place from the ones of today, however many there are.
+  const years = Object.fromEntries(Array.from({ length: 700 }, (_, i) => [hostRetiredKey(`a${i}`), JSON.stringify(retired({ host: `a${i}`, at: AT - 400 * ENDED_SHOWN_MS }))]));
+  const many = makeFleetChangeReads({ redis: mapRedis({ ...years, [hostRetiredKey("z1")]: JSON.stringify(retired({ host: "z1", at: AT - 1000 })) }), now: () => AT });
+  assert.deepEqual((await many.changes([])).ended.map((r) => r.host), ["z1"]);
   redis.mget = async () => { throw new Error("down"); };
   assert.deepEqual(await reads.changes([]), { unread: true });
   assert.deepEqual(await makeFleetChangeReads({}).changes([]), { unread: true });

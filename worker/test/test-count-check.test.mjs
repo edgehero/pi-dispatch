@@ -97,7 +97,7 @@ test("the browser checks share one click and one page load, and prove them first
 	const own = readdirSync(dir).filter((name) => /browser\.mjs$/.test(name) && /mousePressed/.test(readFileSync(join(dir, name), "utf8")));
 	// A drag (map, roadmap, timeline), a hover that presses (tasks), a press on a place instead of a control (artifact frame) and the gateway's terminal are not a click on a control.
 	assert.deepEqual(own, ["console-artifact-frame-browser.mjs", "console-map-browser.mjs", "console-roadmap-drag-browser.mjs", "console-tasks-browser.mjs", "console-timeline-browser.mjs", "sandbox-gateway-browser.mjs"]);
-	for (const name of ["answerer", "map", "models", "sandboxes", "setup", "spend", "timeline"]) assert.match(readFileSync(join(dir, `console-${name}-browser.mjs`), "utf8"), /import \{ clickOn(, loadPage)? \} from "\.\/browser-input\.mjs";/, name);
+	for (const name of ["answerer", "map", "models", "sandboxes", "setup", "spend", "timeline"]) assert.match(readFileSync(join(dir, `console-${name}-browser.mjs`), "utf8"), /import \{ clickOn(, loadPage)?(, readAgain)?(, sendOn)? \} from "\.\/browser-input\.mjs";/, name);
 	const workflow = readFileSync(new URL("../../.github/workflows/pi-upgrade-check.yml", import.meta.url), "utf8");
 	const at = (script) => workflow.indexOf(`node .github/scripts/${script} --require`);
 	// The map, spend and timeline scripts run inside the width check, so the self-check stands before that one too.

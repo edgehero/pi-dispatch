@@ -304,7 +304,7 @@ export function makeRunContainer({
 	// none, whose run is then exactly what it was.
 	// `secondaryCredential` (issue #997) is the same for the role model's provider (a watch rule's `decide` model and, since
 	// issue #1013, an answer draft's decision model or a grouping job's classifier).
-	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED) {
+	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, planCredit = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED) {
 		// Issue #1023: this run's report that its container is up. Never a throw: it runs inside the child's listeners.
 		const containerUp = () => {
 			try {
@@ -720,6 +720,7 @@ export function makeRunContainer({
 			// spent. Off the call bag rather than off `job` or the closure: it is neither a per-job fact the
 			// record may carry nor a deployment setting, it is a live credential, and `token` is its precedent.
 			secrets,
+			...(planCredit !== null ? { planCredit: true } : {}),
 			mainCredential, // issue #967: the declared main credential's name, off the call bag like `secrets`
 			secondaryCredential, // issue #997: the declared role credential's name, the same way
 			secretFilePaths,
@@ -1426,7 +1427,7 @@ export function makeRunContainer({
 			// Issue #1567: the signed line a wait begins with, and the one that says its answer was read, each handed over once per wait, whole lines only and off a bounded buffer. What does
 			// not carry this attempt's signature is a tool's own output and hands over nothing.
 			// Issue #1603: and what the run has spent so far, said the same way (image/runner/src/spent.mjs), for its page alone.
-			const spent = exitKey !== null && exitKey !== undefined && typeof openRunSpent === "function" && jobId !== null && jobId !== undefined ? openRunSpent({ runId: jobId, goesOn: recovering === true || waking !== null, capMicros: job.maxCostMicros ?? null }) : null;
+			const spent = exitKey !== null && exitKey !== undefined && typeof openRunSpent === "function" && jobId !== null && jobId !== undefined ? openRunSpent({ runId: jobId, goesOn: recovering === true || waking !== null, capMicros: job.maxCostMicros ?? null, ...(planCredit !== null ? { credit: true } : {}) }) : null;
 			if (answerDir !== null || spent !== null) {
 				let held = "";
 				const heard = new Set();
@@ -1640,6 +1641,8 @@ export function makeRunContainer({
 				// Issue #985: that refusal's numbers, beside it, already rebuilt by parseExitCostRefusal.
 				let exitCostRefusal = null;
 				let providerFailure = null;
+				let providerRefusal = null;
+				let refusedCalls = null;
 				// Issue #1106: the exit line's message beside a provider error, raw off the signed line until `why` below.
 				let providerMessage = null;
 				let modelRoles = null;
@@ -1668,7 +1671,7 @@ export function makeRunContainer({
 					// predates the field returns no such key, and `undefined` would then reach the record's
 					// shape where every other absence is spelled `null`.
 					// `exitReason` defaults the same way, for the same reason.
-					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, councilDigest = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, waitDigest = null, thinkingLevel: ranThinking = null, pauseSkipped = null } = await sink.close().then((read) => closing?.facts ?? read));
+					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerRefusal = null, refusedCalls = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, councilDigest = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, waitDigest = null, thinkingLevel: ranThinking = null, pauseSkipped = null } = await sink.close().then((read) => closing?.facts ?? read));
 				} catch {
 					turns = null;
 					tokens = null;
@@ -1687,6 +1690,8 @@ export function makeRunContainer({
 					exitWhy = null;
 					exitCostRefusal = null;
 					providerFailure = null;
+					providerRefusal = null;
+					refusedCalls = null;
 					providerMessage = null;
 					modelRoles = null;
 					toolsStarted = null;
@@ -1720,6 +1725,8 @@ export function makeRunContainer({
 					exitWhy = null;
 					exitCostRefusal = null;
 					providerFailure = null;
+					providerRefusal = null;
+					refusedCalls = null;
 					providerMessage = null;
 					modelRoles = null;
 					toolsStarted = null;
@@ -1759,7 +1766,7 @@ export function makeRunContainer({
 				// Issue #1106: the provider's message only off a verified line, with every secret this attempt held taken out by its
 				// own redactor (`retainedSecrets`, renewals included) and cut to the record's bound, before it leaves this function.
 				const providerSaid = exitKey !== null && exitAuthResult === "verified" ? providerMessageOf(providerMessage, { redact, redactEnd: (text) => redactCutEnd(text, retainedSecrets) }) : null;
-				const why = { ...(exitKey !== null && exitAuthResult === "verified" && modelRoles ? { modelRoles } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(exitKey !== null && exitAuthResult === "verified" && providerFailure ? { providerFailure } : {}), ...(providerSaid !== null ? { providerMessage: providerSaid } : {}), ...(exitKey !== null && exitAuthResult === "verified" && typeof toolsStarted === "boolean" ? { toolsStarted } : {}), ...(exitKey !== null && exitAuthResult === "verified" && typeof replaySafe === "boolean" ? { replaySafe } : {}) };
+				const why = { ...(exitKey !== null && exitAuthResult === "verified" && modelRoles ? { modelRoles } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(exitKey !== null && exitAuthResult === "verified" && providerFailure ? { providerFailure } : {}), ...(exitKey !== null && exitAuthResult === "verified" && providerRefusal ? { providerRefusal } : {}), ...(exitKey !== null && exitAuthResult === "verified" && refusedCalls !== null ? { refusedCalls } : {}), ...(providerSaid !== null ? { providerMessage: providerSaid } : {}), ...(exitKey !== null && exitAuthResult === "verified" && typeof toolsStarted === "boolean" ? { toolsStarted } : {}), ...(exitKey !== null && exitAuthResult === "verified" && typeof replaySafe === "boolean" ? { replaySafe } : {}) };
 				// `resources` (issue #596) only when the exit line carried a block, so every other run resolves the object it always did.
 				// `memoryLimit` only beside the OOM report, the one place it is read, for the same reason.
 				const used = { ...(resources !== null && resources !== undefined ? { resources } : {}), ...(exitOomKilled === true ? { exitOomKilled: true, memoryLimit } : {}) };

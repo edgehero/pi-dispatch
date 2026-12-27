@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { DRIVE_RUN_FIELDS, driveJobFields } from "@edgehero/pi-dispatch/roadmap-drive-start";
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { filter } from "../src/filter.mjs";
-import { groupTriggers } from "../src/trigger-groups.mjs";
+import { groupTriggers, withAskedLogins } from "../src/trigger-groups.mjs";
 
 // Issue #1254, drive's real starts: drive queues "the job of the drive trigger, as that trigger's label applied to the
 // issue would" (`CONST-TRIGGER-AUTHOR-GATE`, the roadmap drive exception). The worker builds it (roadmap-drive-start.mjs);
@@ -31,7 +31,7 @@ test("the job drive queues for an issue is the job this receiver queues for that
 	const got = filter("issues", subset, { triggers: groupTriggers(parsed) }, 999, "d-1", false);
 	assert.equal(got.enqueue, true, JSON.stringify(got));
 	const drive = driveJobFields({ trigger: parsed[0], index: 0, scope: { kind: "github", repo: "acme/web" }, number: 2, item: { title: "T", body: "B", labels: ["go"] }, project: "web", roadmapId: "0123456789abcdef", deliveryId: "roadmap-drive-web-2-1" });
-	const { trigger: rTrigger, ...receiver } = got.job;
+	const { trigger: rTrigger, ...receiver } = withAskedLogins(groupTriggers(parsed), got.job);
 	const { trigger: dTrigger, startedBy, roadmapDrive, ...driven } = drive;
 	assert.deepEqual(driven, receiver);
 	assert.deepEqual([rTrigger.event, rTrigger.matched.index, rTrigger.matched.type], [dTrigger.event, dTrigger.matched.index, dTrigger.matched.type]);

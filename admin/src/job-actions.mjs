@@ -1,4 +1,4 @@
-import { mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
+import { loginsRowDigest, mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
 import { makeTouchStore, touchScopeOf } from "@edgehero/pi-dispatch/touch-state";
 import { validLocalEvent } from "@edgehero/pi-dispatch/local-event";
 import { makeLocalEventStore } from "@edgehero/pi-dispatch/local-event-store";
@@ -41,7 +41,7 @@ import { takeCouncilOver } from "@edgehero/pi-dispatch/council-end";
 import { councilCounts } from "@edgehero/pi-dispatch/council-count";
 import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { RUN_ASKS_TEXT, makeQuestionPauseStore, runAsks } from "@edgehero/pi-dispatch/question-pause";
-import { askStands, makeQuestionStore, questionAskerOf, questionChoicesOf, questionRequestOf, questionReturnedOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
+import { askStands, goesOnFrom, makeQuestionStore, questionAskerOf, questionChoicesOf, questionRequestOf, questionReturnedOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
 import { ownWordsIn, questionSetOf, setAnswerOf, setAnswerSaid } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoHoldStands, todoRecordHeld, todoReportText, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
 import { settledEntries } from "@edgehero/pi-dispatch/settled";
@@ -77,7 +77,7 @@ import { FOLDER_CHANGE_READ_MS, FOLDER_LOOK_EXACT_MS } from "@edgehero/pi-dispat
 import { readTodoPhoto, TODO_PHOTO_REFUSALS } from "@edgehero/pi-dispatch/todo-photo";
 import { HELD_CHANGE_WHYS, HELD_CHECK_KEEP, heldChangeOf, heldChangeRefusal } from "./held-change.mjs";
 import { DEFER_MODEL_REF_RE } from "@edgehero/pi-dispatch/defer-reasons";
-import { modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
+import { loginCooldownsKey, modelCooldownKey, readCooldownRows } from "@edgehero/pi-dispatch/model-cooldowns";
 import { releaseCooldownJobs } from "@edgehero/pi-dispatch/pause-release";
 import { MANUAL_JOB_PREFIX, QUEUE_KEY, SCHEDULER_ID_RE, SCHEDULER_JOB_PREFIX, cronRunOf, isSchedulerNext, queueKeyOf } from "@edgehero/pi-dispatch/bullmq-internals";
 import { councilAhead, councilStands } from "./council-view.mjs";
@@ -90,6 +90,8 @@ import { FORGE_JOB_RETENTION_DAYS, FORGE_JOB_RETENTION_MS, LOCAL_JOB_KEPT_COMPLE
 import { basename } from "node:path";
 import { FILE_WORDS, fileCaseOfError, fileErrnoOf } from "./file-case.mjs";
 import { neverInContainer } from "./loaded-words.mjs";
+import { askedLogins, loginsAskedOf } from "@edgehero/pi-dispatch/login-choice";
+import { creditLoginOf, keepLoginPin } from "@edgehero/pi-dispatch/login-pins";
 
 /** The most jobs one bulk action names, and so the most one preview lists (issue #642). */
 export const BULK_MAX = 100;
@@ -220,6 +222,15 @@ function failedFingerprint(job) {
   return { attemptsMade: Number.isInteger(job?.attemptsMade) ? job.attemptsMade : 0, finishedOn: Number.isFinite(job?.finishedOn) ? job.finishedOn : null };
 }
 
+/**
+ * What a job that goes on with the run `runId` holds (issue #1606): that run's own login and payer (login-pins.mjs), so one that ran on an
+ * included credit holds nothing in the dollar windows. A pin that could not be read leaves it unknown.
+ */
+async function continuedReserve(redis, runId, job, { timeoutMs, ...inputs }) {
+  const paid = runId === null ? null : await within(creditLoginOf(redis, runId), timeoutMs, () => ({ unread: true })).catch(() => ({ unread: true }));
+  return paid?.unread ? { unknown: true } : estimateReserve(job, { ...inputs, ...(paid === null ? {} : { onCredit: paid.login }) });
+}
+
 /** `targetFor` that never throws (a hand-built queue entry with no kind has none). */
 function targetOf(data) {
   try {
@@ -294,6 +305,8 @@ export const LOCAL_EVENT_RETRY_REFUSAL = "A finished local event generation cann
 
 async function retryKeepingAttempt(job, redis, timeoutMs) {
   await job.retry("failed");
+  // Issue #1605: the logins it ran on are kept with it, so the retry goes on with them.
+  await keepLoginPin(redis, job.id, timeoutMs);
   if (typeof job?.queueName !== "string" || job.queueName === "") return;
   await keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id), timeoutMs);
   const selectionId = identityForModelSelection(job, { queueName: job.queueName });
@@ -539,7 +552,7 @@ export async function planFailedBulk({ url, filter = {}, limit = BULK_MAX, redis
           }
           taken += 1;
           const target = targetOf(job.data);
-          candidates.push({ jobId: job.id, queue: name, ...failedFingerprint(job), ...(job.data?.localEvent !== undefined ? { retryRefusal: LOCAL_EVENT_RETRY_REFUSAL } : {}), ...(target !== null ? { target } : {}) });
+          candidates.push({ jobId: job.id, queue: name, ...failedFingerprint(job), ...(Number.isSafeInteger(job.timestamp) ? { queuedAt: job.timestamp } : {}), ...(job.data?.localEvent !== undefined ? { retryRefusal: LOCAL_EVENT_RETRY_REFUSAL } : {}), ...(target !== null ? { target } : {}) });
         }
         if (page.length < pageSize) {
           exhausted = true;
@@ -637,6 +650,9 @@ function runFieldsOf(entry, flow, repo) {
     ...(run.thinkingLevel !== undefined ? { thinkingLevel: run.thinkingLevel } : {}),
     // Issue #1321: the labels its machine must hold, which `forgeQueueName` places the job by, as the receiver would.
     ...(run.requires !== undefined ? { requires: run.requires } : {}),
+    // Issue #1605: and the logins it chose, which place it on the machine that keeps them. The worker reads the choice itself.
+    ...askedLogins(run),
+    loginsRow: loginsRowDigest(entry),
     ...(run.provider !== undefined ? { provider: run.provider } : {}),
     ...(run.model !== undefined ? { model: run.model } : {}),
     ...(run.maxTurns !== undefined ? { maxTurns: run.maxTurns } : {}),
@@ -1975,6 +1991,9 @@ export async function changeHeldJob({ url, jobId, after = null, check = HELD_CHE
 
 // ── Clear a model's cooldown (issue #1337) ───────────────────────────────────────────────────────────────────────────
 
+/** Delete a model's cooldowns, its key's and its logins', only while each still holds the value read here: all of them or none. */
+const COOLDOWN_CAD_LUA = `if ARGV[1] ~= '' and redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end; for i = 2, #ARGV, 2 do if redis.call('HGET', KEYS[2], ARGV[i]) ~= ARGV[i + 1] then return 0 end end; if ARGV[1] ~= '' then redis.call('DEL', KEYS[1]) end; for i = 2, #ARGV, 2 do redis.call('HDEL', KEYS[2], ARGV[i]) end; return 1`;
+
 /** The cooldown row as the failover writes it, `{ kind, until }`, from the key's raw value, or null for anything else. */
 function cooldownRowOf(raw) {
   if (typeof raw !== "string" || raw.length > 4096) return null;
@@ -1990,7 +2009,9 @@ function cooldownRowOf(raw) {
 
 /**
  * Plan clearing one model's cooldown (issue #1337): free and writes nothing. One GET of the model's cooldown key
- * (`modelCooldownKey`, the failover's). Returns `{ plan: { model, kind, until } }`, `{ refusal, status }` (a reference
+ * (`modelCooldownKey`, the failover's) and one of its logins' (issue #1605: a cooldown is one payer's, and a person clears the
+ * model's, every payer's of them, each named). Returns `{ plan: { model, kind, until, rows: [{ login, kind, until }] } }`, `until` the
+ * last of them and `login` null for an API key, `{ refusal, status }` (a reference
  * that is not one, a model not cooling down, a cooldown whose row this console cannot read) or `{ unreachable }`.
  */
 export async function planCooldownClear({ url, model, redisFn = makeRedisClient, timeoutMs = 2500, now = Date.now } = {}) {
@@ -1999,12 +2020,14 @@ export async function planCooldownClear({ url, model, redisFn = makeRedisClient,
   const release = releaseOf(() => null, () => redis);
   const work = (async () => {
     redis = boundedClient(redisFn, url);
-    const raw = await redis.get(modelCooldownKey(model));
-    if (raw === null || raw === undefined) return { refusal: `${model} is not cooling down; nothing to clear`, status: 409 };
-    const row = cooldownRowOf(raw);
-    if (row === null) return { refusal: `${model}'s cooldown is not one this console can read; nothing was changed`, status: 409 };
-    if (row.until <= now()) return { refusal: `${model}'s cooldown has ended; nothing to clear`, status: 409 };
-    return { plan: { model, kind: row.kind, until: row.until } };
+    const read = await readCooldownRows(redis, model);
+    if (read.length === 0) return { refusal: `${model} is not cooling down; nothing to clear`, status: 409 };
+    const rows = read.map(({ login, raw }) => ({ login, ...cooldownRowOf(raw) }));
+    if (rows.some((row) => row.until === undefined)) return { refusal: `${model}'s cooldown is not one this console can read; nothing was changed`, status: 409 };
+    const cooling = rows.filter((row) => row.until > now());
+    if (cooling.length === 0) return { refusal: `${model}'s cooldown has ended; nothing to clear`, status: 409 };
+    const last = cooling.reduce((a, b) => (b.until > a.until ? b : a));
+    return { plan: { model, kind: last.kind, until: last.until, rows: cooling } };
   })();
   try {
     return await within(work, timeoutMs, () => ({ unreachable: "timed out reaching Valkey" }));
@@ -2034,21 +2057,20 @@ export async function clearModelCooldown({ url, model, expect, redisFn = makeRed
   let fleet = null;
   let redis = null;
   const release = releaseOf(() => fleet, () => redis);
-  const key = modelCooldownKey(model);
+  const asked = JSON.stringify((expect.rows ?? [{ login: null, until: expect.until }]).map(({ login, until }) => [login, until]));
   // Whether the delete was sent: past that, a bound that fires cannot say it did not land.
   let sent = false;
   const unknown = () => ({ invalid: `${model}'s cooldown may or may not have been cleared (Valkey did not answer in time); look at Models`, partial: true });
   try {
     const deleted = await within((async () => {
       redis = boundedClient(redisFn, url);
-      const raw = await redis.get(key);
-      const row = cooldownRowOf(raw);
-      if (raw === null || raw === undefined || row === null || row.until <= now()) return { invalid: `${model}'s cooldown ended or was cleared since the preview; nothing to clear` };
-      if (row.until !== expect.until) return { invalid: `${model} failed again since the preview and has a new cooldown; preview again; nothing was changed` };
+      const rows = (await readCooldownRows(redis, model)).map((row) => ({ ...row, until: cooldownRowOf(row.raw)?.until ?? 0 })).filter((row) => row.until > now());
+      if (rows.length === 0) return { invalid: `${model}'s cooldown ended or was cleared since the preview; nothing to clear` };
+      if (JSON.stringify(rows.map(({ login, until }) => [login, until])) !== asked) return { invalid: `${model} failed again since the preview and has a new cooldown; preview again; nothing was changed` };
       let gone;
       sent = true;
       try {
-        gone = await redis.eval(START_NOW_CAD_LUA, 1, key, raw);
+        gone = await redis.eval(COOLDOWN_CAD_LUA, 2, modelCooldownKey(model), loginCooldownsKey(model), rows.find((row) => row.login === null)?.raw ?? "", ...rows.filter((row) => row.login !== null).flatMap((row) => [row.login, row.raw]));
       } catch {
         // The delete was sent and not answered: it may have landed.
         return unknown();
@@ -2127,6 +2149,7 @@ export const RERUN_KEPT_SLACK_MS = DAY_MS;
  *     record alone can make;
  *   - a `/command` run, and a forge run that answered a parked run (both facts of the data, which the record does not
  *     carry: unread data refuses neither);
+ *   - a folder run whose login was chosen for the automation or the run it came from (issue #1605);
  *   - a kind the console cannot re-run (judged on the data's kind, the planner's, so only with the data read).
  * Everything after (a local folder's rule, the cron trigger, the forge trigger now, a replica) is the planner's alone.
  */
@@ -2161,7 +2184,8 @@ export function rerunRefusalOf(record, now, data) {
   }
   if (data === undefined || data === null || typeof data !== "object") return null;
   if (data.command !== undefined) return `${jobId} ran the command /${data.command}, and a /command run is not re-run from the console; it runs from its reviewed trigger`;
-  if (kind === "local") return null;
+  // Issue #1605: a folder run is started again from its own data, which chooses no login: another plan or a key would pay for it unasked.
+  if (kind === "local") return loginsAskedOf(data) === null ? null : `${jobId} ran on a login that was chosen for the work it came from, and a folder run started again would not carry that choice, so it is not re-run from here; start it again where it began, from its automation or the run that chained it`;
   // Issue #1359: a comment that came while its automation was off is a reply and nothing waited for it, so it holds no start.
   if (forge && data.parkedReply === true && record.reason === "automation-off") return `${jobId} is a comment that came while its automation was switched off, and nothing waited for it; comment again once the automation is on`;
   if (forge) return data.parkedReply === true ? `${jobId} answered a parked run; answer the parked run again from the parked inbox instead of re-running the answer` : null;
@@ -2883,7 +2907,7 @@ export async function planParkedAnswer({
       },
     };
     const drawn = rule.run.modelSelection !== undefined && typeof record.provider === "string" && typeof record.model === "string" ? { provider: record.provider, model: record.model } : null;
-    return { ask, settles: settlesOf(question, { words: bounded.text, choice: picked, at: now() }), plan: { kind: "parked-answer", jobId, forge: kind, target: record.target ?? targetOf(data), said: answerSaid({ what: approval ? "approval" : "answer", data: job }, approvalKept), deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, decision: approvalDecision, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: estimateReserve(approval && record.approval.action === "budget-raise" && approvalDecision === "approved" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional, drawn }) } };
+    return { ask, settles: settlesOf(question, { words: bounded.text, choice: picked, at: now() }), plan: { kind: "parked-answer", jobId, forge: kind, target: record.target ?? targetOf(data), said: answerSaid({ what: approval ? "approval" : "answer", data: job }, approvalKept), deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, decision: approvalDecision, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: await continuedReserve(redis, jobId, approval && record.approval.action === "budget-raise" && approvalDecision === "approved" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional, drawn, timeoutMs }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the parked run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued`, unread: true }));
@@ -2982,7 +3006,7 @@ export function nextRunOf(record, triggersPath, fs = undefined) {
 /** The plan of an answer to a folder's task (issue #1474), `{ ask, plan, folder }` or `{ refusal }`: `answer` as it was judged, `body` its words as a forge's would be, for what is said of it. */
 async function folderPlan(record, { redis, who, folder, now, timeoutMs, random, inputs, answer, body, more }) {
   const pause = await within(makeQuestionPauseStore({ redis, now }).read(record.id), timeoutMs, () => null);
-  const got = await planFolderAnswer(record, { who, answer, folder, waits: pause?.live === true && pause.generation === record.generation, decisionId: consoleDeliveryId(random), reserveOf: (data) => estimateReserve(data, inputs) });
+  const got = await planFolderAnswer(record, { who, answer, folder, waits: pause?.live === true && pause.generation === record.generation, decisionId: consoleDeliveryId(random), reserveOf: (data) => continuedReserve(redis, goesOnFrom(record), data, { ...inputs, timeoutMs }) });
   if (got.refusal) return got;
   const said = answerSaid({ what: "question", data: { trigger: { comment: { body } }, ...(answer.report ? { todoReport: answer.report } : {}) } }, record);
   return { ask: askOf(record), ...(answer.report ? {} : { settles: settlesOf(record, { words: body, choice: answer.choice, at: now() }) }), folder: { task: got.task, look: got.look, seen: got.seen }, plan: { kind: "question-answer", id: record.id, generation: record.generation, cue: record.cue, options: record.options, askedRunId: record.askedRunId, said, ...more, ...got.plan } };
@@ -3067,7 +3091,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
       console: { by: who },
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: bounded.text } },
     };
-    return { ask: askOf(record), settles: settlesOf(record, { words: bounded.text, choice: chosen, at: now() }), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), ...(record.asker?.main !== undefined ? { aboutMain: record.asker.main } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(pause?.live === true && pause.generation === record.generation ? { waits: true } : {}), ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { ask: askOf(record), settles: settlesOf(record, { words: bounded.text, choice: chosen, at: now() }), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), ...(record.asker?.main !== undefined ? { aboutMain: record.asker.main } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(pause?.live === true && pause.generation === record.generation ? { waits: true } : {}), ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, goesOnFrom(record), next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, timeoutMs }) } };
   })();
   try {
     // Issue #1474: a folder's machine is asked how the folder stands, by bounds of its own: one that is away is said in the preview, and refuses no answer.
@@ -3332,7 +3356,8 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     // Issue #1474: a folder's task: its record alone too, and its machine makes the run.
     if (record.kind === "local") {
       const leftOut = leftOutOf(record, report);
-      return folderPlan(record, { redis, who, folder, now, timeoutMs, random, inputs: { overlay, env, modelEndpoints, builtinModel, notional }, answer: { report }, body: reportShown(report), more: { todo: true, leftOut, steps: record.todo?.steps?.length ?? 0, ticked: record.ticks?.length ?? 0, ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }) } });
+      // Awaited here: it reads on this connection, which the end of this block closes.
+      return await folderPlan(record, { redis, who, folder, now, timeoutMs, random, inputs: { overlay, env, modelEndpoints, builtinModel, notional }, answer: { report }, body: reportShown(report), more: { todo: true, leftOut, steps: record.todo?.steps?.length ?? 0, ticked: record.ticks?.length ?? 0, ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }) } });
     }
     const inLine = await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
     if (inLine.refusal) return { refusal: inLine.refusal };
@@ -3356,7 +3381,7 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     const steps = record.todo?.steps?.length ?? 0;
     // Issue #1573: what a report does for the merge, in pi-dispatch's own words, where a review asked.
     const reviewSays = questionAskerOf(record)?.review === true ? questionTodoOf(record).effects?.[report.outcome] : undefined;
-    return { ask: record.text, plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(reviewSays !== undefined ? { reviewSays } : {}), ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { ask: record.text, plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(reviewSays !== undefined ? { reviewSays } : {}), ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, goesOnFrom(record), next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, timeoutMs }) } };
   } catch (err) {
     return { refusal: `could not read the To do (${boundedText(err?.message ?? String(err))}); nothing was queued` };
   } finally {

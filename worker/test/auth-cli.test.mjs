@@ -45,6 +45,13 @@ test("only the explicit host trial command supplies person authority and the rea
 	const { options, calls } = fixture();
 	assert.equal(await runAuth(["trial", "claude"], options), 0);
 	assert.equal(calls[0][0], "trial");
+	// Issue #1605: any login this host keeps, the default or not; another host's is refused there.
+	const row = (await options.configure().auth.status())[0];
+	row.active = false;
+	assert.equal(await runAuth(["trial", "claude"], options), 0);
+	row.ownerHost = "host2";
+	assert.equal(await runAuth(["trial", "claude"], options), 2);
+	assert.equal(calls.filter(([kind]) => kind === "trial").length, 2);
 	assert.deepEqual(calls[0][2], { expectedVersion: 3, actorKind: "person" });
 });
 test("unknown actions cannot reach authentication and unsupported usage is reported as unavailable", async () => {

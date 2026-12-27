@@ -91,9 +91,9 @@ test("a job the reserve holds is listed on Models, in the waitlists and in a can
   assert.ok(card.includes("gh-held Waits on a subscription at its reserve. Earliest observed reset 2026-11-02 09:00:00 UTC."), card);
   const sentence = text(waitingSentence(row));
   assert.ok(sentence.startsWith("The subscription account is at or above its quota reserve, which only triggers marked run.quotaReserve may use. Asks again at"), sentence);
-  assert.ok(sentence.endsWith("Earliest observed reset 2026-11-02 09:00:00 UTC."), sentence);
-  assert.ok(waitingLine(row).text.endsWith("Earliest observed reset 2026-11-02 09:00:00 UTC."), waitingLine(row).text);
-  assert.ok(text(waitingSentence({ ...row, resetAt: null })).endsWith("Reset time unknown."));
+  assert.ok(sentence.endsWith("Earliest observed reset 2026-11-02 09:00:00 UTC"), sentence);
+  assert.ok(waitingLine(row).text.endsWith("Earliest observed reset 2026-11-02 09:00:00 UTC"), waitingLine(row).text);
+  assert.ok(text(waitingSentence({ ...row, resetAt: null })).endsWith("Reset time unknown"));
 });
 
 test("no tool call may carry run.quotaReserve, in any spelling the sweep folds, at any depth", () => {

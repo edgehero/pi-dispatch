@@ -1591,7 +1591,8 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   path the backup's or this deployment's `.env` names, refusing any other path a manifest names before anything stops
   (`key-path-refused`); and keep the console tokens revoked or rotated since the backup out, with the newer sign-out
   generation, `--check` naming them by name and role as "stays revoked" (a tokens file that cannot be read refuses,
-  `tokens-unreadable`); and (AMENDED 2026-12-15, #1359) put an automation back switched off where this host has it off now
+  `tokens-unreadable`); close the credit of a plan until a person sets its count, `--check` naming the logins, where the later count is
+  not on this host (AMENDED 2026-12-25, #1606, `REQ-PLAN-CREDIT`); and (AMENDED 2026-12-15, #1359) put an automation back switched off where this host has it off now
   and the backup has it on, wherever it stands in either file, `--check` naming each by its row, its flow and its name, and one that
   is off in the backup back as it was: a restore starts no automation a person stopped. An automation is found by what the file
   holds once (a schedule's, a watch rule's and a local event's id, a forge's one comment rule), else by its event whole, its labels
@@ -3183,6 +3184,25 @@ writes retain their existing interactive confirmation. This adds no unattended p
     what took its part (`OLD_PANEL_ANCHORS`).
   - Acceptance: `admin/test/console-project-pages.test.mjs`, `console-addresses.test.mjs`, `console-live.test.mjs`,
     `project-view-draw.test.mjs`, the goldens of `helpers/project-page-goldens.mjs`, and the WorkProjects and WorkProject ledgers.
+- **AMENDED 2026-12-25 (#1605, #1606), several logins and a plan's credit** (the WorkLogins and WorkPlanCredit cards, in part). Connections shall
+  draw every login of every provider in `p-wce-subs` (its place in the WorkConnectionsEdit card, AMENDED 2026-12-26, #1630; a link to `p-subscription-auth` lands there): its name and plan, its id, the machine that keeps it, whether it is a default, its state,
+  its own limits, its credit in one line and the work that uses it, with what a person can do to it, and since #1630 when its sign-in ends (no
+  provider publishes an end; Google's week is an estimate and marked as one), its machine's quota reserve with its Change on Settings, paid extra usage with its limit a job or
+  what stops it (`planPaysOf`), Google's client, terms and notice, and the trial of a full plan with no known reset. The rest of its facts and the commands are in its fold,
+  open where its machine takes no request from the console. Which plans are signed in is counted on the page's first card. `p-wlg-who` shall say which work uses which login, each
+  choice linked to its page and one that names no login said so; `p-wlg-next` the lists of next logins, off from the start, with the provider's terms and a
+  person's word on them; `p-wpc-each` each credit with its amount, what is left, its renewal, its key's state and its forms; `p-wpc-cant` what cannot be
+  seen. An automation's Edit tab shall have both choices, each its own preview, in one part after its one form. A project's Settings shall have the choice of a login
+  (`p-wlg-set`, AMENDED 2026-12-26) with the same words, its machine, its credit and the automations with a login of their own; none where each provider has one login and nothing is chosen. A viewer and an agent token shall read a
+  login's id at most, never its name, its plan, its key's slot or its account, and an agent token no choice and no credit. A value nobody read is said to be unknown, never drawn as zero or as
+  room: nor is the credit of a login whose machine is away or does not say, which has no form to add one. A login is found by its machine and its id, since two
+  machines may have one id. The Edit tab shall name each credit the automation's jobs can spend, by the worker's own rules (its login, else its project's, else the
+  default, and a list of next logins that holds it), and which of them its switch decides: a credit for every automation is spent with the switch off too, on the tab and in both previews.
+  A credit that cannot pay for all a job may call, since that is of two providers, shall be left out, and the tab and both previews say that such a job waits for
+  the plan. What a job may call is the automation's own, or the deployment's where it names none. What a page says of a credit or of a next login shall be what the worker's pickup does.
+  With one login and no credit the page shall ask nothing new. A machine whose worker cannot make a change shall not be offered in its form, and be named with its upgrade.
+  No amount, renewal, day or word of a person is filled in. **Acceptance**: `admin/test/logins-view.test.mjs`, `admin/test/login-reach.test.mjs`, `admin/test/login-reach-worker.test.mjs` (over each choice, list, mark, limit and set of models, against the worker's own functions), the goldens of `admin/test/helpers/logins-goldens.mjs`.
+
 - **AMENDED 2026-12-24 (#1360), what a person can do to a run, from its card.** On a run's page, at work or ended, the four
   panels `p-chat`, `p-inbox`, `p-question` and `p-actions` shall draw the WorkRunActions card's six parts: Message pi
   (`p-wra-chat`), Inbox (`p-wra-inbox`), Its question (`p-wra-question`), Run again (`p-wra-rerun`), Fork (`p-wra-fork`) and When
@@ -5655,7 +5675,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     which moved Notifications to a section of its own and the Deployment environment to General). It
     draws Forges, Egress, Model endpoints, Notifications, MCP servers, Deployment environment and Staged pi packages
     (`p-forges`, `p-egress`, `p-endpoints`, `p-notify`, `p-mcp`, `p-env`, `p-packages`), with
-    `p-connection-problems` first. **AMENDED 2026-12-19 (#1397)**: Subscription authentication (`p-subscription-auth`)
+    `p-connection-problems` first. **AMENDED 2026-12-19 (#1397)**: Subscriptions (`p-wce-subs`, before #1630 `p-subscription-auth`)
     includes Google AI Ultra alongside ChatGPT and Claude. Its guide and the Provider API keys help distinguish that
     plan's host sign-in from a Gemini API key. The connection's own card shows the safe facts below
     (`REQ-SUBSCRIPTION-AUTHENTICATION`) before any sign-in control, including for readers without controls.
@@ -6258,7 +6278,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     Given a navigation whose load event does not arrive within 20 s, then it is opened once more in a fresh tab before
     its lane fails, said and counted; a page that loaded is never opened again. And given a page with
     no `data-live` that opens the event stream, then its run fails, so the first rule cannot go stale in silence. The
-    check runs in three browser lanes (`BROWSER_LANES`) inside the same 20 minutes, with the same runs: the widths of
+    check runs in four browser lanes (`BROWSER_LANES`, three until #1605) inside its one deadline (`RUN_MS`), with the same runs: the widths of
     #751 and the four sign-ins of the shell sweep are untouched. And it says where its time goes: each lane ends with
     one timing line (Chrome's start, the controls, the golden runs, the shell runs, the run without scripts and each
     interactive check, the total, the runs that did not settle, the navigations tried again), says where it is about
@@ -6488,6 +6508,23 @@ writes retain their existing interactive confirmation. This adds no unattended p
     No upgrade begins while a machine is renamed or retired, and neither of those while an upgrade is open.
   - `host-proxy-rules` shall be refused where a shipped line was taken out, changed or moved, or where the shipped rules are not known, with each line named and
     the step by hand; its preview shows every new and every gone `acl` and `http_access` line in full.
+- **AMENDED 2026-12-24 (#1605): the logins.** Six actions, a person's alone (no agent token, tool, fleet chat card or kept page):
+  `host-auth-add` (`host`, `connection`, `provider`, `name`, `plan`, `client`, `terms`), `host-auth-edit` (`host`, `connection`,
+  `name`, `plan`), `host-auth-default` and `host-auth-remove` (`host`, `connection`), `host-auth-next` (`host`, `provider`, `logins`,
+  `terms`), each asked of that machine's worker (`was`, only in an Undo: the digest of what its own change made, and a plan that finds another state is refused with
+  409, nothing changed, AMENDED 2026-12-26), and `login-choose` (`level` `project` or `automation`, `project`, `was` in a project's Undo, the login it replaces, `index`,
+  `pageDigest`, `provider`, `login`, empty for no choice), one write of projects.json or triggers.json. The default, a list, a removal
+  and a choice are danger confirms and say who pays. A choice's preview names the jobs in line it reaches and the machine they go to, and says
+  so where the line could not be read. AMENDED 2026-12-26: a project's names the automations that change (`projectStartsOf`, by the models each may call), which of them take the
+  events of every repository and so change for its jobs alone, its always-on automations, those that keep a login of their own and those that use no model of that plan;
+  where the triggers file was not read it says that, and no number. An automation's names a next login only where the worker moves a job of it there. The audit has the machine and the login's id, never a name or a plan. Their page is Connections, a project's
+  Settings and an automation's Edit tab (`REQ-OPERATOR-CONSOLE-SCREENS`).
+- **AMENDED 2026-12-25 (#1606): the credit that comes with a plan.** Three more actions of the logins, a person's alone as those are and danger
+  confirms: `host-auth-credit` (`host`, `connection`, `usd`, `renews`, `nextBilling`, `usedBy`, `spent`, `key`, `confirmed`),
+  `host-auth-credit-stop` (`host`, `connection`) and `host-auth-credit-count` (`host`, `connection`, `spent`). The key itself is set as a
+  provider's key is, sealed, and is refused where another variable of that machine holds the same one. The audit has the machine and the
+  login's id. A fourth, `plan-credit-use` (`index`, `pageDigest`, `on`), writes `run.planCredit` of one automation in triggers.json, a person's alone and a
+  danger confirm too, and is refused without dollars a run of the automation's own. Taking it off leaves the field out.
 - **AMENDED 2026-12-23 (#1416): the egress lists.** Three actions, a person's alone (no agent token, tool, fleet chat card or kept
   page): `egress-allow` and `egress-block` (fields `level`, `project`, `index`, `pageDigest`, `names`, `host`) and
   `egress-remove` (the same and `list`). `level` is `everyone`, `project` or `automation`; an automation has no block list. A
@@ -6822,7 +6859,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   (`host` and `session`, or `host` and `connection` to pick a session up again after a reload) reads its frames, `POST
   /api/host/login/answer` (`host`, `session`, `ask`, `text`) sends the answer to its open question sealed to the host's key
   (`REQ-CONSOLE-SECURITY`), and `POST /api/host/login/cancel` ends it, each write audited as `host-auth-login-answer` or
-  `host-auth-login-cancel` with no answer in it. The controls are on Connections' Subscription authentication card, per
+  `host-auth-login-cancel` with no answer in it. The controls are on Connections' Subscriptions card, per
   connection on its owner host (Sign in with the box the page follows the session in: the provider's link, a code, a paste
   box, Cancel; Sign out; Read usage where its adapter reads usage; Authorize one quota trial where one is needed) and on
   Models' Subscription quota card (Read usage, the trial), every `pi-dispatch auth` command folded below them
@@ -7020,6 +7057,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   delayed job whose record names that model held by its cooldown, as a pause-window edit wakes its jobs; each asks for
   its model again, and one another model still holds waits again. The audit row (kind `cooldown-clear`) names who and
   the model. The worker's next failure on that model sets a new cooldown as usual. Agent policy `person`.
+  AMENDED 2026-12-24 (#1605): a cooldown is one payer's, so the preview names each (a login by its id, or an API key) with
+  its end, and the confirm clears all of them or, where one moved, none.
 
 - **AMENDED 2026-12-09 (#1293, the owner's decisions of that day), buttons, not commands.** A page shall not send a
   person to a file, an environment variable or a host command for something the console could do
@@ -7742,7 +7781,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `council-decide-on`, `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-delete`, `trigger-delete`, `automation-delete`, `pause-window-delete`, `plan-remove`, `split-remove`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `project-view-delete`, `receiver-restart`, `host-secret-replace`, `host-forge-connect`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`,
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `project-view-delete`, `login-choose`, `plan-credit-use`, `host-auth-default`, `host-auth-next`, `host-auth-credit`, `host-auth-credit-stop`, `host-auth-credit-count`, `host-auth-remove`, `receiver-restart`, `host-secret-replace`, `host-forge-connect`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`,
     `host-rename`, `host-retire`, `host-retire-gone`, `host-proxy-rules`, `host-disk-clean`, `valkey-listen`, `fleet-upgrade-start`, `fleet-upgrade-back`), and for `host-restart` where its preview
     is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), for `project-delete` unless it ends an opt-out of follow-ups (paid then, issue #1309), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
@@ -9479,6 +9518,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-COST-ANALYTICS
 
+- **AMENDED 2026-12-25 (#1606)**: one more class, `plan-credit`. A run whose record has `planCredit` was paid for by the credit that comes with
+  its login's plan (`REQ-PLAN-CREDIT`), so its money is an exact $0 billed, no plan's use, and no notional price. It renders as
+  `$X of plan credit`, after a billed figure as `+ $X of plan credit`, and a declared plan that covers the model does not take it.
+
 - **AMENDED 2026-10-29 (#749)**: Spend re-prices each eligible run ledger across flows for 24h or this week and sums those prices; exclusions and pricing caveats are explicit. Breakdown retains the median per-flow profile but multiplies by the selected window’s run count, not the whole scan’s.
 
 - **Measured canaries (#717)**: a capped candidate replay is a new paid run with source lineage, not a counterfactual repricing. Its comparison links `/spend?whatif=<provider>/<model>&flow=<flow>` and distinguishes recorded candidate cost/outcome from estimates and unknown costs. Insights and role maps still change nothing.
@@ -10596,6 +10639,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-MODEL-POLICY
 
+- **The credit that comes with a plan (2026-12-25, #1606)** changes no model: a full plan's job goes on with the same model, on the
+  same login, paid for by that login's credit (`REQ-PLAN-CREDIT`). In a fallback list or a role the same model on the credit goes before the
+  next model on a plan. In a random pool a full plan's model stays in the draw while its credit could pay for the job.
+
 - **Typed overlay entries (2026-12-22, #1563, pi 1.11.0)**: an overlay `models.json` entry is a chat, an image or a
   decision model (`type`, absent for chat). A job's main model is a chat model wherever it is defined, so an image or
   decision entry as the main model is refused pre-spend (`model-unknown`, `not-in-catalog`), as a catalog one is; on a
@@ -10608,7 +10655,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **Interchangeable models (2026-12-05, #1193)**: a role may list candidates, and each host fills it with the first one it holds: a subscription bound there, a key, a keyless local model, in the operator's order (`DES-MODEL-ROLES` "Candidates"). A trigger names the role, so what fills it changes without editing the trigger. A job's routes stay in one paid class, beside free local models. A role never moves to a paid candidate because a subscription is exhausted or needs signing in again: such a candidate counts as held, and the job waits or is refused by the subscription's own step. Acceptance: a host with a Claude subscription runs `role:strong` on it and its other roles on subscriptions or free local models only; a host with only keys runs it on the first keyed candidate; a host with neither refuses `model-role-unheld` before spend; an exhausted subscription candidate waits; a scope with no candidates resolves as before; the file needs version 17.
 - **Billing class per draw (2026-11-21, #968)**: a random pool may hold candidates of both billing classes on a host: a model whose provider is bound to a subscription connection there (one that cannot authorize right now included, so a failing subscription never reads as an API key) and a model that spends an API key. The class is the drawn candidate's own. A job that draws a subscription candidate bills the subscription and one that draws an API-key candidate bills the key, and the stored choice keeps that class and binding, so retries, deferrals, continuations and recovery stay in it. Only the first draw may cross classes, by passing over a candidate a free gate blocks (an exhausted subscription among them); a quota reselection stays in the drawn class and waits when every candidate of it is blocked, and an API-key choice is never made reselectable. A pool whose candidates fall in both classes on the host needs a positive `run.maxCostUsd` of its trigger's own (the deployment's cap alone does not count, and a malformed value fails closed), or, since 2026-12-15 (#1456), the explicit `"none"`, by which a person says this pool may spend an API key with no cap of the trigger's: the deployment's cap, where set, still bounds every draw, and where none is, such a job has no dollar bound and passes over a candidate on a connection with paid extra usage, which needs a number (`auth-credit-cap-required`). With the field left out every job of it is refused `auth-route-unbounded` at pickup, before the draw, a lease, the selection state or any spend, a continuation and a recovery included. The loader cannot judge this, because a candidate's class depends on the host's auth connections, which the receiver and the poller do not read; doctor names such a trigger, for its own host. A pool of one class needs no cap, as before. The cap bounds the API-key draws and a draw on a connection with paid extra usage, the runner's cost guard pricing each such call from pi's model catalog and the overlay `models.json` as pinned at the job's start (a model priced at zero there is not bounded by it); since issue #1008 a draw on a subscription with no paid extra usage is notional and leaves the cap and every dollar window. Weights are not part of this. Acceptance: a mixed pool under a cap draws either class with the billing and binding of its ref; without a trigger cap it refuses before any draw, lease or candidate check; an all-API pool draws with no cap; a reselection never reads the auth of the other class and lands in its own; same-class exhaustion waits; a committed ref whose own class changed refuses `auth-binding-changed` while an undrawn candidate's change does not; a quota-blocked first-draw subscription commits the API-key candidate as `api`.
 
-- **Random initial choice (#922)**: a person may author `run.modelSelection: { strategy: "random", candidates: [...] }`, 1 to 16 unique exact physical references, instead of `provider`, `model` and `fallbackModels`. The authorization ceiling remains `run.models` or the deployment ceiling; role defaults never enlarge the pool. Every eligible candidate has equal initial probability, unless the pool carries `weights` (AMENDED 2026-11-25, #996): a map, set by hand in the triggers file, from an exact candidate to a whole number from 1 to 100, a candidate it does not name weighing 1. Then each eligible candidate's initial probability is its weight over the eligible candidates' weights: a candidate that cannot run at pickup leaves that draw and the others keep their relative shares, and a replacement after a subscription limit chooses within the drawn class by that class's weights. Doctor, the trigger's page and Models show each candidate's share of the whole pool. Weights are no part of the persisted choice: a weight-only edit refuses no queued run, which draws with the weights it carried when queued. Persist one choice per logical run before execution; retries, deferrals and restarts keep it. Only authoritative subscription exhaustion before execution, or a matching authenticated replay-safe failure followed by a persisted exhaustion observation, permits a replacement on already-authorized work. Tools, uncertain execution, ordinary throttling and authentication failures never grant a replacement. Recovery and human continuations keep their original model. All temporarily blocked candidates defer without spending; shared account/application limits exclude every affected candidate. Never switch accounts or billing routes implicitly; a pool holding both billing classes bills each draw's own (#968, above). Public history records the actual choice, configured pool and replacement cause. The person-only console uses existing Pulse controls, and Models shows observations without predicting a random draw.
+- **Random initial choice (#922)**: a person may author `run.modelSelection: { strategy: "random", candidates: [...] }`, 1 to 16 unique exact physical references, instead of `provider`, `model` and `fallbackModels`. The authorization ceiling remains `run.models` or the deployment ceiling; role defaults never enlarge the pool. Every eligible candidate has equal initial probability, unless the pool carries `weights` (AMENDED 2026-11-25, #996): a map, set by hand in the triggers file, from an exact candidate to a whole number from 1 to 100, a candidate it does not name weighing 1. Then each eligible candidate's initial probability is its weight over the eligible candidates' weights: a candidate that cannot run at pickup leaves that draw and the others keep their relative shares, and a replacement after a subscription limit chooses within the drawn class by that class's weights. Doctor, the trigger's page and Models show each candidate's share of the whole pool. Weights are no part of the persisted choice: a weight-only edit refuses no queued run, which draws with the weights it carried when queued. Persist one choice per logical run before execution; retries, deferrals and restarts keep it. Only authoritative subscription exhaustion before execution, or a matching authenticated replay-safe failure followed by a persisted exhaustion observation, permits a replacement on already-authorized work. Tools, uncertain execution, ordinary throttling and authentication failures never grant a replacement. Recovery and human continuations keep their original model. All temporarily blocked candidates defer without spending; shared account/application limits exclude every affected candidate. Never switch accounts or billing routes implicitly (the one exception is a person's list of next logins, at a pickup, `REQ-WORK-LOGINS`, #1605); a pool holding both billing classes bills each draw's own (#968, above). Public history records the actual choice, configured pool and replacement cause. The person-only console uses existing Pulse controls, and Models shows observations without predicting a random draw.
 
 - **Person's console edit (#773)**: an operator may edit `triggers.json.modelRoles` through the Models page's preview/diff/confirm. The console uses `parseTriggersDocument` and the worker's effective resolution and catalog rules, with expected-input checks through the shared triggers writer. It never starts a job or grants a model tool authority to change the map. Trigger fields, unrelated document policy, free admission gates and recovery model selection remain unchanged.
 
@@ -12238,7 +12285,7 @@ The default branch is tested after a merge, and while it fails nothing the test 
   state that cannot be read is an error of the step and never "works".
 - **The fix**: one task for one stretch of failure, opened as New task opens one (`REQ-NEW-TASK`), its job first in its queue, on the label automation `run.main.fix` names, with that automation's limits and grant. A later failure is
   said on the same task. A round is used by a test that failed with the fix in it, however the fix got there, or by a run that ended with no pull request; not by a run that waits for a person. At most 3.
-  A run that ended with no pull request has 2 minutes for one to show; one whose end nobody knows after 30 minutes is a person's. A round that a fault stopped is not used: it goes in line again after an hour, and the third time a person is asked. An open pull request of the fix, or one that could not be read, uses no round. Only a branch of the repository itself is the fix's own, never a fork's of the same name. A fix that is merged and touched none of the
+  A run that ended with no pull request has 2 minutes for one to show; one whose end nobody knows after 30 minutes is a person's. A round that a fault stopped, or that never began (its login was not signed in to in time, or its plan's credit closed), is not used; a run of which any try ran a container did begin: it goes in line again after an hour, and the third time a person is asked. An open pull request of the fix, or one that could not be read, uses no round. Only a branch of the repository itself is the fix's own, never a fork's of the same name. A fix that is merged and touched none of the
   named files is tested all the same, once. The task closes when a test passes, and one that somebody deleted counts as closed.
 - **What is owed is kept until it is done**: a next round's job, an open task and the question are written down before the forge is asked, so a call that fails is made again at the next look and none is made twice.
 - **The question** stands on that task, once, for a person, wherever the fix goes no further by itself: after the last round, and also where its run or its pull request was stopped by a person, no run started, the test of a merged fix
@@ -15415,6 +15462,10 @@ instead of drifting.
 
 ## REQ-SUBSCRIPTION-AUTHENTICATION
 
+- **AMENDED 2026-12-25 (#1606), one exception to "never an API key instead"**: a login's own credit, set up by a person with a key of its
+  own, pays for a job when that login's plan is full (`REQ-PLAN-CREDIT`). The machine's ordinary provider key is still never used in a login's
+  place, and such an attempt has no sign-in of the plan.
+
 - **The Google AI Ultra plan (2026-12-10, #1397)**: an operator binds `google-ai-ultra` to a connection that names its
   Google OAuth client (`"pi"`, pi's own, approved by Google for pi alone as pi says, or their own `{ id, secret }`, with
   no default) and accepts Google's Unpaid Services terms in a field of its own; each missing or wrong field is refused
@@ -15468,6 +15519,20 @@ instead of drifting.
   reaches the container as its own staged folder alone, never the overlay or a package list. Acceptance: a fleet chat on
   a ChatGPT and on a Claude subscription starts with a lease, renews it, stops `credential-expired` when it cannot, waits
   on a quota, and leaves the dollar windows free on a notional connection.
+- **A job stays on its own login (2026-12-24, #1605)**: a host may keep several logins of one provider, one of them its
+  default. An attempt uses at most one a provider, decided at the start of its pickup, and is admitted, measured, renewed,
+  settled and paid for on that one, whatever becomes of the default meanwhile. The next attempt keeps it
+  (`REQ-WORK-LOGINS`), a job of a random pool too. A run goes on while its login's row stands as it
+  was and is signed in. A login a job names that this host does not have or that is another provider's
+  refuses the job by its own reason, before it spends, one of another host waits for that host, and one that is signed out waits for a
+  person's sign-in: never the default and never an API key instead. A login has an id, and
+  optionally a name and a plan, which only an operator reads. A deployment with one login a provider works as before.
+  Which login a job gets is `REQ-WORK-LOGINS`. Acceptance: `worker/test/job-logins.test.mjs` (every step on each of two
+  logins, whichever is the default; a default that moves during a pickup, during a run, between two attempts and between
+  admission and the token; a named login missing, signed out, another host's or another provider's; the three pickers of a model),
+  `worker/test/subscription-config.test.mjs` (each login's package), `worker/test/auth-policy.test.mjs` (version 2),
+  `worker/test/subscription-status.test.mjs` (what is published, and to whom), `worker/test/resident-supervisor.test.mjs`
+  (a resident's lease).
 - **A limit after the tools ran never repeats the work (2026-12-24, #1592)**: a job that used its tools, or whose job
   image does not prove that it did not, and then met a limit of a subscription it ran on is not started again from the
   beginning while that limit is confirmed or cannot be ruled out. With `run.recover` and a checkpoint it goes on from
@@ -15657,6 +15722,141 @@ another of its candidates, while a spent subscription or a sign-in to redo still
 `pi-dispatch doctor` names each such model and where it is named, the console's previews of a trigger, a resident's
 entry and a role say it, setup suggests models the catalog offers, and the fleet chat's failure for such a refusal
 says so in its own words.
+## REQ-WORK-LOGINS
+
+- **A person says which login pays for which work (2026-12-24, #1605).** A project, an automation and a resident may each name a
+  login for a provider, by its id. The automation's wins over its project's, and that over the host's default, provider by provider.
+  A council, an answer draft, a merge review, a grouping and any other job that is no automation's takes its project's. Only a person
+  sets it: no tool, no chat, no starter, no import and no file of a repository.
+- **Decided when the job starts, from the worker's own files.** A job in line takes a change. What a queued job says chooses nothing.
+- **A lookup that finds nothing is not "nothing chosen".** An automation that is gone or changed and may have named a login refuses as
+  `login-automation-changed`; one whose place in the file moved is found by what it is, and of several like it the one that names the
+  logins the job says it named; one that was edited or deleted leaves its job no other automation's login; a council of an unknown project as `login-project-unknown`; a triggers file that was never read, or is
+  missing while the job says its automation chose, leaves the job waiting (`login-choice`). A file that broke since is read as it
+  last was. None of them falls to the default.
+- **A run keeps the logins it started on.** They are written down before its first container, and a later attempt, a recovery, a
+  sandbox that wakes, a run that goes on after an answer or an approval and a job moved to another machine keep them, also when the
+  choice or the default changed. A login that is gone, signed out or full ends the job or has it wait by its own name. A run that had
+  none, and was paid for by an API key, does not move to a login that became the default since (`auth-binding-changed`). A follow-up, a
+  re-run and a fork are new work and choose again; a job a run chains starts from what was chosen for that run. A pin that is
+  damaged, or gone while the run's record or the job's own data says a login was chosen, refuses as `login-pin-missing`. The console does
+  not start a folder run again whose login was chosen for the work it came from, since its data chooses none.
+- **Work that starts by itself (AMENDED 2026-12-26, #1581, #1569).** A test of main takes its automation's login, or its project's, and the next test the
+  same. The task that fixes main, each next round, and the run after a person's answer about main take the login of the automation that fixes it. A
+  follow-up without its conversation chooses as any other. Merge reviews keep to their project's login, and use an included credit only where that is for every
+  automation. A test the repository's own checks prove runs nothing, so it has no login and no mark, and no preview counts it.
+- **Signed out is a wait (2026-12-24, #1605).** A job whose login a person must sign in to again, a chosen one or its host's default,
+  waits before its container starts (`login-signed-out`), names the login, uses no attempt, no container and no money, and goes on by
+  itself after the sign-in. After seven days of this wait it ends `failed` as `login-sign-in-expired`, which names the login and says to
+  sign in and run the job again; the run again has seven days of its own. Only the time in this wait counts (each look adds at most ten
+  minutes), so another wait before it or a worker that was off takes nothing away; a sign-in ends the count, and a recovery keeps its own
+  deadline. A login whose machine is away is waited for without an end. Once its container started the job ends as before. A resident says
+  that it cannot start, as before.
+- **The next login, where a person allowed it.** Per provider a person may give an ordered list of logins and say that they read the
+  terms of those plans and that they allow it. Off without a list, and a list without that word is refused. When a job is picked
+  up, is new work, has no login written down and its own login is on the list and at its plan's limit for every model the job could
+  start on, it takes the first login of the list with room, and that is written down at once. Each login's reserve is judged for
+  itself, and it spends no paid extra usage there: a plan that is used up is full, whatever its owner pays for. Not for a login that is
+  kept back by its reserve, is signed out, or whose usage could not be read. Never inside an attempt,
+  and never for a later attempt, a recovery, a run that goes on after an answer or an approval, or any job that resumes a conversation: one that
+  turns out to is put back on its own login before it starts. Until a container starts the list is asked again: off, without its terms, or
+  without one of the two logins, the job is back on its own. The logins are asked again too: room on its own and the job goes back to it, else
+  the first of the list with room, else it is back on its own, waits and names that one. Where none had room to begin with the job waits for the one that comes free
+  first, and names it. The next login may be another machine's: the job then goes there. Where that login is full or signed out by then, that machine
+  puts the job back on its own, and only the machine that keeps its own moves it on, one move a look at most. The record says
+  `next` beside the id. No tool, chat or agent sets the list.
+- **A person changes the logins.** Add one, what people call it and its plan, which one is a provider's default, the list of next
+  logins, and take one away: asked from the console or by `pi-dispatch auth` on that machine, and written by the machine that keeps
+  it into its own file, after a preview that says who pays. Adding a login makes it nobody's default. A Claude login takes the
+  reviewed package its machine has, and is refused where there is none or more than one. One that is a default, on a list, chosen by a
+  project, an automation or a resident, that a job in line or at work is on, or that a run waiting for a person's answer or approval was on,
+  is not taken away, and what uses it is named; no operation takes a default away, and the refusal says the edit by hand and that work
+  which chose no login then uses the API key; what
+  could not be read is not "not used" and refuses too. Nor is one that is still signed in. Which login a project and an automation
+  run on is changed the same way (`login-choose`), each on a page of the console. No agent token, tool, chat card or kept page does any of these.
+- **A job runs where its login is.** A login lives on its host and is never copied. Machines say which logins they keep, by id, and a
+  job is placed on one that does. A machine that takes one it cannot serve hands it back without an attempt and names the machine it
+  waits for. A machine that is there and shows its logins without this one is waited for no longer, also where a pin or a file names it.
+  Where every machine was read and none keeps the login for ten minutes of looking, the job is refused as `auth-connection-missing`.
+  The same id on two hosts is one choice that either may serve. A job nobody chose a login for is placed as before.
+- **A task on a folder (2026-12-26, #1605, #1474).** Its run stays on the machine that takes it, so a machine that has the folder and not the
+  login leaves it to one that has both, and after four and a half minutes without one the run is over with that as why. A run that goes on from a change is taken by the machine that keeps that change alone, and says so where that one has not the login or is away. The run that goes on with a
+  person's answer or report is held to the logins and the payers of the run that asked, whatever its project says now; where it cannot start, the
+  answer goes back. A login such a question or its answer waits on is in use. The preview of the answer holds what that payer holds.
+  Acceptance: `worker/test/folder-questions.integration.test.mjs`, `worker/test/login-choice-pickup.test.mjs`, `admin/test/folder-question.integration.test.mjs`.
+- **What a person reads (2026-12-25, #1605).** A run says the login it ran on beside its model, where its provider has more than one or the run
+  was moved or chose one; a run at work does not, since the record that says it is written at its end. A job in line says which login it waits
+  for, until when, and the day it ends where only a person can help. A login is found by its id and its machine. Models judges a pool by the
+  logins its own automation runs on. An operator reads the name a person gave a login; every other session, `/api/*`, the metrics
+  file, an audit row and a tool read its id alone, and those names are not even loaded for them. With one login and no credit the pages read as before.
+- **A machine that leaves (2026-12-25, #1605).** A rename and a retirement are refused while a login is there, and name each login, its uses and
+  what its credit has left and set aside: neither takes a login along. A job pinned to a login of a machine that is gone waits ten minutes and
+  ends, and never takes another login or a key. A credit set up again under a new name goes on from the old count.
+- **Acceptance**: `worker/test/login-choice-pickup.test.mjs` (each row above over the worker's own processor and files, an edit
+  between enqueue, pickup and two attempts, ten hand-backs at no attempt), `worker/test/login-choice.test.mjs` (the field in its three
+  places), `worker/test/login-next.test.mjs` (the next login: every case that moves and every one that does not, two machines with one list),
+  `worker/test/host-logins.test.mjs` (every change of a machine's logins, every refusal, a file that changed under it, the command line),
+  `worker/test/login-uses.integration.test.mjs` (a sleeping run over the real stores), `admin/test/wait-words.test.mjs` (signed out),
+  `admin/test/console-actions.test.mjs` (the console's side, and an agent refused), `receiver/test/login-routing.test.mjs` (placing), `admin/test/login-choice.test.mjs` (every door but a person's).
+
+## REQ-PLAN-CREDIT
+
+- **Work goes on with the API credit that comes with a plan (2026-12-25, #1606).** A Claude or a ChatGPT plan may bring API credit for each
+  billing cycle, spent with an API key and apart from the plan. A person may write that credit on a login: its amount, how it renews, a
+  billing day, the variable that holds its key, whether it is for marked automations or for every one, and that no paid credit is behind
+  the key. There is no default amount, renewal or day. Without that word the file is refused. Only a person sets any of it, and only a
+  person marks an automation (`run.planCredit`): no tool, chat, agent, starter, import or file of a repository.
+- **Never past its amount.** The provider offers no read of what is left, so pi-dispatch counts. A job's whole dollar limit is set aside
+  before its container and settled once from its verified exit line. What cannot be known counts as spent whole. A lost count is never
+  zero: it closes the credit until a person says what was spent, and so does a restored backup, whose count is of another day. The credit is never topped up from anything. A cycle starts on the day a
+  person wrote, at 00:00 UTC: the day the provider's page shows, or the one before it where the person's clock is ahead of UTC. It never starts later than the
+  provider's own, at any hour of any zone, and in its first 48 hours what the cycle before spent counts too, for a look, the reserve and what is published alike,
+  so that no credit of the provider is asked for more than its amount. A run at work when a cycle ends counts in both, once.
+- **When it pays.** Only where the login's plan is at its limit, by a reading that is valid. Not for a login that is signed out, that
+  another machine keeps, that is held back by the quota reserve, whose usage could not be read or that has a retest due, and not for a
+  plan that goes on with its paid extra usage. Then, in this order, the first that fails being the reason the wait names:
+  the job may call no model of another provider (`other-provider`); it is no canary, pool check, resident, chat, draft of a task or decision of a dispatcher (`not-for-this-work`); it
+  did not start on the plan (`held-to-plan`); the login has a credit (`none`); the credit is for this job (`not-marked`); the job has a
+  positive dollar limit of its own (`no-limit`); every model it may call has a price on the login's machine (`no-price`); the count is
+  known (`count-unknown`); the key is there (`key-missing`), is in no other variable (`key-shared`) and was not refused (`key-refused`); the
+  provider did not say it is used up (`provider-closed`) and did not refuse it a short while ago (`refused-for-now`); it fits but for what the
+  old cycle spent, in a cycle's first 48 hours (`renewal-pending`, which waits for that moment); something is left (`used-up`); and the
+  job's whole limit fits in it (`too-little-left`). Every one of them waits for the plan and costs nothing.
+- **Asked twice more.** When the limit is set aside, and right before the container: a person who switched it off by then has the job put
+  back at no attempt, and every reserve given back.
+- **A run never changes what pays for it.** What it started on is written down before its first container (`INT-JOB-LOGINS-KEY`,
+  `payers`). A later attempt, a recovery, a run that goes on after an answer or an approval and a job that resumes a conversation stay on
+  it. One held to a credit that only a person can open waits for seven days and ends as `plan-credit-closed`. A run on the credit
+  that failed in any way is started again only where its image shows that no tool ran; else it goes on from its checkpoint (`run.recover`) or
+  ends as `plan-credit-after-tools`, also where its worker went away and nobody saw its end. A person's Retry starts it again. A container that is proven never to have started leaves the choice open again.
+- **A copy is not the automation's.** A chained child and a fork choose their logins and what pays anew, whatever their parent or source run was
+  paid with. The mark of the trigger they still name is not theirs, so only a credit for every automation pays for them. The same for a forge
+  job without its row's digest, which an older receiver queued: its automation may be gone and a neighbour marked.
+- **After the next logins.** With a list of next logins every plan with room goes first. Then the credit of the job's own login, then
+  those of the list in its order. The credit is the paying login's.
+- **The key.** It is in the closed `.env` of the login's machine, read when an attempt starts, and is in that one container's environment
+  under its provider's own name, never beside a sign-in. No job can be forwarded it or name it as a secret. The slot's name is an operator's to see;
+  the value is in no page, plan, log, record, status, Valkey key or process list.
+- **What the provider says**, by a verified exit line (`creditRefusalOf`). A balance that the provider's own code or documented words call used up
+  (`providerRefusal`, `INT-RUNNER-EXIT-CODE-PROTOCOL`) closes the credit until its next cycle, with the count kept beside it. A refused key (401)
+  closes it until another key or another setting is there. Every refusal that may pass closes it for 15 minutes, twice as long at each next
+  one, six hours at most, and 15 again after a run the provider took: a 403, "used up" with no code of the provider, any refused credential of
+  an image from before `providerRefusal`, and a certain "used up" in the first 48 hours of a cycle (`sure`), which may be of the cycle before. A
+  throttle with an end of its own closes nothing. When a pause is over one run tries first, and the others wait (`refused-for-now`)
+  until it was taken or refused, or nothing of it is set aside any more. A run whose every call the provider refused whole spent nothing
+  (`refusedTokens`, `refusedCalls`; else a call with no answer counts the whole limit). Such a run, with no tool used, waits for the credit, at no attempt,
+  with its place in the job-count windows given back and still held to it, but where its key was refused. A refusal that closes the credit puts no cooldown on the model for it.
+- **Its money is its own.** In no dollar window, neither paid nor a plan's use on any page or tool (`REQ-COST-ANALYTICS`). Spend draws it
+  as a third number, by login, with what is spent, set aside and left, and which of the plan, the credit and the wait is next (2026-12-25).
+  A run on it says what the credit paid, never "$0.00 of its cap". Why it did not help a job is one sentence for each reason
+  (`DEFER_CREDIT_WHYS`), the same on every page and in every tool. An unknown count is said, never a zero. The job-count
+  windows count such a job as any other.
+- **Acceptance**: `worker/test/plan-credit.test.mjs` (the setting, the cycle, the key, the mark, each reason in its order),
+  `worker/test/plan-credit-counter.integration.test.mjs` (the count on a real Valkey: two processes at the last of it, each copy lost or older, a
+  cycle's edge, another amount), `worker/test/plan-credit-start.integration.test.mjs` (the worker's own processor on it: each reason, a person who changes their mind,
+  a worker that went away, the provider's refusals, the next logins, a pool, and the key searched for in all a run leaves),
+  `admin/test/plan-credit-costs.test.mjs` (a run of each class through every reader of money).
+
 ## REQ-DISPATCHERS
 
 - **CORRECTED 2026-11-29 (#1136), stale citations**: this entry cited `REQ-JOB-TIMEOUT-30M` as the bound on every job
@@ -16919,7 +17119,16 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-26 (#1268, what a learning automation starts) | **`REQ-DISPATCHERS` LANDED in part**: listed child jobs, a proposed schedule and matched wakes, with their acceptance. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: what a dispatcher's steps may start, what they started and what they suggest, on its page and on Home, in place of the tiles. |
 | 2026-12-26 (#1326, a push when something waits for a person) | **`REQ-OPERATOR-FAILURE-NOTIFICATION` AMENDED**: a second command, `PI_ON_NEEDS_PERSON`, once for each request. |
 | 2026-12-26 (#1631) | **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**, clause (5): a command in a terminal sends the `.env`'s password to the Valkey that same `.env` names, on another machine too, where only this account and root can change the file. Every other refusal stands. |
+| 2026-12-27 (#1605, the width check's browsers) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the console width check deals the same runs over four browsers instead of three, inside the same deadline. No run, width or rule changes. |
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |
+| 2026-12-26 (#1605, #1606, a change stays on its machine) | **`REQ-WORK-LOGINS` AMENDED**: a run on a folder task's change is taken by the machine that keeps the change alone. |
+| 2026-12-26 (#1605, #1606, a run that ran and then waited its time out) | **`REQ-MAIN-AFTER-MERGE` AMENDED**: a run of which an earlier try ran did begin, so it uses its round, whatever ended it but a fault. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: such a review uses its round too. |
+| 2026-12-26 (#1605, #1606, a run that never began is no round) | **`REQ-MAIN-AFTER-MERGE` AMENDED**: a run of the fix that ended `login-sign-in-expired` or `plan-credit-closed` before a container of it ran uses no round. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a review that ended so uses none either, as one that was refused, and a start that ended so gives no new rounds. A follow-up that ended so keeps its round, as one that a full budget refused does. |
+| 2026-12-26 (#1605, #1606, an Undo of a login's change) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the Undo of a project's `login-choose`, of `host-auth-edit`, `host-auth-default` and `host-auth-next`, and of a first `host-auth-credit` says what it replaces (`was`) and is refused where somebody changed that since. An automation's Undo has its entry's digest, as before. |
+| 2026-12-26 (#1605, #1606, a folder's task goes on with an answer) | **`REQ-WORK-LOGINS` AMENDED**, NEW bullet "A task on a folder": which machine takes its run, and whose login and payer the run after an answer keeps. |
+| 2026-12-26 (#1605, #1606, work that starts by itself) | **`REQ-WORK-LOGINS` AMENDED**, NEW bullet of that name: the jobs of an After a merge automation, of the task that fixes main and of a person's answer about main. |
+| 2026-12-26 (#1605, a project's login) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a project's Settings has `p-wlg-set`, the WorkLogins card's Choose a login. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the preview of a project's `login-choose` names the automations it changes and the ones it does not. UNCHANGED, checked: the write itself, projects.json version 5, an agent's copy, which reads no choice. |
+| 2026-12-26 (#1630, the subscriptions card) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Connections' subscriptions are `p-wce-subs` of the WorkConnectionsEdit card: beside each login's limits and credit, when its sign-in ends, its reserve, paid extra usage, Google's client and terms, usage and the trial, with the guides under them. The old id still lands there, and the old layout's styles are gone. |
 | 2026-12-26 (#1362, #1293, the settings pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings in nine sections, signing in and the error pages from their cards; (g5), (g6), (g8), (g9) and the settings page point at it. |
 | 2026-12-25 | Issue #1362, one machine managed from any console. `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED: six actions, a person's alone, and where a secret may stand. |
 | 2026-12-25 | Issue #1362, agent limits. **AMENDED `REQ-ADMIN-VIA-PI-EXTENSION`** and the settings clause of 2026-12-09: the folders, the hourly starts and headless writes are a person's settings in the machine's `.env`, from any console, never an agent's. |
@@ -17798,3 +18007,14 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `REQ-ONE-FAULT-ONE-REQUEST`**. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: "once" is for one lost job. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a follow-up that a fault stopped gives its round back, as one that did not run does. |
 | 2026-12-26 (#1626, the maintenance starter measures) | **NEW `REQ-ONLY-WHEN-OFF`**: a schedule that runs only while a health target is off, judged at pickup, where only a met target stops a run. **`REQ-STARTERS` AMENDED**: NEW bullet "What a starter measures"; the vulnerability check stays daily. **`REQ-HEALTH-TARGETS` UNCHANGED, checked**: what is measured and when. |
 | 2026-12-26 (#1572 and epic #1327, the week and what the runs taught) | **NEW `REQ-WEEK-RESULT`**, **NEW `REQ-LEARNED-PATTERN`**. **`REQ-RUN-OUTCOMES` AMENDED**: the two are no longer named as not here. **`REQ-DELEGATED-MERGE` UNCHANGED, checked**: `merge-grant-person` only adds to `person`, which merges less. |
+| 2026-12-25 (#1605, #1606, the logins and the credits on Spend, Models, a run and a job in line) | **`REQ-WORK-LOGINS` AMENDED**, NEW bullets "What a person reads" and "A machine that leaves". **`REQ-PLAN-CREDIT` AMENDED**: its money and its reasons on every page. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: a viewer and an agent token read a login's id, and no name, plan word, key slot or account address. |
+| 2026-12-25 (#1605, #1606, what the review of the pages found) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the Edit tab names the credits an automation's jobs can spend and which of them the switch decides, a login is found by its machine and its id, and a credit whose machine does not say is not known. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the previews of `plan-credit-use`, `login-choose` and `host-auth-next` say which credits pay, and after which plans. A credit no job of the automation can spend, and a next login none of its jobs goes to, are left out, held to the worker by `admin/test/login-reach-worker.test.mjs`. |
+| 2026-12-25 (#1605, #1606, the pages of the logins and a plan's credit) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Connections draws every login, which work uses which, the lists of next logins and each credit; an automation's Edit tab chooses a login and the credit. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW `plan-credit-use`, a danger confirm; the preview of `login-choose` names the jobs in line. Pinned: 247 actions with the setup's. |
+| 2026-12-25 (#1606, the credit that comes with a plan) | **NEW `REQ-PLAN-CREDIT`**. **`REQ-SUBSCRIPTION-AUTHENTICATION`, `REQ-MODEL-POLICY`, `REQ-COST-ANALYTICS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a bullet each. `REQ-BACKUP-RESTORE` AMENDED: a restored count is not believed. `REQ-WORK-LOGINS` UNCHANGED, checked: which login a job has is decided as before, and the credit is that login's. |
+| 2026-12-24 (#1605, every step follows the job's own login) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A job stays on its own login". |
+| 2026-12-25 (#1605, what its second review found) | **`REQ-WORK-LOGINS` AMENDED**: the wait for a sign-in ends after seven days (`login-sign-in-expired`); a job a list moved is decided again at each look until its container; an automation that was edited or deleted leaves its job no other automation's login. |
+| 2026-12-24 (#1605, what its review found) | **`REQ-WORK-LOGINS` AMENDED**: NEW bullet "Signed out is a wait"; a moved row, a chained child and a run that goes on without their note; the next login spends no paid extra usage, is asked again until a container starts and never takes a job that resumes; a run that waits for a person is use; a live machine without the login is not waited for; ten minutes without a machine count looks and not the clock. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED** in the bullet "A job stays on its own login": signed out waits. UNCHANGED, checked: `REQ-RESIDENT-SERVICES`, `REQ-RUN-RECOVERY`. |
+| 2026-12-24 (#1605, a person changes the logins) | **`REQ-WORK-LOGINS` AMENDED**, NEW bullet "A person changes the logins". **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "the logins": six person-only actions. UNCHANGED, checked: `REQ-SUBSCRIPTION-AUTHENTICATION` (the credentials stay on their host), `REQ-ADMIN-VIA-PI-EXTENSION` (no tool gains one). |
+| 2026-12-24 (#1605, going on with the next login) | **`REQ-WORK-LOGINS` AMENDED**, NEW bullet "The next login". **`REQ-MODEL-POLICY` AMENDED** in one clause: never switching accounts has that one exception. UNCHANGED, checked: `REQ-SUBSCRIPTION-AUTHENTICATION` (no account rotation inside a request or an attempt), `REQ-RUN-RECOVERY`, `REQ-RESIDENT-SERVICES`. |
+| 2026-12-24 (#1605, a cooldown of one payer) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: Clear cooldown names each payer whose cooldown it ends, a login by its id or an API key, and ends all of a model's or none. |
+| 2026-12-24 (#1605, which work runs on which login) | **NEW `REQ-WORK-LOGINS`**. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**: a later attempt keeps its login, and the exception for a random pool is gone. **`REQ-MACHINE-LABELS` UNCHANGED, checked**: a login is a need of its own class. |

@@ -53,7 +53,7 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 	// one JSON line per frame, its answers from stdin, and its outcome as a last frame.
 	const frames = command === "login" && rest.length === 1 && rest[0] === "--frames";
 	if (!["status", "login", "logout", "usage", "trial"].includes(command) || (rest.length > 0 && !frames) || (command === "status" ? id !== undefined : !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id ?? ""))) {
-		writeErr("usage: pi-dispatch auth status | login CONNECTION [--frames] | logout CONNECTION | usage CONNECTION | trial CONNECTION\n");
+		writeErr("usage: pi-dispatch auth status | add | edit | default | next | remove | login CONNECTION [--frames] | logout CONNECTION | usage CONNECTION | trial CONNECTION\n");
 		return 2;
 	}
 	const send = (frame) => write(`${JSON.stringify(frame)}\n`);
@@ -140,8 +140,9 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 		else if (command === "logout") result = await service.auth.logout(id);
 		else if (command === "usage") result = await service.runtime.usage(id);
 		else if (command === "trial") {
-			const row = (await service.auth.status()).find((entry) => entry.id === id && entry.active && entry.ownerHost === config.workerName);
-			if (!row) throw Object.assign(new Error("connection inactive"), { code: "auth-connection-inactive" });
+			const row = (await service.auth.status()).find((entry) => entry.id === id && entry.ownerHost === config.workerName);
+			// Issue #1605: any login this host keeps, the default or not. Another host's is asked there.
+			if (!row) throw Object.assign(new Error("connection not kept here"), { code: "auth-connection-missing" });
 			const identity = subscriptionIdentity(row);
 			const current = await service.quota.read(identity);
 			result = await service.quota.grantOneTrial(identity, { expectedVersion: current.version, actorKind: "person" });

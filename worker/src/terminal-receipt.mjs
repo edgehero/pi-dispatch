@@ -1,4 +1,4 @@
-import { SUBSCRIPTION_LIMIT_AFTER_TOOLS, TERMINAL_RECEIPT_SENTENCE } from "./comment-tables.mjs";
+import { ENDED_AFTER_TOOLS, TERMINAL_RECEIPT_SENTENCE } from "./comment-tables.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { textMayMatchPhrase } from "./artifacts-comment.mjs";
 import { recordReasonOf } from "./record-reason.mjs";
@@ -55,7 +55,7 @@ export const ENDED_RECEIPT_SENTENCE = "pi-dispatch ended this job without comple
  * its end to its request without parsing English. `refused` is a returned policy outcome that reserved nothing (a
  * refusal before spend), `stopped` one that did (a paid stop: `cost-cap`, `max-minutes`, a cancel), `failed` the queue's
  * final failure (`error`, from the failed listener with `finishedOn` set) or the returned one that ends a job after its
- * tools ran (`subscription-limit-after-tools`, issue #1592). The class names the reservation exactly as
+ * tools ran (`subscription-limit-after-tools`, issue #1592, `plan-credit-after-tools`, issue #1606). The class names the reservation exactly as
  * the record's `budgetReserved` does, so a refusal whose refund failed reads `stopped`. `reason=` is the record's token,
  * and only a token the reason catalog explains (`docs/reasons.md`), else it is left out: a consumer looks a written
  * reason up, and never meets one no page names.
@@ -76,7 +76,7 @@ function endedDetails({ job, result = null, error = null } = {}) {
 		if (result === null || typeof result !== "object") return null;
 		// Issue #1592: the one returned failure that ends a job this receipt binds (`labelDelivery` binds no recovery's), so the
 		// requester's label is answered as for a failure the queue made.
-		const limitEnded = result.outcome === "failed" && result.reason === SUBSCRIPTION_LIMIT_AFTER_TOOLS;
+		const limitEnded = result.outcome === "failed" && ENDED_AFTER_TOOLS.includes(result.reason);
 		if (result.outcome !== "policy" && !limitEnded) return null;
 		// Issue #1126: a dated request's silent ends post nothing at all. Each is a request another job carries, or one its
 		// requester withdrew, or an item that is gone, and the receipt's sentence ("the label that started it stays on this

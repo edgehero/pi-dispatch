@@ -62,7 +62,7 @@ export async function runMetrics(args, { env = process.env, cwd = process.cwd(),
 	try {
 		const found = await readDeployment({ redis, url, nowMs, timeoutMs, makeQueueFn, parseConnection });
 		if (found.problem) return fail(`could not read Valkey at ${urlShown(url)}: ${found.problem}${values.out ? ". The old file is left as it was" : ""}`);
-		const text = metricsText(metricsOf({ nowMs, ...found, ...(await readHistory({ redis, url, nowMs, timeoutMs, facts, env: deployment.env, cwd })) }));
+		const text = metricsText(metricsOf({ nowMs, ...found, credits: await readCredits({ redis, hosts: found.hosts, timeoutMs }), ...(await readHistory({ redis, url, nowMs, timeoutMs, facts, env: deployment.env, cwd })) }));
 		if (values.out === undefined) {
 			write(text);
 			return 0;
@@ -100,6 +100,20 @@ async function readDeployment({ redis, url, nowMs, timeoutMs, makeQueueFn, parse
 		return { problem: `a queue did not answer (${error?.message ?? "error"})` };
 	} finally {
 		await Promise.all(queues.map((q) => closeWithin(q, 500)));
+	}
+}
+
+/** The credit each login's plan includes, as its machine published it (issue #1606). Null where that did not answer; `whole` is every machine's own word. */
+async function readCredits({ redis, hosts, timeoutMs }) {
+	const { readSubscriptionStatus } = await import("./subscription-status.mjs");
+	const { CREDIT_PROVIDERS, creditSaid } = await import("./plan-credit.mjs");
+	try {
+		const status = await readSubscriptionStatus(redis, hosts.map((h) => h.name), { timeoutMs });
+		const able = status.connections.filter((row) => CREDIT_PROVIDERS.includes(row.provider));
+		const rows = able.filter((row) => row.state !== "other-host").flatMap((row) => { const said = creditSaid(row.credit ?? null); return said === null ? [] : [{ login: row.id, host: row.ownerHost, amountMicros: said.amount, spentMicros: said.spent, setAsideMicros: said.reserved, leftMicros: said.left === null ? null : Math.max(0, said.left) }]; });
+		return { rows, whole: !status.missing && able.every((row) => row.credit !== undefined) };
+	} catch {
+		return null;
 	}
 }
 

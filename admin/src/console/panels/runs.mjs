@@ -36,7 +36,7 @@ import { RUN_FILTER_FIELDS, localEventFilterValue, runVenueOf, triggerFilterValu
 import { OUTCOME_KEYS, OUTCOME_KEY_WORDS, VENUE_LABEL, outcomeKey, rowNumber } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { RUN_ID_RE, capMicrosOf, costText, count, ageText, mirrorUnread as mirrorWordUnread, moneyHtml, msOf, outcomeParts, plural, runCost, ownTaskLink, timeHtml } from "./common.mjs";
+import { RUN_ID_RE, capMicrosOf, costText, count, ageText, mirrorUnread as mirrorWordUnread, moneyHtml, msOf, outcomeParts, plural, runCost, runLoginText, ownTaskLink, timeHtml } from "./common.mjs";
 import { runModelWhereText } from "../../pool-cost-words.mjs";
 import { mirrorStateOf } from "../../mirror-words.mjs";
 import { pageMarks, projectSlot, runMark, slotOf } from "./overview.mjs";
@@ -377,7 +377,7 @@ const given = (v) => v !== null && v !== undefined && v !== "";
 function byCell(r, view, subscriptions) {
   const name = triggerName(triggerFilterValueOf(r ?? {}), view);
   const flow = given(r?.flow) ? r.flow : null;
-  const model = runModelWhereText(r, subscriptions) ?? (given(r?.model) ? r.model : null);
+  const model = runModelWhereText(r, subscriptions, runLoginText(r, view)) ?? (given(r?.model) ? r.model : null);
   return over(name ?? flow, [name !== null && flow !== name ? flow : null, model].filter(given).join(" · "));
 }
 

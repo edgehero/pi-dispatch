@@ -164,6 +164,9 @@ test("what it may cost: the project's measured median to its 80th percentile, in
   assert.match(measured, /Similar items \$0\.60 to \$1\.50 11 closed in 90 days Days 2 median, 6 at p80 So far \$1\.87 across 2 runs/);
   assert.doesNotMatch(measured, /in part/i);
   assert.match(await cost(data({ cost: evidence({ items: 7, medianMicros: 1, p80Micros: 2, medianDays: 1, p80Days: 1, complete: false }) })), /7 closed in 90 days, in part[\s\S]*In part: some of those days, or of their runs, were not read\./);
+  const credited = { items: 5, medianMicros: 600_000, p80Micros: 1_500_000, medianDays: 2, p80Days: 6, complete: true };
+  assert.match(await cost(data({ cost: evidence({ ...credited, creditItems: 2 }) })), /2 more items used the credit a plan includes, so they are not in these numbers/);
+  assert.doesNotMatch(await cost(data({ cost: evidence(credited) })), /credit a plan/);
   assert.match(await cost(data({ cost: evidence(null, "too-few-items") })), /Similar items not known under 5 items closed/);
   assert.match(await cost(data({ cost: null })), /not known no portfolio snapshot has measured it/);
   assert.match(await cost(data({ cost: { newer: true } })), /measured by a newer pi-dispatch/);

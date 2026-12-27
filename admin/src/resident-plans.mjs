@@ -36,14 +36,14 @@ export const RESIDENT_ENTRY_ACTIONS = Object.freeze(["resident-add", "resident-e
 // through as the file holds them; the loader judges them.
 // Issue #1359: `unpair`, a delete that also takes the resident out of every entry that names it, and `partners`, the entries
 // its Undo puts back as they were beside it; neither is a field of the entry.
-export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus", "project", "starter", "image", "folder", "worker", "venue", "egress", "secrets", "secretsProfile", "privateEndpoints", "exchange", "forge", "secretFiles", "console", "messages", "forgeRead", "proposeNotes", "expectedDigest", "unset", "unpair", "partners"]);
+export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus", "project", "starter", "image", "folder", "worker", "venue", "egress", "logins", "secrets", "secretsProfile", "privateEndpoints", "exchange", "forge", "secretFiles", "console", "messages", "forgeRead", "proposeNotes", "expectedDigest", "unset", "unpair", "partners"]);
 /** What only a person's own form may set: a chat proposal setting any of them, at any depth, is refused. */
 // `reads` widens which repositories', folders' and triggers' job lines its feed holds; `unset` removes fields (#1226's read).
 // `messages` (issue #1266) opens a channel between two residents' populations, or from people, and `forgeRead` (issue
 // #1263) has the worker read a forge for it: each crosses a population as an exchange does. `proposeNotes` (issue #1317) lets
 // it write to its project's operator, in words that become an answer when they agree. `unpair` and `partners`
 // (issue #1359) change other entries' exchange and messages, which are a person's to change.
-export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles", "reads", "messages", "forgeRead", "proposeNotes", "unset", "unpair", "partners"]);
+export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "logins", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles", "reads", "messages", "forgeRead", "proposeNotes", "unset", "unpair", "partners"]);
 const NAME_RE = /^[a-z][a-z0-9-]{0,22}[a-z0-9]$/;
 /** Issue #1359: the name the console's own page of adding one holds (`PAGE_PATHS["resident-new"]`), refused to an added entry. */
 export const RESIDENT_NEW_PAGE_NAME = "new";
@@ -271,7 +271,7 @@ export function residentWidenings(before = {}, after = {}) {
 
 /** Issue #1359: each field of an entry as a preview names it (the WorkResidentEdit card's groups' words). */
 const FIELD_WORDS = Object.freeze({
-  purpose: "What it does", command: "Command", project: "Project", models: "Models", dayHoldUsd: "A day at most", image: "Image", worker: "Machine",
+  purpose: "What it does", command: "Command", project: "Project", models: "Models", logins: "Whose plan pays", dayHoldUsd: "A day at most", image: "Image", worker: "Machine",
   venue: "Venue", folder: "Folder", memory: "Memory", cpus: "CPUs", heartbeat: "Heartbeat", restart: "Restarts", egress: "Hosts it may reach",
   secrets: "Secrets", secretsProfile: "Secrets profile", privateEndpoints: "Private endpoints", reads: "What it reads", forgeRead: "Issue text", proposeNotes: "May propose notes",
   messages: "Messages", exchange: "Exchange", pages: "Its page", forge: "Forge token", secretFiles: "File secrets", starter: "Starter", console: "The Assistant",
@@ -281,6 +281,8 @@ const FIELD_WORDS = Object.freeze({
 function valueWords(key, value) {
   // An entry without `egress` reaches no host (`INT-RESIDENTS-BLOCK`): emptied, it is cut off from its models' too.
   if (key === "egress" && (value === undefined || (Array.isArray(value) && value.length === 0))) return "no host";
+  // Issue #1605: by the login's id, as every preview names one.
+  if (key === "logins") return plain(value) && Object.keys(value).length > 0 ? Object.entries(value).map(([provider, id]) => `${id} for ${provider}`).join(", ") : "its project's login or its machine's default";
   if (value === undefined) return "left to its default";
   if ((key === "secrets" || key === "secretFiles") && value !== null && typeof value === "object") return `by name ${namesOf(value).join(", ") || "none"}`;
   if (key === "dayHoldUsd") return `$${value}`;
@@ -308,6 +310,9 @@ function addedLines(entry) {
   const keys = Array.isArray(entry.models) && entry.models.length > 0 ? `, with the keys its worker, ${entry.worker}, holds for it` : "";
   return [`It reaches ${hosts.length === 0 ? "no host but what its model endpoints grant" : `${hosts.join(", ")} only`}${keys}, and ${repos.length === 0 ? "reads no repository" : `reads ${repos.join(", ")}`}.`, `Its folder ${entry.folder} is made now, 0700, and stays when it is deleted.`];
 }
+
+/** Whether an edit leaves who pays as it is: the logins it names, and the machine they must be on. */
+const sameLogins = (before, after) => !plain(after?.logins) || (JSON.stringify(canonical(before?.logins ?? null)) === JSON.stringify(canonical(after.logins)) && before?.worker === after.worker);
 
 const residentsText = (raw) => `${JSON.stringify({ residents: raw.residents ?? {} }, null, 2)}\n`;
 
@@ -456,6 +461,8 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
       // Issue #1359: each change in words (the WorkResidentEdit card); issue #1293 (PR 7): then what the change lets it reach or
       // run that it could not, each on its own line.
       ...(op === "resident-edit" ? [...residentChanges(block[name], entry), ...residentWidenings(block[name], entry)] : []),
+      // Issue #1605: whether the login it names is on the one machine it runs on, before a person confirms whose plan pays.
+      ...(op === "resident-delete" || typeof ctx.loginNotes !== "function" || sameLogins(op === "resident-edit" ? block[name] : {}, entry) ? [] : await ctx.loginNotes(entry)),
       ...(chat ? ["Asked by the Assistant, in your conversation: read every field before you confirm."] : []),
       // Issue #1252: a model this host's ChatGPT sign-in does not offer is said here, before the resident starts and fails.
       // Issue #1359: in the words of an always-on automation's preview (the WorkResidentEdit card), naming it.

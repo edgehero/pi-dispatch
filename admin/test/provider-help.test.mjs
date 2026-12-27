@@ -55,10 +55,12 @@ test("special-provider guidance matches the actual worker credential boundary an
   assert.throws(() => resolveProviderCredential({ provider: "google-ai-ultra", hostEnv: { GEMINI_API_KEY: "offline-key" }, authFromPi: false }), error => error.piDispatchConfig === true);
   for (const provider of ["amazon-bedrock", "google-ai-ultra", "openai-codex"]) assert.match(providerHelp(provider).notice, /worker.*does not support/);
   assert.match(providerHelp("amazon-bedrock").steps.join(" "), /Configuring AWS credentials.*does not enable/);
-  assert.match(providerHelp("openai-codex").steps.join(" "), /provider openai.*explicit binding.*owning host/);
+  assert.match(providerHelp("openai-codex").steps.join(" "), /provider openai.*Add its login under Subscriptions.*default on the machine that keeps it.*sign in/);
   assert.match(providerHelp("google-ai-ultra").steps.join(" "), /provider google with a Gemini API key.*does not enable google-ai-ultra/);
   assert.equal(providerHelp("google-ai-ultra").kind, "special", "google-ai-ultra is a host-auth provider, never offered the key form");
-  assert.match(providerHelp("google-ai-ultra").steps.join(" "), /bind google-ai-ultra.*Subscription authentication/i);
+  assert.match(providerHelp("google-ai-ultra").steps.join(" "), /bind google-ai-ultra.*sign in under Subscriptions\./);
+  // The card they are sent to, by the name it has.
+  for (const guide of Object.values(PROVIDER_HELP)) assert.doesNotMatch(JSON.stringify(guide), /Subscription authentication/i);
   assert.match(providerHelp("google-ai-ultra").notice, /worker does not support API keys for google-ai-ultra/);
   assert.doesNotMatch(providerHelp("google-ai-ultra").notice, /does not support it for a job/);
 

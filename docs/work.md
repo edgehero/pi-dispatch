@@ -393,7 +393,7 @@ and **See the change**: every file and its lines, read from the folder's machine
   started from; where one does not, nothing is written, the page names it, and the change stays kept. The preview belongs to what
   it showed: a folder someone saved in before your Confirm asks for a new one. Nothing is committed: `git status` shows it, and
   committing is yours.
-- **Run it again** gives pi your words, up to 4 KiB, and starts a paid run: from what the last one changed, or from the folder's last
+- **Run it again** gives pi your words, up to 4 KiB, and starts a paid run: from what the last one changed, on the machine that keeps that change, or from the folder's last
   commit, and with the folder's uncommitted work if you tick that. Where a change does not fit because of work you have not committed, tick that and take **Go on
   from what the last run changed** off: pi then starts from the folder as it is. A run from the last commit would meet the same file.
 - **Drop it** throws the change away and ends the task. Nothing brings it back. What an Apply copied of your own files is no part of

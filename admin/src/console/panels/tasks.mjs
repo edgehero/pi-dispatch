@@ -38,8 +38,9 @@ import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoRel
 import { answeredHtml, answeringJobOf } from "./request.mjs";
 import { COUNCIL_LANE_WORDS, TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
 import { SEARCH_MAX, projectsNamed, runsTake, taskMatcher } from "../search.mjs";
-import { explainWait, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait-words.mjs";
-import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, clockHtml, timeHtml } from "./common.mjs";
+import { explainWait, partsHtml, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait-words.mjs";
+import { creditSaidHtml } from "./plan-credit-parts.mjs";
+import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, clockHtml, dayText, timeHtml, withCreditHtml } from "./common.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { draftPart } from "./answerer.mjs";
 import { providerPlanOrKey } from "../../pool-cost-words.mjs";
@@ -393,7 +394,7 @@ export function waitLine(card, view) {
   // or with one in line. Any other job in line says its own wait, the follow-up behind it.
   const back = card.followUp?.word === "held" && (card.waits.length === 0 || isFollowUpJobId(card.waits[0])) ? card.followUp : null;
   if (back !== null) {
-    const ex = row === null ? null : explainWait(row, waitContextOf(s, view.role, view.now));
+    const ex = row === null ? null : explainWait(row, waitContextOf(s, view.role, view.now, view.data?.loginText));
     // What held it may be over since it was written down: no job of this task runs (it would be in Working), and the
     // queue says itself whether it is paused.
     const resumed = back.why === "paused" && s.queue?.pausedState === false && s.queue.pausedPartial !== true;
@@ -404,7 +405,7 @@ export function waitLine(card, view) {
   if (row === null && isAsked(card.followUp)) return { icon: "rerun", text: card.followUp.end ? TASK_WORDS.askedLast : TASK_WORDS.askedAgain, row: null, ex: null };
   if (row === null && card.followUp?.end?.choice === "close") return { icon: "hourglass", text: TASK_WORDS.closing, row: null, ex: null };
   if (row === null) return { icon: "hourglass", text: "In line", row: null, ex: null };
-  const ex = explainWait(row, waitContextOf(s, view.role, view.now));
+  const ex = explainWait(row, waitContextOf(s, view.role, view.now, view.data?.loginText));
   // Issue #1361: whatever it waited on, only a machine that is gone takes it.
   if (typeof row.goneHost === "string") return { icon: "hourglass", text: cap(ex.short), row, ex };
   const due = at(row.untilAt) ?? at(row.dueAt);
@@ -417,7 +418,10 @@ export function waitLine(card, view) {
   // Nobody wrote down why: said as that, and as where the task is.
   if (row.why === null && row.bucket === "none") return { icon: "hourglass", text: "In line, no reason recorded", row, ex };
   const free = ex.freeAt !== null && ["check", "retry", "pause"].includes(row.bucket) ? html` until ${clockHtml(ex.freeAt, view.now)}` : null;
-  return { icon: { check: "clock", retry: "rerun", pause: "pause", paused: "pause", run: "chain" }[row.bucket] ?? "hourglass", text: html`${cap(ex.short)}${free}`, row, ex };
+  // A sign-in or a credit that only a person puts right is waited for until a day, which the worker wrote down.
+  const ends = ex.needsPerson && Number.isSafeInteger(row.giveUpAt) ? `If nobody does that, it ends on ${dayText(row.giveUpAt, view.now)}.` : null;
+  // Issue #1605: which login it waits for, and under that why the credit its plan includes did not help (#1606).
+  return { icon: { check: "clock", retry: "rerun", pause: "pause", paused: "pause", run: "chain" }[row.bucket] ?? "hourglass", text: html`${ex.login === undefined ? cap(ex.short) : partsHtml(ex.login)}${free}`, credit: ex.credit === undefined && ends === null ? null : html`${ex.credit === undefined ? null : creditSaidHtml(ex.credit, view.now)}${ex.credit !== undefined && ends !== null ? " " : null}${ends}`, row, ex };
 }
 
 /** A waiting task's own control: Start now where a person may skip what it waits on, else the page that changes it. */
@@ -445,15 +449,16 @@ export function laneTime(card, view, wait = card.lane === "line" ? waitLine(card
 function cardModelWhere(card) {
   const last = card?.last;
   if (!last || typeof last.model !== "string" || last.model === "") return null;
-  const where = providerPlanOrKey(last.provider, { subscription: last.notional === true });
+  const where = last.creditMicros > 0 ? "its plan's included credit" : providerPlanOrKey(last.provider, { subscription: last.notional === true });
   return where ? `${last.model} on ${where}` : last.model;
 }
 
 /** What the card's work cost so far, with the drawn model and its plan or key when known (issue #1457). */
 export const spentHtml = (card) => {
   const where = cardModelWhere(card);
-  const paid = Number.isSafeInteger(card?.spentMicros) && card.spentMicros > 0;
-  if (paid) return where ? html`${moneyHtml(card.spentMicros, { spent: true })} (${where})` : moneyHtml(card.spentMicros, { spent: true });
+  const paid = (Number.isSafeInteger(card?.spentMicros) && card.spentMicros > 0) || card?.creditMicros > 0;
+  const amount = paid ? withCreditHtml(card.spentMicros, card.creditMicros) : null;
+  if (paid) return where ? html`${amount} (${where})` : amount;
   if (where !== null && card?.last?.notional === true) return html`${where}`;
   return null;
 };
@@ -479,7 +484,7 @@ export function sayOf(card, view, { solid = true } = {}) {
   if (card.lane === "line") {
     const wait = folderSaid(card) ?? waitLine(card, view);
     if (wait.held) return { icon: wait.icon, tone, text: wait.text, mark: NO_MARK, acts: null, tail: heldTail(card, view, wait.held), meta: [TODO_WORDS.noSlot, wait.held.question?.todo?.steps > 0 ? `steps ${wait.held.question.todo.ticked} of ${wait.held.question.todo.steps}` : null, spentHtml(card)] };
-    return { icon: wait.icon, tone, text: wait.text, mark: wait.ex?.needsPerson ? FIX_MARK : NO_MARK, acts: waitActs(wait, view), under: wait.tries ?? null, meta: [wait.tries ?? null, laneTime(card, view, wait), spentHtml(card)] };
+    return { icon: wait.icon, tone, text: wait.text, mark: wait.ex?.needsPerson ? FIX_MARK : NO_MARK, acts: waitActs(wait, view), under: wait.tries ?? wait.credit ?? null, meta: [wait.tries ?? wait.credit ?? null, laneTime(card, view, wait), spentHtml(card)] };
   }
   if (card.lane === "work") {
     const id = card.jobs[0];
@@ -594,7 +599,7 @@ function pullRequestNeed(card, view, solid = true) {
   const why = stopped ? followUpWhyYouText(card.followUp) : card.followUp.end?.refused !== undefined ? "a person ended this task with a close, and the forge refused it" : null;
   // Issue #1310: the same findings twice, folded under what stopped it, for an operator.
   const fold = card.followUp?.cause === "review" ? reviewFold(card, view, { title: card.followUp.why === "follow-up-repeat" && typeof card.followUp.machine !== "string" ? "What it found, twice" : kind === "task-ended" ? "What is left" : "What it found" }) : null;
-  return { kind, lead, detail, why: why ?? NEED_WHY[kind], todo, acts, ...(fold !== null && { fold }), spent: followUpSpentText(card.followUp, card.spentMicros) };
+  return { kind, lead, detail, why: why ?? NEED_WHY[kind], todo, acts, ...(fold !== null && { fold }), spent: followUpSpentText(card.followUp, card.spentMicros, card.creditMicros) };
 }
 
 /**
@@ -665,9 +670,12 @@ export function needOf(card, view, items, solid = true) {
 /** What a task cost, under its Needs you card: nothing only where its record says nothing, and no word where none was read. */
 const needSpent = (card) => {
   const where = cardModelWhere(card);
+  const limit = Number.isSafeInteger(card.followUp?.limit) ? html` of ${moneyHtml(card.followUp.limit)}` : null;
   if (Number.isSafeInteger(card?.spentMicros) && card.spentMicros > 0) {
-    return html`<span>${moneyHtml(card.spentMicros, { spent: true })}${Number.isSafeInteger(card.followUp?.limit) ? html` of ${moneyHtml(card.followUp.limit)}` : null} spent${where ? ` (${where})` : ""}</span>`;
+    // Issue #1606: a task's limit is of what is billed, so what a plan's included credit paid stands after it.
+    return html`<span>${moneyHtml(card.spentMicros, { spent: true })}${limit} spent${card.creditMicros > 0 ? html`, and ${withCreditHtml(0, card.creditMicros)}` : null}${where ? ` (${where})` : ""}</span>`;
   }
+  if (card.creditMicros > 0) return html`<span>${withCreditHtml(0, card.creditMicros)}${where ? ` (${where})` : ""}</span>`;
   if (where !== null && card?.last?.notional === true) return html`<span>${where}</span>`;
   return card.spentMicros === 0 ? html`<span>nothing spent</span>` : null;
 };
@@ -959,7 +967,7 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   const lines = [];
   const add = (ms, text, icon = "info") => { if (Number.isSafeInteger(ms) && ms > 0) lines.push({ at: ms, text, icon }); };
   for (const run of Array.isArray(record?.runs) ? record.runs : []) {
-    const spent = Number.isSafeInteger(run.settledMicros) && run.settledMicros > 0 ? html`, ${moneyHtml(run.settledMicros, { spent: true })}` : null;
+    const spent = (Number.isSafeInteger(run.settledMicros) && run.settledMicros > 0) || run.creditMicros > 0 ? html`, ${withCreditHtml(run.settledMicros, run.creditMicros)}` : null;
     add(run.endedAt, html`${startedAgain(run, record.runs) ? "Another run" : CAUSE_SUBJECTS[run.cause] ?? "A run"} ${run.final === true ? workEndedWord(run) : "ended an attempt"}${spent}`, run.final === true && run.outcome === "failed" ? "failed" : run.final === true && run.outcome === "policy" ? "refused" : workAskedWord(run) !== null ? "parked" : "done");
   }
   const pr = card === null ? record?.pr ?? null : card.pr;
@@ -1105,7 +1113,7 @@ export function taskPanel(view) {
       // The card's own line first, then what holds it and what a person can do, which a card has no room for. A run's page
       // is left out: the task it waits for is named, and Start now is its own button.
       const wait = waitLine(card, view);
-      const more = wait.row === null ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(s, view.role, view.now), href: (name, query) => hrefTo(view, name, query), operator, drop: (l) => l.page === "run" });
+      const more = wait.row === null ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(s, view.role, view.now, view.data?.loginText), href: (name, query) => hrefTo(view, name, query), operator, drop: (l) => l.page === "run" });
       now = html`<b>${wait.text}</b>${time === null ? null : ` · ${time}`}${more}`;
     } else if (card.lane === "you") {
       const items = needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s));
@@ -1174,7 +1182,7 @@ export function factsOf(view, item, { card, record, run, roadmap = null, request
   const back = followUpFactText(record?.followUps ?? null, working === null ? null : followUpOf(card, view)?.f ?? null);
   if (back !== null) facts.push(["Follow-ups", back]);
   const spent = record ?? null;
-  if (!whole && spent !== null && Number.isSafeInteger(spent.spentMicros) && spent.spentMicros > 0) facts.push(["Spent on it", html`<span>${moneyHtml(spent.spentMicros, { spent: true })}${workSpentTail(spent)}</span>`]);
+  if (!whole && spent !== null && ((Number.isSafeInteger(spent.spentMicros) && spent.spentMicros > 0) || spent.creditMicros > 0)) facts.push(["Spent on it", html`<span>${withCreditHtml(spent.spentMicros, spent.creditMicros)}${workSpentTail(spent)}</span>`]);
   const road = roadmap;
   if (road !== null) {
     facts.push(["On the roadmap", road.lane === null ? "not in Now or Next" : html`<a class="link" href="${hrefTo(view, "project-roadmap", { id: road.project })}">${cap(road.lane)}, in ${road.project}</a>`]);

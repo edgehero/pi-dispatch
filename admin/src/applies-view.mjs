@@ -43,7 +43,7 @@ import { healthStateKey, healthStatesOf } from "@edgehero/pi-dispatch/health-sta
 import { jobDataVersionFor } from "@edgehero/pi-dispatch/job-data-version";
 import { resolveJobSize } from "@edgehero/pi-dispatch/job-size";
 import { builtinModel as catalogModel } from "@edgehero/pi-dispatch/model-catalog";
-import { modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
+import { loginCooldownsKey, modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
 import { modelOnList, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { roleEntriesFor, roleRefsOf } from "@edgehero/pi-dispatch/model-roles";
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
@@ -52,6 +52,7 @@ import { judgeOnlyWhenOff } from "@edgehero/pi-dispatch/only-when-off";
 import { automationScope, neverTakesEffect, neverWords } from "@edgehero/pi-dispatch/never-takes-effect";
 import { pauseHoldOf, pauseHolds, pauseWindowApplies, pauseWindowsVersionFor } from "@edgehero/pi-dispatch/pause-windows";
 import { PICKUP_BOUNDS, PICKUP_BOUND_GROUPS, firstPickupBound } from "@edgehero/pi-dispatch/pickup-bounds";
+import { askedLogins } from "@edgehero/pi-dispatch/login-choice";
 import { PICKUP_OPEN, dependsOnOf, handedOver, pickupCooldownRefs, readModelWorlds } from "@edgehero/pi-dispatch/pickup-read";
 import { projectOf } from "@edgehero/pi-dispatch/projects";
 import { QUEUE, SEMANTIC_WINDOW_MS, defaultRepeatStrategy, hostQueueName, semanticWindowIdOf } from "@edgehero/pi-dispatch/queue";
@@ -123,13 +124,15 @@ const rowsOf = (view, key) => (Array.isArray(view?.[key]) ? view[key] : view?.mi
  */
 export function appliesFacts({ triggersPath, snapshot = null, env = null, endpoints = null, overlay = null, builtinModel = catalogModel, fs = nodeFs, now }) {
   if (!Number.isSafeInteger(now)) throw new TypeError("appliesFacts needs the caller's clock");
-  let document = null, reserves = [], sizes = [], fileVersion = 1;
+  let document = null, reserves = [], credits = [], sizes = [], fileVersion = 1;
   try {
     const text = fs.readFileSync(triggersPath, "utf8");
     document = parseTriggersDocument(text, "triggers file");
     // `run.quotaReserve` is the live file's alone: the loader checks it and carries it nowhere, so it is read as the worker reads it.
     const raw = JSON.parse(text);
     reserves = raw.triggers.map((entry) => entry?.run?.quotaReserve === true);
+    // Issue #1606: and so is `run.planCredit`.
+    credits = raw.triggers.map((entry) => entry?.run?.planCredit === true);
     // Issue #1610: and so is a size of its own.
     sizes = raw.triggers.map((entry) => triggerSizeShown(entry?.run));
     fileVersion = Number.isSafeInteger(raw.version) ? raw.version : 1;
@@ -146,7 +149,7 @@ export function appliesFacts({ triggersPath, snapshot = null, env = null, endpoi
     triggers: document?.triggers ?? null,
     modelRoles: document?.modelRoles ?? {},
     watchSources: document?.watchSources ?? {},
-    reserves,
+    reserves, credits,
     sizes,
     // What a worker must read of the files every job meets, by the registry's own fields (issue #761): as declared, or as needed.
     versions: { triggersVersion: fileVersion, settingsVersion: read === null || read.invalid ? 1 : settingsVersionFor(read.overlay ?? {}), pauseWindowsVersion: pauseWindowsVersionFor(rowsOf(snapshot?.pauseWindows, "windows") ?? []) },
@@ -175,7 +178,7 @@ export function neverOf(facts) {
   return neverTakesEffect({
     triggers: facts.triggers, windows: facts.windows, limits: facts.limits, projects: facts.projects, settings: facts.settings,
     allowedModels: facts.allowedModels, modelEndpoints: facts.modelEndpoints, modelEndpointsUnread: facts.modelEndpointsUnread, builtinModel: facts.builtinModel,
-    planProviders: status?.state === "ready" ? notionalBoundProviders(status, { now: facts.now }) : new Set(SUBSCRIPTION_ROUTE_PROVIDERS),
+    planProviders: status?.state === "ready" ? notionalBoundProviders(status, { now: facts.now, any: true }) : new Set(SUBSCRIPTION_ROUTE_PROVIDERS),
     nextRunOf: (pattern) => defaultRepeatStrategy(facts.now, { pattern }), now: facts.now,
   });
 }
@@ -195,11 +198,20 @@ function subjectOf(facts, { index, event = null, place = null }) {
   const scope = asked !== null ? { kind: asked.kind ?? entry.run.kind, repo: asked.repo } : automationScope(entry);
   const repository = entry.run.kind === "local" || scope === null ? null : { kind: scope.kind, repo: scope.repo, from: event !== null ? "event" : asked !== null ? "asked" : "file" };
   const differ = entry.on.type === "cron" ? scheduleFilesDiffer(facts.snapshot?.hostBudgets) : null;
-  return { entry, index, off: isOff(loaded) && differ === null, offHere: isOff(loaded), differ, name: automationName(loaded, index, () => null), on: entry.on, run: entry.run, quotaReserve: facts.reserves?.[index] === true, size: facts.sizes?.[index] ?? {}, scope, repository, event, project: scope === null || facts.projects === null ? null : projectOf(scope, facts.projects) };
+  return { entry, index, off: isOff(loaded) && differ === null, offHere: isOff(loaded), differ, name: automationName(loaded, index, () => null), on: entry.on, run: entry.run, quotaReserve: facts.reserves?.[index] === true, planCredit: facts.credits?.[index] === true, size: facts.sizes?.[index] ?? {}, scope, repository, event, project: scope === null || facts.projects === null ? null : projectOf(scope, facts.projects) };
+}
+
+/** Its run as a job carries it: the logins it chose (issue #1605) under the name a producer puts them. */
+const askedRun = ({ logins, ...run }) => ({ ...run, ...askedLogins({ logins }) });
+
+/** The logins a job of `subject` runs on for the providers a person chose one for, its project's behind its own (issue #1605), as the pickup takes them; null for none. */
+function loginsFor(facts, subject, project) {
+  const chosen = { ...(facts.projects ?? []).find((row) => row.id === project)?.logins, ...subject.run.logins };
+  return Object.keys(chosen).length === 0 ? null : chosen;
 }
 
 /** A new job's data as this trigger makes it: its run fields, by the names every producer carries them under, and its place. */
-const dataOf = ({ run, scope }) => ({ ...run, ...(scope === null ? {} : scope.kind === "local" ? { folder: scope.folder } : { repo: scope.repo }) });
+const dataOf = ({ run, scope }) => ({ ...askedRun(run), ...(scope === null ? {} : scope.kind === "local" ? { folder: scope.folder } : { repo: scope.repo }) });
 
 /** The projects its repository may be in: its own, or with no repository yet every one whose roles could choose its model. */
 const projectsOf = (facts, subject) => (subject.scope !== null && facts.projects !== null ? [subject.project] : [null, ...Object.keys(facts.modelRoles).filter((id) => id !== "default")]);
@@ -220,7 +232,7 @@ function placeOf(facts, { on, run, event }) {
   }
   // A test of main (issue #1581) goes to the machine it names, and to the shared queue otherwise: the worker adds it, and no receiver places it.
   if (on.type === "after_merge") return typeof run.worker === "string" ? { queues: [hostQueueName(run.worker)], hosts: rows.filter((h) => h.name === run.worker), own: true } : { queues: [QUEUE], hosts: rows, own: false };
-  const needs = jobNeeds(event === null ? run : { ...run, deferredStart: event.deferredStart });
+  const needs = jobNeeds(event === null ? askedRun(run) : { ...askedRun(run), deferredStart: event.deferredStart });
   const sent = hostsPlacedOn({ hosts: placementRows(rows), needs, mcp: run.mcp });
   return sent.length === 0 ? { queues: [QUEUE], hosts: rows, own: false } : { queues: sent.map(hostQueueName), hosts: rows.filter((h) => sent.includes(h.name)), own: true };
 }
@@ -230,7 +242,7 @@ const routes = (host) => host.routes === true || host.routes === "true";
 
 /** What a machine's release makes of this job (issue #761): it `reads` every store the job meets, is `older`, or is `silent` about one. */
 function releaseOf(host, { versions }, { run, event, scope }) {
-  const needs = { ...versions, jobDataVersion: jobDataVersionFor({ ...run, ...(run.repositoryLock && { locks: selectedLocks(run, scope?.repo) ?? [run.repositoryLock.default] }), ...(event?.deferredStart !== undefined ? { deferredStart: event.deferredStart } : {}) }) };
+  const needs = { ...versions, jobDataVersion: jobDataVersionFor({ ...askedRun(run), ...(run.repositoryLock && { locks: selectedLocks(run, scope?.repo) ?? [run.repositoryLock.default] }), ...(event?.deferredStart !== undefined ? { deferredStart: event.deferredStart } : {}) }) };
   const asked = Object.entries(needs).filter(([, version]) => version > 1);
   if (asked.some(([field, version]) => /^\d+$/.test(host[field] ?? "") && Number(host[field]) < version)) return "older";
   return asked.some(([field]) => !/^\d+$/.test(host[field] ?? "")) ? "silent" : "reads";
@@ -297,7 +309,7 @@ export function appliesNeeds(facts, { index, event = null, place = null } = {}) 
  */
 export async function readAppliesNow(redis, { refs = [], locks = [], windows = [], health = null } = {}, { timeoutMs = 2000 } = {}) {
   const windowKeys = windows.map((id) => semanticWindowKeyOf({ name: QUEUE }, id));
-  const commands = [CANARY_LOCK_KEY, ...refs.map(modelCooldownKey)].map((key) => ["get", key]).concat(locks.flatMap((name) => [["get", lockClaimKey(name)], ["zrange", lockQueueKey(name), "0", String(LOCK_LINE_SCAN_MAX - 1)], ["hgetall", lockFactsKey(name)]]), locks.length > 0 ? [["time"]] : [], windowKeys.flatMap((key) => [["get", key], ["pttl", key]]), health === null ? [] : [["hgetall", healthStateKey(health)]]);
+  const commands = [CANARY_LOCK_KEY, ...refs.map(modelCooldownKey)].map((key) => ["get", key]).concat(refs.map((ref) => ["hgetall", loginCooldownsKey(ref)]), locks.flatMap((name) => [["get", lockClaimKey(name)], ["zrange", lockQueueKey(name), "0", String(LOCK_LINE_SCAN_MAX - 1)], ["hgetall", lockFactsKey(name)]]), locks.length > 0 ? [["time"]] : [], windowKeys.flatMap((key) => [["get", key], ["pttl", key]]), health === null ? [] : [["hgetall", healthStateKey(health)]]);
   let timer;
   try {
     const late = new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs, null); timer.unref?.(); });
@@ -308,12 +320,14 @@ export async function readAppliesNow(redis, { refs = [], locks = [], windows = [
     const next = () => values[at++];
     const canary = next() !== null;
     const cooldowns = new Map(refs.map((ref) => [ref, cooldownOf(next())]));
+    // Issue #1605: and each login's own.
+    const loginCooldowns = new Map(refs.map((ref) => [ref, new Map(Object.entries(next() ?? {}).map(([login, raw]) => [login, cooldownOf(raw)]))]));
     const lines = locks.map((name) => ({ name, claim: next(), line: next(), facts: next() }));
     // The worker stamps a waiter by Valkey's own clock and takes it out of the line by that clock (`LOCK_TAKE`), so a line is
     // aged by it here too: a console whose clock runs a minute ahead would read a line of live waiters as gone.
     const clock = locks.length > 0 ? serverMs(next()) : null;
     return {
-      canary, cooldowns,
+      canary, cooldowns, loginCooldowns,
       locks: new Map(lines.map(({ name, claim, line, facts }) => [name, { held: claim !== null, jobId: holderOf(claim)?.jobId ?? null, asked: agesOf(line, facts, clock) }])),
       windows: windows.map(() => { const held = next(), left = Number(next()); return { jobId: typeof held === "string" ? held : null, leftMs: left }; }),
       ...(health === null ? {} : { health: healthStatesOf(next()) }),
@@ -360,7 +374,7 @@ const AT = Object.freeze({
   limits: { label: "Settings > Scoped limits", page: "config", anchor: "p-wse2-limits" },
   settings: { label: "Settings", page: "config", anchor: "p-wse2-settings" },
   models: { label: "Models", page: "models", anchor: "p-wm2-pools" },
-  subscriptions: { label: "Connections", page: "connections", anchor: "p-subscription-auth" },
+  subscriptions: { label: "Connections", page: "connections", anchor: "p-wce-subs" },
   endpoints: { label: "Connections", page: "connections", anchor: "p-endpoints" },
   privateEndpoints: { label: "Connections", page: "connections", anchor: "p-private-endpoints" },
   fleet: { label: "Fleet", page: "fleet" },
@@ -492,9 +506,10 @@ export async function appliesTo(facts, { index, event = null, place = null, read
 
   // ── Models ──
   const asked = await readModelWorlds(dataOf(subject), {
-    now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, limits: facts.limits, quotaReserve: subject.quotaReserve,
+    now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, limits: facts.limits, quotaReserve: subject.quotaReserve, planCredit: subject.planCredit === true,
     endpoints: facts.modelEndpoints?.endpoints ?? [], overlay: facts.modelEndpointsUnread ? () => { throw Object.assign(new Error("model endpoints not read"), { code: "EAGAIN" }); } : facts.overlay,
-    status: s?.subscriptionAuth ?? null, lookup: facts.builtinModel, cooldowns: reads?.cooldowns ?? null,
+    jobLogins: (_data, { project }) => loginsFor(facts, subject, project),
+    status: s?.subscriptionAuth ?? null, lookup: facts.builtinModel, cooldowns: reads?.cooldowns ?? null, loginCooldowns: reads?.loginCooldowns ?? null,
     spentOf: (ref, window) => dollarsUsed(facts, (d) => d.ledger === "model" && d.name.toLowerCase() === ref, window) ?? undefined,
   }, { hosts: pickupHostsOf(facts, machines), projects: projectsOf(facts, subject) });
   // The rows speak of the machines that may take it. What each machine answers to all of it together is `standing`.
@@ -531,7 +546,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
     index, name: subject.name, off: false, scope: scope === null ? null : local || scope.kind === "local" ? { kind: "local" } : scope, repository: subject.repository, project, rows,
     groups: PICKUP_BOUND_GROUPS.map((key) => groupOf(key, rows.filter((r) => r.group === key), first, pool)),
     first: first?.key ?? null, bound, verdict: first !== null ? first.state : rows.some((r) => r.state === "holds" || r.state === "refuses") || unread.length + depends.length > 0 ? "unknown" : "clear",
-    unread, depends, later: rows.filter((r) => r.state === "later").map((r) => r.key), without, aside, pool, plans, at: now,
+    unread, depends, later: rows.filter((r) => r.state === "later").map((r) => r.key), without, aside, pool, plans: plans.map(({ ownerHost: _, ...row }) => row), at: now,
     ...(event === null ? {} : { recent: recentOf(subject, reads, now) }),
   };
 }
@@ -781,20 +796,21 @@ function slotRows({ facts, subject, add, without, skip }) {
 const NO_PROJECTS = "not known: the projects file was not read, so which project it is in cannot be told";
 const projectAt = (project) => ({ label: `${project} > Settings`, page: "project", query: { id: project } });
 
-/** The plans its models' calls run on, as their hosts publish them: `[{ id, provider, state, until }]`, each once. */
+/** The plans its models' calls run on, as their hosts publish them: `[{ id, provider, state, until, ownerHost }]`, each once. The machine is not in the answer. */
 function plansOf(facts, subject, worlds) {
   const view = subscriptionAuthView(facts.snapshot?.subscriptionAuth ?? null, { now: facts.now });
   const asked = new Set([...worlds.flatMap((w) => [...(w.ref ? [w.ref] : []), ...w.left.map((l) => l.ref)]), ...(subject.run.modelSelection?.candidates ?? [])].map((ref) => splitModelEntry(ref)?.provider));
-  return view.connections.filter((row) => row.active === true && asked.has(row.provider)).map((row) => ({ id: row.id, provider: row.provider, state: row.state, until: row.quota.until }));
+  const logins = [...new Set(worlds.map((w) => w.at.project ?? null))].map((project) => loginsFor(facts, subject, project));
+  return view.connections.filter((row) => asked.has(row.provider) && (logins.length === 0 ? [null] : logins).some((chosen) => (Object.hasOwn(chosen ?? {}, row.provider) ? chosen[row.provider] === row.id : row.active === true))).map((row) => ({ id: row.id, provider: row.provider, state: row.state, until: row.quota.until, ownerHost: row.ownerHost }));
 }
 
 /** Why the worker passed a model over, in words: its own reason codes, with the plan a reason speaks of. */
 function leftWords(reason, plan, facts) {
   const named = plan === null ? "its plan" : `its plan, ${plan.id},`;
-  const reserve = facts.snapshot?.subscriptionAuth?.connections?.find((row) => row.id === plan?.id)?.reservePercent;
+  const reserve = facts.snapshot?.subscriptionAuth?.connections?.find((row) => row.id === plan?.id && row.ownerHost === plan.ownerHost)?.reservePercent;
   return ({
-    "subscription-quota": `${named} is used up`, "subscription-reserve": `${named} is at the ${Number.isInteger(reserve) ? `${reserve}%` : "share"} this deployment keeps back`, "subscription-owner": `${named} belongs to another machine`,
-    "auth-reauth-required": `${named} must be signed in to again by a person`, "auth-refresh-uncertain": `the renewal of ${plan === null ? "its plan" : plan.id}'s sign-in is uncertain`,
+    "subscription-quota": `${named} is used up`, "subscription-reserve": `${named} is at the ${Number.isInteger(reserve) ? `${reserve}%` : "share"} this deployment keeps back`, "subscription-owner": `${named} belongs to another machine`, "login-signed-out": `${named} must be signed in to again by a person`,
+    "auth-reauth-required": `${named} must be signed in to again by a person`, "auth-connection-missing": "its login is not on that machine", "auth-refresh-uncertain": `the renewal of ${plan === null ? "its plan" : plan.id}'s sign-in is uncertain`,
     "auth-credit-cap-required": "what a run may cost is above the credit its plan allows", "auth-mixed-billing": "a plan and an API key are never mixed in one run", "auth-route-unbounded": "a plan needs a list of the models it may call, and a pool of plans and keys its own limit a run",
     "auth-model-not-offered": `${named} does not offer it`, "auth-venue-unsupported": "its plan does not run on this venue", "auth-adapter-unavailable": "its plan's package is not on its machine", "auth-adapter-disabled": "this rule leaves its plan's package out", "subscription-extra-usage": "its plan may bill extra",
     cooldown: "cooling down after its provider refused it", "model-cooldown": "cooling down after its provider refused it", "model-window": "its dollar window is full", "model-cost-cap-missing": "it has a dollar window, and a run has no limit to hold in it",

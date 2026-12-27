@@ -16,6 +16,7 @@ import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { PROJECT_VIEW_DEFAULT_ID } from "@edgehero/pi-dispatch/project-view";
 import { DELIVERED_DAYS } from "../../project-outcomes.mjs";
 import { usd2 } from "../../panel.mjs";
+import { creditOf } from "./spend-parts.mjs";
 import { projectStartsOf } from "../../skills-view.mjs";
 import { OUTCOME_KEY_WORDS, listed, shortRef } from "../../words.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
@@ -293,7 +294,7 @@ export const overviewDelivered = (view) => {
     stat("Merged", floored(d.merged ?? 0), `of ${least}${plural(d.pullRequests, "pull request")}`),
     stat("First pass", d.firstPassShare === null ? not : `${Math.round(d.firstPassShare * 100)}%`, "merged as pi first pushed it"),
     stat("To merge", d.timeToMergeMs === null ? not : durText(d.timeToMergeMs).replace(/ 0[smh]$/, ""), "median"),
-    stat("Per merged change", d.costPerMergedMicros === null ? not : usd2(d.costPerMergedMicros), "all its runs"),
+    stat("Per merged change", d.costPerMergedMicros === null ? not : usd2(d.costPerMergedMicros), d.creditPerMergedMicros > 0 ? `and ${creditOf(d.creditPerMergedMicros)}, all its runs` : "all its runs"),
     stat("Reverted", d.reverted === null ? not : floored(d.reverted, part || d.afterUnknown > 0)),
   ];
   const rest = [
@@ -498,7 +499,8 @@ export const overviewRuns = (view) => {
     const word = ["failed", "refused"].includes(r.outcome) ? endedBadly({ outcome: r.outcome === "refused" ? "policy" : r.outcome, reason: r.reason }) : r.note ?? OUTCOME_KEY_WORDS[r.outcome]?.word ?? "outcome not known";
     const plan = Number.isSafeInteger(r.planListMicros) ? (r.planListMicros > 0 ? `${usd2(r.planListMicros, { spent: true })} at list price on a plan` : "on a plan") : null;
     const paid = Number.isSafeInteger(r.micros) ? `${r.costFloor ? "at least " : ""}${usd2(r.micros, { spent: true })}` : "cost not known";
-    const cost = plan === null ? paid : r.micros === 0 && !r.costFloor ? plan : `${paid}, ${plan}`;
+    // Issue #1606: what the credit of a plan paid is on no bill, so the run says that amount and not $0.00.
+    const cost = Number.isSafeInteger(r.creditMicros) ? creditOf(r.creditMicros) : plan === null ? paid : r.micros === 0 && !r.costFloor ? plan : `${paid}, ${plan}`;
     return row(slotOf(view, runMark(r, marks)), html`${runLink(r.jobId, { pulse: true })} ${joined([RUN_WHAT[r.what] ?? null, r.target === null ? null : localShort(r.target) ?? r.target], ", ")}`, joined([word, r.at === null ? null : timeHtml(r.at, view.now), cost], ", "));
   });
   const all = Number.isSafeInteger(p.totalRuns) ? `${p.historyIncomplete ? "At least" : "All"} ${count(p.totalRuns)} of its runs` : "Its runs";
@@ -517,7 +519,7 @@ export const overviewSpend = (view) => {
   const a = p.allocation ?? null;
   const money = (v) => (Number.isSafeInteger(v) ? usd2(v) : "not known");
   const split = a === null ? null : a.unset ? "No budget is set, so it has no share." : a.problem ? "Its share could not be read." : a.split === null ? `Its floor is ${money(a.floorMicros)}. No split has been published.` : `Its floor is ${money(a.floorMicros)} and its weight is ${a.weight ?? "not known"} in this ${a.window}'s split.`;
-  return card({ title: `Spend ${windowWords(s.window).toLowerCase()}`, end, body: html`${spendRow({ label: id, spend: s })}${[words.why === null ? held : `${held} ${words.why}`, words.plans, split].filter((w) => w !== null).map(line)}` });
+  return card({ title: `Spend ${windowWords(s.window).toLowerCase()}`, end, body: html`${spendRow({ label: id, spend: s })}${[words.why === null ? held : `${held} ${words.why}`, words.plans, words.credit, split].filter((w) => w !== null).map(line)}` });
 };
 
 /** `p-wp-settings`: its members and what its runs get, in short, and the way to change them. */

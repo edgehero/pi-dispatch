@@ -10,6 +10,10 @@
  * id made of the task and the run. A host that stops between the two leaves a run with no job, which is said (`gone`); it is never
  * added later, when a person may have taken it out of the line.
  *
+ * THE HOST THAT HAS THE FOLDER AND THE LOGIN TAKES IT (issue #1605). The run that goes on with an answer keeps the login and the payer of the run
+ * that asked, which its pickup reads off the question's record; a login lives on one machine, and a run in line here stays here. So a host
+ * without that login leaves the run, and where no host has both it is over with why (`login`), and its answer goes back.
+ *
  * AN ANSWER MAKES THE NEXT RUN HERE (issue #1474). The answer is on the question's record and nowhere else; the task names the question.
  * Each look compares the two and does the one step that is missing: a run for an answer that has none, the answer given back where that
  * run never started, the question off the task once it is over. Any host may, since a step is one compare and set and its run is taken
@@ -30,13 +34,15 @@ import { headOf } from "./folder-git.mjs";
 import { makeServesFolder } from "./folder-look.mjs";
 import { journalsOpen, sweepJournals } from "./folder-apply.mjs";
 import { sweepKept } from "./folder-kept.mjs";
-import { FOLDER_KEPT_MS, answerBaseGone, answeredStep, endedStep, folderMember, folderTaskJobId, folderTaskPending, questionOverStep, questionStep, queuedStep } from "./folder-tasks.mjs";
+import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, answerBaseGone, answeredStep, changeHostOf, endedStep, folderMember, folderTaskJobId, folderTaskPending, questionOverStep, questionStep, queuedStep } from "./folder-tasks.mjs";
 import { localRepoProblem } from "./git-dirty.mjs";
 import { FOLDER_TASK_MOVED_REASON, localItemOf } from "./local-item.mjs";
 
 export const FOLDER_TASKS_TICK_MS = 2_000;
 /** How long a host that may not start a run leaves it to one that may. */
 export const FOLDER_TASK_AGREE_MS = 10_000;
+/** How long one whose folder is here and whose login is not leaves it to a machine that has both: as long as any machine is waited for, but for the moment to say why. */
+export const FOLDER_TASK_LOGIN_MS = FOLDER_TASK_ASK_MS - 30_000;
 /** How often a run in line is looked up, by its own host and by another, and how long a job may be unseen before that is said. */
 export const FOLDER_TASK_LOOK_MS = 10_000;
 export const FOLDER_TASK_FAR_LOOK_MS = 60_000;
@@ -56,9 +62,9 @@ export const folderTaskJobFields = (task) => ({ kind: "local", folder: task.fold
  * none; `settleApply(task)` does an Apply or a putting back a person asked for, (folder-apply-operation.mjs), and `resumeApply(rows)` first ends
  * what this host was writing when it stopped;
  * `changesDir` where this host keeps the changes; `drafts` the store of pi's drafts (task-draft.mjs) and `enqueueDraft(queue, id)` adds the one job
- * of one; `questions()` is the question runtime's `{ read(id), giveBack(jobData, jobId, reason) }`, or null until there is one. One look at a time, and `tick` never throws.
+ * of one; `loginHere(fields, jobId, { queuedAt })` whether this host keeps the login its run is held to (login-runs.mjs); `questions()` is the question runtime's `{ read(id), giveBack(jobData, jobId, reason) }`, or null until there is one. One look at a time, and `tick` never throws.
  */
-export function makeFolderTaskTaker({ tasks, host = "worker", projects, roots, perHour, count, queueName, enqueue, jobOf, settleApply = async () => {}, resumeApply = async () => {}, changesDir, drafts = null, enqueueDraft = async () => {}, questions = () => null, repoProblem = localRepoProblem, flowGate = readFlowGate, head = headOf, now = Date.now, fs = nodeFsp, log = () => {} }) {
+export function makeFolderTaskTaker({ tasks, host = "worker", projects, roots, perHour, count, queueName, enqueue, jobOf, settleApply = async () => {}, resumeApply = async () => {}, changesDir, drafts = null, enqueueDraft = async () => {}, questions = () => null, loginHere = async () => true, repoProblem = localRepoProblem, flowGate = readFlowGate, head = headOf, now = Date.now, fs = nodeFsp, log = () => {} }) {
 	let timer = null;
 	let looking = false;
 	let stopped = false;
@@ -87,10 +93,12 @@ export function makeFolderTaskTaker({ tasks, host = "worker", projects, roots, p
 	};
 
 	async function take(task, at) {
-		if (!(await has(task))) return;
+		const keeper = changeHostOf(task);
+		if ((keeper !== null && keeper !== host) || !(await has(task))) return;
 		const why = await refusal(task);
 		if (why !== null) return at - Date.parse(task.run.at) < FOLDER_TASK_AGREE_MS ? undefined : void (await end(task, { why }));
 		const jobId = folderTaskJobId(task.item, task.run.n);
+		if (!(await loginHere(folderTaskJobFields(task), jobId, { queuedAt: at }))) return at - Date.parse(task.run.at) < FOLDER_TASK_LOGIN_MS ? undefined : void (await end(task, { why: keeper === null ? "login" : "change-login" }));
 		const mine = await tasks.step(task.item, (t, when) => (t.run.n === task.run.n ? queuedStep(t, { host, jobId, queue: queueName, at: when }) : undefined));
 		if (mine === null) return;
 		if ((await count(dispatchRunHourKey(now()), DISPATCH_RUN_TTL_SECONDS)) > perHour) return void (await end(mine, { why: "allowance" }));
@@ -150,8 +158,9 @@ export function makeFolderTaskTaker({ tasks, host = "worker", projects, roots, p
 			if (now === null || now.closed || now.run.n !== task.run.n || now.run.state !== "ended") return;
 			if (answerBaseGone(now, task.run.n, base)) why = "folder-change-misfit";
 		}
-		// The run that was to go on with it is over and never started, or can never be made. Its own end says so first, where it had one.
-		const given = await store.giveBack({ questionContinuation: question }, continuation, continuation === task.run.jobId || continuation === folderTaskJobId(task.item, task.run.n) ? task.run.why ?? task.run.reason ?? "container-never-started" : why);
+		// The run that was to go on with it is over and never started, or can never be made. Its own end says so first, where it had one: of a login by the word its pickup has for it.
+		const ended = ["login", "change-login"].includes(task.run.why) ? "auth-connection-missing" : task.run.why === "change" ? "no-host" : task.run.why ?? task.run.reason ?? "container-never-started";
+		const given = await store.giveBack({ questionContinuation: question }, continuation, continuation === task.run.jobId || continuation === folderTaskJobId(task.item, task.run.n) ? ended : why);
 		if (given.ok) log("folder_task_question_back", { item: task.item, n: task.run.n });
 	}
 

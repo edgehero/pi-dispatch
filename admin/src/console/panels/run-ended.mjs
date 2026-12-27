@@ -10,7 +10,7 @@ import { notionalFloorPart, recordNotionalMicros, recordNotionalProviders } from
 import { notionalBasisText } from "../../notional-basis.mjs";
 import { drawnRunBillingLine } from "../../pool-cost-words.mjs";
 import { modelIdProblem } from "@edgehero/pi-dispatch/model-ref";
-import { recordedEgressProxy, recordedMainCredential } from "@edgehero/pi-dispatch/run-history";
+import { recordedEgressProxy, recordedMainCredential, recordedPlanCredit } from "@edgehero/pi-dispatch/run-history";
 import { BACKENDS, SERVES, UNATTRIBUTED_BACKEND, servesOf } from "@edgehero/pi-dispatch/backends";
 import { BUNDLE_SKIPPED_TEXT, CUSTODY_TEXT, LIVE_SKIPPED_TEXT, SERVES_TEXT, STEER_SKIPPED_TEXT, VENUE_MAY_NOT_STREAM, bundleCountsText, bundleReceivedText, checkpointsText, forgeBaseLinkOf, forgeLinkOf, isProgressSnapshot, liveAbsentCause, openshellCountsText, openshellHostsText, privateEndpointsText, recordBundle, recordOpenshell, recordPrivateEndpoints, recordRecovery, recordSecretsProfile, recordSkips, recoveredText, sandboxShellRefusal, transcriptAbsentText, venueCustody } from "../../read-model.mjs";
 import { CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
@@ -43,7 +43,7 @@ import { hrefTo } from "./overview.mjs";
 import { titleOf, triggerWords } from "./tasks.mjs";
 import { NO_LIMIT_WORDS, isNoLimit } from "../../no-limit-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { RUN_ID_RE, ageText, bannerCut, canAct, cell, clockHtml, count, capMicrosOf, costText, exactTimeHtml, msOf, outcomeText, plural, runCost, runLink, table, targetLink, timeHtml, usdText } from "./common.mjs";
+import { RUN_ID_RE, ageText, bannerCut, canAct, cell, clockHtml, count, capMicrosOf, costText, exactTimeHtml, msOf, outcomeText, plural, runCost, runLink, runLoginOf, runLoginText, runLoginsHtml, table, targetLink, timeHtml, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { knowledgeRows, proposedLinks, viewProposalText } from "./run-knowledge.mjs";
 export { viewProposalText };
@@ -272,6 +272,19 @@ export function settlementText(basis) {
   return ({ metered: "settled from the reported model cost", floor: "the window keeps the whole hold because the full cost was not known", refunded: "the hold was released before the run spent", unreserved: "no dollar hold was reserved" })[basis] ?? "no settlement explanation was recorded";
 }
 
+/**
+ * What a run took of the credit that comes with its login's plan (issue #1606, the record's `planCredit`), as the rows a dollar window has for
+ * any other run: what was set aside, what it was settled at and why, and what went back. This money is in no window and in no sum of what was paid.
+ */
+const CREDIT_SETTLED = Object.freeze({ metered: "settled from the reported model cost", floor: "the credit keeps the whole of it, because the full cost was not known", refunded: "given back before the run spent" });
+const creditRows = (c) => [
+  ["Set aside of the included credit", usdText(c.reservedMicros)],
+  ["Settled", `${usdText(c.settledMicros)}: ${CREDIT_SETTLED[c.basis]}`],
+  ["Given back at the end", usdText(Math.max(0, c.reservedMicros - c.settledMicros))],
+];
+/** What a run used, beside its model: the credit in the card's own words, and any other cost as it always was. */
+const usedText = (cost) => (cost?.class === "plan-credit" ? `On the plan's included credit, $${(cost.credit ?? 0).toFixed(2)}` : costText(cost));
+
 /** What a run cost, as the Tokens and dollars card and the ended run's fold both say it: `{ cost, attempts, meter, pairs }`. */
 function costParts(r, view) {
   const t = r.tokens ?? null;
@@ -280,14 +293,15 @@ function costParts(r, view) {
   const cost = runCost(r, subscriptions);
   const attempts = view.data?.recoveryRuns ?? [];
   const holds = Array.isArray(view.data?.runHolds) ? view.data.runHolds : [];
-  const billingLine = drawnRunBillingLine(r, cost, capMicrosOf(r), subscriptions);
+  const billingLine = drawnRunBillingLine(r, cost, capMicrosOf(r), subscriptions, runLoginText(r, view));
+  const credit = recordedPlanCredit(r.planCredit);
   const each = attempts.length > 1 || holds.length ? html`<h3>Each attempt</h3>${attempts.map((a) => html`<p>${runLink(a.jobId)}: ${costText(runCost(a, subscriptions))}${a.dollars ? `; ${usdText(a.dollars.settledMicros)} settled` : ""}.</p>`)}${holds.map((h) => html`<p>Container attempt ${h.seq}: ${usdText(h.amountMicros)} ${h.state === "held" ? "held while it runs" : h.state === "settled-crashed" ? "settled at the whole hold after it was lost" : h.state}.</p>`)}<p>A durable run can hold up to ${(2 + RECOVERY_CAP)} per-job caps: two queue attempts and ${RECOVERY_CAP} recoveries. Each settles on its own.</p>` : null;
   // Issue #1360: the line on the bar is at 70% of the cap, where the agent is warned (issue #985); a run's cap has no soft hold.
   const meter = capMicrosOf(r) > 0 && cost && capChargeMicros(r) !== null ? ui.meter({ value: capChargeMicros(r), max: capMicrosOf(r), label: "Job cap (dollars)", hold: 70 }) : null;
   return { cost, attempts: each, meter, pairs: [
       ...(billingLine ? [["Model and billing", billingLine]] : []),
-      ["Cost", costText(cost)],
-      ["Cost class", cost ? `${cost.class}${cost.floor ? " (a floor: the meter could not see all of it)" : ""}` : "not metered"],
+      ["Cost", usedText(cost)],
+      ["Cost class", credit !== null ? "included credit: in neither what was paid nor what ran on plans" : cost ? `${cost.class}${cost.floor ? " (a floor: the meter could not see all of it)" : ""}` : "not metered"],
       ["Input tokens", t ? count(t.input) : "-"],
       ["Output tokens", t ? count(t.output) : "-"],
       ["Total tokens", t ? count(t.total) : "-"],
@@ -295,7 +309,7 @@ function costParts(r, view) {
       ...notionalRows(r),
       ["Job cap", usdText(capMicrosOf(r))],
       ...capChargeRows(r),
-      ["Reserved", d ? usdText(d.reservedMicros) : "no dollar window applied"],
+      ...(credit !== null ? creditRows(credit) : [["Reserved", d ? usdText(d.reservedMicros) : "no dollar window applied"]]),
       ["Settled", d && d.settledMicros !== null && d.settledMicros !== undefined ? `${usdText(d.settledMicros)}: ${settlementText(d.basis)}` : null],
       ["Released at the end", d && Number.isFinite(d.reservedMicros) && Number.isFinite(d.settledMicros) ? usdText(Math.max(0, d.reservedMicros - d.settledMicros)) : null],
       ["Token split", t && (t.rootTotal != null || t.otherTotal != null || t.childTotal != null) ? `${count(t.rootTotal ?? 0)} this run, ${count(t.otherTotal ?? 0)} other sessions, ${count(t.childTotal ?? 0)} subprocesses` : null],
@@ -487,7 +501,7 @@ export function mainCredentialText(record) {
     const owner = record.purpose === "answer-draft" ? "the answer rule's" : record.purpose === "zero-touch-grouping" ? "the zeroTouch block's" : "the trigger's";
     return `${owner} declared key${c.variable ? ` ${c.variable}` : ""}`;
   }
-  return { "host-env": "the host's key", "pi-login": "the host's pi login", subscription: "a subscription connection", keyless: "no key (keyless)" }[c.source];
+  return { "host-env": "the host's key", "pi-login": "the host's pi login", subscription: "a subscription connection", keyless: "no key (keyless)", "plan-credit": "the credit that comes with its login's plan" }[c.source];
 }
 
 /** What a run's models read from and wrote to the cache, and the calls no price or no model was found for, as pairs. */
@@ -694,7 +708,7 @@ export function runNoLimit(view) {
   // The cap it was held to, as its cost card reads it: what it reserved, else the cap its exit line names. With its own cap lifted
   // that is the deployment's; otherwise it is the one it ran under, its automation's or the deployment's, and never named as either.
   const cap = capMicrosOf(r);
-  const paid = Number.isFinite(r.tokens?.cost) ? `$${Number(r.tokens.cost).toFixed(2)}` : "not known";
+  const paid = recordedPlanCredit(r.planCredit) !== null ? `nothing, and $${(r.planCredit.settledMicros / 1e6).toFixed(2)} of included credit` : Number.isFinite(r.tokens?.cost) ? `$${Number(r.tokens.cost).toFixed(2)}` : "not known";
   const limits = r.limits ?? {};
   const minutes = (n) => (n === 1 ? "1 minute" : `${n} minutes`);
   const capWords = cap === null ? "none, so dollars show with no cap beside them" : dollars ? `$${formatMicros(cap)} a run, the deployment's (PI_MAX_COST_USD): its own is lifted` : `$${formatMicros(cap)} a run`;
@@ -718,6 +732,8 @@ function props(pairs) {
 }
 
 const operatorOf = (view) => view.role === "operator";
+/** ` on Claude, own` beside a run's model: its login's name for an operator, its id for everyone else, and nothing where the plan says it. */
+const onLogin = (r, view) => { const login = runLoginOf(r, view); return login === null ? "" : html` on ${login.name ?? html`<span class="code">${login.id}</span>`}`; };
 
 /** What a fact no record of this run holds reads: a key that is null says that it did not apply, one that is not there says nothing. */
 export const NOT_RECORDED = "not recorded";
@@ -1238,8 +1254,8 @@ export function runEndedProps(view) {
     ["Let go on by", letGoOnBy(view)],
     ["Took", html`${tookText(r) ?? "-"}${Number.isFinite(ended) ? html` · ${timeHtml(ended, view.now)}` : null}`],
     ["Turns", turns],
-    ["Model", html`${[r.provider, r.model].filter(Boolean).join(" / ") || "-"}${role === null ? "" : `, for the role ${role}`}`],
-    ["Used", operator ? costText(cost.cost) : null],
+    ["Model", html`${[r.provider, r.model].filter(Boolean).join(" / ") || "-"}${onLogin(r, view)}${role === null ? "" : `, for the role ${role}`}`],
+    ["Used", operator ? usedText(cost.cost) : null],
     ["Follow-ups", back],
   ]);
   const tokens = operator ? foldHtml("Tokens and dollars", html`${lines?.list}${cost.attempts}${cost.meter}${props([["Credential", mainCredentialText(r)], ...(lines?.pairs ?? []), ...saidAs(cost.pairs, r.dollars === undefined ? { Reserved: NOT_RECORDED } : {})])}${lines?.priced}`, { sub: r.tokens ? `${count(r.tokens.total)} tokens, ${costText(cost.cost)}` : "not metered" }) : null;
@@ -1250,7 +1266,7 @@ export function runEndedProps(view) {
   const relatedSub = goesOn(r, view) ? "it goes on as another run" : !operator ? null : kids > 0 ? plural(kids, "child run") : view.data?.childrenIncomplete ? "child runs not known" : r.parentJobId ? "it has a parent" : r.parentJobId === undefined ? "its parent is not recorded" : "no parent, no child found";
   const hood = foldHtml("Under the hood", html`${props([
     ["Machine", cell(r.host)], ["Its host needs", neededText(r)], [VENUE_LABEL, cell(r.backend)], [kindLabel(r.kind), cell(r.kind)], ["Flow", cell(r.flow)], ["Outcome", outcomeText(r)], ["Reason", recordReason(r)], ["Exit code", cell(r.exitCode)],
-    ["Model roles", roleChoiceText(r)], ["Agent refusals", modelRolesTelemetryOf(r.modelRoles)?.refusals.length || null], ["Model choice", modelChoiceSentence(r)],
+    ["Its login", runLoginsHtml(r, view)], ["Model roles", roleChoiceText(r)], ["Agent refusals", modelRolesTelemetryOf(r.modelRoles)?.refusals.length || null], ["Model choice", modelChoiceSentence(r)],
     ["Provider failure", providerFailureSentence(r.providerFailure)], ["Provider reset", providerFailureOf(r.providerFailure)?.resetAt !== undefined ? exactTimeHtml(r.providerFailure.resetAt) : null],
     ...(operator ? saidAs(sessionPairs(r), { ...(r.session ? {} : { Session: orNotRecorded(r.session, "it had none") }), ...(r.plan ? {} : { Plan: orNotRecorded(r.plan, "none") }) }) : []), ["Council", councilLink(r)], ["MCP", triggerServersRow(view, r)],
     ...(operator ? [] : [...saidAs(skipRows(r, view), { Steering: steeringText(r, view) }), ["Egress proxy", egressProxyText(r)], ["Turn warning", isNoLimit(r.maxTurns) ? null : limitWarningText(r.tokens?.turnsWarned, "turn limit")]]),

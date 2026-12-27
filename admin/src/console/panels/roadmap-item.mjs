@@ -26,7 +26,7 @@ import { workSpentTail } from "../../work-view.mjs";
 import { ROADMAP_ITEM_LOG_ROWS } from "../../roadmap-view.mjs";
 import { councilFlagged } from "../../council-view.mjs";
 import { itemMark } from "../needs-you.mjs";
-import { dayText, exactTimeHtml, moneyHtml, snapshotMissingText, timeHtml } from "./common.mjs";
+import { dayText, exactTimeHtml, moneyHtml, plural, snapshotMissingText, timeHtml, withCreditHtml } from "./common.mjs";
 import { SPLIT_EVIDENCE_WHY_WORDS } from "./spend.mjs";
 import { DONE_WORDS, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, roadmapModel, writerText } from "./roadmap.mjs";
 import { addForm, askWords, asksHtml, councilLine, holdWords, itemTags, laneBadge, makeHtml, roadmapItemHref, whyWaits, workOf } from "./roadmap-tab.mjs";
@@ -316,7 +316,7 @@ export function roadmapItemOn(view) {
   const pinned = Object.hasOwn(m.pins, x.ref) ? `yes, to ${laneLabel(m.pins[x.ref])}, by ${m.operator ? "you" : "a person"}` : "no";
   const why = m.operator && typeof it?.why === "string" ? html`${ui.icon("edit", { size: "sm" })}<span class="sr">The flow's reason: </span>${it.why}` : null;
   const holds = it ? holdWords(m, it) : [];
-  const spent = x.card?.spentMicros > 0 ? html`${moneyHtml(x.card.spentMicros, { spent: true })} spent` : null;
+  const spent = x.card?.spentMicros > 0 || x.card?.creditMicros > 0 ? html`${withCreditHtml(x.card.spentMicros, x.card.creditMicros)} spent` : null;
   const facts = [...holds, spent].filter((f) => f !== null);
   const rows = [
     ["Lane", `${laneLabel(x.lane)}, ${ordinal(x.at + 1)} of ${x.whole.length}${it?.closed ? ": closed on the forge, it leaves the roadmap at the next update" : ""}`],
@@ -431,7 +431,7 @@ function costWhy(x) {
 /** What was spent on the item itself, from its work record: `[value, small]`. */
 function soFar(x) {
   const w = x.work;
-  if (w?.record) return [moneyHtml(w.record.spentMicros, { spent: true }), workSpentTail(w.record).trim()];
+  if (w?.record) return [withCreditHtml(w.record.spentMicros, w.record.creditMicros), workSpentTail(w.record).trim()];
   if (w?.none) return [moneyHtml(0, { spent: true }), "pi-dispatch has run nothing on it"];
   if (w?.newer) return ["not known", "kept by a newer pi-dispatch"];
   return ["not known", "its work record could not be read"];
@@ -453,7 +453,7 @@ export function roadmapItemCost(view) {
   const [spent, spentSmall] = soFar(x);
   const stats = html`<div class="wf-stats">${c === null ? html`${stat("Similar items", "not known", costWhy(x))}${stat("Days", "not known", costWhy(x))}` : html`${stat("Similar items", html`${moneyHtml(c.medianMicros)} to ${moneyHtml(c.p80Micros)}`, `${c.items} closed in ${ITEM_COST_DAYS} days${part}`)}${stat("Days", String(c.medianDays), `median, ${c.p80Days} at p80`)}`}${stat("So far", spent, spentSmall)}</div>`;
   const when = typeof ev?.at === "string" ? html`, ${timeHtml(Date.parse(ev.at), m.now)}` : null;
-  const how = c === null ? null : html`${note(html`The median to the 80th percentile of ${m.id}'s items closed as done in ${ITEM_COST_DAYS} days, by the last portfolio snapshot${when}.`)}${c.complete ? null : note(W.costPart)}`;
+  const how = c === null ? null : html`${note(html`The median to the 80th percentile of ${m.id}'s items closed as done in ${ITEM_COST_DAYS} days, by the last portfolio snapshot${when}.`)}${c.creditItems > 0 ? note(`${plural(c.creditItems, "more item")} used the credit a plan includes, so ${c.creditItems === 1 ? "it is" : "they are"} not in these numbers.`) : null}${c.complete ? null : note(W.costPart)}`;
   return card({ title: W.costTitle, body: html`${stats}${how}${note(W.costNote)}` });
 }
 

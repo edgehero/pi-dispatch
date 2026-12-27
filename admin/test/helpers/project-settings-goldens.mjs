@@ -11,6 +11,7 @@ import { councilStanding } from "../../src/council-view.mjs";
 import { projectLoadsOf } from "../../src/loaded-words.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { consoleProjectFixture } from "./console-project-fixture.mjs";
+import { loginsFixture } from "./logins-fixture.mjs";
 import { COUNCIL_REPOSITORIES, councilOf, councilStoreOf, councilWho, countsOf } from "./council-settings-goldens.mjs";
 import { PROJECT_SETTLED } from "./settled-goldens.mjs";
 import { tempDir } from "./temp-dir.mjs";
@@ -58,19 +59,21 @@ export const EGRESS = Object.freeze({ allow: ["registry.npmjs.org", "api.stripe.
  * The page. `change` edits the project's own view; each other name is what one reader answers, null where it is not asked. `asked` is
  * told each reader's name and what it was asked with, the role it reads for among it.
  */
-export async function projectSettingsPage({ change = () => {}, role = "operator", readOnly = false, council = councilOf(), store = councilStoreOf(), health = HEALTH, refused = REFUSED, egress = EGRESS, settled = { settled: PROJECT_SETTLED }, skillsUsed = { read: 24, reported: 21, skills: [{ name: "fix-forge", runs: 15 }, { name: "money", runs: 6 }] }, triggersPath = triggersWith(), id = "billing", projects = null, view = null, status = 200, env = { PI_MAX_COST_USD: "2.00" }, hostBudgets = undefined, seen = () => {}, asked = () => {}, chat = false } = {}) {
+export async function projectSettingsPage({ change = () => {}, role = "operator", readOnly = false, council = councilOf(), store = councilStoreOf(), health = HEALTH, refused = REFUSED, egress = EGRESS, settled = { settled: PROJECT_SETTLED }, skillsUsed = { read: 24, reported: 21, skills: [{ name: "fix-forge", runs: 15 }, { name: "money", runs: 6 }] }, triggersPath = triggersWith(), id = "billing", projects = null, view = null, status = 200, env = { PI_MAX_COST_USD: "2.00" }, hostBudgets = undefined, seen = () => {}, asked = () => {}, chat = false, logins = null, chosen = undefined, snapshotMore = {} } = {}) {
+  // Issue #1605: the logins of loginsFixture, with a change of them; `chosen` is what the project chose, `null` for names nobody could read.
+  const held = logins === null ? null : loginsFixture(NOW, typeof logins === "function" ? logins : undefined);
   const value = view ?? { ...consoleProjectFixture(NOW), council, councilWho: council === null ? null : councilWho(council), councilEntry: council === null ? null : { id, council, members: COUNCIL_REPOSITORIES } };
   if (value.loads) value.loads = { ...value.loads, jobIds: Array.from({ length: 24 }, (_, i) => `gh-load-${i}`) };
   change(value);
   const parsed = parsePageQuery("project", `id=${id}`);
   const failing = (reader, got) => async (...args) => { asked(reader, args); if (got instanceof Error) throw got; return got; };
   const fleet = {
-    snapshot: async () => ({ parked: [], triggers: { triggers: LEAD.map((t, index) => ({ index, ...(t.name === undefined ? {} : { name: t.name }), flow: t.run.flow })) }, ...(hostBudgets === undefined ? {} : { hostBudgets }), projects: projects ?? { projects: [{ id, members: COUNCIL_REPOSITORIES, egress }] } }), parkedCount: async () => 0,
+    snapshot: async () => ({ parked: [], triggers: { triggers: LEAD.map((t, index) => ({ index, ...(t.name === undefined ? {} : { name: t.name }), flow: t.run.flow })) }, ...(hostBudgets === undefined ? {} : { hostBudgets }), projects: projects ?? { projects: [{ id, members: COUNCIL_REPOSITORIES, egress, ...(chosen === undefined ? {} : { logins: chosen }) }] }, ...(held === null ? {} : { subscriptionAuth: held.status }), ...snapshotMore }), parkedCount: async () => 0,
     councilRecord: async (project, settings, options) => (asked("councilRecord", [project, settings, options]), store === null ? { unread: true } : countsOf(store, settings, { ...options, held: null })),
     councilSwitch: { standing: async (entry) => (store === null ? null : councilStanding({ entry, records: (await store.list()).records, held: null, lately: 0, now: NOW })), hosts: async () => [{ name: "mini1", jobDataVersion: "99", version: "9.9.9" }] },
     health: failing("health", health), refusedHosts: failing("refusedHosts", refused), settledAnswers: { project: failing("settledAnswers", settled) }, skillsUsedFor: failing("skillsUsedFor", skillsUsed),
   };
-  const deps = { now: () => NOW, env, fleet, knowledge: { read: failing("knowledge", null) }, projectView: async () => value, paths: { triggersPath }, pricedModels: () => ["anthropic/claude-haiku-5-5", "anthropic/claude-opus-5-5", "openai/gpt-5.2"] };
+  const deps = { ...(held === null ? {} : { loginText: async () => held.text }), now: () => NOW, env, fleet, knowledge: { read: failing("knowledge", null) }, projectView: async () => value, paths: { triggersPath }, pricedModels: () => ["anthropic/claude-haiku-5-5", "anthropic/claude-opus-5-5", "openai/gpt-5.2"] };
   const data = await loadPageData("project", parsed.query, deps, { role, readOnly, ...(chat ? { chat } : {}) });
   seen(data);
   const result = await renderPage("project", { session: { name: role === "viewer" ? "watcher" : "ops", role }, query: parsed.query, data, readOnly, theme: null });
@@ -127,7 +130,34 @@ function manyRows(p) {
 const MANY_TARGETS = { "billing-health": Array.from({ length: 16 }, (_, i) => target(`target-${i + 1}`, { measure: "open-items", repo: "github:acme/billing", label: `area-${i + 1}`, max: i })), "billing-more": Array.from({ length: 4 }, (_, i) => target(`more-${i + 1}`, { measure: "ci-red-hours", repo: "github:acme/billing", max: i + 1 })) };
 const many = healthOf(Object.fromEntries(Object.entries(MANY_TARGETS).map(([id, targets]) => [id, targets.map((t, i) => measured(t, i % 5 === 1 ? { state: "off", value: 40 + i, offSince: NOW - i * HOUR } : i % 7 === 3 ? { state: "unknown", value: null, valueAt: null, unknown: { reason: "forge-unreadable", since: NOW - i * HOUR } } : { value: 0 }))])));
 
+// Issue #1605: whose plan pays for its jobs. Two automations of its repositories, one with a login of its own.
+const LOGIN_WORK = { triggers: { triggers: [
+  { index: 0, name: "Repair billing", forge: "github", type: "label", flow: "fix" },
+  { index: 1, name: "Nightly tests", forge: "github", type: "issue", flow: "tests", repository: "acme/billing", logins: { anthropic: "claude-own" } },
+] }, residents: { rows: [] } };
+const LONG_LOGIN = `claude-${"x".repeat(57)}`;
+const withLogins = (more = {}) => projectSettingsPage({ logins: true, snapshotMore: LOGIN_WORK, ...more });
+const away = (s, { row }) => { s.partial = true; s.state = "partial"; Object.assign(row("claude-own"), { state: "other-host", quota: undefined, credit: undefined, name: undefined, plan: undefined }); delete s.hosts.mini2; };
+/** Twelve logins of one provider, the first with every text as long as the file takes. */
+const twelve = (s, { row }) => {
+  const own = row("claude-own");
+  for (let i = 0; i < 9; i += 1) {
+    const id = i === 0 ? LONG_LOGIN : `claude-${i + 2}`;
+    s.connections.push({ ...own, id, credit: null, name: i === 0 ? "Claude for the whole platform team and its night shift, two" : undefined, plan: i === 0 ? "Claude Ultra of the platform team, paid" : undefined });
+    s.hosts.mini2.logins[id] = { provider: "anthropic", ownerHost: "mini2" };
+  }
+};
+
 export const PROJECT_SETTINGS_DRAW = Object.freeze({
+  "project-settings-login.operator": () => withLogins({ chosen: { anthropic: "claude-own" } }),
+  "project-settings-login.viewer": () => withLogins({ role: "viewer", chosen: { anthropic: "claude-own" } }),
+  "project-settings-login-agent.viewer": () => withLogins({ role: "agent", chosen: { anthropic: "claude-own" } }),
+  "project-settings-login-default.operator": () => withLogins(),
+  "project-settings-login-read-only.operator": () => withLogins({ readOnly: true, chosen: { anthropic: "claude-own" } }),
+  "project-settings-login-gone.operator": () => withLogins({ chosen: { anthropic: "claude-gone" } }),
+  "project-settings-login-away.operator": () => withLogins({ logins: away, chosen: { anthropic: "claude-own" } }),
+  "project-settings-login-unread.operator": () => withLogins({ chosen: { anthropic: "claude-own" }, snapshotMore: { ...LOGIN_WORK, subscriptionAuth: { state: "unavailable" } } }),
+  "project-settings-login-twelve.operator": () => withLogins({ logins: twelve, chosen: { anthropic: LONG_LOGIN } }),
   "project-settings.operator": () => projectSettingsPage({ change: (p) => { p.editRefusal = null; } }),
   "project-settings.viewer": () => projectSettingsPage({ role: "viewer" }),
   "project-settings-agent.viewer": () => projectSettingsPage({ role: "agent" }),

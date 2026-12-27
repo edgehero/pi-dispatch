@@ -309,6 +309,16 @@ test("Restore names the automations that start follow-ups again once an older tr
 	assert.deepEqual([called("Frontend fixes"), called("two\nlines"), called(7)], [true, false, false]);
 });
 
+test("Restore says how many logins' included credit closes, bound to the plan, and nothing where there is none (issue #1606)", async () => {
+	const d = deployment();
+	const id = await takeBackup(d);
+	const quiet = await hostBackup(d).b.plan("restore", { backup: id, jobs: "drain" });
+	assert.equal(quiet.state, "planned", JSON.stringify(quiet));
+	assert.ok(!("planCredits" in quiet.plan), "a console of an earlier release reads such a plan as it did");
+	const answer = { version: 1, id: REQ, op: "restore", phase: "plan", ...quiet };
+	for (const [planCredits, ok] of [[1, true], [0, false], ["1", false], [["claude-a"], false]]) assert.equal(validHostResult({ ...answer, plan: { ...quiet.plan, planCredits } }), ok, JSON.stringify(planCredits));
+});
+
 test("Restore names the automations that stay switched off, by row, flow and name, bound to the plan, and nothing where there is none (#1359)", async () => {
 	const d = deployment();
 	const triage = { name: "Triage desk", on: { type: "label", any: ["pi:triage"] }, run: { kind: "github", flow: "triage" } };

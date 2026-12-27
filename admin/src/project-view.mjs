@@ -144,11 +144,13 @@ function projectSpendOf({ id, history, recorded, newer, snapshot, allocation, su
   let spent = history.readable ? 0 : null;
   let floor = history.unreadSince(since) || newer.some((r) => instant(r) >= since);
   let planListMicros = 0;
+  let creditMicros = 0;
   for (const r of selected) {
     const cost = recordPaidOf(r, { subscriptions, pricing });
     if (cost.paidMicros === null) floor = true;
     else if (spent !== null) spent += cost.paidMicros;
     planListMicros += cost.listMicros;
+    creditMicros += cost.creditMicros ?? 0; // issue #1606: in neither, and in no share of a budget
     floor ||= cost.floor;
   }
   const envelope = allocation?.unset !== true && Boolean(envelopeFile);
@@ -156,7 +158,7 @@ function projectSpendOf({ id, history, recorded, newer, snapshot, allocation, su
   const settledMicros = envelope ? usedMicros !== null && holds.micros !== null && usedMicros >= holds.micros ? usedMicros - holds.micros : null : spent;
   return {
     selected, registryUnreadable, registryPart,
-    spend: { window, since, envelope, usedMicros, settledMicros, heldMicros: holds.micros, heldKnownMicros: holds.knownMicros, heldIncomplete: holds.incomplete, heldUnread: registryUnreadable, ...(registryPart ? { heldReadInPart: true } : {}), floor: envelope ? false : floor, planListMicros: envelope ? null : amount(planListMicros), shareMicros: amount(allocation?.state?.allocations?.[id]), problem: allocation?.problem ? envelopeWords(allocation) : allocation?.unreachable ? "The allocation could not be read from Valkey." : null },
+    spend: { window, since, envelope, usedMicros, settledMicros, heldMicros: holds.micros, heldKnownMicros: holds.knownMicros, heldIncomplete: holds.incomplete, heldUnread: registryUnreadable, ...(registryPart ? { heldReadInPart: true } : {}), floor: envelope ? false : floor, planListMicros: envelope ? null : amount(planListMicros), ...(creditMicros > 0 ? { creditMicros: amount(creditMicros) } : {}), shareMicros: amount(allocation?.state?.allocations?.[id]), problem: allocation?.problem ? envelopeWords(allocation) : allocation?.unreachable ? "The allocation could not be read from Valkey." : null },
   };
 }
 
@@ -242,7 +244,7 @@ function projectRefusal(result, id, operation, words = {}) {
 function runView(r, subscriptions, pricing) {
   const reason = recordReason(r);
   const cost = recordPaidOf(r, { subscriptions, pricing });
-  return { jobId: r.jobId ?? null, target: r.kind === "local" ? memberLabel(r.target ?? "local folder") : r.target ?? null, kind: r.kind ?? null, at: Number.isFinite(instant(r)) ? instant(r) : null, outcome: outcomeKey(r.outcome, reason) ?? "unknown", reason, reasonSentence: reason ? reasonWords(reason).sentence ?? reason : null, host: r.host ?? null, micros: cost.paidMicros, costFloor: cost.floor, planListMicros: cost.onPlan ? cost.listMicros : null, note: outcomeNote(r), what: r.purpose === "council" ? "council" : r.roadmapUpdate !== null && typeof r.roadmapUpdate === "object" ? "roadmap" : null };
+  return { jobId: r.jobId ?? null, target: r.kind === "local" ? memberLabel(r.target ?? "local folder") : r.target ?? null, kind: r.kind ?? null, at: Number.isFinite(instant(r)) ? instant(r) : null, outcome: outcomeKey(r.outcome, reason) ?? "unknown", reason, reasonSentence: reason ? reasonWords(reason).sentence ?? reason : null, host: r.host ?? null, micros: cost.paidMicros, costFloor: cost.floor, planListMicros: cost.onPlan ? cost.listMicros : null, ...(cost.creditMicros === undefined ? {} : { creditMicros: cost.creditMicros }), note: outcomeNote(r), what: r.purpose === "council" ? "council" : r.roadmapUpdate !== null && typeof r.roadmapUpdate === "object" ? "roadmap" : null };
 }
 
 /**

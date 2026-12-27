@@ -186,6 +186,8 @@ export const HAND_FIELDS = Object.freeze([
   "privateEndpoints",
   // Issue #1416: the hosts its jobs may reach beside everyone's and their project's.
   "egress",
+  // Issue #1605: the login its jobs run on, a provider and a login's id. Who pays is a person's to say.
+  "logins",
   // Auxiliary billing is a reviewed file grant, separate from the card's root-model controls.
   "auxiliaryModels",
   // Issue #1394: the named locks its jobs hold one at a time.

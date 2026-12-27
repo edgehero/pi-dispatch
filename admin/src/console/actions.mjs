@@ -151,7 +151,7 @@ import { agentReadProjection } from "../agent-read.mjs";
 import { blindToSwitch, takesIn } from "@edgehero/pi-dispatch/receiver-status";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
 import { drawnPaidLabel, drawnReserveText, poolPaidLabel, poolReserveText } from "../pool-cost-words.mjs";
-import { reserveText } from "./reserve-words.mjs";
+import { creditHeld, reserveText } from "./reserve-words.mjs";
 import { leftText, plannedJob } from "../dollars-left.mjs";
 import { SETUP_HTTP_ACTIONS, SETUP_WRITE_RULES } from "./setup-actions.mjs";
 // Issue #1293: the host operations the console asks of a host's worker (host-actions.mjs).
@@ -160,6 +160,7 @@ import { FLEET_UPGRADE_ACTIONS, FLEET_UPGRADE_ACTION_NAMES, FLEET_UPGRADE_WRITE_
 import { DISK_ACTIONS, DISK_ACTION_NAMES, DISK_WRITE_RULES } from "./disk-actions.mjs";
 import { MACHINE_ACTIONS, MACHINE_ACTION_NAMES, MACHINE_WRITE_RULES } from "./machine-actions.mjs";
 import { SPEND_ACTIONS, SPEND_ACTION_NAMES, SPEND_WRITE_RULES, planFileActions } from "./spend-actions.mjs";
+import { LOGIN_ACTION_NAMES, LOGIN_WRITE_RULES, makeLoginActions, residentLoginLines } from "./login-actions.mjs";
 import { EGRESS_ACTION_NAMES, EGRESS_WRITE_RULES, makeEgressActions, makeEgressAnswer } from "./egress-actions.mjs";
 import { INTEGRATION_ACTION_NAMES, INTEGRATION_WRITE_RULES, makeIntegrationActions } from "./integration-actions.mjs";
 import { ELSEWHERE_ACTION_NAMES, elsewhereWriteRules, makeElsewhereActions } from "./elsewhere-actions.mjs";
@@ -447,13 +448,18 @@ async function retryReserves(ctx, jobs) {
 /** `retryReserves` with each job's queue data beside its reserve, which is what a dollar limit is matched by (issue #1603). It never leaves this process. */
 async function retryHolds(ctx, jobs) {
   const { rm, paths, readJobsData } = ctx.a;
-  const data = typeof readJobsData === "function" ? await readJobsData({ url: paths.valkeyUrl, jobs }) : new Map();
-  const opts = await reserveInputsLive(ctx);
+  // Issue #1606: a job that started on a login's included credit goes on with that, so its retry holds nothing in the dollar windows.
+  const [data, credits, opts] = await Promise.all([
+    typeof readJobsData === "function" ? readJobsData({ url: paths.valkeyUrl, jobs }) : new Map(),
+    typeof ctx.a.readCreditLogins === "function" ? ctx.a.readCreditLogins({ url: paths.valkeyUrl, runs: jobs.map((j) => ({ runId: j.jobId, queuedAt: j.queuedAt ?? null })) }) : new Map(),
+    reserveInputsLive(ctx),
+  ]);
   return new Map(jobs.map((j) => {
     const d = data.get(j.jobId);
-    if (!d || typeof rm.estimateReserve !== "function") return [j.jobId, { data: null, reserve: { unknown: true } }];
+    const paid = credits.get(j.jobId) ?? null;
+    if (!d || paid?.unread || typeof rm.estimateReserve !== "function") return [j.jobId, { data: null, reserve: { unknown: true } }];
     try {
-      return [j.jobId, { data: d, reserve: rm.estimateReserve(d, opts) }];
+      return [j.jobId, { data: d, reserve: rm.estimateReserve(d, { ...opts, ...(paid === null ? {} : { onCredit: paid.login }) }) }];
     } catch {
       return [j.jobId, { data: null, reserve: { unknown: true } }];
     }
@@ -552,11 +558,13 @@ export async function readSetupExposure(ctx) {
 function bulkReserve(reserves) {
   let dollarsMicros = 0;
   let unknown = 0;
+  let creditMicros = 0;
   for (const r of reserves) {
     if (!r || r.unknown || r.invalid) unknown += 1;
+    else if (r.onCredit) creditMicros += r.capMicros ?? 0;
     else if (Number.isSafeInteger(r.dollarsMicros)) dollarsMicros += r.dollarsMicros;
   }
-  return { bulk: true, slots: reserves.length, dollarsMicros, unknown };
+  return { bulk: true, slots: reserves.length, dollarsMicros, unknown, ...(creditMicros > 0 ? { creditMicros } : {}) };
 }
 
 /** The job a plan would queue with what it holds, as `dollarsLeftOf` reads it. */
@@ -575,7 +583,7 @@ async function dollarsLeftOf(ctx, out) {
 }
 
 /** One job's reserve as a summary line's tail. */
-const reserveTail = (r) => (!r || r.unknown || r.invalid ? ", reserve unknown" : r.pool ? `, ${poolReserveText(r)}` : r.drawn ? `, ${drawnReserveText(r)}` : r.zeroRated ? ", reserve $0.00 (zero-rated)" : r.unreserved ? ", reserve $0.00 (subscription)" : Number.isSafeInteger(r.dollarsMicros) ? `, reserve $${formatMicros(r.dollarsMicros)}` : ", reserve 1 slot (no dollar cap)");
+const reserveTail = (r) => (!r || r.unknown || r.invalid ? ", reserve unknown" : r.onCredit ? `, reserve ${creditHeld(r)} of ${r.onCredit}` : r.pool ? `, ${poolReserveText(r)}` : r.drawn ? `, ${drawnReserveText(r)}` : r.zeroRated ? ", reserve $0.00 (zero-rated)" : r.unreserved ? ", reserve $0.00 (subscription)" : Number.isSafeInteger(r.dollarsMicros) ? `, reserve $${formatMicros(r.dollarsMicros)}` : ", reserve 1 slot (no dollar cap)");
 
 /** The reserve's micro-dollars for the audit row, or null. */
 function reserveMicros(r) {
@@ -2597,13 +2605,17 @@ const jobActions = [
       const p = res?.plan;
       if (!p || !Number.isSafeInteger(p.until)) return { refusal: "the change could not be planned" };
       const waiting = await cooldownWaitingLine(ctx, p.model);
-      const ends = { text: `Its cooldown would end at ${utcText(p.until)}.`, bar: html`Its cooldown would end at ${exactTimeHtml(p.until)}.` };
+      // Issue #1605: a cooldown is one payer's, so where a login has one each is said with whose it is.
+      const rows = Array.isArray(p.rows) ? p.rows : [{ login: null, until: p.until }];
+      const ends = rows.every((row) => row.login === null)
+        ? [{ text: `Its cooldown would end at ${utcText(p.until)}.`, bar: html`Its cooldown would end at ${exactTimeHtml(p.until)}.` }]
+        : rows.map(({ login, until }) => { const whose = login === null ? "For an API key" : `On the login ${login}`; return { text: `${whose} it would end at ${utcText(until)}.`, bar: html`${whose} it would end at ${exactTimeHtml(until)}.` }; });
       return {
         target: p.model,
         payload: { model: p.model },
-        expect: { until: p.until },
-        summary: [`Clear the cooldown of ${p.model}`, ends.text, waiting, COOLDOWN_CLEAR_LINE],
-        barLines: [ends.bar, waiting, COOLDOWN_CLEAR_LINE],
+        expect: { until: p.until, rows: rows.map(({ login, until }) => ({ login, until })) },
+        summary: [`Clear the cooldown of ${p.model}`, ...ends.map((end) => end.text), waiting, COOLDOWN_CLEAR_LINE],
+        barLines: [...ends.map((end) => end.bar), waiting, COOLDOWN_CLEAR_LINE],
       };
     },
     async apply(entry, ctx) {
@@ -3780,6 +3792,7 @@ const byHand = (what, field) => `Edit ${what} back by hand: ${field} had no valu
  */
 function paidLabel(verb, r) {
   if (!r || r.unknown || r.invalid) return `${verb} (reserve unknown)`;
+  if (r.onCredit) return `${verb}, ${creditHeld(r)}`;
   if (r.pool) return poolPaidLabel(verb, r);
   if (r.drawn) return drawnPaidLabel(verb, r);
   if (r.zeroRated) return `${verb} (zero-rated)`;
@@ -3797,7 +3810,9 @@ function bulkPaidLabel(verb, out) {
   const n = Array.isArray(out.targets) ? out.targets.length : 0;
   const r = out.reserve ?? {};
   const each = (out.targets ?? []).map((t) => t.reserve);
-  if (r.unknown > 0) return r.dollarsMicros > 0 ? `${verb} ${n}, at least $${formatMicros(r.dollarsMicros)}` : `${verb} ${n} (reserve unknown)`;
+  const credit = r.creditMicros > 0 ? `$${formatMicros(r.creditMicros)} of included credit` : null;
+  if (r.unknown > 0) return r.dollarsMicros > 0 || credit !== null ? `${verb} ${n}, at least ${[r.dollarsMicros > 0 ? `$${formatMicros(r.dollarsMicros)}` : null, credit].filter(Boolean).join(" and ")}` : `${verb} ${n} (reserve unknown)`;
+  if (credit !== null) return `${verb} ${n} for up to ${r.dollarsMicros > 0 ? `$${formatMicros(r.dollarsMicros)} and ` : ""}${credit}`;
   if (r.dollarsMicros > 0) return `${verb} ${n} for up to $${formatMicros(r.dollarsMicros)}`;
   if (each.length > 0 && each.every((x) => x?.zeroRated)) return `${verb} ${n} (zero-rated)`;
   return `${verb} ${n}, no dollar reserve`;
@@ -4020,6 +4035,8 @@ const WRITE_RULES = {
   // Issue #1416: the egress lists, at three levels (egress-actions.mjs).
   ...EGRESS_WRITE_RULES,
   ...INTEGRATION_WRITE_RULES,
+  // Issue #1605: a machine's logins, and which one work runs on (login-actions.mjs).
+  ...LOGIN_WRITE_RULES,
   ...HOST_SETTING_WRITE_RULES,
   ...HOST_SECRET_WRITE_RULES,
   ...HOST_AUTH_WRITE_RULES,
@@ -4507,7 +4524,7 @@ const residentEntryActions = RESIDENT_ENTRY_ACTIONS.map((name) => ({
   name, kind: name, paid: RESIDENT_PAID_ACTIONS.includes(name), ...(RESIDENT_PAID_ACTIONS.includes(name) ? { mayBeFree: true } : {}), bulk: false, needs: ["residentEntries"],
   async preview(body, ctx) {
     const params = Object.fromEntries(RESIDENT_ENTRY_FIELDS.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
-    const out = await ctx.a.residentEntries.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null, catalogNotes: (refs, resident = null) => catalogNotesOf(refs, ctx, [], [], resident), ...(name === "resident-delete" ? { questionsWaiting: (n) => residentQuestionsWaiting(ctx, n) } : {}) });
+    const out = await ctx.a.residentEntries.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null, catalogNotes: (refs, resident = null) => catalogNotesOf(refs, ctx, [], [], resident), loginNotes: (written) => residentLoginLines(written, ctx), ...(name === "resident-delete" ? { questionsWaiting: (n) => residentQuestionsWaiting(ctx, n) } : {}) });
     if (!out.plan) return out;
     // Its lines in the file, folded under its words (the WorkResidentEdit card's change); free where nothing it runs spends.
     const free = RESIDENT_PAID_ACTIONS.includes(name) && spendsNothing(out.payload?.entry);
@@ -5000,6 +5017,19 @@ EGRESS_ACTIONS.push(makeEgressAnswer({ allow: EGRESS_ACTIONS[0], remove: EGRESS_
 const INTEGRATION_ACTIONS = makeIntegrationActions({ snapshotOf: (ctx) => snapshotOf(ctx, {}, 3000) });
 /** Issue #1362: one runtime setting on every machine that runs. */
 const SETTING_EVERYWHERE = makeSettingEverywhere({ snapshotOf: (ctx) => snapshotOf(ctx, {}, 3000) });
+/** Issue #1605: the logins, with the file actions' funnel. */
+const LOGIN_ACTIONS = makeLoginActions({
+  fileAction, writeProjects: writeProjectsOf, writeTriggers: writeTriggersOf,
+  // The jobs in line a change of who pays reaches: an automation's as a delete finds them, a project's as the line names them.
+  jobsOf: async (ctx, { index, project }) => {
+    const read = await lineSnapshotOf(ctx);
+    const waiting = read.snapshot?.waiting;
+    if (!waiting || waiting.unreachable || waiting.truncated) return null;
+    if (project !== undefined) return (waiting.rows ?? []).filter((row) => row?.project === project).map(lineJobName);
+    const line = await deleteLineOf(ctx, index, null, read);
+    return line.refusal ? null : line.mine.map(lineJobName);
+  },
+});
 /**
  * Issue #1359 (row 11): work on other machines, with the reserve a paid preview judges and the machines' published schedule facts
  * (each `{ name, fpCron, tz }` from the fleet snapshot), which a copy's preview says its schedules agree with afterwards.
@@ -5011,7 +5041,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -5044,13 +5074,14 @@ export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned,
 // Issue #1242: nor a project's council: a page a job wrote never asks who judges that job's own requests, or for which of them.
 // Issue #1317: nor anything a person does with what a project knows: a page a job wrote never puts its own words up for adoption.
 // Issue #1416: nor a host allowed, blocked or taken off a list: a page a job wrote never asks for its own way out.
+// Issue #1605: nor a login added, chosen or taken away, the list of next logins or a plan's credit: a page a job wrote never asks who pays.
 // Issue #1573: nor an answer to what a project's goal waits for, which binds every later job of it.
 // Issue #1580: nor a fault's try, nor its jobs let go on: each starts paid runs.
 // Issue #1361: nor what Spend changes, a counter raised among them: a page a job wrote never moves what holds that job's money back.
 // Issue #1581: nor a paid test of main, nor the merges that wait for it let go on.
 // Issue #1329: nor that a page may be given a project's numbers.
 // A dispatcher's switch, its marks and its proposals (issue #1268) are a person's judgment of what a model asked for, so no page a job wrote may ask for one.
-export const PAGE_UNASKABLE = Object.freeze(["dispatcher-start-mark", "dispatcher-start-on", "dispatcher-start-off", "dispatcher-starts-stop", "dispatcher-starts-resume", "dispatcher-proposal-dismiss", "task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
+export const PAGE_UNASKABLE = Object.freeze(["dispatcher-start-mark", "dispatcher-start-on", "dispatcher-start-off", "dispatcher-starts-stop", "dispatcher-starts-resume", "dispatcher-proposal-dismiss", "task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

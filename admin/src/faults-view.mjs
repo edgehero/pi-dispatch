@@ -20,28 +20,43 @@ const n = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
 const text = (value) => (typeof value === "string" && value !== "" ? value : null);
 const after = (value) => (typeof value === "string" ? value.slice(value.indexOf("|") + 1) : null);
 
-/** What the stopped runs share, by its parts, each a name a person knows or null. `entries` are the triggers file's as written. */
-function partsOf(fault, entries) {
+/**
+ * Issue #1605: the login a fault is of, `{ host, provider, id, credit }`, or null where a key or a job's own secret pays (fault-hold.mjs `factsOf`).
+ * `credit` where it is of the credit that login's plan includes.
+ */
+export function faultLogin(fault) {
+  const [host, provider, id] = (fault.shared.payer ?? "").split("|");
+  return id === undefined || host === "secret" ? null : { host, provider, id: id.replace(/^credit:/, ""), credit: id.startsWith("credit:") };
+}
+
+/**
+ * What the stopped runs share, by its parts, each a name a person knows or null. `entries` are the triggers file's as written, and `logins` the
+ * fleet's rows of logins, or null where they were not read: the one login a machine has of a provider needs no name.
+ */
+function partsOf(fault, entries, logins) {
   // Of one machine or of all: which one it is, is `host`'s to say.
   const { image, venue, payer } = fault.shared;
   const [automation, forge, provider] = ["automation", "forge", "provider"].map((dim) => fault.shared[dim] ?? after(fault.shared[`${dim}Here`]) ?? undefined);
   const secrets = fault.shared.secrets ?? fault.shared.bundle;
+  const login = faultLogin(fault);
+  const alone = login !== null && !login.credit && logins !== null && logins.filter((row) => row.ownerHost === login.host && row.provider === login.provider).length === 1;
   const at = automation === undefined || entries === null ? -1 : entries.findIndex((entry) => entry?.on?.id === automation || automationDigest(entry) === automation);
   return {
     // Every job has a venue, so what is with a whole machine shares that too, and it says nothing more.
     whole: fault.shared.machine !== undefined,
     host: faultHost(fault) ?? (payer !== undefined && !payer.startsWith("secret|") ? payer.split("|")[0] : null), forge: text(forge), image: after(image), venue: after(venue), secrets: after(secrets),
-    provider: text(provider) ?? (payer !== undefined && !payer.startsWith("secret|") ? after(payer) : null), key: payer !== undefined,
+    provider: text(provider) ?? (payer !== undefined && !payer.startsWith("secret|") ? login?.provider ?? after(payer) : null), key: payer !== undefined,
+    ...(login === null || alone ? {} : { login: { id: login.id, credit: login.credit } }),
     automation: automation === undefined ? null : { index: at < 0 ? null : at, name: at < 0 ? null : text(entries[at].name) },
   };
 }
 
 /** The rows of a stored value: the open faults, the oldest first, then the ones that are over, the newest first. */
-export function faultRows(state, { entries = null } = {}) {
+export function faultRows(state, { entries = null, logins = null } = {}) {
   const rows = state.faults.map((fault) => {
     const elsewhere = state.ends.filter((end) => end.good && end.at > fault.since && Object.entries(fault.shared).every(([dim, value]) => end.facts?.[dim] !== value));
     return {
-      id: fault.id, cause: fault.cause, reason: fault.runs.at(-1)?.reason ?? null, parts: partsOf(fault, entries), since: fault.since, openedAt: fault.openedAt, goodAt: fault.goodAt, again: fault.again,
+      id: fault.id, cause: fault.cause, reason: fault.runs.at(-1)?.reason ?? null, parts: partsOf(fault, entries, logins), since: fault.since, openedAt: fault.openedAt, goodAt: fault.goodAt, again: fault.again,
       said: fault.said, runs: fault.runs, firsts: fault.firsts ?? [], tries: fault.tries, trying: fault.trying, nextTryAt: fault.nextTryAt, doctor: fault.doctor, closedAt: fault.closedAt, closedBy: fault.closedBy,
       costMicros: n(fault.spent?.micros) ?? 0, attempts: n(fault.spent?.runs) ?? 0, elsewhere: elsewhere.length,
     };
@@ -77,11 +92,13 @@ export function faultWaits(fault, rows) {
 
 const GENERIC = Object.freeze({ runtime: "a machine", network: "a machine", image: "a machine", secrets: "a machine", provider: "a model provider", forge: "a forge", setup: "an automation", unknown: "a machine" });
 export const forgeLabel = (kind) => FORGE_LABELS[kind] ?? kind;
+/** Which login of a provider, by its id: every other login of it goes on. */
+const loginWords = (login) => (login === undefined ? "" : login.credit ? ` on the included credit of the login ${login.id}` : ` on the login ${login.id}`);
 /** What the fault is with, in one name: "mini1", "openrouter", "GitHub"; to a viewer the kind of thing alone. */
 export function faultPlace(fault, { viewer = false } = {}) {
   const p = fault?.parts;
   if (viewer || !p) return GENERIC[fault?.cause] ?? "a machine";
-  if (fault.cause === "provider" && p.provider !== null) return p.provider;
+  if (fault.cause === "provider" && p.provider !== null) return `${p.provider}${loginWords(p.login)}`;
   if (fault.cause === "forge" && p.forge !== null) return forgeLabel(p.forge);
   if (fault.cause === "setup" && p.automation?.name) return p.automation.name;
   return p.host ?? p.provider ?? (p.forge === null ? p.automation?.name ?? GENERIC[fault.cause] : forgeLabel(p.forge));
@@ -91,7 +108,7 @@ export function faultJobs(fault) {
   const p = fault.parts;
   return [
     ...(p.automation === null ? [] : [p.automation.name === null ? "of one automation" : `of ${p.automation.name}`]), ...(p.forge === null ? [] : [`for ${forgeLabel(p.forge)}`]),
-    ...(p.provider === null ? (p.key ? ["with one of its keys"] : []) : [`with ${p.provider}`]), ...(p.image === null ? [] : [`with the image ${p.image}`]), ...(p.secrets === null ? [] : [`with the secrets profile ${p.secrets}`]),
+    ...(p.provider === null ? (p.key ? ["with one of its keys"] : []) : [`with ${p.provider}${loginWords(p.login)}`]), ...(p.image === null ? [] : [`with the image ${p.image}`]), ...(p.secrets === null ? [] : [`with the secrets profile ${p.secrets}`]),
     ...(p.host === null ? [] : [`${p.venue !== null && p.image === null && p.whole !== true ? `in ${p.venue} ` : ""}on ${p.host}`]),
   ].join(" ");
 }

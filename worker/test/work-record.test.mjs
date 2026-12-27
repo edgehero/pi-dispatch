@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { MERGE_GATE_KEPT_MS } from "../src/merge-gate-store.mjs";
 import { WORK_KEPT_MS } from "../src/retention.mjs";
-import { WORK_CAUSES, WORK_RUNS_KEPT, attemptKeyOf, causeOf, workDueKey, workDueMember, workFactsKey, emptyWorkRecord, makeWorkRecorder, makeWorkStore, makeWorkTitleNote, mergeWorkRun, WORK_TITLE_MAX, workAliasKey, workItemOf, workRecordKey, workRecordOf, workRunOf, workTitleKey, workTitleOf } from "../src/work-record.mjs";
+import { WORK_CAUSES, WORK_RUNS_KEPT, attemptKeyOf, causeOf, workDueKey, workDueMember, workFactsKey, emptyWorkRecord, foldWorkRuns, makeWorkRecorder, makeWorkStore, makeWorkTitleNote, mergeWorkRun, WORK_TITLE_MAX, workAliasKey, workItemOf, workRecordKey, workRecordOf, workRunOf, workTitleKey, workTitleOf } from "../src/work-record.mjs";
 import { publishRedactor } from "../src/doctor-results.mjs";
 
 const AT = Date.parse("2026-12-12T10:00:00.000Z");
@@ -80,6 +80,20 @@ test("issue #1309: what a run record adds to its item, and the runs that are on 
 	const odd = workRunOf({ job: forgeJob(), record: runRecord({ flow: "<b>x</b>", reason: "Not A Word" }), final: true, runId: "gh-d-1" });
 	assert.equal(odd.run.flow, null);
 	assert.equal(odd.run.reason, null);
+});
+
+test("issue #1606: what the credit of a plan paid is counted beside the spend, once an attempt, for every run the item ever had, and in no other record", () => {
+	const paid = (settledMicros, over = {}) => runRecord({ dollars: null, tokens: { cost: settledMicros / 1e6 }, planCredit: { login: "claude-a", start: 1, end: 2, reservedMicros: 3_000_000, settledMicros, basis: "metered" }, ...over });
+	const on = (record, more, runId = "gh-d-1") => mergeWorkRun(record, workRunOf({ job: forgeJob(), record: more, final: true, runId }), AT + 1);
+	const plain = on(emptyWorkRecord("github:acme/web#12", AT), runRecord());
+	assert.equal("creditMicros" in plain || "creditMicros" in plain.runs[0], false);
+	const first = mergeWorkRun(emptyWorkRecord("github:acme/web#12", AT), workRunOf({ job: forgeJob(), record: paid(400_000), final: false, runId: "gh-d-1" }), AT + 1);
+	const again = on(on(first, paid(400_000)), paid(250_000, { attempt: 2 }));
+	assert.deepEqual([again.spentMicros, again.creditMicros, again.runs[0].settledMicros, again.runs[0].creditMicros], [0, 650_000, 0, 650_000]);
+	let many = again;
+	for (let i = 0; i < WORK_RUNS_KEPT + 3; i++) many = on(many, paid(10, { endedAt: AT + 100 + i }), `gh-${i}`);
+	assert.deepEqual([many.runs.length, many.creditMicros], [WORK_RUNS_KEPT, 650_000 + 10 * (WORK_RUNS_KEPT + 3)]);
+	assert.equal(foldWorkRuns(plain, on(emptyWorkRecord("github:acme/web#40", AT), paid(70), "gh-pr"), AT).creditMicros, 70);
 });
 
 test("issue #1309: merging runs counts each attempt's spend once, ends a run on its final record only, and keeps the newest 50", () => {

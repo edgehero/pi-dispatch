@@ -27,6 +27,34 @@ test("model cooldown Lua keeps the longest concurrent reset and the real key's b
 	}
 });
 
+test("a login's cooldown keeps its longest reset, and the hash lives as long as its last field (#1605)", { skip, timeout: 30_000 }, async (t) => {
+	const { makeRedisClient } = await import("../src/connection.mjs");
+	const { markModelCooldown, readModelCooldown, readModelCooldowns, modelCooldownKey } = await import("../src/model-failover.mjs");
+	const { loginCooldownsKey } = await import("../src/model-cooldowns.mjs");
+	const clients = Array.from({ length: 6 }, () => makeRedisClient(url, {}));
+	t.after(() => clients.forEach((client) => client.disconnect()));
+	const ref = `integration/m-${randomBytes(8).toString("hex")}`;
+	const at = Date.UTC(2026, 11, 24, 12);
+	const now = () => at;
+	const mark = (client, login, ms) => markModelCooldown(client, ref, { kind: "rate-limited", resetAt: at + ms }, { now, login });
+	try {
+		await Promise.all([60_000, 3_600_000, 30_000, 90_000, 10_000, 1_000].map((ms, i) => mark(clients[i], "a", ms)));
+		const [redis] = clients;
+		assert.equal((await readModelCooldown(redis, ref, { now, login: "a" })).until, at + 3_600_000);
+		assert.deepEqual([await readModelCooldown(redis, ref, { now, login: "b" }), await readModelCooldown(redis, ref, { now })], [null, null], "neither another login nor an API key");
+		assert.equal(await redis.exists(modelCooldownKey(ref)), 0, "an earlier release reads none of it");
+		await mark(redis, "b", 5_000);
+		assert.ok(await redis.pttl(loginCooldownsKey(ref)) > 3_000_000, "a shorter one never ends a longer one's hash");
+		await redis.hset(loginCooldownsKey(ref), "credit:b", JSON.stringify({ kind: "rate-limited", until: at + 5_000 }));
+		await markModelCooldown(redis, ref, { kind: "overloaded", resetAt: at + 7_000 }, { now });
+		assert.deepEqual((await readModelCooldowns(redis, [ref], { now })).map(({ login, until }) => [login ?? null, until - at]), [[null, 7_000], ["a", 3_600_000], ["b", 5_000]]);
+		await markModelCooldown(redis, ref, { kind: "rate-limited", resetAt: at + 20_000 }, { now: () => at + 6_000, login: "c" });
+		assert.deepEqual((await redis.hkeys(loginCooldownsKey(ref))).sort(), ["a", "c"], "what has passed is taken out");
+	} finally {
+		await clients[0].del(modelCooldownKey(ref), loginCooldownsKey(ref));
+	}
+});
+
 test("attempt safety survives a long queue pause without a TTL and locks the previously selected fallback", { skip, timeout: 30_000 }, async (t) => {
 	const { makeRedisClient } = await import("../src/connection.mjs");
 	const { modelAttemptKey, readModelAttempt, selectFailoverJob, writeModelAttempt } = await import("../src/model-failover.mjs");

@@ -2946,7 +2946,7 @@ test("the record's `loaded` is the last key before `v`, absent when the source h
 
 test("issue #998: mainCredential is rebuilt from closed words, carries a variable's name for a declared key alone, and never a value", async () => {
 	const { MAIN_CREDENTIAL_SOURCES, recordedMainCredential } = await import("../src/run-history.mjs");
-	assert.deepEqual(MAIN_CREDENTIAL_SOURCES, ["host-env", "pi-login", "subscription", "run-secret", "keyless"]);
+	assert.deepEqual(MAIN_CREDENTIAL_SOURCES, ["host-env", "pi-login", "subscription", "run-secret", "keyless", "plan-credit"]);
 	for (const source of ["host-env", "pi-login", "subscription", "keyless"]) {
 		assert.deepEqual(recordedMainCredential({ source }), { source });
 		assert.deepEqual(recordedMainCredential({ source, variable: "OPENAI_API_KEY" }), { source }, `no variable beside ${source}`);

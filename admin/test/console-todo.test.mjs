@@ -1,3 +1,4 @@
+import { loginPinKey, writeLoginPin } from "@edgehero/pi-dispatch/login-pins";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -406,8 +407,9 @@ test("report, tick, hold and release: planned from the record the person saw, re
   redis.on("error", () => {});
   const now = () => TASKS_NOW;
   const repo = `acme/todo-${randomBytes(6).toString("hex")}`;
+  const asker = `gh-ups-${randomBytes(6).toString("hex")}`;
   const store = makeQuestionStore({ redis, now });
-  const ask = (over = {}) => ({ kind: "github", repo, target: { type: "pull_request", number: 16 }, flow: "triage", key: "ups", cue: "action", options: "todo", mode: "resume", sessionKey: "a".repeat(32), host: "mini1", sessionUntil: TASKS_NOW + 14 * DAY, runId: "gh-ups1", at: TASKS_NOW, text: "Buy two batteries?", continueJob: { kind: "github", repo, flow: "triage", maxCostUsd: "1.00", provider: "anthropic", model: "m", trigger: { deliveryId: "d" } }, queue: "pi-jobs", request: { todo: { steps: ["Buy them", "Swap them"], neededBy: { date: "2026-10-20", why: "the UPS is down" }, report: { reference: "the order number", date: true, note: true } } }, ...over });
+  const ask = (over = {}) => ({ kind: "github", repo, target: { type: "pull_request", number: 16 }, flow: "triage", key: "ups", cue: "action", options: "todo", mode: "resume", sessionKey: "a".repeat(32), host: "mini1", sessionUntil: TASKS_NOW + 14 * DAY, runId: asker, at: TASKS_NOW, text: "Buy two batteries?", continueJob: { kind: "github", repo, flow: "triage", maxCostUsd: "1.00", provider: "anthropic", model: "m", trigger: { deliveryId: "d" } }, queue: "pi-jobs", request: { todo: { steps: ["Buy them", "Swap them"], neededBy: { date: "2026-10-20", why: "the UPS is down" }, report: { reference: "the order number", date: true, note: true } } }, ...over });
   const id = questionId(ask());
   const at = { url, id, generation: 1 };
   try {
@@ -455,6 +457,11 @@ test("report, tick, hold and release: planned from the record the person saw, re
     const { plan } = await planTodoReport({ ...at, now, by: "ops", outcome: "done", reference: "AB-1234", note: "Two boxes." });
     assert.deepEqual([plan.kind, plan.leftOut, plan.steps, plan.ticked, plan.reserve.dollarsMicros, plan.said], ["question-answer", ["a date"], 2, 1, 1_000_000, { decision: null, label: "Done", words: null }]);
     assert.deepEqual([plan.job.questionAnswer, plan.job.todoReport, plan.job.console], [{ id, generation: 1 }, { outcome: "done", reference: "AB-1234", note: "Two boxes." }, { by: "ops" }]);
+    // Issue #1606: a report goes on with the payer of the run that asked: the credit its plan includes, and nothing in the dollar windows.
+    const asked = (await store.read(id)).record.askedRunId;
+    await writeLoginPin(redis, { runId: asked, queuedAt: 1, logins: { anthropic: "claude-own" }, payers: { anthropic: "credit" } });
+    assert.deepEqual((await planTodoReport({ ...at, now, by: "ops", outcome: "done" })).plan.reserve, { slots: 1, dollarsMicros: 0, capMicros: 1_000_000, zeroRated: false, onCredit: "claude-own" });
+    await redis.del(loginPinKey(asked));
     // What is left out is called what pi called it. The reserve and the limit are the automation's as the file has it now, not the ones of the run that asked.
     assert.deepEqual((await planTodoReport({ ...at, now, by: "ops", outcome: "done" })).plan.leftOut, ["the order number", "a date", "a note"]);
     // One report at a time, by whoever sent the first: a second, another day, and a confirm whose preview was drawn before it.
@@ -504,6 +511,7 @@ test("report, tick, hold and release: planned from the record the person saw, re
     await store.publish(question);
     assert.match((await planTodoChange({ ...at, now, id: questionId(question), change: "tick", steps: [1] })).refusal, /no To do/);
   } finally {
+    await redis.del(loginPinKey(asker));
     for (const key of ["ups", "q", "again"]) await store.withdraw({ id: questionId(ask({ key })), cause: "operator", by: "h" });
     await redis.quit();
   }

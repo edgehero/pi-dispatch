@@ -12,7 +12,7 @@ test("metadata consumers and the auth service share the exact parser and adapter
 	assert.equal(COMMUNITY_AUTH_ADAPTERS, existingMetadata);
 	const value = { version: 1, connections: [{ id: "main", provider: "openai", adapter: "openai-chatgpt", ownerHost: "worker" }], bindings: { openai: "main" } };
 	assert.deepEqual(parseAuthConnections(JSON.stringify(value)), { ...value, connections: [{ ...value.connections[0], quotaWindows: ["five-hour", "seven-day"] }] });
-	for (const invalid of [{ ...value, version: 2 }, { ...value, bindings: { anthropic: "main" } }, { ...value, connections: [{ ...value.connections[0], root: "/private" }] }, { ...value, connections: [{ ...value.connections[0], adapter: "unreviewed" }] }]) assert.throws(() => parseAuthConnections(invalid));
+	for (const invalid of [{ ...value, version: 3 }, { ...value, version: "1" }, { ...value, bindings: { anthropic: "main" } }, { ...value, connections: [{ ...value.connections[0], root: "/private" }] }, { ...value, connections: [{ ...value.connections[0], adapter: "unreviewed" }] }]) assert.throws(() => parseAuthConnections(invalid));
 });
 test("the read-only policy parser bundles without subscription adapters, OAuth code or provider SDKs", async () => {
 	const result = await build({ entryPoints: [new URL("../src/auth-policy.mjs", import.meta.url).pathname], bundle: true, platform: "node", format: "esm", write: false, metafile: true });
@@ -90,4 +90,42 @@ test("existing rows parse exactly as before, and their binding signatures are th
 	// A Google row's signature moves with its client: a new client is a new binding.
 	const pi = authBindingSignature(parseAuthConnections(policyOf(google())).connections[0]);
 	assert.notEqual(pi, authBindingSignature(parseAuthConnections(policyOf(google({ client: { id: GOOGLE_ID, secret: GOOGLE_SECRET } }))).connections[0]));
+});
+
+// ── Version 2: what people call a login, and which plan it is (issue #1605) ─────────────────────────────────────────
+
+const LOGIN = { id: "one", provider: "openai", adapter: "openai-chatgpt", ownerHost: "worker" };
+const fileOf = (version, ...rows) => ({ version, connections: rows, bindings: {} });
+const refusalOf = (file) => { try { parseAuthConnections(file); return "parsed"; } catch (error) { return error.code; } };
+
+test("version 2 adds a name and a plan to a row of any provider, and each file keeps its version", () => {
+	const claude = { id: "claude", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "worker", root: "/opt/pi-packages/pi-anthropic-oauth", digest: "a".repeat(64) };
+	const named = parseAuthConnections(JSON.stringify(fileOf(2, { ...LOGIN, name: "Work", plan: "ChatGPT Pro" }, { ...claude, name: "\u00c9quipe \ud83d\udc69\u200d\ud83d\udcbb" }, google({ plan: "AI Ultra" }), { ...LOGIN, id: "two" })));
+	assert.equal(named.version, 2);
+	assert.deepEqual(named.connections.map(({ name = null, plan = null }) => [name, plan]), [["Work", "ChatGPT Pro"], ["\u00c9quipe \ud83d\udc69\u200d\ud83d\udcbb", null], [null, "AI Ultra"], [null, null]]);
+	assert.deepEqual(Object.keys(named.connections[3]), ["id", "provider", "adapter", "ownerHost", "quotaWindows"], "a row without them has neither field");
+	assert.deepEqual([parseAuthConnections(fileOf(2, LOGIN)).version, parseAuthConnections(fileOf(1, LOGIN)).version], [2, 1]);
+	assert.deepEqual(parseAuthConnections(fileOf(2, LOGIN)).connections, parseAuthConnections(fileOf(1, LOGIN)).connections);
+	for (const field of [{ name: "Work" }, { plan: "Pro" }]) assert.equal(refusalOf(fileOf(1, { ...LOGIN, ...field })), "auth-policy-invalid", "version 1 knows neither");
+	for (const version of [0, 3, "2", null, undefined, 2.5]) assert.equal(refusalOf(fileOf(version, LOGIN)), "auth-policy-invalid", String(version));
+});
+
+test("a name and a plan are short, on one line, whole on a screen, and no two logins share a name", () => {
+	for (const [field, max] of [["name", 60], ["plan", 40]]) {
+		assert.equal(refusalOf(fileOf(2, { ...LOGIN, [field]: "\ud83d\ude80".repeat(max) })), "parsed", "counted as a reader counts");
+		for (const bad of ["", " ", " Work", "Work ", "x".repeat(max + 1), "a\nb", "a\rb", "a\u2028b", "a\u0085b", "a\tb", "a\u0007b", "a\u202eb", "a\u200bb", "a\u2066b", "a\u{e0041}b", `a${" ".repeat(9)}b`, null, 7, true, ["Work"], { text: "Work" }]) assert.equal(refusalOf(fileOf(2, { ...LOGIN, [field]: bad })), "auth-policy-invalid", `${field} ${JSON.stringify(bad)}`);
+	}
+	for (const [first, second] of [["Work", "Work"], ["Work", "work"], ["\u00c9quipe", "E\u0301quipe"], ["Work", "\uff37ork"], ["My work", "My  work"], ["My work", "My\u00a0work"], ["Home \u2764", "Home \u2764\ufe0f"]]) assert.equal(refusalOf(fileOf(2, { ...LOGIN, name: first }, { ...LOGIN, id: "two", name: second })), "auth-policy-invalid", `${first} and ${second}`);
+	assert.equal(refusalOf(fileOf(2, { ...LOGIN, name: "Work", plan: "Pro" }, { ...LOGIN, id: "two", name: "Home", plan: "Pro" })), "parsed", "a plan may be the same");
+});
+
+test("a name and a plan are not what a login is: its signature is the golden of the row without them, and every other field moves it", async () => {
+	const { authBindingSignature } = await import("../src/auth-connections.mjs");
+	const { UNSIGNED_CONNECTION_FIELDS } = await import("../src/auth-policy.mjs");
+	assert.deepEqual(UNSIGNED_CONNECTION_FIELDS, ["name", "plan", "credit"]);
+	const row = { id: "chatgpt", provider: "openai", adapter: "openai-chatgpt", ownerHost: "host-a", extraUsageCreditMicros: 5_000_000, quotaWindows: ["seven-day"] };
+	const signed = (fields) => authBindingSignature(parseAuthConnections(fileOf(2, { ...row, ...fields })).connections[0]);
+	for (const fields of [{}, { name: "Work" }, { name: "Home", plan: "Pro" }]) assert.equal(signed(fields), "59793a7a4fe44b59c19cf7ea2449edacd0e7d4df129aa65c06ffe04343790ecd");
+	const moved = [{ id: "other" }, { ownerHost: "host-b" }, { extraUsageCreditMicros: 6_000_000 }, { quotaWindows: ["five-hour"] }].map(signed);
+	assert.equal(new Set([...moved, signed({})]).size, 5);
 });

@@ -16,6 +16,14 @@ export const SUBSCRIPTION_QUOTA_CODES = Object.freeze(["usage_limit_reached", "u
  */
 export const PLAN_ALLOWANCE_CODE = "plan_allowance_exhausted";
 
+/**
+ * What the provider refused for certain (issue #1606), the exit line's `providerRefusal`: the balance behind the key is used up, the key
+ * itself (a 401), or its access (a 403). The runner's own list is pinned equal by worker/test/model-failover.test.mjs. An image from before
+ * it says nothing, which is read as a refusal that may pass.
+ */
+export const PROVIDER_REFUSALS = Object.freeze(["balance-exhausted", "key-refused", "access-refused"]);
+export const providerRefusalOf = (value) => (PROVIDER_REFUSALS.includes(value) ? value : null);
+
 export function providerFailureOf(value) {
 	if (!value || typeof value !== "object" || Array.isArray(value) || !PROVIDER_FAILURE_KINDS.includes(value.kind)) return null;
 	if (value.resetAt !== undefined && (!Number.isSafeInteger(value.resetAt) || value.resetAt < 0 || value.resetAt > 253_402_300_799_999)) return null;
