@@ -19846,7 +19846,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 - **AMENDED 2026-12-27 (#1640), paid extra usage**, two more by the same plan, lock and write (`pi-dispatch auth extra|extra-stop`):
   - **The inputs**: `auth-extra` `{ connection, usd, confirmed? }`, `confirmed` exactly `true`: that the provider can bill this. `auth-extra-stop` `{ connection }`.
   - **The plans**: `{ connection, provider, before, after, credit, stops, stopsMore, unread, rewrites }`, amounts in micro-dollars, `before` null where none
-    was set, `credit` whether the login has an included credit, `stops` at most 12 `{ kind, name }` of what then starts no job on it (`login-over.mjs`),
+    was set, `credit` whether the login has an included credit, `stops` at most 12 `{ kind, name }` of what then starts no job on it (`automation`, a watch rule that investigates too, `resident` and `dispatcher`; `login-over.mjs`),
     `unread` the files that could not be read for that; and `{ connection, provider, before, rewrites }`.
   - **What it writes**: the row's `extraUsageCreditMicros`, a field of version 1. It is in the binding's signature, so a run at work on the login is
     not renewed after either change. Both plans say so.
@@ -19858,6 +19858,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     other host. Nothing here signs such a row in, so a Google one says `client` `"pi"` whatever its owner uses.
   - **Refused**: `link-own` (the owner is this host), `link-owner-missing` (no live host of that name says that it keeps this login), `link-owner-unread`,
     `login-exists`, `login-package-missing`, `login-package-unclear`, `login-terms-missing`; and for `auth-unlink` `link-missing` (this host's own login) and `login-in-use` (this file's own default or list).
+  - **`auth-remove`** counts such a row as a use (`machine`): the login's own host refuses while a live host's file names it.
 - **AMENDED 2026-12-10 (#1293, PR 6a), `leftover-remove` and `import-pi` as built, and `resume` not a host request**:
   - **`leftover-remove` `{ name }` or `{ all: true }`** (exactly one key; `name` a job container's name, `pi-job-` then
     the runtimes' own charset, at most 128, `leftoverName`): its plan is `{ scope, leftovers, more, held, unread }`,

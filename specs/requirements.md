@@ -6530,6 +6530,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   names the automations it stops and says that every call then counts, and both say what becomes of a run at work. A first amount has an Undo; a later
   one is set again by a person, whose word is asked again. `host-auth-link` (`host`, `connection`, `provider`, `owner`, `terms`) and `host-auth-unlink`
   (`host`, `connection`) are not: no work changes login by them. The audit has the machine and the login's id.
+  A login is not removed on its own machine while another live machine's file names it. Where one was taken out there by hand, its card says so and offers only to take
+  the row that is left out of that file. A project's choice of a login names its watch rules that investigate too.
 - **AMENDED 2026-12-23 (#1416): the egress lists.** Three actions, a person's alone (no agent token, tool, fleet chat card or kept
   page): `egress-allow` and `egress-block` (fields `level`, `project`, `index`, `pageDigest`, `names`, `host`) and
   `egress-remove` (the same and `list`). `level` is `everyone`, `project` or `automation`; an automation has no block list. A

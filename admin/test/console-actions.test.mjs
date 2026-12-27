@@ -10448,6 +10448,15 @@ test("a project's choice of a login names the automations that change, the ones 
   assert.ok((await ask()).json().summary.includes("1 automation changes: Main works"));
   writeFileSync(paths.triggersPath, JSON.stringify({ version: 25, triggers: [mainTest("Main checks", { proof: "checks" })] }));
   assert.ok((await ask()).json().summary.includes("Main checks uses no model of ChatGPT now"), (await ask()).json().summary.join("\n"));
+  // A watch rule names no login itself, but its investigation runs an agent on its project's; one that writes an issue calls no model.
+  const projectsWere = read(paths.projectsFile), withFolder = JSON.parse(projectsWere);
+  withFolder.projects.find((p) => p.id === "web").members.push("/srv/web");
+  const watch = (id, run) => ({ name: id, on: { type: "watch", id, source: "prod", fingerprint: ["service"], minCount: 5, window: "10m", cooldown: "6h", maxPerDay: 4 }, run: { kind: "local", ...run } });
+  writeFileSync(paths.projectsFile, JSON.stringify(withFolder));
+  writeFileSync(paths.triggersPath, JSON.stringify({ version: 24, watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_PROD_SECRET" } }, triggers: [watch("looks", { folder: "/srv/web", flow: "triage", task: "Investigate", ...model, maxCostUsd: "1" })] }));
+  const watchedGot = await ask(), watched = watchedGot.json().summary ?? [watchedGot.text];
+  assert.ok(watched.includes("1 automation changes: looks"), watched.join("\n"));
+  writeFileSync(paths.projectsFile, projectsWere);
   write([rows[0]]);
   assert.ok((await ask()).json().summary.includes("It takes the events of every repository: only the jobs for web change"));
   write([rows[2]]);

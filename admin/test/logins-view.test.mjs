@@ -251,7 +251,14 @@ test("the same login on another machine: its id and provider go along, a machine
   const google = forms(card(html, "ultra-main"), "host-auth-add")[0];
   assert.match(google, /name="client"[^]*name="terms"/);
   assert.doesNotMatch(google, /name="terms"[^>]*checked/);
-  assert.equal(forms(card(await drawLogins({ logins: both }), "claude-own"), "host-auth-add").length, 0, "mini1's file has a row of that id");
+  const named = card(await drawLogins({ logins: both }), "claude-own");
+  assert.equal(forms(named, "host-auth-add").length, 0, "mini1's file has a row of that id");
+  assert.match(text(named), /Use it on another machine too mini1's file names it already, as one that mini2 keeps\. Take it off the list there and out of that file first/);
+  const twin = card(await drawLogins({ logins: (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini1" }; } }), "claude-own");
+  assert.doesNotMatch(text(twin), /Use it on another machine too/, "mini1 has one of its own by that id");
+  const unread = card(await drawLogins({ text: null }), "claude-own");
+  assert.doesNotMatch(forms(unread, "host-auth-add")[0], /name="name"/);
+  assert.match(text(unread), /could not be read just now, so it is added without them/);
   const older = card(await drawLogins({ work: (s) => { Object.assign(s.hostBudgets[0], { version: "5.8.1", caps: [] }); } }), "claude-own");
   assert.equal(forms(older, "host-auth-add").length, 0);
   assert.match(text(older), /mini1 is not in the list: its worker is of an earlier release/);
@@ -272,6 +279,11 @@ test("a login another machine keeps: a button names it here while that machine r
   // Its machine is away: nothing to press that would only be refused.
   const away = await at({ logins: (s, { row }) => { s.partial = true; Object.assign(row("claude-own"), { state: "other-host", quota: undefined }); delete s.hosts.mini2; } });
   assert.deepEqual(forms(away, "host-auth-link").filter((form) => hiddenOf(form).connection === "claude-own"), []);
+  // Taken out on its own machine by hand: its card offers nothing of that machine, only the row that is left.
+  const gone = card(await drawLogins({ logins: (s, { row }) => { both(s); Object.assign(row("claude-own"), { state: "other-host", quota: undefined }); delete s.hosts.mini2.logins["claude-own"]; } }), "claude-own");
+  assert.match(text(gone), /Not on its machine .*mini2 runs and does not say that it has this login\. Only another machine's file still names it/);
+  assert.deepEqual([...gone.matchAll(/data-action="([^"]+)"/g)].map(([, action]) => action), ["host-auth-unlink"]);
+  assert.deepEqual(hiddenOf(forms(gone, "host-auth-unlink")[0]), { host: "mini1", connection: "claude-own" });
   for (const more of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.doesNotMatch(await at({ ...more, logins: both }), /host-auth-(link|unlink)/);
   assert.match(text(await at({ readOnly: true })), /How to add it/, "a console that changes nothing says how it is done elsewhere");
 });

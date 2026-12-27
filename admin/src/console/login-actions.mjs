@@ -21,7 +21,7 @@ import { apartWords, automationOfRow, creditMarkLines, deploymentModelsOf, login
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { readProjects, readSettingsView, readTriggers } from "../read-model.mjs";
 import { readResidentsBlock } from "../residents-view.mjs";
-import { projectStartsOf } from "../skills-view.mjs";
+import { projectStartsOf, triggerMembers } from "../skills-view.mjs";
 import { triggerToMark } from "../write-plans.mjs";
 import { byOf } from "./host-auth.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
@@ -204,6 +204,8 @@ async function whereLines({ provider, login, level, index, pageDigest }, ctx) {
   return [...instead, `No machine that runs now says it has ${login}: until one does, these jobs wait, and are refused after ten minutes where none is known to have it`];
 }
 
+/** A watch rule names no login of its own, but its investigation runs an agent on its project's. */
+const investigates = (row) => row.type === "watch" && row.mode !== "issue";
 const KEEPS_ITS_OWN = "An automation that chose a login of its own keeps it";
 const cut = (names) => listed(names.length > NAMED_MAX + 1 ? [...names.slice(0, NAMED_MAX), `${names.length - NAMED_MAX} more`] : names);
 /**
@@ -213,13 +215,15 @@ const cut = (names) => listed(names.length > NAMED_MAX + 1 ? [...names.slice(0, 
  */
 function projectChoiceLines({ id, provider }, ctx) {
   const list = readTriggers({ triggersPath: ctx.a.paths.triggersPath, fs: ctx.fs }), rows = list.missing ? [] : list.triggers;
-  const starts = projectStartsOf({ triggers: { ...list, triggers: rows }, projects: readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs }) }, id);
+  const projects = readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs }), starts = projectStartsOf({ triggers: { ...list, triggers: rows }, projects }, id);
   const block = readResidentsBlock({ triggersPath: ctx.a.paths.triggersPath, fs: ctx.fs });
   if (starts === null || block.entries === undefined) return ["Which of its automations change could not be read", KEEPS_ITS_OWN];
   const deployment = modelsHere(ctx), nameAt = (row) => automationName(row, row.index), plan = planName(provider);
-  const here = rows.filter((row) => starts.here.includes(row.index)), always = Object.entries(block.entries).filter(([, entry]) => entry?.project === id);
+  // A project's page keeps its watch rules apart from what starts work there, so they are matched to its folders here.
+  const members = projects.projects.find((p) => p.id === id).members ?? [], looks = (row) => investigates(row) && triggerMembers({ ...row, type: "cron" }, members).length > 0;
+  const here = rows.filter((row) => starts.here.includes(row.index) || looks(row)), always = Object.entries(block.entries).filter(([, entry]) => entry?.project === id);
   const keeps = [...here.filter((row) => row.logins?.[provider] !== undefined).map((row) => `${nameAt(row)} (${row.logins[provider]})`), ...always.filter(([, entry]) => entry.logins?.[provider] !== undefined).map(([name, entry]) => `${name} (${entry.logins[provider]})`)];
-  const free = here.filter((row) => row.logins?.[provider] === undefined), changes = free.map((row) => ({ row, its: automationOfRow(row) })).filter(({ its }) => !runsNoModel(its) && mayCall(its.run, deployment, provider)).map(({ row }) => row), idle = free.filter((row) => !changes.includes(row));
+  const free = here.filter((row) => row.logins?.[provider] === undefined), changes = free.map((row) => ({ row, its: automationOfRow(row) })).filter(({ row, its }) => (!runsNoModel(its) || investigates(row)) && mayCall(its.run, deployment, provider)).map(({ row }) => row), idle = free.filter((row) => !changes.includes(row));
   const wide = changes.filter((row) => starts.anywhere.includes(row.index)), residents = always.filter(([, entry]) => entry.logins?.[provider] === undefined).map(([name]) => name);
   return [
     changes.length === 0 ? `No automation of it uses a model of ${plan} without a login of its own now` : `${changes.length} ${changes.length === 1 ? "automation changes" : "automations change"}: ${cut(changes.map(nameAt))}`,

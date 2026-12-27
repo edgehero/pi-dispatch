@@ -160,7 +160,7 @@ Each says what it would change and asks; `--yes` answers for you. The worker rea
 - **A login that another machine keeps.** `auth link` only names it in this machine's file, so that [a list of next logins](#going-on-with-the-next-login)
   here can have it. It is refused unless that machine runs and says that it keeps the login. `auth unlink` takes the name out again, once no list and
   no default here uses it. A Google login needs `--accept-terms` here too.
-- A login that is a default, on a list, chosen by a project, an automation or a resident, or used by a job in line or at work is not
+- A login that is a default, on a list, chosen by a project, an automation or a resident, named in another machine's file, or used by a job in line or at work is not
   removed, and the command names what uses it. So is one that a run waiting for your answer or approval was on. Sign it out first too
   (`pi-dispatch auth logout`).
 - No command takes a default away. To do it, remove the provider from `bindings` in the connections file by hand. Work that chose no
@@ -969,7 +969,7 @@ On Connections, **Set paid extra usage** on the login's card takes the dollars a
 machine that is `pi-dispatch auth extra CONNECTION --usd <amount> --on-my-bill`, and `auth extra-stop` turns it off. A Google login has none. The preview says:
 
 - every call on the login then counts for a job's dollar limit and for the deployment's, also the calls inside the plan;
-- a job with no dollar limit, or a higher one, does not start on it. It names the automations that this stops;
+- a job with no dollar limit, or a higher one, does not start on it. It names the automations that this stops, watch rules that investigate and learning automations too;
 - a run at work goes on, but its sign-in is not renewed after the change. A long one can end early, and one that is tried again can be refused
   ([`auth-binding-changed`](reasons.md#auth-binding-changed)). The same is so when you turn it off. Best is a moment when none is at work.
 

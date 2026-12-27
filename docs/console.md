@@ -6015,7 +6015,7 @@ these extra file/lease reads.
 - **Which work uses which login:** everything, then the projects, automations and always-on automations that chose one, each linked to its page. A choice
   that names a login no machine has says so. There only with a second login of a provider, or a choice.
 - **Go on with the next login:** [the ordered list](subscription-auth.md#going-on-with-the-next-login) of each machine and provider, off from the start. **Add** names a login that another
-  machine keeps in this machine's file, so that its list can have it, and **Take it out** ends that.
+  machine keeps in this machine's file, so that its list can have it, and **Take ... out of its file** ends that.
 - **One amount for each login:** [the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan), what is left of it by our count, when it renews,
   whether its key is stored and who may use it. **Set the count**, **Change**, the key and **Stop using it** stand under each. Beside it: what pi-dispatch can't see.
 - **Sign-in and its details,** a fold on each login's card: selected adapter and exact version, owner machine, compatibility, credential health, token expiry, refresh time and what the provider says of extra usage. Community adapters are labelled. A recognized package is not a verified installation, and connected means a credential record exists, not that a paid request succeeded. Credentials, profile details and private paths never reach this page.

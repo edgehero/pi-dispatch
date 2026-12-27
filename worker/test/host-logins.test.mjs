@@ -240,6 +240,11 @@ test("what names a login is found wherever it can stand, and what cannot be read
 	// Another machine's default or list, only for a login that is this machine's.
 	const status = { hosts: { h: { bound: { openai: { id: "gpt-b", ownerHost: "h" } }, logins: {} }, h2: { bound: {}, logins: { "gpt-b": { ownerHost: "h" }, x: { ownerHost: "h2" } }, next: { openai: ["x", "gpt-b"] } }, h3: { bound: { openai: { id: "gpt-b", ownerHost: "h3" } }, logins: {} } } };
 	assert.deepEqual(await (await usesWorld({ machines: otherMachines(status, "h") }))(), ["machine h2"]);
+	// Only a row there is use too: taken away here, it would name a login that nobody has.
+	const row = (ownerHost, provider = "openai") => otherMachines({ hosts: { h2: { bound: {}, logins: { "gpt-b": { provider, ownerHost } } } } }, "h");
+	assert.deepEqual(await (await usesWorld({ machines: row("h") }))(), ["machine h2"]);
+	assert.deepEqual(await (await usesWorld({ machines: row("h2") }))(), [], "its own login of that id");
+	assert.deepEqual(await (await usesWorld({ machines: row("h", "anthropic") }))(), []);
 	assert.deepEqual(await (await usesWorld({ machines: otherMachines({ hosts: { h2: null } }, "h") }))(), ["? machines"]);
 	// Not read is not "not used": a file that is broken, newer or gone, a queue that throws and one that never answers.
 	assert.deepEqual(await (await usesWorld({ projects: "{", triggers: "{" }))(), ["? automations", "? projects"]);
@@ -311,7 +316,7 @@ test("every refusal has words for a person, and every plan says who pays", () =>
 	const inUse = (list, more = {}) => loginReasonWords("login-in-use", { host: "h", connection: "gpt-b", plan: { provider: "openai", uses: list.map(([kind, name]) => ({ kind, name })), usesMore: 0, unread: [], ...more } });
 	assert.match(inUse([["default", "openai"]], { only: true }), /only login of that provider[\s\S]*remove "openai" from "bindings"[\s\S]*uses the provider's API key/);
 	assert.match(inUse([["default", "openai"]], { only: false }), /Make another login of that provider the default first\.$/);
-	assert.match(inUse([["machine", "h2"]]), /On h2, take gpt-b out of "bindings" and "next"[\s\S]*API key on that machine\.$/);
+	assert.match(inUse([["machine", "h2"]]), /On h2, take gpt-b off the list of next logins, then out of its file: on Connections there is a button for it, or pi-dispatch auth unlink gpt-b on that machine[\s\S]*API key on that machine\.$/);
 	assert.match(inUse([["project", "shop"], ["run", "gh-1"]]), /run gh-1, which waits for a person\. Give the work that names it another login/);
 	const said = (plan) => loginPlanLines("auth-default", { connection: "gpt-b", provider: "openai", state: "connected", rewrites: false, ...plan }, { host: "h" }).join("\n");
 	assert.match(said({ defaultNow: null }), /An API key pays for that work today/);
@@ -549,8 +554,51 @@ test("which automations an amount stops: those whose new work runs on that login
 	assert.deepEqual(over({ projectsFile: path("projects.json") }, "claude-a", "claude-b"), ["free", "high", "none", "other-login", "pool"]);
 	write("projects.json", "{");
 	assert.deepEqual(over({ projectsFile: path("projects.json") }), ["projects"]);
+	// An always-on automation of a project takes that project's login.
+	write("residents.json", { version: 24, triggers: [], residents: { watcher: { ...resident, project: "shop" } } });
+	write("projects.json", { version: 5, projects: [{ id: "shop", name: "Shop", members: ["/work/app"], logins: { anthropic: "claude-b" } }] });
+	assert.deepEqual(over({ projectsFile: path("projects.json"), triggersFile: path("residents.json") }), []);
+	assert.deepEqual(over({ projectsFile: path("projects.json"), triggersFile: path("residents.json") }, "claude-a", "claude-b"), ["watcher"]);
+	write("projects.json", "{");
 	assert.deepEqual(over({ triggersFile: null }), ["automations"]);
 	assert.deepEqual(over({ triggersFile: path("gone.json"), projectsFile: path("projects.json") }), ["automations", "projects"]);
+});
+
+test("a watch rule that investigates and a learning automation start paid jobs too, so an amount below their limits stops them", () => {
+	const dir = tempDir("login-over-watch-"), path = (name) => join(dir, name);
+	const issue = { kind: "github", repo: "acme/ops" };
+	const watch = (id, run, more = {}) => ({ name: id, on: { type: "watch", id, source: "prod", fingerprint: ["service"], minCount: 5, window: "10m", cooldown: "6h", maxPerDay: 4 }, run: { kind: "local", ...run }, ...more });
+	const look = { folder: "/work/app", flow: "triage", task: "Investigate", provider: "anthropic", model: "claude-opus-5-6", models: ["anthropic/claude-opus-5-6"], maxCostUsd: "5" };
+	const questions = { act: { type: "choice", criteria: { investigate: "A new failure worth a look.", ignore: "Noise that needs nothing." } } };
+	const decide = { model: "openrouter/typesafe/jev-1.13", maxCostUsd: "0.50", questions, act: { investigate: 0.7, ignore: 0.9 }, fields: ["service"] };
+	const shadow = { purpose: "Decide each event.", mode: "shadow", inputs: [{ watchRule: "looks" }], decide, limits: { decisionsPerDay: 20, maxUsdPerDay: "5" } };
+	const steps = (model) => ({ purpose: "Follow up.", mode: "workflow", inputs: [{ watchRule: "looks" }], workflow: { step: { task: "Look again.", model, maxCostUsd: "0.40" }, wake: {}, limits: { maxUsdPerWorkflow: "2" } } });
+	fs.writeFileSync(path("triggers.json"), JSON.stringify({ version: 26, watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_PROD_SECRET" } },
+		triggers: [watch("looks", look), watch("cheap", { ...look, maxCostUsd: "0.10" }), watch("writes", { mode: "issue", issue })],
+		dispatchers: { sorter: shadow, follower: steps("anthropic/claude-opus-5-6"), other: steps("openai/gpt-6.1-sol") } }));
+	const config = { triggersFile: path("triggers.json"), projectsFile: null, settingsFile: path("settings.json"), provider: "anthropic", model: "claude-opus-5-6", maxCostUsd: null, allowedModels: null };
+	const over = (micros, bound = "claude-a", more = {}) => { const got = makeOverExtra({ host: "h", config: { ...config, ...more } })({ provider: "anthropic", id: "claude-a" }, bound, micros); assert.deepEqual(got.unread, []); return got.stops.map(({ kind, name }) => `${kind} ${name}`); };
+	assert.deepEqual(over(100_000), ['automation "looks" (trigger #1)', "dispatcher sorter", "dispatcher follower"], "one that writes an issue calls no model");
+	assert.deepEqual(over(450_000), ['automation "looks" (trigger #1)', "dispatcher sorter"]);
+	assert.deepEqual(over(5_000_000), []);
+	assert.deepEqual(over(100_000, "claude-b"), [], "they are of no project, so on the default login alone");
+	assert.deepEqual(over(100_000, "claude-a", { provider: "openai", model: "gpt-6.1-sol" }), ['automation "looks" (trigger #1)', "dispatcher follower"], "a decision runs on the deployment's own model");
+	const words = loginPlanLines("auth-extra", { connection: "claude-a", provider: "anthropic", before: null, after: 100_000, credit: false, stops: [{ kind: "dispatcher", name: "sorter" }], stopsMore: 0, unread: [], rewrites: false }, { host: "h" }).join("\n");
+	assert.match(words, /That stops learning automation sorter on it/);
+});
+
+test("the wiring gives the amount's preview this machine's own automations, and asks every machine who keeps a login", async () => {
+	const w = world({ version: 1, connections: [gpt("gpt-a")], bindings: { openai: "gpt-a" } });
+	const dir = tempDir("login-wired-"), triggersFile = join(dir, "triggers.json");
+	fs.writeFileSync(triggersFile, JSON.stringify({ version: 24, triggers: [{ name: "Nightly", on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/work/app", flow: "tidy", task: "Tidy up.", provider: "openai", model: "gpt-6.1-sol" } }] }));
+	const hosts = [{ name: "h", caps: "" }, ...Array.from({ length: 17 }, (_, i) => ({ name: `m${String(i + 1).padStart(2, "0")}`, caps: loginToken("openai", "far") }))];
+	const wired = wireLoginOperations({ config: { workerName: "h", authConnectionsFile: w.path, globalPiDir: null, projectsFile: null, triggersFile, settingsFile: join(dir, "none.json"), maxCostUsd: null, allowedModels: null, provider: "openai", model: "gpt-6.1-sol" }, redis: {}, queues: async () => [], sourceOf: async () => null, lock: () => () => {},
+		auth: { status: async ({ only }) => [{ id: only, state: "connected" }] }, fleet: async () => ({ hosts }) });
+	const { plan } = await wired.plan("auth-extra", { connection: "gpt-a", usd: 1, confirmed: true });
+	assert.deepEqual([plan.stops, plan.unread], [[{ kind: "automation", name: '"Nightly" (trigger #1)' }], []]);
+	assert.equal(loginPlanOk("auth-extra", plan), true);
+	assert.equal(loginPlanOk("auth-extra", { ...plan, after: 0 }), false, "no amount is no plan");
+	assert.equal((await wired.plan("auth-link", { connection: "far", provider: "openai", owner: "m17" })).state, "planned", "the seventeenth machine is asked too");
 });
 
 // Issue #1642: a row that only names a login which another machine keeps.

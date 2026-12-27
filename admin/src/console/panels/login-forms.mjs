@@ -83,11 +83,13 @@ const googleFields = (id, m) => html`<div class="lgn-f">${ui.field({ label: "Whi
  */
 export function elsewhereForm(view, m, login, index) {
   const { can, older } = loginMachines(view), others = can.filter((host) => host !== login.host), left = older.filter((host) => host !== login.host);
-  const free = others.filter((host) => !Object.hasOwn(m.machines[host]?.logins ?? {}, login.id));
-  if (free.length + left.length === 0 || !PROVIDERS.includes(login.provider)) return null;
-  const id = `lgn-too-${index}`, note = machinesLeftOut(view, { older: left, cannot: [] });
+  const row = (host) => (Object.hasOwn(m.machines[host]?.logins ?? {}, login.id) ? m.machines[host].logins[login.id] : null);
+  // A machine that only names it (under Go on with the next login) can hold no second row of that id. One with a login of its own by it has its own card.
+  const free = others.filter((host) => row(host) === null), named = others.filter((host) => row(host) !== null && (row(host).ownerHost ?? host) !== host);
+  if (free.length + left.length + named.length === 0 || !PROVIDERS.includes(login.provider)) return null;
+  const id = `lgn-too-${index}`, note = html`${named.map((host) => html`<p class="lgn__n">${host}'s file names it already, as one that ${row(host).ownerHost} keeps. Take it off the list there and out of that file first, under Go on with the next login.</p>`)}${machinesLeftOut(view, { older: left, cannot: [] })}`;
   if (free.length === 0) return opens("Use it on another machine too", html`<div>${note}</div>`);
-  const fields = html`<div class="lgn-f lgn-c">${ui.field({ label: "The other machine", id, hint: "Either machine then takes the work that chose this login", control: ui.select({ id, name: "host", options: free, value: free[0] }) })}${nameField(`${id}-name`, login.name)}${planField(`${id}-plan`, login.plan)}</div>${login.provider === "google-ai-ultra" ? googleFields(`${id}-client`, m) : null}`;
+  const fields = html`<div class="lgn-f lgn-c">${ui.field({ label: "The other machine", id, hint: "Either machine then takes the work that chose this login", control: ui.select({ id, name: "host", options: free, value: free[0] }) })}${m.namesUnread ? html`<p class="lgn__n">Its name and plan could not be read just now, so it is added without them.</p>` : html`${nameField(`${id}-name`, login.name)}${planField(`${id}-plan`, login.plan)}`}</div>${login.provider === "google-ai-ultra" ? googleFields(`${id}-client`, m) : null}`;
   return opens("Use it on another machine too", html`<div>${ui.actForm({ action: "host-auth-add", hidden: [["connection", login.id], ["provider", login.provider]], label: ofWhat("Preview the login", `${login.title} on another machine`), icon: "eye", fields })}${note}<p class="lgn__n">It is added there signed out, as <span class="code">${login.id}</span>. Then sign in on its new card, to the same account. No credential is copied.</p></div>`);
 }
 
@@ -138,8 +140,17 @@ const listsOf = (m) => Object.entries(m.machines).flatMap(([host, machine]) => m
 
 /** One login that another machine keeps, with the button that lets this machine's list have it. Only while that machine is there to say so. */
 function linkForm(m, host, login) {
-  if (login.host === null || !Object.hasOwn(m.machines, login.host) || login.state === "other-host") return html`<p class="lgn__n">${login.title}: ${login.host ?? "its machine"} does not run now. Start it first.</p>`;
+  if (login.host === null || !Object.hasOwn(m.machines, login.host)) return html`<p class="lgn__n">${login.title}: ${login.host ?? "its machine"} does not run now. Start it first.</p>`;
+  if (login.state === "other-host") return html`<p class="lgn__n">${login.title}: ${login.host} does not say that it has it.</p>`;
   return ui.actForm({ action: "host-auth-link", hidden: [["host", host], ["connection", login.id], ["provider", login.provider], ["owner", login.host]], label: html`Add ${login.title}, kept on ${login.host}<span class="sr"> to ${host}'s file</span>`, kind: ["sm"], fields: login.provider === "google-ai-ultra" ? googleTick() : null });
+}
+
+/** The button that takes the row of another machine's login out of a machine's file. */
+const unlinkForm = (host, id, title) => ui.actForm({ action: "host-auth-unlink", hidden: [["host", host], ["connection", id]], label: html`Take ${title} out of ${host}'s file`, kind: ["sm", "ghost"] });
+/** For a login whose own machine runs and does not say that it has it: the same button for each machine that names it and can be asked. */
+export function unlinkForms(view, m, login) {
+  const can = loginMachines(view).can, by = Object.entries(m.machines).filter(([host, machine]) => host !== login.host && Object.hasOwn(machine?.logins ?? {}, login.id) && machine.logins[login.id].ownerHost === login.host).map(([host]) => host);
+  return by.filter((host) => can.includes(host)).map((host) => unlinkForm(host, login.id, login.title));
 }
 
 export function nextLogins(view, m) {
@@ -156,7 +167,7 @@ export function nextLogins(view, m) {
       : html`<p class="wf-sys__l">${host}'s file does not name ${missing.length === 1 ? missing[0].title : `${missing.length} other logins of ${label}`}, so it can't go on with ${missing.length === 1 ? "it" : "them"}. ${ui.outLink({ href: `${SUBSCRIPTION_AUTH_GUIDE.split("#")[0]}#going-on-with-the-next-login`, label: "How to add it" })}</p>`;
     // A login of another machine that this file names and no list of it uses can go out of the file again.
     const away = !act || !can.includes(host) ? [] : here.filter((id) => !(on ?? []).includes(id) && (m.machines[host].logins[id].ownerHost ?? host) !== host);
-    const out = away.length === 0 ? null : html`<div class="tk__acts">${away.map((id) => ui.actForm({ action: "host-auth-unlink", hidden: [["host", host], ["connection", id]], label: html`Take ${at_(id)?.title ?? id} out of ${host}'s file`, kind: ["sm", "ghost"] }))}</div>`;
+    const out = away.length === 0 ? null : html`<div class="tk__acts">${away.map((id) => unlinkForm(host, id, at_(id)?.title ?? id))}</div>`;
     if (here.length < 2 || !act || !can.includes(host)) return html`<div>${state}${by}${out}${act && here.length >= 2 && !can.includes(host) ? html`<p class="wf-sys__l">${host}'s worker takes no change of this from here.</p>` : null}</div>`;
     const rows = order.map((id, i) => html`<li><span class="lgw__n">${i + 1}</span><span><label class="wf-check"><input type="checkbox" name="logins" data-in-list="logins" value="${id}"${on === null || on.includes(id) ? html` checked` : null}> ${named(id)}</label><small>${shortState(m, at_(id))}</small></span><button type="button" class="btn btn--ghost btn--sm" data-order-move="up">Move up<span class="sr"> ${named(id)}</span></button></li>`);
     const terms = NEXT_TERMS[provider];

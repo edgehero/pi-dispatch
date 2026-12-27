@@ -17,8 +17,8 @@ import { loadProjects, projectOf } from "./projects.mjs";
 import { readOverlay, resolveSettings } from "./runtime-settings.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
-/** A watch rule, a command, and a test of main that the repository's own checks prove call no model. */
-const callsNone = ({ on, run }) => on?.type === "watch" || run === undefined || run.command !== undefined || run.main?.proof === "checks";
+/** A watch rule that only writes an issue, a command, and a test of main that the repository's own checks prove call no model. A watch rule that investigates runs an agent. */
+const callsNone = ({ on, run }) => (on?.type === "watch" && run?.mode === "issue") || run === undefined || run.command !== undefined || run.main?.proof === "checks";
 
 export function makeOverExtra({ host, config, fs = nodeFs }) {
 	function read() {
@@ -34,7 +34,8 @@ export function makeOverExtra({ host, config, fs = nodeFs }) {
 			// Without the file nobody can say what the jobs this host takes are.
 			if (!config.triggersFile) throw new Error("automations");
 			const text = fs.readFileSync(config.triggersFile, "utf8");
-			return { rows: JSON.parse(text).triggers, residents: parseTriggersDocument(text, config.triggersFile).residents ?? {} };
+			const { residents = {}, dispatchers = {} } = parseTriggersDocument(text, config.triggersFile);
+			return { rows: JSON.parse(text).triggers, residents, dispatchers };
 		});
 		return { unread: unread.sort(), settings, projects, triggers };
 	}
@@ -53,12 +54,14 @@ export function makeOverExtra({ host, config, fs = nodeFs }) {
 			if (scope !== null) return (ofProject(projectOf(scope, projects)) ?? bound) === id;
 			return bound === id || projects.some((row) => row.logins?.[provider] === id);
 		};
+		// A watch rule may ask another model first whether to investigate, inside the same job.
+		const decides = (entry) => { const ref = splitModelEntry(entry.decide?.model); return ref === null ? {} : { watchDecisionModel: { provider: ref.provider, id: ref.model } }; };
 		const stopped = (entry) => {
 			if (entry.off === true || callsNone(entry) || (entry.run.worker !== undefined && entry.run.worker !== host) || !mayUse(entry)) return false;
 			const jobs = possibleJobsOf(entry, { settings, allowedModels: config.allowedModels ?? null });
 			if (jobs === null) return !fits(effectiveCostCapMicros(entry.run.maxCostUsd, settings.maxCostUsd));
 			// A pool's candidates are drawn one at a time, so one of another provider still starts.
-			const over = jobs.map((job) => !fits(job.maxCostMicros) && subscriptionRoutes(job).some((ref) => ref.provider === provider));
+			const over = jobs.map((job) => !fits(job.maxCostMicros) && subscriptionRoutes({ ...job, ...decides(entry) }).some((ref) => ref.provider === provider));
 			return entry.run.modelSelection === undefined ? over.includes(true) : !over.includes(false);
 		};
 		const residents = Object.entries(triggers.residents).filter(([, entry]) => {
@@ -66,10 +69,17 @@ export function makeOverExtra({ host, config, fs = nodeFs }) {
 			if ((entry.logins?.[provider] ?? (entry.project ? ofProject(entry.project) : undefined) ?? bound) !== id) return false;
 			return !fits(parseUsdMicros(entry.dayHoldUsd, "dayHoldUsd"));
 		});
+		// A learning automation's decision and step are jobs of no project, so on the default login: a decision on the deployment's own model with
+		// its classifier beside it (dispatcher-runtime.mjs), a step on its own model alone (dispatcher-workflow-runtime.mjs).
+		const learning = bound !== id ? [] : Object.values(triggers.dispatchers).filter(({ mode, capMicros, decide, workflow }) => {
+			const refs = mode === "workflow" ? [workflow.step.model] : [`${settings.provider}/${settings.model}`, decide.model];
+			return !fits(mode === "workflow" ? workflow.step.capMicros : capMicros) && refs.some((ref) => splitModelEntry(ref)?.provider === provider);
+		});
 		return {
 			stops: [
 				...triggers.rows.flatMap((entry, index) => (stopped(entry) ? [{ kind: "automation", name: automationLabel(entry, index) }] : [])),
 				...residents.map(([name]) => ({ kind: "resident", name })),
+				...learning.map(({ id: name }) => ({ kind: "dispatcher", name })),
 			],
 			unread: [],
 		};

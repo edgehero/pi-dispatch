@@ -112,7 +112,7 @@ export function loginPlanLines(op, plan, { host }) {
 	}
 }
 
-const USE = { default: () => "the default", next: () => "the list of next logins", project: (name) => `project ${name}`, automation: (name) => name, resident: (name) => `resident ${name}`, job: (name) => `job ${name}`, run: (name) => `run ${name}, which waits for a person`, machine: (name) => `the default or the list on ${name}` };
+const USE = { default: () => "the default", next: () => "the list of next logins", project: (name) => `project ${name}`, automation: (name) => name, resident: (name) => `resident ${name}`, dispatcher: (name) => `learning automation ${name}`, job: (name) => `job ${name}`, run: (name) => `run ${name}, which waits for a person`, machine: (name) => `the default or the list on ${name}` };
 const UNREAD = { projects: "the projects file", automations: "the triggers file", jobs: "the jobs in line", runs: "the runs that wait for a person", machines: "the other machines", settings: "the settings" };
 
 /** What uses a login, in one sentence, from a refused removal's plan. */
@@ -128,7 +128,7 @@ function giveUp({ uses = [], usesMore = 0, only = false, provider }, it, host) {
 	if (has("default")) lines.push(only
 		? `It is ${host}'s only login of that provider, and no command takes a default away: remove "${provider}" from "bindings" in the connections file there by hand. Work that chose no login then uses the provider's API key, which is billed by use.`
 		: "Make another login of that provider the default first.");
-	for (const { name } of uses.filter((use) => use.kind === "machine")) lines.push(`On ${name}, take ${it} out of "bindings" and "next" in the connections file there by hand. Without a default there, work that chose no login uses the provider's API key on that machine.`);
+	for (const { name } of uses.filter((use) => use.kind === "machine")) lines.push(`On ${name}, take ${it} off the list of next logins, then out of its file: on Connections there is a button for it, or pi-dispatch auth unlink ${it} on that machine. If it is the default there, make another login the default first, or remove it from "bindings" by hand. Without a default there, work that chose no login uses the provider's API key on that machine.`);
 	if (usesMore > 0 || uses.some((use) => !["default", "machine"].includes(use.kind))) lines.push("Give the work that names it another login, and let the jobs and runs on it end first.");
 	return lines.join(" ");
 }
