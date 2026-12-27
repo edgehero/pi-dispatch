@@ -336,6 +336,16 @@ test("issue #1567: a canary starts beside jobs that only wait in a paused sandbo
 	for (const active of [() => ["paused", "waking"], (look) => (look === 1 ? ["paused"] : ["waking"])]) await assert.rejects(signalledRuntime({ active }), /canary refused while jobs are active/);
 });
 
+test("issue #1650: a kept run whose job and sandbox are both gone is said by its job, since that one is passed over and a missing sandbox refuses the whole canary", async () => {
+	const windows = join(tempDir("canary-gone-"), "windows.json");
+	writeFileSync(windows, JSON.stringify({ windows: [{ scope: "github:acme/web", from: "00:00", to: "00:01", tz: "UTC" }] }));
+	const beside = await signalledRuntime({ env: { PI_PAUSE_WINDOWS_FILE: windows } }), alone = await signalledRuntime();
+	try {
+		await assert.rejects(beside.runtime.inspectSource(original("two")), (e) => e instanceof CanaryRefusal && e.reason === "scope");
+		await assert.rejects(alone.runtime.inspectSource(original("two")), /source sandbox is absent or expired/);
+	} finally { await beside.runtime.close(); await alone.runtime.close(); }
+});
+
 test("issue #1293 PR 6c: one stop handler holds from before the lease to the end of close; a SIGTERM during a replay stops its container, starts no other, and gives the lease back, and a second one changes nothing", async () => {
 	// Whether the replay's docker stop was asked at the signal itself, not a second later by the pause poll.
 	let stoppedAtSignal = null;
