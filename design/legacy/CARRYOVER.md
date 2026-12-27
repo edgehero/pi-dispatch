@@ -278,7 +278,7 @@ No report found a gap on WorkNewTask.
 
 ### #1268: workflow dispatchers' child jobs
 
-- [ ] **Child jobs and wake matching.** WorkWatchLearn, WorkAutomations: the child jobs a learning automation started, each with its step and task, and wake matching (`wake.sameFields`). Source: #1268.
+- [x] **Child jobs and wake matching.** WorkWatchLearn, WorkAutomations: the child jobs a learning automation started, each with its step and task, and wake matching (`wake.sameFields`). Source: #1268.
 
 ### #1271: the Kept pages tab
 
@@ -385,7 +385,7 @@ No report found a gap on WorkNewTask.
 ### #1325: show less until needed
 
 - [x] **What applies, complete.** WorkAutomation: add rows for week and month windows, repository and folder caps, job counts per window, model dollar windows, the subscription allowance, `run.waitFor`, gates and questions, venue and egress, and the state with the first holding row marked. Source: #1325. Built: an automation's Overview, What applies (#1359).
-- [ ] **The ? popover.** WorkShell, WorkHome, WorkAutomation: the open popover (definition and docs link) is never drawn. Move paragraphs over 160 characters behind ? (WorkAutomation's chain note, WorkSkills, WorkOutcomes). Source: #1325. Built: the part itself, and WorkHome's, WorkRequests', WorkSkills' and an automation's page's (#1359). WorkOutcomes says its words in a fold, What the words mean, since a list of them is too long for a popover (#1308).
+- [x] **The ? popover.** WorkShell, WorkHome, WorkAutomation: the open popover (definition and docs link) is never drawn. Move paragraphs over 160 characters behind ? (WorkAutomation's chain note, WorkSkills, WorkOutcomes). Source: #1325. Built: the part itself, and WorkHome's, WorkRequests', WorkSkills' and an automation's page's (#1359). WorkOutcomes says its words in a fold, What the words mean, since a list of them is too long for a popover (#1308). An automation's chain note is behind its ? too, and a test holds every card's line to 160 characters but the listed ones (checked for #1325, #1327).
 - [x] **Status slot everywhere.** WorkHome, WorkFleet, WorkAutomations, WorkProjects, WorkShell: the slot on Home's "pi is working on" rows, Fleet's In line rows (in place of reason icons), Automations rows, project cards and card heads. Source: #1325. Built: WorkShell's part and WorkHome's rows, and on today's pages Fleet's In line, held and failed jobs, the runs, the projects, a project's recent runs and the triggers lists and a project's What waits for you, and WorkAutomations' rows on the Automations list (#1359). WorkFleet's In line rows draw the slot where a person has to do something, and the reason's icon elsewhere, as their card does (#1361). WorkProjects' cards and WorkProject's heads have it, and the rows of a project's Views (#1363, #1328).
 
 ### #1328: project views
@@ -393,14 +393,14 @@ No report found a gap on WorkNewTask.
 - [x] **Timeline and matrix.** WorkViews: a timeline and a matrix view drawn with the kit, and the status slot on view rows. Source: #1328. Built: a project's Views (#1328).
 - [x] **Default and authorship.** WorkViews: an agent-made mark on the author line, choosing another default, and "the default cannot be deleted". Source: #1328. Built: a project's Views, Shape and All its views (#1328).
 - [x] **Proposed views list.** WorkViews: one proposal is drawn. Draw the list, from `view_propose`, an agent token, a resident or a fleet-chat card. Source: #1328. Built: a project's Views, two drawn and the others alone, and the Assistant's answer (#1328).
-- [x] **Views from a repository.** WorkViews: views kept in a repository (.pi/views/) with the commit they came from; a resident's blocks drawn inside a frame saying they are its own words. Source: #1328, #1329. Built: a project's Views, Views from the repository, with the commit they were read at (#1328). Left: a resident's blocks inside a frame (#1329).
+- [x] **Views from a repository.** WorkViews: views kept in a repository (.pi/views/) with the commit they came from; a resident's blocks drawn inside a frame saying they are its own words. Source: #1328, #1329. Built: a project's Views, Views from the repository, with the commit they were read at (#1328). A resident's own page stands in the sealed frame as a custom view (#1329).
 
 ### #1329: custom views
 
-- [ ] **Custom view tab.** WorkProject: a custom view as its own tab, with the console's header outside the frame ("Custom view: drawn by <author>, numbers from pi-dispatch at <time>"), the visible border, Back to the default view, and the page-set height (80 to 2,000 px). Source: #1329.
-- [ ] **Gates.** WorkProject, WorkViews: the project's `customViews` switch, and the state with the two host settings off (says how to turn scripts on, draws nothing). Source: #1329.
-- [ ] **Adoption and counts.** WorkViews: adopting a resident's page or a run's kept file as a view, with the real snapshot shown before Adopt and the lookalike-button lint (Approve, Confirm, Merge, Allow) in the preview; open counts per custom view. Source: #1329.
-- [ ] **A machine opts out of snapshots.** WorkHostSettings: a machine turns off custom view snapshots, which are on by default. Source: #1329, owner 9 Dec.
+- [x] **Custom view tab.** WorkProject: a custom view as its own tab, with the console's header outside the frame ("Custom view: drawn by <author>, numbers from pi-dispatch at <time>"), the visible border, Back to the default view, and the page-set height (80 to 2,000 px). Source: #1329.
+- [x] **Gates.** WorkProject, WorkViews: the project's `customViews` switch, and the state with the two host settings off (says how to turn scripts on, draws nothing). Source: #1329.
+- [x] **Adoption and counts.** WorkViews: adopting a resident's page or a run's kept file as a view, with the real snapshot shown before Adopt and the lookalike-button lint (Approve, Confirm, Merge, Allow) in the preview; open counts per custom view. Source: #1329.
+- [x] **A machine opts out of snapshots.** A machine turns off custom view snapshots, which are on by default. Source: #1329, owner 9 Dec. Built as `PI_CUSTOM_VIEWS=0` in that machine's `.env`, beside the two script settings, which no page of the console changes either.
 
 ### #1336: Start now on a held job
 

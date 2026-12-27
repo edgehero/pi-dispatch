@@ -22,7 +22,7 @@ async function deployment(t, main = { fix: "pi:fix" }) {
 	const redis = makeRedisClient(url, {});
 	const id = `t-${Math.random().toString(36).slice(2, 12)}`;
 	t.after(async () => { await redis.del(mainStateKey(id), mainHeldKey(id), mainLockKey(id)); redis.disconnect(); });
-	const w = { at: 1_000_000, tip: sha(1), files: ["src/a.js"], merged: [], open: [], jobs: new Map(), added: [], woken: [], comments: [], tasks: new Map(), asks: [], opened: [], again: [], statuses: [], pr: null, take: null, end: null, checks: { state: "none", names: [], failing: [] }, unread: false, logs: [], refuseStatus: false };
+	const w = { at: 1_000_000, tip: sha(1), files: ["src/a.js"], merged: [], open: [], jobs: new Map(), added: [], woken: [], comments: [], tasks: new Map(), asks: [], told: [], opened: [], again: [], statuses: [], pr: null, take: null, end: null, checks: { state: "none", names: [], failing: [] }, unread: false, logs: [], refuseStatus: false };
 	w.file = { triggers: [entryOf(id, main), FIXER] };
 	const entriesNow = () => parseTriggersDocument(JSON.stringify({ version: 25, ...w.file }), "t").triggers;
 	const store = makeMainStore({ redis });
@@ -45,6 +45,7 @@ async function deployment(t, main = { fix: "pi:fix" }) {
 		fixes: { open: async (state, entry) => (w.not ? { not: w.not } : (w.opened.push([state.tested.failed, entry.run.main.fix]), { ask: `ask-${w.opened.length}` })), read: async () => (w.opening ? null : w.refusedAsk ?? { number: 77, jobId: "job-77" }), closedAt: async () => w.closedAt ?? null, again: async (_s, _e, more) => { w.again.push(more.round); if (more.fault > 0) (w.faults ??= []).push(more.fault); if (w.later) return { later: true }; w.jobs.set(`again-${more.round}`, "live"); return { jobId: `again-${more.round}` }; }, lastEnd: async () => (typeof w.end === "string" ? { word: w.end, reason: w.reason ?? null } : w.end ?? { word: "none" }), atWork: async () => w.atWork === true, asked: async () => w.asked ?? "stands" },
 		askPerson: async (state, _entry, why) => { if (w.refuseAsk) return false; w.asks.push({ why, ...mainAsk(state, why) }); return true; },
 		takeOut: async ({ merge }) => w.takeOut ?? { branch: `pi/take-out-${merge.number}`, pullRequest: 90 },
+		onTakenOut: (...said) => { w.told.push(said); throw new Error("a script"); },
 	});
 	w.jobs.set("job-77", "live");
 	w.checks0 = make();
@@ -215,6 +216,7 @@ test("three rounds and then one question; each round opens the task again and qu
 	w.takeOut = { refused: "changed-since" };
 	assert.equal(await w.answered({ id: w.id, choice: "take-2" }), true);
 	assert.match(w.comments.at(-1)[1], /could not take #2 out by itself/);
+	assert.deepEqual(w.told, [[w.id, 90]], "a phone hears of the pull request that waits, not of one that never came (issue #1326)");
 	assert.equal(await w.answered({ id: "gone", choice: "let-go" }), true, "nothing to let go, and nothing to run");
 	assert.equal(await w.answered({ id: "gone", choice: "one-more" }), false);
 });

@@ -784,6 +784,13 @@ test("snapshot({ waiting: true }): the waiting jobs once per 5 s for the same qu
   t += 1;
   await reader.snapshot(ASK);
   assert.equal(reads(), 2, "the window passed: read again");
+  // Issue #1329: a page that draws a custom view says a task that got in line within 2 s, so it asks for a read of a second ago.
+  t += 999;
+  await reader.snapshot({ ...ASK, workQuick: true });
+  assert.equal(reads(), 2);
+  t += 1;
+  await reader.snapshot({ ...ASK, workQuick: true });
+  assert.equal(reads(), 3);
   // A different set of queues is a different read, inside the window.
   const fleet = readerOf(logsDir, redis, { now: () => t, hosts: [{ name: "mini1", routes: "true" }] });
   const both = await fleet.snapshot(ASK);

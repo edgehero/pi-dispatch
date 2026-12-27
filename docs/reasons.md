@@ -63,7 +63,7 @@ the worker treats that as **one fault**:
    without secrets never waits for a secret. They
    cost nothing while they wait, and take no slot. Another machine can take them where the fault is one machine's own, and a
    [model pool](model-failover.md) draws a model that the fault does not touch.
-2. **You are asked once.** `PI_ON_FAILURE` runs once, and the console shows one request.
+2. **You are asked once.** `PI_ON_FAILURE` runs once, `PI_ON_NEEDS_PERSON` once with `fault`, and the console shows one request.
 3. **One job tries**, after half an hour and then every hour. First `pi-dispatch doctor` looks on that machine. If it finds what is broken, no
    job is started for nothing in the first day. A try is one run, also where the job has attempts left.
 4. **Everything goes on by itself** when a run gets through, the oldest first. The runs that were stopped go again too, and need no new
@@ -521,6 +521,15 @@ was spent.
 
 What to do: switch the automation on to start runs of it. Where a label or another event still queues its jobs, upgrade and
 restart the receiver or poller that does. Where a schedule or another machine does, switch it off in each machine's file.
+
+### health-target-met
+
+The schedule only runs [while a health target is off](triggers.md#only-while-a-health-target-is-off), and the target was met
+when its hour came. No container was started, no model was called and nothing was spent. A target whose state is not known
+never ends a run: it counts as off.
+
+What to do: nothing. To run it all the same, press **Run now** on the automation. To run it every time, take the condition
+out of the automation.
 
 ### automation-gone
 
@@ -2519,6 +2528,12 @@ What to do: Correct the reviewed source and folder project pairing.
 A run the roadmap's drive queued was not started: by the time it was picked up, drive's real starts for its project were off, every project's drive was stopped, or the roadmap was no longer in drive mode. Nothing was spent.
 
 What to do: Switch real starts on again on the project's Roadmap tab, or resume drive, if the run is still wanted; drive starts the item again at its next update.
+
+### dispatcher-start-off
+
+A run a learning automation asked for was not started: by the time it was picked up, a person had put that automation back in shadow or taken it off the list, every start was stopped, or what a person had let it start had changed. Nothing was spent.
+
+What to do: Open the learning automation: What it may start says where each one stands. It starts again once a person lets it, at the next event it follows.
 
 ### watch-config-invalid
 

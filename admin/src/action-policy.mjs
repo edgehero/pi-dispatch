@@ -67,6 +67,14 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "dispatcher-pause": rule("person", "A dispatcher is paused by a person, from its page."),
   "dispatcher-resume": rule("person", "A dispatcher's decisions, which spend, are resumed by a person, from its page."),
   // Issue #789: one workflow of a workflow dispatcher, from its page; its steps spend, and a cancel deletes its checkpoint.
+  // Issue #1268 (`CONST-TRIGGER-AUTHOR-GATE` "Dispatcher exception"): what a learning automation starts is a person's to judge, to let
+  // happen and to stop: the model's own word for its starts would be no bar at all.
+  "dispatcher-start-mark": rule("person", "Only a person says whether a start in shadow was right: it decides what may start by itself."),
+  "dispatcher-start-on": rule("person", "Only a person lets a learning automation start one that changes code."),
+  "dispatcher-start-off": rule("person", "A person puts an automation back in shadow, from the learning automation's page."),
+  "dispatcher-starts-stop": rule("person", "A person stops every start of every learning automation."),
+  "dispatcher-starts-resume": rule("person", "Only a person lets learning automations start again."),
+  "dispatcher-proposal-dismiss": rule("person", "A person answers what a learning automation proposes."),
   "workflow-pause": rule("person", "A workflow dispatcher's workflow is paused by a person, from its page."),
   "workflow-resume": rule("person", "A workflow's steps, which spend, are resumed by a person, from its page."),
   "workflow-cancel": rule("person", "A workflow is cancelled by a person, from its page: its checkpoint is deleted and cannot be brought back."),
@@ -183,8 +191,12 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
   // Issue #1315: narrowing alone, so an agent makes it at once, where no project keeps it for a person (merge-grant-mode.mjs refuses there).
   "merge-grant-shadow": rule("unattended", "Back to shadow only makes the worker merge less.", "dispatch_merge_shadow"),
+  "merge-grant-person": rule("person", "What a merge grant leaves to a person is a person's to say; What it learned only proposes it."),
+  "learned-later": rule("person", "Whether a pattern pi saw is put aside is the person's it was shown to."),
+  "project-task-kinds": rule("person", "What a project's tasks were for is counted by a person's own rules, in its Settings."),
   "merge-floor-add": rule("person", "What no grant merges and no job changes by itself is a person's to say, on an automation's Merging tab."),
   "project-merge-shadow": rule("person", "Whether an agent may put a project's merging back in shadow is a person's to say, in its Settings."),
+  "project-custom-views": rule("person", "Whether a page somebody drew is given a project's numbers is a person's to say, in its Settings."),
   // Issue #1293 (PR 7, the owner's decision of 2026-12-09): every triggers-file field a page sent a person to the file for
   // is a person's form, after a preview, a Confirm and an audit row; no agent tool gets any of it.
   "trigger-run-set": rule("person", "A trigger's image, skills folder, secrets, waits, limits and grants are set by a person, on its page; no tool can."),

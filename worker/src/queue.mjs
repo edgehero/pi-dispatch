@@ -5,6 +5,7 @@ import { councilHears, councilWordOf } from "./council-said.mjs";
 import { followUpOfJob } from "./follow-up.mjs";
 import { NEW_TASK_STARTED_BY, laneFlowOf, newTaskOfJob } from "./new-task-job.mjs";
 import { DRIVE_STARTED_BY } from "./roadmap-drive.mjs";
+import { DISPATCHER_STARTED_BY, dispatcherStartOf } from "./dispatcher-start-job.mjs";
 import { withModelSelectionGeneration } from "./model-selection-generation.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { Queue } from "bullmq";
@@ -71,6 +72,17 @@ export async function enqueueWatchJob(queue, fields, { now = Date.now, phase = "
 	const id = `watch-${phase}-${fields.id}`;
 	await queue.add("watch", { kind: "watch", watch: { findingId: fields.id, ruleId: fields.ruleId, phase } }, { jobId: id, delay: Math.max(0, (fields.dueAt ?? now()) - now()), attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: finishedJobKept(WATCH_JOB_KEPT_S), removeOnFail: finishedJobKept(WATCH_JOB_KEPT_S) });
 	return id;
+}
+
+/**
+ * A read-only investigation a learning automation's step started (issue #1268): the watch rule's own, on the event the workflow has.
+ * A watch job under the start's own id, so a start tried again asks for the same one. One attempt, as a workflow's step has.
+ */
+export async function enqueueStartedInvestigation(queue, { findingId, ruleId, start }) {
+	if (!/^[a-f0-9]{64}$/.test(findingId ?? "") || !/^[A-Za-z0-9_-]{1,128}$/.test(ruleId ?? "") || !/^[a-z][a-z0-9-]{0,47}$/.test(start?.dispatcher ?? "") || ![start?.workflow, start?.id].every((x) => typeof x === "string" && /^[a-f0-9]{32}$/.test(x))) throw new Error("invalid started investigation");
+	const jobId = `watch-start-${start.id}`;
+	await queue.add("watch", { kind: "watch", watch: { findingId, ruleId, phase: "start", start: { dispatcher: start.dispatcher, workflow: start.workflow, id: start.id } } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
+	return jobId;
 }
 
 /** A confirmed grouping request has no private text and one paid attempt. Collection failures never buy another. */
@@ -1021,17 +1033,22 @@ export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions, o
  * semantic dedup id. Throws on a bad delivery id or console name, and on input a newer release stored with a
  * `dataVersion` above this build's (issue #761; every caller that rebuilds stored input answers with a reply then).
  */
-function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, queuedBy, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, requires, loginsAsked, loginsRow, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, byCouncil, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, proposeViews, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, commentAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, newTask, followUp, dataVersion }, { dataVersions } = {}) {
+function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, queuedBy, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, requires, loginsAsked, loginsRow, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, byCouncil, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, proposeViews, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, commentAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, dispatcherStart, newTask, followUp, dataVersion }, { dataVersions } = {}) {
 	const jobId = forgeDeliveryJobId(kind, trigger?.deliveryId, replica);
 	// Issue #1254: a job drive's real starts queued, and the roadmap it started from. Both or neither, closed shapes,
 	// never beside a fan-out (the triggers file refuses replicas beside `run.roadmapDrive`). It may carry the drive
 	// trigger's `mayMerge`, as that trigger's label job does: merging is the merge exceptions' alone (the owner, 8 Dec).
 	if ((startedBy === DRIVE_STARTED_BY) !== (roadmapDrive !== undefined)) throw new TypeError("roadmap-drive-invalid");
 	if (startedBy === DRIVE_STARTED_BY && (roadmapDrive === null || typeof roadmapDrive !== "object" || Array.isArray(roadmapDrive) || Object.keys(roadmapDrive).sort().join(",") !== "project,roadmap" || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(roadmapDrive.project ?? "") || !/^[a-f0-9]{16,64}$/.test(roadmapDrive.roadmap ?? "") || (replicas !== undefined && replicas !== 1) || replica !== undefined)) throw new TypeError("roadmap-drive-invalid");
+	// Issue #1268: a start a learning automation asked for and a person let it make, in its closed shape: on an issue, in an automation's
+	// own flow, one run. Never a fan-out, a command, a fork or a job that goes on from another.
+	const learned = dispatcherStart === undefined ? null : dispatcherStartOf(dispatcherStart);
+	if ((startedBy === DISPATCHER_STARTED_BY) !== (dispatcherStart !== undefined)) throw new TypeError("dispatcher-start-invalid");
+	if (dispatcherStart !== undefined && (learned === null || target?.type !== "issue" || command !== undefined || fork !== undefined || replica !== undefined || (replicas !== undefined && replicas !== 1))) throw new TypeError("dispatcher-start-invalid");
 	// Issue #1358: a task a person made in the console, marked as theirs (`newTaskOfJob`): who confirmed it and for which project.
 	// On an issue and in an automation's flow, one run: never a fan-out, a command or a fork.
 	const tasked = newTask === undefined ? null : newTaskOfJob(newTask);
-	if ((startedBy === NEW_TASK_STARTED_BY) !== (newTask !== undefined) || (startedBy !== undefined && startedBy !== DRIVE_STARTED_BY && startedBy !== NEW_TASK_STARTED_BY)) throw new TypeError("new-task-invalid");
+	if ((startedBy === NEW_TASK_STARTED_BY) !== (newTask !== undefined) || (startedBy !== undefined && startedBy !== DRIVE_STARTED_BY && startedBy !== NEW_TASK_STARTED_BY && startedBy !== DISPATCHER_STARTED_BY)) throw new TypeError("new-task-invalid");
 	if (newTask !== undefined && (tasked === null || target?.type !== "issue" || command !== undefined || fork !== undefined || replica !== undefined || (replicas !== undefined && replicas !== 1))) throw new TypeError("new-task-invalid");
 	// Issue #1309 part 3: a follow-up, rebuilt from its closed fields (`followUpOfJob`), so nothing else rides into durable job
 	// data: on an issue alone, continuing its session or marked as starting without it (issue #1569), one of the two and never both,
@@ -1208,6 +1225,9 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		// would be dropped silently and the job would run now. It asks for version 14, so an older worker defers it.
 		...(deferredStart !== undefined && { deferredStart }),
 		...(roadmapDrive !== undefined && { startedBy, roadmapDrive: { project: roadmapDrive.project, roadmap: roadmapDrive.roadmap } }),
+		// Issue #1268: which learning automation started it, at JOB level for `console`'s reason. It asks for version 29: an older worker
+		// would run it without asking whether it may still start.
+		...(learned !== null && { startedBy, dispatcherStart: learned }),
 		// Issue #1358: that a person's confirm in the console started it, at JOB level for `console`'s reason: a forge payload can
 		// never say it. Each asks for version 23, so an older worker defers it.
 		...(tasked !== null && { startedBy, newTask: tasked }),

@@ -51,68 +51,74 @@ export function makeOnFailure({ command, timeoutMs = 10_000, spawnFn = spawn, re
 
 	return function fire({ jobId, outcome, reason }) {
 		const safeReason = typeof reason === "string" && RECORD_REASON_RE.test(reason) ? reason : "infra";
-		const finishNote = (code, detail) => note(typeof jobId === "string" ? jobId : null, code, detail, outcome, safeReason);
-		// Resolved at CALL time, not construction (wait-check's rule): realpath + the executable bit,
-		// answering the same question spawn will.
-		let path;
-		try {
-			path = realExecutablePath(command);
-		} catch {
-			path = null;
-		}
-		if (!path) return finishNote(null, "unresolvable");
-
 		// A reason rides argv only as a record reason token (the record's own rule), never as a message.
-		// Argv must be non-empty id-only strings, and none may start with a dash -- this is argv where a
-		// dash parses as a flag, and the option parser is the operator's. `host` may honestly be "".
-		const argv = [jobId, outcome, safeReason, host];
-		if (argv.slice(0, 3).some((a) => typeof a !== "string" || a === "") || argv.some((a) => typeof a === "string" && a.startsWith("-"))) {
-			return finishNote(null, "argv-unusable");
-		}
-
-		let child;
-		try {
-			child = spawnFn(path, argv, {
-				stdio: ["ignore", "ignore", "ignore"],
-				env: hostEnv,
-				shell: false,
-			});
-		} catch {
-			return finishNote(null, "spawn");
-		}
-
-		let done = false;
-		let killTimer = null;
-		let timedOut = false;
-		const finish = (code, detail) => {
-			if (done) return;
-			done = true;
-			clearTimeout(timer);
-			finishNote(code, detail);
-		};
-		// The kill ladder: SIGTERM, and SIGKILL for a child that ignored it. The escalation timer is
-		// deliberately not cleared by finish -- it still has to land on a stubborn child -- and both
-		// timers are unref'd so a draining worker is never held open by a notification.
-		const stop = () => {
-			timedOut = true;
-			try {
-				child.kill();
-			} catch {}
-			killTimer = setTimeout(() => {
-				try {
-					child.kill("SIGKILL");
-				} catch {}
-			}, KILL_GRACE_MS);
-			killTimer.unref?.();
-		};
-		const timer = setTimeout(() => stop(), timeoutMs);
-		timer.unref?.();
-
-		child.on("error", () => finish(null, "spawn"));
-		// `exit`, not `close`: no pipes exist to wait on, and the event is right regardless. A death that
-		// followed our own SIGTERM is named a timeout, not blamed on the signal it arrived by.
-		child.on("exit", (code, sig) => finish(code, timedOut ? "timeout" : sig ? `signal-${sig}` : "exit"));
+		runHookScript({ command, argv: [jobId, outcome, safeReason, host], needed: 3, timeoutMs, spawnFn, realExecutablePath, hostEnv, done: (code, detail) => note(typeof jobId === "string" ? jobId : null, code, detail, outcome, safeReason) });
 	};
+}
+
+/**
+ * Run one of the operator's scripts for one event, the runner both hooks share (issue #1326: `makeOnNeedsPerson` beside this one).
+ * `argv`'s first `needed` elements may not be empty; `done(code, detail)` is called once, whatever happens. Never throws.
+ */
+export function runHookScript({ command, argv, needed, timeoutMs, spawnFn = spawn, realExecutablePath = defaultRealExecutablePath, hostEnv = process.env, done: finishNote }) {
+	// Resolved at CALL time, not construction (wait-check's rule): realpath + the executable bit,
+	// answering the same question spawn will.
+	let path;
+	try {
+		path = realExecutablePath(command);
+	} catch {
+		path = null;
+	}
+	if (!path) return finishNote(null, "unresolvable");
+
+	// Argv must be id-only strings, the needed ones non-empty, and none may start with a dash -- this is argv where a
+	// dash parses as a flag, and the option parser is the operator's. `host` may honestly be "".
+	if (argv.slice(0, needed).some((a) => typeof a !== "string" || a === "") || argv.some((a) => typeof a === "string" && a.startsWith("-"))) {
+		return finishNote(null, "argv-unusable");
+	}
+
+	let child;
+	try {
+		child = spawnFn(path, argv, {
+			stdio: ["ignore", "ignore", "ignore"],
+			env: hostEnv,
+			shell: false,
+		});
+	} catch {
+		return finishNote(null, "spawn");
+	}
+
+	let done = false;
+	let killTimer = null;
+	let timedOut = false;
+	const finish = (code, detail) => {
+		if (done) return;
+		done = true;
+		clearTimeout(timer);
+		finishNote(code, detail);
+	};
+	// The kill ladder: SIGTERM, and SIGKILL for a child that ignored it. The escalation timer is
+	// deliberately not cleared by finish -- it still has to land on a stubborn child -- and both
+	// timers are unref'd so a draining worker is never held open by a notification.
+	const stop = () => {
+		timedOut = true;
+		try {
+			child.kill();
+		} catch {}
+		killTimer = setTimeout(() => {
+			try {
+				child.kill("SIGKILL");
+			} catch {}
+		}, KILL_GRACE_MS);
+		killTimer.unref?.();
+	};
+	const timer = setTimeout(() => stop(), timeoutMs);
+	timer.unref?.();
+
+	child.on("error", () => finish(null, "spawn"));
+	// `exit`, not `close`: no pipes exist to wait on, and the event is right regardless. A death that
+	// followed our own SIGTERM is named a timeout, not blamed on the signal it arrived by.
+	child.on("exit", (code, sig) => finish(code, timedOut ? "timeout" : sig ? `signal-${sig}` : "exit"));
 }
 
 /** The realpath-and-executable probe, secrets.mjs's exactly. */

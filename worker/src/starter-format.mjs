@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { residentNameProblem } from "./container-names.mjs";
 import { noLimitRefusal } from "./no-limit.mjs";
+import { HEALTH_FORGES, normalizeWatchSources, watchDurationMs } from "./watch-contract.mjs";
 
 export const STARTER_FORMAT_VERSION = 1;
 /**
@@ -53,11 +54,19 @@ export const STARTER_ROLES = Object.freeze(["strong", "cheap", "explorer"]);
 /** The closed placeholders, each inside a string only. Any other `{{` refuses the starter. */
 export const STARTER_PLACEHOLDERS = Object.freeze(["forge", "repo", "folder", "skillsDir", "starter", "project"]);
 /** The `run` fields a starter's trigger may set. */
-export const STARTER_TRIGGER_RUN_FIELDS = Object.freeze(["kind", "flow", "task", "skillsDir", "model", "maxTurns", "maxCostUsd", "folder", "repository", "progress", "statusComment", "awaitInput"]);
+export const STARTER_TRIGGER_RUN_FIELDS = Object.freeze(["kind", "flow", "task", "skillsDir", "model", "maxTurns", "maxCostUsd", "folder", "repository", "progress", "statusComment", "awaitInput", "onlyWhenOff"]);
+/**
+ * What a starter may measure (issue #1626): `health`, one block of the file, which its apply turns into one health source and one
+ * rule that keeps an issue per target that is off. Never a probe: that is a command of the host. `health` is the key a person
+ * leaves it out by, so no part and no desk may be named so.
+ */
+export const STARTER_HEALTH_KEY = "health";
+export const STARTER_HEALTH_MEASURES = Object.freeze(["ci-red-hours", "open-items", "oldest-open-days"]);
+const HEALTH_FIELDS = Object.freeze(["where", "forges", "intervalMinutes", "closeAfter", "targets"]);
 /** The resident fields a starter's desk may set; image, folder, worker, venue and egress are the apply's. */
 export const STARTER_RESIDENT_FIELDS = Object.freeze(["purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus"]);
 export const STARTER_LIMITS = Object.freeze({ parts: 16, residents: 4, skills: 24, files: 200, bytes: 1024 * 1024, fileBytes: 256 * 1024 });
-const TOP_FIELDS = Object.freeze(["version", "name", "label", "summary", "does", "typicalDayUsd", "cap", "roles", "where", "needs", "inputs", "egressNeeds", "parts", "residents"]);
+const TOP_FIELDS = Object.freeze(["version", "name", "label", "summary", "does", "typicalDayUsd", "cap", "roles", "where", "needs", "inputs", "egressNeeds", "parts", "residents", "health"]);
 const WHERE = Object.freeze(["repo", "folder", "any"]);
 export const STARTER_FORGES = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
 const USD_RE = /^(0|[1-9][0-9]{0,4})(\.[0-9]{1,2})?$/;
@@ -110,6 +119,27 @@ function validRole(model, at) {
 	if (typeof model !== "string" || !/^role:(strong|cheap|explorer)$/.test(model)) fail(`${at}: a model is a role (role:strong, role:cheap or role:explorer), never a model`);
 }
 
+/** A starter's `health` block, held to its own closed fields and then to the health source's own rules. Its targets' ids. */
+function validateHealth(health) {
+	if (health === undefined) return new Set();
+	if (!plain(health) || Object.keys(health).some((k) => !HEALTH_FIELDS.includes(k))) fail(`health is { ${HEALTH_FIELDS.join(", ")} }`);
+	if (health.where !== "repo") fail("health: where is repo, since what it measures is a repository's");
+	if (!Array.isArray(health.forges) || health.forges.length === 0 || health.forges.some((f) => !HEALTH_FORGES.includes(f))) fail(`health: forges are ${HEALTH_FORGES.join(", ")}`);
+	if (!Array.isArray(health.targets)) fail("health: targets is a list");
+	for (const target of health.targets) {
+		if (!plain(target) || !STARTER_HEALTH_MEASURES.includes(target.measure)) fail(`health: a target measures ${STARTER_HEALTH_MEASURES.join(", ")}`);
+		if (target.repo !== "{{forge}}:{{repo}}") fail("health: a target's repo is {{forge}}:{{repo}}");
+		if (Object.entries(target).some(([k, v]) => k !== "repo" && typeof v === "string" && v.includes("{{"))) fail("health: a target names no placeholder but its repo");
+	}
+	try {
+		if (watchDurationMs(health.closeAfter) <= 0) throw new Error("closeAfter is a time such as 6h");
+		for (const forge of health.forges) normalizeWatchSources({ health: { project: "health", health: { intervalMinutes: health.intervalMinutes, targets: fillPlaceholders(health.targets, { forge, repo: "owner/name" }) } } });
+	} catch (error) {
+		fail(`health: ${String(error?.message ?? "it is not one a health source takes").slice(0, 300)}`);
+	}
+	return new Set(health.targets.map((t) => t.id));
+}
+
 /** The starter's own document, checked against the format and the allowlists. Returns a frozen copy, or throws. */
 export function validateStarter(doc) {
 	if (!plain(doc)) fail("starter.json is an object");
@@ -131,8 +161,10 @@ export function validateStarter(doc) {
 	const egress = strings(doc.egressNeeds ?? [], 16, "egressNeeds");
 	if (egress.some((h) => !/^[a-z0-9][a-z0-9.-]{0,252}$/.test(h))) fail("egressNeeds are host names");
 	if (!Array.isArray(doc.parts) || doc.parts.length === 0 || doc.parts.length > STARTER_LIMITS.parts) fail(`parts are 1 to ${STARTER_LIMITS.parts}`);
+	const measured = validateHealth(doc.health);
 	const keys = new Set();
 	for (const part of doc.parts) {
+		if (part?.key === STARTER_HEALTH_KEY) fail("a part is not named health, which is what the starter measures");
 		if (!plain(part) || Object.keys(part).some((k) => !["key", "where", "optional", "forges", "trigger"].includes(k))) fail("a part is { key, where, optional, forges, trigger }");
 		if (typeof part.key !== "string" || !STARTER_PART_KEY_RE.test(part.key) || keys.has(part.key)) fail(`part key ${part.key} must be unique a-z, 0-9 and -`);
 		keys.add(part.key);
@@ -152,6 +184,11 @@ export function validateStarter(doc) {
 		if (t.on.type === "cron" && !onFolder && !onRepo) fail(`${part.key}: a schedule runs on the folder ({{folder}}, kind local, where folder) or on the GitHub repository ({{repo}}, kind {{forge}}, where repo, forges github)`);
 		if (t.on.type !== "cron" && t.run.repository !== undefined) fail(`${part.key}: run.repository is a schedule's on the repository`);
 		if (t.on.type === "cron" && (typeof t.run.task !== "string" || t.run.task.trim() === "" || t.run.task.length > 300)) fail(`${part.key}: a schedule says its task in run.task, one line`);
+		// Issue #1626: a schedule that only runs while one of the starter's own targets is off. The source's name is the apply's.
+		if (t.run.onlyWhenOff !== undefined) {
+			const cond = t.run.onlyWhenOff;
+			if (t.on.type !== "cron" || !plain(cond) || Object.keys(cond).length !== 1 || !measured.has(cond.target)) fail(`${part.key}: run.onlyWhenOff is a schedule's, and is { target }, one of the starter's own health targets`);
+		}
 		if (t.on.type === "cron" && t.on.id !== undefined) fail(`${part.key}: a schedule's id is the apply's (<starter>.<part key>), so the starter leaves on.id out`);
 		if (t.on.type !== "cron" && (t.run.kind !== "{{forge}}" || part.where !== "repo")) fail(`${part.key}: a forge event runs on {{forge}}, where repo`);
 		// An action word is the forge's own (`PR_ACTIONS`), so a part that names one names the one forge it is written for.
@@ -170,6 +207,7 @@ export function validateStarter(doc) {
 	if (!plain(residents) || Object.keys(residents).length > STARTER_LIMITS.residents) fail(`residents are at most ${STARTER_LIMITS.residents}`);
 	const cronKeys = new Set(doc.parts.filter((p) => p.trigger.on.type === "cron").map((p) => p.key));
 	for (const [name, desk] of Object.entries(residents)) {
+		if (name === STARTER_HEALTH_KEY) fail("a resident is not named health, which is what the starter measures");
 		if (!/^[a-z][a-z0-9-]{0,22}[a-z0-9]$/.test(name) || residentNameProblem(deskNameOf(doc.name, name)) !== null) fail(`resident ${name}: ${deskNameOf(doc.name, name)} must be a resident's name (24 at most, no pi- and no --)`);
 		if (!plain(desk) || Object.keys(desk).some((k) => !["where", "entry"].includes(k)) || !WHERE.includes(desk.where) || !plain(desk.entry)) fail(`resident ${name} is { where, entry }`);
 		const bad = Object.keys(desk.entry).find((k) => !STARTER_RESIDENT_FIELDS.includes(k));
@@ -202,17 +240,25 @@ export function fillPlaceholders(value, answers) {
 
 /**
  * The entries a starter becomes for these answers (`{ forge, repo, folder, skillsDir, project, leaveOut, roleModels }`):
- * `{ triggers, residents, leftOut }`. A part is left out when the person leaves it out, when it needs a folder and none
+ * `{ triggers, partKeys, residents, sources, leftOut, everyDay }`. A part is left out when the person leaves it out, when it needs a folder and none
  * was given, or a repository and none was given; each left-out part says why. Cron ids become `<starter>.<key>` so two
  * starters never collide, and every entry carries `starter: <name>`, which is how its Undo finds it. A desk's models are
  * the role's model on this host as the person mapped it (`roleModels`: role -> `provider/model`).
+ *
+ * What it measures (issue #1626) becomes a health source in `sources` and a rule among the triggers, under the key `health`.
+ * Where that is left out (no project it speaks for, a forge that is not measured, or the person's choice), each schedule that
+ * would only run while a target is off runs at every hour of its pattern, and `everyDay` lists it: never a schedule that is
+ * left waiting for a target nobody measures.
  */
-export function resolveStarter(doc, { forge = null, repo = null, folder = null, skillsDir, project = null, leaveOut = [], include = [], roleModels = {} } = {}) {
+export function resolveStarter(doc, { forge = null, repo = null, folder = null, skillsDir, project = null, repoInProject = true, leaveOut = [], include = [], roleModels = {} } = {}) {
 	const answers = { forge: forge ?? "", repo: repo ?? "", folder: folder ?? "", skillsDir, starter: doc.name, project: project ?? "" };
 	const triggers = [];
 	// Each trigger's part, in the same order: what the ledger keys an entry by, since only a schedule's id names its part.
 	const partKeys = [];
 	const leftOut = [];
+	const noHealth = doc.health === undefined ? null : healthLeftOut(doc.health, { forge, repo, project, repoInProject, leaveOut });
+	const source = doc.health !== undefined && noHealth === null ? healthSourceNameOf(doc.name) : null;
+	const everyDay = [];
 	for (const part of doc.parts) {
 		if (leaveOut.includes(part.key)) { leftOut.push({ key: part.key, why: "you left it out" }); continue; }
 		if (part.where === "folder" && !folder) { leftOut.push({ key: part.key, why: "it runs on a schedule, which needs a folder on this computer (a clone of the repository will do)" }); continue; }
@@ -222,9 +268,24 @@ export function resolveStarter(doc, { forge = null, repo = null, folder = null, 
 		if (part.forges !== undefined && !part.forges.includes(forge)) { leftOut.push({ key: part.key, why: `it works on ${part.forges.join(" or ")} only` }); continue; }
 		const trigger = fillPlaceholders(part.trigger, answers);
 		if (trigger.on.type === "cron") trigger.on.id = cronIdOf(doc.name, part.key);
+		if (trigger.run.onlyWhenOff !== undefined) {
+			if (source !== null) trigger.run.onlyWhenOff = { source, target: trigger.run.onlyWhenOff.target };
+			else {
+				delete trigger.run.onlyWhenOff;
+				everyDay.push(part.key);
+			}
+		}
 		triggers.push({ ...trigger, starter: doc.name });
 		partKeys.push(part.key);
 	}
+	const sources = {};
+	if (source !== null) {
+		const { intervalMinutes, closeAfter, targets } = doc.health;
+		sources[source] = { project, health: { intervalMinutes, targets: fillPlaceholders(targets, answers) } };
+		// One finding of a target that is off is enough, and it writes its issue once an hour at most, as the Health form's new rule does.
+		triggers.push({ on: { type: "watch", id: cronIdOf(doc.name, STARTER_HEALTH_KEY), source, fingerprint: ["target"], window: "1m", cooldown: `${Math.max(60, intervalMinutes)}m`, maxPerDay: 500 }, run: { kind: "local", mode: "issue", issue: { kind: forge, repo, closeAfter } }, starter: doc.name });
+		partKeys.push(STARTER_HEALTH_KEY);
+	} else if (noHealth !== null) leftOut.push({ key: STARTER_HEALTH_KEY, why: noHealth });
 	const residents = {};
 	const keptCron = new Set(triggers.filter((t) => t.on.type === "cron").map((t) => t.on.id));
 	for (const [name, desk] of Object.entries(doc.residents ?? {})) {
@@ -247,8 +308,23 @@ export function resolveStarter(doc, { forge = null, repo = null, folder = null, 
 		}
 		residents[deskNameOf(doc.name, name)] = { ...entry, models: [...new Set(models)], starter: doc.name, ...(project ? { project } : {}) };
 	}
-	return { triggers, partKeys, residents, leftOut };
+	return { triggers, partKeys, residents, sources, leftOut, everyDay };
 }
+
+/** Why what a starter measures is left out for these answers, in words, or null where it is set up. */
+function healthLeftOut(health, { forge, repo, project, repoInProject, leaveOut }) {
+	if (leaveOut.includes(STARTER_HEALTH_KEY)) return "you left it out";
+	if (!forge || !repo) return "it measures a repository, and none was named";
+	if (!health.forges.includes(forge)) return `it is measured on ${health.forges.join(", ")} only`;
+	if (String(repo).split("/").length !== 2) return "the rule that keeps its issues takes a repository as owner/name";
+	if (!project) return "it speaks for a project, and this deployment has no projects file";
+	// A target is measured for a project's own repositories alone (`INT-HEALTH-TARGETS`): one it shares by its folder may not hold this one.
+	if (!repoInProject) return `${repo} is not a member of project ${project}, and only a project's own repositories are measured`;
+	return null;
+}
+
+/** A starter's health source in the triggers file: `<starter>-health`. */
+export const healthSourceNameOf = (starter) => `${starter}-health`;
 
 /**
  * A starter's schedule id: `<starter>_<part>`, which both a folder schedule's id rule and a repository schedule's

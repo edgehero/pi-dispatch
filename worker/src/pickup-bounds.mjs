@@ -87,6 +87,8 @@ export const PICKUP_BOUNDS = Object.freeze([
 	// Switched off by a person (issue #1359). Its jobs are not made at all, so it is the first thing said of one; the pickup asks
 	// as well, for a job a receiver that does not read the switch queued, or a schedule another machine still fires.
 	row("automation-off", "when", "triggers", { refuses: ["automation-off"] }),
+	// A schedule's `run.onlyWhenOff` (issue #1626): its own run ends free while the health target it names is met.
+	row("health-target", "when", "triggers", { refuses: ["health-target-met"] }),
 	row("private-endpoint", "where", "private-endpoints", { holds: ["private-endpoint-host"], refuses: ["private-endpoint-withdrawn", "private-endpoint-unknown", "private-endpoint-venue-unsupported"] }),
 	row("venue", "where", "host", { refuses: [
 		"backend-unblessed", "venue-local-folders-unsupported",
@@ -191,6 +193,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		"watch-unavailable": "a watch source's finding",
 		"watch-project-mismatch": "a watch source's finding",
 		"roadmap-drive-off": "a start by a roadmap's drive",
+		"dispatcher-start-off": "a start by a learning automation",
 		"local-event-unavailable": "a command a forge event starts",
 		"local-event-wrong-worker": "a command a forge event starts",
 		...Object.fromEntries(["council", "dispatcher-workflow", "model-pool-check", "package-canary", "question-grouping", "task-draft", "watch", "merge-review"].map((what) => [`job-image-${what}-unsupported`, "the deployment's own jobs, on an image from before them"])),

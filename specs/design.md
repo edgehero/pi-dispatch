@@ -9782,7 +9782,8 @@ What became of a run's work is read from the forge in a few looks that a worker 
   of them) on a live page's tick; and one hash with a TTL per field, which the pinned Valkey does not have (`HEXPIRE`
   answers `ERR unknown command`, `DES-HOST-REGISTRY`).
 - **Kept 15 seconds in the reader** (`WORK_LANES_KEEP_MS`): a lane moves when a run starts or ends or a look writes,
-  minutes apart; a page's ticks need not list the queues each second.
+  minutes apart; a page's ticks need not list the queues each second. One second for a while after a change made on this console,
+  and for a page that draws a custom view (AMENDED 2026-12-27, #1329, `workQuick`), whose numbers follow a task within 2 s.
 - **Failed checks and a conflict go back to the job first (AMENDED 2026-12-13, #1309 part 3).** An open pull request whose
   checks failed, or that does not merge cleanly, with nothing running or waiting on it, is in In line while a follow-up
   waits to go back to its job (`followUp.word` `held`, while looks still come to the item), also where a merge-mode gate left it for those failed checks. It is
@@ -15594,7 +15595,7 @@ machine. A release now carries that work done once and reviewed (`worker/integra
 
 ## DES-SCRIPT-ROOTS
 
-**Issue #1362.** A machine's failure script (`PI_ON_FAILURE`), its wait checks (`PI_WAIT_PROFILES`) and its health probes
+**Issue #1362.** A machine's failure script (`PI_ON_FAILURE`), its script for what waits for a person (`PI_ON_NEEDS_PERSON`, #1326), its wait checks (`PI_WAIT_PROFILES`) and its health probes
 (`PI_HEALTH_PROBES`, #1316) run on the host as the worker's own account, outside every sandbox. Who names one runs a program there, so
 each was changed on that machine alone. With
 several machines that kept a browser from finishing the job on any other.
@@ -15614,7 +15615,7 @@ several machines that kept a browser from finishing the job on any other.
 - **No job works there.** A local job whose folder is, holds or lies in one of the folders is refused before it is mounted
   (`local-folder-holds-scripts`), and a resident's folder the same way. What a job leaves behind outlives it, and no trigger may name the
   folder any more when somebody chooses the file.
-- **What a refusal does.** The failure script is not run and its detail is `unresolvable`; a wait check answers as a profile the
+- **What a refusal does.** The failure script, or the one for a person, is not run and its detail is `unresolvable`; a wait check answers as a profile the
   machine does not have, so the job is refused before it spends and is never let through; a health probe answers `probe-unknown`, so its target is not known and
   never met. Each logs `script_refused` with the reason
   and no path. Doctor fails with the script's name, never its path, and the way out, and says the folders are set (`scripts.folders`).
@@ -18537,8 +18538,8 @@ several machines that kept a browser from finishing the job on any other.
   others' links and `one`. A step's run is named from its attempt (`workflowStepJobId`), so the page links the job it was. An
   agent token's copy is rebuilt by `agentDispatchers` (ids, numbers, amounts, closed words) where the generic projection dropped an
   event's phase and rule as words it does not know and would have kept nothing safer; the fleet chat's dispatchers read is the
-  same copy. What #1268 brings (a dispatcher's proposals, as pi suggests, and waking a workflow by its own event) is a tile naming
-  it, as the owner decided for #1462. The preview bar takes a way out other than Cancel (`wayOut`) for an act that is itself a
+  same copy. What #1268 brought (what a step may start, what it started and what it proposes, as pi suggests) has panels of its own
+  (`panels/dispatcher-starts.mjs`), whose suggestions Home draws by the same function. The preview bar takes a way out other than Cancel (`wayOut`) for an act that is itself a
   cancel, so a workflow's Cancel reads Keep it beside Confirm. A workflow stopped for a person is Needs you's item
   (`workflowStoppedItem`, kind `workflow-stopped`), built once from the snapshot's `workflowsStopped` (the service's
   `stopped()`, each workflow dispatcher's open set, bounded beside the residents' read) and drawn by `needItemHtml` on Home,
@@ -26480,9 +26481,53 @@ read the row as invalid).
   judgeWaitFile, controlWorkflow, workflowConfigDigest; worker/src/queue.mjs -> enqueueWorkflowStepJob;
   worker/src/start.mjs; worker/src/processor.mjs; worker/test/dispatcher-workflow.integration.test.mjs.
 
+## DES-DISPATCHER-STARTS
+
+- **Status**: **LANDED** (2026-12-26, issue #1268). What a workflow dispatcher's step may start (`CONST-TRIGGER-AUTHOR-GATE`
+  "Dispatcher exception"): `worker/src/dispatcher-start.mjs`, `dispatcher-start-store.mjs`, `dispatcher-start-job.mjs`.
+- **The model chooses whether, never what on.** The step's one tool takes `start`, names of the reviewed list. Everything else
+  follows from the event the workflow has: the newest one that started or woke it, kept over a timer's wake. An investigation reads that
+  event under the listed rule's own run. A label automation works on the issue the event's rule keeps, looked up at the ask and
+  again before the start; one that moved since is refused.
+- **Three records, in an order a crash cannot break.** (1) The start, `asked`, under an id made of dispatcher, workflow, step and
+  name. (2) The workflow's own record, in the step's one compare-and-set: `children`, which refuses a target asked for before and
+  holds an investigation's cap. (3) The start moves to `starting` after its checks and its audit line, then the job is queued under
+  the start's id, then `started`. A sweep every two minutes goes on from where a stopped worker left one: an ask the workflow's
+  record never named does not happen, a `starting` one is asked for by its job's id: there, it was started, whatever
+  changed since; missing, it is judged whole again and queued under the same id; unread, it waits, and after a day ends with its cap
+  spent. And a `started` one whose job is gone ends
+  with its whole cap spent. A refusal is written only from the phase it was judged in, so a worker that finds the issue busy because
+  another just started this one writes nothing. An end and a refusal settle the money first; the workflow
+  settles a start once. An investigation whose rule may cost more now than its hold is refused.
+- **Shadow is the real path, stopped one line short**: `would` is written after every check held, so what a person judges is what
+  would have run. A start a check refused is no record of the model's judgment and counts for nothing.
+- **An investigation is a watch job with the phase `start`**: it reads the finding and never takes it, so its own rule's findings,
+  board, issue and decision are untouched and no dispatcher hears of it (no loop). A worker of an earlier release refuses the phase.
+- **Matched wakes** (`wake.sameFields`): a workflow keeps those fields of its first event, and wakes only for an event with the same
+  values; another starts a workflow of its own. A field that is missing matches nothing. The list, the proposals and the limits are
+  no part of what a workflow is bound to (`workflowConfigDigest`): they are read fresh. `sameFields` is.
+- **Rejected**: a target the model names from the event's facts (text would steer what gets changed); a model's own word, or the
+  outcome of a run, as the mark (nothing ran in shadow); one switch for a whole dispatcher; starting pull request or comment
+  automations, whose target nothing derives.
+- **Traces**: `CONST-TRIGGER-AUTHOR-GATE`, `OQ-057`, `REQ-DISPATCHERS`, `INT-DISPATCHER-STARTS`, `INT-DISPATCHERS-BLOCK`,
+  `INT-DISPATCHER-WAIT-FILE`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-MERGE-NEVER-AUTOMATIC`.
+- **Code evidence**: worker/src/dispatcher-start.mjs -> makeDispatcherStarter, startDigestOf, makeProposer;
+  worker/src/dispatcher-start-store.mjs -> makeStartStore, startBar; worker/src/dispatcher-workflow-runtime.mjs -> judgeWaitFile,
+  updateWorkflow; worker/src/watch-runtime.mjs; admin/src/console/dispatcher-actions.mjs;
+  worker/test/dispatcher-start.integration.test.mjs; worker/test/dispatcher-start.test.mjs;
+  admin/test/dispatcher-starts-console.test.mjs.
+
 ## DES-DISPATCHER-TRIGGER-PROPOSALS
 
 - **Status**: **PROPOSED, spec only** (2026-11-02, issue #776). No proposal store or adoption action ships here.
+- **LANDED in part (2026-12-26, issue #1268)**: a schedule, proposed by a workflow's step where its block says `proposes: true`.
+  The step writes `{ title, why, schedule, task, maxTurns? }`, bounded by one rule the runner and the worker share
+  (`proposalProblem`); the worker takes out the secrets its run knew, refuses a character a reader does not see, and keeps it
+  30 days (`INT-DISPATCHER-STARTS`): at most 5 of one dispatcher wait, and past them a new one is refused. The same schedule, task
+  and turns are one proposal; one a person put aside is not made again for 30 days. Adopting is New automation's own `trigger-add`,
+  its form filled in from the proposal: folder, model, dollar limit and every other field stay the person's to give, and nothing is
+  made before they confirm. Not built: a proposed edit of an automation, a proposal from a classifier's template, and the
+  association of a hand-made change. The rest of this entry stays the obligation for those.
 - **Decision**: A separate capped private store retains inert trigger proposals, not active configuration.
   Content comes either from a reviewed classifier-selected template instantiated by the host with bounded
   validated substitutions, or from the inert output of a separately admitted LLM helper. Classifier answers
@@ -28693,6 +28738,8 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   driving the pickup from the list, which would turn a page's table into the money path and lose each gate's own reasons
   for where it stands; a number or a comment beside each gate, which nothing holds to the code; and a second hand-written
   order in the console, which is what the cards had drawn, and had wrong.
+- **A schedule's health target (AMENDED 2026-12-26, #1626)** is the row `health-target`, right after the off switch and before anything
+  is asked of a queue, a slot or money: a run it leaves out is no work, as one of an automation that is off is none.
 - **What holds it to the worker**: a job with every bound of its case in the way is put through the real processor
   (`makeProcessor` with `runJob`), which must be stopped by the row the list names; that one is opened and the job comes
   back, until it runs. Then every two bounds of a case alone, because a chain hides a pair whose order shows only with
@@ -29491,6 +29538,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1604) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: the pickup's gate asks the windows over everything for the four purposes of `EVERYTHING_PURPOSES`, after their resolve and before a slot, and keeps the window's end with the job (`pause-marks.mjs`) for the clocks that start there. |
 | 2026-12-26 (#1474, a folder's task asks a person) | **`DES-FOLDER-TASK` AMENDED**: a question belongs to the task, the copy is not kept, no job carries the answer. **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: an item with no forge. **`DES-QUESTION-PAUSE` UNCHANGED, checked**: how a sandbox waits, sleeps and goes on is as it was; only where its hours come from is another. |
 | 2026-12-26 (#1475, a photo in a To do's report) | **NEW `DES-TODO-PHOTO`**: built again from the parts it needs, kept in Valkey beside its question. **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: an image whose own header says it fits pi's box counts its pixels' ceiling and not a token a byte, only where a provider reads an image. |
+| 2026-12-26 (#1268, what a learning automation starts) | **NEW `DES-DISPATCHER-STARTS`**: names of a list, a host-derived target, shadow first, three records in order, and what was rejected. **`DES-DISPATCHER-TRIGGER-PROPOSALS` LANDED in part**: a schedule, adopted through New automation. |
 | 2026-12-26 (#1362, the settings pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: Settings as one page with its sections beside it, one form at a time named by the address, and what was rejected. |
 | 2026-12-25 | Issue #1362, script folders. **NEW `DES-SCRIPT-ROOTS`**: `PI_SCRIPT_ROOTS`, how a machine judges its failure script and wait checks at the save and before each run, and what a refusal does. |
 | 2026-12-25 | Issue #1362, agent limits. **NEW `DES-AGENT-LIMITS`**: where the three limits live, what wins, who may change one and how a machine judges a folder. **AMENDED `DES-BROWSER-MANAGED-DEPLOYMENT`** and `DES-ADMIN-VIA-PI-EXTENSION` to match. |
@@ -29768,6 +29816,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`DES-STEER-TARGET-POINTER-IS-LIVENESS-NOT-INDEX` AMENDED**: what a run says of itself from its freeze to its thaw, and why the receiver asks that first. **`DES-QUESTION-PAUSE` UNCHANGED, checked**: who takes an answer, and when, is as it was. |
 | 2026-12-25 (#1542, a job of a deleted automation) | **`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` AMENDED**: a job whose automation was deleted while it waited is refused before it spends. **`DES-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked**: the trigger edit preview asks the same list, one gate longer. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `DES-ONE-FAULT-ONE-REQUEST`**: when stopped runs are one fault, who waits, the one try, and how all of it goes on. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` UNCHANGED, checked**: a job its machine lost keeps its own claim, slot and proof. **`DES-PICKUP-ORDER-AS-DATA` UNCHANGED, checked**: a fault is a wait and no bound a person sets, so it is among the waits that are none. |
+| 2026-12-26 (#1626, the maintenance starter measures) | **`DES-PICKUP-ORDER-AS-DATA` AMENDED**: the row `health-target`. |
 | 2026-12-25 (#1605, #1606, the logins and the credits on Spend, Models, a run and a job in line) | **`DES-WORK-LOGINS` AMENDED**, NEW bullet "One read of a login, by its machine". `DES-COST-FOLD-BY-SCAN` UNCHANGED, checked: the class `plan-credit` is what Spend's third number, the metrics and `/api/spend` fold by. |
 | 2026-12-25 (#1606, the credit that comes with a plan) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH`, `DES-MODEL-FAILOVER`, `DES-DOLLAR-RESERVE-AND-SETTLE` and `DES-COST-FOLD-BY-SCAN` AMENDED**, a part each. `DES-WORK-LOGINS` UNCHANGED, checked: the next login is found by room in a plan, and only where no plan has any does a credit count. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW first bullet "Every step follows the job's own login": the one function that answers which login a job uses, where it is decided, what ends it, and what was rejected. **`DES-MODEL-FAILOVER`, `DES-MODEL-ROLES` UNCHANGED, checked**: a candidate is the job spread, so it carries the logins. |

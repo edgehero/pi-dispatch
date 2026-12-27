@@ -113,7 +113,7 @@ A trigger's page has three editors, and no key has two:
   `secretBundle`, `resume`, `awaitInput`, `pauseHours`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
   `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `healthRepair`, `proposeViews`, `gates`, `gateTimeout`,
   `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`, `locks`, `repositoryLock`,
-  `thinkingLevel`, `auxiliaryModels`, `retainSandbox`, `review`, `knowledge` and `proposeNotes` in one more, its value as JSON (empty removes the key). Its
+  `thinkingLevel`, `auxiliaryModels`, `retainSandbox`, `review`, `knowledge`, `proposeNotes` and `onlyWhenOff` in one more, its value as JSON (empty removes the key). Its
   own review is switched on the Edit tab's Its chain too, with its skill and what one may cost. It is `trigger-run-set`,
   a person's alone: no tool, no agent token and no page a job wrote reaches it. Its preview says a change that widens what
   the jobs may do on a line of its own (the image always, what they run with their credentials inside), the loader's
@@ -297,6 +297,30 @@ repository like any forge job, does the task, and opens one pull or merge reques
 - **Its runs.** The run record's target is the repository, and the job's `/job/event.json` is
   `{ "event": "schedule", "repository": { "full_name": "acme/web" }, "schedule": { "id": "docs", "pattern": "0 3 * * *" } }`.
 - **Version.** A file holding one needs version 17, which the writers stamp for you.
+
+## Only while a health target is off
+
+A schedule can look for trouble every morning, and most mornings there is none. `run.onlyWhenOff` names one of the file's own
+[health targets](watch.md#health-targets), and the schedule then only runs while that target is off:
+
+```json
+{
+  "on": {"type": "cron", "id": "ci-triage", "pattern": "0 7 * * *"},
+  "run": {"kind": "github", "repository": "acme/web", "flow": "ci-triage", "task": "Sort the failures.",
+          "onlyWhenOff": {"source": "web-health", "target": "main-green"}}
+}
+```
+
+- **Met: the run ends before it starts.** No container, no model call, nothing spent. Its record says `health-target-met`.
+- **Off: it runs**, as every schedule does.
+- **Not known: it runs too.** A forge that did not answer, a target nothing measured yet or not lately, or a Valkey that cannot
+  be read never hides a problem.
+
+The worker looks when the run is picked up, at the target's state and the triggers file as they are then. A run a person starts
+with **Run now** always runs. So does one a roadmap asks for.
+
+It is for cron triggers only, in a folder or on a repository. The source and the target have to be in the same file, and a
+health target that a schedule names cannot be deleted before the schedule lets go of it.
 
 ## After a merge
 
@@ -756,6 +780,7 @@ a lock written as an object ([while a question waits](locks.md#while-a-question-
 `knowledge`, `proposeNotes`, and `sources`, `adopted`, `reviewAfterDays` or `folder` on a standing answer ([what a project knows](knowledge.md#in-the-triggers-file)) need version 24.
 `run.followUp` without `run.resume` ([a new run](follow-ups.md#without-a-session)), an [`after_merge`](#after-a-merge) automation, `mergeFloor`, and `classes`, `together` or a mode for each class on a
 [merge grant](merge-grant.md) need version 25.
+`run.onlyWhenOff` ([only while a health target is off](#only-while-a-health-target-is-off)) needs version 26.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.

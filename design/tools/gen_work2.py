@@ -107,7 +107,7 @@ def project_page():
     board_ = wcard("Board", f'<div class="minis">{cols}</div>', sub="5 in flight", id_="p-wp-board", end='<a class="link" href="#">Open the board</a>')
     delivered = wcard("Delivered, last 30 days", "<div>" + stats([("Merged", "23", "of 27 pull requests"), ("First pass", "78%", "merged as pi first pushed it"),
                                                          ("To merge", "5h", "median"), ("Per merged change", "$1.40", "all its runs"), ("Reverted", "0", "")]) + "</div>" +
-                      f'<p class="wf-sys__l">Of 27 pull requests, 3 are still open and 1 was closed unmerged. The cost of 2 merged ones is not known.</p><div class="stts stts--2">{state_tile(None, "What last week was for", "One sentence on what each finished task was for, and what it cost. Not built yet: #1572.")}</div>',
+                      f'<p class="wf-sys__l">Of 27 pull requests, 3 are still open and 1 was closed unmerged. The cost of 2 merged ones is not known.</p><div class="stts stts--2">{state_tile(None, "What last week was for", "8 tasks finished: 3 product, 1 upkeep, 3 the pipeline itself, 1 not sorted. Each product task: $3.70 paid, $4.80 on plans at list price. <a class=&#34;link&#34; href=&#34;#&#34;>The week</a>".replace("&#34;", chr(34)))}</div>',
                       id_="p-wp-delivered")
     health = wcard("Health", f"""<ul class="htl">
   <li class="tone-attention"><span class="dot"></span><span><b>CI on main is red for 6h</b><small>target: at most 4h · since 09:10 · filed as api#171, open since 09:30</small></span></li>
@@ -135,8 +135,7 @@ def project_page():
   <li>{sm("layers")}<span><b>Board</b><small>the default: tasks by lane</small></span></li>
   <li>{sm("runs")}<span><b>Exports migration</b><small>a table of tasks, by repository; made by sam</small></span>{btn("Open with it", "ghost")}</li>
   <li>{mark("decide")}<span><b>Which part lags</b><small>a matrix of tasks, proposed by the Assistant 2h ago</small></span>{btn("Look at it", "")}</li>
-</ul><div class="tk__acts">{btn("New view", "", "plus")}<span class="tk__note">or ask pi to propose one</span></div>
-<div class="stts stts--2">{state_tile(None, "A view pi draws itself", "In a sealed frame, from api&#39;s numbers; it cannot fetch or act. Not built yet: #1329.")}</div>""", id_="p-wp-views")
+</ul><div class="tk__acts">{btn("New view", "", "plus")}<span class="tk__note">or ask pi to propose one</span></div>""", id_="p-wp-views")
     runs_ = wcard("Recent runs", f"""<ul class="htl">
   <li>{mark("ask")}<span><b><span class="code">gh-7b21</span> triage, api#131</b><small>awaiting input, 1h ago</small></span></li>
   <li>{mark()}<span><b><span class="code">gh-c41e</span> council, gh-7b21&#39;s request</b><small>completed, 1h ago</small></span></li>
@@ -546,7 +545,7 @@ ISSUES = [
     (1265, "Create the GitHub App from the browser", "WorkFirstRun, WorkSettings (Connections)"),
     (1266, "Talk to a resident from the console", "WorkResident (Messages), WorkAutomations (Message it)"),
     (1267, "The four setup cards' own pages", "WorkFirstRun: setup becomes three steps on Home"),
-    (1268, "Workflow dispatchers' child jobs and proposals", "WorkWatchLearn (What it would change, and Wake only its own workflow: tiles until then; How it runs, whose steps start no job yet), WorkAutomations (release-watch, opened)"),
+    (1268, "Workflow dispatchers' child jobs and proposals", "WorkWatchLearn (What it may start, What it started, pi suggests, Wakes only for), WorkAutomationEdit (its list), WorkHome (pi suggests)"),
     (1271, "Runs: a Kept pages tab", "WorkKeptPages"),
     (1274, "Roadmap item reads: measure each forge", "WorkRoadmapItem (Its parent and parts: what each forge gives)"),
     (1293, "Manage everything in the browser", "WorkSettings, WorkSecurity (switches, not variables), WorkFleet (Upgrade)"),
@@ -572,7 +571,7 @@ ISSUES = [
     (1326, "Notifications to a phone", "WorkSettings (Notifications)"),
     (1327, "Delivered work, the loop", "WorkWeek (What it learned), WorkSpend, WorkProject"),
     (1328, "Project views: board, table, timeline, matrix", "WorkViews, WorkProject (Views, its tabs)"),
-    (1329, "A custom view an agent draws, sealed", "WorkProject (Retry storm map)"),
+    (1329, "A custom view an agent draws, sealed", "WorkViews (its frame, adopting one), WorkProject (the view it opens with), WorkProjectSettings (Custom views)"),
     (1336, "Start now for a dated or held job", "WorkBoard (Tidy the site folder), WorkFleet"),
     (1337, "Clear a model's cooldown", "WorkModels (Cooling down)"),
     (1338, "size-never-fits: the size and the limit", "WorkFleet (In line)"),
@@ -727,7 +726,7 @@ README2 = {
 """,
 "WorkProject": f"""One project's Overview: the goal and its path, the board in short, what was delivered, what waits for you, health, what the project knows, its council, its views, its runs and its settings in short.
 
-**Built by #1363, part of #1352.** What last week was for waits for #1572 and a view pi draws itself for #1329: the page draws a tile for each. The Knowledge tab and New view's form come with their own pages (WorkKnowledge, WorkViews).
+**Built by #1363, part of #1352.** What last week was for is one sentence (#1572), and opens the week on Runs > Outcomes. A view an agent drew came with #1329 (WorkViews). The Knowledge tab and New view's form come with their own pages (WorkKnowledge, WorkViews).
 
 **How a person uses it.**
 - **Tabs**: Overview, Board, Roadmap, Timeline, each view the project adopted (Exports migration), Runs, Skills (WorkSkills), Settings. A view's tab draws that one view.

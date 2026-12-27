@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { computeOutcomes } from "@edgehero/pi-dispatch/outcomes";
 import { cleanOutcome } from "@edgehero/pi-dispatch/outcome-record";
+import { weekOf } from "@edgehero/pi-dispatch/week-record";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 
 const HOUR = 3_600_000;
@@ -80,19 +81,49 @@ const TITLES = { web: "Sort exports by date", api: "Export filters", docs: "Expo
 export const outcomesSnapshot = () => ({
   doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1, sealKeyId: "k1" }, { name: "build3", hostRequests: 1, sealKeyId: "k2" }],
   triggers: { count: 3, triggers: OUTCOME_NAMES.map(({ label, index }) => ({ index, type: "label", any: ["pi"], forge: "github", name: label })) },
-  projects: { projects: ["web", "api", "docs"].map((id) => ({ id })) },
+  projects: { projects: ["web", "api", "docs"].map((id) => ({ id, ...(id === "api" && { goal: { name: "The billing launch" } }) })) },
 });
+/** The card's four weeks of api, as a worker kept them (issue #1572): counts, what was paid and what plans carried, in micros. */
+export const WEEK_ROWS = Object.freeze([
+  ["2026-11-09", [2, 1, 0, 0], 4_800_000, 6_600_000], ["2026-11-16", [4, 1, 0, 0], 7_600_000, 11_200_000], ["2026-11-23", [4, 1, 1, 0], 8_800_000, 12_400_000], ["2026-11-30", [3, 1, 3, 1], 11_100_000, 14_400_000],
+]);
+export const weekKept = ([week, [product, upkeep, self, none], paid, plan], over = {}) => {
+  const at = weekOf(week, "Europe/Amsterdam");
+  return {
+    v: 1, project: "api", week, zone: at.zone, fromMs: at.fromMs, toMs: at.toMs, closedAt: at.toMs + 3_600_000, finished: { product, upkeep, self, none },
+    selfFrom: self > 1 ? [{ automation: "Fix api issues", n: 2 }] : [], tasks: [], runs: 9, paid: { micros: paid, floor: false, estimated: false }, plan: { micros: plan, unknown: false },
+    goal: { done: 13, of: 22, moved: 1 }, short: [], days: [], ...over,
+  };
+};
+/** What the console's week service answers: the card's, `over` the week shown. `at` `now` for the one that is not over. */
+export const weekGot = (over = {}, { closed = true, record, project = "api" } = {}) => {
+  const weeks = WEEK_ROWS.map((row, i) => ({ week: row[0], record: weekKept(row, { project, ...(i === 3 ? over : {}) }) }));
+  if (record !== undefined) weeks[3] = { week: weeks[3].week, record };
+  return { project, week: "2026-11-30", now: "2026-12-07", last: "2026-11-30", first: "2025-12-01", closed, record: weeks[3].record, weeks };
+};
+/** The week that is not over: `weekGot` one week on. */
+export const weekNow = () => { const got = weekGot({}, { closed: false }); return { ...got, last: "2026-11-23", now: "2026-11-30", first: "2025-11-24" }; };
+export const LEARNED = Object.freeze({ state: "ready", partial: false, list: [{
+  id: "0123456789abcdef", repo: "github:acme/api", automation: "rule:1", folder: "db/migrations", of: 3, called: "Fix api issues", index: 1, answer: "propose", pageDigest: "a".repeat(64),
+  pulls: [{ number: 212, after: "reverted", at: NOW - 2 * DAY }, { number: 198, after: "reverted", at: NOW - 9 * DAY }],
+}] });
+const learnedWith = (answer, over = {}) => ({ ...LEARNED, list: [{ ...LEARNED.list[0], answer, pageDigest: null, ...over }] });
+const DECISIONS = [{ id: "D1", question: "Decide the price of exports", unblocks: ["github:acme/billing#270"] }];
+
 /** One page, through the console's own loader. `read` replaces the report (null: the read failed). */
-export async function drawOutcomes(query = "", { role = "operator", readOnly = false, world = outcomeWorld(), options = {}, read, names = OUTCOME_NAMES, titles = true } = {}) {
+export async function drawOutcomes(query = "", { role = "operator", readOnly = false, world = outcomeWorld(), options = {}, read, names = OUTCOME_NAMES, titles = true, week = weekGot(), learned = LEARNED, decisions = DECISIONS, projects } = {}) {
   role = readerOf("outcomes", role);
   const parsed = parsePageQuery("outcomes", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const deps = {
     now: () => NOW,
     fleet: {
-      snapshot: async () => outcomesSnapshot(), parkedCount: async () => 0,
+      snapshot: async () => (projects === undefined ? outcomesSnapshot() : { ...outcomesSnapshot(), projects: { projects } }), parkedCount: async () => 0,
       workTitles: async (items) => ({ titles: titles ? Object.fromEntries(items.map((item) => [item, TITLES[/acme\/(\w+)/.exec(item)?.[1]] ?? "Tidy the tools"])) : {} }),
     },
+    weeks: { read: async (asked) => { if (week instanceof Error) throw week; return typeof week === "function" ? week(asked) : { ...week, project: asked.project.id }; } },
+    learned: async () => { if (learned instanceof Error) throw learned; return learned; },
+    roadmap: { decisions: async (ids) => ({ rows: ids.map((project) => ({ project, open: decisions })) }) },
     outcomes: async ({ days, filters }) => { if (read instanceof Error) throw read; return { report: read === undefined ? outcomeReport(world, { days, filters, ...options }) : read, names }; },
   };
   const data = await loadPageData("outcomes", parsed.query, deps, { role });
@@ -107,6 +138,19 @@ export const missedWorld = () => outcomeWorld({ rows: [UNREAD, ...ROWS, ...PLAIN
 /** Too little was followed to say any zero: one closed pull request, and a run nobody followed. */
 export const fewWorld = () => outcomeWorld({ rows: [["web", 1, { delivery: "closed", checks: { state: "unreadable" }, usd: null }]], extra: [missedRun(0.5)] });
 
+/** The week and What it learned in their states (the WorkWeek card), each narrowed to api. */
+export const WEEK_DRAW = Object.freeze({
+  "outcomes-week.operator": () => drawOutcomes("project=api"),
+  "outcomes-week.viewer": () => drawOutcomes("project=api", { role: "viewer" }),
+  "outcomes-week-no-product.operator": () => drawOutcomes("project=api", { week: weekGot({ finished: { product: 0, upkeep: 2, self: 1, none: 0 }, selfFrom: [] }), learned: learnedWith("no-grant") }),
+  "outcomes-week-part.operator": () => drawOutcomes("project=api", { week: weekGot({ short: ["days-gone", "earlier-runs-gone", "costs-unknown"], days: ["2026-11-30", "2026-12-01"], paid: { micros: 11_100_000, floor: true, estimated: false } }), learned: learnedWith("person") }),
+  "outcomes-week-unsorted.operator": () => drawOutcomes("project=api", { week: weekGot({ finished: { product: 0, upkeep: 0, self: 0, none: 5 }, selfFrom: [] }), learned: { ...LEARNED, list: [] }, decisions: [] }),
+  "outcomes-week-no-goal.operator": () => drawOutcomes("project=api", { week: weekGot({ goal: null }), decisions: [], learned: learnedWith("gone", { called: null, index: null }) }),
+  "outcomes-week-now.operator": () => drawOutcomes("project=api&week=now", { week: weekNow(), learned: { state: "not-started", list: [] } }),
+  "outcomes-week-none.operator": () => drawOutcomes("project=api&week=2026-11-09", { week: { ...weekGot({}, { record: null }) }, learned: { state: "off", list: [] } }),
+  "outcomes-week-unread.operator": () => drawOutcomes("project=api", { week: new Error("down"), learned: new Error("down") }),
+  "outcomes-week-readonly.operator": () => drawOutcomes("project=api", { readOnly: true }),
+});
 export const OUTCOMES_DRAW = Object.freeze({
   "outcomes-populated.operator": () => drawOutcomes(),
   "outcomes-populated.viewer": () => drawOutcomes("", { role: "viewer" }),
@@ -133,5 +177,6 @@ export const OUTCOMES_DRAW = Object.freeze({
   "outcomes-page-two.operator": () => drawOutcomes("part=2"),
   "outcomes-long-names.operator": () => drawOutcomes("by=model", { world: longWorld(), names: [] }),
   "outcomes-long-names.viewer": () => drawOutcomes("by=repository", { role: "viewer", world: longWorld(), names: [] }),
+  ...WEEK_DRAW,
 });
 export const OUTCOMES_PANEL_STATES = Object.freeze(Object.keys(OUTCOMES_DRAW));

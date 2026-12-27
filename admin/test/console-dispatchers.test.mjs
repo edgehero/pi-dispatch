@@ -7,7 +7,9 @@ import { agentDispatchers } from "../src/dispatchers-view.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { needsCountOf, needsOf } from "../src/console/panels/overview.mjs";
 import { drawDispatchers } from "./helpers/dispatcher-goldens.mjs";
-import { dispatchersDocument, dispatchersFixture, WORKFLOW_ID } from "./helpers/dispatcher-fixture.mjs";
+import { dispatchersDocument, dispatchersFixture, startsDocument, startsFixture, WORKFLOW_ID } from "./helpers/dispatcher-fixture.mjs";
+import { START_REASONS } from "@edgehero/pi-dispatch/dispatcher-start-store";
+import { START_REASON_WORDS, START_WORDS, suggestionHref } from "../src/console/panels/dispatcher-starts.mjs";
 
 // Issue #1359: Learning, the WorkWatchLearn card's dispatchers, drawn by the page's own loader over the console's own read of the
 // card's day (`dispatcher-fixture.mjs`): what each role reads, what each button is, and what the page says where it read nothing.
@@ -30,7 +32,7 @@ test("every dispatcher: their numbers today against the deployment's day, a lane
   assert.match(count, /Decided today 8 of 8 infra-dispatch, for \$0\.0038/);
   assert.match(count, /Steps today 2 release-watch, for \$0\.09/);
   assert.match(count, /All of it \$0\.0938 of the deployment's \$25\.00 today/);
-  assert.match(count, /Proposals waits for #1268 what a dispatcher would change/, "no dispatcher may propose before #1268, so none is not said");
+  assert.match(count, /Proposals none/);
   const today = panel(page, "p-wwl-today");
   assert.match(today, /a lane each, 06:00 to 18:00 UTC/);
   assert.equal((today.match(/class="aw-next"/g) ?? []).length, 3, "three events it would have started something for");
@@ -242,4 +244,62 @@ test("a viewer reads what waits for a person as a person's, and a shadow card's 
   const card = words(panel(await drawDispatchers("id=infra-dispatch", dispatchersFixture(NOW), { role: "viewer" }), "p-wwl-learn"));
   assert.match(card, /May start nothing yet\. Later, only what its file says to do on an answer of investigate/);
   assert.match(words(panel(await drawDispatchers("id=infra-dispatch"), "p-wwl-learn")), /May start nothing yet\. Later, only what its file says: start triage-incident, read-only/);
+});
+
+// ---- issue #1268: what its steps may start, started and suggest -----------------------------------------------------------------
+
+const startsAt = (options, who) => drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, startsFixture(NOW, options), who);
+const actionsIn = (html) => [...html.matchAll(/data-action="([^"]+)"/g)].map((m) => m[1]);
+
+test("what it may start: each entry as it stands, its record in shadow, and a button only where one would be taken", async () => {
+  const may = panel(await startsAt(), "p-wwl-may");
+  const said = words(may);
+  assert.match(said, /3 listed/);
+  assert.match(said, /triage-incident reads only starts it \d+ this week a read-only job, inside this workflow's own \$1\.00/);
+  assert.match(said, /upgrade changes code, by the label pi:upgrade in shadow 9 of the last 10 right the issue deploys keeps, and no other Let it start/);
+  assert.match(said, /fix changes code, by the label pi:fix in shadow 2 of 3 right the issue deploys keeps, and no other needs 9 right of its last 10/);
+  assert.deepEqual(actionsIn(may), ["dispatcher-start-on", "dispatcher-starts-stop"]);
+  // Let start by a person, then every start stopped by another: its state says stopped, and turning on again is the one act on them all.
+  const stopped = panel(await startsAt({ starts: { on: { name: "upgrade", by: "sam", at: NOW }, stopped: { by: "ops", role: "person", at: NOW } } }), "p-wwl-may");
+  assert.match(words(stopped), /Every start is stopped Stopped by ops/);
+  assert.deepEqual(actionsIn(stopped), ["dispatcher-start-off", "dispatcher-starts-resume"]);
+});
+
+test("what it started: right and wrong for a person on a shadow start alone, and every reason a start did not happen in words", async () => {
+  const list = panel(await startsAt(), "p-wwl-started");
+  assert.ok(actionsIn(list).length >= 2 && actionsIn(list).every((a) => a === "dispatcher-start-mark"));
+  assert.match(words(list), /a pull request was open on it/);
+  assert.deepEqual(Object.keys(START_REASON_WORDS).sort(), [...START_REASONS].sort());
+});
+
+test("a viewer reads the list, the counts and what became of each, no name, no words of a model and no button; nor does a read-only console offer one", async () => {
+  const viewer = await startsAt({ starts: { on: { name: "upgrade", by: "sam", at: NOW }, stopped: { by: "ops", role: "person", at: NOW } } }, { role: "viewer" });
+  for (const id of ["p-wwl-may", "p-wwl-started", "p-wwl-suggests"]) assert.doesNotMatch(panel(viewer, id), /data-action=|\bops\b|\bsam\b/, id);
+  assert.match(words(panel(viewer, "p-wwl-may")), /upgrade changes code/);
+  assert.ok(words(panel(viewer, "p-wwl-suggests")).includes(START_WORDS.suggestsHeld));
+  const [proposal] = (await startsFixture(NOW).service.proposed("operator")).rows;
+  assert.ok(!viewer.includes(proposal.title) && !viewer.includes(proposal.why));
+  const readOnly = await startsAt({}, { readOnly: true });
+  for (const id of ["p-wwl-may", "p-wwl-started", "p-wwl-suggests"]) assert.doesNotMatch(panel(readOnly, id), /data-action=/, id);
+});
+
+test("a read that failed is said and is no empty list, and one that starts nothing says so", async () => {
+  const f = startsFixture(NOW);
+  const read = f.redis.hgetall;
+  f.redis.hgetall = async (k) => { if (k.startsWith("dispatcher:start:")) throw new Error("no answer"); return read(k); };
+  const unread = await drawDispatchers("id=release-watch", f);
+  assert.ok(words(panel(unread, "p-wwl-may")).includes(START_WORDS.unread) && !unread.includes(START_WORDS.none));
+  assert.match(words(panel(unread, "p-wwl-how")), /not known: Valkey did not answer/);
+  const none = await startsAt({ document: startsDocument(({ starts, proposes, ...rest }) => rest), starts: { none: true } });
+  assert.ok(words(panel(none, "p-wwl-may")).includes(START_WORDS.none));
+  assert.match(words(panel(none, "p-wwl-how")), /none: a step only reads/);
+});
+
+test("Look at it opens New automation with the suggestion's own fields, by an address that page takes, and makes nothing", async () => {
+  const [p] = (await startsFixture(NOW).service.proposed("operator")).rows;
+  const url = new URL(suggestionHref(p), "http://console");
+  const { query, refusal } = parsePageQuery("trigger-add", url.searchParams);
+  assert.equal(refusal, undefined);
+  const trigger = typeof query.draft === "string" ? JSON.parse(query.draft) : query.draft;
+  assert.deepEqual([trigger.kind, trigger.pattern, trigger.task], ["cron", p.pattern, p.task]);
 });

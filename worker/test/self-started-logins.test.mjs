@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { followUpJobFields } from "../src/follow-up-start.mjs";
 import { JOB_DATA_FIELD_VERSIONS, JOB_DATA_VERSION } from "../src/job-data-version.mjs";
@@ -11,10 +13,12 @@ import { taskAutomationsOf } from "../src/new-task.mjs";
 import { enqueueForgeJob, enqueueMainCheckJob } from "../src/queue.mjs";
 import { continuationFields } from "../src/question-runtime.mjs";
 import { recordedLogins } from "../src/run-history.mjs";
-import { makeFindPlanCredit } from "../src/triggers-file.mjs";
+import { driveRunFields } from "../src/roadmap-drive-start.mjs";
+import { makeFindLogins, makeFindPlanCredit } from "../src/triggers-file.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
 import { entry, host, inProject, refusedBy, signedOut, waits } from "./helpers/login-host.mjs";
 import { NOW } from "./helpers/login-world.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1605 with #1629's work that nobody asks for one by one: a test of main, the task that fixes main and its next rounds, the answer to
 // the question about main, a follow-up without its conversation. Each job is made by the code that starts it and picked up by the worker's
@@ -170,4 +174,30 @@ test("a question about main holds no login: the run it names only tested main", 
 	};
 	assert.deepEqual(await uses({ main: "works", mainSince: NOW }), { uses: [], unread: [] });
 	assert.deepEqual(await uses({}), { uses: [{ kind: "run", name: "main-works-1" }], unread: [] });
+});
+
+// Issue #1268: what a learning automation starts by itself. dispatcher-start.mjs builds the forge job from `driveRunFields`; a read-only look
+// is a watch job, which finds its rule by name at pickup as every other watch job does.
+test("what a learning automation starts takes the listed automation's own login, and its plan's credit only where that row is marked", async () => {
+	const upgrade = (run) => entry({ flow: "up", ...run }, { type: "label", any: ["pi-upgrade"] });
+	const started = { startedBy: "dispatcher", dispatcherStart: { dispatcher: "release-watch", workflow: "a".repeat(32), step: 1, id: "b".repeat(32) } };
+	// A watch rule names no login and takes no credit: a look runs on its project's login or the default, whoever started it.
+	const look = { on: { type: "watch", id: "deep-look", source: "prod", match: { labels: { kind: ["deep-look"] } }, fingerprint: ["service"], minCount: 1, window: "1m", cooldown: "30m", maxPerDay: 50 }, run: { kind: "local", mode: "investigate", folder: "/srv/shop", flow: "review", task: "Look.", provider: "openai", model: "gpt-6.1-sol", maxCostUsd: "0.30" } };
+	for (const run of [on(B), {}, { planCredit: true, maxCostUsd: "1.00" }]) {
+		const row = upgrade(run);
+		const built = driveRunFields(load([row])[0].run, load([row])[0].on, "org/repo");
+		assert.deepEqual(built.loginsAsked, run.logins, "it says what the automation names");
+		const data = { kind: "github", repo: "org/repo", target: { type: "issue", number: 5, title: "t", body: "b" }, ...built, ...started, trigger: { event: "issues", action: "dispatcher", deliveryId: "d1", sender: {}, matched: { index: 0, type: "label" } } };
+		const path = join(tempDir("starts-logins-"), "triggers.json");
+		const watching = { version: 25, watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_PROD_SECRET" } } };
+		writeFileSync(path, JSON.stringify({ ...watching, triggers: [row, fixer(on(A)), look] }));
+		assert.deepEqual(makeFindLogins({ triggersPath: path })(data), { logins: run.logins });
+		assert.equal(makeFindPlanCredit({ triggersPath: path })(data), run.planCredit === true);
+		const watch = { kind: "watch", watch: { findingId: "c".repeat(64), ruleId: "deep-look", phase: "start", start: { dispatcher: "release-watch", workflow: "a".repeat(32), id: "b".repeat(32) } } };
+		const ordinary = { kind: "watch", watch: { findingId: "c".repeat(64), ruleId: "deep-look", phase: "action" } };
+		for (const job of [watch, ordinary]) {
+			assert.deepEqual(makeFindLogins({ triggersPath: path })(job), {}, job.watch.phase);
+			assert.equal(makeFindPlanCredit({ triggersPath: path })(job), false, job.watch.phase);
+		}
+	}
 });

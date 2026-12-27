@@ -47,10 +47,10 @@ test("anything else is dropped and counted in the strip, never acted on; a messa
     { action: "setup-provider-key", body: {} }, { action: "no-such-action", body: {} }, { action: "rerun", body: { jobId: "x".repeat(5000) } }, { open: "run", id: "gh-1", action: "rerun" },
   ];
   for (const data of junk) post(data);
-  assert.equal(dropped(), `${junk.length} messages from this page dropped, never acted on: no shape the console takes, or an ask while another was open.`);
+  assert.equal(dropped(), `${junk.length} messages from this page dropped, never acted on: no shape the console takes, an ask while another was open, or one that nobody pressed for.`);
   assert.ok(!strip.hidden);
   post({ open: "run", id: "gh-1" }, { someone: "else" });
-  assert.equal(dropped(), `${junk.length} messages from this page dropped, never acted on: no shape the console takes, or an ask while another was open.`, "not counted: not the page's");
+  assert.equal(dropped(), `${junk.length} messages from this page dropped, never acted on: no shape the console takes, an ask while another was open, or one that nobody pressed for.`, "not counted: not the page's");
   assert.deepEqual([w.location.assigned, w.fetch.calls.length], [[], 0]);
 });
 
@@ -75,7 +75,7 @@ test("an action opens that action's own preview above the frame, naming the page
   assert.equal(confirm.disabled, false, "ready a second after the bar");
   post({ action: "fleet-pause", body: {} });
   assert.equal(w.fetch.calls.length, 1, "one ask at a time");
-  assert.equal(dropped(), "1 message from this page dropped, never acted on: no shape the console takes, or an ask while another was open.");
+  assert.equal(dropped(), "1 message from this page dropped, never acted on: no shape the console takes, an ask while another was open, or one that nobody pressed for.");
   confirm.click();
   assert.deepEqual(w.fetch.open("/api/act/rerun/confirm").body, { ticket: "tk-1" });
 });
@@ -116,18 +116,104 @@ test("Try again on a page's ask asks again as the page did, its page named, neve
   assert.ok(slot.previousElementSibling === w.document.querySelector("[data-artifact-ask]"), "still above the frame");
 });
 
-test("a pointer resting over the bar when its second is up arms Confirm only once it leaves (#1192)", async () => {
-  const { w, post } = await boot();
+/** An ask whose bar is up: Confirm, the frame, and a pointer, a finger or a key at them as this document hears of it. */
+async function asked() {
+  const { w, frame, post } = await boot();
   const slot = w.document.getElementById(CONFIRM_SLOT_ID);
-  const matches = slot.matches.bind(slot);
-  slot.matches = (sel) => (sel === ":hover" ? true : matches(sel));
+  frame.offsetHeight = 420;
   post({ action: "rerun", body: { jobId: "gh-03a9" } });
+  const early = [frame.style.display, frame.parentNode.style.minHeight];
   await w.fetch.open("/api/act/rerun/preview").answer(200, { ticket: "tk-1", action: "rerun", html: String(previewBarHtml({ title: "Re-run gh-03a9", expiresAt: NOW + 300_000, now: NOW, paid: true, confirmLabel: "Re-run" })) });
   const confirm = slot.querySelector("[data-confirm]");
+  const on = (type, more) => w.document.dispatchEvent(Object.assign(new Event(type), more));
+  return {
+    w, frame, slot, confirm, early,
+    move: (screenX, screenY, pointerType = "mouse") => on("pointermove", { screenX, screenY, pointerType }),
+    down: (pointerType = "mouse") => on("pointerdown", { pointerType }),
+    // A press as a browser counts it: a key's has none.
+    press: (detail = 1) => { if (!confirm.disabled) confirm.dispatchEvent(Object.assign(new Event("click", { bubbles: true }), { detail })); },
+    sent: () => w.fetch.calls.filter((c) => /confirm$/.test(c.url)).length,
+  };
+}
+
+test("a page is put away from the moment a bar opens until it closes, its room kept, and it is never loaded again (#1329)", async () => {
+  const { w, frame, slot, early } = await asked();
+  assert.deepEqual(early, ["none", "420px"], "before the preview is even back");
+  assert.match(text(frame.parentNode), /This page is put away while a Confirm is open\./);
+  const src = frame.getAttribute("src");
+  slot.querySelector("[data-cancel]").click();
+  assert.deepEqual([slot.hidden, frame.style.display, frame.parentNode.style.minHeight, w.document.querySelectorAll("[data-page-away]").length, frame.getAttribute("src")], [true, "", "", 0, src]);
+});
+
+test("a press where the page stood is not taken from a pointer that never went there, however long it waits (#1329)", async () => {
+  const { w, slot, confirm, move, down, press, sent } = await asked();
   w.tick(5000);
-  assert.equal(confirm.disabled, true, "the pointer is over it: not armed");
-  slot.dispatchEvent(new Event("pointerleave"));
-  assert.equal(confirm.disabled, false, "armed once it left");
+  assert.equal(confirm.disabled, false);
+  down(); press();
+  assert.equal(sent(), 0);
+  assert.match(text(slot), /Move the pointer, then press Confirm/);
+  // The browser says a move for a pointer that stood still as what is under it changed, and a hand is never quite still.
+  move(400, 500); move(400, 500); move(402, 501); move(900, 900, "touch");
+  down(); press();
+  assert.equal(sent(), 0);
+  move(400, 540);
+  down(); press();
+  assert.equal(sent(), 1);
+});
+
+test("someone who keeps pressing as the page asked them to never comes to a Confirm that is ready (#1329)", async () => {
+  const { w, confirm, down } = await asked();
+  for (let i = 0; i < 6; i++) { w.tick(700); down(); assert.equal(confirm.disabled, true, String(i)); }
+  w.tick(999);
+  assert.equal(confirm.disabled, true);
+  w.tick(1);
+  assert.equal(confirm.disabled, false);
+});
+
+test("someone who types on after the page put itself aside never comes to a Confirm by Tab and Enter; once it is ready Tab and Enter work (#1329)", async () => {
+  const { w, confirm } = await asked();
+  const key = (k) => w.document.dispatchEvent(Object.assign(new Event("keydown"), { key: k }));
+  for (const k of "Robert Smith") { w.tick(150); key(k); }
+  w.tick(999); key("Tab");
+  assert.equal(confirm.disabled, true, "Tab passes it, and begins the second again");
+  w.tick(1000);
+  assert.equal(confirm.disabled, false);
+  key("Tab"); key("Enter");
+  assert.equal(confirm.disabled, false);
+  for (const k of ["CapsLock", "Insert", " ", "ArrowDown", "F5"]) key(k);
+  assert.equal(confirm.disabled, false, "none of them types anything");
+  confirm.focus();
+  key("s");
+  assert.equal(confirm.disabled, true, "typing on, slowly");
+  // A browser takes the focus from a button that is shut.
+  w.document.activeElement?.blur?.();
+  w.tick(1000);
+  assert.equal(confirm.disabled, false);
+  assert.ok(w.document.activeElement === confirm, "and Confirm has it again when it is ready");
+});
+
+test("a finger, a pen or a tool that presses for someone, which nobody sees travel, presses Confirm twice; a key's press needs neither (#1329)", async () => {
+  const finger = await asked();
+  finger.w.tick(1000);
+  finger.down("touch"); finger.press();
+  assert.deepEqual([finger.sent(), finger.confirm.disabled], [0, true]);
+  assert.match(text(finger.slot), /Press Confirm once more/);
+  finger.w.tick(1000);
+  finger.down("touch"); finger.press();
+  assert.equal(finger.sent(), 1);
+  for (const kind of ["pen", null]) {
+    const other = await asked();
+    other.w.tick(1000);
+    if (kind !== null) other.down(kind);
+    other.press();
+    other.w.tick(1000);
+    other.press();
+    assert.equal(other.sent(), 1, String(kind));
+  }
+  const key = await asked();
+  key.w.tick(1000);
+  key.press(0);
+  assert.equal(key.sent(), 1);
 });
 
 test("issue #1364: a card of the Assistant's arms Confirm at its second, also under the pointer: a person pressed its button", async () => {

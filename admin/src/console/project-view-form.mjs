@@ -33,7 +33,7 @@ const filterName = (field) => `filter_${field}`;
 const idFor = (name) => `wv-${name.replace(/_/g, "-").replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 const FILTER_FIELDS = [...new Set(PROJECT_VIEW_SOURCE_IDS.flatMap((id) => Object.keys(PROJECT_VIEW_SOURCES[id].filter)))];
 /** Every field the form may send, for the action's own list. */
-export const VIEW_FORM_FIELDS = Object.freeze(["view", "name", "source", "layout", "title", "groupBy", "columns", "sort", "rows", "cols", "limit", ...FILTER_FIELDS.map(filterName)]);
+export const VIEW_FORM_FIELDS = Object.freeze(["view", "name", "source", "layout", "title", "groupBy", "columns", "sort", "rows", "cols", "limit", "pageBy", "pageOf", "pageName", "pageHost", ...FILTER_FIELDS.map(filterName)]);
 /** Whether a body is the form's, and not a whole spec. */
 export const isViewForm = (body) => body !== null && typeof body === "object" && body.spec === undefined && typeof body.layout === "string";
 
@@ -70,8 +70,18 @@ export function specFromForm(body, held = null) {
     const kept = (before?.columns ?? []).filter((c) => body.columns.includes(fieldOf(c)));
     out.columns = [...kept, ...body.columns.filter((c) => !kept.some((k) => fieldOf(k) === c))];
   }
+  if (uses.includes("page")) out.page = pageFrom(body, before?.page);
   if (uses.includes("limit") && !blank(body.limit)) out.limit = /^[0-9]{1,6}$/.test(String(body.limit).trim()) ? Number(body.limit) : body.limit;
   return out;
+}
+
+const text = (v) => (blank(v) ? "" : String(v).trim());
+/** The page the boxes name. One that is the view's own already keeps its copy (`sha256`), which a person adopted. */
+function pageFrom(body, held) {
+  const name = text(body.pageName);
+  if (body.pageBy !== "run") return { resident: text(body.pageOf), name };
+  const page = { run: text(body.pageOf), name, ...(text(body.pageHost) === "" ? {} : { host: text(body.pageHost) }) };
+  return held?.sha256 !== undefined && held.run === page.run && held.name === page.name && held.host === page.host ? held : page;
 }
 
 // ---- the form ----------------------------------------------------------------------------------------------------------------
@@ -95,6 +105,15 @@ function filterField(source, field, held) {
   if (Array.isArray(rule.words)) return block(label, checks(name, rule.words.map((w) => [w, wordOf(source, field, w)]), values));
   if (rule.one === true) return ui.field({ label, id: idFor(name), control: ui.input({ id: idFor(name), name, value: values.join("") }), hint: `${rule.says.slice(0, 1).toUpperCase()}${rule.says.slice(1)}.` });
   return ui.field({ label, id: idFor(name), control: ui.textarea({ id: idFor(name), name, value: values.join("\n"), rows: 2 }), hint: `One a line: ${rule.says}.` });
+}
+
+/** Which page a view of its own shows (issue #1329): whose it is, its file, and for a run's file on which machine. */
+function pageFields(page) {
+  const by = page?.run === undefined ? "resident" : "run";
+  return html`${ui.field({ label: "The page is kept by", id: idFor("pageBy"), control: ui.select({ id: idFor("pageBy"), name: "pageBy", value: by, options: [{ value: "resident", label: "An always-on automation of this project" }, { value: "run", label: "A run, which kept it as a file" }] }), hint: "An automation's page may change later without asking you. A run's file is copied into the view as it is now." })}
+${ui.field({ label: "Its name or run", id: idFor("pageOf"), control: ui.input({ id: idFor("pageOf"), name: "pageOf", value: page?.resident ?? page?.run ?? "" }), hint: "The automation's name, or the run's id." })}
+${ui.field({ label: "Its file", id: idFor("pageName"), control: ui.input({ id: idFor("pageName"), name: "pageName", value: page?.name ?? "" }), hint: "An HTML page, at most 256 KiB." })}
+${ui.field({ label: "Its machine", id: idFor("pageHost"), control: ui.input({ id: idFor("pageHost"), name: "pageHost", value: page?.host ?? "" }), hint: "Of a run's file on another machine. Empty is this console's own." })}`;
 }
 
 /** The two choices the fields follow from, each value a link to its own form. */
@@ -125,6 +144,7 @@ export function projectViewForm(view, { source, layout, entry = null, slot }) {
 ${ui.field({ label: "Name", id: "wv-title", control: ui.input({ id: "wv-title", name: "title", value: held?.title ?? "", maxlength: PROJECT_VIEW_TEXT_MAX }), hint: `At most ${PROJECT_VIEW_TEXT_MAX} characters. An operator reads it; anyone else reads its id.` })}
 ${entry === null ? ui.field({ label: "Its id", id: "wv-name", control: ui.input({ id: "wv-name", name: "name", value: "" }), hint: "For its address. Empty makes one from the name: small letters, digits and -." }) : block("Its id", html`<span class="code">${entry.id}</span>`, "It stays: another id is another view.")}
 ${src.needs === undefined ? null : filterField(source, src.needs, held)}
+${uses.includes("page") ? pageFields(same?.page ?? null) : null}
 ${uses.includes("rows") ? html`${group("rows", "Rows", same?.rows ?? src.groupBy[0])}${group("cols", "Columns", same?.cols ?? src.groupBy[1])}` : null}
 ${grouping}
 ${uses.includes("columns") ? block("Columns", checks("columns", Object.entries(src.columns), columns), "A column keeps its place and its own label while it is ticked; a new one comes last.") : null}

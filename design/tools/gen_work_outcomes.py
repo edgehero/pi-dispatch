@@ -1,9 +1,10 @@
 """System > Runs > Outcomes, drawn in full for #1308.
 
 - WorkOutcomes: what the runs delivered over 7, 30 or 90 days, split six ways, the runs behind each number, and what the
-  numbers miss. The week (#1572) and What it learned (#1327) wait, a tile each: WorkWeek draws both."""
+  numbers miss. The week (#1572) and What it learned (#1327) stand under them: WorkWeek draws both in every state."""
 from gen_work_spend import *
 from gen_work_models import small, wt
+from gen_work15 import CSS15, learn_panel, week_panel
 
 BUILT_O = "**Built (#1308).** In the console at System > Runs > Outcomes, light and dark, as this card draws it. It reads and changes nothing, but for one setting: whether a machine follows what its runs deliver, with its preview and Confirm."
 
@@ -47,9 +48,7 @@ def outcomes_page():
                 fold("What the words mean", props([("Passed at the head", "the repository&#39;s own checks, at the commit the run left. Never &#34;verified&#34;"), ("First pass", "merged as the first run left it, with no later push"),
                      ("No touch", "no person answered, approved, steered or ran one of its runs again"), ("Stable", "7 days after the merge, with no revert and no failed check on the merge commit"),
                      ("Not read yet", "a look is still to come"), ("Not known", "it was asked for and not told")])), id_="p-wo-list")
-    wait = "<div class=\"cards-2\">" + waiting_panel("The week", "#1572", "One project&#39;s week: the product tasks finished, what each one cost, and what to change.", id_="p-wo-week") + \
-        waiting_panel("What it learned", "#1327", "A pattern in what was reverted or sent back, and the change pi proposes for it, previewed first.", id_="p-wo-learn") + "</div>"
-    inner = head("Runs", "Every attempt, what it delivered, and how often it needed a person") + subtabs(RUNS_TABS_W, "Outcomes", "Runs views") + num + miss + by + lst + wait
+    inner = head("Runs", "Every attempt, what it delivered, and how often it needed a person") + subtabs(RUNS_TABS_W, "Outcomes", "Runs views") + num + miss + by + lst + week_panel() + learn_panel()
     return wshell("Runs", ["System", "Runs", "Outcomes"], inner)
 
 
@@ -60,7 +59,7 @@ README_OUTCOMES = {
                        "- **What these numbers miss**: the forges nobody follows, the runs nobody followed and since when, a record that was lost, and the states with no number at all: could not be read, not followed yet, switched off, and nothing in these days. Nothing is a zero that nobody can vouch for: it says not known.\n"
                        "- **Split** by project, repository, automation, skill, model or forge (`?by=`). A name narrows the whole page to it, and stands as a chip that takes it off again.\n"
                        "- **The runs behind them**: the task, the run and how it ended, its pull request and how that ended, checks at the head with a word where the run changed CI or review files, the review, what followed the merge, and what it paid. 25 a page.\n"
-                       "- **The week** (#1572) and **What it learned** (#1327): a tile each. WorkWeek draws both.",
+                       "- **The week** (#1572) and **What it learned** (#1327): the two panels under the list. WorkWeek draws both in every state.",
                        ["p-wo-numbers", "p-wo-states", "p-wo-by", "p-wo-list", "p-wo-week", "p-wo-learn"],
                        "The outcome records joined with every machine's run records (docs/outcomes.md), by the one reader Spend, Models and the portfolio snapshot use.",
                        "Delivered work is the measure, and a measure nobody can check is not one: so each number opens its runs, and what is missing stands above the split, not in a footnote.\n\n"

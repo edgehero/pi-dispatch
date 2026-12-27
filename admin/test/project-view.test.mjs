@@ -529,3 +529,11 @@ test("what a project's runs load reads the last 7 days, rolling, past a Monday, 
   assert.equal(JSON.stringify(projectViewForAgent(whole)).includes("pi-lint"), false);
   assert.equal(Object.hasOwn(projectViewForAgent(whole), "loads"), false);
 });
+
+test("what a project turned off and what its tasks were for reach its Settings page (#1572), and a project without either has neither", async () => {
+  const own = { ...project, optOut: ["merge-shadow"], taskKinds: [{ kind: "product", label: "customer" }] };
+  const view = await readProjectView(input({ reads: { projects: () => ({ projects: [own] }) } }));
+  assert.deepEqual([view.optOut, view.taskKinds], [own.optOut, own.taskKinds], "without the first, the page's switch says On whatever the file says");
+  const plain = await readProjectView(input());
+  assert.deepEqual([plain.optOut ?? [], plain.taskKinds ?? []], [[], []]);
+});

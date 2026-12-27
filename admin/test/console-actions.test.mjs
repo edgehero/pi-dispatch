@@ -85,6 +85,7 @@ import { builtinStarters, starterFromFiles } from "@edgehero/pi-dispatch/starter
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
 import { createMergeFloorActions } from "../src/merge-floor.mjs";
+import { createMergePersonActions } from "../src/merge-person.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { fileFormValueDigest } from "../src/file-form-fields.mjs";
 import { heldOf, makeStates } from "./helpers/main-check-states.mjs";
@@ -467,7 +468,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1581: main after a merge.
     "main-test": "main-test", "main-let-go": "main-let-go", "main-set": "main-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
-    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-goal": "project-edit",
+    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-custom-views": "project-edit", "project-task-kinds": "project-edit", "project-goal": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
     "task-end": "task-end", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     // Issue #1568: a person lets pi ask again what stands settled on a task.
@@ -481,7 +482,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "question-keep": "question-keep", "question-free": "question-free",
     // Issue #1580: one fault behind several stopped runs is tried now, or its jobs go on.
     "fault-try": "fault-try", "fault-go-on": "fault-go-on",
-    "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume", "merge-floor-add": "merge-floor-add",
+    "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume", "merge-floor-add": "merge-floor-add", "merge-grant-person": "merge-grant-person", "learned-later": "learned-later",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "council-settings": "council-settings", "council-mandate": "council-mandate", "council-notes": "council-notes", "council-narrow": "council-narrow", "council-undo": "council-undo",
     "list-add": "list-add", "list-edit": "list-edit", "list-delete": "list-delete", "list-move": "list-move", "list-pin": "list-pin", "list-unpin": "list-unpin",
@@ -526,6 +527,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "artifact-pin": "artifact-pin", "artifact-unpin": "artifact-unpin",
     "model-pool-check": "model-pool-check",
     "dispatcher-pause": "dispatcher-pause", "dispatcher-resume": "dispatcher-resume",
+    // Issue #1268: what a learning automation starts and proposes.
+    "dispatcher-start-mark": "dispatcher-start-mark", "dispatcher-start-on": "dispatcher-start-on", "dispatcher-start-off": "dispatcher-start-off", "dispatcher-starts-stop": "dispatcher-starts-stop", "dispatcher-starts-resume": "dispatcher-starts-resume", "dispatcher-proposal-dismiss": "dispatcher-proposal-dismiss",
     "workflow-pause": "workflow-pause", "workflow-resume": "workflow-resume", "workflow-cancel": "workflow-cancel",
     "resident-resume": "resident-resume",
     "resident-restart": "resident-restart",
@@ -562,7 +565,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "dispatcher-start-on", "dispatcher-starts-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "fleet-upgrade-rerun", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -612,12 +615,13 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
     "model-pool-check": ["index", "capUsd"],
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
+    "dispatcher-start-mark": ["id", "start", "word"], "dispatcher-start-on": ["id", "name"], "dispatcher-start-off": ["id", "name"], "dispatcher-starts-stop": [], "dispatcher-starts-resume": [], "dispatcher-proposal-dismiss": ["id", "proposal"],
     "merge-grant-on": ["index", "pageDigest", "class"], "merge-grant-shadow": ["index", "pageDigest", "grantDigest", "class"],
     "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "together", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "main-test": ["id"], "main-let-go": ["id", "on"], "main-set": [...MAIN_FORM_FIELDS, "id", "entry", "at", "expectedDigest"],
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "merge-floor-add": ["path"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "merge-floor-add": ["path"], "merge-grant-person": ["index", "pageDigest", "folder"], "learned-later": ["id", "on"], "project-task-kinds": ["project", "kind", "label", "automation", "at"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "fault-try": ["fault"], "fault-go-on": ["fault"],
@@ -667,7 +671,10 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1315: a path on this deployment's own floor, and what a project keeps from agents.
   // Issue #1581: a test of main, the merges it holds back, and its setup.
   // Issue #1580: one fault tried now, and its jobs let go on.
-  assert.equal(ACTIONS.length, 274 + SETUP_ACTION_NAMES.length);
+  // Issue #1329: whether a project shows custom views.
+  // Issue #1572: what a label means for a project's tasks. Epic #1327: a folder more for a person, and Not now.
+  // Issue #1268: a word on a start in shadow, its switch on and off, every start stopped and let go, and Not now.
+  assert.equal(ACTIONS.length, 284 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -794,6 +801,13 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["decision-answer", { plan: { project: "web", decision: "D1", answer: "Free until March" }, payload: { project: "web", decision: "D1" } }, twice("Take the answer back"), null, "Decide", "D1 is decided: Free until March"],
     ["decision-undo", { plan: { project: "web", decision: "D1" } }, twice("Decide it again: it waits on Home and on the project's Roadmap."), null, "Take it back", "D1 of web's goal is taken back"],
     ["merge-floor-add", { plan: { path: "infra/**" } }, twice("take it off by hand in the triggers file: the floor only adds here"), null, "Add to the floor", "infra/** is on this deployment's floor: a person merges every change to it"],
+    ["merge-grant-person", { plan: { folder: "db/migrations", row: "Fix api issues" } }, twice("take it off by hand in the triggers file: this only adds"), null, "Leave db/migrations to a person", "A person merges every change under db/migrations for Fix api issues"],
+    ["learned-later", { payload: { id: "0123456789abcdef", on: true } }, twice("Show it again"), { action: "learned-later", body: { id: "0123456789abcdef", on: false } }, "Not now", "Not shown for 30 days"],
+    ["learned-later", { payload: { id: "0123456789abcdef", on: false } }, twice("Not now"), { action: "learned-later", body: { id: "0123456789abcdef", on: true } }, "Show it again", "Shown again where it still stands"],
+    ["project-task-kinds", { plan: { project: "web", kind: "product", by: { label: "customer" }, was: null } }, twice("Take the rule out again"), { action: "project-task-kinds", body: { project: "web", label: "customer", kind: "none" } }, "Save the rule", "Saved the rule for web"],
+    ["project-task-kinds", { plan: { project: "web", kind: "none", by: { automation: "docs" }, was: { kind: "upkeep", at: 1 } } }, twice("Put the rule back as it was"), { action: "project-task-kinds", body: { project: "web", automation: "docs", kind: "upkeep", at: 1 } }, "Take the rule out", "Took the rule out for web"],
+    ["project-custom-views", { plan: { project: "web", on: false } }, twice("Turn custom views on again for web"), { action: "project-custom-views", body: { project: "web", on: true } }, "Turn custom views off", "Custom views are off for web"],
+    ["project-custom-views", { plan: { project: "web", on: true } }, twice("Turn them off again"), { action: "project-custom-views", body: { project: "web", on: false } }, "Turn custom views on", "Custom views are on for web"],
     ["project-merge-shadow", { plan: { project: "web", on: false } }, twice("Let agents put merging back in shadow again for web"), { action: "project-merge-shadow", body: { project: "web", on: true } }, "Keep it for a person", "Only a person puts merging back in shadow for web"],
     ["project-merge-shadow", { plan: { project: "web", on: true } }, twice("Keep Back to shadow for a person again for web"), { action: "project-merge-shadow", body: { project: "web", on: false } }, "Let agents do it", "Agents may put merging back in shadow for web"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
@@ -1114,6 +1128,12 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["resident-resume", { payload: { name: "triage", expect: "{}" } }, twice("Pause triage again"), { action: "resident-pause", body: { name: "triage" } }, "Resume triage", "Resumed resident triage"],
     ["dispatcher-pause", { payload: { id: "infra-dispatch" } }, twice("Resume infra-dispatch, with Confirm"), { action: "dispatcher-resume", body: { id: "infra-dispatch" } }, "Pause infra-dispatch", "Paused dispatcher infra-dispatch"],
     ["dispatcher-resume", { payload: { id: "infra-dispatch", expect: "{}" } }, twice("Pause infra-dispatch again"), { action: "dispatcher-pause", body: { id: "infra-dispatch" } }, "Resume infra-dispatch", "Resumed dispatcher infra-dispatch"],
+    ["dispatcher-start-mark", { payload: { id: "release-watch", start: "b".repeat(32), word: "right", name: "upgrade", was: "wrong" } }, twice("Mark it wrong again"), { action: "dispatcher-start-mark", body: { id: "release-watch", start: "b".repeat(32), word: "wrong" } }, "Mark it right", "Marked a start of upgrade right"],
+    ["dispatcher-start-on", { payload: { id: "release-watch", name: "upgrade" } }, twice("Put upgrade back in shadow; a run it started keeps running"), { action: "dispatcher-start-off", body: { id: "release-watch", name: "upgrade" } }, "Let it start upgrade", "release-watch may start upgrade"],
+    ["dispatcher-start-off", { payload: { id: "release-watch", name: "upgrade" } }, twice("Let it start upgrade again, once its record in shadow meets its bar"), null, "Put upgrade back in shadow", "upgrade is in shadow for release-watch"],
+    ["dispatcher-starts-stop", { payload: {} }, twice("Let them start again, with Confirm"), { action: "dispatcher-starts-resume", body: {} }, "Stop every start", "Stopped every start of every learning automation"],
+    ["dispatcher-starts-resume", { payload: {} }, twice("Stop every start again"), { action: "dispatcher-starts-stop", body: {} }, "Let them start again", "Learning automations may start again"],
+    ["dispatcher-proposal-dismiss", { payload: { id: "release-watch", proposal: "c".repeat(32) } }, twice("it is not brought back; New automation makes one like it"), null, "Not now", "Put aside what release-watch proposed"],
     ["workflow-pause", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("Resume workflow wf-aaaaaa, with Confirm"), { action: "workflow-resume", body: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, "Pause workflow wf-aaaaaa", "Paused workflow wf-aaaaaa of release-watch"],
     ["workflow-resume", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("Pause it again, until its step starts"), { action: "workflow-pause", body: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, "Resume workflow wf-aaaaaa", "Resumed workflow wf-aaaaaa of release-watch"],
     ["workflow-cancel", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("a cancelled workflow cannot be brought back: its checkpoint is gone. The next event its watch rules admit starts a new workflow."), null, "Cancel workflow wf-aaaaaa", "Cancelled workflow wf-aaaaaa of release-watch"],
@@ -7606,7 +7626,8 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   // Issue #1359: and an automation's Delete, which writes the file and then cancels what it has in line.
   // Issue #1363: and a project's goal.
   // Issue #1315: and what a project keeps from agents.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 32);
+  // Issue #1329: and whether it shows custom views.
+  assert.equal(CONFIG_FIX_ACTIONS.length, 34);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -8373,12 +8394,12 @@ test("issue #1363: a person sets, changes and clears a project's goal through th
   assert.doesNotMatch(changed.confirm.text, /picks none/, "the same day: nothing to say");
   assert.match((await c.act("project-goal", { ...set, date: "2027-02-01" })).text, /says this already/);
   // Every other writer keeps it: the project's own fields, its roadmap, its follow-ups.
-  for (const [name, body] of [["project-edit", { id: "web", name: "Web" }], ["roadmap-settings", { project: "web", nowLimit: 3 }], ["project-follow-ups", { project: "web", on: false }], ["project-merge-shadow", { project: "web", on: false }], ["project-add", { id: "ops", members: ["github:acme/ops"] }], ["project-delete", { id: "ops" }]]) {
+  for (const [name, body] of [["project-edit", { id: "web", name: "Web" }], ["roadmap-settings", { project: "web", nowLimit: 3 }], ["project-follow-ups", { project: "web", on: false }], ["project-merge-shadow", { project: "web", on: false }], ["project-custom-views", { project: "web", on: false }], ["project-task-kinds", { project: "web", kind: "product", label: "customer" }], ["project-add", { id: "ops", members: ["github:acme/ops"] }], ["project-delete", { id: "ops" }]]) {
     const got = await c.both(name, body);
     assert.equal(got.confirm.status, 200, `${name}: ${got.confirm.text}`);
     assert.deepEqual([held().goal, held("docs").goal.date], [{ ...GOAL, date: "2027-02-01" }, "2027-02-01"], name);
   }
-  assert.equal(JSON.parse(read(paths.projectsFile)).version, 6, "what it keeps for a person needs 6 (issue #1315)");
+  assert.equal(JSON.parse(read(paths.projectsFile)).version, 7, "a project that shows no custom views needs 7 (issue #1329)");
   const cleared = await c.both("project-goal", { project: "web", clear: true });
   assert.deepEqual([cleared.preview.confirmLabel, Object.hasOwn(held(), "goal"), held().followUps, held().roadmap.nowLimit], ["Clear the goal", false, false, 3]);
   assert.equal((await c.both("project-goal", cleared.confirm.json().change.inverse.body)).confirm.status, 200);
@@ -8849,6 +8870,82 @@ test("issue #1315: a person adds a path to the deployment's floor through the re
   writeFileSync(paths.triggersPath, `${JSON.stringify({ ...doc, mergeFloor: ["infra/**", "db/**"] }, null, 2)}\n`);
   assert.notEqual((await c.confirm("merge-floor-add", late.json().ticket)).status, 200);
   assert.deepEqual(JSON.parse(read(paths.triggersPath)).mergeFloor, ["infra/**", "db/**"]);
+});
+
+test("#1327 a folder What it learned proposes goes on one grant's own list through the real pipeline: a person's alone, previewed, audited, and nothing else of the file moves", async () => {
+  const { paths } = deployment();
+  const entry = (name, more = {}) => ({ name, on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", mergeGrant: { mode: "merge", from: ["label"], paths: ["**"], maxFiles: 10, maxLines: 300, ...more } } });
+  const before = { version: 25, triggers: [entry("Fix api issues", { classes: { low: ["docs/**"], person: ["infra/**"] } }), entry("Fix web issues")] };
+  writeFileSync(paths.triggersPath, `${JSON.stringify(before, null, 2)}\n`);
+  const mergePerson = createMergePersonActions({ paths, now: () => T0 });
+  const c = await start({ paths, a: { mergePerson } });
+  const drawn = (i) => triggerEntryDigest(JSON.parse(read(paths.triggersPath)).triggers[i]);
+  const body = { index: 0, pageDigest: drawn(0), folder: "db/migrations" };
+  const bytes = read(paths.triggersPath);
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("merge-grant-person", body, await c.cookieFor(token))).status, 403);
+  assert.equal((await (await start({ paths, readOnly: true, a: { mergePerson } })).act("merge-grant-person", body)).status, 403);
+  for (const [bad, status] of [[{ folder: "../x" }, 400], [{ folder: "db/**" }, 400], [{ folder: ".github/workflows" }, 400], [{ folder: "" }, 400], [{ pageDigest: "b".repeat(64) }, 409], [{ index: 7 }, 404]]) assert.equal((await c.act("merge-grant-person", { ...body, ...bad })).status, status, JSON.stringify(bad));
+  const p = await c.act("merge-grant-person", body);
+  assert.equal(p.status, 200, p.text);
+  assert.equal(read(paths.triggersPath), bytes, "the preview writes nothing");
+  assert.match(p.json().html, /class="diff/);
+  assert.match(p.json().summary.join("\n"), /for Fix api issues \(trigger row 1\) alone[\s\S]*record starts again[^\n]*it merges nothing by itself until a person agreed with 9 of the last 10/);
+  const done = await c.both("merge-grant-person", body);
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["merge-grant-person", "ok"]);
+  const after = structuredClone(before);
+  after.triggers[0].run.mergeGrant.classes.person.push("db/migrations/**");
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)), after);
+  const again = await c.act("merge-grant-person", { ...body, pageDigest: drawn(0), folder: "db/migrations/2026" });
+  assert.equal(again.json().unchanged, true, "a folder inside it is a person's by then");
+  // The other automation has a grant and no classes yet; somebody writes the file between its preview and its confirm.
+  const late = await c.act("merge-grant-person", { index: 1, pageDigest: drawn(1), folder: "db" });
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ ...after, triggers: [after.triggers[1], after.triggers[0]] }, null, 2)}\n`);
+  assert.notEqual((await c.confirm("merge-grant-person", late.json().ticket)).status, 200);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)).triggers[0].run.mergeGrant.classes, undefined, "nothing landed on the row that has its place now");
+});
+
+test("#1327 Not now is a person's, applies at once with its Undo, and says so where Valkey did not answer", async () => {
+  const { paths } = deployment();
+  const asked = [];
+  let down = false;
+  const weeks = { later: async (id, on) => { if (down) throw new Error("down"); asked.push([id, on]); return true; } };
+  const c = await start({ paths, a: { weeks } });
+  const body = { id: "0123456789abcdef", on: true };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("learned-later", body, await c.cookieFor(token))).status, 403);
+  for (const bad of [{ id: "x" }, { id: "../../../../etc/x" }, { on: "yes" }]) assert.equal((await c.act("learned-later", { ...body, ...bad })).status, 400, JSON.stringify(bad));
+  assert.equal((await c.act("learned-later", body)).json().atOnce, true);
+  const done = await c.both("learned-later", body);
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.deepEqual(done.confirm.json().change.inverse, { action: "learned-later", body: { id: body.id, on: false } });
+  assert.deepEqual(asked, [[body.id, true]]);
+  down = true;
+  const cut = await c.both("learned-later", body);
+  assert.notEqual(cut.confirm.status, 200);
+  assert.match(cut.confirm.text, /may or may not be kept/);
+});
+
+test("#1572 what a label means is a person's to say, one rule at a time through the real pipeline, and each Undo is the rule before", async () => {
+  const { paths } = deployment();
+  const c = await start({ paths });
+  const rules = () => JSON.parse(read(paths.projectsFile)).projects.find((x) => x.id === "web").taskKinds;
+  const add = { project: "web", kind: "product", label: " Customer " };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("project-task-kinds", add, await c.cookieFor(token))).status, 403);
+  const one = await c.both("project-task-kinds", add);
+  assert.equal(one.confirm.status, 200, one.confirm.text);
+  assert.match(one.preview.summary.join("\n"), /Count a task with label Customer as product in web/);
+  assert.deepEqual([rules(), JSON.parse(read(paths.projectsFile)).version], [[{ kind: "product", label: "Customer" }], 7]);
+  await c.both("project-task-kinds", { project: "web", kind: "upkeep", label: "", automation: "docs" });
+  const moved = await c.both("project-task-kinds", { project: "web", kind: "self", label: "customer" });
+  assert.deepEqual(rules(), [{ kind: "self", label: "customer" }, { kind: "upkeep", automation: "docs" }], "the same label is the same rule, whatever its case");
+  assert.deepEqual(moved.confirm.json().change.inverse, { action: "project-task-kinds", body: { project: "web", label: "customer", kind: "product", at: 0 } });
+  const out = await c.both("project-task-kinds", { project: "web", kind: "none", label: "customer" });
+  assert.deepEqual(rules(), [{ kind: "upkeep", automation: "docs" }]);
+  await c.both("project-task-kinds", out.confirm.json().change.inverse.body);
+  assert.deepEqual(rules(), [{ kind: "self", label: "customer" }, { kind: "upkeep", automation: "docs" }], "back at the place it had");
+  assert.equal((await c.act("project-task-kinds", { project: "web", kind: "self", label: "customer" })).json().unchanged, true);
+  assert.equal((await c.act("project-task-kinds", { project: "web", kind: "none", label: "nobody" })).json().unchanged, true);
+  for (const bad of [{ kind: "feature", label: "a" }, { kind: "product" }, { kind: "product", label: "a", automation: "b" }, { kind: "product", label: "a\nb" }, { kind: "product", label: "x".repeat(256) }, { kind: "product", automation: "a\u200bb" }]) assert.equal((await c.act("project-task-kinds", { project: "web", ...bad })).status, 400, JSON.stringify(bad));
 });
 
 test("issue #1309: a trigger's follow-ups and a project's opt-out are a person's, through the real pipeline: on is a paid confirm, off says it may apply at once, and each Undo is the other", async () => {
@@ -15982,6 +16079,56 @@ test("a delete's read of the line is whole or refused: a line cut, short of queu
   assert.equal(w.file().length, 1);
 });
 
+test("a custom view is made and adopted with the page a person saw: read again at the Confirm, kept by its hash, and refused where this console would not draw it (#1329)", live, async (t) => {
+  const { paths } = deployment();
+  const projects = (row = {}) => writeFileSync(paths.projectsFile, JSON.stringify({ version: 7, projects: [{ id: "web", members: ["github:acme/web"], ...row }] }));
+  projects();
+  const redis = makeRedisClient(URL13);
+  t.after(() => redis.disconnect());
+  await redis.flushdb();
+  const service = makeProjectViewsService({ redis, logsDir: paths.logsDir });
+  const settings = { renderHtml: true, scripts: true, customViews: true };
+  let text = "<!doctype html><button>Approve</button>";
+  const shaOf = (of) => createHash("sha256").update(of).digest("hex");
+  const c = await start({ paths, a: { projectViews: service, artifactSettings: () => settings, readViewPage: async (page, of) => (assert.deepEqual([page.name, of], ["cycle.html", { project: "web" }]), { text, sha256: shaOf(text), host: null }) } });
+  const spec = { id: "cycle", layout: "custom", source: "work", page: { run: "gh-1", name: "cycle.html" } };
+  await service.propose("web", spec, { by: { kind: "job", name: "gh-1" } });
+  const [proposal] = (await service.read("web")).proposals;
+  const adopt = { project: "web", proposal: proposal.key, digest: proposal.digest };
+  for (const [off, why] of [["scripts", /PI_ARTIFACTS_SCRIPTS are not both 1/], ["customViews", /PI_CUSTOM_VIEWS is 0/]]) {
+    settings[off] = false;
+    assert.match((await c.act("project-view-adopt", adopt)).json().error, why);
+    settings[off] = true;
+  }
+  projects({ optOut: ["custom-views"] });
+  assert.match((await c.act("project-view-adopt", adopt)).json().error, /off for this project/);
+  projects();
+  const first = await c.act("project-view-adopt", adopt);
+  const said = first.json().summary.join("\n");
+  for (const line of [/This exact page is kept with the view/, /never a title/, /It says Approve, as the console's own buttons do/]) assert.match(said, line);
+  text = "<!doctype html><p>another</p>";
+  assert.match((await c.confirm("project-view-adopt", first.json().ticket)).text, /the page changed since this preview/);
+  assert.equal((await service.read("web")).views.length, 0);
+  const done = await c.both("project-view-adopt", adopt);
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  const [held] = (await service.read("web")).views;
+  assert.deepEqual(held.spec.page, { run: "gh-1", name: "cycle.html", sha256: shaOf(text) });
+  assert.deepEqual(await service.page("web", "cycle", shaOf(text)), { text });
+  // The run's file goes; what was adopted stays, and a change of the view's words asks for no file.
+  const kept = text;
+  text = "<!doctype html><p>gone</p>";
+  const renamed = await c.both("project-view-set", { project: "web", spec: { ...held.spec, title: "The cycle" }, digest: held.digest });
+  assert.equal(renamed.confirm.status, 200, renamed.confirm.text);
+  assert.deepEqual(await service.page("web", "cycle", shaOf(kept)), { text: kept });
+  // An always-on automation keeps its own page: nothing is copied, and the preview says that it may change.
+  text = "<!doctype html><p>mine</p>";
+  const own = { id: "scout", layout: "custom", source: "work", page: { resident: "scout", name: "cycle.html" } };
+  const resident = await c.both("project-view-set", { project: "web", spec: own, digest: "" });
+  assert.equal(resident.confirm.status, 200, resident.confirm.text);
+  assert.ok(resident.preview.summary.some((l) => /stays scout's: the view shows each later version/.test(l)));
+  assert.deepEqual((await service.read("web")).views.find((v) => v.id === "scout").spec.page, own.page);
+});
+
 test("a project's own views: a person makes, changes, deletes and adopts one, an agent's token proposes and chooses among those adopted, and no page a job wrote asks a person's act", live, async (t) => {
   const { paths } = deployment();
   writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"] }] }));
@@ -15989,7 +16136,7 @@ test("a project's own views: a person makes, changes, deletes and adopts one, an
   t.after(() => redis.disconnect());
   await redis.flushdb();
   const service = makeProjectViewsService({ redis, logsDir: paths.logsDir });
-  const c = await start({ paths, a: { projectViews: service, drawProjectView: async (project, e) => `<p>drawn ${project} ${e.id}</p>` } });
+  const c = await start({ paths, a: { projectViews: service, drawProjectView: async (project, e) => html`<p>drawn ${project} ${e.id}</p>` } });
   const [agent, viewer] = [await c.cookieFor(AGENT_TOKEN), await c.cookieFor(VIEW_TOKEN)];
   const spec = { id: "lag", layout: "matrix", source: "work", rows: "repository", cols: "lane", title: "Which part lags" };
   for (const [name, body] of [["project-view-set", { project: "web", spec }], ["project-view-delete", { project: "web", view: "lag" }], ["project-view-adopt", { project: "web", proposal: "a".repeat(16) }], ["project-view-dismiss", { project: "web", proposal: "a".repeat(16) }], ["project-view-repository", { project: "web", repository: "github:acme/web" }]]) {
@@ -16016,7 +16163,7 @@ test("a project's own views: a person makes, changes, deletes and adopts one, an
   const mine = { id: "lag", layout: "counts", source: "work" };
   const made = await c.both("project-view-set", { project: "web", spec: JSON.stringify(mine), digest: "" });
   assert.equal(made.confirm.status, 200, made.confirm.text);
-  assert.equal(made.preview.drawnHtml, "<p>drawn web lag</p>");
+  assert.ok(made.preview.html.includes("<p>drawn web lag</p>"), "the preview's own bar draws the view");
   assert.match((await c.act("project-view-set", { project: "web", spec })).json().error, /has a view called lag/);
   assert.match((await c.act("project-view-adopt", { project: "web", proposal: proposal.key })).json().error, /has a view called lag, made by .*under another id, or say that it replaces it/);
   const beside = await c.act("project-view-adopt", { project: "web", proposal: proposal.key, digest: proposal.digest, as: "lag-2" });
@@ -16118,6 +16265,39 @@ test("every paid preview that holds dollars asked what the limits have left for 
   }, "whose limits each action asked for");
   assert.deepEqual([...seen.leftOf].filter((n) => !NO_JOB_OF_ITS_OWN.includes(n) && !seen.leftWhole.has(n)), []);
   assert.ok(["rerun", "run-fork", "parked-answer", "question-answer", "retry-failed", "trigger-fire", "task-create"].every((n) => seen.leftOf.has(n)), [...seen.leftOf].join(", "));
+});
+
+test("what a learning automation starts, over its routes: a person's word, the switch, one stop and Not now; an agent is refused each (#1268)", async () => {
+  const { paths } = deployment();
+  const [start1, proposal, digest] = ["a".repeat(32), "b".repeat(32), "c".repeat(64)];
+  const did = [];
+  let stop = null;
+  const entry = { id: "release-watch", mode: "workflow", inputs: [{ watchRule: "deploys" }], workflow: {} };
+  const row = { name: "upgrade", kind: "automation", state: "shadow", capUsd: "2.00", maxPerDay: 4, issues: ["deploys"], bar: { compared: 10, same: 9, met: true } };
+  const dispatchers = {
+    block: () => ({ entries: { "release-watch": entry } }),
+    startsRead: async () => ({ list: [row], recent: [{ id: start1, name: "upgrade", phase: "would", ref: "github:acme/web#7" }], stopped: stop, digestOf: () => digest }),
+    markStart: async (...args) => { did.push(["mark", ...args.slice(0, 3)]); return { ok: true }; },
+    switchStart: async (id, name, { on }) => { did.push([on ? "on" : "off", id, name]); row.state = on ? "on" : "shadow"; return { ok: true }; },
+    startsStop: async () => ({ row: stop }), stopStarts: async (on, by) => { did.push([on ? "stop" : "resume"]); stop = on ? { by, at: T0 } : null; return { ok: true }; },
+    proposed: async () => ({ rows: [{ dispatcher: "release-watch", id: proposal }] }), dismissProposal: async (...args) => { did.push(["dismiss", ...args.slice(0, 2)]); return { ok: true }; },
+  };
+  const c = await start({ paths, a: { dispatchers } });
+  const bodies = [
+    ["dispatcher-start-mark", { id: "release-watch", start: start1, word: "right" }], ["dispatcher-start-on", { id: "release-watch", name: "upgrade" }], ["dispatcher-start-off", { id: "release-watch", name: "upgrade" }],
+    ["dispatcher-starts-stop", {}], ["dispatcher-starts-resume", {}], ["dispatcher-proposal-dismiss", { id: "release-watch", proposal }],
+  ];
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
+  for (const [name, body] of bodies) {
+    assert.ok(PAGE_UNASKABLE.includes(name) && !PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+    assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent`);
+    const got = await c.both(name, body);
+    assert.equal(got.confirm.status, 200, `${name}: ${got.confirm.text}`);
+    assert.deepEqual([got.preview.agent.mode, got.preview.summary.at(-1), got.preview.atOnce === true, got.preview.paid], ["person", `Audited as ${name}`, name === "dispatcher-start-mark", ["dispatcher-start-on", "dispatcher-starts-resume"].includes(name)], name);
+    assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], [name, "ok"]);
+  }
+  assert.deepEqual(did, [["mark", "release-watch", start1, true], ["on", "release-watch", "upgrade"], ["off", "release-watch", "upgrade"], ["stop"], ["resume"], ["dismiss", "release-watch", proposal]]);
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {

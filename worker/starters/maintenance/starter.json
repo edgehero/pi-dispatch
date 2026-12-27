@@ -6,7 +6,8 @@
   "does": [
     "On a dependency bot's pull request it says what the upgrade changes here: safe, check or breaks.",
     "Label an upgrade pi:fix-upgrade and it makes it pass on the bot's branch.",
-    "Each morning it sorts yesterday's CI failures in one CI health issue, and checks dependencies for known vulnerabilities in one Security issue.",
+    "Each hour it measures whether the default branch is red and whether an issue labelled security is open, without a model, and keeps an issue for a target that is off.",
+    "On a morning when main has been red for more than a day it sorts the CI failures in one CI health issue. Each morning it checks dependencies for known vulnerabilities in one Security issue.",
     "Each Friday it drafts the release notes as a draft release, never published."
   ],
   "typicalDayUsd": "3",
@@ -88,10 +89,13 @@
           "kind": "{{forge}}",
           "repository": "{{repo}}",
           "flow": "ci-triage",
-          "task": "Morning CI triage: yesterday's failures on the default branch, in the CI health issue.",
+          "task": "Morning CI triage: the default branch is red. Sort its failures, in the CI health issue.",
           "skillsDir": "{{skillsDir}}",
           "model": "role:cheap",
-          "maxCostUsd": "0.5"
+          "maxCostUsd": "0.5",
+          "onlyWhenOff": {
+            "target": "main-green"
+          }
         }
       }
     },
@@ -165,5 +169,30 @@
         }
       }
     }
+  },
+  "health": {
+    "where": "repo",
+    "forges": [
+      "github",
+      "gitlab",
+      "forgejo"
+    ],
+    "intervalMinutes": 60,
+    "closeAfter": "6h",
+    "targets": [
+      {
+        "id": "main-green",
+        "measure": "ci-red-hours",
+        "repo": "{{forge}}:{{repo}}",
+        "max": 24
+      },
+      {
+        "id": "security",
+        "measure": "open-items",
+        "repo": "{{forge}}:{{repo}}",
+        "label": "security",
+        "max": 0
+      }
+    ]
   }
 }

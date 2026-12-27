@@ -1,6 +1,7 @@
 import { TODO_PHOTO_MAX_BYTES, TODO_PHOTO_MAX_SIDE, TODO_PHOTO_REFUSALS } from "@edgehero/pi-dispatch/todo-photo";
 import { TIMELINE_ZOOMS } from "./timeline.mjs";
 import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
+import { VIEW_HEIGHT_EVERY_MS, VIEW_HEIGHT_MAX, VIEW_HEIGHT_MIN, VIEW_NUMBERS_EVERY_MS } from "./project-view-snapshot.mjs";
 import { timeWords } from "./when.mjs";
 /**
  * The console's one browser script, served from `/static/console.js` (issue #640). A string module rather than a file
@@ -1826,6 +1827,8 @@ ${FIT_JS}
   function answerBar(b) {
     slotEnded = own(b, "ended") && isReason(b.ended) ? b.ended : null;
     refill(b.html);
+    // Issue #1329: an adoption's preview holds the page it adopts, in its frame.
+    try { loadFrames(slot); } catch (e) { /* the preview's frame stays empty */ }
     showSlot();
   }
   // A write answered 401 was not refused by its action: the session behind the page ended. It is asked about as a closed
@@ -1911,7 +1914,9 @@ ${FIT_JS}
     askedBy(above ? closestOf(form, "[data-slot-here]") : null);
     slotQuiet = quiet === true;
     slot.hidden = slotQuiet;
+    pageReset(false);
     if (!slotQuiet) {
+      pagesAway();
       slotInView();
       focusTitle();
     }
@@ -1944,6 +1949,7 @@ ${FIT_JS}
     if (!slotQuiet) return;
     slotQuiet = false;
     slot.hidden = false;
+    pagesAway();
     slotInView();
     focusTitle();
   }
@@ -2091,6 +2097,8 @@ ${FIT_JS}
     slotQuiet = false;
     fillSlot(skeleton);
     slot.hidden = true;
+    pagesBack();
+    try { viewHeights(); } catch (e) { /* a page keeps the height it had */ }
     askedBy(null);
     slotOwner = null;
     slotForm = null;
@@ -2207,6 +2215,7 @@ ${FIT_JS}
           slotTicket = ticket;
           if (beside && b.atOnce === true) unsaidBy();
           startCountdown();
+          if (pageCareful) { pageReset(true); pageWait(); }
         }
         return;
       }
@@ -2320,7 +2329,7 @@ ${FIT_JS}
   if (slot && typeof slot.addEventListener === "function") slot.addEventListener("click", function (e) {
     var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-confirm], [data-cancel], [data-close], [data-again], [data-reload], [data-put]") : null;
     if (!t || t.disabled || (typeof slot.contains === "function" && !slot.contains(t))) return;
-    if (t.hasAttribute("data-confirm")) confirmNow();
+    if (t.hasAttribute("data-confirm")) { if (!pageHeld(e)) confirmNow(); }
     else if (t.hasAttribute("data-put")) putInForm(t);
     else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotForm.querySelector("input[data-action-is]") ? actionOf(slotForm) : slotAction, slotLabel, slotOpener, true); }
     else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else if (slotMade) reloadDone(); else location.reload(); } }
@@ -2421,7 +2430,7 @@ ${FIT_JS}
       try { localTimes(el); } catch (e) { /* the swapped panel's times stay UTC */ }
       try { copyButtons(el); } catch (e) { /* the swapped panel's Copy buttons stay hidden */ }
       try { fillRunSlots(); } catch (e) { /* transcript entries remain in their static box */ }
-      try { loadFrames(el); } catch (e) { /* the swapped panel's frames stay empty */ }
+      try { loadFrames(el); allViewNumbers(); } catch (e) { /* the swapped panel's frames stay empty */ }
       if (el.id === "p-wn-next") { newTaskEnded(); newTaskReadings(); }
       if (el.id === "p-wn-pi") newTaskDrafted(true);
       if (el.id === "p-wh-new") homeHint();
@@ -4521,8 +4530,9 @@ ${FIT_JS}
   // ---- a kept page's buttons (issue #1192, the WorkKeptPage card) ----
   // A page in the console's sealed frame can only post a message: it has no origin of its own ("null"), so the frame
   // that sent it is known by \`source\` alone, and a message from any other window is not the page's and is ignored. A
-  // message of one of two closed shapes is acted on, anything else is dropped and counted for the strip, and nothing
-  // is ever posted back:
+  // message of one of these closed shapes is acted on, anything else is dropped and counted for the strip, and nothing
+  // is ever posted back but a custom view's numbers (below):
+  //   - {height} (issue #1329): how tall a custom view's page wants its frame, held to VIEW_HEIGHT_MIN and _MAX;
   //   - {open, id}: go to a run, a resident, a trigger (by its index), a host, or one of the console's pages;
   //   - {action, body}: open that action's own preview, as a form would, naming the page in the request
   //     (ASKED_BY_HEADER). Confirm is ready a second after the bar arrives, so a click meant for the page cannot land
@@ -4565,6 +4575,7 @@ ${FIT_JS}
       var to = askOpenOf(d);
       return to === null ? null : { open: to };
     }
+    if (keys === "height") return typeof d.height === "number" && isFinite(d.height) && Math.floor(d.height) === d.height ? { height: Math.min(Math.max(d.height, ${VIEW_HEIGHT_MIN}), ${VIEW_HEIGHT_MAX}) } : null;
     if (keys === "action,body" && typeof d.action === "string" && ASKABLE.indexOf(d.action) >= 0 && askPlain(d.body)) return { action: d.action, body: d.body };
     return null;
   }
@@ -4572,7 +4583,7 @@ ${FIT_JS}
     askDropped += 1;
     var said = typeof document.querySelectorAll === "function" ? document.querySelectorAll("[data-artifact-dropped]") : [];
     for (var i = 0; i < said.length; i++) {
-      said[i].textContent = askDropped + (askDropped === 1 ? " message" : " messages") + " from this page dropped, never acted on: no shape the console takes, or an ask while another was open.";
+      said[i].textContent = askDropped + (askDropped === 1 ? " message" : " messages") + " from this page dropped, never acted on: no shape the console takes, an ask while another was open, or one that nobody pressed for.";
       said[i].hidden = false;
     }
   }
@@ -4586,20 +4597,133 @@ ${FIT_JS}
     what.textContent = action + (shown === "{}" ? "" : " with " + (shown.length > 300 ? shown.slice(0, 300) + "..." : shown));
     box.hidden = false;
   }
-  // Confirm is armed a second after the bar arrives, and then only once the pointer is not over the slot: the bar is drawn
-  // above the frame and pushes the page down, so a pointer that was clicking in the page may now rest on Confirm. A
-  // pointer over it at the second arms it when it leaves; a keyboard reaches Confirm by Tab once armed. A card of the Assistant's
-  // (issue #1364) waits the second only: a person pressed its button, and the bar opens where their pointer is.
-  function askArm(mine) {
-    if (mine !== slotGen || slotTicket === null) return;
-    var over = false;
-    try { over = !slotAsk.frame.hasAttribute("data-chat-ask") && typeof slot.matches === "function" && slot.matches(":hover"); } catch (e) { over = false; }
-    if (!over) return slotDisable("[data-confirm]", false);
-    var left = function () {
-      slot.removeEventListener("pointerleave", left);
-      if (mine === slotGen && slotTicket !== null) slotDisable("[data-confirm]", false);
-    };
-    slot.addEventListener("pointerleave", left);
+  // ---- A PAGE AN AGENT DREW AND A CONFIRM NEVER STAND ON THE SCREEN TOGETHER (issue #1329) ----
+  // A browser lets a sealed page scroll the console around it, and says nothing to the console of the pointer while it is over the page.
+  // So a page could bring Confirm under a press it asked for itself, or put its own button where Confirm would come. Watching the bar for
+  // moves lost to both (measured in Chromium). Now every such page is put away, with no box of its own to scroll to, for as long as the
+  // slot is open, whoever opened it. An adoption's preview has to show its page: there the first Confirm only puts that page away.
+  // And a press on Confirm counts only from someone who went there after the page was gone (pageHeld): a mouse this document saw
+  // travel, the second press of anything else (a finger, a pen, a tool that presses for someone), a key.
+  function pageFrames(root) { return root && typeof root.querySelectorAll === "function" ? root.querySelectorAll("iframe[data-artifact-frame]") : []; }
+  function pageAway(frame, words) {
+    if (frame.awaySaid) return;
+    var holder = frame.parentNode;
+    var tall = Number(frame.offsetHeight) || 0;
+    var said = document.createElement("p");
+    said.className = "wf-sys__l";
+    said.setAttribute("data-page-away", "");
+    said.textContent = words;
+    frame.awaySaid = said;
+    // The room it took stays, so nothing on the screen moves as it goes or comes.
+    if (holder && holder.style) holder.style.minHeight = tall + "px";
+    frame.style.display = "none";
+    frame.after(said);
+  }
+  function pagesAway() {
+    var frames = pageFrames(document);
+    for (var i = 0; i < frames.length; i++) if (!slot.contains(frames[i])) {
+      pageAway(frames[i], "This page is put away while a Confirm is open.");
+      // Whoever opened this bar: a page may have scrolled the button that did under a press meant for itself.
+      pageCareful = true;
+    }
+  }
+  function pagesBack() {
+    var frames = pageFrames(document);
+    for (var i = 0; i < frames.length; i++) {
+      var frame = frames[i];
+      if (!frame.awaySaid) continue;
+      frame.awaySaid.remove();
+      frame.awaySaid = null;
+      frame.style.display = "";
+      if (frame.parentNode && frame.parentNode.style) frame.parentNode.style.minHeight = "";
+    }
+  }
+  // \`pageCareful\`: this bar came after a page, by its ask or as the preview that held it. The rest is of the presses since then.
+  var pageCareful = false;
+  var pageFrom = null;
+  var pageWent = false;
+  var pageTapped = false;
+  var pageKind = "";
+  var pageTurn = 0;
+  var pageFocus = 0;
+  function pageReset(careful) { pageCareful = careful; pageFrom = null; pageWent = false; pageTapped = false; pageKind = ""; pageTurn += 1; }
+  function pageOpenBar(mine) { return mine === slotGen && slotTicket !== null && !slotConfirming; }
+  function pageWait() {
+    var turn = pageTurn += 1;
+    var mine = slotGen;
+    var confirm = inSlot("[data-confirm]");
+    // A button that is shut loses the keyboard: Confirm gets it back as it is ready again, where nobody took it elsewhere.
+    if (confirm && document.activeElement === confirm) pageFocus = turn;
+    else if (pageFocus === turn - 1) pageFocus = turn;
+    slotDisable("[data-confirm]", true);
+    setTimeout(function () {
+      if (turn !== pageTurn || !pageOpenBar(mine)) return;
+      slotDisable("[data-confirm]", false);
+      pageWaiting = false;
+      if (pageFocus === turn && confirm && (!document.activeElement || document.activeElement === document.body || document.activeElement === confirm)) confirm.focus({ preventScroll: true });
+      pageFocus = 0;
+    }, 1000);
+    pageWaiting = true;
+  }
+  var pageWaiting = false;
+  /** Someone still pressing or typing as the page asked them to: the second begins again with each. */
+  function pageAgain(ready) { if (pageCareful && (pageWaiting || ready === true) && pageOpenBar(slotGen)) pageWait(); }
+  function pageNote(text) {
+    var line = inSlot("[data-page-said]");
+    var act = inSlot(".confirm__act");
+    if (!line && act && typeof act.before === "function") {
+      line = document.createElement("p");
+      line.className = "confirm__note";
+      line.setAttribute("data-page-said", "");
+      act.before(line);
+    }
+    if (line) line.textContent = text;
+    // A line more is no reason for Confirm to leave the window.
+    slotInView();
+  }
+  /** Whether this press on Confirm is not to be sent. */
+  function pageHeld(e) {
+    if (slotTicket === null) return false;
+    var frames = pageFrames(slot);
+    var gone = false;
+    for (var i = 0; i < frames.length; i++) if (!frames[i].awaySaid) { pageAway(frames[i], "Put away before you confirm."); gone = true; }
+    if (gone) {
+      pageReset(true);
+      pageWait();
+      pageNote("The page is put away, so nothing you see here is its own. Press Confirm again to go on.");
+      return true;
+    }
+    // A key's press has no count. It went to Confirm by Tab, which passes a Confirm that is shut, and typing on keeps it shut (below).
+    if (!pageCareful || !(e && e.detail > 0)) return false;
+    // A finger, a pen, or a tool that presses for someone: none of them is seen to travel.
+    if (pageKind !== "mouse") {
+      if (pageTapped) return false;
+      pageTapped = true;
+      pageWait();
+      pageNote("Press Confirm once more to go on. The first press is not taken where an agent's page stood.");
+      return true;
+    }
+    if (pageWent) return false;
+    pageNote("Move the pointer, then press Confirm, or use Tab and Enter. An agent's page stood here, so a press without a move is not taken.");
+    return true;
+  }
+  if (slot && typeof document.addEventListener === "function") {
+    document.addEventListener("pointermove", function (e) {
+      if (!pageCareful || slot.hidden || e.pointerType === "touch") return;
+      // A browser says a move for a pointer that stands still too, when what is under it changes: that one is where it was on the screen.
+      if (pageFrom === null) pageFrom = [e.screenX, e.screenY];
+      else if (Math.abs(e.screenX - pageFrom[0]) + Math.abs(e.screenY - pageFrom[1]) >= 8) pageWent = true;
+    }, true);
+    document.addEventListener("pointerdown", function (e) {
+      pageKind = e.pointerType || "";
+      pageAgain();
+    }, true);
+    document.addEventListener("keydown", function (e) {
+      // Typing goes on in the bar as it did in the page. Once Confirm is ready only a key that types something shuts it again: a space
+      // presses a button, and Caps Lock or Insert may be a screen reader's own.
+      var key = String(e.key);
+      pageAgain((key.length === 1 && key !== " " && !e.ctrlKey && !e.altKey && !e.metaKey) || key === "Backspace" || key === "Delete");
+    }, true);
   }
   function askAction(frame, action, body, again) {
     if (!slot) return askSays(frame, action, body);
@@ -4624,8 +4748,8 @@ ${FIT_JS}
         if (r.ok && b.unchanged !== true && typeof b.ticket === "string") {
           slotTicket = b.ticket;
           startCountdown();
-          slotDisable("[data-confirm]", true);
-          setTimeout(function () { askArm(mine); }, 1000);
+          pageReset(!chatCard || pageCareful);
+          pageWait();
         }
         return;
       }
@@ -4661,20 +4785,99 @@ ${FIT_JS}
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
     window.addEventListener("message", function (e) {
       var frame = askFrameOf(e && e.source);
-      if (!frame) return;
+      // A page nobody adopted yet, in its preview, is looked at alone: it is named nowhere, so nothing it says is anybody's, or counted.
+      if (!frame || frame.hasAttribute("data-view-fixed")) return;
       var shape = askShape(e.data);
-      if (shape === null) return askDrop();
+      var view = frame.hasAttribute("data-view-frame");
+      if (shape === null || (shape.height !== undefined && !view)) return askDrop();
+      if (shape.height !== undefined) return viewHeight(frame, shape.height);
+      // One that is put away is not on the screen: nobody pressed anything in it.
+      if (frame.awaySaid) return askDrop();
+      if (!frame.getAttribute("data-asked-by")) return askDrop();
+      // A custom view stands on a project's own page, where nobody chose to open it: it goes somewhere, and asks, only just after a press in it, which gave it the focus.
+      if (view && (document.activeElement !== frame || (typeof navigator !== "undefined" && navigator && navigator.userActivation && navigator.userActivation.isActive !== true))) return askDrop();
       if (shape.open) return location.assign(shape.open);
       askAction(frame, shape.action, shape.body);
     });
   }
+  // ---- a custom view's page (issue #1329, project-view-custom.mjs) ----
+  // The page asks for nothing and is given one thing: the numbers its view shows, as the server drew them into this page
+  // (\`[data-view-numbers]\`, an agent's copy for every reader). They go to that frame's own window alone, which has no origin
+  // to name, when it loaded, when they changed and when the tab is looked at again: at most once in VIEW_NUMBERS_EVERY_MS, and
+  // never to a tab nobody sees.
+  function viewNumbersOf(frame) {
+    var boxes = document.querySelectorAll("[data-view-numbers]");
+    for (var i = 0; i < boxes.length; i++) {
+      if (boxes[i].getAttribute("data-view-numbers") !== frame.getAttribute("data-view-frame")) continue;
+      var said = boxes[i].querySelector("pre");
+      var at = boxes[i].querySelector("time");
+      return said && at ? { text: said.textContent, at: at.textContent } : null;
+    }
+    return null;
+  }
+  function viewNumbers(frame) {
+    if (!frame.viewLoaded || frame.viewWaits || frame.isConnected === false || document.visibilityState === "hidden") return;
+    var numbers = viewNumbersOf(frame);
+    if (numbers === null || numbers.text === frame.viewGiven) return;
+    var wait = frame.viewGivenAt === undefined ? 0 : Math.min(frame.viewGivenAt + ${VIEW_NUMBERS_EVERY_MS} - Date.now(), ${VIEW_NUMBERS_EVERY_MS});
+    if (wait > 0) {
+      frame.viewWaits = true;
+      setTimeout(function () { frame.viewWaits = false; viewNumbers(frame); }, wait);
+      return;
+    }
+    var data = null;
+    try { data = JSON.parse(numbers.text); } catch (e) { return; }
+    data.at = numbers.at;
+    frame.viewGiven = numbers.text;
+    frame.viewGivenAt = Date.now();
+    try { frame.contentWindow.postMessage(data, "*"); } catch (e) { return; }
+    var said = document.querySelectorAll("[data-view-given]");
+    for (var i = 0; i < said.length; i++) if (said[i].getAttribute("data-view-given") === frame.getAttribute("data-view-frame")) {
+      var time = said[i].querySelector("time");
+      if (time === null) continue;
+      time.setAttribute("datetime", numbers.at);
+      time.removeAttribute("title");
+      sayTime(time);
+    }
+  }
+  function allViewNumbers() {
+    var frames = document.querySelectorAll("iframe[data-view-frame]");
+    for (var i = 0; i < frames.length; i++) viewNumbers(frames[i]);
+  }
+  // How tall the page asked to be, the last one said: a page that says one with every scroll moves nothing more often.
+  function viewHeight(frame, height) {
+    // One that is put away has no room to measure itself by: what it says then is not its height.
+    if (frame.awaySaid) return;
+    frame.viewTall = height;
+    if (frame.viewSizing) return;
+    frame.style.height = height + "px";
+    frame.viewSizing = true;
+    setTimeout(function () { frame.viewSizing = false; if (frame.style.height !== frame.viewTall + "px") viewHeight(frame, frame.viewTall); }, ${VIEW_HEIGHT_EVERY_MS});
+  }
+  function viewHeights() {
+    var frames = document.querySelectorAll("iframe[data-view-frame]");
+    for (var i = 0; i < frames.length; i++) if (frames[i].viewTall !== undefined && frames[i].style.height !== frames[i].viewTall + "px") viewHeight(frames[i], frames[i].viewTall);
+  }
+  document.addEventListener("visibilitychange", function () { try { allViewNumbers(); } catch (e) { /* the next change of them tries again */ } });
   // A kept page's frame is drawn with its address in data-src, and loaded here, once the listener above is attached.
   // console.js is deferred, so a frame drawn with its address could load and post before the listener exists: its
   // first messages were then lost, never counted, while a later one was acted on. A panel swapped in loads its own.
   function loadFrames(root) {
     if (!root || typeof root.querySelectorAll !== "function") return;
     var frames = root.querySelectorAll("iframe[data-artifact-frame][data-src]");
-    for (var i = 0; i < frames.length; i++) if (!frames[i].getAttribute("src")) frames[i].setAttribute("src", frames[i].getAttribute("data-src"));
+    for (var i = 0; i < frames.length; i++) if (!frames[i].getAttribute("src")) {
+      // A preview's page is loaded in the slot alone, where the first Confirm puts it away: on a page sent without this script it stays empty.
+      if (frames[i].hasAttribute("data-view-fixed") && !(slot && slot.contains(frames[i]))) continue;
+      if (frames[i].hasAttribute("data-view-frame")) frames[i].addEventListener("load", function (e) {
+        var frame = e.currentTarget;
+        frame.viewLoaded = true;
+        frame.viewGiven = undefined;
+        viewNumbers(frame);
+      });
+      frames[i].setAttribute("src", frames[i].getAttribute("data-src"));
+    }
+    // A panel the stream drew again while the slot is open: its page waits too.
+    if (slot && !slot.hidden) pagesAway();
   }
   try { loadFrames(document); } catch (e) { /* a frame not loaded shows nothing, and Open and Download still work */ }
   document.addEventListener("click", function (e) {

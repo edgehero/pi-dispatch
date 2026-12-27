@@ -6,7 +6,8 @@
  * THE READ is the Skills page's (`readRepositoryHead`), with every bound of it: no checkout, no code, the files' bytes asked for
  * by object id, a limit on each file, on the memory and on the time. Only a plain file (mode 100644) named `<id>.json` straight in the
  * folder is a view; a link, a folder, another name, one past 8 KiB or one that is not UTF-8 is named with why and never drawn.
- * Each is judged by the one validator, under the file's own name.
+ * Each is judged by the one validator, under the file's own name. A custom view (issue #1329) names the page beside it, `<id>.html`, of at most
+ * 256 KiB, which is kept with it by its hash; one whose page is missing, too large, no text or no HTML page is no view, and says which.
  *
  * A READ THAT FAILED KEEPS THE LAST ONE and says when it was tried and why it failed; with none kept the files are not known,
  * which is never "none". The files are read again every few minutes, by one machine at a time, and an unchanged commit costs one
@@ -15,9 +16,10 @@
  * WHERE AN ID IS TAKEN, the view a person adopted stands and the file's is named as covered by it (`projectViewsInForce`, project-view-read.mjs), so nobody
  * who may only merge changes what a person made; and no file ever becomes the view a project opens with by itself.
  */
-import { PROJECT_VIEWS_MAX, PROJECT_VIEW_MAX_BYTES, isProjectViewId, judgeProjectView } from "./project-view.mjs";
+import { htmlDocument } from "./artifacts-record.mjs";
+import { PROJECT_VIEWS_MAX, PROJECT_VIEW_MAX_BYTES, PROJECT_VIEW_PAGE_MAX_BYTES, isProjectViewId, judgeProjectView } from "./project-view.mjs";
 import { projectViewFileNameShown as nameShown } from "./project-view-read.mjs";
-import { PROJECT_VIEWS_PROJECTS_KEY, projectViewDigest, projectViewKeys, projectViewsOf } from "./project-view-store.mjs";
+import { PROJECT_VIEWS_PROJECTS_KEY, projectViewDigest, projectViewKeys, projectViewPageSha, projectViewsOf } from "./project-view-store.mjs";
 import { commitFacts, oidOf, readRepositoryHead, REPOSITORY_SKILLS_LIMITS } from "./repository-skills.mjs";
 
 export const PROJECT_VIEW_FILES_PREFIX = ".pi/views/";
@@ -26,36 +28,56 @@ export const PROJECT_VIEW_FILES_TICK_MS = 60_000;
 export const PROJECT_VIEW_FILES_EVERY_MS = 5 * 60_000;
 export const PROJECT_VIEWS_GONE_MS = 7 * 86_400_000;
 const FILES_A_TICK = 4;
+/** What this release takes from the folder, raised when it takes more (2: custom views and their pages): what an earlier one read is read again, also at the same commit. */
+const READS = 2;
 
-/** One record of the folder as a view, `{ id, spec, digest }`, or what is wrong with it, `{ file, why, field?, rule? }`. */
-async function fileOf(record, { run, gitDir }) {
+/** One record's text, or why it cannot be read as one: `{ text }` or `{ why }`. */
+async function textOf(record, max, { run, gitDir }) {
+	if (!record.startsWith("100644 blob ")) return { why: "not-a-file" };
+	let bytes;
+	try {
+		bytes = await run(gitDir, ["cat-file", "blob", oidOf(record)], { raw: true, maxBuffer: max });
+	} catch (error) {
+		if (error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return { why: "too-large" };
+		throw error;
+	}
+	try { return { text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes), bytes }; } catch { return { why: "not-utf8" }; }
+}
+
+/** One record of the folder as a view, `{ id, spec, digest, page? }`, or what is wrong with it, `{ file, why, field?, rule? }`. `pages` are the folder's `.html` files by name. */
+async function fileOf(record, pages, { run, gitDir }) {
 	const name = record.slice(record.indexOf("\t") + 1 + PROJECT_VIEW_FILES_PREFIX.length);
 	const file = nameShown(name);
 	const id = name.endsWith(".json") ? name.slice(0, -5) : null;
 	if (!isProjectViewId(id)) return { file, why: "name" };
-	if (!record.startsWith("100644 blob ")) return { file, why: "not-a-file" };
-	let bytes;
-	try {
-		bytes = await run(gitDir, ["cat-file", "blob", oidOf(record)], { raw: true, maxBuffer: PROJECT_VIEW_MAX_BYTES });
-	} catch (error) {
-		if (error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return { file, why: "too-large" };
-		throw error;
-	}
-	let text;
-	try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return { file, why: "not-utf8" }; }
-	const judged = judgeProjectView(text, { id });
-	return judged.ok ? { id, spec: judged.view, digest: projectViewDigest(judged.view) } : { file, why: judged.reason === "view-oversize" ? "too-large" : "invalid", field: judged.field, rule: judged.rule };
+	const got = await textOf(record, PROJECT_VIEW_MAX_BYTES, { run, gitDir });
+	if (got.why !== undefined) return { file, why: got.why };
+	const judged = judgeProjectView(got.text, { id, repository: true });
+	if (!judged.ok) return { file, why: judged.reason === "view-oversize" ? "too-large" : "invalid", field: judged.field, rule: judged.rule };
+	const view = { id, spec: judged.view, digest: projectViewDigest(judged.view) };
+	if (judged.view.page?.file === undefined) return view;
+	// Issue #1329: the page beside it, whole or not at all, so what is drawn is always the merged file.
+	const beside = pages.get(judged.view.page.file);
+	const page = beside === undefined ? { why: "page-missing" } : await textOf(beside, PROJECT_VIEW_PAGE_MAX_BYTES, { run, gitDir });
+	if (page.why !== undefined) return { file, why: page.why === "page-missing" ? page.why : `page-${page.why}` };
+	if (!htmlDocument(page.bytes)) return { file, why: "page-not-html" };
+	return { ...view, page: projectViewPageSha(page.text), text: page.text };
 }
 
-/** Read one repository's view files: `readRepositoryHead`'s answers, or `{ state: "read", commit, branch?, author?, committedAt?, views, refused, more }`. */
+/** Read one repository's view files: `readRepositoryHead`'s answers, or `{ state: "read", commit, branch?, author?, committedAt?, views, pages, refused, more }`, `pages` the custom views' pages by sha256. */
 export function readRepositoryViews({ limits = REPOSITORY_SKILLS_LIMITS, ...given }) {
 	return readRepositoryHead({ ...given, limits: { ...limits, entries: 256 }, paths: [PROJECT_VIEW_FILES_PREFIX], past: (at) => ({ state: "over", ...at }), take: async ({ run, gitDir, at, listed }) => {
-		const inFolder = listed.filter((record) => { const path = record.slice(record.indexOf("\t") + 1); return path.startsWith(PROJECT_VIEW_FILES_PREFIX) && !path.slice(PROJECT_VIEW_FILES_PREFIX.length).includes("/"); });
+		const nameOf = (record) => record.slice(record.indexOf("\t") + 1 + PROJECT_VIEW_FILES_PREFIX.length);
+		const folder = listed.filter((record) => record.slice(record.indexOf("\t") + 1).startsWith(PROJECT_VIEW_FILES_PREFIX) && !nameOf(record).includes("/"));
+		const pages = new Map(folder.filter((record) => nameOf(record).endsWith(".html")).map((record) => [nameOf(record), record]));
+		// A page is no view of its own: one that no view beside it names is said, as any other file is.
+		const inFolder = folder.filter((record) => !pages.has(nameOf(record)) || !folder.some((other) => nameOf(other) === nameOf(record).replace(/\.html$/, ".json")));
 		const looked = inFolder.slice(0, PROJECT_VIEWS_MAX * 2);
 		const got = [];
-		for (const record of looked) got.push(await fileOf(record, { run, gitDir }));
+		for (const record of looked) got.push(await fileOf(record, pages, { run, gitDir }));
 		const views = got.filter((f) => f.id !== undefined);
-		return { state: "read", ...at, ...(await commitFacts(run, gitDir, at.commit)), views: views.slice(0, PROJECT_VIEWS_MAX), refused: got.filter((f) => f.why !== undefined), more: inFolder.length - looked.length + Math.max(0, views.length - PROJECT_VIEWS_MAX) };
+		const kept = views.slice(0, PROJECT_VIEWS_MAX);
+		return { state: "read", ...at, ...(await commitFacts(run, gitDir, at.commit)), views: kept.map(({ text: _text, ...v }) => v), pages: new Map(kept.filter((v) => v.page !== undefined).map((v) => [v.page, v.text])), refused: got.filter((f) => f.why !== undefined), more: inFolder.length - looked.length + Math.max(0, views.length - PROJECT_VIEWS_MAX) };
 	} });
 }
 
@@ -83,7 +105,7 @@ export function makeProjectViewFiles({ redis, store, host, projects, serves, rea
 		const kept = before !== null && !before.corrupt && !before.newer && before.repository === chosen && ["read", "over", "empty"].includes(before.state) ? before : null;
 		let read;
 		try {
-			read = await readRepository({ kind, repo, known: kept?.commit ?? null, signal: stopped.signal });
+			read = await readRepository({ kind, repo, known: kept?.reads === READS ? kept.commit ?? null : null, signal: stopped.signal });
 		} catch (error) {
 			read = { state: "unread", why: [401, 403].includes(error?.status) ? "refused" : error?.status === 404 ? "not-found" : error?.piDispatchConfig === true ? "no-credential" : "no-answer" };
 		}
@@ -94,7 +116,10 @@ export function makeProjectViewFiles({ redis, store, host, projects, serves, rea
 		const { v: _v, lastTry: _t, ...last } = kept ?? {};
 		if (read.state === "same" && kept !== null) await store.setFiles(p, { ...last, at: when });
 		else if (read.state === "unread" && kept !== null) await store.setFiles(p, { ...last, lastTry: { at: when, why: read.why } });
-		else await store.setFiles(p, { repository: chosen, at: when, ...read });
+		else {
+			const { pages = new Map(), ...said } = read;
+			await store.setFiles(p, { repository: chosen, reads: READS, at: when, ...said }, pages);
+		}
 		log("project_view_files_read", { project: p, kind, state: read.state, ...(read.why ? { why: read.why } : {}) });
 		return true;
 	}

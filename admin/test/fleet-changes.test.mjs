@@ -326,9 +326,9 @@ test("Add: the step names the address, the release and the name, and no password
   const step = await say("host-add-step.operator");
   for (const words of ["@edgehero/pi-dispatch@5.9.0", "PI_WORKER_NAME=build4", "VALKEY_URL=redis://10.0.0.5:6379"]) assert.ok(step.includes(words), words);
   assert.match(await drawn("host-add-step.operator"), /VALKEY_PASSWORD=&#39;&#39;<\/pre>/);
-  // A terminal's command never sends the .env's password to another machine's Valkey: without this, doctor there says that none is set.
-  for (const command of ["up", "doctor"]) assert.ok(step.includes(`node --env-file=.env node_modules/.bin/pi-dispatch ${command}`), command);
-  assert.doesNotMatch(step, /npx pi-dispatch (?:up|doctor)/);
+  // Issue #1631: in that folder a terminal's command takes the address and the password from its .env.
+  for (const command of ["up", "doctor"]) assert.ok(step.includes(`npx pi-dispatch ${command}`), command);
+  assert.doesNotMatch(step, /--env-file/);
   for (const state of ["no-setup", "unread", "read-only"]) assert.doesNotMatch(await say(`host-add-${state}.operator`), /PI_WORKER_NAME=/, state);
   // Valkey's address is a button only in a console that may set its machine up.
   assert.ok(actions(await drawn("host-add-closed.operator")).includes("valkey-listen"));

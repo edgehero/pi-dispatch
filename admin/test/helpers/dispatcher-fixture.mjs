@@ -7,6 +7,8 @@ import { dispatcherEventId } from "@edgehero/pi-dispatch/dispatcher-store";
 import { workflowIdOf } from "@edgehero/pi-dispatch/dispatcher-workflow-store";
 import { workflowConfigDigest } from "@edgehero/pi-dispatch/dispatcher-workflow-runtime";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { proposalIdOf, startIdOf } from "@edgehero/pi-dispatch/dispatcher-start-store";
+import { startDigestOf } from "@edgehero/pi-dispatch/dispatcher-start";
 import { makeDispatchersService } from "../../src/dispatchers-view.mjs";
 
 const MIN = 60_000;
@@ -29,6 +31,60 @@ export function dispatchersDocument(over = {}) {
       ...over,
     },
   };
+}
+
+/**
+ * The same file where release-watch may start three automations and suggest one (issue #1268), as the card's `p-wwl-may` draws it:
+ * triage-incident reads only, upgrade and fix change code. `change` edits release-watch's own `workflow`.
+ */
+export function startsDocument(change = (workflow) => workflow) {
+  const doc = dispatchersDocument();
+  const label = (name, max) => ({ name, on: { type: "label", any: [`pi:${name}`] }, run: { kind: "github", flow: name, maxCostUsd: max } });
+  const look = watchRule("triage-incident", "prod-alerts");
+  const watch = doc.dispatchers["release-watch"];
+  const starts = [{ watchRule: "triage-incident" }, { automation: "upgrade" }, { automation: "fix" }];
+  return {
+    ...doc, version: 26,
+    triggers: [...doc.triggers, { ...look, run: { kind: "local", mode: "investigate", folder: "/srv/checkouts/api", flow: "triage", task: "Look at the errors.", maxCostUsd: "0.40" } }, label("upgrade", "2.00"), label("fix", "3.00")],
+    dispatchers: { ...doc.dispatchers, "release-watch": { ...watch, workflow: change({ ...watch.workflow, wake: { ...watch.workflow.wake, sameFields: ["service"] }, starts, proposes: true }) } },
+  };
+}
+
+/** What release-watch started, would have started and suggested by `now`, the card's four and the record in shadow under them. */
+export function seedStarts(redis, now, document, { stopped = null, on = null, none = false, marks = 9 } = {}) {
+  const doc = parseTriggersDocument(JSON.stringify(document));
+  const id = "release-watch";
+  const day = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate());
+  const at = (hh, mm, ago = 0) => day - ago * 24 * H + hh * H + mm * MIN;
+  const old = workflowIdOf(id, "release-api-29d4");
+  const digest = (name) => startDigestOf(doc, doc.dispatchers[id], name);
+  const put = (row) => {
+    const startId = startIdOf({ dispatcherId: id, wfId: row.wf, step: `${row.step}-${row.at}`, name: row.name });
+    redis.kv.set(`dispatcher:start:rec:${id}:${startId}`, JSON.stringify({ v: 1, dispatcher: id, id: startId, ...row }));
+    if (!redis.zsets.has(`dispatcher:start:recent:${id}`)) redis.zsets.set(`dispatcher:start:recent:${id}`, new Map());
+    redis.zsets.get(`dispatcher:start:recent:${id}`).set(startId, row.at);
+  };
+  const code = (name, row) => put({ name, kind: "automation", digest: digest(name), ...row });
+  if (!none) {
+    code("upgrade", { at: at(15, 31), wf: WORKFLOW_ID, step: 2, ref: "github:acme/shop#171", phase: "would" });
+    put({ name: "triage-incident", kind: "investigation", at: at(15, 18), wf: WORKFLOW_ID, step: 1, jobId: "local-9b13", phase: "ended", ok: true, costMicros: 60_000 });
+    code("upgrade", { at: at(11, 2, 1), wf: old, step: 3, ref: "github:acme/shop#168", phase: "would", mark: { right: true, by: "sam", at: at(12, 0, 1) } });
+    code("fix", { at: at(10, 40, 1), wf: old, step: 2, ref: "github:acme/shop#168", phase: "not", reason: "open-pull-request" });
+    for (let i = 0; i < marks; i += 1) code("upgrade", { at: at(9, 0, 2 + i), wf: old, step: 1, ref: `github:acme/shop#${150 - i}`, phase: "would", mark: { right: i !== 4, by: "sam", at: at(10, 0, 2 + i) } });
+    for (let i = 0; i < 3; i += 1) code("fix", { at: at(8, 0, 12 + i), wf: old, step: 1, ref: `github:acme/shop#${130 - i}`, phase: "would", mark: { right: i !== 1, by: "sam", at: at(9, 0, 12 + i) } });
+    const idea = { pattern: "0 16 * * 1-5", task: "Look at the errors of api an hour after its last release and say what is new.", maxTurns: 20 };
+    const pid = proposalIdOf(id, idea);
+    redis.hashes.set(`dispatcher:propose:${id}`, { [pid]: JSON.stringify({ v: 1, id: pid, at: at(15, 31), state: "waiting", title: "Look at api's errors an hour after each release", why: "3 releases this week had errors only after an hour.", ...idea, from: { wf: WORKFLOW_ID, step: 2 } }) });
+  }
+  if (stopped !== null) redis.kv.set("dispatcher:start:stop", JSON.stringify(stopped));
+  if (on !== null) redis.hashes.set(`dispatcher:start:real:${id}`, { [on.name]: JSON.stringify({ by: on.by, at: on.at, digest: on.digest ?? digest(on.name) }) });
+  return redis;
+}
+
+/** The card's day where release-watch may start automations: the file above with its starts. `starts` is `seedStarts`' own choice. */
+export function startsFixture(now, { document = startsDocument(), starts = {}, over = {} } = {}) {
+  const redis = seedStarts(seedDispatchers(fakeValkey(), now, { ...over, document }), now, document, starts);
+  return dispatchersFixture(now, { redis, document: () => JSON.stringify(document) });
 }
 
 /** A Valkey of plain maps: the reads the console's dispatcher read makes, a pause's `SET`/`SET NX`/`DEL`, and a resume's compare-and-delete. */
@@ -66,7 +122,7 @@ export function fakeValkey() {
  */
 export function seedDispatchers(redis, now, over = {}) {
   const at = (hh, mm) => Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate(), hh, mm);
-  const doc = parseTriggersDocument(JSON.stringify(dispatchersDocument()), "triggers.json");
+  const doc = parseTriggersDocument(JSON.stringify(over.document ?? dispatchersDocument()), "triggers.json");
   // infra-dispatch's ten events of today, the card's journal and lane.
   const events = [
     ["f-shop-0630", "shop-5xx", 6, 30, 7, "checkout", { phase: "answered", would: "ignore", probability: 0.93, proof: "answered", responseId: "gen-1791-0630", chargeMicros: 400 }],

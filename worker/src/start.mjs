@@ -40,6 +40,9 @@ import { makeWatchDrainer } from "./watch-drainer.mjs";
 import { makeWatchClosePolicy, makeWatchIssuePublisher } from "./watch-issue.mjs";
 import { makeHealthIssues } from "./health-issue.mjs";
 import { makeHealthMeasurer } from "./health-measurer.mjs";
+import { declaredPlans } from "./declared-plans.mjs";
+import { automationRows } from "./run-automation.mjs";
+import { makeWeekCloser, makeWeekReader } from "./week-store.mjs";
 import { makeProbeRunner, realProbePath } from "./health-probe.mjs";
 import { makeHealthRepair, makeHealthRepairStore } from "./health-repair.mjs";
 import { makeHealthStore } from "./health-state.mjs";
@@ -106,6 +109,7 @@ import { capabilityTokens, serializeCaps } from "./capabilities.mjs";
 import { heldLabels, makeHostArch } from "./host-labels.mjs";
 import { cronFingerprint } from "./fingerprint.mjs";
 import { heldProviders, hostNamesField, liveHostNamesOf, makeHostRegistry, putBackField, readLiveHosts } from "./host-registry.mjs";
+import { plainSettingsField } from "./plain-settings.mjs";
 import { endpointStatusFields, ENDPOINT_STATUS_VERSION } from "./endpoint-status.mjs";
 import { liveJobsFields, liveJobsOf } from "./live-jobs.mjs";
 import { makeSandboxTelemetry, parseBudgetFrom, parseCpuReserve } from "./host-telemetry.mjs";
@@ -222,7 +226,7 @@ import { makeReviewTodo } from "./review-todo.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeFindQuestionPause, makeCheckAutomationGone, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeFindPlanCredit, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makeFindQuestionPause, makeCheckAutomationGone, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckOnlyWhenOff, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeFindPlanCredit, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makePauseBoard } from "./question-pause.mjs";
 import { makeQuestionPauseStore } from "./question-pause-store.mjs";
 import { makeDefaultBranchLook, makeEndLostPause } from "./question-pause-ends.mjs";
@@ -248,14 +252,19 @@ import { makeProtectedChangeStore } from "./protected-change-store.mjs";
 import { effectiveCostCapMicros, optionalUsdMicros } from "./money.mjs";
 import { turnsAsNumber } from "./no-limit.mjs";
 import { makeOnFailure } from "./on-failure.mjs";
+import { makeNeedsPerson, makeOnNeedsPerson } from "./needs-person.mjs";
+import { askedEventOf, openedNeedOf } from "./needs-person-events.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeEveryJobQueue, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueMainCheckJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeEveryJobQueue, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueMainCheckJob, enqueueWatchJob, enqueueStartedInvestigation, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
 import { makeWorkflowRuntime } from "./dispatcher-workflow-runtime.mjs";
+import { START_SWEEP_AFTER_MS, makeDispatcherStarter, makeProposer, makeStartAudit } from "./dispatcher-start.mjs";
+import { startEndOf, startOfRun } from "./dispatcher-start-job.mjs";
+import { makeStartStore } from "./dispatcher-start-store.mjs";
 import { Octokit } from "@octokit/rest";
 import { octokitLogOptions } from "./octokit-log.mjs";
 import { heldAfter } from "./merge-bar.mjs";
@@ -2604,6 +2613,8 @@ export async function startWorker(
 	let mergeReview = null;
 	// Issue #1308: what became of a forge run's work, made with the forges' reads below.
 	let outcomes = null;
+	// Issue #1268: what learning automations started, built with the workflows below; a run's end is told to it.
+	let dispatcherStarts = null;
 	let taskDrafts = null;
 	let folderTasks = null;
 	// What holds a folder while a job or an Apply writes in it, over this host's workers (issue #1358).
@@ -2705,6 +2716,9 @@ export async function startWorker(
 		// Issue #1308: every run whose outcome is final, however it ended, has its work followed. After the record, which stays
 		// as it was written, and beside the gate, whose pinned tip it copies. Not awaited; `afterRun` never rejects.
 		if (isFinalOutcome({ job, result, error })) void outcomes?.afterRun({ job, record, gate });
+		// Issue #1268: a run a learning automation started, whose workflow holds an investigation's cap until it ends.
+		const learned = startOfRun(job.data);
+		if (learned !== null && isFinalOutcome({ job, result, error })) void dispatcherStarts?.ended(learned, startEndOf(record)).catch(() => log("dispatcher_start_unsettled", {}));
 		// Strictly AFTER the durable record: "fired" means "produced a run record", and the crash
 		// direction this ordering buys is the chosen one -- an armed one-shot with a record, never a
 		// disarm before writeRecord RETURNED. Returned, not succeeded: the record writer swallows fs
@@ -3146,7 +3160,24 @@ export async function startWorker(
 	// Issue #789: the workflow dispatchers. Their steps go on the shared queue as the decisions do; a minute's tick wakes
 	// the waiting workflows whose time came (no model), and the boot settles a running step with no job left for review.
 	const workflowStore = makeWorkflowStore({ redis, now });
-	const workflowRuntime = makeWorkflowRuntime({ store: workflowStore, triggersPath: onceTriggersFile, now, log, pauseHold: (at) => pauseHoldOfEverything(pauseWindows.current, at), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)), enqueue: (ref) => enqueueWorkflowStepJob(runtimeQueue, ref) });
+	// Issue #1268: what a workflow's step may start, and what it may propose (dispatcher-start.mjs). It is handed the reads a start is
+	// checked by and the queue, and nothing that merges.
+	const startStore = makeStartStore({ redis, now });
+	dispatcherStarts = makeDispatcherStarter({
+		store: startStore, workflows: workflowStore, triggersPath: onceTriggersFile,
+		readWatchIssue: (args) => watchStore.readIssue(args), readFinding: (id) => watchStore.readFinding(id),
+		readItem: (scope, number) => readItemNow({ ...scope, target: { type: "issue", number } }), projectIdOf: (path) => gitlabProjectIdOf(path),
+		closedBy: (member) => readOpenItemsNow([member]), busyRefs: () => busyRefs(),
+		queuePaused: () => ownQueuePaused(), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)),
+		pauseHold: (target) => (pauseUntilMs(pauseWindows.current, target, now()) ?? 0) > now(),
+		enqueueForge: (kind, fields, queue) => enqueueLateForgeJob(queueNamed(queue), kind, fields),
+		enqueueInvestigation: (fields) => enqueueStartedInvestigation(runtimeQueue, fields),
+		jobState: async (id, queue) => { const job = typeof id === "string" ? await queueNamed(queue).getJob(id) : null; return job ? job.getState() : "missing"; },
+		placement: ownPlacement, audit: makeStartAudit({ logsDir: config.logsDir }), note: (scope, number, text) => comment({ ...scope, target: { type: "issue", number } }, text), now, log,
+	});
+	const startSweeper = setInterval(() => void dispatcherStarts.sweep(), START_SWEEP_AFTER_MS);
+	startSweeper.unref?.();
+	const workflowRuntime = makeWorkflowRuntime({ store: workflowStore, triggersPath: onceTriggersFile, starts: dispatcherStarts, propose: makeProposer({ store: startStore, log }), now, log, pauseHold: (at) => pauseHoldOfEverything(pauseWindows.current, at), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)), enqueue: (ref) => enqueueWorkflowStepJob(runtimeQueue, ref) });
 	void workflowRuntime.reconcile({ jobState: async (wfId, step, attempt) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step, attempt)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_workflow_reconcile_unavailable", {}));
 	const workflowJobState = async (wfId, step, attempt) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step, attempt)); return job ? job.getState() : "missing"; };
 	let workflowTicks = 0;
@@ -3157,7 +3188,7 @@ export async function startWorker(
 		if (workflowTicks % 5 === 0) void workflowRuntime.reconcile({ jobState: workflowJobState, graceMs: 120_000 }).catch(() => {});
 	}, 60_000);
 	workflowTicker.unref?.();
-	const watchRuntime = makeWatchRuntime({ store: watchStore, triggersPath: onceTriggersFile, switchedOff, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher, dispatchers: { admitEvents: async (args) => { await dispatcherRuntime.admitEvents(args); await workflowRuntime.admitEvents(args); } } });
+	const watchRuntime = makeWatchRuntime({ checkStart: (job) => dispatcherStarts.checkStart(job), store: watchStore, triggersPath: onceTriggersFile, switchedOff, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher, dispatchers: { admitEvents: async (args) => { await dispatcherRuntime.admitEvents(args); await workflowRuntime.admitEvents(args); } } });
 	// Issue #1013: `providerKeyNames` is pi's variable list for a provider, the one the credential gate reads, so each builder
 	// hands a job the declared keys of its own providers and no other.
 	// Issue #1108: a paid model pool check, resolved at pickup against the triggers file (model-pool-check-runtime.mjs).
@@ -3845,6 +3876,8 @@ export async function startWorker(
 			const names = restartWatch?.names() ?? null;
 			return names === null ? "" : hostNamesField(names, "envKey");
 		},
+		// Issue #1632: four settings this worker runs with, from a closed list. A value: its config is read once, when it starts.
+		plainSettings: plainSettingsField(config),
 		credProviders: () => (refreshCredProviders(), hostNamesField(credProviders, "provider")),
 		// The host's IANA zone, because a cron PATTERN carries none: `triggers.json` has no `tz` field and
 		// BullMQ hands the pattern to cron-parser with no zone, so it resolves in each worker's LOCAL time.
@@ -4248,9 +4281,12 @@ export async function startWorker(
 	});
 	// Issue #1580: whether a fault stopped a test and puts it back in line. No fault is watched before the workers are there.
 	let faultOwes = async () => false;
+	// Issue #1326: the pull request that takes a merge out waits for a person to merge it. Told once the script's side is built, below.
+	let mainNeeds = null;
 	mainChecks = makeMainChecks({
 		store: makeMainStore({ redis }), now, log, forge: mainForge, fixes: mainFixes, write: forgeWriteRequest,
 		entriesNow: () => (onceTriggersFile ? parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers : []),
+		onTakenOut: (id, pullRequest) => mainNeeds?.(id, pullRequest),
 		forges: Object.fromEntries(AFTER_MERGE_FORGES.filter((kind) => gateForges[kind] !== undefined).map((kind) => [kind, { reads: gateForges[kind].reads, read: { ...WORK_READS[kind], ...gateForges[kind].read } }])),
 		queue: {
 			add: (data, jobId) => enqueueMainCheckJob(data.worker === undefined ? runtimeQueue : queueNamed(hostQueueName(data.worker)), data, jobId),
@@ -4299,6 +4335,16 @@ export async function startWorker(
 	// draining must already exist then, even when the initial source registry was empty.
 	extraClosers.push(makeWatchDrainer({ runtime: watchRuntime, log }));
 	extraClosers.push(healthMeasurer.start());
+	// Issue #1572: each project's weeks that are over, closed once over all workers, from the run history every machine mirrors. The rules
+	// and the automations are read as they stand when a week closes; the plans' file is the one this machine's reports read.
+	extraClosers.push(makeWeekCloser({
+		reader: makeWeekReader({
+			redis, logsDir: config.logsDir, retentionDays: config.logRetentionDays, localHost: config.workerNameDeclared ? config.workerName : null, indexMax: config.runMirrorMaxRuns, now,
+			automations: () => { try { return automationRows(parseTriggers(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile)); } catch { return null; } },
+			plansFile: () => declaredPlans(resolvePath(env.PI_SUBSCRIPTIONS_FILE || "subscriptions.json"), { loadPricing: () => import("./pricing.mjs") }),
+		}),
+		projects: () => projects.current ?? [], zone: Intl.DateTimeFormat().resolvedOptions().timeZone, now, log,
+	}).start());
 	extraClosers.push(residentNotes);
 	extraClosers.push(makeKnowledgeCheck({
 		looks: knowledgeLooks, host: config.workerName ?? "worker", answers: () => (onceTriggersFile ? liveStandingAnswers() : []), projects: () => projects.current,
@@ -4503,8 +4549,11 @@ export async function startWorker(
 	let councilBack = null;
 	// Issue #1571: what has to be over on an item before an answer there can start its run.
 	const approvalFirst = makeApprovalFirst({ approvals: approvalStore, questions: questionStore, changes: makeProtectedChangeStore({ redis, now }), pauses: { standing: (...args) => pauseStore.standing(...args) } });
+	// Issue #1326: a To do that a review leaves is no job's park, so the store's own opening says it (`onOpened`).
+	let needsOpened = null;
 	const questionRuntime = makeQuestionRuntime({
 		store: questionStore,
+		onOpened: (record) => needsOpened?.(record),
 		checkPolicy: checkQuestionPolicy,
 		onAsked: (asked) => folderTasks.asked(asked),
 		onRead: (read) => folderTasks.read(read),
@@ -4592,6 +4641,25 @@ export async function startWorker(
 	const onFailure = config.onFailure
 		? makeOnFailure({ command: config.onFailure, timeoutMs: config.onFailureTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: hookRuns.publish, realExecutablePath: scriptGate(realExecutable) })
 		: null;
+	// Issue #1326 (INT-ON-NEEDS-PERSON-HOOK-CONTRACT): its twin for what waits for a person, built only where it is set, with a history of
+	// its own. A request that a council may still answer is held until the council left it to its person.
+	const needsRuns = config.onNeedsPerson ? makeHookRunsPublisher({ redis, name: config.workerName, now, log, kind: "needs" }) : null;
+	if (needsRuns) extraClosers.push(needsRuns);
+	const needsCouncils = needsRuns ? makeCouncilStore({ redis, now }) : null;
+	const needsPerson = needsRuns ? makeNeedsPerson({
+		redis, now, log,
+		fire: makeOnNeedsPerson({ command: config.onNeedsPerson, timeoutMs: config.onNeedsPersonTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: needsRuns.publish, realExecutablePath: scriptGate(realExecutable) }),
+		council: async (id) => (await needsCouncils.stored(id)) ?? null,
+		open: async ({ kind, id, generation }) => {
+			const got = await (kind === "approval" ? approvalStore : questionStore).read(id);
+			if (!got?.ok) return null;
+			if (kind === "approval") return got.request?.state === "pending";
+			return got.record?.state === "open" && got.record.generation === generation;
+		},
+	}) : null;
+	if (needsPerson) { needsPerson.start(); extraClosers.push(needsPerson); }
+	needsOpened = needsPerson === null ? null : (record) => needsPerson.tell(openedNeedOf(record));
+	mainNeeds = needsPerson === null ? null : (id, pullRequest) => needsPerson.tell({ event: "main", cue: "take-out", jobId: id, id: `take-out:${id}`, generation: pullRequest });
 	// Which POLICY reasons page the operator. Paid terminals only: worker-abort, runner-policy and every
 	// named runner reason cost a container and ended wrong. The runner's named reasons are SPREAD from
 	// RUNNER_POLICY_REASONS rather than listed, because each is an exit 2 that would have paged as
@@ -4882,7 +4950,11 @@ export async function startWorker(
 	// one question store; a question it asks arms the question sweep as a skill's does.
 	// Issue #1495: the instances a resident's question's request is judged against, as a job's is (`requestForgeOf`).
 	const residentForgeHosts = { gitlab: config.gitlab?.apiUrl ?? null, forgejo: config.forgejo?.apiUrl ?? null, azure: config.azure?.orgUrl ?? null };
-	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, onAsked: () => startQuestionSweep(), now, log }) : null;
+	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, onAsked: (opened = []) => {
+		startQuestionSweep();
+		// Issue #1326: its name stands where a job's id does.
+		if (needsPerson) for (const q of opened) needsPerson.tell({ ...askedEventOf({ ...q, resident: true }), priority: q.priority, jobId: q.name, id: q.id, generation: q.generation });
+	}, now, log }) : null;
 	// Issue #1162: a resident's pages, read into the artifacts store under the host's artifacts limits and retention.
 	const residentPages = makeResidentPagesRuntime({ residentsDir: config.residentsDir, storeDir: config.artifactsDir, limits: { maxFiles: config.artifactsMaxFiles, maxFileMb: config.artifactsMaxFileMb, maxRunMb: config.artifactsMaxRunMb }, retentionDays: config.artifactsRetentionDays, now, log });
 	const residentSegments = makeResidentSegments({
@@ -5199,6 +5271,8 @@ export async function startWorker(
 			return posted?.id ?? null;
 		},
 		page: (job, reason) => void onFailure?.({ jobId: job.id, outcome: "failed", reason }),
+		// Issue #1326: the fault's own request, once for the fleet; the failure script above has the run that showed it.
+		...(needsPerson ? { onOpened: ({ id, cause }) => needsPerson.tell({ event: "fault", cue: cause, jobId: id, id }) } : {}),
 		tellAgain: async (job, run, fault) => {
 			const told = await statusEdit({ ...job.data, id: job.id }, run.comment, fault.closedBy?.why === "run" ? FAULT_OVER_COMMENT : FAULT_GOES_ON_COMMENT);
 			return told.ok === true || told.stop !== undefined;
@@ -5436,6 +5510,7 @@ export async function startWorker(
 			// Issue #1359: a start an earlier release's receiver made after the switch.
 			checkAutomationGone: makeCheckAutomationGone({ triggersPath: onceTriggersFile }),
 			checkSwitchedOff: makeCheckSwitchedOff({ since: switchedOff }),
+			checkOnlyWhenOff: makeCheckOnlyWhenOff({ triggersPath: onceTriggersFile, readStates: (source) => healthStore.read(source), now, log }),
 			// Issue #310. The free provider-credential gate, bound from EXACTLY the values the container builder
 			// is handed, and asserted to be the same by a wiring test. A gate that resolves against different
 			// inputs than the writer is the divergence class this whole cluster of issues is about: it would pass
@@ -5510,10 +5585,11 @@ export async function startWorker(
 			checkRoadmapFlag,
 			collectRoadmap,
 			// Issue #1328: the view a completed job proposed of its project.
-			collectView: makeCollectView({ store: projectViews, log }),
+			collectView: makeCollectView({ store: projectViews, host: config.workerName, log }),
 			roadmapEditOf,
 			applyRoadmapEdit,
 			checkDriveStart,
+			checkDispatcherStart: (job) => dispatcherStarts.checkStart(job),
 			// Issue #1309 part 3: a follow-up's own checks, all read again at pickup, before any spend (follow-up-start.mjs).
 			checkFollowUp: (job, facts) => followUps.checkPickup(job, facts),
 			noteFollowUpStart: (job, facts) => followUps.noteStarted(job, facts),
@@ -5599,6 +5675,7 @@ export async function startWorker(
 			approvalSessionCheck,
 			// Issue #917: questions a skill asks (question-runtime.mjs).
 			questionRuntime,
+			...(needsPerson ? { needsPerson: (asked, council) => (council?.decides === true && asked.kind !== null ? needsPerson.hold({ ...asked, council: council.council }) : needsPerson.tell(asked)) } : {}),
 			approvalFirst,
 			questionPauses,
 			// Issue #1568: what people settled on an item, for its later runs.

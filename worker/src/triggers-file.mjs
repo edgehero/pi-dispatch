@@ -1,6 +1,7 @@
 import { localEventDigest, validLocalEvent } from "./local-event.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
 import { triggerSizeOf } from "./trigger-size.mjs";
+import { judgeOnlyWhenOff } from "./only-when-off.mjs";
 /**
  * The shared triggers-file WRITER (issue #231, DES-ONE-SHOT-DISARM-IN-THE-FILE, OQ-008).
  *
@@ -702,6 +703,42 @@ export function makeCheckSwitchedOff({ since }) {
 		const at = [job.commentAt, job.replyReceivedAt, queuedAt].find((v) => Number.isSafeInteger(v));
 		if (!since.after(asWritten(entry), at, index)) return { ok: true };
 		return reply ? { ok: true, off: true } : { refused: true };
+	};
+}
+
+/**
+ * The gate of `run.onlyWhenOff` (issue #1626, `only-when-off.mjs`): `(job, { queueJobId }) => { ok: true, target?, state? } |
+ * { refused: true, source, target } | { newer: true }`. Only a run the schedule itself fired is judged, which its id says
+ * (`repeat:<id>:<ms>`); one a person or a roadmap started has none. The entry is the live file's, by its id, so a condition
+ * taken out of the file since holds nothing back, and one put in holds the runs already in line.
+ *
+ * `readStates(source)` is the health store's read. Whatever cannot be read says that nobody knows, and the run goes on: a gate that
+ * failed closed would hide a red main behind a store that is down. A file a newer release wrote is the caller's to hold.
+ */
+export function makeCheckOnlyWhenOff({ triggersPath, readStates, fs = nodeFs, now = Date.now, log = () => {} }) {
+	return async function checkOnlyWhenOff(job, { queueJobId } = {}) {
+		if (typeof triggersPath !== "string" || triggersPath === "" || scheduledForMillis(queueJobId) === null) return { ok: true };
+		if (job?.localEvent !== undefined || job?.watch !== undefined) return { ok: true };
+		const id = cronJobId(job);
+		if (id === null) return { ok: true };
+		let doc;
+		try {
+			const text = fs.readFileSync(triggersPath, "utf8");
+			if (triggersFileNewer(text)) return { newer: true };
+			doc = parseTriggersDocument(text, triggersPath);
+		} catch {
+			return { ok: true };
+		}
+		const cond = entriesAsWritten(doc.triggers).find(({ on }) => on.type === "cron" && on.id === id)?.run.onlyWhenOff;
+		if (cond === undefined) return { ok: true };
+		let states = null;
+		try {
+			states = await readStates(cond.source);
+		} catch (error) {
+			log("only_when_off_unread", { schedule: id, code: typeof error?.code === "string" ? error.code : "error" });
+		}
+		const judged = judgeOnlyWhenOff(cond, { watchSources: doc.watchSources, states, now: now() });
+		return judged.met ? { refused: true, ...cond } : { ok: true, target: cond.target, state: judged.state };
 	};
 }
 

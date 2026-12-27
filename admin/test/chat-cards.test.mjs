@@ -105,6 +105,10 @@ test("issue #1328: a proposed view's card says each field of its spec as a row, 
   const card = cardFor("project-view-propose", { project: "web", spec: { id: "lag", title: "Which part lags", layout: "matrix", source: "work", rows: "repository", cols: "lane", limit: 20, filter: { lane: ["work", "you"], flow: "fix" }, columns: [{ field: "item", label: "Which task" }, "since"] } });
   assert.equal(card.title, "Propose a view of web");
   assert.deepEqual(card.rows, [["View", "lag: Which part lags"], ["Shows", "work as matrix"], ["Only", "lane work or you, flow fix"], ["Fields", "item as Which task, since"], ["Rows", "repository"], ["Columns", "lane"], ["At most", "20"], ["Then", "it waits on the project's page until a person adopts it"], ["Writes", "one proposed view, as project-view-propose, with your name"]]);
+  // Issue #1329: the page a custom view shows is what the person agrees to, so the card names it and whose it is.
+  const page = (p) => cardFor("project-view-propose", { project: "web", spec: { id: "deps", layout: "custom", source: "work", page: p } }).rows.find(([k]) => k === "Page")[1];
+  assert.equal(page({ resident: "triage", name: "deps.html" }), "deps.html, a page triage keeps");
+  assert.equal(page({ run: "gh-1", name: "deps.html", host: "mini2" }), "deps.html, a file run gh-1 kept, on mini2");
   assert.deepEqual(cardFor("project-view-default", { project: "web", view: "lag" }).rows[0], ["Opens with", "lag"]);
 });
 

@@ -19,8 +19,10 @@ test("#1308 Outcomes is a viewer's page beside Runs, drawn on demand, with its s
   assert.deepEqual(PAGES.outcomes, { path: "/runs/outcomes", auth: "viewer", live: false, title: "Outcomes", nav: null, icon: "done", section: "runs" });
   assert.deepEqual(panelIds("outcomes").filter((id) => id.startsWith("p-wo-")), ["p-wo-numbers", "p-wo-states", "p-wo-by", "p-wo-list", "p-wo-week", "p-wo-learn"]);
   const forms = (doc) => [...String(doc).matchAll(/<form\b[^>]*data-action="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(forms(await drawOutcomes()), [], "a page that reads");
-  assert.deepEqual(forms(await drawOutcomes("", { options: { followedHere: false } })), ["host-env-set"]);
+  // What it learned has its own two, held in console-week.test.mjs.
+  const learned = { state: "ready", list: [] };
+  assert.deepEqual(forms(await drawOutcomes("", { learned })), [], "a page that reads");
+  assert.deepEqual(forms(await drawOutcomes("", { learned, options: { followedHere: false } })), ["host-env-set"]);
   for (const over of [{ role: "viewer" }, { readOnly: true }]) assert.deepEqual(forms(await drawOutcomes("", { ...over, options: { followedHere: false } })), [], JSON.stringify(over));
   // Nor a fold with nothing to press in it.
   for (const over of [{ role: "viewer" }, { readOnly: true }]) assert.doesNotMatch(await drawOutcomes("", { ...over, options: { followedHere: false } }), /Follow what runs deliver/, JSON.stringify(over));
@@ -209,11 +211,7 @@ test("#1308 the same count is the same number on Outcomes and on Runs", async ()
   assert.match(panel(runs, "p-wrs-delivered"), /href="\/runs\/outcomes"/);
 });
 
-test("#1308 the week and what it learned each name the issue they wait for, on a tile with no number", async () => {
+test("#1308 every split has its name on the page", async () => {
   const doc = await drawOutcomes();
-  for (const [id, issue] of [["p-wo-week", "#1572"], ["p-wo-learn", "#1327"]]) {
-    assert.match(said(doc, id), new RegExp(`Waits for ${issue}`));
-    assert.doesNotMatch(said(doc, id).replace(issue, ""), /\d/, id);
-  }
   assert.ok(OUTCOME_SPLITS.every(([, words]) => said(doc, "p-wo-by").includes(words)));
 });

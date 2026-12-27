@@ -200,6 +200,8 @@ export const HAND_FIELDS = Object.freeze([
   "review",
   // Issue #1317: whether its jobs are told what the project knows, and whether they may propose notes for it: a person's, on the Edit tab.
   "knowledge", "proposeNotes",
+  // Issue #1626: the health target a schedule only runs for while it is off.
+  "onlyWhenOff",
 ]);
 /** The keys of Set by a person here that the page's own two forms do not hold: the third form's choices. */
 export const OTHER_PERSON_KEYS = Object.freeze(TRIGGER_RUN_PERSON_KEYS.filter((k) => k !== "image" && k !== "skillsDir"));

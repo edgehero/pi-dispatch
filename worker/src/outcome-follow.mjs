@@ -16,6 +16,7 @@
  * the field as it was and the look says `read: false`. An absent branch is told from an unread one, and a pull request list
  * nobody could read is never "no pull request".
  */
+import { changeFolders } from "./learned.mjs";
 import { issueBranch, scheduleBranch } from "./branch.mjs";
 import { forkBranchOf } from "./fork-job.mjs";
 import { CI_FILES, CI_PREFIXES } from "./merge-grant.mjs";
@@ -355,7 +356,11 @@ export function makeOutcomeFollower({ store, forges, gates = null, work = null, 
 			if (record.checksEditable === null && change !== "none" && (first || kind !== "checks") && (record.head === null ? first : pr.head === record.head)) {
 				const { value: files } = await reader.ask("pullRequestPathsOf", { number: pr.number, changedFiles: pr.changedFiles ?? null });
 				if (files === null) read = false;
-				else set.checksEditable = files.paths.some(isCiPath) ? true : files.whole ? false : null;
+				else {
+					set.checksEditable = files.paths.some(isCiPath) ? true : files.whole ? false : null;
+					// Epic #1327: where the change was, for What it learned. Beside the record, which names no path, and never in a look's way.
+					await store.keepFolders(record.runId, changeFolders(files.paths)).catch((error) => log("outcome_folders_unwritten", { forge: subject.kind, reason: codeOf(error) }));
+				}
 			}
 		}
 		if (kind === "checks" && record.head !== null && checksUnsettled(record.checks)) {

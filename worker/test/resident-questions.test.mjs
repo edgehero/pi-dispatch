@@ -93,7 +93,8 @@ async function world() {
 	const residentsDir = tempDir("resident-questions-");
 	const logs = [];
 	const asked = [];
-	const questions = makeResidentQuestions({ store, residentsDir, onAsked: () => asked.push(clock.now()), now: clock.now, log: (event, fields) => logs.push([event, fields]) });
+	const opened = [];
+	const questions = makeResidentQuestions({ store, residentsDir, onAsked: (rows) => { asked.push(clock.now()); opened.push(...rows); }, now: clock.now, log: (event, fields) => logs.push([event, fields]) });
 	const inbox = join(residentsDir, name, "inbox");
 	const files = () => (fs.existsSync(inbox) ? fs.readdirSync(inbox).sort() : []);
 	const read = (file) => JSON.parse(fs.readFileSync(join(inbox, file), "utf8"));
@@ -103,7 +104,7 @@ async function world() {
 		const { record } = await store.read(residentQuestionId(name, key));
 		return residentAnswerId(record.id, record.firstAskedAt, record.generation);
 	};
-	return { store, lease, clock, name, residentsDir, inbox, files, read, answer, fileId, questions, logs, asked };
+	return { store, lease, clock, name, residentsDir, inbox, files, read, answer, fileId, questions, logs, asked, opened };
 }
 test.after(async () => {
 	if (!redis) return;
@@ -121,6 +122,8 @@ test("a page's questions open their records; a page read again changes nothing; 
 	const w = await world();
 	assert.deepEqual(await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE, QUEUE) }), { opened: 2, asked: 0, withdrawn: 0, closed: 0, failed: 0 });
 	assert.equal(w.asked.length, 1, "a question asked arms the question sweep");
+	// Issue #1326: and the ones that opened, for the operator's script: no words of the page.
+	assert.deepEqual(w.opened, [["route", "owner-decision", "approve-decline"], ["queue", "decision", "choice"]].map(([key, cue, options]) => ({ name: w.name, id: residentQuestionId(w.name, key), generation: 1, cue, options, priority: null })));
 	w.clock.set(AT + 60_000);
 	assert.deepEqual(await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE, QUEUE) }), { opened: 0, asked: 0, withdrawn: 0, closed: 0, failed: 0 }, "read every minute, nothing changes");
 	assert.equal(w.asked.length, 1);

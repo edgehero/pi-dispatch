@@ -175,6 +175,7 @@ function world({ blocked, kind, budget, fixed, planRefuses = false }) {
 			approvalRuntime: { before: async () => (on("approval") ? { ok: false, refused: "approval-pending" } : { ok: true }), finish: async () => ({ ok: true }) },
 			checkOnceSpent: async () => (on("one-shot") ? { refused: true } : { ok: true }),
 			checkSwitchedOff: async () => (on("automation-off") ? { refused: true } : { ok: true }),
+			checkOnlyWhenOff: async () => (on("health-target") ? { refused: true, source: "h", target: "main-green" } : { ok: true }),
 			checkPrivateEndpoints: async () => (grantReads++ > 0 && on("private-endpoint") ? { refused: "private-endpoint-withdrawn" } : { ok: true, ids: ["board"] }),
 			blessedBackends: on("venue") ? ["podman"] : ["local"],
 			machineLabels: async () => ({ labels: on("labels") ? [] : ["gpu"], archUnknown: false }),
@@ -232,7 +233,7 @@ async function spokenBy(w, blocked) {
 }
 
 const HEAD = ["newer-release", "canary", "pause-window"];
-const TAIL = ["automation-off", "private-endpoint", "venue", "labels", "venue-floor", "image", "model-allowed", "envelope", "model-key", "egress", "secrets"];
+const TAIL = ["automation-off", "health-target", "private-endpoint", "venue", "labels", "venue-floor", "image", "model-allowed", "envelope", "model-key", "egress", "secrets"];
 const CASES = {
 	"a label job with fallback models, on a machine with a job budget": { kind: "forge", budget: true, fixed: false, keys: [...HEAD, "job-size", "wait-for", "locks", "repository-slots", "project-slots", "settings", "model-choice", "subscription", "model-cooldown", "model-window", "model-endpoint", "private-endpoint-slots", "host-room", "question", "approval", "one-shot", ...TAIL, "branch-protection", "tokens-day", "jobs-scope", "jobs-project", "jobs-deployment"] },
 	"a label job on one model, on a machine with a slot count alone": { kind: "forge", budget: false, fixed: true, keys: [...HEAD, "wait-for", "host-slots", "locks", "repository-slots", "project-slots", "settings", "subscription", "model-endpoint", "private-endpoint-slots", "question", "approval", "one-shot", ...TAIL, "branch-protection", "tokens-day", "jobs-scope", "jobs-project", "jobs-deployment", "job-cap", "dollars-deployment", "dollars-scope", "dollars-project", "dollars-model"] },

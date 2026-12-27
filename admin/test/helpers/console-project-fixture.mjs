@@ -11,6 +11,7 @@ export function consoleProjectFixture(now) {
     id: "billing", state: "ready", now, file: "projects.json", project: { id: "billing", name: "billing" },
     members: [{ label: "github:acme/billing", local: false, count: 18, last: { jobId: "gh-e9a0", at: now - 540_000 } }, { label: "gitlab:acme/billing-ui", local: false, count: 6, last: { jobId: "gl-9a2c", at: now - 6_060_000 } }],
     memberInput: "github:acme/billing\ngitlab:acme/billing-ui", editRefusal: "Members cannot be edited while secret bundle billing names billing. Change the bundle in triggers.json first.", deleteRefusal: "Delete project billing: refused while scoped limits row 3 (project:billing) names it. Remove that row first.",
+    taskKinds: [{ kind: "product", label: "customer" }, { kind: "upkeep", label: "dependencies" }, { kind: "self", automation: "Repair main" }],
     size: { memMiB: 8192, cpuCenti: 400, source: "project", memorySource: "project row", cpuSource: "project row" },
     spend: { window: "week", settledMicros: 6_100_000, heldMicros: 2_000_000, heldKnownMicros: 2_000_000, heldIncomplete: false, usedMicros: 8_100_000, shareMicros: 25_000_000, envelope: true, floor: false },
     allocation: { window: "week", shareMicros: 25_000_000, totalMicros: 100_000_000, floorMicros: 10_000_000, weight: 3, totalWeight: 7, refused: 0, unset: false, split: { id: "3f9a1c", writer: "portfolio-job", appliedAt: new Date(now - 4 * day).toISOString(), validUntil: new Date(now + 3 * day).toISOString() } },

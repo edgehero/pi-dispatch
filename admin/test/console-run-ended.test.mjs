@@ -350,6 +350,8 @@ test("a starter no record and no id tells is not recorded, and a value that is n
   // The row in today's words, and still beside who started it.
   const named = async (over) => rowOf((await endedPanels({ record: endedRecord(over) }))["p-wr-props"], "Started by");
   assert.equal(await named({}), "Fix frontend issues row 1 (label), as the triggers file says now");
+  // Issue #1268: a learning automation, by its name, never as a person's label.
+  assert.equal(await named({ startedBy: "dispatcher", dispatcherStart: { dispatcher: "release-watch", workflow: "a".repeat(32), step: 2, id: "b".repeat(32) } }), "the learning automation release-watch, step 2, with the settings of Fix frontend issues row 1 (label), as the triggers file says now");
   assert.equal(await named({ startedBy: "roadmap-drive", roadmapDrive: { project: "web", roadmap: "autumn" } }), "a drive of its project's roadmap, with the settings of Fix frontend issues row 1 (label), as the triggers file says now");
 });
 

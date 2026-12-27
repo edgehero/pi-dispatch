@@ -1,3 +1,5 @@
+import { ENV_REGISTRY } from "../src/env-registry.mjs";
+import { PLAIN_SETTINGS, parsePlainSettings, plainSettingsField } from "../src/plain-settings.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultWorkerName, loadConfig, sanitizeWorkerName, WORKER_NAME_RE } from "../src/config.mjs";
@@ -910,4 +912,43 @@ test("a row says what each egress proxy holds in fixed words, and a reader takes
 	assert.deepEqual(parseHeldField(heldField(states, { armed: false })), [], "no policy");
 	for (const odd of [undefined, null, "", "docker", "docker=yes", "docker=held=x", "runc=held", "docker=held,podman=held,docker=held"]) assert.equal(parseHeldField(odd), null, String(odd));
 	await reg.close();
+});
+
+const ALL = { PI_SANDBOX_IDLE_MINUTES: 45, PI_LOG_RETENTION_DAYS: 0, PI_EGRESS: false, PI_GLOBAL_ALLOW_EXTENSIONS: true };
+
+test("issue #1632: the closed list is four settings, whole numbers and on or off, none of them a secret or a path", () => {
+	// This list is a contract (INT-HOST-REGISTRY-CONTRACT `plainSettings`). Adding to it is a decision, not a convenience.
+	assert.deepEqual(Object.keys(PLAIN_SETTINGS), ["PI_SANDBOX_IDLE_MINUTES", "PI_LOG_RETENTION_DAYS", "PI_EGRESS", "PI_GLOBAL_ALLOW_EXTENSIONS"]);
+	for (const [key, row] of Object.entries(PLAIN_SETTINGS)) {
+		assert.ok(["count", "switch"].includes(row.kind), key);
+		assert.ok(ENV_REGISTRY[key], key);
+		assert.notEqual(ENV_REGISTRY[key].secret, true, key);
+	}
+	assert.ok(Object.isFrozen(PLAIN_SETTINGS));
+});
+
+test("issue #1632: a worker says what its own config read, shipped values and set ones, and nothing it cannot say whole", () => {
+	const base = { PI_PROVIDER: "anthropic", PI_MODEL: "x" };
+	const said = (env) => parsePlainSettings(plainSettingsField(loadConfig({ ...base, ...env })));
+	assert.deepEqual(said({}), { PI_SANDBOX_IDLE_MINUTES: 30, PI_LOG_RETENTION_DAYS: 30, PI_EGRESS: true, PI_GLOBAL_ALLOW_EXTENSIONS: true });
+	assert.deepEqual(said({ PI_SANDBOX_IDLE_MINUTES: "45", PI_LOG_RETENTION_DAYS: "0", PI_EGRESS: "0", PI_GLOBAL_ALLOW_EXTENSIONS: "0" }), { ...ALL, PI_GLOBAL_ALLOW_EXTENSIONS: false });
+	for (const broken of [null, undefined, {}, { sandboxIdleMinutes: 30, logRetentionDays: "/srv/logs", egress: true, allowGlobalExtensions: true }]) assert.equal(plainSettingsField(broken), "");
+});
+
+test("issue #1632: a reader takes the closed list alone, by kind, and an older or a damaged row says nothing", async () => {
+	assert.deepEqual(parsePlainSettings(JSON.stringify({ ...ALL, PI_LOGS_DIR: "/srv/logs", VALKEY_PASSWORD: "hunter2hunter2" })), ALL);
+	assert.deepEqual(parsePlainSettings({ ...ALL, PI_EGRESS: "0", PI_LOG_RETENTION_DAYS: -1 }), { PI_SANDBOX_IDLE_MINUTES: 45, PI_GLOBAL_ALLOW_EXTENSIONS: true });
+	for (const raw of [undefined, null, "", "[]", "7", "{", "{}", JSON.stringify({ PI_EGRESS: 1 }), JSON.stringify({ ...ALL, x: "y".repeat(600) })]) assert.equal(parsePlainSettings(raw), null, String(raw).slice(0, 30));
+	const redis = fakeRedis();
+	const reg = makeHostRegistry({ redis, name: "mini2", now: () => NOW });
+	await reg.start({ plainSettings: JSON.stringify(ALL) });
+	assert.deepEqual((await readLiveHosts(redis, { now: () => NOW })).hosts[0].plainSettings, ALL);
+	await redis.hset(hostKey("mini2"), "plainSettings", "/etc/passwd");
+	assert.equal((await readLiveHosts(redis, { now: () => NOW })).hosts[0].plainSettings, null);
+	await reg.close();
+	const old = fakeRedis();
+	const before = makeHostRegistry({ redis: old, name: "old", now: () => NOW });
+	await before.start({ version: "5.8.1" });
+	assert.equal((await readLiveHosts(old, { now: () => NOW })).hosts[0].plainSettings, null);
+	await before.close();
 });

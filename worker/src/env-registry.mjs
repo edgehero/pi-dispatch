@@ -24,7 +24,7 @@
 import {
 	allowedModelsFrom, backendFloorOf, backendSet, boundedInt, consolePublicUrlOf, delimitedList, egressEnabled, forwardEnvList,
 	githubIngestFrom, globalExtensionsEnabled, hostBudgetFrom, jobImageFrom, jobSizeFrom, lifecycleFeedEnabled, outcomesEnabled,
-	liveTranscriptsEnabled, maxTurnsFrom, mergeGateSwitch, modelFrom, nonNegativeInt, optionalBoundedInt, parseOnFailure, positiveInt,
+	liveTranscriptsEnabled, maxTurnsFrom, mergeGateSwitch, modelFrom, nonNegativeInt, optionalBoundedInt, parseOnFailure, parseOnNeedsPerson, positiveInt,
 	providerFrom, receiptMirrorEnabled, residentMaxFrom, runProgressEnabled, usdSetting,
 } from "./config.mjs";
 import { parseRenewableProfiles, parseSecretBundleProfiles, parseSecretProfiles } from "./secret-profiles.mjs";
@@ -227,6 +227,7 @@ const ENTRIES = {
 	PI_ARTIFACTS_RETENTION_DAYS: key(W, "How many days a run's files are kept; 0 keeps them.", { parse: on((env) => nonNegativeInt(env, "PI_ARTIFACTS_RETENTION_DAYS", ARTIFACTS_RETENTION_DAYS_DEFAULT)), exact: true }),
 	PI_ARTIFACTS_RENDER_HTML: key(C, "Whether the console opens a kept HTML page as a page, in a frame that runs no script.", { parse: consoleFlag, ...local(CONSOLE_OWN) }),
 	PI_ARTIFACTS_SCRIPTS: key(C, "Whether a kept page's own scripts run inside the console's sealed frame.", { parse: consoleFlag, ...local(CONSOLE_OWN), widens: turnedOn("a page a job wrote runs its own scripts in a person's browser", (value) => (value === null ? false : value === "1" ? true : value === "0" ? false : undefined)) }),
+	PI_CUSTOM_VIEWS: key(C, "Whether this console draws a page somebody made as a view of a project, with that project's numbers.", { parse: consoleFlag, ...local(CONSOLE_OWN), widens: turnedOn("a page an agent or a job drew is given a project's numbers in a person's browser again", (value) => (value === null || value === "1" ? true : value === "0" ? false : undefined)) }),
 	PI_CONSOLE_PUBLIC_URL: key(W, "The console's address as reviewers reach it, for the link in a run's comment.", { parse: on(consolePublicUrlOf), exact: true }),
 	PI_SESSIONS_DIR: key(W, "Where saved agent sessions live, so a trigger can resume one.", { parse: path, ...local(PATH_READ) }),
 	PI_SESSIONS_TTL_DAYS: key(W, "How many days a saved session may be resumed and is kept; 0 keeps it.", { parse: on((env) => nonNegativeInt(env, "PI_SESSIONS_TTL_DAYS", 14)), exact: true }),
@@ -244,7 +245,7 @@ const ENTRIES = {
 	PI_SCOPED_LIMITS_FILE: key(W, "The file of caps per repository, folder and project.", { parse: path, ...local(PATH_READ) }),
 	PI_PROJECTS_FILE: key(W, "The file of named groups of repositories and folders.", { parse: path, ...local(PATH_READ) }),
 	PI_ENVELOPE_FILE: key(W, "The allocation envelope's file.", { parse: path, ...local(PATH_READ) }),
-	PI_SUBSCRIPTIONS_FILE: key(CLI, "The file of subscription plan prices, for cost reports only.", { parse: path, ...local(PATH_READ) }),
+	PI_SUBSCRIPTIONS_FILE: key([...W, ...CLI], "The file of subscription plan prices, for cost reports only.", { parse: path, ...local(PATH_READ) }),
 	PI_SETTINGS_FILE: key([...W, "console"], "The runtime settings file the worker reads at each job.", { parse: path, ...local(PATH_READ) }),
 	PI_DISPATCH_DEPLOYMENT_FILE: key(CLI, "The deployment pointer the /dispatch panel reads.", { parse: path, ...local(PATH_READ) }),
 	PI_GLOBAL_PI_DIR: key(W, "The folder of this host's pi setup mounted into every job.", { parse: path, ...local("a folder mounted into every job; from another host it could hand jobs any folder there") }),
@@ -274,6 +275,8 @@ const ENTRIES = {
 	PI_WAIT_MAX_FAULTS: key(W, "How many unclear answers in a row end a job's wait.", { parse: on((env) => positiveInt(env, "PI_WAIT_MAX_FAULTS", 5)), exact: true }),
 	PI_ON_FAILURE: key(W, "The command run when a job that spent money ends wrong.", { parse: (value) => parseOnFailure(value), exact: true, scripts: (value) => [parseOnFailure(value)], ...local("names a program this host runs; from another host it could make it run anything") }),
 	PI_ON_FAILURE_TIMEOUT_MS: key(W, "How long the failure hook may run.", { parse: on((env) => positiveInt(env, "PI_ON_FAILURE_TIMEOUT_MS", 10000)), exact: true }),
+	PI_ON_NEEDS_PERSON: key(W, "The command run when something starts to wait for a person.", { parse: (value) => parseOnNeedsPerson(value), exact: true, scripts: (value) => [parseOnNeedsPerson(value)], ...local("names a program this host runs; from another host it could make it run anything") }),
+	PI_ON_NEEDS_PERSON_TIMEOUT_MS: key(W, "How long that command may run.", { parse: on((env) => positiveInt(env, "PI_ON_NEEDS_PERSON_TIMEOUT_MS", 10000)), exact: true }),
 	PI_SCHEDULER_STALL_MAX: key(W, "How many stalls in a row stop a schedule.", { parse: on((env) => positiveInt(env, "PI_SCHEDULER_STALL_MAX", 2)), exact: true }),
 	PI_BACKENDS: key([...W, "cli"], "The venues this host runs jobs on, the first the default.", { parse: on(backendSet), exact: true }),
 	PI_BACKEND_FLOOR: key(W, "The least isolation every venue must declare.", { parse: on(backendFloorOf), exact: true, widens: { reason: "a lower floor lets a venue run jobs with less isolation", when: (before, after) => before !== null && after !== before } }),

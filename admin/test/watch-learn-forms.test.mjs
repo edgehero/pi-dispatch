@@ -27,7 +27,7 @@ const panelOf = (page, id) => {
 test("the forms' boxes, by name: the fields each form sends, held here as the planner and the browser read them", () => {
   assert.deepEqual([...WATCH_FORM_FIELDS], ["sourceId", "format", "secretEnv", "maxBodyBytes", "sourcePerDay", "pull", "path", "contains", "unit", "url", "query", "readKey", "every", "says", "ruleId", "match", "fingerprint", "minCount", "window", "cooldown", "perDay", "mode", "forge", "repo", "closeAfter", "flow", "folder", "task", "maxCostUsd", "sourceDigest", "ruleDigest"]);
   const answers = [1, 2, 3, 4].flatMap((n) => [`opt${n}`, `at${n}`, `means${n}`, `would${n}`]);
-  assert.deepEqual([...DISPATCHER_FORM_FIELDS], ["id", "purpose", "dmode", "reads", "model", "decisionCap", ...answers, "decisionsPerDay", "paidPerDay", "stepModel", "wfReads", "wakes", "task", "stepCap", "stepTurns", "stepMinutes", "waitMin", "waitMax", "handsOn", "maxSteps", "maxHours", "maxWakes", "maxUsd", "maxActive", "expectedDigest"]);
+  assert.deepEqual([...DISPATCHER_FORM_FIELDS], ["id", "purpose", "dmode", "reads", "model", "decisionCap", ...answers, "decisionsPerDay", "paidPerDay", "stepModel", "wfReads", "wakes", "task", "stepCap", "stepTurns", "stepMinutes", "waitMin", "waitMax", "handsOn", "maxSteps", "maxHours", "maxWakes", "maxUsd", "maxActive", "mayLook", "mayStart", "proposes", "sameFields", "expectedDigest"]);
   // A draft holds the boxes and never a digest, which only a page that drew the file's values carries.
   for (const kind of ["watch", "learning"]) assert.ok(!FORM_DRAFT_KEYS[kind].some((k) => /Digest$/.test(k)), kind);
 });

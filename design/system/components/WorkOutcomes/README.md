@@ -8,7 +8,7 @@ System > Runs > Outcomes: what the runs of 7, 30 or 90 days delivered, split six
 - **What these numbers miss**: the forges nobody follows, the runs nobody followed and since when, a record that was lost, and the states with no number at all: could not be read, not followed yet, switched off, and nothing in these days. Nothing is a zero that nobody can vouch for: it says not known.
 - **Split** by project, repository, automation, skill, model or forge (`?by=`). A name narrows the whole page to it, and stands as a chip that takes it off again.
 - **The runs behind them**: the task, the run and how it ended, its pull request and how that ended, checks at the head with a word where the run changed CI or review files, the review, what followed the merge, and what it paid. 25 a page.
-- **The week** (#1572) and **What it learned** (#1327): a tile each. WorkWeek draws both.
+- **The week** (#1572) and **What it learned** (#1327): the two panels under the list. WorkWeek draws both in every state.
 
 **Panels.** `p-wo-numbers`, `p-wo-states`, `p-wo-by`, `p-wo-list`, `p-wo-week`, `p-wo-learn`.
 

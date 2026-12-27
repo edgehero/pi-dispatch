@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
-import { dispatchersDocument, dispatchersFixture, RELEASE_FINDING, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
+import { dispatchersDocument, dispatchersFixture, RELEASE_FINDING, startsDocument, startsFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
 
 // Issue #1359: Learning, the WorkWatchLearn card's dispatchers, in the states the card names beside the three pages the page harness
 // draws: each through the page's own loader and the console's own read (`makeDispatchersService`) over the card's day, so a golden
@@ -9,6 +9,7 @@ import { dispatchersDocument, dispatchersFixture, RELEASE_FINDING, WORKFLOW_ID }
 
 const OPERATOR = Object.freeze({ id: "s-dispatcher-goldens-operator", name: "ops", role: "operator" });
 const VIEWER = Object.freeze({ id: "s-dispatcher-goldens-viewer", name: "watcher", role: "viewer" });
+const AGENT = Object.freeze({ id: "s-dispatcher-goldens-agent", name: "helper", role: "agent" });
 const MIN = 60_000;
 const H = 60 * MIN;
 const at = (hh, mm) => Date.UTC(new Date(NOW).getUTCFullYear(), new Date(NOW).getUTCMonth(), new Date(NOW).getUTCDate(), hh, mm);
@@ -18,12 +19,13 @@ export async function drawDispatchers(qs, fixture = dispatchersFixture(NOW), { r
   const parsed = parsePageQuery("dispatchers", new URLSearchParams(qs));
   assert.ok(parsed.query, parsed.refusal);
   const data = await loadPageData("dispatchers", parsed.query, { dispatchers: fixture.service, now: () => NOW }, { role, ...(readOnly ? { readOnly } : {}) });
-  const result = await renderPage("dispatchers", { query: parsed.query, session: role === "operator" ? OPERATOR : VIEWER, data, readOnly });
+  const result = await renderPage("dispatchers", { query: parsed.query, session: role === "operator" ? OPERATOR : role === "agent" ? AGENT : VIEWER, data, readOnly });
   assert.equal(result.status, 200);
   return String(result.html);
 }
 
 const workflowPage = (workflow, { role = "operator", more = [] } = {}) => drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, dispatchersFixture(NOW, { over: { workflow, more } }), { role });
+const startsPage = (options = {}, who = {}) => drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, startsFixture(NOW, options), who);
 const LONG_ID = "nightly-release-and-error-budget-watch-dispatch";
 const LONG_RULE = "checkout-payments-and-refunds-timeouts-in-every-region-of-the-sh";
 
@@ -55,6 +57,27 @@ export const DISPATCHER_DRAW = {
   "workflow-cancelled.viewer": () => workflowPage({ phase: "cancelled", reason: "workflow-cancelled", wakeAt: null, updatedAt: at(15, 36) }, { role: "viewer" }),
   // A workflow the store keeps no more: it never started, or ended more than 15 days ago.
   "workflow-gone.viewer": () => drawDispatchers(`id=release-watch&wf=${"c".repeat(32)}`, dispatchersFixture(NOW), { role: "viewer" }),
+  // Issue #1268: what it may start, what it started and what it suggests, on its own page and in the count of every one.
+  "dispatchers-suggest.operator": () => drawDispatchers("", startsFixture(NOW)),
+  "dispatcher-starts.operator": () => startsPage(),
+  "dispatcher-starts.viewer": () => startsPage({}, { role: "viewer" }),
+  "dispatcher-starts-agent.viewer": () => startsPage({}, { role: "agent" }),
+  // A person emptied its list since: what it had started stands.
+  "dispatcher-starts-emptied.operator": () => drawDispatchers("id=release-watch", dispatchersFixture(NOW, { redis: startsFixture(NOW).redis, document: () => JSON.stringify(startsDocument(({ starts, proposes, ...rest }) => rest)) })),
+  "dispatcher-starts-read-only.operator": () => startsPage({}, { readOnly: true }),
+  // A person let upgrade start by itself, and somebody stopped every start since.
+  "dispatcher-starts-stopped.operator": () => startsPage({ starts: { on: { name: "upgrade", by: "sam", at: at(9, 0) }, stopped: { by: "ops", role: "person", at: at(7, 10) } } }),
+  // Nothing was asked for yet, and nothing is suggested.
+  "dispatcher-starts-new.operator": () => startsPage({ starts: { none: true } }),
+  // Its list is empty: its steps only read.
+  "dispatcher-starts-none.viewer": () => startsPage({ document: startsDocument(({ starts, proposes, ...rest }) => rest), starts: { none: true } }, { role: "viewer" }),
+  // Valkey did not answer what it started: said, and never an empty list.
+  "dispatcher-starts-unread.operator": () => {
+    const f = startsFixture(NOW);
+    const read = f.redis.hgetall;
+    f.redis.hgetall = async (k) => { if (k.startsWith("dispatcher:start:")) throw new Error("valkey did not answer"); return read(k); };
+    return drawDispatchers("id=release-watch", f);
+  },
   // The longest names the file takes: a dispatcher's id of 48 characters and a rule's of 64, wrapped in their places.
   "dispatchers-long.operator": () => {
     const doc = dispatchersDocument();

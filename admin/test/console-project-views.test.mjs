@@ -72,7 +72,7 @@ test("New view's form has the source's own fields and no other, for every source
       for (const n of names) assert.ok(n === "project" || n === "digest" || VIEW_FORM_FIELDS.includes(n), `${n} is a field the action takes`);
       assert.doesNotMatch(form, /milestone|labels?"/);
       // As it stands, with a name written and the one name it needs, it is a view the one validator takes.
-      const body = { ...sentBy(form), title: "Mine", ...(PROJECT_VIEW_SOURCES[source].needs ? { filter_resident: "triage" } : {}) };
+      const body = { ...sentBy(form), title: "Mine", ...(PROJECT_VIEW_SOURCES[source].needs ? { filter_resident: "triage" } : {}), ...(layout === "custom" ? { pageOf: "triage", pageName: "deps.html" } : {}) };
       assert.ok(isViewForm(body));
       const judged = judgeProjectView(specFromForm(body));
       assert.equal(judged.ok, true, `${source}.${layout}: ${judged.field} ${judged.rule}`);

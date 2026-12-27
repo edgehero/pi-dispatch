@@ -1201,9 +1201,40 @@ passing, on the record — issue #80.)
     request, a closed item, an item the read did not see and an item in a repository the trigger does not serve are never
     started. Replay: an update made on an older roadmap is refused (`plan-stale`), a second start of one entry finds its
     claim, and a job id derived from the project, the item and its entry into Now is queued once.
-  Dispatchers gain nothing from this exception: `OQ-057` stays open for them. `CONST-MERGE-NEVER-AUTOMATIC` is
+  Dispatchers gain nothing from this exception; they have one of their own, below. `CONST-MERGE-NEVER-AUTOMATIC` is
   UNCHANGED, checked: drive calls no merge or approval API, and a run it starts merges only through its trigger's own
   `run.mayMerge` or merge grant, whose conditions are unchanged.
+  **Dispatcher exception (AMENDED 2026-12-26, #1268; the owner's decision of 26 Dec 2026):** a workflow dispatcher's step may
+  start what a person listed for it in the triggers file (`workflow.starts`, `INT-DISPATCHERS-BLOCK`): a watch rule's read-only
+  investigation, and a label automation, whose job may change code, without the write-access actor this entry otherwise asks for.
+  It holds only while every line below does:
+  - **Who authorizes what.** A person writes the list, by name, in the triggers file, which no tool, job, resident or dispatcher
+    writes. The model names entries of it and nothing else. The host derives the target: the event the workflow has, and for a
+    label automation the one issue that event's watch rule keeps (`run.issue`), read from that rule's own mapping. A model that
+    names an issue, a repository, a limit, itself, or an automation off the list starts nothing.
+  - **Shadow first, for code.** A label automation starts in shadow: every check is made, the start is written down, and nothing is
+    queued. A person marks each right or wrong. Once nine of the newest ten marked are right, a person (never an agent's token)
+    may switch that one automation on. The switch holds for a digest of the step's instruction and model, the whole list and the
+    automation; a change to any of them puts it back in shadow and starts the count again. A read-only investigation is real at once.
+  - **Checked again, before each start**: no stop on every start, the dispatcher not paused, the entry still listed and switched on,
+    no pause on the queue or window on its target, the issue open, no job, question or open pull request on it, its own daily
+    limit; and again at the job's pickup the stop, the list and the switch. A read that fails is a no.
+  - **Spend is checked before spending.** An investigation's cap is held inside the workflow's own dollar limit until its run ends. A
+    label automation must have a dollar cap of its own. Every job passes every ordinary pickup gate before any reserve or container.
+  - **Provenance and audit.** Each start is written down first, and one line of it is appended to a file of its own before the job is
+    queued: a start that cannot be recorded does not happen. The job and its record carry `startedBy: "dispatcher"` with the
+    dispatcher, the workflow and the step, the issue gets a fixed note, and it is never presented as a person's label.
+  - **Once.** An issue is asked for once in a workflow, two dispatchers cannot start on one issue at the same moment, and the job's
+    id is the start's, so a start tried again after a crash is the same job.
+  - **Nothing further.** An investigation it starts reaches no dispatcher, writes no finding and files no issue. A code job it starts
+    merges only through that automation's own grant, and goes back to its pull request only as any run of that automation does.
+  - **Revocation.** A person puts one automation back in shadow, or stops every start of every dispatcher at once. Both hold for a job
+    in line: it is refused at its pickup, free (`dispatcher-start-off`). A run already going on is not ended by it.
+  - **Counterexamples, each refused.** Self-widening: no model output reaches the list, the switch, the mark or a limit. Target
+    switching: an event's text is data and never names a target; what an attacker who can post an event can reach is the issue its
+    reviewed rule keeps for that event, by an automation a person listed, under its own limits. Replay: an event sent twice finds
+    its workflow, and a step settled twice asks once. The owner accepts what is left: an event's facts may steer a model to ask for a
+    listed start that is not worth its cost, bounded by the daily limit, the workflow's dollars and the stop.
   **GitHub**: an allowlisted label, a comment from `author_association ∈ {OWNER, MEMBER, COLLABORATOR}`,
   or a `pull_request` event whose approval gate is satisfied. For a `pull_request`, three arms, and
   **which field each reads is part of the constraint, not an implementation detail**: **labeling**
@@ -2208,6 +2239,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-12-26 (#1268, what a learning automation starts) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, the owner's decision: NEW clause "Dispatcher exception". `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-ISSUE-TEXT-IS-DATA` and `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: a dispatcher merges nothing, no text names a target, and every start is held or gated before spend. |
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`CONST-HMAC-OVER-RAW-BODY` AMENDED**: a watch source may name the format `alertmanager` (check `bearer`) or `sentry` (Sentry's own signature); one check per format, declared by the source, and the delivery's identifier from the verified body. |
 | 2026-12-22 (#1563, pi 1.11.0) | UNCHANGED, checked: `CONST-PI-VERSION-PINNED` (every pi package moves together to the exact 1.11.0 artifact, and every copy of a pi file's logic was re-verified before its content pin moved), `CONST-BUDGET-BEFORE-TOKENS` (a removed catalog model and an overlay entry pi would not compose are refused at pickup before anything is reserved; an image or decision entry as a main model likewise), `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-EGRESS-POLICY-IN-THE-ARGV` and `CONST-RETRY-INFRA-ONLY` (no mount, host, authority or refusal class changes). |
 | 2026-12-13 (#1358, New task) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**: AN OPERATOR START gains its third kind, a new task: a signed-in operator's confirm opens one issue in a project's repository and starts one label trigger's job on it, held to the trigger by its digest, with four choices for that one run and no merge permission where one is used; what it does not admit is listed. The follow-up clause takes that operator's confirm for the issue author's write access on such an issue alone. **UNCHANGED, checked**: `CONST-HMAC-OVER-RAW-BODY` and the receiver's gate (no delivery path moves, and no payload can carry the job's two new fields), `CONST-BUDGET-BEFORE-TOKENS` (the job reserves at its pickup like any other; opening an issue spends nothing), `CONST-RETRY-INFRA-ONLY` (the two new refusals, `task-already-started` and `task-not-started`, return and are never retried), `CONST-MERGE-NEVER-AUTOMATIC` (its author check is not widened, and a run with a choice of the person's own holds no merge permission and passes no grant's gate), `CONST-ISSUE-TEXT-IS-DATA` (the person's words reach the agent as the issue's, fenced as ever), `CONST-TOKEN-SCOPED-PER-JOB` (the issue is opened and labelled with the worker's own credential, which no container sees), `CONST-PI-VERSION-PINNED`. |

@@ -34,6 +34,8 @@ export function memoryStore(clock, { retentionDays = 30 } = {}) {
 		async dueNow() { return [...due].filter(([, at]) => at <= clock.at).sort((a, b) => a[1] - b[1]).map(([member]) => ({ member, ...JSON.parse(member) })); },
 		async postponeDue(member, at) { if (due.has(member)) due.set(member, at); },
 		async dropDue(member) { due.delete(member); },
+		folders: new Map(),
+		async keepFolders(runId, folders) { this.folders.set(runId, folders); },
 	};
 }
 

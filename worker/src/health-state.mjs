@@ -129,8 +129,9 @@ export function readHealthState(state, target, { now, intervalMinutes }) {
 
 export const healthStateKey = (source) => `health:state:${source}`;
 
-/** The kept states and the claims, over one Valkey client. */
-export function makeHealthStore(redis, { ttlMs = HEALTH_STATE_TTL_MS } = {}) {
+/** One kept hash as `hgetall` answers it (an object, or a pipeline's flat list), as a Map of a target's id to its state. */
+export function healthStatesOf(reply) {
+	const rows = Array.isArray(reply) ? reply.flatMap((id, i) => (i % 2 === 0 ? [[id, reply[i + 1]]] : [])) : Object.entries(reply ?? {});
 	const parse = (text) => {
 		try {
 			const value = JSON.parse(text);
@@ -139,6 +140,11 @@ export function makeHealthStore(redis, { ttlMs = HEALTH_STATE_TTL_MS } = {}) {
 			return null;
 		}
 	};
+	return new Map(rows.map(([id, text]) => [id, parse(text)]).filter(([, state]) => state !== null));
+}
+
+/** The kept states and the claims, over one Valkey client. */
+export function makeHealthStore(redis, { ttlMs = HEALTH_STATE_TTL_MS } = {}) {
 	return {
 		/** One interval of one target, for one worker. An edited source is another claim, so a new target waits for no interval. */
 		async claim(source, declared, id, slot) {
@@ -152,8 +158,7 @@ export function makeHealthStore(redis, { ttlMs = HEALTH_STATE_TTL_MS } = {}) {
 		isAble: async (source, declared, id) => (await redis.exists(`health:able:${digest([source, declared, id])}`)) === 1,
 		/** The kept state of each target, by id. */
 		async read(source) {
-			const rows = (await redis.hgetall(healthStateKey(source))) ?? {};
-			return new Map(Object.entries(rows).map(([id, text]) => [id, parse(text)]).filter(([, state]) => state !== null));
+			return healthStatesOf(await redis.hgetall(healthStateKey(source)));
 		},
 		async write(source, id, state) {
 			const key = healthStateKey(source);

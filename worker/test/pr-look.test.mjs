@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { checksSignature } from "../src/follow-up.mjs";
 import * as github from "../src/merge-gate-reads.mjs";
 import { WORK_CHECK_NAMES_KEPT, WORK_LOOK_BUSY_MS, WORK_LOOK_IDLE_MS, WORK_LOOK_STOP_MS, WORK_LOOK_UNREADABLE_MS, applyLookFacts, limitedWorkReads, lookAt, makeWorkLook, nextLookOf, parseWorkItem } from "../src/pr-look.mjs";
-import { WORK_DUE_MAX, WORK_DUE_PROJECT_MAX, emptyWorkRecord, makeWorkGateNote, makeWorkStore, parseWorkDueMember, workDueKey, workDueMember, workRecordKey, workTitleKey } from "../src/work-record.mjs";
+import { WORK_DUE_MAX, WORK_DUE_PROJECT_MAX, emptyWorkRecord, workFactsOf, makeWorkGateNote, makeWorkStore, parseWorkDueMember, workDueKey, workDueMember, workLabelsKey, workRecordKey, workTitleKey } from "../src/work-record.mjs";
 
 const LAB = JSON.parse(readFileSync(new URL("./fixtures/work-lab/github.json", import.meta.url), "utf8"));
 const call = (label) => {
@@ -566,4 +566,55 @@ test("issue #1308: the look keeps when a pull request was opened and merged and 
 	assert.deepEqual([facts.pr.openedAt, facts.pr.mergedAt, facts.pr.mergeCommit, facts.pr.changedFiles], [Date.parse(answer.created_at), Date.parse(answer.merged_at), answer.merge_commit_sha, answer.changed_files]);
 	await lookAt({ record: { ...record, pr: { ...pr, openedAt: 1, mergedAt: null, mergeCommit: null, changedFiles: null } }, forge, at: 6 });
 	assert.deepEqual(sent, [null, 'W/"old"'], "a record from before asks without its ETag, once; the next asks with it");
+});
+
+test("issue #1572: the first merge a look read stays the task's, whatever pull request takes its place", async () => {
+	const answer = JSON.parse(readFileSync(new URL("./fixtures/outcome-lab/github.json", import.meta.url), "utf8")).calls.find((c) => c.label === "merged-squash-at-once").answer;
+	const request = async (route) => {
+		if (route === PULL) return { headers: {}, data: answer };
+		if (route === REPO) return { headers: {}, data: { default_branch: "main" } };
+		throw Object.assign(new Error(`no answer for ${route}`), { status: 599 });
+	};
+	const forge = { kind: "github", reads: async () => ({ request }), selfId: () => answer.user.id, read: github };
+	const pr = { number: answer.number, state: "open", draft: false, head: answer.head.sha, baseHash: null, ours: true, closedAt: null, movedAt: 1 };
+	const record = { ...emptyWorkRecord(`github:edgehero/roadmap-lab-web#${answer.number}`, 1), type: "pull_request", pr };
+	const { facts } = await lookAt({ record, forge, at: 5 });
+	assert.equal(facts.firstMergedAt, facts.pr.closedAt);
+	assert.ok(Number.isSafeInteger(facts.firstMergedAt));
+	const again = await lookAt({ record: { ...record, firstMergedAt: 7 }, forge, at: 6 });
+	assert.equal(Object.hasOwn(again.facts, "firstMergedAt"), false);
+	assert.equal(workFactsOf({ ...record, firstMergedAt: 7 }).firstMergedAt, 7, "and the week reads it");
+});
+
+test("issue #1572: an issue its forge refuses is said to be unread until it answers, and a forge whose looks read no issue is not", async () => {
+	let status = 403;
+	const request = async (route) => {
+		if (route === "GET /repos/{owner}/{repo}/issues/{issue_number}" && status === 200) return { headers: {}, data: { state: "open", labels: [] } };
+		throw Object.assign(new Error(`no answer for ${route}`), { status: 403 });
+	};
+	const forge = { kind: "github", reads: async () => ({ request }), selfId: () => 1, read: github };
+	const record = { ...emptyWorkRecord("github:acme/web#7", 1), type: "issue", pr: null };
+	const refused = applyLookFacts(record, (await lookAt({ record, forge, at: 5 })).facts, 5);
+	assert.deepEqual([refused.itemUnread, workFactsOf(refused).itemUnread], [true, true]);
+	status = 200;
+	const read = applyLookFacts(refused, (await lookAt({ record: refused, forge, at: 6 })).facts, 6);
+	assert.deepEqual([read.itemUnread, read.itemState, Object.hasOwn(workFactsOf(read), "itemUnread")], [false, "open", false]);
+	const never = await lookAt({ record, forge: { ...forge, read: { ...github, measured: false, itemStateOf: async () => null } }, at: 7 });
+	assert.equal(never.facts.itemUnread, false);
+});
+
+test("issue #1572: the labels a look read are kept apart from the record, and one that read none keeps the ones there are", { skip }, async () => {
+	const { store, prefix } = await setup();
+	const [a, b] = ["github:acme/labels#1", "github:acme/labels#2"];
+	assert.equal(await store.noteLabels(a, null), "none", "nothing is kept of a look that read none");
+	assert.deepEqual(await store.labelsOf([a]), { labels: {} }, "not read is not the same as no label");
+	assert.equal(await store.noteLabels(a, ["Customer", "pi"]), "ok");
+	assert.equal(await store.noteLabels(b, []), "ok");
+	assert.deepEqual(await store.labelsOf([a, b, "nonsense"]), { labels: { [a]: ["customer", "pi"], [b]: [] } });
+	await redis.pexpire(workLabelsKey(a, prefix), 1000);
+	assert.equal(await store.noteLabels(a, null), "ok");
+	assert.ok(await redis.pttl(workLabelsKey(a, prefix)) > 86_400_000, "a 304 carries no label, and they are still the item's");
+	assert.deepEqual((await store.labelsOf([a])).labels[a], ["customer", "pi"]);
+	assert.deepEqual(await store.noteLabels("nonsense", ["x"]), { error: "item-invalid" });
+	assert.equal(JSON.stringify(await store.read?.(a) ?? null).includes("customer"), false);
 });
