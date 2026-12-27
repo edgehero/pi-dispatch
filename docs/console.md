@@ -2746,8 +2746,8 @@ established deployment into a new one.
 
 - **Getting ready** lists eight steps with what each one waits for, and its button. When a step is about another machine, the button
   asks that machine, or the step says that it is done there.
-- **Services** has a row for the worker, the receiver, the egress proxy, Valkey, this console, the network keeper, the GitHub
-  poller and the watch collector, with **Install and start**, **Start**, **Stop**, **Restart** and **Uninstall** where this console can do it.
+- **Services** has a row for the worker, the receiver, the egress proxy, Valkey, this console, the [model relay](model-relay.md), the network
+  keeper, the GitHub poller and the watch collector, with **Install and start**, **Start**, **Stop**, **Restart** and **Uninstall** where this console can do it.
   The preview of an install or an uninstall shows the service file. What it cannot do says why, with the command folded below.
 - **Sign in to a model** saves a provider key, or leads to the ChatGPT and Claude sign-in. Saving makes no paid call.
 - **A first automation** opens a filled-in form. Once automations are on, **What happens next** gives each schedule's next start, and **Start it now**.
@@ -5008,8 +5008,7 @@ Triggers list (`/automation/triggers` and `/triggers`, a `kind` filter as the li
 `/config/trigger-add`, `/triggers/check`, `/watch` and `/watch/board`, `/dispatchers`, `/fleet/residents`,
 `/fleet/resident?name=` (with a `message`, straight to that one's Messages, as its own page's `?message=` does), `/starters`,
 `/starters/starter?name=` and Spend's Flows map (`/spend/flows` and `/insights/flows`, which keep the map's view, rule, paths
-and project and leave Spend's range behind). The old layout's cards these pages replaced are gone from the design;
-`design/legacy/README.md` names where each went.
+and project and leave Spend's range behind). The old layout's cards these pages replaced are gone from the design.
 
 ## Watch and rule boards
 
@@ -6127,7 +6126,7 @@ it (`?view=lanes` or `?view=timeline` and `?repo=` on a Roadmap tab, `?id=` on L
 bookmark to one of the old pages' panels by its anchor lands on what took its part, since the page's script swaps the
 fragment in place: `#p-roadmap-waiting` is `#p-wrm-waiting`, `#p-list-lanes` the list's board, `#p-projects-timeline` the
 chart, and so on for the fifteen panels the three old pages had. The old layout's cards these pages replaced are gone
-from the design; `design/legacy/README.md` names where each went.
+from the design.
 
 ## The Projects list
 

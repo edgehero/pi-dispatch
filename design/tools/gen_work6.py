@@ -240,7 +240,7 @@ def setup_page():
                   id_="p-wsu-list", sub="4 of 8 ready, 1 starting")
     svc = wcard("Services on mini1", wt([("Service", False), ("State", False), ("", False)], [
         ["Worker", "starting", btn("Stop", "ghost", "pause") + btn("Restart", "ghost", "rerun")], ["Receiver", "not installed", btn("Install and start", "", "play")],
-        ["Egress proxy", "not running", btn("Start", "", "play")]]) +
+        ["Egress proxy", "not running", btn("Start", "", "play")], ["Model relay", "not set up: its jobs hold the key", ""]]) +
         note("Each previews first: the service unit, jobs in line it would take, schedules it arms, and what starting it could spend.") +
         acts(btn("Run doctor", "", "doctor")) + cmd("pi-dispatch service install"), id_="p-wsu-services")
     model = wcard("Sign in to a model", props([("API key", '<span class="wf-box wf-box--sm">Anthropic</span> <span class="wf-box wf-box--sm">sk-…</span>'),

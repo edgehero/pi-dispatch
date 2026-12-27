@@ -2,6 +2,7 @@
 import { loadPageData, renderPage } from "../../src/console/pages.mjs";
 import { SETUP_ACTIONS } from "../../src/setup-view.mjs";
 import { noSnapshotFleet } from "./no-snapshot.mjs";
+import { relayRow } from "./relay-row.mjs";
 export const SETUP_AT = Date.UTC(2026, 10, 1, 12);
 export function setupFixture() {
   return { readAt: SETUP_AT, runs: [], runsDay: { runs: [], partial: false }, hostBudgets: [], queue: { workers: 0 }, doctorSelf: "build3", triggers: { triggers: [] }, doctor: { hosts: [{ name: "build3", at: SETUP_AT - 60_000, ageMs: 60_000, every: 24, checks: [{ id: "egress.proxy", level: "fail" }, { id: "provider.key", level: "fail" }] }] } };
@@ -40,7 +41,7 @@ export async function setupGolden({ role = "operator", readOnly = false, state =
   if (state === "ready") {
     snapshot.doctorSelf = "build3";
     facts.services = { worker: { state: "running" }, receiver: { state: "stopped" } };
-    snapshot.hostBudgets = [{ name: "build3", ttlAgeMs: 1000 }];
+    snapshot.hostBudgets = [{ name: "build3", ttlAgeMs: 1000, modelRelay: relayRow({ state: "not-set-up", due: false, release: null }) }];
     snapshot.triggers.triggers = [{ type: "cron", id: "nightly-tidy", index: 0 }, { type: "label", name: "Fix what is labelled", index: 1 }];
     snapshot.schedulers = [{ key: "nightly-tidy", next: SETUP_AT + 14 * 3_600_000 }];
     snapshot.doctor.hosts[0].checks.forEach(check => { check.level = "ok"; });

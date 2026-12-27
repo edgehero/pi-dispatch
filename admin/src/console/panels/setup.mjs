@@ -13,6 +13,7 @@
  * A panel is drawn once per role, so none holds a sign-in name, an address or a key. A command is only ever folded under a button,
  * or under the line that says why there is none.
  */
+import { relayStateText } from "./credentials.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { field } from "./config-ui.mjs";
@@ -184,6 +185,8 @@ export function setupServices(view) {
     ["Egress proxy", html`${egress.unread ? "not known" : egress.state === "ready" ? "running" : egress.state === "not-yet" ? "not running" : "not known until doctor runs"}. <a class="link" href="${hrefOf("network")}">${state.facts.allowlistCount === null ? "How many hosts it lets jobs reach is not known" : `Jobs reach ${state.facts.allowlistCount} hosts`}</a>`, egress.state === "ready" ? "" : doing(view, state, "setup-egress-start", "Start", { icon: "play" }) ?? ""],
     ["Valkey, the queue", queue.state === "ready" ? "answers" : "does not answer", ""],
     ["This console", own === null ? "running" : `running${own.version === null ? "" : ` ${own.version}`}, ${own.managed ? "as a service" : "in a terminal"}`, restart],
+    // Issue #1311: no install or upgrade sets it up, so its state is said here and its command folds below.
+    ["Model relay", html`${hostRow === null ? "not known until the worker runs" : relayStateText(hostRow.modelRelay)}. <a class="link" href="${hrefOf("settings-credentials")}">What jobs hold</a>`, ""],
     ["Network keeper", keeper === null ? "only for rootless Podman; doctor names none here" : keeper === "ok" ? "running" : "doctor has something to say about it", ""],
     ["GitHub poller", beats(intake?.pollers) ?? "none runs: only for GitHub without a webhook", ""],
     ["Watch collector", "says nothing of itself; its sources are under Automations, Watch", ""],
@@ -192,7 +195,7 @@ export function setupServices(view) {
     : html`<p class="wf-say">${ui.mark("fix")} <span><b>This console may not set its machine up.</b> ${state.facts.reason} ${state.facts.reasonCode === null || state.facts.reasonCode === undefined ? SETUP_WORDS.noGrant : null}</span></p>`;
   // What folds under the buttons: the same, in a terminal, and what no button here does.
   const more = [
-    ["pi-dispatch", "service", "install"], ["pi-dispatch", "service", "install", "--receiver"], ["pi-dispatch", "up"], ["pi-dispatch-receiver", "poll"], ["pi-dispatch-receiver", "watch"], ["pi-dispatch", "service", "uninstall"],
+    ["pi-dispatch", "service", "install"], ["pi-dispatch", "service", "install", "--receiver"], ["pi-dispatch", "service", "install", "--relay"], ["pi-dispatch", "up"], ["pi-dispatch-receiver", "poll"], ["pi-dispatch-receiver", "watch"], ["pi-dispatch", "service", "uninstall"],
     ...(state.facts.enabled ? [] : [[...SETUP_BOOTSTRAP_COMMAND], [...SETUP_BOOTSTRAP_INSTALLED], [...GRANT_COMMAND]]),
   ];
   const linger = "On Linux a user service stops when you sign out, unless an administrator runs loginctl enable-linger with your account's name once. That needs root, so no button does it.";
