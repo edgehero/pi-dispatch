@@ -35,10 +35,10 @@ export {
 	WATCH_DECISION_RECHECK_MS,
 	WATCH_MAX_MINUTES,
 } from "./job-limit-rules.mjs";
-import { ACTIVITY_FILE, BACKSTOP_GRACE_MS } from "./job-limit-rules.mjs";
+import { ACTIVITY_FILE, activityKinds, BACKSTOP_GRACE_MS } from "./job-limit-rules.mjs";
 const ACTIVITY_FILE_MAX_BYTES = 256;
 
-/** `{ steps, active }` from the counters' bytes, or null for anything that is not exactly their shape. */
+/** `{ steps, active, by? }` from the counters' bytes, or null for anything that is not exactly their shape. `by` (issue #1634) only where it names a kind. */
 export function parseActivityCounters(text) {
 	if (typeof text !== "string" || text.length > ACTIVITY_FILE_MAX_BYTES) return null;
 	let value;
@@ -49,7 +49,8 @@ export function parseActivityCounters(text) {
 	}
 	if (value === null || typeof value !== "object" || Array.isArray(value) || value.v !== 1) return null;
 	if (!Number.isSafeInteger(value.steps) || value.steps < 0 || !Number.isSafeInteger(value.active) || value.active < 0) return null;
-	return { steps: value.steps, active: value.active };
+	const by = activityKinds(value.by);
+	return { steps: value.steps, active: value.active, ...(by === null ? {} : { by }) };
 }
 
 /**
@@ -89,11 +90,12 @@ export function readActivityFile(dir, { fs = nodeFs } = {}) {
  *   - `check()` asks for a stop, once: `idle` when `active` has not changed for idleMs + graceMs, `stalled` when `steps`
  *     has not changed for stallMs + graceMs (stallMs null or 0: never). Both clocks start at the backstop's creation,
  *     which is the container's start: a runner that never writes is a runner that never judged.
- *   - `state`: `{ lastStepAt, lastActivityAt, stopped, readings }`, the record's two times (this worker's clock).
+ *   - `state`: `{ lastStepAt, lastActivityAt, by, stopped, readings }`, the record's two times (this worker's clock) and what
+ *     the runner said keeps a job without a step going (issue #1634), null after a step and from an image that does not say.
  */
 export function makeActivityBackstop({ idleMs, stallMs = null, graceMs = BACKSTOP_GRACE_MS, now = () => Date.now(), onStop = () => {} }) {
 	const started = now();
-	const state = { lastStepAt: started, lastActivityAt: started, stopped: null, readings: 0 };
+	const state = { lastStepAt: started, lastActivityAt: started, by: null, stopped: null, readings: 0 };
 	let last = null;
 	return {
 		state,
@@ -103,6 +105,7 @@ export function makeActivityBackstop({ idleMs, stallMs = null, graceMs = BACKSTO
 			state.readings += 1;
 			if (last === null || counters.steps !== last.steps) state.lastStepAt = at;
 			if (last === null || counters.active !== last.active || counters.steps !== last.steps) state.lastActivityAt = at;
+			state.by = counters.by ?? null;
 			last = { steps: counters.steps, active: counters.active };
 		},
 		check() {

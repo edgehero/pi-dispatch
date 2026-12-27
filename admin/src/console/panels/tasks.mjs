@@ -20,7 +20,7 @@ import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { SETUP_RERUN_REASONS, WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { ITEM_CLOSE_SKEW_MS } from "@edgehero/pi-dispatch/item-closed";
 import { MERGE_GATE_REASON_WORDS } from "../../merge-gate-view.mjs";
-import { forgeLinkOf } from "../../read-model.mjs";
+import { forgeLinkOf, noStepLine } from "../../read-model.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { STOP_FOLLOWING_DOES, followUpAsksEnd, followUpDoingText, followUpEndLeft, followUpFactText, followUpLeftText, followUpMachineText, followUpProblemText, followUpSpentText, followUpStartsText, followUpStoppedText, followUpTryText, followUpWaitText, followUpWhyText, followUpWhyYouText, isAsked, isFollowUpJobId, meanwhileText } from "../../follow-up-words.mjs";
 import { listed, FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
@@ -497,9 +497,13 @@ export function sayOf(card, view, { solid = true } = {}) {
     const text = back !== null ? (operator ? back.text : reviewed ? `the reviewer rejected it: ${findingsCount(back.f.findings ?? card.verdict?.count ?? null) ?? "its findings"}; ${back.tries}` : `${back.text}, ${back.tries}`) : operator ? doingWords(p, step) : step === null ? "Working" : `${stepWords(step)}${step.declared !== null && step.name !== null ? `: ${step.name}` : ""}`;
     // What it spent shows once the run ends (the owner's decision of 11 Dec): a running task shows its limit.
     const bar = !operator ? null : back !== null ? { at: back.f.try, of: back.f.of, words: back.tries } : step?.at ? { at: step.at, of: step.of, words: stepWords(step) } : null;
+    // Issue #1634: no step for an hour, and what keeps it going: under the step on its card, its row and in its panel.
+    const idle = noStepLine(p, view.now);
+    const under = bar === null || idle === null ? bar?.words ?? idle : `${bar.words}. ${idle}`;
+    const prog = bar === null && idle === null ? null : html`${bar === null ? null : stepBar(bar)}${idle === null ? null : html`<p class="wf-sys__l">${idle}</p>`}`;
     const closed = closedWhileWorking(card);
-    if (closed !== null) return { icon: "attention", tone: "attention", text: `${closed}${operator ? ": the attempt runs on unless you cancel it" : ""}`, mark: NO_MARK, under: bar?.words ?? null, prog: bar === null ? null : stepBar(bar), meta: [laneTime(card, view), Number.isSafeInteger(limit) ? html`limit ${moneyHtml(limit)}` : null] };
-    return { icon: "running", tone, text, mark: NO_MARK, under: bar?.words ?? null, prog: bar === null ? null : stepBar(bar), fold: reviewed ? reviewFold(card, view, { title: "The reviewer rejected it", open: true }) : null, meta: [laneTime(card, view), Number.isSafeInteger(limit) ? html`limit ${moneyHtml(limit)}` : null] };
+    if (closed !== null) return { icon: "attention", tone: "attention", text: `${closed}${operator ? ": the attempt runs on unless you cancel it" : ""}`, mark: NO_MARK, under, prog, meta: [laneTime(card, view), Number.isSafeInteger(limit) ? html`limit ${moneyHtml(limit)}` : null] };
+    return { icon: "running", tone, text, mark: NO_MARK, under, prog, fold: reviewed ? reviewFold(card, view, { title: "The reviewer rejected it", open: true }) : null, meta: [laneTime(card, view), Number.isSafeInteger(limit) ? html`limit ${moneyHtml(limit)}` : null] };
   }
   if (card.lane === "merge") return { icon: "done", tone, text: readyLine(card, view), mark: READY_MARK, fold: currentVerdict(card)?.verdict === "approve" ? reviewFold(card, view, { title: "The reviewer approved it" }) : null, acts: mergeActs(card, view, solid), meta: [laneTime(card, view), spentHtml(card)] };
   if (card.lane === "done") {
@@ -1139,7 +1143,8 @@ export function taskPanel(view) {
   }
   const nowHtml = now === null ? null : html`<p class="wf-now tone-${lane.tone}">${ui.icon(lane.icon, { size: "sm" })}<span>${now}</span></p>`;
 
-  const doing = stepsPart(step, project);
+  const idle = noStepLine(p, view.now);
+  const doing = html`${idle === null ? null : html`<p class="wf-sys__l">${idle}</p>`}${stepsPart(step, project)}`;
   const acts = actsOf(card, view);
   const story = storyOf(card, record, view);
   const hood = hoodOf(view, item, { card, record, run, runId });

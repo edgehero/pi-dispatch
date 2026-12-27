@@ -210,7 +210,7 @@ test("what still stops a run is listed from the deployment's facts, and a fact n
   const facts = noLimitFacts({ PI_MAX_COST_USD: "10", PI_DAILY_CAP: "200", PI_DAILY_TOKEN_CAP: "40000000", PI_JOB_STALL_MINUTES: "0" }, { dailyCostUsd: "25.00" });
   assert.deepEqual(facts, { idleMinutes: 15, stallMinutes: null, maxMinutes: null, capUsd: "10.00", dayJobs: 200, dayTokens: 40_000_000, dayUsd: "25.00" });
   const items = Object.fromEntries(noLimitStopItems(facts));
-  assert.equal(items["Idle for 15 minutes"], "nothing happened in it at all");
+  assert.equal(items["Idle for 15 minutes"], "nothing, or next to nothing, happened in it");
   assert.equal(items["A stall or a time limit"], "where you set one: both are off here");
   assert.equal(items["The deployment's own cap"], "PI_MAX_COST_USD, where one is set: $10.00 a run here");
   assert.match(items["The day's windows"], /\(200 jobs, 40M tokens, \$25\.00\): past one, no further run starts$/);

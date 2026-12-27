@@ -32,6 +32,7 @@ import { afterMs, waitArmed } from "./wait-for.mjs";
 import { jobNeeds, parseCaps, secretProfileNeeded } from "./capabilities.mjs";
 import { cronRunPrefixes, scheduledForMillis } from "./bullmq-internals.mjs";
 import { EARLIER_MAX, recordedEarlier } from "./run-earlier.mjs";
+import { activityKinds } from "./job-limit-rules.mjs";
 import { recordReasonOf } from "./record-reason.mjs";
 import { recordedArtifacts } from "./artifacts-record.mjs";
 import { WATCH_ID_RE } from "./watch-contract.mjs";
@@ -323,7 +324,7 @@ export const EXCLUDE_RUNNER_REASONS = Object.freeze(["exclude-tool-not-loaded"])
  */
 export const STEER_RUNNER_REASONS = Object.freeze(["steer-inbox-missing", "steer-no-exit-key"]);
 /**
- * The runner's exit-2 stops of an idle or stalled job (issue #888, image/runner/src/activity.mjs): nothing happened for the
+ * The runner's exit-2 stops of an idle or stalled job (issue #888, image/runner/src/activity.mjs): too little happened for the
  * idle limit, or the agent took no step for the stall limit. Named for MCP_RUNNER_REASONS' reason: the operator's fix is a
  * limit or the command the job waited on, not a budget.
  */
@@ -2182,7 +2183,7 @@ export const LIMITS_UNAVAILABLE = Object.freeze(["venue-copies", "no-capability"
 
 /**
  * A run's limits as a record carries them (issue #888): `{ idleMinutes, stallMinutes, maxMinutes, basis, why?, channel?,
- * unavailable?, lastStepAt?, lastActivityAt? }`, else null. Minutes are safe integers (`maxMinutes` null for none, `stallMinutes`
+ * unavailable?, lastStepAt?, lastActivityAt?, keptAliveBy? }`, else null. Minutes are safe integers (`maxMinutes` null for none, `stallMinutes`
  * 0 for off); `basis` is `activity` or `wall-clock`; the rest only when known, each a closed value or an ISO instant.
  */
 export function recordedLimits(value) {
@@ -2199,6 +2200,9 @@ export function recordedLimits(value) {
 	const active = instant(value.lastActivityAt);
 	if (step !== null) out.lastStepAt = step;
 	if (active !== null) out.lastActivityAt = active;
+	// Issue #1634: what kept it going without a step, where it ended without one and its image says.
+	const by = activityKinds(value.keptAliveBy);
+	if (by !== null) out.keptAliveBy = by;
 	return out;
 }
 

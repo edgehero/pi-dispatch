@@ -1177,6 +1177,10 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 			// Issue #1567: how many of the active jobs only wait in a paused sandbox, for hours: "until status shows no active job" is not for them.
 			const { restingIn } = await import("./question-pause-store.mjs");
 			const rests = await answeredWithin(queues.map((q, i) => (Number(per[i]?.active) > 0 ? restingIn(q, names[i]).then((ids) => ids.size) : 0)), within(deadlineMs));
+			// Issue #1634: the active runs that have taken no step for an hour, and what keeps each going. Told, never a failure.
+			const { readNoSteps, noStepText } = await import("./no-step.mjs");
+			const activeIds = (await answeredWithin(queues.map((q, i) => (Number(per[i]?.active) > 0 && typeof q.getRanges === "function" ? q.getRanges(["active"], 0, -1) : [])), within(deadlineMs))).flatMap((ids) => (Array.isArray(ids) ? ids : []));
+			const [noSteps] = activeIds.length === 0 ? [[]] : await answeredWithin([readNoSteps(probe, activeIds)], within(CONSUMER_READ_TIMEOUT_MS));
 			const pausedSandboxes = rests.reduce((sum, n) => sum + (Number.isSafeInteger(n) ? n : 0), 0);
 			const counts = per.reduce((acc, c) => {
 				for (const [k, v] of Object.entries(c ?? {})) acc[k] = (acc[k] ?? 0) + (Number(v) || 0);
@@ -1198,9 +1202,10 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 			const listMayBeShort = blind !== null || registryShort !== null || Boolean(existing?.incomplete);
 			const errored = Object.keys(codes).length > 0 ? { queueErrors: codes } : {};
 			const councils = await councilsRead;
-			const out = { ...(label ? { valkey: urlShown(url) } : {}), pausedState, ...(pausedPartial ? { pausedPartial, pausedQueues: names.filter((_, i) => states[i] === true) } : {}), ...counts, ...(pausedSandboxes > 0 ? { pausedSandboxes } : {}), ...(unread.length > 0 ? { partial: true, unavailableQueues: unread, ...errored } : {}), ...(listMayBeShort ? { queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(registryHostErrors(fleet)), waitingDetails: waiting, consumers, ...(diskHolds?.length === 0 ? {} : { diskHolds }), pollers, ...(councils === null ? {} : { councils }), ...(neverStart.length === 0 ? {} : { councilsThatNeverStart: neverStart }) };
+			const out = { ...(label ? { valkey: urlShown(url) } : {}), pausedState, ...(pausedPartial ? { pausedPartial, pausedQueues: names.filter((_, i) => states[i] === true) } : {}), ...counts, ...(pausedSandboxes > 0 ? { pausedSandboxes } : {}), ...(Array.isArray(noSteps) && noSteps.length > 0 ? { noStep: noSteps.map(({ run, since, by }) => ({ run, since: new Date(since).toISOString(), ...(by === null ? {} : { by }) })) } : {}), ...(unread.length > 0 ? { partial: true, unavailableQueues: unread, ...errored } : {}), ...(listMayBeShort ? { queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(registryHostErrors(fleet)), waitingDetails: waiting, consumers, ...(diskHolds?.length === 0 ? {} : { diskHolds }), pollers, ...(councils === null ? {} : { councils }), ...(neverStart.length === 0 ? {} : { councilsThatNeverStart: neverStart }) };
 			write(`${JSON.stringify(out)}\n`);
 			for (const hold of diskHolds ?? []) process.stderr.write(`warning: ${label}${hold.host} starts no new job: its disk is nearly full (${disksWords(hold.volumes)}), since ${hold.since}. Jobs start again once a look at its disk finds room (issue #1422).\n`);
+			for (const run of Array.isArray(noSteps) ? noSteps : []) process.stderr.write(`note: ${label}${run.run}: ${noStepText(run, Number(now()))} It keeps its slot; cancel it if nothing useful runs (issue #1634).\n`);
 			if (listMayBeShort) process.stderr.write(`warning: ${label}${statusShortNote(false, shortCause)}\n`);
 			// The line is printed with what was read, and the exit code says status could not read what it exists to say, as
 			// it does for a Valkey that refuses the connection: a queue answered with an error is a queue it found and did
