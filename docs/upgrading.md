@@ -1035,6 +1035,12 @@ Grants in shadow mode need nothing.
   any branch while the jobs' account is an administrator of GitLab, who may merge and push whatever a rule says.
 - **`"method": "rebase"` on a GitLab grant** still loads in shadow mode. In merge mode it is refused, so take it out before you switch.
 
+### Home names the open plan with the nearest date (#1645)
+
+**Coming up** on Home has a line for the open [plan](console.md#a-goal-as-several-tasks) with the nearest date, and the line under Home's heading says
+what the first request that needs you holds up. A viewer sees the plan's project and how many tasks are done, not its words or date. Only the
+console is needed, and nothing needs doing.
+
 ### Home says what your always-on automations did, and which pins are gone
 
 **What pi did** also lists each start, stop and open question of your [always-on automations](residents.md), and a pin whose machine no longer

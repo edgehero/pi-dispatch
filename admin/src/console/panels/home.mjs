@@ -24,6 +24,7 @@ import { mainRowsFor } from "../../main-check-view.mjs";
 import { homeMainLine, mainFactsOf } from "./main-check.mjs";
 import { usd2 } from "../../panel.mjs";
 import { NEED_GROUP_WORDS, NEEDS_YOU_HELP, NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
+import { goalDays, slackWords } from "../goal-part.mjs";
 import { WITH_COUNCIL, itemStatuses, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
 import { needsOffTask, waitsForCouncil, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitContextOf, waitShort } from "../wait-words.mjs";
@@ -100,6 +101,7 @@ export const HOME_WORDS = Object.freeze({
   nextEmpty: "Nothing is in line.",
   lineUnread: "The jobs in line could not be read.",
   roadmapsUnread: "The roadmaps could not be read.",
+  plansUnread: "The open plans could not be read, so whether one has a date is not known.",
   pinsEmpty: "Nothing is pinned. A kept page or file is pinned from its run's page or its always-on automation's page.",
   runsTitle: "What ran, and what is next",
   runsTimeline: "Timeline",
@@ -730,7 +732,41 @@ export const homeRuns = homePanel(HOME_WORDS.runsTitle, (s, view) => {
   return wfCard({ title: HOME_WORDS.runsTitle, sub, end, body });
 });
 
-/** Coming up: the jobs in line (the oldest first, with what holds each), what is next on the roadmaps, each one's Now. */
+/** The most characters of a plan's words its line on Home holds; its roadmap has them whole. */
+export const HOME_PLAN_WORDS_MAX = 160;
+const planWords = (goal) => {
+  const line = goal.replace(/\s+/g, " ").trim();
+  const chars = [...line];
+  if (chars.length > HOME_PLAN_WORDS_MAX) return `${chars.slice(0, HOME_PLAN_WORDS_MAX - 1).join("").trimEnd()}…`;
+  return /[.!?…]$/.test(line) ? line : `${line}.`;
+};
+/** A task of a plan whose issue is not made, in the words its place in a sentence takes (`PLAN_TASK_STATES`). */
+const UNMADE_WORDS = Object.freeze({ asked: "its issue is not made yet", taken: "its issue is being made", refused: "its issue was not made", unknown: "whether its issue was made is not known" });
+
+/**
+ * Issue #1645: the open plan with the nearest date over every project (`openPlans`), in one line: an operator reads its words, its
+ * date, how many of its tasks are done, its slack and its first task that is not done, with that task's state as Now's rows say it;
+ * everyone else how many are done, and no word nor date. No open plan with a date, no line. What was not read is said.
+ */
+function planLine(s, view, { refHtml, stateOf }) {
+  const read = view.data?.openPlans ?? null;
+  if (read === null) return null;
+  if (read.unreadable) return html`<p class="wf-sys__l">${HOME_WORDS.plansUnread}</p>`;
+  const plan = (Array.isArray(read.plans) ? read.plans : []).find((p) => p.by !== null) ?? null;
+  const unread = Array.isArray(read.unread) ? read.unread : [];
+  const missing = unread.length === 0 ? null : html`<p class="wf-sys__l">${unread.length > 3 ? `The plans of ${plural(unread.length, "project")}` : `${unread.join(", ")}: the plans`} could not all be read, so ${plan === null ? "whether one is open is not known" : "one with a nearer date may be missing"}.</p>`;
+  if (plan === null) return missing;
+  const roadmap = html`<a class="link" href="${hrefOf("project-roadmap", { id: plan.project })}">Its roadmap</a>`;
+  const done = `${count(plan.done)} of ${count(plan.tasks)} done`;
+  if (view.role !== "operator" || typeof plan.goal !== "string") return html`<p class="wf-goal">${ui.icon("flag", { size: "sm" })}<span><b>${plan.project}'s plan:</b> ${done}. ${roadmap}</span></p>${missing}`;
+  const { first } = plan;
+  // "Not started" only where the lanes were read whole; else what the task's state is is not said to be known.
+  const state = first?.ref ? stateOf(first.ref) ?? (s.work?.read === "whole" ? "not started" : "whether it started is not known") : null;
+  const next = first === null ? null : first.ref === null ? ` First: task ${first.n}, ${UNMADE_WORDS[first.state] ?? UNMADE_WORDS.unknown}.` : html` First: ${refHtml(plan.project, first.ref)}, ${state}.`;
+  return html`<p class="wf-goal">${ui.icon("flag", { size: "sm" })}<span><b>${plan.project}'s plan, by ${goalDays({ dates: [plan.by] }, view.now)}:</b> ${planWords(plan.goal)} ${done}, ${slackWords({ got: plan.slack })}.${next} ${roadmap}</span></p>${missing}`;
+}
+
+/** Coming up: the jobs in line (the oldest first, with what holds each), what is next on the roadmaps, each one's Now, and the open plan with the nearest date. */
 export const homeNext = homePanel(HOME_WORDS.nextTitle, (s, view) => {
   const ctx = waitContextOf(s, view.role, view.now, view.data?.loginText);
   // The jobs in line as the waiting read gave them; one that failed is said, one not asked says nothing.
@@ -765,5 +801,5 @@ export const homeNext = homePanel(HOME_WORDS.nextTitle, (s, view) => {
   const end = timeline === null ? null : html`<a class="link" href="${timeline}">Timeline</a>`;
   const first = html`${lineRows.length + nextHtml.length > 0 ? html`<ul class="wf-next">${lineRows}${nextHtml}</ul>` : null}${lineUnread ? html`<p class="wf-sys__l">${HOME_WORDS.lineUnread}</p>` : w !== null && w.rows.length === 0 && nextHtml.length === 0 ? html`<p class="wf-sys__l">${HOME_WORDS.nextEmpty}</p>` : null}`;
   const now = read?.unreadable ? html`<p class="wf-sys__l">${HOME_WORDS.roadmapsUnread}</p>` : nowHtml.length > 0 ? html`<h3 class="wf-h3">${HOME_WORDS.nextNow}</h3><ul class="wf-next">${nowHtml}</ul>` : null;
-  return wfCard({ title: HOME_WORDS.nextTitle, sub: HOME_WORDS.nextSub, end, body: html`${first}${now}` });
+  return wfCard({ title: HOME_WORDS.nextTitle, sub: HOME_WORDS.nextSub, end, body: html`${first}${now}${planLine(s, view, { refHtml, stateOf })}` });
 });
