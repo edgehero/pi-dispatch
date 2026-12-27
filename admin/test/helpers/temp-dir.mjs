@@ -37,9 +37,17 @@
  * must keep showing that. The hook stays: in the usual file it removes the directories at the file's
  * end, not the process's.
  *
- * AND ONE LIMIT THIS CANNOT COVER: a test that TIMES OUT under `node --test` has its file wrapper
- * killed before root hooks run, so its directory survives. Nothing in this tree sets a per-test
- * timeout today; the CI leftover count is what would catch it if something did.
+ * A RUN THAT IS STOPPED ends by a signal, which runs neither the hook nor `exit` (issue #1656: one Ctrl-C
+ * left 66 directories). So SIGINT and SIGTERM remove them too, and the process then sends itself the same
+ * signal with this handler gone, so it still ends as stopped by it and never as passed. Where the code
+ * under test listens to that signal itself, the ending is its own and this only stands aside: the `exit`
+ * pass removes what is left. That also holds in-process (`isolation: "none"`), where the runner listens.
+ * `signal-exit` (in proper-lockfile, so in the auth store's lock and pi's loader) is no such listener: it
+ * acts only where every listener is its own. Standing aside for it left both waiting, and the file ran on
+ * and passed, so its listeners are counted out by the count it keeps itself.
+ *
+ * WHAT NO HANDLER COVERS: SIGKILL, and a file that waits in a synchronous call (`spawnSync`), whose
+ * handler runs once that call returns.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -55,6 +63,21 @@ function removeMade() {
 
 after(removeMade);
 process.on("exit", removeMade);
+
+/** On each copy of the handler below, so that two copies of this helper in one process never stand aside for each other. */
+const OURS = Symbol.for("pi-dispatch.temp-dir.stopped");
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  const stopped = () => {
+    const others = process.listeners(signal).filter((listener) => listener[OURS] !== true).length;
+    // Version 3 keeps its count on the process, version 4 under a symbol.
+    if (others > (process.__signal_exit_emitter__?.count ?? 0) + (globalThis[Symbol.for("signal-exit emitter")]?.count ?? 0)) return;
+    removeMade();
+    process.removeListener(signal, stopped);
+    process.kill(process.pid, signal);
+  };
+  stopped[OURS] = true;
+  process.on(signal, stopped);
+}
 
 /** `mkdtempSync(join(tmpdir(), prefix))`, remembered so the file's `after()` can remove it. */
 export function tempDir(prefix) {

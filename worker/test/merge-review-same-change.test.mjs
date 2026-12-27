@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { SAME_CHANGE_GIT_MIN, gitOlderThan, parseGitVersion } from "../src/git-version.mjs";
 import { defaultHostGit } from "../src/host-clone.mjs";
 import { makeMergeReview, reviewedBy } from "../src/merge-review.mjs";
 import { REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, stageReviewKey } from "../src/review-stage.mjs";
@@ -11,6 +12,12 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1568 (REQ-TASK-ROUNDS): a round that only brought the default branch in needs no new review. With real git, since the
 // whole claim is git's: the reviewed head and the new base, merged by git alone, are this head to the byte.
+
+// Issue #1654: this host's own git has to be able to say it. One that cannot skips these by name, and never on GitHub.
+const GIT = parseGitVersion(execFileSync("git", ["--version"], { encoding: "utf8" }));
+const TOO_OLD = GIT !== null && gitOlderThan(GIT, SAME_CHANGE_GIT_MIN);
+const needsGit = { skip: TOO_OLD && `needs git ${SAME_CHANGE_GIT_MIN.join(".")} or newer, this host has ${GIT.join(".")}` };
+if (TOO_OLD && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error(`PI_DISPATCH_REQUIRE_WORKER_TESTS is set and git is too old: ${needsGit.skip}`);
 
 const ITEM = "github:acme/web#12";
 const IMAGE = ["mergeReview", REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY];
@@ -43,13 +50,14 @@ function reviewOf({ dir, verdicts, kept = [], stored, settled = [], lines = [], 
 	const written = new Map(Object.entries(stored));
 	const noted = [];
 	const fetched = [];
+	const logged = [];
 	const store = { aliasOf: async () => null, read: async () => ({ record: { item: ITEM, verdicts } }), findingsOf: async () => ({ findings: { [ITEM]: kept } }) };
 	const runtime = makeMergeReview({
 		triggersPath: "/none", now: () => 7, enqueueStep: async () => {}, mint: async () => "tok", materialize: async () => ({ written: [] }),
 		store: { reviewOf: async (key) => written.get(key) ?? null, setReview: async ({ runId, review }) => (written.has(runId) ? false : (written.set(runId, review), true)), markReviewMissed: async () => 0 },
 		git: (cwd, args, opts) => { if (args.includes("fetch")) fetched.push(args.slice(-2)); return git(cwd, args.includes("fetch") ? ["-c", "protocol.file.allow=always", ...args] : args, opts); },
 		remoteUrlFor: () => dir, settledOn: async () => settled, finishOn: async () => ({ lines, digest: lines.length > 0 ? "d".repeat(64) : null, found: [] }),
-		reviewedBefore: makeReviewedBefore({ store }), onReview: (note) => void noted.push(note),
+		reviewedBefore: makeReviewedBefore({ store }), onReview: (note) => void noted.push(note), log: (event, fields) => void logged.push([event, fields]),
 	});
 	const prepare = async (head, base, capabilities = IMAGE) => {
 		const subject = { runId: "gh-2", repo: "acme/web", kind: "github", type: "label", target: { type: "issue", number: 12 }, stage: true, head, reviewKey: keyOf(head) };
@@ -57,14 +65,14 @@ function reviewOf({ dir, verdicts, kept = [], stored, settled = [], lines = [], 
 		mkdirSync(jobDir, { recursive: true });
 		return runtime.prepare({ kind: "local", purpose: "merge-review", flow: "review", mergeReview: { subject, head, base, pullRequest: 40 } }, { jobDir, capabilities });
 	};
-	return { prepare, written, noted, fetched };
+	return { prepare, written, noted, fetched, logged };
 }
 
 const by = (over = {}) => reviewedBy({ settled: [], lines: [], ...over });
 const approved = (r, over = {}) => ({ [keyOf(r.was)]: { v: 1, head: r.was, verdict: "approve", reason: null, at: 1, base: r.wasBase, by: by(), ...over } });
 const VERDICT = (r, over = {}) => ({ head: r.was, pr: 40, verdict: "approve", runId: "v1", count: 0, ...over });
 
-test("a head that only brought the default branch in, merged or rebased, takes the verdict of the change it still is, and no container starts", async () => {
+test("a head that only brought the default branch in, merged or rebased, takes the verdict of the change it still is, and no container starts", needsGit, async () => {
 	for (const how of ["merge", "rebase"]) {
 		const r = repo();
 		r.git(how, ...(how === "merge" ? ["-q", "--no-edit"] : ["-q"]), "main");
@@ -77,7 +85,7 @@ test("a head that only brought the default branch in, merged or rebased, takes t
 	}
 });
 
-test("a rejection stands for the same change with what it found, and says nothing new", async () => {
+test("a rejection stands for the same change with what it found, and says nothing new", needsGit, async () => {
 	const r = repo();
 	r.git("merge", "-q", "--no-edit", "main");
 	const head = r.git("rev-parse", "HEAD");
@@ -92,7 +100,7 @@ test("a rejection stands for the same change with what it found, and says nothin
 	assert.equal((await lost.prepare(head, r.base)).outcome, undefined, "its findings are gone, so it is asked again");
 });
 
-test("issue #1315: so does one that wanted a person to see it, with why", async () => {
+test("issue #1315: so does one that wanted a person to see it, with why", needsGit, async () => {
 	const r = repo();
 	r.git("merge", "-q", "--no-edit", "main");
 	const head = r.git("rev-parse", "HEAD");
@@ -104,7 +112,7 @@ test("issue #1315: so does one that wanted a person to see it, with why", async 
 	assert.equal((await reviewOf({ dir: r.dir, verdicts, stored: approved(r, { verdict: "reject" }) }).prepare(head, r.base)).outcome, undefined, "a rejection with neither is asked again");
 });
 
-test("issue #1573: so does one that only a person's test holds back, which is still theirs", async () => {
+test("issue #1573: so does one that only a person's test holds back, which is still theirs", needsGit, async () => {
 	const r = repo();
 	r.git("merge", "-q", "--no-edit", "main");
 	const head = r.git("rev-parse", "HEAD");
@@ -141,7 +149,9 @@ test("anything else is reviewed: a hand on the merge, one file more, another lis
 		const got = await h.prepare(at, r.base);
 		assert.deepEqual([got.outcome, got.sha, h.noted.length], [undefined, at, 0], what);
 	}
-	// A conflict is not git's to resolve, so what someone made of it is read.
+});
+
+test("a conflict is not git's to resolve, so what someone made of it is read", needsGit, async () => {
 	const c = repo();
 	c.git("checkout", "-q", "main");
 	c.write("b.txt", "theirs\n");
@@ -154,4 +164,44 @@ test("anything else is reviewed: a hand on the merge, one file more, another lis
 	const h = reviewOf({ dir: c.dir, verdicts: [VERDICT(c)], stored: approved(c) });
 	assert.equal((await h.prepare(c.git("rev-parse", "HEAD"), base)).outcome, undefined);
 	assert.equal(h.fetched.length, 2, "one fetch more, and no other");
+	assert.deepEqual(h.logged, [], "and a conflict is no fault of git's");
+});
+
+/** The host's git, answering `git --version` with `said` and, under 2.38, refusing what such a git does not know. */
+const gitSaying = (said, asked = []) => (cwd, args, opts) => {
+	asked.push(args.find((a) => ["--version", "fetch", "commit-tree", "merge-tree"].includes(a)) ?? null);
+	if (args.includes("--version")) return Promise.resolve(said);
+	return args.includes("merge-tree") ? Promise.reject(Object.assign(new Error("usage: git merge-tree"), { code: 129 })) : defaultHostGit(cwd, args, opts);
+};
+
+test("issue #1654: a git older than 2.38 is said once, with its version, and every head is reviewed with no fetch for it", async () => {
+	const r = repo();
+	r.git("merge", "-q", "--no-edit", "main");
+	const head = r.git("rev-parse", "HEAD");
+	const asked = [];
+	const h = reviewOf({ dir: r.dir, verdicts: [VERDICT(r)], stored: approved(r), git: gitSaying("git version 2.34.1\n", asked) });
+	for (let i = 0; i < 2; i += 1) assert.equal((await h.prepare(head, r.base)).outcome, undefined, "reviewed, as ever");
+	assert.deepEqual(h.logged, [["merge_review_git_old", { git: "2.34", needs: "2.38" }]]);
+	assert.deepEqual([h.fetched.length, asked.includes("commit-tree")], [2, false], "the change's own fetch each time, and none for a comparison that cannot be made");
+	// And nothing is asked of git where no earlier review could stand.
+	const none = [];
+	assert.equal((await reviewOf({ dir: r.dir, verdicts: [], stored: {}, git: gitSaying("git version 2.34.1\n", none) }).prepare(head, r.base)).outcome, undefined);
+	assert.equal(none.includes("--version"), false);
+});
+
+test("issue #1654: a git that fails, or does not tell its version, is said without its words, and a conflict is no fault", async () => {
+	const r = repo();
+	r.git("merge", "-q", "--no-edit", "main");
+	const head = r.git("rev-parse", "HEAD");
+	for (const said of ["git version 2.39.5 (Apple Git-154)\n", "nothing it knows\n"]) {
+		const h = reviewOf({ dir: r.dir, verdicts: [VERDICT(r)], stored: approved(r), git: gitSaying(said) });
+		assert.equal((await h.prepare(head, r.base)).outcome, undefined);
+		assert.deepEqual(h.logged, [["merge_review_same_change_unread", { runId: "gh-2", step: "merge" }]], said);
+	}
+	const gone = reviewOf({ dir: r.dir, verdicts: [VERDICT(r, { head: "9".repeat(40) })], stored: { [keyOf("9".repeat(40))]: { ...approved(r)[keyOf(r.was)], head: "9".repeat(40) } }, git: (cwd, args, opts) => (args.includes("--version") ? Promise.resolve("git version 2.47.1") : defaultHostGit(cwd, args, opts)) });
+	assert.equal((await gone.prepare(head, r.base)).outcome, undefined);
+	assert.deepEqual(gone.logged, [["merge_review_same_change_unread", { runId: "gh-2", step: "fetch" }]]);
+	const conflict = reviewOf({ dir: r.dir, verdicts: [VERDICT(r)], stored: approved(r), git: (cwd, args, opts) => (args.includes("--version") ? Promise.resolve("git version 2.47.1") : args.includes("merge-tree") ? Promise.reject(Object.assign(new Error("conflict"), { code: 1 })) : defaultHostGit(cwd, args, opts)) });
+	assert.equal((await conflict.prepare(head, r.base)).outcome, undefined);
+	assert.deepEqual(conflict.logged, []);
 });

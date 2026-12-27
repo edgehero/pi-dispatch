@@ -345,7 +345,8 @@ looks at before it merges, so a pull request with another problem is left with t
 - **It waits and is not left to you.** The run says that it waits for main, and the worker looks again every 15 minutes. After 7 days it is left as `main-fails`.
 - **When main works again** the merges that waited go on by themselves, one at a time, the one that waited longest first. Each is judged again right before it merges.
 - **What never waits**: a merge that changes other files, the fix of main itself, and your own merges. A test that is still running holds nothing.
-- **You can end the wait**: choose *Let merges go on* on the question, or set `run.main.hold` to `false`.
+- **You can end the wait**: choose *Let merges go on* on the question, or set `run.main.hold` to `false`. Your choice is carried out at once, also while the login of the automation that fixes main is full or signed
+  out. Only *Try once more* starts a run, so that one waits for its login like any other.
 
 In shadow mode nothing waits.
 

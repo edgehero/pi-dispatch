@@ -205,6 +205,10 @@ test("three rounds and then one question; each round opens the task again and qu
 	assert.equal(w.asks.length, 2);
 	const { since } = await w.store.read(w.id);
 	const stood = [await w.store.read(w.id), w.comments.length];
+	// Issue #1641: the pickup asks first, before the gates of a run, and writes nothing by it.
+	const ends = (choice, over = {}) => w.checks0.endsHere({ id: w.id, choice, since, ...over });
+	assert.deepEqual(await Promise.all(["let-go", "take-2", "test-again", "one-more", null, "take-2x"].map((choice) => ends(choice))), [true, true, true, false, false, false]);
+	assert.deepEqual([await ends("one-more", { since: since - 1 }), await ends("one-more", { id: "gone" }), await ends("let-go", { id: "gone" })], [true, false, true]);
 	for (const other of [since - 1, undefined]) for (const choice of ["let-go", "take-2", "test-again", "one-more"]) assert.equal(await w.answered({ id: w.id, choice, since: other }), true, "nothing runs for it either");
 	assert.deepEqual([await w.store.read(w.id), w.comments.length], stood);
 	assert.equal((await w.checks0.holds(w.change()))?.why, "main-fails", "an answer about an earlier failure lets nothing go on");
@@ -598,6 +602,7 @@ test("an answer that comes when main works again starts nothing, whatever it say
 	await w.test(null);
 	await w.tick(2);
 	for (const choice of ["let-go", "take-2", "test-again", "one-more", null]) assert.equal(await w.answered({ id: w.id, choice }), true, String(choice));
+	assert.equal(await w.checks0.endsHere({ id: w.id, choice: "one-more", since: 1 }), true, "main works again: nothing runs for it");
 	assert.equal((await w.store.read(w.id)).letGo, false);
 });
 

@@ -100,7 +100,8 @@ import { readJournal as readMachineJournal } from "./machine-journal.mjs";
 import { mcpSignInChecks } from "./mcp-sign-in-doctor.mjs";
 import { namedLockChecks, readNamedLocks } from "./named-locks-doctor.mjs";
 import { mainCheckChecks, mainCheckNetworkChecks, mainChecksOf } from "./main-check-doctor.mjs";
-import { changeGateChecks, changeGatesOf, forgejoMergeNetworkChecks, mergeClassChecks, mergeTogetherChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
+import { changeGateChecks, changeGatesOf, forgejoMergeNetworkChecks, mergeClassChecks, mergeTogetherChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf, sameChangeGitChecks } from "./merge-doctor.mjs";
+import { reviewOfEntry } from "./review-stage.mjs";
 import { loadPauseWindows, parsePauseWindows, parseScopeString, pauseWindowsVersionFor } from "./pause-windows.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, afterInstantMs, parseWaitProfiles } from "./wait-for.mjs";
 import { scriptDoctorChecks, scriptJobPaths } from "./script-roots.mjs";
@@ -113,6 +114,7 @@ import { PACKAGES_SUBDIR, readStagedSkills, readStageManifest, STAGE_MANIFEST } 
 import { copySkillTree } from "./copy-tree.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
 import { GIT_READ_FLAGS, gitFolderEnv, gitReadEnv } from "./git-hardening.mjs";
+import { CHECKPOINT_GIT_MIN, gitOlderThan, parseGitVersion } from "./git-version.mjs";
 import { resolveBackendName } from "./backend-registry.mjs";
 import { deploymentVenueEnv, sharedShellIgnored } from "./deployment-venue.mjs";
 import { readDeploymentEnv, resolveServiceEnv, serviceEnvFileOf, serviceEnvLoader } from "./service-env.mjs";
@@ -1826,15 +1828,6 @@ export function newerFileFix(who) {
 	return `upgrade ${who}, and every panel and console that writes this file, to the release that wrote it; do not edit or delete the file, which would lose what that release wrote, unless you added \`version\` to it yourself: then remove that key`;
 }
 
-/** The oldest git the checkpoint store accepts (issue #645), as `[major, minor]`. */
-export const CHECKPOINT_GIT_MIN = Object.freeze([2, 32]);
-
-/** `[major, minor]` out of `git --version`'s answer (`git version 2.43.0`, `git version 2.39.3 (Apple Git-146)`), or null. */
-export function parseGitVersion(text) {
-	const m = /\bgit version (\d{1,4})\.(\d{1,4})/.exec(String(text ?? ""));
-	return m ? [Number(m[1]), Number(m[2])] : null;
-}
-
 /**
  * The checkpoint store's group (issue #645): where it is, whether it is a private directory of this account's, whether it
  * sits under the OS temp dir, whether git is new enough, and whether each venue that runs jobs here can freeze one while
@@ -1938,10 +1931,9 @@ export function checkpointStoreChecks({ dir, explicit = false, sessionsDir = nul
 		checks.push({ ok: false, warn: true, label: `checkpoint store ${shown} is under the OS temp dir, which the OS sweeps: a durable run would resume from nothing after a reboot or a cleaner pass`, fix: "point PI_CHECKPOINTS_DIR (or PI_SESSIONS_DIR) at a durable private directory" });
 	}
 	const version = parseGitVersion(gitVersion);
-	const [minMajor, minMinor] = CHECKPOINT_GIT_MIN;
 	if (version === null) {
 		checks.push({ ok: false, warn: true, label: "checkpoint store: `git --version` did not answer, so whether git is 2.32 or newer is not known", fix: "install git 2.32 or newer on the worker's PATH" });
-	} else if (version[0] < minMajor || (version[0] === minMajor && version[1] < minMinor)) {
+	} else if (gitOlderThan(version, CHECKPOINT_GIT_MIN)) {
 		checks.push({ ok: false, warn: true, label: `checkpoint store: git ${version.join(".")} is older than 2.32, which ignores GIT_CONFIG_GLOBAL, so the store's git keeps one of its two guards against this host's own config`, fix: "install git 2.32 or newer on the worker's PATH" });
 	} else {
 		checks.push({ ok: true, label: `checkpoint store: git ${version.join(".")} (2.32 or newer)` });
@@ -2251,7 +2243,12 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, healthRules: triggerHealthRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, sizeRows, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, mergeFloor, mainAutomations, mainEntries, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, healthRules: triggerHealthRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, sizeRows, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, reviewed, mergeFloor, mainAutomations, mainEntries, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	// This host's `git --version`, asked once and only where something needs it; null where git did not answer. The hardening
+	// flags lead even here, where no repository is read, because the bolt that pins every host-side git argv to them
+	// (`prepare-local.test.mjs`) is worth more unbroken than one `--version` is without them.
+	let gitAsked = null;
+	const gitSaid = () => (gitAsked ??= runCmdCapture(spawn, "git", [...GIT_READ_FLAGS, "--version"], { timeoutMs: runTimeouts.cmd, stdoutOnly: true, env: gitReadEnv() }).then((read) => (read.code === 0 ? read.output : null)));
 	const projectFacts = readProjectFacts(bootEnv, fileExists);
 	const modelRoleProjects = projectFacts.projects;
 	const scopedLimitFacts = readScopedLimitFacts(bootEnv, fileExists);
@@ -2692,6 +2689,8 @@ export async function collectChecks(shellVars, seams) {
 	checks.push(...mergeGrantChecks({ env, grants: parseError ? [] : mergeGrants, fileExists, modeOf: (path) => { try { return statSync(path).mode; } catch { return null; } } }).map(({ about, ...check }) => (about === "identity" ? { ...check, id: "merge.identity" } : about === "identity-none" ? { ...check, id: "merge.identity-none" } : check)));
 	// Issue #1315: the deployment's own floor, and a class path no change of its grant can meet.
 	checks.push(...mergeClassChecks({ grants: parseError ? [] : mergeGrants, floor: parseError ? [] : mergeFloor }));
+	// Issue #1654: whether this host's git can say that a new commit is still the change a review judged. Asked where something is reviewed.
+	if (!parseError && reviewed.length > 0) checks.push(...sameChangeGitChecks({ labels: reviewed, gitVersion: await gitSaid() }));
 	// Issue #1319: a grant that merges the parts of a change together needs a project such a change can span.
 	if (!parseError && mergeGrants.some((g) => g.together)) {
 		const facts = readProjectFacts(bootEnv, fileExists);
@@ -4965,9 +4964,6 @@ export async function collectChecks(shellVars, seams) {
 	// the job, and a deployment without durable runs must not fail doctor over a store it does not use. One `git --version`, bounded like every other spawn here.
 	const checkpointsDir = checkpointsDirPath(env);
 	if (checkpointsDir) {
-		// The hardening flags lead even here, where no repository is read, because the bolt that pins every host-side git
-		// argv to them (`prepare-local.test.mjs`) is worth more unbroken than one `--version` is without them.
-		const gitRead = await runCmdCapture(spawn, "git", [...GIT_READ_FLAGS, "--version"], { timeoutMs: runTimeouts.cmd, stdoutOnly: true, env: gitReadEnv() });
 		checks.push(
 			...checkpointStoreChecks({
 				dir: checkpointsDir,
@@ -4976,7 +4972,7 @@ export async function collectChecks(shellVars, seams) {
 				fs: seams.checkpointFs,
 				uid: Object.hasOwn(seams, "checkpointUid") ? seams.checkpointUid : process.geteuid?.(),
 				underTemp: (path) => underTemp(path, env),
-				gitVersion: gitRead.code === 0 ? gitRead.output : null,
+				gitVersion: await gitSaid(),
 				venues: blessedList ?? [DEFAULT_BACKEND],
 				podmanRead: podman?.observed?.read ?? null,
 			}),
@@ -8191,7 +8187,7 @@ async function boundedLookup(host) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { sizeRows: { entries: [], rows: [] }, privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], mergeFloor: [], mainAutomations: [], mainEntries: [], changeGates: [], watchSources: {}, watchRules: 0, healthRules: [], dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { sizeRows: { entries: [], rows: [] }, privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], reviewed: [], mergeFloor: [], mainAutomations: [], mainEntries: [], changeGates: [], watchSources: {}, watchRules: 0, healthRules: [], dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -8381,6 +8377,8 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// Issue #918: the triggers that name private endpoints (private-endpoints-doctor.mjs).
 			// Issue #834: the merge grants, for the merge identity lines (merge-doctor.mjs).
 			mergeGrants: mergeGrantsOf(triggers, automationLabel),
+			// Issue #1654: every automation whose changes get a review, a merge grant's or its own.
+			reviewed: triggers.flatMap((t, index) => (reviewOfEntry(t) === undefined ? [] : [automationLabel(t, index)])),
 			mergeFloor,
 			changeGates: changeGatesOf(triggers, automationLabel),
 			// Issue #1581: the After a merge automations, and the entries their fixing automation is looked for in (main-check-doctor.mjs).

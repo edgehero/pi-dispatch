@@ -9,7 +9,7 @@ Settings > Connections as forms: connect a forge, provider keys, model endpoints
 - **An MCP server of your own**: server, headers with token references, read and write tools.
 - **Subscriptions** (#1630) is the same card as WorkLogins: a tile for each login, a provider's together and its default marked, with its machine, its health and limits, the credit its plan includes, what uses it, when its sign-in ends, its reserve and paid extra usage. Google AI Ultra adds its client, the terms a person accepted and the end of its week.
 - **What you do with a login**: Sign in, Sign out, Read usage where its provider reports use, one trial where a full plan has no known reset, Edit, Remove, and Make it the default. Each has a preview, and its machine carries it out. The commands stand in the fold.
-- **The reserve** is a setting of the machine, so Change goes to Settings. **Paid extra usage** is read here and set in the machine's connections file. **There is no Move**: a login is signed in on one machine, so add it on the other one and take it out here.
+- **The reserve** is a setting of the machine, so Change goes to Settings. **Paid extra usage** (#1640) asks for the dollars a job may cost and a person's word that it can be on their bill; its preview names the automations it stops. **Use it on another machine too** (#1642) adds the login there, signed out: no credential is copied, so a person signs in there. **There is no Move**: that is this, and then Remove here.
 - **How each provider signs in** folds the three guides.
 - **Import from the host's pi**: models, skills, persona, previewed.
 

@@ -321,7 +321,7 @@ const SCANNED = [
 const PROVIDER_LITERAL = /[!=]==?\s*"(?:openai|anthropic)"|"(?:openai|anthropic)"\s*[!=]==?|\[\s*"(?:openai|anthropic)"\s*,\s*"(?:openai|anthropic)"\s*\]|\(\s*"(?:openai|anthropic)"\s*[,)]|\{\s*"?(?:openai|anthropic)"?\s*:|^\s*"?(?:openai|anthropic)"?\s*:/;
 const SCAN_EXEMPTIONS = [
 	// The observation's `source` word, which the stored quota keeps, not a provider.
-	["worker/src/subscription-quota.mjs", 'return observation("openai", at, [...rows.values()]);'],
+	["worker/src/subscription-quota.mjs", 'return observation("openai", at, withoutAbsent([...rows.values()], new Set(said ? ["five-hour", "seven-day"] : [])));'],
 	// pi's own rules for the provider, whatever pays for the call: which input is Anthropic's, and pi's ChatGPT sign-in
 	// (openai-responses.js `isChatGPTSignIn`), which leaves out the output cap.
 	// The words of Anthropic's own API for a balance that is too low, which say it for no other provider (issue #1606).

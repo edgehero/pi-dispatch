@@ -40,6 +40,9 @@ export const MAIN_CLOSED_WITH_MS = 2 * 60_000;
 export const MAIN_FAULT_MS = 60 * 60_000;
 export const MAIN_FAULTS_MAX = 3;
 export const MAIN_BY = "pi-dispatch";
+/** The answers to the question about main that this file does by itself, with no run: a change taken out, merges that go on, main tested again. */
+const TAKES_OUT = /^take-\d+$/;
+const doneHere = (choice) => TAKES_OUT.test(choice ?? "") || choice === "let-go" || choice === "test-again";
 
 const same = (a, b) => String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase();
 const short = (sha) => sha.slice(0, 7);
@@ -471,6 +474,16 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 		},
 
 		/**
+		 * Whether `answered` would do this answer here, so that nothing runs (issue #1641). A read alone: the pickup asks it before the gates
+		 * that judge a run, and an answer that is one more round meets every one of them.
+		 */
+		async endsHere({ id, choice, since }) {
+			if (doneHere(choice)) return true;
+			if (byId(id) === null) return false;
+			const state = await store.read(id);
+			return state === null || state.word !== "fails" || state.since !== since;
+		},
+		/**
 		 * The answer to the question about main, as its run `jobId` is picked up: true where it is done here and nothing runs. `let-go` lets merges
 		 * go on until a test passes, `take-<n>` opens the pull request that takes that merge out, `test-again` tests main once more, and any
 		 * other answer is one more round. One that comes when main works again, or after the automation is gone, starts nothing. `since`: the start of the
@@ -478,8 +491,8 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 		 */
 		async answered({ id, choice, since, jobId = null }) {
 			const found = byId(id);
-			const taking = /^take-\d+$/.test(choice ?? "");
-			const done = taking || choice === "let-go" || choice === "test-again";
+			const taking = TAKES_OUT.test(choice ?? "");
+			const done = doneHere(choice);
 			if (found === null) return done;
 			const { entry } = found;
 			const state = await store.read(id);

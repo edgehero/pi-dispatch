@@ -1,6 +1,6 @@
 /** The logins of a deployment and who uses each (issue #1605): the closed view, who may read a name, and Connections' cards. */
 import { AUTOMATION_LOGIN_WORDS, automationCreditLine, automationLoginPart } from "../src/console/panels/automation-login.mjs";
-import { loginsOf } from "../src/console/panels/logins.mjs";
+import { fullestOf, loginsOf } from "../src/console/panels/logins.mjs";
 import { AUTOMATION_DRAW, drawAutomation } from "./helpers/automation-page-goldens.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -12,7 +12,7 @@ import { readSubscriptionStatusOf } from "../src/read-model.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { parseDocument } from "./helpers/script-dom.mjs";
 import { creditFixture, loginsFixture, loginsWork } from "./helpers/logins-fixture.mjs";
-import { drawLogins } from "./helpers/logins-goldens.mjs";
+import { weeklyAlone, drawLogins } from "./helpers/logins-goldens.mjs";
 import { PROJECT_SETTINGS_DRAW, projectSettingsPage } from "./helpers/project-settings-goldens.mjs";
 
 const NOW = Date.UTC(2026, 6, 18, 15, 50);
@@ -207,8 +207,8 @@ test("a limit whose time has passed reads the same on the card and in the list, 
 
 test("Go on with the next login: only a machine whose file holds two has a form, off says so, and the terms link to the provider's own page", async () => {
   const off = part(await drawLogins(), "p-wlg-next");
-  assert.doesNotMatch(off, /<form/);
-  assert.match(text(off), /mini1's file does not name Claude, own, so it can't go on with it\. How to add it/);
+  assert.doesNotMatch(off, /data-action="host-auth-next"/);
+  assert.match(text(off), /mini1's file does not name this login of Claude, so it can't go on with it: Add Claude, own, kept on mini2 to mini1's file/);
   const on = part(await drawLogins({ logins: (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; } }), "p-wlg-next");
   assert.match(text(on), /On: Claude, own, then Claude, work/);
   assert.deepEqual([...on.matchAll(/name="logins" data-in-list="logins" value="([^"]+)"/g)].map((x) => x[1]), ["claude-own", "claude-team"], "in the list's own order, each with the name without which the script sends nothing");
@@ -221,6 +221,78 @@ test("Go on with the next login: only a machine whose file holds two has a form,
   const older = part(await drawLogins({ logins: both, work: (s) => { Object.assign(s.hostBudgets[0], { version: "5.8.1", caps: [], capsSeen: true }); } }), "p-wlg-next");
   assert.doesNotMatch(older.split("Claude on mini2")[0], /<form/);
   assert.match(text(older), /mini1's worker takes no change of this from here/);
+});
+
+const forms = (html, action) => [...html.matchAll(new RegExp(`<form class="act" data-action="${action}"[^]*?</form>`, "g"))].map(([form]) => form);
+const hiddenOf = (form) => Object.fromEntries([...form.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(([, name, value]) => [name, value]));
+
+test("paid extra usage: a form where the provider sells it, with a tick that is never filled in, and off only where it is set (#1640)", async () => {
+  const html = await drawLogins({ logins: (s, { row }) => { row("claude-own").extraUsageCreditMicros = 2_500_000; } });
+  const [none, set, bought, google] = ["claude-team", "claude-own", "chatgpt-main", "ultra-main"].map((id) => card(html, id));
+  assert.match(text(none), /Set paid extra usage .*Anthropic bills it once the plan is full/);
+  assert.deepEqual([forms(none, "host-auth-extra").length, forms(none, "host-auth-extra-stop").length], [1, 0]);
+  assert.deepEqual(hiddenOf(forms(set, "host-auth-extra")[0]), { host: "mini2", connection: "claude-own" });
+  assert.match(set, /name="usd"[^>]*value="2\.50"|value="2\.50"[^>]*name="usd"/);
+  assert.equal(forms(set, "host-auth-extra-stop").length, 1);
+  assert.match(text(bought), /Only where credits were bought for this account\. A full plan still stops new jobs/);
+  assert.doesNotMatch(google, /host-auth-extra/, "Google sells no such use here");
+  for (const one of [none, set, bought]) assert.match(one, /<input type="checkbox" name="confirmed">/);
+  const older = card(await drawLogins({ work: (s) => { Object.assign(s.hostBudgets[1], { version: "5.8.1", caps: [] }); } }), "claude-own");
+  assert.doesNotMatch(older, /host-auth-extra/);
+});
+
+test("the same login on another machine: its id and provider go along, a machine that names it is left out, and no credential is said to go (#1642)", async () => {
+  const html = await drawLogins();
+  const own = card(html, "claude-own"), [form] = forms(own, "host-auth-add");
+  assert.deepEqual(hiddenOf(form), { connection: "claude-own", provider: "anthropic" });
+  assert.match(form, /name="host"[^>]*>(?:(?!mini2)[^])*?mini1(?:(?!mini2)[^])*?<\/select>/, "every machine but its own");
+  assert.match(form, /value="Claude, own"/);
+  assert.match(text(own), /added there signed out, as claude-own\. Then sign in on its new card, to the same account\. No credential is copied/);
+  const google = forms(card(html, "ultra-main"), "host-auth-add")[0];
+  assert.match(google, /name="client"[^]*name="terms"/);
+  assert.doesNotMatch(google, /name="terms"[^>]*checked/);
+  const named = card(await drawLogins({ logins: both }), "claude-own");
+  assert.equal(forms(named, "host-auth-add").length, 0, "mini1's file has a row of that id");
+  assert.match(text(named), /Use it on another machine too mini1's file names it already, as one that mini2 keeps\. Take it off the list there and out of that file first/);
+  const twin = card(await drawLogins({ logins: (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini1" }; } }), "claude-own");
+  assert.doesNotMatch(text(twin), /Use it on another machine too/, "mini1 has one of its own by that id");
+  const unread = card(await drawLogins({ text: null }), "claude-own");
+  assert.doesNotMatch(forms(unread, "host-auth-add")[0], /name="name"/);
+  assert.match(text(unread), /could not be read just now, so it is added without them/);
+  const older = card(await drawLogins({ work: (s) => { Object.assign(s.hostBudgets[0], { version: "5.8.1", caps: [] }); } }), "claude-own");
+  assert.equal(forms(older, "host-auth-add").length, 0);
+  assert.match(text(older), /mini1 is not in the list: its worker is of an earlier release/);
+});
+
+test("a login another machine keeps: a button names it here while that machine runs, and takes it out where no list uses it (#1642)", async () => {
+  const at = async (more) => part(await drawLogins(more), "p-wlg-next");
+  const off = await at();
+  assert.deepEqual(forms(off, "host-auth-link").map(hiddenOf)[0], { host: "mini1", connection: "claude-own", provider: "anthropic", owner: "mini2" });
+  assert.equal(forms(off, "host-auth-unlink").length, 0);
+  const google = (s, { row }) => { s.connections.push({ ...row("ultra-main"), id: "ultra-two", ownerHost: "mini2", active: false, name: "Google two" }); s.hosts.mini2.logins["ultra-two"] = { provider: "google-ai-ultra", ownerHost: "mini2" }; };
+  const terms = forms(await at({ logins: google }), "host-auth-link").find((form) => hiddenOf(form).connection === "ultra-two");
+  assert.match(terms, /name="terms"/);
+  assert.doesNotMatch(terms, /name="terms"[^>]*checked/);
+  // Named and on no list: it can go again. On a list: not while it is there.
+  assert.deepEqual(forms(await at({ logins: both }), "host-auth-unlink").map(hiddenOf), [{ host: "mini1", connection: "claude-own" }]);
+  assert.equal(forms(await at({ logins: (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; } }), "host-auth-unlink").length, 0);
+  // Its machine is away: nothing to press that would only be refused.
+  const away = await at({ logins: (s, { row }) => { s.partial = true; Object.assign(row("claude-own"), { state: "other-host", quota: undefined }); delete s.hosts.mini2; } });
+  assert.deepEqual(forms(away, "host-auth-link").filter((form) => hiddenOf(form).connection === "claude-own"), []);
+  // Taken out on its own machine by hand: its card offers nothing of that machine, only the row that is left.
+  const gone = card(await drawLogins({ logins: (s, { row }) => { both(s); Object.assign(row("claude-own"), { state: "other-host", quota: undefined }); delete s.hosts.mini2.logins["claude-own"]; } }), "claude-own");
+  assert.match(text(gone), /Not named by its machine .*mini2 runs and does not say that it has this login\. If it was taken out there, only another machine's file still names it/);
+  assert.deepEqual([...gone.matchAll(/data-action="([^"]+)"/g)].map(([, action]) => action), ["host-auth-unlink"]);
+  assert.deepEqual(hiddenOf(forms(gone, "host-auth-unlink")[0]), { host: "mini1", connection: "claude-own" });
+  const left = (s, { row }) => { both(s); Object.assign(row("claude-own"), { state: "other-host", quota: undefined }); delete s.hosts.mini2.logins["claude-own"]; };
+  const old = card(await drawLogins({ logins: left, work: (s) => { Object.assign(s.hostBudgets[0], { version: "5.8.1", caps: [], capsSeen: true }); } }), "claude-own");
+  assert.equal(forms(old, "host-auth-unlink").length, 0);
+  assert.match(text(old), /mini1's worker is of an earlier release: upgrade it, or take the row out of its file by hand/);
+  const bot = text(card(await drawLogins({ role: "agent", logins: left }), "claude-own"));
+  assert.match(bot, /No word from its machine/);
+  assert.doesNotMatch(bot, /away|jobs wait/, "an agent cannot tell which machines run");
+  for (const more of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.doesNotMatch(await at({ ...more, logins: both }), /host-auth-(link|unlink)/);
+  assert.match(text(await at({ readOnly: true })), /How to add it/, "a console that changes nothing says how it is done elsewhere");
 });
 
 test("the included credit: a viewer reads the amounts and the day, never the key, and an agent token nothing of it", async () => {
@@ -370,4 +442,30 @@ test("nobody but an operator reads a login's name on that tab, and one login wit
   assert.equal(creditMarkRefusal({ type: "after_merge" }, { main: {}, maxCostUsd: "2" }), null);
   const unread = automationLoginPart(given("operator", { loginText: null, snapshot: { subscriptionAuth: { state: "unavailable", partial: true, connections: [] } } }), t, at);
   assert.deepEqual([unread.says, String(unread.body).includes(AUTOMATION_LOGIN_WORDS.unread)], ["claude-own", true], "a choice stays said where the logins were not read");
+});
+
+test("a login shows the limits its plan has, and one that could not be read stays not known (#1646)", async () => {
+  const bars = (html, id) => [...card(html, id).matchAll(/<span class="meterrow__l">([^<]*)/g)].map(([, word]) => word);
+  const page = await drawLogins({ logins: weeklyAlone });
+  assert.deepEqual([bars(page, "claude-team"), bars(page, "claude-own")], [["Week"], ["Month", "Another limit"]]);
+  const listed = text(await drawLogins({ logins: (s, tools) => { weeklyAlone(s, tools); s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; } }));
+  assert.match(listed, /61% of its week/);
+  assert.match(listed, /40% of its month/);
+  assert.doesNotMatch(listed, /of its 5 hours/);
+  // As an earlier release publishes it, or a damaged reading: a row that says it is not known.
+  const unread = (s, tools) => { weeklyAlone(s, tools); tools.row("claude-team").quota.windows.push({ id: "five-hour", window: "five-hour", scope: "account", usedPercent: null, resetAt: null, state: "unknown" }); };
+  const said = await drawLogins({ logins: unread });
+  assert.deepEqual(bars(said, "claude-team"), ["5 hours", "Week"]);
+  assert.match(text(card(said, "claude-team")), /5 hours not known/);
+  // One of another length that was not read says so too, and a limit of some models measures nothing of the account.
+  const week = (s, tools) => tools.row("claude-team").quota.windows;
+  assert.deepEqual(bars(await drawLogins({ logins: (s, tools) => { weeklyAlone(s, tools); week(s, tools).push({ id: "other:primary", window: "other", scope: "account", usedPercent: null, resetAt: null, state: "unknown" }); } }), "claude-team"), ["Week", "Another limit"]);
+  assert.deepEqual(bars(await drawLogins({ logins: (s, tools) => { weeklyAlone(s, tools); week(s, tools)[0].scope = "scoped"; } }), "claude-team"), ["5 hours", "Week, for some models", "Week"]);
+  const limit = (window, scope, usedPercent, resetAt) => ({ window, scope, usedPercent, resetAt });
+  const fullest = (...windows) => fullestOf({ quota: { windows } }, 1_000);
+  assert.equal(fullest(limit("seven-day", "account", 100, 999), limit("five-hour", "account", 10, 2_000)), "10% of its 5 hours", "a week that began anew");
+  assert.equal(fullest(limit("seven-day", "scoped", 90, 2_000), limit("seven-day", "account", 20, null)), "20% of its week");
+  assert.equal(fullest(limit("seven-day", "account", 100, 1_000)), null);
+  // Only a refusal, or nothing at all: neither limit was read. The refusal's own row is no limit with a use.
+  for (const windows of [[], [{ id: "provider-error", window: "other", scope: "account", usedPercent: null, resetAt: null, state: "exhausted" }]]) assert.deepEqual(bars(await drawLogins({ logins: (s, { row }) => { row("claude-team").quota.windows = windows; } }), "claude-team"), ["5 hours", "Week"]);
 });

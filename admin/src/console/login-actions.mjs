@@ -1,7 +1,7 @@
 /**
  * A person's changes to the logins (issue #1605, REQ-WORK-LOGINS, REQ-OPERATOR-CONSOLE-ACTIONS):
  *
- *   host-auth-add, -edit, -default, -next, -credit, -credit-stop, -credit-count, -remove   a machine's own logins, asked of its worker, which writes its own
+ *   host-auth-add, -edit, -default, -next, -credit, -credit-stop, -credit-count, -extra, -extra-stop, -remove, -link, -unlink   a machine's own logins, asked of its worker, which writes its own
  *                      connections file (`INT-HOST-REQUESTS`). The plan and the apply are that worker's; the words are
  *                      login-words.mjs', the same as `pi-dispatch auth` prints there.
  *   login-choose       which login a project or an automation runs on, in the deployment's own files (login-plans.mjs)
@@ -13,6 +13,7 @@
 import { createHash } from "node:crypto";
 import { LOGIN_ID_RE } from "@edgehero/pi-dispatch/login-choice";
 import { loginInputOf } from "@edgehero/pi-dispatch/login-contract";
+import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { loginPlanLines, loginReasonWords } from "@edgehero/pi-dispatch/login-words";
 import { creditMarkRefusal, loginChoiceOf, planName, planProjectLogin, planTriggerCredit, planTriggerLogin } from "../login-plans.mjs";
 import { listed } from "../egress-plans.mjs";
@@ -20,12 +21,12 @@ import { apartWords, automationOfRow, creditMarkLines, deploymentModelsOf, login
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { readProjects, readSettingsView, readTriggers } from "../read-model.mjs";
 import { readResidentsBlock } from "../residents-view.mjs";
-import { projectStartsOf } from "../skills-view.mjs";
+import { projectStartsOf, triggerMembers } from "../skills-view.mjs";
 import { triggerToMark } from "../write-plans.mjs";
 import { byOf } from "./host-auth.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 
-export const HOST_LOGIN_ACTION_NAMES = Object.freeze(["host-auth-add", "host-auth-edit", "host-auth-default", "host-auth-next", "host-auth-credit", "host-auth-credit-stop", "host-auth-credit-count", "host-auth-remove"]);
+export const HOST_LOGIN_ACTION_NAMES = Object.freeze(["host-auth-add", "host-auth-edit", "host-auth-default", "host-auth-next", "host-auth-credit", "host-auth-credit-stop", "host-auth-credit-count", "host-auth-extra", "host-auth-extra-stop", "host-auth-remove", "host-auth-link", "host-auth-unlink"]);
 export const LOGIN_CHOOSE_ACTION = "login-choose";
 export const PLAN_CREDIT_USE_ACTION = "plan-credit-use";
 export const LOGIN_ACTION_NAMES = Object.freeze([...HOST_LOGIN_ACTION_NAMES, LOGIN_CHOOSE_ACTION, PLAN_CREDIT_USE_ACTION]);
@@ -37,7 +38,11 @@ const FIELDS = Object.freeze({
   "host-auth-credit": Object.freeze(["host", "connection", "usd", "renews", "nextBilling", "usedBy", "spent", "key", "confirmed"]),
   "host-auth-credit-stop": Object.freeze(["host", "connection", "was"]),
   "host-auth-credit-count": Object.freeze(["host", "connection", "spent"]),
+  "host-auth-extra": Object.freeze(["host", "connection", "usd", "confirmed"]),
+  "host-auth-extra-stop": Object.freeze(["host", "connection", "was"]),
   "host-auth-remove": Object.freeze(["host", "connection"]),
+  "host-auth-link": Object.freeze(["host", "connection", "provider", "owner", "terms"]),
+  "host-auth-unlink": Object.freeze(["host", "connection"]),
 });
 const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -50,12 +55,13 @@ const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
  * state somebody changed it since, so nothing is planned. A form on a page has no `was`. A choice in a file has the same of its own: an
  * automation's the digest of its entry (`pageDigest`), a project's the login itself (`planProjectLogin`).
  */
-const stateNow = Object.freeze({ "host-auth-edit": (plan) => plan.before, "host-auth-default": (plan) => plan.defaultNow, "host-auth-next": (plan) => plan.before, "host-auth-credit-stop": (plan) => plan.before });
+const stateNow = Object.freeze({ "host-auth-edit": (plan) => plan.before, "host-auth-default": (plan) => plan.defaultNow, "host-auth-next": (plan) => plan.before, "host-auth-credit-stop": (plan) => plan.before, "host-auth-extra-stop": (plan) => plan.before });
 const CHANGED = Object.freeze({
   "host-auth-edit": (plan) => `What people read of ${plan.connection} was changed again since`,
   "host-auth-default": (plan) => `The default was changed again since: it is ${plan.defaultNow ?? "no login"} now`,
   "host-auth-next": (plan) => `The list of next logins was changed again since${plan.before === null ? "" : `: it is ${plan.before.join(", ")} now`}`,
   "host-auth-credit-stop": (plan) => `The included credit of ${plan.connection} was set up again since`,
+  "host-auth-extra-stop": (plan) => `What a job on ${plan.connection} may cost beside its plan was changed again since`,
 });
 
 /** A form's body as the host's input: an empty text is left out of a new login and takes away one that is there. */
@@ -66,8 +72,8 @@ function inputOf(name, body) {
   // A tick is a person's word, so only a tick is one.
   if (asked.terms === "true" || asked.terms === "on") asked.terms = true;
   if (asked.terms === "" || asked.terms === false) delete asked.terms;
-  if (op === "auth-credit") {
-    for (const field of ["usedBy", "spent", "key"]) if (asked[field] === "") delete asked[field];
+  if (op === "auth-credit") for (const field of ["usedBy", "spent", "key"]) if (asked[field] === "") delete asked[field];
+  if (op === "auth-credit" || op === "auth-extra") {
     if (asked.confirmed === "true" || asked.confirmed === "on") asked.confirmed = true;
     if (asked.confirmed === "" || asked.confirmed === false) delete asked.confirmed;
   }
@@ -198,6 +204,8 @@ async function whereLines({ provider, login, level, index, pageDigest }, ctx) {
   return [...instead, `No machine that runs now says it has ${login}: until one does, these jobs wait, and are refused after ten minutes where none is known to have it`];
 }
 
+/** A watch rule names no login of its own, but its investigation runs an agent on its project's. */
+const investigates = (row) => row.type === "watch" && row.mode !== "issue";
 const KEEPS_ITS_OWN = "An automation that chose a login of its own keeps it";
 const cut = (names) => listed(names.length > NAMED_MAX + 1 ? [...names.slice(0, NAMED_MAX), `${names.length - NAMED_MAX} more`] : names);
 /**
@@ -207,13 +215,15 @@ const cut = (names) => listed(names.length > NAMED_MAX + 1 ? [...names.slice(0, 
  */
 function projectChoiceLines({ id, provider }, ctx) {
   const list = readTriggers({ triggersPath: ctx.a.paths.triggersPath, fs: ctx.fs }), rows = list.missing ? [] : list.triggers;
-  const starts = projectStartsOf({ triggers: { ...list, triggers: rows }, projects: readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs }) }, id);
+  const projects = readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs }), starts = projectStartsOf({ triggers: { ...list, triggers: rows }, projects }, id);
   const block = readResidentsBlock({ triggersPath: ctx.a.paths.triggersPath, fs: ctx.fs });
   if (starts === null || block.entries === undefined) return ["Which of its automations change could not be read", KEEPS_ITS_OWN];
   const deployment = modelsHere(ctx), nameAt = (row) => automationName(row, row.index), plan = planName(provider);
-  const here = rows.filter((row) => starts.here.includes(row.index)), always = Object.entries(block.entries).filter(([, entry]) => entry?.project === id);
+  // A project's page keeps its watch rules apart from what starts work there, so they are matched to its folders here.
+  const members = projects.projects.find((p) => p.id === id).members ?? [], looks = (row) => investigates(row) && triggerMembers({ ...row, type: "cron" }, members).length > 0;
+  const here = rows.filter((row) => starts.here.includes(row.index) || looks(row)), always = Object.entries(block.entries).filter(([, entry]) => entry?.project === id);
   const keeps = [...here.filter((row) => row.logins?.[provider] !== undefined).map((row) => `${nameAt(row)} (${row.logins[provider]})`), ...always.filter(([, entry]) => entry.logins?.[provider] !== undefined).map(([name, entry]) => `${name} (${entry.logins[provider]})`)];
-  const free = here.filter((row) => row.logins?.[provider] === undefined), changes = free.map((row) => ({ row, its: automationOfRow(row) })).filter(({ its }) => !runsNoModel(its) && mayCall(its.run, deployment, provider)).map(({ row }) => row), idle = free.filter((row) => !changes.includes(row));
+  const free = here.filter((row) => row.logins?.[provider] === undefined), changes = free.map((row) => ({ row, its: automationOfRow(row) })).filter(({ row, its }) => (!runsNoModel(its) || investigates(row)) && mayCall(its.run, deployment, provider)).map(({ row }) => row), idle = free.filter((row) => !changes.includes(row));
   const wide = changes.filter((row) => starts.anywhere.includes(row.index)), residents = always.filter(([, entry]) => entry.logins?.[provider] === undefined).map(([name]) => name);
   return [
     changes.length === 0 ? `No automation of it uses a model of ${plan} without a login of its own now` : `${changes.length} ${changes.length === 1 ? "automation changes" : "automations change"}: ${cut(changes.map(nameAt))}`,
@@ -285,7 +295,12 @@ export const LOGIN_WRITE_RULES = Object.freeze({
   "host-auth-credit": { fields: FIELDS["host-auth-credit"], danger: true, undo: (out) => (out.payload.plan.before === null ? "Stop using it again" : "Set it as it was, and say again that no credits were bought"), inverse: (out) => (out.payload.plan.before === null ? { action: "host-auth-credit-stop", body: { host: at(out), connection: id(out), was: sha(out.payload.plan.after) } } : null), confirmLabel: () => "Use this credit", done: (out) => `Set the included credit of ${id(out)} on ${at(out)}` },
   "host-auth-credit-stop": { fields: FIELDS["host-auth-credit-stop"], danger: true, undo: () => "Set it up again, and say again that no credits were bought", inverse: () => null, confirmLabel: () => "Stop using it", done: (out) => `${id(out)} on ${at(out)} no longer uses its included credit` },
   "host-auth-credit-count": { fields: FIELDS["host-auth-credit-count"], danger: true, undo: () => "Set the count again", inverse: () => null, confirmLabel: () => "Set the count", done: (out) => `Set what was spent of ${id(out)}'s included credit on ${at(out)}` },
+  "host-auth-extra": { fields: FIELDS["host-auth-extra"], danger: true, undo: (out) => (out.payload.plan.before === null ? "Turn it off again" : "Set it as it was, and say again that it can be on your bill"), inverse: (out) => (out.payload.plan.before === null ? { action: "host-auth-extra-stop", body: { host: at(out), connection: id(out), was: sha(out.payload.plan.after) } } : null), confirmLabel: () => "Allow this amount", done: (out) => `A job on ${id(out)} on ${at(out)} may cost up to $${formatMicros(out.payload.plan.after)} beside the plan` },
+  "host-auth-extra-stop": { fields: FIELDS["host-auth-extra-stop"], danger: true, undo: () => "Set it again, and say again that it can be on your bill", inverse: () => null, confirmLabel: () => "Turn it off", done: (out) => `Turned paid extra usage of ${id(out)} on ${at(out)} off` },
   "host-auth-remove": { fields: FIELDS["host-auth-remove"], danger: true, undo: () => "Add it again and sign it in", inverse: () => null, confirmLabel: () => "Remove the login", done: (out) => `Removed ${id(out)} from ${at(out)}` },
+  "host-auth-link": { fields: FIELDS["host-auth-link"], danger: false, undo: () => "Take it out of that file again", inverse: (out) => ({ action: "host-auth-unlink", body: { host: at(out), connection: id(out) } }), confirmLabel: () => "Name it there", done: (out) => `${at(out)} now names ${id(out)}, which ${out.payload.plan.owner} keeps` },
+  // A Google row holds a person's word on its terms, which no Undo gives.
+  "host-auth-unlink": { fields: FIELDS["host-auth-unlink"], danger: false, undo: () => "Name it there again", inverse: (out) => (out.payload.plan.provider === "google-ai-ultra" ? null : { action: "host-auth-link", body: { host: at(out), connection: id(out), provider: out.payload.plan.provider, owner: out.payload.plan.owner } }), confirmLabel: () => "Take it out", done: (out) => `${at(out)} names ${id(out)} no more. ${out.payload.plan.owner} still keeps it` },
   [LOGIN_CHOOSE_ACTION]: { fields: Object.freeze(["level", "project", "index", "pageDigest", "provider", "login", "was"]), danger: true, undo: ({ plan: p }) => (p.before === null ? "Take the choice away again" : `Choose ${p.before} again`), inverse: chooseBack, confirmLabel: ({ plan: p }) => (p.login === null ? "Take it away" : "Use this login"), done: ({ plan: p }) => (p.login === null ? `${whose(p)} chooses no ${planName(p.provider)} login any more` : `${whose(p)} runs on ${p.login}`) },
   [PLAN_CREDIT_USE_ACTION]: { fields: Object.freeze(["index", "pageDigest", "on"]), danger: true, undo: ({ plan: p }) => (p.on ? "Stop using the credit" : "Let it use the credit again"), inverse: ({ plan: p }) => ({ action: PLAN_CREDIT_USE_ACTION, body: { index: p.index, pageDigest: p.after, on: !p.on } }), confirmLabel: ({ plan: p }) => (p.on ? "Use the credit" : "Stop using it"), done: ({ plan: p }) => (p.on ? `${p.row} may use the included credit when its plan is full` : `${p.row} uses no credit that is for marked automations any more`) },
 });

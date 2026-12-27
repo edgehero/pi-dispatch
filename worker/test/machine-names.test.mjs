@@ -96,8 +96,8 @@ test("every queue of one machine is in the table", () => {
 /** What a worker, a receiver or the command compares with this machine's own name: a file's field by its row in `NAME_FILES`, or what else it is. */
 const COMPARED = {
 	"auth-connections.json ownerHost": ["entry.ownerHost", "row.ownerHost", "one.ownerHost"], "mcp.json mcpServers.*.signIn.host": ["server.signIn.host", "signIn.host"],
-	"triggers.json residents.*.worker": ["entry.worker", "e.worker"], "dollars/*.json host": ["t.host"], "triggers.json run.worker": ["run.worker", "t.run.worker"], "backup manifests": ["manifest.host"], "plan-credit/*.json host": ["doc.host"],
-	"a row, a request or a lease in Valkey, or a job's data": ["answer.holder.host", "ask.host", "draft.host", "found.request.host", "h.name", "holder.host", "row.name", "source.host", "job.data.worker", "known.host", "m.host", "one.name", "opened.host", "pin.host", "prior.request.host", "q.host", "r.host", "read.request.host", "record.host", "record.worker", "request.host", "row.draft.host", "row.host", "status.host", "task.change.host", "task.host", "v.host"],
+	"triggers.json residents.*.worker": ["entry.worker", "e.worker"], "dollars/*.json host": ["t.host"], "triggers.json run.worker": ["run.worker", "t.run.worker", "entry.run.worker"], "backup manifests": ["manifest.host"], "plan-credit/*.json host": ["doc.host"],
+	"a row, a request or a lease in Valkey, or a job's data": ["answer.holder.host", "ask.host", "draft.host", "found.request.host", "input.owner", "h.name", "holder.host", "row.name", "source.host", "job.data.worker", "known.host", "m.host", "one.name", "opened.host", "pin.host", "prior.request.host", "q.host", "r.host", "read.request.host", "record.host", "record.worker", "request.host", "row.draft.host", "row.host", "status.host", "task.change.host", "task.host", "v.host"],
 	"the journal of the change itself, or its Confirm": ["journal.from", "journal.host", "journal.to", "planned.before", "confirm.name"],
 	"another host altogether: a proxy's list": ["b.allow", "b.block"], "the name itself": ["config.workerName"],
 };
