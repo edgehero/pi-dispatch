@@ -19909,6 +19909,22 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   - **The order**: the count is written before the file, so no credit is in a file with no count beside it. A stopped credit's count stays.
   - **Refused**: `credit-provider`, `credit-unconfirmed`, `credit-key-taken`, `credit-missing` and `credit-count-unwritten`. The operation that writes a
     secret of the `.env` refuses a key that another variable there has as `key-shared`.
+- **AMENDED 2026-12-27 (#1640), paid extra usage**, two more by the same plan, lock and write (`pi-dispatch auth extra|extra-stop`):
+  - **The inputs**: `auth-extra` `{ connection, usd, confirmed? }`, `confirmed` exactly `true`: that the provider can bill this. `auth-extra-stop` `{ connection }`.
+  - **The plans**: `{ connection, provider, before, after, credit, stops, stopsMore, unread, rewrites }`, amounts in micro-dollars, `before` null where none
+    was set, `credit` whether the login has an included credit, `stops` at most 12 `{ kind, name }` of what then starts no job on it (`automation`, a watch rule that investigates too, `resident` and `dispatcher`; `login-over.mjs`),
+    `unread` the files that could not be read for that; and `{ connection, provider, before, rewrites }`.
+  - **What it writes**: the row's `extraUsageCreditMicros`, a field of version 1. It is in the binding's signature, so a run at work on the login is
+    not renewed after either change. Both plans say so.
+  - **Refused**: `extra-provider` (a provider whose row has no such field), `extra-unconfirmed` and `extra-missing`.
+- **AMENDED 2026-12-27 (#1642), a login that another machine keeps**, two more (`pi-dispatch auth link|unlink`):
+  - **The inputs**: `auth-link` `{ connection, provider, owner, terms? }`, `terms` a Google login's alone and exactly `true`; `auth-unlink` `{ connection }`.
+  - **The plans**: `{ connection, provider, owner, rewrites }` and the same with `uses`, `[{ kind, name }]`.
+  - **What it writes**: a row with `owner` as its `ownerHost`, and the package this host has for that provider. No credential, name or plan of the
+    other host. Nothing here signs such a row in, so a Google one says `client` `"pi"` whatever its owner uses.
+  - **Refused**: `link-own` (the owner is this host), `link-owner-missing` (no live host of that name says that it keeps this login), `link-owner-unread`,
+    `login-exists`, `login-package-missing`, `login-package-unclear`, `login-terms-missing`; and for `auth-unlink` `link-missing` (this host's own login) and `login-in-use` (this file's own default or list).
+  - **`auth-remove`** counts such a row as a use (`machine`): the login's own host refuses while a live host's file names it.
 - **AMENDED 2026-12-10 (#1293, PR 6a), `leftover-remove` and `import-pi` as built, and `resume` not a host request**:
   - **`leftover-remove` `{ name }` or `{ all: true }`** (exactly one key; `name` a job container's name, `pi-job-` then
     the runtimes' own charset, at most 128, `leftoverName`): its plan is `{ scope, leftovers, more, held, unread }`,
@@ -24499,7 +24515,7 @@ separate connections is inferred. Physical model cooldown keys and their six-hou
 - Observations have version 1, a closed source (`claude-community`, `openai`, `provider-error`), injected epoch-ms
   observation time, a completeness flag, normalized windows and typed extra usage. Each window has an opaque
   id, five-hour/seven-day/monthly/other kind (`monthly` since #1397: the Google AI Ultra plan's allowance, written
-  only by that route's refusal, so only a release that knows the plan reads one), account/scoped scope, nullable measured percent and reset instant, and
+  only by that route's refusal, so only a release that knows the plan reads one; since #1646 also a ChatGPT limit of 28 to 31 days), account/scoped scope, nullable measured percent and reset instant, and
   unknown/available/exhausted state. Community model display names are not silently mapped to physical models.
   Exhausted unmapped scoped limits conservatively block their application bucket. Null is unknown, never zero.
   The reviewed Fable weekly tuple in `DES-HOST-OWNED-SUBSCRIPTION-AUTH` is inapplicable only to exact
@@ -24515,6 +24531,17 @@ separate connections is inferred. Physical model cooldown keys and their six-hou
   other route takes every other code and records the window the refusal names, else `other`. Both rows of no named
   window keep the `provider-error` id. Percent and reset values are
   validated; resets beyond the 32-day evidence bound become unknown rather than an invented shorter reset.
+- **The limits a plan has (AMENDED 2026-12-27, #1646).** A usage reading is complete when it has a limit of the account and none of its
+  rows is unknown; it was complete only with both the five-hour and the seven-day row. A row is left out, as a limit the plan does not
+  have, only beside a measured account limit: for Claude where the field is null and `limits` does not name it, for ChatGPT where both
+  places are said, each measured or null, and none has that length. A missing or damaged field stays an unknown row, and a damaged part
+  of a Claude reading leaves nothing out. A provider's refusal
+  is never complete. A complete reading also drops the row of a refusal, and a stored five-hour, seven-day or monthly row it does not
+  have, never one that is exhausted with its reset still ahead (a refusal's known reset was cleared too before this;
+  the newest refusal counts, so one without a reset leaves the time to the next complete reading), nor an exhausted
+  limit with no known reset, which only a reading with room in that limit clears, as before. No provider documents a null field: Claude may also send it with no session running, and
+  either way that limit holds no job. OpenAI's own
+  example of `account/rateLimits/read` (the Codex app server's README) has `secondary: null`. An earlier release reads the shorter list as it reads any.
 - A payload/state is bounded to 65536 bytes, a community limits array to 32 and retained normalized windows to
   64. Reads use named keys, never keyspace scans. Observation freshness is five minutes; stale availability is
   unknown. Exhaustion remains authoritative through its full known reset, including a week. Without a reset it
@@ -25671,6 +25698,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-11-05 (#695, doctor's words) | **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: the fix of `settings.unknown-keys` says 5.0.0 where it said issue #761's release, now that the release has its number. |
 | 2026-11-15 (#903) | NEW INT-HISTORY-READ-TRANSPORT and extension to INT-CONSOLE-STATE-API for authenticated paged history markup and bounded worker file reads over ephemeral pub/sub. INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: JSON shape and retention stand. INT-CONSOLE-EVENT-STREAM UNCHANGED, checked: the browser holds its historical panel and no archive reads enter the shared live data key. |
 | 2026-12-25 (#1604) | **`INT-MODEL-POOL-CHECK-JOB`, the merge gate's step job and the council's job AMENDED**: each waits in a pause window over everything; NEW key `pause:held:<job id>`, the window's end, kept 24 hours past it; `check-deadline` and `council-late` count from it. |
+| 2026-12-27 (#1640, #1642, paid extra usage and another machine's login from the console) | **`INT-HOST-REQUESTS` AMENDED**: `auth-extra`, `auth-extra-stop`, `auth-link` and `auth-unlink`, their plans and their reasons. UNCHANGED, checked: `INT-AUTH-CONNECTIONS-FILE-CONTRACT`, whose rows these write as a person did by hand. |
 | 2026-12-26 (#1268, what a learning automation starts) | **NEW `INT-DISPATCHER-STARTS`**. **`INT-DISPATCHERS-BLOCK` AMENDED** (`starts`, `proposes`, `wake.sameFields`, version 26) and **`INT-DISPATCHER-WAIT-FILE` AMENDED** (version 2, `start`, `propose`, capability `dispatcherStarts`). |
 | 2026-12-25 | Issue #1362, script folders. **AMENDED `INT-ENV-REGISTRY`** (`PI_SCRIPT_ROOTS`, `scripts` on two keys), **`INT-HOST-REQUESTS`** (the transport of those two, four reasons), **`INT-WAIT-PROFILES-CONTRACT`** and **`INT-ON-FAILURE-HOOK-CONTRACT`** (judged before each run). |
 | 2026-12-25 | Issue #1362, agent limits. **AMENDED `INT-ENV-REGISTRY`**: NEW key `PI_DISPATCH_AGENT_WRITES`, `PI_DISPATCH_RUN_ROOTS` becomes `remote`, two reasons. |
@@ -25986,6 +26014,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1605, what its second review found) | **`INT-JOB-LOGINS-KEY` AMENDED**: `loginsRow`, `loginSignInHeldMs`, `loginSignInLastMs`; what `moved` says of a job that was put back. **`INT-DEFER-REASON-KEY` AMENDED**: `connection` on `size-never-fits`; additive, an older console says what it did. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `login-sign-in-expired`. |
 | 2026-12-24 (#1605, what its review found) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason and model blocker `login-signed-out`, with `connection`; additive, an older console shows its general words. **`INT-JOB-LOGINS-KEY` AMENDED**: `moved`, unreleased; a child's `loginsAsked`; `loginMissingLastMs`. **`INT-HOST-REQUESTS` AMENDED**: the use `run`, the unread word `runs`, `only`, and the lock of the file's own folder. |
 | 2026-12-24 (#1605, a person changes the logins) | **`INT-HOST-REQUESTS` AMENDED**: the operations `auth-add`, `auth-edit`, `auth-default`, `auth-next` and `auth-remove`, their inputs, plans, refusals and effect. `INT-AUTH-CONNECTIONS-FILE-CONTRACT` UNCHANGED, checked: they write what it already takes, at the lowest version that holds it. The record of why a job waits gains the `newer` word `logins` (`DEFER_NEWER_KINDS`): the login pin was written by a newer release. An older console says the wait without it. |
+| 2026-12-27 (#1646, the limits a plan has) | **`INT-SUBSCRIPTION-QUOTA-KEY` AMENDED**: when a usage reading is complete, which limit is left out of it, and what a complete one drops from the store. |
 | 2026-12-24 (#1605, going on with the next login) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: version 2's `next` and its refusal `auth-policy-next-terms`, which `INT-RUN-HISTORY-FILE-CONTRACT`'s reasons gain. **`INT-JOB-LOGINS-KEY` AMENDED**: when a pin that says `next` is written. |
 | 2026-12-24 (#1605, a cooldown of one payer) | **`INT-MODEL-COOLDOWN-KEY` AMENDED**: NEW `dispatch:model-cooldown:logins:<hash>`, a login's cooldown as a field by its id, what an earlier release reads and writes, and that Clear compares every payer's value. **The host requests' reasons AMENDED**: `auth-connection-inactive` is an earlier release's answer alone. |
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `INT-JOB-LOGINS-KEY`**. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `logins`, version 5, unreleased. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.logins`, version 24, unreleased. **`INT-RESIDENTS-BLOCK` AMENDED**: `logins`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the class `a:` in `caps`. **`INT-DEFER-REASON-KEY` AMENDED**: the reason `login-choice` and the field `owner`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `logins` and three reasons, additive. Job data keeps version 28 (`loginsAsked`). |

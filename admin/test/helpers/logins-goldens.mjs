@@ -45,6 +45,12 @@ const details = (s, { row, now }) => {
   Object.assign(own.quota, { state: "exhausted", until: null, blockedUnknownReset: true, retestAt: now + 6 * 3_600_000, windows: [...own.quota.windows, { id: "scoped", window: "seven-day", scope: "scoped", usedPercent: 84, resetAt: now + 86_400_000, state: "available" }] });
   Object.assign(row("ultra-main"), { googleClientKind: "own", estimatedGrantEndAt: now - 3_600_000 });
 };
+// Issue #1646: a plan with a week and no 5-hour limit, and one with a month and a limit of another length.
+export const weeklyAlone = (s, { row, now }) => {
+  const account = (window, usedPercent, days) => ({ id: window, window, scope: "account", usedPercent, resetAt: now + days * 86_400_000, state: "available" });
+  Object.assign(row("claude-team").quota, { state: "available", until: null, windows: [account("seven-day", 61, 3)] });
+  Object.assign(row("claude-own").quota, { state: "available", until: null, windows: [account("other", 12, 9), account("monthly", 40, 20)] });
+};
 // mini1's file also has the login mini2 keeps, as going on with it needs.
 const both = (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; };
 // Closed by the provider, closed for a moment, and a count nobody knows since a backup was put back.
@@ -59,6 +65,8 @@ export const LOGINS_DRAW = Object.freeze({
   "connections-logins-one.operator": () => drawLogins({ logins: (s, { row }) => { only("claude-team")(s); Object.assign(row("claude-team"), { credit: null, sameAccount: undefined, name: undefined, plan: undefined }); s.hosts.mini1.bound = { anthropic: s.hosts.mini1.bound.anthropic }; }, work: noWork }),
   "connections-logins-out.operator": () => drawLogins({ logins: (s, { row }) => { row("claude-own").state = "disconnected"; row("ultra-main").state = "reauth-required"; } }),
   "connections-logins-away.operator": () => drawLogins({ logins: (s, { row }) => { s.partial = true; s.state = "partial"; Object.assign(row("claude-own"), { state: "other-host", quota: undefined, credit: undefined, name: undefined, plan: undefined }); delete s.hosts.mini2; s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; } }),
+  "connections-logins-left.operator": () => drawLogins({ logins: (s, { row }) => { s.partial = true; s.state = "partial"; Object.assign(row("claude-own"), { state: "other-host", quota: undefined, credit: undefined, name: undefined, plan: undefined }); delete s.hosts.mini2.logins["claude-own"]; both(s); } }),
+  "connections-logins-weekly.operator": () => drawLogins({ logins: weeklyAlone }),
   "connections-logins-same.operator": () => drawLogins({ logins: (s, { row }) => { Object.assign(row("claude-own"), { ownerHost: "mini1", sameAccount: "same-as:claude-team" }); s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini1" }; s.hosts.mini2.logins = {}; } }),
   "connections-logins-gone.operator": () => drawLogins({ logins: (s) => { only("claude-team")(s); s.hosts.mini1.bound = {}; s.connections[0].active = false; } }),
   "connections-logins-older.operator": () => drawLogins({ work: (s) => { Object.assign(s.hostBudgets[1], { version: "5.8.1", caps: [], capsSeen: true }); } }),

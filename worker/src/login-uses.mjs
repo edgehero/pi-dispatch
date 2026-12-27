@@ -1,8 +1,8 @@
 /**
  * What still names a login (issue #1605, `REQ-WORK-LOGINS`): asked before one is taken out of its host's file. The defaults and the
  * lists of that file, the projects, the automations and the residents this host reads, the jobs in line or at work on every queue,
- * the runs that wait for a person's answer or approval, which are on no queue and go on with the login they ran on, and the default or
- * the list of another machine. Each is `{ kind, name }`; `unread` says what could not be read, by a closed word.
+ * the runs that wait for a person's answer or approval, which are on no queue and go on with the login they ran on, and the default, the
+ * list or only the row of another machine's file: a row left there names a login that nobody has. Each is `{ kind, name }`; `unread` says what could not be read, by a closed word.
  *
  * WHAT WAS NOT READ IS NEVER "NOT USED": the caller refuses on an unread word as it does on a use. A login that is gone ends its
  * work by name (`auth-connection-missing`) and never hands it to another login or a key.
@@ -28,7 +28,7 @@ const within = (promise, ms) => {
 /**
  * `(login, file) => { uses, unread }` for `login` `{ provider, id }`, `file` the host's own as parsed. `queues()` every queue a job
  * can be on, or a rejection; `sourceOf(job)` the run a job goes on with (login-runs.mjs), whose logins it keeps; `machines()` the
- * other machines' `{ host, bound, next }`, null in place of one whose file could not be read; `questions()` and `approvals()` the two
+ * other machines' `{ host, bound, next, named }`, null in place of one whose file could not be read; `questions()` and `approvals()` the two
  * stores of what waits for a person, and `folderTasks()` the tasks on a folder, over Valkey alone, so a command reads them as a worker does.
  */
 export function makeLoginUses({ redis, queues, sourceOf = async () => null, projectsFile = null, triggersFile = null, machines, fs = nodeFs, now = Date.now, callMs = 8_000,
@@ -91,7 +91,7 @@ export function makeLoginUses({ redis, queues, sourceOf = async () => null, proj
 		},
 		machines: async ({ provider, id }) => (await machines()).flatMap((machine) => {
 			if (machine === null) throw new Error("unread");
-			return names(machine.bound, provider, id) || machine.next?.[provider]?.includes(id) ? [{ kind: "machine", name: machine.host }] : [];
+			return names(machine.bound, provider, id) || machine.next?.[provider]?.includes(id) || machine.named?.includes(`${provider}:${id}`) ? [{ kind: "machine", name: machine.host }] : [];
 		}),
 	};
 	return async function usesOf({ provider, id }, file) {
@@ -108,10 +108,11 @@ export function makeLoginUses({ redis, queues, sourceOf = async () => null, proj
 	};
 }
 
-/** The other machines' defaults and lists, from what each publishes, for `machines` above: `hosts` of `readSubscriptionStatus`. */
+/** The other machines' defaults, lists and rows of this machine's logins, from what each publishes, for `machines` above: `hosts` of `readSubscriptionStatus`. */
 export const otherMachines = (status, own) => Object.entries(status.hosts).filter(([host]) => host !== own).map(([host, said]) => (said === null ? null : {
 	host,
 	// Only a login this machine keeps: another one of the same id is that machine's own.
 	bound: Object.fromEntries(Object.entries(said.bound).filter(([, one]) => one.ownerHost === own).map(([provider, one]) => [provider, one.id])),
 	next: Object.fromEntries(Object.entries(said.next ?? {}).map(([provider, ids]) => [provider, ids.filter((id) => said.logins[id]?.ownerHost === own)])),
+	named: Object.entries(said.logins).filter(([, one]) => one.ownerHost === own).map(([id, one]) => `${one.provider}:${id}`),
 }));

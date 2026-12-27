@@ -1,5 +1,5 @@
 /**
- * `pi-dispatch auth add | edit | default | next | credit | credit-stop | credit-count | remove` (issues #1605, #1606): a person's changes to this machine's logins, by the plan and
+ * `pi-dispatch auth add | edit | default | next | credit | credit-stop | credit-count | extra | extra-stop | remove | link | unlink` (issues #1605, #1606, #1640, #1642): a person's changes to this machine's logins, by the plan and
  * the apply the console asks the worker for (host-logins.mjs). It says what would change and asks; without a terminal it changes
  * nothing unless `--yes` was given.
  */
@@ -24,11 +24,15 @@ export const LOGIN_USAGE = [
 	"       pi-dispatch auth credit CONNECTION --usd AMOUNT --renews monthly|yearly --next-billing YYYY-MM-DD --no-paid-credits [--used-by marked|every] [--spent AMOUNT] [--key-slot NAME]",
 	"       pi-dispatch auth credit-stop CONNECTION",
 	"       pi-dispatch auth credit-count CONNECTION --spent AMOUNT",
+	"       pi-dispatch auth extra CONNECTION --usd AMOUNT --on-my-bill",
+	"       pi-dispatch auth extra-stop CONNECTION",
 	"       pi-dispatch auth remove CONNECTION",
+	"       pi-dispatch auth link CONNECTION PROVIDER --on MACHINE [--accept-terms]",
+	"       pi-dispatch auth unlink CONNECTION",
 	"       each asks before it changes anything; --yes answers for you",
 ].join("\n");
-const TAKES = { add: ["--name", "--plan", "--client", "--accept-terms"], edit: ["--name", "--plan", "--no-name", "--no-plan"], default: [], next: ["--accept-terms", "--off"], credit: ["--usd", "--renews", "--next-billing", "--no-paid-credits", "--used-by", "--spent", "--key-slot"], "credit-stop": [], "credit-count": ["--spent"], remove: [] };
-const VALUED = ["--name", "--plan", "--client", "--usd", "--renews", "--next-billing", "--used-by", "--spent", "--key-slot"];
+const TAKES = { add: ["--name", "--plan", "--client", "--accept-terms"], edit: ["--name", "--plan", "--no-name", "--no-plan"], default: [], next: ["--accept-terms", "--off"], credit: ["--usd", "--renews", "--next-billing", "--no-paid-credits", "--used-by", "--spent", "--key-slot"], "credit-stop": [], "credit-count": ["--spent"], extra: ["--usd", "--on-my-bill"], "extra-stop": [], remove: [], link: ["--on", "--accept-terms"], unlink: [] };
+const VALUED = ["--name", "--plan", "--client", "--usd", "--renews", "--next-billing", "--used-by", "--spent", "--key-slot", "--on"];
 /** A credit's flags as its input's fields. */
 const CREDIT = { "--usd": "usd", "--renews": "renews", "--next-billing": "nextBilling", "--used-by": "usedBy", "--spent": "spent", "--key-slot": "key" };
 
@@ -46,11 +50,12 @@ export function loginAskOf([verb, ...args]) {
 	}
 	const text = (field) => (flags.has(`--no-${field}`) ? (flags.has(`--${field}`) ? { [field]: false } : { [field]: null }) : flags.has(`--${field}`) ? { [field]: flags.get(`--${field}`) } : {});
 	const terms = flags.has("--accept-terms") ? { terms: true } : {};
-	if (verb !== "next" && words.length !== (verb === "add" ? 2 : 1)) return null;
+	if (verb !== "next" && words.length !== (["add", "link"].includes(verb) ? 2 : 1)) return null;
 	if (verb === "next" && (words.length === 0 || flags.has("--off") !== (words.length === 1) || (flags.has("--off") && flags.has("--accept-terms")))) return null;
 	const op = `auth-${verb}`;
-	const credit = () => ({ ...Object.fromEntries(Object.entries(CREDIT).filter(([flag]) => flags.has(flag)).map(([flag, field]) => [field, flags.get(flag)])), ...(flags.has("--no-paid-credits") ? { confirmed: true } : {}) });
-	const input = loginInputOf(op, verb.startsWith("credit") ? { connection: words[0], ...credit() } : verb === "next" ? { provider: words[0], logins: words.slice(1), ...terms }
+	const credit = () => ({ ...Object.fromEntries(Object.entries(CREDIT).filter(([flag]) => flags.has(flag)).map(([flag, field]) => [field, flags.get(flag)])), ...(flags.has("--no-paid-credits") || flags.has("--on-my-bill") ? { confirmed: true } : {}) });
+	const input = loginInputOf(op, /^(credit|extra)/.test(verb) ? { connection: words[0], ...credit() } : verb === "next" ? { provider: words[0], logins: words.slice(1), ...terms }
+		: verb === "link" ? { connection: words[0], provider: words[1], owner: flags.get("--on"), ...terms }
 		: { connection: words[0], ...(verb === "add" ? { provider: words[1], ...text("name"), ...text("plan"), ...(flags.has("--client") ? { client: flags.get("--client") } : {}), ...terms } : verb === "edit" ? { ...text("name"), ...text("plan") } : {}) });
 	return input === null ? null : { op, input, yes: flags.has("--yes") };
 }

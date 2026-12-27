@@ -10,7 +10,7 @@
 import * as nodeFs from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname } from "node:path";
-import { CONNECTION_NAME_MAX, CONNECTION_PLAN_MAX, NEXT_LOGINS_MAX, UNSIGNED_CONNECTION_FIELDS, connectionText, nameKey, parseAuthConnections } from "./auth-policy.mjs";
+import { CONNECTION_NAME_MAX, CONNECTION_PLAN_MAX, NEXT_LOGINS_MAX, UNSIGNED_CONNECTION_FIELDS, connectionRowFields, connectionText, nameKey, parseAuthConnections } from "./auth-policy.mjs";
 import { CREDIT_PROVIDERS, creditOf } from "./plan-credit.mjs";
 import { SUBSCRIPTION_CONNECTION_LIMIT } from "./subscription-limits.mjs";
 
@@ -64,8 +64,8 @@ function texted(row, asked, others) {
 /**
  * What `edit` makes of `doc`: `{ doc }`, `{ unchanged: true }` or `{ refusal }`. One of
  * `{ op: "add", row, name, plan }`, `{ op: "edit", id, name, plan }`, `{ op: "default", id }`,
- * `{ op: "next", provider, logins, terms }` (no logins takes the list away), `{ op: "credit", id, credit }` (null takes it away) and
- * `{ op: "remove", id }`. A login that is still named in the file, as a default or on a list, is not taken out of it.
+ * `{ op: "next", provider, logins, terms }` (no logins takes the list away), `{ op: "credit", id, credit }` and
+ * `{ op: "extra", id, micros }` (null takes either away), and `{ op: "remove", id }`. A login that is still named in the file, as a default or on a list, is not taken out of it.
  */
 export function editLogins(doc, edit) {
 	const rows = doc.connections;
@@ -102,6 +102,10 @@ export function editLogins(doc, edit) {
 				if (rows.some((other) => other !== row && other.credit?.key === edit.credit.key)) return no("credit-key-taken");
 			}
 			next = { ...doc, connections: rows.map((one) => (one === row ? { ...plain, ...(edit.credit === null ? {} : { credit: edit.credit }) } : one)) };
+		} else if (edit.op === "extra") {
+			const { extraUsageCreditMicros: _was, ...plain } = row;
+			if (edit.micros !== null && !connectionRowFields(row.provider).includes("extraUsageCreditMicros")) return no("extra-provider");
+			next = { ...doc, connections: rows.map((one) => (one === row ? (edit.micros === null ? plain : { ...row, extraUsageCreditMicros: edit.micros }) : one)) };
 		} else if (edit.op === "default") next = { ...doc, bindings: { ...doc.bindings, [row.provider]: row.id } };
 		else if (Object.values(doc.bindings).includes(row.id) || Object.values(doc.next ?? {}).some((list) => list.logins.includes(row.id))) return no("login-in-use");
 		else next = { ...doc, connections: rows.filter((one) => one !== row) };

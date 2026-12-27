@@ -15,7 +15,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { canAct, clockHtml, deploymentUnread, hostRowOf, plural, timeHtml, upgradeButton, upgradeOfferOf } from "./common.mjs";
-import { addLoginForm, editLoginForm, nextLogins } from "./login-forms.mjs";
+import { addLoginForm, editLoginForm, elsewhereForm, extraForm, nextLogins, unlinkForms } from "./login-forms.mjs";
 import { creditLine } from "./plan-credit-parts.mjs";
 import { AUTH_ACTION_OF, STATES, authRowState, commands, connectionFacts, connectionNote, googleTerms, heldByReserve, loginFacts, readsUsage, signIn, subscriptionEmpty, subscriptionGuides, subscriptionPartial, trialOffered, trialSaid, weekIsOver } from "./subscription-auth.mjs";
 
@@ -66,10 +66,15 @@ export function planOf(m, login) {
 /** Whether the machine that keeps a login answers: false where only another machine's file still names it. */
 const awayOf = (m, login) => login.host !== null && login.state === "other-host" && !Object.hasOwn(m.machines, login.host);
 
+/** Whether the machine that kept a login runs and does not say that it has it: it was taken out there, or that machine says nothing of its logins now. */
+const goneOf = (m, login) => login.host !== null && login.state === "other-host" && (m.machines[login.host] ?? null) !== null && !Object.hasOwn(m.machines[login.host].logins ?? {}, login.id);
+
 /** A login's state as `[status, words, icon]`: what stops its jobs comes before its limits. */
 export function stateOf(m, login) {
   const { quota } = login;
-  if (awayOf(m, login)) return ["attention", "Its machine is away", null];
+  // An agent reads no word of which machines run, so it is told no more than that.
+  if (awayOf(m, login)) return ["attention", m.agent ? "No word from its machine" : "Its machine is away", null];
+  if (goneOf(m, login)) return ["attention", "Not named by its machine", null];
   if (login.state === "disconnected") return ["attention", "Signed out", null];
   if (login.state !== "connected") return [...STATES[login.state], null];
   if (quota.state === "exhausted" && quota.until !== null && quota.until > m.now) return ["attention", html`<span>Full until ${clockHtml(quota.until, m.now)}</span>`, "hourglass"];
@@ -77,11 +82,18 @@ export function stateOf(m, login) {
   return ["ok", "Signed in", null];
 }
 
-const WINDOWS = Object.freeze({ "five-hour": "5 hours", "seven-day": "Week", monthly: "Month" });
-/** A login's own windows as bars; one nobody read has an empty bar and says so, and a provider that reports no use has none. */
+const WINDOWS = Object.freeze({ "five-hour": "5 hours", "seven-day": "Week", monthly: "Month", other: "Another limit" });
+const SPANS = Object.freeze({ "five-hour": "5 hours", "seven-day": "week", monthly: "month", other: "limit" });
+/** The fullest of a login's own limits, whichever its plan has: "38% of its week", or null where nobody read any since it last began anew. */
+export function fullestOf(login, now) {
+  const [top] = login.quota.windows.filter((w) => w.scope === "account" && Object.hasOwn(SPANS, w.window) && w.usedPercent !== null && (w.resetAt === null || w.resetAt > now)).sort((a, b) => b.usedPercent - a.usedPercent);
+  return top === undefined ? null : `${Math.round(top.usedPercent)}% of its ${SPANS[top.window]}`;
+}
+/** A login's own limits as bars, the ones its plan has; one that could not be read has an empty bar and says so, and a provider that reports no use has none. */
 export function loginMeters(m, login) {
   if (!readsUsage(login)) return html`<p class="lgn__n">${W.noUse}</p>`;
-  const rows = login.quota.windows.filter((w) => ["account", "scoped"].includes(w.scope) && Object.hasOwn(WINDOWS, w.window)).map((w) => {
+  // A refusal that names no limit has the word of one of another length too, and is no limit with a use.
+  const rows = Object.keys(WINDOWS).flatMap((kind) => login.quota.windows.filter((w) => w.window === kind && ["account", "scoped"].includes(w.scope) && w.id !== "provider-error")).map((w) => {
     const label = w.scope === "account" ? WINDOWS[w.window] : `${WINDOWS[w.window]}, for some models`, known = w.usedPercent !== null;
     const bar = known ? ui.meter({ value: w.usedPercent, max: 100, label: `${label}: ${w.usedPercent}% used`, hold: login.reservePercent }) : html`<svg class="pbar tone-idle" height="10" role="img" aria-label="${label}: use not known"><rect class="pbar__bed" width="100%" height="10" rx="5"/></svg>`;
     return html`<div class="meterrow"><span class="meterrow__l">${label}${w.resetAt === null ? null : html`<small>resets ${clockHtml(w.resetAt, m.now)}</small>`}</span>${bar}<span class="meterrow__v">${known ? `${w.usedPercent}%` : "not known"}</span></div>`;
@@ -131,6 +143,8 @@ function sameLine(m, login) {
 function actsOf(view, m, login, index) {
   if (!canAct(view) || login.host === null || deploymentUnread(view)) return { drawn: [], acts: null };
   if (!["ok", "unknown"].includes(authRowState(view, login.host)) || awayOf(m, login)) return { drawn: [], acts: null };
+  // Nothing can be asked of a machine about a login it does not have. What is left is the row in another machine's file.
+  if (goneOf(m, login)) { return { drawn: [], acts: unlinkForms(view, m, login) }; }
   const row = hostRowOf(view, login.host), hidden = [["host", login.host], ["connection", login.id]];
   // A button stands beside the words that ask for it: also where Google's week is over and the login still works.
   const out = login.state !== "connected", asks = out || weekIsOver(login, m.now);
@@ -144,7 +158,7 @@ function actsOf(view, m, login, index) {
   const usage = !out && readsUsage(login) ? ui.actForm({ action: AUTH_ACTION_OF.usage, hidden, label: "Read usage", kind: ["sm", "ghost"] }) : null;
   const trial = !out && trialOffered(login) ? ui.actForm({ action: AUTH_ACTION_OF.trial, hidden, label: "Authorize one quota trial", kind: ["sm"] }) : null;
   const remove = ui.actForm({ action: "host-auth-remove", hidden, label: "Remove", kind: ["sm", "ghost"] });
-  return { drawn: [...(asks ? ["login"] : []), "logout", ...(out ? [] : ["usage", "trial"])], acts: html`<div class="tk__acts">${sign}${trial}${first}${editLoginForm({ login, index, unread: m.namesUnread })}${usage}${leave}${remove}</div>` };
+  return { drawn: [...(asks ? ["login"] : []), "logout", ...(out ? [] : ["usage", "trial"])], acts: html`<div class="tk__acts">${sign}${trial}${first}${editLoginForm({ login, index, unread: m.namesUnread })}${extraForm({ login, index })}${elsewhereForm(view, m, login, index)}${usage}${leave}${remove}</div>` };
 }
 
 /** Whether a login's machine can be asked nothing from here, so its fold, which says why and holds the commands, stands open. */
@@ -154,10 +168,10 @@ const byHand = (view, m, login) => canAct(view) && login.host !== null && !deplo
 function loginCard(view, m, login, index) {
   const [status, words, icon] = stateOf(m, login);
   const { drawn, acts } = actsOf(view, m, login, index);
-  const where = login.host === null ? "its machine is not published" : html`kept on ${hostLink(login.host)}`;
+  const where = login.host === null ? "its machine is not published" : html`${goneOf(m, login) ? "said to be" : "kept"} on ${hostLink(login.host)}`;
   const line = [login.plan ?? login.label, ...(login.name === null ? [] : [html`<span class="code">${login.id}</span>`]), where];
-  const waits = awayOf(m, login) ? html`<p class="lgn__n">${login.host} keeps it and does not answer, so its jobs wait for ${login.host}.</p>` : ["disconnected", "reauth-required"].includes(login.state) && !m.agent ? html`<p class="lgn__n">${W.signedOut}</p>` : null;
-  return html`<article class="lgn" data-slot-here><div class="lgn__h"><b>${loginName(login)}</b>${login.active === true ? ui.chip("Default") : null}${ui.badge(status, words, { icon })}</div><p class="lgn__p">${line.map((part, i) => html`${i === 0 ? null : " · "}${part}`)}</p>${waits}${loginMeters(m, login)}${trialSaid(login, m.now)}${login.credit === null ? null : html`<p class="lgn__u"><b>Included credit</b> ${creditLine(login.credit, m.now)}</p>`}${usedBy(m, login)}${sameLine(m, login)}${loginFacts(view, login, m.now)}${googleTerms(login)}${acts}<details class="wf-fold"${byHand(view, m, login) ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>Sign-in and its details</b></summary><div class="wf-fold__b">${connectionFacts(login, m.now)}${connectionNote(login)}${commands(view, login, false, drawn)}</div></details></article>`;
+  const waits = awayOf(m, login) && m.agent ? null : awayOf(m, login) ? html`<p class="lgn__n">${login.host} keeps it and does not answer, so its jobs wait for ${login.host}.</p>` : goneOf(m, login) ? html`<p class="lgn__n">${login.host} runs and does not say that it has this login. If it was taken out there, only another machine's file still names it, and no job can run on it.</p>` : ["disconnected", "reauth-required"].includes(login.state) && !m.agent ? html`<p class="lgn__n">${W.signedOut}</p>` : null;
+  return html`<article class="lgn" data-slot-here><div class="lgn__h"><b>${loginName(login)}</b>${login.active === true ? ui.chip("Default") : null}${ui.badge(status, words, { icon })}</div><p class="lgn__p">${line.map((part, i) => html`${i === 0 ? null : " · "}${part}`)}</p>${waits}${goneOf(m, login) ? null : loginMeters(m, login)}${trialSaid(login, m.now)}${login.credit === null ? null : html`<p class="lgn__u"><b>Included credit</b> ${creditLine(login.credit, m.now)}</p>`}${usedBy(m, login)}${sameLine(m, login)}${goneOf(m, login) ? null : html`${loginFacts(view, login, m.now)}${googleTerms(login)}`}${acts}<details class="wf-fold"${byHand(view, m, login) ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>Sign-in and its details</b></summary><div class="wf-fold__b">${connectionFacts(login, m.now)}${connectionNote(login)}${goneOf(m, login) ? null : commands(view, login, false, drawn)}</div></details></article>`;
 }
 
 /** The card's sub line: how many logins of how many providers, where there is more than one. */

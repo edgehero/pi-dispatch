@@ -40,7 +40,7 @@ const RECORD = { id: ID, generation: 1, mode: "fresh", cue: "owner-decision", op
  * `pause` is false), and the subscription admission refuses as it refused the console answer of issue #1501. `before` is
  * the question runtime's answer to the job.
  */
-function harness({ data = ANSWER, before = async () => ({ answered: { record: RECORD, continuation: "q-cont" } }), pause = true, projects = () => [], pauses = undefined, reopenLost = undefined, answersPaused = async () => false } = {}) {
+function harness({ data = ANSWER, before = async () => ({ answered: { record: RECORD, continuation: "q-cont" } }), pause = true, projects = () => [], pauses = undefined, reopenLost = undefined, answersPaused = async () => false, record = RECORD, mainChecks = undefined } = {}) {
 	const ops = [];
 	const texts = [];
 	const records = [];
@@ -82,7 +82,8 @@ function harness({ data = ANSWER, before = async () => ({ answered: { record: RE
 			comment: async (_data, text) => (ops.push("comment"), texts.push(text)),
 			log: () => {},
 			subscriptionRuntime: { check: async () => (asked.push("subscription"), { ok: false, managed: true, reason: "auth-route-unbounded" }), inspectPolicy: async () => (asked.push("subscription"), { ok: true, managed: true, bindings: {}, classes: {} }) },
-			questionRuntime: { before: async (j, opts) => (calls.before++, calls.job = j, calls.opts = opts, before(j, opts)), giveBack: async () => ({ ok: true, say: null }), answersPaused, ...(reopenLost ? { reopenLost } : {}), store: { read: async () => ({ ok: true, record: RECORD }) } },
+			questionRuntime: { before: async (j, opts) => (calls.before++, calls.job = j, calls.opts = opts, before(j, opts)), giveBack: async () => ({ ok: true, say: null }), answersPaused, ...(reopenLost ? { reopenLost } : {}), store: { read: async () => ({ ok: true, record }) } },
+			...(mainChecks ? { mainChecks } : {}),
 			...(pauses ? { questionPauses: { find: () => null, store: { standing: pauses } } } : {}),
 		},
 	});
@@ -249,4 +250,45 @@ test("issue #1567: the run queued for an answer waits while the sandbox may take
 	const gone = harness({ data: CONTINUES, pauses: async () => "gone" });
 	await assert.rejects(gone.run(), /delay/i);
 	assert.deepEqual(gone.asked, ["pause"], "and one whose sandbox is gone goes on to the gates of a new run");
+});
+
+// Issue #1641: what a person chose about main, where the worker does it itself.
+const ABOUT = (choice) => ({ ...RECORD, options: "choice", asker: { flow: "fix", main: "works", mainSince: 900 }, answer: { at: NOW, choice, text: choice } });
+function about(choice, { endsHere, answered = async () => true, record = ABOUT(choice), ...more } = {}) {
+	const seen = [];
+	const h = harness({
+		data: CONTINUES, record, before: async () => ({ continuation: { record, jobId: "q-cont", question: { key: "main" }, commentBody: choice } }),
+		mainChecks: { endsHere: async (ask) => (seen.push(["reads", ask]), endsHere(ask)), answered: async (ask) => (seen.push(["does", ask]), answered(ask)) }, ...more,
+	});
+	return { ...h, seen };
+}
+
+test("issue #1641: an answer about main that needs no run is done before every gate, and one more try meets them all", { skip }, async () => {
+	const ask = { id: "works", choice: "let-go", since: 900 };
+	const h = about("let-go", { endsHere: async () => true });
+	const result = await h.run();
+	assert.deepEqual([result.outcome, result.reason, result.budgetReserved], ["completed", "main-answered", false]);
+	assert.deepEqual([h.asked, h.seen], [[], [["reads", ask], ["does", { ...ask, jobId: "gh-console-0123456789abcdef" }]]], "no gate that judges a run was asked, and it was done once");
+	for (const op of ["mint", "reserve", "prepare", "container", "delay"]) assert.ok(!h.ops.includes(op), op);
+	assert.deepEqual([h.records.length, h.records[0].result.reason], [1, "main-answered"]);
+
+	const round = about("one-more", { endsHere: async () => false, answered: async () => false });
+	await assert.rejects(round.run(), /delay/i);
+	assert.deepEqual([round.asked, round.calls.before, round.seen.map(([what]) => what)], [["pause"], 0, ["reads"]], "a run it starts is judged as a run, and its round is not counted while it waits");
+	const signedOut = about("one-more", { endsHere: async () => false, answered: async () => false, pause: false });
+	assert.equal((await signedOut.run()).reason, "auth-route-unbounded");
+	assert.ok(signedOut.asked.includes("subscription"));
+});
+
+test("issue #1641: what is no such answer goes on to the gates, and a state nobody could read is tried again", { skip }, async () => {
+	for (const record of [RECORD, { ...ABOUT("let-go"), generation: 2 }]) {
+		const h = about("let-go", { record, endsHere: async () => assert.fail("not asked") });
+		await assert.rejects(h.run(), /delay/i);
+		assert.deepEqual([h.asked, h.seen], [["pause"], []]);
+	}
+	for (const over of [{ endsHere: async () => { throw new Error("away"); } }, { endsHere: async () => true, answered: async () => { throw new Error("away"); } }]) {
+		const h = about("let-go", over);
+		await assert.rejects(h.run(), (error) => error instanceof InfraRetry);
+		assert.deepEqual([h.asked, h.records], [[], []], "no gate, and no end on its record");
+	}
 });
