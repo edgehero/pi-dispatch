@@ -982,17 +982,27 @@ const STORE_WRITES = [
 // A store's script as it leaves, whatever its text: the one EVAL each of these sends.
 const A_SCRIPT = /\r\n\$4\r\neval\r\n/i;
 
+/**
+ * Takes out what a test here wrote under `run:`, and nothing of a file beside it, which keeps its questions in this database too. A record is
+ * named by a digest, so it is known by the test's tag in it, and what points at it by its id.
+ */
+async function removeOwn({ redis, tag }) {
+  const read = { string: (key) => redis.get(key), hash: (key) => redis.hgetall(key), set: (key) => redis.smembers(key), zset: (key) => redis.zrange(key, 0, -1) };
+  const found = await Promise.all((await redis.keys("run:*")).map(async (key) => { const type = await redis.type(key); return { key, type, text: `${key} ${JSON.stringify(await read[type]?.(key) ?? null)}` }; }));
+  const ids = found.filter((f) => f.type === "string" && f.text.includes(tag)).map((f) => f.key.split(":").at(-1)).filter((id) => /^[0-9a-f]{64}$/.test(id));
+  // The list of an item's questions names them, and the count beside it has the same digest and names nobody.
+  ids.push(...found.filter((f) => f.type === "set" && ids.some((id) => f.text.includes(id))).map((f) => f.key.split(":").at(-1)));
+  for (const { key, type, text } of found) {
+    if (type === "zset") { if (ids.length > 0) await redis.zrem(key, ...ids); } else if ([tag, ...ids].some((own) => text.includes(own))) await redis.del(key);
+  }
+}
+
 for (const write of STORE_WRITES) {
   test(`${write.name} Valkey took and did not answer says may or may not, and it stands after the wake; one stopped at its read says nothing was changed, and nothing is (#1608)`, live, async () => {
     const s = await scene("t1608");
     const proxy = await trippingProxy(s.url);
     const questions = makeQuestionStore({ redis: s.redis });
-    // The records are named by digests: what this test wrote is found again in what the database gained.
-    const before = new Set(await s.redis.keys("run:*"));
-    s.onDone(async () => {
-      const gained = (await s.redis.keys("run:*")).filter((key) => !before.has(key));
-      if (gained.length > 0) await s.redis.del(...gained);
-    });
+    s.onDone(() => removeOwn(s));
     try {
       const { id, plan, over = {} } = await write.make(s, questions);
       // Stopped at the first thing it asks, a read: nothing can have been changed.
@@ -1023,11 +1033,7 @@ for (const write of STORE_WRITES) {
     const s = await scene("t1608");
     const proxy = await trippingProxy(s.url);
     const questions = makeQuestionStore({ redis: s.redis });
-    const before = new Set(await s.redis.keys("run:*"));
-    s.onDone(async () => {
-      const gained = (await s.redis.keys("run:*")).filter((key) => !before.has(key));
-      if (gained.length > 0) await s.redis.del(...gained);
-    });
+    s.onDone(() => removeOwn(s));
     try {
       const { plan, over = {} } = await write.make(s, questions);
       const atWrite = proxy.freezeAt(A_SCRIPT);

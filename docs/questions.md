@@ -348,7 +348,7 @@ A job that the [egress proxy](egress.md) refused a host it cannot go on without 
 - **A sandbox that waits** gets the hosts by the same 30 second reload as any running job.
 - **An always-on automation cannot ask**, and neither can an approval or a task on a folder, which has no automation whose list it could be.
 
-It needs a job image, a worker and a console of this release ([upgrading](upgrading.md#next-release)).
+It needs a job image, a worker and a console of 5.9.0 or later ([upgrading](upgrading.md#590)).
 
 ## A To do
 

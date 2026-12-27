@@ -182,7 +182,7 @@ test("every relative link in the upgrade guide resolves, and so does every link 
 	assert.deepEqual(problems, [], `links that do not resolve:\n${problems.join("\n")}`);
 });
 
-test("the steps of the next release name the logins among what waits for the last one, and the table of older parts says what one does with them (#1605, #1606)", () => {
+test("the steps of 5.9.0 name the logins among what waits for the last one, and the table of older parts says what one does with them (#1605, #1606)", () => {
 	const lines = read("docs/upgrading.md").split("\n");
 	const last = lines.find((line) => line.startsWith("| 8 | **Only now use what is new in the files**"));
 	for (const word of ["`logins`", "a second login", "next logins", "included credit", "connections file of version 2"]) assert.ok(last?.includes(word), `step 8: ${word}`);
