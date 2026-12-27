@@ -55,9 +55,9 @@ const HELD_SHORT = Object.freeze({ relay: "a relay token", key: "the model key",
 export const forgeTokenOwnerText = (source) => ({ app: "the GitHub App's, for this repository", gh: "the machine's gh login", pat: "the machine's access token" })[source];
 export const forgeTokenEndText = (source, end) => (source !== "app" ? "goes on: pi-dispatch cannot end it" : { revoked: "revoked with the job", rejected: "was over already", "revoke-failed": "could not be revoked: ended within the hour" }[end] ?? "not recorded");
 
-/** Whose forge token a run held, how far it reached and when it ended. */
-export function forgeTokenHeldText(source, end) {
-  if (source === "app") return `the GitHub App's, for this one repository and an hour at most, with a new one while the run went on. ${ENDED[end] ?? "How it ended is not recorded"}`;
+/** Whose forge token a run held, how far it reached and when it ended. `layered`: on OpenShell a running job is given no new one. */
+export function forgeTokenHeldText(source, end, layered = false) {
+  if (source === "app") return `the GitHub App's, for this one repository and an hour at most${layered ? "" : ", with a new one while the run went on"}. ${ENDED[end] ?? "How it ended is not recorded"}`;
   if (source === "gh") return "this machine's own gh login, with everything that account may do. It goes on after the run: a GitHub App's token would have ended with it";
   return "the access token this machine is set up with, which reaches whatever it was made for. It goes on after the run: pi-dispatch cannot end it";
 }

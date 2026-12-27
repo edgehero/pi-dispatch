@@ -22,10 +22,14 @@ export function relayFolders(cwd) {
 	return { root, grants: join(root, RELAY_GRANTS_DIR), counts: join(root, RELAY_COUNTS_DIR) };
 }
 
-/** The relay's folder where there is one, for the check that no job's folder holds it: a machine without a relay keeps no key there. */
-export function heldRelayFolder(cwd, { fs = nodeFs } = {}) {
-	const { root, grants } = relayFolders(cwd);
-	return fs.existsSync(grants) ? root : null;
+/**
+ * The relay's folder where a job's key can be in it, for the check that no job's folder holds it. A machine whose relay was taken away keeps
+ * the folder and writes no key there any more, so once the last job that used it has ended the folder is one like another.
+ */
+export function heldRelayFolder(cwd, { setting = "auto", fs = nodeFs } = {}) {
+	const folders = relayFolders(cwd);
+	if (setting === "off" || !fs.existsSync(folders.grants)) return null;
+	return setting !== "auto" || relayInstalled(cwd, { fs }) || relayGrantCount(folders, { fs }) > 0 ? folders.root : null;
 }
 
 /** Make the folders, owner-only. A folder that is there keeps its contents and gets its mode back; a link in its place is refused. */

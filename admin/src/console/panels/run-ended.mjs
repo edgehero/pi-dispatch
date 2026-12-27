@@ -828,7 +828,7 @@ const EARLIER_RECORD = "not recorded: an earlier release wrote this record";
 /** Its forge token (issue #1311), as the record's `credentials` tells it. */
 function forgeTokenText(held, r, layered) {
   if (held === null) return EARLIER_RECORD;
-  return held.forge ? `${forgeTokenHeldText(held.forge, r.forgeTokenEnd)}${layered ? `. ${PLACED}` : ""}` : "none: this run was given no forge token";
+  return held.forge ? `${forgeTokenHeldText(held.forge, r.forgeTokenEnd, layered)}${layered ? `. ${PLACED}` : ""}` : "none: this run was given no forge token";
 }
 /** What a venue whose own layer holds the credentials (OpenShell) showed the agent of a secret. */
 const PLACED = "The agent saw a placeholder, which its venue swapped for the real one outside the sandbox";

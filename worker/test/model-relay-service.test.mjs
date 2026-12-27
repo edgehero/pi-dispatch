@@ -9,7 +9,7 @@ import { runModelRelay } from "../src/model-relay-cli.mjs";
 import { newRelayId } from "../src/model-relay-contract.mjs";
 import { modelRelayChecks, relayKeyNames } from "../src/model-relay-doctor.mjs";
 import { makeRelayFolders, noteRelayAgreement, relayInstalled, relayProven, relayRulePort, setRelayInstalled, setRelayProven, writeRelayGrant } from "../src/model-relay-files.mjs";
-import { SERVICE_FS, applyRelayRule, installedUnitPaths, runService, runServiceCommand } from "../src/service.mjs";
+import { SERVICE_FS, applyRelayRule, installedUnitPaths, runService, modelRelayOffer, runServiceCommand } from "../src/service.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const RULE = [
@@ -130,6 +130,19 @@ test("the worker's install brings its relay, once, and its uninstall takes it al
 	assert.match(broken.text(), /its model relay is not: see above\. Until it is, jobs hold the model key themselves/);
 });
 
+test("up offers the relay where it fits and is not there yet, and says whether the worker is a service", () => {
+	const offer = (dotenv, then = () => {}) => {
+		const m = machine({ dotenv });
+		then(m);
+		return modelRelayOffer({ env: {}, platform: "linux", home: m.home, deployDir: m.cwd, fs: { ...SERVICE_FS, existsSync: (path) => path.startsWith(m.home) && existsSync(path) } });
+	};
+	assert.deepEqual(offer(""), { fits: true, worker: false });
+	assert.deepEqual(offer("PI_BACKENDS=local,openshell\n"), { fits: true, worker: false });
+	for (const no of ["PI_MODEL_RELAY=off\n", "PI_EGRESS=0\n", "PI_BACKENDS=openshell\n"]) assert.deepEqual(offer(no), { fits: false, worker: false }, no);
+	assert.deepEqual(offer("", (m) => setRelayInstalled(m.cwd, true)), { fits: false, worker: false });
+	assert.deepEqual(offer("", (m) => { mkdirSync(dirname(m.unit), { recursive: true }); writeFileSync(m.unit.replace("dispatch-relay", "dispatch-worker"), ""); }), { fits: true, worker: true });
+});
+
 test("a system unit is the person's own sudo: the first run prints how and marks nothing, the second one opens the proxy", async () => {
 	const m = machine();
 	assert.equal(await m.run(["install", "--relay", "--system"], { tmp: m.home }), 0, m.text());
@@ -138,6 +151,16 @@ test("a system unit is the person's own sudo: the first run prints how and marks
 	const there = { ...SERVICE_FS, existsSync: (path) => path === "/etc/systemd/system/pi-dispatch-relay.service" || existsSync(path) };
 	assert.equal(await m.run(["install", "--relay", "--system"], { tmp: m.home, fs: there }), 0, m.text());
 	assert.deepEqual([m.rules, m.ran], [[true], []]);
+	const printed = m.text().length;
+	assert.equal(await m.run(["install", "--relay", "--system", "--force"], { tmp: m.home, fs: there }), 0);
+	assert.match(m.text().slice(printed), /sudo systemctl enable --now pi-dispatch-relay\.service/, "--force prints the commands again");
+	assert.deepEqual(m.rules, [true]);
+	const off = machine({ dotenv: "PI_MODEL_RELAY=off\n" });
+	assert.equal(await off.command(["install", "--system"], { tmp: off.home }), 0, off.text());
+	assert.doesNotMatch(off.text(), /model relay is a service/);
+	const never = machine();
+	assert.equal(await never.run(["uninstall", "--relay"]), 1);
+	assert.deepEqual(never.rules, [], "what was never set up has no rule to take out");
 	const gone = machine();
 	setRelayInstalled(gone.cwd, true);
 	const worker = { ...SERVICE_FS, existsSync: (path) => path === "/etc/systemd/system/pi-dispatch-worker.service" || existsSync(path) };

@@ -406,6 +406,8 @@ test("a forge token is said to be had by a run on a forge alone, and a bundle's 
   for (const over of [{}, { kind: "local", target: "/srv/notes" }, { purpose: "merge-review" }]) assert.match(await could({ ...over, credentials: undefined }), /Its forge tokennot recorded: an earlier release wrote this record/);
   const held = { model: [{ provider: "anthropic", held: "key" }], forge: "app" };
   assert.match(await could({ credentials: held, forgeTokenEnd: "revoked" }), /Its forge tokenthe GitHub App's, for this one repository and an hour at most, with a new one while the run went on\. Revoked when the run ended/);
+  const layered = await could({ backend: "openshell", credentials: held, forgeTokenEnd: "revoked" });
+  assert.match(layered, /an hour at most\. Revoked when the run ended.*The agent saw a placeholder/);
   assert.match(await could({ credentials: held, forgeTokenEnd: "revoke-failed" }), /could not be revoked when the run ended, so it stopped working by itself, within the hour/);
   assert.match(await could({ credentials: held, forgeTokenEnd: "ghs_x" }), /How it ended is not recorded/);
   assert.match(await could({ credentials: { ...held, forge: "gh" } }), /this machine's own gh login, with everything that account may do\. It goes on after the run/);

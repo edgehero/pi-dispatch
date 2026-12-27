@@ -8,6 +8,7 @@
  */
 import { relayOfRecord } from "@edgehero/pi-dispatch/model-relay-record";
 import { recordedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
+import { venueCustody } from "../../read-model.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { forgeTokenEndText, forgeTokenOwnerText } from "../credential-words.mjs";
 import { jobsHold } from "../held-by-jobs.mjs";
@@ -26,6 +27,7 @@ export const CREDENTIALS_WORDS = Object.freeze({
   relay: "A job with an API key holds a token of its own for the relay on its machine, good while the job runs. The key stays on the machine.",
   relaySome: "On a machine whose relay is set up, a job with an API key holds a token of its own for it, good while the job runs. The key stays on the machine.",
   relayNone: "The model relay is not used on any machine, so a job with an API key holds the key itself. With the relay it gets a token of its own instead, and that ends with the job.",
+  boxed: "Every machine here runs its jobs on OpenShell. A job with an API key holds a placeholder there, which OpenShell swaps for the key outside the sandbox.",
   lease: "the job holds a short-lived access token that the machine renews. The sign-in stays on the machine",
   stays: "the key is in the job, and its run says so",
   forge: "A GitHub App's token is for one repository and an hour at most, and ends with the job.",
@@ -63,10 +65,12 @@ export function credentialsRelay(view) {
   const rows = hosts.map((h) => [bad(h.modelRelay) ? ui.mark("fix") : ui.mark(), html`<a class="link" href="${hostHref(h.name)}">${h.name}</a>`, relayStateText(h.modelRelay), relayModeText(h.modelRelay), h.modelRelay ? count(h.modelRelay.jobs) : ""]);
   // Set up is a relay that answers, or one its jobs wait for: on any other machine the key is in the job.
   const used = hosts.filter(({ modelRelay: r }) => r && (r.state === "up" || (["down", "other", "unasked"].includes(r.state) && r.due))).length;
-  const none = hosts.length > 0 && used === 0;
+  // On OpenShell alone no job holds a key, with a relay or without.
+  const open = hosts.filter(({ backends }) => !(list(backends?.blessed).length > 0 && backends.blessed.every((venue) => venueCustody(venue) === "layer")));
+  const none = open.length > 0 && used === 0, boxed = hosts.length > 0 && open.length === 0;
   return wfCard({
     title: none ? "Model keys are in the jobs" : "Model keys stay on the machines",
-    body: html`<p class="wf-say">${none ? CREDENTIALS_WORDS.relayNone : used === hosts.length && used > 0 ? CREDENTIALS_WORDS.relay : CREDENTIALS_WORDS.relaySome}</p>${props([["A subscription", CREDENTIALS_WORDS.lease], [stays.length === 0 ? "A provider the relay does not serve" : stays.join(", "), CREDENTIALS_WORDS.stays]])}${deploymentUnread(view) || hostsUnread(view.data?.snapshot ?? null)
+    body: html`<p class="wf-say">${boxed ? CREDENTIALS_WORDS.boxed : none ? CREDENTIALS_WORDS.relayNone : used === hosts.length && used > 0 ? CREDENTIALS_WORDS.relay : CREDENTIALS_WORDS.relaySome}</p>${props([["A subscription", CREDENTIALS_WORDS.lease], ...(boxed ? [] : [[stays.length === 0 ? "A provider the relay does not serve" : stays.join(", "), CREDENTIALS_WORDS.stays]])])}${deploymentUnread(view) || hostsUnread(view.data?.snapshot ?? null)
       ? says("attention", ui.mark("fix"), CREDENTIALS_WORDS.unread)
       : hosts.length === 0 ? note(CREDENTIALS_WORDS.noMachine) : tableOf("The model relay on each machine", [{ name: WHAT_IT_IS }, "Machine", "Relay", "What it does", { words: "Jobs using it", num: true }], rows, { stack: true })}`,
   });

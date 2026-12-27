@@ -30,7 +30,8 @@ and Fleet say so. From then on that machine's jobs need it:
 the job. `Settings > What jobs hold` in the console shows the same for every machine.
 
 The job image has to know the relay. A job on an older image is refused before it costs anything
-([job-image-model-relay-unsupported](reasons.md#job-image-model-relay-unsupported)), and doctor says so beforehand: use the image of the same release.
+([job-image-model-relay-unsupported](reasons.md#job-image-model-relay-unsupported)), and doctor says so beforehand for the image of `PI_JOB_IMAGE`, not for one that an automation names itself: use the image of the
+same release.
 
 ## Count, then enforce
 
@@ -52,8 +53,8 @@ reload it prints: the proxy opens that one port.
 pi's own meter runs inside the job, so a program there can go around it. The relay counts outside the job. A run's page shows both counts, and
 which calls came from another program: a `curl` with the job's token is counted, priced and named there, although pi never saw it.
 
-**What `enforce` cannot price it refuses**, in a job with a cap: a tool the provider runs itself, such as its web search, a faster and dearer
-tier, and any setting the relay does not know. A model that picks another one per call, such as `openrouter/auto`, has no price beforehand. Its calls
+**What `enforce` cannot price it refuses**, in a job with a cap: a tool the provider runs itself, such as its web search, a dearer
+tier it has no price for, and any setting the relay does not know. A model that picks another one per call, such as `openrouter/auto`, has no price beforehand. Its calls
 go one at a time, so the last one can take a job past its cap.
 
 A request can also bring in more than it holds: a PDF, a file or an answer kept at the provider. The relay counts that as the most the model can

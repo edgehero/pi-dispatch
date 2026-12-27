@@ -1200,10 +1200,13 @@ test("issue #1311: a run that slept asks the relay again before its next contain
 			board.wanted({ memMiB: 1 });
 			if ((await at.view())?.state === "asleep") await at.answer();
 		}, over: {
-			modelRelay: async () => (asked.push(1), asked.length === 1 ? { relay: true, mode: "count" } : later),
+			modelRelay: async (job, held) => (asked.push(held), asked.length === 1 ? { relay: true, mode: "count" } : later),
 			imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: ["exitAuth", "awaitInput", "questions", "questionPause", "modelRelay"] }),
 		} });
-		return [w, await w.go(), asked.length];
+		const out = await w.go();
+		assert.deepEqual(asked[1], asked[0], "with the credentials it was asked with first");
+		assert.deepEqual(Object.keys(asked[0]).toSorted(), ["mainCredential", "modelEndpoints", "secondaryCredential", "secrets", "subscriptionAuth"]);
+		return [w, out, asked.length];
 	};
 	const [w, out, asked] = await sleeps({ relay: true, mode: "count" });
 	assert.deepEqual([out.outcome, w.tokens.length, asked], ["completed", 2, 2]);

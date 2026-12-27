@@ -62,8 +62,7 @@ import { olderValkeyContainerFinding } from "./older-state.mjs";
 import { deploymentValkeyEnv, deploymentVenueEnv } from "./deployment-venue.mjs";
 import { resolveServiceEnv, serviceEnvFileOf, serviceEnvLoader } from "./service-env.mjs";
 import { operatorCount, readTokensFile } from "./console-tokens.mjs";
-import { relayInstalled } from "./model-relay-files.mjs";
-import { consoleTokensPathFor, installedConsoleUnitPath, installedUnitPaths, modelRelayFits } from "./service.mjs";
+import { consoleTokensPathFor, installedConsoleUnitPath, modelRelayOffer } from "./service.mjs";
 import { PACKAGED_EGRESS_PROXY_CONF, judgeProxyConfCopy, packageCopyName, readPackagedGrantHelper, readPackagedProxyConf, replaceProxyConfCopy } from "./egress-conf-copy.mjs";
 import { BLOCKLIST_NAME, BLOCKLIST_TARGET, EGRESS_PROXY_IMAGE, GRANT_HELPER_NAME, GRANTS_DIR_NAME, GRANTS_TARGET, MODEL_ENDPOINTS_TARGET, PRIVATE_DIR_NAME, PRIVATE_DIR_TARGET, PROXY_STATE_FORMAT, jobNetworksOf, parseProxyState, residentNetworksOf, rulesIncludeEndpoints, rulesIncludePrivate, shippedProxyDrift, REFUSAL_LOG_TMPFS, rulesReadBlocklist } from "./egress-proxy-state.mjs";
 import { endpointsDeclaredIn, rulesFileIncludes, rulesPredateEndpointsLine } from "./egress-cli.mjs";
@@ -307,10 +306,7 @@ export async function runUp(argv = [], deps = {}) {
 		// lookup), so the line is not offered twice. On win32 the service is nssm's and is not asked here (no spawn for a
 		// hint), so the line follows the tokens alone there.
 		// Issue #1311: whether the model relay fits here and is not set up yet, and whether the worker is a service already.
-		relayOffer = (dir, seen) => ({
-			fits: !modelRelayFits({ env: seen, platform, fs: { readFileSync }, deployDir: dir }).refusal && !relayInstalled(dir),
-			worker: installedUnitPaths(platform, home).some((unit) => unit.which === "worker" && existsSync(unit.path)),
-		}),
+		relayOffer = (dir, seen) => modelRelayOffer({ env: seen, platform, home, deployDir: dir }),
 		consoleUnitInstalled = (dir) => platform !== "win32" && installedConsoleUnitPath({ platform, home, cwd: dir }) !== null,
 	} = deps;
 	let { runInitFn, runDoctorFn } = deps;
@@ -1324,14 +1320,15 @@ Next:
 		consoleReady = consoleOperators(cwd) > 0 && !consoleUnitInstalled(cwd);
 	} catch {}
 	// Issue #1311: `up` starts no service, so the one that keeps the model key out of the jobs is named here.
-	const relay = openshell.used ? { fits: false } : relayOffer(cwd, env);
-	if (relay.fits) {
+	const relay = relayOffer(cwd, env);
+	// The OpenShell line below names the worker's own install, which brings the relay.
+	if (relay.fits && (relay.worker || !openshell.used)) {
 		nextOut(`  pi-dispatch service install${relay.worker ? " --relay" : ""}\n      ${relay.worker ? "add the model relay" : "keep the worker running as a service, with its model relay"}: jobs then get a token of their own instead of your model key\n`);
 	}
 	if (consoleReady) nextOut("  pi-dispatch service install --console\n      keep the operator console running as a service (open it with /dispatch console)\n");
 	// Issue #707: the openshell venues' own next step, said only where one is blessed.
 	if (openshell.used) {
-		nextOut(`  pi-dispatch service install\n      the worker as a ${platform === "darwin" ? "LaunchAgent (the gateway runs in this login session: `brew services start openshell`, the service of OpenShell's release formula, keeps it there)" : `user service that pulls in the gateway's own unit (${OPENSHELL_GATEWAY_UNIT})`}; then \`pi-dispatch doctor\` reads the gateway, its engine and the image back. A worker started by hand reads only its shell, so export the same PI_BACKENDS (and PI_OPENSHELL_ENGINE) there first\n`);
+		nextOut(`  pi-dispatch service install\n      the worker as a ${platform === "darwin" ? "LaunchAgent (the gateway runs in this login session: `brew services start openshell`, the service of OpenShell's release formula, keeps it there)" : `user service that pulls in the gateway's own unit (${OPENSHELL_GATEWAY_UNIT})`}${relay.fits && !relay.worker ? ", with the model relay for its Docker and Podman jobs" : ""}; then \`pi-dispatch doctor\` reads the gateway, its engine and the image back. A worker started by hand reads only its shell, so export the same PI_BACKENDS (and PI_OPENSHELL_ENGINE) there first\n`);
 	}
 	// Issue #464: a Valkey this pass refused (another account's, or one no one could name) is a failed `up` whatever doctor
 	// says: a worker started now would take that queue's jobs, and an exit 0 read by a script or the wizard says ready.

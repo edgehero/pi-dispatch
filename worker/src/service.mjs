@@ -785,6 +785,14 @@ export function modelRelayFits(ctx) {
 	return { env: read.env };
 }
 
+/** What `up` says of the relay when it is done: whether it fits here and is not set up yet, and whether the worker is a service already. */
+export function modelRelayOffer({ env, platform, home, deployDir, fs = SERVICE_FS }) {
+	return {
+		fits: !modelRelayFits({ env, platform, fs, deployDir }).refusal && !relayInstalled(deployDir),
+		worker: installedUnitPaths(platform, home).some((unit) => unit.which === "worker" && fs.existsSync(unit.path)),
+	};
+}
+
 async function installRelay(ctx) {
 	const place = modelRelayFits(ctx);
 	if (place.refusal) return fail(ctx.err, `${place.refusal}. Nothing was installed`);

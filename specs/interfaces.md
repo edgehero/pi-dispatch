@@ -15897,7 +15897,7 @@ LM Studio) a job may reach through the egress proxy, each by one host and one po
 **worker to relay, and relay to worker, in files; job to relay over HTTP** (issue #1311, 2026-12-26, `DES-MODEL-RELAY`). Location: `worker/src/model-relay-contract.mjs`, the one source of every name and number here.
 
 - **The token**: `pdr_` and 256 random bits in base64url. The worker makes one per attempt, hands it to the container in the provider's own variable and never writes it down.
-- **The grant**, `<state root>/model-relay/grants/<sha256 of the token>`, folder 0700 and file 0600, written whole by the worker and read by the relay: `{ version: 1, id, job, attempt, expiresAt, capMicros, providers, owner }`. `providers` holds per provider
+- **The grant**, `<state root>/model-relay/grants/<sha256 of the token>.json`, folder 0700 and file 0600, written whole by the worker and read by the relay: `{ version: 1, id, job, attempt, expiresAt, capMicros, providers, owner }`. `providers` holds per provider
   `{ key, models, costs? }`, `models` null for every one. A file that is not exactly that serves nothing. `expiresAt` is a day ahead, renewed while the job lives, and for a job with a time limit 5 minutes past that limit. The file
   is removed at the attempt's end and at a pause; a worker's start removes those of a process that is gone.
 - **The counts**, `<state root>/model-relay/counts/<id>.json`, written by the relay alone: `{ version: 1, id, calls, failed, open, unread, unpriced, cut, outside, outsideMicros, input, output, cacheRead, cacheWrite, costMicros, chargedMicros, replies, refused }`, whole

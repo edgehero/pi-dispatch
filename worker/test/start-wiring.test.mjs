@@ -2294,14 +2294,22 @@ test("the model relay's gate is asked with this deployment's projects and its ow
 		// What the proxy container answers when a job's way to the relay is asked for.
 		mkdirSync(join(dir, "bin"));
 		const said = JSON.stringify({ relay: "pi-dispatch", version: 1, place: relayPlace(relayFolders(cwd)) });
-		writeFileSync(join(dir, "bin", "docker"), `#!/bin/sh\n[ "$1" = exec ] || exit 1\nprintf 'HTTP/1.1 200 OK\\r\\n\\r\\n%s' '${said}'\n`, { mode: 0o755 });
+		writeFileSync(join(dir, "bin", "docker"), `#!/bin/sh\n[ "$1" = exec ] || exit 1\n[ "$2" = my-proxy ] || exit 1\nprintf 'HTTP/1.1 200 OK\\r\\n\\r\\n%s' '${said}'\n`, { mode: 0o755 });
 		process.env.PATH = `${join(dir, "bin")}:${prevPath}`;
 		await runStart({
-			env: { PI_PROJECTS_FILE: join(dir, "projects.json"), ANTHROPIC_API_KEY: "sk-ant-api-x" },
+			env: { PI_PROJECTS_FILE: join(dir, "projects.json"), ANTHROPIC_API_KEY: "sk-ant-api-x", PI_EGRESS_PROXY: "my-proxy", OPENAI_API_KEY: "sk-openai-x", TWIN: "sk-openai-x", PI_FORWARD_ENV: "TWIN" },
 			whileRunning: async ({ deps }) => {
 				const ask = (repo) => deps.modelRelay({ kind: "github", repo, provider: "anthropic", model: "claude-haiku-5-5", target: { type: "issue", number: 7 } }, {});
 				assert.deepEqual(await ask("acme/web"), { relay: true, mode: "count" });
 				assert.deepEqual(await ask("acme/ops"), { relay: false, why: "project" });
+				// A council counts under the project of the run that asked, and a draft under the repository it reads.
+				const job = { kind: "github", repo: "acme/web", provider: "anthropic", model: "claude-haiku-5-5", target: { type: "issue", number: 7 } };
+				assert.deepEqual(await deps.modelRelay({ ...job, council: { project: "ops" } }, {}), { relay: false, why: "project" });
+				assert.deepEqual(await deps.modelRelay({ kind: "local", purpose: "task-draft", folder: "/srv/x", provider: "anthropic", model: "claude-haiku-5-5", taskDraft: { input: { member: "github:acme/ops" } } }, {}), { relay: false, why: "project" });
+				assert.deepEqual(await deps.modelRelay({ ...job, provider: "openai", model: "gpt-5.5" }, {}), { relay: false, why: "keys", stays: { openai: "given-twice" } }, "what PI_FORWARD_ENV hands over is looked at too");
+				// The relay's folder is this deployment's own, so no local task gets it.
+				const prepared = await deps.prepareWorkspace({ kind: "local", folder: cwd, provider: "anthropic", model: "claude-haiku-5-5", task: "work" }, null);
+				assert.equal(prepared.reason, "local-folder-holds-model-keys");
 				noteRelayAgreement(cwd, { agrees: true, relay: { calls: 1, meterCalls: 1, costMicros: 1, meterMicros: 1 }, wanted: 1, at: "2026-12-27T00:00:00.000Z" });
 				assert.deepEqual(await ask("acme/web"), { relay: true, mode: "enforce" });
 			},

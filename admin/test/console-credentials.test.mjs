@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { jobsHold, modelHeldOn } from "../src/console/held-by-jobs.mjs";
-import { credentialsForge, credentialsLog, relayModeText, relayStateText } from "../src/console/panels/credentials.mjs";
+import { credentialsForge, credentialsLog, credentialsRelay, relayModeText, relayStateText } from "../src/console/panels/credentials.mjs";
 import { machineProblems } from "../src/console/panels/fleet.mjs";
 import { automationHold } from "../src/console/panels/automation-page.mjs";
 import { projectDefaults } from "../src/console/panels/project-settings.mjs";
@@ -89,6 +89,22 @@ test("an automation's holdings follow its project, its machines and its forge", 
   assert.deepEqual(jobsHold({ ...fix, backend: "podman" }, s), { model: null, forge: null, secrets: "2 secrets of its own, through web-e2e" });
   const bundled = { ...s, secretBundles: { byIndex: { 1: { id: "shop", optedOut: false }, 0: { id: "shop", optedOut: true } } } };
   assert.deepEqual([jobsHold(triage, bundled).secrets, jobsHold(fix, bundled).secrets], ["the bundle shop of its project", "2 secrets of its own, through web-e2e"]);
+});
+
+test("what the page says of the keys, by what the machines' relays do", () => {
+  const snapshot = credentialsSnapshot(), [base] = snapshot.hostBudgets;
+  const said = (...hosts) => wordsOf(String(credentialsRelay({ role: "operator", readOnly: false, now: NOW, data: { snapshot: { ...snapshot, hostBudgets: hosts.map(([relay, over = {}], i) => ({ ...base, name: `m${i}`, modelRelay: relay === null ? null : relayRow(relay), ...over })) } } })));
+  const boxed = { backends: { ...base.backends, blessed: ["openshell"], default: "openshell" } };
+  const stay = /Model keys stay on the machines A job with an API key holds a token of its own/, some = /Model keys stay on the machines On a machine whose relay is set up/, none = /Model keys are in the jobs The model relay is not used on any machine/;
+  assert.match(said([{}], [{}]), stay);
+  assert.match(said([{}], [{ state: "not-set-up", due: false }]), some);
+  assert.match(said([{ state: "down" }], [{ state: "other" }]), stay, "jobs wait for a relay that is away, and hold no key");
+  for (const relay of [{ state: "down", due: false }, { state: "unasked", due: false }, { state: "off", due: false }, null]) assert.match(said([relay]), none, JSON.stringify(relay));
+  const placed = said([{ state: "no-policy", due: false }, boxed]);
+  assert.match(placed, /Model keys stay on the machines Every machine here runs its jobs on OpenShell/);
+  assert.doesNotMatch(placed, /the key is in the job/);
+  assert.match(said([{ state: "no-policy", due: false }, boxed], [{ state: "off", due: false }]), none);
+  assert.match(said([{ state: "no-policy", due: false }, boxed], [{}]), some);
 });
 
 test("the relay's state and what it does, in words", () => {

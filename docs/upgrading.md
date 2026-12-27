@@ -769,6 +769,9 @@ then jobs hold the key as before.
 - **Upgrade the job image with the worker.** On a machine with the relay, a job on an older image is refused before it spends
   (`job-image-model-relay-unsupported`). That holds for an image you built yourself: build it again on this release's.
 - **From its first answer on, jobs wait for the relay** when it is down. Doctor and Fleet say so.
+- **A local task may not work in the deployment folder, or in one that holds it, on a machine with the relay**: the keys of the running jobs
+  are in its `model-relay` folder. Such a task is refused before it spends (`local-folder-holds-model-keys`). Give the deployment a folder of its own, or
+  leave the relay out there.
 - **A script that calls the provider's own address with the job's key gets a 401.** Give it a key of its own
   ([what a job sees](model-relay.md#what-a-job-sees)).
 - **After 50 jobs in a row that agree, a machine also holds each job to its cost cap from outside the job.** `PI_MODEL_RELAY=count` keeps it

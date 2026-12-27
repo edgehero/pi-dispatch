@@ -5094,7 +5094,7 @@ Triggers have their own section, [Automations](#the-automations-list), and proje
 `/settings/credentials` says what a job has in hand while it runs, and when that stops (issue #1311). Every reader sees it; it names no secret,
 only how many there are. It changes nothing: each part is changed where it belongs.
 
-- **Model keys stay on the machines**, or **are in the jobs** where no machine uses the relay. Each machine's [model relay](model-relay.md): whether it answers and in which release, whether it only
+- **Model keys stay on the machines**, or **are in the jobs** where no machine uses the relay. Where every machine runs OpenShell alone it says that jobs hold a placeholder. Each machine's [model relay](model-relay.md): whether it answers and in which release, whether it only
   counts or keeps each job to its cap too, and how many jobs use it now. Above it is what a job on a subscription holds, and which providers keep their
   key in the job.
 - **Forge tokens** of the newest runs: whose it was, and whether it was revoked with the job, was over already, could not be revoked, or goes
