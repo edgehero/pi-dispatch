@@ -1,0 +1,23 @@
+Projects, calm: one line for each project.
+
+**Planned (#1675).** Not built. It takes the place of WorkProjects once it is, on the same address, and that card goes.
+
+**How a person uses it.**
+- **A line**: the project, the goals it works toward, a mark for each part, and how many things need you.
+- **What is off** is one line under its name, the worst only. A project where all is fine has none.
+- **The order**: what needs you first, then what is late, then by name.
+- **Coming up**: the next three days that a goal has.
+- **Merged**: one bar for each project, over 30 days.
+- **New project** opens a page of its own.
+- **On a phone** the goals leave the line; they stand on the project.
+- **Its other states** stand under the page on this card, never on it.
+
+**Panels.** `p-wpc-list`, `p-wpc-soon`, `p-wpc-merged`, `p-wpc-states`.
+
+**The server provides.** What Projects has today, with the goals of #1674 and the parts of #1668.
+
+**Why it works this way.** A card for each project had about eleven facts, most of them fine. A person looks here for the project to open.
+
+It stays inside the bounds of a calm page: at most 7 panels and 220 words, two screens of 1440 by 900 and three of a phone. check.py measures it.
+
+**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

@@ -2122,6 +2122,8 @@ MAP_PAGES = [
     ("One fault, one request", "/parked/fault", [], "Tasks &gt; Needs you &gt; a fault", "WorkFault"),
     ("Timeline", "/projects/timeline", [], "Projects &gt; Timeline", "WorkTimeline"),
     ("Lists", "/projects/lists", [], "Projects &gt; Lists", "WorkLists"),
+    ("Goals", "/goals", [], "Goals", "WorkGoals", "#1674"),
+    ("One goal", "/goals/:id", [], "Goals &gt; a goal", "WorkGoalPage", "#1674"),
     ("Project", "/projects/:id", [], "Projects &gt; a project", "WorkProject"),
     ("Project progress", "/projects/:id/progress", [], "Projects &gt; a project &gt; Progress", "WorkProgress", "#1668"),
     ("Project runs", "/projects/:id/runs", [], "System &gt; Runs, filtered to the project", "WorkRuns"),
